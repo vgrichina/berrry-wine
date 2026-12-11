@@ -729,6 +729,27 @@
   (global $sendmessage_wide (mut i32) (i32.const 0))
   (func $handle_SendMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $narrow i32)
+    ;; Stock text procedures have distinct output contracts: W EDIT-family
+    ;; already writes WCHARs; BUTTON/STATIC and A-created EDIT write bytes.
+    ;; Reuse CallWindowProcW's conversion at this public target boundary.
+    (if (i32.and
+          (i32.and (i32.eq (local.get $arg1) (i32.const 0x000D))
+                   (i32.eqz (global.get $code16)))
+          (i32.and (i32.ne (call $ctrl_table_get_class (local.get $arg0)) (i32.const 0))
+            (i32.and (call $is_wndproc_marker (call $wnd_table_get (local.get $arg0)))
+              (i32.eq (call $wnd_get_thread (local.get $arg0)) (global.get $current_thread_id)))))
+      (then
+        (local.set $narrow (call $wmsg_narrow_in
+          (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+        (i32.store (global.get $reg_base) (call $wnd_send_message
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)
+          (select (local.get $narrow) (local.get $arg3) (local.get $narrow))))
+        (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+        (call $wmsg_widen_out
+          (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $narrow))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (local.set $narrow
       (call $msg_narrow_text_lparam (local.get $arg0) (local.get $arg1) (local.get $arg3)))
     ;; WM_MDICREATE's MDICREATESTRUCT embeds class/title pointers whose

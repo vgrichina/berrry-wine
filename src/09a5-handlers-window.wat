@@ -8698,6 +8698,20 @@
           (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
+    ;; Stock wide EDIT-family GETTEXT writes WCHARs. The A entry needs the
+    ;; same invocation-owned output conversion used for Unicode guest procs.
+    (if (i32.and
+          (i32.and (i32.eq (local.get $arg1) (i32.const 0x000D))
+                   (i32.eqz (global.get $sendmessage_wide)))
+          (i32.and (i32.eqz (global.get $code16))
+            (i32.and (call $is_wndproc_marker (call $wnd_table_get (local.get $arg0)))
+              (call $stock_settext_is_wide (local.get $arg0)))))
+      (then
+        (i32.store (global.get $reg_base) (call $wnd_send_gettext_ansi
+          (local.get $arg0) (local.get $arg2) (local.get $arg3)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     ;; A stock wide EDIT consumes WCHAR input even though its retained
     ;; document is byte-oriented. W entry already supplies that encoding.
     (if (i32.and

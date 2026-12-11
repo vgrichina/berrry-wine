@@ -711,6 +711,14 @@
     ;; with GetDlgItemTextA and SetWindowTextA.
     (if (call $ctrl_table_get_class (local.get $hwnd))
       (then
+        ;; EDIT-family procedures write the window's creation encoding even
+        ;; though their document storage is ANSI. This helper promises bytes.
+        (if (i32.and (i32.eqz (global.get $code16))
+              (i32.and (call $stock_settext_is_wide (local.get $hwnd))
+                (i32.and (call $is_wndproc_marker (call $wnd_table_get (local.get $hwnd)))
+                  (i32.eq (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id)))))
+          (then (return (call $wnd_send_gettext_ansi
+            (local.get $hwnd) (local.get $max) (local.get $buf)))))
         (return (call $control_wndproc_dispatch
           (local.get $hwnd) (i32.const 0x000D)
           (local.get $max) (local.get $buf)))))
@@ -1070,8 +1078,12 @@
                    (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
           (i32.and (i32.eqz (global.get $host_shadow))
             (i32.eq (call $wnd_get_thread (local.get $ctrl)) (global.get $current_thread_id)))))
-    (if (i32.and (local.get $guest)
-                 (i32.ne (call $wnd_unicode_get (local.get $ctrl)) (i32.const 0)))
+    (if (i32.or
+          (i32.and (local.get $guest)
+                   (i32.ne (call $wnd_unicode_get (local.get $ctrl)) (i32.const 0)))
+          (i32.and (call $is_wndproc_marker (local.get $wp))
+            (i32.and (call $stock_settext_is_wide (local.get $ctrl))
+              (i32.eq (call $wnd_get_thread (local.get $ctrl)) (global.get $current_thread_id)))))
       (then
         (local.set $len (call $wnd_send_gettext_ansi
           (local.get $ctrl) (local.get $arg3) (local.get $arg2))))

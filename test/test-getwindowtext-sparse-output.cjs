@@ -19,7 +19,7 @@ const {compile} = require('../tools/watx');
 const {createWindowHost} = require('../lib/host-window');
 const root = path.resolve(__dirname, '..');
 const files = ['src/03-registers.wat', 'src/09a-handlers1-user.wat',
-  'src/09a5c-handlers-wide.wat', 'src/09c0-window-table.wat',
+  'src/09a5b-handlers-window-late.wat', 'src/09a5c-handlers-wide.wat', 'src/09c0-window-table.wat',
   'src/09c3-controls.wat', 'src/09c3-controls0-basic-wndprocs.wat', 'src/10-helpers.wat'];
 function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
   const inputs = new Map(), sources = files.map(p => {const s=read(p); inputs.set(p,s); return s;});

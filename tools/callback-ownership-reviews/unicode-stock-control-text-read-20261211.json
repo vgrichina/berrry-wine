@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "a5f3c4e38f3ff737f84b6f09e711448d994014be8438e3fb71246688a58113ff",
+      "sha256": "c4d6f626dc13c39b4d1e20727ac6fb98d215ec591b8658cf6dc4cfe1b5d14c10",
+      "reason": "Scoped 20261211 stock GETTEXT encoding review: only current Win32 ANSI GETTEXT to a stock wide EDIT-family procedure marker enters unchanged wnd_send_gettext_ansi before builtin dispatch. Uses published stock_settext_is_wide procedure contract (not byte document storage); no setter change. Existing helper capacity-based invocation-owned allocation, synchronous send completion guard, conversion and free ordering retained. No new guest callback frame/continuation; W GETTEXT stock byte conversion uses wmsg_narrow_in/out around completed wnd_send_message with local allocation. Independent public canonical PE read matrix and original callback/lifetime suites tested in unicode-stock-control-gettext-20261211T3180. No broad ownership, native-W, mixed subclass or cross-thread claim."
+    }
+  ]
+}
