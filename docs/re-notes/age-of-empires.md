@@ -937,3 +937,44 @@ rows are not timings of the same work.
 2026-12-05: [Selected Woodcutter delivery from normal S6988 restore](aoe-woodcutter-delivery-gameplay-20261205.md): same selected worker carries10 beside confirmed Hatti Town Center at7018, carried row disappears and wood41to51 at7023. One original normal restore/quit0/native0/bothEOF, no fix or new WARP; prior captures/checkpoints preserved.
 
 2026-12-05: [Villager training inspection interrupted](aoe-villager-training-progression-20261205.md): one exact normal S6988 restore confirms Hatti TownCenter600/600 and CreateVillagerFood50 tooltip; incoming supervisor SIGTERM after92s, senderUNKNOWN, closes scope before training order. No new unit/population/capacity outcome or emulator defect; native0/bothEOF, no stale contact/retry, all owned PIDs absent.
+
+## Fresh ordinary Homelands first movement (2026-12-11)
+
+Evidence: `scratch/runs/aoe1-current-first-unit-runtime-fix-20261211T3600/`.
+All 129 registered files matched bytes streamed from the retained original
+`MSAoE.exe`; installer/executable SHA-1 pins above also match. Nothing was
+downloaded or reinstalled. Historical notes supplied route text only.
+
+The old registered 5,000 blocks/s CPU leaves the original 50ms USER timer
+continually due. In `diagnostic2`, batches 9402–10002 retire exactly 600,000
+blocks, charging 120,000ms with zero idle charges. All 2,076 GetMessageA
+returns in that window dispatch timer 1 to HWND 0x10001, thread 1. The exact
+ordinary DOWN/UP remain queued; native hover remains pending and unpolled.
+`aoe1` now registers 5,000,000 blocks/s. Every block stays charged; USER timer
+periods, deadlines, callbacks, input FIFO and native hover completion remain
+unchanged. Authored interpreted x86/public USER timer tests fail at the old
+registered default and pass after the change, including unchanged due-time
+and cancellation controls. Existing service-clock and protected deferred
+consumer/hover controls pass. Node 24.18.1 locked full build and LoadPE caller
+gate pass.
+
+Fresh `original` uses the registered app/default service clock, cooperative
+software rendering/audio, default 1,000-block slices and no clock overrides.
+Ordinary Escape skips the logos; Single Player → Campaign → new name AOE →
+Reign of the Hittites → explicitly Homelands → briefing OK reaches the world.
+At 117003, `original/selected-before.png` shows Hatti Villager 25/25 at about
+(340,220). One ordinary right-click at (420,260), batch 118003, moves that
+selected villager to about (408,232) and reveals shore in
+`original/selected-after.png`, batch 119003. Stop at this first response:
+no construction, production, combat, settlement continuation or perf capture.
+
+Tested base is `832a1da3aeb0229dc493d20b2d23794dba580055`, canonical module
+SHA-256 `27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`,
+plus retained launch diff (own AoE1 and peer AoE2 registry capacity hunks).
+The peer's subsequent CLI wait changes are separate work. Two earlier
+observer errors (BigInt serialization and a missing diagnostic property)
+closed their scopes as failed; neither endpoint was reused. The clean
+diagnostic and final original both have normal quit ACK, runtime/controller/
+native/outer exit 0, both EOFs, gzip finish/fsync and no leaks. All 129 media
+pins still match afterwards. No guest patch, imported save, historical module,
+Wine, worker, benchmark box or deployment was used; all box fields are null.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "a4341b54407c0fbfb53875e4a5c4eac7004e9f00a2708a7c9e2a812bf2e8c6c2",
+      "sha256": "28809d1e2b787e51c17f57466a3b68a6fdf9215f36d4cf0b9afc9e32544e7c6d",
+      "reason": "AoE Trial registered CLI CPU capacity only: preserves every retired block charge and unchanged USER timer deadlines, callback/thread/HWND lifetimes, renderer hover and native pump completion. Original 50ms timer overload measured; authored x86 public USER RED/GREEN exercises charged work and deadline delivery. AoE II capacity hunk remains its author’s change."
+    }
+  ]
+}
