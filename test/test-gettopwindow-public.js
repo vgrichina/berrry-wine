@@ -81,7 +81,7 @@ async function guest(module, desktop, sharedRenderer, base) {
     assert.deepEqual(Buffer.from(raw(proc,procBytes.length)),procBytes);
     for(const p of allocations.reverse())e.guest_free(p);
   }
-  return {...f,e,renderer,api,create,destroy,position,cleanup,calls:()=>calls};
+  return {...f,e,renderer,api,create,destroy,position,cleanup,alloc,raw,wr,rd,input,str,entries,live,calls:()=>calls};
 }
 
 async function run() {
@@ -139,6 +139,7 @@ async function run() {
       if(root) {
         // Real renderer-only show/raise through the installed production import:
         // it publishes a new authority stamp while WAT local ranks stay fixed.
+        a.position(ah,1); // Establish a lower local rank through public SetWindowPos.
         const rank=a.e.wnd_z_get(ah);a.host.show_window(ah,4);
         test('authority reorders local records independently of WAT rank',()=>{
           console.log('OBS authority reorder '+JSON.stringify({rank,rank2:a.e.wnd_z_get(ah2),rows:root.snapshot().rows}));
@@ -224,4 +225,4 @@ async function run() {
   console.log(JSON.stringify(summary,null,2));assert.equal(summary.failed,0,'public GetTopWindow desktop order');
 }
 if(require.main===module)run().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
-module.exports={run};
+module.exports={run,guest};
