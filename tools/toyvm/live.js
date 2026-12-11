@@ -177,11 +177,14 @@ class LiveRun {
       // live in the guest's writable layer (tempFiles), exactly as if SETUP
       // had run, so the program may rewrite them; nothing on the host changes.
       seedFiles = {},
+      // The machine's own log lines (EXEC, files, mode sets): off on the page,
+      // `--log` on the headless driver.
+      log = null,
     } = opts;
     Object.assign(this, {
       canvas, exe, files, cpu, args, msPerFrame, slice, onStatus, onFrame, onTick, autoKey,
       variant, mips, paced, audioContext, sound, soundPref, env, card,
-      pspSeg, loadSeg, fileRoot, seedFiles,
+      pspSeg, loadSeg, fileRoot, seedFiles, log,
       jitWanted: jit, jitUrl, jitBackend, jitOptions,
     });
     this.jit = null;
@@ -246,7 +249,7 @@ class LiveRun {
       env: this.env,
       sound: this.card,
       fileRoot: this.fileRoot,    // the page: the mounted map IS the directory
-      log: () => {},
+      log: this.log || (() => {}),
     });
     // Named, because a region install instantiates a SECOND module over this
     // memory and has to import the same two closures: a fresh pair built there

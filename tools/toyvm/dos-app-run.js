@@ -23,6 +23,7 @@
 //                picture's own resolution, as the canvas shows it)
 //   png:FILE     screenshot of what the canvas shows
 //
+// --log prints the machine's log (EXEC, exit codes, mode sets) with guest times.
 // --exe=NAME runs another program from the same root; --save-files=DIR copies
 // out what the guest wrote; --wav=FILE the sound; --json=FILE everything.
 //
@@ -154,11 +155,15 @@ async function main() {
   if (typeof globalThis.cancelAnimationFrame !== 'function') globalThis.cancelAnimationFrame = () => {};
 
   const canvas = stubCanvas();
+  let stamp = () => 0;                  // the script's guest clock, once it exists
   const run = new live.LiveRun({
     canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu: spec.cpu,
     mips, paced: false, env: spec.env, card: spec.card, fileRoot: rootDir,
     seedFiles: Object.fromEntries(spec.config.map(c => [c.name, Buffer.from(c.text, 'latin1')])),
     slice: 1e5,
+    // --log prints the machine's own lines (exec, exit codes, mode sets),
+    // each stamped with the guest second it happened at.
+    log: flag('log') ? (msg) => console.log(`[${stamp().toFixed(2)}s] ${msg}`) : null,
   });
   await run.start();
   const s = run.session, m = run.machine;
@@ -182,6 +187,7 @@ async function main() {
   const guestNow = () => s.dispatched / speed;
   let virtualOffset = 0;                // guest time skipped while blocked on a key
   const now = () => guestNow() + virtualOffset;
+  stamp = now;
   const t0 = Date.now();
   const frameEvery = 1 / 70;
   let nextFrame = 0, lastHash = 0, second = 0;
