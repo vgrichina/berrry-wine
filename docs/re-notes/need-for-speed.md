@@ -31,6 +31,54 @@ the missing `sgl.dll` receives the loader's synthetic success handle; its
 subsequent missing exports cause startup to exit. Explicit selection avoids
 that unrelated route without modifying the executable.
 
+### Fresh public II SE 3Dfx first response (2026-12-11)
+
+The registered `nfs2se_glide_demo` already reaches a controllable first race
+on current main. Its original public `NFS2SEA.EXE` matches the SHA-256 above;
+all 73 files in `build/nfs2se-demo/` are covered by
+`build/nfs2se-browser.json`. The fixture planner reports local-complete, with
+presence/size verification only. This run additionally hashes every local
+payload and the inventory; it does not revalidate the absent source archive,
+establish native installer acceptance, or substitute the software II demo,
+retail SE recovery, or NFS III.
+
+Fresh CLI startup uses the registered THRASH_DRIVER=1, default cooperative
+threads, service clock at 5000 blocks/s, shipped assets/settings and audio.
+Glide uses the normal software executor fallback on this GPU-less CLI. The
+demo goes directly through loading, its opening camera movement and red,
+amber and green lights; there is no menu walk in this edition. Wait for the
+opening sequence to finish rather than treating its moving camera as driving.
+
+At batch 130000, the player remains stationary at HUD speed 0 and race clock
+1.50. One Up-arrow down, 10000 ordinary batches, Up-arrow up, then 2000 release
+batches produces HUD speed 3 at race clock 2.37 and visible forward movement
+of the player's road view. Both physical key edges are consumed in the input
+trace. This 0.87-second **displayed race-clock** observation interval is not
+the CPU-service clock interval; the latter advances much farther at the
+unchanged low registered capacity. No clock override or capacity correction
+was used. Execution stops at that first response, without steering or further
+race progression. This is player input after an earned stationary start, not
+an attract-demo observation.
+
+Earlier presses during the opening camera and immediately after green lights
+left speed zero; those observations are retained as unsuccessful attempts,
+not an emulator RED/GREEN regression. A separately fresh ordinary run gives
+the response above. No generic emulator blocker was established, so this task
+changes documentation only and adds no artificial repair or test.
+
+Evidence: `scratch/runs/nfs2se-current-first-driving-runtime-fix-20261211T3692/`.
+The tested Node 24 module is SHA-256
+`080a9482eade4953e08277d88cb5ae1a2cbb82bfbaeb2a09d80358bc341e755b`, built from
+`ef40094f9` plus the recorded, then-uncommitted SetWindowPos patch subsequently
+published as `1781d38b7`. The locked full build and seven focused Glide,
+input, clock and host-lifetime controls pass. Both game/controller/native
+supervisor scopes finish with status 0, both output EOFs and no tracked leak.
+The successful run's outer tool execution reports 143 and its launcher-close
+receipt is missing; that outer wrapper remains UNKNOWN rather than being
+reported as clean. Its actual game and supervisor receipts remain distinct.
+No closed endpoint was contacted again. Selected before/after screenshots,
+original file hashes, commands and closure limitations are retained in the run.
+
 All 50 decorated Glide exports resolve after adding `grTexCombineFunction`
 and `guFogGenerateExp`. Driver index `0x4d4fc8` is 1, init pointer `0x5553f8`
 is `0x48dd34`, and `0x4d4978` marks completed video initialization. The public
