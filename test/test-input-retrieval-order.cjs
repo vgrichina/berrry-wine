@@ -1,5 +1,7 @@
 'use strict';
 
+// Direct invocation (Node 24): node test/test-input-retrieval-order.cjs
+
 // Production Get/PeekMessage fetch + route, flagged shared producer/consumer,
 // registry/ancestry, hotkey translation, keyboard frame and return confirmation.
 // Seams: compact memory placements, registry/registration publication, identity
@@ -9,7 +11,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 const {sourceFunction} = require('./wat-source-function');
-const {compile} = require('../tools/watx');
+const {imports: sourceImports, compileFixture} = require('./message-source-fixture.cjs');
 const root = path.resolve(__dirname, '..');
 const MSG=1024, REGS=512, WINDOWS=12288, OWNERS=13000, Q=16384, STRIDE=1040, FLAGS=40000;
 const A=0x10001, B=0x10002, CHILD=0x10003, POPUP=0x10004, FOREIGN=0x10005;
@@ -36,37 +38,7 @@ function closure(overrides={}, {peek=false}={}) {
   if(peek) selected['src/09a5-handlers-window.wat']=[...groups['src/09a5-handlers-window.wat'],'handle_PeekMessageA_fetch'];
   const functions=Object.entries(selected).flatMap(([file,names])=>names.map(n=>sourceFunction(sources[file],n))).join('\n');
   const defined=new Set(Object.values(selected).flat());
-  // Read only signatures for out-of-scope callees, never execute their bodies.
-  const imports=[...new Set([...functions.matchAll(/\(call \$([^\s()]+)/g)].map(m=>m[1]))]
-    .filter(n=>!defined.has(n)).map(n=>{
-      let fn;
-      for(const src of Object.values(sources)) {try {fn=sourceFunction(src,n);break;}catch {}}
-      // Imported host signatures live outside these fragments.
-      if(!fn) {
-        const signatures={gs32:[2,0],gl32:[1,1],g2w:[1,1],memcpy:[3,0],heap_alloc:[1,1],heap_free:[1,0],
-          lock_wnd_acquire:[0,0],lock_wnd_release:[0,0],host_check_input:[0,1],host_check_input_token:[0,1],
-          host_check_input_hwnd:[1,1],host_check_input_lparam:[0,1],host_input_validate:[1,1],
-          host_input_consumed:[5,1],host_foreground_window:[0,1],host_get_key_down_state:[1,1],
-          host_get_ticks:[0,1],host_get_window_rect:[2,0],host_log_i32:[1,0],
-          wnd_mouse_msg_origin_x:[1,1],wnd_mouse_msg_origin_y:[1,1],vsock_pump:[0,0],
-          defwndproc_do_nccalcsize:[1,0],nc_flags_set:[2,0],nc_flags_clear:[2,0],
-          nc_flags_scan_filtered:[5,1],paint_scratch_take:[0,1],ctrl_table_get_class:[1,1],
-          ctrl_is_subclassed:[1,1],update_validate_rect:[5,1],peek_spin_step:[0,1],peek_spin_arm:[0,0],
-          console_input_target:[2,1],native_user_event:[2,0],input_retarget_stale_capture:[1,0],
-          paint_drain_native_control_paints:[0,1],paint_select_next_dirty:[0,1],
-          mm_timer_thread_owned:[0,1],mm_timer_due_slot:[0,1],host_input_pump_idle:[4,0],
-          wnd_max_get:[1,1],wnd_min_get:[1,1],client_rect_wh_packed:[1,1],
-          paint_flag_clear_hwnd:[1,0],paint_seed_child_paints:[1,1],mm_timer_consume_slot:[1,0],
-          hook_dispatch_enter:[1,1],ctrl_style_disabled:[1,1]};
-        assert.ok(signatures[n], 'declare explicit signature seam '+n);
-        const [p,r]=signatures[n];
-        return `(import "seam" "${n}" (func $${n} ${p?`(param ${'i32 '.repeat(p)})`:''} ${r?'(result i32)':''}))`;
-      }
-      const header=fn.slice(0,fn.search(/\(local |\n    (?!  |\(param|\(result)/));
-      const params=[...header.matchAll(/\(param[^)]*\)/g)].join(' ');
-      const result=header.match(/\(result[^)]*\)/)?.[0]??'';
-      return `(import "seam" "${n}" (func $${n} ${params} ${result}))`;
-    }).join('\n');
+  const imports=sourceImports(functions,defined,overrides);
   const globals=[...new Set([...functions.matchAll(/\(global\.(?:get|set) \$([^\s()]+)/g)].map(m=>m[1]))];
   const values={reg_base:REGS,current_thread_id:1,main_hwnd:A,focus_hwnd:A,
     WND_RECORDS:WINDOWS,WND_THREAD_TABLE:OWNERS,MAX_WINDOWS:8,wnd_find_hint0:-1,wnd_find_hint1:-1,
@@ -83,7 +55,7 @@ function closure(overrides={}, {peek=false}={}) {
     globals.map(n=>{const type=/^input_sync_keys[0-3]$/.test(n)?'i64':'i32';
       return `(global $${n} (mut ${type}) (${type}.const ${values[n]??0}))\n(export "${n}" (global $${n}))`;}).join('\n')+
     '\n'+functions+'\n'+Object.entries(exports).map(([n,[kind,target]])=>`(export "${n}" (${kind} $${target}))`).join('\n');
-  return {wat,bytes:compile(wat,new Map(),{mode:'production'}).wasmBinary};
+  return {wat,bytes:compileFixture(wat)};
 }
 function fixture(module) {
   let e,depth=0,heap=60000,current={},failAlloc=false,consoleTarget=0;
