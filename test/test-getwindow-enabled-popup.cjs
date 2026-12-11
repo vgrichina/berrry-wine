@@ -82,6 +82,7 @@ function desktop(ctx, imports, remote = []) {
     wnd_lookup_class: () => 0x80, wnd_lookup_title: () => 0,
     wnd_get_parent: h => by(h).isChild ? by(h).parentHwnd : 0,
     wnd_get_owner: h => by(h).ownerHwnd || 0,
+    wnd_z_get: h => by(h).zOrder,
   };
   let published = [], snapshots = 0;
   d.call = request => {
