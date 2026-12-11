@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "7efa0d6656860d00875ec96a43c28031de533799a6677af012b0e1e6d4ccf314",
+      "sha256": "3a27b9336cf8709865291ef58a755c6b6a2358a39aa066f07c26e1e971b4cbd6",
+      "reason": "20261211 scoped current-thread ANSI WM_GETTEXT output translation review. The added branch follows unchanged native/builtin/dialog/owner-thread routing and tests existing target Unicode metadata. The public stdcall frame stays intact while wnd_send_gettext_ansi holds a capacity-sized private UTF16 allocation in WAT locals across wnd_send_message. Existing invocation child/root/depth and completed ESP guards remain authoritative. The helper tests wnd_send_completed before any copy/free/return; incomplete converted sends trap for existing host-quiescent recovery. Completed output uses the existing bounded ACP encoder, independent of caption or callback claimed count; nested sends allocate separate storage. No HWND/procedure lookup after callback replacement/destruction; no shared scratch, callback continuation, Win16, length, SETTEXT, W-to-ANSI, subclass encoding model or general ownership change. Canonical real RegisterClassExW/CreateWindowExW/IsWindowUnicode x86 guest tests and matching A/A and W/W controls in sendmessage-ansi-unicode-gettext-20261211T3160. General ownership remains pending."
+    }
+  ]
+}

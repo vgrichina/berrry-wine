@@ -8777,6 +8777,22 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
+    ;; Translate only ANSI WM_GETTEXT output for current-thread Unicode
+    ;; guest procedures. Native/builtin, W entry, Win16 and owner-thread
+    ;; transport have already retained their existing routing above.
+    (if (i32.and
+          (i32.and (i32.eq (local.get $arg1) (i32.const 0x000D))
+                   (i32.eqz (global.get $sendmessage_wide)))
+          (i32.and
+            (i32.and (i32.eqz (global.get $code16))
+                     (i32.eq (local.get $owner_tid) (global.get $current_thread_id)))
+            (i32.ne (call $wnd_unicode_get (local.get $arg0)) (i32.const 0))))
+      (then
+        (i32.store (global.get $reg_base) (call $wnd_send_gettext_ansi
+          (local.get $arg0) (local.get $arg2) (local.get $arg3)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     ;; Only current-thread ANSI WM_SETTEXT to an actual Unicode guest proc
     ;; needs an input copy here. W entry, native/builtin targets, Win16 and
     ;; owner-thread sends keep their existing routes. The synchronous sender

@@ -667,6 +667,35 @@
         (call $heap_free (local.get $buf))))
     (local.get $result))
 
+  ;; ANSI WM_GETTEXT to an admitted current-thread Unicode guest procedure.
+  ;; Capacity, not caption length or callback LRESULT, bounds this invocation's
+  ;; UTF-16 allocation and the existing ACP encoder's output/read loop. Each
+  ;; encoded unit consumes at least one byte, so max-1 bytes also limits reads
+  ;; to max-1 WCHARs. The callback never receives the caller's ANSI buffer.
+  (func $wnd_send_gettext_ansi (param $hwnd i32) (param $capacity i32) (param $out i32) (result i32)
+    (local $buf i32) (local $size i32) (local $result i32)
+    (if (i32.or (i32.eqz (local.get $out))
+                (i32.gt_u (local.get $capacity) (i32.const 0x3FFFFFFF)))
+      (then (return (i32.const 0))))
+    ;; Even a zero-capacity send still invokes the procedure once with its
+    ;; original wParam; supply an owned WCHAR without touching caller output.
+    (local.set $size (select (i32.shl (local.get $capacity) (i32.const 1))
+      (i32.const 2) (local.get $capacity)))
+    (local.set $buf (call $heap_alloc (local.get $size)))
+    (if (i32.eqz (local.get $buf)) (then (return (i32.const 0))))
+    (call $gs16 (local.get $buf) (i32.const 0))
+    (drop (call $wnd_send_message (local.get $hwnd) (i32.const 0x000D)
+      (local.get $capacity) (local.get $buf)))
+    ;; A bounded incomplete send is not a callback return. Trap before copy,
+    ;; free or public return; existing host-quiescent recovery owns that run.
+    (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+    (if (local.get $capacity)
+      (then
+        (local.set $result (call $wide_to_ansi
+          (local.get $buf) (local.get $out) (local.get $capacity)))))
+    (call $heap_free (local.get $buf))
+    (local.get $result))
+
   ;; SendMessageW — the A path owns dispatch. Only the text-bearing messages
   ;; differ, and only when the target is one of our own controls: XP Sound
   ;; Recorder fills its format combo with CB_ADDSTRING of LoadStringW text, and
