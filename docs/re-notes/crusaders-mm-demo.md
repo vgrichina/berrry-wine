@@ -1,5 +1,63 @@
 # Crusaders of Might and Magic (demo)
 
+## Original media recovered, 2026-12-11
+
+The missing fixture is recoverable from the public 3DO demo archived as
+[Crusaders of Might and Magic Demo](https://archive.org/details/cmm_full).
+Download: https://archive.org/download/cmm_full/cmm_full.exe (26,913,995 bytes),
+SHA-256 `380a6c8d9a5e19cd038e288da48766b15b8ca2e2c46b78b8a515492d74de9932`;
+SHA-1 `eb9e907bcbfa45068a199a4d6e032f73a23ab9e5` matches the archive metadata.
+The retained installer and `RECOVERY.json` live in the registered fixture root.
+No Wine, replacement executable, patched payload or preselected renderer config
+was used. The original EXE is 1,077,248 bytes, SHA-256
+`781442e29b1d2353ddfeea803fb4b3dbbfa81ca7436968f55c6d4b928690be70`.
+
+Recovery uses 7z for the outer MSZip CAB, then the existing
+`tools/is5-extract.js` decoder. Its stock CLI stops at `textures.zip` because
+`compressedBytes` joins only two volumes. Six payloads span cabinet boundaries;
+`textures.zip` spans data4 through data11 and `CaDEMOb.msh` spans data12 through
+data14. The retained `recover.cjs` joins every containing volume's recorded
+last fragment (or final first fragment), requires the concatenation to equal
+the catalog's compressed size, decodes it with `inflateChunks`, and requires
+the exact expanded size. Other files use `extractFile` unchanged. All 356
+payload files total 31,993,173 bytes; 350 independently extracted by unshield
+match byte for byte. All 384 members of the recovered texture ZIP pass CRC
+validation. The 355 companion manifest entries use the registered guest
+installation directory. The old 358-file observation has no retained complete
+manifest here, so equality with that historical mounted tree is unverified.
+
+Current-main Node 24 ordinary registered launches now load the original guest.
+The EXE enumerates both `gfx_*.dll` files and deliberately prompts when there
+is more than one (`0x47508b`); `0x4750a6` and `0x4750c8` compare the native
+MessageBox result against IDNO=7 before choosing a renderer. In one fresh run,
+focused Yes accepted balanced Enter at batches 500/501 and the guest called
+LoadLibraryA("gfx_d3d.dll"). In the separate software-choice run, balanced No
+mouse down/up at (355,277), batches 100/101, produced the `gfx_sw.dll` prompt;
+balanced Enter at 102/103 selected its focused Yes button and the guest called
+LoadLibraryA("gfx_sw.dll"). No direct dialog command or automatic DLL response
+was used. These are actual guest branches, not an inference from the older
+IDNO/Worker-shadow tests. The immediate API trace return line precedes deferred
+modal completion and must not be read as a final asynchronous result.
+
+The D3D run's 50,000-batch control request exceeded its 60-second ACK deadline
+and closed; its completion is UNKNOWN (actual terminal batch 103973). No
+subsequent command contacted that scope. An earlier stdin-closed launch was
+also deliberately terminated before taking guest steps. Both native supervisor
+receipts report no tracked leaks. The fresh software run completed through
+109104, after original data reads advanced through the texture ZIP; its sampled
+PC is in the original software DLL's RGB pixel conversion, with two queued
+flips and a white canvas. It was parked upon discovering a new active UT2003
+browser task, to serialize execution, then closed with ordinary quit at
+109104 (exit 0, supervisor leaked=false). The DLL prompt is passed, but the
+requested next title/menu or playable state remains unverified. The remaining
+investigation is post-load rendering/startup, not missing media or a rejected
+native dialog result; no specific runtime defect has been established.
+
+Evidence and the reproducible extraction script:
+`scratch/runs/crusaders-startup-20261211T2884/` (source metadata/headers,
+per-file SHA-256 manifest, extraction audit, native input commands and logs).
+No startup-input defaults or runtime source changed.
+
 ## Current-main startup investigation, 2026-12-10
 
 The bounded registered Node 24.18.1 launch
