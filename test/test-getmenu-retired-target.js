@@ -2,7 +2,7 @@
 
 // Win98 emulator guest USER validity compatibility. Full production module,
 // loaded PE and public x86 thunks; no real input, Wine or Windows oracle.
-// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-gettopwindow
+// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenu
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
