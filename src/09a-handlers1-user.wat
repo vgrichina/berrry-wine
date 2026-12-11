@@ -1022,14 +1022,18 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)
   )
 
-  ;; 94: GetDlgCtrlID(hwnd) → the control id in this window's CONTROL_TABLE row
+  ;; 94: GetDlgCtrlID(hwnd) → this live window's full control ID.
   (func $handle_GetDlgCtrlID (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Retirement precedes control-row cleanup. Only a live guest HWND may
     ;; read its ID; destruction callbacks still run before retirement.
     (i32.store offset=0 (global.get $reg_base)
       (if (result i32) (call $wnd_lookup_live (local.get $arg0))
         (then (call $ctrl_table_get_id (local.get $arg0)))
-        (else (i32.const 0))))
+        (else
+          (if (result i32) (i32.or (i32.eqz (local.get $arg0))
+              (call $wnd_lookup_retired (local.get $arg0)))
+            (then (i32.const 0))
+            (else (call $host_get_window_info (local.get $arg0) (i32.const 11)))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
 

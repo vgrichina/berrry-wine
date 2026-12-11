@@ -117,7 +117,8 @@ async function main(module) {
    const last=a.call(a.rd(iat('GetLastError')));
    check(label+' ID',()=>assert.equal(result,expected>>>0));
    check(label+' no mutation',()=>assert.deepEqual(after,before));
-   check(label+' no host effects',()=>assert.deepEqual(effects,[]));
+   check(label+' only read-only ID query',()=>assert.deepEqual(effects,
+     !h||e.wnd_lookup_live(h)||e.wnd_lookup_retired(h)?[]:[['get_window_info',h|0,11]]));
    check(label+' inherited LastError',()=>assert.equal(last,0x12345678));
    console.log('OBS '+JSON.stringify({label,h,result,last}));
  }
