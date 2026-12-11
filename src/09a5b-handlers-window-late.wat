@@ -3143,25 +3143,68 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
   )
 
-  ;; 667: GetDlgItemTextW(hDlg, nIDDlgItem, lpString, cchMax) — the same read
-  ;; GetDlgItemTextA does, staged through an ANSI buffer of the same character
-  ;; count and widened into the caller's. It used to answer "" for every
-  ;; control, which is a wrong answer rather than a missing one.
-  (func $handle_GetDlgItemTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $len i32)
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+  ;; 667: GetDlgItemTextW(hDlg, nIDDlgItem, lpString, cchMax).
+  ;; Resolve the child before sending WM_GETTEXT in its procedure's encoding.
+  ;; A Unicode procedure owns UTF-16 output, independently of its caption.
+  (func $dlg_item_text_encoded (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $unicode i32) (result i32)
+    (local $tmp i32) (local $len i32) (local $ctrl i32) (local $valid i32)
+    (local $wide i32) (local $class i32)
+    ;; Keep the ANSI and Win16 consumers on the unchanged byte helper.
+    (if (i32.eqz (local.get $unicode))
+      (then (return (call $dlg_item_text_ansi
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))))
     (if (i32.or (i32.eqz (local.get $arg2)) (i32.le_s (local.get $arg3) (i32.const 0)))
-      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+      (then (return (i32.const 0))))
     (call $gs16 (local.get $arg2) (i32.const 0))
-    (local.set $tmp (call $heap_alloc (local.get $arg3)))
-    (if (i32.eqz (local.get $tmp))
-      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
-    (call $gs8 (local.get $tmp) (i32.const 0))
-    (local.set $len (call $dlg_item_text_ansi
-      (local.get $arg0) (local.get $arg1) (local.get $tmp) (local.get $arg3)))
-    (drop (call $ansi_to_wide (local.get $tmp) (local.get $arg2) (local.get $arg3)))
-    (call $heap_free (local.get $tmp))
-    (i32.store offset=0 (global.get $reg_base) (local.get $len))
+    ;; NULL parent must not select an unrelated top-level ID-zero row.
+    ;; Retirement outranks a renderer publication still awaiting teardown.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (local.get $valid)
+      (then (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $ctrl)))
+      (then (return (i32.const 0))))
+    (local.set $wide (call $wnd_unicode_get (local.get $ctrl)))
+    ;; Stock WAT controls store ANSI except W-created EDIT/RichEdit. Guest
+    ;; subclasses and native DLL procedures follow the HWND encoding marker.
+    (if (i32.ge_u (call $wnd_table_get (local.get $ctrl)) (global.get $WNDPROC_BUILTIN))
+      (then
+        (local.set $class (call $ctrl_table_get_class (local.get $ctrl)))
+        (if (i32.eqz (i32.or (i32.eq (local.get $class) (i32.const 2))
+              (i32.or (i32.eq (local.get $class) (i32.const 24))
+                      (i32.eq (local.get $class) (i32.const 25)))))
+          (then (local.set $wide (i32.const 0))))))
+    (if (i32.eqz (local.get $wide))
+      (then
+        (local.set $tmp (call $wmsg_narrow_in
+          (i32.const 0) (i32.const 0x000D) (local.get $arg3) (local.get $arg2)))
+        (if (i32.eqz (local.get $tmp))
+          (then (return (i32.const 0))))))
+    (local.set $len (call $wnd_send_message
+      (local.get $ctrl) (i32.const 0x000D) (local.get $arg3)
+      (select (local.get $tmp) (local.get $arg2) (local.get $tmp))))
+    ;; Never copy/free output still owned by an incomplete bounded callback.
+    ;; Host quiescent recovery owns that failure, as in GetWindowTextA/W.
+    (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+    (if (local.get $tmp)
+      (then
+        (call $gs8 (i32.add (local.get $tmp)
+          (select (local.get $len) (i32.sub (local.get $arg3) (i32.const 1))
+            (i32.lt_u (local.get $len) (local.get $arg3)))) (i32.const 0))))
+    (call $wmsg_widen_out
+      (i32.const 0x000D) (local.get $arg3) (local.get $arg2) (local.get $tmp))
+    (local.get $len)
+  )
+
+  (func $handle_GetDlgItemTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store (global.get $reg_base) (call $dlg_item_text_encoded
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
   ;; 668: SetDlgItemTextW — BOOL, 3 args stdcall
