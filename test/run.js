@@ -14307,6 +14307,7 @@ if (VERBOSE) {
       ` decline-reasons=${reasons.join(',') || 'none'} readback-sites=${sites.join(',') || 'none'}` +
       ` buffer-draws=${st(74)} buffer-uploads=${st(72)} buffer-hits=${st(73)}` +
       ` lock-current=${st(76)} lock-fills=${st(77)} uploads-folded=${st(78)}` +
+      ` cache-misses: buffer=${st(90)} texture=${st(91)} fixed-tl=${st(92)} fixed-ps=${st(93)} guest-vs=${st(94)}` +
       ` active=${instance.exports.d3d9_gps_active()}`);
   }
 

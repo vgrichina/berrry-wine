@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // The D3D9 GPU-stream texture cache (src/09akg-d3d9-gps.wat $d9g_texture,
-// 256 slots hashed by texture object, 8-slot probe window, a full window
-// evicts its home slot) must not evict a texture an earlier stage of the
+// 2048 slots hashed by texture object, 8-slot probe window, a full window
+// evicts one of its slots in rotation) must not evict a texture an earlier stage of the
 // same draw has just looked up: the BIND that follows names both ids.
 //
 // GTA III (RenderWare on D3D8) crashed ~450k batches into "Give Me Liberty"
@@ -15,7 +15,9 @@
 // texture; F0..F7 are textures whose home slots are U's home .. home+7,
 // each drawn once alone so it lands in its home slot; then one draw binds
 // F0 at stage 0 (a hit in U's home slot) and U at stage 1 (a miss on a full
-// window). Before the fix the software executor fails that BIND.
+// window). Before the fix the software executor fails that BIND. The pool
+// is created after U and grows until it holds all eight homes (the hash
+// wraps at 2048 x 64 bytes of heap).
 //
 // Self-contained: a synthetic PE (tools/kernel32-native-fixture.js) in the
 // render harness, real x86 CALLs into d3d9.dll's exports and the published
@@ -29,7 +31,7 @@ const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
 const apis = require('../src/api_table.json');
 
-const POOL = 640;  // textures to pick the colliding homes from
+const POOL_MAX = 8192;  // textures to pick the colliding homes from, at most
 const RED = 0xffff0000, BLUE = 0xff0000ff, GREEN = 0xff00ff00;
 const bits = n => new Uint32Array(new Float32Array([n]).buffer)[0];
 
@@ -129,14 +131,13 @@ async function main() {
     ok('IDirect3DTexture9_UnlockRect', t, 0);
     return t;
   };
-  const home = t => (e.guest_to_wasm(t) >>> 6) & 255;
-  const pool = Array.from({ length: POOL }, () => texture(RED));
+  const home = t => (e.guest_to_wasm(t) >>> 6) & 2047;
   const u = texture(GREEN), hu = home(u);
-  const fills = [];
-  for (let k = 0; k < 8; k++) {
-    const f = pool.find(t => home(t) === ((hu + k) & 255));
-    assert(f, `the pool holds a texture homed at U's home + ${k}`);
-    fills.push(f);
+  const fills = new Array(8).fill(0);
+  for (let n = 0; fills.includes(0); n++) {
+    assert(n < POOL_MAX, `the pool holds a texture homed at each of U's home .. home + 7 (${fills})`);
+    const t = texture(RED), k = (home(t) - hu) & 2047;
+    if (k < 8 && !fills[k]) fills[k] = t;
   }
 
   ok('IDirect3DDevice9_SetRenderState', device, 137, 0);

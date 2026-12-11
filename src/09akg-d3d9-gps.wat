@@ -136,23 +136,46 @@
   ;; w, h} ($d9g_present_target), +2956 last Present placed (1: the window
   ;; shows the source rect moved and/or stretched, not the whole back buffer
   ;; at 0,0 -- d3d9_gps_present_placed), +4096 fixed scratch (DFX1 288 +
-  ;; 6 x 192 rows), +5632 fixed PS cache 32 x {id, len, key 1440}, +52224
-  ;; texture cache 256 x 80 {t, id, w, h, levels, fmt, seq[13], -},
-  ;; +72704 buffer cache 64 x {buf, seq, len, id}, +73728 VS constant
+  ;; 6 x 192 rows), +5632 fixed PS cache 32 x {id, len, key 1440},
+  ;; +52224 (unused, 20480: the old 256-slot texture cache), +72704
+  ;; (unused, 1024: the old 64-slot buffer cache), +73728 VS constant
   ;; shadow 256 x 16, +77824 shadow valid, +77840 fixed VS c0..c11
-  ;; staging, +78080 fixed T&L cache 16 x {vs, ps, len, key 1440},
+  ;; staging, +78080 (unused, 23232: the old 16-entry fixed T&L cache),
   ;; +101312 guest VS cache 32 x {ptr, len, sum, d3d8 decl, id},
   ;; +101952 implicit-DCL table (16 words, see 09af1 $vc_implicit_dcl),
-  ;; +102400 fixed T&L lighting-shape keys 16 x 64 (beside +78080's
-  ;; entries), +103424 DLT1 block (128 + 8 x 128), +104576 its shape key
-  ;; (64), +104640 DFX1 with the real matrices (288), +104928 lit VS
-  ;; c40..c95 staging (56 x 16), +105824 its memo {valid, len, matrices
-  ;; 128, DLT1 1152}, +107136 value-scratch IR (32 + 32 x 128), +111616
-  ;; fixed VS texture-matrix c16..c39 staging (24 x 16), +112000 cube face
-  ;; seqs, 256 x 312 beside the texture cache's slots (d9cpu), +191872
-  ;; d9rt surface table 128 x 32 (see "d9rt").
-
-  (global $D9G_MEM_SIZE i32 (i32.const 195968))
+  ;; +102400 (unused, 1024), +103424 DLT1 block (128 + 8 x 128), +104576
+  ;; its shape key (64), +104640 DFX1 with the real matrices (288),
+  ;; +104928 lit VS c40..c95 staging (56 x 16), +105824 its memo {valid,
+  ;; len, matrices 128, DLT1 1152}, +107136 value-scratch IR (32 + 32 x
+  ;; 128), +111616 fixed VS texture-matrix c16..c39 staging (24 x 16),
+  ;; +112000 (unused, 79872), +191872 d9rt surface table 128 x 32 (see
+  ;; "d9rt"), then the three resource caches sized for a streaming game's
+  ;; working set ("resource caches" below): +$D9G_TEXC texture cache,
+  ;; +$D9G_CUBE its cube face seqs, +$D9G_BUFC buffer cache, +$D9G_TLC
+  ;; fixed T&L cache.
+  ;;
+  ;; Resource caches (gta3-perf, 2026-12-10). The executor ids of guest
+  ;; textures and buffers, and the compiled fixed-function T&L shaders, are
+  ;; cached here, and a miss costs a CREATE plus a full re-upload (a
+  ;; texture's decode, a buffer's bytes) or a cascade compile plus two
+  ;; SHADER records -- and on the WebGL executor a synchronous program link.
+  ;; GTA III's Callahan Bridge frame uses more of each than the old sizes
+  ;; held (256 textures, 64 buffers, 16 T&L programs), so every frame missed
+  ;; ~100 texture levels, ~250 buffers and ~30 programs. Each cache is
+  ;; open-addressed: an 8-slot window from a hash of the key, a hit anywhere
+  ;; in it, and a miss filling a free slot or else evicting one in rotation
+  ;; (never one the current draw already named). Textures and buffers leave
+  ;; their slot when the guest frees the object ($d9g_tex_forget,
+  ;; $d9g_buffer_forget), so the executor holds what the guest holds.
+  (global $D9G_TEXC i32 (i32.const 195968))   ;; 2048 x 80 {t, id, w, h, levels, fmt, seq[13], P8 palette version}
+  (global $D9G_CUBE i32 (i32.const 359808))   ;; 2048 x 312 cube face seqs beside the texture slots (d9cpu)
+  (global $D9G_BUFC i32 (i32.const 998784))   ;; 1024 x 16 {buf, seq, len, id}
+  (global $D9G_TLC i32 (i32.const 1015168))   ;; 128 x 1524 {vs, ps, len, blend, hash, key 1440, shape 64}
+  (global $D9G_TEX_SLOTS i32 (i32.const 2048))
+  (global $D9G_BUF_SLOTS i32 (i32.const 1024))
+  (global $D9G_TL_SLOTS i32 (i32.const 128))
+  (global $D9G_TL_ENTRY i32 (i32.const 1524))
+  (global $D9G_MEM_SIZE i32 (i32.const 1210240))
   (global $d9g_dead (mut i32) (i32.const 0))
   (global $d9g_h (mut i32) (i32.const 0))
   (global $d9g_mem (mut i32) (i32.const 0))
@@ -177,6 +200,8 @@
   (global $d9g_rr_layout (mut i32) (i32.const 0))
   (global $d9g_rr_sampler (mut i32) (i32.const 0))
   (global $d9g_rr_buffer (mut i32) (i32.const 0))
+  ;; Executor id the last $d9g_buffer returned (a miss never evicts it).
+  (global $d9g_buf_last (mut i32) (i32.const 0))
   (global $d9g_rr_vs (mut i32) (i32.const 0))
   (global $d9g_rr_tl (mut i32) (i32.const 0))
   (global $d9g_tl_ps (mut i32) (i32.const 0))
@@ -1314,15 +1339,16 @@
   ;; ---- textures --------------------------------------------------------------
   ;; Decode mip entry $idx of texture object $t (wasm) into level $level,
   ;; face $face of executor texture $id (a cube's entry is face * levels +
-  ;; level, $d3d9_cube_index).
-  (func $d9g_upload_level (param $id i32) (param $t i32) (param $idx i32) (param $level i32) (param $face i32) (result i32)
+  ;; level, $d3d9_cube_index). $palette: the current texture palette's
+  ;; entries (wasm), read for P8 only.
+  (func $d9g_upload_level (param $id i32) (param $t i32) (param $idx i32) (param $level i32) (param $face i32) (param $palette i32) (result i32)
     (local $mip i32) (local $w i32) (local $hgt i32) (local $y i32) (local $n i32) (local $pos i32) (local $p i32)
     (local.set $mip (i32.add (local.get $t) (i32.add (i32.const 64) (i32.shl (local.get $idx) (i32.const 5)))))
     (local.set $w (i32.load (local.get $mip)))
     (local.set $hgt (i32.load offset=4 (local.get $mip)))
     (block $done (loop $bands
       (br_if $done (i32.ge_u (local.get $y) (local.get $hgt)))
-      (local.set $n (call $d3d9_texture_decode_rows (local.get $mip) (i32.load offset=36 (local.get $t)) (local.get $y)))
+      (local.set $n (call $d3d9_texture_decode_rows (local.get $mip) (i32.load offset=36 (local.get $t)) (local.get $y) (local.get $palette)))
       (if (i32.eqz (local.get $n)) (then
         (if (local.get $y) (then (call $d3d9_texture_decode_release)))
         (return (i32.const 0))))
@@ -1351,7 +1377,7 @@
   (func $d9g_texture (param $stage i32) (param $pinned i32) (result i32)
     (local $t i32) (local $levels i32) (local $fmt i32) (local $w i32) (local $hgt i32)
     (local $base i32) (local $i i32) (local $e i32) (local $slot i32) (local $id i32) (local $l i32)
-    (local $mip i32) (local $fresh i32)
+    (local $mip i32) (local $fresh i32) (local $pal i32) (local $pver i32)
     (local $cube i32) (local $faces i32) (local $f i32) (local $n i32) (local $idx i32) ;; d9cpu
     (local.set $t (call $g2w (call $d9g_tex_ptr (local.get $stage))))
     (local.set $cube (i32.eq (i32.load offset=12 (local.get $t)) (i32.const 5)))
@@ -1364,6 +1390,14 @@
       (if (i32.and (i32.eq (local.get $levels) (i32.const 1)) (i32.eqz (local.get $cube)))
         (then (return (call $d9r_rt_texture (local.get $t)))))))
     (local.set $fmt (i32.load offset=36 (local.get $t)))
+    ;; A P8 texture's colours are the device's current palette at draw time,
+    ;; so that palette's version is part of the slot's content key (+76): a
+    ;; different palette, or new entries in the same one, re-uploads every
+    ;; level. Version 0 is "never set" (decodes black).
+    (if (i32.eq (local.get $fmt) (i32.const 41)) (then
+      (local.set $pal (call $d3d9_palette_record (global.get $d9g_pw)
+        (i32.load offset=25700 (global.get $d9g_pw)) (i32.const 0)))
+      (if (local.get $pal) (then (local.set $pver (i32.load offset=1024 (local.get $pal)))))))
     (if (i32.or (i32.eqz (local.get $levels)) (i32.gt_u (local.get $levels) (i32.const 13)))
       (then (return (i32.const -10))))
     (local.set $w (i32.load offset=64 (local.get $t)))
@@ -1382,11 +1416,10 @@
       (br_if $locks (i32.lt_u (local.get $l) (local.get $n))))
     ;; The cache's format word also names the shape (cube: bit 31).
     (local.set $fmt (i32.or (local.get $fmt) (i32.shl (local.get $cube) (i32.const 31))))
-    (local.set $base (i32.add (call $d9g_m) (i32.const 52224)))
+    (local.set $base (i32.add (call $d9g_m) (global.get $D9G_TEXC)))
     (local.set $slot (i32.const -1))
     (loop $probe
-      (local.set $e (i32.add (local.get $base)
-        (i32.mul (i32.and (i32.add (i32.shr_u (local.get $t) (i32.const 6)) (local.get $i)) (i32.const 255)) (i32.const 80))))
+      (local.set $e (call $d9g_tex_slot (local.get $t) (local.get $i)))
       (if (i32.eq (i32.load (local.get $e)) (local.get $t)) (then (local.set $slot (local.get $e))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $probe (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
@@ -1402,26 +1435,25 @@
       ;; Miss: take a free probe slot, else evict the home slot.
       (local.set $i (i32.const 0))
       (loop $free
-        (local.set $e (i32.add (local.get $base)
-          (i32.mul (i32.and (i32.add (i32.shr_u (local.get $t) (i32.const 6)) (local.get $i)) (i32.const 255)) (i32.const 80))))
+        (local.set $e (call $d9g_tex_slot (local.get $t) (local.get $i)))
         (if (i32.eqz (i32.load (local.get $e))) (then (local.set $slot (local.get $e))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br_if $free (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
-      ;; A full probe window evicts its home slot -- unless an earlier stage
-      ;; of this draw sits there (GTA III: a car's env-map stage evicted its
-      ;; body texture, and the BIND named a released id: "BIND ...: slot 0
-      ;; texture N was never created or was released"). Then the next probe
-      ;; slot no earlier stage holds: at most 5 are pinned, the window is 8.
+      ;; A full probe window evicts one of its slots in rotation (the low
+      ;; bits of the id counter) -- never one an earlier stage of this draw
+      ;; holds (GTA III: a car's env-map stage evicted its body texture, and
+      ;; the BIND named a released id: "BIND ...: slot 0 texture N was never
+      ;; created or was released"). At most 5 are pinned, the window is 8.
       (if (i32.eq (local.get $slot) (i32.const -1)) (then
-        (local.set $i (i32.const 0))
+        (local.set $i (global.get $d9g_next_id))
         (loop $victim
-          (local.set $slot (i32.add (local.get $base)
-            (i32.mul (i32.and (i32.add (i32.shr_u (local.get $t) (i32.const 6)) (local.get $i)) (i32.const 255)) (i32.const 80))))
+          (local.set $slot (call $d9g_tex_slot (local.get $t) (i32.and (local.get $i) (i32.const 7))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br_if $victim (call $d9g_tex_pinned (i32.load offset=4 (local.get $slot)) (local.get $pinned))))
         (call $d9g_release (i32.load offset=4 (local.get $slot)))))
       (local.set $fresh (i32.const 1))))
     (if (local.get $fresh) (then
+      (call $d9g_stat (i32.const 91) (i32.const 1))
       (local.set $id (call $d9g_id))
       (call $gps_create (global.get $d9g_h) (local.get $id)
         (select (global.get $GPS_KIND_CUBE) (global.get $GPS_KIND_TEX2D) (local.get $cube))
@@ -1431,7 +1463,11 @@
       (i32.store offset=8 (local.get $slot) (local.get $w))
       (i32.store offset=12 (local.get $slot) (local.get $hgt))
       (i32.store offset=16 (local.get $slot) (local.get $levels))
-      (i32.store offset=20 (local.get $slot) (local.get $fmt))))
+      (i32.store offset=20 (local.get $slot) (local.get $fmt))
+      (i32.store offset=76 (local.get $slot) (local.get $pver))))
+    (if (i32.ne (i32.load offset=76 (local.get $slot)) (local.get $pver)) (then
+      (local.set $fresh (i32.const 1))
+      (i32.store offset=76 (local.get $slot) (local.get $pver))))
     (local.set $id (i32.load offset=4 (local.get $slot)))
     (local.set $f (i32.const 0))
     (loop $faces_loop
@@ -1441,7 +1477,7 @@
         (local.set $idx (i32.add (i32.mul (local.get $f) (local.get $levels)) (local.get $l)))
         (local.set $mip (i32.add (local.get $t) (i32.add (i32.const 64) (i32.shl (local.get $idx) (i32.const 5)))))
         (local.set $e (if (result i32) (local.get $cube)
-          (then (i32.add (i32.add (i32.add (call $d9g_m) (i32.const 112000))
+          (then (i32.add (i32.add (i32.add (call $d9g_m) (global.get $D9G_CUBE))
             (i32.mul (i32.div_u (i32.sub (local.get $slot) (local.get $base)) (i32.const 80)) (i32.const 312)))
             (i32.shl (i32.add (i32.mul (local.get $f) (i32.const 13)) (local.get $l)) (i32.const 2))))
           (else (i32.add (local.get $slot) (i32.add (i32.const 24) (i32.shl (local.get $l) (i32.const 2)))))))
@@ -1460,7 +1496,7 @@
         ;; uploads. Store seq+1 so a zero-content level still counts as sent.
         (if (i32.or (local.get $fresh) (i32.ne (i32.load (local.get $e)) (i32.add (i32.load offset=28 (local.get $mip)) (i32.const 1))))
           (then
-            (if (i32.eqz (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f)))
+            (if (i32.eqz (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f) (local.get $pal)))
               (then
                 (i32.store (local.get $slot) (i32.const 0))
                 (call $d9g_release (local.get $id))
@@ -1473,6 +1509,23 @@
       (br_if $faces_loop (i32.lt_u (local.get $f) (local.get $faces))))
     (local.get $id))
   ;; 1 if executor id $id is in the first $n BIND staging rows.
+  ;; Slot $i (0..7) of texture $t's probe window (wasm address).
+  (func $d9g_tex_slot (param $t i32) (param $i i32) (result i32)
+    (i32.add (i32.add (call $d9g_m) (global.get $D9G_TEXC))
+      (i32.mul (i32.and (i32.add (i32.shr_u (local.get $t) (i32.const 6)) (local.get $i))
+        (i32.sub (global.get $D9G_TEX_SLOTS) (i32.const 1))) (i32.const 80))))
+  ;; Texture $t (wasm) is being freed: its executor copy goes with it.
+  (func $d9g_tex_forget (param $t i32)
+    (local $i i32) (local $e i32)
+    (if (i32.or (i32.eqz (global.get $d9g_mem)) (i32.eqz (global.get $d9g_h))) (then (return)))
+    (loop $slots
+      (local.set $e (call $d9g_tex_slot (local.get $t) (local.get $i)))
+      (if (i32.eq (i32.load (local.get $e)) (local.get $t)) (then
+        (call $d9g_release (i32.load offset=4 (local.get $e)))
+        (i32.store (local.get $e) (i32.const 0))
+        (i32.store offset=4 (local.get $e) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $slots (i32.lt_u (local.get $i) (i32.const 8)))))
   (func $d9g_tex_pinned (param $id i32) (param $n i32) (result i32)
     (local $p i32)
     (local.set $p (i32.add (call $d9g_m) (i32.const 2848)))
@@ -1726,6 +1779,7 @@
           (then (return (i32.load (local.get $e)))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $cache (i32.lt_u (local.get $i) (i32.const 32))))
+    (call $d9g_stat (i32.const 93) (i32.const 1))
     (local.set $bundle (if (result i32) (i32.eq (local.get $len) (i32.const 1440))
       (then (call $d3d_fixed_compile_cascade6 (local.get $d) (local.get $tab) (i32.const 6) (i32.const 2) (i32.const 0)))
       (else (call $d3d_fixed_compile_cascade5 (local.get $d) (local.get $tab) (i32.const 6) (i32.const 2) (i32.const 0)))))
@@ -1890,26 +1944,44 @@
 
   ;; Executor id of 09ae buffer object $buf (guest) as GPS $kind (VBUF/IBUF),
   ;; with whatever changed since it was last sent uploaded first. Cache at
-  ;; mem+72704: 64 x {buf, seq, len, id}, round-robin eviction.
+  ;; mem+$D9G_BUFC: 1024 x {buf, seq, len, id}, an 8-slot probe window from
+  ;; a hash of $buf (see "Resource caches"). An indexed draw looks up its
+  ;; index buffer and then its vertex buffer and emits a DRAW naming both,
+  ;; so a miss never evicts the id the previous lookup returned (GTA III:
+  ;; "ibuf N was never created or was released").
+  (func $d9g_buf_slot (param $buf i32) (param $i i32) (result i32)
+    (i32.add (i32.add (call $d9g_m) (global.get $D9G_BUFC))
+      (i32.shl (i32.and (i32.add (i32.shr_u (i32.mul (local.get $buf) (i32.const 0x9E3779B1)) (i32.const 22))
+        (local.get $i)) (i32.sub (global.get $D9G_BUF_SLOTS) (i32.const 1))) (i32.const 4))))
+  ;; Buffer $buf (guest) is being freed: its executor copy goes with it.
+  (func $d9g_buffer_forget (param $buf i32)
+    (local $i i32) (local $e i32)
+    (if (i32.or (i32.eqz (global.get $d9g_mem)) (i32.eqz (global.get $d9g_h))) (then (return)))
+    (loop $slots
+      (local.set $e (call $d9g_buf_slot (local.get $buf) (local.get $i)))
+      (if (i32.eq (i32.load (local.get $e)) (local.get $buf)) (then
+        (call $d9g_release (i32.load offset=12 (local.get $e)))
+        (if (i32.eq (i32.load offset=12 (local.get $e)) (global.get $d9g_buf_last))
+          (then (global.set $d9g_buf_last (i32.const 0))))
+        (memory.fill (local.get $e) (i32.const 0) (i32.const 16))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $slots (i32.lt_u (local.get $i) (i32.const 8)))))
   (func $d9g_buffer (param $buf i32) (param $kind i32) (result i32)
+    (local $d9g_buf_last_tmp i32)
+    (local.set $d9g_buf_last_tmp (call $d9g_buffer_lookup (local.get $buf) (local.get $kind)))
+    (global.set $d9g_buf_last (local.get $d9g_buf_last_tmp))
+    (local.get $d9g_buf_last_tmp))
+  (func $d9g_buffer_lookup (param $buf i32) (param $kind i32) (result i32)
     (local $wa i32) (local $i i32) (local $e i32) (local $slot i32) (local $len i32) (local $id i32)
     (local $lo i32) (local $hi i32)
     (local.set $wa (call $g2w (local.get $buf)))
     (local.set $len (i32.load offset=24 (local.get $wa)))
     (local.set $slot (i32.const -1))
     (loop $scan
-      (local.set $e (i32.add (i32.add (call $d9g_m) (i32.const 72704)) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $e (call $d9g_buf_slot (local.get $buf) (local.get $i)))
       (if (i32.eq (i32.load (local.get $e)) (local.get $buf)) (then (local.set $slot (local.get $e))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $scan (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 64)))))
-    ;; An indexed draw looks up its index buffer and then its vertex buffer,
-    ;; and emits a DRAW naming both. If the first one is found in the slot the
-    ;; round-robin pointer names, a miss on the second would evict it and
-    ;; RELEASE its id ahead of that DRAW (GTA III: "ibuf N was never created
-    ;; or was released"). A slot just used moves the pointer past itself.
-    (if (i32.and (i32.ne (local.get $slot) (i32.const -1))
-          (i32.eq (local.get $i) (i32.add (global.get $d9g_rr_buffer) (i32.const 1))))
-      (then (global.set $d9g_rr_buffer (i32.and (local.get $i) (i32.const 63)))))
+      (br_if $scan (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
     (if (i32.ne (local.get $slot) (i32.const -1)) (then
       (if (i32.eq (i32.load offset=8 (local.get $slot)) (local.get $len)) (then
         (local.set $id (i32.load offset=12 (local.get $slot)))
@@ -1927,10 +1999,24 @@
         (return (local.get $id))))
       (call $d9g_release (i32.load offset=12 (local.get $slot)))))
     (if (i32.eq (local.get $slot) (i32.const -1)) (then
-      (local.set $i (global.get $d9g_rr_buffer))
-      (global.set $d9g_rr_buffer (i32.and (i32.add (local.get $i) (i32.const 1)) (i32.const 63)))
-      (local.set $slot (i32.add (i32.add (call $d9g_m) (i32.const 72704)) (i32.shl (local.get $i) (i32.const 4))))
-      (call $d9g_release (i32.load offset=12 (local.get $slot)))))
+      ;; Miss: a free slot in the window, else one in rotation that does not
+      ;; hold the id the previous lookup returned.
+      (local.set $i (i32.const 0))
+      (loop $free
+        (local.set $e (call $d9g_buf_slot (local.get $buf) (local.get $i)))
+        (if (i32.eqz (i32.load (local.get $e))) (then (local.set $slot (local.get $e))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $free (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
+      (if (i32.eq (local.get $slot) (i32.const -1)) (then
+        (local.set $i (global.get $d9g_rr_buffer))
+        (loop $victim
+          (local.set $slot (call $d9g_buf_slot (local.get $buf) (i32.and (local.get $i) (i32.const 7))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $victim (i32.and (i32.ne (global.get $d9g_buf_last) (i32.const 0))
+            (i32.eq (i32.load offset=12 (local.get $slot)) (global.get $d9g_buf_last)))))
+        (global.set $d9g_rr_buffer (i32.and (local.get $i) (i32.const 7)))
+        (call $d9g_release (i32.load offset=12 (local.get $slot)))))))
+    (call $d9g_stat (i32.const 90) (i32.const 1))
     (local.set $id (call $d9g_id))
     (call $gps_create (global.get $d9g_h) (local.get $id) (local.get $kind) (i32.const 0)
       (i32.const 1) (local.get $len) (i32.const 1) (local.get $len))
@@ -2021,6 +2107,7 @@
           (i32.store offset=16 (local.get $e) (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $scan (i32.lt_u (local.get $i) (i32.const 32))))
+    (call $d9g_stat (i32.const 94) (i32.const 1))
     (if (local.get $d3d8) (then (global.set $vc_implicit_dcl (i32.add (call $d9g_m) (i32.const 101952)))))
     (local.set $id (call $d9g_shader_emit (i32.add (i32.add (local.get $sw) (i32.const 24)) (local.get $len))
       (global.get $GPS_STAGE_VS)))
@@ -2437,13 +2524,14 @@
   ;; ($d3d_fixed_bind_lighting, against the real matrices), its DEFs
   ;; (c40..c95) are dropped like the matrices' and $d9g_light_values stages
   ;; them per draw; NORMAL is v11, and lighting writes oD1. The lighting
-  ;; shape key (mem+102400 + 64 i, zero when unlit) is part of the key.
-  ;; Cache mem+78080: 16 x {vs, ps, len, key 1440}.
+  ;; shape key (mem+104576, zero when unlit) is part of the key.
+  ;; Cache mem+$D9G_TLC: 128 x {vs, ps, len, d9ms blend, hash, key 1440,
+  ;; shape 64}, hashed (see "Resource caches").
   (func $d9g_fixed_tl (param $active i32) (param $fvf i32) (param $guest_ps i32) (result i32)
     (local $m i32) (local $d i32) (local $tab i32) (local $len i32) (local $i i32) (local $e i32)
     (local $bundle i32) (local $vs i32) (local $ps i32) (local $ir i32) (local $rec i32) (local $ntex i32)
     (local $uv i32) (local $set i32) (local $imp i32) (local $c i32) (local $mat i32)
-    (local $S i32) (local $D i32) (local $first i32)
+    (local $S i32) (local $D i32) (local $first i32) (local $h i32)
     (local.set $m (call $d9g_m))
     (local.set $d (i32.add (local.get $m) (i32.const 4096)))
     (local.set $tab (i32.add (local.get $d) (i32.const 288)))
@@ -2540,13 +2628,19 @@
           (call $d3d_fixed_def (i32.add (local.get $m) (i32.const 107136)) (i32.const 43)
             (f32.const 0) (f32.const 0) (f32.const 1) (f32.const 3.4028234663852886e38))
           (call $d9g_harvest (i32.add (local.get $m) (i32.const 107136)) (i32.add (local.get $m) (i32.const 104928)))))))
+    ;; The cache (see "Resource caches"): the probe window comes from a hash
+    ;; of the whole key -- the packed rows, the lighting shape and the d9ms
+    ;; blend -- and an entry matches on the hash first, then byte for byte.
+    (local.set $h (call $d9g_hash (local.get $d) (local.get $len)
+      (call $d9g_hash (local.get $S) (i32.const 64) (i32.xor (global.get $d9ms_blend) (i32.const 0x811c9dc5)))))
     (local.set $i (i32.const 0))
     (loop $cache
-      (local.set $e (i32.add (i32.add (local.get $m) (i32.const 78080)) (i32.mul (local.get $i) (i32.const 1452))))
+      (local.set $e (call $d9g_tl_slot (local.get $h) (local.get $i)))
       (if (i32.and (i32.and (i32.ne (i32.load (local.get $e)) (i32.const 0)) (i32.eq (i32.load offset=8 (local.get $e)) (local.get $len)))
-            (i32.eq (call $d9ms_tl_key (local.get $i)) (global.get $d9ms_blend))) ;; d9ms
-        (then (if (if (result i32) (call $d3g_row_eq (i32.add (local.get $e) (i32.const 12)) (local.get $d) (local.get $len))
-              (then (call $d3g_row_eq (i32.add (i32.add (local.get $m) (i32.const 102400)) (i32.shl (local.get $i) (i32.const 6))) (local.get $S) (i32.const 64)))
+            (i32.and (i32.eq (i32.load offset=16 (local.get $e)) (local.get $h))
+              (i32.eq (i32.load offset=12 (local.get $e)) (global.get $d9ms_blend)))) ;; d9ms
+        (then (if (if (result i32) (call $d3g_row_eq (i32.add (local.get $e) (i32.const 20)) (local.get $d) (local.get $len))
+              (then (call $d3g_row_eq (i32.add (local.get $e) (i32.const 1460)) (local.get $S) (i32.const 64)))
               (else (i32.const 0)))
           (then
             (if (i32.eqz (global.get $d9fv_force)) (then
@@ -2558,7 +2652,8 @@
             (i32.store (local.get $e) (i32.const 0))
             (i32.store offset=4 (local.get $e) (i32.const 0))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $cache (i32.lt_u (local.get $i) (i32.const 16))))
+      (br_if $cache (i32.lt_u (local.get $i) (i32.const 8))))
+    (call $d9g_stat (i32.const 92) (i32.const 1))
     ;; uvRequired (VS only): the stages whose coordinate set exists.
     (if (local.get $guest_ps) (then
       (local.set $i (i32.const 0))
@@ -2635,19 +2730,48 @@
         (if (i32.eqz (local.get $ps)) (then (call $d9g_release (local.get $vs)) (local.set $vs (i32.const 0))))))
     (call $d3d_fixed_free (local.get $bundle))
     (if (i32.eqz (local.get $vs)) (then (return (i32.const -8))))
-    (local.set $i (global.get $d9g_rr_tl))
-    (global.set $d9g_rr_tl (i32.and (i32.add (local.get $i) (i32.const 1)) (i32.const 15)))
-    (local.set $e (i32.add (i32.add (local.get $m) (i32.const 78080)) (i32.mul (local.get $i) (i32.const 1452))))
+    ;; A free slot of the window, else one in rotation.
+    (local.set $e (i32.const 0))
+    (local.set $i (i32.const 0))
+    (loop $free
+      (if (i32.eqz (i32.load (call $d9g_tl_slot (local.get $h) (local.get $i))))
+        (then (local.set $e (call $d9g_tl_slot (local.get $h) (local.get $i)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $free (i32.and (i32.eqz (local.get $e)) (i32.lt_u (local.get $i) (i32.const 8)))))
+    (if (i32.eqz (local.get $e)) (then
+      (local.set $e (call $d9g_tl_slot (local.get $h) (i32.and (global.get $d9g_rr_tl) (i32.const 7))))
+      (global.set $d9g_rr_tl (i32.and (i32.add (global.get $d9g_rr_tl) (i32.const 1)) (i32.const 7)))))
     (call $d9g_release (i32.load (local.get $e)))
     (call $d9g_release (i32.load offset=4 (local.get $e)))
     (i32.store (local.get $e) (local.get $vs))
     (i32.store offset=4 (local.get $e) (local.get $ps))
     (i32.store offset=8 (local.get $e) (local.get $len))
-    (call $d9ms_tl_key_set (local.get $i) (global.get $d9ms_blend)) ;; d9ms
-    (memory.copy (i32.add (local.get $e) (i32.const 12)) (local.get $d) (local.get $len))
-    (memory.copy (i32.add (i32.add (local.get $m) (i32.const 102400)) (i32.shl (local.get $i) (i32.const 6))) (local.get $S) (i32.const 64))
+    (i32.store offset=12 (local.get $e) (global.get $d9ms_blend)) ;; d9ms
+    (i32.store offset=16 (local.get $e) (local.get $h))
+    (memory.copy (i32.add (local.get $e) (i32.const 20)) (local.get $d) (local.get $len))
+    (memory.copy (i32.add (local.get $e) (i32.const 1460)) (local.get $S) (i32.const 64))
     (global.set $d9g_tl_ps (local.get $ps))
     (local.get $vs))
+
+  ;; Slot $i (0..7) of the fixed T&L cache's probe window for key hash $h.
+  (func $d9g_tl_slot (param $h i32) (param $i i32) (result i32)
+    (i32.add (i32.add (call $d9g_m) (global.get $D9G_TLC))
+      (i32.mul (i32.and (i32.add (local.get $h) (local.get $i)) (i32.sub (global.get $D9G_TL_SLOTS) (i32.const 1)))
+        (global.get $D9G_TL_ENTRY))))
+  ;; FNV-1a-style hash of $n bytes at $p, a word at a time, from $h.
+  (func $d9g_hash (param $p i32) (param $n i32) (param $h i32) (result i32)
+    (local $i i32)
+    (block $tail (loop $words
+      (br_if $tail (i32.gt_u (i32.add (local.get $i) (i32.const 4)) (local.get $n)))
+      (local.set $h (i32.mul (i32.xor (local.get $h) (i32.load (i32.add (local.get $p) (local.get $i)))) (i32.const 0x01000193)))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br $words)))
+    (block $done (loop $bytes
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (local.set $h (i32.mul (i32.xor (local.get $h) (i32.load8_u (i32.add (local.get $p) (local.get $i)))) (i32.const 0x01000193)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $bytes)))
+    (i32.xor (local.get $h) (i32.shr_u (local.get $h) (i32.const 15))))
 
   ;; ---- d9ms: gathered vertex input ------------------------------------------
   ;; A vertex input the executor cannot read in place -- a declaration
@@ -3176,7 +3300,7 @@
   ;; (d9cpu block). c250 / c251
   ;; are the prologue's DEFs. Shape: matrices (bits 0..2), indexed 8,
   ;; D3DCOLOR indices 16, tween 32, NORMAL 64.
-  ;; d9ms block +1024: the shape of each fixed T&L cache entry (16 x 4);
+  ;; d9ms block +1024: unused (64; the fixed T&L entry holds its shape);
   ;; +1536: the per-draw blend constants (up to 154 x 16).
   (global $d9ms_blend (mut i32) (i32.const 0))
   (global $d9ms_bi (mut i32) (i32.const 0))
@@ -3282,12 +3406,6 @@
     (f32.store offset=20 (local.get $p) (f32.const 1))
     (f32.store offset=40 (local.get $p) (f32.const 1))
     (f32.store offset=60 (local.get $p) (f32.const 1)))
-
-  ;; The shape a fixed T&L cache entry was compiled for.
-  (func $d9ms_tl_key (param $i i32) (result i32)
-    (i32.load (i32.add (i32.add (call $d9ms_m) (i32.const 1024)) (i32.shl (local.get $i) (i32.const 2)))))
-  (func $d9ms_tl_key_set (param $i i32) (param $v i32)
-    (i32.store (i32.add (i32.add (call $d9ms_m) (i32.const 1024)) (i32.shl (local.get $i) (i32.const 2))) (local.get $v)))
 
   ;; Cofactor (r, c) of the 3x3 of row-major matrix $mat, in f64 (exact
   ;; products of f32s, one rounding).
@@ -5444,10 +5562,11 @@
     (call $d9g_release (i32.load offset=8 (local.get $e)))
     (memory.fill (local.get $e) (i32.const 0) (i32.const 32)))
 
-  ;; A RENDERTARGET texture (wasm $t) is being freed: its level records and
-  ;; its texture-cache slot (the sampled copy) go.
+  ;; A RENDERTARGET texture (wasm $t) is being freed: its level records go
+  ;; (its texture-cache slot, the sampled copy, goes in $d9g_tex_forget,
+  ;; which every freed texture runs).
   (func $d9r_forget_texture (param $t i32)
-    (local $base i32) (local $n i32) (local $i i32) (local $e i32)
+    (local $base i32) (local $n i32) (local $i i32)
     (if (i32.eqz (global.get $d9g_mem)) (then (return)))
     (local.set $base (i32.load offset=56 (local.get $t)))
     (local.set $n (i32.mul (i32.load offset=32 (local.get $t))
@@ -5456,15 +5575,7 @@
       (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
       (call $d9r_forget (i32.add (local.get $base) (i32.mul (local.get $i) (i32.const 80))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $levels)))
-    (local.set $i (i32.const 0))
-    (loop $slots
-      (local.set $e (i32.add (i32.add (call $d9g_m) (i32.const 52224)) (i32.mul (local.get $i) (i32.const 80))))
-      (if (i32.eq (i32.load (local.get $e)) (local.get $t)) (then
-        (call $d9g_release (i32.load offset=4 (local.get $e)))
-        (i32.store (local.get $e) (i32.const 0))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $slots (i32.lt_u (local.get $i) (i32.const 256)))))
+      (br $levels))))
 
   ;; ColorFill of colour record $rec (guest; 0 = the back buffer) on the
   ;; ring: TARGETS (no depth) + CLEAR of the rect. 1 = lowered, 0 = the

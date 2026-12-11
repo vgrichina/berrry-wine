@@ -867,3 +867,13 @@ Merged inventory: 236 manual handlers. Main's 237-entry inventory loses the
 straight-line GetCursor body when the release's shared per-thread cursor read
 is integrated. Device2 immediate-drawing guards and the other main reductions
 remain. Pin: 236/58875d93b21205d21af31abe8c64c1934097c05a567caa78dcca624317395c43.
+
+## D3D8/D3D9 texture palettes (2026-12-10)
+
+`IDirect3DDevice9_SetPaletteEntries` (also D3D8's, which maps to it) stored
+nothing and returned S_OK. It now stores the device palette that
+`D3DFMT_P8` textures sample through, alongside real Get/SetCurrent palette
+handlers (the two getters were fail-fast stubs). One straight-line handler
+leaves the inventory, 229 to 228. Pin:
+228/b049b2224db3dc645408455ea2f5b8d2e662e8e560e6ef70282c8e555344a044.
+Run `20261211T0240Z-gta3-tex`.

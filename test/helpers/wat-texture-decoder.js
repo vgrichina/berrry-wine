@@ -49,6 +49,19 @@ function decode(src, width, height, format, { y0 = 0, rows = height } = {}) {
   return new Uint8Array(e.memory.buffer, dstAt, out).slice();
 }
 
+// Decode a D3DFMT_P8 level through a 256-entry PALETTEENTRY array (Uint8Array
+// of 1024 bytes R,G,B,flags), or with palette null (never set).
+function decodeP8(src, width, height, palette, { y0 = 0, rows = height } = {}) {
+  const e = instance(), out = width * Math.max(0, Math.min(rows, height - y0)) * 4;
+  const palAt = (src.length + 15) & ~15, dstAt = palAt + 1024;
+  ensure(e, dstAt + out + 16);
+  new Uint8Array(e.memory.buffer, 0, src.length).set(src);
+  if (palette) new Uint8Array(e.memory.buffer, palAt, 1024).set(palette);
+  new Uint8Array(e.memory.buffer, dstAt, out).fill(0xA5);
+  e.d3d9_tex_decode_p8(0, width, width, height, y0, rows, dstAt, palette ? palAt : 0);
+  return new Uint8Array(e.memory.buffer, dstAt, out).slice();
+}
+
 // DrawProducer option: reads the level record (w,h,pitch,bytes,bits) from the
 // producer's own memory, decodes bands of up to `bandRows` rows (a multiple of
 // four, like the shipped 64 KB band) and counts calls for cache assertions.
@@ -94,4 +107,4 @@ function inPlace({ bytes, scratchAt, bandRows = 16 }) {
   return { memory: e.memory, decoder };
 }
 
-module.exports = { decode, producerDecoder, pitchOf, inPlace };
+module.exports = { decode, decodeP8, producerDecoder, pitchOf, inPlace };

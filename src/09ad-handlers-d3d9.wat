@@ -139,10 +139,14 @@
     ;; +25680 CreateDevice BehaviorFlags, +25684 SetSoftwareVertexProcessing
     ;; (a mixed device's current mode); both survive Reset.
     ;; +25688 ClipUnion, +25692 ClipIntersection: device-owned API status.
-    (local.set $state (call $heap_alloc (i32.const 25696)))
+    ;; +25696 texture-palette directory (guest heap, lazily allocated; see
+    ;; $d3d9_palette_record), +25700 current texture palette, initially
+    ;; D3DCURRENTPALETTE_NONE (0xFFFF). Both survive Reset.
+    (local.set $state (call $heap_alloc (i32.const 25704)))
     (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
-    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25696))
+    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25704))
     (call $gs32 (i32.add (local.get $state) (i32.const 25692)) (i32.const -1))
+    (call $gs32 (i32.add (local.get $state) (i32.const 25700)) (i32.const 0xFFFF))
     (call $gs32 (i32.add (local.get $state) (i32.const 21780)) (global.get $current_thread_id))
     (loop $texture_stages
       (local.set $sampler (i32.add (call $g2w (local.get $state))
@@ -1309,6 +1313,7 @@
           (call $d3d9_shader_unbind (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 4))))
           (call $d3d8_pixel_handles_free (load.field DxObject misc1 (local.get $entry)))
           (call $d3d8_vertex_handles_free (load.field DxObject misc1 (local.get $entry)))
+          (call $d3d9_palettes_free (load.field DxObject misc1 (local.get $entry)))
           (call $heap_free (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 1680))))))
         (call $heap_free (load.field DxObject misc1 (local.get $entry)))
         (store.field DxObject misc1 (local.get $entry) (i32.const 0))
@@ -2056,25 +2061,113 @@
             (i32.store (local.get $out) (i32.const 1))))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
+  ;; ── Texture palettes (D3DFMT_P8) ─────────────
+  ;; A device owns up to 65,536 palettes of 256 PALETTEENTRYs; P8 textures
+  ;; sample through whichever one SetCurrentTexturePalette names at draw time.
+  ;; Storage is a 1,024-word directory at program +25696 of 64-palette pages
+  ;; (guest heap, allocated on first SetPaletteEntries into them). A record is
+  ;; 1,032 bytes: entries[1024], then a version word stamped from the texture
+  ;; serial whenever the entries change (0 = never set). The GPU stream keys a
+  ;; P8 texture's upload on that version, so new entries re-decode it.
+  ;; https://learn.microsoft.com/en-us/windows/win32/api/d3d9helper/nf-d3d9helper-idirect3ddevice9-setpaletteentries
+  ;; $pw is the program state's wasm address. Returns the record's wasm
+  ;; address, or 0: a number above 0xFFFF, a palette never stored (when
+  ;; $create is 0), or an allocation failure.
+  (func $d3d9_palette_record (param $pw i32) (param $number i32) (param $create i32) (result i32)
+    (local $dir i32) (local $slot i32) (local $page i32)
+    (if (i32.gt_u (local.get $number) (i32.const 0xFFFF)) (then (return (i32.const 0))))
+    (local.set $dir (i32.load offset=25696 (local.get $pw)))
+    (if (i32.eqz (local.get $dir)) (then
+      (if (i32.eqz (local.get $create)) (then (return (i32.const 0))))
+      (local.set $dir (call $heap_alloc (i32.const 4096)))
+      (if (i32.eqz (local.get $dir)) (then (return (i32.const 0))))
+      (call $zero_memory (call $g2w (local.get $dir)) (i32.const 4096))
+      (i32.store offset=25696 (local.get $pw) (local.get $dir))))
+    (local.set $slot (i32.add (call $g2w (local.get $dir))
+      (i32.shl (i32.shr_u (local.get $number) (i32.const 6)) (i32.const 2))))
+    (local.set $page (i32.load (local.get $slot)))
+    (if (i32.eqz (local.get $page)) (then
+      (if (i32.eqz (local.get $create)) (then (return (i32.const 0))))
+      (local.set $page (call $heap_alloc (i32.const 66048)))
+      (if (i32.eqz (local.get $page)) (then (return (i32.const 0))))
+      (call $zero_memory (call $g2w (local.get $page)) (i32.const 66048))
+      (i32.store (local.get $slot) (local.get $page))))
+    (i32.add (call $g2w (local.get $page))
+      (i32.mul (i32.and (local.get $number) (i32.const 63)) (i32.const 1032))))
+
+  ;; Free a program state's palette pages and directory ($state: guest).
+  (func $d3d9_palettes_free (param $state i32)
+    (local $dir i32) (local $i i32) (local $page i32)
+    (local.set $dir (call $gl32 (i32.add (local.get $state) (i32.const 25696))))
+    (if (i32.eqz (local.get $dir)) (then (return)))
+    (loop $pages
+      (local.set $page (i32.load (i32.add (call $g2w (local.get $dir)) (i32.shl (local.get $i) (i32.const 2)))))
+      (if (local.get $page) (then (call $heap_free (local.get $page))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $pages (i32.lt_u (local.get $i) (i32.const 1024))))
+    (call $heap_free (local.get $dir))
+    (call $gs32 (i32.add (local.get $state) (i32.const 25696)) (i32.const 0)))
+
   ;; IDirect3DDevice9_SetPaletteEntries — 3 args (incl. this)
   (func $handle_IDirect3DDevice9_SetPaletteEntries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (local $state i32) (local $rec i32) (local $src i32) (local $i i32) (local $same i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C)) ;; D3DERR_INVALIDCALL
+    (local.set $state (call $d3d9_program_state (local.get $arg0)))
+    (block $done
+      (br_if $done (i32.or (i32.eqz (local.get $state)) (i32.eqz (local.get $arg2))))
+      (br_if $done (i32.gt_u (local.get $arg1) (i32.const 0xFFFF)))
+      (local.set $rec (call $d3d9_palette_record (call $g2w (local.get $state)) (local.get $arg1) (i32.const 1)))
+      (if (i32.eqz (local.get $rec)) (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x8007000E)) ;; E_OUTOFMEMORY
+        (br $done)))
+      (local.set $src (call $g2w (local.get $arg2)))
+      ;; Unchanged entries keep the version, so a game re-setting the same
+      ;; palette every frame does not re-decode its textures.
+      (local.set $same (i32.ne (i32.load offset=1024 (local.get $rec)) (i32.const 0)))
+      (block $differs (loop $cmp
+        (br_if $differs (i32.eqz (local.get $same)))
+        (if (i64.ne (i64.load (i32.add (local.get $rec) (local.get $i))) (i64.load (i32.add (local.get $src) (local.get $i))))
+          (then (local.set $same (i32.const 0)) (br $differs)))
+        (local.set $i (i32.add (local.get $i) (i32.const 8)))
+        (br_if $cmp (i32.lt_u (local.get $i) (i32.const 1024)))))
+      (if (i32.eqz (local.get $same)) (then
+        (memory.copy (local.get $rec) (local.get $src) (i32.const 1024))
+        (call $d3d9_texture_touch (i32.add (local.get $rec) (i32.const 1024)))))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; IDirect3DDevice9_GetPaletteEntries — 3 args (incl. this)
+  ;; A palette never set has no entries to return: D3DERR_INVALIDCALL.
   (func $handle_IDirect3DDevice9_GetPaletteEntries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $state i32) (local $rec i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
+    (local.set $state (call $d3d9_program_state (local.get $arg0)))
+    (if (i32.and (i32.ne (local.get $state) (i32.const 0)) (i32.ne (local.get $arg2) (i32.const 0))) (then
+      (local.set $rec (call $d3d9_palette_record (call $g2w (local.get $state)) (local.get $arg1) (i32.const 0)))
+      (if (local.get $rec) (then (if (i32.load offset=1024 (local.get $rec)) (then
+        (memory.copy (call $g2w (local.get $arg2)) (local.get $rec) (i32.const 1024))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; IDirect3DDevice9_SetCurrentTexturePalette — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_SetCurrentTexturePalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $state i32)
     (call $d3d9_recording_guard (local.get $arg0) (local.get $name_ptr))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
+    (local.set $state (call $d3d9_program_state (local.get $arg0)))
+    (if (i32.and (i32.ne (local.get $state) (i32.const 0)) (i32.le_u (local.get $arg1) (i32.const 0xFFFF))) (then
+      (call $gs32 (i32.add (local.get $state) (i32.const 25700)) (local.get $arg1))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_GetCurrentTexturePalette — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_GetCurrentTexturePalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $state i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
+    (local.set $state (call $d3d9_program_state (local.get $arg0)))
+    (if (i32.and (i32.ne (local.get $state) (i32.const 0)) (i32.ne (local.get $arg1) (i32.const 0))) (then
+      (call $gs32 (local.get $arg1) (call $gl32 (i32.add (local.get $state) (i32.const 25700))))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_SetScissorRect — 2 args (incl. this)
