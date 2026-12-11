@@ -128,6 +128,19 @@ const extraWat = `
       (br_if $done (i32.eqz (local.get $h)))
       (call $nc_flags_clear (local.get $h) (i32.const 7))
       (br $next))))
+  (func (export "test_mouse_nc") (param $h i32) (result i32)
+    (call $nc_flags_test (local.get $h)))
+  (func (export "test_mouse_set_nc") (param $h i32) (param $bits i32)
+    (call $nc_flags_set (local.get $h) (local.get $bits)))
+  (func (export "test_mouse_clear_paint")
+    (local $h i32)
+    (block $done (loop $next
+      (local.set $h (call $paint_flag_first))
+      (br_if $done (i32.eqz (local.get $h)))
+      (call $paint_flag_clear_hwnd (local.get $h))
+      (call $update_clear_hwnd (local.get $h))
+      (br $next)))
+    (global.set $paint_pending (i32.const 0)))
   (func (export "test_focus_api") (param $h i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x110800))
     (call $gs16 (i32.const 0x110800) (i32.const 0x90))
@@ -1181,17 +1194,90 @@ const pack = (x, y) => ((x & 0xffff) | (y << 16)) >>> 0;
       assert.deepStrictEqual(queries, [{msg: 0x21, wp: e.test_narrow(target), lp: 0x02010001}],
         'far query carries narrowed top HWND and complete message/hit parameters exactly once');
       assert.strictEqual(pumpMessages().some(m => m.msg === 6 && m.wp === 2), activates);
-      if (!peek && eats) assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0x202);
-      else {
-        if (!eats) assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0x201);
-        assert.strictEqual(runPump(1, 1, 0x202, 0x202), 1, 'far eating down preserves up');
-      }
+      // GetMessage's original down-only range survives an eaten-down retry.
+      // Windows SDK GetMessage restricts retrieval to min..max; WM_MOUSEACTIVATE
+      // eats the triggering down, not the later up. The Win16 idle bridge uses
+      // WM_NULL when no admitted message remains (not Windows blocking parity).
+      // https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#getmessage
+      // https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate
+      if (!peek && eats) assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0,
+        'down-only GetMessage must not return excluded up, NC or client paint');
+      if (!eats) assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0x201);
+      assert.strictEqual(runPump(1, 1, 0x202, 0x202), 1, 'far eating down preserves up');
+      assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0x202);
+      assert.strictEqual(e.guest_read32(0x110e06) >>> 0, 0x0014000a);
       runFocus(focusA);
       e.guest_write32(0x110900, 0);
       e.post_message_q(target, 0x201, 1, 0x0014000a);
       assert.strictEqual(runPump(1, 1), 1);
       assert.deepStrictEqual(pumpMessages(), [], 'far posted click does not activate');
     }
+  }
+  // Independent controls for the eaten-down retry: range exclusion must retain
+  // both frame work and input; an inclusive endpoint must deliver the up now.
+  // Distinct ups and posts also detect loss, duplication and reordering.
+  for (const answer of [2, 4]) {
+    const off = answer === 2 ? 0x9c00 : 0x9d00;
+    writeCode(off, queryProc(answer));
+    for (const nc of [1, 4]) for (const includeUp of [false, true]) {
+      const target = e.test_window(off);
+      runFocus(focusA);
+      e.test_mouse_clear_nc();
+      e.test_mouse_clear_paint();
+      e.test_mouse_set_nc(target, nc);
+      e.test_damage(target, 0);
+      e.guest_write32(0x110900, 0);
+      e.post_message_q(target, 0x400, 0x1111, 0x12345678);
+      e.post_message_q(target, 0x400, 0x2222, 0x23456789);
+      mouseInput.push({hwnd: target, msg: 0x201, wp: 1, lp: 0x0014000a},
+        {hwnd: target, msg: 0x202, wp: 0, lp: 0x0015000b},
+        {hwnd: target, msg: 0x202, wp: 0, lp: 0x0016000c});
+      assert.strictEqual(runPump(0, 1, 0x201, includeUp ? 0x202 : 0x201), 1);
+      assert.strictEqual(e.guest_read32(0x110e00) >>> 16, includeUp ? 0x202 : 0,
+        `MA=${answer} NC=${nc} includeUp=${includeUp}: retry keeps original bounds`);
+      if (includeUp) assert.strictEqual(e.guest_read32(0x110e06) >>> 0, 0x0015000b);
+      assert.strictEqual(e.test_active(), answer === 2 ? target : focusA);
+      assert.strictEqual(e.test_focus(), answer === 2 ? target : focusA);
+      assert.strictEqual(pumpMessages().filter(m => m.msg === 0x21).length, 1);
+      assert.strictEqual(e.test_mouse_nc(target) & nc, nc, 'excluded NC work survives the retry');
+      assert.strictEqual(e.test_dirty(target), 1, 'excluded client damage survives the retry');
+      if (!includeUp) {
+        assert.strictEqual(runPump(0, 1, 0x202, 0x202), 1, 'later up-only GetMessage retrieves retained up');
+        assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0x202);
+        assert.strictEqual(e.guest_read32(0x110e06) >>> 0, 0x0015000b);
+      }
+      assert.strictEqual(runPump(1, 1, 0x202, 0x202), 1);
+      assert.strictEqual(e.guest_read32(0x110e06) >>> 0, 0x0016000c, 'second up follows first');
+      assert.strictEqual(runPump(1, 1, 0x202, 0x202), 0, 'neither up is duplicated');
+      const ncMessage = nc === 1 ? 0x85 : 0x83;
+      // Activation dirties the old frame too; NC scans retain window-slot order.
+      for (const h of answer === 2 && nc === 1 ? [focusA, target] : [target]) {
+        assert.strictEqual(runPump(0, 1, ncMessage, ncMessage), 1, 'admitted NC work remains retrievable');
+        assert.strictEqual(e.guest_read32(0x110e00) >>> 16, ncMessage);
+        assert.strictEqual(e.guest_read32(0x110e00) & 0xffff, e.test_narrow(h));
+      }
+      assert.strictEqual(e.test_mouse_nc(target) & nc, 0, 'removing NC delivery consumes its bit');
+      assert.strictEqual(runPump(0, 1, 0xf, 0xf), 1, 'later paint-only GetMessage retrieves retained damage');
+      assert.strictEqual(e.guest_read32(0x110e00) >>> 16, 0xf);
+      assert.strictEqual(e.guest_read32(0x110e00) & 0xffff, e.test_narrow(target));
+      e.test_clean(target);
+      for (const [wp, lp] of [[0x1111, 0x12345678], [0x2222, 0x23456789]]) {
+        assert.strictEqual(runPump(0, 1, 0x400, 0x400), 1, 'excluded posts remain FIFO');
+        assert.strictEqual(e.guest_read32(0x110e04) & 0xffff, wp);
+        assert.strictEqual(e.guest_read32(0x110e06) >>> 0, lp);
+      }
+      assert.strictEqual(runPump(1, 1, 0x400, 0x400), 0, 'posts are removed exactly once');
+    }
+  }
+  for (const nc of [1, 4]) {
+    e.test_post_reset();
+    e.reset_thread_message_queue(e.get_current_thread_id());
+    e.test_mouse_clear_nc();
+    const target = e.test_window(0x5000);
+    e.test_mouse_set_nc(target, nc);
+    assert.strictEqual(runPump(0, 1, 0, 0), 1, 'zero/zero still admits frame work');
+    assert.strictEqual(e.guest_read32(0x110e00) >>> 16, nc === 1 ? 0x85 : 0x83);
+    assert.strictEqual(e.test_mouse_nc(target) & nc, 0);
   }
   for (const desktop of [0x76543210, 0]) for (const answer of [1, 2, 3, 4]) {
     const off = (desktop ? 0xd000 : 0xe000) + answer * 0x100;

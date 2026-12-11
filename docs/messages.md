@@ -39,6 +39,38 @@ Those assertions remain unchanged; fixing that production lifetime behavior
 is handled by the window-timer retirement fix below. Wiring-only evidence:
 `scratch/runs/win16-message-regressions-20261211T2996/`.
 
+## Win16 mouse activation and filtered retries
+
+Microsoft's [Windows SDK GetMessage contract](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#getmessage)
+restricts retrieval to the requested inclusive message range, with zero/zero
+meaning no range filter. The [WM_MOUSEACTIVATE contract](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate)
+makes MA_ACTIVATEANDEAT (2) activate and discard the triggering mouse message;
+MA_NOACTIVATEANDEAT (4) discards it without activation. Neither changes the
+caller's retrieval filter or discards a later button-up. Consequently a
+down-only GetMessage cannot return the up after eating the down. A range that
+includes the up can retrieve it on the same invocation's retry.
+
+`win16_mouseactivate_start/continue` preserves the full DX:AX answer across
+far procedures and default forwarding. `win16_mouse_input_continue` retains
+the removed MSG and answer in its invocation's 48-byte stack frame, releases
+that frame, and retries GetMessage/PeekMessage using the original Pascal
+arguments still above it. GetMessage's NC synthesis must respect those range
+bounds before scanning or clearing WM_NCCALCSIZE/WM_NCPAINT work, as PeekMessage
+already does. Client-paint filtering is separately scoped by the pump wrapper.
+This fix changes only the two GetMessage NC range guards; it does not extend
+the existing NC HWND selection policy.
+
+The former `test-win16-windowpos-defproc.js` assertion requested only 0x201
+and expected 0x202 after MA_ACTIVATEANDEAT. Its corrected oracle expects the
+existing Win16 idle WM_NULL bridge, then explicitly retrieves the retained up.
+That bridge is emulator behavior, not a claim that Windows GetMessage returns
+WM_NULL instead of blocking. Independent controls cover both eat answers,
+down-only and down-through-up ranges, retained NC83/85 and client damage,
+admitted NC and paint delivery, zero/zero retrieval, two distinct ups and posted
+messages in FIFO order. Existing full DX:AX, callback reentry, nested destination
+and Pascal frame assertions remain in place. Evidence:
+`scratch/runs/win16-mouseactivate-filter-20261211T3008/`.
+
 ## Window timer retirement
 
 [DestroyWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow)

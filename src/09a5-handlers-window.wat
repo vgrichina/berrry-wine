@@ -6321,8 +6321,12 @@
     ;; synchronously during CreateWindowExA via CACA0007→CACA000A chain.
     ;; msg_phase is set to 5 after the chain completes.
     ;; ---- NC_FLAGS scans ----
+    ;; An eaten mouse down retries with the original GetMessage range.
+    ;; Keep unrelated frame work pending, just as PeekMessage does below.
     ;; WM_NCCALCSIZE (0x83) — bit 2
-    (if (global.get $nc_flags_count)
+    (if (i32.and (i32.ne (global.get $nc_flags_count) (i32.const 0))
+      (i32.ne (call $shared_post_queue_matches (i32.const 0) (i32.const 0x0083)
+        (i32.const 0) (local.get $arg2) (local.get $arg3)) (i32.const 0)))
     (then
     (local.set $tmp (call $nc_flags_scan (i32.const 4)))
     (if (local.get $tmp)
@@ -6340,7 +6344,9 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))))
     ;; WM_NCPAINT (0x85) — bit 0
-    (if (global.get $nc_flags_count)
+    (if (i32.and (i32.ne (global.get $nc_flags_count) (i32.const 0))
+      (i32.ne (call $shared_post_queue_matches (i32.const 0) (i32.const 0x0085)
+        (i32.const 0) (local.get $arg2) (local.get $arg3)) (i32.const 0)))
     (then
     (local.set $tmp (call $nc_flags_scan (i32.const 1)))
     (if (local.get $tmp)
