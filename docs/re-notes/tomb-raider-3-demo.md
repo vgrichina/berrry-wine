@@ -149,3 +149,47 @@ WebGL path the per-primitive `_storeNative16` pass in `lib/d3dim-gpu.js`
 costs whole-run `drawMs` 7.1 s vs 2.1 s without it (title ring, attract
 demo and INDIA load, 30000 batches, `scratch/runs/20261114-tr-perf/t3-*.log`).
 Jungle gameplay (batch ~45000+) was not profiled: it is past the 60 s run limit.
+
+## Current default first controlled Jungle movement (2026-12-11, task 3588)
+
+Fresh current-main CLI run from original registered media reaches New Game
+and responds to ordinary Up. No compatibility repair was needed. This is a
+bounded first-movement observation, not attract-demo acceptance, a performance
+measurement, or a Windows visual/audio comparison.
+
+All ten registered files were present; `tomb3.exe` matched SHA-256
+`8c7b25460f62c180ae675c2696ac66c8f97948a16458d0598ba72794ddcc7814`.
+Node 24.18.1 locked full build passed at base `745039f97`; the only dirty
+runtime-source hunk was another worker's Total Annihilation CPU registration,
+retained in the evidence patch. TR3 used its unchanged registered defaults:
+service clock at 5000 blocks/s, cooperative threads, software GPU-stream
+executor, sound enabled, and the original HAL/640x480x16/ZBuffer setup.
+No media, guest code/state, clock, capacity, callback or renderer overrides.
+
+The run was frozen between observations, with ordinary native-control clicks
+and key down/up events. These batches describe this observed run, not a blind
+input script:
+
+- Welcome dialog at 10: click its actual OK; setup at 60: click OK without
+  changing the displayed defaults.
+- Title ring at 17060: Enter down through 17160, then release; passport
+  visibly open on New Game at 18660. Enter again through 18760 selects it.
+- INDIA loading picture at 26760; actual Controls overlay at 46760. Enter
+  dismisses the overlay; a second held Enter through 54860 was used while
+  loading/polling finished. The picture fades away without a renderer change.
+- At 65860 Lara stands on the Jungle slope, with all keys released. Ordinary
+  Up is dispatched to the focused game window at 65894. At 67360 Lara is in
+  a running stride and displaced along the slope relative to the terrain;
+  the camera follows her. This is character/world response, not merely a
+  loading-picture transition. Up release is queued, then the run stops at
+  this first observed response; no turn, jump, combat or deeper route follows.
+
+The scope closes normally: quit ACK, guest exit 0, both output EOFs, completed
+and fsynced gzip logs, native-supervise exit 0 with `leaked:false`. The producer
+reports 537 presents, 5693 draws and zero declines. Audio was enabled but was
+not assessed by listening. No new passport texture investigation was performed.
+
+Evidence: `scratch/runs/tr3-current-first-gameplay-runtime-fix-20261211T3588/`:
+`passport.png`, `jungle-observe.png` (Controls), `jungle-before.png`,
+`jungle-up.png`, command/reply records, original file pins, tested module and
+Git recovery identity, full build log and both terminal receipts.
