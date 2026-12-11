@@ -71,10 +71,10 @@ function overlay(files,pins) {
   edit('lib/gpu-stream-render-worker.js',s=>replaceOnce(replaceOnce(s,
     // Every executor is opened through openExecutor() (which may wrap it in
     // the snapshot journal); track the real class instance it opens.
-    '      const ex = open();',
-    '      const ex = open(); globalThis.__ptctExecutorObserver.track(ex,GpuStream.CONST);'),
+    '      current = open(requested.backend, requested.softwareQuality);',
+    '      current = open(requested.backend, requested.softwareQuality); globalThis.__ptctExecutorObserver.track(current.executor,GpuStream.CONST);'),
     '    return { execute, identity, destroy() { closed = true; destroy(); } };',
-    '    return { execute, identity, captureObservation() { return globalThis.__ptctExecutorObserver.observe({executor:executor && journalOn ? executor.inner : executor,backend,closed,ringAddr,options,SoftwareExec,WebGLExec}); }, destroy() { closed = true; destroy(); } };'));
+    '    return { execute, identity, captureObservation() { return globalThis.__ptctExecutorObserver.observe({executor:current ? current.executor : null,backend:current ? current.gpu : null,closed,ringAddr,options,SoftwareExec,WebGLExec}); }, destroy() { closed = true; destroy(); } };'));
   // Observe the unchanged ordinary automatic route; never add manual input.
   edit('lib/browser-shell.js',s=>replaceOnce(s,
     "            Promise.resolve(wine.callGuest(\n              'send_message', dlg.hwnd | 0, 0x0111, cfg.command || 1, 0)).catch(() => {});",

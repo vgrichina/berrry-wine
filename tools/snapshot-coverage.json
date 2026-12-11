@@ -586,6 +586,12 @@
   "test/run.js#wallNowMs": "unclassified",
   "lib/guest-rpc.js#slotGenerations": "threads",
   "lib/guest-thread-host.js#_freeSlots": "threads",
-  "lib/host-imports.js#closeGpsBridges": "wiring"
+  "lib/host-imports.js#closeGpsBridges": "wiring",
+  "lib/host-imports.js#gpsSwitchRenderer": "wiring",
+  "lib/host-imports.js#d3dimBackend": "wiring",
+  "lib/host-imports.js#glGpsBackend": "wiring",
+  "lib/host-imports.js#d3d9GpsBackend": "wiring",
+  "lib/host-imports.js#glideBackend": "wiring",
+  "lib/host-imports.js#softwareQuality": "wiring"
  }
 }

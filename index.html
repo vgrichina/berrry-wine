@@ -1821,8 +1821,8 @@
         <label><input id="perf-hud-toggle" type="checkbox" onchange="setPerfHud(this.checked)">FPS graph</label>
         <label title="Fold Caesar III's run-length sprite blit into one dispatch (handler 424). Decode-time, so it steers blocks decoded after the toggle — relaunch for a clean A/B."><input id="rle-run-toggle" type="checkbox" checked onchange="setRleRun(this.checked)">RLE fold</label>
         <label title="Micro-op tier, on by default (?no-uop starts it off): a hot loop head is compiled from x86 into a micro-op program and run in one br_table loop (src/07d, 07e). Applies to running apps immediately, every guest thread included; turning it off drops every program."><input id="uop-toggle" type="checkbox" checked onchange="setUop(this.checked)">uop tier</label>
-        <label title="WebGL accelerates Direct3D and Glide when available, with software fallback. Choose Software to use CPU rendering. Relaunch the app after changing this.">GPU: <select id="d3d-renderer-select" onchange="setD3DRenderer(this.value)"><option value="webgl">WebGL</option><option value="software">Software</option></select></label>
-        <label title="Software quality: how much fidelity the software executor may trade for speed. Exact is bit-exact (the default for CI and frame hashes); Fast uses point texture filtering; Fastest also picks the nearest mip and one level coarser. App default follows lib/apps.js. Same as ?sw-quality=. Relaunch the app after changing this.">Software quality: <select id="sw-quality-select" onchange="setSoftwareQuality(this.value)"><option value="">app default</option><option value="exact">exact</option><option value="fast">fast</option><option value="fastest">fastest</option></select></label>
+        <label title="WebGL accelerates Direct3D and Glide when available, with software fallback. Choose Software to use CPU rendering. A running GPU-stream app (D3D8/9, DX2-7, OpenGL, Glide) switches at its next frame; the note beside the select says when an app can only take it on its next launch.">GPU: <select id="d3d-renderer-select" onchange="setD3DRenderer(this.value)"><option value="webgl">WebGL</option><option value="software">Software</option></select> <span id="gpu-switch-status"></span></label>
+        <label title="Software quality: how much fidelity the software executor may trade for speed. Exact is bit-exact (the default for CI and frame hashes); Fast uses point texture filtering; Fastest also picks the nearest mip and one level coarser. App default follows lib/apps.js. Same as ?sw-quality=. A running app on the software executor uses it from its next frame.">Software quality: <select id="sw-quality-select" onchange="setSoftwareQuality(this.value)"><option value="">app default</option><option value="exact">exact</option><option value="fast">fast</option><option value="fastest">fastest</option></select></label>
         <label><input id="perf-stream-toggle" type="checkbox" onchange="setPerfStream(this.checked)">Stream</label>
         <label title="Real guest threads, on by default (?no-threads starts this page without them): the guest main thread and every CreateThread target run in Workers. Needs cross-origin isolation, which the page installs once (sw-coi.js) and reloads for. An app with `threads: false` in lib/apps.js always runs cooperatively."><input id="threads-toggle" type="checkbox" checked onchange="setThreads(this.checked)">Threads</label>
         <span id="threads-status" style="color:#606060"></span>
@@ -2112,6 +2112,7 @@ Resource-aware Win98 emulator
       "lib/gpu-stream.generated.js",
       "lib/gpu-stream.js",
       "lib/gpu-stream-doorbell.js",
+      "lib/gpu-stream-switch.js",
       "lib/d3d9-shader.js",
       "lib/d3d-shader-ir.js",
       "lib/render-clear.js",
@@ -2740,10 +2741,15 @@ Resource-aware Win98 emulator
     // renderer do I want" is one question to whoever is looking at the
     // toolbar, and a dropdown next to a checkbox made it look like two.
     //
-    // Both flags are read once per launch (host.js passes
-    // window.WineD3D.renderer as ctx.d3d9GpsBackend), so this steers the NEXT
-    // launch. WebGL is preferred for both generations; their executors retain
-    // software fallback when a context or operation is unavailable.
+    // Both flags steer each launch (host.js passes window.WineD3D.renderer
+    // as ctx.d3d9GpsBackend) and, on a running app, switch every GPU-stream
+    // executor live at its next PRESENT (host.js setGpuRenderer,
+    // lib/gpu-stream-switch.js); an app that cannot switch takes the choice
+    // at its next launch, and the note beside the select says so. The choice
+    // is also written into the URL (?d3d-renderer=, ?sw-quality=) so a
+    // reload keeps it. WebGL is preferred for both generations; their
+    // executors retain software fallback when a context or operation is
+    // unavailable.
     window.WineD3D = window.WineD3D || {};
     const D3D_MODES = {
       'webgl':     { renderer: 'webgl' },
@@ -2783,18 +2789,69 @@ Resource-aware Win98 emulator
         if (box) box.checked = window.WINE_D3DIM_LAZY_SYNC;
       });
     })();
+    // Keep the choice across a reload, the way a launch URL states it.
+    function rememberGpuChoice(name, value) {
+      try {
+        const url = new URL(location.href);
+        if (name === 'd3d-renderer') url.searchParams.delete('d3d9-renderer');
+        if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+        history.replaceState(history.state, '', url);
+      } catch (_) { /* a sandboxed page keeps the choice in memory only */ }
+    }
+    function gpuSwitchStatus(text) {
+      const note = document.getElementById('gpu-switch-status');
+      if (note) note.textContent = text;
+    }
+    // Hand the choice to every running app (host.js setGpuRenderer). Each
+    // GPU-stream device answers pending/refused now and switched (or not) at
+    // its next PRESENT; a refusal means that app takes it at its next launch.
+    function switchRunningGpu(request, what) {
+      const apps = runningApps.filter(app => app?.wine?.setGpuRenderer);
+      const onSwitched = row => {
+        if (row.cancelled) return;
+        if (row.ok) {
+          appendDebugLog(`[gpu] ${row.api}: switched to ${row.backend} at a frame boundary` +
+            (row.records ? ` (${row.records} records rebuilt in ${Math.round(row.ms)} ms)` : '') +
+            (row.lost && row.lost.length ? `, depth of ${row.lost.length} target(s) restarts at its last clear` : ''));
+          gpuSwitchStatus('');
+        } else {
+          appendDebugLog(`[gpu] ${row.api}: stays on ${row.backend || 'its executor'} — applies on next launch (${row.reason})`);
+          gpuSwitchStatus('applies on next launch');
+        }
+      };
+      gpuSwitchStatus('');
+      Promise.all(apps.map(app => app.wine.setGpuRenderer(Object.assign({ onSwitched }, request))))
+        .then(perApp => {
+          // A bridge this app never opened (every app has a Glide one) takes
+          // the choice at its first open: no line per toggle for it.
+          const rows = perApp.flat().filter(row => row.status !== 'applied');
+          if (!rows.length) { appendDebugLog(`[gpu] ${what} — no running GPU-stream app; takes effect on the next launch`); return; }
+          for (const row of rows) {
+            if (row.status === 'refused') {
+              appendDebugLog(`[gpu] ${row.api}: ${what} applies on next launch (${row.reason})`);
+              gpuSwitchStatus('applies on next launch');
+            } else appendDebugLog(`[gpu] ${row.api}: ${what} — ${row.status === 'pending' ? 'switching at the next frame'
+              : row.status === 'same' ? 'already in use' : row.reason || row.status}`);
+          }
+        }, error => {
+          appendDebugLog(`[gpu] ${what}: live switch failed (${error && error.message || error}) — applies on next launch`);
+          gpuSwitchStatus('applies on next launch');
+        });
+    }
     function setD3DRenderer(value) {
       const mode = D3D_MODES[value];
       if (!mode) return;
       window.WineD3D.renderer = mode.renderer;
       syncD3DSelect();
-      appendDebugLog(`[gpu] Glide, DX2-7 and D3D8/9 on ${mode.renderer === 'software' ? 'the software executor' : 'WebGL'}` +
-        ' — takes effect on the next launch');
+      rememberGpuChoice('d3d-renderer', mode.renderer === 'software' ? 'software' : null);
+      switchRunningGpu({ renderer: mode.renderer, softwareQuality: window.WineD3D.softwareQuality || '' },
+        `Glide, DX2-7, OpenGL and D3D8/9 on ${mode.renderer === 'software' ? 'the software executor' : 'WebGL'}`);
     }
     function setSoftwareQuality(value) {
       window.WineD3D.softwareQuality = /^(exact|fast|fastest)$/.test(value) ? value : null;
-      appendDebugLog('[gpu] software quality ' + (window.WineD3D.softwareQuality || 'app default') +
-        ' — takes effect on the next launch');
+      rememberGpuChoice('sw-quality', window.WineD3D.softwareQuality);
+      switchRunningGpu({ softwareQuality: window.WineD3D.softwareQuality || '' },
+        'software quality ' + (window.WineD3D.softwareQuality || 'app default'));
     }
     async function setLazySync(on) {
       window.WINE_D3DIM_LAZY_SYNC = !!on;

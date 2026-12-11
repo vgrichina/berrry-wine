@@ -389,9 +389,19 @@
     (if (i32.eqz (global.get $glg_caps)) (then (global.set $glg_max_tex (i32.const 2048))))
     (i32.const 1))
 
-  ;; 1 when the executor states capability $bit.
+  ;; 1 when the executor states capability $bit. Read from the ring's block
+  ;; on every ask, not from the copy $glg_open took: the page can switch the
+  ;; render Worker's executor while the guest runs (lib/gpu-stream-switch.js),
+  ;; and it narrows the block to what both executors take before the switch
+  ;; and widens it to the new executor's after. $glg_caps stays the answer
+  ;; for an instance that never opened the ring.
   (func $glg_cap (param $bit i32) (result i32)
-    (i32.ne (i32.and (global.get $glg_caps) (local.get $bit)) (i32.const 0)))
+    (local $c i32)
+    (local.set $c (global.get $glg_caps))
+    (if (global.get $glg_h) (then
+      (local.set $c (i32.atomic.load (i32.add (global.get $glg_h) (offset-of GpsRing caps_flags))))
+      (if (i32.eqz (i32.and (local.get $c) (global.get $GPS_CAP_VALID))) (then (local.set $c (i32.const 0))))))
+    (i32.ne (i32.and (local.get $c) (local.get $bit)) (i32.const 0)))
 
   ;; ---- targets ---------------------------------------------------------------
   ;; The colour target is the back RT, or the front RT for a front-buffer
