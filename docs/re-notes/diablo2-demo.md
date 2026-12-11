@@ -2008,3 +2008,90 @@ The missing64,035,206-byte2332 evidence archive is pinned by its original
 SHA-256; offline executable recovery and an explicitly incomplete unique2568
 suite are retained. No box/runtime, new CPU sample, substitute boot or guest
 state/input change occurred. See the [precise blocker and recovery target](diablo2-active-full-capture-prefix-20261210T2568.md).
+
+## 2026-12-11 2964: original title startup PCM reaches DirectSound
+
+**Initial native PCM and accepted host ring verified; no demonstrated audio
+defect to fix.** This is a bounded CLI title-screen observation, not device
+audibility, seamless playback, browser audio or Windows-reference parity.
+Evidence: `scratch/runs/diablo2-original-audio-20261211T2964/`.
+
+The registered `diablo2_demo` has no mute argument or audio preference seed.
+The run kept its existing Direct3D VideoConfig seeds, original EXE/DLL/media,
+default 1,000-block batches, cooperative threads and service5000 clock. All
+25 registered media files match before/after hashes. No input was needed:
+batch5000 shows the original copyright/title screen; execution stopped at6500,
+without starting an adventure or touching a save. Sound Mixer, Master Volume,
+Music Volume and Options Music registry queries returned not found, leaving
+the original defaults. DirectSoundCreate used the original null/default GUID.
+
+This path uses native D2Sound/Fog/Storm and DirectSound, rather than a Miles
+DLL or waveOut PCM submission. D2Sound imports DSOUND ordinals1/2 and Storm
+DDA255/260. Storm's streaming thread starts at original `0x6ffc59d0` and
+calls Lock at `0x6ffc6dc1`, memcpy at `0x6ffc6df0`, Unlock at `0x6ffc6e23`
+and looping Play at `0x6ffc6e89`. Its memcpy is the original REP MOVSD/MOVSB
+routine `0x6ffcd5a0`. The observed stream buffer is262144 bytes, flags0xe0,
+PCM tag1, stereo,22050Hz,16bit, blockAlign4, byteRate88200.
+
+Actual source reads are `c:\d2music.mpq` block1 at archive offset0x7b642:
+compressed7680373 bytes, expanded20518012 bytes, encrypted/FIX_KEY/COMPRESS.
+Its compressed SHA256 is
+`f3dc1f06b8afc866b6de91cb96d2a2677cf88e7f038d0560644e0e46f84aafd8`.
+Recovering and decoding only its first4096-byte sector with existing
+`tools/mpq.js` verifies a RIFF/WAVE PCM22050/stereo16 header. No media bytes
+were retained or replaced. D2Sound's original music table still names
+`data\global\music\common\options.wav`; host name lookup does **not** locate
+that name in the demo archives. Therefore the older note's specific
+options.wav-to-archive attribution is not independently established here.
+The actual source identity is the observed archive/block, not an inferred
+missing file. No media recovery is justified.
+
+The fresh scope records96 ordered same-object Lock/Unlock pairs of32768
+bytes, one Play(LOOPING) after the first two pairs, and94 subsequent host
+refresh completions returning0. Lock/Unlock pointer offsets match through
+all eight ring slots and wraps. Cooperative API log text is buffered across
+slices, so its order relative to immediate host logs is not a cross-thread
+completion timestamp. The per-thread sequence and synchronous refresh
+observers provide the narrower ordering evidence. Looping Play has no finite
+waveOut WOM_DONE completion; waveOut totals are open0/write0. No finite
+one-shot completion or real-time scheduling claim follows.
+
+A run-local observer forwarded the unchanged host `VoiceManager.playRing`
+call, then compared native Storm staging PCM to the just-accepted ring span.
+It copied metadata/checksums only, changed no guest state, gain or PCM, and
+was restored before Quit. Three32768-byte source/output pairs match byte for
+byte at offsets0x28000/0x30000/0x38000: FNV1a32
+`9bcbfccc`/`f33e1cf0`/`7eee7139`, nonzero bytes32423/32409/32397 respectively.
+All have the same22050/stereo16 format and playing=true. The whole ring is
+nonzero at5000/5500 (FNV `7cdf3caf`/`652018ad`); the original music gain is
+0.43151907682776525. A separate65536-byte initialized D2Sound ring remains
+silent; it is not the active Storm music source.
+
+An earlier source observer incorrectly treated a sparse guest span as
+contiguous WASM memory and reported mismatches. The actual first-page-to-next
+translation jumps69632 bytes, not4096. Those observations are retained but
+excluded: the corrected observer translates **each source byte** through
+`guest_to_wasm` and all three comparisons pass. This was an authored observer
+error, not an emulator allocator/PCM defect. The run-local audit also initially
+missed textual zero offsets in its regex; the corrected audit passes without
+changing any runtime evidence or assertion about the actual offset sequence.
+
+Scope1's oversized step10000 exceeded the unchanged60000ms ACK deadline;
+its completion is UNKNOWN, controller1/native1, leaked=false. It was closed
+and never reused. Separately authorized fresh scope2 used smaller control
+step groups with identical guest settings/bounds and closed normally after
+Quit: controller/native0, both pipes drained, leaked=false. Neither scope
+created a box. Node24.18.1, original module prelaunch inventory
+`e8f3110ca05cb53102f96d27c6472190f5206e8a5365a8d8d55d8d72627b7c24`,
+base Git `cfa8a5230907e9e53fce63257e8b80d88c0cf919` plus the recorded foreign
+message-filter WIP. This is not a clean-published-main module qualification:
+the actual loaded module hash was not independently returned by the guest,
+and another worker later rebuilt the shared module. Audio/host/runner source
+hashes are unchanged from that base; the relevant diff is retained.
+
+The Node CLI has AudioContext=null. Accepted nonzero source/ring PCM is
+verified, physical device output and continuity remain untested, and the
+abstract service clock is not laptop calibration. No clock/rate hack, runtime
+fix, readiness-only code, extra build, synthetic regression, deeper gameplay,
+or new snapshot/replay/capture bundle was introduced. `audit.cjs` and
+`audit.json` retain the focused actual-evidence checks.
