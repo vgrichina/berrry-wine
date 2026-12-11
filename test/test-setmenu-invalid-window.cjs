@@ -24,6 +24,7 @@ function closure() {
   const layout = registry.match(/\(layout WndRecord[\s\S]*?\(field state_ptr i32\)\)/)[0];
   const imports = [
     ['host_get_window_info', '(param i32 i32) (result i32)'],
+    ['menu_handle_is_valid', '(param i32) (result i32)'],
     ['menu_detached_existing', '(param i32) (result i32)'],
     ['menu_set_bar_from_dynamic', '(param i32 i32) (result i32)'],
     ['host_set_menu', '(param i32 i32)'], ['menu_load', '(param i32 i32)'],
@@ -58,6 +59,7 @@ function fixture(module, visible = true) {
   const record = (name, ...args) => trace.push([name, ...args]);
   const e = new WebAssembly.Instance(module, {seam: {
     host_get_window_info: (h, prop) => Number(prop === 4 && hostLive.has(h)),
+    menu_handle_is_valid: () => 1, // Menu validity is an explicit seam in this HWND-only suite.
     menu_detached_existing: key => {record('alias', key); return key === 0xbe0007 ? ALIAS : 0;},
     menu_set_bar_from_dynamic: (h, key) => {
       record('dynamic', h, key);

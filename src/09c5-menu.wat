@@ -198,9 +198,13 @@
   ;; host-owned range returned by CreateMenu.
   (func $menu_handle_is_valid (param $hmenu i32) (result i32)
     (if (i32.eqz (local.get $hmenu)) (then (return (i32.const 0))))
+    ;; A named LoadMenu key can itself live on the guest heap. Its published
+    ;; resource identity must outrank the dynamic-object classification.
+    (if (call $menu_resource_key_known (local.get $hmenu))
+      (then (return (i32.const 1))))
     (if (call $dynamic_menu_state_w (local.get $hmenu))
       (then (return (i32.const 1))))
-    ;; Heap-range menu handles are exclusively MNUD records. If the magic is
+    ;; Remaining heap-range menu handles are exclusively MNUD records. If the magic is
     ;; gone, the object was destroyed (or never was a menu); do not let its
     ;; pointer-shaped high/low words fall through as an encoded resource
     ;; submenu handle.
@@ -3802,6 +3806,7 @@
     (if (local.get $version)
       (then (call $mlex_pass2))
       (else (call $ml_pass2)))
+    (call $menu_resource_key_remember (local.get $source_id))
     (call $menu_load_trace (local.get $hwnd) (local.get $menu_id)
       (i32.const 7) (global.get $ml_bar_count) (i32.load (local.get $tbl))))
 
@@ -3985,6 +3990,40 @@
       (if (local.get $txt_g) (then (call $heap_free (local.get $txt_g))))
       (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
       (br $items))))
+
+  ;; The spare word at MENU_TRACKING+44 publishes resource-key provenance.
+  ;; LoadMenu uses raw ordinals or caller-owned name pointers as identities;
+  ;; GetMenu can return either after attachment. Keep these across detach and
+  ;; across guest instances, without reading a candidate as a name string.
+  ;; Nodes {next, key} are immutable after publication. This does not change
+  ;; the existing permissive resource-handle destruction behavior.
+  (func $menu_resource_key_known (param $key i32) (result i32)
+    (local $node i32) (local $nw i32)
+    (if (i32.eqz (local.get $key)) (then (return (i32.const 0))))
+    (local.set $node (i32.atomic.load offset=44 (global.get $MENU_TRACKING)))
+    (block $done (loop $scan
+      (br_if $done (i32.eqz (local.get $node)))
+      (local.set $nw (call $g2w (local.get $node)))
+      (if (i32.eq (i32.load offset=4 (local.get $nw)) (local.get $key))
+        (then (return (i32.const 1))))
+      (local.set $node (i32.load (local.get $nw)))
+      (br $scan)))
+    (i32.const 0))
+
+  (func $menu_resource_key_remember (param $key i32)
+    (local $node i32) (local $nw i32) (local $head i32)
+    (if (i32.eqz (local.get $key)) (then (return)))
+    (if (call $menu_resource_key_known (local.get $key)) (then (return)))
+    (local.set $node (call $heap_alloc (i32.const 8)))
+    (if (i32.eqz (local.get $node)) (then (return)))
+    (local.set $nw (call $g2w (local.get $node)))
+    (i32.store offset=4 (local.get $nw) (local.get $key))
+    (loop $publish
+      (local.set $head (i32.atomic.load offset=44 (global.get $MENU_TRACKING)))
+      (i32.store (local.get $nw) (local.get $head))
+      (br_if $publish (i32.ne
+        (i32.atomic.rmw.cmpxchg offset=44 (global.get $MENU_TRACKING)
+          (local.get $head) (local.get $node)) (local.get $head)))))
 
   (func $menu_detached_build (param $menu_id i32) (result i32)
     (local $items_w i32) (local $hmenu i32)
@@ -5363,17 +5402,36 @@
   ;; Integer resources retain the compact tagged handle. A named resource uses
   ;; its guest pointer as the opaque identity so SetMenu can resolve the same
   ;; name instead of silently substituting ordinal 1.
-  (func $handle_LoadMenuA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $last_load_menu_id (local.get $arg1))
-    (global.set $last_load_menu_hinst (local.get $arg0))
-    (global.set $last_load_menu_wide (i32.const 0))
-    ;; If lpMenuName < 0x10000, it's MAKEINTRESOURCE (resource ID)
-    (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
+    ;; Publish provenance only for a resource the public loader can resolve.
+  ;; The compatibility handle encoding and missing-resource return policy stay
+  ;; unchanged; SetMenu never probes an unrecognized candidate as a name.
+  (func $menu_load_handle (param $hinst i32) (param $key i32) (param $wide i32) (result i32)
+    (local $entry i32)
+    (global.set $last_load_menu_id (local.get $key))
+    (global.set $last_load_menu_hinst (local.get $hinst))
+    (global.set $last_load_menu_wide (local.get $wide))
+    (if (global.get $code16)
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.or (local.get $arg1) (i32.const 0x00BE0000))))
-      (else (i32.store offset=0 (global.get $reg_base) (local.get $arg1))))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
-  )
+        (if (i32.lt_u (local.get $key) (i32.const 0x10000))
+          (then (local.set $entry (call $win16_find_resource (i32.const 4) (local.get $key))))
+          (else (local.set $entry (call $win16_find_resource_ex
+            (i32.const 4) (i32.const 0) (call $g2w (local.get $key)))))))
+      (else
+        (call $push_rsrc_ctx (local.get $hinst))
+        (local.set $entry
+          (if (result i32) (local.get $wide)
+            (then (call $find_resource_w (i32.const 4) (local.get $key)))
+            (else (call $find_resource (i32.const 4) (local.get $key)))))
+        (call $pop_rsrc_ctx)))
+    (if (local.get $entry) (then (call $menu_resource_key_remember (local.get $key))))
+    (if (result i32) (i32.lt_u (local.get $key) (i32.const 0x10000))
+      (then (i32.or (local.get $key) (i32.const 0x00BE0000)))
+      (else (local.get $key))))
+
+  (func $handle_LoadMenuA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base)
+      (call $menu_load_handle (local.get $arg0) (local.get $arg1) (i32.const 0)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; TrackPopupMenu[Ex] core. Returns 1 when the call completed with EAX set
   ;; (the handler then pops its frame), 0 when it parked. Without TPM_RETURNCMD the popup stays open after the call returns
@@ -5421,11 +5479,9 @@
   ;; 292: LoadMenuW — ordinals share the A path; named resources keep the
   ;; pointer identity but select UTF-16 matching for the later SetMenu load.
   (func $handle_LoadMenuW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $handle_LoadMenuA (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-    (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
-      (then (global.set $last_load_menu_wide (i32.const 1))))
-  )
+    (i32.store offset=0 (global.get $reg_base)
+      (call $menu_load_handle (local.get $arg0) (local.get $arg1) (i32.const 1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; 407: RemoveMenu(hMenu, uPosition, uFlags). Unlike DeleteMenu, a removed
   ;; popup remains owned by the caller.
