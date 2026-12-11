@@ -23,7 +23,7 @@ function extract(run, tm) {
     window: cut(run, 'const TRACE_FROM =', '// --decode-stats[=FROM_BATCH]:'),
     flag: run.match(/^const hasFlag = .*;$/m)[0],
     init: cut(run, '  const mainSchedulerObserver =', '  const inputConsumptionTrace ='),
-    gate: cut(run, '  const mainExecutionSuspended =', '\n\n  let lastSchedSig = null;'),
+    gate: cut(run, '  const mainExecutionSuspended =', '\n\n  const describeSchedule = createScheduleDiagnostic();'),
     ordinary: cut(run, '      if (syncMain ? !mainExecutionSuspendedSync() : !await mainExecutionSuspended(', '\n    } catch (e) {'),
     worker: cut(run, '      let ran = 0;', '\n      if (TRACE_BATCH_TIMING)'),
     cooperative: cut(run, '      for (let s = 0; s < slices; s++) {', '\n      if (TRACE_BATCH_TIMING)'),
