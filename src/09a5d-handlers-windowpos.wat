@@ -519,7 +519,20 @@
     (local.set $old_xy (call $window_xy_packed (local.get $arg0)))
     ;; Commit geometry and z-order independently, as the SWP flags require.
     (call $host_move_window (local.get $arg0) (local.get $x) (local.get $y) (local.get $cx) (local.get $cy) (local.get $uFlags))
-    (if (i32.and (i32.eqz (i32.and (local.get $uFlags) (i32.const 0x0004))) (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x40000000)))) (then (call $host_set_window_zorder (local.get $arg0) (local.get $insert_after))))
+    (if (i32.eqz (i32.and (local.get $uFlags) (i32.const 0x0004))) ;; !SWP_NOZORDER
+      (then
+        (if (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x40000000))
+          (then
+            ;; Win32 child queries and GDI sibling clips read the WAT ranks;
+            ;; the compositor also needs the same committed insertion. Win16
+            ;; owns both updates in its existing continuation bridge.
+            (if (i32.eqz (global.get $code16))
+              (then
+                (call $wnd_z_set_after (local.get $arg0) (local.get $insert_after))
+                ;; A pure reorder also changes retained DC sibling occlusion.
+                (call $gdi_refresh_window_dc_system_clips)
+                (call $host_set_window_zorder (local.get $arg0) (local.get $insert_after)))))
+          (else (call $host_set_window_zorder (local.get $arg0) (local.get $insert_after))))))
     (call $ctrl_geom_sync (local.get $arg0) (local.get $x) (local.get $y) (local.get $cx) (local.get $cy) (local.get $uFlags))
     (call $windowpos_expose_vacated (local.get $arg0) (local.get $old_xy) (local.get $old_wh) (local.get $uFlags))
     (if (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x40000000))
