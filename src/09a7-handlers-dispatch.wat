@@ -2051,6 +2051,8 @@
 ;; 762: GetWindowLongA(hWnd, nIndex)
   ;; Read-only owner authority for shared-desktop extended-style queries.
   (export "wnd_get_exstyle" (func $ctrl_get_ex_style))
+  ;; Read-only owner authority; the existing helper preserves local semantics.
+  (export "wnd_get_hinstance" (func $wnd_get_hinstance))
   (func $handle_GetWindowLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Retired rows retain fields during teardown. Absence still admits the
     ;; existing desktop/renderer STYLE fallback and unknown-HWND policy.
@@ -2085,7 +2087,11 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     (if (i32.eq (local.get $arg1) (i32.const -6))   ;; GWL_HINSTANCE
       (then
-        (i32.store offset=0 (global.get $reg_base) (call $wnd_get_hinstance (local.get $arg0)))
+        (i32.store offset=0 (global.get $reg_base)
+          (if (result i32) (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+              (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+            (then (call $host_get_window_info (local.get $arg0) (i32.const 21)))
+            (else (call $wnd_get_hinstance (local.get $arg0)))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     ;; GWL_HWNDPARENT: the parent for a child, the owner for a top-level. VCL's
     ;; TWinControl.UpdateBounds asks for this and only calls ScreenToClient when
