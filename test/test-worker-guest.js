@@ -22,6 +22,7 @@ const fs = require('fs');
 const { startStaticServer: startSharedStaticServer } = require('./static-server');
 const path = require('path');
 const puppeteer = require('puppeteer');
+const { BASE } = require('../lib/region-map.generated');
 
 const ROOT = path.join(__dirname, '..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -427,7 +428,7 @@ async function comLoadDllProbe(browser, port, { miss }) {
   await page.goto(`http://127.0.0.1:${port}/index.html?debug`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction('typeof launchApp === "function" && typeof GuestThreadHost === "function"',
     { timeout: 30000 });
-  await page.evaluate(miss => {
+  await page.evaluate(({ miss, guestBase }) => {
     const original = GuestThreadHost.prototype.comLoadDll;
     window.__comCalls = [];
     GuestThreadHost.prototype.comLoadDll = async function(bytes, fileName, exeBytes, link) {
@@ -439,7 +440,7 @@ async function comLoadDllProbe(browser, port, { miss }) {
       // read straight out of the shared guest memory; the stack lives in the
       // direct window, so g2w is the plain image-base offset.
       const dv = new DataView(wine.memory.buffer);
-      const g2w = ga => ga - before.get_image_base + 0x12000;
+      const g2w = ga => ga - before.get_image_base + guestBase;
       const esp = before.get_esp >>> 0;
       const ret = dv.getUint32(g2w(esp), true), ppv = dv.getUint32(g2w(esp + 20), true);
       let parkedName = '';
@@ -453,7 +454,7 @@ async function comLoadDllProbe(browser, port, { miss }) {
         loadAddr: result && result.loadAddr || 0, error: result && result.error || null });
       return result;
     };
-  }, miss);
+  }, { miss, guestBase: BASE.GUEST_BASE });
   await page.evaluate(() => {
     // Registered in lib/apps.js but not listed in the picker, as launch() handles.
     const sel = document.getElementById('app-select');
