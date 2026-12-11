@@ -195,3 +195,59 @@ One current normal Nubt opening produced a Small hut → Large hut evolution
 after one Well placement. New VFSv2 S15241 normally restored and continued to
 S15273 with byte-identical full PNG. The demo disables guest Save game; the
 unchanged Citizen.sav is not claimed as new city progress.
+
+## Fresh main: first road only (2026-12-11, worker 3660)
+
+Evidence: `scratch/runs/pharaoh-current-first-placement-runtime-fix-20261211T3660/`.
+Fresh build of main `0add742a9bf07f65d2d205f6bda4d85e0806fd9d` reached
+the original default menus, Play Demo → Predynastic Period → default name →
+Nubt. No old saves, snapshots, modules or private city state were reused.
+All 157 compiler inputs matched that commit. The successful scope loaded
+that commit's renderer through an in-memory Git-source hook, preserving
+ShowWindow3656's concurrent renderer WIP; the actual compiled CommonJS inputs
+are recorded and checked separately. This was the newly built module, not a
+historical module. The renderer hook changes source selection only.
+
+The registered app's default service clock (5,000 blocks/s), audio,
+cooperative threads, software renderer and settings were retained. Only the
+documented 100,000-block batch budget and frozen ordinary input control were
+selected. The default CLI canvas is 640×480, presenting the 800×600 guest.
+The title's actual Click to Start was at (320,420); Play Demo and Predynastic
+were at (320,138). Enter accepted the name. An early (484,398) press occurred
+during the transition background and did not enter the city; the visible Nubt
+briefing at batch 3524 accepted (486,400). The city was observed at 3872:
+January 3500 BC, population 0, treasury 13,500.
+
+Select Roads at (499,283). A short 24-batch-per-edge drag from (100,300) to
+(180,300) produced only a green preview, with no debit; it is not counted as
+construction. An inline `rclick` did not cancel that polling-driven preview.
+After hovering (100,300) for 100 batches, one ordinary left press held for
+100 batches and released for 100 batches built the first short road:
+treasury **13,500 → 13,496**. After withdrawing to the sidebar at (530,440)
+and 100 further settling batches, the road remained, treasury stayed 13,496,
+and the final native input snapshot reported `physicalUp:true` at batch 4724.
+Captures `10-actual-map-before.png`, `14-slow-road-release.png` and
+`15-first-road-persistent.png` record that response. The run quit immediately.
+January and population 0 remained displayed. No housing, food, population,
+calendar advancement or objective progression was pursued. There was no
+actual generic emulator blocker, production change or invented regression fix.
+
+The fetch-fixture plan was local-complete, explicitly presence/size-only.
+Before launch the original EXE SHA-256 `4159e2e8b7aee3e682b01d8f9cc27a75d8b752305b298887e96e48337427e5ee`
+and manifest SHA-256 `8cad6bf68a5e01e47c6eb1d20718d1c852ad94bcc87a5392072e4f4a68e35382`
+matched their recorded anchors; all 304 manifest members passed size checks.
+The 637 local game/setup files were hashed before and checked unchanged after.
+These observations preserve the recorded IS5 recovery, not native installer
+acceptance or an independent complete original-payload provenance proof.
+Nothing was downloaded, extracted or copied from the original media here.
+
+Three finite native scopes are distinct. First: a 1500-batch step exceeded
+the 55-second ACK limit after the last acknowledged batch 500; completion
+UNKNOWN, game exit 0 with both EOFs, controller/native/outer exit 1,
+`leaked:false`. No stale endpoint was contacted. Second: reached the menu at
+2348 and closed normally, all exits 0/both EOFs/`leaked:false`; its loaded
+renderer included concurrent WIP, so it is not main qualification. Third:
+the successful main-pinned route above, normal quit ACK, game/controller/
+native/outer exits 0, both EOFs and `leaked:false`. Node v24.18.1 locked full
+build and focused clock/input/lifetime controls passed. No RED/GREEN repair
+is claimed. No remote box was created; box ID/state/expiry/stop receipt are null.
