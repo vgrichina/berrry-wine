@@ -148,6 +148,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --uop-hot-age=N: halve every sticky hot count each N hot-table bumps
   // (07c $bx_hot_age; 0 = never, the section-21.5 behaviour; §22).
   const UOP_HOT_AGE = getArg('uop-hot-age', null);
+  // --uop-desk-bump: $run's desk counts indirect jmp/call targets, API returns
+  // and batch starts toward the hot gate as well (04 $uop_desk_bump; off by
+  // default, docs/uop-tier-design.md section 37.8).
+  const UOP_DESK_BUMP = hasFlag('uop-desk-bump');
   // --uop-icg-mega=N: an --uop-icall/--uop-iat site whose guard has failed N
   // times is megamorphic: programs failing there are killed and recompiled
   // without its inline cache (07d $uop_icg_mega, default 32; 0 = never; §23).
@@ -445,6 +449,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (NO_UOP_VOLATILE) inheritWasm('set_uop_volatile', 0);
     if (NO_UOP_HOT_STICKY) inheritWasm('set_uop_hot_sticky', 0);
     if (UOP_HOT_AGE !== null) inheritWasm('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
+    if (UOP_DESK_BUMP) inheritWasm('set_uop_desk_bump', 1);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
     if (uopOptWanted()) inheritWasm('set_uop_opt', UOP_OPT);
@@ -489,6 +494,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (NO_UOP_VOLATILE && available('set_uop_volatile')) set('set_uop_volatile', 0);
       if (NO_UOP_HOT_STICKY && available('set_uop_hot_sticky')) set('set_uop_hot_sticky', 0);
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
+      if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);

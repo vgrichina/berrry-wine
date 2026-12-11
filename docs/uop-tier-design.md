@@ -5924,6 +5924,117 @@ laptop has no ARM64 `objdump`, so ARM64 was not captured.
   - an O(n log n) record sort. Today it is an insertion sort, but it runs
     only after a scan succeeds.
 - **QVM heads whose entries do not bump.** `0x7b160a5f` is the example
-  (§37.1): it is entered far more often than it is bumped. Next, find which
-  entry paths skip `$bx_hot_bump`. Counting those paths would admit these
-  heads without raising the age for everyone.
+  (§37.1): it is entered far more often than it is bumped. Done in §37.8:
+  the unbumped path is `$run`'s desk. Counting it does not admit these
+  heads at the 32K age and costs StarCraft, so it is an opt-in knob.
+
+### 37.8 Desk entries do not bump; counting them is a knob, off (2026-12-11)
+
+Evidence: `scratch/runs/20261211T0200Z-uop-bump/`. Q3 window as in §37
+(q3dm1 batches 4801–5101); StarCraft is the perf suite's route (window
+4800–5300). Per-path counts come from a measurement-only counter build
+(`census/census-instrumentation.diff`, never landed) whose end frame matches
+the base build exactly.
+
+**Where a block head is entered, and which entries bump** (Q3 window, base
+4a1ff3a3b; entries over the whole window, all threads of the main instance):
+
+| Path into a block head | Entries | Bumped |
+|---|---:|---:|
+| `$branch_end_at`, target unmarked (taken Jcc, `jmp`/`call rel32`, `ret`, `call [mem]`, `jmp [disp+r*4]`, `loop`, block end, µop side exits) | 13,975,646 | all |
+| `$branch_end_at`, target marked no-bump (installed or settled "never") | 2,863,199 | none, by design |
+| `$branch_end_at` early return (guards, budget, SBH, resolve miss) | 445 | all (`$uop_fast_bump`) |
+| Jcc inline fast path (05-alu; marked targets only) | 316,928 | none, by design |
+| Jcc adjacent fall-through (not a transfer) | 1,785,277 | none, by design |
+| **`$run` desk, target unmarked** (includes the 445 early returns, already counted above) | **1,431,551** | **none** |
+| `$run` desk, target marked / resolve miss | 12 / 549 | none |
+| block chaining (`$chain_hot_ok`) | 0 (off by default) | — |
+
+The desk's entries by producer: `jmp [mem]` (`$th_jmp_ind`) 902,508; API
+returns (`$th_call_ind`'s thunk branch and the other thunk paths) 353,740;
+other 130,325; `call [reg+disp]` (`$th_call_ind_ro`) 44,845; batch starts
+240; `call reg` 9; `jmp reg`, `jmp [reg+disp]`, `jmp [disp+eax*4]` 0. These
+handlers set `$eip` and `return`, so the next block is resolved by `$run`,
+which never called `$bx_hot_bump`.
+
+Per head: `0x7b160a5f` has 6,089 entries through `$branch_end_at` (all
+bumped) and 16,961 through `jmp [mem]` at the desk (none bumped), so 74% of
+its entries do not count. `0x7b16102e`: 900 bumped against 16,955 unbumped
+(95%). The exe head `0x458e50`: 34,188, all through `$branch_end_at`.
+StarCraft's window has far fewer: 279,478 unmarked desk entries against
+9.57M through `$branch_end_at` (API returns 111,003, `jmp [mem]` 68,794).
+
+**Arms** (all measured on the box, x86-64; the perf suite with 3 reps and
+its null arm, StarCraft band 0.01%):
+
+- **A, the desk bumps** (`$desk_hot_bump` from `$run` for an unmarked
+  target, under `$uop_fast`; the early returns move there so they still
+  count once). Q3: `0x7b160a5f` keeps its way in 301 of 301 samples and its
+  count rises from 0–1 to a median of 109 (max 238). That is still below the
+  256 threshold, so it is not compiled, and the window does not move: base
+  503.94/503.82/503.84 G, A 504.20/503.59/504.68 G (+0.06%). Suite:
+  **StarCraft +1.68%** (steps +1.52%), `micro/call_ret` +2.02% (each
+  `call [ebp+eax*4]` target is now a bump); the rest are unchanged.
+- **B2, only the guest indirect forms count**: the six desk-returning
+  `jmp`/`call` handlers end in `return_call $branch_end` (a bump and a
+  direct dispatch, no desk trip) and the desk itself still does not bump.
+  **StarCraft +1.29%** (steps +1.12%), `api_storm` −1.60% (band 0.60%),
+  `call_ret` unchanged.
+- **A2, A without advancing the age clock** (a desk bump gives its age
+  tick back, so the epoch stays 32K taken transfers long). Q3 unchanged
+  (556.02/556.28 G vs 555.91/556.36/556.53 G on main 194c2271d).
+  **StarCraft +13.9%**.
+
+**Why StarCraft loses.** It is not the cost of the bump: StarCraft's window
+has 0.28M desk entries, and +1.7% is ~1G instructions. With the same compile
+count (1381 vs 1378 over the run), A has 9.5% more call-PIC misses (7.25M →
+7.94M), 8% fewer TLB hits and 6% more halvings. `--uop-census` names the
+reason. 132 heads that base installs are never installed in A, and 112 new
+ones are. Base's long-running loop heads inside the 0x461xxx and 0x441dxx
+functions (for example `0x441d66`: 3,360 enters for 4.04M blocks) are
+replaced by heads at other entry points of the same functions: the targets
+of indirect calls, which now reach the threshold first. The age makes the
+gate a race, and counting the desk changes who wins it. A2 shows the
+direction: the more desk entries count, the worse StarCraft gets. With no
+aging at all (`--uop-hot-age=0`) the order flips: B2 180.56 G against base
+189.97 G (−5%). But no aging is 3.3× slower than the default anyway.
+
+**Landed: `--uop-desk-bump` (`set_uop_desk_bump`), default off.** With it
+on, `$run` calls `$desk_hot_bump` for an unmarked target under `$uop_fast`,
+and `$uop_fast_bump` stands down so an early return of `$branch_end_at`
+still counts once. Off, the only addition is one more global test in the
+desk's existing `$uop_fast` branch. The perf suite (61d0b234a against
+main 194c2271d, 3 reps) measures it neutral: StarCraft +0.02% (band 0.01%),
+steps −0.02%, every other row "same". jazz2_steps was void in both arms,
+because the main baseline itself never reaches step 3000. Nothing on the dispatch path changed. The knob is for
+the day attempts are cheap enough (§37.7) to admit more heads. The first
+experiment then is A with `--uop-hot-age` raised, so that the age does not
+turn the extra counting into a different race.
+
+**Native code** (box x86-64, `tools/wasm-native.js` with `--wasm`/`--wat` on
+the suite's clean builds: main 194c2271d `7504fe49…`, knob 61d0b234a
+`c0e7f9ce…`; SpiderMonkey JavaScript-C163.0 Ion, V8 16.1.135 TurboFan, Node
+v24.22.1; files in `disasm-knob/`; ARM64 not captured):
+
+- `$run`: Ion 4152 → 4206 B, TurboFan 17344 → 17408 B, with one more call
+  site (`$desk_hot_bump`, 230 vs 229 calls in TurboFan). In Ion the desk now
+  does two global loads, `and`, `test` and `je`, then the existing `and -2`.
+  Off, that is the whole cost, about five instructions per desk trip, and
+  the desk runs only between blocks. Q3's window has 1.4M desk trips against
+  20M threaded block entries. Nothing in a handler or in `(dispatch-next)`
+  changed.
+- `$desk_hot_bump`: Ion 123 B, TurboFan 384 B. A probes-counter load, the
+  `$bx_hot_bump` call, a compare, and `$page_resolve` only if the bump
+  reached `$uop_try`.
+- `$uop_fast_bump`: Ion 83 → 100 B (the `$uop_desk_bump` test), TurboFan
+  128 B both. `$branch_end_at` (Ion 985 B, TurboFan 3840 B) and
+  `$bx_hot_bump` (733 B / 7040 B) are byte-for-byte the same size.
+- Arm A, earlier, on 4a1ff3a3b (`disasm/`): the same desk shape, with the
+  `$uop_fast` test alone, and `$branch_end_at` 985 → 949 B in Ion without its
+  four `$uop_fast_bump` calls.
+
+**Test.** `test/test-uop-compiler.js` `desk-entry`: a callee reached only by
+`call ebp` (`$th_call_r`) or `call [ebp+8]` (`$th_call_ind_ro`) from a loop
+the tier cannot lower. It gets no compile attempt with the knob off. With it
+on, it gets 1 attempt, 1 install and 256 enters. On main, before this, it
+got 0 attempts.

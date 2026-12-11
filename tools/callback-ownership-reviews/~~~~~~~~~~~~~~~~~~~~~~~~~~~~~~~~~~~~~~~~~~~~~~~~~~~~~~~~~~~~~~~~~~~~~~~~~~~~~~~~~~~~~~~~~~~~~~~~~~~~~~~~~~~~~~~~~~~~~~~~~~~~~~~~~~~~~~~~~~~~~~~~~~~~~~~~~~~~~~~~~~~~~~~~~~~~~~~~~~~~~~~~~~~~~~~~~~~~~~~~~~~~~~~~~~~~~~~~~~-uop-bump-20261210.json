@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "1a6c73799dbdcc771499ea393fcc7cc676ba734001f0ed5f95cb4d027d6b798a",
+      "sha256": "053ec87cfbe09ea68416d1e7035e5376c7b67a404f75c632dcc0ef7ed93b317c",
+      "reason": "uop-bump: under --uop-desk-bump (04 $uop_desk_bump, default off) the desk counts its entries toward the uop hot gate: one $desk_hot_bump call under $uop_fast for an unmarked target, page_resolve redone if the bump reached $uop_try. Between blocks, before $next; no EIP write, callback or ownership change."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "6482433dd917dffbccfd9c53a6ae986b7736d4121c41617af45b8b4dc2b58d32",
+      "sha256": "c3b8d0b823a50aaeaa1fadaa771a6834dbfc5301a11787adb58ea3f7c285a312",
+      "reason": "uop-bump: one more per-instance runtime setter (set_uop_desk_bump) in the inherited-setter list, beside set_uop_hot_age. No import, callback or lifetime change."
+    }
+  ]
+}

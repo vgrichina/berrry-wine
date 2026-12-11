@@ -2571,6 +2571,54 @@ function hotAliasCase(inst, a, nextCode) {
   return errs;
 }
 
+// A head entered only through $run's desk (docs/uop-tier-design.md section
+// 37.8). The callee f of trace-callee is called through a register or a
+// memory slot instead of `call rel32`: `call ebp` ($th_call_r) and
+// `call [ebp+8]` ($th_call_ind_ro) set EIP and return to the desk. The
+// main loop runs bsr, which the tier does not lower, so nothing but f can
+// compile; set_uop_heads keeps it to f. With --uop-desk-bump
+// (set_uop_desk_bump) f must be compiled, installed and entered: before the
+// knob it never was, 0 compile attempts however often it ran. Off (the
+// default, which measured cheaper) the desk must stay uncounted, so f gets
+// no attempt at all. (f is short, so the tier may later retire it as poor;
+// that is why liveness at the end is not the test.)
+function deskEntryCase(inst, a, nextCode) {
+  const { e, mem, g2w } = inst;
+  const errs = [];
+  e.set_uop(1);
+  e.set_uop_trace_heads(1);
+  try {
+    for (const [form, callOp] of [['call ebp', [0xFF, 0xD5]], ['call [ebp+8]', [0xFF, 0x55, 0x08]]]) for (const on of [0, 1]) {
+      e.set_uop_desk_bump(on);
+      const code = asm([
+        [0xBD, 0, 0, 0, 0],                        // mov ebp, f or the slot (patched below)
+        L('main'), callOp, [0x0F, 0xBD, 0xD3], 0x49, J(cc.NZ, 'main'), 0xC3,
+        ...TRACE_F,                                // f does not touch ebp
+      ]);
+      const at = nextCode();
+      const f = at + code.labels.get('f');
+      const slot = a.buf + 0x10000;               // past what f reads: [slot+8] = f
+      const ebp = callOp.length === 2 ? f : slot;
+      code.splice(1, 4, ebp & 0xFF, (ebp >>> 8) & 0xFF, (ebp >>> 16) & 0xFF, ebp >>> 24);
+      mem.set(code, g2w(at));
+      new DataView(e.memory.buffer).setUint32(g2w(slot + 8), f, true);
+      e.set_uop_heads(f, f + 1);
+      const i0 = e.uop_stats(2), n0 = e.uop_stats(4), c0 = e.uop_cstat(39);
+      if (!callAt(inst, a, at, { ecx: 4096, esi: a.buf })) { errs.push(`${form}: did not return`); continue; }
+      const tries = e.uop_cstat(39) - c0, installs = e.uop_stats(2) - i0, enters = e.uop_stats(4) - n0;
+      const what = `${form} desk-bump ${on ? 'on' : 'off'}: f=0x${f.toString(16)} ${tries} compile attempts, ${installs} installs, ${enters} enters`;
+      if (on ? (!installs || !enters) : tries !== 0) errs.push(on ? `${what} -- not compiled` : `${what} -- the desk counted`);
+      else console.log(`desk-entry         ok (${what})`);
+    }
+  } finally {
+    e.set_uop_desk_bump(0);
+    e.set_uop_heads(0, 0);
+    e.set_uop_trace_heads(0);
+    e.set_uop(0);
+  }
+  return errs;
+}
+
 // An enter op outlives the flush that freed its program (07d $uop_flush only
 // bumps the generation and rewinds the arena), and so does a map way. The
 // next generation's programs then land on the freed bytes, and the old
@@ -2984,6 +3032,10 @@ async function main() {
   if (!only || only === 'hot-alias') {
     const errs = hotAliasCase(inst, a, () => a.code + 0x1000 * slot++);
     if (errs.length) { fails++; console.log(`hot-alias          FAIL ${errs.join(', ')}`); }
+  }
+  if (!only || only === 'desk-entry') {
+    const errs = deskEntryCase(inst, a, () => a.code + 0x1000 * slot++);
+    if (errs.length) { fails++; console.log(`desk-entry         FAIL ${errs.join(', ')}`); }
   }
   if (!only || only === 'stale-enter') {
     const errs = staleEnterCase(inst, a, () => a.code + 0x1000 * slot++);

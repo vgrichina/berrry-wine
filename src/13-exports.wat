@@ -895,7 +895,17 @@
       ;; here really does mean nothing is compiled at this address. The hash
       ;; cache that used to sit between these two rungs is gone --
       ;; docs/page-compile-design.md section 4.
-      (local.set $thread (i32.and (call $page_resolve (global.get $eip)) (i32.const -2)))
+      (local.set $thread (call $page_resolve (global.get $eip)))
+      ;; --uop-desk-bump (off by default, 04 $uop_desk_bump): indirect jumps
+      ;; and calls, API returns, a batch's first block and every early return
+      ;; of $branch_end_at arrive here, and this is where they count toward
+      ;; the hot gate (docs/uop-tier-design.md section 37.8). Off, or for a
+      ;; marked target (bit 0), it costs only the tests.
+      (if (i32.and (global.get $uop_fast) (global.get $uop_desk_bump))
+        (then
+          (if (i32.eqz (i32.and (local.get $thread) (i32.const 1)))
+            (then (local.set $thread (call $desk_hot_bump (local.get $thread)))))))
+      (local.set $thread (i32.and (local.get $thread) (i32.const -2)))
       (if (i32.eqz (local.get $thread))
         (then (local.set $thread (call $decode_run (global.get $eip)))))
       (global.set $ip (local.get $thread))
