@@ -643,7 +643,12 @@
   ;; IsWindowUnicode(hwnd) reflects whether the HWND was created through a W
   ;; entry point. Native common controls use this to choose A/W message layouts.
   (func $handle_IsWindowUnicode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $wnd_unicode_get (local.get $arg0)))
+    ;; Public queries admit only live rows. Internal A/W callback routing may
+    ;; still need the retained encoding while a retired row is being removed.
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (call $wnd_lookup_live (local.get $arg0))
+        (then (call $wnd_unicode_get (local.get $arg0)))
+        (else (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; Describe a system control class to an app that asked about it.
