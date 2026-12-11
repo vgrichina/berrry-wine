@@ -11,6 +11,11 @@
 // which CI never has) is reported as SKIP with that path as the reason, instead
 // of FAIL; a missing build output or tracked file stays a FAIL. Probes that
 // only ask whether a file exists (existsSync, access) are not recorded.
+//
+// realpath is recorded: test/static-server.js resolves every request with it
+// before stat, so a browser test fetching binaries/<app>.exe (the tracked
+// symlink to the gitignored test/binaries) failed there, nothing was recorded,
+// and the page's wait for an app that never booted ran out as a FAIL.
 
 const fs = require('fs');
 const path = require('path');
@@ -33,10 +38,10 @@ if (LOG) {
   const isMissing = (err, target, name) => err && err.code === 'ENOENT' &&
     (!String(name).startsWith('copyFile') || !fs.existsSync(target));
 
-  for (const name of ['readFileSync', 'openSync', 'statSync', 'readdirSync', 'opendirSync', 'copyFileSync']) {
+  for (const name of ['readFileSync', 'openSync', 'statSync', 'readdirSync', 'opendirSync', 'copyFileSync', 'realpathSync']) {
     const original = fs[name];
     if (typeof original !== 'function') continue;
-    fs[name] = function patchedSync(target, ...rest) {
+    const patched = fs[name] = function patchedSync(target, ...rest) {
       try {
         const out = original.call(this, target, ...rest);
         // statSync(p, { throwIfNoEntry: false }) reports absence by undefined.
@@ -47,12 +52,13 @@ if (LOG) {
         throw err;
       }
     };
+    Object.assign(patched, original); // keeps fs.realpathSync.native
   }
 
-  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile']) {
+  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile', 'realpath']) {
     const original = fs[name];
     if (typeof original !== 'function') continue;
-    fs[name] = function patchedAsync(target, ...rest) {
+    const patched = fs[name] = function patchedAsync(target, ...rest) {
       const cbIndex = rest.length - 1;
       if (cbIndex >= 0 && typeof rest[cbIndex] === 'function') {
         const cb = rest[cbIndex];
@@ -63,10 +69,11 @@ if (LOG) {
       }
       return original.call(this, target, ...rest);
     };
+    Object.assign(patched, original); // keeps fs.realpath.native
   }
 
   const promises = fs.promises;
-  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile']) {
+  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile', 'realpath']) {
     const original = promises[name];
     if (typeof original !== 'function') continue;
     promises[name] = function patchedPromise(target, ...rest) {

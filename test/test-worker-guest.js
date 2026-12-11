@@ -411,42 +411,71 @@ async function vlanAddressProbe(browser, port) {
   } finally { await page.close(); }
 }
 
-// Exercise the COM loader round trip using a DLL not already in Notepad.
-async function comLoadDllProbe(browser, port) {
+// Exercise the worker COM loader on a real parked activation. JigSawedME (a
+// VB6 game) calls CoGetClassObject for a CLSID that lib/apps.js registers in
+// HKCR against LDMinMax6.ocx, which is mounted but not preloaded, so the guest
+// parks on yield reason 3 and host.js's _handleComDllLoadThreaded services it
+// through GuestThreadHost.comLoadDll -- the message the worker answers by
+// loading the name the guest is parked on (get_com_dll_name), keyed to the
+// bytes the host sends. The spy only observes that call; with `miss` set it
+// passes null bytes, exactly what the host sends when the fetch fails.
+async function comLoadDllProbe(browser, port, { miss }) {
   const page = await browser.newPage();
+  const problems = [];
+  page.on('pageerror', e => problems.push(String(e)));
   await page.evaluateOnNewDocument(() => localStorage.setItem('wine-assembly.threads', '1'));
   await page.goto(`http://127.0.0.1:${port}/index.html?debug`, { waitUntil: 'load', timeout: 60000 });
-  await page.waitForFunction('typeof launchApp === "function"', { timeout: 30000 });
-  await page.evaluate(() => { document.getElementById('app-select').value = 'notepad'; launchApp(); });
-  // `runningApps` is a module-scope binding in index.html, not a window
-  // property, so it has to be referenced bare.
-  await page.waitForFunction(
-    () => typeof runningApps !== 'undefined' && !!(runningApps[0] && runningApps[0].wine
-      && runningApps[0].wine.guestWorker),
+  await page.waitForFunction('typeof launchApp === "function" && typeof GuestThreadHost === "function"',
     { timeout: 30000 });
-  await wait(6000);
-
-  const result = await page.evaluate(async () => {
-    const gw = runningApps[0].wine.guestWorker;
-    const read = async () => (await gw.readExports(['get_dll_count', 'get_yield_reason', 'get_esp', 'get_eax']));
-    const before = await read();
-    const bytes = new Uint8Array(await (await fetch('binaries/dlls/msvcrt.dll')).arrayBuffer());
-    const hit = await gw.comLoadDll(bytes, 'msvcrt.dll', null);
-    const afterHit = await read();
-
-    // Miss path: no bytes at all, which is what a failed fetch produces.
-    await gw.comLoadDll(null, 'nosuch.dll', null);
-    const afterMiss = await read();
-
-    return {
-      dllCountBefore: before.get_dll_count,
-      dllCountAfter: afterHit.get_dll_count,
-      loadAddr: hit && hit.loadAddr ? hit.loadAddr : 0,
-      error: (hit && hit.error) || null,
-      yieldAfter: afterHit.get_yield_reason,
-      missYield: afterMiss.get_yield_reason,
+  await page.evaluate(miss => {
+    const original = GuestThreadHost.prototype.comLoadDll;
+    window.__comCalls = [];
+    GuestThreadHost.prototype.comLoadDll = async function(bytes, fileName, exeBytes, link) {
+      const wine = runningApps[0].wine;
+      const names = ['get_dll_count', 'get_yield_reason', 'get_esp', 'get_eip', 'get_eax',
+        'get_com_dll_name', 'get_image_base'];
+      const before = await this.readExports(names);
+      // The parked frame (ret, rclsid, pUnkOuter, dwClsContext, riid, ppv),
+      // read straight out of the shared guest memory; the stack lives in the
+      // direct window, so g2w is the plain image-base offset.
+      const dv = new DataView(wine.memory.buffer);
+      const g2w = ga => ga - before.get_image_base + 0x12000;
+      const esp = before.get_esp >>> 0;
+      const ret = dv.getUint32(g2w(esp), true), ppv = dv.getUint32(g2w(esp + 20), true);
+      let parkedName = '';
+      const u8 = new Uint8Array(wine.memory.buffer);
+      for (let i = before.get_com_dll_name >>> 0; i && u8[i] && parkedName.length < 260; i++)
+        parkedName += String.fromCharCode(u8[i]);
+      const result = await original.call(this, miss ? null : bytes, fileName, exeBytes, link);
+      const after = await this.readExports(names);
+      window.__comCalls.push({ fileName, hadBytes: !!bytes, parkedName, before, after, ret, ppv,
+        ppvAfter: ppv ? dv.getUint32(g2w(ppv), true) : null,
+        loadAddr: result && result.loadAddr || 0, error: result && result.error || null });
+      return result;
     };
+  }, miss);
+  await page.evaluate(() => {
+    // Registered in lib/apps.js but not listed in the picker, as launch() handles.
+    const sel = document.getElementById('app-select');
+    if (![...sel.options].some(o => o.value === 'jigssawme')) {
+      const o = document.createElement('option');
+      o.value = o.textContent = 'jigssawme';
+      sel.appendChild(o);
+    }
+    sel.value = 'jigssawme';
+    launchApp();
   });
+  await page.waitForFunction(() => window.__comCalls.length > 0, { timeout: 90000 });
+  // Let the guest run past the retried activation before reading it again.
+  await wait(3000);
+  const result = await page.evaluate(async () => {
+    const wine = runningApps[0].wine;
+    const gw = wine.guestWorker;
+    const now = await gw.readExports(['get_yield_reason', 'get_dll_count']);
+    return { calls: window.__comCalls, now, threaded: !!gw,
+      windows: Object.values(wine.renderer.windows || {}).filter(w => w && w.visible).map(w => w.title || '') };
+  });
+  result.problems = problems;
   await page.close();
   return result;
 }
@@ -555,31 +584,48 @@ async function comLoadDllProbe(browser, port) {
       console.log('SKIP  winamp.exe not found — guest-thread probe needs a threading app');
     }
 
-    // The COM server load (yield reason 3) has no corpus app that reaches it —
-    // it needs a CLSID registered in HKCR pointing at a DLL that is not loaded,
-    // and nothing we ship does that. So drive the ported message path directly:
-    // it is the half that only exists in worker mode, and an untested branch
-    // there is what left worker mode stopping on this yield in the first place.
-    const com = await comLoadDllProbe(browser, port);
-    check(com.dllCountBefore >= 0 && com.dllCountAfter === com.dllCountBefore + 1,
-      'comLoadDll loads the server into the worker instance',
-      `dll_count ${com.dllCountBefore} -> ${com.dllCountAfter}`);
-    check(com.loadAddr > 0, 'comLoadDll reports the load address', `0x${(com.loadAddr >>> 0).toString(16)}`);
-    check(!com.error, 'comLoadDll reported no error', com.error || '');
-    // Reason 3 specifically: the app under the probe is a live notepad, so it is
-    // normally parked on a message_wait (7) and re-parks between reads. What
-    // matters is that it is not left parked on the COM yield.
-    check(com.yieldAfter !== 3, 'comLoadDll does not leave the guest parked on the COM yield',
-      `yield=${com.yieldAfter}`);
-    check(com.missYield !== 3, 'a COM server that cannot be fetched also unparks',
-      `yield=${com.missYield}`);
-    // NOT asserted here: that the miss path returns REGDB_E_CLASSNOTREG in EAX
-    // and drops the return address plus 5 stdcall args. Both are only observable
-    // on a guest actually parked mid-CoCreateInstance, which needs an app that
-    // registers a COM server in HKCR for a DLL we do not preload — nothing in
-    // the corpus does. The 24-byte figure is taken from the synchronous error
-    // path in 09a7-handlers-dispatch.wat, which the WAT reaches for the same
-    // frame; if a COM app ever lands in the corpus, assert it here.
+    // The COM server load (yield reason 3), on a real parked activation.
+    if (fs.existsSync(path.join(ROOT, 'binaries', 'wep32-community', 'Jigssawme', 'JigSawedME.exe'))) {
+      const hex = v => `0x${(v >>> 0).toString(16)}`;
+      const hit = await comLoadDllProbe(browser, port, { miss: false });
+      const h = hit.calls[0] || { before: {}, after: {} };
+      check(hit.calls.length === 1, 'JigSawedME asks the host for its COM server exactly once',
+        `calls=${hit.calls.length} ${hit.calls.map(c => c.fileName).join(',')}`);
+      check(h.before.get_yield_reason === 3 && /ldminmax6\.ocx$/i.test(h.parkedName),
+        'the guest is parked on yield 3 naming the registered server',
+        `yield=${h.before.get_yield_reason} name=${h.parkedName}`);
+      check(h.hadBytes && /^ldminmax6\.ocx$/i.test(h.fileName), 'the host sends the server bytes under that name',
+        `fileName=${h.fileName} bytes=${h.hadBytes}`);
+      check(h.after.get_dll_count === h.before.get_dll_count + 1,
+        'comLoadDll loads the server into the worker instance',
+        `dll_count ${h.before.get_dll_count} -> ${h.after.get_dll_count}`);
+      check(h.loadAddr > 0, 'comLoadDll reports the load address', hex(h.loadAddr));
+      check(!h.error, 'comLoadDll reported no error', h.error || '');
+      check(h.after.get_yield_reason !== 3 && hit.now.get_yield_reason !== 3,
+        'the guest leaves the COM yield and the retried activation does not re-park',
+        `yield=${h.after.get_yield_reason} later=${hit.now.get_yield_reason}`);
+      check(hit.windows.some(t => /JigSawedME/.test(t)), 'JigSawedME keeps running with its window',
+        hit.windows.join(' | '));
+      check(hit.problems.length === 0, 'no page errors on the COM load', hit.problems.slice(0, 2).join(' | '));
+
+      // Miss: the host sends no bytes, as it does when the fetch fails. The
+      // activation must fail like the synchronous path: REGDB_E_CLASSNOTREG,
+      // *ppv cleared, ret + 5 stdcall args dropped, resumed at the caller.
+      const miss = await comLoadDllProbe(browser, port, { miss: true });
+      const m = miss.calls[0] || { before: {}, after: {} };
+      check(m.before.get_yield_reason === 3 && m.loadAddr === 0,
+        'a COM server that cannot be fetched loads nothing', `yield=${m.before.get_yield_reason} load=${hex(m.loadAddr || 0)}`);
+      check(m.after.get_dll_count === m.before.get_dll_count, 'and maps no module',
+        `dll_count ${m.before.get_dll_count} -> ${m.after.get_dll_count}`);
+      check(m.after.get_yield_reason !== 3, 'and unparks the guest', `yield=${m.after.get_yield_reason}`);
+      check(m.after.get_eax === 0x80040154, 'CoGetClassObject returns REGDB_E_CLASSNOTREG', hex(m.after.get_eax || 0));
+      check(m.after.get_esp === m.before.get_esp + 24, 'and drops the return address plus five args',
+        `esp ${hex(m.before.get_esp || 0)} -> ${hex(m.after.get_esp || 0)}`);
+      check(m.after.get_eip === m.ret, 'and resumes the caller', `eip=${hex(m.after.get_eip || 0)} ret=${hex(m.ret || 0)}`);
+      check(m.ppv && m.ppvAfter === 0, '*ppv is cleared', `ppv=${hex(m.ppv || 0)} -> ${hex(m.ppvAfter || 0)}`);
+    } else {
+      console.log('SKIP  JigSawedME.exe not found — COM load probe needs its registered in-proc server');
+    }
   } finally {
     await browser.close();
     server.close();
