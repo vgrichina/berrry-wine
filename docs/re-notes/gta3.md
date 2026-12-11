@@ -752,6 +752,16 @@ held Enter also makes the player exit/enter the car; it is not a bug.
 
 **CLI default was stuck at the logos** (fixed the same day, next section).
 
+### Browser gameplay fps: GPU-stream caches thrashed (2026-12-11)
+
+Gameplay at 1–5 presents/s in the browser was the render worker recompiling and relinking
+15–84 shaders per frame. The d9g buffer (64), texture (256) and fixed T&L (16) caches were
+too small for a bridge scene and re-emitted everything every frame. Fixed generically;
+split, numbers and next levers in
+[gta3-where-time-goes-20261210.md](gta3-where-time-goes-20261210.md). The headless
+Callahan Bridge route and snapshot recipe are `scratch/runs/20261211T0250Z-gta3-perf/scripts/g3route.sh`
+and `g3win.sh`.
+
 ### CLI skip-intro (2026-12-10, evidence `scratch/runs/20261210T1945Z-gta3-skip/`)
 
 The registered plan pressed Enter at presents P1..P4, and a plain
