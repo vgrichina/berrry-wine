@@ -1415,3 +1415,50 @@ dialog. Error 112 is established by the original runtime log.
 Recovery, causal assertions, source verification, native receipts and exact
 module identities are retained in the run directory. No gameplay, final
 performance measurement, Windows reference run or benchmark box was used.
+
+### 2026-12-11 original Setup registered CPU capacity (3544)
+
+The original launcher now has its own registered route,
+`icewind_dale_demo_installer`. It mounts the 56 authentic recovered source
+files and starts `Setup.exe` at `c:\\Setup.exe`, allowing its own extracted
+engine and cleanup child to run. No prepared installation or recovered
+engine is mounted. The installed game's entry is unchanged.
+
+The installer registers `cliCpuBlocksPerSecond: 100000` through the existing
+CLI service-clock policy. The default 5000 blocks/s permits only 600000
+charged blocks before the original 120000ms deadline; authentic engine
+extraction takes about 5.8 million blocks. Thus 100000 provides about twice
+the minimum capacity, rather than suppressing a timer or pausing accounting.
+This is an abstract emulated CPU capacity, not a measured MHz or speed claim.
+The prior 3528 ledger investigation found no missing or paused charged work.
+No clock implementation, guest timer, deadline, guest bytes or media changed.
+
+Run `scratch/runs/icewind-original-default-budget-20261211T3544/` retains a
+fresh original-before Error112 control, original-after route, source hashes,
+and failed probes separately. The final ordinary `--app` launch uses the
+registered default, with no CPU or clock override. It reaches Welcome,
+selects Recommended, installs the authentic cabinet, declines redundant
+DirectX installation, reaches Setup Complete and clicks Finish. The engine
+exits with code 0; native child completion merges 1085 files and 84
+registry/INI keys. A read-only observer retains only the original engine's
+449-byte `icewind.ini` export, SHA-256
+`eec07e40a941ea22c9ebf19631250bac021ecc57cdb8b251b3506b2c004be9fb`.
+The inspected `setup-complete.png` shows the real completion dialog with
+Run Game unchecked. No gameplay acceptance is claimed.
+
+The CLI parent uses documented `--stuck-after=0`: its generic repeated-EIP
+stop otherwise mistakes the waiting launcher for a stuck process and
+cancels the still-installing child. This changes a host diagnostic stop,
+not guest time. The parent ends at its finite wall limit after the engine's
+successful Finish/export. Earlier premature-batch, wall-stop, queue-timeout,
+STUCK and incompatible memory-transport/save-vfs probes remain failures in
+the evidence, not acceptance. The final run uses ordinary disk child state
+handoff and all three emulator slots; its native scope closes without leaks.
+
+Focused tests cover registered default selection, full charged accounting,
+read stability, unchanged idle behavior, and real WAT WM_TIMER delivery at
+1000ms and the unchanged 120000ms deadline. The Node24 locked full build,
+service-clock integration, context flags and load-PE caller gate are checked
+with this change. Prior fixes `163acd0aa` and `be1aaa96f` are preserved.
+No Windows reference run, final performance measurement or benchmark box
+was used.

@@ -147,7 +147,7 @@ for (const [raw, endedAtRaw, offset, reason, guestAt50] of [
 // read the registry, and every registered rate must be a usable one.
 {
   const fs = require('fs'), path = require('path');
-  const { defaultCpuBlocksPerSecond } = require('../lib/startup-clock');
+  const { defaultCpuBlocksPerSecond, defaultCliClockMode } = require('../lib/startup-clock');
   const { createServiceClock } = require('../lib/batch-clock');
   assert.strictEqual(defaultCpuBlocksPerSecond({}), 5000, 'plain app: 5000 blocks/s');
   assert.strictEqual(defaultCpuBlocksPerSecond({ appCpuBlocksPerSecond: 250000 }), 250000);
@@ -164,6 +164,37 @@ for (const [raw, endedAtRaw, offset, reason, guestAt50] of [
   }
   assert(APPS.zuma_deluxe && APPS.zuma_deluxe.cliCpuBlocksPerSecond >= 200000,
     'zuma_deluxe registers a CPU that can pay for BASS (>= 200000 blocks/s drew the title)');
+  const icewind = APPS.icewind_dale_demo_installer;
+  assert(icewind && /icewind_dale_eng_demo\/Setup\.exe$/.test(icewind.exe),
+    'Icewind installer starts the original launcher, not a recovered engine');
+  assert.equal(icewind.spawnProcesses, true, 'the original launcher must run its extracted engine');
+  assert.equal(icewind.startupClock, undefined, 'no startup clock dilation');
+  assert.equal(icewind.cliTickMsPerBatch, undefined, 'no legacy batch clock');
+  assert.equal(defaultCliClockMode({ appTickMsPerBatch: icewind.cliTickMsPerBatch,
+    startupClock: icewind.startupClock }), 'service');
+  const rate = defaultCpuBlocksPerSecond({ appCpuBlocksPerSecond: icewind.cliCpuBlocksPerSecond });
+  assert.equal(rate, 100000, 'the registered installer supplies the capacity, without a CLI flag');
+  assert.equal(APPS.icewind_dale_demo.cliCpuBlocksPerSecond, undefined,
+    'the installed game keeps its existing policy');
+  const clock = createServiceClock(rate);
+  let blocks = 0;
+  const e = clock.wrapInstance({ exports: {
+    get_blocks_now: () => blocks,
+    run: n => { blocks += n; },
+  } }).exports;
+  e.run(5700000);
+  assert.equal(clock.retiredBlocks(), 5700000n, 'all decompression work remains charged');
+  assert.equal(clock.getTicks(), 57000);
+  for (let i = 0; i < 10; i++) assert.equal(clock.getTicks(), 57000, 'reads cannot mint time');
+  e.run(6300000);
+  assert.equal(clock.getTicks(), 120000, 'the original deadline still expires after paid service');
+  assert.equal(clock.retiredBlocks(), 12000000n);
+  assert.equal(clock.state.pausedMs, 0, 'capacity must not inject clock pauses');
+  clock.advanceIdle(1000);
+  assert.equal(clock.getTicks(), 121000, 'idle timer time retains its normal contract');
+  assert(icewind.files.some(f => /_INST32I\.EX_$/.test(f.url)), 'original compressed engine is mounted');
+  assert(!icewind.files.some(f => /original-installer-engine|installed-extracted/.test(f.url)),
+    'no recovered engine or prepared installation enters the installer manifest');
   const runJs = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
   assert(/getArg\('cpu-blocks-per-second', String\(defaultCpuBlocksPerSecond\(\{\s*appCpuBlocksPerSecond: APP_ENTRY\?\.cliCpuBlocksPerSecond/.test(runJs),
     'test/run.js takes the service clock rate default from the app registry');

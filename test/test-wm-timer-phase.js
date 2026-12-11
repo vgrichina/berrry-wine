@@ -68,6 +68,39 @@ const { bootRenderHarness } = require('./render-helper');
   assert.strictEqual(seen, 1, 'missed periods coalesce into one WM_TIMER');
   e.test_timer_kill(0, 9);
 
+  // Icewind's ordinary registered CPU must buy more work per guest second
+  // while keeping the same 1s WM_TIMER and 120s initialization deadline.
+  const { APPS } = require('../lib/apps');
+  const { defaultCpuBlocksPerSecond, defaultCliClockMode } = require('../lib/startup-clock');
+  const { createServiceClock } = require('../lib/batch-clock');
+  const app = APPS.icewind_dale_demo_installer;
+  assert.strictEqual(defaultCliClockMode({ startupClock: app.startupClock,
+    appTickMsPerBatch: app.cliTickMsPerBatch }), 'service');
+  const clock = createServiceClock(defaultCpuBlocksPerSecond({
+    appCpuBlocksPerSecond: app.cliCpuBlocksPerSecond }));
+  let retired = 0;
+  const cpu = clock.wrapInstance({ exports: {
+    get_blocks_now: () => retired, run: n => { retired += n; },
+  } }).exports;
+  now = clock.getTicks();
+  e.test_timer_set(0, 1001, 1000, 0);
+  const deadline = now + 120000;
+  cpu.run(99900); now = clock.getTicks();
+  assert.strictEqual(e.test_timer_check(msg, 1), 0, 'timer is not early at 999ms');
+  cpu.run(100); now = clock.getTicks();
+  assert(e.test_timer_check(msg, 1), 'the registered CPU still delivers WM_TIMER at 1000ms');
+  assert.strictEqual(e.guest_read32(msg + 4), WM_TIMER);
+  assert.strictEqual(e.guest_read32(msg + 8), 1001);
+  cpu.run(5600000); now = clock.getTicks();
+  assert(now < deadline, 'authentic decompression work fits before the original deadline');
+  assert(e.test_timer_check(msg, 1), 'timer delivery continues while decompression progresses');
+  cpu.run(6300000); now = clock.getTicks();
+  assert.strictEqual(now, deadline, 'the original 120000ms deadline is still reachable');
+  assert(e.test_timer_check(msg, 1), 'WM_TIMER remains deliverable at the deadline');
+  assert.strictEqual(clock.retiredBlocks(), 12000000n, 'no charged work dropped');
+  assert.strictEqual(clock.state.pausedMs, 0, 'no clock pauses injected');
+  e.test_timer_kill(0, 1001);
+
   console.log('PASS  WM_TIMER keeps its own period: 20 ticks in 20s at 200/100/50ms polls, missed periods coalesce');
 })().catch(error => {
   console.error(error && error.stack || error);
