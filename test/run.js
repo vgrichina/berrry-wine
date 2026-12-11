@@ -7962,6 +7962,14 @@ async function main() {
     if (observation) observation.yield(yieldReason);
     if (yieldReason === 10 && (threadManager.backend === 'worker' ||
         !threadManager.resolveCooperativeThreadSend(ex))) return finish(true, 'thread-send');
+    // A local kernel wait was already observed by the scheduler. Re-entering
+    // its thunk retires a block each batch and prevents service-clock idle
+    // advancement. Poll through the scheduler so signals and real deadlines
+    // complete the original frame without spending guest CPU while parked.
+    if (serviceClock && mainOwner.kind === 'local' && yieldReason === 1 &&
+        threadManager.checkMainYield()) return finish(true, 'kernel-wait');
+    if (serviceClock && yieldReason === 7 &&
+        await threadManager.checkMainMessageWaitOwned(mainOwner)) return finish(true, 'message-wait');
     // Sleep(n) on the main thread. checkMainYield records the deadline after
     // the batch that slept; host.js parks the main instance until it passes,
     // and so must this loop, or Sleep(1001) lasts one batch of guest time.
@@ -8009,6 +8017,8 @@ async function main() {
     yieldReason = mainOwner.call('get_yield_reason');
     if (yieldReason === 10 && (threadManager.backend === 'worker' ||
         !threadManager.resolveCooperativeThreadSend(ex))) return true;
+    if (serviceClock && yieldReason === 1 && threadManager.checkMainYield()) return true;
+    if (serviceClock && yieldReason === 7 && threadManager.checkMainMessageWaitLocal(mainOwner)) return true;
     threadManager.noteMainSleepLocal(mainOwner);
     if (!serviceClock && !REAL_TICK_SLEEPS && threadManager.isMainSleeping() &&
         !threadManager.hasLiveThreads()) {

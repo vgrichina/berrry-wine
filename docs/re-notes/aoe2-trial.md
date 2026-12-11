@@ -312,3 +312,51 @@ before RIGHT DOWN is dequeued or native USER can retrieve it. See the
 [queue-to-consumer diagnosis and bounded continuation](aoe2-input-consumption-20261205T0046.md)
 for the exact route, protected-contract limits, fresh-check outcomes and closure.
 Host queue retention and normal restore are not gathering progress.
+
+## 2026-12-11: fresh ordinary villager selection and first movement
+
+Run `aoe2-native-villager-selection-runtime-fix-20261211T3596` starts from the
+original registered media, without a snapshot, state patch, clock override or
+H/C selection shortcut. All 96 registered file hashes remain unchanged. The
+normal default cooperative threads, sound and software renderer are retained.
+
+The current 5,000-block/s default reproduced starvation even at Single Player:
+600,000 charged blocks consumed 120,000 guest milliseconds, during which 362
+unfiltered PeekMessage calls and 362 real timer dispatches never reached an
+empty query. The original LEFT down/up stayed in the renderer FIFO. The owning
+window's 50ms USER timer was continually due. Registered `aoe2` now uses
+5,000,000 blocks/s, following the existing app CPU-capacity policy. Work remains
+fully charged; timer periods, deadlines, callback delivery and native hover
+completion are unchanged. An independently authored x86/USER control reproduces
+the old starvation and proves a real empty query at the registered capacity,
+with retained original DOWN, the hover floor and a subsequently delivered 50ms
+timer. Elapsed time, MOVE dispatch and callback return still cannot acknowledge
+hover by themselves; the existing deferred-consumer negatives also pass.
+
+The faster capacity exposed a separate CLI parking defect: an observed local
+WaitForSingleObject or empty GetMessage was re-entered once per batch. That
+charged a polling thunk block and prevented the no-work service-idle path from
+advancing to a real deadline. Both synchronous and asynchronous CLI admission
+now honor the existing scheduler's blocked-wait result. Authored x86 controls
+are RED before each change and GREEN after: exact finite timeout, actual event
+signal, single auto-reset grant, runnable sibling and real posted message,
+without executing guest instructions while parked or manufacturing completion.
+
+The final fresh scope `proof2` follows EULA -> Single Player -> Random Map ->
+Start Game -> Trial Coastal Map -> OK. Actual mapping was checked at both
+800x600 menus and 1024x768 gameplay, presented on a 640x480 canvas. At batch
+167040 an observed villager is at canvas (171,274). Ordinary hover produces
+“Click to select this villager”; LEFT down at 168040 and up at 168340 yield
+the Villager / Britons / 25/25 panel at 169340, with no pending renderer input.
+ONE ordinary right-click at (350,295), batch 170340, moves that selected unit
+to about (218,286) by 171340. The Town Center, trees and camera remain fixed.
+The run stops at this first response, before production or economic play.
+
+Node 24 locked full build, both new controls, original native consumer/hover
+and callback-readiness controls, service-clock/audio/rate/WAT-tick tests, USER
+timer starvation and the LoadPE caller gate pass. Final original quit is
+acknowledged, child/controller/native/outer exit 0, both gzip streams reach EOF
+and fsync, and the native scope reports no leak. Earlier invalid-command,
+unavailable-lock and pre-fix incomplete scopes remain recorded as such; they
+are closed and their endpoints were retired. This establishes first ordinary
+selection and movement, not gathering delivery, production or deeper gameplay.

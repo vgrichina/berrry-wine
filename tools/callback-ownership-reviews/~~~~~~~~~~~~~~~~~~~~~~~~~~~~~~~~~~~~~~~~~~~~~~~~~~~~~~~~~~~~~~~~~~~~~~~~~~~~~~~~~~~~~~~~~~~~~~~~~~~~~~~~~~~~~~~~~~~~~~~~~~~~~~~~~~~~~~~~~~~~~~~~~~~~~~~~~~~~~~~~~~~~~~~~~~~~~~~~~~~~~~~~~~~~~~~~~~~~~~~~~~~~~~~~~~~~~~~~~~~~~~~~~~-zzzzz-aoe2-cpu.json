@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "a8ff4f5c0617b54a0e39339441adb433b38942cacceb4c651c13b47734161ccb",
+      "sha256": "a4341b54407c0fbfb53875e4a5c4eac7004e9f00a2708a7c9e2a812bf2e8c6c2",
+      "reason": "AoE II registered CLI CPU capacity only: all retired work remains charged at 5000000 blocks/s, allowing ordinary USER timer-pump exhaustion. No guest callback, timer deadline, input hold/acknowledgement, thread owner, HWND generation or DirectPlay identity change. Authored x86 USER timer control and protected deferred consumer controls retained."
+    }
+  ]
+}
