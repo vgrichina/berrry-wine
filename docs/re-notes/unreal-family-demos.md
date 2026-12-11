@@ -2852,3 +2852,13 @@ Production `-nosound` default and protected clock calibration remain unchanged.
 See [ut2003-browser-audio-20261211.md](ut2003-browser-audio-20261211.md) for
 actual module/source/media identities, concurrent-build limits, closed scopes
 and the distinction from the established CLI fade guard. No match is started.
+
+## UT2003 current browser rendering investigation (2026-12-11, task 3184)
+
+The original audio-enabled browser route produced an inspected textured
+DM-Antalus join scene; existing public COM/software/WebGL table-fog and
+indexed base-vertex controls pass. No remaining fog discrepancy was proved
+from that observation. See
+[ut2003-browser-rendering-20261211.md](ut2003-browser-rendering-20261211.md)
+for exact committed-main module observations, harness failures, driver limits,
+and the missing external reproduction needed before another graphics fix.
