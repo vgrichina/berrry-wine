@@ -599,13 +599,20 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; 613: RemovePropW(hwnd, lpString) -> HANDLE.
-  ;; Share the lightweight USER32 property table with the A variant; atom names
-  ;; already pass through unchanged, and app-local string properties only need a
-  ;; stable key across Set/Get/Remove.
+  ;; Share A's property/atom namespace after the atom API's UTF-16 conversion.
+  ;; Integer atoms pass through unchanged; temporary string storage is freed.
   (func $handle_RemovePropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $narrow i32)
+    (local.set $narrow (call $atom_narrow_w (local.get $arg1)))
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x10000)) (i32.eqz (local.get $narrow)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (call $handle_RemovePropA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg0) (local.get $narrow) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (call $atom_narrow_free (local.get $arg1) (local.get $narrow))
   )
 
   ;; 614: CallWindowProcW — same ABI as CallWindowProcA. When the previous
@@ -1227,16 +1234,32 @@
 
   ;; 615: GetPropW(hwnd, lpString) -> HANDLE
   (func $handle_GetPropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $narrow i32)
+    (local.set $narrow (call $atom_narrow_w (local.get $arg1)))
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x10000)) (i32.eqz (local.get $narrow)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (call $handle_GetPropA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg0) (local.get $narrow) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (call $atom_narrow_free (local.get $arg1) (local.get $narrow))
   )
 
   ;; 616: SetPropW(hwnd, lpString, hData) -> BOOL
   (func $handle_SetPropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $narrow i32)
+    (local.set $narrow (call $atom_narrow_w (local.get $arg1)))
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x10000)) (i32.eqz (local.get $narrow)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (call $handle_SetPropA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg0) (local.get $narrow) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (call $atom_narrow_free (local.get $arg1) (local.get $narrow))
   )
 
   ;; 617: GetWindowTextLengthW(hwnd) → length in characters. A title's length
