@@ -1,5 +1,68 @@
 # Crusaders of Might and Magic (demo)
 
+## Window-scoped native pump acknowledgement fixed, 2026-12-11
+
+Commit `0beea565a8800cee5e33e0fb253829305fd99952` fixes the demonstrated
+coordinate-click hover barrier. Proven-empty GetMessage/PeekMessage paths
+now pass the query's thread, HWND and message range through the host import,
+RPC batching and optional CLI observer to the renderer. An empty query can
+acknowledge only a live hovered window in the same process memory and thread,
+covered by that window filter (including actual WS_CHILD descendants) and a
+range admitting WM_MOUSEMOVE. Thread-only, unrelated/sibling/owned-popup,
+mouse-excluding, retired, replaced and generation-mismatched cases refuse.
+Unfiltered behavior and repeated PM_NOREMOVE acknowledgement remain covered.
+The 30 ms hover floor, real hover dispatch, button FIFO and guest message,
+keyboard and timer ordering are unchanged. This implements the emulated Win98
+guest input API; it does not capture host input.
+
+The causal native-hover regression fails against the old renderer and passes
+with this change, including real callback returns before balanced DOWN/UP,
+window ancestry, immutable lifetime guards and active/dormant observer
+forwarding. Node 24.18.1 locked full build passes, as do the native callback,
+AoE consumer, full-module Peek filter, timer/message, local input publication,
+RPC batching and input poll tests. Five older source-extraction filter/timer
+fixtures fail on their pre-change sources too because their imported seams
+are incomplete; those are not reported as passing. Their historical filter
+logic remains unchanged.
+
+The separate successful fresh supervised native CLI run used original media,
+default D3D, clock, batch size and balanced focused Yes Enter at 500/501.
+The reviewed title was 105502. A single coordinate click at (320,240),
+down 105512/up 105513, dispatched its actual hover at 105507 and both actual
+button messages at 105514; by 105613 the queue was empty, the move was polled
+and no longer pending. The main menu was reviewed at 205613, Play Game at
+(132,175) led to the reviewed Knight/New Game menu at 275723, and New Game
+at (158,115) loaded the reviewed hero, stone corridor, torch and HUD at
+826733. Loading continued through original mesh/texture work; it was not an
+input deadlock. Original media stayed unchanged, with no clock, hover timing,
+renderer or guest-state bypass. This is native CLI evidence.
+
+Brief initial 1000-batch arrow pulses dispatched both edges in one pump;
+that alone did not establish held movement. Subsequent balanced 6000-batch
+Left and Up holds dispatched DOWN/UP at 835845/841824 and 841824/847741,
+respectively. The reviewed final view at 849933 visibly turned from the
+torch wall toward a door; forward translation was not independently isolated
+from that camera turn. F5 created the retained 50353-byte
+`gamers\cmmquick.sav`. At 855933 all keys/buttons were released and input
+was empty; after exporting that one save the run quit normally at 855934.
+No deeper play or performance verdict was attempted.
+
+The preceding scope reached both menus but ended at 598935 because a final
+read-only controller query used absent `ctx.handles`; controller/supervisor
+exit 1 and guest exit 0 are preserved. That endpoint closed and was never
+reused. The separate fresh scope above exited 0 with `leaked:false`.
+Both scopes' tracked/receiver PIDs are absent. Their load-pinned module is
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`;
+139/140 tracked host reads, all 157 WAT build inputs and the already verified
+356 original media hashes pass audit against the respective launch commits.
+The longest successful fresh ACK was 30120 ms, below the unchanged 60000 ms
+control deadline. No Boat box or media recovery was needed.
+
+Evidence: `scratch/runs/crusaders-hover-fix-20261211T2916/`, especially
+`fresh/observations.json`, `fresh/input-dispatch.txt`, the five selected
+`fresh/*.png`, `fresh/cmmquick.sav`, both audit and supervisor receipts,
+causal before/after regression logs and the passing locked build log.
+
 ## Default D3D title input blocked by native hover barrier, 2026-12-11
 
 A fresh supervised Node 24.18.1 run on `e62474dd3`, with original media,
