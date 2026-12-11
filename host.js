@@ -7400,6 +7400,21 @@ class WineAssembly {
     return true;
   }
 
+  // The toolbar's GPU and Software quality selects, on a running app: each
+  // GPU-stream bridge of this process (they live in this page's host
+  // context on every route) switches its executor at its next PRESENT,
+  // rebuilt from what the old one holds (lib/gpu-stream-switch.js). A
+  // non-GPU app has no bridge and resolves to []. onSwitched(row) gets each
+  // final verdict ({api, ok, backend, reason, lost}).
+  setGpuRenderer({ renderer, softwareQuality, onSwitched } = {}) {
+    const ctx = this.hostCtx;
+    if (!ctx || typeof ctx.gpsSwitchRenderer !== 'function') return Promise.resolve([]);
+    if (onSwitched) ctx.onGpsSwitched = onSwitched;
+    // An empty quality is "app default" (lib/apps.js softwareQuality).
+    return ctx.gpsSwitchRenderer({ renderer,
+      softwareQuality: softwareQuality === undefined ? undefined : softwareQuality || this.softwareQuality || null });
+  }
+
   // Micro-op tier counters of the instance running the main thread: installs,
   // kills, enters, blocks run inside programs. Null while the tier is off or
   // Only active guest workers may fence the process render owner; never make

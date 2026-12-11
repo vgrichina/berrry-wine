@@ -34,6 +34,7 @@ async function scenario(retireFirst, busy) {
     whenPublished() { return new Promise(resolve => waits.push(resolve)); } };
   const endpointAPI = load('gpu-stream-render-worker.js', { GpuStream: GS,
     GpuStreamDoorbell: doorbell, GpuStreamSoftware: software,
+    GpuStreamSwitch: require('../lib/gpu-stream-switch'),
     GpuBackend: {}, GpuStreamWebGL: { Executor: class {} } }).GpuStreamRenderWorker;
   const p = makeProducer();
   const create = id => endpointAPI.create({ instance: { exports: {} }, memory: { buffer: p.buffer },

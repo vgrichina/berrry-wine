@@ -19,6 +19,7 @@
 | `vlan-wire.js` | Virtual LAN transport: loopback segment (instances in one process) and process wire (emulators in separate OS processes over child IPC). Carries opaque frames only — all routing lives in WAT |
 | `compile-wat.js` | Browser-side WAT → WASM compiler (wraps wabt.js) |
 | `gpu-stream-host.js` | GPU stream v2 kick host: drains the WAT ring (Glide, D3DIM, D3D8/9) into the `gpu-stream-webgl.js` / `gpu-stream-software.js` executors, or a null executor. D3D8/9 have no other path since d3d9-retire S4 (`d3d9-host.js`, `d3d9-backend.js` and `d3d9-render-worker.js` were deleted); `ctx.d3d9GpsBackend` (`webgl`/`software`/`null`/`none`) picks the executor |
+| `gpu-stream-switch.js` | Live GPU renderer switch (WebGL ↔ Software, software quality) for one ring: a `Ledger` of what records said and executors cannot be asked, and a `Switcher` that rebuilds the new executor at a PRESENT boundary. See "Switching the GPU renderer live" below |
 | `d3d9-shader.js` / `d3d9-software-backend.js` | D3D9 shader-IR → GLSL compiler used by the WebGL executor; native WAT software rasterizer `Device` used by the software executor |
 | `d3d-command-stream.js` | D3DIM (DX5–7) legacy `Encoder` only: RECORD_FLIP / RECORD_GL into the shared render worker; the D3D8/9 neutral command queue was removed |
 
@@ -61,6 +62,83 @@ a 256-pixel readback; otherwise no CPU frame readback is made, though the
 WebGL fallback copies a source-sized image from WebGL into Canvas2D each
 frame (about 1 ms/frame in headless Chrome on an M1). Measurements:
 `docs/re-notes/quake3-demo.md`.
+
+### Switching the GPU renderer live
+
+The toolbar's **GPU** select (WebGL / Software) and **Software quality** select
+apply to running apps, not only to the next launch. `index.html`
+`setD3DRenderer` / `setSoftwareQuality` call `host.js setGpuRenderer` on every
+running app, which calls `ctx.gpsSwitchRenderer` (`lib/host-imports.js`). That
+asks each open GPU-stream bridge (Glide, D3DIM = DX2-7, GL, D3D8/9) to
+`switchBackend`. A non-GPU app has no bridge, and nothing happens to it. The
+choice still steers each later launch (`window.WineD3D`). It is also written
+into the URL (`?d3d-renderer=software`, `?sw-quality=`), so a reload keeps it.
+The old URL parameters (`?d3d9-renderer=`, `?d3d9-gps=`, `?gl-gps=`,
+`?glide-renderer=`) still pick the launch executor.
+
+**The guest never learns the executor changed.** Only the consumer of the
+ring is replaced, on the render Worker (message `{t:'gps-switch'}`, answered at
+once, verdict later as `{t:'gps-switched'}`) or on the page for the local
+route. `lib/gpu-stream-switch.js` keeps a **ledger** of every record the
+executor ran. `drain()` calls its `observe` hook after each record, while the
+bytes are still in the ring. At the first PRESENT allocated after the request,
+it builds the new executor out of ordinary records and adopts it for the rest
+of that drain. The old executor is closed. Authority is split:
+
+- The **ledger** supplies what only the records said:
+  - each live id's CREATE, and its SHADER / LAYOUT / SAMPLER record (an
+    executor keeps compiled forms, not the IR);
+  - the sticky state the producer never re-sends while it is unchanged:
+    TARGETS, VIEWPORT, RASTER, CLIP, BIND (filtered to live ids) and CONSTS
+    (merged per stage);
+  - each depth target's last full-rect clear value.
+- The **old executor** supplies the bytes the guest will not resend:
+  - texture levels and cube faces, via `exportImage` (WebGL reads TEX2D
+    levels back through a temporary FBO, and cubes from its CPU copy);
+  - vertex and index buffers, via `exportBuffer`;
+  - render-target pixels, via `exportTarget`.
+
+  Each comes back as an `UPLOAD`.
+
+**Capabilities.** At request time the ring's capability block is narrowed to
+the AND of both executors. After the switch it becomes the new executor's.
+The GL producer reads the block on every ask (`src/09a8gt-gl-gps.wat`
+`$glg_cap`), so it follows the change. D3D9, D3DIM and Glide cached the block
+when they opened. For them, a switch is **refused** when the new executor
+lacks any bit the old one stated, except the two depth-readback bits only GL
+asks for. A refused switch keeps the old executor, and the select's note says
+**"applies on next launch"**. The programmable D3D9 profile (`d3d9Programmable`)
+is always refused: what the guest was told depends on the launch executor's
+shader VM.
+
+**Software quality** is a per-batch setting of the native device. It is set
+at the next PRESENT, so the next frame uses it.
+
+**Limits.**
+
+- Depth and stencil drawn since the last full clear are not carried over: no
+  executor uploads a depth target, and WebGL cannot read one. The new target
+  starts at that clear's value, or at far/0 if there was none. Such ids are
+  reported as `lost`, and the guest's next depth clear (in most engines, the
+  next frame) makes them exact again.
+- WebGL1 cannot attach a texture level above 0 to a framebuffer, so it cannot
+  read one back. The WebGL executor therefore keeps a CPU copy of levels 1 and
+  up of each mipmapped 2D texture (`shadow`, written by UPLOAD and COPY) when
+  it runs on WebGL1, and the export reads that copy. WebGL2 reads every
+  level from the GPU.
+- The software executor refuses textures above 2048 and sampler slots above 5.
+  A scene that holds such a texture or shader cannot move to software.
+- The switch waits for the next PRESENT that is not inside an occlusion
+  query.
+- Not switchable: snapshot sessions (the executor is journaled), a
+  `--gpu-stream-dump` run, the CLI's node render owner, a device restored
+  from a snapshot on the local route, and the `null`/`none` executors.
+
+Tests: `test/test-gpu-stream-live-switch.js` switches A → B → A mid-stream on
+a synthetic D3D9-shaped scene. A is WebGL on headless GL, otherwise
+software. The test checks that every frame after each switch is byte-equal to
+a fresh launch on that executor, and also covers the quality timing, a refusal
+and the keyframe's constants.
 
 ### CRT presets
 

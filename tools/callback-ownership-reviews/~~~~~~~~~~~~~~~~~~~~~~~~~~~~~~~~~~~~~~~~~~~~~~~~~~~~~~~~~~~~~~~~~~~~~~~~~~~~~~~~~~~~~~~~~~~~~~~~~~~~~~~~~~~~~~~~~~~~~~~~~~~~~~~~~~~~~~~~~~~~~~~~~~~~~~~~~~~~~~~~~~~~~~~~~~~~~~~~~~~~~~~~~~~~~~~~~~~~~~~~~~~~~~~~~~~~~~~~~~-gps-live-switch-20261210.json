@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "2ddb8d2bf3ffd7ef944415021b0fa5d6b872da9437e603bd9d27ac0d59523bea",
+      "sha256": "d5bb525917c2bd00de0e51f90171e7c73658be8df20fa9361574c07db400869c",
+      "reason": "Live GPU renderer switch: setGpuRenderer forwards the toolbar selects to ctx.gpsSwitchRenderer and keeps an onSwitched page callback on the host context. No guest invocation, callback owner, continuation or retained guest reference added."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "2c87b5379faec5d6b4c1776c78d04f961faf5655dd604fbb13cab19aecb4d7c0",
+      "sha256": "8df8679a5ea3815f72e60a09bfa48b3b0d7639767bf746d9d1344cb1826c0367",
+      "reason": "Live GPU renderer switch: ctx.gpsSwitchRenderer asks each existing GPU-stream bridge to switch executors (bridge.switchBackend) and records an onSwitched page callback; executors are replaced at a PRESENT boundary inside the drain. No guest invocation, callback owner, continuation or retained guest reference added."
+    }
+  ]
+}
