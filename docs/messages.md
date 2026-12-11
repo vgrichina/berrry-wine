@@ -435,3 +435,12 @@ are rejected; live rows and existing renderer-only registrations remain
 supported, including windows without menus. Public guest lifecycle and changed
 menu controls precede the supplementary extraction checks. See the
 [contract, reproduction and fixture corrections](re-notes/drawmenubar-invalid-window-20261211.md).
+
+## Child positioning and scoped host z-order publication
+
+A child SetWindowPos publishes its committed sibling insertion to the renderer
+and refreshes retained GDI sibling clips. The shared host import selects the
+child's sibling group; observing a call does not prove a global reorder. The
+MoveWindow fixture now requires independent public enumeration, owned-popup,
+global-order, renderer, pixel and retained-clip controls alongside its original
+geometry/paint checks. See [the semantic boundary and reproduction](movewindow-child-zorder-contract.md).

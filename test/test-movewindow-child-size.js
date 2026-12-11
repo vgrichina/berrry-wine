@@ -52,7 +52,7 @@ const extraWat = String.raw`
     (i32.and (local.get $flags) (i32.const 1)))
 `;
 
-(async () => {
+async function testGeometry() {
   const { exports: e, memory } = await bootRenderHarness({
     extraWat,
     extraHostOverrides: {
@@ -134,9 +134,10 @@ const extraWat = String.raw`
   assert.deepStrictEqual(zOrders, [[top, 0]],
     'top-level SetWindowPos without SWP_NOZORDER moves the window to HWND_TOP');
 
-  e.test_call_SetWindowPos(first, 0, 0, 20, 10, 0x03);
-  assert.deepStrictEqual(zOrders, [[top, 0]],
-    'child z-order stays in the retained sibling model, not the host global list');
+  // This partial geometry fixture replaces host positioning with recorders;
+  // it cannot tell a scoped child publication from a global reorder. The real
+  // public child/parent/sibling/owned-popup and clip controls below own that
+  // boundary. See docs/movewindow-child-zorder-contract.md.
 
   // Native control geometry cleanup must not enqueue parent/sibling paints
   // when the public API explicitly suppresses redraw.
@@ -192,6 +193,13 @@ const extraWat = String.raw`
     'MoveWindow(FALSE) suppresses non-client repaint');
 
   console.log('PASS MoveWindow/SetWindowPos preserve geometry, repaint, and z-order flags');
+}
+
+(async () => {
+  await testGeometry();
+  // Mandatory independent controls use real guest public calls and production
+  // host/renderer imports, without this fixture's geometry/Z-order overrides.
+  await require('./test-child-window-public-zorder').run();
 })().catch(err => {
   console.error(err && err.stack || err);
   process.exit(1);

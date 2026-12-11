@@ -35,7 +35,7 @@ async function run(suppliedBytes) {
   }
   function str(s) { const b = Buffer.from(s + '\0'), p = alloc(b.length); raw(p, b.length).set(b); return p; }
   const stackBase = alloc(16384), stack = stackBase + 12288;
-  let calls = 0;
+  let calls = 0, moveWindowEntry = 0;
   function call(entry, args) {
     raw(stackBase, 16384).fill(0xa5);
     wr(stack, 0); args.forEach((v, i) => wr(stack + 4 + i * 4, v));
@@ -49,7 +49,11 @@ async function run(suppliedBytes) {
     assert.equal(e.get_esp() >>> 0, stack + 4 + args.length * 4, 'stdcall ESP');
     assert.equal(e.get_sync_msg_depth(), 0, 'callback depth released');
     ['ebx', 'ebp', 'esi', 'edi'].forEach((r, i) => assert.equal(e['get_' + r]() >>> 0, saved[i], r));
-    assert.deepEqual(Buffer.from(raw(stack, 4096)), upper, 'entire caller frame and upper guards');
+    // MoveWindow pops its arguments before synchronous callbacks, which may
+    // use that consumed stack space. The caller-owned suffix remains guarded.
+    const consumed = entry === moveWindowEntry ? 4 + args.length * 4 : 0;
+    assert.deepEqual(Buffer.from(raw(stack + consumed, 4096 - consumed)),
+      upper.subarray(consumed), 'caller-owned frame and upper guards');
     assert(raw(stackBase, 4096).every(b => b === 0xa5), 'lower stack perimeter');
     calls++; return e.get_eax() >>> 0;
   }
@@ -58,9 +62,12 @@ async function run(suppliedBytes) {
   for (const name of ['CreateWindowExA','SetWindowLongA','SetWindowPos','DestroyWindow',
     'IsWindow','IsWindowVisible','IsWindowEnabled','GetParent','GetWindow','GetTopWindow',
     'GetWindowLongA','GetWindowRect','SetFocus','GetFocus','SetCapture','GetCapture',
-    'ReleaseCapture','SendMessageA','InvalidateRect','UpdateWindow']) {
+    'ReleaseCapture','SendMessageA','InvalidateRect','UpdateWindow','MoveWindow','GetDC','ReleaseDC']) {
     entries[name] = call(rd(iat('GetProcAddress')), [library,str(name)]); assert(entries[name], name);
   }
+  moveWindowEntry = entries.MoveWindow;
+  const gdi = call(rd(iat('GetModuleHandleA')), [str('gdi32.dll')]); assert(gdi);
+  entries.PtVisible = call(rd(iat('GetProcAddress')), [gdi,str('PtVisible')]); assert(entries.PtVisible);
   const api = (name,...args) => call(entries[name],args);
   const quiet = code([0x31,0xc0,0xc2,16,0]), klass = str('STATIC'), title = str('Child Z order');
   const windows = [], failures = [];
@@ -89,7 +96,42 @@ async function run(suppliedBytes) {
   const rect = h => { const p=output(16);assert(api('GetWindowRect',h,p));return words(p,4); };
   const state = h => [api('IsWindow',h),api('IsWindowVisible',h),api('IsWindowEnabled',h),
     api('GetParent',h),api('GetWindowLongA',h,-16),api('GetWindowLongA',h,-4),...rect(h)];
-  const pos=(h,after,flags=0x41b)=>assert(api('SetWindowPos',h,after,0,0,0,0,flags));
+  // A host import name is not a global-order effect. Inspect the real public
+  // top-level chain (including owned popups) and the independent compositor.
+  const topOrder = () => {
+    const out=[]; let h=api('GetTopWindow',0);
+    while(h) {
+      assert(out.length<16&&!out.includes(h),'bounded global chain');
+      assert.equal(api('GetWindowLongA',h,-16)&0x40000000,0,'no child in global chain');
+      out.push(h); h=api('GetWindow',h,2);
+    }
+    return out;
+  };
+  const topRanks = () => Object.values(renderer.windows).filter(w=>!w.isChild)
+    .map(w=>[w.hwnd,w.zOrder]).sort((a,b)=>a[0]-b[0]);
+  let boundary=null;
+  function preserveGlobal(label) {
+    if(!boundary)return;
+    assert.deepEqual(topOrder(),boundary.order,label+' public global order');
+    assert.deepEqual(topRanks(),boundary.ranks,label+' absolute compositor top-level ranks');
+    assert.equal(api('GetWindow',owned,4),parent,label+' popup ownership');
+    for(let i=0;i<boundary.order.length;i++) {
+      const h=boundary.order[i];
+      assert.deepEqual([0,1,2,3].map(c=>api('GetWindow',h,c)),
+        [boundary.order[0],boundary.order.at(-1),boundary.order[i+1]||0,boundary.order[i-1]||0],
+        label+' global FIRST/LAST/NEXT/PREV');
+    }
+  }
+  function establishGlobal(want) {
+    boundary=null;
+    for(const h of want.slice().reverse())assert(api('SetWindowPos',h,0,0,0,0,0,0x41b));
+    assert.deepEqual(topOrder(),want,'literal independent global control');
+    boundary={order:want,ranks:topRanks()}; preserveGlobal('established');
+  }
+  const pos=(h,after,flags=0x41b)=>{
+    assert(api('SetWindowPos',h,after,0,0,0,0,flags));
+    preserveGlobal('SetWindowPos '+h+' after '+after+' flags '+flags);
+  };
   function expect(name,parent,want) {
     const actual=walk(parent), reverse=walk(parent,true), mirror=rendered(parent);
     console.log('OBS '+JSON.stringify({name,want,actual,reverse,mirror}));
@@ -106,10 +148,14 @@ async function run(suppliedBytes) {
   const sibling=window(parent),target=window(parent),spectator=window(parent);
   const other=window(0,0x90000000,440,80),otherA=window(other),otherB=window(other);
   const nested=window(target),hidden=window(other,0x40000000);
+  const owned=window(parent,0x90000000,500,200,80,60);
+  assert.equal(api('GetWindow',owned,4),parent,'popup is owned, not a child');
+  assert.equal(renderer.windows[owned].isChild,false);
   // Establish this group's order publicly too; do not assume creation order
   // has already synchronized the independent renderer representation.
   pos(otherB,1);pos(otherA,0);
   api('SetFocus',spectator);api('SetCapture',spectator);
+  establishGlobal([owned,other,parent]);
   const registrations=windows.map(h=>renderer.windows[h]);
   const stable=windows.map(state),otherBefore=walk(other),nestedBefore=walk(target);
   // The exact retained 1406 prerequisite, before any destruction callback.
@@ -130,6 +176,22 @@ async function run(suppliedBytes) {
   check('NOZORDER preserves public and renderer order',()=>{
     assert.deepEqual(walk(parent),before);assert.deepEqual(rendered(parent),mirrorBefore);
   });
+  // MoveWindow changes geometry while retaining both sibling and global order.
+  for(const [x,y,w,h,repaint,want] of [
+    [45,35,115,90,0,[145,115,260,205]],
+    [20,20,100,80,1,[120,100,220,180]],
+  ]) {
+    assert(api('MoveWindow',target,x,y,w,h,repaint));
+    assert.deepEqual(rect(target),want,'MoveWindow public child screen rectangle');
+    assert.deepEqual(walk(parent),before,'MoveWindow sibling order');
+    assert.deepEqual(rendered(parent),mirrorBefore,'MoveWindow renderer order');
+    preserveGlobal('MoveWindow repaint='+repaint);
+  }
+  for(const h of [parent,other,owned]) {
+    pos(h,1,0x41f);
+    assert.deepEqual(walk(parent),before,'top-level NOZORDER leaves children alone');
+    assert.deepEqual(rendered(parent),mirrorBefore);
+  }
   check('child set and unrelated parent/descendant preserved',()=>{
     assert.deepEqual(walk(parent).slice().sort(),[sibling,target,spectator].sort());
     assert.deepEqual(walk(other),otherBefore);assert.deepEqual(walk(target),nestedBefore);
@@ -148,9 +210,11 @@ async function run(suppliedBytes) {
   // Real WAT-native STATIC paints with overlapping opaque rectangles and
   // WS_CLIPSIBLINGS, then the production canvas compositor. Colors are literal
   // independent oracles, rather than a sort of private numeric ranks.
+  boundary=null; // Creating a new top-level intentionally extends the list.
   const paintParent=window(0,0x90000000,100,340,240,120);
   const black=window(paintParent,0x54000004,20,20,100,60,true);
   const white=window(paintParent,0x54000006,20,20,100,60,true);
+  establishGlobal([paintParent,owned,other,parent]);
   function paint(name,want) {
     api('InvalidateRect',paintParent,0,1);api('UpdateWindow',paintParent);
     for(const h of [black,white]) {
@@ -163,9 +227,29 @@ async function run(suppliedBytes) {
     if(process.env.WINE_ZORDER_CAPTURE && name !== 'white-after')
       fs.writeFileSync(process.env.WINE_ZORDER_CAPTURE+'-'+name+'.png',canvas.toBuffer('image/png'));
   }
-  pos(black,1);pos(white,0);paint('white-top',[255,255,255,255]);
-  pos(black,0);paint('black-top',[0,0,0,255]);
-  pos(black,white);paint('white-after',[255,255,255,255]);
+  pos(black,1);pos(white,0);
+  const blackDC=api('GetDC',black),whiteDC=api('GetDC',white);assert(blackDC&&whiteDC);
+  function clips(name,blackVisible,whiteVisible) {
+    // These DCs remain acquired across reorders: system clips must refresh.
+    assert.equal(!!api('PtVisible',blackDC,30,20),blackVisible,name+' retained black DC overlap');
+    assert.equal(!!api('PtVisible',whiteDC,30,20),whiteVisible,name+' retained white DC overlap');
+    for(const dc of [blackDC,whiteDC]) {
+      assert.equal(api('PtVisible',dc,-1,20),0,name+' left perimeter');
+      assert.equal(api('PtVisible',dc,100,20),0,name+' right perimeter');
+    }
+    preserveGlobal(name);
+    console.log('PASS '+name+' retained sibling clips and unrelated global order');
+  }
+  clips('white-top',false,true);paint('white-top',[255,255,255,255]);
+  pos(black,0);clips('black-top',true,false);paint('black-top',[0,0,0,255]);
+  pos(black,1,0x41f);clips('NOZORDER',true,false);paint('NOZORDER',[0,0,0,255]);
+  assert(api('MoveWindow',black,20,20,100,60,0));
+  clips('MoveWindow FALSE',true,false);
+  assert(api('MoveWindow',black,20,20,100,60,1));
+  clips('MoveWindow TRUE',true,false);paint('MoveWindow',[0,0,0,255]);
+  pos(black,white);clips('white-after',false,true);paint('white-after',[255,255,255,255]);
+  assert(api('ReleaseDC',black,blackDC));assert(api('ReleaseDC',white,whiteDC));
+  console.log('PASS child reorders, NOZORDER and MoveWindow preserve public global order including owned popup');
   api('ReleaseCapture');api('SetFocus',0);
   for(const h of windows.slice().reverse())if(api('IsWindow',h))assert(api('DestroyWindow',h));
   check('public teardown removes every registration',()=>{
