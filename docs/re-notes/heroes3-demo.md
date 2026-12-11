@@ -1,5 +1,89 @@
 # Heroes of Might and Magic III Demo
 
+## Original startup audio: initial PCM verified, pacing unqualified (2026-12-11)
+
+Run `scratch/runs/heroes3-original-audio-20261211T2976/` starts the registered
+original demo with unchanged EXE/native DLLs, media, INI and registry defaults.
+No input, New Scenario, gameplay, snapshot, capture/replay recovery, audio
+override or clock/rate/batch change occurs. The verdict is **nonzero initial
+intro and menu PCM reaches the passive host output boundary; no demonstrated
+guest API/resource/PCM corruption fault and no production fix**. This does
+not establish Windows decoder parity, physical audibility, tempo or sync.
+
+The actual main `WebAssembly.compile` and `instantiate` bytes are SHA-256
+`92b07e9c316302287fd6cbd248c762a8cb3730016cae55bafa8d11bb8f3aba9f`.
+Both successful scopes compile the 157 Git WAT/WATX inputs at published
+`2b3485b0c3049fd06eba8351a502d4cab0cde83f` in RAM, excluding another worker's
+pending message-handler edits. No module or source-tree copy is retained.
+The 141 runtime read pins recorded after compiler preload match that commit;
+this is not an exhaustive compiler/host read-closure claim. All 28 regular
+files in the original demo directory match before/after hashes. Four unrelated
+dangling, non-manifest symlinks are recorded separately and left untouched.
+Node is 24.18.1; cooperative threads, 512 MiB guest memory, default 1000-block
+batches and service clock at 5000 blocks/s remain unchanged.
+
+Observed paths, rather than a presumed Miles path:
+
+- The guest first tries `open D: type cdaudio alias CD` twice (MCI return 276)
+  and absent `D:\hEroEs3\daTa\HeROeS3.VId`, then successfully opens the
+  registered `data\Video.vid` and `data\heroes3.snd`. The VID directory and
+  actual reads identify `3DOLOGO.SMK` at `0x88b510`, followed by
+  `NWCLOGO.SMK` at `0x33b218`; both have `SMK2` headers. Native
+  `SMACKW32.DLL` at runtime `0x998000` calls the DirectSound bridge. The
+  intro secondary buffers are PCM tag 1, 22050 Hz, stereo, 16-bit, alignment
+  4, 45056 bytes, flags `0x18080`. First nonzero guest ring SHA-256 is
+  `c183ee16ad9344a5ec19ebc59e24c26ad8ab436dc369828e0ddb7713f855dac0`
+  (7828 nonzero samples); the original voice gain is 0.5514422023817437.
+- Original `MSS32.DLL` loads at `0x840000`, requests `DSOUND.DLL` and its
+  `DirectSoundCreate`/`DirectSoundEnumerateA` entry points, and creates the
+  service thread at `0x8414a0`. It discovers and loads native `MP3DEC.ASI`;
+  its DllMain is `0xcbafc0`, locating the image at `0xcb3000` from original
+  entry RVA `0x7fc0`. Loading alone is not decode proof: at the intentional
+  stop the service thread's actual EIP is `0xcb6aad`, inside that image.
+- The original music loader opens `mp3\MainMenu.mp3`, handle `0x7000000a`,
+  and successful reads name `c:\mp3\mainmenu.mp3`, including offsets 0,
+  `0x4800`, `0x9000`, `0xd800`, `0x12000` and `0x16800`. Its Miles output
+  is the original secondary buffer `0x08222050`: PCM tag 1, 22050 Hz,
+  mono, 16-bit, alignment 2, 8832 bytes, flags `0x180e0`, looping Play,
+  original voice gain 1. This is separate from the stereo intro rings.
+
+The run-local observer forwards every original import argument/return and
+records all eight native Lock arguments (the generic trace's metadata prints
+only five). Main and cooperative instance returns are paired. The audit finds
+779 successful Locks, 778 successful matching Unlocks (123 wrapping Locks),
+and 249 successful Plays. One final 4416-byte Lock has returned successfully;
+the guest is still filling it when the run is deliberately stopped, so no
+following Unlock is claimed. Every observed API entry has its return. The
+three `DSERR_CONTROLUNAVAIL` results are SetVolume on a primary buffer without
+volume control and SetPan on intro buffers without pan control; subsequent
+playback proceeds. No `waveOutOpen`/Write/completion or WinMM codec request is
+observed on this path; the enabled callback-lifecycle ring reports zero events.
+DirectSound streaming uses cursor/Lock/Unlock refills rather than WOM_DONE.
+
+All 100 retained early passive output spans match their corresponding source
+ring snapshots byte for byte. The separately retained first-menu boundary
+observation matches the mono ring snapshot for all 818276 output bytes:
+SHA-256 `2b5fe96c508f22f13d2b236fe73538ac3d7abe0448b0e55846a3915834ab0817`,
+307901 nonzero samples, range -6754..7391. This boundary is before gain/device
+rendering, and its source is the host-maintained snapshot of guest ring bytes,
+not an independent Windows decode oracle. The output window represents
+18.555011 abstract seconds while the entire ring holds only 0.200272 seconds
+(each 4416-byte refill holds 0.100136 seconds). Thus the unchanged service
+clock permits many ring laps between refills; this run cannot qualify continuous
+or correctly paced playback. A laptop browser/device run measuring actual
+consumption against refill times is the next condition for tempo/continuity
+acceptance. No service-price or gain workaround is applied.
+
+Scope 1 failed before guest startup because the authored inventory followed a
+dangling symlink, leaving the preload without its identity file; native exit 1,
+no leaks. It supplies no runtime proof. Fresh scope 2 stops after initial intro
+PCM at batch 7500; fresh scope 3 stops after first menu PCM at batch 28500.
+Both Quit/native exits are 0 with no tracked leaks. Their two selected PNGs
+are black surfaces with a cursor and do not prove a visibly presented menu.
+`verify.cjs` audits the retained API/PCM/module/media evidence successfully.
+No maintained code/tests changed, so no repair regression or full-build claim
+is made. No Boat box was created; box ID/state/expiry/stop receipt are null.
+
 ## Sealed2297 publication path repair; new integration closed (2026-12-10)
 
 [Run2588](heroes3-sealed2297-recovery-publication-fix-20261210T2588.md) publishes
