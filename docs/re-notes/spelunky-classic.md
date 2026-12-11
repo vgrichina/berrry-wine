@@ -5,6 +5,64 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Fresh-main Loading diagnosis (2026-12-11, task 2880)
+
+Evidence: `scratch/runs/spelunky-startup-20261211T2880/`, main
+`a2ec9631a82e3a4ff43fe1e4f6b99eaa2aa88915`, pinned module
+`04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`,
+Node 24.18.1. No runtime or app-setting change was justified. The software
+executor selection and finite-wait progress fixes from tasks 2648/2676
+remain effective.
+
+Two unattended routes distinguish the documented reproduction from literal
+CLI defaults. Both use the default service clock/rate, original assets,
+registered software renderer, no input, and no clock or renderer overrides:
+
+| Route | Bound and result | Actual work / process CPU |
+|---|---|---|
+| Documented `--screen=1024x768 --batch-size=100000` | 200 seconds, batch 22312; title room with START/SCORES and player; 2702 presents, 669566 draws, zero declines/dead executor | Main batch counter 2082265793 blocks; 4388458 API calls; whole process 197.21 user + 6.02 system seconds |
+| Literal defaults: 640x480, 1000-block slices | 90 seconds, batch 1883036; Loading completed, intro text; 143 presents, 37339 draws, zero declines | Main batch counter 1882823624 blocks; 332721 API calls; whole process 69.81 user + 1.76 system seconds |
+
+The first route closes normally under native supervision (`exit=0`,
+`leaked=false`). The literal-default supervisor's tool session returned 143
+without a terminal receipt; its cause is unknown. Its guest independently
+finished the 90-second bound, wrote the final PNG and `/usr/bin/time` exit 0,
+and the identified processes were subsequently absent. Retain this as an
+**UNKNOWN supervisor scope**, not a clean supervised pass. It was never
+contacted or reused after that failure.
+
+In the literal-default route, CPU windows through batch 1800000 report
+**1800024447 retired main blocks, 61.097 process CPU seconds, and zero
+presentations/draws**. Scheduler samples change through Delphi string/data
+loading and GM script-construction code while the sibling remains suspended.
+Nearly every batch spends its whole 1000-block budget. This is substantial
+guest work, not an idle blocked loader or repeated incomplete host slices.
+
+A bounded V8 profile of batches 10000..200000 attributes approximately 74%
+of sampled self time to WASM, including `uop_fast` (22.75%), `th_uop_enter`
+(4.23%), return/branch/load/store helpers and the Delphi Move fold. Named
+Win32 API handlers account for under 0.01%. The CLI loop closure accounts
+for 16.90%, and the service-clock export facade 2.81%: small slices do carry
+host orchestration overhead, but this observation demonstrates no incorrect
+API behavior or dispensable guest decoding. Function names come from the
+matching compiler facts, not a source-text index walk.
+
+These are shared-box compatibility diagnostics, **not final performance or
+display FPS**. The first run's native title screen establishes startup
+continuation only; neither run tests keyboard responsiveness or gameplay.
+The 640x480 default capture is cropped by the game's known oversized window;
+the documented 1024x768 route shows the whole title. No timing/state/caps
+bypass, input automation, audio/render disabling, snapshot, or deeper-play
+route was used. Stop after this bounded result rather than changing a clock,
+wait, timeout or loader merely because Loading remains visible initially.
+
+The literal-default command (diagnostic CPU/profile flags omitted) is:
+
+```sh
+node test/run.js --app=spelunky_classic --no-build --quiet-api --quiet-blocks \
+  --max-batches=3000000 --max-seconds=90 --no-close --png=OUT.png
+```
+
 ## CLI finite frame wait detection (2026-12-10, task 2676)
 
 Evidence: `scratch/runs/spelunky-finite-wait-20261210T2676/`. A fresh
