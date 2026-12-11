@@ -166,7 +166,7 @@ function otherFields(a,h) {
     ['A','W'].map(suffix=>a.api('GetClassLong'+suffix,h,index)));
   assert.equal(a.state(),before,'other class queries read only');
   // Supported visual/background queries use their distinct read-only selectors.
-  assert.deepEqual(trace,[27,27,26,26,25,25].map(p=>[h>>>0,p]),'only supported foreign class fields use transport'); return values;
+  assert.deepEqual(trace,[30,30,29,29,32,32,27,27,26,26,25,25].map(p=>[h>>>0,p]),'only supported foreign class fields use transport'); return values;
 }
 async function matrix(a,b,publish,lookup,label) {
   const root=b.create(),isolated=b.create();publish();
