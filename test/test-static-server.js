@@ -79,6 +79,28 @@ function javascriptFiles(dir) {
         'allowing a shared corpus must not expose sibling files');
       assert.strictEqual((await resolveStaticPath(root, '/..%2Fassets/game.dat', { allowedRealRoots: [assets] })).status, 403,
         'an allowed real root does not permit URL traversal');
+
+      // A linked worktree laid out by tools/make-test-worktree.sh: the
+      // corpus directory is real, its gitignored entries are per-file links
+      // into the main checkout's same directory.
+      const main = path.join(parent, 'main');
+      const wt = path.join(main, 'scratch', 'wt', 'x');
+      fs.mkdirSync(path.join(main, '.git', 'worktrees', 'x'), { recursive: true });
+      fs.writeFileSync(path.join(main, '.git', 'worktrees', 'x', 'commondir'), '../..\n');
+      fs.mkdirSync(path.join(main, 'test', 'binaries'), { recursive: true });
+      fs.writeFileSync(path.join(main, 'test', 'binaries', 'app.exe'), 'MZ');
+      fs.writeFileSync(path.join(main, 'secret.txt'), 'secret');
+      fs.mkdirSync(path.join(wt, 'test', 'binaries'), { recursive: true });
+      fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'x')}\n`);
+      fs.symlinkSync(path.join(main, 'test', 'binaries', 'app.exe'), path.join(wt, 'test', 'binaries', 'app.exe'));
+      fs.symlinkSync(path.join(main, 'secret.txt'), path.join(wt, 'test', 'binaries', 'secret.txt'));
+      const corpus = { allowedRealRoots: [path.join(wt, 'test', 'binaries')] };
+      assert.strictEqual((await resolveStaticPath(wt, '/test/binaries/app.exe', corpus)).status, 200,
+        'a worktree corpus link into the main checkout\'s same directory is served');
+      assert.strictEqual((await resolveStaticPath(wt, '/test/binaries/app.exe')).status, 403,
+        'without an allowlist a worktree link still may not leave the served root');
+      assert.strictEqual((await resolveStaticPath(wt, '/test/binaries/secret.txt', corpus)).status, 403,
+        'the main-checkout counterpart does not expose the rest of the main checkout');
     } catch (error) {
       if (!error || !['EPERM', 'EACCES'].includes(error.code)) throw error;
     }
