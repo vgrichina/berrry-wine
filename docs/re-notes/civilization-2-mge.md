@@ -466,3 +466,106 @@ turn, map route, snapshot/replay, performance run, Wine reference or Boat box
 is involved. Box ID/state/expiry/create/delete/stop receipt are all null.
 Run-local source/output, completion and media checks pass. This is a
 documentation-only finding, with no new locked-build or regression claim.
+
+## Original intro/video startup: precise caller blocker (2026-12-11, T2988)
+
+Run `scratch/runs/civilization2-intro-video-20261211T2988/` investigates the
+original startup, not the existing fast-clock movie test or gameplay. **The
+first frame decodes to nonblack guest pixels, but the movie stays black because
+the guest does not reach its next paint/advance call. An early native pointer
+skip reveals the original title image; the startup choice dialog is still
+unreached, waiting in the game's audio-only drain loop.** No production API
+contract defect was isolated, so this is a causal-blocker finding, not a fix.
+
+Identity: main `621d276f9970f0b0026630d8cbc07437e269d565`, Node 24.22.1,
+original registered `civ2_mge`, all 662 regular fixture files unchanged. The
+actual module read and WebAssembly compilation both hash to
+`82079e28c12349c16367df5c2dbb42df604eb5aca2613949c56d871b7c82acf7`
+(2,755,782 bytes). The run compiles that commit's 157 WAT inputs in memory and
+pins its generated region mirror, excluding concurrent queue/newness WIP.
+`actual-source-reads*.json` records actual host reads; `runtime.patch` records
+the foreign source differences. This is a committed-WAT/recorded-host run,
+not qualification of those concurrent changes. Default batch 1000, service
+clock 5000 blocks/s, tick override 0, renderer, codec, audio settings and gains
+are retained. Each step acknowledges at most 1000 batches; no timeout increase,
+forced guest state, direct game command, media replacement or feature disable.
+
+The original path opens `D:\Civ2\VIDEO\Opening.AVI`, calls AVIFIL32 and
+`ICSendMessage(ICM_DECOMPRESSEX=0x403e)` through the installed guest
+`ir41_32.dll`, and returns success. It does **not** create an MCIAVI transport:
+that table is empty, the only host MCI device is stopped `cdaudio`, and there
+is no `MCI_PLAY`. Thus a missing `WM_MCINOTIFY` is not this intro's completion
+mechanism. This task does not repeat the preceding PCM proof or establish
+CD music, audio continuity or physical audibility.
+
+At batch 86005, the movie HWND `0x10008` is visible at `(0,120,640,240)`,
+focused, captured, and above its black cover `0x10007`. Both canonical surfaces
+contain zero nonzero bytes; the covered main title surface already has image
+data. The compositor is faithfully showing those black surfaces, rather than
+hiding a painted movie window. The guest movie object `0x074fe5a8` has advanced
+from frame 0 to 1 after exactly one video read/decode. Its 640x240 indexed DIB
+contains 153,600 pixels in indices 10..20, with nonzero palette colors
+`0x191919` through `0xc8c8c8` (814 pixels differ from the background index).
+This establishes nonblank decoder output, not full-frame codec fidelity.
+Read-only FFmpeg source statistics separately confirm nonblack source frame 0;
+FFmpeg is not used by the emulator or as a Windows behavior reference.
+
+The original caller explains the missing paint:
+
+- `0x581e0d` decodes the first frame through `0x5827f1` before setting playback
+  flags and starting audio. Painting the pending DIB occurs on a later call,
+  at `0x5829ae` -> `0x4024a0`, before the next decode.
+- The modal pump `0x55b57f` dispatches a queued message and returns. Its idle
+  branch `0x55b5c5` -> `0x402120` -> `0x55b6fe` drains only `WM_WOM_DONE`
+  (`0x3bd`, `PeekMessageA(NULL,0x3bd,0x3bd,PM_REMOVE)`), then calls movie idle
+  `0x581790` -> `0x5827f1` once that filtered drain empties.
+- During intro audio, seven pending `WM_WOM_DONE` messages repeatedly surround
+  the native refill/sample-conversion caller `0x5767c9` / `0x58d78c`.
+  Probes in scope 3 show zero movie-idle calls at 86005. At 112740, the first
+  idle call finally runs after audio has ended; `0x58283c` reads its stopped
+  flag, takes `0x58285d` -> `0x582195`, and clears playback before the painter.
+  Frame count stays 1. This is audio completion without visible movie playback,
+  not successful playback of 1380 frames or a codec-format refusal.
+
+Input must be timed while the ordinary modal pump still runs. Scope 2's late
+balanced click at 126005 has no observed effect. Scope 3's late balanced Escape
+is dequeued/routed to the focused movie HWND but remains queued (nine posts);
+there is no dispatch proof. In fresh scope 5, a balanced pointer sequence at
+86005/86010 dispatches `WM_MOUSEMOVE` to `0x10008` at 86042. The game's installed
+callback `0x452db1` runs once and clears the cover's modal-running flag through
+`0x565dfb`; `0x452c29` is reached once. Cleanup stops ICM, releases capture,
+hides and destroys both movie windows. Down/up also dispatch at 86112. The
+callback occurs before those down/up dispatches, so the evidence credits the
+pointer sequence, not specifically its button-down. `movie-final.png` is the
+reviewed original title image at 116010, with focus on main HWND and no capture.
+
+The remaining menu dependency is exact: after skip, `0x415839` calls
+`0x452e10(107,0,1,0)` for original `menuloop.wav`; `0x453068` then calls
+`0x402120`. At 91010 and 116010, the live EBP chain remains
+`0x58b512 <- 0x55b6e3 <- 0x55b709 <- 0x40212b <- 0x45306d <- 0x41583e`,
+with three continually refilled `WM_WOM_DONE` posts. The instruction after that
+sound call, `0x415841`, has not been reached. The startup choice dialog is not
+visible, so `menuReached=false` despite the visible title and menu bar. The
+no-skip completion path similarly enters looping menu audio from its completion
+callback while the cover is still present. This identifies the native wait
+dependency under the unchanged service clock; it does not prove a specific
+WinMM/PeekMessage/renderer bug or justify changing queue priority, EOF returns,
+audio behavior or calibration. Those changes require a separate demonstrated
+contract violation or owner-supplied Windows reference.
+The recorded host source explains the CLI completion producer:
+`wave_out_schedule_done` and `_pumpWaveOutCompletions` in `lib/host-audio.js`
+use the stream cursor/due-byte frontier, with the no-AudioContext stream cursor
+derived from guest audio time; `test/run.js` supplies `guestClock.publish()`.
+This finding applies to the tested CLI host. Browser AudioContext pacing and
+whether its drain can empty are untested here.
+
+Scopes 1, 3 and 4 close with authored harness errors (region-mirror mismatch,
+undefined diagnostic `mem32`, invalid control action spelling); they are
+retained and not reused. Only their pre-error observations are cited. Scopes 2
+and 5 receive normal QUIT, controller/child exit 0, `leaked:false`; the outer
+exec handle for scope 5 reports 143 despite the native receipt and controller
+both recording 0. Readings of the destroyed movie object's former storage
+after skip are excluded. The final snapshot's `physicalUp=true` is authoritative;
+an ad hoc eval of a nonexistent renderer field is excluded. No runtime fix,
+FAIL/PASS regression, locked-build pass, gameplay, performance or Boat-box
+claim is made. Box ID/state/expiry/create/delete/stop receipt are all null.
