@@ -1,5 +1,64 @@
 # Caesar III demo
 
+## Original startup audio contract (2026-12-11)
+
+Run `caesar3-original-audio-20261211T2940` establishes **non-silent original
+title/menu PCM**, without reproducing an audio initialization failure. The
+maintained installed EXE, real SMACKW32 DLL and all 112 mounted files match
+the released 2872 hashes (114 files including EXE/DLL). No assets, registry,
+sound settings or guest state were changed. The existing name-entry profile
+remained active. This run stops at the main menu; it adds no city-play claim.
+
+The observed soundtrack is **`wavs\setup.wav`**, not a Smacker audio track:
+RIFF PCM format tag 1, 22050 Hz, mono, unsigned 8-bit, 1126787 data bytes.
+`mmioOpenA` and the guest's mmio chunk/buffer reader feed DirectSound.
+`DirectSoundCreate`, cooperative level, primary-buffer creation/SetFormat,
+secondary-buffer creation and looping Play succeed. The host opens voice
+`0xb0001` with an 84672-byte ring, refilled in eight 10584-byte slots.
+The title soundtrack starts before any input. A single ordinary title
+click (down/up dispatched at 60001/60002) opens the reviewed main menu by
+70003 while the same stream continues.
+
+Read-only observations of the host PCM ring demonstrate actual data:
+
+| Batch | FNV-1a 32-bit checksum | Samples different from unsigned silence (128) | Range |
+|---|---|---|---|
+| 60003 | `6421678f` | 83193 / 84672 | 4–246 |
+| 70003 | `09ab51fb` | 83305 / 84672 | 31–245 |
+| 71003 | `76a29b43` | 83251 / 84672 | 22–243 |
+
+The full trace contains 55409 completed host ring-refresh calls, all returning
+zero, with slot offsets in exact cyclic order. There are 54889 full-size
+committed prefixes and 520 shorter prefixes; every prefix stays inside its
+slot. All 55465 guest Lock calls have matching Unlock entries (including
+initial sound loading), and 55409 GetCurrentPosition entries accompany the
+stream. These are DirectSound ring publications, **not waveOut/WOM_DONE
+callbacks**: waveOutWrite is never called. The run-local `verify.cjs` checks
+these actual trace contracts, changing PCM checksums, media identity and
+native closure. This proves initial PCM production/publication; the CLI has
+no AudioContext and does not establish physical audibility, uninterrupted
+playback or full audiovisual synchronization.
+
+Startup reads `title.555`, then reaches the normal title/menu. No `.smk` file
+open is observed, and the maintained 112-file manifest contains no movie.
+The real SMACKW32 DLL loads and DllMain succeeds, but this soundtrack does
+not exercise its movie decoder. A separate nine-export Smacker counter probe
+stopped at batch 25 in the CRT under the unchanged STUCK detector; its zero
+counts are **not valid startup/decoder coverage**. Movie decoding therefore
+remains unqualified, rather than a demonstrated missing-codec or API fault.
+
+Node 24.18.1 used the default service clock, 1000-block batches, cooperative
+threads, memory and 300-second bound. An initial 1900-batch observation was
+too early for title/audio and is retained as such. The successful controlled
+scope reached 71003 batches and exited 0; all three supervised scopes have
+`leaked:false` and all tracked process identities were absent at verification.
+The counter scope's normal process exit does not turn its STUCK runtime into
+a pass. Module SHA-256 was
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`.
+No runtime repair or synthetic regression is justified by this result. Small
+logs, selected title/menu PNGs, read-only PCM observations and closure
+receipts are retained under the run directory. No Boat box was created.
+
 ## Fresh-main first scenario startup (2026-12-11)
 
 Run `caesar3-startup-20261211T2872` reproduced the released
