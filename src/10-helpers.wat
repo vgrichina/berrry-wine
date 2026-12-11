@@ -10806,6 +10806,81 @@
         (i32.const 1))
       (i32.shl (local.get $height) (i32.const 16))))
 
+  ;; Indirect templates can be owned by the system heap (real COMCTL32 builds
+  ;; property pages there). The parser below consumes linear input. Marshal
+  ;; exactly the declared template into invocation-owned private storage before
+  ;; it can call a control procedure; never return a mirror of shared memory.
+  ;; A zero result rejects an unterminated/out-of-range template or allocation
+  ;; failure. All lengths come from the standard/extended template grammar.
+  (func $dlg_shared_field_end (param $p i32) (param $ordinal i32) (result i32)
+    (local $ch i32)
+    (loop $scan
+      (if (i32.eqz (call $shared_heap_address (i32.add (local.get $p) (i32.const 1))))
+        (then (return (i32.const 0))))
+      (local.set $ch (call $gl16 (local.get $p)))
+      (local.set $p (i32.add (local.get $p) (i32.const 2)))
+      (if (i32.eqz (local.get $ch)) (then (return (local.get $p))))
+      (if (i32.and (local.get $ordinal) (i32.eq (local.get $ch) (i32.const 0xFFFF)))
+        (then
+          (if (i32.eqz (call $shared_heap_address (i32.add (local.get $p) (i32.const 1))))
+            (then (return (i32.const 0))))
+          (return (i32.add (local.get $p) (i32.const 2)))))
+      ;; Only the first WORD can be an ordinal marker.
+      (local.set $ordinal (i32.const 0))
+      (br $scan))
+    (i32.const 0))
+
+  (func $dlg_shared_template_copy (param $start i32) (result i32)
+    (local $p i32) (local $ex i32) (local $style i32) (local $count i32)
+    (local $i i32) (local $len i32) (local $copy i32) (local $wa i32)
+    (if (i32.eqz (call $shared_heap_address (i32.add (local.get $start) (i32.const 25))))
+      (then (return (i32.const 0))))
+    (local.set $ex (i32.and
+      (i32.eq (call $gl16 (local.get $start)) (i32.const 1))
+      (i32.eq (call $gl16 (i32.add (local.get $start) (i32.const 2))) (i32.const 0xFFFF))))
+    (local.set $style (call $gl32 (i32.add (local.get $start)
+      (select (i32.const 12) (i32.const 0) (local.get $ex)))))
+    (local.set $count (call $gl16 (i32.add (local.get $start)
+      (select (i32.const 16) (i32.const 8) (local.get $ex)))))
+    (local.set $p (i32.add (local.get $start) (select (i32.const 26) (i32.const 18) (local.get $ex))))
+    ;; Menu and class are OrdOrString; caption and typeface are strings.
+    (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 1)))
+    (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+    (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 1)))
+    (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+    (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 0)))
+    (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+    (if (i32.and (local.get $style) (i32.const 0x40)) (then
+      (local.set $p (i32.add (local.get $p) (select (i32.const 6) (i32.const 2) (local.get $ex))))
+      (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 0)))
+      (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))))
+    (block $done (loop $items
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $p (i32.and (i32.add (local.get $p) (i32.const 3)) (i32.const -4)))
+      (local.set $p (i32.add (local.get $p) (select (i32.const 24) (i32.const 18) (local.get $ex))))
+      (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 1)))
+      (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+      (local.set $p (call $dlg_shared_field_end (local.get $p) (i32.const 1)))
+      (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+      (if (i32.eqz (call $shared_heap_address (i32.add (local.get $p) (i32.const 1))))
+        (then (return (i32.const 0))))
+      (local.set $p (i32.add (local.get $p) (i32.add (i32.const 2) (call $gl16 (local.get $p)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $items)))
+    (if (i32.eqz (call $shared_heap_address (i32.sub (local.get $p) (i32.const 1))))
+      (then (return (i32.const 0))))
+    (local.set $len (i32.sub (local.get $p) (local.get $start)))
+    (local.set $copy (call $heap_alloc (local.get $len)))
+    (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w (local.get $copy)))
+    (local.set $i (i32.const 0))
+    (loop $bytes
+      (i32.store8 (i32.add (local.get $wa) (local.get $i))
+        (call $gl8 (i32.add (local.get $start) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (local.get $len))))
+    (local.get $copy))
+
   (func $dlg_load_impl
       (param $dlg_hwnd i32) (param $dlg_id i32) (param $wide i32) (result i32)
     (local $data_entry i32) (local $rva i32) (local $wa i32) (local $p i32)
@@ -10823,7 +10898,7 @@
     (local $base_x i32) (local $base_y i32)
     (local $font_pts i32) (local $font_weight i32) (local $font_italic i32)
     (local $dlg_font i32) (local $font_units i32)
-    (local $nc_w i32) (local $nc_h i32)
+    (local $nc_w i32) (local $nc_h i32) (local $template_copy i32) (local $template_guest i32)
     ;; Win16 USER uses the classic 8x16 SYSTEM_FONT dialog base. Win32
     ;; dialogs in this runtime use the measured 8pt MS Sans Serif 6x13 base.
     (local.set $base_x
@@ -10837,8 +10912,13 @@
     (if (global.get $dlg_indirect_template_ptr)
       (then
         (local.set $dlg_key (i32.const 0))
-        (local.set $wa (call $g2w (global.get $dlg_indirect_template_ptr)))
-        (global.set $dlg_indirect_template_ptr (i32.const 0)))
+        (local.set $template_guest (global.get $dlg_indirect_template_ptr))
+        (global.set $dlg_indirect_template_ptr (i32.const 0))
+        (if (call $shared_heap_address (local.get $template_guest)) (then
+          (local.set $template_copy (call $dlg_shared_template_copy (local.get $template_guest)))
+          (if (i32.eqz (local.get $template_copy)) (then (return (i32.const 0))))
+          (local.set $template_guest (local.get $template_copy))))
+        (local.set $wa (call $g2w (local.get $template_guest))))
       (else
         ;; Walk PE directory; also captures $rsrc_matched_eid for named entries.
         (if (local.get $wide)
@@ -11289,6 +11369,7 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $ctrl_loop)))
     (call $heap_free (local.get $cs))
+    (if (local.get $template_copy) (then (call $heap_free (local.get $template_copy))))
     (call $dlg_seed_focus (local.get $dlg_hwnd))
     (return (local.get $ctrl_count)))
 

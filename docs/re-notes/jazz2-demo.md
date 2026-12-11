@@ -559,3 +559,53 @@ remains incomplete until authentic uninstall state is restored or its host-only
 manifest omission is authorized. Evidence includes closed native receipts,
 media hashes and recovery recipe, the full Node 24 build log, and a module
 compiled in memory from published Git `94ff8ce52` independently of peer SSE WIP.
+
+## 2026-12-11: original installer shared-address contract repaired (3540)
+
+Run `scratch/runs/jazz2-original-installer-comctl32-runtime-fix-20261211T3540/`
+reproduces the original WelcomeYes failure using actual COMCTL32. Built-in
+`shared_heap` tracing identifies a genuine 54-byte HEAP_SHARED allocation;
+COMCTL32's `REP MOVSD` reaches `invalidate_code_write` and
+`page_watch_write_guest`. That backing-page notifier wrongly calls `g2w` on
+authority-owned bytes before the existing scalar REP fallback can copy them.
+Shared authority storage has no process-local backing page to notify. The fix
+keeps notifications for ordinary pages and lets shared stores use their normal
+authority operations. The checked linear-access refusal remains enforced.
+
+After that repair, a fresh original run exposes the same address-contract error
+at `CreateDialogIndirectParamA`: COMCTL32 passes its shared template to a parser
+expecting linear input. Indirect shared standard/extended templates are now
+read through scalar authority accessors and copied into an invocation-owned
+private input buffer, freed after parsing. Length follows the template grammar;
+there is no retained mirror or allocator/arena ownership change.
+
+Self-contained regressions fail on their respective preceding modules with
+the original checked-access stacks, then pass: 30 literal x86 REP cases cover
+MOVSB/W/D and STOSB/W/D, both directions, private/shared combinations and
+direction-sensitive overlap; zero count and the linear guard are also checked.
+Eight public USER32 cases cover standard/extended A/W templates in private and
+shared storage, checking real child creation, text and unchanged caller bytes.
+Both tests load their synthetic PE using `checkLoadPeEntry(e.load_pe(...))`.
+The final Node 24 locked full build passes. No guest instruction, DLL identity,
+heap-growth policy or checked-access guard was patched.
+
+The unchanged original installer then reaches **Installation Complete** and
+exits naturally at batch 63030 after its final OK. Ordinary offered choices
+skip optional DirectX 5 and shortcuts and retain `C:\Games\Jazz2Sw\` as the
+destination. All 56 extracted shipped members match the prior CRC-verified
+original recovery SHA-256 values. The actual installer generates `uninst.j2`,
+5538 bytes, SHA-256
+`d03c7242ae1fdf3b3e22d9b4e70b147231b660ce27babc8f70059c208e2c523d`.
+That authentic output fills the missing registered fixture entry; no manifest
+omission or fabricated uninstall/configuration file is needed. Duplicate
+extracted media were removed after verification; the unique generated log and
+the ordinary input sequence remain in the run evidence.
+
+A bounded fresh registered `--app=jazz2_demo` probe now passes file admission
+and actually runs the original executable with its normal arguments. At batch
+5000 the inspected capture is black; the log also reports a secondary thread
+calling zero after guest instruction `0x4a1533`. Its relation to the black
+frame is unproved. The probe was explicitly quit and closed without a leak.
+There is no rendered menu, gameplay, control-response or DirectDraw diagnosis
+claim from this run. Installer completion is established; game startup needs
+a separate assignment. Failed earlier scopes remain closed and retained.

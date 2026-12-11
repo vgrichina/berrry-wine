@@ -127,7 +127,12 @@
     (local $chunk i32)
     (block $done (loop $pages
       (br_if $done (i32.eqz (local.get $len)))
-      (call $page_watch_write_one (call $g2w (local.get $ga)))
+      ;; Authority-owned system heap bytes have no process-local backing page.
+      ;; Their scalar stores go through host_shared_heap; never manufacture a
+      ;; private linear pointer merely to notify backing-page observers. Keep
+      ;; walking: a later page in the extent may have ordinary local backing.
+      (if (i32.eqz (call $shared_heap_address (local.get $ga)))
+        (then (call $page_watch_write_one (call $g2w (local.get $ga)))))
       (local.set $chunk (i32.sub (i32.const 4096) (i32.and (local.get $ga) (i32.const 4095))))
       (if (i32.gt_u (local.get $chunk) (local.get $len)) (then (local.set $chunk (local.get $len))))
       (local.set $ga (i32.add (local.get $ga) (local.get $chunk)))
