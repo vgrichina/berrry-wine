@@ -1749,7 +1749,7 @@
   ;; way these arms do not -- a stack overflow or underflow (IE|SF), a
   ;; compare $phys80_compare would not answer (an empty or un-imaged
   ;; operand, NaN, infinity, a denormal, a non-canonical image), a zero
-  ;; divisor where $fpu_arith raises ZE, arithmetic under PC=24 ($fpu_pc24), a FIST
+  ;; divisor where $fpu_arith raises ZE, PC=24 arithmetic ux-pc24-bad declines, a FIST
   ;; that is invalid or raises PE under --trace-fpu, a memory access outside
   ;; the op's window -- is decided BEFORE anything is written and goes to
   ;; $svc, where $uop_run's $uop_x87 runs the whole instruction through 06
@@ -1958,6 +1958,32 @@
     (block (result i32)
     (local.set $t (global.get $fpu_top))
     (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $t)) (i32.const 1)))))
+  ;; $fpu_pc24 on the f64 result in $fa, for the case it reduces to an f32
+  ;; round trip: PC=24 with RC=nearest and a result whose f32 rounding is a
+  ;; normal number at least 2^-125 (so the 24-bit rounding never meets the
+  ;; f32 denormal or overflow boundary), or an exact signed zero (a tiny
+  ;; nonzero f64 also demotes to 0, and $fpu_pc24 keeps it). There
+  ;; f32.demote_f64 is round-to-nearest-even at 24 bits with the exponent
+  ;; untouched, which is what $fpu_pc24's integer path computes. PC=53/64
+  ;; leaves $fa alone. Anything else (RC up/down/chop under PC=24, a result
+  ;; near or past the f32 range) answers 1 with $fa unchanged, for the
+  ;; caller's fallback. Direct3D sets PC=24 at CreateDevice, so every D3D
+  ;; game's float code used to leave the tier at its first FADD.
+  (defmacro (ux-pc24-bad)
+    (block (result i32)
+    (if (result i32) (i32.and (global.get $fpu_cw) (i32.const 0x300))
+      (then (i32.const 0))
+      (else
+        (local.set $xm (i32.reinterpret_f32 (f32.demote_f64 (local.get $fa))))
+        (if (result i32)
+            (i32.and (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0xC00)))
+                     (i32.or (i32.lt_u (i32.sub (i32.and (i32.shr_u (local.get $xm) (i32.const 23)) (i32.const 0xFF))
+                                                (i32.const 2))
+                                       (i32.const 253))
+                             ;; a zero result itself, not an f64 too small for f32
+                             (f64.eq (local.get $fa) (f64.const 0))))
+          (then (local.set $fa (f64.promote_f32 (f32.reinterpret_i32 (local.get $xm)))) (i32.const 0))
+          (else (i32.const 1)))))))
   ;; $fpu_pop's state change on slot $t (value and image stay)
   (defmacro (ux-npop)
     (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $t)))))
@@ -4049,14 +4075,15 @@
                            (then (f64.load (ux-wa $WDL)))
                            (else (f64.promote_f32 (f32.load (ux-wa $WDL))))))
           (local.set $v (i32.and (i32.shr_u (local.get $c) (i32.const 16)) (i32.const 3)))
-          (if (i32.or (i32.and (i32.and (i32.eq (local.get $v) (i32.const 3))
-                                        (i32.ne (i32.and (local.get $c) (i32.const 0x100000)) (i32.const 0)))
-                               ;; the divisor: m, or ST(0) when swapped (FDIVR)
-                               (f64.eq (select (local.get $fa) (local.get $fb)
-                                               (i32.ne (i32.and (local.get $c) (i32.const 0x80000)) (i32.const 0)))
-                                       (f64.const 0)))
-                      (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300))))
+          (if (i32.and (i32.and (i32.eq (local.get $v) (i32.const 3))
+                                (i32.ne (i32.and (local.get $c) (i32.const 0x100000)) (i32.const 0)))
+                       ;; the divisor: m, or ST(0) when swapped (FDIVR)
+                       (f64.eq (select (local.get $fa) (local.get $fb)
+                                       (i32.ne (i32.and (local.get $c) (i32.const 0x80000)) (i32.const 0)))
+                               (f64.const 0)))
             (then (local.set $pc (i32.sub (local.get $pc) (i32.const 32))) (br $xl1)))
+          ;; the loaded value, for an FLD alone if PC=24 rounding declines
+          (local.set $y (i64.reinterpret_f64 (local.get $fa)))
           (if (i32.and (local.get $c) (i32.const 0x80000))
             (then (local.set $x (i64.reinterpret_f64 (local.get $fa)))
                   (local.set $fa (local.get $fb))
@@ -4067,7 +4094,11 @@
               (then (f64.mul (local.get $fa) (local.get $fb)))
             (else (if (result f64) (i32.eq (local.get $v) (i32.const 2))
               (then (f64.sub (local.get $fa) (local.get $fb)))
-              (else (f64.div (local.get $fa) (local.get $fb))))))))))
+              (else (f64.div (local.get $fa) (local.get $fb)))))))))
+          ;; PC=24 rounding the tier cannot do: the FLD alone, as loaded
+          (if (ux-pc24-bad)
+            (then (local.set $fa (f64.reinterpret_i64 (local.get $y)))
+                  (local.set $pc (i32.sub (local.get $pc) (i32.const 32))) (br $xl1))))
         (global.set $fpu_top (local.get $p))
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
@@ -4280,11 +4311,10 @@
             (if (i32.and (local.get $c) (i32.const 0x80000))
               (then (local.set $fa (local.get $fb))
                     (local.set $fb (f64.load (ux-slot (local.get $t))))))
-            ;; $fpu_arith's ZE: a zero divisor; $fpu_pc24's PC=24 rounding
+            ;; $fpu_arith's ZE: a zero divisor
             (br_if $svc (i32.and (i32.and (i32.eq (local.get $v) (i32.const 3))
                                           (i32.ne (i32.and (local.get $c) (i32.const 0x100000)) (i32.const 0)))
                                  (f64.eq (local.get $fb) (f64.const 0))))
-            (br_if $svc (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300))))
             (local.set $fa
               (if (result f64) (i32.eqz (local.get $v)) (then (f64.add (local.get $fa) (local.get $fb)))
               (else (if (result f64) (i32.eq (local.get $v) (i32.const 1))
@@ -4292,6 +4322,8 @@
               (else (if (result f64) (i32.eq (local.get $v) (i32.const 2))
                 (then (f64.sub (local.get $fa) (local.get $fb)))
                 (else (f64.div (local.get $fa) (local.get $fb)))))))))
+            ;; $fpu_pc24's PC=24 rounding, or 06 where the tier's cannot
+            (br_if $svc (ux-pc24-bad))
             (ux-wr (select (i32.and (i32.add (local.get $t) (i32.and (local.get $c) (i32.const 7))) (i32.const 7))
                            (local.get $t)
                            (i32.and (local.get $c) (i32.const 0x200000)))

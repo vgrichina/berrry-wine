@@ -1512,6 +1512,47 @@ for (const [form, pre, cmp, post] of [
     optWant: { mask: 0x90010, want: { optV2c: '>0' } }, setup: v2cSetup,
     code: [[0xDB, 0xE3], L('l'), ...pre, cmp, ...V2C_GROUPS, ...V2C_READ, ...post, ...V2C_TAIL] });
 }
+// ---- native x87 under PC=24 (07d ux-pc24-bad) ----
+// Direct3D's CreateDevice leaves the control word at 0x003F (PC=24, RC=
+// nearest), so a D3D game's float code runs here. With finite operands in
+// the f32 range every D8 / DC / DE arithmetic form stays native and rounds
+// as $fpu_pc24 does: x87svc is PC=53's handful (4, not one per iteration;
+// before ux-pc24-bad it was thousands, like RC=up's; pinned under --uop-opt
+// X87N 0x80000, the native arms, which the default mask has); FST qword keeps the rounded f64 bits where
+// the compare sees them. Under RC=up, and for results at the f32 range's
+// edges (squared until they overflow it, a denormal cycle), the rounding
+// goes to 06 instead and the state must still match.
+const pc24Setup = (mem, g2w, a) => {
+  const dv = new DataView(mem.buffer);
+  let x = 0x2545F491;
+  for (let k = 0; k < 700; k++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    dv.setFloat32(g2w(a.buf + 4 * k), (1 + (x >>> 8) / 0x1000000) * (k & 1 ? 3.7 : 0.011), true);
+  }
+};
+const pc24Code = (cw, body) => [[0xDB, 0xE3],                       // fninit
+  [0x66, 0xC7, 0x87, ...d32(0x7000), cw & 0xFF, cw >>> 8],            // mov word [edi+0x7000], cw
+  [0xD9, 0xAF, ...d32(0x7000)],                                       // fldcw [edi+0x7000]
+  L('l'), ...body, ...X87_TAIL];
+const PC24_ARITH = [[0xD9, 0x06], [0xD8, 0x4E, 0x04], [0xD8, 0x46, 0x08],   // fld; fmul; fadd
+  [0xD8, 0x66, 0x0C], [0xD8, 0x6E, 0x10], [0xD8, 0x76, 0x14], [0xD8, 0x7E, 0x18], // fsub / fsubr / fdiv / fdivr m32
+  [0xDD, 0x97, ...d32(0x4000)],                                       // fst qword [edi+0x4000]
+  [0xD9, 0x46, 0x1C], [0xD8, 0xC9], [0xDC, 0xC1], [0xD8, 0xF1],      // fld; fmul st0,st1; fadd st1,st0; fdiv st0,st1
+  [0xDE, 0xE9], [0xDD, 0x97, ...d32(0x5000)],                         // fsubp st1; fst qword [edi+0x5000]
+  [0xD9, 0x46, 0x20], [0xDE, 0xF9], [0xDD, 0x9F, ...d32(0x6000)]];    // fld; fdivp st1; fstp qword [edi+0x6000]
+CASES.push({ name: 'x87n-pc24', regs: { ecx: 600 }, head: 'l', setup: pc24Setup,
+  optWant: { mask: 0x80000, want: { x87svc: 4 } },
+  code: pc24Code(0x003F, PC24_ARITH) });
+CASES.push({ name: 'x87n-pc24-rc-up', regs: { ecx: 600 }, head: 'l', setup: pc24Setup, want: { x87svc: '>0' },
+  code: pc24Code(0x083F, PC24_ARITH) });
+CASES.push({ name: 'x87n-pc53', regs: { ecx: 600 }, head: 'l', setup: pc24Setup,
+  optWant: { mask: 0x80000, want: { x87svc: 4 } },
+  code: pc24Code(0x023F, PC24_ARITH) });
+CASES.push({ name: 'x87n-pc24-edges', regs: { ecx: 600 }, head: 'l', setup: v2cSetup, want: { x87svc: '>0' },
+  code: pc24Code(0x003F, [[0xD9, 0x06], [0xD8, 0x4E, 0x04], [0xDD, 0x97, ...d32(0x4000)],  // fld; fmul (the cycle)
+    [0xDB, 0x46, 0x08], [0xD8, 0xC8], [0xD8, 0xC8], [0xD8, 0xC8], [0xD8, 0xC8], [0xD8, 0xC8], [0xD8, 0xC8], // fild; x^64
+    [0xDD, 0x97, ...d32(0x5000)], [0xD8, 0x76, 0x0C], [0xDD, 0x97, ...d32(0x6000)],     // fdiv by the cycle
+    [0xDE, 0xC9], [0xDD, 0x9F, ...d32(0x6008)]]) });                                    // fmulp; fstp qword
 // ---- --uop-opt 0x80000 X87N: the native compares (07d $xar kind 4) ----
 // The same thirteen-value cycle and compare forms, read without SAHF (so
 // the head compiles under 0x80000 alone): FNSTSW AX then TEST AH with each

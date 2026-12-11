@@ -256,6 +256,10 @@ Space=4194296, as on a Voodoo Graphics):
      - Move the remaining x87 forms (`fpu_exec_mem_plain`, `phys80_exchange`, PC24 FMUL) into the tier instead of `$svc`.
      - Inline `_ftol`, which runs 400K calls per Deus Ex window.
    - Expect 10–25% after lever 1.
+   - **2026-12-11: PC24 arithmetic now stays in the tier.** Under D3DDrv the control word is `0x003F`, and every native x87 arithmetic arm used to exit to `$uop_x87`. `ux-pc24-bad` in 07d rounds natively when the f32 round trip is exact.
+     - Measured on the Deus Ex Training walk on the box: −2.23% instructions and a median −2.5% cycles.
+     - The threaded x87 in `core.dll` is still outside any program. That is the remaining part of this lever.
+     - See deus-ex-demo.md, 2026-12-11.
 5. **x87 service exits in SoftDrv itself.** These are 238–487 M `$svc` calls per window, and the x87 bucket is 7–13% of CPU. Expect ~5%.
 6. **Small items.**
    - The frame-clear fill. The MMX fill fold was deleted by dcfefe9a1, and the fill is 10% of intro µop blocks.
