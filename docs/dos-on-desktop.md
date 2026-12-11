@@ -103,6 +103,9 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_doom` | DOOM 1.9 shareware | DOS/4GW, 8259 ISR | E1M1 gameplay with SB effects and OPL music, from a seeded `DEFAULT.CFG` (SB 220h/IRQ 7/DMA 1) |
 | `dos_omf2097` | One Must Fall 2097 | DOS/4GW, SB setup, EXEC chain | setup, launcher, DOS/4GW intro and title; a fight not yet reached |
 | `dos_tyrian2000` | Tyrian 2000 | Borland RTM / DPMI16BI 16-bit protected mode, AdLib | episode 1 level 1 in play (moving, firing), OPL music |
+| `dos_keen4` | Commander Keen 4 | EGA, INT 9 chaining, AdLib | world map, walking |
+| `dos_duke3d` | Duke Nukem 3D 1.3d shareware | DOS/4GW, Build, SB16 + OPL, seeded `DUKE3D.CFG` with SETUP's `[KeyDefinitions]` | E1L1 moving, turning, firing |
+| `dos_heretic` | Heretic 1.2 shareware | DOS/4GW, DOOM engine, seeded `HERETIC.CFG` (SB 220h/IRQ 7/DMA 1) | E1M1 moving, firing, SB + OPL |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.

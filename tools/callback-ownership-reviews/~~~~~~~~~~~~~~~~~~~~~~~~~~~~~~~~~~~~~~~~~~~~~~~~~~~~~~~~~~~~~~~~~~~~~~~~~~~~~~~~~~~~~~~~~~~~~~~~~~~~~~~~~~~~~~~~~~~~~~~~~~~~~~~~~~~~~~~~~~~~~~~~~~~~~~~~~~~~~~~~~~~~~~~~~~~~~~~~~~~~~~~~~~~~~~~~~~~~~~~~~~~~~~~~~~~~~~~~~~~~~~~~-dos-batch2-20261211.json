@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3dc6675cc6694a0b6aa63aa9a25471ce1fe112473b700beaedfaba4174bda00a",
+      "sha256": "f9195a7fb6d12160c9f7e37e6141281503c73b3d98e9fbe7d1c921a19de7bb10",
+      "reason": "Review 20261211 dos-batch2: three new dos: registry entries (dos_keen4, dos_duke3d, dos_heretic) with seeded config text and three LOCAL_CANDIDATE_APPS rows. Static registry data only: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

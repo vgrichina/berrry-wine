@@ -329,6 +329,12 @@ A quarter of the guest worker was the WAT GL front end. We did not advertise
 The rest of the guest worker's time is x86 emulation of the engine. Breakdown,
 A/B and counts: [quake3-webgl-where-time-goes-20261210.md](quake3-webgl-where-time-goes-20261210.md).
 
+2026-12-11: the browser guest-main Worker ran Quake's cooperative 10k-block
+slice budget, about 20-28 page round trips and 5.5 ms of messaging per frame.
+Worker mode now uses the 100k default (`resolveRunSlice`). Per-frame
+breakdown for Q3 and Q2:
+[quake3-quake2-webgl-frame-breakdown-20261211.md](quake3-quake2-webgl-frame-breakdown-20261211.md).
+
 ### QVM heads and the µop hot gate (2026-12-11)
 
 The hot QVM heads in q3dm1's window (`0x7b160a5f`, `0x7b16102e`, in the heap
