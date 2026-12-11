@@ -569,3 +569,83 @@ after skip are excluded. The final snapshot's `physicalUp=true` is authoritative
 an ad hoc eval of a nonexistent renderer field is excluded. No runtime fix,
 FAIL/PASS regression, locked-build pass, gameplay, performance or Boat-box
 claim is made. Box ID/state/expiry/create/delete/stop receipt are all null.
+
+## Browser original startup reaches its choices (2026-12-11, T3000)
+
+Run `scratch/runs/civilization2-browser-audio-drain-20261211T3000/` closes the
+browser distinction left open above. **A fresh registered original browser
+launch paints the MicroProse intro and, after an ordinary early pointer skip,
+shows the original startup choices.** `startup-choices.png` was reviewed:
+Start a New Game, Start on Premade World, Customize World, Begin Scenario,
+Load a Game, Multiplayer Game, View Hall of Fame, View Credits, OK and Cancel
+are visible. Nothing was selected; the process was stopped at this checkpoint.
+No WinMM/browser contract defect was demonstrated and no production code was
+changed. This does not resolve or invalidate the preceding CLI observation.
+
+The run uses headful Chrome 151, Node 24.18.1, the existing registered
+`civ2_mge` manifest, original media, codec, sound settings and default Threads
+mode (512 MiB). All 662 regular fixture files and 28 symlinks are unchanged
+before/after. The cosmetic launcher had omitted the registered app's option;
+the observer restored that option in the page, then used trusted Launch.
+The only guest input was a balanced Heralds OK click at page `(391,550)` and a
+balanced early movie click at `(391,450)`; all observed pointer events have
+`isTrusted=true`. The pointer move itself may activate the native skip, as in
+T2988. There was no guest-state edit, media replacement, sound disable, clock
+override, timeout increase or queue-priority change. Browser defaults include
+the existing 100000-block Worker slice; the CLI observation used its own
+1000-block default. This is a successful ordinary browser path, not a controlled
+experiment attributing the difference exclusively to one host parameter.
+
+Actual `WebAssembly.compile` bytes and the page instantiation identify module
+`701be72b7018a11a5b09abee4c7dfae29e880b5ebb4a8d8e023ec91c6aa5615e`
+(2,717,096 bytes). The recorded host passes that compiled module to the guest
+Worker; no separate Worker byte digest was captured. The 264 fetched source
+bodies, including 157 WAT/WATX inputs, were hash-checked and reconstructed in
+memory from Git `3e9d52622cf6976a69cee80e19b9e0e3433ed2b1` plus
+`runtime-start.patch`. That patch contains only the concurrent Win16 worker's
+`win16_GetMessage` adapter change; this is explicitly a recorded-WIP module,
+not clean-main qualification. No source tree, module or media copies are kept.
+
+The bounded live observations establish why browser startup can proceed:
+
+- The AudioContext remains `running`. All 173 accepted 8192-byte submissions
+  use 22050 Hz, stereo, 8-bit stream audio with unchanged frequency. Completions
+  1..169 occur once each, in submission order, at or beyond their matching
+  cumulative byte frontier (0..512 bytes past it). Their AudioContext spacing
+  is 174.15..197.37 ms, around the 185.76 ms buffer duration. Four buffers remain
+  pending when observation stops; they are not falsely reported complete.
+- All 32 active one-second guest samples have zero queued messages, while the
+  stream still holds outstanding headers and continues refilling. Native movie
+  idle `0x581790` reaches 135422 hits and painter `0x5829ae` reaches 228 before
+  skip; `movie.png` independently shows the decoded MicroProse title. Thus
+  outstanding audio buffers do not imply an always-nonempty guest message
+  drain on this browser route.
+- The native skip callback `0x452db1` runs once. Movie/cover windows disappear
+  and startup dialog HWND `0x1000a` and its controls become visible while audio
+  continues. The final stack is in the startup dialog's ordinary modal pump,
+  rather than T2988's `0x45306d <- 0x41583e` audio-only wait. The attempted
+  `0x415841` hit marker stays zero even with the visible dialog; it is not used
+  as a valid reachability oracle. Screenshot, live windows and stack establish
+  the checkpoint.
+
+Source inspection of `wave_out_schedule_done`, `_armWaveDonePoll`,
+`_pumpWaveOutCompletions`, `writeStream`/`getPos`, and the waveOut handlers
+matches this distinction: the running browser schedules polls against the
+AudioContext stream cursor, whereas the CLI's no-context path is pumped
+against guest audio time. The observer records the scheduled-header map removal
+immediately before flags/posting, not a separate hardware playback or
+per-message dispatch trace. Refill activity and native progress corroborate
+delivery without claiming every WOM_DONE was independently observed at dispatch.
+No early, duplicate, reordered or retired-registration completion appears in
+this bounded sample. Physical audibility, gapless continuity, full unskipped
+movie playback and Windows parity remain unqualified. There is no basis here
+for a repair, FAIL-before/PASS-after claim, protected service calibration or
+Windows-reference dependency; the requested visible-browser stop condition was
+met first.
+
+The single browser scope closes normally (exit 0, drained); server, independent
+finite watchdog and board helper all have actual wait/EOF receipts and absent
+PIDs. The owned browser profile is removed and both emulator slots are released.
+The run-local audit verifies media/source recovery, completion frontiers and
+closure. No new build, performance, replay or gameplay claim is made. Boat box
+ID/state/expiry/create/delete/stop receipt are all null.
