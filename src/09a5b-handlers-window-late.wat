@@ -1343,6 +1343,13 @@
 
 GetTopWindow(hWnd) — 1 arg stdcall
   (func $handle_GetTopWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; A retired local parent can retain child rows or host publication.
+    ;; Absence is different: NULL and host-only targets keep host authority.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
     ;; NULL selects the desktop's global Z order, not this process's roots.
     ;; Keep actual child traversal local; the host resolves desktop authority.
     (i32.store offset=0 (global.get $reg_base)
