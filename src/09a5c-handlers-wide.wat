@@ -300,6 +300,7 @@
   ;; 294: SetWindowTextW(hwnd, lpString) → BOOL
   (func $handle_SetWindowTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $text_gp i32) (local $text_wa i32) (local $len i32) (local $valid i32)
+    (local $wp i32) (local $payload i32) (local $result i32)
     ;; Match ANSI admission before converting or allocating any text.
     (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
                  (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
@@ -312,6 +313,42 @@
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
+    ;; A Unicode guest procedure receives the original UTF-16 pointer. ANSI
+    ;; procedures retain SetWindowTextW's existing narrowing. The temporary
+    ;; belongs to this synchronous invocation and survives nested sends.
+    (local.set $wp (call $wnd_table_get (local.get $arg0)))
+    (if (i32.and
+          (i32.and (i32.eqz (call $wnd_get_parent (local.get $arg0)))
+                   (i32.eqz (call $ctrl_table_get_class (local.get $arg0))))
+          (i32.and
+            (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                     (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
+            (i32.and (i32.eqz (global.get $code16))
+              (i32.eq (call $wnd_get_thread (local.get $arg0))
+                      (global.get $current_thread_id)))))
+      (then
+        (local.set $payload (local.get $arg1))
+        (if (i32.eqz (call $wnd_unicode_get (local.get $arg0)))
+          (then
+            (local.set $text_gp (call $wmsg_narrow_in
+              (i32.const 0) (i32.const 0x000C) (i32.const 0) (local.get $arg1)))
+            ;; Never deliver UTF-16 to an ANSI proc if conversion allocation
+            ;; failed. NULL needs no temporary and remains a NULL payload.
+            (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x10000))
+                         (i32.eqz (local.get $text_gp)))
+              (then
+                (i32.store (global.get $reg_base) (i32.const 0))
+                (i32.store offset=16 (global.get $reg_base)
+                  (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+                (return)))
+            (if (local.get $text_gp) (then (local.set $payload (local.get $text_gp))))))
+        (local.set $result (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x000C) (i32.const 0) (local.get $payload)))
+        (if (local.get $text_gp) (then (call $heap_free (local.get $text_gp))))
+        (i32.store (global.get $reg_base) (local.get $result))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
       (then

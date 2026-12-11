@@ -81,7 +81,9 @@ async function run() {
     0x83,0x3d,...u32(log+16),0,0x74,24,
     0xff,0x35,...u32(log+24),0xff,0x35,...u32(log+20),
     0xb8,...u32(entries.SetWindowTextA),0xff,0xd0,0xa3,...u32(log+28),
-    0xb8,1,0,0,0,0xc2,16,0];
+    // Positive caption controls explicitly request default text processing.
+    // Accepting WM_SETTEXT alone does not publish an application caption.
+    0xb8,...u32(entries.DefWindowProcA),0xff,0xe0];
   const proc=code(procBytes),klass=str('SetTextAdmissionGuest'),wc=alloc(40);
   raw(wc,40).fill(0);wr(wc+4,proc);wr(wc+16,0x400000);wr(wc+36,klass);
   assert(api('RegisterClassA',wc));

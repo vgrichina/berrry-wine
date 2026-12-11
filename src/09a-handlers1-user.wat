@@ -1257,7 +1257,7 @@
 
   ;; 102: SetWindowTextA
   (func $handle_SetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $len i32) (local $valid i32)
+    (local $wa i32) (local $len i32) (local $valid i32) (local $wp i32)
     ;; Admit before reading text or publishing a caption. Retired guest rows
     ;; outrank host state; renderer-only windows remain supported targets.
     (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
@@ -1271,6 +1271,25 @@
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
+    ;; Same-process custom top-level windows own WM_SETTEXT, including its
+    ;; result. Only default forwarding may publish their caption. Keep the
+    ;; existing native/control, dialog-marker and Win16 routes below intact.
+    (local.set $wp (call $wnd_table_get (local.get $arg0)))
+    (if (i32.and
+          (i32.and (i32.eqz (call $wnd_get_parent (local.get $arg0)))
+                   (i32.eqz (call $ctrl_table_get_class (local.get $arg0))))
+          (i32.and
+            (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                     (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
+            (i32.and (i32.eqz (global.get $code16))
+              (i32.eq (call $wnd_get_thread (local.get $arg0))
+                      (global.get $current_thread_id)))))
+      (then
+        (i32.store (global.get $reg_base) (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x000C) (i32.const 0) (local.get $arg1)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     (local.set $wa (call $g2w (local.get $arg1)))
     (local.set $len (call $guest_strlen (local.get $arg1)))
