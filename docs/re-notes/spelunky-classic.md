@@ -5,6 +5,59 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Fresh-main native initial gameplay (2026-12-11, task 2892)
+
+**PASS: title → START → tutorial cave, first movement and jump.** Evidence:
+`scratch/runs/spelunky-native-20261211T2892/`. No emulator, renderer, clock,
+audio, asset or control-setting change was needed. This is a guest Win98 input
+compatibility observation, not a browser latency, display FPS or deeper-play
+claim. The first START leads to the tutorial, not Mines 1-1.
+
+The fresh native CLI used Node 24.18.1, the registered software executor,
+`--screen=1024x768 --batch-size=100000`, the unchanged default service clock
+at 5000 blocks/s, and `--control-stdin --frozen --trace-input-dispatch`.
+No renderer override, intro skip, state write, snapshot or stuck-threshold
+override was used. Source baseline `556894174`, empty relevant binary diff,
+all 157 compiler inputs and the actual pinned module
+`04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`
+are retained. The Node 24 locked full build passes and reproduces that module;
+the existing source-only production input-trace regression also passes.
+
+Original `readme.txt` documents Left/Right walking and Z jumping; original
+`keys.cfg` maps Left/Up/Right/Z to 37/38/39/90. Up at START follows the
+documented original route above. All input used ordinary renderer
+`keydown`/`keyup`, with no direct message posting or guest-state manipulation.
+
+| Checkpoint | Ordinary input / actual batch | Reviewed visible result |
+|---|---|---|
+| Title | No input through 23000 | Player stands at right, around desktop x871; START is at left |
+| START approach | Left down 23000, up 23500; settle through 23520 | Player stands at START, around x254 |
+| First level | Up down 23520, up 23580; advance through 23880 | Tutorial cave entrance; HUD 4 hearts, 0 bombs, 2 ropes, $0 |
+| First movement | Right down 23880, up 23900; settle through 23930 | Player moves from entrance near (104,238) to lower floor near (237,335); tutorial welcome text appears |
+| First jump | Z down 23930, up 23935; stop at 23940 | At 23935 the same player is visibly airborne near (237,295), above the floor |
+
+The live game window is `0x10005`, generation 5, process 1000/thread 1;
+it has focus at the title and final observation. The harness's hidden
+`mainHwnd=0x10001` is not the focused game window. Actual keydown/keyup
+dequeue and `DispatchMessageA` batches are respectively Left **23001/23501**,
+Up **23521/23705**, Right **23881/23900**, and Z **23930/23935**, all routed to
+`0x10005`. The delayed Up release is observed, not inferred from its requested
+batch. Trace IDs correlate dequeue with focus routing; dispatch correlation
+remains unavailable, as documented in `docs/cli-run.md`. At 23940 all eight
+edges have been dequeued/dispatched, host renderer/scheduled/pending queues are
+empty, and `physicalUp=true`. The five retained PNGs are title, settled START,
+tutorial entrance, settled first movement and airborne jump.
+
+The run stops immediately after this verdict, with ordinary CLI quit,
+guest/controller/supervisor exit 0 and terminal native receipt
+`ordinary/scope/receipt.json` reporting `leaked=false`; tracked identities and
+the receiver are absent and the emulator lock is released. An earlier boot
+was deliberately canceled at batch 10000, before any input, when a delayed
+board update revealed overlap with UT's diagnostic. Its separate terminal
+receipt records SIGTERM and `leaked=false`; it was never reused. The successful
+fresh run began after UT's actual closure. This does not alter task 2880's
+separate literal-default wrapper-143 **UNKNOWN** scope, which remains unknown.
+
 ## Fresh-main Loading diagnosis (2026-12-11, task 2880)
 
 Evidence: `scratch/runs/spelunky-startup-20261211T2880/`, main
