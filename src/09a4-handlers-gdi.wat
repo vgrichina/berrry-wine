@@ -1382,6 +1382,23 @@
   ;; 174: SetMenu
   (func $handle_SetMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $menu_key i32) (local $menu_alias i32)
+    (local $valid i32)
+    ;; Admit a live target before resolving aliases or changing menu/layout
+    ;; state. A retired local row outranks a lingering renderer publication;
+    ;; absence alone does not exclude a registered renderer-only window.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     ;; SetMenu changes the non-client layout. Install the menu in WAT before
     ;; later GetDC/GetClientRect/ShowWindow paths ask for client geometry;
     ;; several WEP games attach their menu after CreateWindowExA and paint
