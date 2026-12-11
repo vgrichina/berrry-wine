@@ -192,7 +192,7 @@
   ;; 83: DestroyWindow
   (func $handle_DestroyWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $focus_lost i32) (local $focus_parent i32) (local $focus_guard i32) (local $reactivate i32)
-    (local $wndproc i32) (local $ret_addr i32) (local $valid i32)
+    (local $wndproc i32) (local $ret_addr i32) (local $valid i32) (local $owner_thread i32)
     ;; Validate before changing focus/main state or entering destruction. A
     ;; zero WNDPROC can still name a live row; a retired row cannot be revived
     ;; by its renderer publication while host teardown finishes. Renderer-only
@@ -207,6 +207,20 @@
     (if (i32.eqz (local.get $valid))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
+    ;; DestroyWindow is restricted to the creating guest thread. Reject a
+    ;; known foreign owner before focus/activation, main succession, recursive
+    ;; notifications or host teardown. Zero means no local owner metadata
+    ;; (including legitimate renderer-only lifetimes), not a foreign thread.
+    ;; The reference specifies BOOL failure, but no particular error code for
+    ;; this case; do not reuse invalid-HWND's ERROR_INVALID_WINDOW_HANDLE.
+    (local.set $owner_thread (call $wnd_get_thread (local.get $arg0)))
+    (if (i32.and (i32.ne (local.get $owner_thread) (i32.const 0))
+                 (i32.ne (local.get $owner_thread) (global.get $current_thread_id)))
+      (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))

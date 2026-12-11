@@ -384,3 +384,44 @@ descendants, explicit quit and main/focus succession with zero callback result.
 Its legacy `.cjs` companion retains all 53 original assertions; only dependency
 wiring was extended for the new read-only lifecycle queries and error state.
 Evidence: `scratch/runs/destroywindow-invalid-hwnd-20261211T3032/`.
+
+## DestroyWindow guest-thread ownership
+
+The [DestroyWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow)
+forbids a thread from destroying a window created by another thread and specifies
+BOOL zero on failure. It does not specify a numeric error for this condition.
+The emulator rejects a known foreign creator after lifetime validation but
+before focus, activation, main succession, recursive notifications, timer/post
+cleanup or host teardown. This path leaves last-error untouched as an emulator
+choice, without asserting that Windows preserves it or returns 1400. The
+invalid/retired/NULL guard still sets 1400. Zero creator metadata remains the
+existing compatibility path, including registered renderer-only lifetimes.
+
+`test-destroywindow-foreign-thread.js` uses two canonical-module instances with
+shared guest memory, ordinary `init_thread`, and the scheduler's disjoint HWND
+allocation ranges. Each creates its own windows through loader-resolved public
+x86 thunks; actual WNDPROCs return TRUE for NCCREATE, count notifications and
+record GetCurrentThreadId. Existing read-only `get_window_thread` verifies the
+published creator: at the reproduction baseline, public GetWindowThreadProcessId
+returned a placeholder 1, so it could not serve as the ownership oracle. No HWND creator is
+rewritten. Initial harness attempts caught the missing separate allocation range
+and that placeholder before they could qualify as ownership reproductions.
+
+Both caller directions reject guest trees and native controls while preserving
+tree links/generations, focus/activation/capture, timers/posts, main/quit state,
+host publications and pending host input. Same-thread tree/native destruction,
+real notifications, main/focus succession with zero callback results, guest
+WM_DESTROY reentry and host-retirement reentry cover BOOL, exact stdcall cleanup,
+callee-saved registers, caller identity and callback depth. The invalid-handle
+suite separately retains renderer-only and zero-WNDPROC success controls.
+
+The legacy `.cjs` companion retains 87 checks, with dependency wiring for the
+earlier invalid guard. Two former fixture cases assigned foreign child identities
+and asserted their recursive destruction without a validated public Windows
+oracle; they now test the same traversal using same-owner trees. Rejection tests
+prove that a foreign root's descendants remain live. This fix leaves internal
+recursive teardown unchanged and establishes no rule for destroying a same-thread
+parent with a foreign-thread child. No real Windows reference trace or Win98
+numeric foreign-thread error mapping is claimed.
+
+Evidence: `scratch/runs/destroywindow-guest-thread-20261211T3044/`.

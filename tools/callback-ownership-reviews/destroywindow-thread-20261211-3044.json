@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a-handlers1-user.wat",
+      "name": "$handle_DestroyWindow",
+      "baseSHA256": "9e8b096087bb959553e99df13a9f6b23584048942d1ac8fc23cece5471e72fdf",
+      "sha256": "b3cfa546c76c4d978ac6e23101b6ba8da150a18d6c25f1fbf98d9a0c74e87f3d",
+      "reason": "Review 20261211 guest-thread ownership: after the unchanged invalid/retired lifetime guard, a known foreign creator returns BOOL zero and consumes exactly stdcall(1), before focus/activation/main succession, recursive notifications, cleanup or host teardown. No numeric foreign-thread last-error policy is inferred; no callbacks run on rejection. Zero owner metadata retains renderer-only compatibility. The valid path, focus continuation, saved registers/EIP/stack and internal recursive lifecycle remain unchanged. Two actual canonical-module instances independently initialize thread identities and create valid guest/native windows via public thunks. Both rejection directions, real NCCREATE/DESTROY/NCDESTROY, same-thread main/focus succession and guest/host reentry verify ownership and context. General retained ownership remains pending."
+    }
+  ]
+}
