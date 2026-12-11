@@ -116,7 +116,9 @@ for (const failure of ['vertex-allocation','fragment-allocation','vertex-compile
     getShaderParameter(shader) {return failure!==`${shader.type===gl.VERTEX_SHADER?'vertex':'fragment'}-compile`;},
     deleteShader(shader) {deletedShaders.push(shader);},
     createProgram() {if(failure==='program-allocation')return null;const p={};createdPrograms.push(p);return p;},
-    getProgramParameter() {return failure!=='link';},
+    // As in GL, a shader that failed to compile fails the link; the backend
+    // asks COMPILE_STATUS only then, for the message.
+    getProgramParameter() {return failure!=='link'&&!/-compile$/.test(failure||'');},
     deleteProgram(p) {deletedPrograms.push(p);},
     transformFeedbackVaryings() {if(failure==='feedback')throw new Error('feedback setup failed');},
     getAttribLocation() {if(failure==='location')throw new Error('location lookup failed');return 0;},
@@ -131,3 +133,21 @@ for (const failure of ['vertex-allocation','fragment-allocation','vertex-compile
   else {assert.strictEqual(deletedPrograms.length,0);backend.destroy();assert.deepStrictEqual(deletedPrograms,createdPrograms);}
 }
 console.log('PASS shader/program allocation and compile/link failure retirement');
+
+// A program that links asks no shader's COMPILE_STATUS (each query is a
+// synchronous GPU-process round trip; GTA III spent 60% of its render worker
+// there), and a failed compile still reports the shader's own log.
+{
+  let statusQueries = 0, compileFails = false;
+  const countingGL = {...gl,
+    getShaderParameter() {statusQueries++;return !compileFails;},
+    getShaderInfoLog() {return 'ERROR: 0:1: bad token';},
+    getProgramParameter() {return !compileFails;},
+  };
+  const backend = new WebGLBackend({getContext: () => countingGL});
+  backend.createProgram('void main(){}', 'void main(){}', ['a'], []);
+  assert.strictEqual(statusQueries, 0, 'a linked program costs no COMPILE_STATUS query');
+  compileFails = true;
+  assert.throws(() => backend.createProgram('void main(){}', 'void main(){', ['a'], []), /bad token/);
+}
+console.log('PASS link success skips compile-status queries; failure reports the compile log');
