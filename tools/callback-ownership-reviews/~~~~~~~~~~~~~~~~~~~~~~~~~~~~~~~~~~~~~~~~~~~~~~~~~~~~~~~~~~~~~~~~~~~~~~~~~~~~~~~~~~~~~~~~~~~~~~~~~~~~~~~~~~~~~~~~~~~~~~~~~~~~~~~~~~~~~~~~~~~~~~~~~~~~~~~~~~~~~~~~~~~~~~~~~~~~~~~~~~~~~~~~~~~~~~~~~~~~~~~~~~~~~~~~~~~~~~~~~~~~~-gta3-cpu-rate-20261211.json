@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "2644aabc1d4d560a35e4cbdd0fb20da1761682c363a60342eaa62dc08cceae0d",
+      "sha256": "710050cd784633829953ced564da02a6869a09e4b5d20494bf0145cb500f3bb3",
+      "reason": "Review 20261211 gta3-rate: gta3 registers cliCpuBlocksPerSecond (headless CLI service-clock rate default, read once by test/run.js at clock creation). Static registry data only: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}
