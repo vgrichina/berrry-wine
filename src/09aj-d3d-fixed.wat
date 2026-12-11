@@ -292,11 +292,34 @@
 ;; Full 4x4 world-view inverse, computed in bounded WAT f64 scratch. Normal
 ;; output component j dots the input with inverse row j (inverse transpose
 ;; in D3D row-vector notation), including non-affine fourth-row effects.
+;; The 256-byte scratch: inside a draw scope (render side) a transient block,
+;; which is a stack bump. Outside one (the guest-side GPS front end, once per
+;; lit draw) it is one guest-heap block per instance, taken on first use and
+;; kept: a heap alloc/free pair per draw cost GTA III ~1% of driving CPU in
+;; $heap_free_impl's bounded double-free walk ($heap_arena_find per step).
+;; Not the render arena: claiming it maps a 32 MB slot out of the sparse pool
+;; on an instance that otherwise never touches it. Every byte is written
+;; before it is read, so a reused block computes exactly what a fresh one did.
+(global $d3d_fixed_nm_scratch (mut i32) (i32.const 0))
 (func $d3d_fixed_normal_matrix (param $desc i32) (param $ir i32) (result i32)
-  (local $guest i32) (local $p i32) (local $r i32) (local $c i32) (local $k i32) (local $pivot i32) (local $a i32) (local $b i32)
+  (local $p i32) (local $ok i32)
+  (if (global.get $dra_scope)
+    (then
+      (local.set $p (call $d3d_render_alloc (i32.const 256)))
+      (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+      (local.set $ok (call $d3d_fixed_normal_matrix_in (local.get $desc) (local.get $ir) (local.get $p)))
+      (call $d3d_render_free (local.get $p))
+      (return (local.get $ok))))
+  (local.set $p (global.get $d3d_fixed_nm_scratch))
+  (if (i32.eqz (local.get $p)) (then
+    (local.set $p (call $heap_alloc (i32.const 256)))
+    (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+    (local.set $p (call $g2w (local.get $p)))
+    (global.set $d3d_fixed_nm_scratch (local.get $p))))
+  (call $d3d_fixed_normal_matrix_in (local.get $desc) (local.get $ir) (local.get $p)))
+(func $d3d_fixed_normal_matrix_in (param $desc i32) (param $ir i32) (param $p i32) (result i32)
+  (local $r i32) (local $c i32) (local $k i32) (local $pivot i32) (local $a i32) (local $b i32)
   (local $sum f64) (local $divisor f64) (local $scale f64) (local $swap f64)
-  (local.set $guest (call $d3d_render_alloc (i32.const 256))) (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
-  (local.set $p (local.get $guest))
   (block $failure
     (loop $rows
       (local.set $c (i32.const 0))
@@ -355,8 +378,8 @@
       (call $d3d_fixed_def (local.get $ir) (i32.add (i32.const 40) (local.get $r))
         (f32.demote_f64 (f64.load (local.get $a))) (f32.demote_f64 (f64.load offset=8 (local.get $a))) (f32.demote_f64 (f64.load offset=16 (local.get $a))) (f32.const 0))
       (local.set $r (i32.add (local.get $r) (i32.const 1))) (br_if $constants (i32.lt_u (local.get $r) (i32.const 3))))
-    (call $d3d_render_free (local.get $guest)) (return (i32.const 1)))
-  (call $d3d_render_free (local.get $guest)) (i32.const 0))
+    (return (i32.const 1)))
+  (i32.const 0))
 
 (func $d3d_fixed_normalize (param $ir i32) (param $reg i32)
 ;; CND selects values rather than multiplying invalid data by zero. Squared

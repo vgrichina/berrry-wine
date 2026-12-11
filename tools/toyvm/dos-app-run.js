@@ -26,6 +26,7 @@
 // --log prints the machine's log (EXEC, exit codes, mode sets) with guest times.
 // --exe=NAME runs another program from the same root; --save-files=DIR copies
 // out what the guest wrote; --wav=FILE the sound; --json=FILE everything.
+// --mips=N / --cpu=386|486 run another machine than the entry names.
 //
 // Reported: per guest second, distinct frames (sampled at 70 Hz, which is the
 // game's own frame rate up to the VGA refresh), and the host speed: guest
@@ -151,13 +152,14 @@ async function main() {
   const guestLimit = Number(arg('guest-seconds', 30));
   const script = parseScript(arg('input', ''));
   const mips = Number(arg('mips', spec.mips));
+  const cpu = Number(arg('cpu', spec.cpu));
   if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAnimationFrame = () => 0;
   if (typeof globalThis.cancelAnimationFrame !== 'function') globalThis.cancelAnimationFrame = () => {};
 
   const canvas = stubCanvas();
   let stamp = () => 0;                  // the script's guest clock, once it exists
   const run = new live.LiveRun({
-    canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu: spec.cpu,
+    canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu,
     mips, paced: false, env: spec.env, card: spec.card, fileRoot: rootDir,
     seedFiles: Object.fromEntries(spec.config.map(c => [c.name, Buffer.from(c.text, 'latin1')])),
     slice: 1e5,
@@ -193,7 +195,10 @@ async function main() {
   let nextFrame = 0, lastHash = 0, second = 0;
   const perSecond = [];
   let cur = { second: 0, frames: 0, changed: 0, dispatched: 0, wallMs: 0, peak: 0, rms: 0, mode: null };
-  let curStart = { d: 0, w: Date.now(), sq: 0, n: 0 };
+  // CPU next to wall: on a shared host the wall second measures the other
+  // processes too, and the process's own CPU time is what a page would spend.
+  const cpuNow = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+  let curStart = { d: 0, w: Date.now(), c: cpuNow(), sq: 0, n: 0 };
   const pointer = { x: 0, y: 0, buttons: 0, last: null };
   const pngs = [];
   let ev = 0;
@@ -225,10 +230,11 @@ async function main() {
     const sq = sumSq - curStart.sq, n = samples - curStart.n;
     cur.dispatched = s.dispatched - curStart.d;
     cur.wallMs = Date.now() - curStart.w;
+    cur.cpuMs = Math.round(cpuNow() - curStart.c);
     cur.rms = n ? Math.sqrt(sq / n) : 0;
     cur.mode = fb.screenSurface(m).text ? 'text' : `${canvas.width}x${canvas.height}`;
     perSecond.push(cur);
-    curStart = { d: s.dispatched, w: Date.now(), sq: sumSq, n: samples };
+    curStart = { d: s.dispatched, w: Date.now(), c: cpuNow(), sq: sumSq, n: samples };
   };
 
   let stop = 'guest-seconds';
@@ -271,7 +277,7 @@ async function main() {
   while (ev < script.length) { if (script[ev].action === 'png') fire(script[ev]); ev++; }
   const wallS = (Date.now() - t0) / 1000;
   const result = {
-    app: id, exe: spec.exe, mips, stop, guestSeconds: +now().toFixed(2), wallSeconds: +wallS.toFixed(2),
+    app: id, exe: spec.exe, mips, cpu, stop, guestSeconds: +now().toFixed(2), wallSeconds: +wallS.toFixed(2),
     dispatched: s.dispatched,
     hostMips: +(s.dispatched / wallS / 1e6).toFixed(1),
     realtimeFactor: +((s.dispatched / wallS) / speed).toFixed(2),
