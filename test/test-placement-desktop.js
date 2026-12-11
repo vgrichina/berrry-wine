@@ -213,8 +213,8 @@ async function desktopProof(module) {
       assert.equal(a.e.wnd_lookup_live(h), 0);
       const w=b.renderer.windows[h]; assert(w);
       const ownRect=(w.style&0x40000000)?[31,47,31+w.w,47+w.h]:[w.x,w.y,w.x+w.w,w.y+w.h];
-      b.query('owner '+label,h,expected,ownRect); foreignQuery(a,b,'FOREIGN '+label,h,expected,row.rect);
-      if(JSON.stringify(ownRect)!==JSON.stringify(row.rect))console.log('RECT_DIFFERENCE '+JSON.stringify({label,ownRect,foreignRect:row.rect}));
+      b.query('owner '+label,h,expected,ownRect); foreignQuery(a,b,'FOREIGN '+label,h,expected,ownRect);
+      if(JSON.stringify(ownRect)!==JSON.stringify(row.rect))console.log('SCREEN_RECT_TRANSLATION '+JSON.stringify({label,placementRect:ownRect,screenRect:row.rect}));
       console.log('OBS '+JSON.stringify({label,hwnd:h,processId:row.processId,generation:row.generation,
         minimized:row.minimized,maximized:row.maximized,showCmd:b.rd(placement+8),expected}));
     }

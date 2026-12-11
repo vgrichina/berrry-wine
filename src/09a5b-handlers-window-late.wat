@@ -441,6 +441,7 @@
     (local $x i32) (local $y i32) (local $right i32) (local $bottom i32)
     (local $rect_guest i32) (local $rect i32) (local $valid i32)
     (local $minimized i32) (local $maximized i32)
+    (local $foreign_child i32) (local $xy i32) (local $wh i32)
     ;; Admit a live target before caller writes or invocation-owned allocation.
     ;; NULL/retired rows cannot borrow a remaining renderer publication.
     (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
@@ -495,26 +496,35 @@
     ;; ptMaxPosition = (-1,-1)
     (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (i32.const -1))
     (call $gs32 (i32.add (local.get $arg1) (i32.const 24)) (i32.const -1))
-    ;; rcNormalPosition = current window rectangle. Child placement uses
-    ;; parent-client coordinates; top-level placement uses screen coordinates.
-    ;;
-    ;; Both operands are coerced to 0/1 first. `i32.and` is bitwise, and
-    ;; WS_CHILD (0x40000000) shares no bit with a real hwnd like 0x10001, so
-    ;; ANDing them raw is always 0 - every child then reported screen
-    ;; coordinates. An app that reads one control's placement and lays its
-    ;; siblings out against it moves them by the parent's whole non-client
-    ;; offset: fontview.exe reads Done at y=31 instead of y=8 and drops its
-    ;; other three buttons a row lower than the row Win98 puts them in.
-    (if (i32.and
+    ;; Preserve the emulator's current-rectangle policy: parent-client for
+    ;; children, screen for top-level windows. A foreign child has no local
+    ;; parent/control row. Read its owner's packed USER geometry rather than
+    ;; falling through to a screen RECT (or adding a parent offset twice).
+    ;; Selector 12 is nonzero only for a live WS_CHILD with a real parent;
+    ;; renderer-only and desktop targets retain the screen-rectangle path.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0x10000))
+                 (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
+      (then (local.set $foreign_child
+        (call $host_get_window_info (local.get $arg0) (i32.const 12)))))
+    (if (i32.or (i32.ne (local.get $foreign_child) (i32.const 0)) (i32.and
           (i32.ne
             (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x40000000))
             (i32.const 0))
-          (i32.ne (call $wnd_get_parent (local.get $arg0)) (i32.const 0)))
+          (i32.ne (call $wnd_get_parent (local.get $arg0)) (i32.const 0))))
       (then
-        (local.set $x (call $ctrl_get_x_s (local.get $arg0)))
-        (local.set $y (call $ctrl_get_y_s (local.get $arg0)))
-        (local.set $right (i32.add (local.get $x) (call $wnd_screen_w (local.get $arg0))))
-        (local.set $bottom (i32.add (local.get $y) (call $wnd_screen_h (local.get $arg0)))))
+        (if (local.get $foreign_child)
+          (then
+            (local.set $xy (call $host_get_window_info (local.get $arg0) (i32.const 13)))
+            (local.set $wh (call $host_get_window_info (local.get $arg0) (i32.const 14)))
+            (local.set $x (i32.shr_s (i32.shl (local.get $xy) (i32.const 16)) (i32.const 16)))
+            (local.set $y (i32.shr_s (local.get $xy) (i32.const 16)))
+            (local.set $right (i32.add (local.get $x) (i32.and (local.get $wh) (i32.const 0xFFFF))))
+            (local.set $bottom (i32.add (local.get $y) (i32.shr_u (local.get $wh) (i32.const 16)))))
+          (else
+            (local.set $x (call $ctrl_get_x_s (local.get $arg0)))
+            (local.set $y (call $ctrl_get_y_s (local.get $arg0)))
+            (local.set $right (i32.add (local.get $x) (call $wnd_screen_w (local.get $arg0))))
+            (local.set $bottom (i32.add (local.get $y) (call $wnd_screen_h (local.get $arg0)))))))
       (else
         ;; The host writes a contiguous RECT. Align sixteen bytes within this
         ;; invocation's live allocation: the slot cannot cross a guest page,

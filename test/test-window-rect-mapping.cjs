@@ -72,6 +72,10 @@ async function main(){
  const foreign=0x70001;renderer.windows[foreign]={x:-31,y:-47,w:237,h:139,isChild:false};
  const realExports=hostCtx.exports;
  hostCtx.exports={...realExports,wnd_window_screen_x:(...args)=>{geometryReentries++;return realExports.wnd_window_screen_x(...args);}};
+ // Rectangle imports select the child owner's exports, including when a
+ // different context queries it. Observe that owner as well as ctx fallback.
+ const childOwner=renderer.windows[child].wasm;
+ renderer.windows[child].wasm={exports:hostCtx.exports};
  // Two adjacent guest pages deliberately separated by a physical decoy page.
  const base=0x30000000,decoy=0x28000000,contiguous=0x31000000;
  for(const p of [base,decoy,base+4096])assert.equal(e.test_virtual_map_commit(p,4096)>>>0,p);
@@ -130,7 +134,7 @@ async function main(){
  seed();const start=hostCalls.length;view.setUint32(regs+16,stack,true);view.setUint32(wa(stack),0x12345678,true);view.setUint32(wa(stack)+4,child,true);view.setUint32(wa(stack)+8,base+4091,true);
  e.rect_mapping_call(thunk);nested=null;assert.equal(e.get_eax(),1);assert.equal(hostCalls.slice(start).filter(c=>c.hwnd===child||c.hwnd===foreign).length,2);assert.equal(nestedCalls,1);assert.deepEqual(Buffer.from(Array.from({length:16},(_,i)=>mem[wa(base+4091+i)])),Buffer.from(literals.child,'hex'));
  const afterStats=[e.heap_stat(0),e.heap_stat(1)];assert.equal(afterStats[0]-beforeStats[0],2n);assert.equal(afterStats[1]-beforeStats[1],2n,'both invocation allocations freed');
- e.guest_free(nestedOut);e.guest_free(nestedStack);hostCtx.exports=realExports;
+ e.guest_free(nestedOut);e.guest_free(nestedStack);hostCtx.exports=realExports;renderer.windows[child].wasm=childOwner;
  // Exhaust the actual allocator without replacing it or changing its globals.
  // Large requests drain backing; page and small requests consume remaining
  // low-arena space, tails and recycled small blocks. All loops are bounded.
