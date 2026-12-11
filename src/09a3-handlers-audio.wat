@@ -2850,7 +2850,6 @@
   ;; with the standard Win98 colors, zero elsewhere. Apps (e.g. RCT) use these to
   ;; confirm we're on a palettized display; returning all zeros makes them quit.
   (func $handle_GetSystemPaletteEntries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $buf i32)      ;; wasm addr of caller buffer
     (local $i i32)        ;; index inside buffer (0..nEntries)
     (local $pal i32)      ;; palette index (iStart + i)
     (local $rgb i32)      ;; packed 0x00BBGGRR
@@ -2859,8 +2858,8 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 256))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
-    (local.set $buf (call $g2w (local.get $arg3)))
-    (call $zero_memory (local.get $buf) (i32.mul (local.get $arg2) (i32.const 4)))
+    ;; Each iteration writes all four PALETTEENTRY bytes through $gs32.
+    ;; A linear preclear cannot address HEAP_SHARED or disjoint guest pages.
     (local.set $i (i32.const 0))
     (block $done (loop $lp
       (br_if $done (i32.ge_u (local.get $i) (local.get $arg2)))
