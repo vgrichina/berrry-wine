@@ -1247,6 +1247,13 @@
   (func $handle_SetWindowPlacement (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
     (local $show i32)
+    ;; Windows WINDOWPLACEMENT is 44 bytes. Reject before reading placement
+    ;; fields or entering callbacks; no numeric Win98 error is specified.
+    (if (i32.ne (call $gl32 (local.get $arg1)) (i32.const 44))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     ;; Snapshot every consumed WINDOWPLACEMENT field in this invocation's
     ;; Wasm locals BEFORE the position transaction enters guest code. The
     ;; caller may overwrite/free its structure or nest another placement.
