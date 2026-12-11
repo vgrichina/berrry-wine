@@ -263,3 +263,69 @@ closure receipts and recovery instructions are retained in the run folder.
 - Native audio and the built-in F12 BMP screenshot path.
 
 The first-area images establish actual movement, not complete demo acceptance.
+
+## Fresh default first movement, 2026-12-11
+
+Run `fallout-current-first-movement-runtime-fix-20261211T3672` started from
+main `bbfed4f3d5edf105bf1947a74a4a3e0f5366e25e`, with a freshly compiled
+module and all 157 actual compiler inputs verified against that revision.
+Runtime Git sources were pinned separately to exclude concurrent WIP; the
+candidate admitted the changed app registration. A concurrent SimCity app
+registration was recorded but does not affect the Fallout entry. No old
+module, save, snapshot or state continuation was used. This is Fallout 1's
+Win95 Interactive Demo, installed by the documented original ZIP extraction.
+All 18 installed files remained unchanged, including the original readme;
+no configuration was invented. The archive is absent, so its historical hash
+is not newly verified. Actual original payload SHA-256 values were:
+
+- `Falldemo.exe`, 991744 bytes:
+  `2a123702fed34517447b2e7bb6cc81123e1be49fbe4bc4b6328e1c6d8365924d`.
+- `Falldemo.dat`, 22073505 bytes:
+  `fc6777ba24f1243f17b93e4d17d3b341ceffefb8c98d6ab07097e29978a95e01`.
+
+The original default service capacity of 5000 blocks/s reached New Game,
+Max Stone, the default-character notice and the outdoor map. After the native
+red movement hex appeared, a balanced press produced no displacement and the
+demo returned to its menu. A separate fresh single-site trace identified the
+first blocker: the original background callback at `0x454ed0` checks both
+mouse and keyboard inactivity against 180000 ms, then sets the normal quit
+flag. At `0x454ef3`, keyboard inactivity was 953650 ms after the mouse check
+had already expired. This is a measured 4,768,250-block paid interval, not a
+missing timer callback or a guest requirement to suppress the timeout.
+Inspection and input were solely to learn guest Windows emulator requirements.
+
+The Fallout registration now models 5,000,000 blocks/s: that same work costs
+about 954 ms. A 100,000-block/s probe preserved the map but missed a short
+press between polls, so it is explicitly not gameplay acceptance. The final
+fresh original retained default audio, cooperative threading, software render
+and service clock mode, with no CLI clock override, optimizer disable or guest
+patch. It reached the default menu at batch 49400, selected N/T/Enter, and
+showed the first outdoor map at 126430. The native red movement hex was
+visually confirmed at 128030 before one left press at (320,240), held for
+6000 default batches (1.2 guest seconds), then released at 134030.
+After relative pointer withdrawal, blue-suit centroid moved from 414.38 to
+364.49 at 142030 and remained displaced at 148030. The game then quit
+immediately: quit ACK, game/controller/native/outer exit 0, both EOFs,
+physical input up and no leaks. Ambient floating NPC text required no input;
+no conversation, combat, quest or later route was attempted.
+
+The authored real-PE regression executes the complete measured work, proves
+the old 5000 and insufficient 25000 capacities expire the unchanged deadline,
+and passes with the registered capacity. It then executes enough additional
+charged work to reach the original deadline, dispatches an actual guest
+TIMERPROC exactly once, and checks ordinary cancellation and stack cleanup.
+The test was RED before the registration and GREEN afterward. Node 24 locked
+full build and seven focused clock/input/lifetime checks passed. The separate
+existing `test-relative-outside-viewport.cjs` control failed on the unchanged
+baseline and is retained without claiming it passed or changing its code.
+
+Earlier scopes are not hidden: the first controller exhausted a 600-command
+limit (game exit 0, controller/native exit 1); coarse sampling saw attract
+mode and did not earn New Game. A multi-address diagnostic silently selected
+one-block batches and stayed in startup, so it is not RED evidence. Two outer
+launcher tool scopes ended 143 despite closed game/controller/native scopes;
+their missing outer receipts remain unknown. The successful final scope has
+complete normal closure. These endpoints are retired. Evidence contains
+selected named screenshots, original-media pins, trace, paid-work regression,
+actual source identities and terminal receipts; no historical capture was
+finalized. This establishes only the requested first movement.

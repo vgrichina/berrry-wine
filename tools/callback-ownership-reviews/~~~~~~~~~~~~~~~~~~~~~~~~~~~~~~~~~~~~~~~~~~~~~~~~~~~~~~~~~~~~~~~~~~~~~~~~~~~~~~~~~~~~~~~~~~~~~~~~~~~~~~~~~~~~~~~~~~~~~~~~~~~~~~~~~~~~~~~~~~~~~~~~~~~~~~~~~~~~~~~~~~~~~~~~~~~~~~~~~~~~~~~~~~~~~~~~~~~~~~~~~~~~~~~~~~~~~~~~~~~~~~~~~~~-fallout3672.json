@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "bde287a02ce86173521247f35d09312611c2d6c89f11f01368b936dc47286b3d",
+      "sha256": "b2059f0e280c1f78b000972f6f85f2c2dd4e9dbd51657087d0d02acf27d36e99",
+      "reason": "Fallout CLI CPU capacity pays measured 4.77M-block input interval before the original inactivity deadline. Only app capacity and its explanatory comment change. Callback producers, identities, lifetime and retirement are unchanged; regression exercises the eventual timer deadline and actual guest TIMERPROC."
+    }
+  ]
+}
