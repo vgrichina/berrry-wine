@@ -1,6 +1,8 @@
 'use strict';
 
 // Compile only verbatim production timer functions, never the main module.
+// Registry lookup/owner seams supply two valid caller-owned window handles.
+// Public Win16/Win32 creation and capacity are covered by the .js companion.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -21,6 +23,7 @@ function fixture() {
   const wat = `(memory 1 1 shared) (export "memory" (memory 0))
     (import "seam" "clock" (func $host_get_ticks (result i32)))
     (import "seam" "owner" (func $wnd_get_thread (param i32) (result i32)))
+    (import "seam" "find" (func $wnd_table_find (param i32) (result i32)))
     (import "seam" "acquire" (func $lock_wnd_acquire))
     (import "seam" "release" (func $lock_wnd_release))
     (global $TIMER_TABLE i32 (i32.const ${TABLE}))
@@ -36,10 +39,13 @@ function fixture() {
     (export "kill" (func $timer_kill))
     (export "wrapper" (func $handle_SetTimer))`;
   let lock = 0, acquires = 0, releases = 0, clock = 123;
-  const bytes = compile(wat, new Map(), { mode: 'production' }).wasmBinary;
+  const compiled = compile(wat, new Map(), { mode: 'production' });
+  assert.ok(compiled.success && compiled.wasmBinary, compiled.error || 'capacity fixture compiles');
+  const bytes = compiled.wasmBinary;
   const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), { seam: {
     clock: () => { assert.equal(lock, 0); return clock; },
     owner: h => { assert.equal(lock, 0); return h ? 1 : 0; },
+    find: h => { assert.equal(lock, 0); return h === 0x10001 ? 0 : h === 0x10002 ? 1 : -1; },
     acquire: () => { assert.equal(lock, 0); lock = 1; acquires++; },
     release: () => { assert.equal(lock, 1); lock = 0; releases++; },
   } }).exports;

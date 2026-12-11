@@ -2855,13 +2855,24 @@
     (local.get $id))
 
   (func $handle_SetTimer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tid i32)
-    ;; Only thread timers need an auto-generated ID. A window timer retains
-    ;; the caller's ID verbatim, including zero, because WM_TIMER and
-    ;; KillTimer identify it with that same value.
-    ;; Resolve automatic IDs under the same lock as table insertion.
-    (local.set $tid (call $timer_set_id (local.get $arg0) (local.get $arg1)
-      (local.get $arg2) (local.get $arg3)))
+    (local $tid i32) (local $creator i32)
+    (block $done
+      ;; A window timer requires a live local HWND belonging to this caller.
+      ;; Check before the helper samples time or changes any timer/ID state.
+      ;; Zero creator metadata is unavailable, not proof of another thread;
+      ;; retain the helper's existing caller fallback for that legacy case.
+      (if (local.get $arg0)
+        (then
+          (br_if $done (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+          (local.set $creator (call $wnd_get_thread (local.get $arg0)))
+          (br_if $done (i32.and (i32.ne (local.get $creator) (i32.const 0))
+            (i32.ne (local.get $creator) (global.get $current_thread_id))))))
+      ;; Only thread timers need an auto-generated ID. A window timer retains
+      ;; the caller's ID verbatim, including zero, because WM_TIMER and
+      ;; KillTimer identify it with that same value.
+      ;; Resolve automatic IDs under the same lock as table insertion.
+      (local.set $tid (call $timer_set_id (local.get $arg0) (local.get $arg1)
+        (local.get $arg2) (local.get $arg3))))
     ;; The helper distinguishes allocation failure from window ID-zero
     ;; success while holding the table lock. Propagate that result verbatim.
     (i32.store offset=0 (global.get $reg_base) (local.get $tid))

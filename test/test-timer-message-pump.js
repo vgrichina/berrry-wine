@@ -121,12 +121,14 @@ async function checkPublicThreadTimers(module) {
   const autoA = a.set(0), autoB = b.set(0);
   assert.ok(autoA); assert.ok(autoB); assert.notEqual(autoA, autoB);
   a.kill(autoA); b.kill(autoB);
-  // Window timer identity stays hwnd+id across callers, including ID zero.
+  // Window timer identity is hwnd+id, including ID zero. A foreign SetTimer
+  // cannot replace it; independent public creation/admission controls live in
+  // test-settimer-foreign-thread.js. KillTimer's existing identity is separate.
   const hwnd = 0x10001;
   a.e.set_hwnd_base(hwnd + 1); a.e.wnd_table_set(hwnd, 0x401000);
   now = 2000; check('window ID zero succeeds', a.set(0, 100, 0, hwnd), 1);
-  b.set(0, 200, 0, hwnd);
-  now = 2100; check('foreign window update retains one identity', a.pump(), null);
+  check('foreign window SetTimer refuses replacement', b.set(0, 200, 0, hwnd), 0);
+  now = 2100; check('foreign window SetTimer preserves original deadline', a.pump(), [hwnd, 0x113, 0, 0]);
   now = 2200; check('window timer owner receives zero ID', a.pump(), [hwnd, 0x113, 0, 0]);
   check('foreign window KillTimer retains hwnd identity', b.kill(0, hwnd), 1);
   // TIMERPROC is real guest code, dispatched by the public DispatchMessage.
