@@ -22,13 +22,13 @@ requested. In the local browser select **Grand Theft Auto III (portable
 `browserSkipIntro` policy omits scripted input, so press and release Enter
 manually for each logo. This registration does not publish or host assets.
 
-The entire `test/binaries/candidates/gta3/portable-1.0/` tree is absent on
-this box. The older `unpacked/App_Executables/gta3.exe` is the protected
-retail build and is not a substitute. Laptop sync must restore the exact
-portable tree, including `gta3.exe` and `Mss32.dll` with the hashes below,
-`audio/`, `models/`, `data/`, `text/`, `txd/`, `movies/`, Miles plugins and
-the original source README. The exact tree path was requested on the board.
-After sync run:
+The owner/laptop sync at **2026-12-11 10:37 UTC** restored the full
+`test/binaries/candidates/gta3/portable-1.0/` tree on this box. The December
+11 checks below supersede the earlier missing-media reports. Both pinned
+EXE/DLL hashes match; the original `ReadMe/ReadMe.txt`, Miles plugins,
+radio audio and game media are present. The older
+`unpacked/App_Executables/gta3.exe` remains a different, protected retail
+build and is not a substitute. After restoring this tree run:
 
 ```sh
 node tools/gen-gta3-manifest.js
@@ -52,9 +52,9 @@ P1..P4, written before the tree was here) never fired, because the logo
 states present nothing. Explicit CLI `--input` disables the skip plan by
 default.
 
-Current registered CLI launch fails with ENOENT on the absent
+Before that sync, the registered CLI launch failed with ENOENT on the absent
 `portable-1.0/gta3.exe` before guest execution (the manifest is also absent).
-No current title/menu, browser run,
+That registration investigation claimed no title/menu, browser run,
 mission play, timing, snapshot, WARP or seal is claimed. Evidence:
 `scratch/runs/gta3-registration-20261210T2660/`. Focused synthetic tests
 check full-tree inclusion, both audio aliases, required-media and identity
@@ -64,6 +64,7 @@ software executor selection and the balanced present-only input plan.
 ### Original media recovery check (2026-12-11, ops box)
 
 Evidence: `scratch/runs/gta3-media-recovery-20261211T2900/`.
+This is the historical pre-sync check; the owner restored the tree at 10:37 UTC.
 The registered `portable-1.0/` root, executable, source README and generated
 `.wine-assembly-browser.json` are still absent. The candidate root has only
 `discs/`, `install-disc/` and `unpacked/`; the disc directory has no images.
@@ -97,6 +98,79 @@ is the owner's original full portable tree at the registered path, with both
 pinned identities, original source README and all media, followed by manifest
 generation/check as above. The existing owner/laptop request was accepted via
 Telegram **4099** on December 11; this check sent no duplicate request.
+
+### Synced media: current headless driving and verified resume (2026-12-11)
+
+Evidence: `scratch/runs/gta3-drivable-gameplay-20261211T3236/`.
+The owner-synced original portable EXE and Mss32 match both complete pins
+below. Manifest generation/check pass: 400 companion files, including the
+170,891,264-byte `gta3.img`, original `ReadMe/ReadMe.txt`, Miles plugins and
+the complete radio WAV set. No guest file was modified or substituted.
+
+The registered `--app=gta3` route passes on main `ab71644ba`, module SHA-256
+`875683d271efcef61f5accb0153b2013e4a53b3cd1950195407bf8555d1bb611`,
+Node 24.18.1, cooperative guest threads and the default software D3D executor.
+The Node 24 locked build and `test/test-gta3-manifest.js` pass. All 157
+recorded compiler-input hashes matched the tested source. No emulator
+blocker or source repair was needed.
+
+Launch flags were `--app=gta3 --no-build --quiet-api --quiet-blocks
+--cpu-blocks-per-second=200000 --control=8327 --frozen --snapshot-control
+--trace-input-dispatch --no-close --max-seconds=2400 --max-batches=340000`.
+The CPU rate stayed at the documented 200k throughout; no guest-clock
+changes, memory writes, mission skips or binary patches were used.
+
+The registry's four balanced DirectInput-read triggers skip the logos.
+At b7000 the main menu is visible. Enter down/up across observed presents
+855..860 selects Start Game; presents 868..873 select Start New Game.
+Keyboard edges use the native renderer/window-message route, with actual
+guest dequeue and DispatchMessage observations retained. Thereafter:
+
+| Checkpoint | Batch | Observation |
+|---|---:|---|
+| Give Me Liberty | 196202 | Mission title, player, car and HUD visibly rendered |
+| Callahan Bridge control | 200202 | CTimer 16828 ms, script camera ended |
+| Up held for 10 presents | 201102 | Ped x 811.875 → 812.6106; running pose |
+| F held for 5 presents, then 65 presents for entry animation | 208304 | In-vehicle byte 1; Kuruma pointer 28231816 |
+| Up held for 30 presents | 211504 | Car x 811.9868 → 830.9514 |
+| Key released, 3 more presents | 211905 | Car coasted to x 833.8367; ped still aboard |
+
+Selected before/after PNGs show on-foot movement, the Kuruma, driving and
+the restored scene. The route ends with 2169 presents, zero renderer declines
+and zero dead executors. No deeper mission completion is claimed here.
+
+The gameplay snapshot saved at b211906 on the next loop top after a single
+bounded step, with no refusal. The retained **only** snapshot is
+`verified-gameplay.wasnap` (89,583,305 bytes, SHA-256
+`a958d679ecddf4c75f19f6f3ff9f6289144005f86f91bdf6162d0c11575d91eb`).
+The run-local `verify-resume.cjs` uses the session/format contracts of
+`tools/snapshot-verify.js`, bootstrapping from the actual driving state:
+save at the restored batch, continue 400 batches, restore and repeat, then
+save an immediate round trip. Memory hashes, 89,819 import crossings and
+their digest, all 19 host-part digests, and final PNG bytes agree; both
+continuations produce three new presents. All 22 non-META chunks agree on
+round trip. All three final verification guests exit 0; their supervising
+scope reports `leaked:false`. Temporary snapshots were removed after checking.
+
+Use the retained `runtime.wasm` and original media with the same execution
+flags (including `--control=8327`); add
+`--snapshot-load=scratch/runs/gta3-drivable-gameplay-20261211T3236/verified-gameplay.wasnap`
+and `--wasm=scratch/runs/gta3-drivable-gameplay-20261211T3236/runtime.wasm`.
+The saved CPU rate is unchanged. `resume.cjs` in the run folder validates
+both hashes and supplies the full bounded, frozen launch recipe; wrap it
+with the normal emulator lock/supervisor before launching.
+
+Harness failures are retained explicitly. An initial raw `--input=P...`
+attempt stayed at the logos: present triggers belong to the registry skip
+plan, not the general input parser. That scope was closed before a fresh
+ordinary launch. The first restore checker wrongly expected a later save to
+reset a digest already armed by loading; its guest restored and exited 0,
+but the checker failed. The corrected identical-window comparison above
+passes. The live route printed complete shutdown statistics and its guest
+and supervisor PIDs disappeared, but the outer tool session returned 143
+without the route supervisor's terminal receipt. Its containment status is
+therefore recorded as unknown rather than inventing a receipt; final restore
+scopes have complete receipts. No stale endpoint was reused after closure.
 
 - Tree: `test/binaries/candidates/gta3/portable-1.0/`, staged by another
   session (see the candidate README for its source).
