@@ -1090,3 +1090,65 @@ was not same-engine preflight; the actual Node hash was recorded after closure.
 Exact hashes, source diffs, owned helper patches, recovery and closure receipts
 remain in the run. No guest/resource/time/population writes, cheats, seeded save,
 Python, Wine, SHM, workers, boxes, deployment, media copies or source archives.
+
+## Fresh current-main first road and CPU capacity (2026-12-11)
+
+Evidence: `scratch/runs/simcity2000-current-first-interaction-runtime-fix-20261211T3680/`.
+This is the ordinary original demo, `simcity2000_demo`, without network peers.
+Both launches started from the shipped menu and **Load Demo City**, preserving
+the original manifest, city, options, music, indexed desktop, cooperative
+threads, software rendering, default block budget and service clock. No old
+save, snapshot, module or guest state was continued.
+
+The first blocker was insufficient registered CLI CPU capacity. At the old
+5000 blocks/s default, the map stayed grey. By batch6200 the original had
+charged **10,739,316 blocks**, and the service clock reported **2,158,724ms**;
+its native notice said “I will now demonstrate some of the Disasters.” The
+shipped 25-minute demonstration threshold expired before first map paint.
+Elapsed time includes ordinary idle charges: blocks alone cost2,147,863ms.
+Matched batch2200 captures show a grey January view before the change and a
+drawn February city afterward.
+
+Only this app now registers **100000 blocks/s**. Every block remains charged;
+clock implementation, deadlines, callbacks, guest code and options are unchanged.
+`test/test-simcity2000-demo-cpu-capacity.js` loads an authored real PE and
+executes the complete measured workload with a1500000ms USER timer. Old5000
+and insufficient7000 rates expire before it finishes; the registered rate
+finishes in107393ms. Further charged work still reaches the deadline,
+dispatches the actual x86 TIMERPROC once, and supports normal cancellation.
+Time reads remain non-advancing. The regression is RED with the old app
+registration and GREEN with the correction; it reads no retained run inputs.
+
+Both originals used current-main `79f6967c4` WAT, verified against all157
+compiler inputs; module SHA-256
+`d702096c7c5341bb532acad0eb1091acde58bdf3f484263adf34e1ea2e8b7a70`.
+Loaded tracked JavaScript matched that commit except the recorded app-registry
+patch in the corrected run: this correction plus the concurrently owned
+Fallout capacity setting, which cannot affect this app. No uncommitted
+SetWindowPos module or host change was used for either original launch.
+
+Ordinary mouse inputs: menu down1100/up1200 at(315,148); Road button
+down6300/up6400 at(98,146); placement down6650/up6750 at(230,187).
+At6550 target(66,106) was empty, with all five inspected layers0 and
+funds$967,006. At6900 it was **XBLD29 (`0x1d`)**, funds**$966,996**.
+The complete XBLD comparison contains exactly that one changed tile. After
+pointer withdrawal to(550,60), batch7000 retains the tile, funds and fully
+released physical input. Captures05/06 visibly show the road. The initial
+4000-batch observation wait overshot first paint into July; the final short
+persistence check crossed into August. No monthly, population, infrastructure,
+rotation or save progression was pursued. The scope stopped immediately after
+this one persistent road response.
+
+The baseline outer command ended143 without supervisor/driver terminal
+receipts; its recorded processes were absent. This is a **failed closure**,
+not a clean baseline exit. Its endpoints were never reused. The corrected
+launch used a fresh detached, finitely supervised scope: quit acknowledged,
+game/controller/driver/supervisor0, both streams EOF, `leaked:false`.
+
+All46 installed payloads and the manifest were hashed before/after. The
+45-member generated manifest passes its check; `fetch-fixture --plan` says
+local-complete, explicitly presence/sizes only. No original installer archive
+is retained here, so source-package hash verification and native installer
+acceptance remain unproved; historical installation notes are not new acceptance.
+No download, media duplication, guest write, arbitrary CLI clock override,
+optimizer disabling, historical-state continuation or external box was used.

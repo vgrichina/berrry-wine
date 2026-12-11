@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "b2059f0e280c1f78b000972f6f85f2c2dd4e9dbd51657087d0d02acf27d36e99",
+      "sha256": "15e2522a7d84c0e55a6884fd8373ff4b806d77be9dfe0c10ec47f019d5f4f9dd",
+      "reason": "SimCity3680: only simcity2000_demo registers 100000 charged blocks/s. Original default fresh DEMOCITY startup charged 10739316 blocks/serviceMs2158724 and crossed the shipped25-minute demo deadline before first paint. No host callback producer, continuation, scheduling, lifetime, clock implementation or deadline changes. Authored real-PE regression preserves all charged work, USER timer delivery, native callback and cancellation. Evidence scratch/runs/simcity2000-current-first-interaction-runtime-fix-20261211T3680/."
+    }
+  ]
+}
