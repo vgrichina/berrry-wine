@@ -515,3 +515,47 @@ Frames: b14505 level start, score 0, five hearts, 3 lives; b27250 score
 (~0.9 ms per 10000-branch batch), so the window is long in batches. Box:
 window 23.5 s user, run 75.0 s; `Stats: 800117 API calls, 40000 batches`;
 end sha `13ae8f86...`, identical over two plain runs and both uop-opt arms.
+
+## 2026-12-11: current black-startup investigation did not reach the game
+
+Run `scratch/runs/jazz2-black-startup-20261211T3532/` does **not** establish
+whether the December 10 black-frame report still reproduces. The installed
+fixture initially contained eleven resources and no executable. The registered
+original `J2swc123.exe` was absent locally, then fetched from its pinned Archive
+URL: 20,069,847 bytes, SHA-1 `5dd6c6eabe0d8f809b47dd986fc20fe06d3f4125`.
+
+The original installer reached its initial confirmation. Confirming Yes created
+real COMCTL32 controls, then failed at batch 16009 with
+`ESHAREDHEAP_LINEAR_ACCESS: use authority memory operations`. That scope exited
+1 with no tracked process leak and was closed permanently. No installer API
+change or DLL override was attempted. An earlier frozen invocation received
+stdin EOF before advancing; its exit 0 is not installation success.
+
+The retained JavaScript recovery recipe reads the original FILE records and
+their 16 KiB block-length tables. Compressed blocks carry a CRC32 prefix; zlib
+state continues across members within each of seven streams. It verifies all
+56 shipped members' lengths and every output block's original CRC32 before
+restoring only missing registered files. All eleven existing files match their
+original bytes. The recovered executable SHA-256 is
+`c94745941bb4db59f3b713ae676b00ff748ee9486a86726a0b4634b65667ff67`.
+No configuration, registry preferences, uninstall state or guest patches were
+generated. This recovers shipped payload bytes, not a completed installation.
+
+All 43 shipped registered inputs are now available, but `uninst.j2` is an
+installer-generated uninstall log and is not one of the package's FILE members.
+Both `--app=jazz2_demo` and the registered executable path with the same
+`Share1.j2l -nonetwork` arguments refuse that missing required manifest entry
+before running the game. A bare registered executable path inherits the
+manifest too. These are asset-admission failures, not black-frame reproductions.
+Omitting that entry was requested explicitly; no omission or fabricated file
+was applied while the answer remained pending.
+
+The November 17 `jazz-current-native-rendered-scene` report is about `scr_jazz`,
+the Direct3DRM screensaver, and supplies no Jazz 2 backend diagnosis. The current
+investigation changed no runtime code, clock, audio, thread, renderer or cap
+policy. There is no current surface/palette/blit/flip observation, rendered menu,
+movement, RED/GREEN repair or cause-disproof claim. The black-startup assignment
+remains incomplete until authentic uninstall state is restored or its host-only
+manifest omission is authorized. Evidence includes closed native receipts,
+media hashes and recovery recipe, the full Node 24 build log, and a module
+compiled in memory from published Git `94ff8ce52` independently of peer SSE WIP.
