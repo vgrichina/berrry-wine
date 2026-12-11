@@ -5077,8 +5077,15 @@
     (if (i32.or (i32.eqz (local.get $arg0))
           (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
       (then
+        ;; A WM_SHOWWINDOW continuation still owns its entry visibility even
+        ;; if the callback destroyed the target. Complete that invocation
+        ;; without publishing a stale host show or using the callback LRESULT.
+        ;; Placement/async retain their failure/zero convention here.
         (global.set $last_error (i32.const 1400))
-        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store (global.get $reg_base)
+          (select (i32.const 0)
+            (i32.shr_u (local.get $notified) (i32.const 1))
+            (local.get $placement)))
         (return (i32.const 1))))
     (if (local.get $notified)
       (then (local.set $was_visible (i32.shr_u (local.get $notified) (i32.const 1))))

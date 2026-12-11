@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$show_window_core",
+      "baseSHA256": "8f1cece7f47ec382884a0a2db1cb501c103f828eb5c11590b879fd0c537a36ae",
+      "sha256": "ae044fecbda3974443a164f897c6c61b8470c1f990c7cd76ca5b23caeb7fd1e6",
+      "reason": "Review 20261211 ShowWindow reentrant destruction result: the existing invalid-target early completion uses the prior visibility carried by its invocation-owned SWND guest frame when notified, while placement/private async retain zero. Fresh invalid calls still return zero. No callback target, registration, frame layout, stack cleanup, global saved result or host publication changed. Whole-module public x86/stdcall callbacks cover both entry visibilities, zero/nonzero LRESULT, nested opposite-visibility ShowWindow destroying inner/outer targets, independent sibling and subsequent-window mutations, ABI guards and cleanup; original self-destroy regression retained. General mixed-dispatch ownership remains pending."
+    }
+  ]
+}
