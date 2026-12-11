@@ -469,3 +469,50 @@ actual normal restore plus 20 batches produced the byte-identical original
 PNG. A prior walk fell to the streets and failed the mission; that attempt
 and its authentic Load UI recovery are separately recorded. No completed
 mission objective, loot or door claim is added.
+
+## Fresh default first camera and movement response, 2026-12-11
+
+Run `scratch/runs/thief2-current-first-movement-runtime-fix-20261211T3616/`
+started the original demo from its default menus, without a save or snapshot.
+All 41 recovery inventory files matched their sizes and SHA256 hashes before
+launch and after shutdown; the 40 companion manifest entries matched the exact
+original paths, guest mappings and sizes. The executable remained SHA256
+`5e5f831ba549081c35e592afaa540f336f76c828a996b4fcb74edef46beba942`.
+No missing media needed recovery. `DARKINST.CFG` remains the documented
+reconstructed installer configuration.
+
+The current Node 24.22.1 locked full build passed. The retained current module
+was SHA256 `27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`;
+source HEAD before launch was `cb82d7f74ca86ad71cfb7cd13bccc3637e2bb42a`.
+The retained Git diff records the contemporaneous foreign Red Alert registry
+and documentation work; it does not change Thief's registration or WASM.
+The launch preserved registered/default software rendering, audio, cooperative
+threads and the service clock at 5,000 blocks/second. The 100,000-block batch
+budget changes work per controller step, not the clock policy or CPU capacity.
+
+Four ordinary clicks reached New Game, Normal / Play, The Unwelcome Guest
+objectives / Continue, then loadout / Play Mission. World and HUD were reviewed
+at batch 4400. One Right-arrow hold began at 4400, with its first visible camera
+turn reviewed at 4505; its release was dispatched by 4605. One S forward-walk
+hold began at 4605, visibly enlarging and displacing the window, torch mount
+and stone platform by 4705. Its release was dispatched by 4805, followed
+immediately by quit. The six retained named PNGs show menu, opening world,
+turn, released turn, first walk response and final release. Presentation and
+input consumption lag controller submission; batch spacing is not a measured
+physical hold duration. No second turn, weapon use or deeper route was attempted.
+
+Both key pairs were routed and dispatched to HWND `0x10001`. Final known input
+queues were empty, Right/S physical and async held states were false, and mouse
+buttons were zero; guest post queue and SDL consumption remain unknown.
+Fixture recovery, DirectInput device and service-clock tests, plus the LoadPE
+caller gate passed. No emulator blocker was demonstrated, so no production
+repair or invented RED/GREEN regression was added. A run-local analysis initially
+assumed the entire bottom image band was HUD; that assertion failed because it
+also contains changing world pixels. Its correction and failure record are kept.
+
+Guest, controller, native supervisor and outer execution all exited zero, with
+quit ACK, both pipe EOFs, valid gzip logs, no tracked surviving PIDs and slot 1
+released. The finite supervisor sampled at least 10,913,861,632 free disk bytes.
+No Boat box was created: box ID/state/expiry/stop receipt are all null. This
+proves only the requested first camera and short movement response; audio
+quality, performance and further mission progression were not assessed.
