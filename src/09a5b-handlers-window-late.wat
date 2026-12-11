@@ -3164,7 +3164,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
   )
 
-  ;; 668: SetDlgItemTextW — return 1, 3 args stdcall
+  ;; 668: SetDlgItemTextW — BOOL, 3 args stdcall
   ;; SetDlgItemTextW(hDlg, nIDDlgItem, lpString) — narrow and hand to the A
   ;; path, which owns the window-text table and the WM_SETTEXT dispatch.
   ;;
@@ -3173,7 +3173,24 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; File > Properties sets its name, copyright, length, data size and audio
   ;; format this way, and the whole sheet rendered empty.
   (func $handle_SetDlgItemTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $narrow i32) (local $n i32)
+    (local $narrow i32) (local $n i32) (local $valid i32) (local $ctrl i32)
+    ;; Reject missing/retired targets before conversion, just as A rejects
+    ;; them before sending. A rechecks after allocation and owns the epilogue.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (local.get $valid)
+      (then (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $ctrl)))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (if (i32.ge_u (local.get $arg2) (i32.const 0x10000))
       (then
         (local.set $n (i32.add (call $guest_wcslen (local.get $arg2)) (i32.const 1)))

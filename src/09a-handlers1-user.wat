@@ -1393,23 +1393,36 @@
   ;; 103: SetDlgItemTextA — delegate to the control's wndproc via
   ;; WM_SETTEXT so EditState / ButtonState / StaticState own the string.
   (func $handle_SetDlgItemTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $ctrl i32) (local $wa i32) (local $len i32)
-    (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
-    (if (local.get $ctrl)
+    (local $ctrl i32) (local $wa i32) (local $len i32) (local $valid i32) (local $result i32)
+    ;; Lookup can still see a retiring row, and NULL/ID zero can match a
+    ;; top-level window. Admit the parent and child before any text effects.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
       (then
-        ;; USER's window text is independent of the class wndproc. Registered
-        ;; dialog controls such as Sound Recorder's noflicker readout query it
-        ;; through GetWindowTextA while painting.
-        (if (local.get $arg2)
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (local.get $valid)
+      (then (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))))
+    (if (call $wnd_lookup_live (local.get $ctrl))
+      (then
+        ;; Preserve builtin title mirrors and the existing Win16 queued-send
+        ;; bridge. A synchronous registered procedure owns WM_SETTEXT; only
+        ;; its default forwarding may publish a caption, including on refusal.
+        (if (i32.or (global.get $code16)
+                    (i32.ge_u (call $wnd_table_get (local.get $ctrl)) (global.get $WNDPROC_BUILTIN)))
           (then
-            (local.set $wa (call $g2w (local.get $arg2)))
-            (local.set $len (call $strlen (local.get $wa)))))
-        (call $title_table_set (local.get $ctrl) (local.get $wa) (local.get $len))
-        (drop (call $wnd_send_message (local.get $ctrl)
+            (if (local.get $arg2)
+              (then
+                (local.set $wa (call $g2w (local.get $arg2)))
+                (local.set $len (call $strlen (local.get $wa)))))
+            (call $title_table_set (local.get $ctrl) (local.get $wa) (local.get $len))))
+        (local.set $result (call $wnd_send_message (local.get $ctrl)
                 (i32.const 0x000C)                    ;; WM_SETTEXT
                 (i32.const 0)
                 (local.get $arg2)))))                 ;; lpString (guest ptr)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)
   )
 
