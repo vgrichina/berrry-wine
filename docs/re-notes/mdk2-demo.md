@@ -1,5 +1,11 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [2026-12-11 original browser startup check](mdk2-browser-startup-20261211.md)
+reaches the visible New Game menu with the default Worker/WebGL/audio route,
+sampled guard count zero and QPF 1 MHz. No runtime fix is needed for this
+bounded browser startup; no gameplay or exclusive cause of the CLI difference
+is established. The CLI result below remains unchanged.
+
 The [2026-12-10 current-main default startup check](../perf/mdk2-startup-preparation-20261210.md)
 reproduces the original guard on fresh ordinary execution: **480 guest ms**
 against 300, mode 3, count 11, QPF 1 MHz, fatal modal over the Interplay logo.
