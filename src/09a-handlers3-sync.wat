@@ -513,7 +513,9 @@
   (func $handle_GetAncestor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $walk i32) (local $next i32) (local $guard i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-    (if (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+    ;; NULL can match an empty slot; retirement retains parent/owner fields
+    ;; during teardown. Admit a live target before walking those fields.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
