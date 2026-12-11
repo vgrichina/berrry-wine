@@ -1436,11 +1436,27 @@
             (i32.store offset=28 (local.get $R) (local.get $n))
             (call $uc_fin (local.get $R) (i32.const 37) (i32.add (local.get $e) (i32.const 1)))
             (return)))
-        (if (i32.eq (local.get $b2) (i32.const 0x1F))
+        ;; 0F 1F (multi-byte NOP) and 0F 18 (PREFETCHNTA/T0/T1/T2 and the
+        ;; reserved hint NOPs) are NOPs, exactly as 07-decoder lowers them:
+        ;; the ModRM, SIB and displacement are consumed and nothing is read.
+        ;; Before 0F 18 was here, every MMX copy loop that prefetches ahead
+        ;; (UT2003's appMemcpy in core.dll, D3DDrv's vertex copy) declined
+        ;; head-unsupported and ran threaded.
+        (if (i32.or (i32.eq (local.get $b2) (i32.const 0x1F)) (i32.eq (local.get $b2) (i32.const 0x18)))
           (then
             (local.set $e (call $uc_modrm (local.get $p) (local.get $v) (local.get $O2)))
             (memory.fill (local.get $O2) (i32.const 0) (i32.const 24))
             (call $uc_fin (local.get $R) (i32.const 7) (local.get $e))
+            (return)))
+        ;; 0F AE F8: SFENCE, a NOP here as in 07-decoder (wasm stores are
+        ;; already observed in program order). Only the exact register
+        ;; encoding: the other 0F AE forms (FXSAVE, LDMXCSR, CLFLUSH, ...)
+        ;; stay unsupported.
+        (if (i32.and (i32.eq (local.get $b2) (i32.const 0xAE))
+                     (i32.eq (call $uc_rd8 (local.get $p)) (i32.const 0xF8)))
+          (then
+            (memory.fill (local.get $O2) (i32.const 0) (i32.const 24))
+            (call $uc_fin (local.get $R) (i32.const 7) (i32.add (local.get $p) (i32.const 1)))
             (return)))
         ;; MMX (kind 27): what 07-decoder lowers to 06c's handlers, minus
         ;; pmovmskb. A 66/F2/F3 prefix makes these the xmm forms: v is 16

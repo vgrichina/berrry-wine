@@ -2862,3 +2862,7 @@ from that observation. See
 [ut2003-browser-rendering-20261211.md](ut2003-browser-rendering-20261211.md)
 for exact committed-main module observations, harness failures, driver limits,
 and the missing external reproduction needed before another graphics fix.
+
+### Where guest time goes (2026-12-11, ut2003-perf)
+
+See [ut2003-where-time-goes-20261211.md](ut2003-where-time-goes-20261211.md): the guest worker is x86-bound (µop tier ~35%, threaded handlers ~33%, x87 outside the tier 11-15%, hot gate ~7%, D3D8 front end ~1%). PREFETCH/SFENCE as µop-tier NOPs cut the fixed benchmark window by 4.1% instructions:u; the deterministic box route and next levers are there.

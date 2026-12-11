@@ -1229,6 +1229,17 @@ CASES.push({
     MM.rr(0xFE, 4, 2), MM.rr(0xFD, 5, 4), MM.edi(0x7E, 5, 0x8000), MM.edi(0xE7, 4, 0xA000), MM.edi(0x7F, 5, 5),
     MM.rr(0x7E, 4, 2), [0x31, 0xD5], MM.rr(0x6F, 1, 5), ...MMX_TAIL],
 });
+// The prefetching MMX copy (UT2003 core.dll appMemcpy / D3DDrv's vertex
+// copy): PREFETCHNTA [esi+disp32], PREFETCHT0 [esi+ecx] (a SIB), the
+// reserved hint form 0F 18 /7, a 0F 1F NOP, movq loads/stores and SFENCE.
+// All three are NOPs; the case compiles only because the tier accepts them,
+// and the ModRM/SIB/displacement must be consumed exactly.
+CASES.push({
+  name: 'mmx-prefetch-sfence', regs: { ecx: N },
+  code: [L('l'), [0x0F, 0x18, 0x86, ...d32(0x100)], MM.esi(0x6F, 0, 0), [0x0F, 0x18, 0x0C, 0x0E],
+    MM.esi(0x6F, 1, 8), [0x0F, 0x18, 0x7E, 0x40], MM.edi(0x7F, 0, 0), [0x0F, 0x1F, 0x40, 0x00],
+    MM.edi(0x7F, 1, 8), [0x0F, 0xAE, 0xF8], ...MMX_TAIL],
+});
 // ESP as a general register, the SoftDrv span-loop shape: ESP saved to an
 // absolute cell, reloaded inside the loop as the end bound, compared against
 // esi, and restored before ret.
