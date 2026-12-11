@@ -1462,3 +1462,66 @@ service-clock integration, context flags and load-PE caller gate are checked
 with this change. Prior fixes `163acd0aa` and `be1aaa96f` are preserved.
 No Windows reference run, final performance measurement or benchmark box
 was used.
+
+### 2026-12-11 authentic installed game mapping and fresh Create Game failure (3556)
+
+The authentic complete export is retained again at
+`test/binaries/candidates/icewind-dale-demo/installed/`. This is the original
+registered `Setup.exe` route, Recommended defaults, Setup Complete and ordinary
+Finish, not cabinet extraction. The engine exits 0 and its normal child handoff
+merges 1085 files and 84 registry/INI keys. The parent exports only the installed
+game prefix: **1079 files, 470164222 bytes**, including 640 sound-set WAVs and
+all 246 Override files. EXE, original KEY, TLK and 449-byte installed INI match
+the pinned original hashes. The 56 original source files also match; there was
+no download, duplicate archive, manual reconstruction or guest configuration edit.
+
+The registered game now uses this complete installed tree and original guest
+working directory, `C:\Program Files\Black Isle\Icewind Dale Demo`. Its local
+manifest includes all installed companions and the actual completed installer
+registry export. Original CD2 files remain in the retained source tree and are
+mounted at `C:\CD2\Data`, `D:\CD2\Data` and the existing `D:\Data` alias.
+Authored-state persistence follows the installed working directory. This
+supersedes the old route through `Recommended_compressed`, altered
+`CHITIN-full.KEY`, filtered overrides and host-expanded archives. The legacy
+CLI/persistence acceptance scripts above still describe that older route and
+are not original-install acceptance.
+
+To regenerate the local manifest after a genuine normal installer export:
+
+```sh
+node tools/prepare-icewind-dale-installed.js \
+  test/binaries/candidates/icewind-dale-demo/installed REGISTRY_EXPORT.json
+```
+
+The tool checks the original EXE/KEY/TLK/INI hashes and complete Recommended
+file/sound/override counts. It only describes existing installed bytes and
+imports the supplied actual registry export; it does not install or synthesize
+anything. Reproduce the original export with the registered installer, normal
+Finish and `--save-vfs=.../installed` plus
+`--save-vfs-prefix='c:/program files/black isle/icewind dale demo'` and
+`--reg-export=REGISTRY_EXPORT.json`. The exact finite original-launch wizard
+recipe and source verification live in
+`scratch/runs/icewind-authentic-prologue-20261211T3556/complete-install.cjs`.
+The ordinary installer needs all three emulator slots and the documented
+host diagnostic `--stuck-after=0`; its original deadline and timers are unchanged.
+
+**The narration repair assignment remains incomplete.** Fresh original game
+execution reaches the labelled GAME MODE menu. Create Game mouse down/up is
+consumed, COM activation succeeds, and resource reads occur, but the game
+returns to the same menu before Party Formation. A fresh optimizer-mask-zero
+control gives the same visible result. A smaller batch budget with unchanged
+default service clock also does not reach Party Formation. A final ordinary
+registered game run repeats the failed Create Game transition. All runs keep
+default game CPU/audio/threads/renderer/service clock; no clock override,
+provider/session fabrication, staged save, API-result patch or guest edit was
+used. These observations establish no generic runtime repair contract. They do
+not reproduce the Prologue blank body, test narration/font painting, or prove
+first movement. The previous original resource finding (CHAPTERS row 0,
+nonempty TLK 14454 / NARR_PL) remains data evidence only.
+
+The mapping check fails against the old registered route (missing EXE and
+altered KEY mapping) and passes the new route with every installed byte hashed,
+all 27 source CD2 entries and the exact 84-key export. This is a host-manifest
+correction, not a RED/GREEN narration repair. Evidence, native scope receipts,
+selected installer/menu images, recovery and final status are in the run above.
+No benchmark box, Wine reference run or deployment was used.

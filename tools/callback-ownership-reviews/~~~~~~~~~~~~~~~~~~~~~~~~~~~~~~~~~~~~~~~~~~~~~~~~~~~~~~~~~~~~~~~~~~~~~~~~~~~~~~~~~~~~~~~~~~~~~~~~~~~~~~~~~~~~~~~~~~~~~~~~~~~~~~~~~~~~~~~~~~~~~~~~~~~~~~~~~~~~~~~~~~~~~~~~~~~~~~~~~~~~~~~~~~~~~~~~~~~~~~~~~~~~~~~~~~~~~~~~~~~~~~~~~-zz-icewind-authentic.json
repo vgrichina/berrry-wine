@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "260a1ea64c1c1a4bce56b1b3bdb9ac70cfb80de9e4fe51ed200c9b2537d559d9",
+      "sha256": "5b44945e5431a5e4acaf0fd6a28be630908ac925d13e0956fd760125c3c412f1",
+      "reason": "Icewind static media registration only: use the original Recommended/Finish installed VFS manifest, preserve original Program Files cwd/EXE and all installed inputs, mount retained original CD2 files at original aliases, persist authored files below that cwd. Removes the legacy altered-KEY/host-inflated media route. No callback implementation, guest memory/EIP, ownership, invocation lifetime, clock, CPU policy, timer, DirectPlay, renderer or audio API changes. General invocation ownership remains pending."
+    }
+  ]
+}
