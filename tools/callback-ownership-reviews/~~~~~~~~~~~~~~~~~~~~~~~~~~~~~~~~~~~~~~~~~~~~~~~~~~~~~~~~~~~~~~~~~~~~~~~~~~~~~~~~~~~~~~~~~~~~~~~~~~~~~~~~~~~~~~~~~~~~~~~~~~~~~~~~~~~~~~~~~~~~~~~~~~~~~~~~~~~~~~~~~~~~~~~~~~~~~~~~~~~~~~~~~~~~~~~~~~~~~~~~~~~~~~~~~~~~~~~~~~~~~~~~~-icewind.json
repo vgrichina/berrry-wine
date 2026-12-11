@@ -4,9 +4,9 @@
     {
       "file": "lib/apps.js",
       "name": "host-file",
-      "baseSHA256": "f9195a7fb6d12160c9f7e37e6141281503c73b3d98e9fbe7d1c921a19de7bb10",
-      "sha256": "4df9ebc37c0ef30096c789a818241d861f779bb56c03d843e337b80201cdec62",
-      "reason": "Icewind original installer registration is static launch data: original Setup.exe and 55 companion paths, spawnProcesses uses the existing child lifecycle, cliCpuBlocksPerSecond chooses 100000 at ordinary CLI clock creation. No callback implementation, timer, service ledger, guest EIP/stack, ownership or invocation lifetime change. The installed game policy is unchanged. General invocation ownership remains pending."
+      "baseSHA256": "e79e19bd41fce3f35f8bb952a9f14e7816a79e0eee9a45aafc3ae7f87d38db6a",
+      "sha256": "d3f84cc80b9f3acc9195560c71fc8246bc5d8c78810dbdf19ec7bde42d188259",
+      "reason": "Icewind original installer registration is static launch data: original Setup.exe and 55 companion paths, spawnProcesses uses the existing child lifecycle, cliCpuBlocksPerSecond chooses 100000 at ordinary CLI clock creation. No callback implementation, timer, service ledger, guest EIP/stack, ownership or invocation lifetime change. The installed game policy is unchanged. General invocation ownership remains pending. Merge preserves the preceding DOS per-title machine-speed registration; anchor follows its review."
     }
   ]
 }
