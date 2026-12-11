@@ -14,7 +14,7 @@ software branch; the already working default D3D branch was not changed.
 The earlier blank checkpoint at 109104 was insufficient to diagnose a stall.
 In this fresh run the original texture ZIP reads reached offset `0xd5c000`
 at 97570. At 100104 and 120104 the stack returns into original software
-conversion code at `0x10003018`; the enclosing 640-pixel conversion's
+conversion code at `0x10003318`; the enclosing 640-pixel conversion's
 remaining-row value decreased from 462 to 154 while source/destination
 pointers advanced. The DLL calls its original `0x10005550` color conversion
 for pixels and writes 16-bit results. By 150104 the title was displayed and
