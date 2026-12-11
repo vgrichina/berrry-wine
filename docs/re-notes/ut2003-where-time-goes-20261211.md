@@ -166,3 +166,118 @@ TurboFan disassembly is in `native/pf-uc_decode1.{ion,v8}.txt` against
    `0f 12`). They are declined today. `--uop-sse` covers part, but was
    neutral, so profile the SSE window miss-services (49.8 M) first.
 5. **CLD / RDTSC as tier ops.** Small weight; CLD needs a new 07d op.
+
+## x87 outside the tier: threaded fast arms (2026-12-11, x87-threaded)
+
+Evidence: `scratch/runs/20261211T1600Z-x87-threaded/` (`result.json`).
+
+**Why the x87 ran threaded.** `tools/x87-threaded-census.js` (new) decodes
+every threaded block in a `--uop-census --handler-hist-thread=0` run over
+batches 1600..1700. x87 is 64.57 M threaded instructions, 18.4% of the threaded
+work. By threaded op: 190 `th_fpu_mem_ro` (base+disp) is 60.1%, 189
+`th_fpu_reg` 36.8%, and 188 `th_fpu_mem` 3.1%. By the µop verdict on the
+holding block: poor 40.0%, live 33.1% (a head with no verdict yet), not-a-head
+24.6%, installed 1.8%, and every decline together 0.6%. **The tier almost never
+refuses these for their form.** They are threaded because their blocks are
+poor, cold or not loop heads, so making the tier accept more forms would not
+move them. The leading forms were fld m32 (23.0%), fmul m32 (14.9%), fstp m32
+(11.4%), faddp (10.1%), fld st(i) (8.0%), fmul st,st(i) (5.0%), fstp st(i)
+(5.0%), fsub m32 (3.7%) and fxch (2.7%). Before the change, 30.6% went to
+`$fpu_exec_mem_plain`, 32.6% to the fpu-direct entry of `$fpu_exec_mem`, and
+36.8% to `$fpu_exec_reg`.
+
+**Change (src/06-fpu.wat).** `$th_fpu_mem_ro` and `$th_fpu_reg` now hold their
+own br_table fast arms for the common forms:
+
+- FADD/FMUL/FSUB/FSUBR with m32/m64 (D8/DC r0,1,4,5).
+- FLD m32/m64, FST/FSTP m32/m64.
+- The same arithmetic on st,st(i) / st(i),st / ...P.
+- FLD st(i), FXCH, FST/FSTP st(i).
+
+The arms sit behind the existing `$fpu_direct` gate, so `--no-fpu-direct`
+still routes every form through the 06 bodies. They are written inline instead
+of calling `$fpu_exec_mem` / `$fpu_exec_reg`. Each arm keeps the full 06
+semantics: tags, stale 80-bit images, raw shadows, PC24/PC53 rounding, and
+eip_redirected loads that write nothing.
+
+The register moves take the fast arm only when `$fpu_mv_exact` holds: no raw
+shadow, and the value is zero or a normal f64 whose image is stale or equal to
+its derivation (the 07d `ux-mv-bad` proof). Anything else falls back to the 06
+body.
+
+`$fpu_pc24` gained the 07d `ux-pc24-bad` shortcut. Under RC=nearest, with a
+demoted exponent field in [2,254] or a zero value, the result is
+promote(demote(v)). That makes D3D8's 24-bit precision mode, which GTA III
+relies on, one round trip.
+
+After the change, 89.2% of the threaded x87 takes a fast arm. The forms left
+on the slow paths are:
+
+- fnstsw ax (2.6%)
+- frndint and fistp m32 (1.1% each)
+- fcomp m32
+- the op-188 absolute/SIB forms
+
+**Bit-exactness.** `test/test-x87-fast-arms.js` (new) differentially fuzzes
+random sequences of the fast forms. The sequences are mixed with FLD m80,
+FILD m64, FFREE, FLDCW across PC/RC, FNSAVE/FRSTOR, FSTP m80, FNSTSW and
+MMX/EMMS, and use special operands (NaN, inf, denormals, ±0). Each sequence is
+run with fast arms on and compared against the plain 06 bodies, both in the
+same module and against the control build's module: 1500/1500 cases. A
+deliberately broken `$fpu_mv_exact` fails 30/400.
+
+These also pass:
+
+- all of `test-*x87*` / `test-*fpu*`, including the sqrt-exact, sqrt-rounded
+  and sqrt-subnormal suites (box, 0 failures)
+- test-uop-opt-identity
+- test-uop-compiler
+- test-mmx-x87-lazy-fuzz
+- test-x86-ops
+
+Negative: `test-x87-fprem1-rounding.cjs` has 72 FRNDINT C1 failures. They are
+identical on control, so they are pre-existing and not caused by this change.
+
+**Measured** on box bx_bxu4twbs (x86-64, `instructions:u`, window-only perf
+stat, interleaved arms c1=ctl / v / c2=ctl with the order rotated each rep;
+the window block counts are identical across arms):
+
+| workload | reps ctl/var | control median | variant median | delta | ctl spread (null) | worst case |
+|---|---:|---:|---:|---:|---:|---:|
+| UT2003 benchmark, 1500..1800 | 8/4 | 203.559 G | 196.941 G | **−3.25%** | 0.07% | −3.24% |
+| Unreal SE Nyleve walk, 1550..2290 | 6/3 | 1136.57 G | 1118.15 G | **−1.62%** | 0.05% | −1.60% |
+| Deus Ex Training walk, 1600..1990 | 6/3 | 287.13 G | 282.73 G | **−1.53%** | 0.65% | −0.78% |
+| StarCraft Terran mission, 4800..5300 | 6/3 | 58.462 G | 58.454 G | −0.01% (neutral) | 0.03% | +0.05% |
+
+StarCraft runs almost no x87, so it is the guard: the bigger handlers did not
+cost the integer path anything. `cycles:u` was not used, because the A/Bs ran
+three to a box and cycles move with load.
+
+**Native code** (`tools/wasm-native.js`; files in `native/`). Laptop arm64
+used V8 15.4.49 / SM C155; box x64 used V8 16.1.143 / SM C163. The fast path
+in TurboFan is call-free: `$fpu_mv_exact`, `$gl32_native` and `$gl64` are
+inlined. V8 also inlined the `$fpu_exec_reg` fallback into `$th_fpu_reg`, which
+is why that function is 16 KB.
+
+In Ion, `$gl32_native` / `$gl64` stay calls, exactly as on control's direct
+path. Ion also keeps the decoded reg field in a stack slot.
+
+| function, bytes (SM ctl / SM var / V8 ctl / V8 var) | arm64 | x64 |
+|---|---|---|
+| `$th_fpu_mem_ro` | 648 / 4344 / 992 / 3616 | 528 / 3748 / 896 / 3584 |
+| `$th_fpu_reg` | 600 / 4388 / 2016 / 16320 | 488 / 3818 / 1728 / 16960 |
+| `$fpu_pc24` | 288 / 356 / 320 / 384 | 355 / 439 / 384 / 512 |
+
+No browser-profile or phone measurement was taken; the result is box
+`instructions:u` only.
+
+**Next.** The remaining threaded x87 is 10.8%, made up of:
+
+- fnstsw ax
+- frndint + fistp (the `ftol` idiom)
+- fcomp m32
+- the op-188 forms
+
+Each is a candidate for the same treatment. The larger lever is still the
+verdict side: 73% of this x87 sits in poor or live blocks. That is the
+uop-hottable lane.
