@@ -1,5 +1,62 @@
 # MechWarrior 3 demo
 
+## Fresh registered defaults: first throttle response (2026-12-11)
+
+Run `mw3-default-first-movement-runtime-fix-20261211T3652` reached the
+first cockpit and a visible response to ONE ordinary Digit5 throttle pulse
+on main `0add742a9bf07f65d2d205f6bda4d85e0806fd9d`. No emulator repair was
+needed or invented. This is Win98 guest compatibility/input evidence only.
+
+The local `mw3/ex/` directories were empty. The recorded source at
+`https://archive.org/download/Mechwarrior3Demo/MW3Demo.exe` recovered the
+original 36,738,513-byte installer, SHA-256
+`97feaf6f835a69a73d2182ee58294579b0dcc815cc50e018c1b0e6bf5ddc9828`
+(Archive SHA-1 `e324af5a972ebbb0fc31a97a19a086fefaf0c7f9`). Native
+`7z x`, then `unshield x data1.cab`, restored the 33 missing registered
+files. The extracted 1,844,224-byte executable exactly matches historical
+SHA-256 `df457ee6973f6f9d557c57aa3fc14258303486ec8b8742fd37b4369c1f37dbdc`.
+The first run stopped at batch 0 on MFC42 ordinal 823 because the original
+support DLL was also missing. Restoring the same installer's sibling
+`Shared_DLLs/MFC42.DLL` (954,128 bytes, observed SHA-256
+`5f66a4d221e24c767aadd3f43a981df53d42f3d73bdf05b518120632099e2fc8`)
+resolved that fixture gap. It was not an emulator regression. Existing global
+DLLs were preserved. All 34 restored paths/hashes and recovery commands are
+retained; native installer behavior was not tested.
+
+The fresh Node 24 locked full build passed. Its executing module is
+`cd4d38d4257e30fd521c488d48b81e55315bc448ccfd1eb7685b1fac31f2397e`;
+all 157 compiler inputs match the recorded main commit. A task-local require
+hook used that same commit's renderer bytes in memory to exclude concurrent
+ShowWindow3656 WIP without editing its shared files. The run used `--app=mw3`
+with registered defaults: service clock at 5,000 blocks/s, cooperative threads,
+software rendering, audio enabled, default 1,000-block batches, registered
+`copySuperops:true`. No Nov30 branch-clock/CLI performance overrides, old
+module or snapshot was used.
+
+Reviewed route: main menu at batch 31,000; ordinary `I`, pilot `a`/Enter,
+Accept, Instant Action, pilot Accept, unchanged Bushwacker defaults/Accept;
+operation map at 131,500; Launch; cockpit at 179,500. Pointer motion required
+enough guest work to finish a frame. Clamp and move were separated by steps;
+button coordinates matched the preceding host pointer coordinates, avoiding
+extra travel from the CLI's coordinate-bearing press. The command ledger
+retains the navigation correction that initially hit Cancel.
+
+Digit5 DOWN at 179,500, UP at 180,500, then a short bounded observation at
+185,500 produced nonzero right-side speed and visible terrain displacement
+from the stationary cockpit. The mission clock changed from 00:00:03 to
+00:00:04, and the final snapshot reports physical input up. Input stopped
+there: no targeting, firing, turn, further mission action or performance work.
+
+Lifecycle qualification is limited: the failed missing-MFC run closed with
+game/controller/native/outer status 1 and both output EOFs. The response run's
+outer shell returned 143 before the queued quit was acknowledged; its normal
+game/controller/native terminal receipts are absent and gzip logs truncated.
+This is a failed closure scope, not a normal quit claim. Owned processes were
+absent on postflight; no stale endpoint was contacted and no original retry
+followed. No remote box was created. The maintained MW3 buffered-keyboard
+control and load-PE caller gate passed; the broad dropdown-manifest control
+failed on an unrelated missing Black and White 2 manifest, not on MW3.
+
 ## November 12 native-source scene admission repair (0755)
 
 Run `20261112-mw3-native-source-composition-admission-0755`, with adjacent
