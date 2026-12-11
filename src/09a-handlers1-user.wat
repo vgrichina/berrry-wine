@@ -3420,6 +3420,15 @@
   ;; Raise the HWND among siblings, then activate its associated top-level window.
   (func $handle_BringWindowToTop (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $top i32)
+    ;; Preserve desktop/host-only policy, but reject before rank or activation
+    ;; effects when the target is absent or its published row is retired.
+    (if (i32.or
+          (i32.eqz (call $window_handle_valid (local.get $arg0)))
+          (call $wnd_lookup_retired (local.get $arg0)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
     (local.set $top (call $wnd_top_level (local.get $arg0)))
     ;; GDI visible regions and sibling traversal use the native rank. Commit
     ;; it before publishing the raise: changing only the renderer leaves a

@@ -39,6 +39,7 @@ const extraWat = `
   });
 
   const stack = 0x074ff000;
+  wat.wnd_table_set(0x10020, 0xFFFF0001);
   const success = wat.test_bring_window_to_top(0x10020, stack);
   assert.strictEqual(Number(success & 0xffffffffn), 1,
     'BringWindowToTop returns host activation success');
@@ -53,10 +54,7 @@ const extraWat = `
   const failure = wat.test_bring_window_to_top(0x7ffffffe, stack);
   assert.strictEqual(Number(failure & 0xffffffffn), 0,
     'BringWindowToTop reports invalid HWND activation failure');
-  assert.deepStrictEqual(calls, [
-    ['zorder', 0x7ffffffe, 0],
-    ['activate', 0x7ffffffe],
-  ], 'invalid HWNDs still follow the same non-mutating host path');
+  assert.deepStrictEqual(calls, [], 'invalid HWNDs never reach host mutation calls');
 
   await require('./fixtures/bring-window-paint.cjs')();
   console.log('PASS BringWindowToTop native sibling order, guest paint pixels and renderer activation');
