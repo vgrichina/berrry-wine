@@ -1848,13 +1848,28 @@ GetTopWindow(hWnd) — 1 arg stdcall
   (func $handle_PeekMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $handle_PeekMessageA (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
 
-  ;; 637: SendDlgItemMessageW — routing and stack layout are identical to A,
-  ;; and the message payload is opaque here: the control that receives it is
-  ;; what interprets the buffer. Same treatment SendMessageW gets.
+  ;; SendDlgItemMessageW: reuse the established SendMessageW delivery,
+  ;; opaque LRESULT/payload and text encoding contracts; no private converter.
   (func $handle_SendDlgItemMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $handle_SendDlgItemMessageA (local.get $arg0) (local.get $arg1)
-      (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-  )
+    (local $child_hwnd i32)
+    (local.set $child_hwnd (call $send_dlg_item_prepare (local.get $arg0) (local.get $arg1)))
+    (if (local.get $child_hwnd)
+      (then
+        ;; USER.101 already renumbers stock control messages and retains its
+        ;; own far Pascal bridge. Preserve that existing native control path.
+        (if (i32.or (global.get $code16) (global.get $win16_in_call32))
+          (then
+            (i32.store (global.get $reg_base) (call $control_wndproc_dispatch
+              (local.get $child_hwnd) (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+            (return)))
+        (call $handle_SendMessageW (local.get $child_hwnd) (local.get $arg2)
+          (local.get $arg3) (local.get $arg4) (i32.const 0) (local.get $name_ptr))
+        (return)))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base)
+      (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
   ;; 638: LoadAcceleratorsW. Integer identifiers share the A path; named
   ;; resources select the UTF-16 resource-directory comparator.

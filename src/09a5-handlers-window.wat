@@ -8894,31 +8894,54 @@
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
 
-  ;; 82: SendDlgItemMessageA — STUB: unimplemented
-  ;; 82: SendDlgItemMessageA(hDlg, nIDDlgItem, Msg, wParam, lParam)
-  ;; Equivalent to SendMessage(GetDlgItem(hDlg, nIDDlgItem), Msg, wParam, lParam)
+  ;; Select a live child without fabricating a control or reviving a retired
+  ;; renderer publication. Keep the existing Win16 adapter outside frame edits.
+  (func $send_dlg_item_prepare (param $parent i32) (param $id i32) (result i32)
+    (local $child i32) (local $valid i32) (local $esp i32)
+    (if (i32.and (i32.ne (local.get $parent) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $parent))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $parent)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $parent) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid)) (then (return (i32.const 0))))
+    (local.set $child (call $ctrl_find_by_id (local.get $parent) (local.get $id)))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $child)))
+      (then (return (i32.const 0))))
+    (if (i32.or (global.get $code16) (global.get $win16_in_call32))
+      (then (return (local.get $child))))
+    ;; ret,parent,id,msg,wp,lp -> ret,child,msg,wp,lp, with ESP advanced 4.
+    ;; SendMessage owns the remaining 20 bytes, even when it installs a guest
+    ;; callback frame that returns directly to the original caller.
+    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $esp) (i32.const 4)) (call $gl32 (local.get $esp)))
+    (call $gs32 (i32.add (local.get $esp) (i32.const 8)) (local.get $child))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $esp) (i32.const 4)))
+    (local.get $child))
+
+  ;; SendDlgItemMessageA: reuse the established SendMessageA delivery,
+  ;; opaque LRESULT/payload and text encoding contracts; no private converter.
   (func $handle_SendDlgItemMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $child_hwnd i32)
-    ;; arg0=hDlg, arg1=nIDDlgItem, arg2=Msg, arg3=wParam, arg4=lParam
-    ;; (already loaded by $win32_dispatch from ESP+4..20).
-    ;; Try to find real control HWND
-    (local.set $child_hwnd (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    (local.set $child_hwnd (call $send_dlg_item_prepare (local.get $arg0) (local.get $arg1)))
     (if (local.get $child_hwnd)
       (then
-        ;; Route through control wndproc dispatch
-        (i32.store offset=0 (global.get $reg_base) (call $control_wndproc_dispatch (local.get $child_hwnd) (local.get $arg2)
-          (local.get $arg3) (local.get $arg4)))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+        ;; USER.101 already renumbers stock control messages and retains its
+        ;; own far Pascal bridge. Preserve that existing native control path.
+        (if (i32.or (global.get $code16) (global.get $win16_in_call32))
+          (then
+            (i32.store (global.get $reg_base) (call $control_wndproc_dispatch
+              (local.get $child_hwnd) (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+            (return)))
+        (call $handle_SendMessageA (local.get $child_hwnd) (local.get $arg2)
+          (local.get $arg3) (local.get $arg4) (i32.const 0) (local.get $name_ptr))
         (return)))
-    ;; Fallback: construct synthetic child HWND
-    (local.set $child_hwnd (i32.or (i32.const 0x20000) (i32.and (local.get $arg1) (i32.const 0xFFFF))))
-    ;; Forward progress bar / common control messages to renderer
-    (if (i32.and (i32.ge_u (local.get $arg2) (i32.const 0x0401))
-                 (i32.le_u (local.get $arg2) (i32.const 0x0440)))
-      (then (call $host_send_ctrl_msg (local.get $child_hwnd) (local.get $arg2)
-              (local.get $arg3) (local.get $arg4))))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base)
+      (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
   ;; BOOL FlashWindow(HWND hWnd, BOOL bInvert)
   ;; If bInvert is TRUE, toggles the titlebar between active and inactive.
