@@ -1213,7 +1213,27 @@
 
   ;; Owner hwnd for owned popup/top-level windows. This is deliberately
   ;; separate from parent: only WS_CHILD windows inherit geometry from parent.
+  ;; Forget restore history belonging to a disappearing owner lifetime. Some
+  ;; teardown routes leave owned top-level records alive; their numeric owner
+  ;; must not carry ShowOwnedPopups history into a replacement HWND lifetime.
+  ;; Pure table work, including when slot initialization holds LOCK_WND.
+  (func $wnd_owned_popup_forget_owner (param $owner i32)
+    (local $i i32) (local $hwnd i32)
+    (if (i32.eqz (local.get $owner)) (then (return)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $hwnd (i32.atomic.load (call $wnd_record_addr (local.get $i))))
+      (if (i32.and (i32.ne (local.get $hwnd) (i32.const 0))
+                   (i32.eq (call $wnd_get_owner (local.get $hwnd)) (local.get $owner)))
+        (then (call $wnd_show_state_bit_set (local.get $hwnd) (i32.const 8) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan))))
+
   (func $wnd_owner_reset_slot (param $slot i32)
+    (call $wnd_owned_popup_forget_owner (i32.atomic.load (call $wnd_record_addr (local.get $slot))))
+    ;; Drop the disappearing popup's own history before the slot is reusable.
+    (i32.store8 (i32.add (global.get $SHOW_STATE_TABLE) (local.get $slot))
+      (i32.and (i32.load8_u (i32.add (global.get $SHOW_STATE_TABLE) (local.get $slot))) (i32.const 0xF7)))
     (i32.store (i32.add (global.get $OWNER_TABLE) (i32.mul (local.get $slot) (i32.const 4))) (i32.const 0)))
 
   (func $wnd_get_owner (param $hwnd i32) (result i32)

@@ -3447,8 +3447,21 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
           (local.set $style (call $wnd_get_style (local.get $hwnd)))
           (local.set $new_style
             (if (result i32) (i32.ne (local.get $show) (i32.const 0))
-              (then (i32.or (local.get $style) (i32.const 0x10000000)))
+              (then
+                ;; Bit 3 belongs to this live popup: only a previous owner
+                ;; hide permits restoration. Consume it even if ShowWindow
+                ;; has already made the window visible in the meantime.
+                (if (result i32) (call $wnd_show_state_bit_get (local.get $hwnd) (i32.const 8))
+                  (then (i32.or (local.get $style) (i32.const 0x10000000)))
+                  (else (local.get $style))))
               (else (i32.and (local.get $style) (i32.const 0xEFFFFFFF)))))
+          (if (local.get $show)
+            (then (call $wnd_show_state_bit_set (local.get $hwnd) (i32.const 8) (i32.const 0)))
+            (else
+              ;; A repeated FALSE must keep the original hide history.
+              ;; Independently hidden siblings must never acquire it.
+              (if (i32.ne (local.get $new_style) (local.get $style))
+                (then (call $wnd_show_state_bit_set (local.get $hwnd) (i32.const 8) (i32.const 1))))))
           (if (i32.ne (local.get $new_style) (local.get $style))
             (then
               ;; WM_SHOWWINDOW reports an owner-driven transition. Win9x uses
