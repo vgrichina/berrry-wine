@@ -527,6 +527,18 @@
     ;; during teardown. Admit a live target before walking those fields.
     (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
+        ;; Only absent, non-NULL, non-retired targets may consult the live
+        ;; desktop authority. Selectors 16..18 are read-only ancestor queries;
+        ;; renderer-only and unknown HWNDs cannot supply USER hierarchy.
+        (if (i32.and
+              (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+              (i32.and (i32.ge_u (local.get $arg1) (i32.const 1))
+                (i32.le_u (local.get $arg1) (i32.const 3))))
+          (then
+            (i32.store offset=0 (global.get $reg_base)
+              (call $host_get_window_info (local.get $arg0)
+                (i32.add (local.get $arg1) (i32.const 15))))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     ;; GA_PARENT = 1.

@@ -110,7 +110,9 @@ async function main(module) {
    const last=a.call(a.rd(iat('GetLastError')));
    check(label+' flag '+flag+' HWND',()=>assert.equal(result,flag===99?0:expected[flag-1]));
    check(label+' flag '+flag+' no mutation',()=>assert.deepEqual(after,before));
-   check(label+' flag '+flag+' no host effects',()=>assert.deepEqual(effects,[]));
+   const authority = h && !a.e.wnd_lookup_live(h) && !a.e.wnd_lookup_retired(h) && flag >= 1 && flag <= 3
+    ? [['get_window_info',h|0,15+flag]] : [];
+   check(label+' flag '+flag+' read-only authority only',()=>assert.deepEqual(effects,authority));
    check(label+' flag '+flag+' inherited LastError',()=>assert.equal(last,0x12345678));
    console.log('OBS '+JSON.stringify({label,h,flag,result,last}));
   }
