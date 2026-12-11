@@ -2116,7 +2116,7 @@
       (then
         (i32.store offset=0 (global.get $reg_base) (if (result i32) (i32.ge_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
             (then (call $wnd_get_style (local.get $arg0)))
-            (else (call $host_get_window_info (local.get $arg0) (i32.const 0)))))
+            (else (call $host_get_window_info (local.get $arg0) (i32.const 33)))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     ;; GWL_EXSTYLE: CreateWindowExA and $dlg_load both record dwExStyle per
     ;; window, so answer from that rather than reporting 0 for every window.
