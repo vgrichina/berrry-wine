@@ -2725,3 +2725,61 @@ recovery patch, build identity and final uninstrumented browser check are in
 `scratch/runs/ut2003-tablefog-20261211T2868/`; result.json records publication
 and actual observed CI separately. No game state/INI patches, fallback,
 capture/replay, performance run, worker spawn or remote box was used.
+
+## UT2003 first ordinary browser match after table fog (2026-12-11, task 2888)
+
+Main `a2ec9631a82e3a4ff43fe1e4f6b99eaa2aa88915` now proves more than menu
+progress. A fresh ordinary registered `ut2003_demo` browser launch on
+Chromium 151/SwiftShader WebGL reaches Instant Action, default DeathMatch
+DM-Antalus, native Fire-to-join, and visible player movement and firing.
+The actually compiled module is SHA-256
+`04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`,
+observed from the bytes passed to WebAssembly.compile. Host, app registry,
+source and library hashes are recorded before/after. The successful scope has
+read-only API observation. The registered `-d3d -window -nosound` arguments,
+normal cooperative browser execution, advertised fog/caps and renderer remain
+unchanged; no guest memory, INI, level, state or clock policy was patched.
+
+Native input needs a settled hover, as the older route notes describe.
+The visible canvas is 940x710 at page (10,152), and the game client begins
+at desktop (24,44). Click Instant Action at desktop (341,377), then hold
+Enter for 600 ms and release to open Select Map. The visible PLAY target is
+desktop (625,502), page (635,654). The read-only trace proves GetCursorPos
+(625,502), ScreenToClient (601,458), and actual viewport hwnd 0x10005
+WM_MOUSEMOVE/WM_LBUTTONDOWN/WM_LBUTTONUP delivery. Immediate move-and-press
+attempts did not activate PLAY. Separate moves to (620,500) and (625,502),
+each allowed to settle for one second before the native click, did. Do not
+infer a broken API from an undelayed click or a stale menu frame.
+
+The native PLAY load enters the documented executable FArchive reader at
+runtime 0x10903804/0x109055d6, shows LOADING dm-antalus, then renders the
+ordinary Press [Fire] to join prompt. One native left-button hold of 1,200 ms
+at desktop (344,284) joins with weapon, crosshair, health 100 and ammo 150.
+A balanced ArrowUp hold of 1,800 ms visibly advances toward the boulder and
+pickups. A balanced left-button hold of 1,800 ms reduces ammo 150 to 140;
+the rendered weapon/world and ordinary match damage remain visible. These
+are player-response observations, not an enemy hit/kill, match completion,
+audio or FPS claim. Input stops at this first playable verdict. No match
+snapshot/save, capture/replay chain or benchmark box was needed.
+
+No production fix or new tracked test is justified. The real public-COM
+indexed table-fog regression passes 25 frames/900 RGBA checks; existing
+relative-mouse, browser lock-gate and button-hold tests pass, as do four
+native-input observer tests. The Node 24.18.1 locked full build passes.
+An additional existing `test-button-hold-process-transitions.cjs` attempt
+fails its line-74 wake-timer assertion (actual [], expected [20]); its input
+source matches main and was not edited. That failure is retained, not counted
+as a pass or repaired in this protected scope.
+
+Evidence and the ordinary recovery route live in
+`scratch/runs/ut2003-first-match-20261211T2888/`, with selected PNGs,
+input/API logs, exact identities, supervisor receipts and result.json last.
+The first auxiliary Puppeteer connection wrongly resized the viewport to
+800x600, making its click invalid; the viewport was restored and that failed
+attempt is retained separately. A first API observer could not decode a
+SharedArrayBuffer view: that diagnostic scope was stopped and closed before
+a fresh corrected observer copied the string bytes for decoding. No stale
+endpoints were reused. The successful browser and all owned helper scopes
+close with terminal receipts and no tracked leaks. Publication and actual
+CI results (including the parent fog commit) are recorded separately in the
+run result; queued workflows are not success.
