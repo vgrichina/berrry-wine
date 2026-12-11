@@ -112,7 +112,11 @@ async function main(module) {
       const last=a.call(a.rd(iat('GetLastError')));
       check(label+' '+name+' BOOL',()=>assert.equal(result,expected[i]));
       check(label+' '+name+' no mutation',()=>assert.deepEqual(after,old));
-      check(label+' '+name+' no host effects',()=>assert.deepEqual(effects,[]));
+      // An absent local row may query foreign USER authority; this read is the
+      // only permitted host operation. NULL/live/known-retired remain local.
+      const authorityRead=h && !e.wnd_lookup_live(h) && !e.wnd_lookup_retired(h)
+        ? [['get_window_info',h|0,i===0?7:8]] : [];
+      check(label+' '+name+' only authoritative query',()=>assert.deepEqual(effects,authorityRead));
       check(label+' '+name+' inherited LastError',()=>assert.equal(last,0x12345678,
         'preserved emulator policy; no numeric Win98 LastError claim'));
       console.log('OBS '+JSON.stringify({label,name,h,result,expected:expected[i],last}));

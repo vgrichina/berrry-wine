@@ -2520,11 +2520,15 @@
   ;; minimizes itself and then asks — the ordinary shape of a WM_SIZE or
   ;; WM_PAINT guard, and of "restore me before showing a dialog" — was told no.
   (func $handle_IsIconic (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; NULL can match a free row; retired rows retain their show-state bits.
+    ;; Local lifetime wins over foreign authority; retired show bits stay hidden.
     (i32.store offset=0 (global.get $reg_base)
       (if (result i32) (call $wnd_lookup_live (local.get $arg0))
         (then (call $wnd_min_get (local.get $arg0)))
-        (else (i32.const 0))))
+        (else
+          (if (result i32) (i32.or (i32.eqz (local.get $arg0))
+                (call $wnd_lookup_retired (local.get $arg0)))
+            (then (i32.const 0))
+            (else (call $host_get_window_info (local.get $arg0) (i32.const 7)))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
