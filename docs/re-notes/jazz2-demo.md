@@ -609,3 +609,56 @@ frame is unproved. The probe was explicitly quit and closed without a leak.
 There is no rendered menu, gameplay, control-response or DirectDraw diagnosis
 claim from this run. Installer completion is established; game startup needs
 a separate assignment. Failed earlier scopes remain closed and retained.
+
+## 2026-12-11: original startup null-call producer and intro workload
+
+Investigation `jazz2-first-game-startup-null-thread-20261211T3552` uses fresh
+registered runs on `ef0de6e3c`, module SHA-256
+`7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+All 157 raw WAT inputs match Git. The original installed executable is
+SHA-256 `c94745941bb4db59f3b713ae676b00ff748ee9486a86726a0b4634b65667ff67`;
+the authentic uninstall file and normal manifest are retained. No installer,
+guest patch, runtime change, or clock/capacity/thread/audio override was used.
+
+The secondary null transfer is an original indirect call, not a ThreadProc
+return or the winmm callback trampoline. `0x4a1510` is the TimeProc registered
+by `timeSetEvent(20, 0, 0x4a1510, 0, 1)`. It first checks active byte
+`0x607634`, then enters critical section `0x607320`. After that it loads the
+DirectSound buffer from `0x607300`, reads its vtable and calls slot `+0x2c`
+(`IDirectSoundBuffer::Lock`) at **`0x4a1554`**, returning to `0x4a1557`.
+The logged previous block `0x4a1533` is not the exact call instruction.
+Buffer creation succeeds and the same callback makes successful Lock/Unlock
+calls before teardown; this is not an API returning a null buffer on success.
+
+`trace-lifecycle.log` and `original-causal-disassembly.txt` establish the
+teardown interleaving. The callback has passed its active check and is parked
+in EnterCriticalSection. Main owns that section, calls `timeKillEvent(3)`
+(returns zero), clears the active byte, stops/releases the buffer, stores zero
+to `0x607300` at `0x4a26a1`, then leaves the section. The callback resumes
+after its EnterCriticalSection, loads zero, and makes the indirect null call.
+Its registered flags are exactly TIME_PERIODIC (`1`), without
+TIME_KILL_SYNCHRONOUS. Microsoft's [timeSetEvent contract](https://learn.microsoft.com/en-us/previous-versions/ms713423(v=vs.85))
+describes the latter flag's cancellation guarantee. The observed race alone
+does not justify aborting an already executing callback or making every
+timeKillEvent synchronous. A real Windows 98 reference is requested before
+claiming a cancellation/scheduling contract repair; Wine is not a reference.
+
+The main thread continues beyond the black 5000-batch capture: asset reads
+finish and it enters the original checkerboard/particle intro. A fresh
+500,000-batch ordinary run, with only scripted Escape key presses, draws that
+intro (`ordinary-intro-fresh.png`) but reaches no menu or level. Flip count
+remains 131. This does not establish a DirectDraw fault or a causal link from
+the dead audio callback to the missing menu.
+
+A separate diagnostic value probe (uop/chaining disabled by the probe, not an
+acceptance run) records successive `0x44c950` arguments `(5,5)`, `(658,663)`,
+and `(53366,54029)`: elapsed particle-update count and total elapsed units.
+`0x44b7fd` reads the game clock, divides milliseconds by 15, and passes the
+delta to the update loop at `0x44d12f..0x44d315`. The unchanged CLI default
+models 5000 blocks/s; catch-up work grows instead of reaching the next input
+poll promptly. No CPU-capacity or clock change was used to hide this behavior.
+Node 24 full build, the existing winmm timer-thread control, and literal
+ThreadProc-return versus null-call/null-jump controls on cooperative and
+Worker backends pass. There is **no runtime fix or RED/GREEN repair claim**
+from this investigation; menu, movement, and Windows teardown semantics
+remain unqualified.
