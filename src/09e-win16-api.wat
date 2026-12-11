@@ -13305,7 +13305,9 @@
     (call $handle_SetMenu (local.get $hwnd) (local.get $menu)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    ;; Preserve failure and normalize the full BOOL before returning it in AX.
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.ne (i32.load offset=0 (global.get $reg_base)) (i32.const 0)))
     (call $win16_api_return (i32.const 4)))
 
   ;; USER.10 SetTimer(hWnd, nIDEvent, uElapse, lpTimerFunc) /
