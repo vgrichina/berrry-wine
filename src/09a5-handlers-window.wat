@@ -7015,10 +7015,9 @@
         ;; DispatchMessage returns an LRESULT, not ShowWindow's BOOL.
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (return)))
-    ;; Skip WM_NULL — idle message, don't dispatch to WndProc
-    (if (i32.eqz (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
-    (then (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) (return)))
+    ;; WM_NULL is still a window message: its recipient owns the result.
+    ;; Only a NULL HWND makes an ordinary message a thread message (below,
+    ;; after the callback-bearing timer exceptions). wp/lp remain opaque.
     ;; MM_TIMER (0x7FF0): multimedia timer callback — TimeProc(uTimerID, uMsg=0, dwUser, 0, 0)
     (if (i32.and
           (i32.eq (call $gl32 (i32.add (local.get $arg0) (i32.const 4))) (i32.const 0x7FF0))

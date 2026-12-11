@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_DispatchMessageA",
+      "baseSHA256": "78e47f0e39a6ab8d877d9445c9022644bbb2dcc5cca13fc4bd3b4920663c9b14",
+      "sha256": "125d290d4baefb8c9d3b99abde13e62eadc64577ef73fa696c15f1d9c8a61b20",
+      "reason": "Review 20261211 Win32 WM_NULL: remove only the message-number-zero early return. A valid window's WM_NULL now uses the existing registered/native/dialog/builtin/subclass procedure routing and result ownership, also reached by DispatchMessageW's unchanged delegation. Existing callback targets, RET16 frame, API return continuation, TIMERPROC/MM_TIMER priority, NULL-HWND thread guard, opaque wp/lp and reentry mechanics are unchanged. Public synthetic PE callbacks exercise actual interpreter stdcall returns, full LONG results, caller register/stack guards, native/subclass boundaries, nested dispatch and independent ordinary/thread/TIMERPROC controls. No host input capture or new invocation mechanism; broader retained callback ownership remains pending."
+    }
+  ]
+}

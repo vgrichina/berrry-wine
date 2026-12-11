@@ -71,6 +71,33 @@ messages in FIFO order. Existing full DX:AX, callback reentry, nested destinatio
 and Pascal frame assertions remain in place. Evidence:
 `scratch/runs/win16-mouseactivate-filter-20261211T3008/`.
 
+## Win32 DispatchMessage and WM_NULL
+
+Microsoft's [DispatchMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagea)
+and [DispatchMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagew)
+contracts deliver to the window procedure and return its LRESULT.
+[WM_NULL](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-null)
+explicitly reaches WindowProc; the recipient normally returns zero. This does
+not authorize DispatchMessage to suppress delivery or overwrite a procedure's
+result. The former message-number-zero shortcut did both. Removing it lets
+WM_NULL follow the same registered, native, builtin, dialog and subclass routing
+as other messages. DispatchMessageW continues to delegate to the A implementation.
+
+A NULL HWND ordinary thread message still has no window procedure. The existing
+WM_TIMER/nonzero-lParam TIMERPROC exception runs before that guard, including
+thread timers. Nonzero lParam on WM_NULL is opaque payload, never a TIMERPROC.
+No invalid-HWND error contract is inferred here, and the independent Win16 fix
+is unchanged. These are documented API contracts, not measured Windows VM results.
+
+`test/test-dispatch-null-message.js` loads a synthetic PE into the full canonical
+module and calls public A/W imports, registered A/W window classes, actual x86
+WNDPROCs and RET 16, guest continuations, nested dispatch, native controls and
+subclass chains. It checks full-width results, opaque payloads, const MSG,
+nonvolatile registers and exact stack cleanup, with independent ordinary-message,
+ignored-thread and TIMERPROC controls. The `.cjs` companion checks extracted
+routing seams; it is supplementary and does not execute the x86 interpreter.
+Evidence: `scratch/runs/win32-wm-null-dispatch-20261211T3040/`.
+
 ## Win16 DispatchMessage and WM_NULL
 
 Microsoft's [WM_NULL reference](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-null)
