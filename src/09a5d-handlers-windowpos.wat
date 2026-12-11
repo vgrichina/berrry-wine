@@ -601,8 +601,11 @@
       (call $wnd_client_screen_y (local.get $arg0))
       (i32.sub (call $client_rect_get_r (local.get $arg0)) (call $client_rect_get_l (local.get $arg0)))
       (i32.sub (call $client_rect_get_b (local.get $arg0)) (call $client_rect_get_t (local.get $arg0))))
-    ;; SetWindowPos can resize retained-DC controls; refresh after NCCALCSIZE.
-    (if (i32.ne (local.get $new_wh) (local.get $old_wh))
+    ;; Moving also changes retained sibling/ancestor DC visibility. Refresh
+    ;; after geometry and NCCALCSIZE commit, independently of SWP_NOREDRAW:
+    ;; suppressing repaint does not freeze USER's visible regions.
+    (if (i32.or (i32.ne (local.get $new_wh) (local.get $old_wh))
+                (i32.ne (local.get $new_xy) (local.get $old_xy)))
       (then (call $gdi_refresh_window_dc_system_clips)))
     ;; USER's MDICLIENT re-sizes its maximized child to its new client area.
     ;; This path is how an MFC frame resizes its MDICLIENT -- RecalcLayout

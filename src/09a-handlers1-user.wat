@@ -2169,14 +2169,16 @@
     ;; A window DC may outlive the geometry it was acquired under. Visual
     ;; Basic picture boxes retain a DC while the control grows from its 1x1
     ;; creation fallback to its authored size, so rebuild USER-visible clips
-    ;; after a real client-size transition.
+    ;; after a real client-size or position transition. SWP_NOREDRAW controls
+    ;; repaint, not coherence of retained sibling/ancestor visible regions.
     (local.set $cs (call $host_get_window_client_size (local.get $arg0)))
     (local.set $new_xy (call $window_xy_packed (local.get $arg0)))
     (if (i32.eq (local.get $old_xy) (local.get $new_xy))
       (then (local.set $flags (i32.or (local.get $flags) (i32.const 2)))))
     (if (i32.eq (local.get $old_cs) (local.get $cs))
       (then (local.set $flags (i32.or (local.get $flags) (i32.const 1)))))
-    (if (i32.ne (local.get $cs) (local.get $old_cs))
+    (if (i32.or (i32.ne (local.get $cs) (local.get $old_cs))
+                (i32.ne (local.get $new_xy) (local.get $old_xy)))
       (then (call $gdi_refresh_window_dc_system_clips)))
     (call $windowpos_message_update
       (local.get $windowpos) (local.get $arg0) (local.get $insert_after)
