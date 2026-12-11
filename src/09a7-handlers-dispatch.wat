@@ -2043,6 +2043,13 @@
 
 ;; 762: GetWindowLongA(hWnd, nIndex)
   (func $handle_GetWindowLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; Retired rows retain fields during teardown. Absence still admits the
+    ;; existing desktop/renderer STYLE fallback and unknown-HWND policy.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (if (i32.eq (local.get $arg1) (i32.const -12))  ;; GWL_ID
       (then
         (i32.store offset=0 (global.get $reg_base) (call $ctrl_table_get_id (local.get $arg0)))

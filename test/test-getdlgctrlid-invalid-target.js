@@ -161,7 +161,7 @@ async function main(module) {
    a.trace.onCall=(name,args)=>{if(name==='set_window_class'&&args[0]===target&&args[1]===-2){
     seen++;assert.equal(e.wnd_lookup_retired(target),1);assert.equal(e.wnd_lookup_slot(slot),target);assert.equal(rawID(target),id);
     a.nestedCall(()=>{query('actual retained retired '+label,target,0);query('NULL retirement '+label,0,0);
-     for(const suffix of ['A','W'])assert.equal(a.api('GetWindowLong'+suffix,target,-12),id,'unchanged raw GWL_ID retirement policy');});
+     for(const suffix of ['A','W'])assert.equal(a.api('GetWindowLong'+suffix,target,-12),0,'known retired GWL_ID query fails');});
    }};
    renderer.windows=new Proxy(registry,{deleteProperty(object,key){
     if(Number(key)===target&&!published){published++;assert.equal(e.wnd_lookup_retired(target),1);assert.equal(host.get_window_info(target,4),1);assert.equal(rawID(target),id);

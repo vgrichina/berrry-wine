@@ -182,7 +182,7 @@ async function main(module) {
    const retiredQuery=phase=>a.nestedCall(()=>{
     query(phase+' '+label+' parent='+parentTarget,p,id,0);
     query('NULL during '+phase,0,id,0);
-    if(!parentTarget)for(const suffix of ['A','W'])assert.equal(a.api('GetWindowLong'+suffix,child,-12),id,'unchanged raw GWL_ID retired policy');
+    if(!parentTarget)for(const suffix of ['A','W'])assert.equal(a.api('GetWindowLong'+suffix,child,-12),0,'known retired GWL_ID query fails');
    });
    a.trace.onCall=(name,args)=>{if(name==='set_window_class'&&args[0]===target&&args[1]===-2){
     seen++;assert.equal(e.wnd_lookup_retired(target),1);assert.equal(e.wnd_lookup_slot(slot),target);
