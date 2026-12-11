@@ -2061,7 +2061,11 @@
         (return)))
     (if (i32.eq (local.get $arg1) (i32.const -12))  ;; GWL_ID
       (then
-        (i32.store offset=0 (global.get $reg_base) (call $ctrl_table_get_id (local.get $arg0)))
+        (i32.store offset=0 (global.get $reg_base)
+          (if (result i32) (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+              (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+            (then (call $host_get_window_info (local.get $arg0) (i32.const 11)))
+            (else (call $ctrl_table_get_id (local.get $arg0)))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     (if (i32.eq (local.get $arg1) (i32.const -21))  ;; GWL_USERDATA
       (then
