@@ -1353,6 +1353,21 @@ class DosSession {
   // and the guest seconds the two of them derive. A schedule that is anchored
   // to the clock has the same `at` in two arms; one anchored to the grid does
   // not, and the handback index is what says which of the two is happening.
+  // Complete what the module posted as $pm_req (paging-exec.js serviceRequest),
+  // reporting it to --trace-pm first.
+  pmService() {
+    const vm = this.vm, e = vm.exports;
+    if (!e.mget_pm_req || !e.mget_pm_req()) return false;
+    const hook = this.hooks.onPm;
+    const pos = () => `${vm.get('cs').toString(16)}:${(vm.get('gip') >>> 0).toString(16)}`;
+    const ev = hook && { req: e.mget_pm_req(), vec: e.mget_pm_req_vec(), kind: e.mget_pm_req_kind(),
+      from: `${vm.get('cs').toString(16)}:${(e.mget_pm_req_fip() >>> 0).toString(16)}`,
+      ax: vm.get('ax') & 0xFFFF, at: this.dispatched };
+    require('./paging-exec').serviceRequest(vm);
+    if (hook) hook({ ...ev, to: pos() });
+    return true;
+  }
+
   raise(vec, src = 'other') {
     // The interrupted address, read BEFORE the frame goes in -- afterwards
     // cs:gip is the handler and every line would name the same two numbers.
@@ -1364,7 +1379,11 @@ class DosSession {
     if (src in PIC_SOURCES) this.machine.picDeliver(vec);
     if (this.vm.exports.get_cr0() < 0) {
       require('./paging-exec').exception(this.vm, vec, 0, this.vm.get('gip'), false, this.vm.get('gip'), true);
-    } else this.vm.exports.raise_irq(vec);
+    } else {
+      this.vm.exports.raise_irq(vec);
+      // A ring change into the handler is completed by the host.
+      this.pmService();
+    }
     this.irqs++;
     const ik = `irq ${src}`;
     this.exitKinds.set(ik, (this.exitKinds.get(ik) || 0) + 1);
@@ -1492,7 +1511,7 @@ class DosSession {
       this.cache.flush();
       machine.codeReloaded = false;
     }
-    this.dropHostWrites();
+    if (machine.hostWrites && machine.hostWrites.length) this.dropHostWrites();
 
     if (wsnap) {
       for (let i = 0; i < this.cache.watch.length; i++) {
@@ -1995,6 +2014,10 @@ class DosSession {
       };
       return;
     }
+    // A protected-mode delivery or IRET the module posted instead of building
+    // (paging-exec.js serviceRequest). The guest is at the handler, or at the
+    // outer ring, before anything below raises a vector.
+    if (!paging) this.pmService();
     // Did this handback reach the date the slice was cut to, or is it one the
     // guest caused on its way past -- an unresolved jump, a store into compiled
     // code, a port write? Only the first kind is a point on the clock, and only
@@ -2172,7 +2195,10 @@ class DosSession {
     // ...and it moves at the dates, for the reason `clockAt` gives: the phase
     // this writes is what `pitCount` answers a port read with, so advancing it
     // at every handback makes a PIT read a function of the code cache.
-    if (atStop) machine.setClock(clockAt / this.dispatchesPerTick * this.tickScale);
+    if (atStop) {
+      machine.setClock(clockAt / this.dispatchesPerTick * this.tickScale,
+        clockAt, this.tickScale / this.dispatchesPerTick);
+    }
     // The sound card and the speaker move with the same clock: the samples a
     // running transfer consumed over this slice, rendered if a host is
     // listening. This is also what completes a block (see Machine.sbDue).

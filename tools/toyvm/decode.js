@@ -557,11 +557,13 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
       if (sr > 5) return null;
       if (op === 0x8E && sr === 2) ssLoad = true;
       const [rf, mf] = op === 0x8C ? ['mov_r_sr', 'mov_m_sr'] : ['mov_sr_r', 'mov_sr_m'];
+      // A segment load carries its own IP: in protected mode it can fault.
       if (m.isReg) words.push(H[rf], (m.rm & 7) | (sr << 4));
       else {
         if (op === 0x8C) writesMem = true;
         words.push(H[mf], (packEa(m) & ~0x700) | (sr << 8), m.disp);
       }
+      if (op === 0x8E) words.push(wip(start));
       break;
     }
 
@@ -637,7 +639,9 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
     // AFTER the HLT and let the host decide what happens next. A program that
     // HLTs in a wait loop then spins through the host instead of inside the
     // trace, which is slow and correct rather than fast and hung.
-    case 0xF4: words.push(H.end, wip(start + n)); endsBlock = true; break;
+    // In protected mode at CPL > 0 (and in V86) the `hlt` handler raises
+    // #GP(0) at the HLT instead, which is why it carries its own address.
+    case 0xF4: words.push(H.hlt, wip(start), wip(start + n)); endsBlock = true; break;
     case 0xF8: words.push(H.clc); break;
     case 0xF9: words.push(H.stc); break;
     case 0xFA: words.push(H.cli); break;
@@ -761,25 +765,26 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
     case 0xEA: {
       const at = wip(start + n);
       const o = opsize === 32 ? imm32() : imm16(), s = imm16();
-      words.push(opsize === 32 ? H.jmp_far32 : H.jmp_far, o, s, at);
+      words.push(opsize === 32 ? H.jmp_far32 : H.jmp_far, o, s, at, wip(start));
       endsBlock = true; break;
     }
     case 0x9A: {
       const at = wip(start + n);
       const o = opsize === 32 ? imm32() : imm16(), s = imm16();
-      words.push(opsize === 32 ? H.call_far32 : H.call_far, o, s, wip(start + n), at);
+      words.push(opsize === 32 ? H.call_far32 : H.call_far, o, s, wip(start + n), at, wip(start));
       endsBlock = true; break;
     }
-    case 0xCB: words.push(opsize === 32 ? H.retf32 : H.retf); endsBlock = true; break;
+    // Far transfers carry their own IP last: a not-present target faults (#NP).
+    case 0xCB: words.push(opsize === 32 ? H.retf32 : H.retf, wip(start)); endsBlock = true; break;
     case 0xCA:
-      words.push(opsize === 32 ? H.retf_imm32 : H.retf_imm, imm16());
+      words.push(opsize === 32 ? H.retf_imm32 : H.retf_imm, imm16(), wip(start));
       endsBlock = true; break;
 
     // --- LES / LDS -----------------------------------------------------------
     case 0xC4: case 0xC5: {
       const m = modrm();
       if (m.isReg) return null;   // undefined encoding
-      words.push(H[(op === 0xC4 ? 'les' : 'lds') + (opsize === 32 ? '32' : '')], packEa(m), m.disp);
+      words.push(H[(op === 0xC4 ? 'les' : 'lds') + (opsize === 32 ? '32' : '')], packEa(m), m.disp, wip(start));
       break;
     }
 
@@ -859,7 +864,7 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
         break;
       }
       if (op2 === 0xA1 || op2 === 0xA9) {
-        words.push(opsize === 32 ? H.pop_seg32 : H.pop_seg, op2 === 0xA1 ? 4 : 5);
+        words.push(opsize === 32 ? H.pop_seg32 : H.pop_seg, op2 === 0xA1 ? 4 : 5, wip(start));
         break;
       }
       // IMUL r, r/m -- the two-operand form, destination times source.
@@ -876,7 +881,7 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
       if (op2 === 0xB2 || op2 === 0xB4 || op2 === 0xB5) {
         const m = modrm(); if (m.isReg) return null;
         const nm = op2 === 0xB2 ? 'lss' : op2 === 0xB4 ? 'lfs' : 'lgs';
-        words.push(H[nm + (opsize === 32 ? '32' : '')], packEa(m), m.disp);
+        words.push(H[nm + (opsize === 32 ? '32' : '')], packEa(m), m.disp, wip(start));
         break;
       }
       // INVD and WBINVD (486). There are no caches here to invalidate or write
@@ -1011,7 +1016,7 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
     // the fall-through is the common case and stays in the same trace.
     case 0xCE: words.push(H.into, wip(start + n)); break;
     case 0xCF:
-      words.push(opsize === 32 ? H.iret32 : H.iret); endsBlock = true; break;
+      words.push(opsize === 32 ? H.iret32 : H.iret, wip(start)); endsBlock = true; break;
     // WAIT. It synchronises with a coprocessor that is not a separate part
     // here, so there is nothing to wait for -- but the byte is everywhere,
     // usually as the 9B of a `9B DB E3` FINIT.
@@ -1091,8 +1096,8 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
         // The operand size picks the pointer WIDTH: 16:16 at [ea]/[ea+2], or
         // 16:32 with the selector at [ea+4].
         const sfx = w === 32 ? '32' : '';
-        if (m.reg === 5) words.push(H[`jmp_far_m${sfx}`], packEa(m), m.disp);
-        else words.push(H[`call_far_m${sfx}`], packEa(m), m.disp, wip(start + n));
+        if (m.reg === 5) words.push(H[`jmp_far_m${sfx}`], packEa(m), m.disp, wip(start));
+        else words.push(H[`call_far_m${sfx}`], packEa(m), m.disp, wip(start + n), wip(start));
         endsBlock = true;
       } else return null;
       break;
@@ -1123,7 +1128,7 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
         words.push(opsize === 32 ? H.push_seg32 : H.push_seg, (op >> 3) & 3);
       } else if ((op & 0xE7) === 0x07 && op !== 0x0F) {
         if (((op >> 3) & 3) === 2) ssLoad = true;
-        words.push(opsize === 32 ? H.pop_seg32 : H.pop_seg, (op >> 3) & 3);
+        words.push(opsize === 32 ? H.pop_seg32 : H.pop_seg, (op >> 3) & 3, wip(start));
       }
       // XCHG AX, r16. 0x90 is XCHG AX,AX, which is NOP -- emitted as NOP so the
       // op stream says what the code means.

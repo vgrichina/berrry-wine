@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "97d4a8aaa8b99d41ccaeb7c2d3f665e6e183d381ffc157bdaa54b005d4940735",
+      "sha256": "2644aabc1d4d560a35e4cbdd0fb20da1761682c363a60342eaa62dc08cceae0d",
+      "reason": "Lists dos_tyrian2000 in LOCAL_CANDIDATE_APPS (one array row); no callback, lifetime or host-file ownership change"
+    }
+  ]
+}

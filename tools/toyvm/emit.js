@@ -268,6 +268,27 @@ function genTerminators() {
   (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
 `);
 
+// HLT: [own ip][next ip]. HLT is privileged: outside real mode at CPL > 0
+// (V86 included) it is #GP(0) at the HLT itself. DPMI hosts rely on exactly
+// that -- DPMI16BI points ring-3 callbacks at a page of HLTs and identifies the
+// service by the faulting offset. Without an IDT gate for #GP there is nothing
+// to deliver to, and it ends the block after the HLT as it always has; so
+// does a HLT at CPL 0, and the host decides what waiting means.
+  h('hlt', 2, `
+  ${ops(2)}
+  (if (i32.and
+        (i32.and (i32.ne (i32.and (global.get $cr0) (i32.const 1)) (i32.const 0))
+          (i32.or (i32.ne (global.get $vm86) (i32.const 0))
+                  (i32.ne (i32.and (call $sget (i32.const 1)) (i32.const 3)) (i32.const 0))))
+        (i32.or (call $pg_on) (i32.ne (call $idtgate (i32.const 13)) (i32.const 0))))
+    (then
+      (global.set $errc (i32.const 0))
+      (call $fault (i32.const 13) (local.get $t0)))
+    (else
+      (global.set $gip (local.get $t1))
+      (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))))
+`);
+
 // The same, for a block that just patched its own code. A write through a CS
 // override is a program editing the instruction stream it is standing in --
 // Turbo Pascal's Intr() writes the interrupt number into the `int` two
@@ -664,7 +685,7 @@ const SLICE_EXIT = '(call $slice_exit)';
 // alone, so it costs nothing on a linked edge and moves no dispatch count.
 // `ifen` is jmp_ifen's refusal: the boundary after STI's shadow, reached with
 // $ifarm up (see CONT and jmp_ifen).
-const EXIT_WHY = { edge: 1, indirect: 2, ret: 3, end: 4, iret: 5, popf: 6, far32: 7, int: 8, spin: 9, v86: 10, ifen: 11, protectedTransfer: 12 };
+const EXIT_WHY = { edge: 1, indirect: 2, ret: 3, end: 4, iret: 5, popf: 6, far32: 7, int: 8, spin: 9, v86: 10, ifen: 11, protectedTransfer: 12, pmHost: 13 };
 // Where dos.js parks every vector (its STUB_SEG:STUB_OFF+v), repeated here
 // because emit.js does not load the machine; dos-loop.js refuses to start if
 // the two ever disagree.
@@ -995,8 +1016,12 @@ function genExtras() {
   ${ops(1)}
   (call $push16 (call $sget (local.get $t0)))
 `);
-  h('pop_seg', 1, `
-  ${ops(1)}
+  // POP/MOV/LxS Sreg carry their own IP last: a protected-mode load through a
+  // not-present descriptor faults before the stack or register moves.
+  h('pop_seg', 2, `
+  ${ops(2)}
+  (if (call $pm_sload_fault (local.get $t0) (call $rd16 (i32.const 2) (global.get $sp)) (local.get $t1))
+    (then (return)))
   (call $sset (local.get $t0) (call $pop16))
 `);
   // The 32-bit forms. A segment register is 16 bits either way; the operand
@@ -1010,8 +1035,10 @@ function genExtras() {
   ${ops(1)}
   (call $push32 (call $sget (local.get $t0)))
 `);
-  h('pop_seg32', 1, `
-  ${ops(1)}
+  h('pop_seg32', 2, `
+  ${ops(2)}
+  (if (call $pm_sload_fault (local.get $t0) (call $rd16 (i32.const 2) (global.get $sp)) (local.get $t1))
+    (then (return)))
   (call $sset (local.get $t0) (i32.and (call $pop32) (i32.const 0xFFFF)))
 `);
   h('push_m16', 2, `
@@ -1280,8 +1307,11 @@ function genExtras() {
   (call $rset16 (i32.and (local.get $t0) (i32.const 7))
                 (call $sget (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7))))
 `);
-  h('mov_sr_r', 1, `
-  ${ops(1)}
+  h('mov_sr_r', 2, `
+  ${ops(2)}
+  (if (call $pm_sload_fault (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7))
+        (call $rget16 (i32.and (local.get $t0) (i32.const 7))) (local.get $t1))
+    (then (return)))
   (call $sset (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7))
               (call $rget16 (i32.and (local.get $t0) (i32.const 7))))
 `);
@@ -1291,11 +1321,13 @@ function genExtras() {
   (call $wr16 (local.get $t5) (local.get $t4)
               (call $sget (i32.and (local.get $t6) (i32.const 7))))
 `);
-  h('mov_sr_m', 2, `
-  ${ops(2)}
+  h('mov_sr_m', 3, `
+  ${ops(3)}
   ${EA_SETUP_PRE}
-  (call $sset (i32.and (local.get $t6) (i32.const 7))
-              (call $rd16 (local.get $t5) (local.get $t4)))
+  (local.set $t3 (call $rd16 (local.get $t5) (local.get $t4)))
+  (if (call $pm_sload_fault (i32.and (local.get $t6) (i32.const 7)) (local.get $t3) (local.get $t2))
+    (then (return)))
+  (call $sset (i32.and (local.get $t6) (i32.const 7)) (local.get $t3))
 `);
 
   // Sign extension. These go through the register file rather than writing the
@@ -1561,18 +1593,22 @@ function genExtras() {
       (if (i32.eq (global.get $exitwhy) (i32.const ${EXIT_WHY.int}))
         (then (global.set $halt (i32.const 0)) ${GO_LOOKUP('int')}))))
 `);
-  h('iret', 0, `
+  h('iret', 1, `
+  ${ops(1)}
   (if (call $pg_on) (then
     (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 2))
     (global.set $halt (i32.const 1)) (return)))
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
     (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (global.get $tr))) (return)))
+  (if (call $pm_iret_host (i32.const 2) (local.get $t0)) (then (return)))
+  (local.set $t3 (call $flags_word))
   (global.set $gip (call $pop16))
   (call $sset (i32.const 1) (call $pop16))
   (call $flags_put (i32.or
     (i32.or (i32.and (call $flags_word) (i32.const 0xFFFF0000))
       (i32.and (call $pop16) ${DEFINED}))
     ${RESERVED}))
+  (call $pm_iret_flags (local.get $t3))
   ;; Staying in wasm is only right when nothing is owed at this boundary: TF
   ;; asks for a trap after this instruction, and an IRQ the host is holding
   ;; for IF ($irqwant, a Sound Blaster line armed by a port write inside the
@@ -1601,17 +1637,21 @@ function genExtras() {
   // guest is an ordinary 8086 IRET whose frame carries no VM bit at all. So the
   // set is guarded on being in protected mode and not already in V86 -- without
   // that guard the guest's own IRETs would drop it back out on the first one.
-  h('iret32', 0, `
+  h('iret32', 1, `
+  ${ops(1)}
   (if (call $pg_on) (then
     (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 4))
     (global.set $halt (i32.const 1)) (return)))
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
     (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (global.get $tr))) (return)))
+  (if (call $pm_iret_host (i32.const 4) (local.get $t0)) (then (return)))
+  (local.set $t3 (call $flags_word))
   (local.set $t0 (call $pop32))
   (local.set $t1 (call $pop32))
   (local.set $t2 (call $pop32))
   (if (i32.and (i32.and (global.get $cr0) (i32.const 1))
-               (i32.and (i32.eqz (global.get $vm86))
+               (i32.and (i32.and (i32.eqz (global.get $vm86))
+                                 (i32.eqz (i32.and (call $sget (i32.const 1)) (i32.const 3))))
                         (i32.and (i32.shr_u (local.get $t2) (i32.const 17))
                                  (i32.const 1))))
     (then (call $v86_from_monitor (local.get $t0) (local.get $t1) (local.get $t2))
@@ -1620,6 +1660,7 @@ function genExtras() {
       (call $sset (i32.const 1) (i32.and (local.get $t1) (i32.const 0xFFFF)))
       (global.set $gip (local.get $t0))
       (call $flags_put (i32.or (i32.and (local.get $t2) ${DEFINED}) ${RESERVED}))
+      (call $pm_iret_flags (local.get $t3))
   ;; Staying in wasm is only right when nothing is owed at this boundary: TF
   ;; asks for a trap after this instruction, and an IRQ the host is holding
   ;; for IF ($irqwant, a Sound Blaster line armed by a port write inside the
@@ -2508,18 +2549,23 @@ function genArithIO() {
   // they are read again from there rather than used as decoded. See the 0xEA
   // comment in decode.js: a depacker patches the selector of its own exit jump
   // in the same block that executes it, so the decoded value is the stale one.
-  h('jmp_far', 3, `
-  ${ops(3)}
+  // Every far form also carries its own IP, last: a protected-mode transfer
+  // to a code segment whose present bit is clear raises #NP(selector) there
+  // ($pm_code_np), which is how a DPMI loader demand-loads code segments.
+  h('jmp_far', 4, `
+  ${ops(4)}
   (local.set $t0 (call $rd16 (i32.const 1) (local.get $t2)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t2) (i32.const 2))))
+  (if (call $pm_code_np (local.get $t1) (local.get $t3)) (then (return)))
   (call $sset (i32.const 1) (local.get $t1))
   (global.set $gip (local.get $t0))
   ${GO_INDIRECT}
 `);
-  h('call_far', 4, `
-  ${ops(4)}
+  h('call_far', 5, `
+  ${ops(5)}
   (local.set $t0 (call $rd16 (i32.const 1) (local.get $t3)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t3) (i32.const 2))))
+  (if (call $pm_code_np (local.get $t1) (local.get $t4)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t1) (local.get $t2))) (then
   (call $push16 (call $sget (i32.const 1)))
   (call $push16 (local.get $t2))
@@ -2527,14 +2573,17 @@ function genArithIO() {
   (global.set $gip (local.get $t0))))
   (if (i32.eqz (global.get $pm_xfer_stop)) (then ${GO_INDIRECT}))
 `);
-  h('retf', 0, `
+  h('retf', 1, `
+  ${ops(1)}
+  (if (call $pm_code_np (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 2)) (global.get $spm))) (local.get $t0)) (then (return)))
   (if (i32.eqz (call $pm_retf (i32.const 2) (i32.const 0))) (then
   (global.set $gip (call $pop16))
   (call $sset (i32.const 1) (call $pop16))))
   (if (i32.eqz (global.get $pm_xfer_stop)) (then ${GO_INDIRECT}))
 `);
-  h('retf_imm', 1, `
-  ${ops(1)}
+  h('retf_imm', 2, `
+  ${ops(2)}
+  (if (call $pm_code_np (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 2)) (global.get $spm))) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_retf (i32.const 2) (local.get $t0))) (then
   (global.set $gip (call $pop16))
   (call $sset (i32.const 1) (call $pop16))
@@ -2549,32 +2598,37 @@ function genArithIO() {
   // frame yields 0000:0228 -- a null selector -- and COLORS.EXE went on to
   // execute 200M dispatches of whatever it found there. The offset is a full
   // 32 bits; the selector is still 16, occupying the low half of its dword.
-  h('retf32', 0, `
+  h('retf32', 1, `
+  ${ops(1)}
+  (if (call $pm_code_np (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (global.get $spm))) (local.get $t0)) (then (return)))
   (if (i32.eqz (call $pm_retf (i32.const 4) (i32.const 0))) (then
   (global.set $gip (call $pop32))
   (call $sset (i32.const 1) (i32.and (call $pop32) (i32.const 0xFFFF)))))
   (if (i32.eqz (global.get $pm_xfer_stop)) (then ${GO_INDIRECT}))
 `);
-  h('retf_imm32', 1, `
-  ${ops(1)}
+  h('retf_imm32', 2, `
+  ${ops(2)}
+  (if (call $pm_code_np (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (global.get $spm))) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_retf (i32.const 4) (local.get $t0))) (then
   (global.set $gip (call $pop32))
   (call $sset (i32.const 1) (i32.and (call $pop32) (i32.const 0xFFFF)))
   (global.set $sp (i32.and (i32.add (global.get $sp) (local.get $t0)) (global.get $spm)))))
   (if (i32.eqz (global.get $pm_xfer_stop)) (then ${GO_INDIRECT}))
 `);
-  h('jmp_far32', 3, `
-  ${ops(3)}
+  h('jmp_far32', 4, `
+  ${ops(4)}
   (local.set $t0 (call $rd32 (i32.const 1) (local.get $t2)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t2) (i32.const 4))))
+  (if (call $pm_code_np (local.get $t1) (local.get $t3)) (then (return)))
   (call $sset (i32.const 1) (local.get $t1))
   (global.set $gip (local.get $t0))
   (global.set $exitwhy (i32.const ${EXIT_WHY.far32})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
 `);
-  h('call_far32', 4, `
-  ${ops(4)}
+  h('call_far32', 5, `
+  ${ops(5)}
   (local.set $t0 (call $rd32 (i32.const 1) (local.get $t3)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t3) (i32.const 4))))
+  (if (call $pm_code_np (local.get $t1) (local.get $t4)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t1) (local.get $t2))) (then
   (call $push32 (call $sget (i32.const 1)))
   (call $push32 (local.get $t2))
@@ -2654,24 +2708,28 @@ function genArithIO() {
   // them these are the single biggest coverage gap in the demo corpus -- the
   // `2e ff 2f` (jmp far [cs:bx]) and `26 ff 19` (call far [es:bx+di]) startup
   // thunks that Turbo-era runtimes open with.
-  h('jmp_far_m', 2, `
-  ${ops(2)}
+  h('jmp_far_m', 3, `
+  ${ops(3)}
   ${EA_SETUP_PRE}
   (local.set $t7 (call $rd16 (local.get $t5) (local.get $t4)))
-  (call $sset (i32.const 1) (call $rd16 (local.get $t5)
+  (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 2))))
+  (if (call $pm_code_np (local.get $t3) (local.get $t2)) (then (return)))
+  (call $sset (i32.const 1) (local.get $t3))
   (global.set $gip (local.get $t7))
   ${GO_INDIRECT}
 `);
   // The far return address is CS:IP of the next instruction. There is no
   // shadow-stack entry: a far RET can land in a different segment, and the
   // arena address alone would not say which.
-  h('call_far_m', 3, `
-  ${ops(3)}
+  h('call_far_m', 4, `
+  ${ops(4)}
   ${EA_SETUP_PRE}
+  (local.set $t1 (local.get $t3))
   (local.set $t7 (call $rd16 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 2))))
+  (if (call $pm_code_np (local.get $t3) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t3) (local.get $t2))) (then
   (call $push16 (call $sget (i32.const 1)))
   (call $push16 (local.get $t2))
@@ -2700,21 +2758,25 @@ function genArithIO() {
   // from the transfer to look like anything but a bad far pointer. $off_add
   // wraps the low 16 bits and keeps the high half, which is what the address
   // arithmetic does everywhere else.
-  h('jmp_far_m32', 2, `
-  ${ops(2)}
-  ${EA_SETUP_PRE}
-  (local.set $t7 (call $rd32 (local.get $t5) (local.get $t4)))
-  (call $sset (i32.const 1) (call $rd16 (local.get $t5)
-    (call $off_add (local.get $t4) (i32.const 4))))
-  (global.set $gip (local.get $t7))
-  ${GO_INDIRECT}
-`);
-  h('call_far_m32', 3, `
+  h('jmp_far_m32', 3, `
   ${ops(3)}
   ${EA_SETUP_PRE}
   (local.set $t7 (call $rd32 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 4))))
+  (if (call $pm_code_np (local.get $t3) (local.get $t2)) (then (return)))
+  (call $sset (i32.const 1) (local.get $t3))
+  (global.set $gip (local.get $t7))
+  ${GO_INDIRECT}
+`);
+  h('call_far_m32', 4, `
+  ${ops(4)}
+  ${EA_SETUP_PRE}
+  (local.set $t1 (local.get $t3))
+  (local.set $t7 (call $rd32 (local.get $t5) (local.get $t4)))
+  (local.set $t3 (call $rd16 (local.get $t5)
+    (call $off_add (local.get $t4) (i32.const 4))))
+  (if (call $pm_code_np (local.get $t3) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t3) (local.get $t2))) (then
   (call $push32 (call $sget (i32.const 1)))
   (call $push32 (local.get $t2))
@@ -2795,9 +2857,12 @@ function genArithIO() {
   // form `lss esp,[m]` a 32-bit program switches stacks with.
   for (const w of [16, 32]) {
     for (const [nm, seg] of [['les', 0], ['lds', 3], ['lss', 2], ['lfs', 4], ['lgs', 5]]) {
-      h(w === 16 ? nm : `${nm}32`, 2, `
-  ${ops(2)}
+      h(w === 16 ? nm : `${nm}32`, 3, `
+  ${ops(3)}
   ${EA_SETUP_PRE}
+  (if (call $pm_sload_fault (i32.const ${seg}) (call $rd16 (local.get $t5)
+    (call $off_add (local.get $t4) (i32.const ${w / 8}))) (local.get $t2))
+    (then (return)))
   (call $rset${w} (local.get $t6) (call $rd${w} (local.get $t5) (local.get $t4)))
   (call $sset (i32.const ${seg}) (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const ${w / 8}))))
@@ -4707,7 +4772,7 @@ function helpers() {
   ;; what it had a moment ago and is the reading that lets an extender running
   ;; with PE still set but addressing conventional memory carry on.
   (if (i32.gt_u (i32.and (local.get $v) (i32.const 0xFFF8))
-                (i32.and (global.get $gdtl) (i32.const 0xFFFF)))
+                (call $sel_limit (local.get $v)))
     (then (return (i32.shl (i32.and (local.get $v) (i32.const 0xFFFF)) (i32.const 4)))))
   ;; Bit 2 is the table indicator: set means this selector indexes the LDT that
   ;; LLDT named, clear means the GDT.
@@ -4715,6 +4780,19 @@ function helpers() {
     (select (global.get $ldtb) (global.get $gdtb)
             (i32.and (local.get $v) (i32.const 4)))
     (local.get $v)))
+
+;; The limit of the table a selector indexes. A selector with the table
+;; indicator set is an LDT index and is bounded by the LDT's limit, not the
+;; GDT's: testing every selector against the GDT limit read LDT selector 0x407
+;; under Borland's DPMI16BI (GDT limit 0x3FF, a far larger LDT) as the real-mode
+;; paragraph 0x407, so DS:DX for Tyrian's file reads pointed at linear 0x4070
+;; and the cached access rights went stale. Without a validated LDT (LLDT in a
+;; state the cache could not resolve) the old GDT-limit reading is kept.
+(func $sel_limit (param $v i32) (result i32)
+  (if (i32.and (i32.ne (i32.and (local.get $v) (i32.const 4)) (i32.const 0))
+               (i32.ne (global.get $pm_ldt_valid) (i32.const 0)))
+    (then (return (global.get $pm_ldt_limit))))
+  (i32.and (global.get $gdtl) (i32.const 0xFFFF)))
 
 ;; The base out of one descriptor, given the table it lives in. Split three
 ;; ways across the eight bytes, which is the 286 layout with the 386's high
@@ -4737,7 +4815,7 @@ function helpers() {
     (then (return (i32.const 0))))
   (if (i32.eqz (i32.and (local.get $v) (i32.const 0xFFFC))) (then (return (i32.const 0))))
   (if (i32.gt_u (i32.and (local.get $v) (i32.const 0xFFF8))
-                (i32.and (global.get $gdtl) (i32.const 0xFFFF)))
+                (call $sel_limit (local.get $v)))
     (then (return (i32.const 0))))
   (i32.add
     (i32.and (i32.add (select (global.get $ldtb) (global.get $gdtb)
@@ -4774,7 +4852,7 @@ function helpers() {
   ;; No descriptor, no D bit -- see $segbase. Guessing one here is what made a
   ;; real-mode segment look like a 32-bit code selector.
   (if (i32.gt_u (i32.and (local.get $v) (i32.const 0xFFF8))
-                (i32.and (global.get $gdtl) (i32.const 0xFFFF)))
+                (call $sel_limit (local.get $v)))
     (then (return (i32.const 0))))
   (i32.and (i32.shr_u
              (i32.load8_u (i32.and (i32.add (i32.add
@@ -5518,12 +5596,121 @@ ${memAccessors()}
     (then (return (i32.const 0))))
   (i32.add (local.get $d) (i32.const 1)))
 
+;; A protected-mode load of a data or stack segment register (MOV/POP Sreg,
+;; LDS and friends) through a descriptor whose present bit is clear raises
+;; #NP(selector) -- #SS(selector) for SS -- before anything is written, and
+;; the instruction restarts once the handler has made the segment present.
+;; That is how a DPMI segment loader demand-loads: Borland's RTM creates every
+;; NE segment not present and fills it from its #NP handler on first touch.
+;; Without the fault the load succeeded with whatever placeholder base the
+;; descriptor held, and the first DOS read into it went to a wild address.
+;; Returns 1 when it raised the fault. Only the present bit is checked: a
+;; selector with no descriptor keeps the permissive reading $segbase gives it.
+(func $pm_sload_fault (param $i i32) (param $v i32) (param $ip i32) (result i32) (local $d i32)
+  (if (i32.or (i32.eqz (call $pm_active)) (i32.eq (local.get $i) (i32.const 1)))
+    (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $v) (i32.const 0xFFFC))) (then (return (i32.const 0))))
+  (local.set $d (call $pm_desc (local.get $v)))
+  (if (i32.eqz (local.get $d)) (then (return (i32.const 0))))
+  (local.set $d (i32.load8_u offset=4 (local.get $d)))
+  ;; A system descriptor (S clear) is not a segment; leave that permissive too.
+  (if (i32.ne (i32.and (local.get $d) (i32.const 0x90)) (i32.const 0x10))
+    (then (return (i32.const 0))))
+  (global.set $errc (i32.and (local.get $v) (i32.const 0xFFFC)))
+  (call $fault (select (i32.const 12) (i32.const 11) (i32.eq (local.get $i) (i32.const 2)))
+               (local.get $ip))
+  (i32.const 1))
+
+;; The code-segment twin, for far JMP/CALL/RETF: #NP(selector) when the
+;; selector names a code descriptor whose present bit is clear. A gate or a
+;; missing descriptor is left to the existing paths.
+(func $pm_code_np (param $v i32) (param $ip i32) (result i32) (local $d i32)
+  (if (i32.eqz (call $pm_active)) (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $v) (i32.const 0xFFFC))) (then (return (i32.const 0))))
+  (local.set $d (call $pm_desc (local.get $v)))
+  (if (i32.eqz (local.get $d)) (then (return (i32.const 0))))
+  (if (i32.ne (i32.and (i32.load8_u offset=4 (local.get $d)) (i32.const 0x98)) (i32.const 0x18))
+    (then (return (i32.const 0))))
+  (global.set $errc (i32.and (local.get $v) (i32.const 0xFFFC)))
+  (call $fault (i32.const 11) (local.get $ip))
+  (i32.const 1))
+
+;; Whether a nonpaged protected-mode delivery through gate $g (its address)
+;; needs more than the same-privilege frame $fault builds. Only reads.
+(func $pm_fault_host (param $g i32) (param $vec i32) (param $kind i32) (result i32)
+  (local $cpl i32) (local $d i32) (local $a i32) (local $level i32)
+  (local.set $cpl (i32.and (call $sget (i32.const 1)) (i32.const 3)))
+  (local.set $a (i32.load8_u offset=5 (local.get $g)))
+  ;; Task gate.
+  (if (i32.eq (i32.and (local.get $a) (i32.const 31)) (i32.const 5)) (then (return (i32.const 1))))
+  ;; INT n / INTO against a gate more privileged than the caller: #GP.
+  (if (i32.and (i32.eq (local.get $kind) (i32.const 1))
+               (i32.lt_u (i32.and (i32.shr_u (local.get $a) (i32.const 5)) (i32.const 3)) (local.get $cpl)))
+    (then (return (i32.const 1))))
+  ;; A CPU exception that pushes an error code (#DF, #TS, #NP, #SS, #GP, #PF).
+  (if (i32.eqz (local.get $kind)) (then
+    (if (i32.or (i32.eq (local.get $vec) (i32.const 8))
+                (i32.and (i32.ge_u (local.get $vec) (i32.const 10)) (i32.le_u (local.get $vec) (i32.const 14))))
+      (then (return (i32.const 1))))))
+  ;; The handler's ring: a nonconforming target's DPL, or CPL if conforming.
+  (local.set $d (call $pm_desc (i32.load16_u offset=2 (local.get $g))))
+  ;; A gate whose selector names no code descriptor keeps the permissive
+  ;; in-module delivery it always had (selector read through $segbase).
+  (if (i32.eqz (local.get $d)) (then (return (i32.const 0))))
+  (local.set $a (i32.load8_u offset=5 (i32.sub (local.get $d) (i32.const 1))))
+  (if (i32.ne (i32.and (local.get $a) (i32.const 24)) (i32.const 24)) (then (return (i32.const 0))))
+  (local.set $level (select (local.get $cpl)
+    (i32.and (i32.shr_u (local.get $a) (i32.const 5)) (i32.const 3))
+    (i32.and (local.get $a) (i32.const 4))))
+  (i32.ne (local.get $level) (local.get $cpl)))
+
+;; Nonpaged protected IRET. The in-module handler pops a same-privilege frame;
+;; a return to another ring (the outer return pops SS:SP as well, and nulls
+;; data selectors the new ring may not hold) goes to the host's checked
+;; paging-exec.js iret. Peeks, never pops: posts the request and returns 1.
+;; A frame with VM set at CPL 0 keeps the in-module V86 entry.
+(func $pm_iret_host (param $w i32) (param $fip i32) (result i32)
+  (local $cpl i32)
+  (if (i32.eqz (call $pm_active)) (then (return (i32.const 0))))
+  (local.set $cpl (i32.and (call $sget (i32.const 1)) (i32.const 3)))
+  (if (i32.and (i32.and (i32.eq (local.get $w) (i32.const 4)) (i32.eqz (local.get $cpl)))
+        (i32.ne (i32.and (call $pm_read (i32.const 4) (i32.add (global.get $sp) (i32.const 8)))
+                         (i32.const 0x20000)) (i32.const 0)))
+    (then (return (i32.const 0))))
+  (if (i32.eq (i32.and (call $pm_read (local.get $w) (i32.add (global.get $sp) (local.get $w))) (i32.const 3))
+              (local.get $cpl))
+    (then (return (i32.const 0))))
+  (global.set $pm_req (i32.const 2))
+  (global.set $pm_req_vec (local.get $w))
+  (global.set $pm_req_fip (local.get $fip))
+  (global.set $exitwhy (i32.const ${EXIT_WHY.pmHost}))
+  (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
+  (i32.const 1))
+
+;; A same-privilege IRET's flags outside ring 0: IOPL changes only at CPL 0,
+;; and IF only where CPL <= IOPL (Intel SDM IRET pseudocode). $old is EFLAGS
+;; before the IRET.
+(func $pm_iret_flags (param $old i32)
+  (local $cpl i32) (local $f i32)
+  (if (i32.eqz (call $pm_active)) (then (return)))
+  (local.set $cpl (i32.and (call $sget (i32.const 1)) (i32.const 3)))
+  (if (i32.eqz (local.get $cpl)) (then (return)))
+  (local.set $f (i32.or (i32.and (call $flags_word) (i32.const ${~0x3000}))
+                        (i32.and (local.get $old) (i32.const 0x3000))))
+  (if (i32.gt_u (local.get $cpl) (i32.and (i32.shr_u (local.get $old) (i32.const 12)) (i32.const 3)))
+    (then (local.set $f (i32.or (i32.and (local.get $f) (i32.const ${~0x200}))
+                                (i32.and (local.get $old) (i32.const 0x200))))))
+  (call $flags_put (local.get $f)))
+
 ;; Deliver an interrupt: the faults raised by the arithmetic handlers, and INT
 ;; itself, which is the same sequence with the vector spelled out. Through the
 ;; IDT when there is one, through the vector table at physical 0 when there is
 ;; not.
 (func $fault (param $vec i32) (param $ip i32)
-  (local $v i32) (local $g i32)
+  (local $v i32) (local $g i32) (local $kind i32) (local $fip i32)
+  (local.set $kind (global.get $fault_kind)) (global.set $fault_kind (i32.const 0))
+  (local.set $fip (select (global.get $fault_fip) (local.get $ip)
+    (i32.eq (local.get $kind) (i32.const 1))))
   (if (call $pg_on) (then
     (global.set $pg_vector (local.get $vec))
     (global.set $pg_return (local.get $ip))
@@ -5531,12 +5718,22 @@ ${memAccessors()}
     (global.set $left (global.get $steps)) (return)))
   (global.set $intno (local.get $vec))
   (local.set $g (call $idtgate (local.get $vec)))
-  ;; Nonpaged protected delivery has no checked restart boundary. Refuse a
-  ;; task gate before any stack write instead of treating its reserved offset
-  ;; as an ordinary interrupt-handler address.
-  (if (local.get $g) (then
-    (if (i32.eq (i32.and (i32.load8_u offset=4 (local.get $g)) (i32.const 31)) (i32.const 5))
-      (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (global.get $tr))) (return)))))
+  ;; Nonpaged protected mode: the frame below is the same-privilege,
+  ;; no-error-code shape only. A task gate, a privilege change to the
+  ;; handler's ring (and the TSS stack switch it implies), an exception that
+  ;; pushes an error code, or a software INT the gate's DPL refuses goes to the
+  ;; host's checked delivery (paging-exec.js deliver), before any write.
+  (if (i32.and (i32.ne (local.get $g) (i32.const 0)) (call $pm_active)) (then
+    (if (call $pm_fault_host (i32.sub (local.get $g) (i32.const 1)) (local.get $vec) (local.get $kind))
+      (then
+        (global.set $pm_req (i32.const 1))
+        (global.set $pm_req_vec (local.get $vec))
+        (global.set $pm_req_ret (local.get $ip))
+        (global.set $pm_req_fip (local.get $fip))
+        (global.set $pm_req_kind (local.get $kind))
+        (global.set $exitwhy (i32.const ${EXIT_WHY.pmHost}))
+        (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
+        (return)))))
   ;; A trap taken while the CPU is in virtual-8086 mode is not the same
   ;; sequence at all, and it is the ONLY way off that mode -- there is no
   ;; instruction that clears VM. Handled whole, before the size branch below,
@@ -5724,6 +5921,8 @@ ${memAccessors()}
                                     (i32.const 2)))
           (call $fault (i32.const 13) (local.get $ip))
           (return)))))
+  (global.set $fault_kind (i32.const 1))
+  (global.set $fault_fip (local.get $ip))
   (call $fault (local.get $vec) (local.get $next)))
 
 ;; Host calls answered without leaving wasm: INT 21h AH=2Ch (get time), INT
@@ -6389,7 +6588,20 @@ ${['es', 'ds', 'fs', 'gs'].map(s => `(global $pm_${s}_mask (mut i32) (i32.const 
 (global $pm_ldt_limit (mut i32) (i32.const 0))
 (global $pm_ldt_access (mut i32) (i32.const 0))
 (global $pm_xfer_stop (mut i32) (i32.const 0))
-(global $pm_xfer_sel (mut i32) (i32.const 0))`;
+(global $pm_xfer_sel (mut i32) (i32.const 0))
+;; A protected-mode delivery this module does not build itself, handed to the
+;; host's checked implementation (paging-exec.js deliver/iret): 1 = exception
+;; or interrupt $pm_req_vec returning to $pm_req_ret ($pm_req_fip is the
+;; faulting instruction, $pm_req_kind 0 fault / 1 software / 2 external),
+;; 2 = IRET of width $pm_req_vec at $pm_req_fip. Nothing is written first.
+(global $pm_req (mut i32) (i32.const 0))
+(global $pm_req_vec (mut i32) (i32.const 0))
+(global $pm_req_ret (mut i32) (i32.const 0))
+(global $pm_req_fip (mut i32) (i32.const 0))
+(global $pm_req_kind (mut i32) (i32.const 0))
+;; Set by a caller of $fault just before the call; consumed by it.
+(global $fault_kind (mut i32) (i32.const 0))
+(global $fault_fip (mut i32) (i32.const 0))`;
 
 // The MACHINE's state, as opposed to the guest's.
 //
@@ -6423,7 +6635,8 @@ const MACHINE_STATE = ['f_res', 'f_def', 'shmask', 'linmask', 'cr0', 'cr2', 'cr3
   'pm_ss_valid', 'pm_ss_limit', 'pm_ss_access',
   'pm_tr_valid', 'pm_tr_base', 'pm_tr_limit', 'pm_tr_access',
   'pm_ldt_valid', 'pm_ldt_limit', 'pm_ldt_access',
-  'pm_xfer_stop', 'pm_xfer_sel'];
+  'pm_xfer_stop', 'pm_xfer_sel',
+  'pm_req', 'pm_req_vec', 'pm_req_ret', 'pm_req_fip', 'pm_req_kind'];
 
 // Emitted into BOTH modules, under names of their own so they cannot collide
 // with the hand-written get_cr0/get_linmask exports that already exist.
@@ -6593,6 +6806,7 @@ ${body})`).join('\n')}
 ;; it. The return address is the current EIP because an external interrupt is
 ;; taken between instructions, not part-way through one.
 (func (export "raise_irq") (param $vec i32)
+  (global.set $fault_kind (i32.const 2))
   (call $fault (local.get $vec) (global.get $gip)))
 (func (export "get_gdtb") (result i32) (global.get $gdtb))
 (func (export "get_gdtl") (result i32) (global.get $gdtl))

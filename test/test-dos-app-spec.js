@@ -29,6 +29,8 @@ for (const id of dosIds) {
   assert(!spec.exe.includes('/') || !spec.exe.startsWith(spec.root), `${id}: exe is relative`);
   assert.strictEqual(spec.files[0].name, spec.exe, `${id}: the exe is the first file`);
   assert(spec.files.every(f => f.url === `${spec.root}/${f.name}`), `${id}: names are relative to the root`);
+  // What is fetched: `#` and `%` in a DOS name (Tyrian's NEWSH#.SHP) escaped.
+  assert(spec.files.every(f => decodeURIComponent(f.href) === f.url && !/[#?]/.test(f.href)), `${id}: every href is the escaped url`);
   assert.strictEqual(new Set(spec.files.map(f => f.name.toLowerCase())).size, spec.files.length, `${id}: no duplicate file`);
   assert.strictEqual(spec.mips, 10);
   assert.strictEqual(spec.cpu, 386);
@@ -88,5 +90,10 @@ try {
   execFileSync(process.execPath, [path.join(ROOT, 'test', 'run.js'), `--app=${dosIds[0]}`, '--max-seconds=1'], { stdio: 'pipe', timeout: 30000 });
 } catch (e) { refused = String(e.stderr); }
 assert(refused && refused.includes('dos-app-run.js'), `test/run.js refuses a DOS app: ${refused}`);
+
+{
+  const spec = dosLaunchSpec({ exe: 'g/T.EXE', files: ['g/NEWSH#.SHP', 'g/NEWSH%.SHP', 'g/SUB/A$B.DAT'], dos: { root: 'g' } });
+  assert.deepStrictEqual(spec.files.map(f => f.href), ['g/T.EXE', 'g/NEWSH%23.SHP', 'g/NEWSH%25.SHP', 'g/SUB/A%24B.DAT']);
+}
 
 console.log(`PASS DOS desktop apps: ${dosIds.length} registry entries, launch spec, 4:3 fit, input script, routing`);

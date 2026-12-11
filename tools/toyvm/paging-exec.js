@@ -326,4 +326,36 @@ function step(vm, budget = 1000) {
   }
 }
 
-module.exports = { step, exception, iret, DeliveryFault, exceptionState, access };
+// Nonpaged protected mode runs at full speed in the module, which builds only
+// the same-privilege, no-error-code interrupt frame and the same-ring IRET.
+// Everything else -- a ring change through the TSS stack, an error code, a
+// task gate, a DPL-refused INT n, an outer-ring IRET -- is posted as $pm_req
+// before any write, and completed here by the same checked deliver()/iret()
+// paged execution uses. Returns true when it serviced a request.
+function serviceRequest(vm) {
+  const e = vm.exports;
+  if (!e.mget_pm_req) return false;
+  const req = e.mget_pm_req();
+  if (!req) return false;
+  e.mset_pm_req(0);
+  const vec = e.mget_pm_req_vec(), fip = e.mget_pm_req_fip() >>> 0;
+  if (req === 1) {
+    const kind = e.mget_pm_req_kind();
+    exception(vm, vec, e.pg_error(), e.mget_pm_req_ret() >>> 0, kind === 1, fip, kind === 2);
+    return true;
+  }
+  e.pg_clear(); e.pg_checkpoint();
+  try {
+    // NT returns stop in the module before posting, so no backlink is taken
+    // here and IRET's own address stands in for the unused next address.
+    iret(vm, vec, {}, fip);
+  } catch (err) {
+    if (e.pg_pending() || !(err instanceof DeliveryFault)) throw err;
+    e.pg_rollback();
+    exception(vm, err.vector, err.error, fip);
+  }
+  e.pg_clear(); e.pg_checkpoint();
+  return true;
+}
+
+module.exports = { step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };
