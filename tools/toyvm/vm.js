@@ -183,6 +183,7 @@ async function makeVm(variant, opts = {}) {
       const view = new Int32Array(memory.buffer, isa.THREAD_BASE, words.length);
       view.set(words);
       ex.run(isa.THREAD_BASE, 1000);
+      require('./paging-exec').serviceRequest(self);
       return true;
     },
   };

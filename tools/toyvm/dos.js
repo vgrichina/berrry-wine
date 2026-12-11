@@ -2513,17 +2513,37 @@ class Machine {
   // 0040:006C is its integer part, and the PIT counter is its fraction --
   // 65536 counts to the tick, which is where 18.2 Hz comes from in the first
   // place, so the two cannot drift apart by construction.
-  setClock(t) {
+  //
+  // `at` and `rate`, when the driver gives them, are the dispatch count that
+  // phase belongs to and the ticks one dispatch is worth. The PIT counter then
+  // keeps counting between dates (pitCount); the BIOS tick word still moves
+  // only here.
+  setClock(t, at = undefined, rate = undefined) {
     this.pit.phase = t;
+    if (at !== undefined) { this.pit.at = at; this.pit.rate = rate; }
     this.setTicks(Math.floor(t));
   }
 
   // Where channel `ch` has counted down to. Counts are 1..latch, never 0 --
   // the hardware reloads on the way past, and a program that divides by what
   // it read must not see a zero.
+  //
+  // Read at the dispatch it happens on, not at the last date. A counter that
+  // only moves at dates (every timer interrupt, at best) stands still for
+  // tens of thousands of instructions, and the classic short delay -- spin
+  // until channel 0 has counted down a few ticks, which every AdLib driver
+  // does between register writes -- then costs a whole timer period per wait.
+  // Tyrian's music handler made a few hundred such waits per interrupt, ran
+  // longer than the interrupt period, and the game underneath never ran
+  // again. The position inside the slice is the dispatch count (audioNow), so
+  // the reading is a function of guest work, as the date-only one was.
   pitCount(ch) {
     const latch = this.pit.latch[ch] || 0x10000;
-    const elapsed = Math.floor(this.pit.phase * 65536);
+    let phase = this.pit.phase;
+    if (this.pit.rate && this.pit.at !== undefined) {
+      phase += Math.max(0, this.audioNow() - this.pit.at) * this.pit.rate;
+    }
+    const elapsed = Math.floor(phase * 65536);
     return latch - (((elapsed % latch) + latch) % latch);
   }
 

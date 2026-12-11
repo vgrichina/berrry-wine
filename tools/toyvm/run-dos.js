@@ -326,7 +326,7 @@ async function runDosInner(o) {
     variant = 'tailcall', exe, budget = 200e6, slice = 2e6, seconds = 0,
     // A number (the first N handbacks) or a { from, to } handback window.
     traceInt = false, traceFault = false, traceEntry = 0, traceEntryRegs = false,
-    traceV86 = false, traceIrq = false,
+    traceV86 = false, traceIrq = false, tracePm = false,
     noCache = false, smcFlush = false, wasmDecode = true, fuse = true,
     lazyFlags = true, fuseCond = true, deadFlags = true, crossFlags = true,
     traceBlocks = true, spinLoops = true, regSpec = false, traceDeadFlags = false,
@@ -791,6 +791,14 @@ async function runDosInner(o) {
         log(`  irq vec=${vec.toString(16).padStart(2, '0')} ${src.padEnd(7)}`
           + ` at=${at} hb=${handback} t=${seconds.toFixed(6)}`
           + ` from ${cs.toString(16)}:${ip.toString(16)}`);
+      },
+      // `--trace-pm`: every nonpaged protected-mode delivery or IRET the
+      // module handed to the host (a ring change, an error code, a task gate),
+      // with where it came from and where it went. A DPMI host's client calls
+      // and HLT callbacks are exactly these, and nothing else sees them.
+      onPm: !tracePm ? undefined : ({ req, vec, kind, from, to, ax, at }) => {
+        log(`  pm ${req === 2 ? `iret${vec * 8}` : `vec=${vec.toString(16).padStart(2, '0')} ${['fault', 'soft', 'ext'][kind]}`}`
+          + ` ${from} -> ${to} ax=${ax.toString(16)} at=${at}`);
       },
       onInt: !traceInt ? undefined : ({ vec, before, ok, retCs, retIp, ax }) => {
         log(`int ${vec.toString(16).padStart(2, '0')}h ax=${before[0].toString(16)}`
@@ -1836,6 +1844,7 @@ async function main() {
     traceInt: flag('trace-int'),
     // --trace-irq: one line per host-injected interrupt. See the hook.
     traceIrq: flag('trace-irq'),
+    tracePm: flag('trace-pm'),
     traceFault: flag('trace-fault'),
     // Failure evidence is written before the exception reaches main's catch.
     faultJson: arg('fault-json'), faultPng: arg('fault-png'),

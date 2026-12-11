@@ -102,7 +102,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_scorch` | Scorched Earth 1.5 | mode X 360x480, keyboard menus | a round played (slow under host load) |
 | `dos_doom` | DOOM 1.9 shareware | DOS/4GW, 8259 ISR | E1M1 gameplay with SB effects and OPL music, from a seeded `DEFAULT.CFG` (SB 220h/IRQ 7/DMA 1) |
 | `dos_omf2097` | One Must Fall 2097 | DOS/4GW, SB setup, EXEC chain | setup, launcher, DOS/4GW intro and title; a fight not yet reached |
-| `dos_tyrian2000` | Tyrian 2000 | Borland RTM / DPMI16 | see `docs/re-notes/dos-tyrian2000.md` |
+| `dos_tyrian2000` | Tyrian 2000 | Borland RTM / DPMI16BI 16-bit protected mode, AdLib | episode 1 level 1 in play (moving, firing), OPL music |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -143,10 +143,43 @@ All of these are pinned by tests. None is specific to a game.
    the first child's cached traces. One Must Fall's launcher runs SETUP.EXE
    and then FILE0001.EXE at the same PSP, and FILE0001 ran off into SETUP's
    code after one INT 21h: the "stall after Regular Game".
+9. **The PIT counts between dates** (`dos.js` `pitCount`, `setClock(t, at, rate)`).
+   Channel 0 used to move only when the slice clock was dated, so it stood
+   still for tens of thousands of instructions. The AdLib driver's short wait
+   between OPL writes (spin until channel 0 has counted down a little) then
+   cost a whole timer period each; Tyrian's music handler made a few hundred
+   per interrupt, outran its own period, and the game under it never ran. A
+   read is now placed at the dispatch it happens on (`audioNow`), so it is
+   still a function of guest work only. The region JIT flushes its deferred
+   step charge before any port access, so it reads the same counts: the JIT
+   on/off A/B over all nine titles and bench-set-20 is SAME on every row.
+10. **Segment loads and far transfers fault** (`emit.js` `$pm_sload_fault`,
+   `$pm_code_np`; `decode.js` carries the instruction's own IP). MOV/POP Sreg,
+   LDS/LES/LSS/LFS/LGS through a not-present descriptor raise #NP (#SS for
+   SS) before anything is written, and far JMP/CALL/RETF to a not-present code
+   segment raise #NP, restartable. Borland's RTM creates every NE segment not
+   present and loads it from its #NP handler.
+11. **LDT selectors are bounded by the LDT** (`$sel_limit`). Every selector
+   was checked against the GDT limit, so DPMI16BI's LDT selector 407h (GDT
+   limit 3FFh) read as the paragraph 407h and Tyrian's file reads landed at
+   linear 4070h.
+12. **Protected-mode deliveries the module does not build** (`$fault` posting
+   `$pm_req`; `paging-exec.js serviceRequest`; `dos-loop.js pmService`). In
+   nonpaged protected mode the module builds only the same-ring, no-error-code
+   frame. A ring change (TSS stack), an error code, a task gate, a DPL-refused
+   INT n and an outer-ring IRET are now posted to the host and completed by
+   the same checked deliver()/iret() paged mode uses; before, they were built
+   as if same-ring. HLT at CPL > 0 raises #GP at the HLT, which is how
+   DPMI16BI's ring-3 callbacks reach its ring-0 host. `--trace-pm` prints
+   each one.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
 guest), and `test/test-toyvm-volatile-memo.js` (fix 5; a stale reuse would
 give the wrong sums), `test/test-toyvm-pic-isr.js` (fix 6), `test/test-toyvm-exec-stale-code.js`
-(fix 8; two children at one PSP), and `test/test-toyvm-seed-files.js`
-(`dos.config` seeding, and DOOM's `DEFAULT.CFG` naming the card the VM has).
+(fix 8; two children at one PSP), `test/test-toyvm-seed-files.js`
+(`dos.config` seeding, and DOOM's `DEFAULT.CFG` naming the card the VM has),
+`test/test-toyvm-pit-inslice.js` (fix 9; sixteen latched reads with interrupts
+off count down, identically run to run) and `test/test-toyvm-pm-np-ldt.js`
+(fixes 10-12; an LDT selector past the GDT limit, #NP with its error code
+delivered by the host, the MOV restarted).
