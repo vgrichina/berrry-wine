@@ -5911,6 +5911,20 @@
   ;; with that message's, and every source here attaches 0.
   (func $handle_GetMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sp i32) (local $ret i32) (local $observation i32)
+    ;; NULL and -1 are selectors, all other HWNDs must still exist. Fail
+    ;; before pumping sent/input/timer work or entering delivery hooks. A
+    ;; resumed wait comes through here too, with its original query intact.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+                   (i32.ne (local.get $arg1) (i32.const -1)))
+          (i32.lt_s (call $wnd_table_find (local.get $arg1)) (i32.const 0)))
+      (then
+        (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
+        (global.set $message_wait_msg_ptr (i32.const 0))
+        (i32.store (global.get $reg_base) (i32.const -1))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (call $native_user_begin (i32.const 1) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1))
     (if (global.get $user_observe_budget)
       (then (local.set $observation (call $user_observe_begin (i32.const 1)
@@ -5923,8 +5937,9 @@
     (local.set $ret (call $gl32 (local.get $sp)))
     (call $handle_GetMessageA_pump (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-    (if (i32.and (i32.eqz (global.get $yield_flag))
-                 (i32.ne (i32.load offset=16 (global.get $reg_base)) (local.get $sp)))
+    (if (i32.and (i32.ge_s (i32.load (global.get $reg_base)) (i32.const 0))
+          (i32.and (i32.eqz (global.get $yield_flag))
+                   (i32.ne (i32.load offset=16 (global.get $reg_base)) (local.get $sp))))
       (then (global.set $msg_extra_info (i32.const 0))))
     (if (i32.and (i32.eqz (global.get $code16))
           (i32.and (i32.eq (i32.load offset=16 (global.get $reg_base)) (i32.add (local.get $sp) (i32.const 20))) (i32.ge_s (i32.load (global.get $reg_base)) (i32.const 0))))
@@ -5982,6 +5997,19 @@
     (local $ret i32) (local $msg i32)
     (local $hotkey i32)
     (local $qidx i32) (local $qaddr i32) (local $qmsg i32)
+    ;; The pump may scan again after a synchronous mouse-activation callback
+    ;; destroys its filter window. Recheck before any source is consumed.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+                   (i32.ne (local.get $arg1) (i32.const -1)))
+          (i32.lt_s (call $wnd_table_find (local.get $arg1)) (i32.const 0)))
+      (then
+        (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
+        (global.set $message_wait_msg_ptr (i32.const 0))
+        (i32.store (global.get $reg_base) (i32.const -1))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
     ;; Move the virtual wire before looking for a message. WSAAsyncSelect is a

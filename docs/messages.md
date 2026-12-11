@@ -1,5 +1,35 @@
 # Message / event handling
 
+## Explicit GetMessage HWND errors
+
+GetMessage rejects a nonexistent or destroyed explicit HWND with `-1` and
+`ERROR_INVALID_WINDOW_HANDLE` (1400), unwinding its 20-byte Win32 frame without
+writing MSG, consuming queued/input/timer work, acknowledging idle, or entering
+WH_GETMESSAGE. NULL and -1 remain the all-messages and thread-only selectors.
+The entry validates before pumping; fetch rechecks after synchronous callbacks
+can destroy the query window. A parked Win32 call retains HWND/min/max in its
+original stack frame, which `resume_message_wait` reads on re-entry. Win16's
+call32 bridge cancels its wait before discarding its scratch frame.
+
+[Microsoft GetMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagea)
+documents the invalid/destroyed-window error, current-thread requirement, child
+inclusion, and both special selectors. The
+[system error list](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-)
+defines 1400. Neither source establishes the exact error for a live foreign-thread
+HWND or invalid-HWND versus pending-WM_QUIT precedence. Those Windows outcomes
+remain unproven pending an owner real-Windows VM reference; the current early
+validation leaves pending quit state intact, without claiming Windows parity
+for that combination. This change adds no foreign-thread outcome rule.
+
+`test-getmessage-invalid-hwnd.js` runs the whole production module through public
+x86 API thunks with a valid guarded MSG, real CreateWindowExA/DestroyWindow and
+a guest WH_GETMESSAGE callback. It checks stale/nonsense handles, live main and
+child queries, NULL/-1, queue/hardware/timer retention and exact ESP cleanup.
+A controlled reentrant idle host callback destroys a child through the public
+API before parking; normal resume must then finish with the error. This is a
+deterministic lifetime seam, not an actual concurrent Windows race reference.
+Evidence: `scratch/runs/crusaders-invalid-hwnd-20261211T2968/`.
+
 ## GetMessageA delivery order
 
 GetMessageA in `09a5-handlers-window.wat` delivers messages in a priority-based phased sequence. This list was last checked against the code on 2026-12-02 (symbol names only, not the full order); read `$handle_GetMessageA` before relying on a detail.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:resume_message_wait",
+      "baseSHA256": "7ca351abbc0f119e4d4e130a7e5d1ac956bab84095b5dea42cf1d3714090a7ba",
+      "sha256": "ba9de4277bf122c5fea667f794072a9b91caf468aa73f83beb1f8efcf659e14a",
+      "reason": "Review 20261211 invalid HWND teardown: resume_message_wait reads HWND/min/max from the existing parked Win32 stdcall frame before re-entering GetMessage, rather than replacing them with zero. Reads use gl32 and occur before GetMessage can consume the frame. No new retained pointer, callback, global, allocation or asynchronous owner. The prior reason-7 flag is cleared before entry; an invalid destroyed HWND returns -1/1400 with exactly 20-byte cleanup and no WH_GETMESSAGE callback, while a newly parked query keeps its wait. WaitMessage remains zero-argument and Win16 call32 already cancels reason 7 before discarding its scratch frame. Actual full production module public x86 Create/Destroy/GetMessage/HookProc and controlled idle callback exercise teardown/error, frame guards and valid retained filters; existing hook/lifecycle/RPC regressions run in crusaders-invalid-hwnd-20261211T2968. General callback ownership remains pending."
+    }
+  ]
+}

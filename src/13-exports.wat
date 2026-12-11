@@ -2618,7 +2618,7 @@
     (global.set $wait_timeout (i32.const 0xFFFFFFFF))
     (global.set $wait_stack_bytes (i32.const 12)))
   (func (export "resume_message_wait") (result i32)
-    (local $msg_ptr i32)
+    (local $msg_ptr i32) (local $sp i32)
     (if (i32.ne (global.get $yield_reason) (i32.const 7))
       (then (return (i32.const 0))))
     ;; This ordinary resumption owns the old reason-7 wait. Clear its flag
@@ -2630,11 +2630,16 @@
     (global.set $yield_reason (i32.const 0))
     (if (local.get $msg_ptr)
       (then
+        ;; GetMessage left its four arguments on this stdcall frame. Keep
+        ;; HWND/range on re-entry, including a window destroyed during the
+        ;; wait, instead of silently turning it into an unfiltered query.
+        ;; Win16's call32 bridge cancels reason 7 before discarding its frame.
+        (local.set $sp (i32.load offset=16 (global.get $reg_base)))
         (call $handle_GetMessageA
           (local.get $msg_ptr)
-          (i32.const 0)
-          (i32.const 0)
-          (i32.const 0)
+          (call $gl32 (i32.add (local.get $sp) (i32.const 8)))
+          (call $gl32 (i32.add (local.get $sp) (i32.const 12)))
+          (call $gl32 (i32.add (local.get $sp) (i32.const 16)))
           (i32.const 0)
           (i32.const 0)))
       (else

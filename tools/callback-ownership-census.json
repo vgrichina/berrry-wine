@@ -9012,7 +9012,10 @@
       "name": "export:resume_message_wait",
       "writes": 0,
       "boundaryCalls": [
-        "$handle_GetMessageA"
+        "$handle_GetMessageA",
+        "$gl32",
+        "$gl32",
+        "$gl32"
       ],
       "exports": [
         "resume_message_wait"

@@ -71,7 +71,10 @@ async function units() {
  // a host dequeue or DispatchMessage's redirection as a callback return.
  const u32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
  new Uint8Array(memory.buffer).set([0xff,0x05,...u32(record),0x8b,0x44,0x24,8,0xa3,...u32(record+4),0x31,0xc0,0xc2,16,0],wa(proc));
- e.set_hwnd_base(h+1);e.wnd_table_set(h,proc);e.wnd_set_style_export(h,0x10000000);
+ // The unrelated-window query must name a live HWND. An invalid HWND is an
+ // error in GetMessage, not a blocking query whose empty scope can be tested.
+ e.set_hwnd_base(h+2);e.wnd_table_set(h,proc);e.wnd_set_style_export(h,0x10000000);
+ e.wnd_table_set(h+1,proc);
  r.wasm=instance;r.wasmMemory=memory;
  const win={hwnd:h,visible:true,wasm:instance,wasmMemory:memory};r.windows[h]=win;
  let transcript=null;
@@ -142,6 +145,8 @@ async function units() {
  // returned MSG or changing the parked API's stack/continuation semantics.
  r._pointerMoves={};r.inputQueue.push(edge(0x200),edge(0x201));
  assert.equal(peek(h).message[1],0x200);dispatch();now=100;
+ const invalid=call('GetMessageA',[msg,h+2,0,0]);
+ assert.equal(invalid.result,-1);assert.equal(invalid.yield,0);assert(!r._pointerMoves[h].polled);
  assert.equal(call('GetMessageA',[msg,h+1,0,0]).yield,7);assert(!r._pointerMoves[h].polled);
  assert.equal(call('GetMessageA',[msg,h,0x100,0x109]).yield,7);assert(!r._pointerMoves[h].polled);
  assert.equal(call('GetMessageA',[msg,h,0,0]).yield,7);assert(r._pointerMoves[h].polled);
