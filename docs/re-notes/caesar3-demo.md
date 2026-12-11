@@ -1,5 +1,43 @@
 # Caesar III demo
 
+## Fresh-main first scenario startup (2026-12-11)
+
+Run `caesar3-startup-20261211T2872` reproduced the released
+`caesar3-title-input-20261210T2664` route on fresh main
+`4a1ff3a3b81f7bb667cedca06c505c7a42848837`, then continued through native
+input into **Assignment 1 — Aventine, The Birth of a City**. The first
+playable city accepted a housing-tool selection and a housing placement:
+the vacant plot appeared beside the existing road and treasury fell from
+2000 to 1990. This establishes playable startup and a paid construction
+response; population was still zero when the bounded run stopped.
+
+The default 640×480 canvas again mapped Start new game `(320,138)` to
+guest `(400,172)`, independently recorded by dequeue/dispatch and pointer
+state traces. Title/menu/name screenshots at batches 1000/1400/2000 match
+the previous route, including the typed `C` and its read-only name-buffer
+dump. In the same parked CLI session, Continue at canvas `(438,256)`
+(down/up 2041/2081) opened the briefing captured at 3101. Its visible
+To the city arrow at `(490,402)` (down/up 3141/3181) opened the city
+captured at 3901. Housing at `(505,252)` and a plot at `(300,394)` produced
+the reviewed paid result at 4221. These are execution brackets for this
+reproduction, not new startup delays or universal readiness thresholds.
+
+**Verdict:** no startup, presentation, coordinate or input compatibility
+failure reproduced. Caesar has no registered `skipIntro` entry; the title
+honours an ordinary click. No runtime/configuration change or new test was
+needed. The existing empty-name compatibility profile remained active;
+there were no additional guest writes, snapshot loads or forced redraws.
+The run used ordinary cooperative execution, default service clock,
+50000-block batches and Node 24.18.1. The fresh locked full build and the
+existing source-only CLI input and renderer button-hold tests passed.
+Launch module SHA-256:
+`ae869eca8f8fd3463309afa5370a9db5a19f12cb7d0fb0d4cb7f8735c02dc423`.
+The single supervised guest scope exited 0 with no tracked process leaks;
+no Boat box was created. Selected frames, complete native input route,
+build/source/media identity and closure receipt are retained under the run
+directory. This is a startup/input result, with no deeper scenario or
+performance claim.
+
 ## Current headless startup diagnosis (2026-12-10)
 
 Run `caesar3-title-input-20261210T2664` reproduced ordinary title → main
