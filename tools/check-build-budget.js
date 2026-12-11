@@ -65,6 +65,8 @@ function measure(report, cal) {
     wallMs: report.wallMs,
     compileProcs: compile.procs,
     platform: report.platform,
+    cpus: report.cpus,
+    load1: Array.isArray(report.loadavgStart) ? report.loadavgStart[0] : undefined,
   };
 }
 
@@ -102,10 +104,22 @@ function evaluate(m, base) {
   // host gets it as a warning. Processes, RSS and src/ passes stay hard everywhere.
   const recordedPlatform = base.recorded && base.recorded.platform;
   const samePlatform = !recordedPlatform || !m.platform || m.platform === recordedPlatform;
+  // Nor do they cancel OVERSUBSCRIPTION. With more runnable work than cores
+  // (1-min load at build start > CPU count) the calibration's eleven ~50 ms
+  // samples land in scheduler gaps while the 18 s compile shares cores the
+  // whole way, so the ratio reads high with no compiler change: 375 units at
+  // load 41.8 on the 8-core M1 against a 308 baseline (2026-12-11). That made
+  // every test that rebuilds through bench-loops' ensureBuilt
+  // (test-uop-opt-identity) fail on a busy laptop with a valid wasm built.
+  const oversubscribed = m.cpus > 0 && m.load1 > m.cpus;
   if (m.compileCpuUnits > cpuCap && !samePlatform) {
     warnings.push(`compile CPU ${m.compileCpuUnits} calibration units > budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} ` +
       `(${cpuCap.toFixed(2)}), but the budget was recorded on ${recordedPlatform} and this is ${m.platform}: ` +
       'units are not comparable across CPUs (warning only)');
+  } else if (m.compileCpuUnits > cpuCap && oversubscribed) {
+    warnings.push(`compile CPU ${m.compileCpuUnits} calibration units > budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} ` +
+      `(${cpuCap.toFixed(2)}), but the build started at load ${m.load1} on ${m.cpus} CPUs: ` +
+      'an oversubscribed box does not cancel in calibration units (warning only; rebuild on a quiet box to judge)');
   } else if (m.compileCpuUnits > cpuCap) {
     errors.push(`compile CPU ${m.compileCpuUnits} calibration units (${(m.compileCpuMs / 1000).toFixed(1)} s / ${m.calibrationMs} ms) ` +
       `> budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} (${cpuCap.toFixed(2)})`);
@@ -153,6 +167,9 @@ function selfTest() {
     ['compile CPU x1.5 on the recorded platform', { compileCpuUnits: 150, platform: 'darwin-arm64' }, 1, 0, 0],
     ['compile CPU x1.5 on another platform warns only', { compileCpuUnits: 150, platform: 'linux-x64' }, 0, 1, 0],
     ['RSS +11% on another platform still fails', { compilerPeakRssMb: 1000, platform: 'linux-x64' }, 1, 0, 0],
+    ['compile CPU x1.2 at load 41.8 on 8 CPUs warns only', { compileCpuUnits: 120, cpus: 8, load1: 41.8 }, 0, 1, 0],
+    ['compile CPU x1.2 at load 7 on 8 CPUs still fails', { compileCpuUnits: 120, cpus: 8, load1: 7 }, 1, 0, 0],
+    ['RSS +11% on an oversubscribed box still fails', { compilerPeakRssMb: 1000, cpus: 8, load1: 41.8 }, 1, 0, 0],
     ['wall x2 warns only', { wallMs: 80000 }, 0, 1, 0],
     ['no preload records', { procs: 0, compileProcs: 0 }, 1, 0, 0],
   ];
