@@ -54,3 +54,64 @@ Box CPU: window 28.4 s user, run ~47.5 s. Exact across D, D2, `--uop-opt=0x6ffdb
 See [the current battlefield note](total-annihilation-battlefield-20261204.md): original media present with exact hashes, tank movement/arrival viewed, current checkpoint retained; disk guard closed two-slot restore admission before runtime, so strategic continuation and a new strict capsule remain unverified. Frozen parent corpus preserved.
 
 See [the strategic-order investigation](total-annihilation-strategic-order-20261204.md): decoded current memory is exactly 512 MiB and needs one slot; finite disk admission with reserves refused before guest creation, so useful strategic consequence, current restore and a strict capsule remain unverified.
+
+## 2026-12-11 current registered default: first controlled unit
+
+The historical fixed-20,000-block / 16ms routes above are text references,
+not evidence for the current service-clock default. This investigation started
+fresh from unchanged registered native-installer media, without a snapshot,
+clock override, guest patch, or changed game settings. Evidence is in
+`scratch/runs/total-annihilation-current-first-unit-runtime-fix-20261211T3580/`.
+The 21,540,864-byte outer executable and registered TADemo.exe/HPI/readme pins
+were checked before and after; no extraction or media recovery was needed.
+
+At the previous registered 5,000 blocks/s, Single → New Campaign → default
+Arm/Medium → briefing Start reached the real battlefield. Ordinary down/up
+messages reached the original WNDPROC, but stationary clicks selected nothing.
+The original handler at `0x40ee2a..0x40ee4a` compares the release time with the
+saved down time plus 25 ticks, using the original 30Hz time conversion at
+`0x47eeb0`. A stationary release at or beyond 25 ticks takes the drag-selection
+path, producing an empty rectangle. The observed four-frame window retired
+1,997,090 main plus 935,086 sibling-thread blocks: 2,932,176 blocks, charged as
+586,435ms at the old capacity. Even one average frame greatly exceeded the
+833ms ordinary-click budget. This is modeled CPU starvation, not missing
+resource reads or an unacknowledged pointer event.
+
+The registered app now specifies `cliCpuBlocksPerSecond: 5000000`, following
+the existing app-specific production service-capacity policy. The same measured
+four-frame workload costs 586ms. Every main/sibling block still advances the
+shared clock; timer deadlines, callback delivery, audio, scheduler quantum,
+renderer and cooperative threading remain unchanged. The self-contained
+`test/test-total-annihilation-cpu-capacity.js` fails before this registry change,
+rejects an insufficient positive capacity, and checks the paid gesture window,
+aggregate ledger, non-minting reads and an unchanged one-second timer budget.
+The production service-clock/audio-cursor and MM-timer callback tests also pass,
+as do the Node24 locked full build and LoadPE-caller gate.
+
+A separate fresh normal registered launch, with no CPU/clock flags, displayed
+Single, New Campaign, default Arm/Medium, and briefing mission `10001ARME`.
+At batch 83,500 a normal left-click selected the Stumpy at approximately
+(212,228), opened the orders panel and showed its green selection box. One
+left-click move to (430,390), released at 83,700, put the tank at approximately
+(248,254) by 86,700, with the original “Moving to” status. Surrounding buildings
+and camera stayed fixed. The run stopped there; arrival and further gameplay
+were not investigated.
+
+The actual primary was slot 1, 640×480, 8bpp, pitch 640, flags 1, with 295,487
+nonzero bytes in the final 307,200-byte image. Slot 2 was a blank proxy and was
+not used as evidence. In the bounded 82,800..86,700 input window, actual primary
+COM calls comprised 48 main Lock/Unlock pairs (returns `0x47c211`/`0x47c34a`)
+and 95 sibling-thread pairs, all returning success; the decoded primary trace
+also records all 143 pairs. No Flip/Blt count substitutes for these calls.
+The controller's final image was byte-identical to the raw slot-1 PNG.
+
+Before launch used Git `54ecf70c5` / module SHA-256 `7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+After launch used `34ce61f20` plus the three-line registry hunk / module
+`27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`;
+the intervening committed NE-task retirement is recorded, not attributed to TA.
+Both finite native receipts report guest exit 0 and no leaks. Both outer tool
+sessions nevertheless returned 143, so outer-wrapper completion remains
+UNKNOWN; endpoints were retired without further contact. This does not claim
+a fully successful outer-wrapper lifecycle. Recovery identities, original
+commands/replies, selected images, traces and failures are retained in the run.
+No Boat box was created (ID/state/expiry/stop receipt are null).
