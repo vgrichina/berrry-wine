@@ -351,3 +351,79 @@ release boundary, select Luna with brackets early and spend the bounded session
 on its final approach; it must independently establish arrival/objective change.
 Do not resume this worker, automatically replay its scripts or repair generic
 code without separately establishing a cause and bounding that implementation.
+
+## Current-main startup CPU starvation fix (2026-12-11)
+
+Fresh original registered-route evidence supersedes the historical captures
+above for this startup issue. Run
+`tachyon-current-main-white-gl-runtime-fix-20261211T3560` starts from current
+main, original media, and default registered settings, service clock, audio and
+cooperative threads. Guest tracing/disassembly and ordinary input here establish
+required Windows emulator behavior only. No guest code or state was patched.
+
+The installed fixture was absent. After checking registered paths and local
+packages, the original source named in `test/candidate-corpus/manifest.json` was
+downloaded once: `https://archive.org/download/TachyonTheFringe/TachyonDemo.zip`,
+61,461,980 bytes, SHA-1 `6a51db79d5d29c0e6f036b9dd29c2ddfd0a42e70`.
+Unzip to the candidate's `setup/`, then run
+`node tools/fetch-candidate-corpus.js --id=tachyon-demo --prepare` to recover
+the 14 original installed files and browser manifest. The run pins their bytes;
+the physical media/configuration is unchanged after flight. Local-only licensing
+still applies.
+
+The white/blank startup is upstream of rendering. The original guest loads
+`Hw_d3d.dll`; its Direct3D producer feeds the D3DIM GPU stream and the owning
+WebGL1 executor (native llvmpipe for this check), rather than guest OpenGL.
+At the old default 5,000 blocks/s, 100,000 batches produced only three LAYOUT
+records: zero texture uploads, targets, clears, draws, programs or presents.
+There was no texture/viewport/present operation for a shader or mip repair to
+fix. An initial run lacking native optional dependencies fell back to software;
+that diagnostic is retained separately and is not the WebGL proof.
+
+The original main loop at `0x42b5a0` reads `timeGetTime` through `0x4d12b0`.
+It advances deadline `0x4f35e0` by 20ms for each update at
+`0x42b5e1..0x42b620`, catching up before drawing. Between batches 40,000 and
+41,000, 4,000,000 charged main blocks completed 3,069 updates (~1,303 blocks
+each). Meanwhile 3,963,996 timer blocks were also charged: guest time advanced
+1,592,799ms while the deadline advanced only 61,380ms. The catch-up debt grew
+from 39,986,356ms to 41,517,775ms. More batches cannot clear this deficit.
+
+The original periodic `timeSetEvent(100, 0, 0x451780, 2058, 1)` runs the PCM
+mixer through `0x4517a0`/`0x471718`, DirectSound Lock/GetCurrentPosition/Unlock.
+Its 22,050Hz stereo PCM16 ring is 17,640 bytes (200ms). A fresh capacity-only
+control measured subsequent callbacks at 71,699–72,262 blocks each, every
+100 guest ms; the first callback cost 224,965 blocks. At 5,000 blocks/s this
+work alone exceeds the deadline, alongside the main thread's catch-up work.
+
+Following the existing `cliCpuBlocksPerSecond` production policy, Tachyon now
+registers 5,000,000 blocks/s. This supplies headroom for both consumers while
+preserving charged work, guest timer deadlines, callback delivery, service
+clock reads, audio, threads and renderer. It neither drops callbacks nor adds
+pauses or a frame-rate limiter. The explicit CPU flag still wins; browser clock
+behavior is unchanged. This is a modeled CPU capacity choice, not a physical
+x86 MHz claim or a performance benchmark.
+
+`test/test-tachyon-cpu-capacity.js` is RED with the old registration and GREEN
+with the fix. It exercises the shared main/timer service ledger and actual
+production PCM cursor: all 78,500 blocks remain charged, repeated clock reads
+mint no time, and an insufficient positive CPU control still overruns 100ms.
+The selected capacity pays both workloads before that deadline. Existing startup
+clock and multimedia callback/thread tests also pass, as does the Node 24 full
+locked build and LoadPe caller gate. No WAT changed; the module SHA-256 remains
+`7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+
+A separate fresh original run used the new registration with no CPU, batch,
+clock, audio, thread, renderer or guest-cap override. At batch 25,000 it had
+9,114 draws, 59 uploads and 28 presents, with zero GL errors, into a 640x480
+target with 16-bit depth. Ordinary menu input created pilot A, entered the
+base, opened the ship bay and launched the training flight. At batch 380,200
+the reviewed cockpit showed THRUST 100 / SPEED 410. The documented `0` key
+down at 380,200 and up at 386,200 were dispatched to the guest window; at
+398,200 the cockpit showed THRUST 0 / SPEED 0. This proves current menu-to-flight
+input, not deeper mission progress, browser parity, audio fidelity or completion.
+Final executor state has 459,187 draws, 1,305 uploads and 690 presents, zero
+GL errors, and a literal GL viewport of `(0,0,640,480)`. The final input snapshot
+reports physical keys/buttons up. After explicit quit, the native scope records
+guest exit 0 and no leaked processes; the enclosing tool command returned 143,
+whose cause is unestablished. Failed diagnostic attempts and closed scope
+receipts remain in the ignored run; none is substituted for this proof.

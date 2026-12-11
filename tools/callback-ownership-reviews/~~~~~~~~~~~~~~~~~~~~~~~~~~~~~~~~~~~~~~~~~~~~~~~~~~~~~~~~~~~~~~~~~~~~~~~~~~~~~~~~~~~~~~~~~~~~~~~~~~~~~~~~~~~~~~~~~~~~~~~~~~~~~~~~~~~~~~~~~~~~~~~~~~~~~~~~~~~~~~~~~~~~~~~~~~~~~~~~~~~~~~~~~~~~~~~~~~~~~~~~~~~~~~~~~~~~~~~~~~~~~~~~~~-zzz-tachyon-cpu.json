@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ad8774aa1915f5ec53e98fc1f6fd6138c1d9d1086dfa06d8f02815662925d203",
+      "sha256": "f6bb0447bc703683e0dcbbdb0117fc205bc065834aede3211c7cbbcce425527b",
+      "reason": "Tachyon CLI CPU capacity registration only. Original 100ms PCM callback costs about 72000 blocks and 20ms menu update catch-up grows its debt at 5000 blocks/s, preventing draws. Register 5000000 using existing CLI policy; guest deadlines, all retired work, callback delivery, audio, threads, browser clock and renderer unchanged. No callback implementation, guest memory/EIP or invocation ownership changes; general invocation ownership remains pending."
+    }
+  ]
+}
