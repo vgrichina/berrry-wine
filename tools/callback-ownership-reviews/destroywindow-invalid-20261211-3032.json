@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a-handlers1-user.wat",
+      "name": "$handle_DestroyWindow",
+      "baseSHA256": "f3dd83325a72d5f8b2e1b34973484d664912777d6452d20ee94ef9a2c8f46cf1",
+      "sha256": "9e8b096087bb959553e99df13a9f6b23584048942d1ac8fc23cece5471e72fdf",
+      "reason": "Review 20261211 invalid HWND failure: validate nonzero/nonretired live local or registered renderer publication before focus/main bookkeeping and recursive teardown. Failure sets ERROR_INVALID_WINDOW_HANDLE, BOOL zero and consumes exactly stdcall(1), without callbacks. Valid-path EIP target, saved focus continuation frame, TRUE result restoration, and register/stack lifetime remain unchanged; no new invocation authority. Full public x86 regression checks invalid/repeated/retired atomicity, real guest notifications, native/renderer lifecycle controls, focus/quit succession and host-retirement reentry. General retained ownership remains pending."
+    }
+  ]
+}

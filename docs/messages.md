@@ -329,3 +329,31 @@ is asserted. This preserves current ID allocation/ownership behavior and does
 not implement other modern SetTimer validation or interval rules.
 
 Evidence: `scratch/runs/user-settimer-capacity-20261211T3028/`.
+
+## DestroyWindow invalid and retired handles
+
+The Microsoft [DestroyWindow contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow)
+returns zero on failure and exposes extended error through GetLastError. The
+[window destruction description](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#window-destruction)
+states that destruction invalidates the handle. The
+[system error list](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-)
+defines ERROR_INVALID_WINDOW_HANDLE as 1400. These support failing NULL,
+never-valid, retired and already-destroyed HWNDs before any teardown effects.
+No foreign-thread error mapping is inferred here.
+
+`handle_DestroyWindow` validates before focus/main succession, notifications,
+timer/queue cleanup or host destruction. A live local row remains valid even
+with zero WNDPROC. An explicitly retired row is rejected even while its renderer
+publication remains; an absent row can still have a legitimate registered
+renderer lifecycle. The failure writes BOOL zero, sets error 1400 and consumes
+exactly the one-argument stdcall frame. The existing valid destruction and focus
+continuation are unchanged.
+
+`test-destroywindow-invalid-window.js` exercises the full canonical module via
+loader-resolved Win32 thunks, real registered guest WNDPROCs and native controls.
+It checks failure atomicity, public GetLastError, preserved queues/timers,
+focus/capture, host-retirement reentry, native/guest/renderer lifetime controls,
+descendants, explicit quit and main/focus succession with zero callback result.
+Its legacy `.cjs` companion retains all 53 original assertions; only dependency
+wiring was extended for the new read-only lifecycle queries and error state.
+Evidence: `scratch/runs/destroywindow-invalid-hwnd-20261211T3032/`.

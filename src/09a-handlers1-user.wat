@@ -192,7 +192,25 @@
   ;; 83: DestroyWindow
   (func $handle_DestroyWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $focus_lost i32) (local $focus_parent i32) (local $focus_guard i32) (local $reactivate i32)
-    (local $wndproc i32) (local $ret_addr i32)
+    (local $wndproc i32) (local $ret_addr i32) (local $valid i32)
+    ;; Validate before changing focus/main state or entering destruction. A
+    ;; zero WNDPROC can still name a live row; a retired row cannot be revived
+    ;; by its renderer publication while host teardown finishes. Renderer-only
+    ;; registered windows remain a legitimate lifecycle path without a row.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
     ;; Recursive destruction also removes every child. If any of them held
     ;; focus, that focus is lost just as surely as when the root itself held
     ;; it. Tetris closes an About dialog whose OK child has focus; retaining

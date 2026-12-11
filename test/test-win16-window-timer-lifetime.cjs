@@ -13,7 +13,7 @@ const groups = {
   '09a-handlers1-user.wat': ['timer_next_auto_id', 'handle_SetTimer',
     'handle_KillTimer', 'handle_DestroyWindow'],
   '09c0-window-table.wat': ['wnd_record_addr', 'wnd_table_find',
-    'wnd_table_remove', 'wnd_destroy_recursive'],
+    'wnd_table_remove', 'wnd_destroy_recursive', 'wnd_lookup_live', 'wnd_lookup_retired'],
   '09c3a-dialog-runtime.wat': ['wnd_destroy_tree', 'wnd_destroy_children'],
   '09e-win16-api.wat': ['win16_SetTimer', 'win16_KillTimer', 'win16_destroy_finish'],
 };
@@ -37,10 +37,10 @@ function fixture() {
     'wnd_send_message', 'post_queue_push', 'mm_timer_thread_owned', 'mm_timer_due_slot',
     'gl32', 'wnd_get_parent', 'wnd_get_owner', 'host_activate_window',
     'wnd_lookup_live', 'win16_arg16', 'win16_arg32', 'win16_h32',
-    'shared_post_queue_matches', 'post_queue_push_flags_observed']);
+    'shared_post_queue_matches', 'post_queue_push_flags_observed', 'host_get_window_info']);
   const counts = { host_get_ticks: 0, lock_wnd_acquire: 0, lock_wnd_release: 0,
     capture_live: 0, mm_timer_thread_owned: 0, mm_timer_due_slot: 0,
-    win16_call32_end: 0, win16_cont_resume: 0, host_set_window_class: 2,
+    win16_call32_end: 0, win16_cont_resume: 0, host_set_window_class: 2, host_get_window_info: 2,
     win16_h16_forget_window: 2, gs32: 2, msg_store_input_tail: 4,
     post_queue_push: 4, wnd_send_message: 4, shared_post_queue_matches: 5,
     post_queue_push_flags_observed: 6 };
