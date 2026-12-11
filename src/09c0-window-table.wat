@@ -425,6 +425,8 @@
   ;; and a concurrent claim cannot take a slot that is not empty yet.
   (func $wnd_table_remove (param $hwnd i32)
     (local $i i32) (local $ptr i32) (local $state i32)
+    ;; NULL is a thread-timer owner, never a window record to retire.
+    (if (i32.eqz (local.get $hwnd)) (then (return)))
     (local.set $i (i32.const 0))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
@@ -435,6 +437,11 @@
           ;; publication never queried by FindWindow; absence is not evidence
           ;; that it was renderer-only. No WND lock is held across this import.
           (i32.store8 (i32.add (region.addr $WND_LOOKUP_RETIRED 0) (local.get $i)) (i32.const 1))
+          ;; Removal is the common lifetime boundary, including modal finish
+          ;; and direct dialog-frame teardown which bypass recursive destroy.
+          ;; Stop HWND timers before any host callback can pump the queue.
+          ;; This does not touch NULL-HWND timers or already-posted messages.
+          (call $timer_kill_hwnd (local.get $hwnd))
           ;; Every retirement path, including WAT-native modal tree teardown,
           ;; must release this instance's focus. Do this before host callbacks
           ;; can observe the retired HWND. Preserve any unrelated live focus;
@@ -465,6 +472,10 @@
           (call $wnd_unicode_reset_slot (local.get $i))
           (call $wnd_extra_reset_slot (local.get $i))
           (call $wnd_z_reset_slot (local.get $i))
+          ;; Teardown imports above can reenter USER and rearm this HWND while
+          ;; its record still exists. Retire those registrations too, before
+          ;; the slot becomes reusable; no host callback occurs in this gap.
+          (call $timer_kill_hwnd (local.get $hwnd))
           ;; Clear the whole 24-byte record, under the lock: zeroing the hwnd
           ;; is what publishes the slot as free, and a claim that read it
           ;; half-cleared would inherit this window's parent and style.

@@ -36,8 +36,40 @@ current dependency signatures. Once compiled, five existing assertions expose
 a separate dependency: direct `wnd_table_remove` does not cancel timers,
 including the modal `win16_destroy_finish` route and numeric-reuse cleanup.
 Those assertions remain unchanged; fixing that production lifetime behavior
-is outside the wiring-only repair. Evidence:
+is handled by the window-timer retirement fix below. Wiring-only evidence:
 `scratch/runs/win16-message-regressions-20261211T2996/`.
+
+## Window timer retirement
+
+[DestroyWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow)
+destroys window timers. [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer)
+identifies each window timer by HWND and ID, while NULL-HWND timers belong to
+the calling thread. [KillTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-killtimer)
+does not retract already-posted WM_TIMER messages, and DispatchMessage may
+still invoke a TIMERPROC from a message already retrieved by the application.
+
+`wnd_table_remove` owns final timer retirement for every removal route,
+including Win16 modal completion and direct dialog-frame teardown. It ignores
+NULL, cancels the matched HWND's registrations before host teardown can pump
+messages, then cancels registrations rearmed during teardown before releasing
+the window slot. The final sweep precedes unpublication and slot reuse; it
+cannot cancel timers belonging to a later generation. No host import runs
+under the timer lock. Existing destruction queue purges retain their own
+semantics; retirement adds no queue purge and preserves unrelated windows and
+thread timers. This tests deterministic same-thread reentry, not an arbitrary
+concurrent SetTimer/destruction race or a real Windows reference trace.
+
+`test-window-timer-retirement.js` runs the whole canonical module without WAT
+replacement or additional exports. Public x86 SetTimer/KillTimer/DestroyWindow
+and existing host dialog teardown exports cover direct and recursive removal,
+readiness, host rearming, slot generations, deliberate numeric HWND reuse,
+retained callbacks and posted messages. A generated NE guest uses actual far
+USER.10/218/88 thunks for two modal lifetimes with reused narrow HWNDs, child
+timers, ID zero, a TIMERPROC and WM_DESTROY rearming. The handed-off extraction
+fixture also retains all nine original behavioral assertions. Before the fix,
+the shipped module emits dead-HWND timers in the direct, reentrant and Win16
+modal cases; after the fix these pass. Evidence:
+`scratch/runs/win16-window-timer-retirement-20261211T3004/`.
 
 ## WaitMessage observes new work
 
