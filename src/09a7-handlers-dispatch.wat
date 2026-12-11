@@ -2049,6 +2049,8 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
 ;; 762: GetWindowLongA(hWnd, nIndex)
+  ;; Read-only owner authority for shared-desktop extended-style queries.
+  (export "wnd_get_exstyle" (func $ctrl_get_ex_style))
   (func $handle_GetWindowLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Retired rows retain fields during teardown. Absence still admits the
     ;; existing desktop/renderer STYLE fallback and unknown-HWND policy.
@@ -2102,7 +2104,11 @@
     ;; drop the bits the window was created with.
     (if (i32.eq (local.get $arg1) (i32.const -20))  ;; GWL_EXSTYLE
       (then
-        (i32.store offset=0 (global.get $reg_base) (call $ctrl_get_ex_style (local.get $arg0)))
+        (i32.store offset=0 (global.get $reg_base)
+          (if (result i32) (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+              (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+            (then (call $host_get_window_info (local.get $arg0) (i32.const 10)))
+            (else (call $ctrl_get_ex_style (local.get $arg0)))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     (if (i32.ge_s (local.get $arg1) (i32.const 0))
       (then
