@@ -135,3 +135,58 @@ whole run ~28 s. The raster dominates (the window counts only 1000 blocks
 per batch), so interpreter flags move it little. Stats `76062 API calls,
 6000 batches`, end sha `f345d0b7...c41b`, equal across D, D, XCN
 (`--uop-opt=0x6ffdb7 --no-fpu-direct`) and X (`--uop-opt=0xffdb7`).
+
+## Fresh current-default first movement (2026-12-11, task 3592)
+
+The original registered Venice demo works at current defaults without a
+runtime repair. Evidence:
+`scratch/runs/tr2-current-first-gameplay-runtime-fix-20261211T3592/`.
+Fresh Node 24.18.1 locked full build passed; tested source HEAD
+`258205f745fc90e5f4b818c4a8c0ca912953703d`, no tracked working diff, module
+SHA-256 `27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`.
+The 909,824-byte original TOMB2.EXE matches provenance SHA-256
+`0811efa84bfab8c458b9e29976088152db4c14601a99ca4910c75a2d009233aa`;
+both registered DATA files were present and hashed before running. No recovery
+download, media modification, old module or snapshot was used.
+
+The old Options-first description above is historical. Current `lib/apps.js`
+seeds `FullScreenBPP=32`; this fresh registered launch went straight into
+Venice, with no title menu and no Options sheet to click. The DLL graph loaded
+the genuine COMCTL32 PE and completed DllMain, so this was not a builtin
+property-sheet substitution. This run does **not** prove the historical
+640x480 High Color Options/default-Z/native mouse-OK route. Current defaults
+were preserved instead of removing the registry seed to manufacture that route.
+
+Launch through maintained `tools/bounded-control-driver.cjs`, inside a finite
+`tools/native-supervise.cjs` scope and one emulator lock:
+
+```sh
+node test/run.js --app=tomb_raider_2_demo --no-build --wasm=FRESH_MODULE \
+  --control-stdin --frozen --quiet-api --quiet-blocks \
+  --trace-input-dispatch --max-seconds=1100 --max-batches=2000000 --stuck-after=0
+```
+
+`FRESH_MODULE` is the run's retained `tested.wasm`, copied immediately after
+the new build. No clock, CPU-capacity, renderer, audio, thread or settings
+override: default service clock at 5000 blocks/s, cooperative scheduling,
+software GPU-stream executor, ordinary audio configuration. The input trace's
+legacy `clock=batch` label denotes the deterministic publish path, as documented
+in `docs/cli-run.md`; it does not select the historical batch clock.
+
+At batch 1100, Lara stood in the Venice alley. Native balanced Left down at
+1100/up at 1250 changed her heading, reviewed at 1280. Native Up down at
+1280/up at 1430 moved her forward; the 1460 frame shows her running farther
+up the alley with corresponding wall/ground displacement. DispatchMessageA
+observed the four edges at 1124, 1257, 1303 and 1437. The final snapshot
+reported physical input released. Stopped at this first response, without
+combat or further level progress. Three selected images retain initial alley,
+turn and forward response (`options.png` is the initial alley, despite its
+pre-observation filename).
+
+Normal control quit was acknowledged; guest, controller and outer scope exited
+0, both output streams reached EOF and gzip finish/fsync, native receipt reports
+no leaks. The run rendered 29 D3DIM frames with zero declines; these are runtime
+diagnostics, not performance results. Audio quality/browser behavior and the
+Options interaction remain untested. Load-PE caller gate passed; no new tests
+or artificial RED/GREEN repair claim. Existing shared-heap consumer and NE
+retirement fixes were preserved.
