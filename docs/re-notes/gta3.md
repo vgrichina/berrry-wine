@@ -61,6 +61,43 @@ check full-tree inclusion, both audio aliases, required-media and identity
 refusals, eager/streamed classes, local-only browser registry parity,
 software executor selection and the balanced present-only input plan.
 
+### Original media recovery check (2026-12-11, ops box)
+
+Evidence: `scratch/runs/gta3-media-recovery-20261211T2900/`.
+The registered `portable-1.0/` root, executable, source README and generated
+`.wine-assembly-browser.json` are still absent. The candidate root has only
+`discs/`, `install-disc/` and `unpacked/`; the disc directory has no images.
+The README referenced below as the portable source record is not present.
+No concrete portable download URL or recoverable source archive was found in
+the inspected local records. The retail Archive.org recovery recipe in
+`gta3-byo-20261202.md` describes different media and does not supply this tree.
+
+Read-only recovery searched accessible files in `/home/user`, `/tmp`,
+`/mnt`, `/opt` and `/var/tmp`, checked the download/restore locations and
+the December 8–10 compressed session records, and indexed 229 of 231 local
+ZIP/7z/RAR/ISO/tar archives without extraction. No portable payload or source
+README was found. The two failed indexes were AppleDouble `._` sidecars for
+Heroes III archives; inaccessible system-private directories are recorded
+in the search log. No loose file of the required EXE's 2,383,872-byte size
+was found under `/home/user` or `/tmp`.
+
+The existing `unpacked/App_Executables/gta3.exe` hashes to the documented
+protected retail identity `2893825d...`, so it was not launched or substituted.
+Its `Mss32.dll` **does** match the required complete SHA-256
+`d82c6770d80c04318cdba0a504443f233fb2347b428bc672adaa01f71f27b649`;
+this one recovered component does not establish a complete portable fixture.
+No files were copied from the retail installation into a fabricated tree.
+
+`node tools/gen-gta3-manifest.js --check` was attempted once and refused the
+missing portable EXE before manifest generation. The focused synthetic
+manifest regression passes; it is not a game run. No guest was launched,
+no emulator defect was demonstrated, and no New Game, movement or gameplay
+snapshot/restore verdict is possible on this box yet. The external dependency
+is the owner's original full portable tree at the registered path, with both
+pinned identities, original source README and all media, followed by manifest
+generation/check as above. The existing owner/laptop request was accepted via
+Telegram **4099** on December 11; this check sent no duplicate request.
+
 - Tree: `test/binaries/candidates/gta3/portable-1.0/`, staged by another
   session (see the candidate README for its source).
 - `gta3.exe`: 2,383,872 bytes, SHA-256
