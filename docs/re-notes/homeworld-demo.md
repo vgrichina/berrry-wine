@@ -150,3 +150,48 @@ restored +20 to S14656 with byte-identical image:
 selected and one ordinary H press/release delivered. A new visible consequence
 remains unproved; inherited RU650/completed harvest is not new progress:
 [homeworld-original-collector-gameplay-20261205.md](homeworld-original-collector-gameplay-20261205.md).
+
+## Fresh current-main first fleet control (2026-12-11)
+
+`scratch/runs/homeworld-current-first-gameplay-runtime-fix-20261211T3576/`
+records one fresh original-media boot on main `54ecf70c5`. Node 24.18.1
+locked full build passed; the prelaunch module SHA-256 was
+`7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+The registered installed payload was already complete: no fetch, reinstall,
+guest patch, registry override, old module or snapshot was used. All 17 pinned
+installed/manifest files remained unchanged. Investigation was limited to
+ordinary play, public emulator metadata and API tracing; no Homeworld code
+inspection, disassembly or memory dump was performed.
+
+The command used `--app=homeworld_demo --no-build --quiet-api --quiet-blocks
+--control-stdin --frozen --no-close --trace-input-dispatch`, with the default
+1000-block quantum, service clock/5000 blocks per second, cooperative threads,
+audio and renderer settings. Main menu appeared by batch 50000. Ordinary
+Single Player (320,221), default Kushan START (554,448), and training-alert
+START (322,267) reached the rendered Mothership intro by 336200. Escape
+skipped it; Home selected the documented Mothership camera view before the
+movement comparison. A short Scout click did not select; a subsequent
+1500-batch down / 5000-batch post-release window did. This is not evidence
+of an input API fault.
+
+At 405000, `selected-before-order.png` shows **7 x SCOUT** and seven health
+bars. M down/up and pointer (450,350) produced the ordinary movement disk
+(`move-disk.png`, 410500, displayed distance 300 m). Exactly one destination
+click, down at 410500 and up at 412000, followed by 10000 batches produced
+`move-response.png` at 422000: the selected Scouts turned and displaced from
+an arc left/below Kharak into a lower/right arrangement. The planet remains
+in approximately the same screen region and `7 x SCOUT` persists. No camera
+input occurred during this comparison. The run stopped there; no runtime
+repair, deeper mission, construction, combat, performance or audio claim is
+made.
+
+Shutdown is **FAILED/UNKNOWN**: after the controller's finish request, the
+outer tool returned 143 before either a native-supervisor terminal receipt
+or controller close receipt was written. Both gzip logs are incomplete, so
+their API/input trace output is unavailable. The input commands, successful
+step/capture replies and personally reviewed PNGs survive separately; they
+support the visible gameplay observation, not a clean-exit claim. The known
+guest PID and matching runtime/controller commands were absent afterwards;
+no endpoint was reused and no further guest was launched. No Boat box was
+created. A different worker rebuilt the shared module later; the run records
+the prelaunch identities and subsequent source/module differences explicitly.
