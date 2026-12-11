@@ -2575,7 +2575,14 @@
 
   ;; 133: IsChild
   (func $handle_IsChild (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $wnd_is_child (local.get $arg0) (local.get $arg1)))
+    ;; Public endpoints must still denote windows. Retired rows retain their
+    ;; hierarchy during teardown; internal callback/filter walks still need it.
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (i32.or
+            (call $wnd_lookup_retired (local.get $arg0))
+            (call $wnd_lookup_retired (local.get $arg1)))
+        (then (i32.const 0))
+        (else (call $wnd_is_child (local.get $arg0) (local.get $arg1)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)
   )
 
