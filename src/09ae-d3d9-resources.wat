@@ -1356,7 +1356,11 @@
     (if (i32.or (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 3))
       (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 5))) (then
       (if (i32.load offset=56 (local.get $wa)) (then
-        (call $d9r_forget_texture (local.get $wa))))))
+        (call $d9r_forget_texture (local.get $wa))))
+      (call $d9g_tex_forget (local.get $wa))))
+    (if (i32.or (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 6))
+      (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 7))) (then
+      (call $d9g_buffer_forget (local.get $obj))))
     (if (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 0xd3d90003)) (then
       (call $d3d9_lights_free (i32.load offset=22312 (local.get $wa)))
       (call $d3d9_shader_unbind (i32.load offset=22052 (local.get $wa)))

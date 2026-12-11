@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // The D3D9 GPU-stream buffer cache (src/09akg-d3d9-gps.wat $d9g_buffer,
-// 64 slots, round-robin eviction) must not evict the index buffer an indexed
-// draw has just looked up when the same draw then looks up its vertex buffer.
+// 1024 slots hashed by buffer object, 8-slot probe window, a full window
+// evicts one of its slots in rotation) must not evict the index buffer an
+// indexed draw has just looked up when the same draw then looks up its
+// vertex buffer.
 //
 // GTA III (RenderWare on D3D8) crashed in its first controllable frame with
 // "software executor: DRAW ...: ibuf N was never created or was released":
@@ -11,11 +13,14 @@
 // and evicted that slot, releasing the index buffer's executor id ahead of
 // the DRAW that names it.
 //
-// The frame below reproduces that order: one DIP puts the index buffer in
-// slot 0, 62 DrawPrimitive calls on fresh vertex buffers fill slots 2..63 so
-// the pointer wraps to 0, and a last DIP on a 64th vertex buffer hits the
-// index buffer at the pointer and misses the vertex buffer. Before the fix
-// (4d8eac124^) the software executor fails that DRAW and the stream dies.
+// The frame below reproduces that order on the hashed cache: the vertex
+// buffers are picked so that each has the index buffer's home slot, so all
+// share its probe window. One DIP puts the index buffer and the first
+// vertex buffer in the window, six DrawPrimitive calls fill it, and eight
+// more DIPs each hit the index buffer and miss a fresh vertex buffer on the
+// full window -- the eviction rotation passes every slot of the window, the
+// index buffer's included. Without the pin the software executor fails a
+// DRAW ("ibuf N was never created or was released") and the stream dies.
 //
 // Self-contained: a synthetic PE (tools/kernel32-native-fixture.js) in the
 // render harness, real x86 CALLs into d3d9.dll's exports and the published
@@ -29,8 +34,9 @@ const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
 const apis = require('../src/api_table.json');
 
-// vb0 + 62 DrawPrimitive buffers + the last DIP's buffer.
-const VBUFS = 64;
+// The first DIP's buffer, six DrawPrimitive buffers, eight more DIPs'.
+const VBUFS = 15;
+const CANDIDATES_MAX = 60000;  // vertex buffers to pick the colliding homes from, at most
 const RED = 0xffff0000, BLUE = 0xff0000ff;
 const bits = n => new Uint32Array(new Float32Array([n]).buffer)[0];
 
@@ -110,11 +116,13 @@ async function main() {
     [x, y, .5, 1].forEach((n, j) => w(vertices + i * 20 + j * 4, bits(n)));
     w(vertices + i * 20 + 16, RED);
   });
-  const buffer = index => {
-    const len = index ? 6 : 60;
+  const create = index => {
     ok(index ? 'IDirect3DDevice9_CreateIndexBuffer' : 'IDirect3DDevice9_CreateVertexBuffer',
-      device, len, 0, index ? 101 : 0x44, 1, out, 0);
+      device, index ? 6 : 60, 0, index ? 101 : 0x44, 1, out, 0);
     const b = r(out); assert(b);
+    return b;
+  };
+  const fill = (b, index) => {
     ok('IDirect3DBuffer9_Lock', b, 0, 0, out, 0);
     const data = r(out); assert(data);
     if (index) [0, 0, 1, 0, 2, 0].forEach((v, i) => e.guest_write8(data + i, v));
@@ -122,8 +130,15 @@ async function main() {
     ok('IDirect3DBuffer9_Unlock', b);
     return b;
   };
-  const ib = buffer(true);
-  const vbs = Array.from({ length: VBUFS }, () => buffer(false));
+  // $d9g_buf_slot's home: the top 10 bits of guest address * 0x9E3779B1.
+  const home = b => (Math.imul(b, 0x9E3779B1) >>> 22) & 1023;
+  const ib = fill(create(true), true), h = home(ib);
+  const vbs = [];
+  for (let n = 0; vbs.length < VBUFS; n++) {
+    assert(n < CANDIDATES_MAX, `${VBUFS} vertex buffers homed at the index buffer's slot ${h} (found ${vbs.length})`);
+    const b = create(false);
+    if (home(b) === h) vbs.push(fill(b, false));
+  }
 
   ok('IDirect3DDevice9_SetRenderState', device, 137, 0);
   ok('IDirect3DDevice9_SetRenderState', device, 22, 1);
@@ -140,11 +155,11 @@ async function main() {
     ok('IDirect3DDevice9_DrawIndexedPrimitive', device, 4, 0, 0, 3, 0, 1);
   };
   dip(vbs[0]);
-  for (let i = 1; i < VBUFS - 1; i++) {
+  for (let i = 1; i < 7; i++) {
     ok('IDirect3DDevice9_SetStreamSource', device, 0, vbs[i], 0, 20);
     ok('IDirect3DDevice9_DrawPrimitive', device, 4, 0, 1);
   }
-  dip(vbs[VBUFS - 1]);
+  for (let i = 7; i < VBUFS; i++) dip(vbs[i]);
   const presented = com('IDirect3DDevice9_Present', device, 0, 0, 0, 0);
 
   const stat = i => e.d3d9_gps_stat(i) >>> 0;
@@ -158,7 +173,7 @@ async function main() {
   assert.equal(presented, 0, 'Present');
   assert.equal(st.declines, 0, JSON.stringify(st));
   assert.equal(st.bufferDraws, VBUFS, `every draw went out from the buffer cache ${JSON.stringify(st)}`);
-  assert.equal(st.bufferHits, 1, `only the last DIP's index buffer hit ${JSON.stringify(st)}`);
+  assert.equal(st.bufferHits, VBUFS - 7, `each later DIP's index buffer hit ${JSON.stringify(st)}`);
   assert.equal(st.gpuFrames, 1, JSON.stringify(st));
 
   ok('IDirect3DDevice9_GetBackBuffer', device, 0, 0, 0, out);
