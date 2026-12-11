@@ -456,6 +456,12 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
+    ;; Windows WINDOWPLACEMENT is 44 bytes; reject before any output effects.
+    (if (i32.ne (call $gl32 (local.get $arg1)) (i32.const 44))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     ;; length = 44
     (call $gs32 (local.get $arg1) (i32.const 44))
     ;; flags: WPF_RESTORETOMAXIMIZED (0x0002) when this icon will come back
