@@ -143,3 +143,55 @@ the sole fresh run at402 before another placement or camera scrolling. This
 adds no progress beyond the prior two connected placements; batch288FAIL
 bottomOrange262 remains. Exact disk-stop/native closure limits and the
 unexecuted ordinary left-edge next control are recorded in the note.
+
+## Fresh current-main first creature pick/drop (2026-12-11)
+
+Evidence: `scratch/runs/dungeon-keeper-current-first-control-runtime-fix-20261211T3608/`.
+The original installed demo reaches the first dungeon and accepts a genuine
+Imp pickup and drop at registered defaults. No emulator repair was justified.
+Original binary/input observations here concern only the emulated Win98 guest.
+
+The 166 installed files total 19,754,866 bytes. All members match the sizes and
+CRCs in the pinned original `KDDATA.EXE` catalog; the documented installer,
+KEEPER95, Miles, first-map and sound SHA-256 anchors match. The run retains all
+166 current SHA-256 pins. This was read-only verification, with no extraction,
+recovery, media substitution or guest writes.
+
+`final-original3/launch.json`, `commands/` and `ledger.jsonl` retain the complete
+fresh ordinary menu route. Launch used Node24, current built module, default
+1000-block batches, service clock/5000 blocks per second, cooperative threads,
+software rendering and actual registered audio/media. No historical module,
+snapshot, private-state replay, guest patch or clock/capacity override was used.
+The runtime Git base was `5eab0017968effc77aae9a1376ff7e4bc865a49e`;
+`runtime.diff` records the unrelated foreign Red Alert registry hunk.
+
+After Escape dismissals, ordinary relative movement and a balanced left click
+at host320,130 select Start New Game. Level initialization is substantial:
+the apparent portal stall at main EIP0x47969c is a finite terrain-table lookup,
+not an established optimizer or timer defect. Another15,000 default batches
+completed initialization; all eight multimedia timer slots were empty during
+the lookup. Do not infer a CPU-capacity fix from the unchanged portal image.
+
+In the fresh dungeon, the empty hand hovers owned Imp19 at guest200,320
+(host200,250). One balanced left press/release at26656/26756 produces hand
+index19, flags15→29 and creature state14→38, first observed at27256. A relative
+move0,-70 puts the cursor over owned claimed slab41,63 (kind11). One existing
+ordinary `rclick:200:180` at27656 empties the hand; at27856 the same living
+Imp19 has flags15, dropping state91 and position32128,48768,1024, changed from
+32128,48512,256. A repeated zero-step read confirms this world state. Input is
+released, gold remains5000, and the task quits at this first drop response.
+Ground contact is deliberately unobserved. The final PNG is the last natural
+presentation, which can lag the read-only simulation observation; native
+identity/state/position changes establish the actual pickup/drop, rather than
+cursor movement alone. No dig, room placement, portal construction or later
+objective was attempted.
+
+Two earlier scopes remain recorded: the first acknowledged normal guest Quit
+but its task controller failed joining log streams (`map(finished)` passed an
+index as options); the second proved pickup but closed after unsupported
+`rmousedown` admission. That command exists only in older unpublished notes,
+not current main. Neither closed endpoint was reused. The final fresh run uses
+current main's existing `rclick`, with game/controller/native/outer exit0,
+both log EOF and no tracked process leak. The Node24 locked full build and
+LoadPE-caller gate passed. No RED/GREEN repair or new tracked test is claimed
+for this working route.
