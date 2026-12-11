@@ -500,7 +500,7 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
-  ;; 303: GetParent — STUB: unimplemented
+  ;; 303: GetParent
   ;; GetParent(hwnd) — 1 arg stdcall, return parent hwnd or 0
   (func $handle_GetParent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Retired rows retain hierarchy during teardown; only live targets may
@@ -508,7 +508,12 @@
     (i32.store offset=0 (global.get $reg_base)
       (if (result i32) (call $wnd_lookup_live (local.get $arg0))
         (then (call $wnd_get_parent_api (local.get $arg0)))
-        (else (i32.const 0))))
+        (else
+          (if (result i32) (i32.and
+                (i32.ne (local.get $arg0) (i32.const 0))
+                (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+            (then (call $host_get_window_info (local.get $arg0) (i32.const 15)))
+            (else (i32.const 0))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 

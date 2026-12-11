@@ -110,7 +110,8 @@ async function main(module) {
    const last=a.call(a.rd(iat('GetLastError')));
    check(label+' HWND',()=>assert.equal(result,expected));
    check(label+' no mutation',()=>assert.deepEqual(after,before));
-   check(label+' no host effects',()=>assert.deepEqual(effects,[]));
+   check(label+' read-only query path',()=>assert.deepEqual(effects,
+     !h||e.wnd_lookup_live(h)||e.wnd_lookup_retired(h)?[]:[['get_window_info',h|0,15]]));
    // Existing emulator policy only; no numeric Windows 98 error claim.
    check(label+' inherited LastError',()=>assert.equal(last,0x12345678));
    console.log('OBS '+JSON.stringify({label,h,result,last}));
