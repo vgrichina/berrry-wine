@@ -59,7 +59,17 @@ const XMS_SIZE = GUEST_RAM_SIZE - XMS_BASE;
 const LIN_MASK_REAL = 0x000FFFFF;          // 8086: twenty address lines
 const LIN_MASK_FLAT = GUEST_RAM_SIZE - 1;  // A20 on, extended memory in play
 const THREAD_BASE = GUEST_RAM + GUEST_RAM_SIZE;   // decoded op stream lives here
-const THREAD_SIZE = 0x100000;
+// 8MB. It was 1MB, sized for real-mode demos, and a flat 32-bit game's hot
+// code does not fit in that: each entry compiles its whole reachable subgraph
+// (about 12KB of words a program in DOOM), and DOOM's per-frame working set is
+// a few MB of those. With 1MB, entryFor's quarter-headroom test recycled the
+// arena 40-50 times a guest second during the attract demo, every recycle
+// recompiled the frame loop from scratch, and compileProgram took 41% of the
+// host's time against 13% in wasm -- 2.5-3.5 effective MIPS on a host that
+// runs the same program at 30+ once it stops. At 8MB a 30 s DOOM run recycles
+// zero times and holds ~5.6MB. The cost is address space (this and IPHIST,
+// which is sized from it), touched only as far as compiles reach.
+const THREAD_SIZE = 0x800000;
 // Shadow return stack. A `ret` reads its target off the guest stack, so no
 // arena address can be baked into it and every return would otherwise hand
 // control back to the host -- on mars.exe that was 103 dispatches per JS round
