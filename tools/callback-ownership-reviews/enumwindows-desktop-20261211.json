@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_dispatch",
+      "baseSHA256": "4275a36780b008c15228f72d02e4144375b1bd1ffa7678970f0d6bded3b51e99",
+      "sha256": "082376c58b78dac54425ac0f8c6ea88a3959afad35d87fe92fc17b68e992135e",
+      "reason": "EnumWindows mode 0 now stores an invocation-owned desktop top-level snapshot in its otherwise unused thread field, alongside existing mode 2 foreign-child lists. The existing guest-stack frame saves/restores each outer invocation pointer, mode, cursor and continuation. Exhaustion and callback FALSE free the current mode-0 list before restoring the outer frame; mode 1 retains its thread ID and is never freed. Dispatch validates each stored full HWND generation through selector 24 and excludes current WS_CHILD targets before using the unchanged WNDENUMPROC stdcall frame/EIP transition. Mode 2 descendant validation, mode 1 thread filtering, NULL callback policy and callback continuation ownership stay unchanged. Public two-client actual x86 callbacks, early stop, nested calls and existing mode-1/2 regression tests validate the extension."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_finish",
+      "baseSHA256": "45ea4c814a7b8137f71ab69e766ff4c1e0ae8ef5b5f5d5bcd25afe755890a466",
+      "sha256": "3002bf6af0ab71289875c29556e2e7da55c3a0ab80316856dfc4080d183f38d4",
+      "reason": "EnumWindows mode 0 now stores an invocation-owned desktop top-level snapshot in its otherwise unused thread field, alongside existing mode 2 foreign-child lists. The existing guest-stack frame saves/restores each outer invocation pointer, mode, cursor and continuation. Exhaustion and callback FALSE free the current mode-0 list before restoring the outer frame; mode 1 retains its thread ID and is never freed. Dispatch validates each stored full HWND generation through selector 24 and excludes current WS_CHILD targets before using the unchanged WNDENUMPROC stdcall frame/EIP transition. Mode 2 descendant validation, mode 1 thread filtering, NULL callback policy and callback continuation ownership stay unchanged. Public two-client actual x86 callbacks, early stop, nested calls and existing mode-1/2 regression tests validate the extension."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_window_walk_begin",
+      "baseSHA256": "f90ba354c906ca73268698454c3beb7075458638695e4bbb255aa9abc34985b5",
+      "sha256": "a3a22a4c2a1e45a140665ac8c123b70332129e1b8cbeac5aa2e366ccb911bf03",
+      "reason": "EnumWindows mode 0 now stores an invocation-owned desktop top-level snapshot in its otherwise unused thread field, alongside existing mode 2 foreign-child lists. The existing guest-stack frame saves/restores each outer invocation pointer, mode, cursor and continuation. Exhaustion and callback FALSE free the current mode-0 list before restoring the outer frame; mode 1 retains its thread ID and is never freed. Dispatch validates each stored full HWND generation through selector 24 and excludes current WS_CHILD targets before using the unchanged WNDENUMPROC stdcall frame/EIP transition. Mode 2 descendant validation, mode 1 thread filtering, NULL callback policy and callback continuation ownership stay unchanged. Public two-client actual x86 callbacks, early stop, nested calls and existing mode-1/2 regression tests validate the extension."
+    }
+  ]
+}
