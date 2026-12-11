@@ -1616,9 +1616,9 @@
   ;; exact Win32 contract: it remembers the owner only when its own disable
   ;; changed state, then re-enables the owner after destroying the sheet.
   (func $handle_EnableWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $idx i32) (local $style i32) (local $new_style i32) (local $prev_disabled i32)
-    (local.set $idx (call $wnd_table_find (local.get $arg0)))
-    (if (i32.eq (local.get $idx) (i32.const -1))
+    (local $style i32) (local $new_style i32) (local $prev_disabled i32)
+    ;; NULL can match an empty table slot; retired rows are not windows.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
