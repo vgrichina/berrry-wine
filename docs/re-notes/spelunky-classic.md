@@ -5,6 +5,79 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Current browser loading investigation (2026-12-11, task 3188)
+
+Evidence: `scratch/runs/spelunky-browser-loading-stall-20261211T3188/`.
+The reported loading stall was **not reproduced in headful Chrome
+151.0.7922.108 on this Linux box**. No emulator repair is justified by this
+observation, and it does not establish Safari/M1 correctness.
+
+The first ordinary browser launch used a fresh profile, the registered
+original manifest, default Threads/render/audio settings and
+`?debug&perf&rpc-census`. The stored Threads preference was NULL and the
+running backend was a guest main Worker. EXE and supersound hashes match
+SOURCES.md. All manifest inputs are hashed in `media.json`; none were patched
+or replaced. The actual fetched module was
+`6594a90111bdce1320232bdbcf1c8c60288fef302a1d22340c71327fc0f7a419`.
+It includes another worker's pending stock-text changes over main
+`d37b087d24f132c89a2209f729b516f66af8836b`; `baseline.diff` and
+`compiler-inputs.json` identify this separately from committed main.
+
+A separate fresh scope excludes that WIP. The canonical compiler reads all
+157 WAT inputs from committed main `d37b087d24f132c89a2209f729b516f66af8836b`
+and serves the resulting bytes in memory at the default module URL. The
+actual browser response hash is
+`3b382d190182d2d1bc0b1ecf3d3068971d1a34f45b582d81af69dcb08e96b922`;
+`committed-main/committed-build.json` retains the input hashes and recovery
+recipe, without a module archive. Host/browser JavaScript has no working
+diff. With the original registered media and no guest input, Loading passes
+and the intro advances to 528 presentations. The reviewed
+`committed-main/final.png` shows the original story text. The main thread is
+runnable while its sibling is explicitly suspended (`suspendCount=1`).
+Both the native receipt and outer tool exit are zero, with `leaked=false`;
+guest memory, CPU/render Workers, browser, server and profile are released.
+The title/input observations below belong to the separate WIP-module run.
+
+During the splash the guest main's sampled yield is zero, its PC changes,
+and retired work rises from 44,700,959 to 1,870,786,538 before D3D starts.
+There are no GPU doorbells in that loading window. The registered files have
+already arrived; this is guest loading work, not an observed asset-fetch,
+guest-thread or renderer wait. The typed RPC timing rings retain bounded
+clock-publication/read and slice observations without adding clock reads or
+changing deadlines. They do not prove QPC/timer behavior on the owner device.
+
+The browser then renders the intro and title. Native XSendEvent Return
+down/up pairs skip the remaining intro; a two-second Left hold visibly moves
+the title player left. `title-check.png` and `title-after-left.png` are the
+reviewed pair. The supersound Worker starts at `0x865d06`; subsequent voice
+ring refreshes and presentations continue, without a recorded page/Worker
+exception or fatal report. The final observation has 2,356 presentations.
+Audio is enabled and voice activity is observed; audibility was not assessed.
+No level or deeper-play route was needed.
+
+Default WebGL initialization is unavailable in this Chrome environment:
+the render Worker reports the unsupported `experimental-webgl` fallback
+attempt and selects the existing software executor. No renderer override was
+used. This materially limits comparison with hardware WebGL on Safari/M1.
+
+The ordinary browser's stop releases guest memory, retires CPU/render
+Workers, closes its server and removes its profile. Its native receipt is
+exit 0 with `leaked=false`; the outer execution tool returned 143 for an
+unknown reason, so that wrapper remains **UNKNOWN**, not a clean wrapper
+pass. Its closed endpoint was never reused. Earlier scopes record a lock
+refusal (no browser started) and an aborted local-port collision; neither is
+a game result. Later investigation uses a separate fresh scope and an
+OS-assigned port.
+
+The Node 24 locked full build and the existing browser Threads fatal-report,
+CLI register-fingerprint and scheduler-formatting tests pass. These are
+baseline checks, not FAIL-before/PASS-after evidence for a new runtime fix.
+The missing observation is a **current stalled owner-device run** with exact
+browser/device/build, last console/Worker error, and loading/clock/producer
+state. The older Safari silent exit and `_CIlog` trap in the later sections
+must not be substituted for that observation. No clock, memory, wait, timeout, guest media,
+configuration or readiness behavior was changed.
+
 ## CLI scheduler diagnostic formatting (2026-12-11, task 2936)
 
 The released 2924 after-profile records 199 self samples in
