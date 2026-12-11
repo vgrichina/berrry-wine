@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_dispatch",
+      "baseSHA256": "a76153ee94b314653c0c86946b8d9994664652a00d08ba41217dfa18337711a0",
+      "sha256": "8a373a65ba499b7e870f45785929955b7a25569d6bd4b89de37f746969cd42ee",
+      "reason": "Review 20261211 creator-filter enumeration: preserve the caller continuation and all nine outer walk fields in a 36-byte guest stack spill; restore them before resuming the exact saved return after real stdcall RET 8. Nested walks own independent filters, slots, payloads and BOOL state. No silent rejection of valid nested callbacks. Nonchild thread selection uses existing published creator metadata, excludes unknown creator zero, ignores visibility/popup ownership. FALSE returns zero for thread/process enumeration, empty thread returns zero, descendant return remains unused compatibility. Public two-instance x86 tests cover distinct creators/callers, nesting, lifetime and stack/register restoration. General retained invocation ownership remains pending; no new authority or nonlocal API support."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_finish",
+      "baseSHA256": "517671e623608d05147681786b01beebbdcf0e1de9693a6982c258f6d0a03253",
+      "sha256": "204a1ab8504a91388bc5961e99d2dc344311ea4bada0dedab24ca5e75cef56f7",
+      "reason": "Review 20261211 creator-filter enumeration: preserve the caller continuation and all nine outer walk fields in a 36-byte guest stack spill; restore them before resuming the exact saved return after real stdcall RET 8. Nested walks own independent filters, slots, payloads and BOOL state. No silent rejection of valid nested callbacks. Nonchild thread selection uses existing published creator metadata, excludes unknown creator zero, ignores visibility/popup ownership. FALSE returns zero for thread/process enumeration, empty thread returns zero, descendant return remains unused compatibility. Public two-instance x86 tests cover distinct creators/callers, nesting, lifetime and stack/register restoration. General retained invocation ownership remains pending; no new authority or nonlocal API support."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_window_walk_begin",
+      "baseSHA256": "10eea6fe8546fb48775a294018c57d8dae3e4af546e4fc32d670bf628f0b0283",
+      "sha256": "ceee1f3c56b9b453cb80f960523f96f152151530e1eff65a18cad9d93772d785",
+      "reason": "Review 20261211 creator-filter enumeration: preserve the caller continuation and all nine outer walk fields in a 36-byte guest stack spill; restore them before resuming the exact saved return after real stdcall RET 8. Nested walks own independent filters, slots, payloads and BOOL state. No silent rejection of valid nested callbacks. Nonchild thread selection uses existing published creator metadata, excludes unknown creator zero, ignores visibility/popup ownership. FALSE returns zero for thread/process enumeration, empty thread returns zero, descendant return remains unused compatibility. Public two-instance x86 tests cover distinct creators/callers, nesting, lifetime and stack/register restoration. General retained invocation ownership remains pending; no new authority or nonlocal API support."
+    }
+  ]
+}

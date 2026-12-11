@@ -3909,8 +3909,7 @@
   ;; EnumChildWindows iteration state (CACA002B). The callback runs once per
   ;; child and may stop the walk by returning FALSE, so the scan position has
   ;; to survive across the guest call the way the D3D enumerators do.
-  ;; $enum_child_depth guards the re-entrant case: a callback that itself calls
-  ;; EnumChildWindows would otherwise overwrite the outer walk's position.
+  ;; Nested walks spill/restore this instance's active state on the guest stack.
   (global $enum_child_thunk  (mut i32) (i32.const 0))
   (global $enum_child_parent (mut i32) (i32.const 0))
   (global $enum_child_slot   (mut i32) (i32.const 0))
@@ -3918,6 +3917,9 @@
   (global $enum_child_lparam (mut i32) (i32.const 0))
   (global $enum_child_ret    (mut i32) (i32.const 0))
   (global $enum_child_depth  (mut i32) (i32.const 0))
+  (global $enum_child_mode   (mut i32) (i32.const 0))
+  (global $enum_child_thread (mut i32) (i32.const 0))
+  (global $enum_child_seen   (mut i32) (i32.const 0))
 
   ;; ANSI resource enumeration state (CACA0030). Resource types/names may be
   ;; integer IDs or UTF-16 strings in the PE directory; the latter are copied

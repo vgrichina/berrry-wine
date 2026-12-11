@@ -3520,18 +3520,19 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
     (call $enum_window_walk_begin
-      (i32.const 0) (local.get $arg0) (local.get $arg1) (local.get $ret))
+      (i32.const 0) (local.get $arg0) (local.get $arg1) (local.get $ret)
+      (i32.const 0) (i32.const 0))
   )
 
-  ;; EnumThreadWindows(dwThreadId, lpfn, lParam). WND_RECORDS does not yet keep
-  ;; thread ownership, so enumerate the process's top-level records rather than
-  ;; returning success without ever invoking the callback.
+  ;; EnumThreadWindows enumerates nonchild windows of the recorded creator,
+  ;; independently of the caller. Zero metadata supplies no thread identity.
   (func $handle_EnumThreadWindows (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ret i32)
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (call $enum_window_walk_begin
-      (i32.const 0) (local.get $arg1) (local.get $arg2) (local.get $ret))
+      (i32.const 0) (local.get $arg1) (local.get $arg2) (local.get $ret)
+      (i32.const 1) (local.get $arg0))
   )
 
   ;; EnumSystemCodePagesA(lpCodePageEnumProc, dwFlags). Report the process ANSI
@@ -3904,45 +3905,57 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 693: EnumChildWindows — STUB: unimplemented
-  ;; EnumChildWindows(hwndParent, lpEnumFunc, lParam)
-  ;;
-  ;; Win32 enumerates every descendant, not just immediate children, and stops
-  ;; early when the callback returns FALSE. Each callback is a guest call, so
-  ;; the walk suspends on the CACA002B continuation and resumes at the next
-  ;; slot — the same shape as the D3D device enumerators.
+  ;; Window enumeration uses CACA002B to resume after each real WNDENUMPROC.
+  ;; Active state is spilled on the guest stack for nested API calls; each
+  ;; instance retains its own current walk across guest thread switches.
   (func $enum_child_is_descendant (param $hwnd i32) (param $ancestor i32) (result i32)
     (call $wnd_is_child (local.get $ancestor) (local.get $hwnd)))
 
-  ;; Finish the walk: drop the saved API return address and resume the caller.
-  ;; EnumChildWindows reports TRUE whenever it ran, including a callback-
-  ;; requested early stop.
-  (func $enum_child_finish
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+  (func $enum_child_finish (param $result i32)
+    (local $frame i32)
+    (local.set $frame (i32.load offset=16 (global.get $reg_base)))
     (global.set $eip (global.get $enum_child_ret))
-    (global.set $enum_child_depth (i32.const 0))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
+    (global.set $enum_child_parent (call $gl32 (i32.add (local.get $frame) (i32.const 0))))
+    (global.set $enum_child_slot (call $gl32 (i32.add (local.get $frame) (i32.const 4))))
+    (global.set $enum_child_cb (call $gl32 (i32.add (local.get $frame) (i32.const 8))))
+    (global.set $enum_child_lparam (call $gl32 (i32.add (local.get $frame) (i32.const 12))))
+    (global.set $enum_child_ret (call $gl32 (i32.add (local.get $frame) (i32.const 16))))
+    (global.set $enum_child_depth (call $gl32 (i32.add (local.get $frame) (i32.const 20))))
+    (global.set $enum_child_mode (call $gl32 (i32.add (local.get $frame) (i32.const 24))))
+    (global.set $enum_child_thread (call $gl32 (i32.add (local.get $frame) (i32.const 28))))
+    (global.set $enum_child_seen (call $gl32 (i32.add (local.get $frame) (i32.const 32))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $frame) (i32.const 36)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result)))
 
-  ;; Invoke the callback for the next matching record at or after
-  ;; $enum_child_slot. parent=0 selects top-level records; otherwise it selects
-  ;; every descendant of that parent.
   (func $enum_child_dispatch
     (local $slot i32) (local $hwnd i32)
     (local.set $slot (global.get $enum_child_slot))
     (block $found (loop $scan
       (if (i32.ge_u (local.get $slot) (global.get $MAX_WINDOWS))
-        (then (call $enum_child_finish) (return)))
+        (then
+          (call $enum_child_finish
+            (if (result i32) (i32.eq (global.get $enum_child_mode) (i32.const 1))
+              (then (global.get $enum_child_seen)) (else (i32.const 1))))
+          (return)))
       (local.set $hwnd (call $wnd_slot_hwnd (local.get $slot)))
       (br_if $found
-        (i32.and
-          (i32.ne (local.get $hwnd) (i32.const 0))
-          (if (result i32) (global.get $enum_child_parent)
-            (then (call $enum_child_is_descendant
-              (local.get $hwnd) (global.get $enum_child_parent)))
-            (else (i32.eqz (call $wnd_get_parent (local.get $hwnd)))))))
+        (i32.and (i32.ne (local.get $hwnd) (i32.const 0))
+          (if (result i32) (i32.eq (global.get $enum_child_mode) (i32.const 1))
+            (then
+              ;; WS_CHILD is authoritative even when its parent is NULL.
+              ;; Popup ownership and visibility do not exclude nonchildren.
+              (i32.and
+                (i32.eqz (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x40000000)))
+                (i32.and (i32.ne (global.get $enum_child_thread) (i32.const 0))
+                  (i32.eq (call $wnd_get_thread (local.get $hwnd)) (global.get $enum_child_thread)))))
+            (else
+              (if (result i32) (global.get $enum_child_parent)
+                (then (call $enum_child_is_descendant (local.get $hwnd) (global.get $enum_child_parent)))
+                (else (i32.eqz (call $wnd_get_parent (local.get $hwnd)))))))))
       (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
       (br $scan)))
     (global.set $enum_child_slot (local.get $slot))
+    (global.set $enum_child_seen (i32.const 1))
     ;; WNDENUMPROC(hwnd, lParam), stdcall — push right to left.
     (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
     (call $gs32 (i32.load offset=16 (global.get $reg_base)) (global.get $enum_child_lparam))
@@ -3953,31 +3966,44 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (global.set $eip (global.get $enum_child_cb))
     (global.set $steps (i32.const 0)))
 
-  ;; CACA002B: the callback returned. FALSE stops the walk.
   (func $enum_child_continue
     (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
-      (then (call $enum_child_finish) (return)))
+      (then
+        ;; EnumChildWindows' return is unused; retain its existing value.
+        (call $enum_child_finish (i32.eq (global.get $enum_child_mode) (i32.const 2)))
+        (return)))
     (global.set $enum_child_slot (i32.add (global.get $enum_child_slot) (i32.const 1)))
     (call $enum_child_dispatch))
 
-  ;; Start either the EnumWindows/EnumThreadWindows top-level walk or the
-  ;; EnumChildWindows descendant walk after its public handler has removed the
-  ;; original stdcall frame.
+  ;; mode=0 process top-level, 1 requested creator's nonchildren, 2 descendants.
   (func $enum_window_walk_begin (param $parent i32) (param $callback i32)
-        (param $lparam i32) (param $ret i32)
-    (if (i32.or (i32.eqz (local.get $callback)) (global.get $enum_child_depth))
+        (param $lparam i32) (param $ret i32) (param $mode i32) (param $thread i32)
+    (local $frame i32)
+    ;; Invalid callback behavior is a compatibility guard, not a Windows oracle.
+    (if (i32.eqz (local.get $callback))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-        (global.set $eip (local.get $ret))
-        (return)))
-    (global.set $enum_child_depth (i32.const 1))
+        (global.set $eip (local.get $ret)) (return)))
+    (local.set $frame (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 36)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $frame))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 0)) (global.get $enum_child_parent))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 4)) (global.get $enum_child_slot))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 8)) (global.get $enum_child_cb))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 12)) (global.get $enum_child_lparam))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 16)) (global.get $enum_child_ret))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 20)) (global.get $enum_child_depth))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 24)) (global.get $enum_child_mode))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 28)) (global.get $enum_child_thread))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 32)) (global.get $enum_child_seen))
+    (global.set $enum_child_depth (i32.add (global.get $enum_child_depth) (i32.const 1)))
     (global.set $enum_child_parent (local.get $parent))
     (global.set $enum_child_cb (local.get $callback))
     (global.set $enum_child_lparam (local.get $lparam))
     (global.set $enum_child_ret (local.get $ret))
     (global.set $enum_child_slot (i32.const 0))
-    (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-    (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $ret))
+    (global.set $enum_child_mode (local.get $mode))
+    (global.set $enum_child_thread (local.get $thread))
+    (global.set $enum_child_seen (i32.const 0))
     (call $enum_child_dispatch))
 
   (func $handle_EnumChildWindows (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3985,7 +4011,8 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) ;; ret addr + 3 args
     (call $enum_window_walk_begin
-      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $ret))
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $ret)
+      (i32.const 2) (i32.const 0))
   )
 
   ;; 694: InvalidateRgn(hwnd, hrgn, bErase). hrgn=NULL → full client rect.
