@@ -25,10 +25,23 @@ the emulator.
 - **Keyboard.** Physical keys reach the guest as scancodes through port 60h /
   IRQ 1. This covers the arrows (E0-extended), Ctrl, Alt, Shift and F1-F12.
   Alt+Enter is taken by the window for fullscreen.
-- **Mouse.** INT 33h, with absolute positions mapped through the program's own
-  range (`pointerGrid`). Pointer lock is not used. A game that reads relative
-  mickeys and sets no range (Scorched Earth) gets accurate deltas but an offset
-  absolute position, so drive such games by keyboard.
+- **Mouse.** INT 33h. By default the host pointer's absolute position is
+  mapped through the program's own range (`pointerGrid`). An entry with
+  `dos: { mouse: 'lock' }` (Scorched Earth) is for a program that steers its
+  own cursor from relative mickeys (AX=0Bh) and sets no range, where an
+  absolute position lands offset. There a click on the picture captures the
+  pointer (Pointer Lock), and that click is not sent to the program. While
+  captured, `movementX/Y` become mickeys, 640 across the displayed picture's
+  width and the same per host pixel vertically, as a real mouse counts both
+  axes. `dos.mouseScale` multiplies them (Scorch uses 2). INT 33h integrates
+  its own position at the program's AX=0Fh ratio, clamped to the range or the
+  screen grid, so AX=03h and callbacks stay coherent (`relativeInput` in
+  `mouse-callback.js`). Esc frees the pointer. Losing the lock, blur and
+  closing the window release the guest's buttons. Touch never captures.
+  Test: `test/test-toyvm-mouse-lock.js`. Candidates not switched yet: the
+  mouse-turning shooters (Wolf3D, Blake Stone, DOOM, Heretic, Hexen, ROTT,
+  Duke3D, Descent) read mickeys too, and absolute mode stops their turning at
+  the canvas edge.
 - **Touch.** When the program is blocked waiting for a key, a tap sends
   Enter (`run.tap()`), which is enough for "press any key" screens on a
   device with no keyboard.
@@ -66,7 +79,9 @@ node tools/toyvm/dos-app-run.js --app=dos_wolf3d --guest-seconds=36 \
   - `T:key:NAME` taps a key and holds it 0.25 s.
   - `T:down:` / `T:up:` press and release separately.
   - `T:type:TEXT` types a string.
-  - `T:click:X:Y`, `T:rclick:` and `T:move:` use mode pixels.
+  - `T:click:X:Y`, `T:rclick:` and `T:move:` use mode pixels. For a
+    `mouse: 'lock'` entry they send only the motion from the previous
+    scripted point, as a captured pointer would (the first one sets the point).
   - `T:png:FILE` saves a screenshot.
 - Key names are the browser's `code` or `key` (`ArrowUp`, `ControlLeft`, `F1`,
   `a`).

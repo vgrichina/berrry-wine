@@ -741,16 +741,49 @@ function pointerGrid(r, canvas, fx, fy) {
 
 // One binding per canvas, disposed with its owner. Resolve the current run on
 // each event: a held gesture belongs to the run where it began, never a retry.
-function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
+//
+// opts.mouse === 'lock' is for programs that steer their own cursor from
+// relative mickeys (INT33 AX=0Bh) and set no range (Scorched Earth): there
+// the host pointer's absolute position means nothing to the program. A click
+// on the canvas captures the pointer (Pointer Lock; that click is not sent),
+// and while captured movementX/Y reach INT33 as motion (relativeInput). Esc,
+// blur or any lock loss releases the guest's buttons. Touch is unchanged.
+// opts.mouseScale multiplies the mickeys (default 1).
+function bindInput(canvas, getRun, win = globalThis, doc = win.document, opts = {}) {
   const listen = (target, type, fn) => { if (target) target.addEventListener(type, fn); return () => { if (target) target.removeEventListener(type, fn); }; };
   let owner = null, held = 0, last = null, activePointer = null, disposed = false;
+  const lockMode = !!(opts && opts.mouse === 'lock' && canvas && typeof canvas.requestPointerLock === 'function');
+  const scale = opts && Number(opts.mouseScale) > 0 ? Number(opts.mouseScale) : 1;
+  const locked = () => !!(doc && doc.pointerLockElement === canvas);
+  let carry = { x: 0, y: 0, mx: 0, my: 0 };
   const releaseRun = (r) => { if (r) { r.releaseKeys(); if (r.releaseMouse) r.releaseMouse(); } };
   const current = () => {
     const r = disposed ? null : getRun();
-    if (owner !== r) { releaseRun(owner); owner = r; held = 0; last = null; activePointer = null; }
+    if (owner !== r) { releaseRun(owner); owner = r; held = 0; last = null; activePointer = null; carry = { x: 0, y: 0, mx: 0, my: 0 }; }
     return r;
   };
-  const release = () => { releaseRun(current()); held = 0; last = null; activePointer = null; };
+  const release = () => { releaseRun(current()); held = 0; last = null; activePointer = null; carry = { x: 0, y: 0, mx: 0, my: 0 }; };
+  const requestLock = () => {
+    try {
+      const p = canvas.requestPointerLock();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_) {}
+  };
+  // Captured: motion only. Every event targets the locked canvas, so the
+  // window's bubbled copies are skipped rather than counted twice.
+  const lockedMouse = (r, kind, e) => {
+    const rect = canvas.getBoundingClientRect();
+    const grid = pointerGrid(r, canvas, 0, 0);
+    if (!grid || !(rect.width > 0 && rect.height > 0)) return;
+    heldAfter(kind, e);
+    const mvx = Number.isFinite(e.movementX) ? e.movementX : 0, mvy = Number.isFinite(e.movementY) ? e.movementY : 0;
+    const mc = require('./mouse-callback');
+    const perPixel = mc.MICKEYS_PER_WIDTH * scale / rect.width; // same on both axes, as a real mouse
+    const [mx, my, mdx, mdy] = mc.relativeInput(r.machine.mouse, mvx * perPixel, mvy * perPixel,
+      grid.width, grid.height, carry);
+    r.mouseInput(mx, my, held, mdx, mdy);
+    e.preventDefault();
+  };
   const cancel = (e) => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
     if (activePointer !== null && e.pointerId !== activePointer) return;
@@ -758,6 +791,16 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
   };
   const key = (method) => (e) => { const r = current(); if (!r) return; e.preventDefault(); e.stopPropagation(); r[method](e); };
   const pointer = !!win.PointerEvent, prefix = pointer ? 'pointer' : 'mouse';
+  // Pointer Events report additional button edges as pointermove, even with
+  // unchanged coordinates. Accept that edge only inside this run's owned
+  // gesture and only for the changed button. Hover/late up after blur or a
+  // retry must not transfer still-held physical buttons into a new gesture.
+  const heldAfter = (kind, e) => {
+    const changedButton = e.button === 0 ? 1 : e.button === 2 ? 2 : e.button === 1 ? 4 : 0;
+    const chord = pointer && kind === 'move' && held ? changedButton & e.buttons : 0;
+    held = kind === 'down' ? (e.buttons & 7) : (held & e.buttons & 7) | chord;
+    activePointer = held && pointer ? e.pointerId : null;
+  };
   const mouse = (kind, outside = false) => (e) => {
     if (pointer && e.pointerType !== 'mouse') return;
     const r = current();
@@ -766,6 +809,15 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
     // Window listeners catch drags released outside the canvas. Canvas events
     // bubble there too, and must not be counted twice.
     if (outside && (e.target === canvas || !held)) return;
+    if (lockMode) {
+      if (doc && doc.hidden) return;
+      if (locked()) { if (!outside) lockedMouse(r, kind, e); return; }
+      // Not captured yet: the program sees nothing, so the capturing click
+      // (and a drag begun before the lock) never presses a guest button.
+      held = 0; activePointer = null;
+      if (kind === 'down' && !outside) { canvas.focus(); requestLock(); e.preventDefault(); }
+      return;
+    }
     if (doc && (doc.hidden || doc.pointerLockElement)) return;
     const rect = canvas.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0) || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
@@ -774,14 +826,7 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
     const { x, y, width, height } = grid;
     const sameGrid = last && last.width === width && last.height === height;
     const dx = sameGrid ? x - last.x : 0, dy = sameGrid ? y - last.y : 0;
-    // Pointer Events report additional button edges as pointermove, even with
-    // unchanged coordinates. Accept that edge only inside this run's owned
-    // gesture and only for the changed button. Hover/late up after blur or a
-    // retry must not transfer still-held physical buttons into a new gesture.
-    const changedButton = e.button === 0 ? 1 : e.button === 2 ? 2 : e.button === 1 ? 4 : 0;
-    const chord = pointer && kind === 'move' && held ? changedButton & e.buttons : 0;
-    held = kind === 'down' ? (e.buttons & 7) : (held & e.buttons & 7) | chord;
-    activePointer = held && pointer ? e.pointerId : null;
+    heldAfter(kind, e);
     if (kind === 'down') canvas.focus();
     const [mx, my, mdx, mdy] = require('./mouse-callback').screenInput(r.machine.mouse, x, y, width, height, dx, dy);
     r.mouseInput(mx, my, held, mdx, mdy);
@@ -791,7 +836,9 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
   const removers = [listen(canvas, 'keydown', key('keyDown')), listen(canvas, 'keyup', key('keyUp')),
     listen(canvas, 'blur', release), listen(win, 'blur', release), listen(win, 'pagehide', release),
     listen(doc, 'visibilitychange', () => { if (doc.hidden) release(); }),
-    listen(doc, 'pointerlockchange', () => { if (doc.pointerLockElement) release(); }),
+    // Absolute mode stops at any lock taken. Lock mode starts and ends every
+    // capture with no guest button held (Esc ends one).
+    listen(doc, 'pointerlockchange', () => { if (lockMode || doc.pointerLockElement) release(); }),
     listen(canvas, prefix + 'down', mouse('down')),
     listen(canvas, prefix + 'move', mouse('move')),
     listen(canvas, prefix + 'up', mouse('up')),
@@ -800,7 +847,10 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
     listen(canvas, 'contextmenu', (e) => { const r = current(); if (r && r.machine && !r.machine.exited && !r.inputStopped) e.preventDefault(); }),
     listen(canvas, 'pointercancel', cancel), listen(win, 'pointercancel', cancel),
     listen(canvas, 'lostpointercapture', cancel)];
-  return () => { if (disposed) return; release(); disposed = true; owner = null; removers.forEach((remove) => remove()); };
+  return () => {
+    if (disposed) return;
+    if (locked() && doc.exitPointerLock) { try { doc.exitPointerLock(); } catch (_) {} }
+    release(); disposed = true; owner = null; removers.forEach((remove) => remove()); };
 }
 
 // Existing embedders retain the old export while actual launchers use bindInput.

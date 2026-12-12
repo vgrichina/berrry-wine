@@ -20,7 +20,10 @@
 //   down:NAME / up:NAME   hold / release
 //   type:TEXT    one key per character, 0.15 s apart
 //   move:X:Y / click:X:Y / rclick:X:Y   pointer at surface pixel X,Y (the
-//                picture's own resolution, as the canvas shows it)
+//                picture's own resolution, as the canvas shows it). For an entry
+//                with dos.mouse 'lock' the pointer is captured, as in the page:
+//                each move sends only the motion from the previous scripted
+//                point (the first one only sets that point), as mickeys.
 //   png:FILE     screenshot of what the canvas shows
 //
 // --log prints the machine's log (EXEC, exit codes, mode sets) with guest times.
@@ -228,7 +231,7 @@ async function main() {
   // from guest second S to the end -- the gameplay window, not the boot.
   const exitsFrom = arg('exits-from') === undefined ? null : Number(arg('exits-from'));
   let exitsAt = null;
-  const pointer = { x: 0, y: 0, buttons: 0, last: null };
+  const pointer = { x: 0, y: 0, buttons: 0, last: null, carry: { x: 0, y: 0, mx: 0, my: 0 } };
   const pngs = [];
   let ev = 0;
 
@@ -243,9 +246,16 @@ async function main() {
     if (!g) return;
     const same = pointer.last && pointer.last.width === g.width && pointer.last.height === g.height;
     const dx = same ? g.x - pointer.last.x : 0, dy = same ? g.y - pointer.last.y : 0;
-    const [mx, my, mdx, mdy] = require('./mouse-callback').screenInput(m.mouse, g.x, g.y, g.width, g.height, dx, dy);
+    const mc = require('./mouse-callback');
+    // Captured: motion since the previous scripted point, in surface pixels.
+    // The page shows the picture 4:3, and a mouse counts both axes alike.
+    const sdx = same ? x - pointer.sx : 0, sdy = same ? y - pointer.sy : 0;
+    const [mx, my, mdx, mdy] = spec.mouse === 'lock'
+      ? mc.relativeInput(m.mouse, sdx / canvas.width * mc.MICKEYS_PER_WIDTH * spec.mouseScale,
+        sdy / canvas.height * mc.MICKEYS_PER_WIDTH * 0.75 * spec.mouseScale, g.width, g.height, pointer.carry)
+      : mc.screenInput(m.mouse, g.x, g.y, g.width, g.height, dx, dy);
     run.mouseInput(mx, my, buttons, mdx, mdy);
-    pointer.last = g;
+    pointer.last = g; pointer.sx = x; pointer.sy = y;
   };
 
   const fire = (e) => {

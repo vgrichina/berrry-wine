@@ -27,6 +27,35 @@ function screenInput(mouse, x, y, width, height, dx, dy) {
     mouse.rangeY ? Math.trunc((my - mouse.y) * (mouse.ratioY || 16) / 8) : dy];
 }
 
+// A captured (Pointer Lock) mouse has no host position, only motion, so the
+// host is the mouse hardware: kx/ky is the motion in (fractional) mickeys,
+// counted the same on both axes as a real mouse counts them
+// (MICKEYS_PER_WIDTH below). The counters (AX=0Bh, callback SI/DI) get the
+// mickeys. The driver's own position moves 8/ratio units per mickey (AX=0Fh;
+// reset 8 across, 16 down), clamped to the programmed range, or to the screen
+// grid (width x height, pointerGrid's) when the program set none, so AX=03h
+// stays coherent with the motion. `carry` keeps the sub-mickey and sub-unit
+// remainders between events.
+function relativeInput(mouse, kx, ky, width, height, carry) {
+  const step = (axis, k, size, range, ratio) => {
+    const mickeysAt = carry['m' + axis] + k, unitsAt = carry[axis] + k * 8 / ratio;
+    const mickeys = Math.trunc(mickeysAt), units = Math.trunc(unitsAt);
+    carry['m' + axis] = mickeysAt - mickeys; carry[axis] = unitsAt - units;
+    const [lo, hi] = range || [0, Math.max(0, size - 1)];
+    return [Math.max(lo, Math.min(hi, mouse[axis] + units)), mickeys];
+  };
+  const [mx, mdx] = step('x', kx, width, mouse.rangeX, mouse.ratioX || 8);
+  const [my, mdy] = step('y', ky, height, mouse.rangeY, mouse.ratioY || 16);
+  return [mx, my, mdx, mdy];
+}
+
+// Mickeys for host motion across the whole displayed picture's width, at
+// scale 1: a default driver (ratio 8, the 640-unit grid) then keeps the
+// cursor under the hand. Vertical motion counts at the same mickeys per host
+// pixel. A program that scales mickeys itself (Scorched Earth's Mouse Rate)
+// gets an app-level multiplier (dos.mouseScale in lib/apps.js).
+const MICKEYS_PER_WIDTH = 640;
+
 function install(mouse, mask, segment, offset) {
   const old = mouse.callback || { mask: 0, segment: 0, offset: 0 };
   mouse.callback = { mask: mask & 0xffff, segment: segment & 0xffff, offset: offset & 0xffff };
@@ -91,4 +120,4 @@ function handback(session) {
   return false;
 }
 
-module.exports = { install, enqueue, handback, screenInput, RETURN_SEG, RETURN_OFF };
+module.exports = { install, enqueue, handback, screenInput, relativeInput, MICKEYS_PER_WIDTH, RETURN_SEG, RETURN_OFF };
