@@ -1,5 +1,7 @@
 # Caesar III demo
 
+Current fresh browser first-city housing result: [2026-12-12 placement](caesar3-browser-first-housing-placement-20261212.md).
+
 ## Original startup audio contract (2026-12-11)
 
 Run `caesar3-original-audio-20261211T2940` establishes **non-silent original
