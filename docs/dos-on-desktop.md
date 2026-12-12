@@ -135,6 +135,8 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
 | `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
 | `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the paged block path (fix 19); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~3-4 changed fps per guest second, guest at ~0.45 of real time on the loaded laptop |
+| `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw 3-7 changed fps at the default 10 MIPS |
+| `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.

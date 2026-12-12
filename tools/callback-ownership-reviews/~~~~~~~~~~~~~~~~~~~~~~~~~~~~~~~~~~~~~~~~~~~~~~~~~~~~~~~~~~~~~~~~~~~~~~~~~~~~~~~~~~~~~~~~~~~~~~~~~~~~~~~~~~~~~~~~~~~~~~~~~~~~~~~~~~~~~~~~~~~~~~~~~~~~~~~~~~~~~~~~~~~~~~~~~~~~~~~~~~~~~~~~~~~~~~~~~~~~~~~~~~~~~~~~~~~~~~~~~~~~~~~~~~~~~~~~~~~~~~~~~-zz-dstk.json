@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "37d985bc0d8f19f0a33397a6a90987d7780264adc25fa108f430a80a0308bab0",
+      "sha256": "e399d07b96f67058637b596a9ec772632cb71332eb8a77fd8a7507e502c05b90",
+      "reason": "Review 20261212 dos-stuck: APPS.dos_deathrally and APPS.dos_cc_demo (dosApp entries; dos_cc_demo seeds CONQUER.INI through dos.config) and their two DESKTOP_APPS rows. Static registry data read by lib/dos-app.js dosLaunchSpec at launch: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

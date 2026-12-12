@@ -1,6 +1,6 @@
-# Death Rally 1.1 shareware (DOS), menu reached
+# Death Rally 1.1 shareware (DOS), races
 
-- Root `test/binaries/dos-games/deathrally/game`, exe `RALLY.EXE` (PMODE/W 1.24, packed). Not registered.
+- Root `test/binaries/dos-games/deathrally/game`, exe `RALLY.EXE` (PMODE/W 1.24, packed). Registered as `dos_deathrally`.
 - Source: https://archive.org/download/msdos_1ral11_shareware/msdos_1ral11_shareware.zip, SHA-256 `82880533f192b7bc44d227bd84b673ecb7583ce6be8f958528f6d012c5cbd733`.
 
 ## The "ESP Fatal Error 13" (fixed 2026-12-12, dos-stuck)
@@ -25,14 +25,20 @@ Fix: `$off_add` wraps only an offset that fits in 16 bits; a 32-bit offset
 adds (mirrored in `uop-ref.js` and the `lseg` case of `uop-ir.js`). Test
 `test/test-toyvm-off-add32.js`.
 
-## Where it stops now
+## Reaching a race
 
-Main menu from about 40 guest s, ~31 changed fps ("DEATH RALLY - Shareware
-Version": Start Racing / Multiplayer / Configure / ...). Enter on Start Racing
-opens the Driver's Licence screen, but typed letters never appear in the
-nickname field (`type:VG`, 0.25 s `key:` presses), so no race was reached.
-Next step: the keyboard path the name field reads (BIOS INT 16h vs IRQ 1
-port 60h).
+Main menu from about 40 guest s (~31 changed fps). Enter (Start Racing),
+Enter (Start a New Game) opens the Driver's Licence screen at ~58 s; letters
+typed after that reach the nickname field (the earlier "keys never appear"
+was keys sent before the field opened). Enter through the face, weapons,
+welcome and sign-up screens (one every 4-6 s) reaches "Prepare to race" on
+Rock Zone and the race at ~117 s; Enter dismisses its help box, and the car
+drives with the arrows. Script: `45:key:Enter,58:key:Enter,62:key:V,63:key:G`,
+then `key:Enter` at 66,70,74,80,84,90,96,102,108,121 and `down:ArrowUp` at 123.
+
+Speed: the menus run at ~31 changed fps, a race at only 3-7 at the default
+10 MIPS (host 34-50 MIPS headless, so the guest runs ahead of real time
+there). It wants a faster machine; not raised without a box measurement.
 
 `SETUP.EXE` runs (Choose Sound Card menu) and writes `DR.CFG`.
 
