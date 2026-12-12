@@ -129,6 +129,9 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
   for (const descriptor of descriptors) {
     if (descriptor.head === 'defmacro') macroForms.push(parseStreamingDescriptor(descriptor, headerContext));
   }
+  // Collected once: every body below expands against the same module table
+  // (collectWatxMacroTable in compiler-stages.js says why).
+  const moduleMacros = collectWatxMacroTable(macroForms);
   const macroInfo = new Map();
   function producesHeaderClause(node) {
     if (!Array.isArray(node)) return false;
@@ -213,7 +216,7 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
       continue;
     }
     const raw = parseStreamingDescriptor(descriptor, headerContext);
-    const expandedForms = expandMacros([...macroForms, raw]);
+    const expandedForms = expandMacros([raw], moduleMacros);
     let functionOrdinal = 0;
     for (const form of expandedForms) {
       if (!Array.isArray(form) || watxValue(form[1]) !== 'func') {
@@ -249,7 +252,7 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
     // The body is discarded immediately after emission. Reuse its dense list
     // storage for the next function and do not retain a module-wide atom pool.
     const raw = parseStreamingDescriptor(streamInfo.descriptor, bodyContext);
-    const expandedForms = expandMacros([...macroForms, raw]);
+    const expandedForms = expandMacros([raw], moduleMacros);
     const functions = expandedForms.filter(form => Array.isArray(form) && watxValue(form[1]) === 'func');
     const form = functions[streamInfo.functionOrdinal];
     if (!form) throw new Error(`Streaming pass mismatch while loading ${fd.name}`);

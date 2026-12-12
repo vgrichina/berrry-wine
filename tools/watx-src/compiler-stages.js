@@ -31,28 +31,52 @@ function resolveIncludes(forms, vfs, included = new Set(), filename = '<main>', 
 }
 
 // --- Stage 3: Macro Expander ---
-function expandMacros(forms) {
+// The table of `(defmacro ...)` forms in formList, in order (a later definition
+// of a name replaces an earlier one). Returns the forms that are not defmacros.
+function collectWatxMacros(formList, macros) {
+  const out = [];
+  for (const form of formList) {
+    if (Array.isArray(form) && watxValue(form[1]) === 'defmacro') {
+      const sig = form[2];
+      if (Array.isArray(sig)) {
+        const name = watxValue(sig[1]) || sig[1];
+        const params = sig.slice(2).map(p => watxValue(p) || p);
+        const body = form.slice(3);
+        macros.set(name, { params, body });
+      }
+    } else {
+      out.push(form);
+    }
+  }
+  return out;
+}
+
+// The module's macro table, collected ONCE, for expandMacros(forms, table).
+// The streaming compiler expands every function body on its own, and used to
+// pass `[...macroForms, body]`, which re-collected every module macro per
+// function: functions x macros, twice (tail and compat artifacts). At 67
+// macros and ~15.6k functions that was ~1 s of a ~13 s compile and the
+// fastest-growing part of it (23 macros on 2026-11-22).
+// scratch/runs/20261212T1040Z-budget-cal.
+function collectWatxMacroTable(macroForms) {
   const macros = new Map();
+  collectWatxMacros(macroForms, macros);
+  return macros;
+}
+
+// moduleMacros: optional table from collectWatxMacroTable, treated as
+// read-only; a defmacro among `forms` extends a private copy of it.
+function expandMacros(forms, moduleMacros = null) {
+  let macros = moduleMacros || new Map();
   let gensymCounter = 0;
 
   function gensym(base) { return `$__gs_${base}_${gensymCounter++}`; }
 
   function collectMacros(formList) {
-    const out = [];
-    for (const form of formList) {
-      if (Array.isArray(form) && watxValue(form[1]) === 'defmacro') {
-        const sig = form[2];
-        if (Array.isArray(sig)) {
-          const name = watxValue(sig[1]) || sig[1];
-          const params = sig.slice(2).map(p => watxValue(p) || p);
-          const body = form.slice(3);
-          macros.set(typeof name === 'string' ? name : name, { params, body });
-        }
-      } else {
-        out.push(form);
-      }
+    if (moduleMacros && formList.some(form => Array.isArray(form) && watxValue(form[1]) === 'defmacro')) {
+      macros = new Map(moduleMacros);
     }
-    return out;
+    return collectWatxMacros(formList, macros);
   }
 
   function interpolateName(template, bindings) {

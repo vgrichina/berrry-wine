@@ -1,3 +1,26 @@
+## 2026-12-12 — streaming expansion collects the module macro table once
+
+`prepareStreamingModule()` expanded every function body (once for the header
+pass, then again per artifact in `loadFunctionBody`) as
+`expandMacros([...macroForms, raw])`, which copied the module's macro forms and
+re-collected every `defmacro` into a fresh table for each body: functions x
+macros work. With 67 macros (23 on 2026-11-22) and ~15.6k functions it was the
+fastest-growing part of the compile. `compiler-stages.js` now has
+`collectWatxMacros()` / `collectWatxMacroTable()`, and `expandMacros(forms,
+moduleMacros)` takes an optional prebuilt table, read-only (a `defmacro` among
+`forms` extends a private copy). `compiler.js` builds the table once per
+module. Gensym numbering stays per call. No language form, diagnostic or
+emission path changed.
+
+Evidence: Wine closure byte-identical tail and compat modules and identical
+facts apart from the compiler hash; compile instructions retired (M1,
+`/usr/bin/time -l`, 4 interleaved pairs) 193.8-196.0 G -> 170.1-173.0 G
+(-11.6%). `test/watx-compiler-macro-body.test.js` adds forward use,
+redefinition, macro-in-macro and production == non-production checks.
+Run: scratch/runs/20261212T1040Z-budget-cal.
+
+Manifest-sha256: 6e7ea743f7d9f5d71dd3ef796114cd97e49dc79372e8534b6ab211d3bf6524d7
+
 ## 2026-12-02 — complete opt-in declaration identity maps
 
 `nameSection` now emits global-name subsection 7 alongside function subsection
