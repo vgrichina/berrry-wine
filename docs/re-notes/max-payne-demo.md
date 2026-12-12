@@ -186,3 +186,87 @@ memory, removed profile/server and `leaked:false`. A concurrent AVP2
 documentation-only commit lands after admission; no post-publication runtime
 is claimed. Final evidence retains the original before/after pins and the
 separate matched RED/GREEN proof.
+
+## Loading follow-up and bounded granularity repair (2026-12-12, T3824/T3840)
+
+**The requested loading advancement is not established.** A fresh registered
+current-main browser run used the untouched Wine Assembly D3D8 / 640x480x32 /
+D3D Software T&L configuration and ordinary Play. Five ordinary minutes still
+showed Loading and twelve Presents. Both guest Workers remained live; archive
+reads and real PCM playback continued. The owning main Worker's tick count
+advanced 259264 → 260775 across approximately 1.527 seconds. Later public API
+samples showed successful input acquisition/state/buffer reads, an advancing
+sound cursor and QPC, and no new Present calls. Static Loading alone was not
+classified as a clock, wait, capacity or renderer fault.
+
+A separate fresh forwarding API observer found a specific rejected input query:
+`GetProperty(mouse, DIPROP_GRANULARITY, {20,16,8,DIPH_BYOFFSET,0})` returned
+`DIERR_INVALIDPARAM`. The public structure requests the mouse Z object's
+smallest movement unit. The existing handler accepts only device-wide DWORD
+properties. Microsoft's [GetProperty contract](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee417908(v=vs.85))
+describes granularity as a read-only object property. The production browser
+mouse route reports wheel increments of ±120 (`renderer-input.js:handleWheel`),
+while X/Y movement uses integer mickeys.
+
+The bounded repair implements this object-scoped property for the supported
+legacy system mouse. X/Y report one mickey; Z reports 120, matching the
+browser wheel producer. BYOFFSET uses the device-owned installed format map,
+including reordering and omitted objects. BYID uses physical object IDs,
+independently of whether the current format includes the axis. Keyboard keys
+and mouse buttons do not acquire axis granularity. The supported inventory
+exposes no joystick or HID-usage device; this repair adds neither. Invalid
+headers/selectors and unsupported objects fail without writing property data;
+DIPH_DEVICE requires dwObj zero and does not select an axis. Only the output
+DWORD at +16 changes on success. SetProperty remains unable to change this
+read-only property. No LastError contract or exact historical failure
+precedence is inferred, and no Windows VM reference result is claimed.
+
+Microsoft's [DIPROPDWORD description](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416636(v=vs.85))
+specifies structure sizes and selector interpretation. These documented
+contracts and the emulator's real input units support the repair; 120 is the
+emulated wheel's unit, not a universal value for every physical mouse.
+
+The predecessor's public-vtable test made 375 calls on real TIDs 1–16,
+with 432 failed baseline checks and none on its candidate. The completed
+regression also obtains physical IDs via public GetObjectInfo, checks separate
+device maps, omitted axes, real buttons/keys, a refused joystick creation,
+read-only behavior, malformed headers, immutable input, output canaries and
+stdcall register/stack restoration. It loads a PE through checkLoadPeEntry
+and calls actual x86 COM vtables in the full production module.
+
+A fresh original predecessor candidate run receives DI_OK with the exact
+original query's dwData=120. Both its plain and candidate runs still show
+Loading with twelve Presents after five ordinary minutes. Menu, player world
+and movement remain unproven. This demonstrates correction of the public
+query rejection and does not establish Loading causality. T3840 completes the
+generic property repair without another loading run, a second emulator repair,
+settings override, guest RE, patch, snapshot, native Wine run, deeper play or
+performance claim.
+
+Evidence: `scratch/runs/maxpayne-loading-next-runtime-blocker-fix-20261212T3824/`.
+The initial plain scope and corrected observer scopes closed normally. One
+intermediate observer failed because its own TextDecoder tried to decode a
+shared buffer; its scope was closed immediately, its later capture is UNKNOWN,
+and guest memory-release acknowledgement is unverified. It is not an emulator
+RED. A broader startup collector was oversized by allocation-result cardinality;
+its timing is excluded and a compact API summary is retained. Other fixture
+preparation failures and the canceled pre-test lock wait are recorded separately.
+All 35 original members and source-package pins remain unchanged. The earlier
+version discrepancy, unproven publisher equivalence, local licence restrictions
+and untested native installer remain in force.
+
+Final T3840 validation: the unchanged regression makes **695 public COM calls**
+on real TIDs 1–16. A same-core baseline, removing only the owned granularity
+helper and dispatch branch, has **520 failed checks**; the candidate has zero.
+The real browser producer also delivers X/Y counts and wheel steps of ±120
+through public GetDeviceState, with pending movement retained across property
+queries. The ordinary locked Node v24.18.1 full build passes (157 inputs,
+310.4 MiB compiler), plus fourteen focused DirectInput/property/format-range/
+host-bridge/Worker-I/O/PCM/lifetime/clock checks and the LoadPE gate. Candidate
+module: e267d568ef1f80801981c0ae21b180e66c8b4889f5cc5a72784dfd45a2ad53cd.
+The initial causal-preparation comparison failed on comment decoding before
+compilation or emulator execution; it was corrected to use the compiler's
+byte boundary for both sides. No production source changed during that correction.
+All 22 native validation scopes report no leaks; all 177 tracked/receiver PID
+observations are independently absent. No browser scope was opened by T3840.
+Evidence: scratch/runs/maxpayne-granularity-runtime-fix-20261212T3840/.

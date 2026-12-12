@@ -11867,8 +11867,54 @@
             (i32.eqz (call $gl32 (i32.add (local.get $header) (i32.const 8))))
             (i32.eqz (call $gl32 (i32.add (local.get $header) (i32.const 12)))))))))
 
+  ;; DIPROP_GRANULARITY is an object property, not a device-wide setting.
+  ;; Resolve physical mouse axes through the installed data format for
+  ;; DIPH_BYOFFSET, or through their stable enumerated IDs for DIPH_BYID.
+  ;; One mickey is the X/Y unit; the wheel's native unit is WHEEL_DELTA.
+  ;; Only the legacy system mouse has axes here. Keyboard keys are buttons;
+  ;; no joystick or HID-usage device is exposed by CreateDevice/EnumDevices.
+  (func $di_get_granularity (param $entry i32) (param $header i32) (result i32)
+    (local $how i32) (local $object i32) (local $index i32) (local $offset i32)
+    (if (i32.eqz (local.get $header)) (then (return (i32.const 0x80070057))))
+    (if (i32.or
+          (i32.ne (call $gl32 (local.get $header)) (i32.const 20))
+          (i32.ne (call $gl32 (i32.add (local.get $header) (i32.const 4))) (i32.const 16)))
+      (then (return (i32.const 0x80070057))))
+    (local.set $how (call $gl32 (i32.add (local.get $header) (i32.const 12))))
+    (if (i32.gt_u (local.get $how) (i32.const 3))
+      (then (return (i32.const 0x80070057))))
+    (local.set $object (call $gl32 (i32.add (local.get $header) (i32.const 8))))
+    (if (i32.and (i32.eqz (local.get $how)) (i32.ne (local.get $object) (i32.const 0)))
+      (then (return (i32.const 0x80070057)))) ;; DIPH_DEVICE requires dwObj=0
+    (if (i32.or (i32.eqz (local.get $how))
+          (i32.ne (load.field DxObject misc0 (local.get $entry)) (i32.const 2)))
+      (then (return (i32.const 0x80004001)))) ;; DIERR_UNSUPPORTED
+    (loop $axes
+      (if (i32.lt_u (local.get $index) (i32.const 3))
+        (then
+          (local.set $offset (call $di_format_offset (local.get $entry) (i32.const 2) (local.get $index)))
+          (if (i32.or
+                (i32.and (i32.eq (local.get $how) (i32.const 1))
+                  (i32.and (i32.ne (local.get $offset) (i32.const -1))
+                    (i32.eq (local.get $object) (local.get $offset))))
+                (i32.and (i32.eq (local.get $how) (i32.const 2))
+                  (i32.eq (local.get $object) (call $di_object_type (i32.const 2) (local.get $index)))))
+            (then
+              (call $gs32 (i32.add (local.get $header) (i32.const 16))
+                (select (i32.const 120) (i32.const 1) (i32.eq (local.get $index) (i32.const 2))))
+              (return (i32.const 0))))
+          (local.set $index (i32.add (local.get $index) (i32.const 1)))
+          (br $axes))))
+    (i32.const 0x80070002)) ;; DIERR_OBJECTNOTFOUND, including non-HID BYUSAGE
+
   (func $handle_IDirectInputDevice_GetProperty (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32)
+    (if (i32.eq (local.get $arg1) (i32.const 3)) ;; DIPROP_GRANULARITY
+      (then
+        (i32.store (global.get $reg_base)
+          (call $di_get_granularity (call $dx_from_this (local.get $arg0)) (local.get $arg2)))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (if (i32.eqz (call $di_valid_device_dword_property (local.get $arg2)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DIERR_INVALIDPARAM
