@@ -1,5 +1,68 @@
 # Lords of the Realm II original playable Windows demo
 
+## Fresh current-main browser observation — 2026-12-12
+
+Run `lords2-win16-setup-runtime-fix-20261212T3948` demonstrates original
+`SETUP.EXE` reaching Main Menu and advancing through its visible Install
+button to an unanswered System Test dialog. **No production fix was made.**
+This is a setup-dialog advance, not installation, successful system testing,
+licence acceptance or playable-game evidence. The historical controllers and
+their renderer-swapping/grant procedures below were not used.
+
+Tested committed main `efa7448124ca0d9bbbb34a326f210041723ba441`, including
+the FPU, fb68 retirement, 34a1 queue-status and subsequent explicit-quit fixes.
+The compiled/loaded production module is 2,786,002 bytes, SHA256
+`8b1de617b04b4f8b88e1926efd41f3437fe407f69bfedc8282fa677e84515da0`.
+The run retains compiler facts, committed source pins, served-file hashes and
+the exact module. Fresh Chrome used default Worker/deadline-clock settings,
+the production renderer, a 1024x768 viewport and a 684x570 guest canvas.
+No renderer substitution, guest disassembly, dump or memory patch was used.
+
+The fixture was absent. The exact outer archive above was downloaded and
+both nested ZIPs statically extracted; all 181 originals matched the tracked
+inventory. The registered `lords2_demo_setup` route loaded the original setup
+and 180 support files through a run-only HTTP manifest/VFS. Original media,
+candidate metadata and host registry were not used as installer write targets.
+
+First scope: Main Menu was fully visible. One ordinary Install click at page
+(518,307), guest (508,147), logged DOWN and UP for control 0x18003, but no
+advance appeared in the retained observations. Its cause is **unknown**.
+A later diagnostic command incorrectly keyed the scheduler's handle-indexed
+thread map with `get(1)`, threw before arming tracing, and closed the scope.
+No second click reached that scope. Its error, empty first geometry probe
+(a function expression was not invoked), captures and cleanup remain retained.
+
+Fresh second scope: after visually established Main Menu, the same ordinary
+Install click advanced to System Test over System Test Results. A bounded
+`set_win16_trace` interval bracketed the click on the scheduler record with
+`tid=1`; no Win16 trace lines were emitted, and tracing/scheduling influence
+on the differing outcome is not ruled out. This is not a deterministic
+uninstrumented recovery claim or a causal diagnosis of the first scope.
+`original2/after-traced-install.png` was personally reviewed. Yes and No are
+visible; neither was clicked. Input stopped at this first dialog advance.
+
+Actual renderer geometry: System Test is (105,186),431x109 with a 425x82
+client, above Results (0,32),661x460 through hidden Main Menu ownership.
+The static text control remains 313x48 at client (56,18); Yes/No are 100x28
+at (325,12)/(325,44). Text visibly overlaps the buttons and clips at the
+bottom. This is a current layout limitation, without a proved generic cause
+or evidence that it blocks the observed dialog advance. The background's
+Phantasmagoria/Passed template still does not establish completed testing.
+
+Node 24.18.1 locked full build and `check-load-pe-callers` passed, as did
+terminal-stop, forced-retirement, hidden-owner-group, Worker dialog-button
+queue and Win16 dialog-focus-lifetime checks. The extra actual-ABOUTTET
+geometry test could not execute because `wep16/WEP1/ABOUTTET.DLL` is absent;
+its failure is retained, not counted as a pass. A harness admission loop
+mistakenly repeated that missing-fixture check on a second free slot; the
+remaining-check runner distinguishes lock contention from test failure.
+No baseline-RED/candidate-GREEN claim applies without a production change.
+Both browser scopes closed normally with stdout/stderr EOF, released guest
+memory without pinning, and removed their private profiles/server endpoints.
+The first native scope exits 1 for the diagnostic harness error; the second
+exits 0. No Boat box was created. Publication/CI and final original-file,
+source/module and process-absence checks are recorded in the run result.
+
 ## Scoped GetParent rejection candidate (2026-10-15)
 
 The captured `USER.46 GetParent(0x1446)` trap is a failure-contract defect:
