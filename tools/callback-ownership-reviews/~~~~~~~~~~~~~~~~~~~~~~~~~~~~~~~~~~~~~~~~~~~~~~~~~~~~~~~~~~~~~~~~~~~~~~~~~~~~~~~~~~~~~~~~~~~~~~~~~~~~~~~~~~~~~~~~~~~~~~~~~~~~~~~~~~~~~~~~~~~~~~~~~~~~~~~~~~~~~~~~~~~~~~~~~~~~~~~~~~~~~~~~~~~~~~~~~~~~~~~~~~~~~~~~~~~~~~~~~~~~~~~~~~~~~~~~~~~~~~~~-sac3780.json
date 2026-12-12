@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ddb1956b9943c684fcf827b213a87f6ac23fdf8c8b051a1e2c8162d4b913d641",
+      "sha256": "9f95b1faf94d23714e9b5acd2b6ee16b14e04422158665877c85e34715a020ce",
+      "reason": "Sacrifice original 2000 demo local-only selector and original EXE/seven DLL seeds/required 114-companion manifest plus previously documented pinned MSVCRT dependency. Data only; no registry, settings, clock, CPU capacity, threads, renderer or input override, callback producer, continuation, invocation or lifetime change. Ownership remains pending. Original source/layout verified; shipped licence local testing only."
+    }
+  ]
+}

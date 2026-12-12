@@ -413,3 +413,67 @@ Two ordinary Continue clicks advanced the W/S and A/D instructions. At the 800x6
 The guarded helper captured `07-control-before.png`, waited two seconds for `08-stationary-before.png`, held W from 23:59:06.300 to 23:59:09.304 UTC, then captured `09-after-w.png` and `10-stationary-after.png` three seconds apart. Before images share fixed tree/hill/minimap positions despite wizard animation; after images show substantial persistent landscape and minimap displacement, then remain at the new positions after release. This verifies forward player movement independently of the intro transition, with the later tutorial overlay present. Turning, combat, tutorial completion, audio and frame-rate quality remain unqualified. `04-world.png` is a transient bright false-color frame, not stable rendering evidence.
 
 Evidence includes every screenshot, ordinary command queue, helper timestamps, full logs, source/module/fixture pins, cleanup and post-hashes. `findings.json` records per-image review; `artifact-hashes.json` hashes the artifacts, with `investigation.json` published last.
+
+## Fresh current-main original route, 2026-12-12
+
+Run `sacrifice-current-first-movement-runtime-fix-20261212T3780` verifies that
+the requested first movement already works. Tested main
+`38f8654454d527e4b22a7125a00183df04616677`, freshly full-built under the build
+lock with Node 24.18.1; all 157 compiler inputs match that commit. Module
+SHA-256 `e5548911c3122fdd5792ade72d2db3abdc5d0da557c48e7e2f2105cbc6091c27`.
+No emulator repair or new RED/GREEN regression was warranted.
+
+The candidate directory was absent. The pinned 95,195,047-byte archived
+original was recovered through its outer MSZip CAB and original InstallShield
+data1/data2 Program_Executable_Files group. Exactly 115 originals total
+101,431,554 bytes; the EXE matches the original size/hash above. Recovery
+copies missing files only, and all 115 post-run hashes still match. This is
+extracted recovery, not native installer acceptance or authentic installed-state
+qualification. No generated game settings or registry values were added.
+
+The authorized local-only `sacrifice_demo` entry adds the original EXE, seven
+original DLL seeds, 114-companion required manifest, and the historical CRT
+dependency at `test/binaries/candidates/worms-armageddon-demo/game/MSVCRT.DLL`
+(SHA-256 `df9f2aab7f7119f214c5d743d961fde4bf324f19011fbbb7e9cf666856fba0ba`).
+The local manifest lives at
+`test/binaries/candidates/sacrifice-demo/.wine-assembly-browser.json`; its
+`game/` URLs map the original relative layout to C:\\. No public distribution.
+There are no app arguments, registry/config overlays, thread/renderer/audio/
+clock/CPU-capacity overrides, snapshots, guest patches or optimizer changes.
+
+Fresh ordinary main menu -> Single Player -> Tutorial 1 -> introduction ->
+wizard world/HUD/minimap succeeds. Two ordinary Continue dismissals allow the
+W/S and A/D instruction cards to advance. Two stationary views preserve the
+tree/hill/road and minimap placement despite wizard animation. Exactly one
+trusted balanced W press lasted 1005.4 ms. Two released views retain the new
+landscape placement: the familiar is visibly closer, the left hill/trees and
+ground shift, and the minimap position advances. The later ESC/options
+instruction remains visible; no tutorial completion or deeper play is claimed.
+No further guest actions followed the released comparison.
+
+Actual backend is D3DIM GPS WebGL1 on ANGLE/Intel UHD 620/Mesa, context not
+lost and error 0, with default guest Workers, default deadline/service clock
+and audio running at 22050 Hz. Audio fidelity and broader gameplay remain
+unqualified. Ten focused existing checks pass: D3DIM enumeration aliases,
+indexed rectangular textures/cache, texture-release arena, physical keyboard,
+buffered DirectInput keyboard, mouse reacquisition, service-clock WAT ticks,
+CLI input timing, terminal host stop and render-worker lifetime. The local
+entry/layout/CRT/defaults check and 308 served-response identity checks pass.
+
+Automation limitations are retained honestly: initial narrow-menu clicks
+missed until pointer placement was corrected; the first Continue attempt also
+missed. Auxiliary Puppeteer connections initially applied their default
+800x600 viewport, conflicting with the capture controller's 1024x768 viewport
+and producing blank transient captures. Read-only host/renderer observations
+identified this; restoring 1024x768 and using `defaultViewport:null` on auxiliary
+connections produced stable world captures before movement. Neither issue
+establishes an emulator blocker. Ordinary optional local-server 404s are logged;
+no page error occurred.
+
+All 19 finite native scopes exited 0 with `leaked:false`; 59 tracked PID
+observations were absent afterward. Browser exit 0 and both pipe EOFs, memory
+release without pinning, and local server/profile closure are recorded.
+The outer browser-launch exec returned 143 with unknown attribution, despite
+the independently normal browser/native receipts; do not relabel it as 0.
+Evidence, selected screenshots, exact source/module identities and patches are
+under the named run. No box was created (box ID/state/expiry/stop receipt null).
