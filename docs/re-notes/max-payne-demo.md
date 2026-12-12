@@ -270,3 +270,64 @@ byte boundary for both sides. No production source changed during that correctio
 All 22 native validation scopes report no leaks; all 177 tracked/receiver PID
 observations are independently absent. No browser scope was opened by T3840.
 Evidence: scratch/runs/maxpayne-granularity-runtime-fix-20261212T3840/.
+
+
+### 2026-12-12 T3876: startup application activation reaches the main menu
+
+The next demonstrated Loading cause was a missing USER notification. The first
+normal x86 ShowWindow activation sent WM_ACTIVATEAPP(TRUE) only to the shown
+window. Max Payne had already created a hidden top-level game window before
+showing its configuration dialog; the hidden window received no application
+activation notification. Public message forwarding, emulator window ownership
+and an independent public-API fixture established this boundary without guest
+code inspection. Microsoft describes application activation in
+[WM_ACTIVATEAPP](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-activateapp);
+the [Microsoft Windows Programmer's Reference, volume 3, page 88](https://bitsavers.trailing-edge.com/pdf/microsoft/windows_3.1/Windows_3.1_Programmers_Reference_Volume_3_Messages_Structures_and_Macros_1992.pdf#page=97)
+explicitly includes every top-level window of the activated task.
+
+The repair snapshots the other existing top-level windows on the current input
+thread before the first normal x86 activation callback, including hidden,
+disabled and owned popup windows. Children and message-only windows are excluded.
+Real callbacks return through an invocation-owned continuation across ordinary
+yields. HWND generations exclude destroyed or recycled recipients, and windows
+created during delivery are outside that snapshot. The existing activation and
+focus continuation follows notification delivery. This is a startup-path repair;
+it does not qualify every dialog-only or cross-thread application transition.
+
+The identical 267-check actual-core fixture has 61 failed checks on the baseline
+and zero on the candidate. It exercises real TIDs 1–16, public window APIs,
+callback order, repeat-show suppression, hidden/disabled/owned eligibility,
+child/message-only negative controls, destruction and callback-created windows,
+Sleep(0) in a later recipient, a genuine later-callback trap, a legacy cdecl
+return, caller storage canaries and stdcall register/stack restoration. PE entry
+is checked with checkLoadPeEntry. The trap is propagated, not converted to
+completion. Baseline and candidate use the same pinned JavaScript host.
+
+A fresh original default Play run with only this core repair reached the actual
+main menu: the first menu observation was 82.3 seconds after Play, with 2,498
+Presents. The selected screenshot shows Tutorial, New Game, Load, Options,
+Credits and Quit. The run stopped immediately after observing that advancement;
+no menu item, mission, movement or combat was attempted. The fresh plain baseline
+remained at Loading with twelve Presents over its bounded ordinary window;
+longer diagnostic observations retained twelve Presents while archive/audio and
+charged work continued. These timings are observations, not performance results.
+
+The original comparison pins published 8fdbd5b8e and fresh baseline module
+85dfdad5849dfdc52008f6047286cd0bd48ff795675e496fe470a624cadf4d83;
+the successful original uses candidate module
+aaedb38c48770c940c542d7798e439de927956ec5a8d0d74557826efecf2f548.
+Concurrent mouse_event changes were excluded from that comparison. The subsequent
+combined-main build and regressions are separately identified in the evidence;
+the original run is not relabeled as having used that later module.
+All 35 original files (176,977,155 bytes) and the installer package remain
+unchanged. Earlier version, publisher-equivalence, local-only and native-installer
+limitations remain in force. No settings seed, loader bypass, fake API result,
+guest patch, snapshot, Wine reference or clock override was used.
+
+Evidence: scratch/runs/maxpayne-loading-runtime-blocker-fix-20261212T3876/.
+All four original browser scopes closed normally with memory-release acknowledgements.
+Fixture preparation failures, an initial render-artifact manifest setup failure
+and an initial static region-check failure are retained separately from emulator
+failures. The bounded diagnostic observer's cost is excluded from performance
+claims; its first terminal reserve was incomplete, and the later narrow observer
+used per-endpoint reserves. No missing or stale observation is upgraded to success.

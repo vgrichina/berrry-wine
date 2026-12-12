@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$show_window_core",
+      "baseSHA256": "1859923fc56265860137385ceb99ef7698a17ae4397c15ce477fae5617c90060",
+      "sha256": "d298a35dbe3c991763a7333a0b68d6121d6a5a138d259c43f55ae758353c3baf",
+      "reason": "2026-12-12 startup WM_ACTIVATEAPP fanout repair for existing same-input-thread top-level windows. Existing first ShowWindow normal x86 callback chain snapshots HWND+generation before the primary callback, including hidden/disabled and owned popups, excluding WS_CHILD/message-only/other-thread rows. An invocation-owned guest-stack APPA frame advances after each actual callback return; lazy IO/scheduler yields retain the ordinary CPU continuation. No bounded nested interpreter loop or manufactured completion. CACA0001 authenticates the private return shape, supports the existing legacy cdecl shape, then restores the original activation-chain frame. Destroyed/recycled recipients are skipped by generation; newly created recipients are outside the entry snapshot. Callback errors/traps propagate. Existing target activation/focus/visibility/result route remains authoritative. Tests use actual PE thunks, TIDs1..16, memory/canaries and public HWND callbacks, destruction/create/ready-yield/trap controls. Original ordinary default Play advances to main menu on candidate aaedb38c; no gameplay. Other-thread application activation and dialog-only startup routes are outside this bounded repair; no global callback-ownership completion claimed. Run maxpayne-loading-runtime-blocker-fix-20261212T3876."
+    },
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "c8df05cb779fc4ae306604e45e2ab0fd508cc2403c83fac5d4b4819d271b4831",
+      "sha256": "de25dc48f63650deba4f2d3f6d22210270e79d7ef4f7ec6b19e11ade2f25c921",
+      "reason": "2026-12-12 startup WM_ACTIVATEAPP fanout repair for existing same-input-thread top-level windows. Existing first ShowWindow normal x86 callback chain snapshots HWND+generation before the primary callback, including hidden/disabled and owned popups, excluding WS_CHILD/message-only/other-thread rows. An invocation-owned guest-stack APPA frame advances after each actual callback return; lazy IO/scheduler yields retain the ordinary CPU continuation. No bounded nested interpreter loop or manufactured completion. CACA0001 authenticates the private return shape, supports the existing legacy cdecl shape, then restores the original activation-chain frame. Destroyed/recycled recipients are skipped by generation; newly created recipients are outside the entry snapshot. Callback errors/traps propagate. Existing target activation/focus/visibility/result route remains authoritative. Tests use actual PE thunks, TIDs1..16, memory/canaries and public HWND callbacks, destruction/create/ready-yield/trap controls. Original ordinary default Play advances to main menu on candidate aaedb38c; no gameplay. Other-thread application activation and dialog-only startup routes are outside this bounded repair; no global callback-ownership completion claimed. Run maxpayne-loading-runtime-blocker-fix-20261212T3876."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$startup_app_activation_next",
+      "writes": 2,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$proc"
+        ],
+        [
+          "global.get",
+          "$createwnd_activate_thunk"
+        ]
+      ],
+      "sha256": "a0ac3bf8977e53dc70ba6159c1e7c437c6fc130dbe49747d8d0c954106f2b846",
+      "kind": "continuation",
+      "ownership": "pending",
+      "reason": "2026-12-12 startup WM_ACTIVATEAPP fanout repair for existing same-input-thread top-level windows. Existing first ShowWindow normal x86 callback chain snapshots HWND+generation before the primary callback, including hidden/disabled and owned popups, excluding WS_CHILD/message-only/other-thread rows. An invocation-owned guest-stack APPA frame advances after each actual callback return; lazy IO/scheduler yields retain the ordinary CPU continuation. No bounded nested interpreter loop or manufactured completion. CACA0001 authenticates the private return shape, supports the existing legacy cdecl shape, then restores the original activation-chain frame. Destroyed/recycled recipients are skipped by generation; newly created recipients are outside the entry snapshot. Callback errors/traps propagate. Existing target activation/focus/visibility/result route remains authoritative. Tests use actual PE thunks, TIDs1..16, memory/canaries and public HWND callbacks, destruction/create/ready-yield/trap controls. Original ordinary default Play advances to main menu on candidate aaedb38c; no gameplay. Other-thread application activation and dialog-only startup routes are outside this bounded repair; no global callback-ownership completion claimed. Run maxpayne-loading-runtime-blocker-fix-20261212T3876."
+    }
+  ]
+}

@@ -436,6 +436,20 @@
         ;; Explicit ShowWindow's WM_SHOWWINDOW returned. Restore its original
         ;; API frame and finish visibility/activation exactly once.
         (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+        ;; Application activation fanout owns its return frame across yields.
+        ;; Normalize legacy cdecl only when both the retained recipient and
+        ;; the notification match, then advance the invocation's snapshot.
+        (if (i32.and
+              (i32.eq (call $gl32 (i32.add (local.get $esp) (i32.const 16))) (i32.const 0x41505041))
+              (i32.and
+                (i32.eq (call $gl32 (i32.add (local.get $esp) (i32.const 4))) (i32.const 0x001C))
+                (i32.eq (call $gl32 (local.get $esp))
+                  (call $gl32 (i32.add (local.get $esp) (i32.const 32))))))
+          (then
+            (local.set $esp (i32.add (local.get $esp) (i32.const 16)))
+            (i32.store offset=16 (global.get $reg_base) (local.get $esp))))
+        (if (i32.eq (call $gl32 (local.get $esp)) (i32.const 0x41505041))
+          (then (call $startup_app_activation_next) (return)))
         ;; USER also accepts legacy cdecl callbacks, which leave the four
         ;; message arguments above our owned frame. Authenticate the message
         ;; and retained HWND before normalizing that alternative return shape.

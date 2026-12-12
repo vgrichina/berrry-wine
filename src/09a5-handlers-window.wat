@@ -5050,6 +5050,84 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
+  ;; First activation belongs to the application, not only its shown HWND.
+  ;; Snapshot other existing top-level windows on this input thread before
+  ;; callbacks. Hidden and disabled windows participate; children and message
+  ;; windows do not. Identity generations reject destruction/recycling. The
+  ;; invocation-owned stack frame survives ordinary lazy-IO and scheduler
+  ;; yields; it never runs a callback in a bounded nested interpreter loop.
+  (func $startup_app_activation_begin (param $primary i32)
+    (local $saved i32) (local $frame i32) (local $i i32) (local $n i32)
+    (local $h i32) (local $p i32)
+    (local.set $saved (i32.load offset=16 (global.get $reg_base)))
+    (local.set $frame (i32.sub (local.get $saved)
+      (i32.add (i32.const 32) (i32.mul (global.get $MAX_WINDOWS) (i32.const 16)))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and
+            (i32.and (i32.ne (local.get $h) (i32.const 0))
+              (i32.ne (local.get $h) (local.get $primary)))
+            (i32.and
+              (i32.and (i32.eq (call $wnd_get_thread (local.get $h))
+                  (global.get $current_thread_id))
+                (i32.eqz (call $wnd_lookup_retired (local.get $h))))
+              (i32.and
+                (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
+                (i32.ne (call $wnd_get_parent (local.get $h)) (i32.const -3)))))
+        (then
+          (local.set $p (i32.add (i32.add (local.get $frame) (i32.const 32))
+            (i32.mul (local.get $n) (i32.const 16))))
+          (call $gs32 (local.get $p) (local.get $h))
+          (i64.store offset=8 (call $g2w (local.get $p)) (call $wnd_lookup_generation (local.get $h)))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (call $gs32 (local.get $frame) (i32.const 0x41505041)) ;; APPA
+    (call $gs32 (i32.add (local.get $frame) (i32.const 4)) (local.get $n))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 8)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 12)) (local.get $saved))
+    (call $gs32 (i32.add (local.get $frame) (i32.const 16)) (local.get $primary))
+    (i32.store offset=16 (global.get $reg_base) (local.get $frame)))
+
+  (func $startup_app_activation_next
+    (local $frame i32) (local $i i32) (local $p i32) (local $h i32) (local $proc i32)
+    (local.set $frame (i32.load offset=16 (global.get $reg_base)))
+    (local.set $i (call $gl32 (i32.add (local.get $frame) (i32.const 8))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i)
+        (call $gl32 (i32.add (local.get $frame) (i32.const 4)))))
+      (local.set $p (i32.add (i32.add (local.get $frame) (i32.const 32))
+        (i32.mul (local.get $i) (i32.const 16))))
+      (local.set $h (call $gl32 (local.get $p)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (call $gs32 (i32.add (local.get $frame) (i32.const 8)) (local.get $i))
+      (if (i32.and (call $wnd_lookup_live (local.get $h))
+            (i64.eq (i64.load offset=8 (call $g2w (local.get $p)))
+              (call $wnd_lookup_generation (local.get $h))))
+        (then
+          (local.set $proc (call $wnd_table_get (local.get $h)))
+          (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+            (then (local.set $proc (call $dialog_proc_get (local.get $h)))))
+          (if (i32.and (i32.ne (local.get $proc) (i32.const 0))
+                (i32.lt_u (local.get $proc) (i32.const 0xFFFF0000)))
+            (then
+              (call $gs32 (i32.add (local.get $frame) (i32.const 16)) (local.get $h))
+              (call $gs32 (i32.sub (local.get $frame) (i32.const 4)) (i32.const 0))
+              (call $gs32 (i32.sub (local.get $frame) (i32.const 8)) (i32.const 1))
+              (call $gs32 (i32.sub (local.get $frame) (i32.const 12)) (i32.const 0x001C))
+              (call $gs32 (i32.sub (local.get $frame) (i32.const 16)) (local.get $h))
+              (call $gs32 (i32.sub (local.get $frame) (i32.const 20)) (global.get $createwnd_ret_thunk))
+              (i32.store offset=16 (global.get $reg_base) (i32.sub (local.get $frame) (i32.const 20)))
+              (global.set $eip (local.get $proc))
+              (global.set $steps (i32.const 0))
+              (return)))))
+      (br $scan)))
+    (i32.store offset=16 (global.get $reg_base)
+      (call $gl32 (i32.add (local.get $frame) (i32.const 12))))
+    (global.set $eip (global.get $createwnd_activate_thunk))
+    (global.set $steps (i32.const 0)))
+
   ;; 71: ShowWindow
   (func $handle_ShowWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (call $show_window_core (local.get $arg0) (local.get $arg1)
@@ -5427,6 +5505,7 @@
               (select (i32.const 0) (local.get $was_visible) (local.get $placement)))
             (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
             (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $arg0))
+            (call $startup_app_activation_begin (local.get $arg0))
             ;; Push WndProc args: hwnd, WM_ACTIVATEAPP(0x001C), TRUE, 0
             (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
             (call $gs32 (i32.load offset=16 (global.get $reg_base)) (i32.const 0))                ;; lParam
@@ -5436,9 +5515,10 @@
             (call $gs32 (i32.load offset=16 (global.get $reg_base)) (i32.const 0x001C))           ;; WM_ACTIVATEAPP
             (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
             (call $gs32 (i32.load offset=16 (global.get $reg_base)) (global.get $main_hwnd))      ;; hwnd
-            ;; Push CACA0022 as WndProc return — chains to WM_ACTIVATE then WM_SETFOCUS.
+            ;; Return through the owned application-notification snapshot,
+            ;; then continue CACA0022 → WM_ACTIVATE → WM_SETFOCUS.
             (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-            (call $gs32 (i32.load offset=16 (global.get $reg_base)) (global.get $createwnd_activate_thunk))
+            (call $gs32 (i32.load offset=16 (global.get $reg_base)) (global.get $createwnd_ret_thunk))
             (global.set $eip (local.get $wndproc))
             (i32.store offset=0 (global.get $reg_base) (i32.const 1))
             (global.set $steps (i32.const 0))
