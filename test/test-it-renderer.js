@@ -123,7 +123,7 @@ function suite(r = api, vapi = require('../lib/it-voice-state')) {
   // Instrument keyboard map, independent C5, real pan/pitch/volume envelopes,
   // effects and all gain stages affect the actual output rather than labels.
   const mapped={maps:[[1,60,72,2]],c5:[8000,4000],speed:1,rows:[[cell(null,null,60,1,64)]]};
-  p=make(mapped);p.render(1);assert.equal(active(p)[0].sample,2);assert.equal(p.getState().mixer.voices[0].step,1);
+  p=make(mapped);p.render(1);assert.equal(active(p)[0].sample,2);assert.equal(p.getState().mixer.voices[0].step,1.0001514500105975); // pinned C5=4000, mapped C6, rate8000
   p=make({speed:1,rows:[[cell(5,4,60,1,64)],[cell(8,0x48)],[cell(6,4)]],
     envelopes:[[1,'pan',[[0,-16],[4,16]]],[1,'volume',[[0,64],[4,32]]],[1,'pitch',[[0,0],[4,4]]]]});
   out=p.render(480);assert.equal(out.pcm[0],.375);assert.equal(out.pcm[1],.125);
@@ -207,7 +207,7 @@ function main() {
     ['end serial','it-voice-state','v.id !== event.id','false'],
     ['end epoch','it-voice-state','event.epoch !== epoch','false'],
     ['dead effects','it-voice-state',"end(v, 'sample-end');","v.ended = false;"],
-    ['pitch adaptation','it-renderer','pitchCents: v.effects.pitchCents','pitchCents: 0'],
+    ['pitch adaptation','it-renderer','itMixPeriod: v.effects.mixPeriod','itMixPeriod: 428'],
     ['pan adaptation','it-renderer','(v.pan256 - 128)','(128 - v.pan256)'],
     ['chunk cursor','it-pcm-mixer','v.cursor += v.direction * v.step;','v.cursor = v.step;'],
     ['tick scheduler','it-renderer','remaining -= n','remaining = 0'],

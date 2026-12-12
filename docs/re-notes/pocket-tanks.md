@@ -1584,3 +1584,107 @@ Publication and bounded CI are separately recorded; unfinished CI is unverified.
 No media/installer/game/browser/EULA execution, Wine, subworker, temporary Boat
 box, WARP/perf, deployment, force-center, module patch or reference-audio
 substitution occurred. Box ID/state/expiry/create/delete/stop receipt are null.
+
+## 2026-12-12: causal C5/effect-period cursor adapter fix (4284)
+
+The renderer now passes the resolved `effects.mixPeriod` into the PCM mixer as
+an explicit `itMixPeriod` parameter. Previously the effects engine already
+computed the correct tuned period, including slides/vibrato/envelope pitch and
+inherited G periods, but the renderer passed only mapped note and relative
+cents. The mixer therefore reconstructed a rate from **raw C5**, bypassing the
+quantized absolute period. `effects.frequencyHz` now reports the rate actually
+played: `428*8363/mixPeriod`; the adapter step is
+`428*8363/outputRate/mixPeriod`. No cursor accumulation, reset, loop endpoint,
+reflection, release or NNA identity code changed. Original data is unmodified.
+
+This selects a numeric compatibility policy, not a Windows reference oracle.
+[ITTECH](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT) defines
+C5Speed as bytes/second at C5 and gives the musical linear-slide ratios.
+Pinned libxmp5c63's actual
+[IT loader](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c),
+[period conversions](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/period.c)
+and [mixer](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mixer.c)
+provide the chosen signed truncation to1/128 semitone, cent128 bend and final
+period/rate conversion. For example C5=49384 becomes49380.499381059642Hz;
+13842 becomes13838.187252908752Hz;8363 stays8363Hz. The public standalone PCM
+note/cents/raw-C5 contract stays unchanged. `itMixPeriod` is opt-in, persists
+across parameter updates, and explicit `null` returns to raw-C5 calculation;
+invalid values reject atomically. No hidden global rate quantization is added.
+
+Both exact4120 originals and seed1 from4268 were re-rendered with every channel
+through their complete first traversal, irregular chunk partitions and one
+bounded repeat tick. Every transport and native seeded-reference stream hash
+is unchanged; pairing and unmatched records are retained.
+
+| Observation | Before | After |
+|---|---:|---:|
+| Intro cursor differences >1/16 sample,81252 paired observations |62992|0|
+| In-game cursor differences >1/16 sample,310089 paired observations |305957|0|
+| In-game direction differences |42|0|
+| Intro/in-game step differences >1e-12 |76552/309539|0/0|
+| Repeat tick paired cursor/direction observations |3+19|all agree|
+
+Intro tick0/order0/pattern1/row0/tick0/channel0/sample1 previously ended at
+116.398822560164 versus reference116.310612490357. It now ends at
+116.310612490360, with exact matching step1.4107830073586811. The first known
+in-game direction case, absolute tick368/order0/pattern4/row61/tick2/channel0/
+sample2, is explicitly checked. Its raw-C5 step.31535147392290247 previously
+advanced the cursor to15493.660000320464, already forward after crossing the
+ping-pong lower endpoint15459. Correct period257.4938329863547 gives
+step.3152103318823528 and cursor15470.275806169237, backward as the reference
+15470.275806233523. The loop itself remains [15459,26352), unchanged.
+Maximum full-traversal endpoint errors are1.04e-6/2.04e-6 samples, explained by
+unchanged per-frame double additions versus native per-segment multiplication.
+No final cursor rounding, threshold correction, clamping or record exclusion.
+
+PCM remains finite, nonzero stereo and unclipped. First-traversal frame totals
+remain6773760/10838016 (153.6/245.76s). Irregular partitions reproduce each whole
+traversal's complete hash, and each bounded repeat produces882 frames.
+
+| Original | RMS L/R after | Peak after | PCM SHA-256 after |
+|---|---|---:|---|
+| pocket.it |.290164/.284995|2.314204|519637db73d5e9a55aa46da238705bc36235f5eb3819100928eaf4cf3d17658b|
+| music/ingame.it |.285411/.287219|1.537280|39c3e7ea9da415fa9d15305f33a8b05e490562bf00de708e3490271282412cb3|
+
+Evidence: `scratch/runs/pocket-tanks-it-c5-cursor-fix-20261212T4284/`.
+Fresh frozen baseline and exact in-memory source reversion reproduce both
+full-original PCM hashes and all original mismatch counts, including the42
+direction differences; the candidate removes them. Actual unmodified pinned
+native playback checks160 authored modules,10566 period/frequency/step/cursor/
+direction/transport assertions, all18 distinct original tunings at8000/8363/
+44100 output rates,25 semitones, all8 combinations of linearSlides/oldEffects/
+compatibleGxx, fine/extra-fine E/F, G/new-instrument/maps/H/pitch envelopes,
+sustain/ping-pong release, NNA and integer/non-dyadic stepping.3456 signed16
+onset PCM values match exactly under nearest interpolation and Float32*16384
+scaling. New tracked literals include actual native rates, the116.310612 cursor,
+short PCM, raw-C5 contract, reset/chunks/two players and7 causal mutants RED;
+7 additional mutations fail independent native observations. Prior integer/
+non-dyadic multiwrap PCM controls and every unrelated refusal remain intact.
+
+Numeric limits stay explicit: native nearest reads use truncated signed Q16
+steps inside each segment, while this mixer retains double per-frame nearest
+reads. Controlled longer non-dyadic PCM probes count488 scalar sample-choice
+differences despite agreeing rates/cursor endpoints; no new Q16 mode is added.
+This does not explain the original raw-C5 cursor/direction error. The three
+prior high-step/one-frame reference edges remain unchanged and absent in both
+full originals. Silent foreground lifetime still differs at tick2960, with112
+count differences and336 unmatched silent reference observations. NNA own-pan
+versus reference copy ordering still differs at47679 in-game observations.
+G after a silent foreground end remains explicitly unsupported. Consequently
+there is no full original PCM, Win98, unseeded bit-identity or listening claim.
+
+Node24 locked full build and27 focused steps pass, including every prior IT
+suite,111 seeded pan references/120240 exact PCM values,181 portamento cases,
+30 renderer references/30574 exact PCM values,19968 original transport ticks,
+prior mutants, caller gate and all six BASS/PCM/STOP/lifecycle/PE-entry guards.
+The build's158 actual compiler inputs include one foreign MoveFileEx WIP file;
+`build-pins.json` and `compiler-diff.patch` identify it. Standalone JS is tested
+from its actual source, not claimed to be a Wasm compiler input. Initial literal,
+Q16 expectation and concurrent authored-input harness failures are retained and
+explained; no original game runtime was executed or retried. Publication and
+bounded CI observations are separate; an unfinished/inaccessible CI is unverified.
+
+**BASS_MusicLoad remains0/error41.** No BASS/host-audio/filesystem integration,
+new media, installer/game/browser/EULA execution, guest disassembly/dumps/
+patches, Wine, subworker, temporary Boat box, WARP/perf/exact capture or public
+deployment. Box ID/state/expiry/create/delete/stop receipt are null.

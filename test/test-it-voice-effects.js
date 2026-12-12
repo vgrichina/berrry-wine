@@ -98,7 +98,7 @@ function suite(eapi, vapi) {
   r=run([[cell(8,0x48,60,1)],[cell(null,null,62,2)]],8,{nna:[1,1]});
   assert.equal(r.outputs[4].voices.find(v=>!v.foreground).effects.vibratoPeriod,0);
   r=run([[cell(null,null,60,2)]],1);assert.equal(current(r.outputs[0]).effects.frequencyHz,16726);
-  r=run([[cell(null,null,60,1)]],1,{c5:[13842,44100]});assert.equal(current(r.outputs[0]).effects.frequencyHz,13842);
+  r=run([[cell(null,null,60,1)]],1,{c5:[13842,44100]});assert.equal(current(r.outputs[0]).effects.frequencyHz,13838.187252908752); // pinned quantized C5
   // NNA effects belong to the foreground; background base pitch and volume
   // freeze while its envelope keeps advancing. The PREVIOUS NNA wins.
   r=run([[cell(5,4,60,1)],[cell(4,2,62,2)],[cell(8,0x48,64,1)]],12,{nna:[1,1],envelope:true});
