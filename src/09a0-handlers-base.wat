@@ -3702,7 +3702,7 @@
                   (i32.add (i32.mul (local.get $hour) (i32.const 3600)) (i32.mul (local.get $minute) (i32.const 60)))
                   (local.get $second))))
             (i64.const 10000000)))
-        (i64.store (call $g2w (local.get $arg2)) (local.get $ticks))
+        (call $dos_filetime_write64 (local.get $arg2) (local.get $ticks))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
       (else (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))

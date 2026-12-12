@@ -177,6 +177,35 @@
   ;; already solved. The scratch SYSTEMTIME is ours alone, so it comes from
   ;; the heap once and is reused.
   (global $dosdate_scratch (mut i32) (i32.const 0))
+  ;; Private mapping bridge for the DOS pair. Authority grants may meet
+  ;; inside a DWORD/WORD; ordinary accesses retain their scalar policy.
+  (func $dos_filetime_write16 (param $dst i32) (param $value i32)
+    (if (call $shared_heap_address (local.get $dst)) (then
+      ;; A rejected WORD must not leave a one-byte prefix written.
+      (drop (call $gl8 (local.get $dst)))
+      (drop (call $gl8 (i32.add (local.get $dst) (i32.const 1))))
+      (call $gs8 (local.get $dst) (local.get $value))
+      (call $gs8 (i32.add (local.get $dst) (i32.const 1))
+        (i32.shr_u (local.get $value) (i32.const 8))) (return)))
+    (call $gs16 (local.get $dst) (local.get $value)))
+
+  (func $dos_filetime_write64 (param $dst i32) (param $value i64)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $dst)) (then
+      ;; The previous QWORD store rejected authority before writing. Retain
+      ;; that whole-record failure boundary while allowing adjacent grants.
+      (loop $check
+        (drop (call $gl8 (i32.add (local.get $dst) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $check (i32.lt_u (local.get $i) (i32.const 8))))
+      (local.set $i (i32.const 0))
+      (loop $bytes
+        (call $gs8 (i32.add (local.get $dst) (local.get $i))
+          (i32.wrap_i64 (i64.shr_u (local.get $value)
+            (i64.extend_i32_u (i32.shl (local.get $i) (i32.const 3))))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $bytes (i32.lt_u (local.get $i) (i32.const 8)))) (return)))
+    (call $gs64 (local.get $dst) (local.get $value)))
   ;; Microsoft OLE32 4.71.2900, export23, VA7ff8b556: validate the input
   ;; FILETIME and both WORD outputs, then delegate to the Win32 conversion.
   (func $handle_CoFileTimeToDosDateTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -190,17 +219,23 @@
       (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
 
   (func $handle_FileTimeToDosDateTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $st i32) (local $year i32)
+    (local $st i32) (local $year i32) (local $src i32) (local $input i64)
     (if (i32.eqz (global.get $dosdate_scratch))
-      (then (global.set $dosdate_scratch (call $heap_alloc (i32.const 16)))))
+      (then (global.set $dosdate_scratch (call $heap_alloc (i32.const 24)))))
     (if (i32.eqz (global.get $dosdate_scratch))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
     (local.set $st (call $g2w (global.get $dosdate_scratch)))
+    (local.set $src (local.get $arg0))
+    (if (call $shared_heap_address (local.get $src)) (then
+      ;; Read all eight input bytes before the provider or either output.
+      (local.set $input (call $system_filetime_read64 (local.get $src)))
+      (i64.store offset=16 (local.get $st) (local.get $input))
+      (local.set $src (i32.add (global.get $dosdate_scratch) (i32.const 16)))))
     (if (i32.eqz (call $host_fs_filetime_to_systemtime
-                   (local.get $arg0) (global.get $dosdate_scratch)))
+                   (local.get $src) (global.get $dosdate_scratch)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
@@ -216,14 +251,14 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
     (if (local.get $arg1)
-      (then (call $gs16 (local.get $arg1)
+      (then (call $dos_filetime_write16 (local.get $arg1)
         (i32.or
           (i32.shl (i32.sub (local.get $year) (i32.const 1980)) (i32.const 9))
           (i32.or
             (i32.shl (i32.load16_u offset=2 (local.get $st)) (i32.const 5))
             (i32.load16_u offset=6 (local.get $st)))))))
     (if (local.get $arg2)
-      (then (call $gs16 (local.get $arg2)
+      (then (call $dos_filetime_write16 (local.get $arg2)
         (i32.or
           (i32.shl (i32.load16_u offset=8 (local.get $st)) (i32.const 11))
           (i32.or
