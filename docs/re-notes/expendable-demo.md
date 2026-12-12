@@ -40,10 +40,11 @@ Fixed on the way (2026-10-11):
   Unacquire through it (`0x42e7d0`, EIP 0). Device2 now has no version floor
   (Device7 still needs v7).
 
-## Route (headless, default clock, `--batch-size=50000`)
+## Historical CLI route (2026-10-11, 200 ms/batch, `--batch-size=50000`)
 
-Menus read window key messages; gameplay keys go through DirectInput, so send
-each key both ways (`keydown` + `di-keydown`).
+That historical CLI run sent menu messages and separate DirectInput events
+(`keydown` + `di-keydown`). Do not copy that dual injection into the browser:
+ordinary browser keyboard input already feeds the production input route.
 
 | batch | input | screen |
 |---|---|---|
@@ -61,3 +62,56 @@ counter running out on the 200 ms/batch clock (it falls from four digits to
 Both arms render the same frames: software D3DIM, and `--headless-gl
 --d3dim-gpu` (60,521 GPU draws, 0 fallbacks over 7000 batches). Evidence:
 `scratch/runs/20261011T0840Z-expendable-demo-w4`.
+
+## Current browser first control (2026-12-12)
+
+Fresh published `e1289c56cce0d0e58e762db86cb6877f1e35773e`, including its
+`lib/host-window.js` keyboard changes, reached the original first soldier
+without an emulator fix. A locked Node 24.18.1 full build matched all 157
+published compiler inputs; the loaded module SHA-256 was
+`a3bf2c06da3a7d1bdd86a46b71fce027e681ffc9e5bfea3659376a067608ff7c`.
+This was the normal isolated browser Worker route, default deadline clock,
+audio enabled, and default D3DIM WebGL renderer (Intel UHD 620 / ANGLE), with
+no clock, CPU, renderer or DirectInput override. No public deployment.
+
+Preparation: Enter selected Arcade Game, then New Game. At the original
+briefing / PRESS FIRE TO JOIN screen, a brief Ctrl pulse and another Enter
+did not join. The source-original `config.txt` maps primary fire to scan code
+57 (Space). One balanced Space pulse (104.020 ms between trusted DOM events)
+joined, reduced credits from five to four and materialized the soldier.
+These were preparation inputs, not movement or a combat test.
+
+After the soldier settled, exactly one balanced Up pulse (501.805 ms between
+trusted DOM events, requested 500 ms) visibly advanced along the street: the
+following camera moved the street/barrier toward the viewer while keeping the
+soldier near the same screen position. The advanced view persisted at least
+5.432 seconds after release. Read-only production key observations were
+0 → 32768 → 0 for Up; all observed keys/buttons were released and the input
+queue drained. Stop followed immediately after that persistence observation;
+no second movement, combat, mission or time-counter investigation followed.
+
+Fixture identity: fetched the manifest's exact 51,392,996-byte
+`expendabledemo.zip`, verified SHA-1
+`fd8c182434fd0604f40c12c638fef3d45c408cba`, and compared the unshield Program
+Executable Files group. All 2,324 surviving files matched; recovered only the
+2,324 missing originals. All 4,648 payloads (89,119,443 bytes) were unchanged
+after the run. The missing browser manifest was served from the evidence
+folder at its registered URL; no generated file was written into candidates.
+Guest writes remained in the temporary browser VFS/profile. No native reinstall,
+Wine reference, guest disassembly or memory patching was used. This remains a
+local-only fixture under the existing licence restriction.
+
+Validation: full locked build, public DirectInput granularity (real TIDs 1–16),
+DirectSound ring wrap/play cursor, Worker audio cursor, terminal host stop and
+`tools/check-load-pe-callers.js` passed. An earlier slot-3 acquisition failed
+before running a test and is retained separately. The game/browser/native
+scope exited zero with both browser pipes at EOF, no tracked process leak,
+guest memory released, no pinned memory and its temporary profile removed.
+After explicit Stop, retirement logged `Callback owner retired` and a null
+`buffer` access; the harness therefore retained `closed.failed=true`. These
+post-stop diagnostics do not establish a gameplay blocker, and were not retried
+or repaired in this first-control task. No audio-quality or longer-play claim.
+
+Evidence: `scratch/runs/expendable-current-browser-first-control-20261212T3904/`
+(`ordinary/before-canvas.png`, `after-canvas.png`, `persisted-canvas.png`,
+balanced input/state records, source/member pins and terminal receipts).
