@@ -5,8 +5,8 @@
       "file": "lib/apps.js",
       "name": "host-file",
       "baseSHA256": "8eed96f8be46de77d634ddb2d207a2286ad46942833dee096bb1ee73dc763a20",
-      "sha256": "57a0347c4d7834e0299220f13d2e4314ebb54b5a2f48d79f83b1748ae956c0c2",
-      "reason": "Verified original NOLF Mega Mix 1.002 local-only selector and original NOLFDEMO.exe launcher with required exact original companion manifest. Shipped licence permits single-computer use; no public distribution. No new settings, registry, DirectX, clock, CPU capacity, threads, renderer or input override. No callback, continuation, actor or lifetime changes; ownership remains pending. Published mirror MD5 match is not a publisher signature; upstream equivalence unproven."
+      "sha256": "37d985bc0d8f19f0a33397a6a90987d7780264adc25fa108f430a80a0308bab0",
+      "reason": "Verified original NOLF Mega Mix 1.002 local-only selector and original NOLFDEMO.exe launcher with required exact original companion manifest. Shipped licence permits single-computer use; no public distribution. No new settings, registry, DirectX, clock, CPU capacity, threads, renderer or input override. No callback, continuation, actor or lifetime changes; ownership remains pending. Published mirror MD5 match is not a publisher signature; upstream equivalence unproven. Normal pull merged upstream b8e64a4c0 DOS Scorched Earth data-only mouse lock and scale settings into the already reviewed local Max Payne/NOLF app catalog. Reviewed exact 7-line catalog diff: no new callback, continuation, actor or lifetime; existing host-file ownership remains pending. NOLF original startup remains pinned to 7d1a3345, with no changed NOLF settings or runtime claim for this merge."
     }
   ]
 }
