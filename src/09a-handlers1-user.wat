@@ -3305,17 +3305,42 @@
   ;; SearchPath{A,W}(lpPath, lpFileName, lpExtension, nBufLen, lpBuffer, lpFilePart).
   ;; The host walks the VFS the same way for both spellings; $wide only decides
   ;; how it reads the three input strings and writes the result back.
+  (func $search_path_input_bytes (param $ga i32) (param $wide i32) (result i32)
+    (local $chars i32) (local $ch i32) (local $unit i32)
+    (if (i32.eqz (local.get $ga)) (then (return (i32.const 0))))
+    ;; Match readStr's MAX_PATH bound, including NUL when it is present.
+    (local.set $unit (select (i32.const 2) (i32.const 1) (local.get $wide)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl_char
+        (i32.add (local.get $ga) (i32.mul (local.get $chars) (local.get $unit))) (local.get $wide)))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (i32.mul (local.get $chars) (local.get $unit)))
+
   (func $search_path (param $path_g i32) (param $file_g i32) (param $ext_g i32)
                      (param $buflen i32) (param $buf_g i32) (param $part_g i32)
                      (param $wide i32) (result i32)
-    (call $host_fs_search_path
-      (select (i32.const 0) (call $g2w (local.get $path_g)) (i32.eqz (local.get $path_g)))
-      (select (i32.const 0) (call $g2w (local.get $file_g)) (i32.eqz (local.get $file_g)))
-      (select (i32.const 0) (call $g2w (local.get $ext_g)) (i32.eqz (local.get $ext_g)))
+    (local $path_n i32) (local $file_n i32) (local $ext_n i32)
+    (local $path_w i32) (local $file_w i32) (local $ext_w i32) (local $result i32)
+    (local.set $path_n (call $search_path_input_bytes (local.get $path_g) (local.get $wide)))
+    (local.set $file_n (call $search_path_input_bytes (local.get $file_g) (local.get $wide)))
+    (local.set $ext_n (call $search_path_input_bytes (local.get $ext_g) (local.get $wide)))
+    ;; Gather each whole input before the host can write an overlapping output.
+    (local.set $path_w (call $guest_span_in (local.get $path_g) (local.get $path_n)))
+    (local.set $file_w (call $guest_span_in (local.get $file_g) (local.get $file_n)))
+    (local.set $ext_w (call $guest_span_in (local.get $ext_g) (local.get $ext_n)))
+    (local.set $result (call $host_fs_search_path
+      (local.get $path_w) (local.get $file_w) (local.get $ext_w)
       (local.get $buflen)
       (local.get $buf_g)       ;; guest addr, host g2w's
       (local.get $part_g)      ;; filePartPtrGA
       (local.get $wide)))
+    (call $guest_span_release (local.get $ext_w) (local.get $ext_n))
+    (call $guest_span_release (local.get $file_w) (local.get $file_n))
+    (call $guest_span_release (local.get $path_w) (local.get $path_n))
+    (local.get $result))
 
   (func $handle_SearchPathA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; 6th arg (lpFilePart) lives at esp+24 (skip ret addr + 5 visible args)
