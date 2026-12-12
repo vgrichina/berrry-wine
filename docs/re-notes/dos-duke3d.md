@@ -32,7 +32,23 @@ At 10 guest MIPS: E1L1 4-6 changed fps, menus over the demo 3-4. A 486DX2/66, ro
 | 20 MIPS 486, headless | 14.3 | 10.0 s | 2.3 host MIPS |
 | 10 MIPS 486, Chrome page | 0.9 | 919 ms per wall s | 2.9 MIPS |
 
-Raising `mips` therefore only slows the guest clock. The cost is self-modifying code. `--exits-from=63` over E1L1 (`dos-app-run.js`): 136,609 handbacks in three guest seconds, one per 220 dispatches. 122,001 of them are "early edge", almost all at one site, `180:255490`, a span routine in a paragraph the cache has marked volatile. Each entry is an uncached compile: 127,384 of them, 113,287 reused from the memo. Plus 5,975 "smc2 flush". So the lever is volatile code that can be entered without a handback, for example a memo entry kept in the arena behind a byte guard checked in wasm. Scorched Earth's last two handbacks per poll are the same thing (dos-on-desktop.md fix 17).
+Raising `mips` therefore only slows the guest clock. The cost is self-modifying code (the table is from before fix 26). `--exits-from=63` over E1L1 (`dos-app-run.js`): 136,609 handbacks in three guest seconds, one per 220 dispatches. 122,001 of them are "early edge", almost all at one site, `180:255490`, a span routine in a paragraph the cache has marked volatile. Each entry is an uncached compile: 127,384 of them, 113,287 reused from the memo. Plus 5,975 "smc2 flush". So the lever is volatile code that can be entered without a handback, for example a memo entry kept in the arena behind a byte guard checked in wasm. Scorched Earth's last two handbacks per poll are the same thing (dos-on-desktop.md fix 17).
+
+**Fix 26 (dos-on-desktop.md) took the span routines off the handback path.** Volatile compiles now stay resident behind a byte guard in wasm. Patched immediates and displacements are reloaded from the guest bytes, so one compile serves every texture and step the engine patches in. Box, guest s63-66, 3 alternated reps, same frames as before at s62 and s66.5:
+
+| | handbacks | uncached compiles | CPU per guest s (s63-66 / s64-66) |
+|---|---|---|---|
+| before | 197,759 | 185,594 | 3.17 / 3.60 s |
+| after | 20,663 | 8,486 (254 new installs) | 2.91 / 3.29 s |
+| after, operands compared (`TOYVM_VOL_OPERANDS=0`) | 34,041 | 20,014 installs | 2.76 s (2 reps) |
+
+The CPU barely moved because handbacks were not most of it. In both arms the window compiles 3,953 cached programs, 37.3M words in all (9.3M words per guest second). That fills the 8 MB arena's recycle threshold 23 times in 4 guest seconds, and `compileProgram` + `decodeOne` are 54% of the window's CPU profile. That recompile churn is the next lever, and it is not self-modify handbacks. What is still left of those: 8,271 "smc2 flush" (stores into the span routines' own bytes, whose code bits are up while they run; `repairWhy` says "no cached program covers the range" for nearly all, so they drop nothing) and the misses that make a new variant (294).
+
+Two things to know before touching it:
+- Noting the C0/C1 shift count as an operand (`decode.js`) let more shift-count patches be repaired in place, and Duke's frames differed from guest s38 on, with resident compiles on and off alike. That change was dropped. Treat shift counts as opcode bytes until that is explained.
+- The span routine `180:255490` alone took 457,474 of the old handbacks (pure, 140 bytes, 4,096 distinct variants in 16,738 compiles, every differing byte an imm32, a disp32 or a shift count).
+
+Evidence: `scratch/runs/20261212T0410Z-dos-smc/` (`ab-rebased/` is the A/B, `prof/` is the CPU profile, `bracket/` is the s38 shift-count bisection).
 
 ## Reaching gameplay headless
 

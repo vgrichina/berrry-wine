@@ -172,7 +172,7 @@ half of each second spare on that box, because a phone has less.
 | `dos_blakestone` | 386 | 10 | 17.3 / 21.3 / route lost (15: 19.5) | 10.0, 368 + 20, 61% | 15 and 20 add 13% / 23% frames for 55-70% more host. |
 | `dos_rott` | **486** | **15** | 10.9 / 19.7 / 31.9 (15: 15) | 14.7, 361 + 29, 61% | 15 costs the host no more than 10 (0.39 vs 0.35-0.39 s per guest s); 20 costs 0.6 s. |
 | `dos_hexen_demo` | **486** | **15** | 9.3 / 17.9 / 27.1 (15: 13.6) | 14.8, 458 + 26, 52% | At 20 Chrome kept 41% (19.7 held). |
-| `dos_duke3d` | **486** | 10 | 5.4 / 14.3 / - (486 only) | **2.9**, 919 + 12, 7% | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Cannot hold even 10: self-modifying span loops, a handback per entry into them (re-notes/dos-duke3d.md). 4.2 s of host CPU per guest s at 10. |
+| `dos_duke3d` | **486** | 10 | 5.4 / 14.3 / - (486 only) | **2.9**, 919 + 12, 7% | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Cannot hold even 10. The span loops rewrite themselves; fix 26 runs them from wasm (handbacks /9.6), but recompiling cached traces still costs 2.9-3.3 s of host CPU per guest s (re-notes/dos-duke3d.md). Chrome not re-measured since. |
 
 `dos_omf2097` keeps the defaults: no fight has been reached, so there is no
 gameplay to measure (re-notes/dos-omf2097.md). In the second batch the
@@ -310,9 +310,9 @@ All of these are pinned by tests. None is specific to a game.
    census is counted under a number and named only when read. The volatile
    memo is keyed on the entry's linear address, not a string per entry, and a
    memo hit no longer copies the compiled words. Scorch, attract mode, 60M
-   dispatches: 720,211 handbacks before, 413,599 after, same frame. What is
-   left is entry into the rewritten stub paragraph itself, two handbacks per
-   poll. That is the same cost that bounds Duke Nukem 3D (see the table).
+   dispatches: 720,211 handbacks before, 413,599 after, same frame. What was
+   left was entry into the rewritten stub paragraph itself, two handbacks per
+   poll. Fix 26 removed that (5,091 handbacks).
 18. **386 task switches by far JMP and CALL** (`emit.js` `$pm_task_xfer`,
    `task-switch.js` `farTask`/`switchTask`). A far JMP/CALL whose selector
    is an available TSS or a task gate posts `$pm_req`=3 and the host switches
@@ -364,6 +364,52 @@ All of these are pinned by tests. None is specific to a game.
    switch both ways, EMS pages with physical homes, INT 1Ah AH=02/04, INT 21h
    AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. No registered title uses it
    yet (Jazz Jackrabbit gets into its protected-mode code with it).
+26. **Volatile code runs from wasm** (`emit.js` `$vguard`/`$vbits`,
+   `dos-loop.js` `volatileResident`/`volatileClaims`/`volReset`, `isa.js`
+   `VOL_CTL`/`VOL_TAB`/`VOL_HEAP`). Before, every entry into a volatile
+   paragraph (fix 5) handed back so the host could compile it or reuse a memo
+   entry. Now each compile stays in its own heap outside the arena, behind a
+   descriptor: the byte ranges it was made from (snapshot plus mask), the
+   arena words that hold patched operands, and the code-bit operations the
+   host used to do at entry. Up to 8 compiles per entry site. A `$jlook` miss
+   (edge, return, indirect, GO_LOOKUP) calls `$vguard`, which compares the
+   current bytes with masked i64 loads. On a match it reloads the patched
+   operands from guest memory, applies the code bits, empties the shadow
+   return stack and returns the entry, all in wasm. Only a miss on all 8
+   leaves wasm, to compile. A byte that is only an immediate or a
+   displacement of an instruction whose other words decode the same is left
+   out of the compare, and its word is reloaded at each entry
+   (`volatileClaims`, the same twin/arity test as `repairOperands`). So one
+   compile serves every value the Build engine patches into its span
+   routines. Shift counts stay compared: noting C0/C1 counts as operands
+   moved Duke 3D's frames from guest s38 on (resident on and off alike), so
+   that change was dropped. The table is cleared (`volReset`) on promote,
+   demote, a benign-patch site, the paging epoch, and a cached compile over
+   a paragraph a resident compile left without code bits. Off when paging,
+   single-stepping, `--no-cache`, `--no-volatile`, region/tree/spec tiers or a
+   watch are on. Switches: `--no-vol-resident`, `--no-vol-operands` (env
+   `TOYVM_VOL_RESIDENT=0`, `TOYVM_VOL_OPERANDS=0`).
+
+   Box, alternated arms, same frames in every arm:
+   - **Duke 3D E1L1** (guest s63-66): 197,759 handbacks before, 20,663 after.
+     Uncached compiles went from 185,594 to 8,486, of which 254 were new
+     installs. CPU per guest second (median of 3) went from 3.17 s to 2.91 s
+     (s64-66: 3.60 s to 3.29 s). The rest is not handbacks: in both arms the
+     window compiles 37.3M words of cached traces (3,953 compiles, 23 arena
+     resets), and `compileProgram` plus `decodeOne` are 54% of the window's
+     CPU profile.
+   - **Scorched Earth**, 60M dispatches: 413,599 handbacks before, 5,091
+     after; 2.43 s of CPU before, 1.70 s after.
+   - **DOOM** attract mode: 362,550 handbacks before, 358,428 after; CPU
+     within noise.
+   - **Quake** is paged, so this path is off: no change.
+
+   Test: `test/test-toyvm-vol-resident.js`. It generates a fuzzed guest (patched
+   immediates, displacements, shift counts, opcode and ModRM bytes, a loop
+   rewriting its own immediate, stores into the block that is running) whose
+   output must match `--no-vol-operands`, `--no-vol-resident`,
+   `--no-volatile` and `--no-cache`. Set `TOYVM_VOLRES_REF` to another tree's
+   `run-dos.js` to compare against that tree too.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
@@ -380,11 +426,14 @@ delivered by the host, the MOV restarted), `test/test-toyvm-key-wait-irq.js`
 `test/test-toyvm-handback-cheap.js` (fix 17; 20,000 far returns into an
 evicted slot take 18 handbacks, not 20,013; the INT 21h/33h AH/AX=0Bh answers
 from wasm write the same register checksum as `--no-int-fast`, with and
-without a key queued).
+without a key queued), `test/test-toyvm-vol-resident.js` (fix 26; a wrong
+guard or operand claim gives different sums than `--no-cache`).
 
 `dos-app-run.js` also gained `--trace-io[=ports]` and `--trace-int[=vectors]`
 (with `--trace-from=SECONDS`), and records the CRTC geometry (start, stride,
 split row) with each `png:` in `--json`. `--exits-from=S` prints why the
 guest left wasm from guest second S on: handback kinds, the volatile-code
-counters and the busiest early-exit sites. Every `perSecond` row in `--json`
-carries its handbacks.
+counters and the busiest early-exit sites. It also prints the resident
+counters (fix 26), the window's compiles and compiled words, and why stores
+into cached code were not repaired in place (`repairWhy`). Every `perSecond`
+row in `--json` carries its handbacks.

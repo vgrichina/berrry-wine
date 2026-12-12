@@ -331,6 +331,7 @@ async function runDosInner(o) {
     lazyFlags = true, fuseCond = true, deadFlags = true, crossFlags = true,
     traceBlocks = true, spinLoops = true, regSpec = false, traceDeadFlags = false,
     volatileCode = true,
+    volResident, volOperands,
     // JIT loop regions: `regions` are the extra handler bodies to build the
     // module with, `regionAt` maps guest ip -> the index the compiler should
     // install there. Both come from tools/toyvm/region-jit.js; a plain run
@@ -764,7 +765,7 @@ async function runDosInner(o) {
 
   const session = new DosSession(vm, machine, {
     slice, noCache, smcFlush, wasmDecode, fuse, deadFlags, crossFlags, traceBlocks, spinLoops,
-    regSpec, regionAt, regionSucc, regionBytes, regionCodeBits, volatileCode,
+    regSpec, regionAt, regionSucc, regionBytes, regionCodeBits, volatileCode, volResident, volOperands,
     // The driver IS the hook object: compile.js reads `at`/`arity`/`base`/
     // `minOps` off it and calls `want`/`note` on it. One object rather than a
     // copied-out interface, so a counter the compiler bumps is the counter the
@@ -1257,7 +1258,7 @@ async function runDosInner(o) {
   const {
     dispatched, handbacks, ints, intsFast, irqs, smcBreaks, smcPatched, smcFastRepairs, repairWhy, traps, icebps, stuckAt, blockedOn32, badSelector, protectedTransferStop, exitKinds, earlySites,
     compiles, compiledWords, arenaResets, unimplemented, regions, jtab, smcSites, retiredPatches,
-    deadFlagsDropped, tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile,
+    deadFlagsDropped, tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile, volResident: volResidentStats,
   } = session.stats();
 
   // A worker that is still preparing when the run ends answers nobody.
@@ -1313,7 +1314,7 @@ async function runDosInner(o) {
     guestSeconds: session.guestSeconds(dispatched),
     guestCpuSecs: guestCpuUs / 1e6,
     dispatched, handbacks, ints, intsFast, irqs, compiles, compiledWords, arenaResets, deadFlagsDropped,
-    tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile,
+    tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile, volResident: volResidentStats,
     // Everything the tree fold did, or null when it was off. Kept whole rather
     // than flattened so a harness can read the decline histogram without
     // parsing the printed line.
@@ -1902,6 +1903,11 @@ async function main() {
     // what each break costs -- a drop-and-retrace of everything around the
     // store against one uncached compile of the block it is in.
     volatileCode: !flag('no-volatile'),
+    // Resident volatile compiles behind a wasm guard (dos-loop.js
+    // volatileResident); --no-vol-resident restores the handback per entry,
+    // --no-vol-operands keeps them but compares patched immediates too.
+    ...(flag('no-vol-resident') ? { volResident: false } : {}),
+    ...(flag('no-vol-operands') ? { volOperands: false } : {}),
     repFast: !flag('no-rep-fast'),
     // Swap each register access on a runtime index for the twin that has the
     // register as a literal. OPT-IN: the two arms dispatch the same handlers in
@@ -2295,6 +2301,8 @@ async function main() {
       ? ` (${r.volatile[0]} volatile paragraph(s): ${r.volatile[1]} uncached compiles,`
         + ` ${r.volatile[4]} without code bits, ${r.volatile[5]} exits linked, ${r.volatile[6] || 0} reused,`
         + ` ${r.volatile[2]} promoted, ${r.volatile[3]} demoted)`
+        + (r.volResident && r.volResident[3] ? ` (resident: ${r.volResident[0]} guard hits, ${r.volResident[1]} misses, `
+          + `${r.volResident[3]} installs, ${r.volResident[4]} resets, ${r.volResident[7]} operand patches)` : '')
       : '')
     // The widened REP MOVS/STOS: runs that became one memory.copy/fill, the
     // bytes they moved, and every run that fell back to the byte loop, by the
