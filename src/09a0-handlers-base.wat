@@ -7200,15 +7200,26 @@
     (global.set $eip (global.get $current_thunk_eip))
     (call $dll_unload_yield (local.get $arg0) (i32.const 2) (local.get $arg1)))
 
+  ;; This API's inputs can occupy adjacent system-heap authority extents.
+  ;; Probe ordinary guest bytes for access; shared bytes must instead be read
+  ;; by gl8 through the authority (which rejects stale/unowned storage).
+  ;; Never ask g2w to manufacture a linear alias of a shared input.
+  (func $set_volume_label_input_bad (param $at i32) (result i32)
+    (if (result i32) (call $shared_heap_address (local.get $at))
+      (then (i32.const 0))
+      (else (call $ptr_range_access_bad
+        (local.get $at) (i32.const 1) (i32.const 0)))))
+
   ;; Measure an ANSI FAT volume label without reading beyond its documented
   ;; 11-character maximum plus the required terminator. -1 is an inaccessible
   ;; string and -2 is an overlong label.
   (func $set_volume_label_ansi_len (param $label i32) (result i32)
     (local $i i32)
     (block $overlong (loop $scan
-      (if (call $ptr_range_access_bad
-            (i32.add (local.get $label) (local.get $i))
-            (i32.const 1) (i32.const 0))
+      (if (i32.or
+            (i32.lt_u (i32.add (local.get $label) (local.get $i)) (local.get $label))
+            (call $set_volume_label_input_bad
+              (i32.add (local.get $label) (local.get $i))))
         (then (return (i32.const -1))))
       (if (i32.eqz (call $gl8
             (i32.add (local.get $label) (local.get $i))))
@@ -7224,12 +7235,17 @@
   ;; drive. A NULL or empty label removes the existing label.
   (func $set_volume_label_a_impl
       (param $root i32) (param $label i32) (result i32)
-    (local $drive i32) (local $first i32) (local $length i32)
+    (local $drive i32) (local $first i32) (local $length i32) (local $i i32)
     (if (local.get $root)
       (then
-        (if (call $ptr_range_access_bad
-              (local.get $root) (i32.const 4) (i32.const 0))
+        (if (i32.gt_u (local.get $root) (i32.const -4))
           (then (return (i32.const 87)))) ;; ERROR_INVALID_PARAMETER
+        (loop $root_access
+          (if (call $set_volume_label_input_bad
+                (i32.add (local.get $root) (local.get $i)))
+            (then (return (i32.const 87))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $root_access (i32.lt_u (local.get $i) (i32.const 4))))
         (local.set $first
           (i32.and (call $gl8 (local.get $root)) (i32.const 0xDF)))
         (if (i32.or
