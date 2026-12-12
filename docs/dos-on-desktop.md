@@ -114,6 +114,8 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_liero` | Liero 1.33 (freeware) | VGA, two players on one keyboard, `BLASTER=` in the entry's `env` | both worms in play (dig, fire), SB |
 | `dos_duke1` | Duke Nukem ep. 1 shareware 2.0 | EGA, PC speaker | level 1 moving, firing |
 | `dos_hharry` | Halloween Harry 1.2 shareware | VGA, `BLASTER=` in `env`, seeded binary `HARRY.CFG` (SB + music) | zone 1.1 moving, firing, SB |
+| `dos_raptor` | Raptor shareware episode 1 | DOS/4GW, VGA, SB + OPL from the shipped `SETUP.INI` | Bravo Sector wave 1 flying, firing, ~32 changed fps |
+| `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, 7-12 changed fps |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
