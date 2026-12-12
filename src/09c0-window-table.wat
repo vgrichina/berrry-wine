@@ -536,31 +536,74 @@
   ;; flush profile or registry state.
   (func $wnd_destroy_recursive (param $hwnd i32)
     (local $i i32) (local $ptr i32) (local $other i32)
+    (local $generation i64) (local $parent_generation i64)
+    (local $notify i32) (local $parent i32) (local $parent_guard i32)
     (if (i32.eqz (local.get $hwnd)) (then (return)))
-    ;; First, find all children and destroy them
+    ;; Retain this invocation's lifetime across every synchronous callback. A
+    ;; nested DestroyWindow can remove this row and CreateWindow can reuse its
+    ;; numeric HWND before the outer WAT call resumes.
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
+    (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+    (if (i32.and
+          (i32.ne (local.get $parent) (i32.const 0))
+          (i32.and
+            (i32.ne (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x40000000)) (i32.const 0))
+            (i32.eqz (i32.and (call $ctrl_get_ex_style (local.get $hwnd)) (i32.const 4)))))
+      (then
+        ;; Notify each ancestor while retaining the identity of the link
+        ;; being traversed. A callback may destroy/reuse either endpoint.
+        (block $parents_done (loop $parents
+          (local.set $parent_generation (call $wnd_lookup_generation (local.get $parent)))
+          (drop (call $wnd_send_message (local.get $parent) (i32.const 0x0210)
+            (i32.or (i32.const 2) (i32.shl (call $ctrl_table_get_id (local.get $hwnd)) (i32.const 16)))
+            (local.get $hwnd)))
+          (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+            (then (return)))
+          (br_if $parents_done (i64.ne (local.get $parent_generation)
+            (call $wnd_lookup_generation (local.get $parent))))
+          (local.set $parent (call $wnd_get_parent (local.get $parent)))
+          (br_if $parents_done (i32.eqz (local.get $parent)))
+          (local.set $parent_guard (i32.add (local.get $parent_guard) (i32.const 1)))
+          (br_if $parents_done (i32.ge_u (local.get $parent_guard) (global.get $MAX_WINDOWS)))
+          (br $parents)))))
+    ;; Notify the app/control proc before removing the record -- unless it is
+    ;; a 16-bit procedure Win16 DestroyWindow has already sent both messages
+    ;; to through far calls ($win16_DestroyWindow); from here they could only
+    ;; be posted, and the post dies with the window.
+    (local.set $notify (i32.eqz (i32.and (i32.ne (global.get $win16_destroy_notified) (i32.const 0))
+                          (call $win16_is_far_proc (call $wnd_table_get (local.get $hwnd))))))
+    (if (local.get $notify)
+      (then
+        (drop (call $wnd_send_message (local.get $hwnd)
+          (i32.const 0x0002)  ;; WM_DESTROY
+          (i32.const 0) (i32.const 0)))))
+    (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+      (then (return)))
+    ;; WM_DESTROY observes live children; WM_NCDESTROY observes their removal.
+    ;; Owned popups have owner links rather than parent links.
     (local.set $i (i32.const 0))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (local.set $ptr (call $wnd_record_addr (local.get $i)))
       (local.set $other (i32.atomic.load (local.get $ptr)))
       (if (i32.and (i32.ne (local.get $other) (i32.const 0))
-                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $hwnd)))
-        (then (call $wnd_destroy_recursive (local.get $other))))
+                   (i32.or
+                     (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $hwnd))
+                     (i32.eq (call $wnd_get_owner (local.get $other)) (local.get $hwnd))))
+        (then
+          (call $wnd_destroy_recursive (local.get $other))
+          (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+            (then (return)))
+          ;; A callback may free an earlier slot and create another descendant
+          ;; there. Restart so it cannot survive its parent's NC destruction.
+          (local.set $i (i32.const -1))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
-    ;; Notify the app/control proc before removing the record -- unless it is
-    ;; a 16-bit procedure Win16 DestroyWindow has already sent both messages
-    ;; to through far calls ($win16_DestroyWindow); from here they could only
-    ;; be posted, and the post dies with the window.
-    (if (i32.eqz (i32.and (i32.ne (global.get $win16_destroy_notified) (i32.const 0))
-                          (call $win16_is_far_proc (call $wnd_table_get (local.get $hwnd)))))
-      (then
-        (drop (call $wnd_send_message (local.get $hwnd)
-          (i32.const 0x0002)  ;; WM_DESTROY
-          (i32.const 0) (i32.const 0)))
-        (drop (call $wnd_send_message (local.get $hwnd)
-          (i32.const 0x0082)  ;; WM_NCDESTROY
-          (i32.const 0) (i32.const 0)))))
+    (if (local.get $notify)
+      (then (drop (call $wnd_send_message (local.get $hwnd)
+        (i32.const 0x0082) (i32.const 0) (i32.const 0)))))
+    (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+      (then (return)))
     (call $timer_kill_hwnd (local.get $hwnd))
     ;; A destroyed window cannot keep the focus or the capture. USER drops both
     ;; as the HWND dies; we used to clear focus only in $handle_DestroyWindow,
@@ -582,6 +625,9 @@
     (call $post_queue_purge_hwnd (local.get $hwnd))
     ;; Notify host to remove from its table (for each child too)
     (call $host_destroy_window (local.get $hwnd))
+    ;; Host teardown can synchronously reenter USER as well.
+    (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+      (then (return)))
     ;; Finally, remove the window itself from guest table
     (call $wnd_table_remove (local.get $hwnd))
   )

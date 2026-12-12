@@ -28,7 +28,9 @@ function closure() {
   const hints = ['wnd_find_hint0', 'wnd_find_hint1'].map(n =>
     sources[1].match(new RegExp(`\\(global \\$${n} \\(mut i32\\) \\(i32.const -1\\)\\)`))[0]);
   const signatures = {
-    host_get_window_info: '(param i32 i32) (result i32)',
+    host_get_window_info: '(param i32 i32) (result i32)', current_process_id: '(result i32)',
+    wnd_lookup_generation: '(param i32) (result i64)',
+    ctrl_get_ex_style: '(param i32) (result i32)', ctrl_table_get_id: '(param i32) (result i32)',
     wnd_uncover_parent: '(param i32)', host_activate_window: '(param i32) (result i32)',
     post_queue_push: '(param i32 i32 i32 i32) (result i32)',
     wnd_send_message: '(param i32 i32 i32 i32) (result i32)',
@@ -58,7 +60,10 @@ function fixture(module) {
   let e, capture = 0;
   const trace = [], log = (n, ...args) => trace.push([n, ...args]);
   const seams = {
-    host_get_window_info: () => 0,
+    host_get_window_info: () => 0, current_process_id: () => 1000,
+    // Supplementary seam has no allocation callbacks; full public batch proves reuse.
+    wnd_lookup_generation: h => e.find(h)>=0 ? BigInt(h>>>0) : 0n,
+    ctrl_get_ex_style: () => 4, ctrl_table_get_id: () => 0,
     wnd_uncover_parent: h => log('uncover', h),
     host_activate_window: h => {log('activate', h); return 1;},
     post_queue_push: (...args) => {log('post', ...args); return 1;},

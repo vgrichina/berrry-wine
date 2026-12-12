@@ -37,9 +37,10 @@ function fixture() {
     'wnd_send_message', 'post_queue_push', 'mm_timer_thread_owned', 'mm_timer_due_slot',
     'gl32', 'wnd_get_parent', 'wnd_get_owner', 'host_activate_window',
     'wnd_lookup_live', 'win16_arg16', 'win16_arg32', 'win16_h32',
-    'shared_post_queue_matches', 'post_queue_push_flags_observed', 'host_get_window_info']);
+    'shared_post_queue_matches', 'post_queue_push_flags_observed', 'host_get_window_info',
+    'current_process_id', 'ctrl_get_ex_style', 'ctrl_table_get_id', 'main_hwnd_successor', 'wnd_get_style']);
   const counts = { host_get_ticks: 0, lock_wnd_acquire: 0, lock_wnd_release: 0,
-    capture_live: 0, mm_timer_thread_owned: 0, mm_timer_due_slot: 0,
+    capture_live: 0, mm_timer_thread_owned: 0, mm_timer_due_slot: 0, current_process_id: 0,
     win16_call32_end: 0, win16_cont_resume: 0, host_set_window_class: 2, host_get_window_info: 2,
     win16_h16_forget_window: 2, gs32: 2, msg_store_input_tail: 4,
     post_queue_push: 4, wnd_send_message: 4, shared_post_queue_matches: 5,
@@ -53,7 +54,7 @@ function fixture() {
     ${globals.map(n => `(global $${n} (mut i32) (i32.const ${values[n] ?? 0}))`).join('\n')}
     ${imports.map(n => `(import "seam" "${n}" (func $${n}
       ${Array(counts[n] ?? 1).fill('(param i32)').join(' ')}
-      ${results.has(n) ? '(result i32)' : ''}))`).join('\n')}
+      ${n === 'wnd_lookup_generation' ? '(result i64)' : results.has(n) ? '(result i32)' : ''}))`).join('\n')}
     ${bodies}
     ${Object.values(groups).flat().filter(n => !bodies.includes(`(export "${n}")`))
       .map(n => `(export "${n}" (func $${n}))`).join('\n')}
@@ -65,6 +66,11 @@ function fixture() {
     lock_wnd_acquire: () => { lock++; },
     lock_wnd_release: () => { assert.ok(lock > 0); lock--; },
     wnd_get_thread: h => h ? 1 : 0,
+    current_process_id: () => 1000,
+    // No allocation callbacks in this supplementary timer closure; the full
+    // public DestroyWindow batch covers actual generation reuse.
+    wnd_lookup_generation: h => e.wnd_table_find(h) >= 0 ? BigInt(h >>> 0) : 0n,
+    ctrl_get_ex_style: () => 4, ctrl_table_get_id: () => 0,
     gs32: (p, v) => new DataView(e.memory.buffer).setInt32(p, v, true),
     gl32: p => new DataView(e.memory.buffer).getInt32(p, true),
     win16_arg16: i => args[i] & 65535,

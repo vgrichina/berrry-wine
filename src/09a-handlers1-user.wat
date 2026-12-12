@@ -192,7 +192,8 @@
   ;; 83: DestroyWindow
   (func $handle_DestroyWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $focus_lost i32) (local $focus_parent i32) (local $focus_guard i32) (local $reactivate i32)
-    (local $wndproc i32) (local $ret_addr i32) (local $valid i32) (local $owner_thread i32)
+    (local $generation i64) (local $owner_generation i64)
+    (local $wndproc i32) (local $ret_addr i32) (local $valid i32) (local $owner_thread i32) (local $owner_pid i32)
     ;; Validate before changing focus/main state or entering destruction. A
     ;; zero WNDPROC can still name a live row; a retired row cannot be revived
     ;; by its renderer publication while host teardown finishes. Renderer-only
@@ -225,7 +226,22 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
-    ;; Recursive destruction also removes every child. If any of them held
+    ;; A desktop publication can identify another process even when this
+    ;; guest table has no creator TID for it. Absence of local metadata grants
+    ;; no destruction authority over a known foreign process. Unknown-owner
+    ;; renderer-only lifetimes retain the existing compatibility path.
+    (if (i32.eqz (local.get $owner_thread))
+      (then
+        (local.set $owner_pid (call $host_get_window_info (local.get $arg0) (i32.const 3)))
+        (if (i32.and (i32.ne (local.get $owner_pid) (i32.const 0))
+                     (i32.ne (local.get $owner_pid) (call $current_process_id)))
+          (then
+            (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+            (return)))))
+    (local.set $generation (call $wnd_lookup_generation (local.get $arg0)))
+    ;; Recursive destruction removes children and owner-linked popups. If any of them held
     ;; focus, that focus is lost just as surely as when the root itself held
     ;; it. Tetris closes an About dialog whose OK child has focus; retaining
     ;; that dead child made every subsequent arrow key disappear.
@@ -234,7 +250,9 @@
         (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
           (then (local.set $focus_lost (i32.const 1)))
           (else
-            (local.set $focus_parent (call $wnd_get_parent (global.get $focus_hwnd)))
+            (local.set $focus_parent (select (call $wnd_get_parent (global.get $focus_hwnd))
+              (call $wnd_get_owner (global.get $focus_hwnd))
+              (call $wnd_get_parent (global.get $focus_hwnd))))
             (block $focus_done (loop $focus_ancestors
               (br_if $focus_done (i32.eqz (local.get $focus_parent)))
               (if (i32.eq (local.get $focus_parent) (local.get $arg0))
@@ -243,7 +261,9 @@
                   (br $focus_done)))
               (local.set $focus_guard (i32.add (local.get $focus_guard) (i32.const 1)))
               (br_if $focus_done (i32.ge_u (local.get $focus_guard) (global.get $MAX_WINDOWS)))
-              (local.set $focus_parent (call $wnd_get_parent (local.get $focus_parent)))
+              (local.set $focus_parent (select (call $wnd_get_parent (local.get $focus_parent))
+                (call $wnd_get_owner (local.get $focus_parent))
+                (call $wnd_get_parent (local.get $focus_parent))))
               (br $focus_ancestors)))))))
     ;; After main_hwnd promotion below, transfer focus to the (possibly new)
     ;; main window rather than leaving a handle that recursive destruction
@@ -257,9 +277,6 @@
     ;; WM_QUIT behind in that case; a later GetMessage path (Options > Music)
     ;; would consume it and terminate an otherwise healthy app.
     (call $destroy_main_window_lifecycle (local.get $arg0))
-    ;; Give the parent back the area this window covered, before the record
-    ;; that says who the parent is goes away.
-    (call $wnd_uncover_parent (local.get $arg0))
     ;; An active top-level window hands activation to its owner as it dies.
     ;; Dialogs become active when shown (82658957a); without this a closed
     ;; modeless dialog left no window active and its owner's caption grey.
@@ -268,13 +285,27 @@
     (local.set $reactivate
       (select (call $wnd_get_owner (local.get $arg0)) (i32.const 0)
         (i32.eq (global.get $active_hwnd) (local.get $arg0))))
-    ;; Recursively destroy window and all its children (frees table slots)
-    (call $wnd_destroy_recursive (local.get $arg0))
+    (local.set $owner_generation (call $wnd_lookup_generation (local.get $reactivate)))
+    ;; Give the parent back the area this window covered, before the record
+    ;; that says who the parent is goes away.
+    (call $wnd_uncover_parent (local.get $arg0))
+    ;; Recursively destroy window, its children and owned popups (frees slots)
+    (if (i64.eq (local.get $generation) (call $wnd_lookup_generation (local.get $arg0)))
+      (then (call $wnd_destroy_recursive (local.get $arg0))))
     (if (i32.and (i32.ne (local.get $reactivate) (i32.const 0))
-          (i32.ne (call $wnd_table_get (local.get $reactivate)) (i32.const 0)))
+          (i32.and
+            (i32.ne (call $wnd_table_get (local.get $reactivate)) (i32.const 0))
+            (i64.eq (local.get $owner_generation) (call $wnd_lookup_generation (local.get $reactivate)))))
       (then
         (global.set $active_hwnd (local.get $reactivate))
         (drop (call $host_activate_window (local.get $reactivate)))))
+    ;; The pre-destruction successor may itself have belonged to the owned
+    ;; tree just retired (including an indirectly owned popup). Reconcile the
+    ;; convenience main handle against the surviving USER rows before focus
+    ;; continuation; never call a procedure through a dead promoted HWND.
+    (if (i32.and (i32.ne (global.get $main_hwnd) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_live (global.get $main_hwnd))))
+      (then (call $main_hwnd_adopt (call $main_hwnd_successor (local.get $arg0)))))
     ;; Transfer focus to main_hwnd: deliver WM_SETFOCUS synchronously via EIP redirect.
     ;; On real Windows, destroying the focused window gives focus to the next foreground window.
     ;; Only if main_hwnd is valid and different from the destroyed window (may have been promoted).

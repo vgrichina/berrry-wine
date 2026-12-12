@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a-handlers1-user.wat",
+      "name": "$handle_DestroyWindow",
+      "baseSHA256": "b3cfa546c76c4d978ac6e23101b6ba8da150a18d6c25f1fbf98d9a0c74e87f3d",
+      "sha256": "cbe2a59d4c12537fa2893f65049ef856744e33d2dabb0cc26bc01fd13e1a6e27",
+      "reason": "DestroyWindow whole API lifetime review 20261212: invocation locals retain admitted source and pre-destruction owner generations. Reentry cannot redirect outer destruction or owner reactivation into a newly allocated generation of either numeric HWND. Recursive notifications use the existing wnd_send_message invocation-owned nested runner and unchanged continuation/cleanup. Its helper retains generation across parent notification, WM_DESTROY, each descendant, WM_NCDESTROY and host removal, and includes owner-linked popups. No new suspension or invocation identity protocol; general ownership remains pending. Public PE batch and existing Win16/lifecycle controls validate return ABI and callback reentry. Run destroywindow-api-batch-fix-20261212T3728. After recursive teardown, a dead promoted main is reconciled to a surviving same-thread top-level before the unchanged focus-return continuation. Known foreign PID publications without a local creator TID are rejected before mutations; zero/unknown owner metadata retains renderer-only compatibility. Parent destruction notification walks generation-validated ancestor links before WM_DESTROY. Focus loss follows parent-or-owner links over the same destruction closure; activation owner data is retained before uncovering the parent."
+    }
+  ]
+}

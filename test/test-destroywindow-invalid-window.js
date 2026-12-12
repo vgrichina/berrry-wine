@@ -118,7 +118,7 @@ async function run({bytes: suppliedBytes} = {}) {
   check('valid guest tree notifies and retires descendants with capture/timers',()=>{
     const h=create(main),c=create(h),g=create(c);assert(h&&c&&g);
     api('SetCapture',g);assert(api('SetTimer',h,7,10,0));assert(api('SetTimer',g,7,10,0));
-    const before=rd(count);assert.equal(api('DestroyWindow',h),1);assert.equal(rd(count)-before,6,'two real notifications per HWND');
+    const before=rd(count);assert.equal(api('DestroyWindow',h),1);assert.equal(rd(count)-before,12,'two destruction notifications per HWND plus six documented ancestor notifications');
     for(const dead of [h,c,g]){assert.equal(api('IsWindow',dead),0);assert(!renderer.windows[dead]);}
     assert.equal(api('GetCapture'),0);ticks+=10;assert.equal(peek(0x113,0x113),null);
     assert.equal(api('KillTimer',h,7),0);assert.equal(api('KillTimer',g,7),0);
