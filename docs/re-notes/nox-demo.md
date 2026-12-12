@@ -662,3 +662,101 @@ and all 118 manifest-listed files were independently retrieved/hash-verified
 before explicitly delegated shutdown. Boat state was confirmed **STOPPED** at
 `2026-11-02T13:55:08.193Z`. `result.json`, `final.txt`, `RECOVERY.txt`, paired
 captures, input records and cleanup receipts preserve the result and recovery.
+
+## 2026-12-12: fresh original local Bunker movement and release
+
+Run `scratch/runs/nox-current-browser-runtime-blocker-fix-20261212T3872/`
+reached the original **local Bunker arena**, performed exactly one short
+right-button movement toward visible clear floor, observed the released
+position persist, and stopped. No emulator compatibility fault was demonstrated
+and no production code was changed. This is Win98 guest UI/input/renderer
+compatibility work; no guest disassembly, memory inspection, patching or real
+host input capture was used.
+
+The fixture was absent before recovery. The exact `NoxDemo/noxdemo.exe`
+Archive.org source was 46,083,584 bytes, MD5
+`1b96a80a11370a449c6515648578c80f`, SHA1
+`78c5187fd27d1264e4cce1b053e1c02bfc0b38ca`, SHA256
+`ba01f1b43ff1d95f4cd2ab63abe4572e9b26ab22f1b7bd8b99d852fba6607eec`.
+WinZip SFX then `Install/Game1.CAB` extraction recovered 125 original files,
+50,450,550 bytes, with every shipped `FILESIZE.INI` path/size checked.
+`nox.exe` was 1,593,344 bytes / SHA256
+`496123ad275e5d626f31a845033c7ddb7d86fbbf3c2532d2e1f639f8bc77a781`;
+original `mss32.dll` was 331,776 bytes / SHA256
+`d7028f4f8d458b359b8cb8e6bbdf00d2ecc145643e88e9e641be98fae0bada23`.
+All 125 files and the generated browser manifest remained unchanged after the
+run, including original Miles plugins, configurations, maps, bags and indices.
+The restrictive shipped Setup license was read: this was private local use,
+with no redistribution permission or native installer acceptance asserted.
+Recovery details and per-file hashes are retained in the run.
+
+A fresh canonical full build under Node 24.18.1 and the build lock passed on
+published main `b38827359a52e33e0ce10b6e3f63afb9db914252`, current at runtime
+admission. All 157 compiler inputs matched that commit. The tested module was
+2,777,251 bytes / SHA256
+`85dfdad5849dfdc52008f6047286cd0bd48ff795675e496fe470a624cadf4d83`.
+Foreign uncommitted source and callback-review changes were excluded through
+an ignored Git-pinned build/source view without editing their files. An initial
+mixed-review census failure and a subsequent pre-runtime HEAD-race pin failure
+are retained; the final build and pin checks passed before launch. Main advanced
+to `8fdbd5b8e` during this runtime; that later host change is not relabelled as
+tested here. Load-PE caller and registered desktop-selector tests also passed.
+
+The normal private `?candidates` picker was checked for the registered
+`nox_demo` option and exact executable before launch. The actual
+`?candidates&app=nox_demo&no-log` selection was checked again before the EXE
+request; no Notepad fallback occurred. A fresh ordinary browser used the
+default Worker, 512 MiB memory, audio, deadline clock and renderer/settings.
+No saved state, snapshot, map/argument shortcut, backend override or clock
+workaround was used. Of 490 recorded served responses, 365 matched pinned
+source/module/original-media/manifest hashes; 125 were hash-recorded catalog
+probes, icons, fonts or other static assets. No unpinned JS/Wasm/HTML was served.
+The catalog's presence probes for other installed applications were not game
+launches. The optional `build-info.js` request returned 404; original progress
+and runtime identity remained observable.
+
+Trusted production menu input followed Click to Continue → Multiplay →
+Network → Host Game → map host-flag placement → available Conjurer → default
+Jack → Chat Area OK. Cursor alignment used visible software-pointer feedback,
+relative deltas and held presses across guest execution; the flag placement
+recenter was handled visibly. Some aiming attempts missed and were corrected.
+No external peer, account, Westwood Online session, VLAN or real game network
+service was used. The loopback server only hosted browser test assets.
+
+Chat Area was a lobby, **not arena acceptance**. The Game panel was already
+open after its informational OK; the first balanced Home closed it and a
+second Home reopened it with default `bunker` / Arena selected. After visible
+GO alignment, GO loaded a stone corridor with Jack and two wall torches.
+Only then was the clear-floor movement attempted.
+
+| Observation | Selected screenshot in the run | Result |
+|---|---|---|
+| Arena before input | `original/38-arena-before.png` | Jack stationary relative to the corridor walls/torches. |
+| Idle, about 7.7 seconds later | `original/39-arena-idle.png` | Same room-relative placement; torch animation continued. |
+| Released, 1.095 seconds after mouse-up | `original/40-right-released.png` | Corridor walls/torches shifted up-left relative to Jack, consistent with the commanded down-right movement. |
+| Persisted, 11.946 seconds after mouse-up | `original/41-postrelease-persisted.png` | Same new room-relative placement retained. |
+
+The single requested 500 ms right press produced trusted button-2 down/up
+502.205 ms apart. The host button mask was 0 before, 2 during and 0 after;
+no input remained held, and the window journal contains exactly one balanced
+right pair with no subsequent gameplay input. An initial document listener
+missed window-intercepted menu releases; a passive window listener was attached
+before Network selection and covers this complete movement/release interval.
+The evidence establishes movement and persistent released placement, without
+claiming distance, exact immediate stopping time or separating camera motion
+from possible inertia. No second pulse, jump, pickup, equip, use, heal, crystal,
+combat, fire or deeper play occurred. No performance or audio-quality claim is
+made.
+
+The one-slot run began only after the prior admitted validation window was
+released, with actual RAM/disk guards and a finite native-supervisor deadline.
+At 07:34:03 UTC normal shutdown acknowledged stopped state, released memory
+and no pin; Chrome exited 0 with both output EOFs, the server closed and the
+profile was removed. Native supervision and the outer launcher exited 0 with
+`leaked:false`; all 38 recorded runtime/receiver/launcher PIDs were independently
+absent. The local stop-command helper reported `scope closed` / exit 1 because
+normal shutdown does not produce its expected reply-42 file. This occurred
+after the stop acknowledgment and is retained as a helper limitation, not a
+runtime failure; no closed endpoint was contacted afterward. No Boat box was
+created. Ten selected screenshots, input journal, identity pins, unchanged
+media checks and shutdown receipts are retained; `result.json` seals the run.
