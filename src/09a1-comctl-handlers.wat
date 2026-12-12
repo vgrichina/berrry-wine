@@ -1243,36 +1243,213 @@
       (then (drop (call $gdi_object_delete_full (local.get $mask)))))
   )
 
-  ;; GetQueueStatus(flags). The high word reports requested categories that
-  ;; are currently queued. We do not yet maintain USER's separate per-category
-  ;; "changed since last call" latch, so the low word remains clear.
-  (func $handle_GetQueueStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $bits i32) (local $msg i32)
-    (call $msgwait_probe_input)
-    (drop (call $user_queue_check_new (local.get $arg0)))
-    ;; Posted messages satisfy both QS_POSTMESSAGE and QS_ALLPOSTMESSAGE.
-    (if (i32.or
-          (i32.gt_u (call $post_queue_total_count) (i32.const 0))
-          (i32.gt_u (call $shared_post_queue_total_count) (i32.const 0)))
-      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x0108)))))
+  ;; GetQueueStatus has independent category observations. FIFO publication
+  ;; shares LOCK_WND with its payload; observations never consume queued work.
+  ;; Each of the 16 rows has nine {published,seen} i64 pairs, cached input and
+  ;; paint observations, and independent snapshots of USER/MM timer periods.
+  (global $USER_QUEUE_STATUS i32 (region.addr $USER_QUEUE_STATUS 0))
+  (global $USER_QUEUE_STATUS_SIZE i32 (region.size $USER_QUEUE_STATUS))
+  (func $user_queue_status_row (param $tid i32) (result i32)
+    (local $cell i32) (local $ptr i32) (local $candidate i32) (local $prior i32) (local $aligned i32) (local $epoch i64)
+    (if (i32.ge_u (i32.sub (local.get $tid) (i32.const 1)) (i32.const 16)) (then (unreachable)))
+    ;; Process identity changes before the loader replaces its heap. Invalidate
+    ;; every old heap pointer once, under the shared lock; a worker rejoining
+    ;; the same process keeps the existing queue and category observations.
+    (local.set $epoch (i64.atomic.load (region.addr $CALLBACK_OWNERSHIP 8)))
+    (if (i64.ne (local.get $epoch) (i64.atomic.load (global.get $USER_QUEUE_STATUS)))
+      (then
+        (call $lock_wnd_acquire)
+        (if (i64.ne (local.get $epoch) (i64.atomic.load (global.get $USER_QUEUE_STATUS)))
+          (then
+            (memory.fill (region.addr $USER_QUEUE_STATUS 16) (i32.const 0) (i32.const 64))
+            (i64.atomic.store (global.get $USER_QUEUE_STATUS) (local.get $epoch))))
+        (call $lock_wnd_release)))
+    (local.set $cell (i32.add (region.addr $USER_QUEUE_STATUS 16)
+      (i32.shl (i32.sub (local.get $tid) (i32.const 1)) (i32.const 2))))
+    (local.set $ptr (i32.atomic.load (local.get $cell)))
+    (if (i32.eqz (local.get $ptr))
+      (then
+        ;; Called outside LOCK_WND. Queue producers prepare the destination
+        ;; row before taking their publication lock, including overflow paths.
+        (local.set $candidate (call $heap_alloc (i32.const 1032)))
+        (if (i32.eqz (local.get $candidate)) (then (unreachable)))
+        (local.set $aligned (i32.and (i32.add (call $g2w (local.get $candidate)) (i32.const 7)) (i32.const -8)))
+        (memory.fill (local.get $aligned) (i32.const 0) (i32.const 1024))
+        (local.set $prior (i32.atomic.rmw.cmpxchg (local.get $cell) (i32.const 0) (local.get $aligned)))
+        (if (local.get $prior)
+          (then (call $heap_free (local.get $candidate)) (local.set $ptr (local.get $prior)))
+          (else (local.set $ptr (local.get $aligned))))))
+    (local.get $ptr))
+
+  ;; Hardware keeps its source class even after a filtered peek retains it in
+  ;; the FIFO. USER-generated timers/hotkeys retain their own message class.
+  (func $user_queue_status_class (param $msg i32) (param $flags i32) (result i32)
+    (if (i32.eq (local.get $msg) (i32.const 0x113)) (then (return (i32.const 16))))
+    (if (i32.eq (local.get $msg) (i32.const 0x312)) (then (return (i32.const 128))))
+    (if (i32.eq (local.get $msg) (i32.const 15)) (then (return (i32.const 32))))
+    (if (i32.and (local.get $flags) (i32.const 1))
+      (then
+        (if (i32.le_u (i32.sub (local.get $msg) (i32.const 0x100)) (i32.const 9)) (then (return (i32.const 1))))
+        (if (i32.eq (local.get $msg) (i32.const 0x200)) (then (return (i32.const 2))))
+        (if (i32.le_u (i32.sub (local.get $msg) (i32.const 0x201)) (i32.const 13)) (then (return (i32.const 4))))))
+    (i32.const 0x108))
+
+  (func $user_queue_status_arrived (param $tid i32) (param $msg i32) (param $flags i32) (param $observed i32)
+    (local $p i32) (local $bits i32) (local $i i32)
+    ;; Moving previously inspected work is not a new message. Its original
+    ;; epoch was acknowledged by the observation which generated/retained it.
+    (if (local.get $observed) (then (return)))
+    (local.set $p (i32.atomic.load (i32.add (region.addr $USER_QUEUE_STATUS 16)
+      (i32.shl (i32.sub (local.get $tid) (i32.const 1)) (i32.const 2)))))
+    (local.set $bits (call $user_queue_status_class (local.get $msg) (local.get $flags)))
+    (loop $classes
+      (if (i32.and (local.get $bits) (i32.shl (i32.const 1) (local.get $i)))
+        (then (drop (i64.atomic.rmw.add (i32.add (local.get $p) (i32.shl (local.get $i) (i32.const 4))) (i64.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $classes (i32.lt_u (local.get $i) (i32.const 9)))))
+
+  ;; A late queue scan can observe posts made by a host callback after pump
+  ;; entry. Filtered retrieval clears POSTMESSAGE, but not ALLPOSTMESSAGE.
+  (func $user_queue_status_observe_posts (param $min i32) (param $max i32)
+    (local $p i32) (local $i i32) (local $slot i32)
+    (local.set $p (call $user_queue_status_row (global.get $current_thread_id)))
+    (loop $classes
+      (if (i32.or (i32.ne (local.get $i) (i32.const 8))
+            (i32.eqz (i32.or (local.get $min) (local.get $max))))
+        (then
+          (local.set $slot (i32.add (local.get $p) (i32.shl (local.get $i) (i32.const 4))))
+          (i64.atomic.store offset=8 (local.get $slot) (i64.atomic.load (local.get $slot)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $classes (i32.lt_u (local.get $i) (i32.const 9)))))
+
+  (func $user_queue_status (param $mask i32) (result i32)
+    (local $p i32) (local $bits i32) (local $new i32) (local $fifo i32)
+    (local $q i32) (local $i i32) (local $slot i32) (local $node i32)
+    (local $now i32) (local $due i32) (local $class i32) (local $value i32)
+    (local $seen i32) (local $epoch i64) (local $mm_owned i32)
+    (local.set $p (call $user_queue_status_row (global.get $current_thread_id)))
+    (local.set $now (call $host_get_ticks))
+    (local.set $mm_owned (call $mm_timer_thread_owned))
+    ;; Cached input is kept intact for ordinary retrieval. Hotkey recognition
+    ;; is read-only and uses the same registration as Get/Peek's conversion.
     (if (global.get $pending_input_packed)
       (then
-        (local.set $msg (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF)))
-        (if (i32.and (i32.ge_u (local.get $msg) (i32.const 0x0100))
-                     (i32.le_u (local.get $msg) (i32.const 0x0109)))
-          (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x0001)))))
-        (if (i32.eq (local.get $msg) (i32.const 0x0200))
-          (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x0002)))))
-        (if (i32.and (i32.ge_u (local.get $msg) (i32.const 0x0201))
-                     (i32.le_u (local.get $msg) (i32.const 0x020E)))
-          (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x0004)))))))
-    (if (i32.or
-          (i32.or (global.get $paint_pending) (global.get $nc_flags_count))
-          (call $paint_flag_any))
-      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x0020)))))
-    (i32.store offset=0 (global.get $reg_base) (i32.shl (i32.and (local.get $bits) (local.get $arg0)) (i32.const 16)))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-  )
+        (local.set $class (call $user_queue_status_class
+          (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF)) (i32.const 1)))
+        (if (call $hotkey_match (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF))
+              (global.get $pending_input_wparam)) (then (local.set $class (i32.const 128))))
+        (local.set $bits (i32.or (local.get $bits) (local.get $class)))
+        (local.set $epoch (i64.atomic.load offset=32 (call $user_queue_newness (global.get $current_thread_id))))
+        (local.set $seen (i32.add (local.get $p) (i32.add (i32.const 144)
+          (i32.shl (i32.ctz (local.get $class)) (i32.const 3)))))
+        (if (i64.ne (local.get $epoch) (i64.load (local.get $seen)))
+          (then (local.set $new (i32.or (local.get $new) (local.get $class)))))
+        (if (i32.and (local.get $mask) (local.get $class)) (then (i64.store (local.get $seen) (local.get $epoch))))))
+    (local.set $value (i32.or (i32.ne (global.get $paint_pending) (i32.const 0))
+      (i32.or (call $user_queue_nc_pending) (i32.ne (call $paint_flag_any) (i32.const 0)))))
+    (local.set $epoch (i64.atomic.load offset=16 (call $user_queue_newness (global.get $current_thread_id))))
+    (if (local.get $value)
+      (then
+        (local.set $bits (i32.or (local.get $bits) (i32.const 32)))
+        (if (i32.or (i32.eqz (i32.load offset=224 (local.get $p)))
+              (i64.ne (local.get $epoch) (i64.load offset=216 (local.get $p))))
+          (then (local.set $new (i32.or (local.get $new) (i32.const 32)))))))
+    (if (i32.and (local.get $mask) (i32.const 32))
+      (then (i64.store offset=216 (local.get $p) (local.get $epoch)) (i32.store offset=224 (local.get $p) (local.get $value))))
+    ;; Deferred startup sends retain their existing class. Incoming synchronous
+    ;; sends use the scheduler's actual pending indication, not local depth.
+    (local.set $value (i32.or (global.get $incoming_send_pending)
+      (i32.or (global.get $pending_child_create) (i32.or (global.get $pending_child_size) (global.get $pending_wm_size)))))
+    (if (local.get $value) (then (local.set $bits (i32.or (local.get $bits) (i32.const 64)))))
+    (if (call $user_queue_value_new (i32.add (local.get $p) (i32.const 228))
+          (local.get $value) (i32.and (local.get $mask) (i32.const 64)))
+      (then (local.set $new (i32.or (local.get $new) (i32.const 64)))))
+    ;; Quit and mouse tracking are posted work, with separate observations for
+    ;; the two posted flags just like the shared FIFO's category epochs.
+    (local.set $value (i32.or (global.get $quit_flag) (call $tme_poll (i32.const 0))))
+    (if (local.get $value) (then (local.set $bits (i32.or (local.get $bits) (i32.const 264)))))
+    (if (call $user_queue_value_new (i32.add (local.get $p) (i32.const 232))
+          (local.get $value) (i32.and (local.get $mask) (i32.const 8)))
+      (then (local.set $new (i32.or (local.get $new) (i32.const 8)))))
+    (if (call $user_queue_value_new (i32.add (local.get $p) (i32.const 236))
+          (local.get $value) (i32.and (local.get $mask) (i32.const 256)))
+      (then (local.set $new (i32.or (local.get $new) (i32.const 256)))))
+    (call $lock_wnd_acquire)
+    (local.set $q (call $thread_msg_queue_addr (global.get $current_thread_id)))
+    (block $ring_done (loop $ring
+      (br_if $ring_done (i32.ge_u (local.get $i) (i32.load (local.get $q))))
+      (local.set $slot (i32.add (local.get $q) (i32.add (i32.const 16)
+        (i32.shl (i32.rem_u (i32.add (i32.load offset=4 (local.get $q)) (local.get $i))
+          (global.get $THREAD_MSG_QUEUE_MAX)) (i32.const 4)))))
+      (local.set $fifo (i32.or (local.get $fifo) (call $user_queue_status_class
+        (i32.load offset=4 (local.get $slot))
+        (i32.load (call $thread_msg_input_flags_addr (global.get $current_thread_id) (local.get $q) (local.get $slot))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $ring)))
+    (local.set $node (i32.load offset=12 (local.get $q)))
+    (if (local.get $node) (then (local.set $node (call $gl32 (local.get $node)))))
+    (block $overflow_done (loop $overflow
+      (br_if $overflow_done (i32.eqz (local.get $node)))
+      (local.set $slot (call $g2w (local.get $node)))
+      (local.set $fifo (i32.or (local.get $fifo) (call $user_queue_status_class
+        (i32.load offset=8 (local.get $slot)) (i32.load offset=20 (local.get $slot)))))
+      (local.set $node (i32.load (local.get $slot))) (br $overflow)))
+    (local.set $bits (i32.or (local.get $bits) (local.get $fifo)))
+    (local.set $i (i32.const 0))
+    (loop $classes
+      (local.set $class (i32.shl (i32.const 1) (local.get $i)))
+      (local.set $slot (i32.add (local.get $p) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $epoch (i64.atomic.load (local.get $slot)))
+      (if (i32.and (i32.ne (i32.and (local.get $bits) (local.get $class)) (i32.const 0))
+            (i64.ne (local.get $epoch) (i64.atomic.load offset=8 (local.get $slot))))
+        (then (local.set $new (i32.or (local.get $new) (local.get $class)))))
+      (if (i32.and (local.get $mask) (local.get $class))
+        (then (i64.atomic.store offset=8 (local.get $slot) (local.get $epoch))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $classes (i32.lt_u (local.get $i) (i32.const 9))))
+    (local.set $i (i32.const 0))
+    (block $timers_done (loop $timers
+      (br_if $timers_done (i32.ge_u (local.get $i) (global.get $TIMER_MAX)))
+      (local.set $slot (i32.add (global.get $TIMER_TABLE) (i32.mul (local.get $i) (global.get $TIMER_ENTRY_SIZE))))
+      (local.set $due (i32.and
+        (i32.ne (i32.or (i32.load (local.get $slot)) (i32.load offset=4 (local.get $slot))) (i32.const 0))
+        (i32.and (i32.eq (i32.load (i32.add (global.get $TIMER_SHARED)
+          (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 2))))) (global.get $current_thread_id))
+          (i32.ge_u (i32.sub (local.get $now) (i32.load offset=12 (local.get $slot))) (i32.load offset=8 (local.get $slot))))))
+      (if (local.get $due) (then (local.set $bits (i32.or (local.get $bits) (i32.const 16)))))
+      (if (call $user_queue_timer_new (i32.add (local.get $p) (i32.add (i32.const 256) (i32.mul (local.get $i) (i32.const 24))))
+            (local.get $slot) (i32.const 20) (local.get $due) (i32.and (local.get $mask) (i32.const 16)))
+        (then (local.set $new (i32.or (local.get $new) (i32.const 16)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $timers)))
+    (local.set $i (i32.const 0))
+    (block $mm_done (loop $mm
+      (br_if $mm_done (i32.ge_u (local.get $i) (global.get $MM_TIMER_MAX)))
+      (local.set $slot (call $mm_timer_slot (local.get $i)))
+      (local.set $due (i32.and (i32.eqz (local.get $mm_owned))
+        (i32.and (i32.ne (i32.load (local.get $slot)) (i32.const 0))
+          (i32.and (i32.eqz (i32.and (i32.load offset=20 (local.get $slot)) (i32.const 0x30)))
+            (i32.ge_u (i32.sub (local.get $now) (i32.load offset=16 (local.get $slot))) (i32.load offset=4 (local.get $slot)))))))
+      (if (local.get $due) (then (local.set $bits (i32.or (local.get $bits) (i32.const 16)))))
+      (if (call $user_queue_timer_new (i32.add (local.get $p) (i32.add (i32.const 640) (i32.mul (local.get $i) (i32.const 28))))
+            (local.get $slot) (i32.const 24) (local.get $due) (i32.and (local.get $mask) (i32.const 16)))
+        (then (local.set $new (i32.or (local.get $new) (i32.const 16)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $mm)))
+    (call $lock_wnd_release)
+    (i32.and (i32.or (i32.shl (local.get $bits) (i32.const 16)) (local.get $new))
+      (i32.or (local.get $mask) (i32.shl (local.get $mask) (i32.const 16)))))
+
+  (func $user_queue_status_observe (param $min i32) (param $max i32)
+    (drop (call $user_queue_status (select (i32.const -1) (i32.const -257)
+      (i32.eqz (i32.or (local.get $min) (local.get $max)))))))
+
+  ;; GetQueueStatus reports current work in the high word, newly added work in
+  ;; the low word, and acknowledges only categories selected by the caller.
+  (func $handle_GetQueueStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $status i32)
+    (call $msgwait_probe_input)
+    (local.set $status (call $user_queue_status (local.get $arg0)))
+    (drop (call $user_queue_check_new (local.get $arg0)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $status))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; 944: DrawIconEx(hdc, x, y, hIcon, cx, cy, istep, hbrFlicker, diFlags) — 9 args stdcall
   ;; Only the first five arguments arrive as parameters; the rest are still on

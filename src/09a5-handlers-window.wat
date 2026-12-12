@@ -6118,6 +6118,7 @@
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
     (call $user_queue_observe)
+    (call $user_queue_status_observe (local.get $arg2) (local.get $arg3))
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
     ;; Move the virtual wire before looking for a message. WSAAsyncSelect is a
@@ -6212,6 +6213,7 @@
     ;; newer host edge overtake an older edge admitted by this same filter.
     (if (i32.eqz (global.get $pending_input_packed)) (then
     (call $user_queue_observe_posts)
+    (call $user_queue_status_observe_posts (local.get $arg2) (local.get $arg3))
     (if (call $shared_input_queue_peek (local.get $msg_ptr)
           (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1))
       (then
@@ -6397,6 +6399,7 @@
       )
     )
     (call $user_queue_observe_posts)
+    (call $user_queue_status_observe_posts (local.get $arg2) (local.get $arg3))
     (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
           (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
@@ -6526,6 +6529,7 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; A producer may have posted after the earlier queue check in this handler.
     (call $user_queue_observe_posts)
+    (call $user_queue_status_observe_posts (local.get $arg2) (local.get $arg3))
     (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
           (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
@@ -6636,6 +6640,7 @@
     (local $hotkey i32)
     (local $spin_activity_marked i32)
     (call $user_queue_observe)
+    (call $user_queue_status_observe (local.get $arg2) (local.get $arg3))
     (global.set $user_queue_input_flags (i32.const 0))
     (local.set $spin_activity_marked (global.get $spin_peek_activity_marked))
     (global.set $spin_peek_activity_marked (i32.const 0))
@@ -6702,6 +6707,7 @@
     ;; refusal each PeekMessage call.
     (if (i32.eqz (global.get $pending_input_packed)) (then
     (call $user_queue_observe_posts)
+    (call $user_queue_status_observe_posts (local.get $arg2) (local.get $arg3))
     (if (call $shared_input_queue_peek (local.get $arg0)
           (local.get $arg1) (local.get $arg2) (local.get $arg3)
           (i32.and (local.get $arg4) (i32.const 1)))
@@ -6909,6 +6915,7 @@
       )
     )
     (call $user_queue_observe_posts)
+    (call $user_queue_status_observe_posts (local.get $arg2) (local.get $arg3))
     (if (call $shared_post_queue_peek
           (local.get $arg0) (local.get $arg1)
           (local.get $arg2) (local.get $arg3)
@@ -8367,6 +8374,8 @@
     ;; destroys and recreates its main window during video init, which leaves a
     ;; synthesized quit behind that nothing cancels. Both GetMessageA and
     ;; PeekMessageA honour only this explicit value.
+    (drop (call $user_queue_status_row (global.get $current_thread_id)))
+    (call $user_queue_status_arrived (global.get $current_thread_id) (i32.const 0x12) (i32.const 0) (i32.const 0))
     (global.set $quit_flag (i32.const 2))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) (return)

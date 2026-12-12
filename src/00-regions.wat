@@ -1269,3 +1269,6 @@
   ;; Process-shared guest cursor bounds; active, left, top, right, bottom.
   (region.declare $CLIP_CURSOR_STATE (size 20) (align 4)
     (owner "09a5b-handlers-window-late.wat:$handle_ClipCursor"))
+
+  (region.declare $USER_QUEUE_STATUS (size 0x00000050) (align 0x00000010)
+    (owner "09a1-comctl-handlers.wat:$user_queue_status_row"))

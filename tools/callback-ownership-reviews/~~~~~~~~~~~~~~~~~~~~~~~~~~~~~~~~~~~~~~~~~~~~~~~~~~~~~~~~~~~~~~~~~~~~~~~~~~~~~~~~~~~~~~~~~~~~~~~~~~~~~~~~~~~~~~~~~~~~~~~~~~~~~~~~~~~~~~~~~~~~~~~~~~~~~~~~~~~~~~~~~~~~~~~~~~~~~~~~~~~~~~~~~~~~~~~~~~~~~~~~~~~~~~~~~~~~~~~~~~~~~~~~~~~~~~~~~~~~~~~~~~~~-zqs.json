@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "13eab788b2e104313c38e331d8d2454d111631f8e0d800e47dff40d0725e44de",
+      "sha256": "7a9e82a8ccbdb5121f2f3ddecb8f47447ce4fdf366e8e0882b6df3a602644a76",
+      "reason": "GetQueueStatus category observations 20261212 run3916: Peek fetch additionally samples category status at pump entry and acknowledges the shared FIFO category epochs immediately before its existing selectors. These helpers retain MSGs and input tokens, do not call guest procedures, redirect EIP, retain guest callback frames, or restore any actor. Host time/hotkey-state queries run outside LOCK_WND; lazy process-owned rows allocate before publication locks and invalidate on the existing process epoch, without giving retired threads callback authority. Filtered retrieval preserves QS_ALLPOSTMESSAGE. Original callback entry/return, mouse activation, NC synthesis, filter, stack, input consumption, retirement and creator ownership rules remain unchanged. Public x86 tests cover TIDs 1..16, guarded stacks/MSGs, actual queued posts/input/timers/paint and parked cross-thread sends, rejoin/reload and two process memories. General callback ownership remains pending."
+    }
+  ]
+}
