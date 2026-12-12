@@ -227,11 +227,24 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 418: GetFullPathNameW — STUB: unimplemented
+  ;; 418: GetFullPathNameW
   (func $handle_GetFullPathNameW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; GetFullPathNameW(lpFileName, nBufferLength, lpBuffer, lpFilePart) — 4 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_get_full_path_name
-      (call $g2w (local.get $arg0)) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1)))
+    (local $chars i32) (local $ch i32) (local $bytes i32) (local $wa i32) (local $len i32)
+    ;; Gather through guest reads, including split UTF-16 code units and NUL.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl16 (i32.add (local.get $arg0) (i32.shl (local.get $chars) (i32.const 1)))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $bytes (i32.shl (local.get $chars) (i32.const 1)))
+    (local.set $wa (if (result i32) (local.get $arg0)
+      (then (call $guest_span_in (local.get $arg0) (local.get $bytes)))
+      (else (call $g2w (local.get $arg0)))))
+    (local.set $len (call $host_fs_get_full_path_name
+      (local.get $wa) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (i32.store offset=0 (global.get $reg_base) (local.get $len))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
