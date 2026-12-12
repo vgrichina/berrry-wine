@@ -1,5 +1,16 @@
 # Captain Claw Demo
 
+## Fresh default-browser first movement (2026-12-12)
+
+[First short Right response](captain-claw-browser-first-movement-20261212.md)
+verifies one fresh registered browser launch, Single Player into initial
+La Roca, two neutral frames, one trusted 251.475 ms Right pair and released
+persistence at health100/treasure0/ammo10. Fixed architecture shifts59 CSS
+pixels left while Claw stays near screen center: camera-subtracted movement
+is approximately59 CSS pixels right. Normal stop releases memory; no blocker
+or emulator repair was needed. ANGLE/Mesa llvmpipe software rendering;
+no FPS/audio-quality or historical-startup-cause claim.
+
 ## Current gameplay and canonical capture (2026-12-05)
 
 [Current La Roca evidence](claw-current-level-gameplay-20261205.md) verifies
