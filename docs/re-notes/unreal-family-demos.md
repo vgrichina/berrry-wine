@@ -2936,3 +2936,55 @@ all 157 fixed source input hashes match base `54ecf70c5` plus this NE hunk.
 The final full build also contains the subsequently merged, unrelated raster
 commit `4205c96a0`; its module identity is separately retained, not relabeled as
 the module used in those captures. Evidence is local ignored scratch only.
+
+## Special Edition: default browser world, interrupted prison route (2026-12-12)
+
+Run `unreal-special-default-browser-first-movement-runtime-fix-20261212T4208`
+used the retained 3572 install: all 110 files (199898167 bytes) match their
+recorded SHA-256 identities, including the authentic 10485-byte FirstRun=True
+SoftDrv INI. No recovery, installer, license acceptance or candidate-file write
+was needed. The registered browser inventory still maps the tree at C:\\ with
+executable and working directory C:\\system.
+
+Before the single original launch, the unmodified isolated shared dev server
+passed 581 file size/hash/status checks, three required support aliases and a
+206 range check. The invocation-owned screenshot helper passed an authored
+canvas test, including the old non-canvas `toDataURL` TypeError control, visible
+pixels, optional diagnostic failures and stale-scope refusal. Screenshots use
+Puppeteer page/visible-display capture. Launch and attachment used
+`defaultViewport:null`; attachment preserved the 937x773 viewport and existing
+canvas geometry. Service traffic stayed on loopback, external page requests
+were blocked, ICE servers were empty, and Chromium used `--bw-timezone=Etc/UTC`.
+
+The ordinary registered defaults were preserved: guest Workers and audio on,
+deadline scheduler, Skip intro checked, the Nyleve map argument, and the
+browser-only GlideDrv/StartupFullscreen INI overlay in the run's VFS. Thus this
+was not the earlier CLI `--no-skip-intro` route or an unchanged SoftDrv browser
+configuration. Ordinary OK dismissed Initial Configuration. The browser then
+rendered a live 512x384 Glide world with a 100-health HUD and weapon/ammunition.
+The requested GPU setting was WebGL, but the actual executor fell back to
+software: its console reports that OffscreenCanvas rejected
+`experimental-webgl`, followed by “using the software executor.” No renderer,
+GPU capability, clock, CPU, batch, optimizer, memory or audio override was used.
+
+One balanced Escape reached the DOM and runtime input log, but its selected
+after-frame still shows the world rather than a menu. Before an ordinary
+taskbar-focus action could be submitted, incoming SIGTERM closed the scope at
+15:28:57.674 UTC (native receiver 1619937, start token 91520798), approximately
+169 seconds after startup and 1331 seconds before its deadline. The sender is
+UNKNOWN; the recorded outgoing supervisor cleanup signals do not identify it.
+The local terminal guard refused that next command before writing it. There
+was no stale endpoint contact, second original, candidate run or gameplay
+movement pair. Prison entry and controlled prison movement remain UNVERIFIED;
+no firing, deeper exploration, emulator input defect or causal core fix is
+claimed.
+
+The tested module is
+`b8ddeeed8990a898f3c435cade0b4ed6cd61045cd3154a4a1a684a5619c569f6`;
+all 158 compiler input hashes match published `054129301be20d3a73a8cfef608b0237526457d8`.
+Concurrent later source edits are separate from that compiled identity.
+Both native scopes report no tracked leaks. The original native scope ended
+143; Chromium ended SIGKILL with both pipe EOFs, and its server and temporary
+profile closed. Guest/Worker memory-retirement acknowledgement is UNKNOWN.
+This is notes only: no new build, protected-regression run, performance,
+physical-audibility or Windows-parity qualification. No Boat box was created.
