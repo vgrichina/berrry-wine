@@ -125,7 +125,12 @@ function suite(api = voice) {
   const legacy=api.createVoiceState(f.header,f.samples);
   const {createSequencer}=require('../lib/it-sequencer');
   assert.throws(()=>legacy.advance(createSequencer(f.header,f.patterns).advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');
-  for (const change of [i=>i.dct=1,i=>i.randomVolume=1,i=>i.randomPan=1,i=>i.pitchPanSeparation=1,
+  const panFixture=decode(moduleBytes({flags:45,rows:[[cell(null,null,60,1)],[cell(7,4,64,2)]]}));
+  panFixture.header.instruments[1].randomPan=64;
+  const panCore=api.createVoiceState(panFixture.header,panFixture.samples,{effects:true});
+  panCore.advance(createSequencer(panFixture.header,panFixture.patterns).advance({maxTicks:5}).events);
+  assert.equal(panCore.getState().rng.draws,0); assert.equal(panCore.getState().voices[0].pan256,128);
+  for (const change of [i=>i.dct=1,i=>i.randomVolume=1,i=>i.pitchPanSeparation=1,
     i=>i.initialFilterCutoff.enabled=true,i=>i.midi.channel=1]) {
     const f=decode(moduleBytes({flags:45,rows:[[cell(null,null,60,1)],[cell(7,4,64,2)]]}));
     change(f.header.instruments[1]);

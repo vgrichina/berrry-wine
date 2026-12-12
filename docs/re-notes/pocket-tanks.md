@@ -1461,3 +1461,126 @@ Publication and bounded CI observations are separate; uncompleted CI remains
 unverified. **BASS_MusicLoad remains0/error41**. No BASS/host-audio/filesystem
 integration, game/browser/installer/EULA run, new media, Wine, subworker,
 benchmark/WARP/perf/exact capture or deployment occurred.
+
+## 2026-12-12: mandatory instrument random pan in streaming playback (4268)
+
+The real voice and streaming renderer now implement instrument RP. Both exact,
+unmodified 4120 originals advance past the previous tick1024/tick0 refusals and
+render every channel through their first traversal and one bounded repeat tick.
+BASS_MusicLoad remains **0/error41**; this is standalone music-format/DSP
+compatibility, with no BASS, host-audio or filesystem integration or audible
+game claim. No guest disassembly, dumps or patches were used.
+
+Primary format reference is [Jeffrey Lim's ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT).
+It identifies the RP field but calls its playback unimplemented, so it does not
+establish a distribution. Playback semantics here come from the pinned libxmp
+5c63c2f actual [read_event.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c),
+[player.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c),
+[effects.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/effects.c)
+and [rng.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/rng.c).
+For amount A in0..64, a nonzero amount samples
+`floor((A+1)*uint32/2^32)-floor(A/2)`. The discrete range is
+`-floor(A/2)..ceil(A/2)`, scaled by4 in the0..255 pan domain. RP13 therefore
+offsets -24..+28; RP32 offsets -64..+64; RP64 offsets -128..+128.
+Amount0 consumes no draw; malformed amounts are rejected rather than clipped.
+
+The offset is separate from channel pan memory. Existing channel -> instrument
+-> sample default precedence is preserved. The pan envelope evaluates from that
+base, then swing is added, then the result clamps0..255. Renderer pan separation
+and mono/surround adaptation follow that stage. Surround still consumes a draw
+on a real trigger but uses centered opposite-sign stereo coefficients. Explicit
+volume-column pan clears surround AND the active random offset, including on
+the triggering row and the G target early-return path, without another draw.
+The first independent comparison caught this FX_SETPAN detail; its failure and
+the corrected comparison are retained. Pitch-pan, random volume, DCT/DCA,
+filters, MIDI and other unsupported effects retain their existing refusals.
+
+Each new sample incarnation samples once, including a G that actually replaces
+a sample under the existing compatibility flags. Ordinary G/L/volume G targets,
+same-sample instrument changes, compatible-G ignored instruments, their
+instrument-only target paths, releases, empty ticks and observations do not
+sample. Unmapped/suppressed notes and sample mode do not draw. Other
+instrument-only combinations keep their existing explicit refusal. No new
+retrigger or volume-swing policy was inferred.
+
+`createVoiceState(..., {rngSeed, rngState})` and
+`createRenderer(bytes, rate, {rngSeed, rngState})` accept uint32 integers.
+Default seed is1; optional rngState supplies the initial raw generator state.
+Reset restores that initial state and clears the draw counter. Seed/state0
+follows the reference zero-to-one step rule. `getState().rng` on the voice core
+(renderer `getState().voice.rng`) copies algorithm, seed, initialState, state
+and draws. Observations never consume draws; players have no shared RNG or
+Math.random dependency. The pinned generator's last operation is a left shift,
+not the final XOR of conventional xorshift32; tests distinguish them.
+
+NNA backgrounds keep their own sampled pan through release/fade and later
+notes. There is a specifically measured reference limitation: pinned
+read_event.c draws into the channel before copy_channel, so an old background
+inherits the NEW draw. Production intentionally preserves the old incarnation's
+draw as requested. The native observer confirms18 such observations in three
+authored NNA cases and47679 in-game observations (first tick12/order0/pattern4/
+row2/tick0/channel6: old -16 versus reference -14). This difference is disclosed,
+not treated as exact background-pan or original-PCM parity. Foreground sampled
+and final pans and every observed original RNG state match the seeded player.
+
+Evidence: `scratch/runs/pocket-tanks-it-random-pan-implementation-20261212T4268/`.
+The recovered static libxmp is unmodified. Its observational C driver calls the
+actual libxmp_set_random after start and records RNG state, raw swing, base/final
+pan, virtual lifetimes and small authored PCM. This is independently seeded
+full playback, not merely a source-extracted formula.111 authored modules pass
+9348 checks and120240 exact signed16 PCM values (Float32 scaled by16384).
+Literal tests cover exact low/mid/high uint32 draws, amounts0/1/13/32/64,
+sequence, zero seed, reset, two players, arbitrary chunks, pan/envelope/surround,
+default precedence, all eight compatibility-flag combinations, G/L/volume G,
+same/different-sample instruments, NNA/release, no instruments/sample mode,
+invalid states/amounts and work/output/slot caps. Sixteen tracked mutations and
+eight independent-reference mutations are RED, including ignore/range/scale/
+clamp/order/draw timing/reset/seed propagation/shared-player state/explicit pan.
+
+Original inputs retain the exact4120 SHA-256 values documented above. No
+original audio or complete event tables are retained; hashes, aggregates and
+selected diagnostic contexts are in original-reference.json.
+
+| Original | First-traversal ticks | Produced stereo frames | Music seconds | RMS L/R | Peak | PCM SHA-256 prefix |
+|---|---:|---:|---:|---|---:|---|
+| pocket.it | 7680 | 6773760 | 153.6 | .290678/.284911 | 2.301583 | bb1262829c7b6350 |
+| music/ingame.it | 12288 | 10838016 | 245.76 | .286638/.286777 | 1.645538 | 37978f663f3bcd50 |
+
+All PCM is finite. Nonzero scalar values:13528698/21675332; stereo-different
+frames:6761748/10837454. Silent frames:9377/29; longest silent spans2646/4.
+Means L/R are -.004787/-.001574 and -.029321/-.019018; output remains unclipped.
+Irregular partitions produce the same complete traversal hashes. Both
+repeat:0 renderers explicitly end with zero music frames at the boundary;
+repeat:1 produces another882 frames at intro order0/pattern1/row0/tick0 and
+in-game order3/pattern7/row0/tick0, with continuing matching RNG state.
+Every transport tick/order/pattern/row/speed/tempo/frame count matches, including
+the repeat observation. Intro uses2531 draws; in-game2021 then2022 at repeat.
+Observed instrument7 swing spans -8..8 and instrument8 -6..7 in the intro;
+in-game instrument3 spans -16..16.391341 matched voice lifetime observations
+check sampled-pan persistence; no background re-draw is hidden.
+
+Full traversal rendering is established; exact original PCM parity is not.
+Existing C5 loader/transposition/finetune quantization versus raw-C5 stepping
+still differs at tick0 (intro channel0 cursor116.398822560 versus116.310612490).
+There are62992/305957 cursor observations over1/16 sample, and42 in-game
+direction differences, first tick368/order0/pattern4/row61/tick2/channel0/sample2.
+The distinct silent-foreground gap first appears in-game at tick2960/order3/
+pattern7/row109/tick2/frame2610720: channels8..10, sample4, voices732..734 retire
+at fadeout-zero while the reference keeps silent foreground cursors.112 ticks
+have count differences/336 unmatched silent reference observations. It does
+not prevent these traversals; G after such an end remains explicitly unsupported
+and its causal authored guard stays intact. No voice was clamped/retired to hide
+these differences. Nearest-only and the three prior high-step/one-frame cases
+remain; neither original traversal reaches those high-step/one-frame loop cases.
+
+Node24 locked full build and26 focused steps pass: all prior IT suites/mutants,
+181 prior portamento reference modules,30 prior renderer PCM modules/30574 exact
+values, all19968 original transport ticks, authored transport, old/new reference
+mutations, LoadPE caller gate and six BASS/PCM/Stop/lifecycle/entry guards.
+The158 actual Wasm compiler inputs include two foreign CopyFile WIP files;
+build-pins.json/compiler-diff.patch record that fact. Standalone DSP JS is
+tested directly, and no false published-Wasm-input equivalence is claimed.
+Publication and bounded CI are separately recorded; unfinished CI is unverified.
+No media/installer/game/browser/EULA execution, Wine, subworker, temporary Boat
+box, WARP/perf, deployment, force-center, module patch or reference-audio
+substitution occurred. Box ID/state/expiry/create/delete/stop receipt are null.
