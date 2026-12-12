@@ -1,5 +1,7 @@
 # Elasto Mania 1.0
 
+[2026-12-12 browser first-acceleration attempt: primary SIGTERM at level menu](elasto-mania-browser-first-acceleration-20261212.md).
+
 Registered executable: `test/binaries/candidates/elasto-mania/Elma/Elma.exe`,
 app id `elasto_mania`, image base `0x400000`. Imports `DSOUND.dll!DirectSoundCreate`.
 
