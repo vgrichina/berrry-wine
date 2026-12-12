@@ -1,5 +1,7 @@
 # Need for Speed Windows demos
 
+The [2026-12-12 default-browser SE attempt](nfs2se-default-browser-first-driving-20261212.md) reached the player race with software Glide fallback; its sole balanced Up pulse left HUD speed 0, so increased-MPH acceptance and root cause remain unproven.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
