@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "752e9bd90d944d6de8a9e8206bebaf6358ff464f08d3b119d1f341edc517fc9b",
+      "sha256": "5e4ac9721547154b5a499c1240a40fe0af42cae5674eb3f3f9bdc2ca196e954d",
+      "reason": "Data-only registry change: adds the dos_bass_demo DOS app entry (toy VM, mips/cpu) and its desktop row. No Win32 callback, host boundary, run entry or ownership path changes."
+    }
+  ]
+}

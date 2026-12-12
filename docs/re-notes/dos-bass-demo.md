@@ -1,6 +1,7 @@
 # Beneath a Steel Sky, DOS demo
 
-Run by the toy VM: see [../dos-on-desktop.md](../dos-on-desktop.md). Not registered.
+Run by the toy VM: see [../dos-on-desktop.md](../dos-on-desktop.md). Registered as
+`dos_bass_demo` (7 MIPS 386), on the desktop.
 
 - Exe `SKY.EXE`, root `test/binaries/dos-games/bass-demo/game`.
 - Source: https://archive.org/download/BaSSV0109Demo/BaSS_v0267_Demo.ZIP,
@@ -20,6 +21,41 @@ characters walking) with OPL music, 12-16 changed frames per guest second at
 
 Still unhandled but harmless so far: INT 21h AH=67h (set handle count),
 INT 1Ah AH=81h, INT 2Fh AH=16h. `sky.dms` is looked for and not found.
+
+## Playable: the first room (2026-12-12, dos-polish)
+
+Run `scratch/runs/20261212T1045Z-dos-polish/` (`box/bass*`), bench box, Node 24.
+
+- No input needed through the intro: the Virgin logo, the opening cutscene
+  ("He CRASHED a CHOPPER and ESCAPED?", "Sounds DANGEROUS to me", "Don't
+  WORRY. He's not going ANYWHERE.") and, at about 160 guest s at 10 MIPS,
+  the factory catwalk with Foster on it and the pointer shown. It then idles
+  (12-13 changed fps of ambient animation) until clicked.
+- The pointer: INT 33h with a callback (range 0-639 x 0-198). Hovering the
+  ladder at the left shows its name, "Rung" (`bassgrid/g-30-70.png`; a
+  16x10 hover sweep found no other name from that spot).
+- Left click walks: a click at the catwalk's right end walks Foster there
+  (`bassplay/p183.png`, `bassplay2/w192.png`); before the click he stays put
+  (`bassplay2/l181.png`).
+- Right click uses: on the Rung, Foster walks to the left end and reaches up
+  to it (`bassplay3/r.png`).
+- Not reached: talking. The guard on the floor below shows no name under
+  the pointer, and a right click on the doorway at the catwalk's right end
+  does nothing.
+- The 0.0109 demo (`BaSS_v0109_Demo.zip`, extracted beside it as `v0109/`)
+  reaches the same room the same way.
+
+Speed: paged code runs through `paging-exec.js` blocks (dos-on-desktop.md fix
+19), one JS call per block of at most 48 instructions, revalidated against the
+page walk on entry: ~10-12 host MIPS headless, as Quake's. Headless host CPU
+per guest s in the intro: 529 / 717 / 866 ms at 5 / 7 / 10 MIPS, ~14 changed
+fps at each. The cutscene's own progress follows MIPS (at guest s 43, 5 MIPS
+shows an earlier line than 7, and 7 than 10), so parts of it are CPU-bound.
+Chrome on the box at 10 reached only 7.8 MIPS (803 + 17 ms per s, 18%
+spare), hence 7; at 7 it reached 6.7 (777 + 16 ms, 21% spare). As
+registered (`--app=dos_bass_demo`, `box/bass7/`): the room by guest s 140,
+the Rung label, a walk and the right-click use, as above. The lever is running paged code from wasm (a TLB in the
+block cache) instead of JS blocks.
 
 ## The extender (Doug Huffman, "DOS extender Copyright 1991 1993")
 

@@ -203,6 +203,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
 | `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (paged blocks), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~3 host MIPS on the laptop |
 | `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`, and `CONFIG.000` so the first-run Gameplay Options screen is skipped | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
+| `dos_bass_demo` | Beneath a Steel Sky floppy demo 0.0267 | Doug Huffman's extender: raw protected mode with paging (paged blocks, fix 19), the program started at the header's SP (fix 23), #GP on segment loads (fix 24); OPL | intro cutscene, then the first room: hotspot names under the pointer, walking by left click, using by right click; talking not reached. 7 MIPS: paged code runs at ~10 host MIPS |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -251,6 +252,7 @@ as much at 25-30.
 | `dos_deathrally` | **486** | **40** | 3.1 / 7.6 / 11.2 (40: 16) | M1 Chrome at 25: 150 + 13, 84%. Box Chrome at 40: 40.0, 162 + 14, 82% | Races are cheap for the host (131 ms per guest s at 30 headless). At 10 a race crawled: the first lap took over 48 guest s against 19-27 at 20-40 (different tracks: the menus' fixed key times land on different races), so the race steps per drawn frame and 10 was slow motion; 16 fps stays below the period machines'. |
 | `dos_jazz` | 386 | 10 | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS: the time goes outside guest instructions), so fewer MIPS saves little and more is out of reach. `--cpu=486` reopens the Gameplay Options screen. |
 | `dos_quake` | 386 | 10 | 3.1 (486: 3.1) | headless box: 1474 ms per guest s (486: 1710) | Cannot hold even 10 (6.8 host MIPS on the paged block path); 486 is dearer. |
+| `dos_bass_demo` | 386 | **7** | ~14 at 5, 7 and 10 (intro) | headless box: 529 / 717 / 866 ms per guest s at 5 / 7 / 10. Box Chrome at 10: 7.8 achieved, 803 + 17, 18%; at 7: 6.7 achieved, 777 + 16, 21% | Paged code (JS blocks, fix 19) at ~10 host MIPS. The cutscene's progress follows MIPS, so 7 is slower than 10 would be, but 10 is out of reach. |
 
 `dos_omf2097` keeps the defaults: no fight has been reached, so there is no
 gameplay to measure (re-notes/dos-omf2097.md). In the second batch the
