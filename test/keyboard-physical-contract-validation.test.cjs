@@ -18,6 +18,38 @@ function fixture(){
 }
 const word=(vk,dik,down)=>131072+dik*512+(down?256:0)+vk;
 const pairs=[[13,'Enter','NumpadEnter',28,156,28,28,0,1],[16,'ShiftLeft','ShiftRight',42,54,42,54,0,0],[17,'ControlLeft','ControlRight',29,157,29,29,0,1],[18,'AltLeft','AltRight',56,184,56,56,0,1]];
+// Independent literal WM oracle: [scan, flags, message, unsigned lParam].
+// WM_KEYDOWN/WM_SYSKEYDOWN bit 30 describes this key's prior state;
+// WM_KEYUP/WM_SYSKEYUP always set bits 30 and 31 (Microsoft Learn).
+// https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown
+// https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keyup
+// https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-syskeyup
+// The first opposite modifier side is fresh, the same-side repeat is not.
+// Enter retains the emulator's aggregate WM state, with distinct DI owners.
+// No production encoder, renderer state or event index computes these values.
+const hostOverlap = {
+  13: [[28,0,256,0x001c0001],[28,1,256,0x411c0001],[28,1,256,0x411c0001],
+    [28,2,257,0xc01c0001],[28,3,257,0xc11c0001]],
+  16: [[42,0,256,0x002a0001],[54,0,256,0x00360001],[54,0,256,0x40360001],
+    [42,2,257,0xc02a0001],[54,2,257,0xc0360001]],
+  17: [[29,0,256,0x001d0001],[29,1,256,0x011d0001],[29,1,256,0x411d0001],
+    [29,2,257,0xc01d0001],[29,3,257,0xc11d0001]],
+  18: [[56,0,260,0x00380001],[56,1,260,0x21380001],[56,1,260,0x61380001],
+    [56,2,261,0xe0380001],[56,3,261,0xe1380001]],
+};
+// Initial unmatched right UP, left DOWN, unmatched right UP while left is
+// held, repeat left DOWN, left UP, duplicate left UP. Unmatched releases
+// carry WM release flags but must create no DI edge or erase the other owner.
+const hostUnmatched = {
+  13: [[28,3,257,0xc11c0001],[28,0,256,0x001c0001],[28,3,257,0xc11c0001],
+    [28,0,256,0x401c0001],[28,2,257,0xc01c0001],[28,2,257,0xc01c0001]],
+  16: [[54,2,257,0xc0360001],[42,0,256,0x002a0001],[54,2,257,0xc0360001],
+    [42,0,256,0x402a0001],[42,2,257,0xc02a0001],[42,2,257,0xc02a0001]],
+  17: [[29,3,257,0xc11d0001],[29,0,256,0x001d0001],[29,3,257,0xc11d0001],
+    [29,0,256,0x401d0001],[29,2,257,0xc01d0001],[29,2,257,0xc01d0001]],
+  18: [[56,3,261,0xc1380001],[56,0,260,0x00380001],[56,3,261,0xe1380001],
+    [56,0,260,0x60380001],[56,2,261,0xe0380001],[56,2,261,0xc0380001]],
+};
 function regression(){const {r,host}=fixture();host.queue_keyboard_input(13,28,0,9,111);host.queue_keyboard_input(13,28,1,9,111);host.queue_keyboard_input(13,28,2,9,111);rows.push({name:'Enter overlap original/candidate',actualHigh:r.peekKeyDownState(13),expectedHigh:32768,wm:r.inputQueue});eq(r.peekKeyDownState(13),32768,'main Enter up must leave NumpadEnter held');}
 
 test('independent physical keyboard contract and actual host closure',()=>{
@@ -35,21 +67,36 @@ test('independent physical keyboard contract and actual host closure',()=>{
         op(1,6,2);eq(words(1),expected.slice(2),'partial consume');eq(r.peekKeyDownState(vk),0,'all released');
         rows.push({name:'overlap',vk,pressReverse,releaseReverse,expected});
       }
-      // Host scan producer and unchanged WM encoder: press L,R, repeat R, release L,R.
+      // Actual host scan producer: press L,R, repeat R, release L,R.
       const f=fixture(),{r,host,words,stage,op}=f;stage(1,12,[vk],[ld,rd]);
-      const events=[[ls,lf],[rs,rf],[rs,rf],[ls,lf|2],[rs,rf|2]];
-      const wm=[];for(let i=0;i<events.length;i++){
-        const [scan,flags]=events[i],up=!!(flags&2),alt=vk===18&&i>0;
+      const events=hostOverlap[vk];
+      const wm=events.map(([, ,msg,lParam])=>({msg,lParam}));
+      for(const [scan,flags] of events){
         eq(host.queue_keyboard_input(vk,scan,flags,0xdead,0x123),1,'host injection');
-        wm.push({msg:up?(vk===18?261:257):(vk===18?260:256),lParam:(1+scan*65536+((flags&1)?16777216:0)+(alt?536870912:0)+(i>0?1073741824:0)+(up?2147483648:0))>>>0});
       }
       eq(words(1),[word(vk,ld,true),word(vk,rd,true),word(vk,ld,false),word(vk,rd,false)],'scan exact');
-      eq(r.inputQueue.map(e=>({msg:e.msg,lParam:e.lParam})),wm,'WM scan flags repeat unchanged');
+      eq(r.inputQueue.map(e=>({msg:e.msg,lParam:e.lParam})),wm,'WM independent physical previous-state/scan/flags');
       eq(r.inputQueue.map(e=>[e.hwnd,e.processId,e.extraInfo]),Array(5).fill([291,71,57005]),'WM identity');
       eq(r.inputQueue.map(e=>(e.keyStateSnapshot[vk>>>5]>>>(vk&31))&1),[1,1,1,1,0],'event snapshots');
       eq(host.get_async_key_state(vk),1,'async latch after releases');eq(host.get_async_key_state(vk),0,'low latch consumed');
       eq(new Uint8Array(f.memory),new Uint8Array(4096).fill(0xa5),'memory untouched');
       rows.push({name:'host scan/WM/async',vk,wm});
+      const u=fixture();u.stage(1,12,[vk],[ld,rd]);
+      const highs=[0,32768,32768,32768,0,0];
+      for(const [i,[scan,flags,msg,lParam]] of hostUnmatched[vk].entries()){
+        eq(u.host.queue_keyboard_input(vk,scan,flags,0xbeef,0x123),1,'unmatched/repeat injection');
+        const event=u.r.inputQueue.at(-1);
+        eq([event.msg,event.wParam,event.lParam],[msg,vk,lParam],'unmatched/repeat independent WM');
+        eq(u.r.peekKeyDownState(vk),highs[i],'unmatched UP preserves physical owner');
+        eq(u.op(1,14,rd),0,'unpressed right DI identity stays up');
+        eq(u.op(1,14,ld),highs[i]?1:0,'left DI identity matches actual edges');
+      }
+      eq(u.words(1),[word(vk,ld,true),word(vk,ld,false)],'unmatched UP/repeat creates no DI edge');
+      eq(u.r.inputQueue.map(e=>(e.keyStateSnapshot[vk>>>5]>>>(vk&31))&1),[0,1,1,1,0,0],'unmatched event snapshots');
+      eq(u.host.get_async_key_state(vk),1,'unmatched scope retains real press latch');
+      eq(u.host.get_async_key_state(vk),0,'unmatched scope consumes latch');
+      eq(new Uint8Array(u.memory),new Uint8Array(4096).fill(0xa5),'unmatched scope memory untouched');
+      rows.push({name:'unmatched releases/retained side/repeat',vk});
       // Contradictory metadata and numeric mixing, exact filtering and bounded admission.
       const g=fixture();g.stage(1,12,[vk],[rd],2);
       g.r.pokeKeyDownState(vk,true,{code:left});g.r.pokeKeyDownState(vk,false,{code:left});eq(g.words(1),[],'omitted side');eq(g.op(1,7),0,'filtered no overflow');

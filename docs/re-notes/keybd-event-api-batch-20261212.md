@@ -120,3 +120,69 @@ their counts are not attributed to the canonical full module. Development
 failures and these remaining red/preflight scopes are retained alongside
 passing results. No game run, performance measurement or historical Windows
 reference is claimed.
+
+## Physical contract companion correction, 2026-12-12 (3908)
+
+The outstanding physical-contract failure above is corrected in
+`test/keyboard-physical-contract-validation.test.cjs`. This follow-up changes
+the fixture only; the published host and renderer remain byte-identical.
+The original positional `i > 0` shortcut described aggregate occupancy, which
+incorrectly classified a first opposite-side Shift/Ctrl/Alt DOWN as a repeat.
+
+Microsoft's [WM_KEYDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown)
+and [WM_SYSKEYDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-syskeydown)
+contracts define bit 30 using the key's prior state. The
+[keyboard input model](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input)
+identifies physical keys by scan code. The
+[keybd_event](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-keybd_event)
+contract supplies that scan and its extended flag. The actual host maps
+Shift scans 42/54 and Ctrl/Alt ordinary/extended scans to the same exact
+identities used by renderer `keyboardPhysicalDik` and `handleKeyDown`.
+`pokeKeyDownState` queries the selected modifier owner before updating it;
+holding the opposite side cannot make that first press a repeat.
+
+The fixture now uses literal per-event message/lParam expectations, independent
+of production encoders and actual renderer state:
+
+| Sequence: left DOWN, right DOWN, repeat right, left UP, right UP | Expected bit 30 |
+|---|---|
+| Shift, Ctrl, Alt | 0, 0, 1, 1, 1 |
+| Enter | 0, 1, 1, 1, 1 |
+
+Enter explicitly preserves the existing emulator aggregate WM policy while
+keeping its distinct main/numpad DI owners. This is a compatibility boundary,
+not a new historical Windows identity claim. Existing scan, extended, Alt
+context, process/extra information, DI FIFO/filter/sequence/overflow, async,
+snapshot, acquisition/ownership/lifetime and memory canary assertions remain.
+
+New controls cover initial unmatched UP, unmatched right UP with left held,
+same-side repeat, real release and duplicate release for every pair.
+[WM_KEYUP](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keyup)
+and [WM_SYSKEYUP](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-syskeyup)
+require both high release bits even without a retained physical owner.
+The controls also require no invented DI edge, no lost opposite owner,
+correct event snapshots and an independently consumed async press latch.
+The corrected fixture passes 602 assertions and rejects the original host,
+isolated side/release reversions and a mutation suppressing DOWN previous-state
+bits. The original fixture's failure is retained in the evidence.
+
+Evidence: `scratch/runs/keyboard-physical-contract-consistency-20261212T3908/`.
+No production function, WAT, source pin or unrelated failing fixture is changed.
+Pending real Windows reference 4351 for NumLock/MapVirtualKey ordering remains
+unresolved and is unnecessary for this documented modifier/release contract.
+
+Validation preserved the frozen supported keybd batch (223,482 passing checks),
+all three mouse batches (55,070 / 135,431 / 21,999), physical modifier/buffer,
+buffered DI direct/RPC, immediate/mixed input, queue sync, input slots,
+process ownership/retirement, snapshot mapping (3,132 calls, zero failures),
+startup activation, DI granularity, Turok lifecycle 187, extra information,
+terminal stop and forced retirement. Node 24 full locked build and LoadPE
+caller gate passed. No prolonged two-slot neighbor suite was needed for this
+fixture-only change.
+
+The separately tried older `test-keyboard-state-snapshot-contract.cjs` fails
+before compilation because it extracts `input_sync_toggle_mask` from an old
+source location; the unchanged test fails identically with original and current
+hosts. That extraction failure is retained, not repaired or counted as a pass.
+The preexisting physical-native source pins and other unrelated failures listed
+above remain untouched. This does not claim that every companion test passes.
