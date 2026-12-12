@@ -305,3 +305,84 @@ removed its server/profile. Native supervision receipts report no leaks. No
 Boat box was created. Publication of this note does not convert the unresolved
 runtime result into first-control acceptance; bounded exact-commit CI status
 and final artifact hashes are recorded in the run's result.
+
+## 2026-12-12: first sparse refusal accounted; frozen ownership boundary (task3976)
+
+Evidence: `scratch/runs/sanity-sparse-commit-runtime-cause-fix-20261212T3976/`.
+No production fix or first-control advance was achieved. This is fresh Sanity
+evidence; no frozen Arcanum fixture, candidate, continuation or retired-arena
+reclamation experiment was used.
+
+One fresh empty-profile browser scope tested published main
+`14cffe0ea6524b63d05645730ad4ff453b090c5c`, module SHA256
+`6472e43860d8b9d655c3ba351521ddfc4b65b6d954808d81deb39b3af52a4a99`.
+Default Worker scheduling, deadline clock, running 22050 Hz audio, original
+renderer selection and automatic software fallback were retained. Three balanced
+Enter presses selected Single Player, Headquarters and Mentally Stable. The
+reviewed final image says “Processing lightmaps”. No world input was sent.
+
+At 10:28:07.992 UTC the first observed internal commit refusal requested
+32768 bytes at guest `0x0a0a8000`, within an existing 1048576-byte reservation
+at `0x09ff0000` with PAGE_READWRITE protection. No committed map overlapped the
+request. The existing refusal diagnostic reported reason 6, branch 1: the
+placement search exhausted the backing pool and the split helper refused a
+request at or below its 64 KiB minimum. This was new commitment demand inside
+reserved guest space, rather than a request to reserve more address space.
+
+The rejecting instance's synchronous metadata observations show:
+
+| Observation | Bytes/count |
+| --- | ---: |
+| Fixed Wasm memory | 536870912 bytes |
+| Sparse backing capacity | 301989888 bytes |
+| Backing owned by 267 map records | 301977600 bytes |
+| Total free backing / largest gap | 12288 / 12288 bytes |
+| Backing overlaps / guest-map overlaps | 0 / 0 |
+| Backing covered by heap arenas | 235380736 bytes |
+| Backing covered by eight mapped views | 42086400 bytes |
+| Other committed backing | 24510464 bytes |
+| Registered arenas / sparse arenas | 262 / 215 |
+| Reported live bytes, all arenas / sparse arenas | 30918408 / 23588224 bytes |
+| Retired sparse arenas reporting zero live bytes | 67 arenas, 69824512 bytes reserved |
+
+Four bounded records arrived during the approximately 100 ms controller polling
+interval; map and reservation tables were identical in all four, while the
+rejecting instance continued small allocations. The first instance-local
+`heap_stat` vector was `[319,0,0,319,0,318,0,0]`. Tables are shared and other
+Workers can publish concurrently; this is not an atomic process-wide cut or an
+independent proof of each arena's ownership/live-byte accounting. The observer's
+instance ordinal resets in each Worker and does not identify a guest TID.
+
+This establishes immediate backing-capacity pressure, rather than a full map
+record table, overlapping map records, or an observed OS allocation exception.
+It does not establish legitimate Windows guest live-memory exhaustion. The
+reported zero-live retired arenas lead directly to the owner's frozen allocator
+ownership/lifetime boundary. That action was left untouched: no reclamation,
+alternate implementation, allocator rewrite or capacity/profile change was
+attempted. The later task3956 1 MiB/small-NULL symptom was not reached, and no
+guest VirtualAlloc return was captured. An internal refusal may recover; it
+must not be relabeled as a proven guest API failure or the root of the later
+loading stall. There is no baseline-RED/candidate-GREEN claim.
+
+The previous null counter readings have a concrete transport explanation:
+`guest-worker.js`'s `callExport` sends a value only when `typeof value ===
+'number'`; `heap_stat` returns i64/BigInt. A run-only suffix on the served guest
+Worker wrapped the existing `heap_oom_trace` import, preserved its arguments,
+return and original callback, and converted directly executed counters to
+decimal strings. All five guest Workers emitted execution markers. The suffix
+read allocator metadata and scalar exports only; it did not flush lists,
+reclaim memory, inspect guest code/payloads, or change allocator decisions.
+Its mock controls verified callback preservation, actual BigInt values, table
+offsets, bounded recording and executed IIFEs; an initial test JSON-parser error
+and corrected passing result are both retained.
+
+The controller stopped at the first refusal, acknowledged memory release without
+pins, closed the browser with both pipes at EOF and removed its server/profile
+by 10:28:08.286 UTC. Native supervision exited 0 with no tracked leaks. All 30
+original files and the run-only manifest were hash-verified unchanged; 157
+compiler inputs, the actually compiled module, and 183 served paths were pinned,
+including the explicit diagnostic suffix. No installer/config rewrite, guest
+disassembly/dump/patch or Boat box was used. Node 24 locked full build,
+load-PE caller gate, split-commit, unaligned-commit and terminal-stop checks
+passed. Publication and bounded CI status are recorded in the run result;
+this note closes the task unresolved at the frozen boundary.
