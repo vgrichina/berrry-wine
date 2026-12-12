@@ -1654,10 +1654,11 @@ program's PIC remap base, which is not tracked (DINO, AQUAPHOB, daretro, ACT1).
 These titles were tried for the desktop and are not registered, or not yet
 reached. They are not part of the sweep corpus.
 
-- **Quake 1.06 shareware**: CWSDPMI does a task switch by far JMP to a TSS
-  selector, and `task-switch.js` has only IDT task gates and NT IRET. The run
-  ends in `386 shutdown: fault delivering #DF`. Behind that, paged mode
-  single-steps at about 0.5 host MIPS. See `docs/re-notes/dos-quake.md`.
+- **Quake 1.06 shareware**: now registered (`dos_quake`) and reaching a new
+  game. It took a 386 task switch by far JMP, FUCOMPP, paged blocks, JFT/SFT
+  and IRQ1 at the remapped PIC (dos-on-desktop.md fixes 18-21). SB16 sound
+  needs `H5` in `BLASTER=`. Still open: the paged path is slow (~4.5 host MIPS). See
+  `docs/re-notes/dos-quake.md`.
 - **Liero 1.33**: reaches its menu and the two-player weapon selection. It
   reports "BLASTER environment variable error / Using no sound". Gameplay
   needs both players to choose Done, which was not scripted. Not pursued.
@@ -1718,6 +1719,14 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   `scratch/runs/20261212T0230Z-dos-daggerfall-demo`,
   `scratch/runs/20261212T0240Z-dos-cc-demo`. Retry after the paging fix;
   setting `DOS4GVM` to turn the VMM off is the other route to try.
+  **Retried after the paged-blocks fix (dos-batch3, 2026-12-11):** both now
+  run paged at about 3 host MIPS, which is roughly 10x faster on the loaded
+  laptop. Daggerfall reaches its demo main menu ("Exit Demo / Character
+  Generation / Go to Dungeon", OPL music). A click on "Go to Dungeon" at
+  (40,85) changed nothing within 40 guest seconds, which is not yet
+  diagnosed (check whether the mouse reaches it). C&C now gets past the VMM
+  and stops at "Run SETUP program first.": it needs a seeded `CONQUER.INI`.
+  Run: `scratch/runs/20261212T0130Z-dos-quake-taskswitch` (`df-*`, `cc-*`).
 - **Red Alert**: archive.org's `ra95demo.zip` is the Windows 95 demo, and no
   DOS demo was found. EA's 2008 freeware CD images (about 600 MB) are the
   remaining source. Not fetched.

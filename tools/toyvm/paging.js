@@ -162,6 +162,23 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
     (global.set $errc (i32.shr_u (local.get $tag) (i32.const 8)))
     (unreachable)))
   (i32.wrap_i64 (local.get $r)))
+;; A paged block (paging-exec.js) runs several decoded instructions in one
+;; invocation with this between them: each instruction is restartable from
+;; its own checkpoint, and $pg_insn_ip names the one a fault belongs to.
+(global $pg_insn_ip (mut i32) (i32.const 0))
+(func $pg_mark_insn (param $ip i32)
+  (global.set $pg_insn_ip (local.get $ip))
+  (call $pg_checkpoint))
+(func (export "pg_insn_ip") (result i32) (global.get $pg_insn_ip))
+;; The physical span of the running paged block's code. A paged block may
+;; branch back to its own head without handing back (paging-exec.js), so a
+;; store into that span has to stop it: pg_write raises $smc exactly as a store
+;; into compiled code does, and the edge refuses (CONT) and hands back.
+(global $pg_code_lo (mut i32) (i32.const 0))
+(global $pg_code_hi (mut i32) (i32.const 0))
+(func (export "pg_code_range") (param $lo i32) (param $hi i32)
+  (global.set $pg_code_lo (local.get $lo))
+  (global.set $pg_code_hi (local.get $hi)))
 (func (export "pg_pending") (result i32) (global.get $pg_pending))
 (func (export "pg_bus_address") (result i32) (global.get $pg_bus_address))
 (func (export "pg_epoch") (result i32) (global.get $pg_epoch))
@@ -247,6 +264,15 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
       (i32.eqz (local.get $i))))
     (call $pg_log_physical (local.get $p))
     (call $wr8phys (local.get $p) (i32.shr_u (local.get $v) (i32.shl (local.get $i) (i32.const 3))))
+    (if (i32.lt_u (i32.sub (local.get $p) (global.get $pg_code_lo))
+                  (i32.sub (global.get $pg_code_hi) (global.get $pg_code_lo)))
+      (then
+        (if (i32.eq (global.get $smc) (i32.const 2))
+          (then
+            (if (i32.lt_u (local.get $p) (global.get $smclo)) (then (global.set $smclo (local.get $p))))
+            (if (i32.gt_u (local.get $p) (global.get $smchi)) (then (global.set $smchi (local.get $p)))))
+          (else (global.set $smclo (local.get $p)) (global.set $smchi (local.get $p))))
+        (global.set $smc (i32.const 2))))
     (local.set $i (i32.add (local.get $i) (i32.const 1)))
     (br_if $byte (i32.lt_u (local.get $i) (local.get $n)))))
 `;

@@ -119,6 +119,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
 | `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
 | `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
+| `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the paged block path (fix 19); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~3-4 changed fps per guest second, guest at ~0.45 of real time on the loaded laptop |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -297,6 +298,42 @@ All of these are pinned by tests. None is specific to a game.
    dispatches: 720,211 handbacks before, 413,599 after, same frame. What is
    left is entry into the rewritten stub paragraph itself, two handbacks per
    poll. That is the same cost that bounds Duke Nukem 3D (see the table).
+18. **386 task switches by far JMP and CALL** (`emit.js` `$pm_task_xfer`,
+   `task-switch.js` `farTask`/`switchTask`). A far JMP/CALL whose selector
+   is an available TSS or a task gate posts `$pm_req`=3 and the host switches
+   tasks: JMP clears the old busy bit and writes no backlink, CALL nests
+   (backlink, NT, old task stays busy), a busy target is #GP(sel), a gate's
+   DPL is checked against max(CPL, RPL). Nonpaged NT IRET (`$pm_req`=4) is
+   the same host return. CWSDPMI starts its client with `LTR`; `JMP tss:0`,
+   which ended in `386 shutdown: fault delivering #DF`. Also FUCOMPP
+   (`DA E9`, `decode.js`), which Quake reaches next. Test:
+   `test/test-toyvm-task-jmp.js` (paged and nonpaged, four dispatch variants,
+   three tiers).
+19. **Paged code runs in blocks** (`paging-exec.js` `step`, `pg_mark` in
+   `emit.js`/`paging.js`). Paged mode decoded and ran ONE instruction per JS
+   round trip. Now a block of up to 48 straight-line instructions runs per
+   call, each behind a `pg_mark` that checkpoints and names it, so a fault
+   anywhere rolls back to that instruction exactly as before; register-only
+   instructions that cannot fault skip the mark (`UNMARKED_RE`, held to
+   `handler-effects.js` by the test). Blocks are cached per address space and
+   revalidated on entry against the page walk and the code bytes; a block
+   whose last branch returns to its own head loops without a handback, and a
+   store into its own code raises `$smc` so the edge refuses. `step` runs
+   blocks until the budget is spent. Quake's first two guest seconds: 68 s of
+   CPU for 1.3 guest s one instruction at a time, 10.8 s for 2 guest s in
+   blocks; the paged guest went from ~0.2 to ~5 host MIPS (laptop, loaded).
+   Test: `test/test-toyvm-paged-blocks.js` (a loop rewriting its own
+   immediate, a demand #PF mid-block restarted once).
+20. **Job and system file tables** (`dos.js` `writeJft`, `syncSft`). Each PSP
+   has a JFT at 18h (pointer at 34h, count at 32h) and LoL+4 points at a real
+   DOS 4 SFT, rewritten after each INT 21h call that can move a handle.
+   DJGPP's `fstat()` reads the JFT byte and the SFT entry directly; with no
+   JFT it was EBADF and Quake quit "Error fstating c:/id1/pak0.pak". Test:
+   `test/test-toyvm-dos-sft.js`.
+21. **IRQ1 and the SB's IRQ 7 follow a remapped PIC** (`dos.js`
+   `remappedIrqVector`), as the timer already did. CWSDPMI moves the master
+   PIC to 88h and Quake hooks 89h with DPMI 0205; keys went to the BIOS path and the menu never saw one.
+   Test: `test/test-toyvm-pic-remap-keyboard.js`.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

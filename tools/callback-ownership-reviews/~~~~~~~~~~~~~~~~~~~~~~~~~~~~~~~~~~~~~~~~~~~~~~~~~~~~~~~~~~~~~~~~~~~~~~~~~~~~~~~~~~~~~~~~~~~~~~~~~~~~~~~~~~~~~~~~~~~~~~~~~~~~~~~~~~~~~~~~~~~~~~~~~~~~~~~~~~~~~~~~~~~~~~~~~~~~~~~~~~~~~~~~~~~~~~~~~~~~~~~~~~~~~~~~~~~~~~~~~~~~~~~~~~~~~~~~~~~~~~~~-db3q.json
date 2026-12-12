@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "334e9161f7e44c920c876a49e54abbe99a400cfa75b3e27f224e067e82b5746c",
+      "sha256": "ddb1956b9943c684fcf827b213a87f6ac23fdf8c8b051a1e2c8162d4b913d641",
+      "reason": "Review 20261212 dos-batch3: append the dos_quake DOS registry entry (exe, files, args, env). Static registry data read once by lib/dos-app.js dosLaunchSpec at launch: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

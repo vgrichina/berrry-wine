@@ -143,6 +143,9 @@ function fpuReg(esc, b) {
     if (hi === 0xE8) return withI('fcomp_st');
     return null;
   }
+  // DA E9 is the 387's FUCOMPP: FCOMPP minus the NaN rule, as FUCOM above.
+  // Quake's software renderer and game code use it on every compare.
+  if (esc === 2 && b === 0xE9) return withI('fcompp_st');
   if (esc === 7 && b === 0xE0) return one('fnstsw_ax');
   return null;
 }

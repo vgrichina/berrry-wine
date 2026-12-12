@@ -1,25 +1,49 @@
-# Quake (shareware 1.06) (DOS): blocked, not registered
+# Quake (shareware 1.06) (DOS): `dos_quake`, new game playable (slow)
 
 - Exe `QUAKE.EXE` (DJGPP v2) with `CWSDPMI.EXE`, root `test/binaries/dos-games/quake/game`.
 - Source: https://archive.org/download/msdos_Quake106_shareware/msdos_Quake106_shareware.zip (saved as `quake106.zip`), SHA-256 `920f4609801d0bdbea5b6738cec49da846df4ff8ce0d46c901ea080dd4437833`.
+- Registry: `-nocdaudio` (otherwise "MSCDEX not loaded" waits for a key),
+  `BLASTER=A220 I7 D1 H5 T6` in `env`. Quake plays 16-bit stereo (DSP B6h,
+  auto-init) through H, and with no H it programs the 8-bit channel D for
+  it, which the card's 16-bit side does not read: silence. It polls the DMA
+  count for the play position and takes no SB IRQs (`sb-irqs 0` is normal).
 
-## Where it stops
+## How it got here (fix numbers are docs/dos-on-desktop.md's)
 
-1. CWSDPMI clears the debug registers (`MOV DR0,EAX`, 0F 23) before it
-   starts its client, and the decoder gave up on 0F 21/0F 23. Fixed
-   generically (fix 15 in dos-on-desktop.md). The CPUID probe (0F A2) is
-   refused, which is right for a 486.
-2. **Open.** CWSDPMI then does `LTR 68h` and a far `JMP 60:0` whose selector
-   is a TSS descriptor: a task switch by JMP. The toy VM's `task-switch.js`
-   implements only IDT task gates and NT IRET. A JMP switch needs no backlink
-   and no NT, and has to clear the old task's busy bit. The far JMP treats
-   the TSS as a code segment, faults in a loop, and ends in
-   `386 shutdown: fault delivering #DF` within the first guest second.
-3. **Then speed.** CWSDPMI always enables paging, and the toy VM's paged
-   mode (`paging-exec.js`) runs one decoded instruction per JS round trip:
-   about 0.5 host MIPS on the loaded laptop. Quake needs a fast 486 or a
-   Pentium (tens of MIPS). Even with the task switch in place, Quake is not
-   playable until paged code runs through the compiled tiers.
+1. CWSDPMI clears the debug registers (`MOV DR0,EAX`, 0F 23) before it starts
+   its client (fix 15). The CPUID probe (0F A2) is refused, which is right
+   for a 486.
+2. CWSDPMI does `LTR 68h` and a far `JMP 60:0` whose selector is a TSS: a
+   task switch by JMP. That used to end in `386 shutdown: fault delivering
+   #DF`. Fix 18 implements JMP/CALL to a TSS or task gate.
+3. FUCOMPP (`DA E9`) in the float setup: decoded (fix 18).
+4. CWSDPMI always turns paging on. Paged code ran one instruction per JS
+   round trip, about 0.2-0.5 host MIPS. `Sys_PageIn` touches every page of
+   the heap in a loop. Fix 19 runs paged code in cached blocks with
+   self-loops. Quake's first two guest seconds went from more than 270 s of
+   CPU (incomplete) to 10.8 s.
+5. "Error fstating c:/id1/pak0.pak": DJGPP's `fstat` reads the JFT and the
+   SFT directly. Fix 20 adds them.
+6. Keys did nothing. CWSDPMI remaps the master PIC to 88h, and Quake hooks
+   89h with DPMI 0205. IRQ1 went only to vector 9. Fix 21 sends it to the
+   remapped vector.
 
-Evidence: `scratch/runs/20261211T1815Z-dos-quake-dosdesk/` (run1 before the
-DR fix, run2 after it: shutdown at #DF).
+## Now
+
+The console, then the attract demo (demo1 in the start map), Escape → main
+menu → Single Player → New Game → start map. Walking works (Up arrow). Sound: audio peak 0.76 in the attract demo.
+
+On the loaded laptop, the paged guest runs at about 4.5 host MIPS. The
+guest clock is x0.45 of real time at `mips` 10, and the run shows 3-4
+changed frames per guest second. That is slow but moving. Not a perf claim.
+
+## Open
+
+- Speed: blocks stop at every far transfer and interrupt. The next lever is
+  running paged blocks through the compiled tiers.
+
+Evidence: `scratch/runs/20261211T1815Z-dos-quake-dosdesk/` (DR fix, #DF) and
+`scratch/runs/20261212T0130Z-dos-quake-taskswitch/`. That second run holds:
+`q1305.png` (the fstat error), `nocd44.png` (the attract demo), `m28.png` and
+`m33.png` (the menus once keys arrive) and `p56.png` (new game, walked
+forward).

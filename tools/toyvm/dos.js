@@ -155,6 +155,28 @@ const MCB_SYSTEM = 0x0008;
 // 0x26 for the same reason; this keeps that.
 const LOL_SEG = 0x0058;
 const LOL_OFF = 0x0026;
+// The system file table, which LoL+4 points at: DOS 4+ entries of 0x3B bytes,
+// one per open file, indexed by the bytes of each PSP's job file table (JFT,
+// PSP+18h, pointed to by PSP+34h and counted by PSP+32h). DJGPP's fstat()
+// reads both directly -- the JFT byte for the handle, then the SFT entry for
+// size, time and name -- and a handle whose JFT byte is FFh is EBADF: Quake
+// stopped on "Error fstating c:/id1/pak0.pak" with no JFT. Kept in the
+// DOS-owned block below the PSP, past the XMS and VBE entries at 00C0:0000,
+// and rewritten after every INT 21h call that can change a handle (syncSft).
+const SFT_SEG = 0x00C2;
+const SFT_ENTRIES = 16;
+const SFT_SIZE = 0x3B;
+const JFT_SIZE = 20;
+// The INT 21h functions after which a handle, its size or position, or the
+// current PSP may have changed.
+const SFT_CALLS = new Set([0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x45, 0x46, 0x4B, 0x50, 0x57, 0x5A, 0x5B, 0x6C]);
+// A PSP's job file table: handles 0-4 are the standard devices, the rest free.
+function writeJft(mem, psp) {
+  for (let h = 0; h < JFT_SIZE; h++) mem[psp + 0x18 + h] = h < 5 ? h : 0xFF;
+  mem[psp + 0x32] = JFT_SIZE; mem[psp + 0x33] = 0;
+  mem[psp + 0x34] = 0x18; mem[psp + 0x35] = 0;
+  mem[psp + 0x36] = (psp >> 4) & 0xFF; mem[psp + 0x37] = (psp >> 12) & 0xFF;
+}
 // The first arena header. Its data is the environment block.
 const MCB_FIRST = ENV_SEG - 1;
 // Top of conventional memory. 0x9000 left 572K free between the program and
@@ -248,6 +270,7 @@ function loadExe(mem, buf, { loadSeg = LOAD_SEG, pspSeg = PSP_SEG } = {}) {
   const allocTop = Math.max(Math.min(own + maxAlloc, DEFAULT_ALLOC_TOP), own + minAlloc);
 
   mem[psp] = 0xCD; mem[psp + 1] = 0x20;
+  writeJft(mem, psp);
   mem[psp + 2] = allocTop & 0xFF;
   mem[psp + 3] = (allocTop >> 8) & 0xFF;
   mem[psp + 0x80] = 0;              // empty command tail
@@ -278,6 +301,7 @@ function loadCom(mem, buf, { pspSeg = PSP_SEG } = {}) {
 
   const psp = base;
   mem[psp] = 0xCD; mem[psp + 1] = 0x20;
+  writeJft(mem, psp);
   mem[psp + 2] = DEFAULT_ALLOC_TOP & 0xFF;
   mem[psp + 3] = (DEFAULT_ALLOC_TOP >> 8) & 0xFF;
   mem[psp + 0x80] = 0;
@@ -2721,12 +2745,31 @@ class Machine {
     }
     if (bios) this.kbBiosFrames.push({ input: this.kbBiosCurrent });
     this.kbFresh = true;
-    return 0x09;
+    return this.remappedKeyboardVector() || 0x09;
   }
+
+  // A master-PIC line where a program that reprogrammed the PIC put it, as for
+  // the timer (timerVector): with the base moved to 20h or above there is no
+  // CPU exception to confuse a gate with, so a protected-mode guest (an
+  // extender running its own IDT, V86 included) takes it straight through the
+  // IDT. CWSDPMI moves the base to 88h and Quake hooks IRQ1 at 89h with DPMI
+  // 0205; the real-mode vector 9 stays the BIOS's, so keys never left the
+  // host. 0 when the PIC is at 08h, the line is masked, or a real-mode guest
+  // has not hooked the remapped vector.
+  remappedIrqVector(irq) {
+    const base = this.pic.base[0];
+    if (base === 0x08 || base < 0x20 || (this.pic.imr[0] & (1 << irq))) return 0;
+    const ex = this.vmExports;
+    const pmode = ex && ex.get_cr0 && (ex.get_cr0() & 1);
+    return (pmode || this.hookedVector(base + irq)) ? base + irq : 0;
+  }
+
+  remappedKeyboardVector() { return this.remappedIrqVector(1); }
 
   // Whether queued scancodes go out as IRQ1s (and so a port 60h read only
   // re-reads the byte the last one delivered).
   keyboardIrqPath(bios = this.biosKeyboardIntercept()) {
+    if (this.remappedKeyboardVector()) return true;
     if (!this.hookedVector(0x09) && !bios) return false;
     return !(bios && (this.pic.imr[0] & 2));
   }
@@ -3160,7 +3203,10 @@ class Machine {
   sbIrq() {
     if (this.sound !== 'full') return 0;
     if (!this.sb.forced && !this.sb.irqDue) return 0;
-    if (!this.hookedVector(SB_IRQ_VEC)) return 0;
+    // IRQ 7 at a remapped PIC (Quake under CWSDPMI: 8Fh), else 0Fh hooked.
+    const vec = this.remappedIrqVector(7)
+      || (this.hookedVector(SB_IRQ_VEC) ? SB_IRQ_VEC : 0);
+    if (!vec) return 0;
     // A forced IRQ answers for itself and leaves any transfer alone: a driver
     // that probes in the middle of playback must not have its block completed
     // out from under it. A block's own interrupt is owed once the last sample
@@ -3177,7 +3223,7 @@ class Machine {
     }
     else { this.sb.irqDue = false; this.sb.irqLatched |= this.sb.bits === 16 ? 2 : 1; }
     this.sb.irqs++;
-    return SB_IRQ_VEC;
+    return vec;
   }
 
   // What a read of the mixer data port answers. 0x80 says which IRQ the card
@@ -4224,7 +4270,11 @@ class Machine {
       }
       case 0x15: return this.int15(ah, al, r);
       case 0x20: this.exited = true; this.exitCode = 0; return true;
-      case 0x21: return this.int21(ah, al, r);
+      case 0x21: {
+        const done = this.int21(ah, al, r);
+        if (SFT_CALLS.has(ah)) this.syncSft();
+        return done;
+      }
       case 0x2D: return this.xms(ah, r);        // reached from the XMS stub
       case 0x2F: return this.int2f(ah, al, r);
       case 0x33: return this.int33(r);
@@ -4921,7 +4971,46 @@ class Machine {
     const lol = (LOL_SEG << 4) + LOL_OFF;
     this.mem[lol - 2] = MCB_FIRST & 0xFF;
     this.mem[lol - 1] = (MCB_FIRST >> 8) & 0xFF;
+    this.mem.set([0, 0, SFT_SEG & 0xFF, SFT_SEG >> 8], lol + 4);
     this.mcbSync();
+    this.syncSft();
+  }
+
+  // Lay out the SFT for the handles open now, and the current PSP's JFT to
+  // match (handle h is SFT entry h; only a JFT still at its home in the PSP is
+  // touched, since a program that moved it with AH=67h owns the copy).
+  syncSft() {
+    const mem = this.mem, base = SFT_SEG << 4;
+    mem.fill(0, base, base + 6 + SFT_ENTRIES * SFT_SIZE);
+    mem.set([0xFF, 0xFF, 0xFF, 0xFF, SFT_ENTRIES, 0], base);
+    const w16 = (at, v) => { mem[at] = v & 0xFF; mem[at + 1] = (v >>> 8) & 0xFF; };
+    const w32 = (at, v) => { w16(at, v); w16(at + 2, v >>> 16); };
+    const fcb = (at, name) => {
+      const leaf = String(name || '').split(/[\\/]/).pop().toUpperCase();
+      const dot = leaf.lastIndexOf('.');
+      const stem = (dot > 0 ? leaf.slice(0, dot) : leaf).slice(0, 8).padEnd(8);
+      const ext = (dot > 0 ? leaf.slice(dot + 1) : '').slice(0, 3).padEnd(3);
+      for (let i = 0; i < 11; i++) mem[at + 0x20 + i] = (stem + ext).charCodeAt(i) & 0xFF;
+    };
+    const dev = ['CON', 'CON', 'CON', 'AUX', 'PRN'];
+    for (let h = 0; h < SFT_ENTRIES; h++) {
+      const at = base + 6 + h * SFT_SIZE, f = h < 5 ? null : this.files.get(h);
+      if (h < 5) {
+        w16(at, 1); w16(at + 2, 2); w16(at + 5, h < 3 ? 0x80D3 : 0x80C0); fcb(at, dev[h]);
+      } else if (f) {
+        const rec = f.rec || f, drive = /^([A-Za-z]):/.exec(f.name || '');
+        w16(at, 1); w16(at + 2, f.readOnly ? 0 : 2); mem[at + 4] = 0x20;
+        w16(at + 5, f.device ? 0x80C0 : (drive ? drive[1].toUpperCase().charCodeAt(0) - 65 : 2) & 0x3F);
+        w16(at + 0x0D, rec.time ?? 0); w16(at + 0x0F, rec.date ?? 0x1e21);
+        w32(at + 0x11, f.buf.length); w32(at + 0x15, f.pos);
+        fcb(at, f.name);
+        w16(at + 0x31, this.curPsp);
+      }
+    }
+    const psp = (this.curPsp & 0xFFFF) << 4;
+    if (!psp || mem[psp + 0x34] !== 0x18 || mem[psp + 0x35] || ((mem[psp + 0x36] | mem[psp + 0x37] << 8) << 4) !== psp) return;
+    const n = Math.min(mem[psp + 0x32] | mem[psp + 0x33] << 8, JFT_SIZE);
+    for (let h = 5; h < n; h++) mem[psp + 0x18 + h] = h < SFT_ENTRIES && this.files.has(h) ? h : 0xFF;
   }
 
   // Re-lay the arena, including the initial environment below the PSP. It is

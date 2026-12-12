@@ -168,7 +168,7 @@ async function makeVm(variant, opts = {}) {
     // Decode one instruction at cs:ip into the thread arena, then run it to the
     // `end` op. Returns false when the opcode is not implemented.
     stepOne() {
-      if (ex.get_cr0() < 0) return require('./paging-exec').step(self);
+      if (ex.get_cr0() < 0) return require('./paging-exec').step(self, 1000, true);
       const cs = get('cs'), ip = get('gip');
       const d = decodeOne((lin) => mem[lin], cs, ip, ex.get_csb() >>> 0,
         ex.get_linmask() >>> 0, !!ex.get_d32(), null,

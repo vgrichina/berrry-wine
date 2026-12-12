@@ -268,6 +268,15 @@ function genTerminators() {
   (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
 `);
 
+// Between the instructions of a paged block (paging-exec.js): [own ip].
+// Checkpoints for restart and names the instruction a fault belongs to. Free:
+// the step it was charged is given back, so the clock counts instructions.
+  h('pg_mark', 1, `
+  ${ops(1)}
+  (global.set $steps (i32.add (global.get $steps) (i32.const 1)))
+  (call $pg_mark_insn (local.get $t0))
+`);
+
 // HLT: [own ip][next ip]. HLT is privileged: outside real mode at CPL > 0
 // (V86 included) it is #GP(0) at the HLT itself. DPMI hosts rely on exactly
 // that -- DPMI16BI points ring-3 callbacks at a page of HLTs and identifies the
@@ -1599,7 +1608,7 @@ function genExtras() {
     (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 2))
     (global.set $halt (i32.const 1)) (return)))
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
-    (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (global.get $tr))) (return)))
+    (then (call $pm_nt_iret (local.get $t0)) (return)))
   (if (call $pm_iret_host (i32.const 2) (local.get $t0)) (then (return)))
   (local.set $t3 (call $flags_word))
   (global.set $gip (call $pop16))
@@ -1643,7 +1652,7 @@ function genExtras() {
     (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 4))
     (global.set $halt (i32.const 1)) (return)))
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
-    (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (global.get $tr))) (return)))
+    (then (call $pm_nt_iret (local.get $t0)) (return)))
   (if (call $pm_iret_host (i32.const 4) (local.get $t0)) (then (return)))
   (local.set $t3 (call $flags_word))
   (local.set $t0 (call $pop32))
@@ -2556,6 +2565,7 @@ function genArithIO() {
   ${ops(4)}
   (local.set $t0 (call $rd16 (i32.const 1) (local.get $t2)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t2) (i32.const 2))))
+  (if (call $pm_task_xfer (local.get $t1) (local.get $t3) (i32.const 0)) (then (return)))
   (if (call $pm_code_np (local.get $t1) (local.get $t3)) (then (return)))
   (call $sset (i32.const 1) (local.get $t1))
   (global.set $gip (local.get $t0))
@@ -2565,6 +2575,7 @@ function genArithIO() {
   ${ops(5)}
   (local.set $t0 (call $rd16 (i32.const 1) (local.get $t3)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t3) (i32.const 2))))
+  (if (call $pm_task_xfer (local.get $t1) (local.get $t4) (i32.const 1)) (then (return)))
   (if (call $pm_code_np (local.get $t1) (local.get $t4)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t1) (local.get $t2))) (then
   (call $push16 (call $sget (i32.const 1)))
@@ -2619,6 +2630,7 @@ function genArithIO() {
   ${ops(4)}
   (local.set $t0 (call $rd32 (i32.const 1) (local.get $t2)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t2) (i32.const 4))))
+  (if (call $pm_task_xfer (local.get $t1) (local.get $t3) (i32.const 0)) (then (return)))
   (if (call $pm_code_np (local.get $t1) (local.get $t3)) (then (return)))
   (call $sset (i32.const 1) (local.get $t1))
   (global.set $gip (local.get $t0))
@@ -2628,6 +2640,7 @@ function genArithIO() {
   ${ops(5)}
   (local.set $t0 (call $rd32 (i32.const 1) (local.get $t3)))
   (local.set $t1 (call $rd16 (i32.const 1) (i32.add (local.get $t3) (i32.const 4))))
+  (if (call $pm_task_xfer (local.get $t1) (local.get $t4) (i32.const 1)) (then (return)))
   (if (call $pm_code_np (local.get $t1) (local.get $t4)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t1) (local.get $t2))) (then
   (call $push32 (call $sget (i32.const 1)))
@@ -2714,6 +2727,7 @@ function genArithIO() {
   (local.set $t7 (call $rd16 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 2))))
+  (if (call $pm_task_xfer (local.get $t3) (local.get $t2) (i32.const 0)) (then (return)))
   (if (call $pm_code_np (local.get $t3) (local.get $t2)) (then (return)))
   (call $sset (i32.const 1) (local.get $t3))
   (global.set $gip (local.get $t7))
@@ -2729,6 +2743,7 @@ function genArithIO() {
   (local.set $t7 (call $rd16 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 2))))
+  (if (call $pm_task_xfer (local.get $t3) (local.get $t1) (i32.const 1)) (then (return)))
   (if (call $pm_code_np (local.get $t3) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t3) (local.get $t2))) (then
   (call $push16 (call $sget (i32.const 1)))
@@ -2764,6 +2779,7 @@ function genArithIO() {
   (local.set $t7 (call $rd32 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 4))))
+  (if (call $pm_task_xfer (local.get $t3) (local.get $t2) (i32.const 0)) (then (return)))
   (if (call $pm_code_np (local.get $t3) (local.get $t2)) (then (return)))
   (call $sset (i32.const 1) (local.get $t3))
   (global.set $gip (local.get $t7))
@@ -2776,6 +2792,7 @@ function genArithIO() {
   (local.set $t7 (call $rd32 (local.get $t5) (local.get $t4)))
   (local.set $t3 (call $rd16 (local.get $t5)
     (call $off_add (local.get $t4) (i32.const 4))))
+  (if (call $pm_task_xfer (local.get $t3) (local.get $t1) (i32.const 1)) (then (return)))
   (if (call $pm_code_np (local.get $t3) (local.get $t1)) (then (return)))
   (if (i32.eqz (call $pm_call_gate (local.get $t3) (local.get $t2))) (then
   (call $push32 (call $sget (i32.const 1)))
@@ -5722,6 +5739,40 @@ ${memAccessors()}
   (global.set $exitwhy (i32.const ${EXIT_WHY.pmHost}))
   (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
   (i32.const 1))
+
+;; A far JMP or CALL whose selector names a TSS (types 1/3/9/11) or a task
+;; gate (type 5) is a hardware task switch (Intel 80386 PRM 7.5). Posted to
+;; the host's checked task-switch.js as $pm_req 3 -- selector in $pm_req_vec,
+;; the instruction's own IP in $pm_req_fip, 1 = CALL in $pm_req_kind --
+;; before any write. Under paging the slice is one instruction and the host
+;; reads the same request after it. Only reads.
+(func $pm_task_xfer (param $selector i32) (param $fip i32) (param $call i32) (result i32)
+  (local $d i32) (local $t i32)
+  (if (i32.eqz (call $pm_active)) (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $selector) (i32.const 0xFFFC))) (then (return (i32.const 0))))
+  (local.set $d (call $pm_desc (local.get $selector)))
+  (if (i32.eqz (local.get $d)) (then (return (i32.const 0))))
+  (local.set $t (i32.and (i32.load8_u offset=4 (local.get $d)) (i32.const 31)))
+  (if (i32.eqz (i32.or (i32.eq (local.get $t) (i32.const 5))
+                       (i32.eq (i32.and (local.get $t) (i32.const 21)) (i32.const 1))))
+    (then (return (i32.const 0))))
+  (global.set $pm_req (i32.const 3))
+  (global.set $pm_req_vec (i32.and (local.get $selector) (i32.const 0xFFFF)))
+  (global.set $pm_req_fip (local.get $fip))
+  (global.set $pm_req_kind (local.get $call))
+  (global.set $exitwhy (i32.const ${EXIT_WHY.pmHost}))
+  (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))
+  (i32.const 1))
+
+;; IRET with NT set returns to the task in the TSS backlink: posted to the
+;; host's checked task switch as $pm_req 4 ($pm_req_fip = the IRET), as a
+;; far JMP/CALL to a TSS is. Only nonpaged code gets here; paged IRET always
+;; goes to the host.
+(func $pm_nt_iret (param $fip i32)
+  (global.set $pm_req (i32.const 4))
+  (global.set $pm_req_fip (local.get $fip))
+  (global.set $exitwhy (i32.const ${EXIT_WHY.pmHost}))
+  (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)))
 
 ;; A same-privilege IRET's flags outside ring 0: IOPL changes only at CPL 0,
 ;; and IF only where CPL <= IOPL (Intel SDM IRET pseudocode). $old is EFLAGS
