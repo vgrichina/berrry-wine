@@ -46,7 +46,26 @@ const extraWat = String.raw`
     (global.set $main_hwnd (i32.const 0x10001))
     (call $test_ipc_add (i32.const 0x10001) (i32.const 0) (i32.const 0))
     (call $test_ipc_add (i32.const 0x10002) (i32.const 0x10001) (i32.const 0))
-    (call $test_ipc_add (i32.const 0x10003) (i32.const 0) (i32.const 99)))
+    (call $test_ipc_add (i32.const 0x10003) (i32.const 0) (i32.const 99))
+    ;; Queue-observation windows: one on another guest thread, one this
+    ;; thread owns (visible), one this thread owns (hidden).
+    (call $test_ipc_add (i32.const 0x10004) (i32.const 0) (i32.const 2))
+    (call $test_ipc_add (i32.const 0x10005) (i32.const 0) (global.get $current_thread_id))
+    (call $test_ipc_add (i32.const 0x10006) (i32.const 0) (global.get $current_thread_id))
+    (drop (call $wnd_set_style (i32.const 0x10006) (i32.const 0))))
+  (func (export "test_ipc_nc") (param $hwnd i32) (param $bits i32) (param $on i32)
+    (if (local.get $on)
+      (then (call $nc_flags_set (local.get $hwnd) (local.get $bits)))
+      (else (call $nc_flags_clear (local.get $hwnd) (local.get $bits)))))
+  (func (export "test_ipc_nc_pending") (result i32) (call $user_queue_nc_pending))
+  (func (export "test_ipc_nc_loop") (param $n i32) (result i32)
+    (local $r i32)
+    (block $done (loop $l
+      (br_if $done (i32.eqz (local.get $n)))
+      (local.set $r (i32.or (local.get $r) (call $user_queue_nc_pending)))
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      (br $l)))
+    (local.get $r))
   (func (export "test_ipc_internal") (param $hwnd i32) (param $on i32)
     (if (local.get $on)
       (then (call $nc_flags_set (local.get $hwnd) (i32.const 16)))
@@ -103,6 +122,51 @@ const extraWat = String.raw`
   }
   wat.test_ipc_internal(FOREIGN, 0);
   assert.strictEqual(wat.paint_work_count(5), 0);
+
+  // Queue observation ($user_queue_nc_pending, run by every Peek/GetMessage):
+  // only NC bits 1 (WM_NCPAINT) and 4 (WM_NCCALCSIZE) on a visible window of
+  // this thread are pending work. Erase (2) and default-erase ownership (8)
+  // are not, nor is another thread's window, nor a hidden one.
+  const nc = (hwnd, bits) => {
+    wat.test_ipc_nc(hwnd, bits, 1);
+    const r = wat.test_ipc_nc_pending();
+    wat.test_ipc_nc(hwnd, bits, 0);
+    return r;
+  };
+  assert.strictEqual(wat.test_ipc_nc_pending(), 0, 'no NC work: nothing pending');
+  assert.strictEqual(nc(0x10005, 1), 1, 'own visible window WM_NCPAINT is pending');
+  assert.strictEqual(nc(0x10005, 4), 1, 'own visible window WM_NCCALCSIZE is pending');
+  assert.strictEqual(nc(0x10005, 2), 0, 'pending erase alone is not a message');
+  assert.strictEqual(nc(0x10005, 8), 0, 'default-erase ownership is not a message');
+  assert.strictEqual(nc(0x10004, 5), 0, "another thread's NC work is not ours");
+  assert.strictEqual(nc(0x10006, 5), 0, 'a hidden window owes no NC message');
+  wat.test_ipc_nc(0x10004, 1, 1);   // foreign work forces the walk...
+  wat.test_ipc_nc(0x10005, 4, 1);   // ...which still finds ours
+  assert.strictEqual(wat.test_ipc_nc_pending(), 1, 'own work found beside foreign work');
+  wat.test_ipc_nc(0x10005, 4, 0);
+  assert.strictEqual(wat.test_ipc_nc_pending(), 0, 'foreign work alone: walk finds nothing');
+  wat.test_ipc_nc(0x10004, 1, 0);
+  assert.strictEqual(wat.paint_work_audit(), 0);
+
+  // Cost: with no NC bit 1/4 anywhere the observation answers from the shared
+  // per-bit counts; foreign NC work makes it walk all MAX_WINDOWS slots.
+  const ncBest = { idle: Infinity, walk: Infinity };
+  for (let round = 0; round < ROUNDS; round++) {
+    for (const k of ['idle', 'walk']) {
+      wat.test_ipc_nc(0x10004, 1, k === 'walk' ? 1 : 0);
+      const t0 = process.hrtime.bigint();
+      assert.strictEqual(wat.test_ipc_nc_loop(CALLS), 0);
+      const ns = Number(process.hrtime.bigint() - t0) / CALLS;
+      if (round > 1) ncBest[k] = Math.min(ncBest[k], ns);
+    }
+  }
+  wat.test_ipc_nc(0x10004, 1, 0);
+  assert.strictEqual(wat.paint_work_audit(), 0);
+  const ncRatio = ncBest.idle / ncBest.walk;
+  console.log(`queue NC observation ns/call: idle ${ncBest.idle.toFixed(1)}, walking ${ncBest.walk.toFixed(1)}; idle/walk ${ncRatio.toFixed(3)}`);
+  assert.ok(ncRatio <= 0.5,
+    `idle queue NC observation costs ${ncRatio.toFixed(2)}x a 256-slot walk: ` +
+    '$user_queue_nc_pending lost its $nc_flags_bits_pending early-out');
 
   const ratio = k => best[k] / best.walkPeek;
   console.log(`ns/call (min of ${ROUNDS - 2}x${CALLS}): idle PeekMessageA ${best.idlePeek.toFixed(1)}, ` +

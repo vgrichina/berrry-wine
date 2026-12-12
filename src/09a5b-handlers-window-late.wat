@@ -61,8 +61,15 @@
   ;; Read-only NC readiness: the normal retrieval scan may synchronously run
   ;; a hidden window's NCCALCSIZE. Queue observation must not introduce that
   ;; callback, or acknowledge work that arrives during it.
+  ;; Every PeekMessage/GetMessage observes the queue, so the idle answer must
+  ;; not walk all MAX_WINDOWS slots: the shared per-bit NC counts are exact
+  ;; for bits 0 and 2, and when no window anywhere holds either the walk below
+  ;; finds nothing (it only reads). The walk was ~2/3 of user_queue_check_new
+  ;; and ~1/4 of an idle PeekMessageA.
   (func $user_queue_nc_pending (result i32)
     (local $i i32) (local $owner i32)
+    (if (i32.eqz (call $nc_flags_bits_pending (i32.const 5)))
+      (then (return (i32.const 0))))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (local.set $owner (i32.load (call $wnd_thread_addr (local.get $i))))

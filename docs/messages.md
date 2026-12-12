@@ -210,6 +210,10 @@ post. Cached input is retained before polling again, preserving FIFO order.
 Queue selectors observe immediately before scanning, so a post from a later
 guest hook stays new. Observation performs no guest callbacks under the lock.
 The state lives in ordinary module memory and needs no snapshot exception.
+Every Get/Peek runs this observation, so its idle answer must stay O(1): NC
+readiness (`$user_queue_nc_pending`) answers from the exact shared per-bit NC
+counts before walking the window table; `test-api-idle-peek-cost.js` pins both
+the answer and the early-out.
 
 Get/Peek observe queue work; GetQueueStatus and MsgWait observe the requested
 QS classes. This change leaves existing GetQueueStatus low-word reporting and
