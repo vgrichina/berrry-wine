@@ -1,116 +1,135 @@
-# mouse_event guest API audit and DirectInput wheel repair
+# mouse_event guest API batch
 
-The whole-API audit is **not green**. One demonstrated root cause was repaired:
-`queueMouseInput` injected movement and button changes into DirectInput, but
-its wheel branch only queued a USER message. Calling the existing synchronous
-wheel helper there publishes the signed amount to both the immediate `lZ`
-accumulator and buffered device FIFO, after this call's motion/button records.
-The WAT handler, five-argument stdcall ABI, void return, unsupported flag
-validation, clipping, warp and acquisition implementations are unchanged.
+The remaining supported-field audit is green: USER wheel payload, opaque
+`dwExtraInfo` delivery/lifetime and changed-display-mode motion now travel
+through the actual guest input queues. This completes the three findings left
+by the separately published DirectInput wheel repair `8fdbd5b8e`.
 
-This is Windows 98 guest compatibility engineering for original games. No
-host OS pointer actions, game runs, guest binary inspection, Wine, performance
-measurement or external targets were used.
+This is Windows 98 guest compatibility engineering for original games. It
+uses public PE imports, real COM calls and the emulator's input storage. No
+host OS pointer actions, host input collection, game runs, guest binary
+inspection, Wine, performance measurement or external targets were used.
 
-## Contract and scope
+## Contract and limits
 
-Microsoft documents [mouse_event](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event)
-as synthesizing motion/button input, with signed relative movement, normalized
-absolute endpoints and signed wheel data. The
-[DirectInput mouse structure](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416630(v=vs.85))
-uses `lZ` for the wheel. The repair follows the emulator's existing shared
-mouse-input path; these documents and the tests are not a measured Windows 98
-VM reference or proof of historical cross-API injection parity.
+Microsoft's [mouse_event contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event)
+describes normalized absolute endpoints, signed relative movement, signed
+wheel data and application-supplied extra information. The
+[WM_MOUSEWHEEL contract](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mousewheel)
+places the signed 16-bit wheel amount in `wParam`'s high word and key/button
+state in its low word. [GetMessageExtraInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessageextrainfo)
+observes the current thread's extra message information. The emulator's
+existing Get/Peek and SetMessageExtraInfo behavior defines the supported
+retrieval lifetime tested here: successful retrieval, including PM_NOREMOVE,
+replaces that observation; unsuccessful retrieval preserves it. This work
+connects the supplied event metadata to those existing observers.
 
-The retained audit calls real public PE imports and COM vtable methods in the
-canonical module. It checks relative signed extremes, default-display absolute
-endpoints and selected interior points, same/changed points, clipping and NULL
-release, all left/right/middle transitions, wheel/data/opaque metadata, queue
-order, acquisition, native warp interaction, real guest TIDs 1–16, actual shared
-memory and a physically executing Worker, stdcall/register/argument/storage
-canaries, reuse after retirement and deterministic import reentry. Interior
-pixel rounding and combined flag ordering describe the supported emulator
-policy, not an independently measured Windows oracle. Unsupported X buttons,
-newer flags, acceleration, multiple monitors, desktop ACLs and LastError are
-not extended. Arbitrary concurrent races are not qualified.
+These contracts and tests are not a measured Windows 98 VM reference. Interior
+pixel rounding, simultaneous flag ordering, empty-poll lifetime and ordinary
+posted-message metadata retain the emulator's established policy; no historical
+failure precedence is inferred. Unsupported X buttons/newer flags,
+acceleration, multiple monitors, ACLs and LastError are not extended. Arbitrary
+concurrent races are not qualified. The five-argument stdcall ABI, void return
+and unsupported-input fail-fast path are preserved.
 
-## Causality
+## Root causes and repair
 
-The baseline and candidate core Wasm are byte-identical:
-`96523c8d7644aa4f84a130f36cfabd2176e64aaa967c9b546696cbdf7dd67d9b`.
-Only the wheel branch of the production JavaScript producer changes.
+* USER Get/Peek and wait retention reconstructed `wParam` from the packed host
+  result, which preserves only its low word. They now cache the existing full
+  payload's high word alongside the packed low word at the event fetch. Direct
+  delivery, filters, wait retention and owner-thread forwarding use that cache.
+  Public wheel bits wrap to the message's signed 16-bit high word; DirectInput
+  continues receiving the full signed 32-bit amount in its original FIFO order.
+* The renderer already stored full-width `extraInfo`, but USER wrappers always
+  published zero. A narrow payload getter uses the existing per-slot broker
+  event scope. The pending cache, shared ring metadata plane and overflow nodes
+  retain all 32 bits under the existing queue lock. Selection snapshots metadata
+  before removal/free; shifting and overflow promotion move it with its event.
+  Get/Peek publish it only on successful retrieval, before existing hooks.
+  Internal readiness probes cannot overwrite it. Retry staging and thread
+  reinitialization clear transient state; ordinary queue publication writes zero.
+  No host callback or allocation was added inside the queue lock.
+* Injected motion used canvas dimensions after guest display changes. It now
+  reads the existing process-shared display-mode observers used by the guest's
+  display metrics, with canvas dimensions retained for the inactive desktop.
+  The existing clip, warp and capture paths are unchanged.
 
-The committed focused regression is `test/test-mouse-event-directinput.js`.
-It checks public factory/COM operations, positive/negative/zero/non-notch wheel
-amounts, ignored fields without flags, motion/button/wheel order, immediate
-versus buffered consumption, successful and redundant acquisition, clipping,
-warp exclusion, all 16 real TIDs, physical Worker same-turn calls, publication,
-reentry and retirement/reuse. The frozen candidate passes 21,999 assertions.
-Restoring just the original producer hunk causes 424 failures; reversing the
-wheel sign causes 424; moving wheel publication before button transitions
-causes 48. Controls use the same test and core module. No assertion was relaxed.
+No new transport or companion public API was added. The existing per-instance
+thread observation and process-incarnation input ownership remain authoritative.
 
-## Whole-audit failures retained
+## Whole audit and causal evidence
 
-The broader frozen audit remains in the ignored run as `whole-audit.js`, run
-through `audit.cjs` with its original repository-relative module resolution.
-It is not substituted by the narrower committed regression. It reports:
+The predecessor frozen audit remains unchanged in the ignored evidence run;
+its original assertions are also included in the tracked
+`test/test-mouse-event-api-batch.js`. The latter adds public Get/Peek A/W,
+PM_NOREMOVE, filtering, posted-message negative controls, wait/probe retention,
+80-event shared-ring/overflow ordering, opaque bit patterns, thread reuse and
+actual physical Worker same-turn display/input/forwarding checks. All public
+calls retain ABI, register, argument and storage canaries. It exercises real
+TIDs 1–16 and actual shared storage; successful PE loading uses
+`checkLoadPeEntry(e.load_pe(n))`.
 
-| Observation | Original failures | Candidate failures |
+| Frozen whole-audit finding | Before this batch | After this batch |
 | --- | ---: | ---: |
-| DirectInput injected wheel state/FIFO, including reentry/Worker | 116 | 0 |
-| USER queued wheel high-word data | 128 | 128 |
-| Public extraInfo observation | 224 | 224 |
-| Changed guest display-mode coordinate/queued-point mismatch | 4 | 4 |
-| Total | 472 | 356 |
+| USER wheel high word | 128 | 0 |
+| Extra information | 224 | 0 |
+| Changed-mode point mapping | 4 | 0 |
+| Total remaining failures | 356 | 0 |
 
-USER Get/Peek still derive wParam from the packed host result, losing wheel
-high-word data. Their existing wrappers reset message extra information to
-zero, although the producer retains the supplied field. Changed guest display
-modes can disagree with the canvas dimensions used by injected motion; the
-640×400 observer clamp also differs from the queued 640×480 endpoint. These
-are separate findings, left unchanged under the one-root-cause repair limit
-and the prohibition on companion API expansion. Full Win98 mouse_event
-compatibility is not claimed.
+Before this batch the frozen audit passed 54,714 checks and failed 356. The
+candidate passes all 55,070 checks. The earlier DirectInput repair had already
+reduced the original 472 failures to these 356; that history is retained rather
+than counted as new work. Independent field controls selectively remove the
+wheel high word, supplied metadata or active display mapping on the same
+candidate core, without changing assertions. The controls fail exactly 128, 224 and 4 assertions respectively. The final
+extended batch passes 135,431 checks; the old core fails the same public test.
+Exact baseline counts and all module identities are retained in the run result.
 
-## Validation and evidence
+`test/test-mouse-event-directinput.js` is unchanged. Its 21,999 checks and
+original-producer/sign/order controls preserve the previously published signed
+immediate wheel and buffered FIFO behavior. The original 424/sign 424/order 48
+failure counts remain explicit.
 
-Run: `scratch/runs/mouse-event-api-batch-fix-20261212T3864/`.
-The full Node 24 locked build passes after an exact, feature-owned callback
-lifetime review for the synchronous wheel helper call. The initial census
-failure and development fixtures are retained. The immutable census and all
-behavioral failure assertions remain intact.
+## Validation and provenance
 
-All 16 full neighbor batches pass, totaling 422,712 assertions, including the
-full SetWindowLong 36,480, SetCursorPos 24,810 and ClipCursor 2,617 checks.
-The 20 distinct passing supplemental scopes cover native warp, production
-input directly and through RPC, immediate physical input, actual Worker DLL
-I/O, PCM611 audio, DI granularity/acquisition/custom format, Turok cooperative
-lifecycle, host/Worker retirement, pointer/keyboard/capture retirement,
-current and older Clip physical Worker publication, snapshot warp and the
-existing mouse_event bridge. The LoadPe caller gate also passes.
+Current evidence: `scratch/runs/mouse-event-user-fields-api-batch-fix-20261212T3880/`.
+The canonical candidate module is SHA-256
+`6dcf15ed545ca0c3f20a283c108c3365f31047ad86b6f921b63ed0eec23ffce1`.
+The full Node 24 locked build and LoadPe caller gate are required before the
+code commit. Callback census changes have a narrow feature-owned review;
+the immutable census is unchanged.
 
-Four supplemental attempts stopped before runtime when the preparation helper
-expected the build's full stamped bytes from compile-src. The corrected helper
-requires every noncustom section of the reconstructed source core to match the
-canonical candidate exactly before adding diagnostic exports; only the build's
-wine-region-layout metadata is absent. All four fresh pinned reruns pass.
-The current shared build and another worker's WAT candidate were never used in
-place of the retained module. Their source drift is recorded separately.
+All 16 full neighbor batches pass on this candidate, totaling 422,712 checks,
+including SetWindowLong 36,480, SetCursorPos 24,810 and ClipCursor 2,617.
+Twenty focused scopes also pass against the candidate or its production
+source, covering production input, RPC,
+physical Worker, native warp, retirement, Worker DLL I/O, PCM611 and
+DirectInput. One historical Clip scope passes separately. Each records its
+exact module path and hash. The direct/RPC buffered-input and immediate
+physical-input fixtures compile isolated production subsets; their actual
+runtime modules are separately retained, rather than labeled as
+canonical-core executions. Tests requiring diagnostic exports first prove every noncustom runtime section
+matches the canonical candidate; their derived modules are separately hashed.
+Historical Clip coverage remains a five-file historical overlay on the
+pre-batch 85dfdad5 core inputs, with that mixed-source scope stated explicitly;
+it does not qualify the new metadata implementation.
 
-The independent relative-outside-viewport, four-case pointer-lock replacement
-and physical-RPC stale-fixture preflight failures are retained and paired
-against the original producer. No renderer workaround, fixture pin update or
-assertion weakening was used. Historical Clip coverage is explicitly a
-five-file historical overlay on pinned current sources, not a pure old checkout.
-Publication, bounded exact-commit CI observation and process closure are in the
-run's final result.json, written after evidence hashing. No Boat box was created.
+The predecessor's 422,712 neighbor checks and 20 supplemental scopes qualified
+its earlier `96523c8d` core only; they are not reused as current results. Its
+later `85dfdad5` whole/causal results also retain their original scope. The
+relative-outside-viewport, four-case pointer-lock replacement and physical-RPC
+stale-fixture failures are unrelated controls, not evidence that these fields
+remain broken. Their paired outcomes are retained without a DOM renderer
+rewrite or fixture-pin refresh.
 
-Main advanced to the separately published Requiem mip-level guard fix during
-validation. The 16 neighbor and 20 supplemental results above remain pinned to
-96523c8d; they are not qualification of that combined newer core. Before this
-wheel commit, the full locked build and unchanged public focused regression
-plus all three causal controls and the frozen whole audit are also run on
-the newer published core.
-Both module identities and this mixed-module neighbor limit are retained in
-the final evidence.
+Development census failures, normal peek-spin fixture continuation fixes and
+physical Worker fixture failures are retained. The final lifecycle fixture
+seeds an actual retained event, invokes the
+existing creator-side queue retirement helper, then initializes the reused
+thread. A retained queue is intentionally preserved by init_thread alone;
+the omitted creator-boundary development run remains visible.
+The final Worker fixture uses the existing renderer queue-depth publisher and correct process lifetime
+identity; no polling bypass or fake input import was introduced. Failed scopes
+were closed before fresh runs. Publication, bounded exact-commit CI observation,
+all failures/limits and native process closure appear in `result.json`, written
+last after evidence hashing. No Boat box was created.

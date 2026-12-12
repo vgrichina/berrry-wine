@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "86007bd06e78aa903d8bcee9a6107469904a5fb0a5dc24bf0e824e00265bc241",
+      "sha256": "109a2417c0c45921053fbf3e37195eb03166ca901b242b9cde5289896bc1199f",
+      "reason": "2026-12-12 mouse_event remaining supported fields batch. host.js adds a synchronous event extraInfo read; renderer queueMouseInput reads existing process-shared display-mode observers before enqueue, with no new retained callback or host OS input. USER Peek fetch retains full wParam/opaque extraInfo in existing per-thread pending cache and same LOCK_WND shared queue, publishes retrieval metadata before existing hooks, and preserves PM_NOREMOVE/filter/forward order. init_thread clears pending and retrieved metadata before slot reuse. Ring metadata shifts and overflow node promotion/free occur under existing queue lock; no host callback added under lock. Existing RPC per-slot inputEventScope covers new read, not a new transport. No callback producer, continuation, timer, promise or owner lifetime added. Public PE/COM batch tests cover all actual TIDs1..16, physical Worker same-turn and retirement, FIFO/filter/reentry/storage canaries and independent negative controls. General callback ownership remains pending. Run mouse-event-user-fields-api-batch-fix-20261212T3880."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "f0230ffe314b9a29838590bfe3e8e3626821fdc41e611de043ef70e012c0daf5",
+      "sha256": "b98926dcfc4d3c28aff41e64b593f64b491763a1e2908661ee17c999bb277c2b",
+      "reason": "2026-12-12 mouse_event remaining supported fields batch. host.js adds a synchronous event extraInfo read; renderer queueMouseInput reads existing process-shared display-mode observers before enqueue, with no new retained callback or host OS input. USER Peek fetch retains full wParam/opaque extraInfo in existing per-thread pending cache and same LOCK_WND shared queue, publishes retrieval metadata before existing hooks, and preserves PM_NOREMOVE/filter/forward order. init_thread clears pending and retrieved metadata before slot reuse. Ring metadata shifts and overflow node promotion/free occur under existing queue lock; no host callback added under lock. Existing RPC per-slot inputEventScope covers new read, not a new transport. No callback producer, continuation, timer, promise or owner lifetime added. Public PE/COM batch tests cover all actual TIDs1..16, physical Worker same-turn and retirement, FIFO/filter/reentry/storage canaries and independent negative controls. General callback ownership remains pending. Run mouse-event-user-fields-api-batch-fix-20261212T3880."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "c159bbeb2e5fe2eddee9566581a08b7eaa3522537958bb17941cb8692a29d065",
+      "sha256": "13eab788b2e104313c38e331d8d2454d111631f8e0d800e47dff40d0725e44de",
+      "reason": "2026-12-12 mouse_event remaining supported fields batch. host.js adds a synchronous event extraInfo read; renderer queueMouseInput reads existing process-shared display-mode observers before enqueue, with no new retained callback or host OS input. USER Peek fetch retains full wParam/opaque extraInfo in existing per-thread pending cache and same LOCK_WND shared queue, publishes retrieval metadata before existing hooks, and preserves PM_NOREMOVE/filter/forward order. init_thread clears pending and retrieved metadata before slot reuse. Ring metadata shifts and overflow node promotion/free occur under existing queue lock; no host callback added under lock. Existing RPC per-slot inputEventScope covers new read, not a new transport. No callback producer, continuation, timer, promise or owner lifetime added. Public PE/COM batch tests cover all actual TIDs1..16, physical Worker same-turn and retirement, FIFO/filter/reentry/storage canaries and independent negative controls. General callback ownership remains pending. Run mouse-event-user-fields-api-batch-fix-20261212T3880."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:init_thread",
+      "baseSHA256": "c68df8454f4d6dd782639d40c1a19163f42bdd9f0a2af83d07e3cd4b11b46537",
+      "sha256": "96652a939d3034f5ca47143cd2332328d9ed477f54902bea71b58bcbb48b38af",
+      "reason": "2026-12-12 mouse_event remaining supported fields batch. host.js adds a synchronous event extraInfo read; renderer queueMouseInput reads existing process-shared display-mode observers before enqueue, with no new retained callback or host OS input. USER Peek fetch retains full wParam/opaque extraInfo in existing per-thread pending cache and same LOCK_WND shared queue, publishes retrieval metadata before existing hooks, and preserves PM_NOREMOVE/filter/forward order. init_thread clears pending and retrieved metadata before slot reuse. Ring metadata shifts and overflow node promotion/free occur under existing queue lock; no host callback added under lock. Existing RPC per-slot inputEventScope covers new read, not a new transport. No callback producer, continuation, timer, promise or owner lifetime added. Public PE/COM batch tests cover all actual TIDs1..16, physical Worker same-turn and retirement, FIFO/filter/reentry/storage canaries and independent negative controls. General callback ownership remains pending. Run mouse-event-user-fields-api-batch-fix-20261212T3880."
+    }
+  ]
+}

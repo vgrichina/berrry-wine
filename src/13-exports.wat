@@ -2401,6 +2401,12 @@
     ;; its previous guest thread. Do this before replacing allocator cursors.
     (call $post_queue_reset)
     (call $input_sync_keyboard_reset)
+    (global.set $pending_input_packed (i32.const 0))
+    (global.set $pending_input_token (i32.const 0))
+    (global.set $pending_input_wparam (i32.const 0))
+    (global.set $pending_input_extra_info (i32.const 0))
+    (global.set $retrieved_extra_info (i32.const 0))
+    (global.set $msg_extra_info (i32.const 0))
     ;; Which page-index split this process chose (set_page_index_layout).
     (call $page_index_layout_apply)
     ;; The three per-thread arenas are split, not strided: the main thread

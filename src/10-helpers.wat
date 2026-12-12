@@ -10437,8 +10437,9 @@
   (func $user_queue_retain_input
         (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32)
         (param $flags i32) (result i32)
-    (call $post_queue_push_flags_observed (local.get $hwnd) (local.get $msg)
-      (local.get $wParam) (local.get $lParam) (local.get $flags) (i32.const 1)))
+    (call $shared_post_queue_enqueue_metadata (local.get $hwnd) (local.get $msg)
+      (local.get $wParam) (local.get $lParam) (local.get $flags) (i32.const 1)
+      (global.get $pending_input_extra_info)))
   (func $post_queue_push_flags_observed
         (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32)
         (param $flags i32) (param $observed i32) (result i32)

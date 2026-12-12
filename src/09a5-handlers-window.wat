@@ -5732,11 +5732,12 @@
         ;; Retain the event if the owner's queue is full; retry next poll.
         (global.set $pending_input_packed
           (select (i32.const 0) (local.get $packed)
-            (call $post_queue_push_flags (local.get $hwnd)
+            (call $shared_post_queue_enqueue_metadata (local.get $hwnd)
               (i32.and (local.get $packed) (i32.const 0xFFFF))
-              (i32.shr_u (local.get $packed) (i32.const 16))
+              (global.get $pending_input_wparam)
               (global.get $pending_input_lparam)
-              (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
+              (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2)))
+              (i32.const 0) (global.get $pending_input_extra_info))))
         (return (i32.const 0))))
     (local.get $packed))
 
@@ -5927,9 +5928,10 @@
 
   ;; A GetMessage that retrieved a message (it did not park on its thunk to
   ;; wait, and it consumed its stack frame) replaces the thread's extra info
-  ;; with that message's, and every source here attaches 0.
+  ;; with that message's, with full-width input metadata retained until delivery.
   (func $handle_GetMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sp i32) (local $ret i32) (local $observation i32)
+    (local $outer_extra i32) (local $extra i32)
     ;; NULL and -1 are selectors, all other HWNDs must still exist. Fail
     ;; before pumping sent/input/timer work or entering delivery hooks. A
     ;; resumed wait comes through here too, with its original query intact.
@@ -5954,12 +5956,16 @@
     (global.set $input_return_token (i32.const 0))
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
     (local.set $ret (call $gl32 (local.get $sp)))
+    (local.set $outer_extra (global.get $retrieved_extra_info))
+    (global.set $retrieved_extra_info (i32.const 0))
     (call $handle_GetMessageA_pump (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (local.set $extra (global.get $retrieved_extra_info))
+    (global.set $retrieved_extra_info (local.get $outer_extra))
     (if (i32.and (i32.ge_s (i32.load (global.get $reg_base)) (i32.const 0))
           (i32.and (i32.eqz (global.get $yield_flag))
                    (i32.ne (i32.load offset=16 (global.get $reg_base)) (local.get $sp))))
-      (then (global.set $msg_extra_info (i32.const 0))))
+      (then (global.set $msg_extra_info (local.get $extra))))
     (if (i32.and (i32.eqz (global.get $code16))
           (i32.and (i32.eq (i32.load offset=16 (global.get $reg_base)) (i32.add (local.get $sp) (i32.const 20))) (i32.ge_s (i32.load (global.get $reg_base)) (i32.const 0))))
       (then (call $getmessage_hook_begin (local.get $ret) (local.get $arg0) (i32.const 1) (i32.load (global.get $reg_base)))))
@@ -5981,6 +5987,8 @@
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
     (local.set $ret (call $gl32 (local.get $sp)))
     (loop $fetch
+      ;; An activation-eaten input must not lend metadata to the retry.
+      (global.set $retrieved_extra_info (i32.const 0))
       (local.set $paint_filter (global.get $internalpaint_filter))
       (local.set $paint_min (global.get $internalpaint_min))
       (local.set $paint_max (global.get $internalpaint_max))
@@ -6150,6 +6158,10 @@
             ;; Save hwnd and lparam immediately (only valid until next host_check_input)
             (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
             (global.set $pending_input_lparam (call $host_check_input_lparam))
+            (global.set $pending_input_wparam (i32.or
+              (i32.shr_u (local.get $packed) (i32.const 16))
+              (i32.and (call $host_check_input_wparam) (i32.const 0xFFFF0000))))
+            (global.set $pending_input_extra_info (call $host_check_input_extra_info))
             ;; A retrieval filter scans without deleting messages it skips.
             ;; Cache first and consume only after this event is admitted.
             (global.set $pending_input_packed (local.get $packed))))))
@@ -6193,10 +6205,11 @@
                 (i32.store offset=0 (global.get $reg_base) (i32.const 1))
                 (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
                 (return)))
+            (global.set $retrieved_extra_info (global.get $pending_input_extra_info))
             (call $gs32 (local.get $msg_ptr) (local.get $tmp))
             (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (local.get $msg))
             (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8))
-              (i32.shr_u (local.get $packed) (i32.const 16)))
+              (global.get $pending_input_wparam))
             (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
               (global.get $pending_input_lparam))
             (call $msg_store_input_tail
@@ -6243,7 +6256,7 @@
               (else (call $user_queue_retain_input
                 (local.get $tmp)
                 (i32.and (local.get $packed) (i32.const 0xFFFF))
-                (i32.shr_u (local.get $packed) (i32.const 16))
+                (global.get $pending_input_wparam)
                 (global.get $pending_input_lparam)
                 (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
               (then (global.set $pending_input_packed (i32.const 0))))
@@ -6457,9 +6470,10 @@
   ;; 74: PeekMessageA(lpMsg, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg)
   ;; Returns 0 = no message available (non-blocking)
   ;; A PeekMessage that returned a message (removed or not, as in USER)
-  ;; replaces the thread's extra info with that message's: always 0 here.
+  ;; replaces the thread's extra info with that message's retained metadata.
   (func $handle_PeekMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sp i32) (local $ret i32) (local $observation i32)
+    (local $outer_extra i32) (local $extra i32)
     (call $native_user_begin (i32.const 2) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.and (local.get $arg4) (i32.const 1)))
     (if (global.get $user_observe_budget)
       (then (local.set $observation (call $user_observe_begin (i32.const 2)
@@ -6471,13 +6485,17 @@
     (global.set $input_return_token (i32.const 0))
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
     (local.set $ret (call $gl32 (local.get $sp)))
+    (local.set $outer_extra (global.get $retrieved_extra_info))
+    (global.set $retrieved_extra_info (i32.const 0))
     (call $handle_PeekMessageA_pump (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (local.set $extra (global.get $retrieved_extra_info))
+    (global.set $retrieved_extra_info (local.get $outer_extra))
     (if (i32.and
           (i32.and (i32.eqz (global.get $yield_flag))
                    (i32.ne (i32.load offset=16 (global.get $reg_base)) (local.get $sp)))
           (i32.ne (i32.load (global.get $reg_base)) (i32.const 0)))
-      (then (global.set $msg_extra_info (i32.const 0))))
+      (then (global.set $msg_extra_info (local.get $extra))))
     (if (i32.and (i32.eqz (global.get $code16))
           (i32.and (i32.eq (i32.load offset=16 (global.get $reg_base)) (i32.add (local.get $sp) (i32.const 24))) (i32.ne (i32.load (global.get $reg_base)) (i32.const 0))))
       (then (call $getmessage_hook_begin (local.get $ret) (local.get $arg0) (i32.and (local.get $arg4) (i32.const 1)) (i32.load (global.get $reg_base)))))
@@ -6499,6 +6517,8 @@
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
     (local.set $ret (call $gl32 (local.get $sp)))
     (loop $fetch
+      ;; An activation-eaten input must not lend metadata to the retry.
+      (global.set $retrieved_extra_info (i32.const 0))
       (local.set $paint_filter (global.get $internalpaint_filter))
       (local.set $paint_min (global.get $internalpaint_min))
       (local.set $paint_max (global.get $internalpaint_max))
@@ -6631,6 +6651,10 @@
             ;; Save hwnd and lparam immediately (only valid until next host_check_input)
             (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
             (global.set $pending_input_lparam (call $host_check_input_lparam))
+            (global.set $pending_input_wparam (i32.or
+              (i32.shr_u (local.get $packed) (i32.const 16))
+              (i32.and (call $host_check_input_wparam) (i32.const 0xFFFF0000))))
+            (global.set $pending_input_extra_info (call $host_check_input_extra_info))
             ;; A PeekMessage filter scans without deleting messages it skips.
             ;; Cache first and consume only after this event is admitted.
             (global.set $pending_input_packed (local.get $packed))))))
@@ -6682,7 +6706,7 @@
                       (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
                   (else (call $user_queue_retain_input (local.get $tmp)
                     (i32.and (local.get $packed) (i32.const 0xFFFF))
-                    (i32.shr_u (local.get $packed) (i32.const 16))
+                    (global.get $pending_input_wparam)
                     (global.get $pending_input_lparam)
                     (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
                   (then (global.set $pending_input_packed (i32.const 0))))))
@@ -6692,10 +6716,11 @@
                 (i32.store offset=0 (global.get $reg_base) (i32.const 1))
                 (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
                 (return)))
+            (global.set $retrieved_extra_info (global.get $pending_input_extra_info))
             (call $gs32 (local.get $arg0) (local.get $tmp))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (local.get $msg))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 8))
-              (i32.shr_u (local.get $packed) (i32.const 16)))
+              (global.get $pending_input_wparam))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 12))
               (global.get $pending_input_lparam))
             (call $msg_store_input_tail
@@ -6743,7 +6768,7 @@
               (else (call $user_queue_retain_input
                 (local.get $tmp)
                 (i32.and (local.get $packed) (i32.const 0xFFFF))
-                (i32.shr_u (local.get $packed) (i32.const 16))
+                (global.get $pending_input_wparam)
                 (global.get $pending_input_lparam)
                 (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
               (then (global.set $pending_input_packed (i32.const 0))))

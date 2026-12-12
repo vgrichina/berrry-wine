@@ -136,6 +136,7 @@
   (import "host" "check_input_lparam" (func $host_check_input_lparam (result i32)))
   ;; check_input_lparam() → lParam of last check_input event
   (import "host" "check_input_wparam" (func $host_check_input_wparam (result i32)))
+  (import "host" "check_input_extra_info" (func $host_check_input_extra_info (result i32)))
   ;; check_input_wparam() → full wParam of last event (packed check_input keeps only 16 bits)
   ;; The polling guest owns focus; a browser/Worker shadow can be stale.
   (import "host" "check_input_hwnd" (func $host_check_input_hwnd (param i32) (result i32)))
@@ -3345,6 +3346,10 @@
   ;; Pending input event cache for PM_NOREMOVE support.
   ;; When PeekMessageA is called with PM_NOREMOVE, we fetch from JS but cache here.
   ;; Next PM_REMOVE call consumes the cache instead of fetching again.
+  ;; Full event payload accompanies the packed legacy message/key selector.
+  (global $pending_input_wparam (mut i32) (i32.const 0))
+  (global $pending_input_extra_info (mut i32) (i32.const 0))
+  (global $retrieved_extra_info (mut i32) (i32.const 0))
   (global $pending_input_packed (mut i32) (i32.const 0))
   (global $pending_input_token (mut i32) (i32.const 0))
   (global $input_return_token (mut i32) (i32.const 0))

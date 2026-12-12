@@ -177,13 +177,14 @@
     (local $p i32)
     (if (i32.eqz (global.get $pending_input_packed)) (then (return)))
     (local.set $p (call $user_queue_newness (global.get $current_thread_id)))
-    (if (call $shared_post_queue_enqueue_observed
+    (if (call $shared_post_queue_enqueue_metadata
           (global.get $pending_input_hwnd)
           (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF))
-          (i32.shr_u (global.get $pending_input_packed) (i32.const 16))
+          (global.get $pending_input_wparam)
           (global.get $pending_input_lparam)
           (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2)))
-          (i64.eq (i64.atomic.load offset=32 (local.get $p)) (i64.load offset=40 (local.get $p))))
+          (i64.eq (i64.atomic.load offset=32 (local.get $p)) (i64.load offset=40 (local.get $p)))
+          (global.get $pending_input_extra_info))
       (then (global.set $pending_input_packed (i32.const 0))
         (global.set $pending_input_token (i32.const 0)))))
   (func $waitmessage_probe
@@ -304,7 +305,11 @@
         (call $user_queue_input_arrived (i32.const 0))
         (global.set $pending_input_packed (local.get $packed))
         (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
-        (global.set $pending_input_lparam (call $host_check_input_lparam)))))
+        (global.set $pending_input_lparam (call $host_check_input_lparam))
+        (global.set $pending_input_wparam (i32.or
+              (i32.shr_u (local.get $packed) (i32.const 16))
+              (i32.and (call $host_check_input_wparam) (i32.const 0xFFFF0000))))
+        (global.set $pending_input_extra_info (call $host_check_input_extra_info)))))
 
   ;; One MsgWaitForMultipleObjects(Ex) call, shared by both handlers and
   ;; $win32_dispatch's direct path. Returns 1 when the call completed (EAX,

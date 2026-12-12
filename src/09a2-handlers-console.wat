@@ -1719,6 +1719,8 @@
     (global.set $pending_input_lparam (call $host_check_input_lparam))
     (local.set $msg (i32.and (local.get $packed) (i32.const 0xFFFF)))
     (local.set $wparam (call $host_check_input_wparam))
+    (global.set $pending_input_wparam (local.get $wparam))
+    (global.set $pending_input_extra_info (call $host_check_input_extra_info))
     (local.set $hwnd (global.get $pending_input_hwnd))
     (if (i32.eqz (local.get $hwnd))
       (then (local.set $hwnd (global.get $main_hwnd))))

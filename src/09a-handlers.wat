@@ -746,9 +746,14 @@
       (i32.add (i32.mul (i32.sub (local.get $tid) (i32.const 1)) (i32.const 256))
         (i32.shr_u (i32.sub (i32.sub (local.get $slot) (local.get $queue)) (i32.const 16)) (i32.const 2)))))
 
+  ;; The second plane of the existing per-slot metadata region holds opaque
+  ;; full-width extra information. It moves under the same queue lock.
+  (func $thread_msg_extra_info_addr (param $tid i32) (param $queue i32) (param $slot i32) (result i32)
+    (i32.add (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)) (i32.const 4096)))
+
   ;; The ring is the cross-instance fast path. Queue+12 points to a heap-backed
   ;; {head,tail,count} overflow state only while a burst exceeds 64 messages;
-  ;; each overflow node is {next,hwnd,msg,wParam,lParam,inputFlags}. Producers allocate
+  ;; each overflow node is {next,hwnd,msg,wParam,lParam,inputFlags,extraInfo}. Producers allocate
   ;; outside LOCK_WND, whose critical sections may never call a host import.
   (func $shared_post_queue_enqueue (param $hwnd i32) (param $msg i32) (param $wparam i32) (param $lparam i32) (result i32)
     (call $shared_post_queue_enqueue_flags (local.get $hwnd) (local.get $msg)
@@ -759,6 +764,10 @@
       (local.get $wparam) (local.get $lparam) (local.get $flags) (i32.const 0)))
   (func $shared_post_queue_enqueue_observed (param $hwnd i32) (param $msg i32)
     (param $wparam i32) (param $lparam i32) (param $flags i32) (param $observed i32) (result i32)
+    (call $shared_post_queue_enqueue_metadata (local.get $hwnd) (local.get $msg)
+      (local.get $wparam) (local.get $lparam) (local.get $flags) (local.get $observed) (i32.const 0)))
+  (func $shared_post_queue_enqueue_metadata (param $hwnd i32) (param $msg i32)
+    (param $wparam i32) (param $lparam i32) (param $flags i32) (param $observed i32) (param $extra i32) (result i32)
     (local $cnt i32) (local $tail i32) (local $slot i32) (local $queue i32) (local $tid i32)
     (local $state i32) (local $state_candidate i32) (local $state_wa i32)
     (local $node i32) (local $node_wa i32)
@@ -784,7 +793,7 @@
         ;; This is the rare overflow path. Allocate both possible objects before
         ;; reacquiring the process-wide window lock; a racing producer may have
         ;; published the state first, in which case the spare is freed below.
-        (local.set $node (call $heap_alloc (i32.const 24)))
+        (local.set $node (call $heap_alloc (i32.const 28)))
         (if (i32.eqz (local.get $node)) (then (return (i32.const 0))))
         (local.set $state_candidate (call $heap_alloc (i32.const 12)))
         (if (i32.eqz (local.get $state_candidate))
@@ -802,6 +811,7 @@
         (i32.store offset=12 (local.get $node_wa) (local.get $wparam))
         (i32.store offset=16 (local.get $node_wa) (local.get $lparam))
         (i32.store offset=20 (local.get $node_wa) (local.get $flags))
+        (i32.store offset=24 (local.get $node_wa) (local.get $extra))
         (call $lock_wnd_acquire)
         (if (i32.and (i32.ne (local.get $hwnd) (i32.const 0))
               (i32.ne (call $wnd_get_thread (local.get $hwnd)) (local.get $tid)))
@@ -825,6 +835,7 @@
             (i32.store offset=8 (local.get $slot) (local.get $wparam))
             (i32.store offset=12 (local.get $slot) (local.get $lparam))
             (i32.store (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)) (local.get $flags))
+            (i32.store (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $slot)) (local.get $extra))
             (i32.store offset=8 (local.get $queue)
               (i32.rem_u (i32.add (local.get $tail) (i32.const 1))
                 (global.get $THREAD_MSG_QUEUE_MAX)))
@@ -860,6 +871,7 @@
     (i32.store offset=8 (local.get $slot) (local.get $wparam))
     (i32.store offset=12 (local.get $slot) (local.get $lparam))
     (i32.store (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)) (local.get $flags))
+    (i32.store (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $slot)) (local.get $extra))
     (i32.store offset=8 (local.get $queue)
       (i32.rem_u (i32.add (local.get $tail) (i32.const 1))
         (global.get $THREAD_MSG_QUEUE_MAX)))
@@ -1074,7 +1086,7 @@
     (local $state i32) (local $state_wa i32)
     (local $node i32) (local $prev i32) (local $node_wa i32) (local $next i32)
     (local $free_node i32) (local $free_state i32)
-    (local $flags i32)
+    (local $extra i32) (local $flags i32)
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
     (if (i32.and (i32.ne (local.get $msg_ptr) (i32.const 0))
@@ -1162,12 +1174,14 @@
         (local.set $msg (i32.load offset=4 (local.get $slot)))
         (local.set $wparam (i32.load offset=8 (local.get $slot)))
         (local.set $lparam (i32.load offset=12 (local.get $slot)))
+        (local.set $extra (i32.load (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $slot))))
         (local.set $flags (i32.load (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)))))
       (else
         (local.set $hwnd (i32.load offset=4 (local.get $node_wa)))
         (local.set $msg (i32.load offset=8 (local.get $node_wa)))
         (local.set $wparam (i32.load offset=12 (local.get $node_wa)))
         (local.set $lparam (i32.load offset=16 (local.get $node_wa)))
+        (local.set $extra (i32.load offset=24 (local.get $node_wa)))
         (local.set $flags (i32.load offset=20 (local.get $node_wa)))))
     (if (local.get $remove)
       (then
@@ -1194,6 +1208,8 @@
               (call $memcpy (local.get $slot) (local.get $src) (i32.const 16))
               (i32.store (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot))
                 (i32.load (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $src))))
+              (i32.store (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $slot))
+                (i32.load (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $src))))
               (local.set $j (i32.add (local.get $j) (i32.const 1)))
               (br $shift)))
             (local.set $cnt (i32.sub (local.get $cnt) (i32.const 1)))
@@ -1220,6 +1236,8 @@
                 (i32.store offset=12 (local.get $slot) (i32.load offset=16 (local.get $node_wa)))
                 (i32.store (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot))
                   (i32.load offset=20 (local.get $node_wa)))
+                (i32.store (call $thread_msg_extra_info_addr (local.get $tid) (local.get $queue) (local.get $slot))
+                  (i32.load offset=24 (local.get $node_wa)))
                 (i32.store offset=8 (local.get $queue)
                   (i32.rem_u (i32.add (local.get $tail) (i32.const 1))
                     (global.get $THREAD_MSG_QUEUE_MAX)))
@@ -1284,6 +1302,7 @@
     ;; synthesize time/pt; they must receive a real 28-byte output buffer.
     (if (local.get $msg_ptr)
       (then
+        (global.set $retrieved_extra_info (local.get $extra))
         (call $gs32 (local.get $msg_ptr) (local.get $hwnd))
         (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (local.get $msg))
         (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (local.get $wparam))

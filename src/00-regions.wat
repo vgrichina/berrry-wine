@@ -525,7 +525,7 @@
   (region.declare $CURSOR_THREAD_STATE (size 0x110) (align 0x10)
     (stride 0x10 (count 17))
     (owner "09a-handlers1-user.wat:$cursor_thread_addr"))
-  (region.declare $THREAD_MSG_INPUT_FLAGS (size 0x00001000) (align 0x00000100)
+  (region.declare $THREAD_MSG_INPUT_FLAGS (size 0x00002000) (align 0x00000100)
     (owner "09a-handlers.wat:$thread_msg_input_flags_addr"))
   (region.declare $THREAD_MSG_QUEUES (size 0x00002080) (align 0x00000100)
     (stride $THREAD_MSG_QUEUE_STRIDE (count 8))
