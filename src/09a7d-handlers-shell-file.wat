@@ -1541,20 +1541,50 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
-  ;; Snapshot before writing, so both identity conversions also handle overlap.
+  ;; Private to the paired bias conversions. A FILETIME may cross adjacent
+  ;; live shared allocations within a DWORD, whose scalar authority access
+  ;; must stay inside one allocation. Gather/scatter those bytes individually;
+  ;; keep the ordinary guest accessors and their existing miss/fault policy.
+  (func $filetime_bias_read64 (param $src i32) (result i64)
+    (local $i i32) (local $value i64)
+    (if (call $shared_heap_address (local.get $src))
+      (then
+        (loop $bytes
+          (local.set $value (i64.or (local.get $value)
+            (i64.shl (i64.extend_i32_u (call $gl8 (i32.add (local.get $src) (local.get $i))))
+              (i64.extend_i32_u (i32.shl (local.get $i) (i32.const 3))))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $bytes (i32.lt_u (local.get $i) (i32.const 8))))
+        (return (local.get $value))))
+    (i64.or
+      (i64.extend_i32_u (call $gl32 (local.get $src)))
+      (i64.shl
+        (i64.extend_i32_u (call $gl32 (i32.add (local.get $src) (i32.const 4))))
+        (i64.const 32))))
+
+  (func $filetime_bias_write64 (param $dst i32) (param $value i64)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $dst))
+      (then
+        (loop $bytes
+          (call $gs8 (i32.add (local.get $dst) (local.get $i))
+            (i32.wrap_i64 (i64.shr_u (local.get $value)
+              (i64.extend_i32_u (i32.shl (local.get $i) (i32.const 3))))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $bytes (i32.lt_u (local.get $i) (i32.const 8))))
+        (return)))
+    (call $gs64 (local.get $dst) (local.get $value)))
+
+  ;; Snapshot before writing, so both bias conversions also handle overlap.
   ;; dst = src + $sign * Bias minutes, as 100ns ticks. The source is read
   ;; whole before the destination is written, so src == dst is fine, and
   ;; both go through the page-safe accessors. 0 for a NULL pointer.
   (func $filetime_shift_bias (param $src i32) (param $dst i32) (param $sign i32) (result i32)
     (if (i32.or (i32.eqz (local.get $src)) (i32.eqz (local.get $dst)))
       (then (return (i32.const 0))))
-    (call $gs64 (local.get $dst)
+    (call $filetime_bias_write64 (local.get $dst)
       (i64.add
-        (i64.or
-          (i64.extend_i32_u (call $gl32 (local.get $src)))
-          (i64.shl
-            (i64.extend_i32_u (call $gl32 (i32.add (local.get $src) (i32.const 4))))
-            (i64.const 32)))
+        (call $filetime_bias_read64 (local.get $src))
         (i64.mul
           (i64.extend_i32_s (i32.mul (local.get $sign) (call $tz_bias_minutes)))
           (i64.const 600000000))))
