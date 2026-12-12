@@ -3,7 +3,8 @@
 Jardinains! 1.2 is a Win32 Blitz/DirectDraw Breakout-style shareware game.
 The original author still links the Windows 1.2 installer from the Jardinains
 2 downloads page. Wine-Assembly runs that unchanged installer and launches the
-files it writes; no host-side archive extraction is part of the workflow.
+files it writes. The original qualification used no host-side extraction;
+the missing-only source recovery below is a separate, explicitly recorded case.
 
 ## Original package
 
@@ -156,3 +157,51 @@ Ruled out: blit cost (putImageData ~0.1 ms per call), the vblank model
 the deadline clock (`?sched-arm` without g is no better), and the cooperative
 wake-after-thread-phase ordering (a fix for it measured 62.51 against 62.51).
 Evidence: `scratch/runs/20261011T0940Z-jardinains-threads-fps`.
+
+## First default-browser paddle control (2026-12-12)
+
+Already works on published main `2dfbc6697d12c965c4f781366ff8da79ea5fc06f`,
+module SHA-256 `a25f1742ccd4cc326cc1e065f0940225271616ffba11d42745f4bd0fef53c29f`.
+Fresh Chrome 151 used the registered app, real guest Workers, default deadline
+clock, DirectDraw presentation and enabled audio (running 44100 Hz context).
+No clock, batch, memory, renderer or audio override was applied. The existing
+`de80bb4c1` timer callback/auto-reset-event/spin-park wake behavior is unchanged.
+
+The original installer was downloaded from the pinned author URL and matched
+the size, SHA-1 and SHA-256 above. The partial local fixture had 29 surviving
+files. A run-local JavaScript recovery script read the Spoon Installer's
+`Setup.dat` CopyFile records and decompressed their bzip2 payloads, writing only
+109 missing files and a missing browser manifest. All 29 survivors remained
+byte-identical; the recovered EXE matched the pinned installed EXE hash. This
+is **source extraction, not native installer execution, EULA acceptance or a
+new native-installation qualification**. The resulting source inventory has
+138 files, including 50 level files; it must not be relabeled as the historical
+115-file native-installation result. Assets/configuration were not replaced.
+
+The recovered original manual was read in full. Its mouse instructions agree
+with the tested route: ordinary title/menu, New Game, Easy, Level 1. No separate
+in-game instructions screen was observed. An initial run reached Level 1 but
+its prelaunch mouse gesture produced no paddle response. That negative result
+is retained: the browser's existing relative-input gate holds absolute moves
+until a trusted click acquires Pointer Lock for the guest's recentring loop.
+The process was stopped and fully closed before the fresh run below.
+
+In the fresh run, the permitted single 90 ms launch click acquired Pointer
+Lock and released normally. Two neutral captures placed the paddle at screen
+x262. One 46 ms horizontal gesture delivered four trusted, button-free DOM
+motions totaling 90 relative counts; the paddle moved to x333 and remained
+there in the subsequent no-input capture. RGB bytes of seven brick regions
+were identical across both neutral, movement and persistence frames. Level 1,
+score 0 and three lives remained visible. Stop followed immediately; runtime
+closure was recorded at `2026-12-12T10:54:30.504Z`. Both runs released guest memory and closed the
+browser with exit 0 and both output EOFs. No further gameplay was attempted.
+
+No generic emulator defect was established and no production fix or causal
+RED/GREEN claim is made. Node 24 with the build lock passed the full build,
+multimedia timer-thread ownership, browser timer policy, park-sleep,
+relative-mouse autodetection, terminal Stop and `check-load-pe-callers` checks.
+The real original-game movement is the control evidence; the focused tests
+do not independently qualify historical Windows behavior or audio quality.
+
+Evidence: `scratch/runs/jardinains-browser-first-control-runtime-fix-20261212T3992/`
+(`recovery.json`, `verified.json`, both closed browser scopes and selected PNGs).
