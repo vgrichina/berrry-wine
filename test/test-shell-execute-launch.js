@@ -663,7 +663,9 @@ function makeShell(opts = {}) {
   ], 'each missing DLL is reported, the declared one as a seed');
   assert.match(shellSource, /resolveDllGraph\(\{[\s\S]*?onMissing: \(name, spec, \{ seed \} = \{\}\) => \{[\s\S]*?log\.textContent \+=[\s\S]*?missingDeclaredDlls\.push/,
     'the browser launch logs a missing DLL and collects the declared ones');
-  assert.match(shellSource, /if \(missingDeclaredDlls\.length\) \{[\s\S]*?failLaunch\(error\);/,
+  // The outer production launch guard owns cleanup. Executable rejection,
+  // host retirement and onExit coverage lives in launch-cleanup.cjs.
+  assert.match(shellSource, /if \(missingDeclaredDlls\.length\) \{[\s\S]*?throw error;/,
     'a missing declared DLL fails the browser launch');
   const runSource = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
   assert.match(runSource, /onMissing: \(name, spec, \{ seed \} = \{\}\) => \{[\s\S]*?if \(seed\) \{\s*console\.error\(`run\.js: declared DLL not found[\s\S]*?process\.exit\(1\)/,

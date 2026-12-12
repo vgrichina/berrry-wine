@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "a996d4609d671a216575162c9914e75c96e8a16276f4f06561c0d81cabba22d2",
+      "sha256": "b34ec49d871a535451f5eb1e5f821ba67d16cbc65e3512de38195d92335b7a91",
+      "reason": "Review 20261212 BrowserLaunch4372: launch failure is owned by the outer awaited guard. The failed boot marks failure before host.stop({releaseNow:true}), waits for actual VfsOverlay.detach, clears overlay references/timer and then delivers onExit(null) once. A host-specific terminal callback rejects foreign hosts and duplicate stops and only publishes child identity after registration. Overlay wrappers are owned before hydrate awaits; a stopped initialization or beforeRun cannot run a guest. Normal stop keeps saved-VFS and durable flush behavior. Inert authored production launches use real VirtualFS/overlay/store and host.stop/memory-release; baseline/exact-reversion RED, candidate GREEN and cleanup/ownership/ordering negative controls. Consumer and stop errors propagate. No guest callback entry, x86 state, bootstrap deadline or guest API change; general callback ownership remains pending. Explicit loadExe(false) uses the same close without replacing its existing load-failure UI."
+    }
+  ]
+}
