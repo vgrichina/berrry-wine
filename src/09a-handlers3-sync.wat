@@ -62,7 +62,14 @@
       (else (i32.const 1))))
 
   (func $startup_info_init (param $out i32)
-    (call $guest_memset (local.get $out) (i32.const 0) (i32.const 68))
+    (local $i i32)
+    ;; STARTUPINFO is only 17 DWORDs. Use guest stores for every byte: a
+    ;; HEAP_SHARED allocation has no linear pointer for guest_memset, and a
+    ;; valid sparse output may straddle disjoint backing pages.
+    (loop $zero
+      (call $gs32 (i32.add (local.get $out) (local.get $i)) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br_if $zero (i32.lt_u (local.get $i) (i32.const 68))))
     (call $gs32 (local.get $out) (i32.const 68))
     (call $gs32 (i32.add (local.get $out) (i32.const 44)) (i32.const 1)) ;; dwFlags = STARTF_USESHOWWINDOW
     (call $gs16 (i32.add (local.get $out) (i32.const 48)) (call $startup_show_value)))
