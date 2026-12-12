@@ -60,3 +60,70 @@ Spawned children are full 512 MB guests. An earlier attempt let the
 under a watchdog that caps the number of spawned children.
 
 Evidence: `scratch/runs/20261011T0650Z-rollcage_demo-race-w5`.
+
+## Current browser fixture recovery (2026-12-12)
+
+Run `scratch/runs/rollcage-current-browser-runtime-blocker-fix-20261212T3836/`
+found only the `installed/rollcage` directories on this box: all eight loose
+original files and the browser manifest were absent, with no zero-byte files
+or surviving file metadata to replace. The source ZIP matched the exact byte
+count and SHA-1 above. Only its eight `DISK1/ROLLCAGE/` file members were
+restored, preserving their original names and directory layout; the absent
+manifest was reconstructed using the registered `browser.fileRoot: installed`
+mapping. The Direct3D executable SHA-256 is
+`4a19c989f222d2414c19d08ad84d21efcb67ea1280c6aec108fe0fb70d84d0c6`;
+its original QMixer SHA-256 is
+`0d3784fad66e05de38253861efcdfda200da4eb60c154ce23955b4a2945b110e`.
+All eight source-member pins and the recovery recipe are retained in the run.
+This is loose-CD fixture recovery, not native installer acceptance. The
+all-rights-reserved/local-only restriction still applies.
+
+## Current default-browser route remains unproven (2026-12-12)
+
+The same run freshly built published main
+`6ead666f47811020f240f469aa5e8022258b5cdf` with Node 24.18.1. All 157
+compiler-input hashes matched that commit; an isolated read-only Git view
+excluded the concurrent, uncommitted DirectInput granularity work without
+rewriting the shared checkout. The module SHA-256 was
+`a0911f0d94162e81c1ddb4a64417306b3a13f5405395fefa323903ae122fad50`.
+Both fresh browser scopes verified that compiled module and the original
+Direct3D/QMixer/data pins.
+
+The registered app started with its normal working directory, original DLL
+seed and `spawnProcesses: true`. Default Worker execution, deadline clock,
+audio, renderer and setup choices were preserved. A trusted mouse click on
+the visible **Play** button advanced through the logo to the main menu with
+**Arcade** highlighted. The default D3DIM renderer used WebGL 1 on ANGLE/Intel
+without a lost context or GL error; audio ran at 44,100 Hz.
+
+However, both scopes retained just the original 512 MiB process. Neither
+recorded a child launch. A separate fresh scope forwarding bounded public
+API observations unchanged recorded `EndDialog(hDlg, 0)` on Play, but no
+`CreateProcessA`, `process_spawn` or `ATDGFXCHAINING` operation. Its
+startup named synchronization operation was a mutex `ATDGFXRUNNING`. This
+does **not** establish the historical CLI child route above, and visible
+Arcade alone must not be reported as a genuine `/FRONTEND` child. The reason
+for the different route is unresolved; these observations do not demonstrate
+a generic emulator defect or justify a repair. No emulator code changed.
+
+No menu or driving keys were sent, no race was earned, and acceleration and
+post-release persistence were not tested. No direct child launch, synthetic
+event, registry result, guest inspection, patch, backend override or snapshot
+was used to force the route. Further work needs a permitted public API/UI
+explanation of the route discrepancy; a claim about original Windows behavior
+would require a real Windows VM reference.
+
+The Node 24 locked full build, ten focused checks (including actual Worker
+DLL I/O/PCM, DirectInput including RPC/physical delivery, child DLL identity,
+heap, clock and shutdown) and the LoadPE caller gate passed. An earlier build
+failed because its main-only host view was mixed with a concurrently changed
+callback-review census; the later exact published-main build passed. That
+preparation failure is retained, not counted as a game failure.
+
+Both game scopes were stopped normally, released guest memory, closed the
+browser with both output streams at EOF and removed their servers/profiles.
+Their native supervisors reported exit 0 and no leaks. The first scope's broad
+error matcher flagged callback-retirement messages during requested shutdown;
+its failed marker is retained and is not evidence of a pre-stop runtime defect.
+Detached outer launcher wait statuses remain unknown; supervisor receipts and
+independent PID absence establish closure instead.
