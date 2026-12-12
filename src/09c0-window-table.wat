@@ -439,9 +439,10 @@
           (i32.store8 (i32.add (region.addr $WND_LOOKUP_RETIRED 0) (local.get $i)) (i32.const 1))
           ;; Removal is the common lifetime boundary, including modal finish
           ;; and direct dialog-frame teardown which bypass recursive destroy.
-          ;; Stop HWND timers before any host callback can pump the queue.
+          ;; Stop HWND timers and mouse tracking before host queue reentry.
           ;; This does not touch NULL-HWND timers or already-posted messages.
           (call $timer_kill_hwnd (local.get $hwnd))
+          (call $tme_window_destroyed (local.get $hwnd))
           ;; Every retirement path, including WAT-native modal tree teardown,
           ;; must release this instance's focus. Do this before host callbacks
           ;; can observe the retired HWND. Preserve any unrelated live focus;
@@ -476,6 +477,7 @@
           ;; its record still exists. Retire those registrations too, before
           ;; the slot becomes reusable; no host callback occurs in this gap.
           (call $timer_kill_hwnd (local.get $hwnd))
+          (call $tme_window_destroyed (local.get $hwnd))
           ;; Clear the whole 24-byte record, under the lock: zeroing the hwnd
           ;; is what publishes the slot as free, and a claim that read it
           ;; half-cleared would inherit this window's parent and style.
@@ -1846,7 +1848,9 @@
     (if (i32.eqz (local.get $hwnd)) (then (return)))
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
-      (then (i32.store8 (i32.add (region.addr $WND_LOOKUP_RETIRED 0) (local.get $slot)) (i32.const 1)))))
+      (then
+        (i32.store8 (i32.add (region.addr $WND_LOOKUP_RETIRED 0) (local.get $slot)) (i32.const 1))
+        (call $tme_window_destroyed (local.get $hwnd)))))
 
   ;; Renderer-only windows are not guest rows, but are still valid desktop
   ;; publications. Report retirement separately from absence.

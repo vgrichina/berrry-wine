@@ -9148,6 +9148,7 @@
   ;;   +4 hwnd  +8 hover time (ms)  +12/+16 hover anchor (screen)
   ;;   +20 hover start (guest tick)
   ;;   +24 cursor, +28 tick, +32 capture HWND of the cached hit test
+  ;;   +36 revision: protects a registration across synchronous host reentry
   (global $TME_HOVER_DEFAULT_MS i32 (i32.const 400))
   (global $TME_HOVER_RECT i32 (i32.const 4))
   (global $TME_LEAVE_POLL_MS i32 (i32.const 100))
@@ -9223,7 +9224,12 @@
         (i32.and (i32.sub (local.get $x) (call $wnd_client_screen_x (local.get $hwnd))) (i32.const 0xFFFF))
         (i32.shl (i32.sub (local.get $y) (call $wnd_client_screen_y (local.get $hwnd))) (i32.const 16))))))
 
+  (func $tme_changed (param $rec i32)
+    (i32.store offset=36 (local.get $rec)
+      (i32.add (i32.load offset=36 (local.get $rec)) (i32.const 1))))
+
   (func $tme_clear (param $rec i32)
+    (call $tme_changed (local.get $rec))
     (i32.store (local.get $rec) (i32.const 0))
     (i32.store offset=4 (local.get $rec) (i32.const 0)))
 
@@ -9304,7 +9310,8 @@
       (then
         (local.set $flags (i32.and (local.get $flags) (i32.const -2)))
         (if (i32.and (local.get $flags) (i32.const 2))
-          (then (i32.store (local.get $rec) (local.get $flags)))
+          (then (call $tme_changed (local.get $rec))
+                (i32.store (local.get $rec) (local.get $flags)))
           (else (call $tme_clear (local.get $rec))))
         (call $tme_post_hover (local.get $hwnd) (local.get $nc) (local.get $x) (local.get $y))))
     (i32.const 1))
@@ -9356,7 +9363,8 @@
   (func $tme_track (param $ptr i32) (result i32)
     (local $flags i32) (local $hwnd i32) (local $nc i32) (local $req i32)
     (local $rec i32) (local $cur i32) (local $pos i32) (local $x i32) (local $y i32)
-    (local $hover i32)
+    (local $hover i32) (local $revision i32) (local $generation i64)
+    (local $inside i32) (local $now i32)
     (local.set $rec (call $tme_addr (global.get $current_thread_id)))
     ;; cbSize must be sizeof(TRACKMOUSEEVENT).
     (if (i32.or (i32.eqz (local.get $ptr))
@@ -9388,6 +9396,9 @@
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (return (i32.const 0))))
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
+    (local.set $revision (i32.load offset=36 (local.get $rec)))
+    (local.set $hover (call $gl32 (i32.add (local.get $ptr) (i32.const 12))))
     (local.set $nc (i32.and (local.get $flags) (i32.const 0x10)))
     (local.set $req (i32.and (local.get $flags) (i32.const 3)))
     (local.set $cur (i32.load (local.get $rec)))
@@ -9401,7 +9412,8 @@
           (then
             (local.set $cur (i32.and (local.get $cur) (i32.xor (local.get $req) (i32.const -1))))
             (if (i32.and (local.get $cur) (i32.const 3))
-              (then (i32.store (local.get $rec) (local.get $cur)))
+              (then (call $tme_changed (local.get $rec))
+                    (i32.store (local.get $rec) (local.get $cur)))
               (else (call $tme_clear (local.get $rec))))))
         (return (i32.const 1))))
     (local.set $pos (call $cursor_screen_pos))
@@ -9409,8 +9421,18 @@
     (local.set $y (i32.shr_s (local.get $pos) (i32.const 16)))
     ;; USER only tracks the window the mouse is in. For any other the leave
     ;; has already happened: post it now and leave the current tracking be.
-    (if (i32.eqz (call $tme_cursor_inside (local.get $hwnd) (local.get $nc)
-          (local.get $x) (local.get $y)))
+    (local.set $inside (call $tme_cursor_inside (local.get $hwnd) (local.get $nc)
+      (local.get $x) (local.get $y)))
+    (local.set $now (call $host_get_ticks))
+    ;; Geometry and clock imports may synchronously cancel/rearm tracking or
+    ;; retire and numerically reuse the window. A completed nested operation
+    ;; wins; this outer request cannot publish into that newer state.
+    (if (i32.or
+          (i32.ne (local.get $revision) (i32.load offset=36 (local.get $rec)))
+          (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
+            (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))))
+      (then (return (i32.const 1))))
+    (if (i32.eqz (local.get $inside))
       (then
         (if (i32.and (local.get $req) (i32.const 2))
           (then (call $tme_post_leave (local.get $hwnd) (local.get $nc))))
@@ -9427,17 +9449,17 @@
     (local.set $cur (i32.or (i32.and (local.get $cur) (i32.const 3)) (local.get $req)))
     (if (i32.eqz (local.get $cur))
       (then (call $tme_clear (local.get $rec)) (return (i32.const 1))))
+    (call $tme_changed (local.get $rec))
     (i32.store (local.get $rec) (i32.or (local.get $cur) (local.get $nc)))
     (i32.store offset=4 (local.get $rec) (local.get $hwnd))
     (if (i32.and (local.get $req) (i32.const 1))
       (then
-        (local.set $hover (call $gl32 (i32.add (local.get $ptr) (i32.const 12))))
         (i32.store offset=8 (local.get $rec)
           (select (global.get $TME_HOVER_DEFAULT_MS) (local.get $hover)
             (i32.eq (local.get $hover) (i32.const -1)))) ;; HOVER_DEFAULT
         (i32.store offset=12 (local.get $rec) (local.get $x))
         (i32.store offset=16 (local.get $rec) (local.get $y))
-        (i32.store offset=20 (local.get $rec) (call $host_get_ticks))))
+        (i32.store offset=20 (local.get $rec) (local.get $now))))
     (i32.const 1))
 
   ;; TrackMouseEvent (user32) -- 1 arg stdcall
