@@ -1,5 +1,7 @@
 # Worms Armageddon demo
 
+Current browser evidence: [first human movement, 2026-12-12](worms-armageddon-browser-first-human-movement-20261212.md).
+
 Original Team17/MicroProse Windows demo v1.0, February 1999. This is a
 different game from the qualified Worms 2 demo. It is not registered or public.
 
