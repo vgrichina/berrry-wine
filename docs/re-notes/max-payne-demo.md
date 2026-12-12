@@ -115,3 +115,74 @@ callback lifetime checks and eight refreshed actual D3D8/input/clock/host-stop/
 render-lifetime checks on final current-main module. The final regression is
 RED with the unchanged Worker and GREEN with the repair. Intermediate fixture
 and slot-admission failures remain disclosed in `validation.json`.
+
+## Default Play: PCM byte-rate rejection (2026-12-12, T3804)
+
+A separate fresh registered launch pressed ordinary Play with the original
+Wine Assembly D3D8 / 640×480×32 / D3D Software T&L selections untouched.
+The original loading picture rendered through the actual render Worker:
+`d3d9-gps`, WebGL1, ANGLE/Intel Mesa UHD 620, with nonzero draw/present records.
+That is advancement beyond the earlier configuration-only checkpoint, not
+player-world gameplay. Audio, Workers and the default service/deadline clock
+were retained. No guest code inspection, memory patch, snapshot or settings
+override was used; observations concern the emulator's public API boundary
+and UI only, for local Win98 compatibility engineering.
+
+The loading sound Worker requested a real secondary DirectSound PCM buffer:
+stereo, 44100 Hz, 16 bits, four-byte frames, 88720 buffer bytes, and descriptive
+`nAvgBytesPerSec=177436`. The emulator rejected it with `DSERR_BADFORMAT`
+(`0x88780064`) and cleared the output pointer because 177436 differs from
+44100×4=176400. The Worker then failed at EIP zero. A narrow, forwarding public
+API observer reproduced the exact request/rejection immediately before the
+failure and automatically closed that scope. An earlier broad trace missed
+the failure notification; its subsequent observations are explicitly invalid
+as advancement and retained as such in this run's evidence.
+
+`ds_pcm_format_wa` now accepts descriptive average-byte-rate differences when
+the PCM decoder fields are supported. It still validates PCM tag, nonzero
+rate, mono/stereo channels, 8/16-bit samples and exact frame alignment. Buffer
+storage and host playback use the actual nominal rate and frame size;
+`GetFormat` derives their canonical average. Caller input is never rewritten.
+This is implemented PCM playback, not an unsupported-success stub. No Windows
+VM reference run or native installer verification is claimed.
+
+`test/test-directsound-pcm-average.js` calls the public x86 COM vtables with
+real TIDs 1–16 and the real host voice bridge. It checks the observed byte
+rate, an independently lower metadata rate, canonical PCM, rejected decoder
+formats, stdcall continuation/nonvolatile registers, canaries, immutable
+caller input, actual locked PCM bytes delivered to the voice, nominal playback
+rate and complete release. The matched current-main baseline has 32 failing
+metadata cases; the candidate passes all 418 calls. All 157 compiler inputs
+match main `423dcb33144890b123309ddfbd2d59df5eee513e` except this helper's file.
+The matched baseline/candidate module hashes are `80fabb1f…` / `48a68bbf…`;
+the locked Node v24.18.1 full build produces the identical candidate module.
+The actual Worker DLL IO regression preserves the earlier `ea1f69e06` repair;
+eight additional DirectSound, D3D8, input, clock and lifetime checks pass.
+
+Evidence: `scratch/runs/maxpayne-play-next-runtime-blocker-fix-20261212T3804/`.
+The original package and all 35 original members were reverified in place;
+no download, reinstall or generated game-state rewrite occurred. The existing
+resource/catalog version discrepancy and unproven publisher equivalence
+remain unchanged.
+
+The fresh after-run admitted exactly main `423dcb33144890b123309ddfbd2d59df5eee513e`
+and candidate module `48a68bbf18a511629c70d924103772851425986a664ffd7f211dab5df8d675f0`.
+Ordinary default Play advances past the failed buffer creation and Worker
+crash: ten real host voices exist, and the exact 88720-byte replacement is
+playing at 44100 Hz, stereo, 16 bits. Two read-only host voice observations
+show its circular byte cursor changing from 5488 to 3104 while the audio
+context advances normally. The sound Worker stays active. Rendering reaches
+368 records, 96 draws and 12 presents with actual WebGL1 and no context/error.
+The host voice's internal `snapshot` mode names an AudioBuffer playback mode;
+no emulator snapshot was saved or restored.
+
+**Stop at this one repaired blocker.** The loading picture remains visible;
+the menu and player world are unproven. No further input, movement, combat,
+mission, deeper initialization repair or performance claim. The advancement
+is actual sound-buffer creation/playback and further loading renders, not a
+claim that the loading UI finished. Browser and native scope both close
+normally with exit 0, both browser pipe EOFs, released guest memory, no pinned
+memory, removed profile/server and `leaked:false`. A concurrent AVP2
+documentation-only commit lands after admission; no post-publication runtime
+is claimed. Final evidence retains the original before/after pins and the
+separate matched RED/GREEN proof.

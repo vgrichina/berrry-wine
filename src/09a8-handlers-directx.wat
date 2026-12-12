@@ -9420,10 +9420,10 @@
 
   ;; Validate the fixed PCM WAVEFORMATEX fields understood by the browser
   ;; voice bridge and return the translated address. NULL_SENTINEL means the
-  ;; caller supplied an unreadable or internally inconsistent format.
+  ;; caller supplied an unreadable or unsupported PCM frame format.
   (func $ds_pcm_format_wa (param $format_guest i32) (result i32)
     (local $wa i32) (local $channels i32) (local $rate i32)
-    (local $average i32) (local $align i32) (local $bits i32)
+    (local $align i32) (local $bits i32)
     (if (i32.eqz (local.get $format_guest))
       (then (return (global.get $NULL_SENTINEL))))
     (local.set $wa
@@ -9432,7 +9432,6 @@
       (then (return (global.get $NULL_SENTINEL))))
     (local.set $channels (i32.load16_u offset=2 (local.get $wa)))
     (local.set $rate (i32.load offset=4 (local.get $wa)))
-    (local.set $average (i32.load offset=8 (local.get $wa)))
     (local.set $align (i32.load16_u offset=12 (local.get $wa)))
     (local.set $bits (i32.load16_u offset=14 (local.get $wa)))
     (if (i32.or
@@ -9445,12 +9444,13 @@
               (i32.and (i32.ne (local.get $bits) (i32.const 8))
                        (i32.ne (local.get $bits) (i32.const 16))))))
       (then (return (global.get $NULL_SENTINEL))))
-    (if (i32.or
-          (i32.ne (local.get $align)
-            (i32.div_u (i32.mul (local.get $channels) (local.get $bits))
-                       (i32.const 8)))
-          (i32.ne (local.get $average)
-            (i32.mul (local.get $rate) (local.get $align))))
+    ;; nAvgBytesPerSec is descriptive metadata, not a PCM decoder parameter.
+    ;; File-derived values can differ from rate * frame size. Decode using the
+    ;; nominal sample rate and complete frames; GetFormat derives the average
+    ;; from those same fields. Never change the caller's WAVEFORMATEX.
+    (if (i32.ne (local.get $align)
+          (i32.div_u (i32.mul (local.get $channels) (local.get $bits))
+                     (i32.const 8)))
       (then (return (global.get $NULL_SENTINEL))))
     (local.get $wa))
 
