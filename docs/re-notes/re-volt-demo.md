@@ -365,3 +365,54 @@ next prerequisite, not another original based on this report alone.
 - `--flip-caps=novsync` (run.js) reports the cap. NOVSYNC is then honoured and
   the old unpaced behaviour returns. `--no-flip-vsync` turns the whole model
   off.
+
+## Fresh current-main first driving response (2026-12-12)
+
+Run `revolt-current-first-driving-runtime-fix-20261212T3808` used main
+`b79eaf086b7b3dbfb596da539415eb2d30672775`, freshly compiled with Node
+24.18.1. All 157 compiler inputs match that commit; module SHA-256 is
+`5c7c85bf5f8d4b3f368ea0c9753dfdf83efbf8401023678f295ba1d13cc6df3d`.
+The local server pinned the matching tracked host/Worker/renderer sources,
+excluding concurrent TrackMouseEvent WIP. The published Max Payne Worker-I/O
+repair remains present. The locked full build also passed; its shared-tree
+compilation and the separately verified main-only module are distinct evidence.
+
+The previously partial fixture contained directories but no files. Recovery
+verified the recorded ZIP SHA-1
+`19571c1f22345cd5b71b08f4ffa39366c3119186` and every ZIP CRC, then extracted
+only the six documented cabinet groups. All 443 installed originals, including
+`cars/pcgamer`, the original EXE pin above, and all 442 browser-manifest entries
+were verified before and after execution. No existing fixture file was
+overwritten. The archive's full readme, including personal-use-only section
+5.3, was read. This remains local-only extracted recovery, **not native
+installer acceptance**. Full file pins and the recovery recipe are retained in
+the ignored run directory.
+
+A fresh browser profile used the registered `re_volt_demo` launch without
+argument, audio, Worker, renderer, clock, registry or settings overrides.
+Actual ownership observations show main guest execution in a Worker, the
+Worker thread backend, unfrozen default deadline clock, smooth presentation,
+running 22050 Hz audio, and `d3dim-gps` WebGL1 on ANGLE/Intel Mesa with no
+reported GL error or context loss. The CLI service clock was not involved.
+The natural startup reached Demo Mode before the first observation; legal and
+logo screens were not individually captured or claimed as visually reviewed.
+Ordinary Enter returned to the reviewed `v0.01pcgamer` menu, then selected
+Start Race → Single Race → default PLAYER → RC Bandit → Toys in the Hood 1
+→ summary → the first normal race. Loading completed without intervention.
+
+Reviewed race images show 0 mph before input, 6 mph immediately after one
+trusted ArrowUp down/up lasting **659.155 ms**, and 5 mph in the subsequent
+observation after release (a 700 ms passive wait plus capture/observer overhead).
+The start-line sign, road and house move substantially relative to the chase
+camera between the released and final frames: the car continues physically
+coasting after release. It had **not stopped**. The host was then stopped and
+closed; no further gameplay input was sent. No blocker was demonstrated, no
+emulator change or RED/GREEN repair is claimed, and no lap/race completion or
+deeper-play qualification was attempted.
+
+Nine focused checks passed: DirectPlay4/Lobby registration, D3DIM enumeration
+and texture retirement, DirectInput buffered keyboard and mouse reacquisition,
+service-clock WAT ticks, CLI input clock timing, host stop and render-Worker
+lifecycle. Browser and native scope exited zero, both browser pipes reached
+EOF, guest memory was released without pinning, server/profile were closed,
+and the supervisor reported no tracked process leak. No Boat box was created.
