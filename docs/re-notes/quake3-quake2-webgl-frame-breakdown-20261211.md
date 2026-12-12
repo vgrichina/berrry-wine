@@ -156,8 +156,19 @@ the front-end levers above are the share of it that this work shrank.
    still go through `$gl_imm_dispatch` one at a time. Batching whole
    Begin..End runs in one thunk visit would remove the per-call dispatch
    entirely.
-3. Q2 PeekMessageA costs ~1.4 s per window in `shared_post_queue_total_count_tid`
-   + `lock_wnd_acquire` (message lane, not GL).
+3. ~~Q2 PeekMessageA costs ~1.4 s per window~~ **Retracted (peekmsg,
+   2026-12-12): a profiler stall, not message-lane work.** In the laptop
+   profile (`local/q2-null.cpuprofile`, load 15-200) that figure is three
+   single samples carrying 262-349 ms time deltas each
+   (`$shared_post_queue_total_count_tid` 1 sample/297 ms, `$lock_wnd_acquire`
+   1 sample/263 ms, `P.takeInput` 1 sample/349 ms): the main thread was
+   descheduled and the sample landed there. Q2 calls PeekMessageA only ~2
+   times per frame (470 calls in the 500-batch window). On a quiet box
+   (null executor, same window) PeekMessageA is 0.26% inclusive, and 0.6%
+   with the box oversubscribed 3x; lock and queue count are ~0. The real
+   idle-poll cost was a 256-slot window walk in `$user_queue_nc_pending`
+   (now an O(1) early-out: api_storm -26% instructions); Q2/Q3 do not move.
+   Evidence `scratch/runs/20261212T0340Z-peekmsg/`.
 4. Executor JS (software raster) dominates whenever it runs in-process.
 5. Laptop M1 Chrome and WebKit fps before/after were not measured (laptop load
    15-200 all session). Re-run `scripts/q3-browser.cjs --threads=1` there at
