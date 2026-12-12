@@ -715,3 +715,71 @@ receipts, failures, source/module/original pins and closure records remain
 in the run directory; `result.json` is published last. The requested
 Config. 1 → Ready → Stadium Play → one selected-player directional response
 remains unachieved on this attempt.
+
+## 2026-12-12 bounded Main Menu / Match Select consumer diagnosis
+
+Run `fifa98-menu-input-runtime-cause-fix-20261212T4000` remains **unresolved**.
+It establishes a narrower delivery path, not an actual API fault, production
+fix, causal RED/GREEN result, or proved ordinary-route correction. Ready,
+Stadium Play and a current match were not reached; zero gameplay directions
+were sent. No original demo manual was recovered; the original visible menu
+labels and previously documented route supplied the actions, without claiming
+manual instructions that are absent from this fixture.
+
+One fresh Chrome 151 scope used published source
+`2dfbc6697d12c965c4f781366ff8da79ea5fc06f`, module
+`a25f1742ccd4cc326cc1e065f0940225271616ffba11d42745f4bd0fef53c29f`
+(2,786,251 bytes), all 157 matching compiler inputs, the registered app,
+default Worker/deadline clock, registered renderer and running 22050 Hz audio.
+All 190 served paths matched their pins; all 231 original files remained
+unchanged. No installer, config write, EULA choice, guest-code inspection,
+dump, patch, multiplayer or external network route was used.
+
+Escape opened Main Menu. A trusted 90 ms Match Select click at browser
+`(147,279)` entered the renderer at `(137,85)` and mapped through its existing
+presentation transform to guest `(128,69)`. Renderer receipts show HWND
+`0x18001`, button masks 1 then 0, and dequeued WM_MOUSEMOVE / WM_LBUTTONDOWN /
+WM_LBUTTONUP with matching coordinates. Main Menu remained visible at the
+post-action observation. A second diagnostic click within the same visible
+control at browser `(170,279)`, guest `(149,69)`, opened Match Select.
+These observations do not isolate why the first click failed to advance.
+
+Read-only public MSG observations at DispatchMessageA entry identify the
+expected coordinates, HWND, message and wParam. The next GetMessageA entry
+follows each button dispatch. Existing native pump observations on all eight
+owning CPU Workers identify **real TID 2** as the sole observed message
+consumer, matching the HWND's published creator. TID 2's retained dispatch
+record names WM_LBUTTONUP; its subsequent GetMessage is parked with yield 7.
+This establishes delivery through the owner's public message pump and return
+to that pump, not the application's internal menu acceptance or a measured
+WNDPROC LRESULT. Main-instance registers were not substituted for the actor.
+
+A single Friendly click at browser `(589,357)`, guest `(541,142)`, likewise
+reached DispatchMessageA with the expected down/up pair. The initial capture
+still showed Match Select; a later observation showed Friendly highlighted
+with the cursor there, but no team/controller screen. No further click,
+longer hold, Enter retry or new runtime followed. No Connection Terminated
+graphic occurred in this scope, and no transport diagnosis follows from the
+earlier scope's graphic.
+
+The observer forwarded input unchanged and left coordinates, focus, capture
+ownership, profiles and the default clock intact. Its API forwarding/logging
+adds overhead, so it cannot establish a timing cause. The selected DirectInput
+API names mistakenly used `IDirectInputDeviceA::...` instead of the current
+table's `IDirectInputDevice_...`; **DirectInput absence is not proved**.
+Native field snapshots use separate asynchronous reads and are not atomic.
+Document-level DOM mouseup coverage was incomplete because the window capture
+handler intercepts game releases; exact renderer up/mask-zero and public WM
+receipts establish those releases. Both diagnostic limitations and helper
+validation failures are retained, without policy changes or endpoint retries.
+
+Stop completed at `2026-12-12T11:00:46.532Z`: guest memory released, no pin,
+browser exit 0, both pipes EOF, temporary profile removed, server closed.
+All 100 recorded process identities across three supervised scopes were
+absent at closure. Node 24 locked full build, Worker input/focus, host Stop,
+original inventory and `check-load-pe-callers` passed. The validation build
+included the other worker's GetVersionEx WIP and is recorded separately from
+the pinned runtime module. Frozen pointer tests and all frozen/rejected
+actions were untouched. No Boat box was created; ID/state/expiry/stop receipt
+are null. The next uncertainty is the application's menu acceptance after
+correct WM dispatch; this run supplies no generic repair for it.
