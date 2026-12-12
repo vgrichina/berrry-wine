@@ -1,5 +1,7 @@
 # Anachronox demo (Ion Storm / Eidos 2001)
 
+Current browser attempt: [2026-12-12 opening room before primary SIGTERM](anachronox-browser-first-dialogue-response-20261212.md) — visible “Hi there.”; zero dialogue clicks, no response/fix/retry.
+
 Registry id `anachronox_demo`. Role-playing game on a heavily extended
 Quake II engine: `anox.exe` + `gamex86.dll` + `anoxgfx.dll`, renderer
 `ref_gl.dll` (OpenGL only -- there is no ref_soft), Miles audio (`mss32.dll`
