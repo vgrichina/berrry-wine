@@ -1702,10 +1702,12 @@
 
   ;; 184: SetCapture(hwnd) — previous capture owner, or NULL.
   (func $handle_SetCapture (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; The target must belong to the caller's thread. A bad or foreign HWND
-    ;; cannot steal the capture that browser input is currently routing.
+    ;; Require a live local lifetime, not merely a retained window-table row.
+    ;; Host retirement can precede guest row removal; such a HWND must not
+    ;; replace a valid capture or send a false WM_CAPTURECHANGED notification.
+    ;; The target must also belong to the caller's thread.
     (if (i32.or
-          (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+          (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
           (i32.ne (call $wnd_get_thread (local.get $arg0))
                   (global.get $current_thread_id)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
