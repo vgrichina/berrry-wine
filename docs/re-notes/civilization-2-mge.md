@@ -1,5 +1,7 @@
 # Civilization II: Multiplayer Gold Edition (Win32 retail)
 
+2026-12-12: [Default browser reaches initial Roman Settlers; first-city command interrupted by primary SIGTERM](civ2-mge-browser-first-city-20261212.md).
+
 Registry id `civ2_mge`, tree `test/binaries/candidates/civilization-2-mge-win32/`
 (gitignored): `cd/` is the disc, `installed/` the game install.
 
