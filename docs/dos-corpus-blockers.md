@@ -1760,5 +1760,8 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   INT 21h AH=34h/5D06h. The Borland host takes the VCPI route and runs JAZZ's
   protected-mode code, then dies with "Unhandled exception 000D at 00EF 0208"
   (a read past an LDT segment's limit). `docs/re-notes/dos-jazz.md`.
-- **Daggerfall demo**: not investigated in this pass (the "Go to Dungeon"
-  click is still open).
+- **Daggerfall demo**: the dead "Go to Dungeon" click was the INT 33h grid:
+  the program sets x 10..630 then 0..310 without a reset, and the grid kept the
+  union, so clicks landed at the bottom edge. A range reaching outside the
+  grid now redefines it; registered as `dos_daggerfall_demo` (walking in the
+  first dungeon). `docs/re-notes/dos-daggerfall-demo.md`.

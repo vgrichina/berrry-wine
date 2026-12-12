@@ -6874,10 +6874,13 @@ class Machine {
         const range = [r.get('cx'), r.get('dx')].sort((a, b) => a - b);
         const axis = fn === 7 ? 'x' : 'y';
         this.mouse[fn === 7 ? 'rangeX' : 'rangeY'] = range;
-        // The widest range since the reset is the program's coordinate grid
-        // (mouse-callback.js screenInput); a narrower one only confines.
+        // The program's coordinate grid (mouse-callback.js screenInput). A
+        // range inside it only confines (Arena's popups); one reaching
+        // outside it is a new grid. Daggerfall sets 10..630 x 10..460 and
+        // then, with no reset, 0..310 x 0..194 for its 320x200 menus: kept
+        // as a union, a click on "Go to Dungeon" landed at the bottom edge.
         const spanKey = fn === 7 ? 'spanX' : 'spanY', span = this.mouse[spanKey];
-        this.mouse[spanKey] = span ? [Math.min(span[0], range[0]), Math.max(span[1], range[1])] : range;
+        this.mouse[spanKey] = span && range[0] >= span[0] && range[1] <= span[1] ? span : range;
         this.mouse[axis] = Math.max(range[0], Math.min(range[1], this.mouse[axis]));
         return true;
       }

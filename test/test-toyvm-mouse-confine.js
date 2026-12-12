@@ -32,6 +32,17 @@ assert.deepEqual(mouse.spanY, [0, 198]);
 assert.deepEqual(screenInput(mouse, 320, 125, 640, 200, 0, 0).slice(0, 2), [308, 124]);
 assert.deepEqual(screenInput(mouse, 0, 199, 640, 200, 0, 0).slice(0, 2), [138, 179]);
 
+// A range reaching outside the grid is a new grid, not a confinement.
+// Daggerfall sets 10..630 x 10..460, then 0..310 x 0..194 for its 320x200
+// menus with no reset: "Go to Dungeon" at screen (40,85) must stay there.
+{
+  const dm = { x: 0, y: 0, dx: 0, dy: 0, buttons: 0, pressed: [0, 0, 0], released: [0, 0, 0] };
+  int33(dm, 7, 10, 630); int33(dm, 8, 10, 460);
+  int33(dm, 7, 0, 310); int33(dm, 8, 0, 194);
+  assert.deepEqual([dm.spanX, dm.spanY], [[0, 310], [0, 194]]);
+  assert.deepEqual(screenInput(dm, 40, 85, 320, 200, 0, 0).slice(0, 2), [39, 83]);
+}
+
 // A reset forgets the grid; the next range defines it again.
 int33(mouse, 0);
 assert.equal(mouse.spanX, undefined); assert.equal(mouse.spanY, undefined);

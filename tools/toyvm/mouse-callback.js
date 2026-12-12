@@ -7,8 +7,8 @@ const RETURN_SEG = 0xf000, RETURN_OFF = 0x201;
 
 // Frontends receive screen coordinates; INT33 reports its guest-programmed
 // virtual grid. Preserve the conventional frontend grid until a range is set.
-// The grid is the widest range programmed since the last reset (spanX/spanY,
-// dos.js int33): a program that later confines the cursor to a dialog with
+// The grid is the last range programmed that was not inside the grid before
+// it (spanX/spanY, dos.js int33): a program that later confines the cursor to a dialog with
 // AX=7/8 (Arena's yes/no popups set y 101..179) is narrowing where the cursor
 // may go, not redefining its coordinates, so the host position is mapped
 // through the span and then clamped to the current range, as a real driver
