@@ -6038,3 +6038,221 @@ v24.22.1; files in `disasm-knob/`; ARM64 not captured):
 the tier cannot lower. It gets no compile attempt with the knob off. With it
 on, it gets 1 attempt, 1 install and 256 enters. On main, before this, it
 got 0 attempts.
+
+## 38. Ring eviction: a full arena keeps its hot programs (`--uop-evict=N`, default 1, 2026-12-12)
+
+Evidence: `scratch/runs/20261212T0130Z-uop-evict/`. Base b71dc6c51.
+
+### 38.1 Why
+
+UT2003's census (re-notes `ut2003-where-time-goes-20261211.md`, "Hot table
+and verdict map") put 98.7% of its repeat compiles after a full-arena flush:
+42% of all compiles were a head compiling again because `$uop_flush` had
+dropped every program when the 3 MB big arena filled, 15 times in a
+300-batch window. GTA III's driving window repeats 23.9% of its compiles.
+
+### 38.2 Change (07d `$uop_place`, `$uop_reclaim`, `$uop_tile_hot`)
+
+`$uc_compile_locked` no longer flushes a full arena itself; it asks
+`$uop_place(bytes)` for the address. With `--uop-evict=0`, or with S1
+variants on (`--uop-opt` 0x200: they link programs by address through the
+stamp at +36), `$uop_place` is the old bump allocator and full-arena flush,
+byte for byte. With N > 0 it is a CLOCK ring:
+
+- The program header grows 48 → 64 bytes. +48 is the tile's extent, +52 a
+  "chained into" mark, +56 the enter count when the cursor last passed.
+- `[0, $uop_top)` is tiled by placements: a live program, a dead one (a
+  kill, a code write, a poor retirement) or a gen-0 filler. `$uop_alloc` is
+  the cursor.
+- A placement takes the tiles under `[cursor, cursor + bytes)`, wrapping to 0
+  at the end of the code area. A tile in the way that is live and was
+  entered N times since the cursor last passed (+16 against +56), or chained
+  into at all (+52, set by `$uop_ret_chain` and `$uop_call_chain`), is hot:
+  the cursor clears its marks and the placement restarts after it.
+- Every other tile in the way is reclaimed: census kind 20, the map way
+  cleared if it names the program, gen word 0, start bit cleared, and every
+  range whose program lies in the reclaimed span swap-removed.
+  Slack of 64 bytes or more after the new program becomes a filler tile;
+  less is absorbed into the program's extent.
+- Marks are cleared as the cursor passes, so a placement ends within two
+  laps. A third wrap, or a tile smaller than a header (a broken tiling),
+  falls back to `$uop_flush`, which is always a correct answer.
+
+**Exactness.** Programs never move. An evicted program loses exactly what a
+flush takes from it: its start bit and gen word (`$uop_live` fails), its map
+way and its ranges. The only references that outlive it are enter ops in the
+thread cache and the chain hints at EXITC/EXITI sites, and both already
+check the head EIP, because a flush reuses addresses the same way. The
+code-write filter keeps its bits for dropped ranges (`$uop_cw_stale` is set,
+as for a kill), which can only cost a false positive. Worker instances run
+the same code over their own 256 KB arenas. `set_uop_evict` flushes when the
+policy changes, so neither allocator ever sees the other's layout; the
+setter is an inherited runtime policy (`lib/worker-imports.js`).
+
+### 38.3 Census (UT2003, boot to batch 1800, thread 0, shipped 3 MB arena)
+
+| | `--uop-evict=0` | default (N=1) |
+|---|---:|---:|
+| compiles | 5502 | 4053 (−26%) |
+| repeat compiles | 2361 (42.9%) | 927 (22.9%) |
+| flushes, arena empty (start-up knob setters) | 9 | 8 |
+| flushes, arena full (2.93–2.95 MB in use) | 7 | 0 |
+| evicted programs | 0 | 2290 |
+
+Every flush left is at start-up, with nothing allocated. Of the 927
+repeats, 885 are heads the cursor evicted, 29 lost map ways and 13
+decline/poor markers. `tools/uop-census.js` classifies a repeat after an
+eviction as "evicted (--uop-evict cursor)"; `tools/uop-census-diff.js`
+counts kind 20 as a program lifetime.
+
+### 38.4 Measurements
+
+Box: Boat, 4 vCPU x86-64, Node v24.22.1. Fixed work with `--branch-clock`,
+perf counting only the batch window (`tools/perf-window-preload.cjs`). Every
+arm is paired with a control built at the **same big-arena size** (only the
+`$UOP_ARENA_BIG` size changes, `lib/region-map.generated.js` regenerated),
+because size alone moves UT2003 by −0.65..+1.79%. Arms: `c` control, `e0`
+this change with `--uop-evict=0` (the 64-byte header and the chain marks,
+old allocator), `e1` default (N=1), `e4` `--uop-evict=4`.
+
+**UT2003**, batches 1500..1800 (240M blocks), 2 reps per arm and size,
+order rotated. Instructions are deterministic per arm (reps agree within
+0.01%); cycles and task-clock are not (the control's own task-clock
+spread reaches 15% on this box). Deltas against the same-size control:
+
+| big arena | e0 ins | e1 ins | e1 cycles | e1 task-clock | e4 ins |
+|---|---:|---:|---:|---:|---:|
+| 0x2C0000 | −0.12% | −1.55% | −0.86% | −5.63% | −1.90% |
+| 0x2D0000 | −0.19% | −2.39% | −1.29% | −1.51% | −2.81% |
+| 0x2E0000 | −0.57% | −1.46% | −1.70% | −4.27% | −2.10% |
+| 0x2F0000 | −0.03% | −1.78% | −0.69% | −1.40% | −2.17% |
+| 0x300000 (shipped) | −0.04% | −0.99% | −1.36% | −1.85% | −1.00% |
+| 0x310000 | −0.54% | −2.06% | −2.05% | −2.56% | −1.91% |
+| 0x320000 | −0.67% | −2.43% | −2.36% | −1.03% | −2.11% |
+| 0x330000 | −0.26% | −2.81% | −2.81% | −5.08% | −3.03% |
+| 0x340000 | −0.35% | −2.42% | −4.17% | −5.16% | −2.74% |
+| **mean** | **−0.31%** | **−1.99%** | **−1.92%** | **−3.17%** | **−2.20%** |
+
+e1 is below its control at all nine sizes in instructions, cycles and
+task-clock. Against the e0 column (the same build with the policy off), the
+policy itself is −1.7 pp of instructions. N=4 saves a little more
+instructions and a little less time; the difference is inside the noise, so
+the default is the simplest threshold, 1.
+
+**GTA III**, Callahan Bridge drive, batches 215000..225000 (40.5M blocks,
+identical in every arm under `--branch-clock`), 5 reps per arm and size,
+each arm from its own snapshot saved under its own build and flags at batch
+214000. GTA III's instruction count is bimodal run to run (a +5% mode,
+thread timing) and its task-clock spread reaches 119%, so only instructions
+are read, as median and minimum per block:
+
+| big arena | c median / min | e0 vs c, median / min | e1 vs c, median / min |
+|---|---:|---:|---:|
+| 0x2D0000 | 1282.7 / 1271.7 | +0.71% / +0.65% | −4.36% / −4.47% |
+| 0x300000 (shipped) | 1265.3 / 1247.9 | −1.07% / −0.95% | −2.62% / −2.86% |
+| 0x330000 | 1287.3 / 1241.2 | −3.81% / −0.73% | −0.51% / −2.09% |
+
+By minimum, e1 is the lowest arm at every size. From snapshot load to the
+window's end, the main instance compiles 2260 programs instead of e0's 2793
+(−19%), flushes 0 times instead of 3, and runs 728.9M blocks in the tier
+instead of 717.7M (the exit stats in `box/gta3/uop-stats.txt`, shipped
+size, rep 0).
+
+**StarCraft**, batches 4800..5300 (141.7M blocks in every arm), shipped size
+only, 3 reps, medians against control:
+
+| arm | instructions | cycles | task-clock |
+|---|---:|---:|---:|
+| e0 | +0.25% | +0.93% | +3.8% |
+| e1 | **−1.41%** | +0.71% | +0.86% |
+
+Instructions are deterministic per arm (reps within 0.02%); cycles and
+task-clock are not (the control's own range is 3.3%), so StarCraft's time
+is flat within this box's noise and its instructions drop.
+
+**Deus Ex** (Training walk 340000..377000) is **not measured**: under
+`--branch-clock` each arm is deterministic (e0's two reps agree to 0.02%),
+but the arms run different work: 53.3M, 51.7M and 53.7M blocks and 6.54M,
+6.18M and 7.29M API calls for c, e0 and e1. The route diverges between
+builds, so it was stopped after four runs. uop-hottable saw the same
+divergence in its first Deus Ex pair.
+
+**Final build.** The sweep above ran the first patch, whose chain mark sat
+after the window reset (§38.5). The landed build (`7145d08b…`, same base)
+was re-run on UT2003 at three sizes, 2 reps:
+
+| big arena | e0 ins | e1 ins | e1 cycles | e1 task-clock |
+|---|---:|---:|---:|---:|
+| 0x2D0000 | −0.20% | −2.40% | −1.68% | −3.10% |
+| 0x300000 | −0.05% | −1.01% | −0.52% | +0.59% |
+| 0x330000 | −0.26% | −2.82% | +0.27% | +2.77% |
+
+Instructions repeat the sweep to within 0.01 pp at every size. Time is
+weaker in this rerun (cycles mean −0.64%; the control's task-clock spread
+was 4–12%). Over the twelve paired sizes of both runs, e1's cycles are
+negative at eleven. The claim is therefore **−2% instructions**, and a
+smaller time gain that this 4-vCPU box cannot pin down beyond "about
+−1%, never a loss outside the noise".
+
+### 38.5 Native code
+
+`tools/wasm-native.js`, control (b71dc6c51 at the shipped size, wasm
+`9d56c02c…`) against the final build (`7145d08b…`). x86-64 on the GTA III
+box: SpiderMonkey JavaScript-C163.0 Ion and V8 16.1.146 TurboFan (jsvu
+shells), Node v24.22.1. ARM64 on the laptop: SpiderMonkey C155.0 Ion, V8
+15.4.49 TurboFan. Files
+in `disasm/x64/` and `disasm/arm64/`.
+
+| function | Ion x64 | TurboFan x64 | Ion arm64 | TurboFan arm64 |
+|---|---|---|---|---|
+| `$th_uop_enter` | 1301 → 1301 B | 6784 → 6784 B | 1600 → 1600 B | 7040 → 7040 B |
+| `$uop_ret_chain` | 404 → 416 B | 1344 → 1408 B | 504 → 516 B | 1280 → 1280 B |
+| `$uop_call_chain` | 733 → 757 B | 4288 → 4608 B | 844 → 872 B | 4000 → 4288 B |
+| `$uop_map_get` | 135 → 135 B | 320 → 320 B | | |
+| `$uop_place` (new, cold) | 713 B | 6912 B | 852 B | |
+| `$uop_tile_hot` (new, cold) | 144 B | 256 B | | |
+
+- The enter op, the dispatch path and the map lookup do not change: the
+  header size is a constant only the compiler and the chain returns add.
+- The heat mark is one `movl $0x1,0x34(base,op)` (x64) / `str` (arm64) on
+  each path that reaches a program by chaining: after the head-EIP test in
+  `$uop_ret_chain`, and in `$uop_call_chain` on a PIC hit and on a map fill.
+- TurboFan's `$uop_call_chain` grows by more than the store: +56
+  instructions, 3 more out-of-line calls and 11 more frame-slot accesses on
+  x64. A probe build without the store is 4000 B again on arm64. With the
+  store after the window reset it was 4352 B; before the S1 test, or on
+  each path as landed, 4288 B. So it is the store itself: after it TurboFan no longer
+  reuses loads it had kept across the inlined window reset. The cost is per
+  call chain (GTA III: 9.3M in its window), and the e0 arm, which executes
+  it with the policy off, is −0.31% on UT2003 across the sweep.
+- `$uop_place` and `$uop_reclaim` run once per compile.
+
+### 38.6 Tests
+
+- `test/test-uop-evict.js` (new): 6500 generated loops of 24 add/xor pairs,
+  each compiled and installed with the explicit exports, at 256-byte
+  stride. A hot set of 6 loops is entered every 4 compiles. With N=1:
+  thousands of evictions, no flush, all 6 hot programs still live at the
+  end, evicted heads reused, and every loop's result exact. A guest store
+  into hot loop 0's immediate must kill its program and the rerun must use
+  the new value. With N=0: flushes and no evictions.
+- Laptop, final build: `test-uop-evict`, `test-uop-compiler`,
+  `test-uop-opt` (54 arms × 2 clocks, 32 invalidation checks),
+  `test-uop-opt-identity`, `test-same-block-self-modifying-code`,
+  `test-uop-fast-entry-state`, `test-code-write-granularity`: all PASS.
+
+### 38.7 Left
+
+- **The heat signal.** "Entered or chained into since the cursor last
+  passed" removes 61% of UT2003's repeat compiles (2361 → 927); 885 heads
+  are still evicted and compiled again. Candidates: weight by blocks charged
+  (+20) rather than enters, or a two-bit age so one entry per lap is not
+  enough to stay.
+- **Arena size.** With the flushes gone, size no longer reorders which
+  programs live, so a size sweep now measures capacity. The shipped 3 MB was
+  not re-tuned.
+- **S1 variants (0x200)** still use the full flush, because variants link
+  programs by address. They are off by default.
+- **Workers.** The 256 KB worker arenas use the same ring. GTA III's Miles
+  thread (82% repeat compiles, ~0.2% of the process) was not re-censused.
+- Spelunky was not measured.

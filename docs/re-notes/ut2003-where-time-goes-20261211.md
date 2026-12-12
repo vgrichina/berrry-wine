@@ -212,12 +212,34 @@ sweep spread), and the sweep shows the shipped 3 MB is already near the
 minimum. Any such change must be judged across an arena-size sweep like the
 one above, never at one size.
 
+## Ring eviction landed: a full arena keeps its hot programs (2026-12-12, uop-evict)
+
+Evidence: `scratch/runs/20261212T0130Z-uop-evict/`; design and full tables in
+`docs/uop-tier-design.md` §38. `--uop-evict=N` (default 1, 0 = the old full
+flush): when the arena is full, a CLOCK cursor evicts only the programs not
+entered (or chained into) since it last passed them, instead of dropping
+every program.
+
+- **Census, boot to 1800, shipped arena:** compiles 5502 → 4053 (−26%),
+  repeat compiles 42.9% → 22.9%, flushes with the arena full 7 → 0. The
+  repeats left are 885 heads the cursor evicted and later met again.
+- **Arena-size sweep, batches 1500..1800, paired with control at each of
+  the nine sizes above:** instructions −0.99..−2.81% (mean −1.99%), cycles
+  −0.69..−4.17% (mean −1.92%), task-clock negative at all nine sizes (mean
+  −3.17%). The same build with `--uop-evict=0` is −0.03..−0.67% (mean
+  −0.31%), so the policy is about −1.7 pp of instructions. A rerun of the
+  landed build at three sizes repeats the instructions exactly; its cycles
+  are −1.68/−0.52/+0.27%, so read the time gain as about −1%, on a box whose
+  control task-clock spread is 4–15%.
+- GTA III's drive window (three sizes): instructions −0.5..−4.4% by median,
+  −2.1..−4.5% by minimum, compiles −19%; StarCraft and Deus Ex in §38.4.
+
 ## Next levers (by size)
 
-1. **Arena flush policy (was "hot-table thrash").** Measured above: 98.7% of
-   UT2003's repeat compiles follow a whole-arena flush. Bigger hot tables and
-   verdict maps do nothing beyond the ±1 pp arena-layout spread. Partial or
-   generational eviction is the remaining generic lever.
+1. **Arena flush policy — done** (ring eviction above, −2% instructions
+   across the sweep). What is left of it: the 885 heads the cursor evicts and
+   meets again, which a better heat signal than "entered since the last lap"
+   would keep.
 2. **x87 outside the tier: 11–15%.** `$th_fpu_mem_ro`, `$fpu_exec_mem_plain`
    and the phys80 helpers lead. Threaded `FMUL/FST m32` is not on the
    fpu-direct path.
