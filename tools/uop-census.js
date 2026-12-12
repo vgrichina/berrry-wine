@@ -247,6 +247,38 @@ function firstInsn(eip) {
   try { return String(disasmAt(pe.buf, off, a.va, 1)[0] || '').replace(/^\s*[0-9a-f]+\s+(?:[0-9a-f]{2}\s)+\s*/i, '').trim(); }
   catch (_) { return ''; }
 }
+// x86 instructions in the threaded block at eip: decoded to its first control
+// transfer (the threaded decoder can end a block earlier, at a page seam or a
+// cut landing, so this is an upper bound). null without PE files.
+function blockInsns() {
+  if (!disasmAt || !(PE_DIR || EXE)) return null;
+  const CT = /^(j[a-z]+|call|ret|retn|retf|loop[a-z]*|int|iret[a-z]*|hlt|ud2)\b/;
+  const LINE = /^\s*[0-9a-f]+\s+(?:[0-9a-f]{2} )+\s*(.*)$/i;
+  const memo = new Map();
+  return eip => {
+    if (memo.has(eip)) return memo.get(eip);
+    const a = attribute(eip);
+    const pe = peFor(a.name);
+    let n = 1;
+    if (pe) {
+      const off = pe.va2off(a.va);
+      let lines = [];
+      if (off != null && off >= 0) { try { lines = disasmAt(pe.buf, off, a.va, 64); } catch (_) { lines = []; } }
+      n = 0;
+      for (const l of lines) {
+        const m = LINE.exec(l);
+        if (!m) break;
+        const t = m[1].trim().replace(/^(fs|gs|es|ds|ss|cs|lock|rep[a-z]*): ?/, '');
+        if (/decode error|\?\?/.test(t)) break;
+        n++;
+        if (CT.test(t.split(' ')[0])) break;
+      }
+      n = Math.max(1, n);
+    }
+    memo.set(eip, n);
+    return n;
+  };
+}
 const where = eip => {
   const a = attribute(eip);
   return a.name === '?' ? hex(eip) : `${a.name}+${hex(a.va)}`;
@@ -426,17 +458,49 @@ if (hist) {
   }
   say(`no-verdict entries in a hot set holding more than ${HWAYS} listed blocks: ` +
     `${(100 * contested / total).toFixed(1)}% of the window (of ${(100 * noVerdict / total).toFixed(1)}% no-verdict)`);
-  say('entries NOT taken by the tier, by the verdict on that block as a head:');
-  for (const [v, n] of Object.entries(byVerdict).sort((a, b) => b[1] - a[1])) {
-    say(`  ${v.padEnd(28)} ${(100 * n / total).toFixed(1).padStart(5)}%`);
+  // run.js writes `tierEnters` when 04 $hot_block_hist_unrecord took the µop
+  // enters back out of the window's blocks. Older windows counted each enter
+  // as a threaded entry of the head block, so their `installed` and `live`
+  // rows are mostly work the tier did (UT2003: 7.06M of 40.8M entries).
+  if (hist.tierEnters !== undefined) {
+    say(`µop enters taken out of the window's block entries: ${hist.tierEnters}` +
+      (hist.uop ? ` (window enters ${hist.uop.enters}, tier blocks ${hist.uop.blocks})` : ''));
+  } else {
+    say('NOTE: this histogram predates tierEnters: every µop enter is counted as a threaded entry ' +
+      'of its head block, so the installed/live rows below are mostly tier work');
   }
-  say(`\ntop ${TOP} threaded blocks:`);
-  for (const r of rows.slice(0, TOP)) {
+  // With --pe-dir/--exe, each listed block is decoded to its first control
+  // transfer (as x87-threaded-census.js does) and weighed by its x86
+  // instructions: the threaded work each verdict leaves out, not just entries.
+  const insnsOf = blockInsns();
+  let insTotal = 0;
+  const insByVerdict = {};
+  if (insnsOf) {
+    for (const r of rows) {
+      const k = insnsOf(r.eip) * r.hits;
+      r.insns = k;
+      insTotal += k;
+      insByVerdict[r.v] = (insByVerdict[r.v] || 0) + k;
+    }
+  }
+  say('entries NOT taken by the tier, by the verdict on that block as a head' +
+    (insnsOf ? ` (entries | x86 instructions, of ${insTotal} decoded):` : ':'));
+  for (const [v, n] of Object.entries(byVerdict).sort((a, b) => b[1] - a[1])) {
+    say(`  ${v.padEnd(28)} ${(100 * n / total).toFixed(1).padStart(5)}%` +
+      (insnsOf ? ` | ${(100 * (insByVerdict[v] || 0) / Math.max(1, insTotal)).toFixed(1).padStart(5)}%` : ''));
+  }
+  // --verdict=V lists only that verdict's blocks (e.g. poor, no-verdict)
+  const only = flag('verdict', null);
+  const list = rows.filter(r => !only || r.v === only);
+  if (insnsOf) list.sort((a, b) => b.insns - a.insns);
+  say(`\ntop ${TOP} threaded blocks${only ? ` (${only})` : ''}${insnsOf ? ' by x86 instructions (entries% | instructions% insns/block)' : ''}:`);
+  for (const r of list.slice(0, TOP)) {
     const h = heads.get(r.eip);
     const extra = h && h.poor.length
       ? ` (${h.poor.length}x poor, last ${h.poor[h.poor.length - 1].blocks}/${h.poor[h.poor.length - 1].enters} ` +
         `blk/entry, exit ${where(h.poor[h.poor.length - 1].exit)})` : '';
-    say(`  ${(100 * r.hits / total).toFixed(2).padStart(6)}%  ${where(r.eip).padEnd(26)} ${r.v.padEnd(28)} ` +
+    const w = insnsOf ? ` | ${(100 * r.insns / Math.max(1, insTotal)).toFixed(2).padStart(5)}% ${String(insnsOf(r.eip)).padStart(2)}` : '';
+    say(`  ${(100 * r.hits / total).toFixed(2).padStart(6)}%${w}  ${where(r.eip).padEnd(26)} ${r.v.padEnd(28)} ` +
       `${h ? `c=${h.compiles}` : ''}${extra}  ${firstInsn(r.eip)}`);
   }
 }

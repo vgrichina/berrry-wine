@@ -209,6 +209,11 @@ for (const [h, n] of cen.blocks) {
 const sorted = m => [...m.entries()].sort((x, y) => y[1] - x[1]);
 const say = s => console.log(s);
 say(`window ${JSON.stringify(cen.window || {})}  threaded guest instructions ${totI}  undecoded block entries ${undecoded}`);
+// Histograms from before 04 $hot_block_hist_unrecord (no `tierEnters`) count
+// every µop enter as a threaded entry of its head block, so the live and
+// installed rows below hold x87 the tier already ran (docs/uop-tier-design.md §40.1).
+if (cen.tierEnters === undefined)
+  say('NOTE: histogram predates tierEnters: µop enters are counted as threaded head entries; the live/installed verdict rows are mostly tier work');
 say(`x87 instructions executed threaded: ${x87I} (${pct(x87I, totI)} of threaded instructions)`);
 say(`by threaded op: ${sorted(byHandler).map(([k, v]) => `${k}=${v} (${pct(v, x87I)})`).join('  ')}`);
 say(`by 06 path: ${sorted(byPath).map(([k, v]) => `${k}=${v} (${pct(v, x87I)})`).join('  ')}`);

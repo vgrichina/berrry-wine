@@ -6398,3 +6398,174 @@ would address it.
 | `$uc_decode_pfx` | 960 B | 1144 B |
 
 The extra `$uop_run` compare sits in the chain-op arm only.
+
+## 40. Verdict census: what keeps hot code out of the tier, and a poor-score bug (2026-12-12)
+
+Evidence: `scratch/runs/20261212T1100Z-uop-verdicts/` (`census/` logs and
+`*.census.txt`, `ab/` perf tables, `native/`). Base b38bff54a. Box x86-64,
+`--branch-clock`, perf counts over the batch window only.
+
+### 40.1 The histogram counted tier work as threaded work
+
+The block histogram is recorded at the `$run` desk. A µop enter op sits at
+the head block, so every enter was counted as a threaded entry of that head,
+and the program then ran its blocks in the tier. Census tools that read the
+histogram therefore put tier work in the `live` and `installed` rows. In
+x87-tier's UT2003 window, 7.06 M of 40.8 M "threaded" entries were enters.
+Its "33% live" x87 class was mostly x87 that already ran in the tier.
+
+Fix (census only, the hot path unchanged): `$uop_census_exit` calls new 04
+`$hot_block_hist_unrecord(head)` when the handler histogram is on. That takes
+the enter back out of the window, and the JSON gets `tierEnters`. In every
+run below, `tierEnters` equals the window's enters (sol smoke: 445 = 445).
+`tools/uop-census.js` now also decodes each block to its first control
+transfer, reports every verdict class as entries **and** x86 instructions,
+and lists the top blocks by instructions (`--verdict=V` filters them).
+
+### 40.2 Census: threaded x86 instructions left out of the tier, by verdict
+
+Each run is a 100-batch window of thread 0 on the default build.
+The "tier share" row is tier blocks / (tier blocks + threaded entries).
+
+| | UT2003 1600..1700 | Deus Ex 1700..1800 | Unreal SE 1800..1900 | StarCraft 4900..5000 |
+|---|---:|---:|---:|---:|
+| tier share of blocks | 64% | 87% | 85% | 88% |
+| threaded x86 insns decoded | 247.1 M | 81.5 M | 12.4 M | 7.2 M |
+| no-verdict | 35.8% | 51.8% | 24.2% | 75.5% |
+| poor | 27.0% | 36.0% | 59.2% | 2.9% |
+| declined:head-unsupported | 24.5% | 0.4% | 1.1% | 6.6% |
+| declined:no-backedge | 9.3% | 3.2% | 10.0% | 4.8% |
+| declined:loop-too-big | – | 7.8% | – | – |
+| declined:call-indirect | 1.1% | 0.2% | 2.8% | 0.4% |
+| installed / live | 2.3% | 0.7% | 2.7% | 9.9% |
+
+Per game:
+
+- **UT2003.** Nearly all of head-unsupported is the SSE code in engine.dll
+  0x1042efxx–0x1042f2xx (movaps/movlps/xorps, 19–58 instructions per
+  block; 0x1042f270 alone is 7.4%). `--uop-sse --uop-sse-native
+  --uop-retry-ladder=15` takes the decoded total from 247 M to 176 M.
+- **Deus Ex.** loop-too-big is softdrv.dll's span loops. Ladder bit 8
+  (`--uop-retry-ladder=15`) clears it: 81.5 M → 72.5 M.
+- **StarCraft.** Mostly storm.dll no-verdict code. That is the hot gate
+  that uop-hottable (§37 and re-notes) measured with no win.
+- **Unreal SE.** Short poor traces that exit into a shared epilogue
+  (core.dll+0x101011b0, `ret 0xc`, 26% of entries).
+- **GTA III** (from boot, window 216000..218000, entries only: the tool
+  does not decode the portable exe).
+  - The tier runs 55% of the blocks.
+  - Threaded entries by verdict: no-verdict 71.6%, poor 19.3%, no-backedge
+    3.6%, call-indirect 2.8%.
+  - The poor programs are §39's short ret/call traces (exe+0x5e4000/
+    0x5e4075 exiting at 0x42c798). The leading call-indirect heads are
+    exe+0x5c4f80/88.
+  - With the 40.4 fix, poor falls to 14.7%.
+
+### 40.3 What each verdict protects
+
+| verdict | protects | relaxable? |
+|---|---|---|
+| head-unsupported, call-indirect, unreached-block, overlap, seam-ambiguous, scan-limit | correctness: forms or control flow the compiler does not lower exactly | only by lowering more forms (SSE: §25, still opt-in) |
+| loop-too-big | arena/program size; ladder bit 8 halves and retries | profitability, opt-in bit 8 |
+| no-backedge | profitability: a trace under `$uc_trace_min` (8) instructions costs more to enter/exit than it saves | measured in §39 (short traces null) |
+| poor | profitability: retires a program whose enters do too little work (blocks < 2×enters and WORK/16 < enters) | yes; see 40.4 |
+| no-verdict | the hot gate (rate threshold, desk entries unbumped) | §37: table/map changes measured null |
+| live / installed | not a refusal: the program is (or was) in the arena at the window's end | – |
+
+### 40.4 Bug: a trace leaving through EXITR credited no work
+
+`$uop_poor_check` credits a trace with the x86 instructions named by each
+exit's WORK op (op 84, §21.1). Kind-0 stubs (deopt to an eip) emit WORK.
+Kind-3 stubs did not. Those are the EXITR stubs a RET with no named
+candidate leaves through under `--uop-opt 0x800`, which is on by default, and
+`$uc_emit_dfold`'s fold exit. So every trace that ended by returning to a
+caller it could not name scored **zero** work. After 256 enters it was
+retired poor, however long it ran. Examples:
+
+- UT2003: core.dll+0x101038a0 (15 instructions, `fld … ret`), 4.7% of the
+  threaded instructions.
+- Deus Ex: core.dll+0x1011a100 (61 instructions), 8.0%.
+
+Fix (07e): `$uc_ret_work(R)` gives the RET's depth + 1 (0 for loops). It is
+stored in the kind-3 stub's +8, and `$uc_flush_stubs` emits WORK before the
+EXITR. No wasm on the hot path changes. Census effect:
+
+| | UT2003 | UT2003 + `--uop-poor-work=8` | Deus Ex | Unreal SE | StarCraft |
+|---|---:|---:|---:|---:|---:|
+| threaded insns decoded | 247.1 → 229.7 M | → 207.9 M | 81.5 → 65.5 M | unchanged | 7.24 → 7.25 M |
+| poor share | 27.0 → 19.5% | → 9.6% | 36.0 → 20.3% | 59.2% | 2.9% |
+| retired poor (whole run) | 919 → 832 | → 553 | 474 → 451 | 192 | 81 → 78 |
+
+Unreal SE did not move: its poor traces are short and do not exit through
+EXITR.
+
+### 40.5 Box A/B (x86-64, `--branch-clock`, perf over the window only)
+
+The arms run interleaved with rotation. `instructions:u` repeats to 0.003%
+on UT2003, Deus Ex and StarCraft. GTA III is bimodal between runs
+(48.5–49.0 G or 52 G). Cycles carry ±3–5% box noise even on a quiet box, so
+the table gives medians as well as means.
+
+| workload (window) | reps | instructions | cycles mean | cycles median |
+|---|---:|---:|---:|---:|
+| UT2003 1500..1800, round 1 | 4 | −0.93% | −3.36% | −3.43% |
+| UT2003, round 2 | 4 | −0.93% | −4.69% | −5.60% |
+| Deus Ex 1600..1990, two rounds pooled | 8 | −0.71% | −0.89% | +0.90% |
+| StarCraft 4800..5300 | 3 | −0.10% | −0.03% | +3.04% (n=3) |
+| GTA III 215000..225000 (snapshot) | 10 | −0.98% | −4.17% | −2.29% |
+
+On UT2003 all 8 paired reps were between −6.3% and +0.03% in cycles.
+Other arms measured:
+
+- **`--uop-poor-work=8` on top of the fix.** UT2003 −1.03% instructions,
+  Deus Ex −0.67%: no gain over the fix alone, with noisier cycles. The
+  default stays 16.
+- **`--uop-retry-ladder=15` (bit 8: halve on loop-too-big).** Deus Ex
+  −0.81% instructions, cycles median −3.96%, 3 reps. It clears softdrv's
+  loop-too-big. Left for whoever flips the SSE set (§25.6 needs the bit-8
+  check on H3/SC/c3).
+- **`--uop-sse --uop-sse-native --uop-retry-ladder=15`.** UT2003 −0.48%
+  instructions and cycles noise, although threaded instructions in the
+  census fell 29%. The SSE block is not where UT2003's host time goes.
+
+**Verdict: the WORK fix lands default-on** (a scoring bug that §21.1's rule
+never intended). `--uop-poor-work` is unchanged.
+
+### 40.6 Tests and native code
+
+- Tests, all PASS: `test-uop-compiler`, `test-uop-opt` (every arm),
+  `test-uop-opt-identity`, `test-uop-context-flags`, `test-uop-evict`,
+  `test-uop-fast-callfree`, `test-uop-fast-entry-state`,
+  `test-mmx-x87-lazy-fuzz`, `test-delphi-fold`,
+  `test-same-block-self-modifying-code`.
+- Native code, arm64 (laptop; `native/` in the run), base b38bff54a → this
+  change:
+
+  | function | SM Ion | V8 TurboFan |
+  |---|---|---|
+  | `$th_uop_enter` | 1600 → 1600 B | 7040 → 7040 B |
+  | `$th_uop_enter_opt` | 2720 → 2720 B | 9920 → 9920 B |
+  | `$uop_run` | 2472 → 2472 B | 14304 → 14304 B |
+  | `$uop_census_exit` (census only) | 276 → 324 B | 224 → 608 B |
+  | `$uc_flush_stubs` (compiler) | 1008 → 1084 B | 2720 → 2912 B |
+
+  The hot path is unchanged. The census work lives in `$uop_census_exit`,
+  which only a `--uop-census` run calls, and the compiler change is cold.
+  x64 was not captured: the bench box had no SpiderMonkey or d8 shell.
+
+### 40.7 What is left, by size
+
+- **no-verdict** is the largest class everywhere except Unreal: UT2003
+  36%, Deus Ex 52%, StarCraft 76%. That is the hot gate, which §37 and
+  uop-hottable measured null as a table/map change. A leading single
+  block: engine.dll+0x10424ac0 (5 instructions, 6.5% of UT2003 entries).
+  It is a callee entered from the desk, too short for a trace on its own.
+- **poor** after the fix:
+  - UT2003 19.5% and Deus Ex 20.3%: short traces (7–15 instructions),
+    where `--uop-poor-work=8` did not pay.
+  - The `0/256 blk/entry, exit at head` programs (engine.dll
+    0x10453c72/c91/cc8, x87 stores) fail a guard at their first access on
+    every enter. That is the poor rule doing its job; why the guard fails
+    is the open question.
+- **live**: under 3% of threaded work everywhere once enters are no longer
+  counted, so the live-settle idea (§37) has nothing to win.

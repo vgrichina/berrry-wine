@@ -166,3 +166,36 @@ call-heavy code), call-indirect 41, head-unsupported 32, loop-too-big 29.
    a trivial API costs before optimising it.
 5. Sampler/vertex-layout state objects in the executor are still rebuilt per draw
    (`_setBlend` 1.4% of render worker busy); small.
+
+## Verdict census (2026-12-12, uop-verdicts)
+
+Evidence: `scratch/runs/20261212T1100Z-uop-verdicts/`; design notes in
+[uop-tier-design.md §40](../uop-tier-design.md).
+
+**Census setup.** A snapshot cannot carry `--uop-census`: the flag is in the
+run-config fingerprint. So the census ran from boot over uop-evict's route
+(`scripts/g3cen.sh`), batches 216000..218000.
+
+**Where the blocks go.** The tier runs 55% of the blocks. Threaded entries
+by verdict:
+
+| verdict | share |
+|---|---:|
+| no-verdict | 71.6% |
+| poor | 19.3% |
+| no-backedge | 3.6% |
+| call-indirect | 2.8% |
+
+The leading call-indirect heads are exe+0x5c4f80/88.
+
+**The fix.** It is now default-on: EXITR exits credit WORK. With it, poor
+falls to 14.7%. On the drive snapshot over 215000..225000 (10 reps per arm):
+
+| metric | change |
+|---|---:|
+| instructions | −0.98% |
+| cycles, mean | −4.2% |
+| cycles, median | −2.3% |
+
+Instructions are bimodal between runs (48.5–49.0 G or 52 G), so read these
+numbers as "not worse".

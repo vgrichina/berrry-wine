@@ -717,6 +717,9 @@
     (local $e i32)
     (local.set $e (global.get $eip))
     (if (i32.eq (local.get $e) (i32.load offset=4 (local.get $op))) (then (return)))
+    ;; the head block $run counted was a tier enter, not threaded work
+    (if (global.get $handler_hist_enabled)
+      (then (call $hot_block_hist_unrecord (i32.load offset=4 (local.get $op)))))
     (if (call $uop_cut_probe (local.get $e))
       (then (i32.store offset=44 (local.get $op) (i32.add (i32.load offset=44 (local.get $op)) (i32.const 1)))))
     (if (i32.eq (i32.load offset=36 (local.get $op)) (local.get $e))

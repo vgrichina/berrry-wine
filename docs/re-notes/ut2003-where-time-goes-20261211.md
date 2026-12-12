@@ -436,3 +436,45 @@ all of `$fpu_exec_reg` into it: 243 → 102 call sites). Ion keeps the guest
 load/store helpers (`$gl32`, `$gl64`, `$gs32`) as calls in the new arms, as it
 does on every 06 path; TurboFan inlines them. StarCraft, the integer-path
 guard, did not move.
+
+## Verdict census, corrected (2026-12-12, uop-verdicts)
+
+Evidence: `scratch/runs/20261212T1100Z-uop-verdicts/`. Design notes:
+[uop-tier-design.md §40](../uop-tier-design.md).
+
+**The "live 33%" above was tier work.** The block histogram counted every µop
+enter as a threaded entry of its head block. In the x87-tier window, 7.06 M
+of 40.8 M entries were enters. Now `$hot_block_hist_unrecord` takes the
+enters back out, and the JSON carries `tierEnters`. On the corrected
+histogram (b38bff54a, window 1600..1700):
+
+- Threaded x87 is 42.8 M instructions, 17.3% of 247 M threaded
+  instructions. The old figure was 64 M.
+- The tier runs 53 M blocks against 30 M threaded entries.
+
+Threaded x86 instructions by verdict:
+
+| verdict | share |
+|---|---:|
+| no-verdict | 35.8% |
+| poor | 27.0% |
+| head-unsupported | 24.5% |
+| no-backedge | 9.3% |
+| call-indirect | 1.1% |
+
+- **Head-unsupported** is the engine.dll SSE transform block
+  (0x1042efxx–0x1042f2xx). `--uop-sse --uop-sse-native
+  --uop-retry-ladder=15` cuts threaded instructions to 176 M (−29%). Host
+  instructions over the 1500..1800 window fell only −0.48% (3 reps), with
+  cycles in the noise.
+- **Poor** was partly a scoring bug: traces leaving through a RET they
+  cannot name credited no work (§40.4). The fix takes threaded instructions
+  to 230 M. Adding `--uop-poor-work=8` takes them to 208 M.
+- Box A/B of the fix (now default-on), window 1500..1800, 2×4 reps:
+  instructions −0.93%, cycles median −3.4% and −5.6%. `--uop-poor-work=8`
+  on top added nothing (−1.03% instructions).
+- What is left threaded:
+  - no-verdict 38.6%, with engine.dll+0x10424ac0 the single largest block
+    (5 instructions, 6.5% of entries, entered from the desk).
+  - The SSE block at 26%.
+  - Short poor traces.

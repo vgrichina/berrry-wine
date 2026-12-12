@@ -2908,6 +2908,37 @@
         (global.set $hot_block_hist_collisions
           (i32.add (global.get $hot_block_hist_collisions) (i32.const 1))))))
 
+  ;; A µop enter is not a threaded block: $run recorded the head block on its
+  ;; way into the enter op, and the program then ran in the tier. Under
+  ;; --uop-census, 07d $uop_census_exit takes that entry back unless the
+  ;; program left at its own head (then the threaded head block really runs
+  ;; next). Without this, the census counted every tier enter as threaded
+  ;; work at an installed head (UT2003: 7.06M of 40.8M "threaded" entries).
+  (global $hist_tier_enters (mut i32) (i32.const 0))
+  (func $hot_block_hist_unrecord (param $addr i32)
+    (local $slot i32) (local $ptr i32) (local $i i32) (local $cur i32)
+    (local.set $slot
+      (i32.and (i32.shr_u (local.get $addr) (i32.const 2)) (i32.const 0x7FFC)))
+    (block $done (loop $probe
+      (local.set $ptr (i32.add (global.get $HOT_BLOCK_HIST)
+        (i32.shl (local.get $slot) (i32.const 3))))
+      (local.set $cur (i32.load (local.get $ptr)))
+      (br_if $done (i32.eqz (local.get $cur)))
+      (if (i32.eq (local.get $cur) (local.get $addr))
+        (then
+          (if (i32.load offset=4 (local.get $ptr))
+            (then
+              (i32.store offset=4 (local.get $ptr)
+                (i32.sub (i32.load offset=4 (local.get $ptr)) (i32.const 1)))
+              (global.set $hist_tier_enters
+                (i32.add (global.get $hist_tier_enters) (i32.const 1)))))
+          (br $done)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $done (i32.ge_u (local.get $i) (global.get $HOT_BLOCK_HIST_COUNT)))
+      (local.set $slot (i32.and (i32.add (local.get $slot) (i32.const 1))
+        (i32.sub (global.get $HOT_BLOCK_HIST_COUNT) (i32.const 1))))
+      (br $probe))))
+
   (func $sib_consumer_hist_record (param $fn i32) (param $op i32) (param $info i32)
     (local $key i32) (local $slot i32) (local $ptr i32) (local $i i32) (local $cur i32)
     (global.set $sib_consumer_hist_total

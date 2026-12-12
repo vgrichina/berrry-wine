@@ -8229,6 +8229,9 @@ async function main() {
           window: { start: handlerHistWindowStart, stop: batch },
           ops: total, handlers: handlers.map(r => [r.id, r.hits]),
           blockHits: blockTotal, distinct: blocks.length,
+          // --uop-census only: µop enters taken back out of `blocks` (a head
+          // block whose program ran in the tier is not a threaded entry)
+          ...(e.get_hist_tier_enters ? { tierEnters: e.get_hist_tier_enters() >>> 0 } : {}),
           blocks: (HIST_JSON_BLOCKS ? blocks.slice(0, HIST_JSON_BLOCKS) : blocks).map(r => [r.addr.toString(16), r.hits]),
           mods, ...(uop ? { uop } : {}), ...(handlerHistCollection || {}),
           ...(edges ? { edges, edgeDrops: e.get_edge_hist_collisions() >>> 0, ...(edges.thunks ? { thunks: edges.thunks } : {}) } : {}),
