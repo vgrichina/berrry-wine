@@ -95,3 +95,56 @@ The notes below were the investigation before that:
 Programs PIT counter 0 with control 0xb8 (binary mode 4) at batch 5; that
 crashed until 58fe573c4. Now a 60 s `--headless-gl --no-threads` run reaches
 the in-car driving view (gauges, weapons panel, desert road). Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.
+
+## 2026-12-12: current default browser, steering unproven; no fix
+
+Evidence: `scratch/runs/interstate76-browser-first-driving-runtime-fix-20261212T3940/`.
+Published runtime `56d20eaed92e756aa4fbb3cf202cee8399d59c9f` (runtime-identical
+to launch HEAD `f8a5c8f6f`), loaded module SHA-256
+`f7b6c006aa74b60e3d61e312848056b8029d731e2c3811664c870044eb00e265`.
+Both fresh Chromium sessions reached the original canyon-wall cockpit without
+startup input, using registered `Nitro.exe -d3d t03`, its DLLs and `c:\data`
+working directory. Default guest Workers/deadline clock and running 22050 Hz
+audio were observed. Default WebGL selection fell back to the software GPU
+stream executor on this host; no renderer override was supplied. The passive
+endpoint enumeration was empty, so no independent live executor-identity claim
+is made. Audio audibility/quality was not tested.
+
+The requested first **steering** response was **not established**. The first
+821 ms balanced navigation ArrowLeft press produced a side-window glance and
+returned on release. This is not steering evidence: original `INPUT.MAP` and
+`KEYBOARD.MAP` distinguish `LeftArrow` steering from `GreyLeftArrow` glance.
+That session was fully stopped. A fresh ordinary session received one 832 ms
+balanced nonextended `Numpad4` press (trusted DOM key `ArrowLeft`, code
+`Numpad4`); ordinary WM_KEYDOWN/UP with VK 37 were consumed and the queue
+emptied. Its retained baseline/held/released images do not clearly show
+steering while stationary at the wall. The second diagnostic incorrectly
+sampled VK 100 instead of VK 37; those zeros prove no held/released VK 37
+state. No additional input was sent. No throttle, firing, deeper route,
+guest disassembly or memory patches were used. No generic emulator blocker
+reproduced, so there is no production fix or RED/GREEN claim.
+
+The exact original Arsenal.zip SHA-1 was verified. All 14 surviving files
+matched; 144 missing original files were restored. All 158 remained unchanged
+after both sessions. The missing browser manifest was served only from this
+run, using the existing corpus `fileRoot`/EXE recipe; no candidate manifest,
+generated configuration, installer run or new licence acceptance was written.
+All served bytes are hashed. The shared `binaries/dlls/msvcrt.dll` was not
+preflight-pinned; its identical served bytes from both scopes were retained
+as a unique input and checked against the surviving file.
+
+Node 24 locked full build passed with foreign shared WIP preserved; published
+source was separately compiled through an in-memory Git read view and all
+157 compiler-input hashes checked. LoadPE callers, public DirectInput across
+real TIDs 1–16, terminal stop, forced retirement, PIT mode 4 and buffered
+keyboard checks passed. An extra existing keyboard snapshot extraction test
+failed before execution with `Missing function input_sync_toggle_mask`; it
+was not changed. Download timeout/resume and the initial incomplete evidence
+audit are also retained as harness limitations, not game failures.
+
+Both game scopes exited normally: browser exit 0 with both output streams
+closed, guest memory released without pins, local server closed, temporary
+profiles removed and native supervision reporting no leaks. No remote box
+was created. CI status is recorded separately in the run; local checks do
+not establish CI success. The result remains a cockpit/no-fix observation
+with steering unproven, not a driving qualification.
