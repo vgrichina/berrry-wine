@@ -1,5 +1,7 @@
 # Tony Hawk's Pro Skater 2 demo
 
+Current browser evidence: [2026-12-12 first Left attempt and software fallback](thps2-browser-first-turn-20261212.md), including the missing 2:00/isolated-turn qualification and unresolved historical WebGL warning.
+
 Saved Telegram request #55 asks for the demo/shareware version. The pinned
 Windows demo is `Files/Demo/thps2.exe` from
 [Archive](https://archive.org/details/pro-skater-2): 28,785,118 bytes,
