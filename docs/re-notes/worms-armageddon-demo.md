@@ -305,3 +305,58 @@ Registered launch is verified; browser, full match, audio and FPS remain open.
 Current main already supplies the complete pinned wademo.zip -> WaDemo.exe SFX -> data1.cab -> game/ recipe. A fresh invocation of `node tools/fetch-candidate-corpus.js --id=worms-armageddon-demo` succeeded without changing it. This corrects the earlier older-checkout audit's missing-provenance limitation. All667 payload files total20639487 bytes, and original WaDemo.exe matches previously recorded SHA2567d6c456c0bd0f4bb197f0305e63e58aeb4868d325cc0110c74bb9d6e968c9bfd.
 
 The complete output inventory is test/candidate-corpus/worms-armageddon-demo-files.json; verify a pristine recovery with `node test/test-worms-armageddon-demo-recovery.js`. This is new acquisition/output verification only, not new human-turn/gameplay/audio/FPS or release acceptance. Private fixture terms and original runtime limitations remain unchanged.
+
+## Fresh current-main first human movement, 2026-12-12
+
+The original registered demo already responds to ordinary horizontal input;
+no emulator change or new regression was needed. Evidence is in
+`scratch/runs/worms-armageddon-current-first-movement-runtime-fix-20261211T3712/`.
+The fixture directory was entirely absent. The recorded
+`node tools/fetch-candidate-corpus.js --id=worms-armageddon-demo` recipe recovered
+all 667 inventory-pinned original files. The SFX and game SHA-256 values match
+the original pins above. This verifies cabinet extraction, not native installer
+acceptance. No substitute DLLs, guest patches or saved runtime state were used.
+
+The Node 24 locked full build passed; retained module SHA-256 is
+`fd30cea9bd4ac1b04215bae5eb554a4fffe222d485eb34abc0c2ffa627ff06b5`.
+All 157 compiler inputs matched the retained compiler facts. Build HEAD was
+`47860eab2c04a9ba1177a2e4f42ea4dc386ad5a8`, including the then-uncommitted
+SetParent lifetime guards subsequently published as `e767645d8`; the exact
+relevant working-tree patch is retained. The app retained its default service
+clock at 5000 blocks/second, cooperative threads, original media/settings/audio
+and rendering. No clock, optimizer or CPU-capacity override was used.
+
+Fresh `--app=worms_armageddon_demo --no-build --control-stdin --frozen`
+startup used the retained freshly built module, bounded runtime and ordinary
+input only. The title was reviewed at batch 1510, then Escape down/up at
+1510/1512. The main menu was reviewed at 1592; click (175,105) entered Single
+Player. After review at 1822, another click (175,105) selected Quick Game.
+The registered `spawnProcesses` route genuinely ran Landgen as guest pid 4004:
+it exited zero and merged two written files and 83 registry/INI keys. The
+initial blue Royalty/The Queen turn was identified as CPU and received no input.
+Only the necessary initial CPU action and settlement were allowed to reach
+the first Player One turn; no subsequent enemy turn was pursued.
+
+Player One/Worm 1 had a red arrow, red name and timer 60 at batch 77822.
+After 1500 idle batches its terrain-relative position remained approximately
+(318,240), timer 59. Exactly one Left down at 79322, 1500 held batches, and
+Left up at 80822 moved the active worm to approximately (291,242). It remained
+there at release+500 (81322) and release+1500 (82322), timer 58, against the
+same stationary terrain. Physical and async Left were false after release.
+The run immediately quit at 82322: game, driver, native supervisor and outer
+launcher all exited zero, both game output streams closed, no tracked processes
+leaked, and every receipt-listed PID was absent. Slots 1 and 3 covered the
+parent/child route and were released. No aiming, human attack, later enemy turn,
+match completion, performance or browser/audio qualification is claimed.
+
+An earlier separate startup scope is honestly UNKNOWN: a 10,000-batch command
+exceeded its 55-second ACK guard after last acknowledged batch 1110. The
+controller terminated the game (exit null, SIGTERM), observed both EOFs, and
+closed with driver/native/outer exit 1 and no tracked leak. That scope was
+never contacted again. The successful scope was a separate ordinary startup
+with smaller reviewed commands, not a continuation or defect repair.
+
+Focused Node 24 controls passed: `test-spawn-processes.js`,
+`test-dialog-setfocus-tabstop.js`, `test-control-input-command.cjs`,
+`test-service-clock.js`, `test-service-clock-wat-ticks.js`, and
+`test-host-stop-terminal.js`. The recovery test separately passed all 667 pins.
