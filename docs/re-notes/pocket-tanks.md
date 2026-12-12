@@ -2203,3 +2203,104 @@ Evidence and reproducible recovery recipes are in ignored
 `scratch/runs/pocket-tanks-browser-corrected-readiness-first-aim-20261212T4368/`.
 No workers, Python, Wine, capture/WARP/perf, deployment or Boat box were used.
 Box ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-12: corrected console adapter, local arena and first aim (4380)
+
+**One fresh original default-browser run reached a two-human local arena,
+changed the angle from 60° to 61° once, and stopped before firing.** This closes
+the narrow menu-to-arena music-transition and first-aim gap left by 4360/4368.
+Neither historical failure was a game/API defect. No production emulator source
+or tracked test was changed in this task.
+
+The run-only driver retains 4344's browser launch/capture/lifecycle base, through
+4368's command-loop and per-HMUSIC observation additions. The executed driver
+imports one tested adapter and readiness helper. A pending valid initialization
+can have `running=false`; input waits for the completed shell launch, one host,
+memory and the original live endpoint. Console errors are collected with their
+locations; a generic network 404 does not set launch failure. Production failed
+launch state and the explicit `[launchApp] failed:` fallback, page/Worker
+exceptions, page crash, stopped/closed identity, deadline, cancellation and
+collector-write errors remain terminal. No global catchall or readiness override
+was introduced. Installing the collector twice is rejected.
+
+Before the original launch, offline integration checks exercised that exact
+imported adapter and guard: benign prelaunch404 → Loading PE → running succeeds;
+genuine PE/production failure, Worker/page exception, trap, crash, closure,
+deadline, SIGTERM cancellation and collector failure cannot advance to readiness.
+Historical 4360/4368 rejection controls remain RED. A separately supervised
+Chrome authored page proved zero input while loading, trusted balanced click,
+release after an authored cancellation, capture/closed-page refusal, and actual
+Worker exception delivery through the single Puppeteer `pageerror` listener.
+The forwarding music observer preserves arguments, return values, PCM identity
+and records. Production launch-progress's29 cases, LoadPE caller gate and HTTP
+body/source checks pass. These are run-owned checks, not newly published tests.
+
+The original route used visible **Maybe Later**, **Start**, **2 PLAYER**, and
+both default player setup **Continue** buttons. The shipped readme explicitly
+identifies this mode as two humans. Mandatory weapon selection picked Dirtball,
+then used the visible **Random** button; the same readme documents that button
+as completing weapon selection for both players. It does not enable CPU play.
+No options, terms, imported save or guest state were changed. Two neutral arena
+views retain Player1's turn, `1st Volley`, both tanks and terrain. Terrain/tank
+pixels are identical; the blinking turn marker/HUD has204 changing pixels.
+One60ms balanced click on the visible Angle left-arrow at browser(377,617)
+changes the HUD60°→61° and19 barrel-region pixels. The released/persistent
+angle crop is identical, and the renderer reports buttons0 and no held keys.
+The actual guest input trace contains eight mouse downs and eight ups for the
+whole route. The document-level forwarding input collector sees downs only
+because the renderer captures releases earlier; it is not claimed complete.
+No Fire, keyboard input, shot, CPU turn, second aim or later match progress
+occurred. Stop followed the two bounded released-aim captures.
+
+Actual menu music loaded181840 bytes with flags516/rate44100 into
+HMUSIC3003121665. At the transition, its Stop and Free each return1; the owned
+voice closes once and the Free observation has zero music records. Only then
+does the original load278738 bytes of the pinned `music/ingame.it`, again with
+flags516/rate44100, into new HMUSIC3003121666 and Play returns1. The arena has
+only that running loop/ramp record, error0. At the final pre-Stop sample it has
+submitted1,959,936 bytes in944 writes, with256 distinct retained chunk hashes,
+1,858,200 nonzero PCM bytes,944 music-source starts and942 music-source ends.
+The menu write count stays5796 across the neutral and aim samples. Music
+attribution joins the HMUSIC record's voice to the actual stream and source;
+these are distinct from sample-effect sources. This proves real game Stop/free/
+new-play and changing in-game music drainage, without double music in the
+observed transition. It does not establish audible quality or proprietary timing.
+
+All141 original payload pins and the exact4120 music hashes are unchanged.
+The official pinned installer was data-extracted into the owned served overlay;
+no installer or terms acceptance ran. Manifest, configuration, saves and profile
+were fresh run-only state. Registered audio/render/thread, clock, CPU and memory
+settings were retained. Preflight checks matched362 HTTP bodies and158 canonical
+compiler inputs;277 successful actual response pins were retained. The actual
+module is `f959b398f85cdaa01fe5ce84bb5bf5b288838846bcb98c40608b5c8d5714ccc5`.
+Every comparable served body matches preflight. The run used BrowserLaunch4372's
+then-current shell candidate (`3b14c32d…`), which differs from its subsequently
+published8fb3abc shell (`b34ec49d…`). Gitf3b9ce857 plus the retained narrow
+`compiler-diff.patch` reconstructs the tested shell byte-for-byte; the recovery
+check proves the hash. Among114 tracked delivered-source checks, only that
+shell differs. This is not runtime acceptance of the later published shell.
+The module and original payload response pins remain exact. No foreign source
+was edited or adopted.
+
+The UI requested WebGL; a fresh context probe in the actual page returned no
+context. Active GPU and software-fallback identity therefore remain unknown,
+and no GPU, FPS or performance claim is made. Normal Stop reports memory
+released, no pinned memory and zero voices. Browser/native exits are0, browser
+stdout/stderr both reach EOF, profiles/server close, and both native scopes
+report `leaked=false` with all45 recorded PIDs absent. No incoming cancellation,
+deadline or disk trigger occurred. Nested guest/render retirement ACK details
+and independent complete collector coverage remain unknown. The collector
+records the expected page closure during final browser cleanup, zero page/Worker
+exceptions/crashes and no collector errors. The three404 URLs are now retained:
+`build-info.js`, `stdole32.tlb`, and its `.part000` fallback; the production
+launch completed successfully. Request-abort diagnostics are retained as well.
+
+Evidence and recovery are ignored
+`scratch/runs/pocket-tanks-browser-corrected-console-first-aim-20261212T4380/`.
+The prior34 IT suites, ramp/no-ramp PCM controls and three snapshot guards are
+unchanged and were not rerun for this notes-only outcome; no full build or new
+CI qualification is claimed. Post-close evidence-check construction mistakes
+(reserved JS name, too-broad animated-screen equality and a Git output-buffer
+limit) are recorded separately and caused no original retry. No workers,
+Python, Wine, capture/WARP/perf, deployment or Boat box were used. Boat box
+ID/state/expiry/create/delete/stop receipt are all null.
