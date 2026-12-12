@@ -2836,7 +2836,9 @@ GetTopWindow(hWnd) — 1 arg stdcall
     ;; Neither half of the window model may observe a reparenting that USER
     ;; rejected. In particular, $wnd_set_parent itself is intentionally void,
     ;; so validate handles and ancestry before calling it or the renderer.
-    (if (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+    ;; A raw row can be retired while its surface is being removed; NULL can
+    ;; even match an empty slot. Neither is a target or a new parent lifetime.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -2849,7 +2851,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
           (i32.eq (local.get $arg1) (i32.const 0x00010000)))))
     (if (i32.and
           (i32.ne (local.get $parent) (i32.const 0))
-          (i32.lt_s (call $wnd_table_find (local.get $parent)) (i32.const 0)))
+          (i32.eqz (call $wnd_lookup_live (local.get $parent))))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
