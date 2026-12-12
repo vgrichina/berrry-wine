@@ -2988,3 +2988,54 @@ Both native scopes report no tracked leaks. The original native scope ended
 profile closed. Guest/Worker memory-retirement acknowledgement is UNKNOWN.
 This is notes only: no new build, protected-regression run, performance,
 physical-audibility or Windows-parity qualification. No Boat box was created.
+
+## Special Edition: corrected default Nyleve first movement (2026-12-12)
+
+Run `unreal-special-default-nyleve-first-control-20261212T4216` corrects the
+previous ROOT assignment's route criterion. Registered Skip intro defaults to
+checked and supplies `Nyleve.unr?game=UnrealI.SinglePlayer`; requiring a prison
+menu route after that launch was incorrect. This is one fresh launch on that
+corrected default route, not another attempt to open the prior menu. The map
+request is recorded as `/installed/maps/nyleve.unr`, HTTP 200. No Escape,
+prison selection, CLI route replay, turn, firing or deeper exploration occurred.
+
+All 110 retained installed files (199898167 bytes) match run3572 before and
+after, including the authentic 10485-byte SoftDrv physical INI. Only the existing
+registered run-VFS Glide overlay applies. The standard isolated shared server
+passed all 581 pins, three aliases and the 206 range check; the invocation-owned
+page/element capture helper passed its authored checks before the game launch.
+Launch/attachment used `defaultViewport:null`, preserving 937x773 geometry.
+Workers, audio, deadline clock, threads and default renderer settings remained
+in place. Loopback-only delivery, blocked external page requests, empty ICE and
+`--bw-timezone=Etc/UTC` were retained.
+
+Ordinary OK dismissed Initial Configuration. The live 512x384 Glide world had
+health 100 and ammunition 50. Two stationary observations 8457.705 ms apart
+show the same wall ribs and ceiling light positions despite changing lighting.
+The page was focused, the foreground game HWND was 65542, and all physical keys
+were up. Exactly one trusted ArrowUp down/up pair followed. Its requested
+pre-capture hold was 250 ms; capture while held made the actual DOM interval
+489.780 ms. Physical key 38 was down in the held observation and all keys were
+up in the released and persistent observations. The wall ribs expand and the
+ceiling light leaves view while held; after release the camera remains close
+to the wall, including the observation 9846.490 ms later. HUD values remain
+100/50. Personally inspected stationary, held, released and persistent images
+support forward movement, rather than attributing animated lighting to control.
+
+Stop was requested immediately after this observation sequence. Guest stop
+acknowledged memoryReleased=true; Chromium exited 0 with both pipe EOFs, the
+server/profile closed, and both native scopes exited 0 with leaked=false.
+All 26 recorded native PIDs are absent. A shutdown pageerror, `Cannot read
+properties of null (reading 'terminate')`, also set the controller's failed
+flag during requested Stop. Its cause is unqualified; successful memory release
+and process closure do not erase this error. No second original or speculative
+lifecycle fix was attempted. No incoming signal was recorded in this run.
+
+The delivered module SHA-256 is
+`e7e6e1412cf36642bdfd071ea8a8f6ff2a221b91cf1cff4605b0ad2f6d1a6df2`;
+all 158 compiler input hashes match published `e7c872d66280e9c6b04b8a4989e51b85c5f3fe4c`.
+This is notes only: no core fix, new build or protected-fixture result. Actual
+Glide execution fell back to software after OffscreenCanvas rejected
+experimental-webgl; this does not qualify WebGL. First movement does not qualify
+full gameplay, audible quality, performance or Windows parity. No Boat box
+was created; its ID/state/expiry/create/delete/stop-receipt fields are null.
