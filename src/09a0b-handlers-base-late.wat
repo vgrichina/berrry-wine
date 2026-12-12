@@ -2317,23 +2317,38 @@
   ;; Validate one Win9x-length filename before handing it to the host string
   ;; decoder. Besides keeping an unmapped pointer out of JavaScript, reject
   ;; wildcards: GetCompressedFileSize names one file, not a search pattern.
-  ;; Return a Win32 error code, or zero.
+  ;; Return a Win32 error code, or the negative validated byte count (including
+  ;; NUL). Shared storage has no linear alias; read each authority byte. A
+  ;; WCHAR can straddle independently backed pages or shared allocations.
+  (func $compressed_file_byte_bad (param $at i32) (result i32)
+    (if (result i32) (call $shared_heap_address (local.get $at))
+      (then (i32.const 0))
+      (else (i32.eq (call $g2w_affine_span (local.get $at) (i32.const 1))
+        (global.get $NULL_SENTINEL)))))
+
   (func $compressed_file_path_error
       (param $path i32) (param $wide i32) (result i32)
-    (local $i i32) (local $step i32) (local $wa i32) (local $ch i32)
+    (local $i i32) (local $step i32) (local $at i32) (local $ch i32)
     (if (i32.eqz (local.get $path))
       (then (return (i32.const 87)))) ;; ERROR_INVALID_PARAMETER
     (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
     (block $too_long (loop $scan
       (br_if $too_long (i32.ge_u (local.get $i) (i32.const 260)))
-      (local.set $wa (call $g2w_affine_span
-        (i32.add (local.get $path) (i32.mul (local.get $i) (local.get $step)))
-        (local.get $step)))
-      (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+      (local.set $at (i32.add (local.get $path) (i32.mul (local.get $i) (local.get $step))))
+      (if (i32.or (i32.lt_u (local.get $at) (local.get $path))
+                   (call $compressed_file_byte_bad (local.get $at)))
         (then (return (i32.const 87)))) ;; ERROR_INVALID_PARAMETER
-      (local.set $ch (call $load_char (local.get $wa) (local.get $wide)))
+      (local.set $ch (call $gl8 (local.get $at)))
+      (if (local.get $wide) (then
+        (if (i32.or (i32.eq (local.get $at) (i32.const -1))
+                     (call $compressed_file_byte_bad (i32.add (local.get $at) (i32.const 1))))
+          (then (return (i32.const 87))))
+        (local.set $ch (i32.or (local.get $ch)
+          (i32.shl (call $gl8 (i32.add (local.get $at) (i32.const 1))) (i32.const 8))))))
       (if (i32.eqz (local.get $ch))
-        (then (return (select (i32.const 0) (i32.const 2)
+        (then (return (select
+          (i32.sub (i32.const 0) (i32.mul (i32.add (local.get $i) (i32.const 1)) (local.get $step)))
+          (i32.const 2)
           (i32.ne (local.get $i) (i32.const 0)))))) ;; empty -> FILE_NOT_FOUND
       (if (i32.or (i32.eq (local.get $ch) (i32.const 0x2A))
                    (i32.eq (local.get $ch) (i32.const 0x3F)))
@@ -2346,44 +2361,53 @@
   ;; Query the opened file itself; enumeration must not supply a second identity.
   (func $get_compressed_file_size
       (param $path i32) (param $high_out i32) (param $wide i32) (result i32)
-    (local $err i32) (local $head i32) (local $valid i32) (local $handle i32)
-    (local $low i32)
+    (local $err i32) (local $i i32) (local $handle i32)
+    (local $low i32) (local $bytes i32) (local $wa i32) (local $high_wa i32)
     (local.set $err (call $compressed_file_path_error
       (local.get $path) (local.get $wide)))
-    (if (local.get $err)
+    (if (i32.gt_s (local.get $err) (i32.const 0))
       (then
         (global.set $last_error (local.get $err))
         (return (i32.const -1))))
+    (local.set $bytes (i32.sub (i32.const 0) (local.get $err)))
     (if (local.get $high_out)
       (then
-        ;; Validate each page fragment, not physical adjacency of the DWORD.
-        ;; Reject wrap before translating the optional second fragment.
+        ;; Validate byte storage, not physical adjacency of the DWORD.
+        ;; Reject wrap before examining the optional output.
         (if (i32.gt_u (local.get $high_out) (i32.const 0xfffffffc))
           (then (global.set $last_error (i32.const 87)) (return (i32.const -1))))
-        (local.set $head (i32.sub (i32.const 4096) (i32.and (local.get $high_out) (i32.const 4095))))
-        (if (i32.gt_u (local.get $head) (i32.const 4)) (then (local.set $head (i32.const 4))))
-        (local.set $valid (i32.ne
-          (call $g2w_affine_span (local.get $high_out) (local.get $head)) (global.get $NULL_SENTINEL)))
-        (if (i32.lt_u (local.get $head) (i32.const 4))
-          (then (local.set $valid (i32.and (local.get $valid) (i32.ne
-            (call $g2w_affine_span (i32.add (local.get $high_out) (local.get $head))
-              (i32.sub (i32.const 4) (local.get $head))) (global.get $NULL_SENTINEL))))))
-        (if (i32.eqz (local.get $valid))
-          (then
+        (loop $validate_high
+          (if (call $compressed_file_byte_bad (i32.add (local.get $high_out) (local.get $i)))
+            (then
             (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
-            (return (i32.const -1))))))
+            (return (i32.const -1))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $validate_high (i32.lt_u (local.get $i) (i32.const 4))))))
     ;; DesiredAccess=0 is the documented metadata-only open shape; it neither
     ;; materializes provider-backed bytes nor asks for read/write permission.
+    (local.set $wa (call $guest_span_in (local.get $path) (local.get $bytes)))
     (local.set $handle (call $host_fs_create_file
-      (call $g2w (local.get $path)) (i32.const 0) (i32.const 3)
+      (local.get $wa) (i32.const 0) (i32.const 3)
       (i32.const 0) (local.get $wide))) ;; OPEN_EXISTING
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
     (if (i32.eq (local.get $handle) (i32.const -1))
       (then
         (global.set $last_error (i32.const 2)) ;; ERROR_FILE_NOT_FOUND
         (return (i32.const -1))))
+    ;; The existing bridge writes one guest DWORD. A gathered optional output
+    ;; gives it a contiguous target even across two shared authority extents.
+    ;; Only successful queries scatter it back; failures preserve every byte.
+    (if (local.get $high_out) (then
+      (local.set $high_wa (call $guest_span_in (local.get $high_out) (i32.const 4)))))
     (local.set $err (call $host_fs_file_size_result
-      (local.get $handle) (global.get $reg_base) (local.get $high_out)))
+      (local.get $handle) (global.get $reg_base)
+      (if (result i32) (local.get $high_out)
+        (then (call $w2g (local.get $high_wa))) (else (i32.const 0)))))
     (local.set $low (i32.load (global.get $reg_base)))
+    (if (local.get $high_out) (then
+      (if (local.get $err)
+        (then (call $guest_span_release (local.get $high_wa) (i32.const 4)))
+        (else (call $guest_span_writeback (local.get $high_out) (local.get $high_wa) (i32.const 4))))))
     (drop (call $host_fs_close_handle (local.get $handle)))
     (if (local.get $err)
       (then
