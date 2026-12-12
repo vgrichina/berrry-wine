@@ -274,3 +274,41 @@ UE1 games picked their renderer per machine. Users with a 3dfx card got Glide at
 We have been running both games on that fallback. Every pixel is drawn by guest x86 code: about 24 instructions per pixel for the lit span, plus additive blends, palette expansion and the frame clear. It all runs through an interpreter whose best case, the compiled µop tier, already covers 64–85% of the blocks. That leaves about 63–130 ms of CPU per frame even though presentation costs almost nothing.
 
 The browser can already do what the 3dfx card did: Deus Ex on GlideDrv runs at about 20 fps on the same laptop. After that switch, the frame is the engine and UnrealScript code. That code is call-heavy x87 work that the tier compiles poorly, and it is the next thing to fix.
+
+## Verdict census (2026-12-12, uop-verdicts)
+
+Evidence: `scratch/runs/20261212T1100Z-uop-verdicts/`; design notes in
+[uop-tier-design.md §40](../uop-tier-design.md). The histogram no longer
+counts µop enters as threaded entries.
+
+**Deus Ex Training walk, batches 1700..1800.** The tier runs 87% of the
+blocks. Threaded instructions (81.5 M) by the block's verdict:
+
+| verdict | share |
+|---|---:|
+| no-verdict | 51.8% |
+| poor | 36.0% |
+| loop-too-big | 7.8% |
+| no-backedge | 3.2% |
+
+- Much of **poor** was a scoring bug, now fixed (default-on): a trace
+  leaving through a RET it cannot name credited no work. core.dll+0x1011a100
+  (61 instructions) alone was 8% of the threaded instructions. After the
+  fix, poor is 20.3% and threaded instructions are 65.5 M. On the box over
+  1600..1990: −0.71% instructions, cycles neutral (8 reps).
+- **loop-too-big** is softdrv.dll span loops (0x10d272cb, 0x10d27656). It
+  clears with `--uop-retry-ladder=15`: −0.81% instructions, opt-in.
+
+**Unreal SE Nyleve, batches 1800..1900.** This route needs an Enter at
+batch 1492: the click at 1490 did not dismiss the first-run MessageBox on
+the box. The tier runs 85% of the blocks. Threaded instructions (12.4 M)
+by verdict:
+
+| verdict | share |
+|---|---:|
+| poor | 59.2% |
+| no-verdict | 24.2% |
+| no-backedge | 10.0% |
+
+The poor traces are 7–13 instructions long and exit into a shared `ret 0xc`
+(core.dll+0x101011b0, 26% of threaded entries). The fix does not touch them.

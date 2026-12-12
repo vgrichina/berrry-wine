@@ -6418,8 +6418,12 @@
             (then (if (i32.eq (i32.load (local.get $S)) (i32.const 3))
                     (then (call $uc_xtag (i32.const 7) (call $uc_aT (i32.const 13) (i32.load offset=4 (local.get $S))) (i32.const 1)))
                     (else (call $uc_xtag (i32.const 9) (call $uc_aN (i32.load offset=4 (local.get $S))) (i32.const 0))))))
+          ;; an EXITR stub's +8 is the work a trace has done when it leaves
+          ;; at its RET (the RET's depth, plus the RET), for the poor test
           (if (i32.eq (i32.load (local.get $S)) (i32.const 3))
-            (then (call $uc_o1 (i32.const 113) (call $uc_aT (i32.const 13) (i32.load offset=4 (local.get $S))))))
+            (then (if (i32.load offset=8 (local.get $S))
+                    (then (call $uc_o1 (i32.const 84) (call $uc_aN (i32.load offset=8 (local.get $S))))))
+                  (call $uc_o1 (i32.const 113) (call $uc_aT (i32.const 13) (i32.load offset=4 (local.get $S))))))
           (if (i32.eq (i32.load (local.get $S)) (i32.const 1))
             (then (call $uc_o1 (i32.const 63) (call $uc_aN (i32.load offset=4 (local.get $S)))))
             (else (if (i32.eq (i32.load (local.get $S)) (i32.const 2)) (then
@@ -6522,6 +6526,14 @@
   ;; imm16), spend the block and go there. Any other address deopts back to
   ;; the threaded ret, ESP untouched, so the program never assumes where a
   ;; ret goes. In state (m md c cd); ESP is written after the compare.
+  ;; The work a trace credits when it leaves through EXITR at the RET (or
+  ;; folded RET) R: R's depth, plus R itself; 0 for a loop, as
+  ;; $uc_exit_work. Without it every trace ending in a ret it cannot name
+  ;; scored no work at all and was retired poor however long it ran.
+  (func $uc_ret_work (param $R i32) (result i32)
+    (select (i32.add (i32.load (call $uc_depth_p (local.get $R))) (i32.const 1)) (i32.const 0)
+            (global.get $uc_is_trace)))
+
   (func $uc_emit_ret (param $R i32) (param $pfx i32) (param $peel i32) (param $rae i32)
       (param $m i32) (param $md i32) (param $c i32) (param $cd i32) (result i32)
     (local $t i64) (local $d i64) (local $j i32) (local $n i32) (local $cand i32)
@@ -6543,7 +6555,7 @@
         (call $uc_load (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (i32.const 0) (local.get $t))
         (call $uc_emit (i32.const 112) (i32.const 4) (local.get $t) (call $uc_aN (i32.load offset=28 (local.get $R)))
           (call $uc_xstub)
-          (call $uc_stub_get (i32.const 3) (i32.wrap_i64 (local.get $t)) (i32.const 0) (i32.const 0)
+          (call $uc_stub_get (i32.const 3) (i32.wrap_i64 (local.get $t)) (call $uc_ret_work (local.get $R)) (i32.const 0)
             (local.get $m) (i32.or (local.get $md) (i32.const 16)) (local.get $c) (i32.or (local.get $cd) (i32.const 16)))
           (i64.const 0) (i64.const 0) (i64.const 0))
         (global.set $uc_n_retx (i32.add (global.get $uc_n_retx) (i32.const 1)))
@@ -6617,7 +6629,7 @@
       (i64.const 0) (i64.const 0))
     (global.set $uc_sm (global.get $UC_G)) (global.set $uc_smd (i32.const 0))
     (global.set $uc_sc (global.get $UC_G)) (global.set $uc_scd (i32.const 0))
-    (local.set $ex (call $uc_stub_get (i32.const 3) (i32.wrap_i64 (local.get $t)) (i32.const 0) (i32.const 0)
+    (local.set $ex (call $uc_stub_get (i32.const 3) (i32.wrap_i64 (local.get $t)) (call $uc_ret_work (local.get $R)) (i32.const 0)
                      (global.get $UC_G) (i32.const 0) (global.get $UC_G) (i32.const 0)))
     (local.set $n (call $uc_nsucc (local.get $R)))
     (if (i32.eqz (local.get $n))

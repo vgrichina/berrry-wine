@@ -4078,6 +4078,7 @@
       (global.get $SIB_CONSUMER_HIST_SIZE))
     (global.set $branch_hist_kind (i32.const 0))
     (global.set $hot_block_hist_collisions (i32.const 0))
+    (global.set $hist_tier_enters (i32.const 0))
     ;; (the edge records live in the pair matrix, zeroed above)
     (global.set $edge_hist_prev (i32.const 0))
     (global.set $edge_hist_collisions (i32.const 0))
@@ -4101,6 +4102,8 @@
   (func (export "get_hot_block_hist_base") (result i32) (global.get $HOT_BLOCK_HIST))
   (func (export "get_hot_block_hist_count") (result i32) (global.get $HOT_BLOCK_HIST_COUNT))
   (func (export "get_hot_block_hist_collisions") (result i32) (global.get $hot_block_hist_collisions))
+  ;; µop enters taken back out of the block histogram (04 $hot_block_hist_unrecord)
+  (func (export "get_hist_tier_enters") (result i32) (global.get $hist_tier_enters))
   ;; --edge-hist: 65536 {from,to,count,pad} records in the borrowed pair
   ;; matrix (see $edge_hist_record). Arm it before reset_handler_hist.
   (func (export "set_edge_hist") (param $on i32) (global.set $edge_hist_enabled (local.get $on)))
