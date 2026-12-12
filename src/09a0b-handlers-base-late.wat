@@ -1022,22 +1022,45 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
 
-  ;; 492: CreateDirectoryA — STUB: unimplemented
-  (func $handle_CreateDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $path_wa i32)
-    (local.set $path_wa (call $g2w (local.get $arg0)))
-    ;; CreateDirectoryA(lpPathName, lpSecurityAttributes) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_create_directory
-      (local.get $path_wa) (i32.const 0)))
-    (if (i32.load offset=0 (global.get $reg_base))
+  ;; CreateDirectory's provider reads at most 260 TCHARs. Gather only that
+  ;; window (or the earlier NUL), and retain it for the failure classifier.
+  ;; Both host calls must see the same guest-authoritative path.
+  (func $create_directory_input (param $path i32) (param $wide i32) (result i32)
+    (local $n i32) (local $at i32) (local $bytes i32) (local $wa i32) (local $result i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $n) (i32.const 260)))
+      (local.set $at (i32.add (local.get $path) (i32.shl (local.get $n) (local.get $wide))))
+      (br_if $done (i32.eqz
+        (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br $scan)))
+    (local.set $bytes (i32.shl
+      (if (result i32) (i32.lt_u (local.get $n) (i32.const 260))
+        (then (i32.add (local.get $n) (i32.const 1))) (else (i32.const 260))) (local.get $wide)))
+    (local.set $wa (if (result i32) (local.get $path)
+      (then (call $guest_span_in (local.get $path) (local.get $bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $result (call $host_fs_create_directory (local.get $wa) (local.get $wide)))
+    (if (local.get $result)
       (then (global.set $last_error (i32.const 0)))
       (else
         (global.set $last_error
           (if (result i32)
             (i32.ne (call $host_fs_get_file_attributes
-              (local.get $path_wa) (i32.const 0)) (i32.const -1))
+              (local.get $wa) (local.get $wide)) (i32.const -1))
             (then (i32.const 183)) ;; ERROR_ALREADY_EXISTS
             (else (i32.const 5)))))) ;; ERROR_ACCESS_DENIED
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
+
+  ;; 492: CreateDirectoryA
+  (func $handle_CreateDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; lpSecurityAttributes remains ignored by the current provider.
+    (i32.store offset=0 (global.get $reg_base) (call $create_directory_input
+      (local.get $arg0) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 

@@ -379,20 +379,9 @@
 
   ;; 351: CreateDirectoryW — STUB: unimplemented
   (func $handle_CreateDirectoryW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $path_wa i32)
-    (local.set $path_wa (call $g2w (local.get $arg0)))
-    ;; CreateDirectoryW(lpPathName, lpSecurityAttributes) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_create_directory
-      (local.get $path_wa) (i32.const 1)))
-    (if (i32.load offset=0 (global.get $reg_base))
-      (then (global.set $last_error (i32.const 0)))
-      (else
-        (global.set $last_error
-          (if (result i32)
-            (i32.ne (call $host_fs_get_file_attributes
-              (local.get $path_wa) (i32.const 1)) (i32.const -1))
-            (then (i32.const 183)) ;; ERROR_ALREADY_EXISTS
-            (else (i32.const 5)))))) ;; ERROR_ACCESS_DENIED
+    ;; lpSecurityAttributes remains ignored by the current provider.
+    (i32.store offset=0 (global.get $reg_base) (call $create_directory_input
+      (local.get $arg0) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
