@@ -584,3 +584,182 @@ disk; three WAT inputs had foreign WIP relative to HEAD, recorded with the
 actual module/hash pins and binary diff. This is a shared-tree build, with no
 claim of equivalence to a published compiler or ownership of foreign changes.
 The standalone decoder/reference checks do not depend on that Wasm module.
+
+## Bounded row/tick sequencing implementation, 2026-12-12 (4160)
+
+`lib/it-sequencer.js` now implements production row/tick transport as a
+standalone UMD module (`require` or browser `ITSequencer`). This is original
+IT music-file compatibility, with no guest disassembly, dumps, patches or game
+execution. **BASS_MusicLoad remains handle 0/error 41.** There is no PCM mixer,
+voice-effect/envelope evaluator, BASS integration or full-music fix in this
+change. Sample, pattern and instrument readers remain unchanged.
+
+Call `createSequencer(decodedHeader, decodedPatternTable, options)` with the
+existing instrument/header reader's result and pattern/order reader's result.
+Instrument/sample numbers are validated against the decoded header's mode and
+counts. Instrument descriptors remain a separate future voice-engine input;
+the transport neither evaluates them nor retains caller-owned metadata.
+`advance({maxTicks,maxOutputs,maxCommands})` returns `{events,commandsUsed,
+yieldReason,state}`. Each event identifies zero-based order, pattern, row,
+tick, rowCycle, rowStart, current speed/tempo, and exclusive integer
+`startFrame/endFrame` boundaries plus `frames`. `sampleRate` defaults to 44100
+and accepts integer 8000..192000. `rowCycle` distinguishes repeated SEx cycles;
+`rowStart` identifies an actual initial row read, not every tick-zero cycle.
+
+Initial row events retain channel, raw note/note-kind, instrument, volume,
+effect command and parameter, including explicit zero and null absence.
+Channel mute remains explicit. `disposition` describes the effect as
+`transport` or `voice-pending`; it does not mean that any note or voice effect
+was played. `applied` identifies suppression by the reference's row-delay
+reader. `timingApplied` records its Axx preprocessing exception. Repeated
+suppressed cycles emit tick events without retriggering initial command cells.
+A future voice engine must evaluate voice effects, delayed notes, instrument
+maps, envelopes, sample loops and PCM separately; none are silently advertised
+as already rendered here.
+
+Implemented timing controls use the pinned libxmp IT_210 flow rules:
+
+- Axx changes speed immediately; A00 leaves it unchanged. Rightmost applicable
+  speed/tempo/jump/break commands win. Axx is preprocessed even on row-delay
+  suppressed reads, matching `check_delay` in the reference.
+- T20..TFF sets BPM on tick zero. T01..T0F slides down and T10..T1F slides up
+  on nonzero ticks, clipping after each channel to 32..255. T00 repeats that
+  channel's previous slide; T10 explicitly remembers zero. A tempo set does
+  not erase remembered slides. Active slides clear on the next normal row
+  read and remain active through suppressed SEx cycles; tick zero of each
+  cycle skips the slide.
+- Bxx selects an order, including backward jumps. Cxx uses a binary row index,
+  combines with B in either channel order, and otherwise advances one order.
+  FE orders are skipped; a break beyond the destination's row count becomes
+  row zero. Empty patterns consume their full declared rows and ticks.
+- SB0 sets a per-channel loop target; SBx repeats x times, advances its target
+  past the loop end on termination, and retains targets across order changes.
+  A taken loop cancels earlier B/C; later C is blocked, but later B overrides
+  the loop. Competing channels are processed in ascending channel order.
+- The first SEx wins, including SE0. SEx repeats row cycles without replaying
+  initial notes/commands; SE0 also suppresses higher-channel initial commands
+  except preprocessed Axx. Loop/delay collisions and delay followed by B/C
+  match the pinned player: a break takes effect after the current cycle but
+  carries the outstanding row-delay counter into the destination pattern.
+
+The default stops at FF or the order-list boundary; it never invents an
+implicit whole-song restart. `loop:true` explicitly wraps to order zero,
+preserving current transport settings and increasing `restarts`. Explicit
+Bxx and SBx remain effective regardless of that option, so intentional loops
+continue in bounded increments. Empty/all-marker order lists terminate even
+with loop enabled. `reset()` restores initial defaults, counters and memories.
+`getState()`, reset results, advance results and command arrays are independent
+copies. Terminal discovery occurs when advancement next inspects the exhausted
+row; an exactly exhausted output budget can therefore return running before
+the following call discovers FF.
+
+Sample scheduling matches libxmp's ordinary IT tick mixer: **floor(sampleRate
+* 5 / (2 * BPM)) for every tick separately**, accumulated as safe integers.
+There is no fractional carry across ticks. For BPM127 at 44100Hz every tick
+has 868 frames; 96 ticks have 83328 frames. A continuous rational-clock
+accumulator would differ and is deliberately not substituted. The accepted
+rate range stays above libxmp's minimum tick buffer size even at BPM255.
+Nominal tracker time and truncated audio duration differ at fractional rates;
+they must not be conflated.
+
+All caps are fixed ceilings and can only be lowered: 256 orders, 254 patterns,
+50800 rows, 262144 cells at construction; 10 million total ticks per reset;
+4096 ticks and 4096 event outputs per call; 262144 cell inspections per call.
+A row read is atomic with respect to its command budget: insufficient budget
+returns `command-budget` without partially reading that row. Zero budgets
+perform no timed work. All order scans are bounded, including explicit wraps
+through marker-only lists. Invalid metadata/limits fail `ITSequenceError`;
+errors during transport require reset before further advancement. Error
+contexts identify order/pattern/row/tick/channel/command/parameter when relevant.
+
+Concrete unsupported timing boundaries are explicit, not discarded:
+S00 is refused because the pinned loader resolves it using pattern-local
+stored-row history while ITTECH does not define the playback-memory behavior
+across jumps/orders. S6x is refused because Schism's maintained
+[effect help](https://github.com/schismtracker/schismtracker/blob/master/helptext/pattern-editor)
+defines extra ticks, whereas this pinned libxmp loader maps it to a whole-row
+pattern delay. Neither original uses S00 or S6x. Undefined S0x, MIDI SFx, and
+unknown command extensions 27..31 also fail when executed. Other ordinary
+non-timing S commands and D..R/U..Z remain encoded voice commands, not evaluated
+effects. The implemented flow mode is IT_210, not a claim to emulate arbitrary
+third-party tracker quirks or all extended IT dialects.
+
+`test/test-it-sequencer.js` contains authored literal causal scenarios for
+speed/BPM changes, T slide memory, T00/T10/A00, clipping and channel priority,
+B/C ordering, skipped/end orders, empty rows/patterns, SB counts/targets and
+collisions, SEx cycles and suppression, delay/break destination persistence,
+reset, bounded intentional loops, independent state copies, malformed inputs,
+unsupported timing contexts, construction/call/lifetime caps, fractional tick
+rounding, incremental chunk equivalence and browser UMD loading. Twelve
+corrupted implementations must fail the same suite. Tracked tests contain no
+original media/tables and do not read retained runs.
+
+Independent evidence lives in
+`scratch/runs/pocket-tanks-it-row-tick-sequencer-implementation-20261212T4160/`.
+The reference is the **complete unmodified libxmp player/mixer**, compiled
+natively from commit `5c63c2f7809dc6f17342df738a3dde5ca65221c9`, not extracted
+metadata or an oracle generated by the new sequencer. `xmp-trace.c` calls
+`xmp_play_frame` and `xmp_get_frame_info`; the reference executes voice/effect
+mixing internally, but saves no PCM/audio. Its position/tick/speed/BPM/time
+and actual output-buffer frame counts are compared directly in memory.
+The production sequencer is still transport-only, so this is a playback
+**trace alignment** proof, not PCM equality or audible playback acceptance.
+
+Both originals are read in place from 4120's retained paths after exact
+length/SHA-256 checks. Comparison covers the entire first traversal until the
+first repeated order/row at tick zero:
+
+| Original | Orders | Rows visited | Ticks compared | Audio frames at 44100Hz | Nominal elapsed ms | Next reference position |
+|---|---:|---:|---:|---:|---:|---|
+| pocket.it | 0..19 | 1920 | 7680 | 6773760 | 153600 | order0/pattern1/row0/tick0, FF restart |
+| ingame.it | 0..15 | 2048 | 12288 | 10838016 | 245760 | order3/pattern7/row0/tick0, explicit B03 |
+
+Every compared tick agrees on order/pattern/row/tick/speed/BPM and sample
+count. These songs stay at BPM125: 20ms and 882 frames per tick exactly.
+libxmp frame-info time describes the **end** of the tick, while production
+`startFrame` describes its start. After that alignment, every first-traversal
+absolute end time agrees too. The repeat frame is excluded from cumulative
+first-traversal time comparison because libxmp resets/rebases its time there
+(intro20ms, ingame46100ms). The default production policy ends intro at FF;
+ingame follows B03 and exposes the same repeat position. Mutating an original
+C00 to C01 and B03 to B00 causes independent position comparisons to fail at
+ticks2688 and12288 respectively. No original table or media is stored in Git.
+
+Twenty additional authored IT modules compare 80 actual reference playback
+ticks each (1600 total), including tempo memory/slides, fractional rate44101,
+loop/jump/break priority, loop+delay, first SE0 and delayed-break persistence.
+Initial authored comparisons caught two real implementation errors: carrying
+SEx across a break and preprocessing Axx after SE0. The failed finite scopes
+are retained separately; the corrected complete suite passes. These are not
+failed game/emulator runtimes or concealed retries of a stale endpoint.
+
+Sources: Jeffrey Lim's primary
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT),
+and pinned libxmp
+[player.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c),
+[effects.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/effects.c),
+[flow.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/flow.c),
+[mixer.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mixer.c)
+and [it_load.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c).
+The retained recovery script pins the source archive, builds only reference
+code, and recompiles the tiny trace driver. The existing 4152 linker recovery
+remains unchanged; this native reference uses GCC/CMake instead. No new runtime
+dependency or source/installer execution in the emulator is introduced.
+
+Validation: Node24.18.1 first on PATH; locked full build PASS, sequencer literal
+fixtures/12 mutants RED, all three unchanged decoder suites, 1600 authored and
+19968 original independent playback-trace ticks, LoadPE caller gate and six
+protected BASS/PCM/STOP/lifecycle/LoadPE checks PASS. The initial validation
+scope finished exit1/leakedfalse after two protected tests passed because all
+three emulator slots were occupied; the remaining four tests had not started.
+A separate finite scope waited for free slot1, ran those four, and finished
+exit0/leakedfalse. No failed emulator test was retried. The tested Wasm is
+`47a18c5313a9d3b0cdbb626c1e9aad67ccf111f94c5f121985e928d9c3835ce7`;
+all158 compiler inputs match published `908d989d222ed65ee687c9ba1120c412b0c64aa7`
+and disk. This includes the separately published Requiem silence fix; it is
+not a change made by this sequencer task. Initial read-only Git pin probes hit
+Node's default1MiB output limit for three large WAT files; recalculating those
+pins with an explicit8MiB bound confirms zero foreign compiler inputs. Logs
+and the actual compiler/source pins are retained. No BASS/audio/filesystem
+source edits, Windows/Wine reference, emulator/game run, performance/capture,
+remote box, worker or deployment was used by this task.
