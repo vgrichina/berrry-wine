@@ -5446,7 +5446,7 @@ async function main() {
   // does in the browser.
   const nestedSyncMessage = () =>
     !!(ctx.exports && ctx.exports.get_sync_msg_depth && (ctx.exports.get_sync_msg_depth() | 0));
-  h.wait_single = (handle, timeout, entry = threadManager.captureNamedWaitEntry()) => {
+  h.wait_single = (handle, timeout, entry = threadManager.namedWaitEntryFor(handle, timeout)) => {
     return nestedSyncMessage()
       ? threadManager.waitSingleCooperative(handle, timeout, win32ThreadId())
       : threadManager.waitSingle(handle, timeout, win32ThreadId(), entry);
@@ -6086,10 +6086,10 @@ async function main() {
     // Nested real Workers reject named waits locally in guest-rpc; cooperative
     // instances still need the recursive-frame guard here.
     wh.wait_single = (handle, timeout, entry) => {
-      if (workerInstance) entry = threadManager.captureNamedWaitEntry();
       if (!threadManager._issuedAuthorityEvents.has((handle >>> 0) & 0x7fffffff)) {
         return h.wait_single(handle, timeout); // preserve existing local routing
       }
+      if (workerInstance) entry = threadManager.captureNamedWaitEntry();
       const e = workerInstance && workerInstance.exports;
       return e && e.get_sync_msg_depth && e.get_sync_msg_depth()
         ? threadManager.waitSingleCooperative(handle, timeout, (tid | 0) + 1)

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "5f375a5295f2e077a97ccc8a447ef436ecab00b012e811449b926de7489d5d3a",
+      "sha256": "62860afb27a299514a1d7fdf34f8d1fbdf5f1961e0dd34b09bc8144013b4ccc4",
+      "reason": "Append dos_raptor and dos_descent DOS registry entries and desktop rows; no callback or host-file ownership change"
+    }
+  ]
+}

@@ -908,11 +908,45 @@ Negative / not mine to change:
   Capturing only for authority-issued events (as `ThreadManager.waitSingle` already does)
   would remove it; the clock-scope test stubs `readlinkSync` per call, so memoizing the
   domain instead changes audited semantics.
+  **Fixed 2026-12-12 (cli-clockdomain):** `ThreadManager.namedWaitEntryFor` samples only
+  for a nonzero wait on an authority-issued event; both CLI adapters use it, and the
+  `--threads` guest-rpc wrapper no longer samples for polls/INFINITE. Box (EPYC, Node
+  24.22.1), Diablo II demo, fixed 20000 batches: `callerClockDomain` 1.6-1.9% of main-thread
+  CPU -> 0 (first 3000 batches: 18% -> 0); strace over 3000 batches: 147,758 `boot_id`
+  opens + 147,782 readlinks -> 1 + 26. Evidence scratch/runs/20261212T0130Z-cli-clockdomain.
 
 Next levers, ranked: fixed T&L cache misses in steady driving (~110 in the window by the
 `fixed-tl` counter, ~1 ms of guest CPU each in `$d9g_shader_emit` + `$d9cl_ps_emit`, plus
 a SHADER record the browser compiles);
 call-shaped µop declines (`ret`/`call`, 1.7M entries); x87 dispatch count.
+
+### Fixed T&L cache misses while driving were value-keyed variants (2026-12-11, evidence `scratch/runs/20261211T1900Z-gta3-tnl/`)
+
+The `fixed-tl` counter (stat 92) is honest: 52 misses in batches 215000..225000 on the
+null executor (791 since boot, 1609 shaders), each a `$d9g_shader_emit` + `$d9cl_ps_emit`
+pair and two SHADER records. A temporary census at each miss (occupancy, and the nearest
+cached key's differing words) showed the 128-slot cache **always full**, and the nearest
+entry differing only in values the program bakes as DEFs:
+
+| nearest-key difference | misses |
+|---|---|
+| TEXTUREFACTOR (desc+48; per-material greys 0x32323232, 0x65656565, 0x3f3f3f3f, 0x79797979...) | 29 (+1 with lights) |
+| lighting shape (light count, light types) | 12 |
+| vertex fog start, ±1 ulp of -22.0 (camera jitter) | 5 |
+| real stage-state differences | 5 |
+
+So the value variants filled the cache and evicted real shapes. Fix
+(`src/09akg-d3d9-gps.wat` `$d9g_tl_values`, `$d9g_tl_ps_c0`): TEXTUREFACTOR leaves the key
+and the fixed PS's c0 DEF is dropped and sent per draw as PS CONSTS (shadowed, sent only on
+change); finite vertex-fog start/end/density leave the key (normalized to 0,1,0 so the
+emitted shape is the same) and VS c44 is dropped and sent with the draw's matrices (or in the
+lit c40..c95 block). Same window: **52 → 12 misses, 104 → 24 shaders; 791 → 71 misses and
+1609 → 169 shaders since boot.** Pixel-exact: the software-executor PNG series along the
+g3snap route matches base, and `test/test-d3d9-gps-tl-value-consts.js` pins the shader count
+and pixels for TFACTOR, fog ranges and lit+fog. The same census on the fixed build: the cache
+now holds 59-67 of 128 slots, so the 12 remaining window misses are first-seen keys, not
+evictions: 10 light count/type changes (lighting shape S+4/S+48), 2 real stage-op changes.
+Nothing left to normalize there; fewer would need a cheaper emit, not a better key.
 
 ### CLI skip-intro (2026-12-10, evidence `scratch/runs/20261210T1945Z-gta3-skip/`)
 

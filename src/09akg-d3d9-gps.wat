@@ -143,7 +143,8 @@
   ;; staging, +78080 (unused, 23232: the old 16-entry fixed T&L cache),
   ;; +101312 guest VS cache 32 x {ptr, len, sum, d3d8 decl, id},
   ;; +101952 implicit-DCL table (16 words, see 09af1 $vc_implicit_dcl),
-  ;; +102400 (unused, 1024), +103424 DLT1 block (128 + 8 x 128), +104576
+  ;; +102400 fixed T&L fog VS c44 staging (16), +102416 its TEXTUREFACTOR
+  ;; PS c0 staging (16) ($d9g_tl_values), +102432 (unused, 992), +103424 DLT1 block (128 + 8 x 128), +104576
   ;; its shape key (64), +104640 DFX1 with the real matrices (288),
   ;; +104928 lit VS c40..c95 staging (56 x 16), +105824 its memo {valid,
   ;; len, matrices 128, DLT1 1152}, +107136 value-scratch IR (32 + 32 x
@@ -2628,6 +2629,7 @@
           (call $d3d_fixed_def (i32.add (local.get $m) (i32.const 107136)) (i32.const 43)
             (f32.const 0) (f32.const 0) (f32.const 1) (f32.const 3.4028234663852886e38))
           (call $d9g_harvest (i32.add (local.get $m) (i32.const 107136)) (i32.add (local.get $m) (i32.const 104928)))))))
+    (call $d9g_tl_values (local.get $d) (local.get $tab))
     ;; The cache (see "Resource caches"): the probe window comes from a hash
     ;; of the whole key -- the packed rows, the lighting shape and the d9ms
     ;; blend -- and an entry matches on the hash first, then byte for byte.
@@ -2679,7 +2681,8 @@
       (if (i32.eqz (call $d3d_fixed_bind_lighting (local.get $bundle) (local.get $D)
             (i32.add (local.get $m) (i32.const 103424))))
         (then (call $d3d_fixed_free (local.get $bundle)) (return (i32.const -28))))))
-    ;; Drop the matrix DEFs (op 81, c0..c11) and lighting's (c40..c95).
+    ;; Drop the matrix DEFs (op 81, c0..c11), lighting's (c40..c95) and
+    ;; the fog parameters' (c44, see $d9g_tl_values).
     (local.set $ir (i32.load offset=4 (local.get $bundle)))
     (local.set $i (i32.const 0))
     (block $ddone (loop $defs
@@ -2693,6 +2696,9 @@
       (if (i32.and (i32.eq (i32.load (local.get $rec)) (i32.const 81))
             (i32.and (i32.eq (i32.load offset=16 (local.get $rec)) (i32.const 2))
               (i32.and (i32.ge_u (i32.load offset=20 (local.get $rec)) (i32.const 16)) (i32.lt_u (i32.load offset=20 (local.get $rec)) (i32.const 43)))))
+        (then (i32.store (local.get $rec) (i32.const 0))))
+      (if (i32.and (i32.eq (i32.load (local.get $rec)) (i32.const 81))
+            (i32.and (i32.eq (i32.load offset=16 (local.get $rec)) (i32.const 2)) (i32.eq (i32.load offset=20 (local.get $rec)) (i32.const 44))))
         (then (i32.store (local.get $rec) (i32.const 0))))
       (if (i32.and (i32.and (i32.eq (i32.load (local.get $rec)) (i32.const 81)) (i32.ge_u (local.get $i) (local.get $first)))
             (i32.and (i32.eq (i32.load offset=16 (local.get $rec)) (i32.const 2))
@@ -2726,7 +2732,18 @@
     (if (global.get $d9ms_blend) (then (call $d3d_shader_vm_free (local.get $ir)))) ;; d9ms
     (if (i32.and (i32.ne (local.get $vs) (i32.const 0)) (i32.eqz (local.get $guest_ps)))
       (then
-        (local.set $ps (call $d9cl_ps_emit (i32.load offset=8 (local.get $bundle)))) ;; d9cl
+        ;; TEXTUREFACTOR (PS c0) goes out per draw ($d9g_tl_ps_c0): drop its DEF.
+        (local.set $ir (i32.load offset=8 (local.get $bundle)))
+        (local.set $i (i32.const 0))
+        (block $pdone (loop $pdefs
+          (br_if $pdone (i32.ge_u (local.get $i) (i32.load offset=16 (local.get $ir))))
+          (local.set $rec (i32.add (i32.add (local.get $ir) (i32.const 32)) (i32.shl (local.get $i) (i32.const 7))))
+          (if (i32.and (i32.eq (i32.load (local.get $rec)) (i32.const 81))
+                (i32.and (i32.eq (i32.load offset=16 (local.get $rec)) (i32.const 2)) (i32.eqz (i32.load offset=20 (local.get $rec)))))
+            (then (i32.store (local.get $rec) (i32.const 0))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $pdefs)))
+        (local.set $ps (call $d9cl_ps_emit (local.get $ir))) ;; d9cl
         (if (i32.eqz (local.get $ps)) (then (call $d9g_release (local.get $vs)) (local.set $vs (i32.const 0))))))
     (call $d3d_fixed_free (local.get $bundle))
     (if (i32.eqz (local.get $vs)) (then (return (i32.const -8))))
@@ -2752,6 +2769,69 @@
     (memory.copy (i32.add (local.get $e) (i32.const 1460)) (local.get $S) (i32.const 64))
     (global.set $d9g_tl_ps (local.get $ps))
     (local.get $vs))
+
+  ;; Values out of the fixed T&L key (gta3-tnl, 2026-12-11). GTA III keyed
+  ;; the cache on TEXTUREFACTOR (a per-material grey) and on a vertex fog
+  ;; start that moves by an ulp as the camera moves, so a full cache kept
+  ;; re-emitting shaders that differ only in a DEF literal. Both now go out
+  ;; per draw as CONSTS, like the matrices: TEXTUREFACTOR as PS c0
+  ;; ($d9g_tl_ps_c0, its DEF dropped before the PS emit), fog start / end /
+  ;; density (+ the DEF's -1/ln 2) as VS c44 (the DEF dropped with the other
+  ;; value DEFs; staged at mem+102400 and, when lit, in the c40..c95
+  ;; staging). The key keeps placeholders that pass 09aj's fog checks
+  ;; (0, 1, 0) only when the real values pass them too, so a draw the
+  ;; cascade refuses is still refused.
+  (func $d9g_tl_values (param $d i32) (param $tab i32)
+    (local $m i32) (local $f i32) (local $s f32) (local $e f32) (local $y f32)
+    (local.set $m (call $d9g_m))
+    (local.set $f (i32.add (local.get $m) (i32.const 102400)))
+    (i32.store offset=48 (local.get $d) (i32.const 0))
+    (if (i32.and (i32.load offset=136 (local.get $tab)) (i32.const 1)) (then
+      (local.set $s (f32.load offset=144 (local.get $tab)))
+      (local.set $e (f32.load offset=148 (local.get $tab)))
+      (local.set $y (f32.load offset=152 (local.get $tab)))
+      (f32.store (local.get $f) (local.get $s))
+      (f32.store offset=4 (local.get $f) (local.get $e))
+      (f32.store offset=8 (local.get $f) (local.get $y))
+      (f32.store offset=12 (local.get $f) (f32.const -1.4426950408889634))
+      (if (i32.and (i32.and (f32.le (f32.abs (local.get $s)) (f32.const 3.4028234663852886e38))
+              (f32.le (f32.abs (local.get $e)) (f32.const 3.4028234663852886e38)))
+            (i32.and (f32.le (f32.abs (local.get $y)) (f32.const 3.4028234663852886e38)) (f32.ne (local.get $s) (local.get $e))))
+        (then
+          (f32.store offset=144 (local.get $tab) (f32.const 0))
+          (f32.store offset=148 (local.get $tab) (f32.const 1))
+          (f32.store offset=152 (local.get $tab) (f32.const 0))))))
+    (if (global.get $d9g_tl_lit) (then
+      (memory.copy (i32.add (local.get $m) (i32.const 104992)) (local.get $f) (i32.const 16)))))
+
+  ;; TEXTUREFACTOR as PS c0 for a fixed T&L PS, through the PS constant
+  ;; shadow $d9g_ps_consts keeps (mem+864, valid mem+992): sent when it
+  ;; changed; the first send names all of c0..c7 so the shadow is exact.
+  (func $d9g_tl_ps_c0
+    (local $m i32) (local $s i32) (local $c i32) (local $p i32) (local $n i32)
+    (local.set $m (call $d9g_m))
+    (local.set $s (i32.add (local.get $m) (i32.const 102416)))
+    (local.set $c (call $d9g_rs (i32.const 60)))
+    (f32.store (local.get $s) (f32.div (f32.convert_i32_u (i32.and (i32.shr_u (local.get $c) (i32.const 16)) (i32.const 255))) (f32.const 255)))
+    (f32.store offset=4 (local.get $s) (f32.div (f32.convert_i32_u (i32.and (i32.shr_u (local.get $c) (i32.const 8)) (i32.const 255))) (f32.const 255)))
+    (f32.store offset=8 (local.get $s) (f32.div (f32.convert_i32_u (i32.and (local.get $c) (i32.const 255))) (f32.const 255)))
+    (f32.store offset=12 (local.get $s) (f32.div (f32.convert_i32_u (i32.shr_u (local.get $c) (i32.const 24))) (f32.const 255)))
+    (if (i32.and (i32.ne (i32.load offset=992 (local.get $m)) (i32.const 0))
+          (call $d3g_row_eq (i32.add (local.get $m) (i32.const 864)) (local.get $s) (i32.const 16)))
+      (then (return)))
+    (local.set $n (i32.const 1))
+    (if (i32.eqz (i32.load offset=992 (local.get $m))) (then
+      (memory.fill (i32.add (local.get $m) (i32.const 864)) (i32.const 0) (i32.const 128))
+      (i32.store offset=992 (local.get $m) (i32.const 1))
+      (local.set $n (i32.const 8))))
+    (memory.copy (i32.add (local.get $m) (i32.const 864)) (local.get $s) (i32.const 16))
+    (local.set $p (call $d9g_begin (global.get $GPS_OP_CONSTS) (i32.add (size-of GpsConsts) (i32.shl (local.get $n) (i32.const 4)))))
+    (store.field GpsConsts stage (local.get $p) (global.get $GPS_STAGE_PS))
+    (store.field GpsConsts pad (local.get $p) (i32.const 0))
+    (store.field GpsConsts first (local.get $p) (i32.const 0))
+    (store.field GpsConsts count (local.get $p) (local.get $n))
+    (memory.copy (i32.add (local.get $p) (size-of GpsConsts)) (i32.add (local.get $m) (i32.const 864)) (i32.shl (local.get $n) (i32.const 4)))
+    (drop (call $d9g_end (local.get $p))))
 
   ;; Slot $i (0..7) of the fixed T&L cache's probe window for key hash $h.
   (func $d9g_tl_slot (param $h i32) (param $i i32) (result i32)
@@ -4811,8 +4891,12 @@
       (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 77840)) (i32.const 0) (i32.const 12))
       (if (global.get $d9g_tl_lit) (then
         (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 104928)) (i32.const 40) (i32.const 56)))
-      (else (if (global.get $d9g_tl_nrm) (then
-        (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 104928)) (i32.const 40) (i32.const 4))))))
+      (else
+        (if (global.get $d9g_tl_nrm) (then
+          (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 104928)) (i32.const 40) (i32.const 4))))
+        ;; Fog c44 ($d9g_tl_values; the lit staging above carries it).
+        (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 102400)) (i32.const 44) (i32.const 1))))
+      (if (i32.eqz (local.get $guest_ps)) (then (call $d9g_tl_ps_c0)))
       (if (global.get $d9g_tl_tex) (then
         (call $d9g_vs_consts (i32.add (call $d9g_m) (i32.const 111616)) (i32.const 16) (i32.const 24))))
       (if (global.get $d9ms_blend) (then ;; d9ms

@@ -1664,3 +1664,36 @@ reached. They are not part of the sweep corpus.
 - **Not yet fetched**: Duke Nukem 1, Descent, Raptor, Jazz Jackrabbit,
   Arena, Daggerfall, C&C, Red Alert, Beneath a Steel Sky, Lure of the
   Temptress, Flight of the Amazon Queen, Death Rally, Halloween Harry.
+
+## Desktop titles, third batch, dos-batch3-a (2026-12-11)
+
+Liero, Duke Nukem 1, Halloween Harry, Raptor and Descent are registered and
+reach gameplay (see their `docs/re-notes/dos-*.md`). Liero's line in the
+section above is superseded: with `BLASTER=` in its entry it has SB sound, and
+both players pressing Done is scripted. Two titles of this batch are blocked:
+
+- **Jazz Jackrabbit shareware (Epic, 1994)**: `JAZZ.EXE` runs under the
+  Borland 16-bit DPMI host `DPMI.000`/`RTM.000` (1993). The run stops at
+  "DPMI error (400A): insufficient extended memory". The host reads the RTC
+  century via INT 1Ah AH=04, which the toy VM does not answer (AH=02/04 both
+  unhandled). Answering it, as a trial, moves the stop to "DPMI error (4004):
+  unrecognized hardware, run DPMIINST": the host checksums the BIOS at
+  F000:8000-FFFF, finds no entry for it in its machine table, and falls back
+  to flag bit 0x10 of its word at [0x401], which only its VCPI/EMS-style probe
+  (`463:1349`, followed by INT 67h AX=DE0A) sets. The toy VM has EMS but no
+  VCPI. Next step: implement VCPI presence/PIC-vector calls (DE00/DE0A) or
+  trace why the XMS probe at `463:12e5` (INT 2Fh 4300) is skipped when
+  [0x41b]&4. The RTC change was not landed on its own.
+- **Death Rally 1.1 shareware (Remedy, 1996)**: PMODE/W 1.24. The title
+  screen and "Now loading the game" are drawn, then it exits with "ESP Fatal
+  Error 13: Unable to allocate sufficient amount of Heap Memory!". PMODE/W
+  takes all of XMS (3BC0h KB, allocated and locked), yet every game buffer
+  (including a 4B00h-paragraph = 640x480 one) is served by real-mode INT 21h
+  AH=48h, about 637 KB in all, and the 19A2h-paragraph one is refused. The
+  same happens with sound set to None, so it is not the sound driver. The
+  extended pool apparently never serves PMODE/W's allocations; the exe is
+  packed, so the extender's allocator was not traced. Next step: find why
+  PMODE/W's DPMI 0501 path falls back to DOS memory (pool size it computed
+  from XMS 08h/0Ch, or a VCPI/raw path it prefers).
+- **Not tried by this batch**: Arena, Daggerfall, C&C, Red Alert, Beneath a
+  Steel Sky, Lure of the Temptress, Flight of the Amazon Queen (other batch).
