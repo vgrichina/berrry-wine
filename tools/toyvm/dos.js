@@ -4240,22 +4240,22 @@ class Machine {
           r.set('ax', 0);
           return true;
         }
-        // The RTC, read in BCD: AH=02h the time (CH hours, CL minutes, DH
-        // seconds, DL no daylight saving), AH=04h the date (CH century, CL
-        // year, DH month, DL day). The same clock as INT 21h AH=2Ah/2Ch, so
-        // the machine is at 1980-01-01 at tick zero. Borland's DPMI.000 reads
-        // the century to tell an AT RTC (19h/20h) from a machine without one.
-        if (ah === 0x02 || ah === 0x04) {
+        // The RTC time, in BCD: AH=02h (CH hours, CL minutes, DH seconds, DL
+        // no daylight saving). The same clock as INT 21h AH=2Ch, so the
+        // machine is at 1980-01-01 00:00 at tick zero.
+        //
+        // AH=04h (the RTC date) stays unanswered, on purpose: this machine
+        // has no RTC date. Borland's 16-bit DPMI hosts (DPMI16BI.OVL,
+        // DPMI.000) read the century to classify the machine: 19h/20h is an
+        // AT, which then needs VCPI or its BIOS checksum in the host's
+        // DPMIINST table, else "DPMI error (4004): unrecognized hardware";
+        // anything else takes the host's generic entry. Answering it stopped
+        // Tyrian 2000 at once (test-toyvm-borland-rtc-route.js).
+        if (ah === 0x02) {
           const bcd = (n) => ((Math.floor(n / 10) % 10) << 4) | (n % 10);
           const t = new Date(Date.UTC(1980, 0, 1) + this.ticks * 55);
-          if (ah === 0x02) {
-            r.set('cx', (bcd(t.getUTCHours()) << 8) | bcd(t.getUTCMinutes()));
-            r.set('dx', bcd(t.getUTCSeconds()) << 8);
-          } else {
-            const y = t.getUTCFullYear();
-            r.set('cx', (bcd(Math.floor(y / 100)) << 8) | bcd(y % 100));
-            r.set('dx', (bcd(t.getUTCMonth() + 1) << 8) | bcd(t.getUTCDate()));
-          }
+          r.set('cx', (bcd(t.getUTCHours()) << 8) | bcd(t.getUTCMinutes()));
+          r.set('dx', bcd(t.getUTCSeconds()) << 8);
           r.setResultCf(false);
           return true;
         }

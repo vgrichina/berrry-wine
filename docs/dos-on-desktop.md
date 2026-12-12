@@ -363,7 +363,9 @@ All of these are pinned by tests. None is specific to a game.
    interrupts through `push cs / pop ss` faults. Test: `test/test-toyvm-sload-gp.js`.
 25. **A VCPI server, opt-in** (`vcpi.js`; `dos.vcpi: true` in an entry,
    `--vcpi` on the runners). SMSW reads PE, INT 67h DE00-DE0C, the DE0C
-   switch both ways, EMS pages with physical homes, INT 1Ah AH=02/04, INT 21h
+   switch both ways, EMS pages with physical homes, INT 1Ah AH=02 (AH=04 stays
+   unanswered: a century sends Borland's 16-bit hosts to error 4004,
+   `test/test-toyvm-borland-rtc-route.js`), INT 21h
    AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. No registered title uses it
    yet (Jazz Jackrabbit gets into its protected-mode code with it).
 26. **Volatile code runs from wasm** (`emit.js` `$vguard`/`$vbits`,
