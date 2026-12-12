@@ -1005,11 +1005,21 @@
   ;; preconditions hold and no diagnostic needs the general path (edge
   ;; histogram, pending-context proof, a patched thunk, a deferred unload);
   ;; API logging is preserved exactly. Returns 1 when the call completed.
+  ;;
+  ;; glBegin and glEnd, and these setters outside Begin/End, take the same
+  ;; shortcut as the "outer" form: $gl_wat_encode_call exactly as
+  ;; $handle_gpu_api calls it (EAX its result), after the general path's
+  ;; pending MMX flush and overlapped-I/O poll. Nothing on that path yields,
+  ;; parks, re-enters the guest or moves EIP (no 09a8* GL code does), so the
+  ;; resource-pin scope and the callback/IO-retry bookkeeping around it in
+  ;; $win32_dispatch have nothing to act on. A raw-writer session keeps the
+  ;; general path. Quake II issues ~228K glBegin/glEnd pairs per 500 frames,
+  ;; each ~2 us of general dispatch above $handle_gpu_api.
   (func $gl_imm_dispatch (param $thunk_idx i32) (result i32)
     (local $meta i32) (local $name_rva i32) (local $route i32) (local $op i32)
-    (local $ctx i32) (local $esp i32) (local $vertex i32)
-    (if (i32.or (i32.lt_s (global.get $gl_immediate_mode) (i32.const 0))
-                (i32.eqz (global.get $gl_current_context)))
+    (local $ctx i32) (local $esp i32) (local $vertex i32) (local $outer i32)
+    (local $saved_return_eip i32)
+    (if (i32.eqz (global.get $gl_current_context))
       (then (return (i32.const 0))))
     (if (i32.or (i32.or (i32.ne (global.get $pending_armed) (i32.const 0))
                         (i32.ne (global.get $dll_drain_pending) (i32.const 0)))
@@ -1027,6 +1037,11 @@
     (local.set $route (call $gl_imm_dispatch_op (i32.load offset=4 (local.get $meta))))
     (if (i32.eqz (local.get $route)) (then (return (i32.const 0))))
     (local.set $op (i32.and (local.get $route) (i32.const 0xFF)))
+    (local.set $outer (i32.or (i32.lt_s (global.get $gl_immediate_mode) (i32.const 0))
+      (i32.le_u (i32.sub (local.get $op) (i32.const 21)) (i32.const 1))))
+    (if (i32.and (i32.ne (local.get $outer) (i32.const 0))
+          (i32.ne (i32.atomic.load offset=4 (global.get $WRITER_SESSION)) (i32.const 0)))
+      (then (return (i32.const 0))))
     (local.set $ctx (call $gl_list_context))
     (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
     ;; $gl_list_intercept captures exactly when a list is open and not replaying.
@@ -1061,6 +1076,19 @@
         (call $host_log (local.get $name_rva) (call $strlen (local.get $name_rva)))))
     (global.set $api_handler_depth (i32.add (global.get $api_handler_depth) (i32.const 1)))
     (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (if (local.get $outer) (then
+      (if (global.get $mmx_pend) (then (call $mmx_flush)))
+      (call $ovl_poll)
+      (local.set $saved_return_eip (global.get $api_return_eip))
+      (global.set $api_return_eip (call $gl32 (local.get $esp)))
+      (i32.store offset=0 (global.get $reg_base)
+        (call $gl_wat_encode_call (local.get $op) (call $g2w (local.get $esp)) (i32.const 0)))
+      (global.set $api_return_eip (local.get $saved_return_eip))
+      (global.set $api_handler_depth (i32.sub (global.get $api_handler_depth) (i32.const 1)))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $esp)
+        (i32.shl (i32.add (i32.shr_u (local.get $route) (i32.const 8)) (i32.const 1)) (i32.const 2))))
+      (if (global.get $api_log_on) (then (call $host_log_api_exit)))
+      (return (i32.const 1))))
     (local.set $vertex (i32.ge_u (local.get $op) (i32.const 29)))
     ;; Vertices only append to this instance's private primitive and change
     ;; no published value, so they take neither the lock nor its publish;

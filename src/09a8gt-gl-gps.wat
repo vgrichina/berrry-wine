@@ -1192,6 +1192,7 @@
   (func $glg_tex_dirty (param $wa i32)
     (local $e i32)
     (if (i32.eqz (global.get $glg_mem)) (then (return)))
+    (global.set $glg_pm_ok (i32.const 0))
     (local.set $e (call $glg_tex_slot (local.get $wa)))
     (if (i32.eq (i32.load (local.get $e)) (local.get $wa))
       (then (i32.store offset=16 (local.get $e) (i32.const 0))))
@@ -1782,6 +1783,7 @@
         (i32.or (i32.gt_u (i32.sub (i32.load offset=4 (local.get $st)) (i32.const 1)) (i32.const 12))
                 (i32.gt_u (i32.sub (i32.load offset=8 (local.get $st)) (i32.const 1)) (i32.const 12)))))
       (local.set $why (i32.const 0)))
+    (global.set $glg_pm_ok (i32.const 0))
     (if (local.get $why) (then
       (global.set $glg_draw_reason (local.get $why))
       (call $glg_decline (local.get $why))
@@ -1790,6 +1792,50 @@
       (global.set $glg_draw_reason (i32.const -1))
       (return)))
     (global.set $glg_need_raster (i32.const 1)))
+
+  ;; The last primitive's executor state (textures, samplers, shader,
+  ;; constants) and the per-triangle inputs it came from. Everything else
+  ;; $glg_prim reads (texenv, 1D selection, caps, fog colour, mip memo) is
+  ;; fixed for one $gl_sw_draw, so a triangle whose inputs match takes the
+  ;; ids without re-resolving each cache. Valid only inside the draw that
+  ;; wrote it, and only while nothing released an id since: every release
+  ;; inside a draw comes from a cache miss that rewrites this memo, a texel
+  ;; write clears it, and so does re-entering the executor.
+  (global $glg_pm_ok (mut i32) (i32.const 0))
+  (global $glg_pm_span (mut i32) (i32.const 0))
+  (global $glg_pm_tex (mut i32) (i32.const 0))
+  (global $glg_pm_flags (mut i32) (i32.const 0))
+  (global $glg_pm_border (mut i32) (i32.const 0))
+  (global $glg_pm_slot0 (mut i32) (i32.const 0))
+  (global $glg_pm_flags0 (mut i32) (i32.const 0))
+  (global $glg_pm_t1on (mut i32) (i32.const 0))
+  (global $glg_pm_t1e (mut i32) (i32.const 0))
+  (global $glg_pm_t1u (mut i32) (i32.const 0))
+  (global $glg_pm_t1v (mut i32) (i32.const 0))
+  (global $glg_pm_t1lin (mut i32) (i32.const 0))
+  (global $glg_pm_t1b (mut i32) (i32.const 0))
+  (global $glg_pm_q0 (mut i32) (i32.const 0))
+  (global $glg_pm_q1 (mut i32) (i32.const 0))
+  (global $glg_pm_t0id (mut i32) (i32.const 0))
+  (global $glg_pm_s0 (mut i32) (i32.const 0))
+  (global $glg_pm_t1id (mut i32) (i32.const 0))
+  (global $glg_pm_s1 (mut i32) (i32.const 0))
+  (global $glg_pm_ps (mut i32) (i32.const 0))
+  (global $glg_pm_fog (mut i32) (i32.const 0))
+  (global $glg_pm_env0 (mut i32) (i32.const 0))
+  (global $glg_pm_env1 (mut i32) (i32.const 0))
+
+  (func $glg_pm_hit (param $span i32) (result i32)
+    (i32.and (i32.and
+      (i32.and (i32.and (i32.ne (global.get $glg_pm_ok) (i32.const 0)) (i32.eq (global.get $glg_pm_span) (local.get $span)))
+        (i32.and (i32.eq (global.get $glg_pm_tex) (global.get $gl_sw_r_tex)) (i32.eq (global.get $glg_pm_flags) (global.get $gl_sw_r_flags))))
+      (i32.and (i32.and (i32.eq (global.get $glg_pm_border) (global.get $gl_sw_r_border)) (i32.eq (global.get $glg_pm_slot0) (global.get $gl_sw_r_slot0)))
+        (i32.and (i32.eq (global.get $glg_pm_flags0) (global.get $gl_sw_r_flags0)) (i32.eq (global.get $glg_pm_t1on) (global.get $rast_t1_on)))))
+      (i32.and
+        (i32.and (i32.and (i32.eq (global.get $glg_pm_t1e) (global.get $rast_t1_entry)) (i32.eq (global.get $glg_pm_t1u) (global.get $rast_t1_addr_u)))
+          (i32.and (i32.eq (global.get $glg_pm_t1v) (global.get $rast_t1_addr_v)) (i32.eq (global.get $glg_pm_t1lin) (global.get $rast_t1_linear))))
+        (i32.and (i32.eq (global.get $glg_pm_t1b) (global.get $rast_t1_border))
+          (i32.and (i32.eq (global.get $glg_pm_q0) (global.get $rast_t0_q_on)) (i32.eq (global.get $glg_pm_q1) (global.get $glg_q1_bad)))))))
 
   ;; Per-primitive classification and state. 1: the executor draws it and
   ;; the batch is ready for its vertices.
@@ -1804,6 +1850,7 @@
     (local.set $flags (global.get $gl_sw_r_flags))
     (block $ok
       (local.set $why (i32.const 3)) (br_if $ok (i32.ne (global.get $rast_gl_stipple) (i32.const 0)))
+      (local.set $why (i32.const 0)) (br_if $ok (call $glg_pm_hit (local.get $span)))
       (if (local.get $t1) (then
         (local.set $why (i32.const 11)) (br_if $ok (local.get $span))
         (local.set $why (i32.const 25)) (br_if $ok (i32.ne (global.get $rast_t1_op) (i32.const 0x10001)))
@@ -1830,12 +1877,24 @@
       (local.set $why (i32.const 0)))
     (if (local.get $why) (then (call $glg_decline (local.get $why)) (return (i32.const 0))))
     (if (i32.eqz (global.get $glg_gpu)) (then
+      (global.set $glg_pm_ok (i32.const 0))
       (call $glg_enter (i32.const 0))
       (if (i32.eqz (global.get $glg_gpu)) (then (return (i32.const 0))))))
     (if (global.get $glg_front_draw) (then (call $glg_front_current)))
     (if (global.get $glg_need_raster) (then
       (global.set $glg_need_raster (i32.const 0))
       (call $glg_raster)))
+    (block $resolved
+    (if (call $glg_pm_hit (local.get $span)) (then
+      (local.set $t0id (global.get $glg_pm_t0id))
+      (local.set $s0 (global.get $glg_pm_s0))
+      (local.set $t1id (global.get $glg_pm_t1id))
+      (local.set $s1 (global.get $glg_pm_s1))
+      (local.set $ps (global.get $glg_pm_ps))
+      (local.set $fog (global.get $glg_pm_fog))
+      (local.set $env0 (global.get $glg_pm_env0))
+      (local.set $env1 (global.get $glg_pm_env1))
+      (br $resolved)))
     (if (local.get $tex) (then
       (local.set $lin (i32.and (local.get $flags) (i32.const 1)))
       ;; A triangle samples the GL texture whole (every level, per-pixel
@@ -1887,6 +1946,29 @@
     (if (i32.eqz (local.get $ps)) (then
       (call $glg_decline (i32.const 26))
       (return (i32.const 0))))
+    (global.set $glg_pm_span (local.get $span))
+    (global.set $glg_pm_tex (global.get $gl_sw_r_tex))
+    (global.set $glg_pm_flags (global.get $gl_sw_r_flags))
+    (global.set $glg_pm_border (global.get $gl_sw_r_border))
+    (global.set $glg_pm_slot0 (global.get $gl_sw_r_slot0))
+    (global.set $glg_pm_flags0 (global.get $gl_sw_r_flags0))
+    (global.set $glg_pm_t1on (global.get $rast_t1_on))
+    (global.set $glg_pm_t1e (global.get $rast_t1_entry))
+    (global.set $glg_pm_t1u (global.get $rast_t1_addr_u))
+    (global.set $glg_pm_t1v (global.get $rast_t1_addr_v))
+    (global.set $glg_pm_t1lin (global.get $rast_t1_linear))
+    (global.set $glg_pm_t1b (global.get $rast_t1_border))
+    (global.set $glg_pm_q0 (global.get $rast_t0_q_on))
+    (global.set $glg_pm_q1 (global.get $glg_q1_bad))
+    (global.set $glg_pm_t0id (local.get $t0id))
+    (global.set $glg_pm_s0 (local.get $s0))
+    (global.set $glg_pm_t1id (local.get $t1id))
+    (global.set $glg_pm_s1 (local.get $s1))
+    (global.set $glg_pm_ps (local.get $ps))
+    (global.set $glg_pm_fog (local.get $fog))
+    (global.set $glg_pm_env0 (local.get $env0))
+    (global.set $glg_pm_env1 (local.get $env1))
+    (global.set $glg_pm_ok (i32.const 1)))
     (if (i32.eqz (i32.and (i32.and (i32.ne (global.get $glg_b_n) (i32.const 0))
             (i32.eq (global.get $glg_c_color)
               (select (global.get $glg_front_id) (global.get $glg_back_id) (global.get $glg_front_draw))))

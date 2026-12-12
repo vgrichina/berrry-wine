@@ -96,15 +96,69 @@ guest worker is the saturated thread, the freed time goes straight into frames.
 Frame identity: scheduling only, no guest semantics changed. A slice boundary
 is invisible to the guest; the same halts (budget, yield, input wake) apply.
 
+## GL front-end levers (gl-frontend, 2026-12-12)
+
+Evidence: `scratch/runs/20261211T2215Z-gl-frontend/`. Five changes landed as
+one commit:
+
+- **Transform cache** (`$gl_sw_xform_cached`, region `$GL_SW_XCACHE`). A
+  64-slot cache, keyed by draw epoch, maps a source vertex's bytes to its clip
+  record, so an indexed vertex is transformed once per draw instead of once
+  per index. It is bypassed in render workers, without the GL lock, and under
+  `$gl_sf_active`. The per-draw `proj*mv` product is memoized bitwise
+  (`$gl_sw_mvp`).
+- **`$glg_prim` memo.** A triangle whose texture, sampler and TMU1 inputs
+  match the previous primitive reuses the resolved texture, sampler and
+  shader ids. The memo is cleared at draw begin, on any texel write, and when
+  the executor is re-entered.
+- **Float fast path** in `$gl_state_array_element` (`$gl_af_z`/`$gl_af_n`): a
+  GL_FLOAT element that fits in one guest page is read with direct f32 loads.
+- **glBegin/glEnd** join the `$gl_imm_dispatch` fast path. Q2 issues 228K of
+  each per run. They are declined while a writer session is open.
+
+Pixel identity: the laptop software executor produced 6 of 6 identical frame
+PNGs (Q3 4850/4950/5002, Q2 1050/1150/1202) against base, with identical
+gl-gps draw and triangle counts. On the box, end.png and the render target
+were identical across all 6 arms × 3 reps.
+
+**Box results** (EPYC, 4 vCPU). `perf stat instructions:u`, gated to the
+measured window (`PERF_CTL_FIFO`, install..finish), `--optimized-wasm`,
+median of 3, cumulative ladder:
+
+| arm | Q3 null exec | Q2 null exec | Q3 software exec | Q2 software exec |
+|---|---|---|---|---|
+| base | 69.22G | 53.23G | 475.3G | 440.9G |
+| + xform cache | -1.1% | +1.3% | -0.2% | -0.4% |
+| + prim memo | -5.3% | -0.2% | -0.2% | -0.2% |
+| + float path | -3.8% | +0.1% | -0.7% | -0.6% |
+| + Begin/End | -3.7% | -1.7% | -0.5% | -1.0% |
+| + MVP memo (landed) | **-7.3%** | **-2.5%** | -0.3% | +0.5% |
+
+Run-to-run spread within one arm is 2-6% (null) and 1-2% (software), so only
+the Q3 null-executor total is clearly outside noise. Per-lever steps are not
+resolved.
+
+The software executor is about 85% of the window's instructions (475G vs
+69G), so the front end is a small share once the raster runs in the same
+process. The 19-23% front-end figure above is the WebGL Threads worker, where
+the executor runs elsewhere. There the null-executor column is the relevant
+one.
+
+Lever 5 (serial raster part) found no new serial work outside the flush in
+this config. The serial part is x86 plus the WAT front end plus present, and
+the front-end levers above are the share of it that this work shrank.
+
 ## What is left (ranked)
 
 1. x86 emulation, about 70% of the guest worker: uop tier (uop-hottable's lane).
-2. WAT GL front end, 19-23%. Memoize `$glg_prim`'s state/shader key per draw
-   instead of per triangle; add a float-array fast path in
-   `$gl_state_array_element`; for indexed draws, transform each vertex once per
-   lock/draw instead of once per index.
-3. Q2: `$win32_dispatch` overhead above `$handle_gpu_api` (~7%) for 20K
-   immediate-mode calls per frame. A batched GL thunk path would remove it.
-4. Laptop M1 Chrome and WebKit fps before/after were not measured (laptop load
+2. WAT GL front end: per-triangle `$gl_sw_emit` / `$glg_tri` setup is now the
+   largest remaining front-end cost. The Q2 vertex/colour/texcoord calls each
+   still go through `$gl_imm_dispatch` one at a time. Batching whole
+   Begin..End runs in one thunk visit would remove the per-call dispatch
+   entirely.
+3. Q2 PeekMessageA costs ~1.4 s per window in `shared_post_queue_total_count_tid`
+   + `lock_wnd_acquire` (message lane, not GL).
+4. Executor JS (software raster) dominates whenever it runs in-process.
+5. Laptop M1 Chrome and WebKit fps before/after were not measured (laptop load
    15-200 all session). Re-run `scripts/q3-browser.cjs --threads=1` there at
    load < 8.
