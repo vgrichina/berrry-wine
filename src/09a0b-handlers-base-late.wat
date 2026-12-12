@@ -993,24 +993,41 @@
   ;; that built-in map: an ISO mounted at D:\ reports DRIVE_CDROM from its own
   ;; mount record, and a mount at any other letter is answered too. 0 means no
   ;; mount claims the letter.
+  ;; A WCHAR may cross independent shared authority extents. Each byte is
+  ;; valid there even when a single width-two authority read is not.
+  (func $drive_type_char (param $at i32) (param $wide i32) (result i32)
+    (i32.or (call $gl8 (local.get $at))
+      (if (result i32) (local.get $wide)
+        (then (i32.shl (call $gl8 (i32.add (local.get $at) (i32.const 1))) (i32.const 8)))
+        (else (i32.const 0)))))
+
   (func $drive_type (param $root_g i32) (param $wide i32) (result i32)
-    (local $drive i32) (local $mounted i32)
-    (local.set $mounted (call $host_fs_drive_type
-      (if (result i32) (local.get $root_g)
-        (then (call $g2w (local.get $root_g)))
-        (else (i32.const 0)))
-      (local.get $wide)))
+    (local $drive i32) (local $mounted i32) (local $n i32) (local $bytes i32) (local $wa i32)
+    ;; Match this provider's existing sixteen-TCHAR reader, including its
+    ;; first NUL only. Do not demand a larger root span or a stricter path.
+    (if (local.get $root_g) (then
+      (block $done (loop $scan
+        (br_if $done (i32.ge_u (local.get $n) (i32.const 16)))
+        (local.set $n (i32.add (local.get $n) (i32.const 1)))
+        (br_if $done (i32.eqz (call $drive_type_char
+          (i32.add (local.get $root_g) (i32.shl (i32.sub (local.get $n) (i32.const 1)) (local.get $wide)))
+          (local.get $wide))))
+        (br $scan)))
+      (local.set $bytes (i32.shl (local.get $n) (local.get $wide)))
+      (local.set $wa (call $guest_span_in (local.get $root_g) (local.get $bytes)))))
+    (local.set $mounted (call $host_fs_drive_type (local.get $wa) (local.get $wide)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
     (if (local.get $mounted) (then (return (local.get $mounted))))
     (if (i32.eqz (local.get $root_g)) (then (return (i32.const 3))))
     (if (i32.ne
-          (call $gl_char
+          (call $drive_type_char
             (i32.add (local.get $root_g)
               (select (i32.const 2) (i32.const 1) (local.get $wide)))
             (local.get $wide))
           (i32.const 0x3A))
       (then (return (i32.const 1)))) ;; DRIVE_NO_ROOT_DIR
     (local.set $drive
-      (i32.and (call $gl_char (local.get $root_g) (local.get $wide))
+      (i32.and (call $drive_type_char (local.get $root_g) (local.get $wide))
         (i32.const 0xDF)))
     (if (i32.eq (local.get $drive) (i32.const 0x43))
       (then (return (i32.const 3)))) ;; DRIVE_FIXED
