@@ -4832,14 +4832,34 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
+  ;; Use the existing 260-TCHAR bounded guest scanner. Retain both non-NULL
+  ;; inputs through rename, then release in LIFO order.
+  ;; NULL destination keeps the current immediate-delete policy, with only
+  ;; the source gathered. Flags, BOOL, LastError and open handles stay under
+  ;; the existing handlers/providers' policies.
+  (func $move_file_ex_input (param $src i32) (param $dst i32) (param $wide i32) (result i32)
+    (local $src_bytes i32) (local $dst_bytes i32)
+    (local $src_wa i32) (local $dst_wa i32) (local $result i32)
+    (local.set $src_bytes (call $move_file_path_bytes (local.get $src) (local.get $wide)))
+    (local.set $src_wa (if (result i32) (local.get $src)
+      (then (call $guest_span_in (local.get $src) (local.get $src_bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (if (local.get $dst)
+      (then
+        (local.set $dst_bytes (call $move_file_path_bytes (local.get $dst) (local.get $wide)))
+        (local.set $dst_wa (call $guest_span_in (local.get $dst) (local.get $dst_bytes)))
+        (local.set $result (call $host_fs_move_file
+          (local.get $src_wa) (local.get $dst_wa) (local.get $wide)))
+        (call $guest_span_release (local.get $dst_wa) (local.get $dst_bytes)))
+      (else
+        (local.set $result (call $host_fs_delete_file (local.get $src_wa) (local.get $wide)))))
+    (call $guest_span_release (local.get $src_wa) (local.get $src_bytes))
+    (local.get $result))
+
   ;; 775: MoveFileExA(lpExistingFileName, lpNewFileName, dwFlags) — 3 args
   (func $handle_MoveFileExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg1)
-      (then (i32.store offset=0 (global.get $reg_base) (call $host_fs_move_file
-        (call $g2w (local.get $arg0)) (call $g2w (local.get $arg1)) (i32.const 0))))
-      (else
-        ;; lpNewFileName==NULL means delete on reboot — just delete now
-        (i32.store offset=0 (global.get $reg_base) (call $host_fs_delete_file (call $g2w (local.get $arg0)) (i32.const 0)))))
+    (i32.store offset=0 (global.get $reg_base) (call $move_file_ex_input
+      (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
@@ -5006,10 +5026,8 @@
 
   ;; 782: MoveFileExW(lpExistingFileName, lpNewFileName, dwFlags) — 3 args
   (func $handle_MoveFileExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg1)
-      (then (i32.store offset=0 (global.get $reg_base) (call $host_fs_move_file
-        (call $g2w (local.get $arg0)) (call $g2w (local.get $arg1)) (i32.const 1))))
-      (else (i32.store offset=0 (global.get $reg_base) (call $host_fs_delete_file (call $g2w (local.get $arg0)) (i32.const 1)))))
+    (i32.store offset=0 (global.get $reg_base) (call $move_file_ex_input
+      (local.get $arg0) (local.get $arg1) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
