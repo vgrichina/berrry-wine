@@ -384,3 +384,51 @@ The final fresh run has guest/controller exit0, both output EOFs, and native
 scope/launch exit0 with leaked=false. The outer tool nevertheless returned143;
 that anomaly is retained separately and is not reported as a clean outer exit.
 Evidence: scratch/runs/serious-sam-current-first-movement-runtime-fix-20261212T3720/.
+
+## 2026-12-12 current default browser startup interrupted (4328)
+
+ONE fresh ordinary browser launch verified the same 173 original members and
+172 manifest mounts against the 3720 pins. No files were missing, no recovery
+was needed, and all 174 payload/manifest pins remained unchanged afterward.
+Configuration and generated state were confined to the run's temporary browser
+profile/VFS. This retains the recorded cabinet provenance, not native installer
+acceptance. No new terms, substitute DLLs, settings changes, saves or snapshots.
+
+The original first-run Information dialog appeared and its OK click continued
+startup. The last reviewed capture shows **LOADING WORLD TEXTURES**. The initial
+Karnak room, initial autosave completion, NETRICSA Exit, two neutral room views
+and first ArrowLeft movement were **not reached or tested**. No movement key was
+sent. Default Threads, GL selection, audio and clock/CPU settings were preserved.
+The selected WebGL route logged an OffscreenCanvas context failure and used the
+software executor; this is not hardware-GPU evidence or a performance/audio claim.
+
+At 18:26:17.791Z the actual native supervisor, PID1932689/start92591762,
+received SIGTERM from an unknown sender, about99 seconds into its1000-second
+scope. It recorded and propagated cancellation to the controller and browser.
+Its disk guard had no trigger (minimum4,214,804,480 free bytes). This is an
+actual primary-scope cancellation, not an incidental ancestor's disappearance.
+The run-only lease guard includes the exact controller, native supervisor and
+browser, and excludes informational ancestors. Authored controls produced
+baseline RED / candidate GREEN / exact-reversion RED for healthy primary plus
+dead incidental ancestor; primary exit/reuse, endpoint closure, cancellation,
+deadline and disk-floor controls still reject. No global watchdog or native
+supervision implementation was changed, and no retry was made.
+
+The native receipt has SIGTERM, outer tool status143, leaked=false and both
+browser output EOFs; the browser itself ended with SIGKILL. Normal stop,
+memory-release ACK, guest/render retirement ACKs and final exception collection
+are UNKNOWN: cleanup and collector flush found a detached frame. Nine collector
+records before interruption contain no observed exception, but are incomplete.
+The sender/root cause is unresolved; no guest API, GL or input defect was proved,
+so there is no emulator fix or invented regression. Historical3720 outer143
+remains UNKNOWN independently.
+
+Node24.18.1 locked full build, authored capture/ArrowLeft prearmed release,
+collector positive controls, primary lease controls and six focused GL/input/
+clock/stop/LoadPE checks passed. Delivered WASM SHA256
+`86f55e7bcf03680c61368360829de29ba0bff1217c1ab3a8ecffb6093a0f71a0`
+matches all158 recorded compiler inputs and the verified browser delivery.
+The build was based on8c41e4285eba06f3018012047d3c7448d7c36153 with pinned
+PocketBass4320 WIP: three compiler and five tracked browser-source inputs differ
+from that commit, with recovery diffs retained. This is not a clean-HEAD build
+claim. Evidence: scratch/runs/serious-sam-default-browser-first-movement-runtime-fix-20261212T4328/.
