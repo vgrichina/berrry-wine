@@ -195,3 +195,63 @@ current main's existing `rclick`, with game/controller/native/outer exit0,
 both log EOF and no tracked process leak. The Node24 locked full build and
 LoadPE-caller gate passed. No RED/GREEN repair or new tracked test is claimed
 for this working route.
+
+## Default-browser startup; pickup/drop parked (2026-12-12)
+
+Evidence: `scratch/runs/dungeon-keeper-default-browser-first-control-runtime-fix-20261212T4276/`.
+One fresh registered `dungeon_keeper_demo` browser launch reached the actual
+initial dungeon: the heart, keeper hand, claimed floor, tutorial and 5000 gold
+were visible. No startup blocker was reproduced and no core fix or new build
+was justified. **Browser creature pickup/drop remains unverified.**
+
+All 166 installed files (19,754,866 bytes) matched 3608's SHA-256, size and
+original KDDATA catalog CRC pins; the installer anchor and browser manifest
+were unchanged. No recovery, substitute media/DLL, installation, new terms
+acceptance or physical configuration writes occurred. Generated state stayed
+in the run's private VFS/registry. All 752 served source/support/media/module
+pins matched the preflight. The loaded module was
+`269a44ff34e8f1cc1f601e2b733e7e6b14ae2e4a02c37c10830f1b8b64e7666f`,
+with all 158 recorded compiler inputs matching launch HEAD
+`5e7fdc114cc632333f1abba0bed57ef4d99fdce3`.
+`source.patch` retains unrelated peer JS work present at preflight; later peer
+publication does not make this a test of a later HEAD.
+
+Main and two secondary guest Workers, deadline clock, audio, threads,
+renderer and Skip intro were left at browser defaults. The observed backend
+was 2D DirectDraw with an OffscreenCanvas layer and the HTML presentation
+canvas; the GPU dropdown alone is not evidence of WebGL. No audio-quality,
+performance or Windows-parity claim is made. Capture-helper controls and all
+three structured exception-collector positives passed, including the
+String-only negative control and unchanged `defaultViewport:null` attachment
+geometry. Twenty protected test hashes were unchanged; they were not rerun.
+
+Escape dismissed the copyright/logo screen. Ordinary small DOM mouse
+movements steered the visible software cursor; the first menu click produced
+no visible transition, the menu naturally idled into credits, and Escape
+returned to it. A second visibly aligned Start New Game click produced the
+portal and then the actual dungeon. Pointer lock remained absent; no forced
+focus, host/guest warp, renderer input call or private game-state read was
+used. This does not reclassify 3608's finite terrain initialization as a
+CPU/optimizer defect.
+
+The independent board watcher's native supervisor received SIGTERM at
+17:08:28.281Z, before its deadline. Its receiver identity was
+`1777148:92123263`; Node exposes no sender siginfo, so the sender and cause
+remain UNKNOWN. The watcher/native tool scope exited 143 with no tracked
+leak. When that receipt was discovered after the initial-dungeon capture,
+the assignment was stopped and further runtime parked under the owner's
+unknown-SIGTERM rule. No two stationary dungeon views, qualified Imp hover,
+pickup or drop was attempted/completed; no ground contact is claimed.
+Natural heart animation and creature autonomy during unpaused observation
+are not player orders. No dungeon gameplay action or deeper objective was
+issued, and there was no retry.
+
+The original browser scope then closed normally at 17:09:44Z: native/tool and
+browser exit 0, both output EOFs, memory released, all three guest Workers
+destroyed, collector flushed before close, zero collected exceptions,
+server/profile/temp removed and slot 1 released. Dedicated Worker retirement
+ACK envelope remains unknown despite the visible destruction and memory
+release. All 39 recorded native receiver/descendant PIDs were absent. This is
+a notes-only startup observation with an operational stop, not successful
+browser pickup/drop qualification. CI is unverified; pending licences and the
+real-Windows reference requirement are unchanged. No Boat box was created.
