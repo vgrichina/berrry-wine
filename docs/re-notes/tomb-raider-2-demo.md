@@ -190,3 +190,56 @@ diagnostics, not performance results. Audio quality/browser behavior and the
 Options interaction remain untested. Load-PE caller gate passed; no new tests
 or artificial RED/GREEN repair claim. Existing shared-heap consumer and NE
 retirement fixes were preserved.
+
+## Default-browser first Venice movement (2026-12-12, task 4244)
+
+One fresh registered default-browser launch reached the Venice alley directly,
+and one balanced Up press moved Lara. No startup/control blocker reproduced;
+no runtime fix or new build was needed. Evidence:
+`scratch/runs/tr2-default-browser-venice-first-control-runtime-fix-20261212T4244/`.
+The original EXE, both DATA files, genuine COMCTL32 file and provenance still
+match all five 3592 pins. No recovery, download, installer, acceptance or media
+write occurred. Registered `FullScreenBPP=32` remained unchanged; no Options
+sheet or title route was manufactured.
+
+Tested source HEAD `f8208930292907f586090cdc48157ea3dbe8d61b`, delivered module
+SHA-256 `0e26d622c259b27e07e224a8383b46b5bd0cd17955f33dc716c7b5772c943252`.
+The retained build facts' 158 compiler inputs match published source; delivered
+files match the run's preflight pins. Node 24.18.1 drove the standard isolated
+development server and Chrome with defaultViewport:null; attaching preserved
+937x773 page geometry. Full support preflight checked 586 pins, three aliases
+and a 206 range response. Authored screenshot and structured exception-collector
+controls passed, including a String-only RED and actual caller/source stacks.
+External page requests were blocked, ICE servers empty, timezone Etc/UTC.
+
+Browser defaults retained Threads/guest Worker, deadline clock, enabled audio,
+Skip intro and requested WebGL. Actual rendering was the D3DIM/DirectDraw
+GPU-stream **software fallback**, recorded in its warning and device diagnostics.
+No renderer, CPU, clock, batch, memory or audio override was applied. Audio
+quality and performance were not evaluated.
+
+Two stationary alley observations, 7850.690 ms apart, show Lara facing the slope
+at the same floor joints and brick-wall corner. Exactly one trusted ArrowUp
+down/up pair followed: 250 ms before held capture, **587.500 ms actual DOM hold**
+including capture. Physical key 38 was down in the held observation and all
+keys were up after release and 11259.625 ms later. The held frame shows her
+running; released/persist frames show an idle position farther along the alley,
+with corresponding floor, wall-corner, slope and far-doorway displacement.
+Automatic camera following occurred without turn input. No turn, jump, fire,
+combat, pickup or deeper route was attempted; no numeric HUD value is inferred.
+
+The browser DLL graph differs from CLI3592: `lib/dll-registry.js` deliberately
+has no default COMCTL32 URL, and this app has no explicit DLL mount. Thus the
+browser reported builtin COMCTL32 imports, even though the unchanged genuine
+file served HTTP200 during preflight. This run does **not** extend CLI3592's
+genuine COMCTL32 PE/DllMain proof to the browser. No DLL substitution or registry
+change was made to force that path. Optional `stdole32.tlb` returned 404 while
+the existing `stdole2.tlb` served successfully; it did not prevent this response.
+
+Stop acknowledged guest-memory release. The structured collector flushed
+before browser close with zero runtime exceptions/rejections. Browser exit 0,
+both output EOFs, server/profile cleanup, three native receipts exit 0 with
+`leaked:false`, and absence of all 37 recorded PIDs were checked. No incoming
+SIGTERM occurred. Notes-only publication: no core changes, full build, protected
+suite rerun or CI qualification in this task. Existing COMCTL32/NE/shared-heap,
+DirectDraw/D3DIM, input, clock and GPU-close lifecycle fixes remain untouched.
