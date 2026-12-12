@@ -3590,6 +3590,50 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36))) ;; stdcall 8 args
   )
 
+  ;; The volume provider reads at most 16 TCHARs. Gather only through its
+  ;; bounded NUL, including a split WCHAR. Refresh before EACH provider call:
+  ;; earlier outputs may alias the root, just as on the direct-memory path.
+  (func $volume_information_provider (param $root i32) (param $wide i32)
+      (param $operation i32) (param $out i32) (param $capacity i32) (result i32)
+    (local $n i32) (local $at i32) (local $bytes i32) (local $wa i32) (local $result i32)
+    (if (local.get $root) (then
+      (block $done (loop $scan
+        (br_if $done (i32.ge_u (local.get $n) (i32.const 16)))
+        (local.set $at (i32.add (local.get $root) (i32.shl (local.get $n) (local.get $wide))))
+        (local.set $n (i32.add (local.get $n) (i32.const 1)))
+        (br_if $done (i32.eqz (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+        (br $scan)))
+      (local.set $bytes (i32.shl (local.get $n) (local.get $wide)))
+      (local.set $wa (call $guest_span_in (local.get $root) (local.get $bytes)))))
+    (local.set $result (if (result i32) (i32.eqz (local.get $operation))
+      (then (call $host_fs_drive_type (local.get $wa) (local.get $wide)))
+      (else (if (result i32) (i32.eq (local.get $operation) (i32.const 1))
+        (then (call $host_fs_volume_serial (local.get $wa) (local.get $wide)))
+        (else (call $host_fs_volume_label (local.get $wa) (local.get $wide)
+          (local.get $out) (local.get $capacity)))))))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
+
+  ;; A shared output can span adjacent authority allocations. Each output
+  ;; byte is guest-owned even when a single multi-byte authority access is not.
+  ;; Keep ordinary stores unchanged and scope the byte copy to this API.
+  (func $volume_information_store (param $at i32) (param $value i32) (param $bytes i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (loop $copy
+          (call $gs8 (i32.add (local.get $at) (local.get $i))
+            (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $copy (i32.lt_u (local.get $i) (local.get $bytes)))))
+      (else
+        (if (i32.eq (local.get $bytes) (i32.const 4))
+          (then (call $gs32 (local.get $at) (local.get $value)))
+          (else (call $gs16 (local.get $at) (local.get $value)))))))
+
   ;; Win98 ANSI output order is scalar fields, filesystem name, then label.
   ;; Each string is all-or-nothing: short buffers fail with error 111.
   ;; The W entry point intentionally retains the project's Unicode extension;
@@ -3598,28 +3642,28 @@
                             (param $name_size i32) (param $serial i32)
                             (param $max_comp i32) (param $wide i32) (result i32)
     (local $sp i32) (local $fs_flags i32) (local $fs_name i32)
-    (local $fs_size i32) (local $root_wa i32) (local $mounted_serial i32)
+    (local $fs_size i32) (local $mounted_serial i32)
     (local $cd i32) (local $length i32) (local $packed i32)
     (local $i i32) (local $at i32) (local $ch i32) (local $label_length i32)
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
     (local.set $fs_flags (call $gl32 (i32.add (local.get $sp) (i32.const 24))))
     (local.set $fs_name (call $gl32 (i32.add (local.get $sp) (i32.const 28))))
     (local.set $fs_size (call $gl32 (i32.add (local.get $sp) (i32.const 32))))
-    (if (local.get $root) (then (local.set $root_wa (call $g2w (local.get $root)))))
-    (local.set $cd (i32.eq (call $host_fs_drive_type
-      (local.get $root_wa) (local.get $wide)) (i32.const 5)))
+    (local.set $cd (i32.eq (call $volume_information_provider
+      (local.get $root) (local.get $wide) (i32.const 0) (i32.const 0) (i32.const 0)) (i32.const 5)))
     (if (local.get $serial)
       (then
-        (local.set $mounted_serial (call $host_fs_volume_serial (local.get $root_wa) (local.get $wide)))
-        (call $gs32 (local.get $serial)
+        (local.set $mounted_serial (call $volume_information_provider
+          (local.get $root) (local.get $wide) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (call $volume_information_store (local.get $serial)
           (select (local.get $mounted_serial) (i32.const 0x12345678)
-            (i32.ne (local.get $mounted_serial) (i32.const 0))))))
+            (i32.ne (local.get $mounted_serial) (i32.const 0))) (i32.const 4))))
     (if (local.get $max_comp)
-      (then (call $gs32 (local.get $max_comp)
-        (select (i32.const 221) (i32.const 255) (local.get $cd)))))
+      (then (call $volume_information_store (local.get $max_comp)
+        (select (i32.const 221) (i32.const 255) (local.get $cd)) (i32.const 4))))
     (if (local.get $fs_flags)
-      (then (call $gs32 (local.get $fs_flags)
-        (select (i32.const 0x4000) (i32.const 0x4006) (local.get $cd)))))
+      (then (call $volume_information_store (local.get $fs_flags)
+        (select (i32.const 0x4000) (i32.const 0x4006) (local.get $cd)) (i32.const 4))))
     (if (local.get $fs_name)
       (then
         (local.set $length (select (i32.const 4) (i32.const 3) (local.get $cd)))
@@ -3633,7 +3677,7 @@
               (i32.shl (local.get $i) (i32.const 3))) (i32.const 255)))
             (else (i32.const 0))))
           (if (local.get $wide)
-            (then (call $gs16 (local.get $at) (local.get $ch)))
+            (then (call $volume_information_store (local.get $at) (local.get $ch) (i32.const 2)))
             (else (call $gs8 (local.get $at) (local.get $ch))))
           (local.set $at (i32.add (local.get $at)
             (select (i32.const 2) (i32.const 1) (local.get $wide))))
@@ -3641,8 +3685,8 @@
           (br_if $copy_fs (i32.le_u (local.get $i) (local.get $length))))))
     (if (local.get $name_buf)
       (then
-        (local.set $label_length (call $host_fs_volume_label
-          (local.get $root_wa) (local.get $wide) (local.get $name_buf) (local.get $name_size)))
+        (local.set $label_length (call $volume_information_provider
+          (local.get $root) (local.get $wide) (i32.const 2) (local.get $name_buf) (local.get $name_size)))
         (if (i32.eq (local.get $label_length) (i32.const -1))
           (then (global.set $last_error (i32.const 111)) (return (i32.const 0))))
         ;; The native empty FAT-label query leaves ERROR_FILE_NOT_FOUND even

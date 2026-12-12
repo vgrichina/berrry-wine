@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "dd05b1669639ecbe2fc3703c6bfb6fa626e4a9a40832928912f360041f8692c1",
+      "sha256": "5e7bbd0f5274f8931d08bab1a4810ec46ae7a265328c6667de1156cfca590a4e",
+      "reason": "GetVolumeInformation A/W mapping: fs_volume_label writes each output byte through the current instance guest_write8 accessor, including HEAP_SHARED authority, retaining the bootstrap fallback. Existing character capacity check and root/label selection precede writes unchanged. Synchronous data access only; no guest code callbacks, yields, timers, owner changes, retained spans or state beyond this import. No other host function changed. Whole API public x86 authored VFS test covers both strings, all scalars, aliases, TIDs 1..16 and authority rejoin."
+    }
+  ]
+}
