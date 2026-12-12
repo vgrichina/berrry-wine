@@ -115,3 +115,66 @@ The current two-process path reaches the waiting room with the player listed,
 and the server accepts and exchanges protocol bytes. It has not yet been
 promoted to a gameplay test because the lobby's "Start now"/"Play" activation
 still needs a reliable headless route.
+
+## First local browser steering and release (2026-12-12)
+
+Fresh Chromium, published main `6d0fae27fa31befb3ad36fc7ff85b5b5335d0c80`,
+module SHA-256 `d9e4297ce032b9431e655bdf5b2d656fb21e99dab386be363e6e8d32fd03e867`:
+the registered `liquid_war` client already supports the requested first local
+arena control. No emulator change was needed. Evidence:
+`scratch/runs/liquid-war-browser-first-steering-runtime-fix-20261212T4044/`.
+
+The original archive matched SHA-1
+`d9e79831f40b3d10db0d0a43076f0ef24e9629c1`. Recovery filled missing files only;
+the three surviving originals matched the archive. All 51 original files,
+the existing common MSVCRT, and the browser manifest were unchanged afterward.
+Read the shipped `readme.txt`, `doc/html/rules.html` and `options.html` before
+controls. The manual describes moving the team's cursor, configurable direction
+keys, autonomous fighters, and the default wave effect. No settings were changed
+and no license acceptance was encountered.
+
+Ordinary Launch reached the textured menu with three Workers, the default
+deadline clock and registered renderer, and a running 11025 Hz audio context
+(audible output was not independently checked). Two brief mouse clicks aimed at
+Teams left the main menu visible; the first acquired pointer lock. These do not
+prove Teams-menu mouse activation. One balanced trusted Enter selected local
+Play and reached the first arena. No Net game, server or lobby was selected.
+The shell did attempt its background local auth/signal HTTP URLs, which returned
+404; no successful network room or guest network game is claimed.
+
+The only arena steering was one ordinary trusted DOM ArrowRight down/up,
+235.045 ms apart, through the production browser bridge. There was no separate
+WM/DirectInput injection, queue clearing, callback forcing, or clock, renderer
+or audio override. Five selected screenshots identify the red cursor by its
+eight bright rim dots, independently of moving army pixels:
+
+| Observation | Cursor center, browser pixels |
+|---|---|
+| Neutral first | (143.55, 331.84) |
+| Neutral 369 ms later | (143.38, 331.94) |
+| While Right held | (151.81, 332.75) |
+| Released | (157.14, 332.98) |
+| 309 ms after release observation | (157.63, 334.00) |
+
+The 1,998 pixels of the outer arena outline were identical across those five
+images. Cursor measurements allow two pixels for waves and rasterization;
+the roughly fourteen-pixel rightward displacement exceeds that uncertainty.
+The neutral cursor stays put, moves right during the hold, and retains its new
+location after release. Observation JSON precedes screenshot acquisition, so
+these are not exact guest simulation timestamps. Army following is **not
+established** by this short sequence; autonomous fighters and waves keep changing
+the surrounding image. Gameplay stopped immediately after the release-persistence
+observation. The guest memory was released, Chromium exited zero with both pipe
+EOFs, and its temporary profile was removed. No further gameplay run followed.
+
+Node 24 locked full build reproduced the tested module. Owner-thread send,
+shared DirectDraw state/mode/cooperative-window, production keyboard lParam and
+focus/release checks passed. The supplementary extracted
+`test-input-retrieval-order.cjs` failed on an unmodeled
+`shared_post_queue_enqueue_observed` seam in unchanged published inputs; the
+fixture and production queue were left untouched. The historical candidate
+test was read, not rerun with its old CLI key-up shortcut. The first offline
+image checker incorrectly assumed the textured inner border was static and
+used dark pixels contaminated by another cursor; its failure is retained.
+The final checker uses the outer outline and the red cursor's eight rim dots
+on the same original screenshots, without another runtime attempt.
