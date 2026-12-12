@@ -255,3 +255,73 @@ release. All 39 recorded native receiver/descendant PIDs were absent. This is
 a notes-only startup observation with an operational stop, not successful
 browser pickup/drop qualification. CI is unverified; pending licences and the
 real-Windows reference requirement are unchanged. No Boat box was created.
+
+## Fresh browser primary-scope lease; hover qualification limit (2026-12-12)
+
+Evidence: `scratch/runs/dungeon-keeper-primary-scope-first-control-20261212T4288/`.
+The new owner assignment superseded only 4276's overbroad auxiliary-watcher
+stop interpretation: an independent optional watcher ending does not revoke a
+positively live primary game/controller/native/browser lease. Actual primary
+termination, deadline, disk pressure, controller failure, memory release,
+closed endpoint and explicit owner cancellation still stop the scope. No
+watchdog or global cancellation code changed; no signal was ignored. This run
+used bounded board reads and launched no auxiliary watcher. Historical 4276
+receipts and unknown sender attribution remain unchanged.
+
+One fresh default-browser launch reached the initial dungeon. Two stationary
+views show the heart, owned floor, tutorial and 5000 gold. Sixteen pre-command
+runtime observations retained a running, memory-owning host and active main
+Worker endpoint 1; the controller also checked pinned native/controller/browser
+PID/start identities. There was no incoming primary signal or cancellation.
+The run ended at its own hover-qualification limit, **not** because an optional
+watcher failed.
+
+Ordinary paced DOM movements steered the visible menu cursor. The first menu
+click produced no transition; after further visible alignment, the orange
+outline/white Start New Game text qualified the second click, which produced
+the portal and then the dungeon. Finite terrain initialization completed
+without CPU, clock, batch, memory, audio, optimizer, renderer or threading
+overrides. All browser defaults, including Skip intro, remained unchanged.
+
+In the dungeon, floor/heart tooltip feedback and the empty hand were visible,
+but no owned Imp tooltip together with a pickable hand state was qualified.
+Further ordinary pointer movement caused unintended edge scrolling; one
+inward pointer correction did not restore a reliable view. The task then
+stopped at 17:22:55Z. No dungeon button press, pickup or right-button drop was
+attempted. **Browser pickup/drop remains unverified; no held-creature,
+empty-after-drop, release-persistence or ground-contact claim is made.** No
+dig, slap, attack, room, portal or objective input was issued. The Imps and
+heart animated autonomously during observation. The camera drift is disclosed
+as an unintended input response, not gameplay progress. Pointer lock remained
+null; no forced capture/focus, guest cursor warp, private creature fields,
+guest disassembly, dumps or patches were used. This evidence does not establish
+an emulator defect or justify a repair or second original run.
+
+All 166 originals (19,754,866 bytes), KDDATA catalog CRCs, installer anchor and
+manifest remained unchanged, with no recovery, substitute DLL/media, installer
+or new terms acceptance. Generated state was private VFS/registry state. All
+752 served pins matched preflight. Launch HEAD was
+`16c13282e1de1fba24f1f4d3b10456faf0a71bda`; the actual module SHA-256 was
+`87f87644b208fb7b9c8a5027e0a9382b16991e60dba6325a3c669abe5869d50a`.
+All 158 compiler inputs matched disk at preflight; the compiled dispatch file
+included the peer MoveFileEx4280 WIP, so this is not a clean published-HEAD
+build claim. Its exact source diff and compiler hashes are retained, alongside
+unrelated peer JS changes. No build or core change was made by this task.
+
+Capture-helper controls and all three structured exception-collector positives
+passed, including String-only RED and unchanged `defaultViewport:null`
+geometry. Twenty protected test hashes remained unchanged; they were not
+rerun. Main and two secondary guest Workers used the default deadline clock,
+audio and 2D DirectDraw OffscreenCanvas/HTML presentation. No WebGL,
+audio-quality, performance or Windows-parity claim is made. External browser
+networking was blocked, ICE servers were empty and timezone was Etc/UTC.
+
+Browser, native supervisor and outer tool exited 0 with both output EOFs,
+memory released, three guest Workers destroyed and the collector flushed
+before close with zero collected exceptions. The separate Worker retirement
+ACK envelope remains unknown. Server, profile and task temporary files closed;
+native tracked processes were absent and the owned slot was released. This is
+notes-only evidence of a healthy primary scope with an unresolved visible
+input qualification, not successful pickup/drop. CI is unverified. Pending
+licences, real-Windows references and the Tachyon/TA/AoE2/RA parks remain
+unchanged. No Boat box was created (ID/state/expiry/stop receipt all null).
