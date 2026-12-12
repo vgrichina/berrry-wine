@@ -201,3 +201,109 @@ Validation for this notes-only change: Node 24.18.1, locked full build PASS;
 `test-load-pe-callers-checked` PASS. The separate public music reproduction
 remains RED. No browser/gameplay run, Windows BASS reference, performance or
 audio-quality comparison was performed.
+
+## IT214 sample decoding stage, 2026-12-12 (4132)
+
+Implemented `lib/it-sample-decoder.js`, a reusable UMD library exporting
+`ITSampleDecoder` in browsers and the same API through Node `require`. This is
+sample-format data processing only. `BASS_MusicLoad` remains 0/error 41;
+sequencing, instruments, envelopes, effect memory and BASS voice integration
+remain unimplemented. This stage does not establish music playback.
+
+- `decodeIT214(bytes, frames, options)` returns native `Int8Array` PCM, exact
+  frame count, consumed end offset, and per-block payload extent/bit count.
+  `offset`/`endOffset` bound the input slice. Blocks reset width to 9 and the
+  single delta accumulator to zero every 32768 frames. Width changes consume
+  bits without emitting frames. Signed arithmetic wraps at 8 bits. Declared
+  block lengths own padding, including unused tail bytes; those bytes are
+  skipped when locating the next block. Bits never spill across that boundary.
+- `parseSampleHeader(bytes, offset)` retains all 80 IMPS bytes independently
+  of the input, plus parsed flags, signed-format information, C5 speed,
+  volume/pan, vibrato and both loop descriptors. Loop ends are exclusive frame
+  coordinates. Disabled loop coordinates/direction bits survive unchanged.
+- `loadITSampleTable(bytes, options)` bounds the main header, order/pointer
+  tables, sample headers, instrument/pattern extents and optional message.
+  Structural ranges cannot overlap; nonempty sample data cannot start within
+  one or decode across the next structural/data pointer. Every sample's format
+  and the aggregate allocation are checked before allocating PCM. Returns
+  indexed empty headers as well as populated samples. Instrument/pattern
+  contents are not interpreted by this loader.
+
+Errors have stable `ITSampleError.code` values `INVALID`, `TRUNCATED`,
+`UNSUPPORTED` and `LIMIT`. There is no partial result on failure. Populated
+samples must be compressed signed 8-bit mono with conversion byte 1; 16-bit,
+stereo, uncompressed/unsigned/other conversions and IT215 double delta error
+explicitly. Consistent with OpenMPT's
+[`ITSample::GetSampleFormat`](https://github.com/OpenMPT/openmpt/blob/master/soundlib/ITTools.cpp),
+conversion bit 2 selects double delta: compatible version 0x215 with conversion
+1 still describes IT214 compression, while conversion 5 is unsupported here.
+The supported main-header compatible versions are 0x214..0x215.
+
+Hard caps are 32 MiB input, 4 Mi frames per sample, 16 Mi total frames (one
+byte/frame), 256 sample headers, 1024 pointers and 128 Mi work units. Callers
+can lower caps through options named in exported `LIMITS`; raising them errors.
+Work units charge inspected header/table bytes and every compressed bit read,
+including control bits and block-length words; remaining structural scans have
+fixed table-count bounds. Shared input is refused until privately copied.
+No host decoder or production dependency is required, and this standalone
+library has no playback or guest-memory side effects.
+
+Authored tracked `test/test-it-sample-decoder.js` uses six literal compressed
+vectors and literal expected PCM, plus a byte-layout-authored two-block reset
+fixture. It covers all widths 1..9, all three control modes, signed steps and
+wrapping, single versus double delta, tail/payload boundaries, exact counts,
+truncations/selectors/invalid widths, loops/disabled direction bits/sustain and
+vibrato metadata, empty headers, pointer extents, overflow and cumulative caps.
+It runs the same suite against the browser export. Nine deliberately broken
+implementations must fail that suite (absent decoder, zero PCM, double delta,
+width change, delta reset, block count, frame count, payload end and ping-pong).
+It reads no retained runs or copyrighted media.
+
+Primary references are Jeffrey Lim's
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT),
+OpenMPT's [compression implementation](https://github.com/OpenMPT/openmpt/blob/master/soundlib/ITCompression.cpp)
+and libxmp's maintained
+[`itsex.c` at 5c63c2f7809dc6f17342df738a3dde5ca65221c9](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/itsex.c).
+The production JS is independently written; no OpenMPT code was ported.
+Libxmp credits its public-domain IT sample decompressor to Olivier Lapicque,
+with the buffered stream rewrite by Alice Rowan (2023–2024).
+
+Run `pocket-tanks-it214-sample-decoder-implementation-20261212T4132` contains
+`reference-check.cjs` and `original-sample-reference.json`. The JS check pins
+that libxmp source SHA-256, compiles its unchanged algorithm into reference-only
+Wasm with clang 18.1.3, and substitutes only includes plus bounded memory IO/ABI
+shims. It verifies all literal vectors and the block-reset fixture against the
+independent implementation; its IT215 switch also proves the nonzero vector
+would differ under double delta. Toolchain arguments, source/transformation/
+module hashes and the linker package are retained. The first attempt failed
+because wasm-ld was missing; its logs are retained, and the final check uses an
+extracted Ubuntu lld-18 package in this ignored run, with no system install.
+
+The original assets are read in place from the prior 4120 run's `extracted/`
+paths after checking the exact byte lengths and SHA-256 pins above. **All 21
+populated sample outputs match libxmp byte for byte**, not merely by nonzero
+content: intro has 10 samples/237677 frames; ingame 11/426469. Every compressed
+stream ends exactly at the next sample pointer or EOF; two intro empty headers
+are retained. Per-sample whole-output/reference hashes, bounded first/last
+64-byte hashes, frame counts, block extents and loop metadata are retained.
+Ingame's enabled ping-pong loops are samples 2, 4 and 9; samples 3, 8 and 11
+also retain their direction flag with loop enable clear. Neither samples nor
+loops are expanded, resampled, played or rewritten. No original media or full
+derived PCM is added to Git or copied into this run.
+
+Recovery: restore the three tracked files from this stage's commit, keep the
+prior asset paths or recover just those two assets with the pinned recipe
+above, then run `node <4132-run>/reference-check.cjs` from the checkout using
+Node 24. The run-dependent verification is intentionally not a tracked test.
+
+Validation: Node 24.18.1 with that version first on PATH; full build under
+`flock /tmp/wine-build.lock` PASS, all 158 compiler inputs matched current Git
+and the built module matched published SearchPath4124's module. Authored
+fixtures/negative controls and original-reference checks PASS. The unchanged
+`test-bass-compat-handlers`, `test-bass-pcm`, `test-audio-worklet-release`,
+`test-host-stop-terminal`, `test-pe-entry-return` and
+`test-load-pe-callers-checked` PASS; the PCM test explicitly retains music
+handle 0/error 41. Protected checks used one emulator slot sequentially with
+available-memory checks, and the finite native supervisor closed with exit 0,
+`leaked:false`. No game, installer, Wine, Windows ABI oracle, remote bench box,
+performance measurement, or deployment was used.
