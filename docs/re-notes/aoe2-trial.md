@@ -362,3 +362,50 @@ unknown and that outer layer is not certified as a clean exit. Earlier invalid-c
 unavailable-lock and pre-fix incomplete scopes remain recorded as such; they
 are closed and their endpoints were retired. This establishes first ordinary
 selection and movement, not gathering delivery, production or deeper gameplay.
+
+## 2026-12-12: default-browser first-unit attempt parked after unknown SIGTERM
+
+Run `aoe2-default-browser-first-unit-runtime-fix-20261212T4248` makes one
+actual AoE2 launch through the public browser shell's registered `aoe2` entry,
+with no launch options or app overrides. All 96 original 3596 media pins match
+before and after. Default guest Worker, threads, deadline clock, audio,
+renderer selection and Skip intro remain unchanged. The retained original
+EULA route reaches the rendered Single Player main menu; Coastal gameplay,
+villager selection and the one ground order are **not verified**.
+
+At `2026-12-12T16:25:47.017Z` the native supervisor receives SIGTERM with
+unavailable sender information, before its future deadline. Its receiver is
+PID/start `1710032:91871668`, target root `1710313:91871811`; the browser
+controller records the signal at `.021Z`. The attempted subsequent Single
+Player command is refused locally by the closed-scope guard and never reaches
+the browser. The native receipt records SIGTERM/143 and `leaked:false`; the
+browser receipt records SIGKILL and both pipe EOFs. All recorded native PIDs
+are absent after closure. Server/profile cleanup completes, but guest-memory
+release ACK and collector flush before browser close are unknown. No stale
+endpoint is contacted and no original retry is made. Enclosing-manager signal
+logs are needed before another original attempt; no sender is inferred from
+the subsequent supervisor forwarding audit.
+
+Before that original, a harness mistake tried to select the absent curated
+dropdown option and instead launched Notepad, which was stopped normally;
+its erroneous original-invocation label is explicitly corrected in evidence.
+A second pre-original admission refuses a concurrently changed support-file
+pin, with zero guest launches. Both closed scopes remain recorded. The actual
+AoE2 scope passes all 678 support/media/source/module hash/status checks,
+three aliases and the 206 range probe. Capture-helper controls pass with
+unchanged `defaultViewport:null` geometry (937x773), as do structured pageerror,
+CDP caller-stack, async rejection and Worker source-identity positives and the
+String-only negative. The original collector has three startup records and
+no captured exception; its unflushed termination cannot certify exception
+absence for the whole lifetime. The actual menu backing layer is 800x600;
+world 1024x768 mapping is not reached or qualified.
+
+This is notes only: no runtime fix, new build, protected-test rerun or CI
+qualification. Served module SHA-256 is
+`228edde244173e4d958bcc481cb4b7956cddbcc7097aa12530f86354f5f8544a`.
+Its 158 actual compiler-input pins and source diff retain the concurrent
+MoveFile4240 WIP in two WAT files, rather than claiming published-source
+equivalence. Every actually served pinned file matches its preflight hash.
+There is no WebGL execution, audio-quality, performance or Windows-parity
+claim. The 3596 CLI proof and its native-hover, timer and parked-wait contracts
+remain unchanged. No Boat box is created.
