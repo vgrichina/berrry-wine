@@ -1,0 +1,40 @@
+# Command & Conquer DOS demo (Westwood, 1995)
+
+- Root `test/binaries/dos-games/cc-demo/game`, exe `C&C.EXE` (a stub that
+  runs `GAME.DAT`, a DOS/4GW Professional "BW"-format exe with the VMM on:
+  `vm.vmc`, swap `00000002.SWP`). Source in `test/binaries/SOURCES.md`
+  (`cc-demo`).
+- Runs paged at about 1-3 host MIPS on the laptop, so a minute of guest time
+  is several minutes of wall time headless.
+
+## "Run SETUP program first."
+
+The game needs `CONQUER.INI`. `SETUP.EXE` (the same DOS/4GW program as
+`RUNGAME.EXE`) cannot write it here: it exits at ~0.9 guest s with
+"Impossible de charger les fichiers de la langue choisie sur le CD" after
+missing `C:\_SETUP.ETX` and `6.FNT` (it expects the CD layout); `_SETUP.EXE`
+asks to be run from Windows. So the file is seeded, with the keys the game
+reads:
+
+```
+[Sound]
+Card=0  IRQ=7  DMA=1  Port=544  BitsPerSample=8  Channels=1  Reverse=0  Speed=22050
+[Language]
+Language=0
+[Intro]
+PlayIntro=No
+```
+
+(one key per line, CRLF). `Card` is an HMI device id; the ids in
+`HMIDRV.386` are at name+28h (sbdrv E000h, sbstdrv E001h, sbpro8m E00Fh,
+sb168s E016h, sb1616m E017h, sb1616s E018h, gus8m E023h). Every non-zero
+value tried (57344, 57368, 1-6) prints "Unable to initialize the sound
+driver." with no SB port I/O and without opening `HMIDRV.386`/`HMIDET.386`,
+so the loader fails before the driver; not traced. `Card=0` is silent.
+
+With that seed: main menu ("Start New Game / Load Mission / Order Info /
+Replay Introduction / Exit Game", DEMO 1.0A) at ~24 guest s; a click on Start
+New Game at (160,40) opens the demo briefing ("Welcome to the Command &
+Conquer demo ... PRESS ANY KEY TO CONTINUE") by ~50 guest s.
+
+Evidence: `scratch/runs/20261212T0700Z-dos-stuck/`.

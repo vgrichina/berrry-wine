@@ -349,6 +349,21 @@ All of these are pinned by tests. None is specific to a game.
    `remappedIrqVector`), as the timer already did. CWSDPMI moves the master
    PIC to 88h and Quake hooks 89h with DPMI 0205; keys went to the BIOS path and the menu never saw one.
    Test: `test/test-toyvm-pic-remap-keyboard.js`.
+22. **A 32-bit offset straddling 64K adds, not wraps** (`emit.js` `$off_add`,
+   `uop-ref.js`, `uop-ir.js` `lseg`). Death Rally's LZW `lodsw` at
+   ESI=1AFFFFh read its high byte from 1A0000h. Test: `test/test-toyvm-off-add32.js`.
+23. **Programs start at the header's SP** (`run-dos.js`, `live.js`,
+   `checkpoint.js`): an EXE at SP, not SP-2; a .COM at FFFE. Beneath a Steel
+   Sky's extender read its segment back as a file handle. Test:
+   `test/test-toyvm-entry-stack.js`.
+24. **Segment loads in protected mode raise #GP** for a wrong type or
+   privilege (`emit.js` `$pm_sload_fault`); BASS's extender reflects
+   interrupts through `push cs / pop ss` faults. Test: `test/test-toyvm-sload-gp.js`.
+25. **A VCPI server, opt-in** (`vcpi.js`; `dos.vcpi: true` in an entry,
+   `--vcpi` on the runners). SMSW reads PE, INT 67h DE00-DE0C, the DE0C
+   switch both ways, EMS pages with physical homes, INT 1Ah AH=02/04, INT 21h
+   AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. No registered title uses it
+   yet (Jazz Jackrabbit gets into its protected-mode code with it).
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

@@ -167,6 +167,14 @@ const SFT_SEG = 0x00C2;
 const SFT_ENTRIES = 16;
 const SFT_SIZE = 0x3B;
 const JFT_SIZE = 20;
+// DOS's swappable data area, which INT 21h AH=5Dh AL=06h hands back in DS:SI,
+// and its second byte the InDOS flag AH=34h points ES:BX at. A DPMI host or a
+// TSR reads InDOS before it calls DOS from an interrupt; Borland's DPMI host
+// asks for both at start-up. In the 42 bytes between the SFT and the PSP.
+// InDOS stays 0: a DOS call here is atomic and never seen half-done.
+const SDA_OFF = 6 + SFT_ENTRIES * SFT_SIZE;
+const SDA_SIZE = 0x2A;
+const SDA_ALWAYS = 0x18;
 // The INT 21h functions after which a handle, its size or position, or the
 // current PSP may have changed.
 const SFT_CALLS = new Set([0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x45, 0x46, 0x4B, 0x50, 0x57, 0x5A, 0x5B, 0x6C]);
@@ -918,6 +926,20 @@ class Machine {
     // the default: presenting a chipset means presenting its registers, and a
     // program that finds one will drive them. See svgaSetBank.
     this.svga = opts.svga || 'none';
+    // A VCPI server (tools/toyvm/vcpi.js) behind the EMS driver, as EMM386
+    // provides: the session reads as virtual-8086 mode to SMSW and INT 67h
+    // AX=DExxh answers. Off unless the program's entry asks for it.
+    this.vcpi = !!opts.vcpi;
+    this.vcpiPages = new Set();          // 4K pages DE04 handed out
+    // Under a VCPI server an EMS page is real memory with a physical address
+    // (DE06 reports it, a client's page tables point at it): each 16K page
+    // lives in the extended pool, "handle:page" -> { base, kb }.
+    this.emsHomes = new Map();
+    this.vcpiPic = [0x08, 0x70];         // what DE0A reports, DE0B records
+    this.vcpiReal = null;                // the session's tables, kept across DE0C
+    // A service that leaves in another mode than the INT came from (VCPI
+    // DE0C) does so after the stub's IRET has popped the real-mode frame.
+    this.afterIret = null;
     this.svgaBank = 0;
     this.con = newConsole(mem);
     this.ticks = 0;
@@ -2482,6 +2504,7 @@ class Machine {
     // the interrupt's IRET frame has three.
     const xms = XMS_ENTRY_SEG << 4;
     this.mem[xms] = 0xCD; this.mem[xms + 1] = XMS_INT; this.mem[xms + 2] = 0xCB;
+    if (this.vcpi) require('./vcpi').install(this);
 
     // VBE's window-positioning function, the same way. A ModeInfoBlock carries
     // a far pointer at offset 0x0C to a routine that moves the window, and a
@@ -4217,6 +4240,25 @@ class Machine {
           r.set('ax', 0);
           return true;
         }
+        // The RTC, read in BCD: AH=02h the time (CH hours, CL minutes, DH
+        // seconds, DL no daylight saving), AH=04h the date (CH century, CL
+        // year, DH month, DL day). The same clock as INT 21h AH=2Ah/2Ch, so
+        // the machine is at 1980-01-01 at tick zero. Borland's DPMI.000 reads
+        // the century to tell an AT RTC (19h/20h) from a machine without one.
+        if (ah === 0x02 || ah === 0x04) {
+          const bcd = (n) => ((Math.floor(n / 10) % 10) << 4) | (n % 10);
+          const t = new Date(Date.UTC(1980, 0, 1) + this.ticks * 55);
+          if (ah === 0x02) {
+            r.set('cx', (bcd(t.getUTCHours()) << 8) | bcd(t.getUTCMinutes()));
+            r.set('dx', bcd(t.getUTCSeconds()) << 8);
+          } else {
+            const y = t.getUTCFullYear();
+            r.set('cx', (bcd(Math.floor(y / 100)) << 8) | bcd(y % 100));
+            r.set('dx', (bcd(t.getUTCMonth() + 1) << 8) | bcd(t.getUTCDate()));
+          }
+          r.setResultCf(false);
+          return true;
+        }
         return false;
       // The BIOS timer handler, and the user hook it chains to. An ISR that
       // ends by jumping to the vector it saved arrives here, and the honest
@@ -4278,7 +4320,17 @@ class Machine {
       case 0x2D: return this.xms(ah, r);        // reached from the XMS stub
       case 0x2F: return this.int2f(ah, al, r);
       case 0x33: return this.int33(r);
-      case 0x67: return this.ems(ah, al, r);
+      case 0x67: {
+        // With homes (a VCPI machine), two frame pages may show the same EMS
+        // page -- Borland's DPMI host maps one page into frame pages 0 and 1
+        // and writes its page directory through one and a page table through
+        // the other. Copies would each hold half; emsSync merges them.
+        if (!this.vcpi) return this.ems(ah, al, r);
+        this.emsSync();
+        const done = this.ems(ah, al, r);
+        this.emsSync();
+        return done;
+      }
       default: {
         const n = this.unhandled.get(vec) || 0;
         this.unhandled.set(vec, n + 1);
@@ -5593,6 +5645,34 @@ class Machine {
         return true;
       }
       case 0x30: r.set('ax', 0x0006); r.set('bx', 0); r.set('cx', 0); return true;  // "DOS 6.0"
+      case 0x38: {                              // country information
+        // Get (AL=00h, or AL=country code / AL=FFh with BX) fills the DOS 3+
+        // 34-byte table at DS:DX and returns the country code in BX. A set
+        // (DX=FFFFh) is refused as an invalid country: this machine is the
+        // United States, code 1, and only that. Asked by C&C's SETUP, which
+        // was left reading whatever BX held.
+        if ((r.get('dx') & 0xFFFF) === 0xFFFF) { r.set('ax', 0x0002); r.setResultCf(true); return true; }
+        const want = al === 0xFF ? r.get('bx') & 0xFFFF : al;
+        if (want !== 0 && want !== 1) { r.set('ax', 0x0002); r.setResultCf(true); return true; }
+        const p = this.lin(r, 'ds', r.get('dx'));
+        const t = new Uint8Array(34);
+        t[0] = 0; t[1] = 0;                     // date format 0: m d y
+        t[2] = 0x24;                            // currency "$"
+        t[7] = 0x2C; t[9] = 0x2E;               // thousands ",", decimal "."
+        t[11] = 0x2D; t[13] = 0x3A;             // date "-", time ":"
+        t[15] = 0;                              // currency before value, no space
+        t[16] = 2;                              // two decimals
+        t[17] = 0;                              // 12-hour clock
+        // 18..21: the case-map far call. The XMS entry stub's RETF (C0:0002)
+        // returns AL unchanged, which is the map for ASCII; a stub byte in
+        // F000 would read as a vector being taken.
+        t[18] = 0x02; t[19] = 0; t[20] = XMS_ENTRY_SEG & 0xFF; t[21] = XMS_ENTRY_SEG >> 8;
+        t[22] = 0x2C;                           // data-list separator ","
+        this.guestWrite(p, t);
+        r.set('bx', 1); r.set('ax', 1);
+        r.setResultCf(false);
+        return true;
+      }
       case 0x25: {                              // set interrupt vector
         const v = al * 4;
         const off = r.get('dx'), seg = r.get('ds');
@@ -5713,6 +5793,24 @@ class Machine {
       // prints "[ERROR]: Can not init file manager..." on the garbage it got
       // back -- a two-line call standing between it and the demo.
       case 0x51: case 0x62: r.set('bx', this.curPsp); r.setResultCf(false); return true;
+      case 0x34: r.set('es', SFT_SEG); r.set('bx', SDA_OFF + 1); r.setResultCf(false); return true;
+      case 0x5D:
+        if (al === 0x06) {
+          // The SDA's live fields: error drive (+2), current DTA (+0Ch),
+          // current PSP (+10h). Everything else a real DOS keeps there is
+          // scratch for a call in progress, and none ever is.
+          const at = (SFT_SEG << 4) + SDA_OFF;
+          this.mem.fill(0, at, at + SDA_SIZE);
+          this.mem[at + 2] = 0xFF;
+          const dta = this.dtaAddr(), dseg = (dta >> 4) & 0xFFFF, doff = dta & 0xF;
+          this.mem.set([doff, 0, dseg & 0xFF, dseg >> 8,
+            this.curPsp & 0xFF, this.curPsp >> 8], at + 0x0C);
+          r.set('ds', SFT_SEG); r.set('si', SDA_OFF);
+          r.set('cx', SDA_SIZE); r.set('dx', SDA_ALWAYS);
+          r.setResultCf(false);
+          return true;
+        }
+        return false;
       // Undocumented, and the only documented-by-use way to find the head of
       // the MCB chain: the word at ES:BX-2 is the segment of the first arena
       // header. MEM.EXE and every "how much memory is really free" routine
@@ -6393,13 +6491,17 @@ class Machine {
   // Cutting from the low end of the extended region, first fit, coalescing by
   // construction: the live blocks are walked in address order and the first gap
   // that fits wins. A handful of allocations is all any of these programs make.
-  xmsAlloc(kb) {
+  // VCPI's 4K pages (vcpiPages) are cut from the same pool, aligned to 4K.
+  xmsAlloc(kb, align = 1) {
     const bytes = kb * 1024;
-    const live = [...this.xmsBlocks.values()].sort((a, b) => a.base - b.base);
-    let at = isa.XMS_BASE;
+    const live = [...this.xmsBlocks.values(), ...this.emsHomes.values(),
+      ...[...this.vcpiPages].map(base => ({ base, kb: 4 }))]
+      .sort((a, b) => a.base - b.base);
+    const up = (n) => Math.ceil(n / align) * align;
+    let at = up(isa.XMS_BASE);
     for (const b of live) {
       if (b.base - at >= bytes) break;
-      at = b.base + b.kb * 1024;
+      at = Math.max(at, up(b.base + b.kb * 1024));
     }
     return at + bytes <= isa.XMS_BASE + isa.XMS_SIZE ? at : -1;
   }
@@ -6425,7 +6527,8 @@ class Machine {
   // Extended memory still unhanded-out, in KB. A method rather than a closure
   // because INT 15h AH=88h answers the same question from outside.
   xmsFreeKb() {
-    return XMS_TOTAL_KB - [...this.xmsBlocks.values()].reduce((a, b) => a + b.kb, 0);
+    return XMS_TOTAL_KB - [...this.xmsBlocks.values(), ...this.emsHomes.values()].reduce((a, b) => a + b.kb, 0)
+      - this.vcpiPages.size * 4;
   }
 
   xms(ah, r) {
@@ -6537,8 +6640,9 @@ class Machine {
   // hardware does with an address line and costs a memcpy here.
   ems(ah, al, r) {
     const st = (code) => r.set('ax', (code << 8) | (r.get('ax') & 0xFF));
-    const free = () => EMS_TOTAL_PAGES - [...this.emsHandles.values()]
-      .reduce((a, b) => a + b.pages, 0);
+    // With a VCPI server, EMS, XMS and VCPI pages are one pool, as EMM386's.
+    const free = () => Math.min(EMS_TOTAL_PAGES - [...this.emsHandles.values()]
+      .reduce((a, b) => a + b.pages, 0), this.vcpi ? Math.floor(this.xmsFreeKb() / 16) : Infinity);
     switch (ah) {
       case 0x40: st(0); return true;                              // manager status
       case 0x41: r.set('bx', EMS_FRAME_SEG); st(0); return true;  // page frame
@@ -6548,7 +6652,9 @@ class Machine {
         const pages = r.get('bx') & 0xFFFF;
         if (pages > free()) { st(0x88); return true; }            // not enough pages
         const h = this.emsNext++;
-        this.emsHandles.set(h, { pages, buf: new Uint8Array(pages * EMS_PAGE) });
+        const b = this.emsStore(h);
+        if (!this.emsResize(h, b, pages)) { st(0x88); return true; }
+        this.emsHandles.set(h, b);
         r.set('dx', h); st(0);
         return true;
       }
@@ -6557,6 +6663,7 @@ class Machine {
         const h = r.get('dx') & 0xFFFF;
         if (!this.emsHandles.has(h)) { st(0x83); return true; }    // no such handle
         for (let i = 0; i < 4; i++) if (this.emsMapped[i]?.h === h) this.emsFlush(i);
+        this.emsResize(h, this.emsHandles.get(h), 0);
         this.emsHandles.delete(h);
         st(0);
         return true;
@@ -6607,17 +6714,85 @@ class Machine {
         r.set('bx', b.pages); st(0);
         return true;
       }
+      // VCPI, on a machine that has a VCPI server; otherwise "unknown
+      // function", which is what an EMM386 with NOVCPI answers.
+      case 0xDE:
+        if (this.vcpi && this.vmExports) return require('./vcpi').realCall(this, al, r);
+        st(0x84); return true;
       case 0x51: {                                                // reallocate
         const h = r.get('dx') & 0xFFFF, want = r.get('bx') & 0xFFFF;
         const b = this.emsHandles.get(h);
         if (!b) { st(0x83); return true; }
-        const buf = new Uint8Array(want * EMS_PAGE);
-        buf.set(b.buf.subarray(0, Math.min(b.buf.length, buf.length)));
-        this.emsHandles.set(h, { pages: want, buf });
+        if (want > b.pages && want - b.pages > free()) { st(0x88); return true; }
+        if (!this.emsResize(h, b, want)) { st(0x88); return true; }
         r.set('bx', want); st(0);
         return true;
       }
       default: st(0x84); return true;                             // unknown function
+    }
+  }
+
+  // A handle's store, empty: one buffer, or under a VCPI server a list of
+  // pages each with a 4K-aligned home in the extended pool, so growing or
+  // shrinking a handle never moves a page a client's page tables point at.
+  emsStore() {
+    return this.vcpi ? { pages: 0, homes: [] } : { pages: 0, buf: new Uint8Array(0) };
+  }
+
+  // Grow or shrink a handle to `want` pages, keeping the first ones' contents.
+  emsResize(h, b, want) {
+    if (!b.homes) {
+      const buf = new Uint8Array(want * EMS_PAGE);
+      buf.set(b.buf.subarray(0, Math.min(b.buf.length, buf.length)));
+      b.buf = buf; b.pages = want;
+      return true;
+    }
+    const kb = EMS_PAGE / 1024, added = [];
+    while (b.homes.length + added.length < want) {
+      const base = this.xmsAlloc(kb, 4096);
+      if (base < 0) { added.forEach((_, i) => this.emsHomes.delete(`${h}:${b.homes.length + i}`)); return false; }
+      this.emsHomes.set(`${h}:${b.homes.length + added.length}`, { base, kb });
+      this.mem.fill(0, base, base + EMS_PAGE);
+      added.push(base);
+    }
+    b.homes.push(...added);
+    while (b.homes.length > want) { b.homes.pop(); this.emsHomes.delete(`${h}:${b.homes.length}`); }
+    b.pages = want;
+    return true;
+  }
+
+  // Logical page `i` of a handle's store, as bytes.
+  emsPage(b, i) {
+    return b.homes ? this.mem.subarray(b.homes[i], b.homes[i] + EMS_PAGE)
+      : b.buf.subarray(i * EMS_PAGE, (i + 1) * EMS_PAGE);
+  }
+
+  // Physical address of the 4K page at linear `page` * 4096 below 1MB, as the
+  // V86 monitor maps it: a page-frame page is the EMS page mapped there.
+  physPage(page) {
+    const first = EMS_FRAME_SEG >> 8;
+    if (page >= first && page < first + 16) {
+      const m = this.emsMapped[(page - first) >> 2];
+      const b = m && this.emsHandles.get(m.h);
+      if (b && b.homes) return b.homes[m.page] + ((page - first) & 3) * 4096;
+    }
+    return page * 4096;
+  }
+
+  // Make the frame and the homes agree: every frame page's writes since it was
+  // mapped (bytes that differ from what was copied in) go home, then every
+  // frame page is copied in again. Around each INT 67h call, before protected
+  // mode reads the homes through a client's page tables, and after it returns
+  // having written them. No-op for a frame page without a home.
+  emsSync() {
+    for (let i = 0; i < 4; i++) this.emsFlush(i);
+    for (let i = 0; i < 4; i++) {
+      const m = this.emsMapped[i];
+      const b = m && m.clean && this.emsHandles.get(m.h);
+      if (!b) continue;
+      const page = this.emsPage(b, m.page);
+      this.mem.set(page, (EMS_FRAME_SEG << 4) + i * EMS_PAGE);
+      m.clean.set(page);
     }
   }
 
@@ -6629,7 +6804,13 @@ class Machine {
     const b = this.emsHandles.get(cur.h);
     if (!b) return;
     const at = (EMS_FRAME_SEG << 4) + phys * EMS_PAGE;
-    b.buf.set(this.mem.subarray(at, at + EMS_PAGE), cur.page * EMS_PAGE);
+    const frame = this.mem.subarray(at, at + EMS_PAGE);
+    if (!cur.clean) { this.emsPage(b, cur.page).set(frame); return; }
+    // A page with a home: only what changed in this window, so another
+    // window onto the same page keeps its own writes.
+    const page = this.emsPage(b, cur.page), clean = cur.clean;
+    for (let k = 0; k < EMS_PAGE; k++) if (frame[k] !== clean[k]) page[k] = frame[k];
+    clean.set(frame);
   }
 
   emsMap(phys, logical, handle, r) {
@@ -6646,8 +6827,9 @@ class Machine {
       return true;
     }
     if (logical >= b.pages) { st(0x8A); return true; }            // logical out of range
-    this.mem.set(b.buf.subarray(logical * EMS_PAGE, (logical + 1) * EMS_PAGE), at);
-    this.emsMapped[phys] = { h: handle, page: logical };
+    this.mem.set(this.emsPage(b, logical), at);
+    this.emsMapped[phys] = { h: handle, page: logical,
+      clean: b.homes ? Uint8Array.from(this.emsPage(b, logical)) : null };
     this.emsMaps++;
     st(0);
     return true;

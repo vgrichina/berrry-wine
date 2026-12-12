@@ -1,4 +1,4 @@
-# Beneath a Steel Sky, DOS demo (blocked)
+# Beneath a Steel Sky, DOS demo
 
 Run by the toy VM: see [../dos-on-desktop.md](../dos-on-desktop.md). Not registered.
 
@@ -9,21 +9,62 @@ Run by the toy VM: see [../dos-on-desktop.md](../dos-on-desktop.md). Not registe
 - The full game is freeware (ScummVM's `BASS-Floppy-1.3.zip`), but that
   release has only the data and no DOS executable.
 
-## Findings
+## Status (2026-12-12)
 
-- `SKY.EXE` carries the "DOS extender Copyright 1991 1993 by Doug Huffman"
-  (XMS/VCPI/DPMI). Its probes: DPMI INT 2Fh AX=1687h is unhandled, INT 67h
-  DE00h returns 84h (no VCPI), XMS through the INT 2Fh entry works (query,
-  alloc, lock), and INT 15h AH=88h returns 0.
-- The program then jumps to 110:0297, in a code/data area it rewrote itself
-  (`pop dword [0x296]`). INT 21h AH=3Fh is issued from 18f:0 with BX=011Ah
-  and fails with error 6 (invalid handle). Execution then slides through
-  zeros at 18f:xxxx to `fe fe` at 18f:4ADE, which single-steps forever at
-  about 0.1 host MIPS.
-- CR0 stays 10h throughout: it never enters protected mode, so this is not
-  the paging slow path.
-- Runtime bytes at linear 1396h are `21 01 00 f0 00 00 8f 01 00 32 ba 04 cd 21`;
-  the file has `8b d7 5f 83 c2 02 1e 06 1f b8 00 3d cd 21` there. Something
-  overwrote the extender's open-file code before it ran. Root cause not found
-  (time-boxed).
-- Evidence: `scratch/runs/20261212T0130Z-dos-bass-demo`.
+Runs: Virgin logo at ~3 guest s, then the opening factory scene (catwalk,
+characters walking) with OPL music, 12-16 changed frames per guest second at
+10 MIPS. Headless:
+
+    node tools/toyvm/dos-app-run.js --root=test/binaries/dos-games/bass-demo/game \
+      --exe=SKY.EXE --guest-seconds=30 --seconds=260 --input=8:png:/tmp/b.png
+
+Still unhandled but harmless so far: INT 21h AH=67h (set handle count),
+INT 1Ah AH=81h, INT 2Fh AH=16h. `sky.dms` is looked for and not found.
+
+## The extender (Doug Huffman, "DOS extender Copyright 1991 1993")
+
+Loader stub at 110:0152 (load segment 110, header SS:SP = 004F:0100, i.e.
+15F:0100):
+
+- 110:0171 INT 2Fh AX=1687h (DPMI); none, so 110:01d7 probes the CPU, opens
+  `EMMXXXX0`, and 110:0225.. tries EMS + INT 67h DE00h (VCPI). EMS answers,
+  VCPI does not (AH=84h); it frees the EMS page and takes the XMS route.
+- 110:0270 finds its own path after the environment, opens SKY.EXE
+  (110:02a2), and `pop dword [0x296]` stores the old INT 21h vector over the
+  open code it has just run -- intentional, that area becomes a far-call
+  frame. 110:0289 patches 110:04a9 to `retf` (CBh).
+- 110:0347 pushes EBX = (segment << 16) | file handle on the ORIGINAL stack
+  (15F:00FC..FF under header SP 100h); 110:0453 reads it back with
+  `es: mov ebx, [0xfc]` (ES = 15F) and 110:04a5 `push [0x296]` + `retf`
+  calls the old INT 21h with AH=3Fh, which IRETs to the 32-byte header's
+  CS:IP, 18F:0000.
+- 18F: is the 16-bit kernel. It reflects XMS through INT 2Dh at C0:0000,
+  enters raw protected mode with paging (CR0 80000011h, CR3 C000h); flat
+  ring-3 code/data selectors 2Bh/33h with base 10000000h, stack 3Bh
+  (expand-down, base 10000000h, ESP near DFFFEDxx), ring-0 kernel 8 (base
+  18F0h), IDT at 6D40h with one `push N / jmp` stub per vector from 18F:24B7 (4 bytes each; IRQ 0 = vector 8 at 24D7, #PF
+  = vector 0Eh at 24EF).
+- Every protected-mode vector the program has not hooked points into a row
+  of `0E 17` (`push cs / pop ss`) pairs at 2B:DFFFEE00 + 2*vector. Each pair
+  raises #GP(2Bh) on purpose; the kernel's #GP handler turns the faulting EIP
+  back into the vector and reflects it to real mode. The game's own IRQ 0
+  handler is 2B:4D68; every 2nd or 3rd tick it chains (`jmp far [cs:0xB2DC]`)
+  to that stub (DFFFEE10 for INT 8).
+
+## Fixed toy-VM bugs (what blocked it)
+
+1. Entry stack 2 bytes low. run-dos.js, live.js and checkpoint.js pushed a
+   zero word under every program's SS:SP (EXE: header SP-2; .COM: FFFC on top
+   of loadCom's own FFFE word). The stub's `[0xfc]` then read the segment
+   (011Ah) as the handle: INT 21h AH=3Fh BX=011Ah failed with error 6 and the
+   kernel ran into zeros (the old `fe fe` at 18F:4ADE).
+   `test/test-toyvm-entry-stack.js`.
+2. Segment loads never raised #GP. `$pm_sload_fault` (emit.js) only checked
+   the present bit, so `pop ss` with a code selector succeeded, the chained
+   IRQ 0 slid through the whole stub row into zeros and wrote into an
+   unmapped page: the kernel's #PF handler printed "Fatal System Error
+   cs:eip = 2b:dffff00f". Type/privilege checks now raise #GP(selector).
+   `test/test-toyvm-sload-gp.js`.
+
+The earlier note "something overwrote the extender's open-file code at linear
+1396h" was a misreading: that is the stub's own `pop dword [0x296]`.

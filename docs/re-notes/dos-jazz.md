@@ -4,27 +4,52 @@
 - Source: https://archive.org/download/ayers-software-repair-jazz-jackrabbit/jazz-sw.zip, SHA-256 `a23616b4a3c3e7e98a55f626c0e5c2f6beee217adf54102f47a3a97fa92c9938`.
 - Extender: the Borland 16-bit DPMI host `DPMI.000` + `RTM.000` (1993).
   `tools/toyvm/dos-disasm.js DPMI.000 463:0` disassembles it (static load
-  seg 110, entry 463:0; at run time seg 4f8 = static 463).
+  seg 110, entry 463:0; at run time seg 4f8 = static 463). `dos-disasm.js`
+  stops at the first `ret`; `ndisasm -b16 -e 0x3730 -o 0 DPMI.000` reads the
+  whole of seg 463 (0x200-byte header).
+
+## How the host picks a route (read from the disassembly)
+
+- `463:125c` `smsw ax; test al,1`. PE set (a V86 session under a memory
+  manager) takes the VCPI route: `463:133e` probes INT 67h DE00, sets
+  [0x401] |= 0x11, asks DE0A for the PIC bases.
+- PE clear is the raw route, and it needs a machine it knows: `463:155b`
+  checksums the BIOS at F000:8000-FFFF against its table, `463:15ea` reads
+  the RTC century (INT 1Ah AH=04). A century of 19h/20h with no table entry
+  and no VCPI is "DPMI error (4004): unrecognized hardware, run DPMIINST".
+  A real AT without EMM386 needs DPMIINST; DOSBox runs it through its own
+  VCPI (`ems=true`).
+
+## What the toy VM does for it now (dos-stuck, 2026-12-12)
+
+- INT 1Ah AH=02/04 answer the RTC time and date in BCD.
+- A VCPI server, `tools/toyvm/vcpi.js`, opt-in per machine (`dos.vcpi: true`
+  in an app entry, `--vcpi` on `dos-app-run.js`/`run-dos.js`). SMSW reads
+  PE=1 ($mswor), INT 67h DE00-DE0C answer, DE0C switches to the client's
+  paged protected mode and back, its far-call entry (a HLT page at
+  F000:C000) serves DE03/04/05/0C. EMS pages get physical homes in the
+  extended pool so DE06 and DE01 can name them; the host maps one EMS page
+  into two frame windows, so the copy-on-map frame is merged byte-wise around
+  every INT 67h call (`Machine.emsSync`). Test: `test/test-toyvm-vcpi.js`.
+- INT 21h AH=34h (InDOS address) and AH=5Dh AL=06h (swappable data area),
+  both asked by the host.
+
+With `--vcpi` the host gets all the way in: 3825 DE04 pages, page tables in
+EMS pages, a few dozen DE0C round trips for its V86 reflections, RTM loaded,
+JAZZ.EXE's 16-bit protected-mode code running at selector EF.
 
 ## Where it stops
 
-"DPMI error (400A): insufficient extended memory". The host's machine
-detection, read from the disassembly:
+"Unhandled exception 000D at 00EF 0208 ErrCode 0000", 0.05 guest s:
+`mov bx, es:[di+2]` with ES=11Fh (an LDT data segment, limit 32Fh) and
+DI=340h, past the limit. The strict segment checks are on because the DE0C
+switch loads architectural caches (`pm_task_segments`, as a task switch
+does). Without them the run goes further and faults at EF:9BAE (`rep stosb`
+through a selector whose base the program set to 64616568h, ASCII "head",
+via INT 31h 0007). Both look like data the program read wrong earlier (a
+table shorter than it expects, a pointer read from the wrong place); not yet
+traced. Next step: find who sets selector 11Fh's limit (INT 31h 0008 calls)
+and what size it was given.
 
-- `463:155b` checksums the BIOS at F000:8000-FFFF and looks it up in its
-  machine table (no match for the toy VM's BIOS).
-- `463:15ea` reads the RTC century with INT 1Ah AH=04. The toy VM leaves
-  INT 1Ah AH=02/04 unhandled, so it reads 0.
-- With a real century answered (trial patch, not landed), the stop becomes
-  "DPMI error (4004): unrecognized hardware, run DPMIINST": `463:15c3` tests
-  bit 0x10 of the flag word [0x401], which only the probe at `463:1349` sets
-  (`or [0x401],1 / or [0x401],0x10`, then INT 67h AX=DE0A, a VCPI call).
-  Bit 1 is XMS found (INT 2Fh 4300 at `463:12e5`, skipped when [0x41b]&4).
-
-## Next step
-
-Give the toy VM VCPI presence (INT 67h DE00) and DE0A, together with INT 1Ah
-AH=02/04, and see whether the host takes the VCPI route; or follow why the XMS
-probe is skipped. Recorded in `docs/dos-corpus-blockers.md`.
-
-Evidence: `scratch/runs/20261211T2040Z-dos-jazz/`.
+Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
+`scratch/runs/20261212T0700Z-dos-stuck/` (VCPI runs).
