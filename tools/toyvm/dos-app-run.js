@@ -421,7 +421,7 @@ async function main() {
   // --save-files=DIR: what the program wrote (configuration, saves). They
   // live in memory only; the install on disk is never written.
   if (arg('save-files')) {
-    for (const f of require('./save-files').saveFiles(arg('save-files'), m.tempFiles)) console.log(`  saved ${f}`);
+    for (const f of require('./save-files').saveFiles(arg('save-files'), m.tempFiles)) console.log(`  saved ${f.path} (${f.size} bytes)`);
   }
   const fpsSeries = perSecond.map(p => p.changed).join(' ');
   console.log(`${id}: stop=${stop} guest=${result.guestSeconds}s wall=${result.wallSeconds}s host=${result.hostMips} MIPS (x${result.realtimeFactor} of ${mips})`);

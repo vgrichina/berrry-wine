@@ -76,8 +76,11 @@ configure your sound card". SETUP.EXE (text mode) writes, for Sound Blaster
 
 The entry seeds both through `dos.config` (a latin1 string, and
 `{ from, patch }`). Keys in SETUP: Enter, 3x Down, Enter, Enter x3, Down,
-Enter. `CONFIG.000` is missing on a first run: the game opens its Gameplay
-Options screen first; Escape leaves it.
+Enter. `CONFIG.000` was missing on a first run, so the game opened its
+Gameplay Options screen first (Escape left it). The entry now seeds the 31
+bytes that screen saves (run `20261212T1040Z-dos-jazz/play2/saved`), and the
+game starts at the title and menu. With `--cpu=486` it still opens the
+options screen (the default 386 does not); run `20261212T1045Z-dos-polish`.
 
 t selector EF.
 

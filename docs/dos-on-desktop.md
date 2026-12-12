@@ -202,7 +202,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw 3-7 changed fps at the default 10 MIPS |
 | `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
 | `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (paged blocks), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~3 host MIPS on the laptop |
-| `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`; Escape leaves the first-run Gameplay Options | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
+| `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`, and `CONFIG.000` so the first-run Gameplay Options screen is skipped | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "aaaf5e46147e40efe33a59587dc376519a177b64bea26c31568f09fffa43ba75",
+      "sha256": "eea2ca099d940059c96482e1971b8512ba71003cdcedf571ddb51c9ec9b90062",
+      "reason": "Data-only registry change: dos_jazz seeds CONFIG.000 through dos.config (toy VM). No Win32 callback, host boundary, run entry or ownership path changes."
+    }
+  ]
+}
