@@ -153,6 +153,8 @@ class LiveRun {
       // machine's hardware, and a program that only draws without a card
       // gets none whatever the mute says.
       env = [], card = 'full',
+      // A VCPI server behind EMS (Machine option vcpi, tools/toyvm/vcpi.js).
+      vcpi = false,
       // Where DOS puts this program, in paragraphs -- the machine setting the
       // corpus registry carries for the one demo that needs a different one.
       // It reaches the page through programs-index.json, so the tile and the
@@ -183,7 +185,7 @@ class LiveRun {
     } = opts;
     Object.assign(this, {
       canvas, exe, files, cpu, args, msPerFrame, slice, onStatus, onFrame, onTick, autoKey,
-      variant, mips, paced, audioContext, sound, soundPref, env, card,
+      variant, mips, paced, audioContext, sound, soundPref, env, card, vcpi,
       pspSeg, loadSeg, fileRoot, seedFiles, log,
       jitWanted: jit, jitUrl, jitBackend, jitOptions,
     });
@@ -248,6 +250,7 @@ class LiveRun {
       soundPref: this.soundPref,
       env: this.env,
       sound: this.card,
+      vcpi: this.vcpi,
       fileRoot: this.fileRoot,    // the page: the mounted map IS the directory
       log: this.log || (() => {}),
     });
@@ -291,12 +294,8 @@ class LiveRun {
     vm.setAll({ cs: info.cs, ip: info.ip, ss: info.ss, sp: info.sp, ds: info.ds, es: info.es,
       // Use this CPU's reserved bits: the 8086 F002 mask would set 386 NT.
       flags: vm.exports.mget_f_res() | (1 << isa.F.IF) });
-    // The stack must hold a return address: a .COM-style `ret` exit lands on
-    // the PSP's INT 20h. An EXE that ends with INT 21h/4C never touches it.
-    vm.set('sp', (info.sp - 2) & 0xFFFF);
-    const spLin = ((info.ss << 4) + ((info.sp - 2) & 0xFFFF)) & 0xFFFFF;
-    vm.mem[spLin] = 0;
-    vm.mem[spLin + 1] = 0;
+    // SP is loadExe's, unadjusted -- the header's for an EXE, 0xFFFE over the
+    // zero return word for a .COM -- as in run-dos.js, which says why.
 
     this.vm = vm;
     this.machine = machine;

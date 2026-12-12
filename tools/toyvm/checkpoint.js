@@ -442,10 +442,9 @@ async function createMachineRunner(options) {
   if (info.allocTop !== undefined) machine.allocTop = info.allocTop;
   machine.imageTop = info.minTop;
   machine.installEnvironment(recipe.name, recipe.args); machine.installArena();
-  vm.setAll({ cs: info.cs, ip: info.ip, ss: info.ss, sp: (info.sp - 2) & 0xffff,
+  // SP unadjusted, as runDos enters (see run-dos.js).
+  vm.setAll({ cs: info.cs, ip: info.ip, ss: info.ss, sp: info.sp,
     ds: info.ds, es: info.es, flags: vm.exports.mget_f_res() | (1 << isa.F.IF) });
-  const sp = ((info.ss << 4) + ((info.sp - 2) & 0xffff)) & 0xfffff;
-  vm.mem[sp] = 0; vm.mem[sp + 1] = 0;
   const session = new DosSession(vm, machine, recipe.sessionOptions);
   session.endAt = recipe.budget;
   const state = { steps: 0, inputIndex: 0, inputs: recipe.inputs, budget: recipe.budget };

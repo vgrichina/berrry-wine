@@ -546,6 +546,11 @@ function runBlock(vm, budget, single) {
 }
 
 // `single` runs exactly one instruction (vm.stepOne, the tests' stepper).
+// Linear addresses just past a HLT that the host answers (the VCPI server's
+// protected-mode entry, vcpi.js): a block that ends there is the loop's. HLT
+// alone ends a block and runs on (its 'end' is in RUN_ON).
+const hostEntries = new Set();
+
 function step(vm, budget = 1000, single = false) {
   const e = vm.exports;
   e.set_intfast(0);
@@ -558,6 +563,8 @@ function step(vm, budget = 1000, single = false) {
     if (single || r !== 'run' || now <= 0 || e.get_cr0() >= 0) return true;
     // Host entries (the IVT stubs a V86 reflection reaches) are the loop's.
     if (vm.get('cs') === 0xf000) return true;
+    if (hostEntries.size && e.get_exitwhy() === 4
+      && hostEntries.has(((e.get_csb() >>> 0) + (vm.get('gip') >>> 0)) >>> 0)) return true;
     left = now;
   }
 }
@@ -613,4 +620,4 @@ function serviceRequest(vm) {
   return true;
 }
 
-module.exports = { UNMARKED_RE, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };
+module.exports = { UNMARKED_RE, hostEntries, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };

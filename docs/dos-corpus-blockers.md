@@ -1704,12 +1704,16 @@ Lure of the Temptress, the Flight of the Amazon Queen demo and Arena 1.06
 reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
 `dos_arena`). The rest:
 
-- **Beneath a Steel Sky demo**: the Doug Huffman extender in `SKY.EXE` runs
-  in real mode (CR0 10h), finds no DPMI or VCPI, then executes code it has
-  overwritten: an INT 21h AH=3Fh read with an invalid handle and a slide
-  through zeros to an undecodable `fe fe` at 18f:4ADE. Root cause not
-  found. See `docs/re-notes/dos-bass-demo.md`. The freeware full game is
-  data only (no DOS executable).
+- **Beneath a Steel Sky demo** (fixed 2026-12-12, not yet registered): two
+  toy-VM bugs. The drivers started every program 2 bytes below its stack
+  (header SP-2 for an EXE, FFFC for a .COM), so the Doug Huffman extender read
+  its load segment back as its file handle (INT 21h AH=3Fh BX=011Ah); and
+  MOV/POP Sreg in protected mode never raised #GP for a wrong-type or
+  wrong-privilege selector, which the extender's `push cs / pop ss` reflection
+  stubs depend on ("Fatal System Error 2b:dffff00f"). With both fixed it
+  enters raw protected mode with paging and plays the Virgin logo and the
+  opening factory scene with OPL music. See `docs/re-notes/dos-bass-demo.md`.
+  The freeware full game is data only (no DOS executable).
 - **Daggerfall demo** and **Command & Conquer demo**: both are DOS/4GW
   Professional with the virtual-memory manager on (`vm.vmc`, a swap file
   `00000002.SWP`). Daggerfall shows its "Prepare Thyself" title in mode 13h
@@ -1732,3 +1736,27 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   remaining source. Not fetched.
 - **The FOTAQ and BASS freeware full games** (ScummVM downloads) carry only
   the data, so the demos are used.
+
+## The stuck titles, dos-stuck (2026-12-12)
+
+- **Death Rally**: the "ESP Fatal Error 13" was a CPU bug, not memory
+  management. `$off_add` stepped a 32-bit offset across a 64K boundary by
+  wrapping its low 16 bits, so the game's LZW decoder read a code from 64 KB
+  back at ESI=1AFFFFh, overran its output and wrecked PMODE/W's heap chain;
+  every later allocation then fell back to DOS memory. Fixed (test
+  `test-toyvm-off-add32.js`); the main menu runs. Next blocker: typed letters
+  never reach the Driver's Licence name field. `docs/re-notes/dos-deathrally.md`.
+- **Beneath a Steel Sky demo**: fixed, see the batch3-b entry above
+  (entry stack, `test-toyvm-entry-stack.js`; Sreg #GP, `test-toyvm-sload-gp.js`).
+  Not registered: only the opening scene was seen, no input tried.
+- **Command & Conquer demo**: a seeded `CONQUER.INI` (SETUP needs the CD and
+  cannot write it) gets to the main menu and the demo briefing. Sound cards
+  other than None fail with "Unable to initialize the sound driver." before
+  the HMI driver is opened. `docs/re-notes/dos-cc-demo.md`.
+- **Jazz Jackrabbit**: the toy VM has a VCPI server now (`tools/toyvm/vcpi.js`,
+  opt-in `dos.vcpi`, test `test-toyvm-vcpi.js`), plus INT 1Ah AH=02/04 and
+  INT 21h AH=34h/5D06h. The Borland host takes the VCPI route and runs JAZZ's
+  protected-mode code, then dies with "Unhandled exception 000D at 00EF 0208"
+  (a read past an LDT segment's limit). `docs/re-notes/dos-jazz.md`.
+- **Daggerfall demo**: not investigated in this pass (the "Go to Dungeon"
+  click is still open).

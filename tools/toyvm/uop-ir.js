@@ -641,10 +641,20 @@ class Lowerer {
       case 'lseg': {
         const e = L.ea(d.src);
         const off = L.load(d.w, e);
-        // The selector word follows the offset, wrapping as $off_add does:
-        // the low 16 bits of the offset wrap, bits 16-30 are kept.
-        const lo = L.imm('andi', L.imm('addi', L.imm('andi', e.off, 0xFFFF), d.w / 8), 0xFFFF);
-        const at = d.src.a32 ? L.bin('or', lo, L.imm('andi', e.off, 0x7FFF0000)) : lo;
+        // The selector word follows the offset, stepped as $off_add does: an
+        // offset that fits in 16 bits wraps at 64K, a wider one just adds.
+        // Branch-free: hi + (sum & FFFFh) + (sum & (hi ? FFFF0000h : 0)),
+        // sum = (off & FFFFh) + n, so the carry out of the low half survives
+        // only when there is a high half to carry into.
+        const sum = L.imm('addi', L.imm('andi', e.off, 0xFFFF), d.w / 8);
+        const lo = L.imm('andi', sum, 0xFFFF);
+        let at = lo;
+        if (d.src.a32) {
+          const hi = L.imm('andi', e.off, 0xFFFF0000);
+          const isHi = L.bin('ne', hi, L.movi(0));
+          const m16 = L.imm('shli', L.bin('sub', L.imm('shli', isHi, 16), isHi), 16);
+          at = L.bin('add', L.bin('add', hi, lo), L.bin('and', sum, m16));
+        }
         const sel = L.load(16, { s: e.s, off: at });
         L.putReg(d.dst.r, d.w, off);
         L.setSeg(d.s, sel);

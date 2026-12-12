@@ -169,6 +169,7 @@ async function main() {
   const run = new live.LiveRun({
     canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu,
     mips, paced: false, env: spec.env, card: spec.card, fileRoot: rootDir,
+    vcpi: spec.vcpi || flag('vcpi'),
     seedFiles: Object.fromEntries(spec.config.map(c => [c.name, Buffer.from(c.text, 'latin1')])),
     slice: 1e5,
     // --log prints the machine's own lines (exec, exit codes, mode sets),
@@ -192,7 +193,7 @@ async function main() {
     const from = Number(arg('trace-from', 0)), hex = n => n.toString(16);
     s.hooks.onInt = e => {
       if ((!vecs || vecs.has(e.vec)) && stamp() >= from) {
-        console.log(`[${stamp().toFixed(3)}s] int ${hex(e.vec)}h ax=${hex(e.before[0])} bx=${hex(e.before[1])} -> ${hex(e.ax)} ret ${hex(e.retCs)}:${hex(e.retIp)}${m.keyRetry || m.blockedOnKey ? ' (blocked on key)' : ''}`);
+        console.log(`[${stamp().toFixed(3)}s] int ${hex(e.vec)}h ax=${hex(e.before[0])} bx=${hex(e.before[1])} cx=${hex(e.before[2])} dx=${hex(e.before[3])} -> ${hex(e.ax)} ret ${hex(e.retCs)}:${hex(e.retIp)}${m.keyRetry || m.blockedOnKey ? ' (blocked on key)' : ''}`);
       }
     };
   }
@@ -334,6 +335,7 @@ async function main() {
       ratioX: m.mouse.ratioX || null, ratioY: m.mouse.ratioY || null, callback: !!(m.mouse.callback && m.mouse.callback.mask) } : null,
     perSecond, pngs,
     filesMissed: m.filesMissed || [],
+    filesOpened: m.filesOpened || [],
     unhandled: [...(m.unhandledFn || new Map())].sort((a, b) => b[1] - a[1]).slice(0, 12)
       .map(([k, n]) => `int ${k.replace(':', 'h AH=')} x${n}`),
     where: `${run.vm.get('cs').toString(16)}:${run.vm.get('gip').toString(16)}`,
@@ -372,6 +374,12 @@ async function main() {
   run.stop();
 }
 
-if (require.main === module) main().catch(e => { console.error(e.stack || String(e)); process.exitCode = 1; });
+// A paged-mode shutdown carries the fault chain that led to it (vector, CS:EIP,
+// registers, what failed delivering it): print it, as run-dos.js --trace-fault does.
+if (require.main === module) main().catch(e => {
+  console.error(e.stack || String(e));
+  if (e.pagingException) console.error(`paged exception chain: ${JSON.stringify(e.pagingException)}`);
+  process.exitCode = 1;
+});
 
 module.exports = { keyEvent, parseScript };

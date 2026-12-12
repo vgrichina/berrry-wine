@@ -537,7 +537,7 @@ async function runDosInner(o) {
     pspSeg: wantPsp, loadSeg: wantLoad,
     log: (s) => traceInt && log(`  ${s}`), autoKey, forceChained, sound, svga, soundPref, gus,
     dspVersion, keys, autoKeys, env, tempFiles,
-    stopText,
+    stopText, vcpi: !!o.vcpi,
     // Stamped with the dispatch count so a port write can be lined up with
     // the rendered audio (--pit-clock runs 10.0M dispatches per guest second
     // at the default dispatchesPerTick).
@@ -649,11 +649,13 @@ async function runDosInner(o) {
   vm.setAll({ cs: info.cs, ip: info.ip, ss: info.ss, sp: info.sp, ds: info.ds, es: info.es,
     // Use this CPU's reserved bits: the 8086 F002 mask would set 386 NT.
     flags: vm.exports.mget_f_res() | (1 << isa.F.IF) });
-  // The stack must hold a return address: a .COM-style `ret` exit lands on the
-  // PSP's INT 20h. An EXE that ends with INT 21h/4C never touches it.
-  vm.set('sp', (info.sp - 2) & 0xFFFF);
-  const spLin = ((info.ss << 4) + ((info.sp - 2) & 0xFFFF)) & 0xFFFFF;
-  vm.mem[spLin] = 0; vm.mem[spLin + 1] = 0;
+  // SP is exactly what loadExe returns, with nothing pushed on top: an EXE's
+  // header SP, and a .COM's 0xFFFE with the zero return word loadCom already
+  // put there -- what DOS EXEC hands over, and what AH=4Bh children get. A
+  // second word here moved every program's stack down by 2, and BASS's DOS
+  // extender reads its file handle back at a fixed SS offset (`es: mov ebx,
+  // [0xfc]` under header SP 0x100): it got its segment instead, read from
+  // handle 011Ah and ran into zeros. test/test-toyvm-entry-stack.js.
 
   // --- the loop ------------------------------------------------------------
   // The cycle itself -- compile, run a slice, service, tick, deliver an

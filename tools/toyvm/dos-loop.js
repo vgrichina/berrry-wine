@@ -1654,6 +1654,14 @@ class DosSession {
       // child's IRET. Other transfers retain their existing flag behavior.
       if (t.flags !== undefined) vm.set('flags', t.flags);
     }
+    // A service that leaves in another CPU mode (VCPI DE0C): after the IRET,
+    // which popped the V86 frame exactly as the server's own would have.
+    if (machine.afterIret) {
+      const f = machine.afterIret;
+      machine.afterIret = null;
+      f();
+      this.cache.flush();
+    }
   }
 
   // Drop compiled code under every range the host wrote (Machine.hostWrites):
@@ -1694,6 +1702,13 @@ class DosSession {
     if (this.done) return 'done';
 
     if (require('./mouse-callback').handback(this)) return 'int';
+    // A protected-mode client calling the VCPI server's entry point (vcpi.js):
+    // the HLT there ended its block one byte in.
+    if (machine.vcpi && require('./vcpi').atEntry(machine)) {
+      require('./vcpi').pmEntry(machine);
+      this.cache.flush();
+      return 'int';
+    }
     const cs = vm.get('cs'), ip = vm.get('gip');
     if (cs === STUB_SEG && ip >= STUB_OFF && ip < STUB_OFF + 256) {
       if (vm.exports.get_cr0() < 0) {

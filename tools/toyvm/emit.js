@@ -3002,12 +3002,12 @@ function gen386() {
   // SMSW reads the low word of CR0, including the current PE state.
   h('smsw_r16', 1, `
   ${ops(1)}
-  (call $rset16 (local.get $t0) (global.get $cr0))
+  (call $rset16 (local.get $t0) (i32.or (global.get $cr0) (global.get $mswor)))
 `);
   h('smsw_m16', 2, `
   ${ops(2)}
   ${EA_SETUP_PRE}
-  (call $wr16 (local.get $t5) (local.get $t4) (global.get $cr0))
+  (call $wr16 (local.get $t5) (local.get $t4) (i32.or (global.get $cr0) (global.get $mswor)))
 `);
   // CR2 and CR3 are architectural registers even while PG is clear. Keeping
   // them is a prerequisite for paging, not an implementation of translation.
@@ -5073,15 +5073,26 @@ function helpers() {
 ;; byte at a time and not as one i32.load16_u, and the 8088 vectors exercise it.
 ;; But a 32-bit address (a 0x67 prefix, an unreal-mode demo reaching 0xA0000
 ;; through a zero-based segment) must NOT wrap at 64K, or the second byte of
-;; every word lands at offset 1. Wrapping inside the 64K page the offset is
-;; already in satisfies both, branch-free: identical to the old mask for any
-;; offset that fits in 16 bits.
+;; every word lands at offset 1.
+;;
+;; Nor may it wrap inside the 64K page it is in, which is what this used to do
+;; ("keep bits 16-30, wrap the low half"): a 32-bit offset ending in FFFF
+;; stepped to xxxx0000 of the SAME page, 64KB back. Death Rally's LZW decoder
+;; reads its 24-bit code window with LODSW then LODSB at a flat ESI; once in
+;; 78KB of stream ESI was 1AFFFFh, the word's high byte came from 1A0000h, the
+;; decode went wrong, ran past its 640x480 buffer over PMODE/W's heap header,
+;; and every later DPMI allocation failed down to "ESP Fatal Error 13: Unable
+;; to allocate sufficient amount of Heap Memory!".
+;;
+;; So: an offset that fits in 16 bits wraps at 64K (the 8086 rule, which is
+;; what the 8088 vectors pin); one above it is a 32-bit offset and just adds.
+;; The ambiguous case -- a 32-bit offset of FFFDh-FFFFh -- keeps the 8086
+;; answer, as before.
 (func $off_add (param $off i32) (param $n i32) (result i32)
   (if (call $pg_on) (then (return (i32.add (local.get $off) (local.get $n)))))
-  (i32.or
-    (i32.and (i32.add (i32.and (local.get $off) (i32.const 0xFFFF)) (local.get $n))
-             (i32.const 0xFFFF))
-    (i32.and (local.get $off) (i32.const 0x7FFF0000))))
+  (if (i32.and (local.get $off) (i32.const 0xFFFF0000))
+    (then (return (i32.add (local.get $off) (local.get $n)))))
+  (i32.and (i32.add (local.get $off) (local.get $n)) (i32.const 0xFFFF)))
 
 ${memAccessors()}
 
@@ -5657,9 +5668,21 @@ ${memAccessors()}
 ;; NE segment not present and fills it from its #NP handler on first touch.
 ;; Without the fault the load succeeded with whatever placeholder base the
 ;; descriptor held, and the first DOS read into it went to a wild address.
-;; Returns 1 when it raised the fault. Only the present bit is checked: a
-;; selector with no descriptor keeps the permissive reading $segbase gives it.
-(func $pm_sload_fault (param $i i32) (param $v i32) (param $ip i32) (result i32) (local $d i32)
+;; Returns 1 when it raised the fault. A selector with no descriptor keeps the
+;; permissive reading $segbase gives it.
+;;
+;; Before the present bit come the type and privilege checks, which raise
+;; #GP(selector) (Intel 80386 PRM, MOV/POP Sreg): SS takes only a writable data
+;; segment with RPL = DPL = CPL; DS/ES/FS/GS take data or readable code, and a
+;; data or nonconforming code segment needs RPL <= DPL and CPL <= DPL. Some
+;; extenders fault on purpose here. Doug Huffman's DOS extender (Beneath a
+;; Steel Sky) points every protected-mode vector it has not been asked to
+;; handle at a row of "push cs / pop ss" pairs, and its #GP handler turns the
+;; faulting EIP back into the interrupt number to reflect. When the load just
+;; succeeded, a chained IRQ 0 ran SS = code selector through the whole row and
+;; slid into zeros: "Fatal System Error". test/test-toyvm-sload-gp.js.
+(func $pm_sload_fault (param $i i32) (param $v i32) (param $ip i32) (result i32)
+  (local $d i32) (local $cpl i32) (local $rpl i32) (local $dpl i32) (local $bad i32)
   (if (i32.or (i32.eqz (call $pm_active)) (i32.eq (local.get $i) (i32.const 1)))
     (then (return (i32.const 0))))
   (if (i32.eqz (i32.and (local.get $v) (i32.const 0xFFFC))) (then (return (i32.const 0))))
@@ -5667,8 +5690,30 @@ ${memAccessors()}
   (if (i32.eqz (local.get $d)) (then (return (i32.const 0))))
   (local.set $d (i32.load8_u offset=4 (local.get $d)))
   ;; A system descriptor (S clear) is not a segment; leave that permissive too.
-  (if (i32.ne (i32.and (local.get $d) (i32.const 0x90)) (i32.const 0x10))
-    (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $d) (i32.const 0x10))) (then (return (i32.const 0))))
+  (local.set $cpl (i32.and (call $sget (i32.const 1)) (i32.const 3)))
+  (local.set $rpl (i32.and (local.get $v) (i32.const 3)))
+  (local.set $dpl (i32.and (i32.shr_u (local.get $d) (i32.const 5)) (i32.const 3)))
+  (if (i32.eq (local.get $i) (i32.const 2))
+    (then
+      ;; Code bit (8) clear and writable bit (2) set, at exactly the CPL.
+      (local.set $bad (i32.or
+        (i32.ne (i32.and (local.get $d) (i32.const 0x0A)) (i32.const 0x02))
+        (i32.or (i32.ne (local.get $rpl) (local.get $cpl))
+                (i32.ne (local.get $dpl) (local.get $cpl))))))
+    (else
+      ;; Execute-only code is unreadable; conforming code (8|4) skips the
+      ;; privilege test.
+      (local.set $bad (i32.eq (i32.and (local.get $d) (i32.const 0x0A)) (i32.const 0x08)))
+      (if (i32.ne (i32.and (local.get $d) (i32.const 0x0C)) (i32.const 0x0C))
+        (then (if (i32.or (i32.gt_u (local.get $rpl) (local.get $dpl))
+                          (i32.gt_u (local.get $cpl) (local.get $dpl)))
+          (then (local.set $bad (i32.const 1))))))))
+  (if (local.get $bad) (then
+    (global.set $errc (i32.and (local.get $v) (i32.const 0xFFFC)))
+    (call $fault (i32.const 13) (local.get $ip))
+    (return (i32.const 1))))
+  (if (i32.and (local.get $d) (i32.const 0x80)) (then (return (i32.const 0))))
   (global.set $errc (i32.and (local.get $v) (i32.const 0xFFFC)))
   (call $fault (select (i32.const 12) (i32.const 11) (i32.eq (local.get $i) (i32.const 2)))
                (local.get $ip))
@@ -6590,6 +6635,11 @@ ${[...Array(8).keys()].map(i => `(global $st${i} (mut f64) (f64.const 0))`).join
 (global $cr0 (mut i32) (i32.const 0x0010))
 (global $cr2 (mut i32) (i32.const 0))
 (global $cr3 (mut i32) (i32.const 0))
+;; Bits SMSW ORs into what it reads. A machine whose DOS session runs under a
+;; VCPI memory manager (dos.js, machine option vcpi) is "in virtual-8086 mode"
+;; to its programs, and SMSW is how they ask: PE reads 1 while the toy VM
+;; still executes the session in real mode. 0 on every other machine.
+(global $mswor (mut i32) (i32.const 0))
 ;; Debug registers: storage only (see mov_dr_r).
 ${[0, 1, 2, 3, 6, 7].map(i => `(global $dr${i} (mut i32) (i32.const 0))`).join('\n')}
 ;; EFLAGS.VM, kept out of \$flags on purpose.
@@ -6743,7 +6793,7 @@ ${['es', 'ds', 'fs', 'gs'].map(s => `(global $pm_${s}_mask (mut i32) (i32.const 
 // reads them to find a gate, so an instance swap that left them at zero would
 // take the next interrupt through the real-mode vector table instead of the
 // guest's own IDT -- silently, and only in a protected-mode program.
-const MACHINE_STATE = ['f_res', 'f_def', 'shmask', 'linmask', 'cr0', 'cr2', 'cr3', 'vm86',
+const MACHINE_STATE = ['f_res', 'f_def', 'shmask', 'linmask', 'cr0', 'cr2', 'cr3', 'vm86', 'mswor',
   'pg_epoch', 'pg_pending', 'pg_vector', 'pg_return',
   'gdtb', 'gdtl', 'idtb', 'idtl', 'd32', 'spm', 'ldt', 'ldtb', 'tr',
   // Hidden bases are lowered into REGFILE_SEGB, not separate WASM globals.

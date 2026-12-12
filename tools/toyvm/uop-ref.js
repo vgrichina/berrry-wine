@@ -256,7 +256,8 @@ function runRef(vm, p, opts = {}) {
 
   const isVga = (lin) => (((lin & 0xFFF0000) | 1) === vgaKey);
   const codeBit = (lin) => (mem[isa.CODE_BITMAP + (lin >>> 3)] >> (lin & 7)) & 1;
-  const offAdd = (off, n) => ((((off & 0xFFFF) + n) & 0xFFFF) | (off & 0x7FFF0000));
+  // emit.js $off_add: a 16-bit offset wraps at 64K, a wider one just adds.
+  const offAdd = (off, n) => ((off & 0xFFFF0000) ? (off + n) | 0 : (off + n) & 0xFFFF);
   const rd8 = (base, off) => {
     const l = ((base + off) & linmask) >>> 0;
     if (isVga(l)) { if (!ex.uop_vga_rd8) throw new UopDeoptVga('vga read'); return ex.uop_vga_rd8(l); }
