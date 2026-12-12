@@ -4986,6 +4986,24 @@
   ;; host query with the high dword written straight into LowPart+4. The
   ;; error code, not the value, says whether it failed (a low dword of
   ;; 0xFFFFFFFF is a real size). Inno Setup 6 sizes its own exe with it.
+  (func $file_size_write32 (param $dst i32) (param $value i32)
+    (local $i i32)
+    (if (i32.eqz (call $shared_heap_address (local.get $dst)))
+      (then (call $gs32 (local.get $dst) (local.get $value)) (return)))
+    ;; Preserve atomic rejection of each DWORD while allowing its bytes to
+    ;; belong to adjacent shared allocations. The high DWORD was written by
+    ;; the host bridge first; do not preflight the complete QWORD here.
+    (loop $check
+      (drop (call $gl8 (i32.add (local.get $dst) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $check (i32.lt_u (local.get $i) (i32.const 4))))
+    (local.set $i (i32.const 0))
+    (loop $bytes
+      (call $gs8 (i32.add (local.get $dst) (local.get $i))
+        (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (i32.const 4)))))
+
   (func $handle_GetFileSizeEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $error i32)
     (if (i32.eqz (local.get $arg1))
@@ -4994,7 +5012,7 @@
         (local.set $error (call $host_fs_file_size_result
           (local.get $arg0) (global.get $reg_base) (i32.add (local.get $arg1) (i32.const 4))))
         (if (i32.eqz (local.get $error))
-          (then (call $gs32 (local.get $arg1) (i32.load offset=0 (global.get $reg_base)))))))
+          (then (call $file_size_write32 (local.get $arg1) (i32.load offset=0 (global.get $reg_base)))))))
     (if (local.get $error) (then (global.set $last_error (local.get $error))))
     (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $error)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
