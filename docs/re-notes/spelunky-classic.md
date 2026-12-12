@@ -46,6 +46,76 @@ build, browser-thread fatal-report regression and LoadPE caller gate passed.
 This establishes the bounded WPE cave/input route only, with the source and
 earlier-failure limits above.
 
+## Level: where the guest main thread's CPU goes, and the CopyRecord tail (2026-12-12)
+
+Run `scratch/runs/20261212T0120Z-spelunky-gm/`. Box = Boat x86, 4 vCPU.
+Route = rtd, `--branch-clock --d3d9-gps=null`, window 28401 → 29400 from a
+28400 snapshot.
+
+- **Headless lockstep is bound by the music thread, not GML.** With
+  `--threads` (each guest thread in its own `worker_thread`) and
+  `--cpu-prof-window` on the node main thread (the guest main thread),
+  the window ran 21.0 s wall:
+  - guest main thread: 62% idle, 5.9 s wasm, about 2.0 s host JS;
+  - tid 2 (supersound): 67% wasm. Most of the whole-process
+    `$th_fpu_mem_ro` (12.6%) is this thread.
+  
+  So a single-instance `--cpu-window` A/B mixes in the mixer, and
+  main-thread gains show up diluted.
+- **Guest main thread wasm, by part** (5.9 s, 384 presents ≈ 192 GM steps,
+  about 31 ms wasm + 10 ms host JS per step on V8 x86):
+
+  | Part | Time | Share |
+  |---|---|---|
+  | `$uop_fast` | 2.08 s | 35% |
+  | Tier entry/exit: `$uop_run`, `$branch_end_at`, `$th_uop_enter(_opt)`, `$bx_hot_bump` | 1.11 s | 19% |
+  | Delphi/GM folds: `$th_delphi_rtti`, `$gmf_run`, `$d_move_run`, `$dfold_tick`, `$gmf_coll` | 0.62 s | 10% |
+  | Threaded handlers and everything else | ~2.1 s | 36% |
+
+  No one function holds a 3× lever. The 19% entry/exit is the `poor`
+  programs (p50 one block per entry) re-entering around each fold call.
+- **Fold calls per window** (counter deltas):
+
+  | Fold | Native | Fallback |
+  |---|---|---|
+  | CopyRecord | 2.31 M | 56 k |
+  | FinalizeRecord | 712 k | 57 k (7%, was 32% in §31) |
+  | InitializeRecord | 634 k | |
+  | Move | 133 k | |
+
+  Each fold call ends a µop program, because 07e marks every `$dfold_at`
+  entry unsupported. Fold fallbacks are no longer a lever.
+- **Landed: CopyRecord's trailing Move runs natively** (fold op bit 0x800).
+  A Value record has fields after its string; for those the fold used to
+  resume the guest at the trailing `call Move` (entry+0x110). That cost
+  three more threaded block entries per CopyRecord: the CALL block,
+  Move's fold head, and the pop×4/RET block at entry+0x115. Now the fold
+  copies the tail through the same checked Move, charging that path's
+  exact count: CALL, Move's blocks, Move's RET, and the tail's transfer.
+
+  Exactness and cost:
+  - Exact: identical API calls (7,128,442), presents (436), draws and
+    block counts in all 6 window pairs. Snapshot routes agree at 28400.
+    `test/test-delphi-fold.js` passes under both clocks and at every
+    budget.
+  - Window CPU, 6 concurrent pairs, whole process: cycles median −1.25%
+    (4 of 6 faster, range −5.6..+3.3%) and instructions −0.23%. This is
+    inside the box's usual noise, and no null arm was run.
+  - Native code ($th_delphi_rtti, arm64): SM Ion 11456 → 12228 B and V8
+    TurboFan 22816 → 23392 B. No x86-64 capture, because the box has no
+    SpiderMonkey shell and no d8.
+- **Next lever (not built): fold entries as µop service ops.** The aim is
+  that a trace calls through CopyRecord, Init and FinalizeRecord instead of
+  exiting at each one. Pair it with `--uop-opt 0x4000000`, the SEH
+  `push fs:[r]`, whose §31.4 gain on Spelunky was eaten by exactly these
+  unsup exits (8.2 M → 24.7 M).
+
+  The bound on what it can win is the 19% entry/exit share plus part of
+  the 10% fold-dispatch share. That makes it a 1.1–1.3× lever, not 3×.
+  3× needs the GML tree walk itself (0x52786c / 0x5277c0 / 0x5265a4 /
+  0x527530) evaluated natively, which means exact per-path branch-clock
+  charges through the recursion and the builtin-var getters.
+
 ## Level per-frame cost and the music thread's code cache (2026-12-11)
 
 Evidence: `scratch/runs/20261211T1710Z-spelunky-level/` (`raw/` census,
