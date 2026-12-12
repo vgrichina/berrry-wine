@@ -529,7 +529,7 @@ async function failureCapture() {
 }
 
 // Task-switch prerequisites only. LTR initializes TR without a task switch;
-// Nonpaged NT IRET keeps its explicit stop; paged task returns are tested below.
+// nonpaged NT IRET goes to the host's task switch; paged task returns are tested below.
 async function initialTaskFlags(variant, cpu, runLive = true) {
   // Real PUSHF observes DOS entry before the guest changes any flag. The
   // browser's LiveRun initialization is exercised in Node, with its animation
@@ -695,17 +695,23 @@ async function taskRegisterChecks(variant) {
     cases++;
   }
   // A real nested-task IRET must not read a stack frame, even if that frame
-  // happens to be valid. Both operand sizes stop and preserve task/stack state.
+  // happens to be valid. Nonpaged, both operand sizes go to the host's task
+  // switch; this TSS's backlink is null, so it is #TS(0) at the IRET with the
+  // task, the busy bit and the IRET frame untouched.
   for (const paged of [false]) for (const wide of [false, true]) {
     reset(); if (!paged) e.mset_cr0(0x11);
+    put(0x1c000 + 10 * 8, 0x00086000); put(0x1c004 + 10 * 8, 0x00008e00);
     e.pg_set_flags(0x4002);
     vm.mem.set(wide ? [0xcf] : [0x66, 0xcf], start);
     put(0x80000, start + 0x100); put(0x80004, 8); put(0x80008, 2);
-    const before = cache(), frame = vm.mem.slice(0x7fff0, 0x80020);
-    assert(vm.stepOne()); assert.equal(e.mget_pm_xfer_stop(), STOP.unsupportedSystem);
-    assert.equal(vm.get('gip'), start); assert.equal(vm.get('sp'), 0x80000);
-    assert.equal(e.pg_flags(), 0x4002); assert.deepEqual(cache(), before);
-    assert.deepEqual(vm.mem.slice(0x7fff0, 0x80020), frame);
+    const before = cache(), frame = vm.mem.slice(0x80000, 0x80020), tss = vm.mem.slice(0x1b000, 0x1b068);
+    assert(vm.stepOne()); assert.equal(e.mget_pm_xfer_stop(), 0);
+    assert.equal(vm.get('gip'), 0x6000); assert.equal(vm.get('intno'), 10);
+    assert.equal(v.getUint32(vm.get('sp'), true), 0, 'null backlink #TS(0)');
+    assert.equal(v.getUint32(vm.get('sp') + 4, true), start, '#TS at the IRET');
+    assert.deepEqual(cache(), before);
+    assert.deepEqual(vm.mem.slice(0x80000, 0x80020), frame);
+    assert.deepEqual(vm.mem.slice(0x1b000, 0x1b068), tss);
     cases++;
   }
   // Nonpaged invalid LTR retains its explicit unsupported-stop contract. Do

@@ -1,10 +1,10 @@
 'use strict';
 
-// Paged execution deliberately decodes one reached instruction at a time.
-// This prevents speculative fetch faults and makes decoded physical aliases
-// and CR3 reloads coherent without maintaining a second translation cache.
+// Paged execution: checked exception delivery, IRET and task switches, and
+// the paged block runner (step, below).
 const isa = require('./isa');
 const { decodeOne, H } = require('./decode');
+const { TAKEN_AT, HANDLERS } = require('./emit');
 
 class DeliveryFault extends Error {
   constructor(vector, error) { super(`exception delivery ${vector}/${error}`); this.vector = vector; this.error = error; }
@@ -276,54 +276,289 @@ function exception(vm, vector, error, ip, software = false, faultIp = ip, extern
   throw fatal(Error('386 exception delivery did not terminate'));
 }
 
-function step(vm, budget = 1000) {
+// Paged execution runs straight-line BLOCKS of decoded instructions, one
+// pg_mark op in front of each: the mark checkpoints the machine and names the
+// instruction, so a #PF/#GP raised anywhere in the block rolls back to the
+// start of the faulting instruction and is delivered there, exactly as when
+// each instruction was its own invocation. A block ends at the first
+// control transfer, at an instruction that must run alone (CR/DR moves, CLTS,
+// LMSW, x87 that CR0 would trap), at a code byte the page tables do not map
+// as ordinary RAM, or at MAX_BLOCK instructions. Blocks are cached per
+// address space, and every entry re-validates the translation of each code
+// page and the code bytes themselves, so a remapped or rewritten page is
+// decoded again (a real TLB would be allowed to be staler than this).
+// step() then runs blocks until the budget is spent or something other than
+// an ordinary transfer ended one.
+const MAX_BLOCK = 48, MAX_WORDS = 500, CACHE_LIMIT = 1 << 15;
+// Per vm: the block cache (linear address -> blocks there) and the two arena
+// slots blocks run from. The paged arena is the 4KB dos-loop keeps free past
+// its own; two 2KB slots let a loop of two blocks run without re-copying.
+const caches = new WeakMap();
+function stateOf(vm) {
+  let st = caches.get(vm);
+  if (!st) {
+    const base = isa.THREAD_BASE + isa.THREAD_SIZE - 4096;
+    st = { map: new Map(), size: 0, slots: [null, null], looped: [false, false], last: 0,
+      views: [new Int32Array(vm.mem.buffer, base, 512), new Int32Array(vm.mem.buffer, base + 2048, 512)],
+      entries: [base, base + 2048] };
+    caches.set(vm, st);
+  }
+  return st;
+}
+const alone = new Set(['mov_cr_r', 'mov_r_cr', 'clts', 'mov_dr_r', 'mov_r_dr',
+  'lmsw_r16', 'lmsw_m16'].map(n => H[n]).filter(x => x !== undefined));
+// Register-only instructions that cannot fault get no pg_mark of their own: a
+// fault in a later instruction is that instruction's, and its own mark saves
+// the state these left. A block's first and last instructions are always
+// marked (the last names what ended the block). test-toyvm-task-jmp.js holds
+// this pattern to handler-effects.js: every name it matches must touch no
+// memory, stack or segment and call nothing that can fault.
+const UNMARKED_RE = /^(?:(?:add|or|adc|sbb|and|sub|xor|cmp|test|mov)_r[ri](?:8|16|32)|(?:xchg_rr|not_r|neg_r|inc_r|dec_r)(?:8|16|32)|mov[zs]x(?:8|16)_rr(?:16|32)|set_[a-z]+_r8|sh\d_r(?:8|16|32)|cbw|cwd|clc|stc|cmc|cld|std|nop|lahf|sahf|salc)(?:_nf)?$/;
+const unmarked = new Set(Object.keys(H).filter(n => UNMARKED_RE.test(n)).map(n => H[n]));
+// Exits after which the guest is simply somewhere else and may run on.
+const RUN_ON = new Set([1, 2, 3, 4, 7]);   // edge, indirect, ret, end, far32
+
+// The page walk a fetch does, without faulting: the physical address of an
+// ordinary-RAM code byte, or -1. Sets the accessed bits, as the fetch would.
+function fetchWalk(vm, linear, user) {
+  const e = vm.exports, mem = vm.mem, RAM = isa.GUEST_RAM_SIZE;
+  const bus = (e.get_linmask() >>> 0) !== 0xfffff ? 0xffffffff : 0xffefffff;
+  const dp = (((e.mget_cr3() & 0xfffff000) + ((linear >>> 22) << 2)) & bus) >>> 0;
+  if (dp > RAM - 4 || (dp >= 0xa0000 && dp < 0xc0000)) return -1;
+  const de = (mem[dp] | mem[dp + 1] << 8 | mem[dp + 2] << 16 | mem[dp + 3] << 24) >>> 0;
+  if (!(de & 1)) return -1;
+  const tp = (((de & 0xfffff000) + ((linear >>> 10) & 0xffc)) & bus) >>> 0;
+  if (tp > RAM - 4 || (tp >= 0xa0000 && tp < 0xc0000)) return -1;
+  const te = (mem[tp] | mem[tp + 1] << 8 | mem[tp + 2] << 16 | mem[tp + 3] << 24) >>> 0;
+  if (!(te & 1) || (user && !(de & te & 4))) return -1;
+  const q = (((te & 0xfffff000) | (linear & 0xfff)) & bus) >>> 0;
+  if (q >= RAM || (q >= 0xa0000 && q < 0xc0000)) return -1;
+  if (!(de & 0x20)) mem[dp] = de | 0x20;
+  if (!(te & 0x20)) mem[tp] = te | 0x20;
+  return q;
+}
+
+// Build the block at cs:ip. The first instruction is fetched through the
+// faulting accessor, so a fetch #PF or a CS limit #GP is delivered as before;
+// later ones only through fetchWalk, and the block stops short of any that
+// would not decode cleanly.
+function buildBlock(vm, cs, ip, user, max = MAX_BLOCK) {
+  const e = vm.exports, csb = e.get_csb() >>> 0, d32 = !!e.get_d32(), ip32 = !e.get_vm86();
+  const limited = !!e.mget_pm_task_segments();
+  const limitOk = p => !limited || (e.mget_pm_cs_valid() && ((p - csb) >>> 0) <= (e.mget_pm_cs_limit() >>> 0));
+  const first = decodeOne(p => {
+    if (!limitOk(p)) throw new DeliveryFault(13, 0);
+    return e.pg_read(p, 1, user);
+  }, cs, ip, csb, -1, d32, null, ip32);
+  if (!first) return null;
+  const cr0 = e.get_cr0();
+  const insns = [{ ip, d: first }];
+  // Code bytes as [linear, physical, value]; null once any is not walkable.
+  let bytes = [];
+  const record = (from, to) => {
+    for (let l = from; l !== to; l = (l + 1) >>> 0) {
+      const lin = (csb + (ip32 ? l : l & 0xffff)) >>> 0, p = fetchWalk(vm, lin, user);
+      if (p < 0) return false;
+      bytes.push(lin, p, vm.mem[p]);
+    }
+    return true;
+  };
+  const trapsX87 = d => (d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10);
+  if (!record(ip, first.nextIp)) bytes = null;
+  let words = alone.has(first.words[0]) || trapsX87(first) ? null : 0;
+  if (words !== null && bytes && !first.endsBlock && !(e.pg_flags() & 0x100)) {
+    let at = first.nextIp, count = first.words.length + 2;
+    while (insns.length < max) {
+      let d = null;
+      try {
+        d = decodeOne(p => {
+          if (!limitOk(p)) throw RangeError('limit');
+          const q = fetchWalk(vm, p, user);
+          if (q < 0) throw RangeError('unmapped');
+          return vm.mem[q];
+        }, cs, at, csb, -1, d32, null, ip32);
+      } catch (err) { if (!(err instanceof RangeError)) throw err; d = null; }
+      if (!d || alone.has(d.words[0]) || trapsX87(d)) break;
+      if (count + d.words.length + 4 > MAX_WORDS) break;
+      if (!record(at, d.nextIp)) break;
+      insns.push({ ip: at, d }); count += d.words.length + 2;
+      at = d.nextIp;
+      if (d.endsBlock) break;
+    }
+  }
+  const out = [];
+  insns.forEach(({ ip: at, d }, i) => {
+    if (i === 0 || i === insns.length - 1 || !unmarked.has(d.words[0])) out.push(H.pg_mark, at);
+    out.push(...d.words);
+  });
+  const last = insns[insns.length - 1].d;
+  if (!last.endsBlock) out.push(H.end, last.nextIp);
+  // For revalidation: each code page once as [linear, physical], then the
+  // code bytes as [physical, value].
+  // A last instruction that branches back to this block's head: the arena
+  // operands (each one before its guest ip) that may point at the block's own
+  // entry, so a loop runs without a handback per turn.
+  const selfAt = [];
+  {
+    const lastAt = out.length - (last.endsBlock ? last.words.length : 2);
+    const op = out[lastAt], at = TAKEN_AT.get(op);
+    if (last.endsBlock && at !== undefined && at >= 1) {
+      const arity = HANDLERS[op].args, tail = arity - (at - 1);
+      if (out[lastAt + 1 + at] === ip) selfAt.push(lastAt + at);
+      if (tail === 4 && out[lastAt + 1 + at + 2] === ip) selfAt.push(lastAt + at + 2);
+    }
+  }
+  let pages = null, code = null, codeLo = 0, codeHi = 0;
+  if (bytes) {
+    const pg = [], cd = [];
+    for (let i = 0; i < bytes.length; i += 3) {
+      const lin = bytes[i], ph = bytes[i + 1];
+      if (!pg.length || pg[pg.length - 2] !== ((lin & ~0xfff) >>> 0)) pg.push((lin & ~0xfff) >>> 0, (ph & ~0xfff) >>> 0);
+      cd.push(ph, bytes[i + 2]);
+    }
+    pages = Uint32Array.from(pg); code = Uint32Array.from(cd);
+    codeLo = 0xffffffff; for (let i = 0; i < cd.length; i += 2) { codeLo = Math.min(codeLo, cd[i]); codeHi = Math.max(codeHi, cd[i] + 1); }
+  }
+  return { insns, words: Int32Array.from(out), pages, code, codeLo, codeHi, selfAt,
+    firstAlone: words === null };
+}
+
+// Whether a cached block still describes the bytes at its addresses: each
+// code page still translates to the same frame, and every code byte is the
+// one decoded.
+function blockValid(vm, b, user) {
+  const pages = b.pages, code = b.code, mem = vm.mem;
+  for (let i = 0; i < pages.length; i += 2) {
+    if (((fetchWalk(vm, pages[i], user) & ~0xfff) >>> 0) !== pages[i + 1]) return false;
+  }
+  for (let i = 0; i < code.length; i += 2) if (mem[code[i]] !== code[i + 1]) return false;
+  return true;
+}
+
+function blockAt(vm, cs, ip, user, single) {
+  const e = vm.exports;
+  if (single) return buildBlock(vm, cs, ip, user, 1);
+  const st = stateOf(vm);
+  const cr3 = e.mget_cr3() >>> 0, csb = e.get_csb() >>> 0;
+  const mode = (e.get_d32() ? 1 : 0) | (e.get_vm86() ? 2 : 0) | (user << 2) | ((e.get_cr0() & 14) << 3);
+  const limit = e.mget_pm_task_segments() ? e.mget_pm_cs_limit() >>> 0 : -1;
+  const lin = (csb + ip) >>> 0;
+  const list = st.map.get(lin);
+  if (list) {
+    for (let i = 0; i < list.length; i++) {
+      const hit = list[i];
+      if (hit.ip === ip && hit.cr3 === cr3 && hit.csb === csb && hit.mode === mode && hit.limit === limit) {
+        if (blockValid(vm, hit, user)) return hit;
+        list.splice(i, 1); st.size--;
+        break;
+      }
+    }
+  }
+  const b = buildBlock(vm, cs, ip, user);
+  if (!b) return null;
+  // A first instruction that must run alone is checked afresh every time.
+  if (b.pages && !b.firstAlone) {
+    if (st.size >= CACHE_LIMIT) { st.map.clear(); st.size = 0; }
+    Object.assign(b, { ip, cr3, csb, mode, limit });
+    const l = st.map.get(lin);
+    if (l) l.push(b); else st.map.set(lin, [b]);
+    st.size++;
+  }
+  return b;
+}
+
+// One block. Returns false when the first instruction is not implemented,
+// 'run' when the guest may run on, true when the host must look first.
+function runBlock(vm, budget, single) {
   const e = vm.exports, ip = vm.get('gip'), cs = vm.get('cs');
   const context = { committed: false, ip };
   const user = e.get_vm86() || (cs & 3) === 3 ? 1 : 0;
-  e.set_steps(budget);
-  e.set_intfast(0);
-  e.set_rtop(0); e.set_edgelook(0);
+  e.set_steps(budget); e.set_exitwhy(0);
   e.pg_clear(); e.pg_reset_vector(); e.pg_checkpoint();
+  let insn = { ip, d: null }, ran = false, found = false;
   try {
-    const d = decodeOne(p => {
-      if (e.mget_pm_task_segments() &&
-          (!e.mget_pm_cs_valid() || ((p - (e.get_csb() >>> 0)) >>> 0) > (e.mget_pm_cs_limit() >>> 0)))
-        throw new DeliveryFault(13, 0);
-      return e.pg_read(p, 1, user);
-    }, cs, ip,
-      e.get_csb() >>> 0, -1, !!e.get_d32(), null, !e.get_vm86());
-    if (!d) return false;
-    if ((d.words[0] === H.mov_cr_r || d.words[0] === H.mov_r_cr || d.words[0] === H.clts ||
-         d.words[0] === H.mov_dr_r || d.words[0] === H.mov_r_dr) &&
-        (e.get_vm86() || (cs & 3))) throw new DeliveryFault(13, 0);
-    if (d.words[0] === H.mov_cr_r && !(d.words[1] & 0x70)) {
-      const value = vm.raw(isa.REG16[d.words[1] & 7]);
-      if ((value >>> 31) && !(value & 1)) throw new DeliveryFault(13, 0);
+    const b = blockAt(vm, cs, ip, user, single);
+    if (!b) return false;
+    insn = b.insns[0];
+    if (b.firstAlone) {
+      const d = insn.d;
+      if ((d.words[0] === H.mov_cr_r || d.words[0] === H.mov_r_cr || d.words[0] === H.clts ||
+           d.words[0] === H.mov_dr_r || d.words[0] === H.mov_r_dr) &&
+          (e.get_vm86() || (cs & 3))) throw new DeliveryFault(13, 0);
+      if (d.words[0] === H.mov_cr_r && !(d.words[1] & 0x70)) {
+        const value = vm.raw(isa.REG16[d.words[1] & 7]);
+        if ((value >>> 31) && !(value & 1)) throw new DeliveryFault(13, 0);
+      }
+      const cr0 = e.get_cr0();
+      if ((d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10)) throw new DeliveryFault(7, 0);
     }
-    const cr0 = e.get_cr0();
-    if ((d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10)) throw new DeliveryFault(7, 0);
-    const words = d.endsBlock ? d.words : [...d.words, H.end, d.nextIp];
-    const entry = isa.THREAD_BASE + isa.THREAD_SIZE - 4096;
-    new Int32Array(vm.mem.buffer, entry, words.length).set(words);
-    e.pg_authorize(1);
+    // The arena words are trusted only while the slot is known to hold them.
+    const st = stateOf(vm);
+    // Under TF every instruction traps, so the block may not loop on itself.
+    const cacheable = !!(b.pages && !b.firstAlone);
+    const loops = cacheable && b.selfAt.length > 0 && !(e.pg_flags() & 0x100);
+    const holds = k => cacheable && st.slots[k] === b && st.looped[k] === loops;
+    let slot = holds(0) ? 0 : holds(1) ? 1 : -1;
+    if (slot < 0) {
+      slot = st.last ^ 1;
+      if (st.views[slot].buffer !== vm.mem.buffer) st.views = st.entries.map(x => new Int32Array(vm.mem.buffer, x, 512));
+      st.views[slot].set(b.words);
+      if (loops) for (const k of b.selfAt) st.views[slot][k] = st.entries[slot];
+      st.slots[slot] = cacheable ? b : null; st.looped[slot] = loops;
+    }
+    if (loops) e.pg_code_range(b.codeLo, b.codeHi); else e.pg_code_range(0, 0);
+    st.last = slot;
+    const entry = st.entries[slot];
+    e.pg_authorize(1); ran = true;
     try { e.run(entry, budget); } finally { e.pg_authorize(0); }
+    const at = e.pg_insn_ip() >>> 0;
+    insn = b.insns.find(x => x.ip === at) || b.insns[b.insns.length - 1]; found = true;
+    context.ip = insn.ip;
+    const d = insn.d;
+    // A far JMP/CALL to a TSS or task gate ($pm_task_xfer) wrote nothing.
+    if (e.mget_pm_req() === 3) {
+      e.mset_pm_req(0);
+      require('./task-switch').farTask(vm, e.mget_pm_req_vec() & 0xffff, e.mget_pm_req_kind(), d.nextIp, context);
+      e.pg_checkpoint();
+      return true;
+    }
     const vec = e.pg_vector();
     if (vec === -2) iret(vm, e.pg_return(), context, d.nextIp);
     else if (vec >= 0) exception(vm, vec, e.pg_error(), e.pg_return(),
-      d.words[0] === H.int_imm || d.words[0] === H.into, ip);
+      d.words[0] === H.int_imm || d.words[0] === H.into, insn.ip);
     if (vec === -1 && d.words[0] !== H.popf && d.words[0] !== H.popf32 && (vm.raw('flags') & 0x10000)) {
       e.pg_set_flags(e.pg_flags() & ~0x10000);
     }
     e.pg_checkpoint();
-    return true;
+    return vec === -1 && RUN_ON.has(e.get_exitwhy()) && !e.mget_pm_xfer_stop() ? 'run' : true;
   } catch (err) {
     const pending = e.pg_pending();
     if (!pending && !(err instanceof DeliveryFault)) throw err;
     if (pending === 3) { e.pg_clear(); throw Error(`unbacked physical paging bus at ${(e.pg_bus_address() >>> 0).toString(16)}`); }
     const vector = pending ? (pending === 4 ? e.pg_vector() : 14) : err.vector, error = pending ? e.pg_error() : err.error;
     if (!pending) e.pg_rollback();
-    exception(vm, vector, error, context.committed ? context.ip : ip);
+    // A fault inside the block belongs to the instruction its mark named; one
+    // before it (the first fetch) or after it (a host-completed transfer) to insn.
+    const faultIp = context.committed ? context.ip : pending && ran && !found ? e.pg_insn_ip() >>> 0 : insn.ip;
+    exception(vm, vector, error, faultIp);
     return true;
+  }
+}
+
+// `single` runs exactly one instruction (vm.stepOne, the tests' stepper).
+function step(vm, budget = 1000, single = false) {
+  const e = vm.exports;
+  e.set_intfast(0);
+  e.set_rtop(0); e.set_edgelook(0);
+  let left = budget;
+  for (let n = 0; ; n++) {
+    const r = runBlock(vm, left, single);
+    if (r === false) { if (n) { e.set_steps(left); return true; } return false; }
+    const now = e.get_steps() | 0;
+    if (single || r !== 'run' || now <= 0 || e.get_cr0() >= 0) return true;
+    // Host entries (the IVT stubs a V86 reflection reaches) are the loop's.
+    if (vm.get('cs') === 0xf000) return true;
+    left = now;
   }
 }
 
@@ -345,6 +580,25 @@ function serviceRequest(vm) {
     exception(vm, vec, e.pg_error(), e.mget_pm_req_ret() >>> 0, kind === 1, fip, kind === 2);
     return true;
   }
+  if (req === 3 || req === 4) {
+    // Far JMP/CALL to a TSS or task gate (3), or an NT IRET (4): a task
+    // switch. The old task resumes after the instruction, so decode its
+    // length; nothing in it has run yet.
+    const e32 = !!e.get_d32(), csb = e.get_csb() >>> 0;
+    const d = decodeOne(p => e.pg_read(p, 1, 0), vm.get('cs'), fip, csb, -1, e32, null, !e.get_vm86());
+    const context = { committed: false, ip: fip };
+    e.pg_clear(); e.pg_checkpoint();
+    try {
+      if (req === 3) require('./task-switch').farTask(vm, vec & 0xffff, e.mget_pm_req_kind(), d.nextIp, context);
+      else iret(vm, 0, context, d.nextIp);
+    } catch (err) {
+      if (e.pg_pending() || !(err instanceof DeliveryFault)) throw err;
+      e.pg_rollback();
+      exception(vm, err.vector, err.error, context.committed ? context.ip : fip);
+    }
+    e.pg_clear(); e.pg_checkpoint();
+    return true;
+  }
   e.pg_clear(); e.pg_checkpoint();
   try {
     // NT returns stop in the module before posting, so no backlink is taken
@@ -359,4 +613,4 @@ function serviceRequest(vm) {
   return true;
 }
 
-module.exports = { step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };
+module.exports = { UNMARKED_RE, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };

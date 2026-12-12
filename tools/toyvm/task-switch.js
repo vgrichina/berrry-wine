@@ -6,7 +6,11 @@
 // Intel 80386 PRM 7.1/7.5/7.6/9.8.14.1; SDM vol.3A 7.3.
 const isa = require('./isa');
 
-function switchTask(vm, selector, returnIp, returning, context, errorWord) {
+// mode: false = nesting (CALL, INT/exception task gate: backlink, NT set,
+// old task stays busy), true = IRET with NT (old task freed, NT cleared in its
+// saved EFLAGS), 'jmp' = JMP (old task freed, no backlink, NT as loaded).
+function switchTask(vm, selector, returnIp, mode, context, errorWord) {
+  const jmp = mode === 'jmp', returning = mode === true, nest = !jmp && !returning;
   const { access, DeliveryFault } = require('./paging-exec');
   const { e, get, read, desc, present, stack } = access(vm);
   const set = (n, v) => e[`mset_${n}`](v);
@@ -40,14 +44,12 @@ function switchTask(vm, selector, returnIp, returning, context, errorWord) {
   write(oldBase + 36, 4, savedFlags);
   isa.REG16.forEach((r, i) => write(oldBase + 40 + i * 4, 4, vm.raw(r)));
   isa.SEG.forEach((s, i) => write(oldBase + 72 + i * 4, 2, vm.get(s)));
-  if (returning) {
+  if (!nest) {
     // The live GDT supplies only the busy byte; outgoing save uses cached TR.
-    const oldDescriptor = desc(oldTr, 10);
+    const oldDescriptor = desc(oldTr, jmp ? 13 : 10);
     write(oldDescriptor.p + 5, 1, oldDescriptor.access & ~2);
-  } else {
-    write(t.base, 2, oldTr);
-    write(t.p + 5, 1, t.access | 2);
-  }
+  } else write(t.base, 2, oldTr);
+  if (!returning) write(t.p + 5, 1, t.access | 2);
 
   // No faultable accessor or permissive selector setter in this publication.
   // In particular, sset would reread descriptors before LDTR/CR3 were ready.
@@ -59,7 +61,7 @@ function switchTask(vm, selector, returnIp, returning, context, errorWord) {
   set('ldt', ldt); set('ldtb', 0); set('pm_ldt_valid', 0);
   set('pm_ldt_limit', 0); set('pm_ldt_access', 0);
   set('vm86', flags & 0x20000 ? 1 : 0);
-  e.pg_set_flags((flags & 0x37fd5) | 2 | (returning ? 0 : 0x4000));
+  e.pg_set_flags((flags & 0x37fd5) | 2 | (nest ? 0x4000 : 0));
   regs.forEach((v, i) => e[`set_${isa.REG16[i]}`](v));
   const selectors = new DataView(vm.mem.buffer, isa.REGFILE_SEL, isa.SEG.length * 4);
   segments.forEach((v, i) => {
@@ -126,4 +128,23 @@ function switchTask(vm, selector, returnIp, returning, context, errorWord) {
   if (trap) throw new DeliveryFault(1, 0);
 }
 
-module.exports = { switchTask };
+// Far JMP/CALL to a TSS descriptor or through a task gate in the GDT/LDT
+// (PRM 7.5): the gate's or TSS's DPL must admit max(CPL, RPL); a gate's TSS
+// selector must name the GDT. nextIp is the old task's saved EIP.
+function farTask(vm, selector, call, nextIp, context) {
+  const { get, desc, present } = require('./paging-exec').access(vm);
+  const { DeliveryFault } = require('./paging-exec');
+  const fail = (v, s) => { throw new DeliveryFault(v, s & 0xfffc); };
+  const cpl = get('vm86') ? 3 : vm.get('cs') & 3;
+  const d = desc(selector, 13), type = d.access & 31;
+  if (d.level < Math.max(cpl, selector & 3)) fail(13, selector);
+  let tss = selector;
+  if (type === 5) {
+    present(d, 11, selector);
+    tss = vm.exports.pg_read(d.p + 2, 2, 0) & 0xffff;
+    if (tss & 4) fail(13, tss);
+  }
+  switchTask(vm, tss, nextIp, call ? false : 'jmp', context);
+}
+
+module.exports = { switchTask, farTask };
