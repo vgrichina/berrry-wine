@@ -1,5 +1,47 @@
 # Grand Theft Auto 2 Wild Demo
 
+## Fresh current-main first movement (2026-12-12)
+
+Already works on published main `408f105b9`, freshly built with Node 24 under
+the build lock, module SHA-256
+`5fe17c0594a0362199e2f863ee97f56eb42208f6dbce2122f04bd5b43cab2303`.
+All 157 compiler inputs matched that commit; another worker's uncommitted
+activation changes were excluded in memory without editing the shared tree.
+
+A fresh browser profile launched registered `gta2_demo` with its ordinary
+settings, Worker threads, audio and clock policy. The original PLAY menu's
+default Enter selection started a new Wild Demo at the starting brick circle,
+with the player, health HUD and opening six-minute tutorial. One trusted
+ArrowUp down/up pair lasted 609.46 ms. Two later released views retained the
+player's displacement relative to the circle (approximately 40 screen pixels);
+camera settling changed the absolute screen coordinates. No further guest
+input followed. The actual D3DIM consumer attested WebGL1, ANGLE/Intel Mesa,
+no context loss and error zero. No snapshots, seeded saves, clock overrides,
+renderer changes or emulator repair were needed.
+
+All 71 registered originals were present, including the EXE and Miles DLL
+pins below, and remained unchanged. No payload recovery or separate browser
+manifest was required. An initial ignored-file search mistakenly suggested
+missing binaries; an unnecessary temporary installer attempt ended after its
+native stage exited normally because the harness could not find the expected
+emitted Setup path. No later installer stage ran, no generated file reached
+the shared fixtures, and installer acceptance is not claimed. A first build
+also passed its gates but was rejected for runtime use because its compiler
+inputs included foreign WIP; the canonical build above was used instead.
+
+The successful browser and native scope closed normally, both output pipes
+closed, guest memory was released without pinning, and the local server and
+temporary profile were removed. Evidence, selected menu/world/released views,
+input events, build identities and control results:
+`scratch/runs/gta2-current-first-movement-runtime-fix-20261212T3760/`.
+Six DDraw/input/clock/lifetime controls and three maintained snapshot controls
+passed. The additional `test-keyboard-state-snapshot-contract.cjs` extraction
+failed before execution because it names the absent `input_sync_toggle_mask`;
+its published-main source/test mismatch is retained, not repaired or counted
+as a GTA2 runtime failure.
+This qualification stops at the first on-foot movement. Historical clock,
+snapshot and driving recipes below are not instructions for this fresh route.
+
 ## Current presenting-window prerequisite (2026-12-03)
 
 Original vehicle entry, forward driving and steering are established by
