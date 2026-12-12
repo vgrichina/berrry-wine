@@ -26,6 +26,18 @@
 //         workload, run in the same build, so a loaded box does not read as a
 //         compiler regression. >= 10% better prints the --update command;
 //         nothing here writes the baseline unless asked.)
+//   HARD  compile instructions retired <= baseline x 1.15 (RATCHET), where the
+//         baseline has a count from the same counter, platform and Node major
+//         (darwin: /usr/bin/time -l around the compile, see build-run-steps.js
+//         `instr`). There it REPLACES the calibration-unit check, which then
+//         only warns: on the shared M1 the calibration run alone swings 44-80
+//         ms at one load (P/E-core placement), so the same compile scored
+//         277-436 units, while its instruction count repeats within ~4% at any
+//         load (scratch/runs/20261212T1040Z-budget-cal). Not divided by the
+//         calibration's instructions: those swing +-9% run to run (a 3 s GC-
+//         heavy process), more than the compile itself, and a CPU or Node change
+//         is handled by the platform / Node-major rule instead.
+//         (scratch/runs/20261212T1530Z-budget-instr)
 //   WARN  build wall time > baseline x 1.5 (wall is the box, not the build)
 //
 // Over budget means fix the build, not raise the number: new checks are
@@ -46,6 +58,8 @@ const RSS_SLACK = 0.10;
 const PASSES_SLACK = 0.25;
 const CPU_SLACK = 0.15;
 const CPU_RATCHET = 0.10;
+const INSTR_SLACK = 0.15;
+const INSTR_RATCHET = 0.10;
 const WALL_WARN = 1.5;
 
 function measure(report, cal) {
@@ -64,6 +78,10 @@ function measure(report, cal) {
     compileCpuUnits: +((compile.userMs + compile.sysMs) / cal.cpuMs).toFixed(2),
     wallMs: report.wallMs,
     compileProcs: compile.procs,
+    compileInstructions: compile.instructions > 0 ? compile.instructions : null,
+    instrCounter: report.instrCounter || null,
+    instrCounterWhy: report.instrCounterWhy || null,
+    node: report.node,
     platform: report.platform,
     cpus: report.cpus,
     load1: Array.isArray(report.loadavgStart) ? report.loadavgStart[0] : undefined,
@@ -96,6 +114,32 @@ function evaluate(m, base) {
     hints.push(`src/ read passes ${m.srcReadPasses} < budget ${base.srcReadPasses}`);
   }
 
+  // Instructions retired, when the baseline's count is comparable to this one.
+  const ri = base.recorded && base.recorded.instructions;
+  const major = (v) => String(v || '').replace(/^v/, '').split('.')[0];
+  let instrJudged = false;
+  if (base.compileInstructions > 0 && ri) {
+    const why = !m.compileInstructions ? `no instruction count here (${m.instrCounterWhy || 'counter gave none'})`
+      : m.instrCounter !== ri.counter ? `counter ${m.instrCounter} here, ${ri.counter} in the baseline`
+      : m.platform !== ri.platform ? `baseline counted on ${ri.platform}, this is ${m.platform}`
+      : major(m.node) !== major(ri.node) ? `baseline counted under Node ${ri.node}, this is ${m.node} (re-record with --update)`
+      : null;
+    const gi = (x) => (x / 1e9).toFixed(1);
+    if (!why) {
+      instrJudged = true;
+      const cap = base.compileInstructions * (1 + INSTR_SLACK);
+      if (m.compileInstructions > cap) {
+        errors.push(`compile ${gi(m.compileInstructions)} G instructions retired > budget ${gi(base.compileInstructions)} G x ` +
+          `${1 + INSTR_SLACK} (${gi(cap)} G)`);
+      } else if (m.compileInstructions <= base.compileInstructions * (1 - INSTR_RATCHET)) {
+        hints.push(`compile ${gi(m.compileInstructions)} G instructions is >= ${INSTR_RATCHET * 100}% under budget ${gi(base.compileInstructions)} G`);
+      }
+    } else if (m.platform === ri.platform) {
+      // Same machine type but nothing to compare: say why the units decide.
+      warnings.push(`compile instructions not judged: ${why}; calibration units decide instead`);
+    }
+  }
+
   const cpuCap = base.compileCpuUnits * (1 + CPU_SLACK);
   // Calibration units cancel load, not microarchitecture: the compile and the
   // calibration parse are different instruction mixes, so the ratio moves with
@@ -112,7 +156,10 @@ function evaluate(m, base) {
   // every test that rebuilds through bench-loops' ensureBuilt
   // (test-uop-opt-identity) fail on a busy laptop with a valid wasm built.
   const oversubscribed = m.cpus > 0 && m.load1 > m.cpus;
-  if (m.compileCpuUnits > cpuCap && !samePlatform) {
+  if (m.compileCpuUnits > cpuCap && instrJudged) {
+    warnings.push(`compile CPU ${m.compileCpuUnits} calibration units > budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} ` +
+      `(${cpuCap.toFixed(2)}), but this build is judged by instructions retired, which load does not move (warning only)`);
+  } else if (m.compileCpuUnits > cpuCap && !samePlatform) {
     warnings.push(`compile CPU ${m.compileCpuUnits} calibration units > budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} ` +
       `(${cpuCap.toFixed(2)}), but the budget was recorded on ${recordedPlatform} and this is ${m.platform}: ` +
       'units are not comparable across CPUs (warning only)');
@@ -123,7 +170,7 @@ function evaluate(m, base) {
   } else if (m.compileCpuUnits > cpuCap) {
     errors.push(`compile CPU ${m.compileCpuUnits} calibration units (${(m.compileCpuMs / 1000).toFixed(1)} s / ${m.calibrationMs} ms) ` +
       `> budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} (${cpuCap.toFixed(2)})`);
-  } else if (samePlatform && m.compileCpuUnits <= base.compileCpuUnits * (1 - CPU_RATCHET)) {
+  } else if (samePlatform && !instrJudged && m.compileCpuUnits <= base.compileCpuUnits * (1 - CPU_RATCHET)) {
     hints.push(`compile CPU ${m.compileCpuUnits} units is >= ${CPU_RATCHET * 100}% under budget ${base.compileCpuUnits}`);
   }
 
@@ -134,21 +181,31 @@ function evaluate(m, base) {
   return { errors, warnings, hints };
 }
 
-function baselineFrom(m, report) {
-  return {
+function baselineFrom(m, report, old) {
+  // A build without an instruction count keeps the old baseline's count (a
+  // linux --update must not drop the darwin instruction budget).
+  const oldRi = old && old.recorded && old.recorded.instructions;
+  const instr = m.compileInstructions
+    ? { compileInstructions: m.compileInstructions,
+      ri: { counter: m.instrCounter, platform: report.platform, node: report.node, when: report.when } }
+    : old && old.compileInstructions && oldRi ? { compileInstructions: old.compileInstructions, ri: oldRi } : null;
+  const out = {
     note: 'Build budget ratchet, checked by tools/check-build-budget.js after every tools/build.sh. ' +
       'Over budget = fix the build, do not raise these. Lower them with: node tools/check-build-budget.js --update',
     procs: m.procs,
     compilerPeakRssMb: m.compilerPeakRssMb,
     srcReadPasses: m.srcReadPasses,
     compileCpuUnits: m.compileCpuUnits,
+    compileInstructions: instr ? instr.compileInstructions : undefined,
     wallMs: m.wallMs,
     recorded: {
       when: report.when, platform: report.platform, node: report.node, cpus: report.cpus, jobs: report.jobs,
       loadavgStart: report.loadavgStart, compileCpuMs: m.compileCpuMs, calibrationMs: m.calibrationMs,
       srcBytes: m.srcBytes, srcTreeBytes: m.srcTreeBytes,
+      instructions: instr ? instr.ri : undefined,
     },
   };
+  return out;
 }
 
 function selfTest() {
@@ -173,6 +230,35 @@ function selfTest() {
     ['wall x2 warns only', { wallMs: 80000 }, 0, 1, 0],
     ['no preload records', { procs: 0, compileProcs: 0 }, 1, 0, 0],
   ];
+  // Instructions retired: the baseline counted 100 G with time -l on darwin-arm64 under Node 24.
+  const ibase = Object.assign({}, base, { compileInstructions: 100e9,
+    recorded: { platform: 'darwin-arm64', instructions: { counter: 'time-l', platform: 'darwin-arm64', node: 'v24.21.0' } } });
+  const igood = Object.assign({}, good, { platform: 'darwin-arm64', node: 'v24.9.0', instrCounter: 'time-l', compileInstructions: 105e9 });
+  const icases = [
+    ['instr clean', {}, 0, 0, 0],
+    ['instr x1.2 fails', { compileInstructions: 120e9 }, 1, 0, 0],
+    ['instr x1.14 tolerated', { compileInstructions: 114e9 }, 0, 0, 0],
+    ['instr 10% better hints', { compileInstructions: 90e9 }, 0, 0, 1],
+    ['instr x1.2 fails even oversubscribed', { compileInstructions: 120e9, cpus: 8, load1: 41.8 }, 1, 0, 0],
+    ['instr judged: units x1.4 at load 7 only warns', { compileCpuUnits: 140, cpus: 8, load1: 7 }, 0, 1, 0],
+    ['instr judged: units 10% better is no hint', { compileCpuUnits: 90 }, 0, 0, 0],
+    ['no counter on the recorded platform: units decide, with a warning', { compileInstructions: null, instrCounter: null,
+      instrCounterWhy: 'no perf', compileCpuUnits: 120 }, 1, 1, 0],
+    ['no counter, units fine: warning only', { compileInstructions: null, instrCounter: null }, 0, 1, 0],
+    ['other platform: instr x2 not judged, units warn as before', { platform: 'linux-x64', instrCounter: 'perf',
+      compileInstructions: 200e9, compileCpuUnits: 150 }, 0, 1, 0],
+    ['other platform, same counter name: not judged', { platform: 'darwin-x64', compileInstructions: 200e9 }, 0, 0, 0],
+    ['other Node major: not judged, warning, units decide', { node: 'v26.0.0', compileInstructions: 200e9 }, 0, 1, 0],
+    ['RSS +11% still fails with instr', { compilerPeakRssMb: 1000 }, 1, 0, 0],
+  ];
+  for (const [name, patch, e, w, h] of icases) {
+    const r = evaluate(Object.assign({}, igood, patch), ibase);
+    if (r.errors.length !== e || r.warnings.length !== w || r.hints.length !== h) {
+      bad++;
+      console.error(`check-build-budget --self-test: "${name}" gave ${r.errors.length}/${r.warnings.length}/${r.hints.length}, ` +
+        `expected ${e}/${w}/${h}: ${JSON.stringify(r)}`);
+    }
+  }
   let bad = 0;
   for (const [name, patch, e, w, h] of cases) {
     const r = evaluate(Object.assign({}, good, patch), base);
@@ -190,8 +276,17 @@ function selfTest() {
     bad++;
     console.error(`check-build-budget --self-test: measure() gave ${JSON.stringify(m)}`);
   }
+  // --update carries the instruction budget through a build that has no count.
+  const kept = baselineFrom(Object.assign({}, m, { compileInstructions: null }), { platform: 'linux-x64' }, ibase);
+  const fresh = baselineFrom(Object.assign({}, m, { compileInstructions: 7e9, instrCounter: 'time-l' }),
+    { platform: 'darwin-arm64', node: 'v24.1.0' }, ibase);
+  if (kept.compileInstructions !== 100e9 || kept.recorded.instructions.platform !== 'darwin-arm64' ||
+    fresh.compileInstructions !== 7e9 || fresh.recorded.instructions.node !== 'v24.1.0') {
+    bad++;
+    console.error(`check-build-budget --self-test: baselineFrom gave ${JSON.stringify([kept, fresh])}`);
+  }
   if (bad) process.exit(1);
-  return cases.length + 1;
+  return cases.length + icases.length + 2;
 }
 
 function main() {
@@ -213,17 +308,18 @@ function main() {
   }
   const m = measure(report, JSON.parse(fs.readFileSync(CAL, 'utf8')));
   const line = `${m.procs} procs, compiler ${m.compilerPeakRssMb} MB, src read x${m.srcReadPasses}, ` +
+    (m.compileInstructions ? `compile ${(m.compileInstructions / 1e9).toFixed(1)} G instr (${m.instrCounter}), ` : '') +
     `compile ${m.compileCpuUnits} units (${(m.compileCpuMs / 1000).toFixed(1)} s / ${m.calibrationMs} ms), ` +
     `wall ${(m.wallMs / 1000).toFixed(1)} s, load ${report.loadavgStart.join(' ')}`;
 
   if (process.argv.includes('--update')) {
     const old = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : null;
-    const next = baselineFrom(m, report);
+    const next = baselineFrom(m, report, old);
     if (old && old.basis) next.basis = old.basis;
     fs.writeFileSync(BASELINE, JSON.stringify(next, null, 2) + '\n');
     console.log(`check-build-budget: wrote ${path.relative(ROOT, BASELINE)}: ${line}`);
     if (old) {
-      for (const k of ['procs', 'compilerPeakRssMb', 'srcReadPasses', 'compileCpuUnits', 'wallMs']) {
+      for (const k of ['procs', 'compilerPeakRssMb', 'srcReadPasses', 'compileCpuUnits', 'compileInstructions', 'wallMs']) {
         if (old[k] !== next[k]) console.log(`  ${k}: ${old[k]} -> ${next[k]}`);
       }
     }
@@ -253,4 +349,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { measure, evaluate };
+module.exports = { measure, evaluate, baselineFrom };

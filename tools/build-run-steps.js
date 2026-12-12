@@ -24,6 +24,21 @@
 //   last    after= every non-`kill` step declared before it (the calibration
 //           workload: it runs beside the compile's tail, once the gates are
 //           done, so both see the same box).
+//   instr   count the instructions this step's command retires, by running it
+//           under a hardware-counter wrapper (below). The command itself runs
+//           once, unchanged; the wrapper only reads the counter at its exit.
+//
+// Instructions retired (`instr`): the compile's CPU time on a shared M1 swings
+// with load and P/E-core placement, and so does any short calibration run
+// beside it (44-80 ms for the same workload, scratch/runs/
+// 20261212T1040Z-budget-cal); the instruction count of the same compile repeats
+// within a few percent at any load. Counter, picked once per run:
+//   darwin  /usr/bin/time -l ("instructions retired", the child's rusage);
+//           its block is cut from the step's stderr.
+//   linux   perf stat -x, -e instructions:u -o <file> (when perf is installed
+//           and perf_event_paranoid lets it count; GitHub's runner has no perf).
+//   else, or WINE_BUILD_INSTR=0: the step runs bare, its row says null, and
+//   tools/check-build-budget.js falls back to calibration units.
 //
 // Fail-fast: after the first failure nothing new starts; running steps finish
 // (or are killed, if `kill`), and EVERY failed step's full output is printed in
@@ -52,11 +67,78 @@ function defaultJobs() {
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const outArg = process.argv.find((a) => a.startsWith('--out='));
 const OUT_JSON = outArg ? path.resolve(outArg.slice(6)) : path.join(ROOT, 'build', 'build-steps.json');
+
+// macOS /usr/bin/time -l writes, after the child exits, a block that starts
+// with "<real> real <user> user <sys> sys" and lists rusage counters one per
+// line ("  171234567890  instructions retired"). Returns the block's byte
+// offset in `text` (so the caller can cut it from the step's output) and the
+// counters, or null when there is no block or no instruction counter (older
+// macOS prints the block without one).
+const TIME_L_HEAD = /(?:^|\n)([ \t]*\d+(?:\.\d+)? real[ \t]+\d+(?:\.\d+)? user[ \t]+\d+(?:\.\d+)? sys[ \t]*\n)/g;
+function parseTimeL(text) {
+  let head = null;
+  for (const m of text.matchAll(TIME_L_HEAD)) head = m;
+  if (!head) return null;
+  const start = head.index + head[0].length - head[1].length;
+  const block = text.slice(start);
+  const field = (name) => {
+    const m = block.match(new RegExp(`^[ \\t]*(\\d+)[ \\t]+${name}[ \\t]*$`, 'm'));
+    return m ? Number(m[1]) : null;
+  };
+  const instructions = field('instructions retired');
+  if (!(instructions > 0)) return null;
+  return { start, instructions, cycles: field('cycles elapsed') };
+}
+
+// perf stat -x, output: "<count>,<unit>,<event>,..." per event, after comment
+// lines starting with '#'. "<not supported>" / "<not counted>" is no count.
+function parsePerfStat(text) {
+  for (const line of text.split('\n')) {
+    const f = line.split(',');
+    if (f.length >= 3 && /^instructions(:u)?$/.test(f[2]) && /^\d+$/.test(f[0])) return Number(f[0]);
+  }
+  return null;
+}
+
+// Which counter this box has, probed once with a trivial command (~2 ms).
+function instrCounter() {
+  if (process.env.WINE_BUILD_INSTR === '0') return { kind: null, why: 'WINE_BUILD_INSTR=0' };
+  if (process.platform === 'darwin') {
+    const r = spawnSync('/usr/bin/time', ['-l', '/usr/bin/true'], { encoding: 'utf8' });
+    if (r.error || r.status !== 0) return { kind: null, why: '/usr/bin/time -l did not run' };
+    if (!parseTimeL(r.stderr || '')) return { kind: null, why: '/usr/bin/time -l prints no "instructions retired"' };
+    return { kind: 'time-l' };
+  }
+  if (process.platform === 'linux') {
+    const r = spawnSync('perf', ['stat', '-x,', '-e', 'instructions:u', '--', 'true'], { encoding: 'utf8' });
+    if (r.error) return { kind: null, why: 'no perf' };
+    if (r.status !== 0 || !parsePerfStat(r.stderr || '')) return { kind: null, why: 'perf stat cannot count instructions:u here' };
+    return { kind: 'perf' };
+  }
+  return { kind: null, why: `no instruction counter on ${process.platform}` };
+}
+
+function wrapArgv(counter, argv, perfOut) {
+  if (counter.kind === 'time-l') return ['/usr/bin/time', '-l', ...argv];
+  if (counter.kind === 'perf') return ['perf', 'stat', '-x,', '-e', 'instructions:u', '-o', perfOut, '--', ...argv];
+  return argv;
+}
+
+// A wrapped step's direct child is the wrapper. macOS time ignores nothing but
+// SIGINT/SIGQUIT, yet SIGTERM to it alone would orphan the compile, which then
+// runs to the end; terminate the wrapper's children first.
+function killTree(child) {
+  try {
+    const kids = execFileSync('pgrep', ['-P', String(child.pid)], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    for (const k of kids) { try { process.kill(Number(k), 'SIGTERM'); } catch (_) {} }
+  } catch (_) { /* no children (already gone) or no pgrep */ }
+  child.kill('SIGTERM');
+}
 
 function parseList(buf) {
   const tok = buf.toString('utf8').split('\0');
@@ -65,12 +147,12 @@ function parseList(buf) {
   let i = 0;
   while (i < tok.length) {
     if (tok[i] !== '@step') throw new Error(`build-run-steps: malformed list at token ${i}: ${JSON.stringify(tok[i])}`);
-    const step = { id: tok[i + 1], after: [], quiet: false, kill: false, early: false, last: false, argv: [] };
+    const step = { id: tok[i + 1], after: [], quiet: false, kill: false, early: false, last: false, instr: false, argv: [] };
     i += 2;
     while (i < tok.length && tok[i] !== '--') {
       const o = tok[i++];
       if (o.startsWith('after=')) step.after.push(...o.slice(6).split(',').filter(Boolean));
-      else if (o === 'quiet' || o === 'kill' || o === 'early' || o === 'last') step[o] = true;
+      else if (o === 'quiet' || o === 'kill' || o === 'early' || o === 'last' || o === 'instr') step[o] = true;
       else throw new Error(`build-run-steps: step ${step.id}: unknown option ${o}`);
     }
     i++; // '--'
@@ -119,6 +201,7 @@ function main() {
   const t0 = process.hrtime.bigint();
   const msSince = () => Number(process.hrtime.bigint() - t0) / 1e6;
   const loadStart = os.loadavg();
+  const counter = steps.some((s) => s.instr) ? instrCounter() : { kind: null, why: 'no instr step' };
   const state = new Map(steps.map((s) => [s.id, 'pending']));
   const running = new Map();
   let failed = false;
@@ -162,21 +245,47 @@ function main() {
       state.set(s.id, 'running');
       s.startMs = msSince();
       s.output = [];
-      const child = spawn(s.argv[0], s.argv.slice(1), {
+      s.wrapped = s.instr && counter.kind ? counter.kind : null;
+      if (s.wrapped === 'perf') s.perfOut = path.join(os.tmpdir(), `wine-build-instr-${process.pid}-${s.id}.txt`);
+      const argv = s.wrapped ? wrapArgv(counter, s.argv, s.perfOut) : s.argv;
+      const child = spawn(argv[0], argv.slice(1), {
         cwd: ROOT,
         env: Object.assign({}, process.env, { WINE_BUILD_STEP: s.id }),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
+      s.child = child;
       running.set(s.id, child);
-      child.stdout.on('data', (c) => s.output.push(c));
-      child.stderr.on('data', (c) => s.output.push(c));
-      child.on('error', (err) => s.output.push(Buffer.from(`build-run-steps: cannot start ${s.argv[0]}: ${err.message}\n`)));
+      // Chunks keep their stream so time -l's block can be cut from stderr
+      // alone, whatever order the two pipes' data events arrive in.
+      child.stdout.on('data', (c) => s.output.push({ err: false, c }));
+      child.stderr.on('data', (c) => s.output.push({ err: true, c }));
+      child.on('error', (err) => s.output.push({ err: true, c: Buffer.from(`build-run-steps: cannot start ${argv[0]}: ${err.message}\n`) }));
       child.on('close', (code, signal) => {
         running.delete(s.id);
         s.endMs = msSince();
         s.exit = code;
         s.signal = signal;
-        const out = Buffer.concat(s.output);
+        s.instructions = null;
+        let chunks = s.output;
+        if (s.wrapped === 'time-l') {
+          const errText = Buffer.concat(chunks.filter((x) => x.err).map((x) => x.c)).toString('latin1');
+          const t = parseTimeL(errText);
+          if (t) {
+            s.instructions = t.instructions;
+            // Drop stderr bytes from the block's offset on (latin1: 1 char = 1 byte).
+            let left = t.start;
+            chunks = chunks.map((x) => {
+              if (!x.err) return x;
+              const keep = Math.max(0, Math.min(x.c.length, left));
+              left -= x.c.length;
+              return keep === x.c.length ? x : { err: true, c: x.c.subarray(0, keep) };
+            });
+          }
+        } else if (s.wrapped === 'perf') {
+          try { s.instructions = parsePerfStat(fs.readFileSync(s.perfOut, 'utf8')); } catch (_) {}
+          try { fs.unlinkSync(s.perfOut); } catch (_) {}
+        }
+        const out = Buffer.concat(chunks.map((x) => x.c));
         s.output = out;
         if (code === 0 && !s.cancelled) {
           state.set(s.id, 'passed');
@@ -189,7 +298,7 @@ function main() {
             failed = true;
             for (const [id, c] of running) {
               const other = steps.find((x) => x.id === id);
-              if (other.kill) { other.cancelled = true; c.kill('SIGTERM'); }
+              if (other.kill) { other.cancelled = true; if (other.wrapped) killTree(c); else c.kill('SIGTERM'); }
             }
           }
         }
@@ -222,6 +331,7 @@ function main() {
           maxRssKb: main.reduce((a, r) => Math.max(a, r.maxRssKb || 0), 0),
           srcBytes: recs.reduce((a, r) => a + (r.srcBytes || 0), 0),
           srcReads: recs.reduce((a, r) => a + (r.srcReads || 0), 0),
+          instructions: s.instr ? (s.instructions || null) : undefined,
         };
       });
       const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
@@ -236,6 +346,8 @@ function main() {
         loadavgStart: loadStart.map((x) => +x.toFixed(2)),
         loadavgEnd: os.loadavg().map((x) => +x.toFixed(2)),
         wallMs: Math.round(msSince()),
+        instrCounter: counter.kind,
+        instrCounterWhy: counter.kind ? undefined : counter.why,
         srcTreeBytes: srcTreeBytes(),
         totals: { procs: sum('procs'), userMs: sum('userMs'), sysMs: sum('sysMs'), srcBytes: sum('srcBytes') },
         steps: rows,
@@ -267,4 +379,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code), (err) => { console.error(err.stack || String(err)); process.exit(1); });
 }
 
-module.exports = { parseList };
+module.exports = { parseList, parseTimeL, parsePerfStat };
