@@ -133,3 +133,63 @@ native scope exited 1 because of the observer; the successful scope exited 0.
 Evidence: `scratch/runs/trespasser-current-browser-runtime-blocker-fix-20261212T3860/`
 (source/media pins, fresh build and LoadPE gate, trusted input journal, six
 selected PNGs, failed-scope record, native receipts and closure checks).
+
+## Specific Worker-zero boundary investigation (2026-12-12)
+
+One fresh default-browser launch on published main
+`a87f1a9adc52a434794454b82c06414d5c893e17` reproduced the same TID 2 exit
+after the single **Play Demo** click. The Node 24 locked full build and LoadPE
+gate passed; all 158 compiler inputs matched that pinned commit, and the
+browser compiled module SHA-256
+`7a916049c40ca0d7332294b570f0679c9d180472fd2e9b666b41949af273121f`.
+Main advanced concurrently after this build; the browser served the pinned
+published sources and module, excluding foreign WIP. Earlier build-view
+preflight failures are retained separately, not counted as passing builds.
+
+Passive copies of existing Worker replies identify endpoint 3, slot 2,
+TID 2, start EIP `0x5dfe20`, initial ESP `0x7e2efff8`, stack top
+`0x7e2f0000`. Its first slice reply reported six blocks, EIP zero, yield zero,
+no trap, `threadReturned:false`, no returned DWORD, EAX `0xffffffff`, and
+ESP `0x7e2efffc`. Previous block EIPs were `0x5dff8e` and `0x403210`, matching
+both retained 3860 occurrences. The terminal ESP is four bytes above the
+initial seeded return slot, and four bytes below the stdcall post-return ESP
+required by `$thread_return_record`. The Worker therefore did not certify a
+normal entry return or report an explicit ExitThread yield. The manager kept
+its existing fault exit code 1. A same-entry replacement CreateThread was
+logged before host stop; replacement does not establish benignness.
+
+**The actual guest transfer remains UNKNOWN.** Previous EIP names a decoded
+block, not the consuming instruction. These replies contain no actual RET
+pre-SP/target witness or SEH dispatch history. A run-local authored x86 fixture
+using the production ThreadManager and real Workers demonstrates the limit:
+`MOV EAX,ffffffff; RET` and `ADD ESP,4; MOV EAX,ffffffff; XOR ECX,ECX; JMP ECX`
+produce the same terminal EIP, relative ESP, EAX, yield, trap and return-flag
+signature as the original. Thus the original is consistent with a plain-return
+ABI mismatch, but these observations cannot distinguish that from a NULL
+transfer or another unobserved continuation fault. No new Windows semantics,
+normal-return classification or DLL detach is justified by this evidence.
+
+All 26 authored controls passed across cooperative and Worker backends,
+including the existing normal DWORD returns, explicit ExitThread, NULL
+transfers, corrupt returns, wrong cleanup and actual trap. Public wait and exit
+code checks, once-only detach, joined Worker retirement and stack/slot reuse
+passed. Existing SEH fault-ownership and retired-stack lease tests and the
+LoadPE caller gate also passed. These are unchanged-baseline diagnostic
+controls, not a RED/GREEN emulator repair or evidence of the original's cause.
+No emulator code changed and no causal candidate was run.
+
+The original scope stopped on this first unexpected exit: native exit 1,
+`leaked:false`, browser exit 0 with both output EOFs, host memory released,
+server closed and temporary profile removed. No closed endpoint was contacted.
+Only the launch and menu click were used; no second original run, walk, combat
+or deeper mission was attempted. Default Workers, optimizers, deadline clock,
+512 MiB and registered `reservedPageFaults:true` remained intact. All 200
+original files, original DLLs and the browser manifest still match the prior
+pins. No game disassembly, dumps, guest patches, installer, new EULA acceptance,
+remote box or deployment was used. The successful walk above remains intact;
+this investigation does not certify the thread exit as benign or fixed.
+
+Evidence: `scratch/runs/trespasser-thread-start-return-runtime-fix-20261212T4068/`
+(`diagnosis.json`, original boundary replies, prior small fault/receipt evidence,
+authored controls, source/media pins, build failures and passing build, native
+receipts, publication and closure).
