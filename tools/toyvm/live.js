@@ -748,12 +748,31 @@ function pointerGrid(r, canvas, fx, fy) {
 // and while captured movementX/Y reach INT33 as motion (relativeInput). Esc,
 // blur or any lock loss releases the guest's buttons. Touch is unchanged.
 // opts.mouseScale multiplies the mickeys (default 1).
+//
+// Esc belongs to the program too (most of these games open their menu with
+// it), but a browser ends Pointer Lock on Esc and does not send that keydown
+// (WebKit and Chrome send only the keyup). So:
+// - In full screen, where the Keyboard Lock API exists (Chrome, Edge), the
+//   binding locks Escape (navigator.keyboard.lock(['Escape'])). A short Esc
+//   then reaches the program as a key and the pointer stays captured; holding
+//   Esc (the browser's own gesture) leaves full screen and frees the pointer.
+// - Elsewhere Esc still frees the pointer, and the program gets an Esc tap in
+//   its place: a capture that ends while the page keeps focus and is visible,
+//   with no Esc keydown seen around it and not ended by this binding, was the
+//   browser's Esc. One press both frees the mouse and opens the game's menu.
 function bindInput(canvas, getRun, win = globalThis, doc = win.document, opts = {}) {
   const listen = (target, type, fn) => { if (target) target.addEventListener(type, fn); return () => { if (target) target.removeEventListener(type, fn); }; };
   let owner = null, held = 0, last = null, activePointer = null, disposed = false;
   const lockMode = !!(opts && opts.mouse === 'lock' && canvas && typeof canvas.requestPointerLock === 'function');
   const scale = opts && Number(opts.mouseScale) > 0 ? Number(opts.mouseScale) : 1;
   const locked = () => !!(doc && doc.pointerLockElement === canvas);
+  const timers = typeof win.setTimeout === 'function' ? win : globalThis;
+  const clock = () => (win.performance && win.performance.now ? win.performance.now() : Date.now());
+  const keyboard = lockMode && win.navigator && win.navigator.keyboard && typeof win.navigator.keyboard.lock === 'function'
+    ? win.navigator.keyboard : null;
+  // wasLocked: the last pointerlockchange left the canvas captured. selfExit:
+  // this binding ended it. escDownAt: the last real Escape keydown.
+  let wasLocked = false, selfExit = false, escDownAt = -1e9, escTimer = 0, keyboardLocked = false;
   let carry = { x: 0, y: 0, mx: 0, my: 0 };
   const releaseRun = (r) => { if (r) { r.releaseKeys(); if (r.releaseMouse) r.releaseMouse(); } };
   const current = () => {
@@ -788,7 +807,39 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document, opts = 
     if (activePointer !== null && e.pointerId !== activePointer) return;
     release();
   };
-  const key = (method) => (e) => { const r = current(); if (!r) return; e.preventDefault(); e.stopPropagation(); r[method](e); };
+  const key = (method) => (e) => {
+    if (method === 'keyDown' && (e.code === 'Escape' || e.key === 'Escape')) escDownAt = clock();
+    const r = current(); if (!r) return; e.preventDefault(); e.stopPropagation(); r[method](e);
+  };
+  // The browser's Esc ended the capture: give the program the Esc it ate.
+  // Checked a moment later, so a blur, a hidden page or a real keydown that
+  // arrives just after the lock change (some browsers order it so) wins.
+  const ESC = { code: 'Escape', key: 'Escape', repeat: false };
+  const forwardEsc = () => {
+    escTimer = 0;
+    if (disposed || (doc && doc.hidden) || (doc && typeof doc.hasFocus === 'function' && !doc.hasFocus())) return;
+    if (clock() - escDownAt < 500) return;
+    const r = current();
+    if (!r || !r.machine || r.machine.exited || r.inputStopped) return;
+    r.keyDown(ESC);
+    timers.setTimeout(() => { if (owner === r) r.keyUp(ESC); }, 100);
+  };
+  const onLockChange = () => {
+    if (lockMode || doc.pointerLockElement) release();
+    if (!lockMode) return;
+    const now = locked();
+    if (wasLocked && !now && !selfExit && !escTimer) escTimer = timers.setTimeout(forwardEsc, 100);
+    wasLocked = now; selfExit = false;
+  };
+  // Keyboard Lock is honoured only in full screen; ask whenever the canvas
+  // goes full screen and let go when it leaves.
+  const syncKeyboardLock = () => {
+    if (!keyboard) return;
+    const fsEl = doc && doc.fullscreenElement;
+    if (fsEl && (fsEl === canvas || (fsEl.contains && fsEl.contains(canvas)))) {
+      try { const p = keyboard.lock(['Escape']); keyboardLocked = true; if (p && typeof p.catch === 'function') p.catch(() => { keyboardLocked = false; }); } catch (_) { keyboardLocked = false; }
+    } else if (keyboardLocked) { keyboardLocked = false; try { keyboard.unlock(); } catch (_) {} }
+  };
   const pointer = !!win.PointerEvent, prefix = pointer ? 'pointer' : 'mouse';
   // Pointer Events report additional button edges as pointermove, even with
   // unchanged coordinates. Accept that edge only inside this run's owned
@@ -837,7 +888,8 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document, opts = 
     listen(doc, 'visibilitychange', () => { if (doc.hidden) release(); }),
     // Absolute mode stops at any lock taken. Lock mode starts and ends every
     // capture with no guest button held (Esc ends one).
-    listen(doc, 'pointerlockchange', () => { if (lockMode || doc.pointerLockElement) release(); }),
+    listen(doc, 'pointerlockchange', onLockChange),
+    listen(doc, 'fullscreenchange', syncKeyboardLock),
     listen(canvas, prefix + 'down', mouse('down')),
     listen(canvas, prefix + 'move', mouse('move')),
     listen(canvas, prefix + 'up', mouse('up')),
@@ -846,9 +898,12 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document, opts = 
     listen(canvas, 'contextmenu', (e) => { const r = current(); if (r && r.machine && !r.machine.exited && !r.inputStopped) e.preventDefault(); }),
     listen(canvas, 'pointercancel', cancel), listen(win, 'pointercancel', cancel),
     listen(canvas, 'lostpointercapture', cancel)];
+  syncKeyboardLock();
   return () => {
     if (disposed) return;
-    if (locked() && doc.exitPointerLock) { try { doc.exitPointerLock(); } catch (_) {} }
+    if (escTimer) { timers.clearTimeout(escTimer); escTimer = 0; }
+    if (keyboardLocked) { keyboardLocked = false; try { keyboard.unlock(); } catch (_) {} }
+    if (locked() && doc.exitPointerLock) { selfExit = true; try { doc.exitPointerLock(); } catch (_) {} }
     release(); disposed = true; owner = null; removers.forEach((remove) => remove()); };
 }
 
