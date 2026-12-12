@@ -50,6 +50,15 @@ Two things to know before touching it:
 
 Evidence: `scratch/runs/20261212T0410Z-dos-smc/` (`ab-rebased/` is the A/B, `prof/` is the CPU profile, `bracket/` is the s38 shift-count bisection).
 
+**Fix 27 (dos-on-desktop.md) removed the recompile churn** (run `scratch/runs/20261212T0520Z-dos-churn/`, dos-churn, 2026-12-12). The census (`dos-app-run.js --compile-census=FILE`) showed why the window compiled 37.3M words. 82% were blocks another live program already held: each new entry (a return address, an indirect target) re-decoded its whole reachable subgraph in DUKE3D's flat 32-bit segment, with p90/p99 compiles of 44K/216K words. The other 18% were blocks lost to the arena recycles that this duplication caused. 3,679 of the window's 3,699 entry compiles were re-entries after a recycle. A compile now links its edges into blocks the cache already holds. Box, same route, 3 reps each, same frames (s62 `d07dfb4f`, s66.5 `b2d05d1e`) and the same 670,000,630 dispatches:
+
+| | window compiles | words | arena recycles | handbacks | window CPU (s63-67) | whole run user CPU |
+|---|---|---|---|---|---|---|
+| before | 3,953 | 37,287,579 | 23 | 20,663 | 11.2 s | 41.9 s |
+| after | 356 | 10,316 | 0 | 16,415 | 0.73 s | 14.9 s |
+
+That is about 0.18 s of host CPU per guest second in E1L1 on that box, against about 2.8 s before. The headless 10 MIPS limit in the table above no longer holds. Chrome numbers still need a new browser measurement, and a `mips` raise waits on that.
+
 ## Reaching gameplay headless
 
 Enter on the title skips to the demo; Enter every 3 s from 36 s walks New Game -> L.A. Meltdown -> Let's Rock and starts E1L1 (Hollywood Holocaust) at about 60 s.

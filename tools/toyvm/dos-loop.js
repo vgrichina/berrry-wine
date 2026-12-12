@@ -138,7 +138,15 @@ class CodeCache {
                     traceBlocks = true, spinLoops = true, regSpec = false, treeFold = null,
                     traceDeadFlags = null, regionAt = null, regionSucc = null,
                     regionBytes = null, regionCodeBits = true,
-                    volatileCode = true, volResident = VOL_RESIDENT, volOperands = VOL_OPERANDS } = {}) {
+                    volatileCode = true, volResident = VOL_RESIDENT, volOperands = VOL_OPERANDS,
+                    linkPrograms = VOL_ENV.TOYVM_LINK_PROGS !== '0' } = {}) {
+    // A compile links its edges into blocks other live programs of the same
+    // segment hold instead of decoding them again (compile.js `extern`,
+    // externFor below). TOYVM_LINK_PROGS=0 is the A/B partner: every entry
+    // re-decodes its whole reachable subgraph, as before.
+    this.linkPrograms = linkPrograms;
+    this.crossLinks = 0;           // edges linked into another program
+    this.unlinks = 0;              // ...zeroed again when that program was dropped
     // Code the guest rewrites too often to cache. See noteSmc: a paragraph
     // that keeps taking self-modify breaks is marked volatile, cached compiles
     // stop at its edges, and a block inside it is compiled fresh into the
@@ -311,12 +319,17 @@ class CodeCache {
     // `cache key:ip` of every µop program head (uop-live.js). The compiler
     // leaves these as handbacks so the host gets to run the program there.
     this.uopHeads = new Set();
+    // compile-census.js, set by dos-app-run.js --compile-census; null otherwise.
+    this.census = null;
   }
 
   // Everything compiled is now suspect, because the guest wrote into code that
   // had been compiled somewhere. The fallback, for a dirtied range too wide to
   // be worth walking.
   flush() {
+    // Dead, not just unreachable: dropProgs zeroes linked words only in live
+    // programs, and a repair plan writes only through live ones.
+    for (const list of this.regions.values()) for (const prog of list) prog.live = false;
     this.regions.clear();
     this.blockIndex.clear();
     this.byPara.clear();
@@ -603,7 +616,18 @@ class CodeCache {
   // dropped since they were recorded.
   dropProgs(doomed) {
     for (const prog of doomed) {
+      if (this.census && prog.live) this.census.drop(prog);
       prog.live = false;
+      // Programs that linked edges into this one (compile.js `extern`) get
+      // those words back to 0: the edge looks the target up in the jump
+      // table or hands back, as an edge to code nobody holds always has.
+      // A dropped linker needs nothing -- nothing reaches its words.
+      if (prog.inbound) {
+        const arena = new Int32Array(this.vm.mem.buffer);
+        const ib = prog.inbound;
+        for (let i = 0; i < ib.length; i += 2) if (ib[i].live) { arena[ib[i + 1] >> 2] = 0; this.unlinks++; }
+        prog.inbound = null;
+      }
       const list = this.regions.get(prog.key);
       if (list) {
         const at = list.indexOf(prog);
@@ -1332,6 +1356,7 @@ class CodeCache {
       this.stubProgs.clear();
       this.arenaNext = isa.THREAD_BASE;
       this.arenaResets++;
+      if (this.census) this.census.reset();
       // Addresses about to be handed out again to different code.
       this.refusedEntries.clear();
       vm.set('rtop', 0);
@@ -1364,6 +1389,7 @@ class CodeCache {
       volatile: this.volList.length
         ? (gip) => this.volPara[((codeBase + gip) & mask) >>> 4] === 1 : null,
       volatileHeads: this.volatileHeadsFor(codeBase, mask),
+      extern: this.linkPrograms ? this.externFor(key, codeBase, mask) : null,
     });
     // Blocks whose straight line fell into volatile bytes are that code's
     // prologue: promote their paragraphs too, so the next entry there is one
@@ -1406,6 +1432,7 @@ class CodeCache {
     // regions might this store have hit" -- and it is consulted only after the
     // bitmap has already said a real code byte was written. Over-reporting
     // there costs one extra region drop, not a storm.
+    if (this.census) this.census.note(prog, key, ip, this.blockIndex.get(key));
     prog.key = key;
     prog.cs = cs;
     // A cached repair plan names the programs it repairs and replays without
@@ -1439,6 +1466,17 @@ class CodeCache {
           if (this.volResClear.has(p)) this.volReset();
         }
         list.push(prog);
+      }
+    }
+    // Edges this compile linked into blocks other live programs hold: the
+    // target program learns the arena word, so dropping it zeroes the word.
+    if (prog.links && prog.links.length) {
+      const idx0 = this.blockIndex.get(key);
+      for (const f of prog.links) {
+        const t = idx0.get(f.ip);
+        if (!t.inbound) t.inbound = [];
+        t.inbound.push(prog, prog.arenaBase + f.wordIndex * 4);
+        this.crossLinks++;
       }
     }
     if (!this.regions.has(key)) this.regions.set(key, []);
@@ -1478,6 +1516,21 @@ class CodeCache {
       this.jtab[slot + 3] = codeBase | 0;
     }
     return prog.entryAddr;
+  }
+
+  // compile.js `extern` for a cached compile in the segment keyed `key`: the
+  // arena address of a block some live program already holds at `ip`, the one
+  // entryFor would resume at, or undefined. Not at a volatile ip (that code is
+  // never entered through the cache) -- the same rule the jump table follows.
+  externFor(key, codeBase, mask) {
+    const idx = this.blockIndex.get(key);
+    if (!idx || !idx.size) return null;
+    return (ip) => {
+      const p = idx.get(ip);
+      if (p === undefined) return undefined;
+      if (this.volList.length && this.volPara[((codeBase + ip) & mask) >>> 4] === 1) return undefined;
+      return p.blocks.get(ip);
+    };
   }
 
   // The arena address of a cached block at `ip` in the segment keyed `key`,
@@ -3005,6 +3058,7 @@ class DosSession {
       specOps: this.cache.specOps,
       treeFolds: this.cache.treeFolds,
       arenaResets: this.cache.arenaResets, unimplemented: this.cache.unimplemented,
+      crossLinks: this.cache.crossLinks, unlinks: this.cache.unlinks,
       regions: this.cache.regions, jtab: this.cache.jtab,
       // Volatile code: [paragraphs volatile now, uncached compiles, promotions,
       // demotions, compiles that ran with their code bits down, exits linked

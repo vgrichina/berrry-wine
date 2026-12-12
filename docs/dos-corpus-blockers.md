@@ -1755,7 +1755,8 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   other than None fail with "Unable to initialize the sound driver." before
   the HMI driver is opened. `docs/re-notes/dos-cc-demo.md`.
 - **Jazz Jackrabbit**: the toy VM has a VCPI server now (`tools/toyvm/vcpi.js`,
-  opt-in `dos.vcpi`, test `test-toyvm-vcpi.js`), plus INT 1Ah AH=02/04 and
+  opt-in `dos.vcpi`, test `test-toyvm-vcpi.js`), plus INT 1Ah AH=02 (AH=04
+  answered briefly broke Tyrian 2000: error 4004, so it stays unanswered) and
   INT 21h AH=34h/5D06h. The Borland host takes the VCPI route and runs JAZZ's
   protected-mode code, then dies with "Unhandled exception 000D at 00EF 0208"
   (a read past an LDT segment's limit). `docs/re-notes/dos-jazz.md`.

@@ -1257,7 +1257,7 @@ async function runDosInner(o) {
   }
   const {
     dispatched, handbacks, ints, intsFast, irqs, smcBreaks, smcPatched, smcFastRepairs, repairWhy, traps, icebps, stuckAt, blockedOn32, badSelector, protectedTransferStop, exitKinds, earlySites,
-    compiles, compiledWords, arenaResets, unimplemented, regions, jtab, smcSites, retiredPatches,
+    compiles, compiledWords, arenaResets, crossLinks, unlinks, unimplemented, regions, jtab, smcSites, retiredPatches,
     deadFlagsDropped, tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile, volResident: volResidentStats,
   } = session.stats();
 
@@ -1313,7 +1313,7 @@ async function runDosInner(o) {
     // in, and the one a budget should be expressed in. See DosSession.
     guestSeconds: session.guestSeconds(dispatched),
     guestCpuSecs: guestCpuUs / 1e6,
-    dispatched, handbacks, ints, intsFast, irqs, compiles, compiledWords, arenaResets, deadFlagsDropped,
+    dispatched, handbacks, ints, intsFast, irqs, compiles, compiledWords, arenaResets, crossLinks, unlinks, deadFlagsDropped,
     tracedBlocks, spinBlocks, specOps, treeFolds, rep, volatile, volResident: volResidentStats,
     // Everything the tree fold did, or null when it was off. Kept whole rather
     // than flattened so a harness can read the decline histogram without
@@ -2170,6 +2170,9 @@ async function main() {
     // stepped-over ICEBPs go through the same path and are broken out below.
     + `${r.irqs ? ` (+${r.irqs} vectors raised by the host)` : ''}, ${r.compiles} traces `
     + `(${(r.compiledWords * 4 / 1024).toFixed(0)}KB of arena, ${r.arenaResets} recycles`
+    // Edges a compile linked into another program's blocks instead of
+    // decoding them again (compile.js `extern`), and those zeroed since.
+    + `${r.crossLinks ? `, ${r.crossLinks} cross-program links (${r.unlinks} unlinked)` : ''}`
     // Static, not dynamic: how many compiled ops lost their flag write, out of
     // how many ops were laid down. A hot loop counts once here and every time
     // at run time, so read --handler-hist for what it is worth in dispatches.

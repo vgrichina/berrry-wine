@@ -106,6 +106,23 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
   // differential test that the two decoders agree where they overlap.
   const wd = opts.wasmDecoder || null;
   const entry = ip32 ? (entryIp >>> 0) : (entryIp & 0xFFFF);
+  // Blocks another live program of this code segment already holds
+  // (dos-loop.js CodeCache.entryFor). `extern(ip)` is that block's arena
+  // address or undefined. A block head found there is not decoded again: the
+  // edge into it is linked to the existing copy, and the caller records the
+  // link so dropping that program unlinks it (the edge then reads 0, "look it
+  // up or hand back", like any unresolved one). Without this every new entry
+  // re-decoded its whole reachable subgraph -- in a flat 32-bit program most
+  // of the program -- and 80% of the words compiled were blocks some live
+  // program already held (Duke Nukem 3D, DOOM: compile-census.js).
+  const extern = opts.extern || null;
+  const externs = new Map();     // guest ip -> arena address in another program
+  const externAt = (ip) => {
+    if (extern === null || ip === entry) return undefined;
+    let a = externs.get(ip);
+    if (a === undefined) { a = extern(ip); if (a !== undefined) externs.set(ip, a); }
+    return a;
+  };
 
   const blocks = new Map();      // guest IP -> arena address
   const blockIps = [];           // emission order
@@ -251,7 +268,7 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
     // they are always last, whatever the fused first half ate in front of them.
     const gFall = words[q + ARITY[words[q]]];
     const aFall = q + ARITY[words[q]] - 1;
-    if (blocks.has(gFall)) return -1;
+    if (blocks.has(gFall) || externAt(gFall) !== undefined) return -1;
     if (words.length + 16 > maxWords) return -1;
 
     words[q] = t;
@@ -429,6 +446,7 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
     // entryFor sends it to the right kind of compile.
     if (blockIp !== entry && cutBlock(blockIp)) continue;
     if (blockIp !== entry && handbackAt && handbackAt.has(`${csKey}:${blockIp}`)) continue;
+    if (externAt(blockIp) !== undefined) continue;
     const blockStart = words.length;
     // Emission order, for the flag-liveness pass at the end. Blocks are laid
     // out back to back, so block b spans [starts[b], starts[b+1]).
@@ -1188,8 +1206,10 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
   // handlers read as "stop and hand back", so an unreachable-in-practice edge
   // costs nothing and cannot jump into rubbish.
   let unresolved = 0;
+  const links = [];              // { wordIndex, ip }: edges into another program
   for (const f of fixups) {
     if (blocks.has(f.ip)) words[f.wordIndex] = blocks.get(f.ip);
+    else if (externs.has(f.ip)) { words[f.wordIndex] = externs.get(f.ip); links.push(f); }
     else unresolved++;
   }
 
@@ -1233,7 +1253,7 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
   }
 
   return {
-    words, blocks, fixups, unresolved, covered, coveredStore, wordIp, volatileCuts, calls, cyclic,
+    words, blocks, fixups, unresolved, links, covered, coveredStore, wordIp, volatileCuts, calls, cyclic,
     // Guest byte ranges whose ops are inlined into ANOTHER block's tree here.
     // Their own arena words are still live (other callers enter them directly),
     // so a store into them is not repairable in place -- see repairProg.

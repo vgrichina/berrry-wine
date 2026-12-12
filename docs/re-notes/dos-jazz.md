@@ -22,7 +22,10 @@
 
 ## What the toy VM does for it now (dos-stuck, 2026-12-12)
 
-- INT 1Ah AH=02/04 answer the RTC time and date in BCD.
+- INT 1Ah AH=02 answers the RTC time in BCD. AH=04 (the date) is left
+  unanswered on purpose: with a century of 19h/20h the raw route needs a
+  DPMIINST table entry, and Tyrian 2000's DPMI16BI stopped with error 4004
+  (`test/test-toyvm-borland-rtc-route.js`). The VCPI route never asks.
 - A VCPI server, `tools/toyvm/vcpi.js`, opt-in per machine (`dos.vcpi: true`
   in an app entry, `--vcpi` on `dos-app-run.js`/`run-dos.js`). SMSW reads
   PE=1 ($mswor), INT 67h DE00-DE0C answer, DE0C switches to the client's

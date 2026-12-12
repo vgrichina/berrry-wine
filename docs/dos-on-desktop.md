@@ -363,7 +363,9 @@ All of these are pinned by tests. None is specific to a game.
    interrupts through `push cs / pop ss` faults. Test: `test/test-toyvm-sload-gp.js`.
 25. **A VCPI server, opt-in** (`vcpi.js`; `dos.vcpi: true` in an entry,
    `--vcpi` on the runners). SMSW reads PE, INT 67h DE00-DE0C, the DE0C
-   switch both ways, EMS pages with physical homes, INT 1Ah AH=02/04, INT 21h
+   switch both ways, EMS pages with physical homes, INT 1Ah AH=02 (AH=04 stays
+   unanswered: a century sends Borland's 16-bit hosts to error 4004,
+   `test/test-toyvm-borland-rtc-route.js`), INT 21h
    AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. No registered title uses it
    yet (Jazz Jackrabbit gets into its protected-mode code with it).
 26. **Volatile code runs from wasm** (`emit.js` `$vguard`/`$vbits`,
@@ -412,6 +414,60 @@ All of these are pinned by tests. None is specific to a game.
    output must match `--no-vol-operands`, `--no-vol-resident`,
    `--no-volatile` and `--no-cache`. Set `TOYVM_VOLRES_REF` to another tree's
    `run-dos.js` to compare against that tree too.
+27. **A compile links into blocks the cache already holds** (`compile.js`
+   `extern`, `dos-loop.js` `externFor`/`dropProgs`). A cached compile walks
+   everything reachable from its entry, and it used to decode all of it again
+   even where another live program of the same segment already held the
+   blocks. In a flat 32-bit program that is most of the program, every time a
+   new entry (a return address, an indirect target) missed. The census
+   (`dos-app-run.js --compile-census=FILE`, `compile-census.js`) on Duke 3D
+   E1L1, guest s63-67: 82% of the 37.3M words compiled were blocks a live
+   program already held, and 18% were blocks lost to an arena recycle. The
+   duplicates filled the 8 MB arena's recycle point 23 times in 4 guest
+   seconds, each recycle threw the hot set away, and 3,679 of the 3,699
+   window compiles were re-entries after a recycle. DOOM showed the same 80%
+   duplicate share with no recycle at all.
+
+   Now a block head that a live program already holds is not decoded. The
+   edge into it gets that program's arena address. This is the block
+   `entryFor` would resume at: the block index's block, never at a volatile
+   ip, never at a µop head. A traced conditional stops in front of such a head
+   rather than copying it. Each link is recorded on the target program
+   (`inbound`). When `dropProgs` drops that program, it writes 0 back into
+   every live linker's word. A 0 is "look it up in the jump table or hand
+   back", which is what any unresolved edge already does, so a stale block is
+   never entered. `flush()` now marks its programs dead, so nothing writes
+   through them later. Flag liveness treats a linked edge as leaving the
+   region (flags live), the same as an unresolved one. `TOYVM_LINK_PROGS=0` is
+   the A/B partner.
+
+   Box (4 vCPU x86-64, node 24), base `45ad70e94` against the change,
+   whole-run user CPU. Dispatches and frames were identical in every arm:
+
+   | title | run | base | linked |
+   |---|---|---|---|
+   | Duke 3D | E1L1 route, 67 guest s, window s63-67 | 41.9 s; window 3,953 compiles, 37.3M words, 23 recycles, 11.2 s CPU | 14.9 s; 356 compiles, 10.3K words, 0 recycles, 0.75 s CPU |
+   | DOOM | attract, 30 guest s, window s10-30 | 12.0 s; 327K words | 9.8 s; 6.3K words |
+   | Quake | attract, 40 guest s (paged) | 66.0 s; 554K words, 1 recycle | 63.0 s; 382K words, 0 recycles |
+   | Scorched Earth | 60M dispatches | 1.95 s; 333 KB arena | 2.0 s; 198 KB arena |
+
+   In Duke's window CPU per guest second fell from about 2.8 s to 0.18 s
+   (3-rep medians). Handbacks went from 20,663 to 16,415, because the early
+   edge/return/indirect exits into recycled code went away. The arena still
+   recycles whole when it fills, but none of these titles fills it any more.
+   Ten more titles (Wolf3D, Heretic, Descent, ROTT, Raptor, Keen 4, Blake
+   Stone, Halloween Harry, Death Rally, Hexen demo; 25 guest s of
+   attract each) had the same dispatches and the same frames at s12.5 and s24.5
+   in both arms. Where they compiled in the window, compiled words fell 1.3-19x (Heretic 1.8M to 382K,
+   Death Rally 760K to 65K). Tyrian 2000 could not be measured: on this tree
+   DPMI16BI stops at once with "DPMI error (4004): unrecognized hardware" in
+   every arm, base included.
+
+   Test: `test/test-toyvm-link-progs.js`. Eight entry routines reached
+   through `call ax` share three routines, and the schedule rewrites a shared
+   routine's opcode byte while other programs link into it. The output must
+   match `TOYVM_LINK_PROGS=0`, `--no-cache` and `--no-volatile`, and the
+   default must link and unlink. With the unlink removed, the test fails.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
