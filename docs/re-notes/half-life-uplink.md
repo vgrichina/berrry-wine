@@ -3605,3 +3605,53 @@ profile, WASM70.75%, render Worker idle54.09%. Profiled throughput9.062FPS is
 separate from the unprofiled9.916FPS sample. Samples include idle and waits;
 these percentages are per thread and are not GPU utilization or a direct
 measurement of execution overlap.
+
+
+## 2026-12-12: fresh original startup through first movement (3820)
+
+A fresh registered `halflife_uplink` run on main
+`c5112c251a67f45a07e1540196fecc20ff036cae` completed the original intro,
+New Game, and Medium (normal difficulty), reaching the textured opening
+corridor with HUD. Two stationary views established the camera baseline.
+Exactly one trusted KeyW down/up lasted 406.690 ms (requested 400 ms); the
+corridor geometry moved forward and retained that position in captures
+about two and seven seconds after release. Gameplay stopped there. No
+generic emulator blocker was demonstrated, so no emulator repair or
+RED/GREEN regression is claimed. This is Windows 98 emulator compatibility
+evidence obtained through ordinary UI, host APIs and renderer observations.
+
+The locked Node 24.18.1 full build passed. The served canonical module was
+2,776,869 bytes, SHA-256
+`a0911f0d94162e81c1ddb4a64417306b3a13f5405395fefa323903ae122fad50`;
+all 157 compiler inputs matched main. The actual owner was the default
+Worker backend, active TID 1, automatic 50,000-step OpenGL slices, with
+service deadline clock enabled. The actual renderer was gl-gps/WebGL1 on
+ANGLE Intel Mesa, with no context loss or reported GL errors; audio remained
+running at 22,050 Hz. Registered arguments, configuration, controls, audio,
+workers and settings were preserved; no saved checkpoint, clock override,
+software override or guest patch was used.
+
+All 65 original registered launch files (93,140,232 bytes) were verified
+before and after, including the pinned EXE and pak0.pak. Only the missing
+original installer cache was recovered from the recorded Archive.org URL:
+50,872,079 bytes, SHA-1
+`605e110670ca3d55b2093b7750d1d0138cbf1f4c`, SHA-256
+`9f236e9785980c127d46870a828ba4dac756308767ebd498b85bd7edff3305a8`.
+The installed partial tree was preserved. No installer was executed and no
+native installer acceptance is implied; the bundled demo remains a local fixture.
+
+Eight focused GL, input, DirectSound PCM, service/cooperative clock, host
+stop and renderer-lifetime tests passed. The existing installed-layout test
+failed before launching at its stale browser callback source-text assertion
+(line 65); this remains an honest test failure, not a runtime blocker.
+The first ordinary runtime scope was interrupted during the intro by an
+incoming SIGTERM of unknown origin; its native supervisor reported no
+leaks, but normal browser shutdown was unproven. That closed scope was not
+reused. The separate fresh ordinary scope above exited normally (browser
+code 0, both output EOF, memory released, server and temporary profile
+closed, native exit 0 with no leaks). No Boat box was created.
+
+Evidence: `scratch/runs/uplink-current-startup-runtime-blocker-fix-20261212T3820/`.
+Selected before/released/persistent PNGs, trusted input events, original
+pins, owner/renderer observations and finite supervision receipts are kept
+there; historical saved-route artifacts were not reused.
