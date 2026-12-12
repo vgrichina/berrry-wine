@@ -288,9 +288,64 @@ foreign cleanup was used. Own runtime/driver PIDs and groups
 `wa-child-*` temporary files remain. Combat stays open; no FPS, audio,
 full-playthrough or broader qualification is claimed. Single assignment stops.
 
+## 2026-12-12: current default Glide startup passes; response test limited
+
+Fresh Node 24.18.1 locked build of main
+`d131d977706e045e54bcbd3c3d8461a605a063a9` produced module SHA-256
+`96523c8d7644aa4f84a130f36cfabd2176e64aaa967c9b546696cbdf7dd67d9b`.
+All 157 compiler inputs matched that commit. The browser served pinned main
+sources, excluding concurrent foreign WIP. No emulator code changed.
+
+The original default **3Dfx Voodoo Native** dialog was accepted with ordinary
+OK. Actual public API logging observed `grTexCombine(0,1,0,2,8,0,0)` and
+`grTexDetailControl(0,4,6,1.0)` without the historical missing-implementation
+trap. Current `grTexDetailControl` already validates and stores per-TMU detail
+parameters. This startup observation does **not** establish correctness of
+every detail combine factor; no speculative renderer repair was made.
+
+Ordinary menus reached Metro City / Medium, the default Hyperon car, loading,
+and the race world. Named captures show textured cars, road, buildings and
+HUD. The actual renderer endpoint reported `api=glide`, requested WebGL,
+automatic software executor fallback and error 0. No forced backend or D3D
+selection was used; hardware WebGL and reference texture accuracy are unproved.
+The normal Worker, deadline clock and running audio were retained.
+
+The first world capture showed 0 km/h, but the next pre-input capture already
+showed 141 km/h. The GO banner/countdown was missed between observations.
+Exactly one trusted Up key pair lasted 606.01 ms (requested 600 ms), followed
+by no further gameplay input. Captures after release showed 101 then 83 km/h
+and a persistent textured world. Because motion preceded Up, these captures
+do **not** prove causal acceleration or complete the requested GO-gated input
+acceptance. No second pulse, weapons, or further progression was attempted.
+
+Earlier scope 1 ended in an unrelated unmapped guest access during menus;
+its cause remains unknown. The observer initially missed that terminal state,
+so its late Down input and desktop capture are invalid as live game evidence.
+Scope 2 stopped with memory released, no pin, browser exit 0 with both EOFs,
+and server/profile removed. A close-time page error (`null.terminate`) set the
+observer's failed flag after the final observations; native supervision still
+returned 0 with no leak. These are retained failures, not successful lifecycle
+qualification.
+
+Fixture audit found 11 nonzero survivors matching the exact 17,402,067-byte
+archive (SHA-1 `b43457dfe3d18a25822c5048b735d4570ea476ac`). Only three
+missing originals were restored: IFORCE2.DLL, DK_SOUND.SLV and the space-named
+Glide DLL; underscore-named originals, force profiles and Data/Dethkarz.zip
+were preserved. EXE SHA-256 remains
+`2a18a5cff1807b457a6e043e0c4e18368c66a598819927bc6f54ba5e18b8de41`.
+Original readme/install text was read; all rights reserved, local-only,
+native installer untested. Extraction is not native acceptance. Existing
+registered InstallPath was used without a registry edit.
+
+Evidence: `scratch/runs/dethkarz-current-browser-runtime-blocker-fix-20261212T3868/`.
+Node 24 full build and LoadPE caller gate passed. No source fix means no
+baseline RED/candidate GREEN claim. The single assignment stops here.
+
 ## Open
 
-- Glide path: `grTexDetailControl` and the detail combine factor.
+- Historical Glide startup trap is superseded by the 2026-12-12 default-driver
+  run above. Broader detail-factor correctness and GO-gated causal Up response
+  remain unproved.
 - DirectInput keyboard-specific Shift consumption remains unproved; visible
   Shift firing and consumed WM/`GetAsyncKeyState` polling are confirmed above.
 - `ole32.dll` is reported as "loaded as a real PE but is not on disk" on a
