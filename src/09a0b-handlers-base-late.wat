@@ -4664,7 +4664,7 @@
     (if (i32.and (i32.eqz (local.get $level))
           (i32.and (i32.ne (local.get $path) (i32.const 0)) (i32.ne (local.get $data) (i32.const 0))))
       (then (local.set $error (call $host_fs_file_attributes_ex
-        (call $g2w (local.get $path)) (local.get $wide) (local.get $data)))))
+        (local.get $path) (local.get $wide) (local.get $data)))))
     (if (local.get $error) (then (global.set $last_error (local.get $error))))
     (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $error))))
 
