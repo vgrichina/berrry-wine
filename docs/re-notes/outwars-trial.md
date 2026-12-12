@@ -60,3 +60,57 @@ empty). The first converted block (512-byte mono MS-ADPCM -> 2024 bytes) is
 real signal: min -32172, max 32356, RMS 21388. Evidence
 `scratch/runs/20261011T0740Z-outwars-acm-adpcm-w4`. The CD-audio box comes from
 `mciSendCommandA(MCI_OPEN, type cdaudio)` failing; Cancel continues.
+
+## Original browser first mission, 2026-12-12
+
+Fresh published main `56d20eaed92e756aa4fbb3cf202cee8399d59c9f`
+(including scheduler cancellation `fb68d0cdf`, queue status `34a1d5270`
+and the FPU/uop changes) reached the original first mission without a runtime
+fix. The fresh module was SHA-256
+`f7b6c006aa74b60e3d61e312848056b8029d731e2c3811664c870044eb00e265`;
+all 157 compiler inputs and served source/media hashes were pinned separately.
+Later foreign PostQuitMessage WIP was excluded from this runtime identity.
+Evidence: `scratch/runs/outwars-browser-first-mission-runtime-fix-20261212T3932/`.
+
+The original archive matched SHA-1
+`210573eb1acc875cad970573c788f446a93c4b5d`. The installed directories had
+zero surviving files; all 390 original files were recovered by temporary
+static extraction, missing-only copies and per-file hashing. The browser
+manifest was run-local, served at the registered URL. No installer ran, no
+candidate configuration was written, and VFS/registry changes were temporary.
+The registered real `QMIXER.DLL` loaded, the AudioContext ran, and no ACM error
+appeared. Existing ADPCM decoding was preserved; audio quality was not measured.
+
+Default browser Worker, audio, deadline clock and renderer settings were used,
+with no clock or renderer override. The old 200 ms/batch route above is CLI
+history, not a browser setting. The actual startup dialog was **Outwars CD
+Audio Error**: “Another program has the CDAUDIO device locked.” Its remaining
+text offered Retry or Cancel to play without music. One ordinary Escape
+cancelled it. No agreement appeared or was accepted.
+
+The visually confirmed route was Single Mission → selected `ia01` → Play Game
+→ **Single Mission - Exercise 1** briefing → Continue → original loadout →
+Launch → marine on the platform with HUD. Enter did not immediately advance
+the mission list; clicking Play Game did. Delayed transitions and additional
+clicks at Continue's old position opened the loadout's Help Topics window;
+ordinary title-bar X closed it. Escape while Help was open changed the
+underlying game view. These observations are retained, without inventing a
+compatibility fix from this incidental UI detour.
+
+Exactly one normal trusted browser ArrowUp down/up lasted 603 ms. Read-only
+physical key observation bracketed `0 → 32768 → 0`; the released queue drained
+to zero. Compared with the immediate neutral PNG, the marine's walking pose
+and platform/terrain translation showed forward response. Two released
+captures retained the changed view (the final sample was 749 ms after keyup),
+then the run stopped. No second movement pulse, firing or deeper mission play
+was attempted. DirectDraw presentation was visible; no separate D3D render
+Worker endpoint identity was observed. This establishes first control only.
+
+The locked Node 24 full build and focused DirectInput, terminal-stop,
+forced-retirement and LoadPE caller checks passed. Browser exit was zero with
+both output EOFs; native supervision exited zero with `leaked:false`. Guest
+memory released without a pin; the local server/profile closed. The admission
+record's slot is null because an old environment label remained in the
+observer, but actual nonblocking `flock /tmp/wine-emu-slot-1.lock` and its
+native PID receipt prove admission. Publication and bounded exact-CI status
+are recorded in the evidence; queued CI is not a pass. No Boat box was created.
