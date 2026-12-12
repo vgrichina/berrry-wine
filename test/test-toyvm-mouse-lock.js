@@ -3,6 +3,9 @@
 // lib/apps.js): capture on click without leaking that click, movementX/Y as
 // mickeys (AX=0Bh) with the driver position integrated and clamped (AX=03h),
 // AX=0Fh ratios, button release on lock loss, and absolute mode unchanged.
+// Esc while captured: the browser's Esc (a lock loss the binding did not ask
+// for, page focused and visible, no Esc keydown around it) reaches the program
+// as an Esc tap; Keyboard Lock is taken for Escape in full screen.
 // DOM stubs + real LiveRun + Machine.int33; no browser, no guest execution.
 const assert = require('assert');
 const fs = require('fs');
@@ -15,9 +18,30 @@ const { Machine } = require('../tools/toyvm/dos');
 
 // Canvas shown at 800x600 CSS px: MICKEYS_PER_WIDTH (640) / 800 = 0.8 mickeys
 // per CSS px on both axes at scale 1.
-function fixture(api, { opts, lockApi = true, pointer = true } = {}) {
+function fixture(api, { opts, lockApi = true, pointer = true, keyboardApi = false } = {}) {
   const canvas = new EventTarget(), win = new EventTarget(), doc = new EventTarget();
   if (pointer) win.PointerEvent = function () {};
+  // Fake timers and clock: the Esc forward is checked 100 ms after the lock
+  // change and its keyup follows 100 ms later.
+  let now = 1000, timers = [];
+  win.performance = { now: () => now };
+  win.setTimeout = (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; };
+  win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const next = timers.filter(t => t.fn && t.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      now = next.at; const fn = next.fn; next.fn = null; fn();
+    }
+    now = until;
+  };
+  const kbCalls = [];
+  if (keyboardApi) win.navigator = { keyboard: { lock: (keys) => { kbCalls.push(['lock', keys]); return Promise.resolve(); }, unlock: () => kbCalls.push(['unlock']) } };
+  doc.fullscreenElement = null;
+  doc.hidden = false;
+  let focused = true;
+  doc.hasFocus = () => focused;
   doc.pointerLockElement = null;
   const requests = [];
   Object.assign(canvas, { width: 320, height: 200,
@@ -30,6 +54,11 @@ function fixture(api, { opts, lockApi = true, pointer = true } = {}) {
     mouse: { x: 160, y: 100, buttons: 0, dx: 0, dy: 0,
       pressed: [0, 0, 0], released: [0, 0, 0], reads: 0 },
     vga: { bpp: 8 }, releaseKeys() {}, audio: {}, exited: false,
+  });
+  const keys = [];
+  Object.assign(run.machine, {
+    keyDown: (scan) => keys.push(['down', scan]), keyUp: (scan) => keys.push(['up', scan]),
+    keyOnItsWay: () => false, blockedOnKey: false,
   });
   const detach = api.bindInput(canvas, () => run, win, doc, opts);
   const send = (kind, { buttons = 0, button = 0, mx = 0, my = 0, x = 500, y = 350, type = 'mouse', target = canvas } = {}) => {
@@ -48,7 +77,9 @@ function fixture(api, { opts, lockApi = true, pointer = true } = {}) {
   const signed = v => (v << 16) >> 16;
   const motion = () => { const r = int33(0x0B); return [signed(r.cx), signed(r.dx)]; };
   const pos = () => { const r = int33(3); return [r.cx, r.dx, r.bx]; };
-  return { canvas, win, doc, run, send, lock, int33, motion, pos, requests, detach };
+  const keyEvent = (type, code) => { const e = new Event(type, { cancelable: true }); Object.assign(e, { code, key: code, repeat: false }); canvas.dispatchEvent(e); };
+  const blur = (on) => { focused = !on; };
+  return { canvas, win, doc, run, send, lock, int33, motion, pos, requests, detach, advance, keys, keyEvent, blur, kbCalls };
 }
 
 function captureClickDoesNotLeak(api, pointer) {
@@ -181,6 +212,77 @@ function touchUnaffected(api) {
   } finally { f.detach(); }
 }
 
+// Scancode 01h is Esc.
+function escForwarded(api) {
+  const f = fixture(api, { opts: { mouse: 'lock' } });
+  try {
+    f.lock(true);
+    f.lock(false);                       // the browser's Esc: no keydown came
+    f.advance(50);
+    assert.deepStrictEqual(f.keys, [], 'not before the check');
+    f.advance(60);
+    assert.deepStrictEqual(f.keys, [['down', 1]], 'Esc pressed for the program');
+    f.advance(100);
+    assert.deepStrictEqual(f.keys, [['down', 1], ['up', 1]], 'and released');
+    f.keyEvent('keyup', 'Escape');      // the browser's lone keyup changes nothing
+    assert.strictEqual(f.keys.length, 2);
+  } finally { f.detach(); }
+}
+
+function escNotDoubled(api) {
+  // A browser that does send the keydown (before or just after the lock
+  // change): the program gets exactly that one Esc.
+  for (const order of ['before', 'after']) {
+    const f = fixture(api, { opts: { mouse: 'lock' } });
+    try {
+      f.lock(true);
+      if (order === 'before') f.keyEvent('keydown', 'Escape');
+      f.lock(false);
+      if (order === 'after') { f.advance(30); f.keyEvent('keydown', 'Escape'); }
+      f.keyEvent('keyup', 'Escape');
+      f.advance(500);
+      // (Before: the lock loss releases held keys through machine.releaseKeys.)
+      assert.deepStrictEqual(f.keys.filter(k => k[0] === 'down'), [['down', 1]], order);
+    } finally { f.detach(); }
+  }
+}
+
+function lockLossWithoutEsc(api) {
+  // Switching away (blur), a hidden page, and the binding's own exit are not Esc.
+  let f = fixture(api, { opts: { mouse: 'lock' } });
+  try { f.lock(true); f.blur(true); f.lock(false); f.advance(500); assert.deepStrictEqual(f.keys, [], 'blur'); } finally { f.detach(); }
+  f = fixture(api, { opts: { mouse: 'lock' } });
+  try { f.lock(true); f.doc.hidden = true; f.lock(false); f.advance(500); assert.deepStrictEqual(f.keys, [], 'hidden'); } finally { f.detach(); }
+  f = fixture(api, { opts: { mouse: 'lock' } });
+  f.lock(true); f.detach(); f.advance(500);
+  assert.deepStrictEqual(f.keys, [], 'dispose');
+  // Absolute mode never forwards: Esc there was never taken by a capture.
+  f = fixture(api, { opts: {} });
+  try { f.lock(true); f.lock(false); f.advance(500); assert.deepStrictEqual(f.keys, [], 'absolute'); } finally { f.detach(); }
+}
+
+function keyboardLockInFullscreen(api) {
+  const f = fixture(api, { opts: { mouse: 'lock' }, keyboardApi: true });
+  try {
+    assert.deepStrictEqual(f.kbCalls, [], 'not locked while windowed');
+    const frame = { contains: (n) => n === f.canvas };
+    f.doc.fullscreenElement = frame; f.doc.dispatchEvent(new Event('fullscreenchange'));
+    assert.deepStrictEqual(f.kbCalls, [['lock', ['Escape']]], 'Escape locked in full screen');
+    // With Esc locked a short Esc is a plain keydown/keyup, and the capture stays.
+    f.lock(true);
+    f.keyEvent('keydown', 'Escape'); f.keyEvent('keyup', 'Escape');
+    f.advance(500);
+    assert.deepStrictEqual(f.keys, [['down', 1], ['up', 1]]);
+    f.doc.fullscreenElement = null; f.doc.dispatchEvent(new Event('fullscreenchange'));
+    assert.deepStrictEqual(f.kbCalls[1], ['unlock'], 'released on leaving full screen');
+  } finally { f.detach(); }
+  const g = fixture(api, { opts: {}, keyboardApi: true });
+  try {
+    g.doc.fullscreenElement = { contains: () => true }; g.doc.dispatchEvent(new Event('fullscreenchange'));
+    assert.deepStrictEqual(g.kbCalls, [], 'absolute mode keeps the browser Esc');
+  } finally { g.detach(); }
+}
+
 function specs() {
   const { APPS } = require('../lib/apps');
   const { dosLaunchSpec } = require('../lib/dos-app');
@@ -232,6 +334,10 @@ for (const [name, api] of [['source', source], ['bundle', bundled]]) {
   check(`${name} callback gets mickeys`, () => callbackGetsMickeys(api));
   check(`${name} dispose exits lock`, () => disposeExitsLock(api));
   check(`${name} touch unaffected`, () => touchUnaffected(api));
+  check(`${name} browser Esc reaches the program`, () => escForwarded(api));
+  check(`${name} Esc not doubled`, () => escNotDoubled(api));
+  check(`${name} lock loss without Esc`, () => lockLossWithoutEsc(api));
+  check(`${name} keyboard lock in full screen`, () => keyboardLockInFullscreen(api));
 }
 console.log(JSON.stringify({ passes, failures, scope: 'DOM/INT33 state only; no browser/guest' }));
 process.exitCode = failures ? 1 : 0;

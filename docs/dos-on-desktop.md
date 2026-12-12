@@ -36,9 +36,39 @@ the emulator.
   axes. `dos.mouseScale` multiplies them (Scorch uses 2). INT 33h integrates
   its own position at the program's AX=0Fh ratio, clamped to the range or the
   screen grid, so AX=03h and callbacks stay coherent (`relativeInput` in
-  `mouse-callback.js`). Esc frees the pointer. Losing the lock, blur and
-  closing the window release the guest's buttons. Touch never captures.
+  `mouse-callback.js`). Losing the lock, blur and closing the window release
+  the guest's buttons. Touch never captures.
   Test: `test/test-toyvm-mouse-lock.js`.
+  **Esc while captured goes to the game** (most of these open their menu
+  with it), but a browser ends a Pointer Lock on Esc and keeps that keydown
+  for itself. Headless WebKit, leaving full screen on Esc, sent the page only
+  the keyup (`scratch/runs/20261212T1045Z-dos-polish/esc-probe/`). So
+  `bindInput` does two things:
+  - In full screen, where the Keyboard Lock API exists (Chrome, Edge),
+    it calls `navigator.keyboard.lock(['Escape'])` when the canvas goes full
+    screen and `unlock()` when it leaves. A short Esc is then an ordinary key
+    for the game and the pointer stays captured. Holding Esc is the browser's
+    own way out: it leaves full screen and frees the pointer.
+  - Everywhere else (a window, Safari, Firefox), Esc still frees the pointer,
+    and the game is sent an Esc tap in its place. The rule: a capture that
+    ends without the binding asking, 100 ms later the page still visible and
+    focused, and no real Esc keydown within 500 ms. So one press frees the
+    mouse and opens the menu, and a click captures again. Switching apps
+    (blur), a hidden page and closing the window send nothing. A browser that
+    does deliver the keydown sends exactly one Esc.
+
+  The status line says which of the two applies. Absolute mode and touch are
+  unchanged.
+  What was checked (2026-12-12): in Chrome 158 (new headless) on the desktop
+  page with `dos_doom`, a capture ended by the page gave the run one Esc
+  down/up, full screen called `keyboard.lock(['Escape'])` and leaving it
+  `unlock()`, and an Esc typed in full screen reached the run with the
+  capture kept. Automation cannot press the browser's own Esc: CDP and
+  WebKit's driver keys never end a Pointer Lock, and headful windows refuse
+  Pointer Lock and full screen while the Mac's screen is locked. So the
+  browser side of the rule (Esc ending the lock, the hold-Esc exit) is
+  Chrome's and WebKit's documented behaviour, not a recorded run. WebKit has
+  no `navigator.keyboard`.
   The mouse-turning shooters are lock entries too: each turns from AX=0Bh
   mickeys (confirmed with `dos-app-run.js --int-census=33`; none sets a range
   or recenters with AX=04h in play), so absolute mode stopped their turning at
@@ -66,8 +96,6 @@ the emulator.
   1` and the mouse mappings); with the old keyboard-only seed it never called
   INT 33h. Descent reads the mouse only for a pilot who picks "Mouse" as the
   input device; with "Keyboard only" the capture does nothing harmful.
-  In the browser Esc first ends the capture, so a game's own Esc menu takes a
-  second press.
 - **Touch.** When the program is blocked waiting for a key, a tap sends
   Enter (`run.tap()`), which is enough for "press any key" screens on a
   device with no keyboard.
