@@ -1,5 +1,7 @@
 # MechWarrior 3 demo
 
+Current browser validation: [original MFC42 seed and first throttle response (2026-12-12)](mechwarrior3-browser-first-throttle-response-20261212.md).
+
 ## Fresh registered defaults: first throttle response (2026-12-11)
 
 Run `mw3-default-first-movement-runtime-fix-20261211T3652` reached the

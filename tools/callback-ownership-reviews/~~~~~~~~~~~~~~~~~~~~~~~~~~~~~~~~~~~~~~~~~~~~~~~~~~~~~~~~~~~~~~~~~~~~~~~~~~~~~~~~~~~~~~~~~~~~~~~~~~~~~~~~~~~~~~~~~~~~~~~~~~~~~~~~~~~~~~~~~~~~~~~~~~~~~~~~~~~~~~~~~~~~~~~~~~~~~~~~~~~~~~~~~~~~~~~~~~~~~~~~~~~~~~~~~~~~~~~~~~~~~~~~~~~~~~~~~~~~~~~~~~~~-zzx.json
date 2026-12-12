@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "5e4ac9721547154b5a499c1240a40fe0af42cae5674eb3f3f9bdc2ca196e954d",
+      "sha256": "74de7106ff95c02be47f12e969e5a72b6d746c0a33aff737b0eba830a478b9d2",
+      "reason": "MW3 browser original-source MFC42 DLL explicit seed only. Static original media path added beside existing MSVCP50 and Mech3Msg seeds; unchanged graph, loader callbacks, ownership, scheduling, CPU flags, input and rendering. Original source DLL replaces missing-global fallback for this app only; no general ownership claim."
+    }
+  ]
+}
