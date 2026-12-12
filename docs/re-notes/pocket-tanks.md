@@ -763,3 +763,192 @@ pins with an explicit8MiB bound confirms zero foreign compiler inputs. Logs
 and the actual compiler/source pins are retained. No BASS/audio/filesystem
 source edits, Windows/Wine reference, emulator/game run, performance/capture,
 remote box, worker or deployment was used by this task.
+
+## Bounded voice/envelope state core, 2026-12-12 (4176)
+
+`lib/it-voice-state.js` is a standalone UMD state core (Node `require`, browser
+`ITVoiceState`). It consumes the production instrument/header and sample-table
+descriptors plus tick events from `ITSequencer`. This is Win98 game music
+format compatibility work; no guest disassembly, dumps or patches were used.
+It does not mix PCM, advance a sample cursor, or connect to BASS/host audio.
+**BASS_MusicLoad remains handle 0/error 41**. Original Pocket Tanks music is
+not finished or represented as playing by this change.
+
+`createVoiceState(header, sampleTable, options)` returns `advance(events,
+request)`, `getState()` and `reset()`. `advance` consumes bounded tick inputs
+and returns `consumed`, copied per-tick `outputs`, budget usage/yield reason
+and a copied state. Resume using the unconsumed input suffix. Row commands
+retain channel, note, instrument, volume, command, parameter, suppression,
+mute and transport disposition; outputs additionally identify suppressed,
+unmapped or state-applied commands and pending effects. Notes are not
+retriggered on intermediate/delayed row ticks. Raw effects are carried for a
+later effect/mixer stage, without claiming their volume/pitch/pan changes.
+An error poisons the core until reset; partially mutated error state is not
+an accepted output. Reset clears channel memory, voices, ids and tick/work
+counters. Caller input, command output and state snapshots do not alias the
+owned descriptors or mutable engine state.
+
+Each fixed voice slot exposes a monotonically assigned lifetime id, original
+channel owner, foreground/background status, instrument/sample ids, input and
+mapped notes, mapped-note offset, and pitch base `{note,semitonesFromC5,
+c5Speed}`. C5 tuning remains independent of keyboard transposition. Keyboard
+sample zero explicitly ignores the unmapped note and preserves the previous
+voice; it does not invent a sample. Instrument zero/null uses channel memory.
+Sample mode uses the real sample id directly, with instrument id zero and no
+fabricated instrument/envelope. Absent instruments, empty/absent samples,
+zero-C5 samples and notes without instrument/sample memory fail explicitly.
+
+Repeated pitched notes create new lifetimes, resetting fadeout and envelopes
+except supported carry. Pattern 255 is key-off, 254 is immediate note-cut,
+and 120..253 are note-fade. Fade leaves sustain held; key-off releases it.
+Voice fields distinguish key release, envelope release, sample release,
+pending sustain exit, fade activation, 16-bit fade level and end reason.
+NNA 0/1/2/3 cut/continue/off/fade acts on the **previous voice's** policy;
+background envelopes continue incrementally under their original channel.
+Slot exhaustion fails with context instead of stealing/dropping a voice.
+Reusing an ended slot disconnects its former channel pointer. Cut/end/fade
+state is distinct from PCM end: sample position is null and
+`sampleEndKnown=false`, so sample-mode release with zero fade can remain
+modeled indefinitely until a future sample-cursor stage supplies its end.
+
+Envelope positions start at -1 and advance before evaluation. Nodes are
+interpolated with C truncation toward zero of the signed delta, including
+adjacent/equal ticks, delayed first points and constant final values. Volume
+uses 0..64, pan signed -32..32, pitch **cents**, scaling each pitch node by
+50 before interpolation. Enabled sustain loops take precedence while held;
+loop endpoints are inclusive, and release enables the normal loop. Key-off
+exactly after the sustain end takes one final sustain wrap. A volume sustain
+start without a normal volume loop delays envelope release for one tick;
+its separate sample-release flag follows the pinned player's distinction.
+NNA OFF is a virtual envelope action, not an explicit sample-release event.
+Disabled envelopes retain their flags and counters but use neutral values.
+
+Carry resumes from the previous envelope position on the same instrument;
+noncarry, cut and instrument change reset it. The pinned player's startup
+carry behavior is explicit: initial counters are zero, so a first carry note
+evaluates position 1; a preceding cut resets to -1. Nonlooping volume-zero
+ends at the final tick, and a nonzero final value starts fade strictly after
+that tick. Released disabled/looping volume envelopes also fade. Fadeout is
+`instrument.fadeout * 64`, subtracted after envelope evaluation on the same
+tick, starting from 65536. A zero fade step does not invent an end.
+
+Outputs include base volume, sample/instrument/channel volume factors,
+muted/surround flags, base pan, per-envelope position/value/flags/end status,
+`volumeQ16` (base volume times volume-envelope times fade, **before** other
+volume factors/effects), `pan256` (base pan plus scaled pan envelope) and
+`pitchEnvelopeCents`. These are state factors, not rendered/mixed audio or
+final effect-adjusted voice parameters. Raw module flags and current enabled
+original envelope flags are preserved. Sample default-pan enable bit,
+instrument inverted enable bit, channel defaults and direct volume/pan
+columns are honored independently.
+
+Explicit remaining gaps: DCT execution (therefore DCA interactions), random
+volume/pan swing, pitch-pan separation, filters/MIDI, instrument-only or
+instrument+special-note combinations, and retriggering an ended volume carry
+envelope with an explicit instrument. DCT zero preserves inactive DCA metadata.
+G/L portamento, Qxx sample retrigger, volume-column portamento and S7x/SCx/SDx
+lifecycle effects fail with order/pattern/row/tick/channel/note/instrument/
+effect context before returning an incorrect state. Ordinary repeated-note
+retrigger is supported; Qxx timing/volume policy is not. Other raw effects
+remain explicitly pending for the effect stage. PCM sample lifetime/loops,
+frequency stepping, effects, mixing and BASS integration remain separate work.
+No BASS, host audio, lifecycle or filesystem source was edited.
+
+Hard, lowerable caps are 256 voice slots, 10,000,000 total ticks, 4096 input
+ticks per advance, 128 output snapshots, 262144 commands per advance, 7425
+instrument-envelope nodes and 16 Mi work units. Descriptor copying is charged;
+tick work reserves worst-case fixed slot/node scans before mutation. Zero
+output/command/work budgets yield without consuming the tick. Every loop is
+bounded by these caps, 64 channels, 120 map entries or 25 envelope nodes.
+Version/flags/mode/table counts, ordered channel cells, note/sample maps,
+node/value/tick ranges and loop indices are independently validated.
+
+Tracked `test/test-it-voice-state.js` has authored literal expected vectors
+for interpolation (including negative deltas and pitch scaling), node/end
+boundaries, loops/sustain/release, carry/reset, fade timing and zero fade,
+note maps/special notes, sample mode, all NNA policies, channel lifetime/slot
+reuse, raw commands, aliases, lowerable budgets and malformed descriptor/node
+bounds. Browser UMD runs the same suite. Twelve deliberately corrupted
+production implementations must fail that same suite; the tests read no
+retained runs or original media. Initial mutation checking correctly exposed
+a missing pan-product assertion, which was added before final validation.
+
+Independent evidence is
+`scratch/runs/pocket-tanks-it-voice-envelope-core-implementation-20261212T4176/`.
+The complete, unmodified native libxmp player/mixer is pinned to commit
+`5c63c2f7809dc6f17342df738a3dde5ca65221c9` and the prior 4160 source-archive
+SHA-256. `xmp-voice-trace.c` calls `xmp_play_frame`/`xmp_get_frame_info` and
+observes public `xmp_channel_info` note/instrument/sample/volume/pan/pitchbend.
+Public indexes are zero based, public note is the input key, pitchbend is
+cents, and volume is 0..64. Reserved bytes are never compared. Envelope
+counters, mapped pitch, sample-release flags, fade level and background
+counters are explicitly **internal pinned-version observations**, not fields
+claimed to exist in the public API. Authored samples use C5=8363 so internal
+mapped pitch is directly comparable; original sample tuning remains separate
+metadata. The native reference mixes internally but saves no PCM.
+
+Twenty-three bounded authored modules compare 321 actual playback ticks and
+4668 independent observations, including all NNA background states, volume/
+pan/key-off/fade transitions, pitch interpolation, carry startup/reset,
+loops/sustain and sample mode. The comparison scripts also preserve the
+prior sequencer's 20 authored/1600 ticks and both originals' 19968 transport
+ticks as regression checks. Initial reference failures are retained: the
+recovery script needed nonrecursive tar selection and its docs build inputs;
+the trace driver needed `mixer.h`; harness pitchbend/index/background-key
+assumptions were corrected from source; the production startup carry rule was
+corrected after an actual playback mismatch. These were finite native
+reference/check scopes, not failed emulator/game runtimes or stale endpoints.
+
+The exact retained `ingame.it` (SHA-256
+`259d60d304a7b08e337ad179b17b112631908d0128f8a436d88b7682f1fefb24`)
+is read in place. Actual sequencer channel 8 commands and decoded descriptors
+compare with that channel's **real original playback**, ticks 0..1999;
+1616 active observations (ticks 384..1999) cover instrument 4's flags-7 pan
+nodes `(0,0),(43,15),(101,-16),(139,-1)`, loop/sustain 0..3, foreground pan,
+base volume, mapping, envelope counters, fade and background counters/fade.
+All 25744 compared fields agree. Selected observations retain the original
+background crossing pan tick 139 and wrapping to zero. Public volume is
+compared by projecting the core's independent factors through the reference's
+integer/global/channel/instrument/sample scaling; this is not a production
+mixer implementation. Mutating the active pan node fails at tick395; changing
+the sample map fails at tick384. Other channels are not represented as modeled
+by this projection, and background PCM lifetime/positions are not qualified.
+Neither original table nor audio is added to Git. `pocket.it` retains its
+4120 SHA-256 `5e59cddc5190b2c13ba44172edf7aa1453c2d112c005f2df5531d0b26bf93672`.
+
+Ambiguous rules are pinned to libxmp
+[`player.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c)
+(`get_envelope`, `update_envelope_it`, `check_envelope_end/fade`,
+`process_volume/frequency/pan`, `reset_channels`, `play_channel`),
+[`read_event.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c)
+(`sustain_check`, `reset_envelopes[_carry]`, `read_event_it`),
+[`virtual.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/virtual.c)
+(`libxmp_virt_setpatch`/NNA ownership), and
+[`it_load.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c)
+(modern fadeout, pan/pitch scaling and map translation). Primary layout and
+pitch units also follow
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT).
+Recovery uses the retained pinned source-archive recipe and native trace
+driver, authored module builder and original paths/hashes. No Wine, new
+media/installer/game/EULA execution, worker, remote box, capture, WARP,
+performance measurement or public deployment was used.
+
+Final expansion and validation: two further authored reference modules exposed
+and fixed note-only volume memory (retain the channel note volume; an explicit
+instrument or a preceding cut restores sample default). The causal reference
+failure `64 != 16` is retained. Final totals supersede the earlier checkpoint:
+**25 modules, 345 playback ticks, 5028 authored reference observations and 13
+production corruption controls RED**. The unchanged original channel window
+still passes all 25744 comparisons, including background envelope/fade states.
+
+Node 24.18.1 first on PATH; `flock /tmp/wine-build.lock bash tools/build.sh`,
+all five IT suites, both voice references, prior authored/original sequencer
+references, LoadPE caller gate and six BASS/PCM/audio-release/STOP/PE-entry/
+LoadPE checks PASS (17 validation steps). Final validation follows the volume
+memory correction; the earlier passing checkpoint is retained separately.
+All 158 actual compiler-input hashes match disk and published
+`86f1acc49003cd1c79b9bb1c21103d8b3c030572`. The protected checks used Wasm
+`6ec34b370be429d29a8466ce598515b9ec5694e42fd43dc1d8ac0122e6526c88`, unchanged
+through those checks. That includes the separately published TempFile fix;
+it is not a voice-core change. Build/source pins and exact publication/CI/
+closure receipts are in the run directory, with `result.json` written last.
