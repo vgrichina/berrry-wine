@@ -6573,6 +6573,7 @@ class Machine {
         this.mouse.dx = this.mouse.dy = 0;
         this.mouse.pressed.fill(0); this.mouse.released.fill(0);
         delete this.mouse.rangeX; delete this.mouse.rangeY;
+        delete this.mouse.spanX; delete this.mouse.spanY;
         this.mouse.ratioX = 8; this.mouse.ratioY = 16;
         r.set('ax', 0xFFFF); r.set('bx', 2); return true; // present, 2 buttons
       case 0x01: case 0x02: return true;                             // show/hide cursor
@@ -6602,6 +6603,10 @@ class Machine {
         const range = [r.get('cx'), r.get('dx')].sort((a, b) => a - b);
         const axis = fn === 7 ? 'x' : 'y';
         this.mouse[fn === 7 ? 'rangeX' : 'rangeY'] = range;
+        // The widest range since the reset is the program's coordinate grid
+        // (mouse-callback.js screenInput); a narrower one only confines.
+        const spanKey = fn === 7 ? 'spanX' : 'spanY', span = this.mouse[spanKey];
+        this.mouse[spanKey] = span ? [Math.min(span[0], range[0]), Math.max(span[1], range[1])] : range;
         this.mouse[axis] = Math.max(range[0], Math.min(range[1], this.mouse[axis]));
         return true;
       }

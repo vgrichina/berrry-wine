@@ -64,6 +64,26 @@ const { compileProgram } = require('./compile');
 const { decodeOne, readOperand, OPERAND_SIZE } = require('./decode');
 const { ARITY, NOFLAG, FUSE, TRACE, SPIN, PSPIN, EXIT_WHY, INT_STUB } = require('./emit');
 const WHY_NAME = Object.fromEntries(Object.entries(EXIT_WHY).map(([k, v]) => [v, k]));
+// Handback kinds are counted under a number and named only when read: the
+// name of an `int VV:AH` kind is a string built per handback, and building
+// and hashing it was 3% of a Scorched Earth run (400k handbacks in 60M).
+// A string key (the `irq SRC` rows) is its own name.
+const EXIT_CODE = { trap: 1, cut: 2, date: 3, budget: 4, smc1: 5, smc2: 6, 'smc2 plan': 7, 'smc2 walk': 8, 'smc2 flush': 9 };
+const EXIT_CODE_NAME = Object.fromEntries(Object.entries(EXIT_CODE).map(([k, v]) => [v, k]));
+const EXIT_EARLY = 0x100000, EXIT_INT = 0x200000;
+function exitKindName(code) {
+  if (typeof code === 'string') return code;
+  if (code >= EXIT_INT) {
+    const hex2 = (n) => n.toString(16).padStart(2, '0');
+    return `int ${hex2((code >> 8) & 0xFF)}:${hex2(code & 0xFF)}`;
+  }
+  if (code >= EXIT_EARLY) return `early ${WHY_NAME[code - EXIT_EARLY] || '?'}`;
+  return EXIT_CODE_NAME[code];
+}
+// TOYVM_PURE_CLEAR_ALL=1 is volatileEntry's A/B control. Read once: a
+// process.env read is a call into the runtime, and that line ran per
+// volatile entry -- 4% of a Scorched Earth run under node.
+const PURE_CLEAR_ALL = typeof process !== 'undefined' && !!process.env && process.env.TOYVM_PURE_CLEAR_ALL === '1';
 const { STUB_SEG, STUB_OFF, STUB_BYTE, DEFAULT_IRET_OFF } = require('./dos');
 // $intfast recognises an unhooked vector by this address; see emit.js.
 if (INT_STUB.seg !== STUB_SEG || INT_STUB.off !== STUB_OFF) {
@@ -126,8 +146,10 @@ class CodeCache {
     this.stubProgs = new Map();
     this.volatileCompiles = 0;
     this.volatileReuses = 0;     // ...of which reused an identical earlier compile
+    this.jtabRefreshes = 0;      // cache hits written back into the jump table (entryFor)
     this.volMemo = new Map();    // see volatileEntry
     this.volMemoSize = 0;
+    this.volMemoGenP = 0; this.volMemoGenD = 0; this.volMemoGenB = 0;   // generation the memo holds
     this.volatilePure = 0;       // ...of which ran with their code bits down
     this.volatileLinks = 0;      // exits resolved straight into cached blocks
     this.promotions = 0;
@@ -806,17 +828,36 @@ class CodeCache {
     // compile that can change (the volatile map, the benign set) are the same.
     // The words are kept unlinked; linking below is redone per entry, so a
     // cached block dropped since cannot be reached through a stale link.
-    const memoKey = `${key}:${cs}:${mask}:${ip >>> 0}:${this.promotions}:${this.demotions}:${this.benignGen}`;
-    let prog = null;
-    const memo = this.volMemo.get(memoKey);
+    //
+    // The volatile map and the benign set only ever move forward (promotions,
+    // demotions and benignGen are counters), so a compile remembered under an
+    // older generation can never match again: the memo is emptied when one
+    // moves, and is keyed on the entry's linear address, with the rest of the
+    // key compared field by field. It used to be one string per entry, built
+    // and hashed 400,000 times in a Scorched Earth run.
+    if (this.volMemoGenP !== this.promotions || this.volMemoGenD !== this.demotions
+      || this.volMemoGenB !== this.benignGen) {
+      this.volMemo.clear(); this.volMemoSize = 0;
+      this.volMemoGenP = this.promotions; this.volMemoGenD = this.demotions; this.volMemoGenB = this.benignGen;
+    }
+    const memoLin = ((codeBase + ip) & mask) >>> 0, memoIp = ip >>> 0;
+    let bucket = this.volMemo.get(memoLin), memo = null;
+    if (bucket) {
+      for (const b of bucket) {
+        if (b.key === key && b.cs === cs && b.mask === mask && b.ip === memoIp) { memo = b.list; break; }
+      }
+    }
+    let prog = null, words = null;
     if (memo) {
+      const mem = vm.mem;
       for (const m of memo) {
         let same = true;
-        for (let r = 0, o = 0; same && r < m.prog.covered.length; r++) {
-          const [from, to] = m.prog.covered[r];
-          for (let b = from; b < to; b++, o++) if (vm.mem[b] !== m.bytes[o]) { same = false; break; }
+        const cov = m.prog.covered, bytes = m.bytes;
+        for (let r = 0, o = 0; same && r < cov.length; r++) {
+          const from = cov[r][0], to = cov[r][1];
+          for (let b = from; b < to; b++, o++) if (mem[b] !== bytes[o]) { same = false; break; }
         }
-        if (same) { prog = { ...m.prog, words: m.words.slice() }; this.volatileReuses++; break; }
+        if (same) { prog = m.prog; words = m.words; this.volatileReuses++; break; }
       }
     }
     if (prog === null) {
@@ -836,13 +877,22 @@ class CodeCache {
         const bytes = new Uint8Array(n);
         let o = 0;
         for (const [from, to] of prog.covered) { bytes.set(vm.mem.subarray(from, to), o); o += to - from; }
-        if (this.volMemoSize >= VOLATILE_MEMO) { this.volMemo.clear(); this.volMemoSize = 0; }
-        const list = this.volMemo.get(memoKey) || [];
-        if (list.length >= 8) list.shift(); else this.volMemoSize++;
-        list.push({ prog, words: prog.words.slice(), bytes });
-        this.volMemo.set(memoKey, list);
+        if (this.volMemoSize >= VOLATILE_MEMO) { this.volMemo.clear(); this.volMemoSize = 0; memo = null; }
+        if (!memo) {
+          memo = [];
+          bucket = this.volMemo.get(memoLin);
+          if (!bucket) this.volMemo.set(memoLin, bucket = []);
+          bucket.push({ key, cs, mask, ip: memoIp, list: memo });
+        }
+        if (memo.length >= 8) memo.shift(); else this.volMemoSize++;
+        memo.push({ prog, words: Int32Array.from(prog.words), bytes });
       }
     }
+    // The words go into the arena as compiled (unlinked); the links below are
+    // written into the arena copy, so neither a remembered compile nor this
+    // one is ever edited.
+    const arena = new Int32Array(vm.mem.buffer, prog.arenaBase, prog.words.length);
+    arena.set(words || prog.words);
     // What this compile read is what the next entry's hash covers.
     for (const [from, to] of prog.covered) {
       const hi = Math.min(to, base + st.decoded.length);
@@ -856,12 +906,11 @@ class CodeCache {
     // or not followed at all.
     if (!this.noCache) {
       for (const f of prog.fixups) {
-        if (prog.words[f.wordIndex] !== 0) continue;
+        if (arena[f.wordIndex] !== 0) continue;
         const a = this.lookup(key, f.ip >>> 0);
-        if (a !== undefined) { prog.words[f.wordIndex] = a; this.volatileLinks++; }
+        if (a !== undefined) { arena[f.wordIndex] = a; this.volatileLinks++; }
       }
     }
-    new Int32Array(vm.mem.buffer, prog.arenaBase, prog.words.length).set(prog.words);
     // Nothing goes into regions, byPara or the jump table: this arena is
     // overwritten by the next uncached compile, and an address into it that
     // outlived that would resume in whatever came after. The shadow return
@@ -895,7 +944,7 @@ class CodeCache {
       // immediates from 330,588,088 on. Kept up, the store raises $smc and the
       // block ends at its next transfer, before the patched code runs.
       // TOYVM_PURE_CLEAR_ALL=1 restores clearing everything (A/B control).
-      const clearAll = typeof process !== 'undefined' && process.env && process.env.TOYVM_PURE_CLEAR_ALL === '1';
+      const clearAll = PURE_CLEAR_ALL;
       let stored = false;
       prog.covered.forEach(([from, to], i) => {
         const s = clearAll ? -1 : (prog.coveredStore ? prog.coveredStore[i] : -2);
@@ -943,7 +992,29 @@ class CodeCache {
     }
     if (!this.noCache) {
       const a = this.lookup(key, ip >>> 0);
-      if (a !== undefined) return a;
+      if (a !== undefined) {
+        // A handback that found its block in the cache is one the jump table
+        // could have answered in wasm, had the block's slot not been taken by
+        // a later one: the table is direct-mapped, and compile order decides
+        // who keeps a shared slot. Scorched Earth's intr() returns to 110:371d
+        // twice a menu poll, and that slot held 4699:0d0f, so every return was
+        // a handback -- 29,000 in 20M dispatches. The block entryFor just
+        // named is exactly what compile() publishes (the index's block, at a
+        // non-volatile ip), so writing it back is the same publication made
+        // again: whichever head keeps coming back through the host wins the
+        // slot, and a hit resumes the very address this handback resumes.
+        const slot = isa.jhash(cs, ip >>> 0) * 4;
+        const jt = this.jtab;
+        if (jt[slot + 2] !== a || jt[slot] !== (ip | 0) || jt[slot + 1] !== (cs & 0xFFFF)
+          || jt[slot + 3] !== (codeBase | 0)) {
+          jt[slot] = ip >>> 0;
+          jt[slot + 1] = cs & 0xFFFF;
+          jt[slot + 2] = a;
+          jt[slot + 3] = codeBase | 0;
+          this.jtabRefreshes++;
+        }
+        return a;
+      }
     }
     // Recycling the arena invalidates every arena address the guest-visible
     // caches hold, so both are emptied here -- a stale entry would resume in
@@ -1274,7 +1345,7 @@ class DosSession {
     // own cost model is ~200ns apiece, so before moving any service into wasm
     // the question is WHICH trips a program pays for. Counting only; nothing
     // here reads it back.
-    this.exitKinds = new Map();
+    this.exitCounts = new Map();   // code (EXIT_CODE, EXIT_EARLY|why, EXIT_INT|vec<<8|ah) or 'irq SRC' -> n
     // ...and for the `early` kind, which has no single cause, the address the
     // guest resumed at (cs * 2^32 + ip -> count), so a site can be disassembled.
     this.earlySites = new Map();
@@ -1355,6 +1426,13 @@ class DosSession {
   // not, and the handback index is what says which of the two is happening.
   // Complete what the module posted as $pm_req (paging-exec.js serviceRequest),
   // reporting it to --trace-pm first.
+  // The handback census by name, in first-seen order (see EXIT_CODE).
+  get exitKinds() {
+    const out = new Map();
+    for (const [code, n] of this.exitCounts) out.set(exitKindName(code), n);
+    return out;
+  }
+
   pmService() {
     const vm = this.vm, e = vm.exports;
     if (!e.mget_pm_req || !e.mget_pm_req()) return false;
@@ -1386,7 +1464,7 @@ class DosSession {
     }
     this.irqs++;
     const ik = `irq ${src}`;
-    this.exitKinds.set(ik, (this.exitKinds.get(ik) || 0) + 1);
+    this.exitCounts.set(ik, (this.exitCounts.get(ik) || 0) + 1);
     if (this.hooks.onIrq) {
       this.hooks.onIrq({
         vec, src, at: this.dispatched, handback: this.handbacks,
@@ -1968,13 +2046,21 @@ class DosSession {
     // anything watches the host's INT service, since an answered call never
     // reaches it; the mouse read also waits out a held button, which a scripted
     // click releases by counting reads between slices.
+    //
+    // ...and two polls a menu loop makes on every pass: INT 21h AH=0Bh (is a
+    // key waiting: the key queue and the pending extended scan, unless the
+    // autoKey poll could manufacture one) and INT 33h AX=0Bh (motion since
+    // the last read, answered only while it is zero). Scorched Earth's menus
+    // ask both on every pass, 15,000 times each in 20M dispatches.
     if (vm.exports.set_intfast) {
       const on = this.intFast && !this.hooks.onInt && !(this.smcSites && this.cache.watch.length);
       const m = machine.mouse;
       vm.exports.set_dosticks(machine.ticks >>> 0);
       vm.exports.set_curpsp(machine.curPsp & 0xFFFF);
       vm.exports.set_mousex(m.x); vm.exports.set_mousey(m.y); vm.exports.set_mousebtn(m.buttons);
-      vm.exports.set_intfast(on ? (1 | (m.buttons ? 0 : 2)) : 0);
+      vm.exports.set_intfast(on ? (1 | (m.buttons ? 0 : 2)
+        | (machine.autoKey ? 0 : 4 | (machine.keys.length || machine.dosExtScan !== null ? 16 : 0))
+        | (m.dx === 0 && m.dy === 0 ? 8 : 0)) : 0);
     }
     if (paging) {
       if (!require('./paging-exec').step(vm, budget)) {
@@ -2133,18 +2219,19 @@ class DosSession {
     const ifen = this.irqSchedule && this.timerPending && ifenExit && !atStop && left >= 0
       && cut < 0 && !stepping && (vm.get('flags') & 0x200) !== 0;
     const endCs = vm.get('cs');
-    let exitKind = stepping ? 'trap'
-      : endCs === STUB_SEG && vm.get('gip') >= STUB_OFF && vm.get('gip') < STUB_OFF + 256
-        ? `int ${(vm.get('gip') & 0xFF).toString(16).padStart(2, '0')}:${(vm.get('ax') >> 8).toString(16).padStart(2, '0')}`
-        : cut >= 0 ? 'cut'
-          : left < 0 ? (atStop ? 'date' : 'budget')
-            : `early ${WHY_NAME[vm.raw('exitwhy')] || '?'}`;
+    const endGip = vm.get('gip');
+    let exitKind = stepping ? EXIT_CODE.trap
+      : endCs === STUB_SEG && endGip >= STUB_OFF && endGip < STUB_OFF + 256
+        ? EXIT_INT + ((endGip & 0xFF) << 8) + ((vm.get('ax') >> 8) & 0xFF)
+        : cut >= 0 ? EXIT_CODE.cut
+          : left < 0 ? (atStop ? EXIT_CODE.date : EXIT_CODE.budget)
+            : ((why) => EXIT_EARLY + (WHY_NAME[why] ? why : 0xFFFF))(vm.raw('exitwhy'));
     vm.set('exitwhy', 0);
     if (vm.raw('smc')) {
       const kind = vm.raw('smc');
       vm.set('smc', 0);
       const lo = vm.exports.get_smclo() >>> 0, hi = vm.exports.get_smchi() >>> 0;
-      exitKind = kind === 1 ? 'smc1' : 'smc2';
+      exitKind = kind === 1 ? EXIT_CODE.smc1 : EXIT_CODE.smc2;
       if (kind === 2) {
         // An operand rewritten in place leaves every cached program standing
         // and counts for nothing towards volatility; see repairOperands. The
@@ -2153,10 +2240,10 @@ class DosSession {
         // stale, and a `ret` into it would run the old value.
         const fast = this.cache.fastRepairs;
         if (this.cache.repairOperands(lo, hi)) {
-          exitKind = this.cache.fastRepairs !== fast ? 'smc2 plan' : 'smc2 walk';
+          exitKind = this.cache.fastRepairs !== fast ? EXIT_CODE['smc2 plan'] : EXIT_CODE['smc2 walk'];
           if (this.cache.volList.length) vm.set('rtop', 0);
         } else {
-          exitKind = 'smc2 flush';
+          exitKind = EXIT_CODE['smc2 flush'];
           // A store into volatile code has nothing cached to drop, but the
           // shadow return stack may still point into the scratch block it
           // just rewrote; see CodeCache.noteSmc.
@@ -2185,8 +2272,8 @@ class DosSession {
         this.smcSites.set(key, (this.smcSites.get(key) || 0) + 1);
       }
     }
-    this.exitKinds.set(exitKind, (this.exitKinds.get(exitKind) || 0) + 1);
-    if (exitKind.startsWith('early')) {
+    this.exitCounts.set(exitKind, (this.exitCounts.get(exitKind) || 0) + 1);
+    if (exitKind >= EXIT_EARLY && exitKind < EXIT_INT) {
       const at = endCs * 0x100000000 + (vm.get('gip') >>> 0);
       this.earlySites.set(at, (this.earlySites.get(at) || 0) + 1);
     }

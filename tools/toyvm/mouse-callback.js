@@ -7,10 +7,21 @@ const RETURN_SEG = 0xf000, RETURN_OFF = 0x201;
 
 // Frontends receive screen coordinates; INT33 reports its guest-programmed
 // virtual grid. Preserve the conventional frontend grid until a range is set.
+// The grid is the widest range programmed since the last reset (spanX/spanY,
+// dos.js int33): a program that later confines the cursor to a dialog with
+// AX=7/8 (Arena's yes/no popups set y 101..179) is narrowing where the cursor
+// may go, not redefining its coordinates, so the host position is mapped
+// through the span and then clamped to the current range, as a real driver
+// clamps a moving cursor. Stretching the screen into the popup's rectangle
+// put a click on "Male" onto "Female".
 function screenInput(mouse, x, y, width, height, dx, dy) {
-  const mapped = (v, size, range) => range
-    ? range[0] + Math.round(v * (range[1] - range[0]) / Math.max(1, size - 1)) : v;
-  const mx = mapped(x, width, mouse.rangeX), my = mapped(y, height, mouse.rangeY);
+  const mapped = (v, size, range, span) => {
+    if (!range) return v;
+    const grid = span || range;
+    const at = grid[0] + Math.round(v * (grid[1] - grid[0]) / Math.max(1, size - 1));
+    return Math.max(range[0], Math.min(range[1], at));
+  };
+  const mx = mapped(x, width, mouse.rangeX, mouse.spanX), my = mapped(y, height, mouse.rangeY, mouse.spanY);
   return [mx, my,
     mouse.rangeX ? Math.trunc((mx - mouse.x) * (mouse.ratioX || 8) / 8) : dx,
     mouse.rangeY ? Math.trunc((my - mouse.y) * (mouse.ratioY || 16) / 8) : dy];

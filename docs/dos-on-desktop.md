@@ -116,6 +116,9 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_hharry` | Halloween Harry 1.2 shareware | VGA, `BLASTER=` in `env`, seeded binary `HARRY.CFG` (SB + music) | zone 1.1 moving, firing, SB |
 | `dos_raptor` | Raptor shareware episode 1 | DOS/4GW, VGA, SB + OPL from the shipped `SETUP.INI` | Bravo Sector wave 1 flying, firing, ~32 changed fps |
 | `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, 7-12 changed fps |
+| `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
+| `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
+| `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -131,7 +134,10 @@ on a quiet 4-vCPU x86-64 box (node 24 / Chrome 152, both V8): each title's
 gameplay route headless at 10/20/30 MIPS (`dos-app-run.js --mips=N
 --cpu=N`), then the desktop page itself in headless Chrome, paced, reading
 the perf HUD's per-tick guest and paint ms (run
-`20261211T1830Z-doom-speed-dos-mips`).
+`20261211T1830Z-doom-speed-dos-mips`; the second batch, from Keen 4 down, is
+`20261212T0115Z-dos-speed2-mips`, 2026-12-12, same method, one stream at a
+time). A raise is taken when Chrome still holds the target with at least
+half of each second spare on that box, because a phone has less.
 
 | App id | cpu | mips | changed fps in play, 10 / 20 / 30 | Chrome: achieved MIPS, host ms per s (guest + paint), headroom | Why |
 |---|---|---|---|---|---|
@@ -142,9 +148,22 @@ the perf HUD's per-tick guest and paint ms (run
 | `dos_jill1` | 386 | 10 | 20 / 18 / 18 | 10.0, 117 + 28, 85% | Timer-paced. |
 | `dos_epic_pinball` | 386 | 10 | 36 / 34 / 34 | 10.0, 68 + 30, 90% | Timer-paced. |
 | `dos_lemmings` | 386 | 10 | 24 / 26 / 25 | 10.0, 64 + 72, 86% | Timer-paced. |
-| `dos_scorch` | 386 | 10 | 8.5 / 8.5 / 8 | **9.2**, 760 + 64, **18%** | Calibrates on the CPU; host cost grows with MIPS (0.72 / 1.47 / 2.74 s per guest s). Falls slightly behind even at 10: see below. |
+| `dos_scorch` | 386 | 10 | 8.5 / 8.5 / 8 | 10.0, 410-450 + 66-73, 48-52% (was 8.0-9.2, 760-796 + 64-75, 13-18%) | Calibrates on the CPU; host cost grows with MIPS (0.72 / 1.47 / 2.74 s per guest s). It fell behind even at 10 until fix 17 below. |
+| `dos_keen4` | 386 | 10 | 22.5 / 22.5 / 20.4 | 10.0, 157-203 + 60-83, 71-78% | Timer-paced. |
+| `dos_cosmo1` | 386 | 10 | 12.7 / 12.7 / 12.6 | 10.0, 87 + 39, 87% | Timer-paced. |
+| `dos_duke2` | **486** | **20** | 15.6 / 17.6 / 17.5 | 20.0, 193 + 34, 77% | Could not hold its ~17.5 at 10. 486 costs less than 386 (182 vs 204 ms at 20). |
+| `dos_heretic` | **486** | 10 | 13 / 23.4 / 32.7 (15: 17.7) | 10.0, 473 + 23, 50% | DOOM's engine at about twice DOOM's host cost: at 15 Chrome fell behind (14.1, 35%), at 20 too (18.5, 34%). 486 is 10% cheaper than 386. |
+| `dos_blakestone` | 386 | 10 | 17.3 / 21.3 / route lost (15: 19.5) | 10.0, 368 + 20, 61% | 15 and 20 add 13% / 23% frames for 55-70% more host. |
+| `dos_rott` | **486** | **15** | 10.9 / 19.7 / 31.9 (15: 15) | 14.7, 361 + 29, 61% | 15 costs the host no more than 10 (0.39 vs 0.35-0.39 s per guest s); 20 costs 0.6 s. |
+| `dos_hexen_demo` | **486** | **15** | 9.3 / 17.9 / 27.1 (15: 13.6) | 14.8, 458 + 26, 52% | At 20 Chrome kept 41% (19.7 held). |
+| `dos_duke3d` | **486** | 10 | 5.4 / 14.3 / - (486 only) | **2.9**, 919 + 12, 7% | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Cannot hold even 10: self-modifying span loops, a handback per entry into them (re-notes/dos-duke3d.md). 4.2 s of host CPU per guest s at 10. |
 
-`dos_omf2097` was not re-measured and keeps the defaults.
+`dos_omf2097` keeps the defaults: no fight has been reached, so there is no
+gameplay to measure (re-notes/dos-omf2097.md). In the second batch the
+headless arms ran one at a time after a first pass that ran three streams on
+the four vCPUs read 20-30% low: compare costs within a column, not across
+runs. Keen 4's arms differ from 10 MIPS in where the level loads, not in its
+pace.
 
 Faster toy VM tiers do not help these titles. Same fixed work per arm
 (attract mode, N dispatches, `run-dos.js`, frame hash checked equal), wall
@@ -159,9 +178,10 @@ seconds on the same box:
 Wasm is only 36-67% of these runs' wall; the rest is host work around the
 dispatch loop (handbacks, self-modifying-code repair, DOS services), which no
 compiled tier removes, and each tier adds its own profiling and build cost.
-Scorch's 18% headroom is that: its menus and turns poll through a rewritten
-`intr()` stub, ~170k handbacks a guest second, so its fix is the handback
-path, not a tier.
+Scorch's 18% headroom was that: its menus and turns poll through a rewritten
+`intr()` stub, ~170k handbacks a guest second, so its fix was the handback
+path, not a tier (fix 17: 60M dispatches, same frame, 720,211 -> 413,599
+handbacks, 3.72 -> 2.67 s of CPU, median of three on the box).
 
 Any `mips` change is also a host-capacity question: a page that cannot run
 the guest at its speed slows the guest clock, and the sound with it.
@@ -247,6 +267,36 @@ All of these are pinned by tests. None is specific to a game.
    The debug registers are plain registers: DR4/DR5 alias DR6/DR7, and DR6
    reads with its reserved bits set. Enabling a breakpoint in DR7 stops
    with `unsupportedSystem`. CWSDPMI (Quake) clears them at startup.
+16. **A confined mouse keeps the screen's grid** (`mouse-callback.js`
+   `screenInput`, `dos.js` int33 AX=7/8). Arena confines the cursor to each
+   yes/no popup with AX=7/8. The host pointer was mapped onto the new
+   rectangle, so the whole screen shrank into the popup and a click on
+   "Male" chose "Female". The driver now keeps the widest range since the
+   last reset (`spanX`/`spanY`) as the grid, maps the pointer through it and
+   clamps to the current range, as a real driver clamps a moving cursor.
+   Test: `test/test-toyvm-mouse-confine.js`.
+17. **Cheaper handbacks** (`dos-loop.js` `entryFor`, `step`, `volatileEntry`;
+   `emit.js` `$intfast`). Scorched Earth's menus poll through a rewritten
+   `intr()` stub, and each poll left wasm about seven times. Two of those
+   exits were generic, and they are gone:
+   - **A far return to a block whose jump-table slot was taken.** The table
+     is direct-mapped and only a compile writes it, so a block evicted from
+     its slot by a later compile missed in wasm on every return. Each miss
+     found the block already cached and resumed it without writing the slot
+     back. A cache hit now rewrites the slot. Scorch's returns to `110:371d`
+     went from about 29,000 handbacks per 20M dispatches to 2.
+   - **INT 21h AH=0Bh and INT 33h AX=0Bh** are answered in wasm whenever
+     their answer is a constant: no key queued and no auto-key (AL=00h), a
+     key queued (AL=FFh), or a mouse that has not moved since the last read
+     (CX=DX=0). The host still answers every other case.
+
+   The host side of each remaining handback is cheaper too. The exit-kind
+   census is counted under a number and named only when read. The volatile
+   memo is keyed on the entry's linear address, not a string per entry, and a
+   memo hit no longer copies the compiled words. Scorch, attract mode, 60M
+   dispatches: 720,211 handbacks before, 413,599 after, same frame. What is
+   left is entry into the rewritten stub paragraph itself, two handbacks per
+   poll. That is the same cost that bounds Duke Nukem 3D (see the table).
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
@@ -259,8 +309,15 @@ off count down, identically run to run) and `test/test-toyvm-pm-np-ldt.js`
 (fixes 10-12; an LDT selector past the GDT limit, #NP with its error code
 delivered by the host, the MOV restarted), `test/test-toyvm-key-wait-irq.js`
 (fix 13; AH=08h with INT 15h hooked takes a key pressed after it blocked) and
-`test/test-toyvm-int10-page-dr.js` (fixes 14-15).
+`test/test-toyvm-int10-page-dr.js` (fixes 14-15) and
+`test/test-toyvm-handback-cheap.js` (fix 17; 20,000 far returns into an
+evicted slot take 18 handbacks, not 20,013; the INT 21h/33h AH/AX=0Bh answers
+from wasm write the same register checksum as `--no-int-fast`, with and
+without a key queued).
 
 `dos-app-run.js` also gained `--trace-io[=ports]` and `--trace-int[=vectors]`
 (with `--trace-from=SECONDS`), and records the CRTC geometry (start, stride,
-split row) with each `png:` in `--json`.
+split row) with each `png:` in `--json`. `--exits-from=S` prints why the
+guest left wasm from guest second S on: handback kinds, the volatile-code
+counters and the busiest early-exit sites. Every `perSecond` row in `--json`
+carries its handbacks.

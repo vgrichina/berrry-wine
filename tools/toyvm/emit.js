@@ -5961,13 +5961,14 @@ ${memAccessors()}
   (global.set $fault_fip (local.get $ip))
   (call $fault (local.get $vec) (local.get $next)))
 
-;; Host calls answered without leaving wasm: INT 21h AH=2Ch (get time), INT
-;; 33h AX=3 (position and buttons). Reset uses the host to clear callbacks. Returns 1
+;; Host calls answered without leaving wasm: INT 21h AH=2Ch (get time) and
+;; AH=0Bh (input status), INT 33h AX=3 (position and buttons) and AX=0Bh
+;; (motion counters). Reset uses the host to clear callbacks. Returns 1
 ;; when it answered, 0 to take the ordinary path to the stub.
 ;;
 ;; The contract is that the guest cannot tell which way the call went, so this
 ;; repeats every guest-visible effect of dos-loop.js serviceInterrupt and
-;; dos.js for these two, not just the registers:
+;; dos.js for these, not just the registers:
 ;;  - the IRET frame is still pushed, so the six bytes below SP hold what the
 ;;    stub path leaves there, and SP comes back as the host's (sp+6)&0xFFFF;
 ;;  - INT 21h stamps SS:SP (the frame's SP) into PSP:2Eh, as pspSaveStack does;
@@ -5979,7 +5980,11 @@ ${memAccessors()}
 ;;    are counted into $mousereads for it to add back to its own count;
 ;;  - $intfast is a bit set: 1 = time, 2 = the position read. The host
 ;;    withholds 2 while a scripted click is held, because it releases the button
-;;    by counting reads BETWEEN slices and must see each one.
+;;    by counting reads BETWEEN slices and must see each one. 4 = AH=0Bh, with
+;;    16 = "a key is waiting": the host's answer is its key queue and pending
+;;    extended scan, which only move at a handback, and it withholds 4 under
+;;    autoKey, whose poll may manufacture a key. 8 = AX=0Bh, set only while
+;;    the host's mickey counters are both zero.
 ;; Only where the stub path is the plain real-mode one: PE off (V86 goes
 ;; through a monitor, protected mode through an IDT), TF clear (the stub path
 ;; then owes a trap), and the vector still on our own stub -- a program that
@@ -5997,12 +6002,19 @@ ${memAccessors()}
                       (i32.const ${INT_STUB.seg})))
     (then (return (i32.const 0))))
   (local.set $ah (i32.and (i32.shr_u (global.get $ax) (i32.const 8)) (i32.const 0xFF)))
-  (if (i32.eqz (i32.or
+  (if (i32.eqz (i32.or (i32.or
         (i32.and (i32.eq (local.get $vec) (i32.const 0x21))
                  (i32.eq (local.get $ah) (i32.const 0x2C)))
         (i32.and (i32.and (i32.eq (local.get $vec) (i32.const 0x33))
                             (i32.eq (i32.and (global.get $ax) (i32.const 0xFFFF)) (i32.const 3)))
-                   (i32.ne (i32.and (global.get $intfast) (i32.const 2)) (i32.const 0)))))
+                   (i32.ne (i32.and (global.get $intfast) (i32.const 2)) (i32.const 0))))
+      (i32.or
+        (i32.and (i32.and (i32.eq (local.get $vec) (i32.const 0x21))
+                          (i32.eq (local.get $ah) (i32.const 0x0B)))
+                 (i32.ne (i32.and (global.get $intfast) (i32.const 4)) (i32.const 0)))
+        (i32.and (i32.and (i32.eq (local.get $vec) (i32.const 0x33))
+                          (i32.eq (i32.and (global.get $ax) (i32.const 0xFFFF)) (i32.const 0x0B)))
+                 (i32.ne (i32.and (global.get $intfast) (i32.const 8)) (i32.const 0))))))
     (then (return (i32.const 0))))
   (call $push16 (call $flags_word))
   (call $push16 (call $sget (i32.const 1)))
@@ -6012,6 +6024,16 @@ ${memAccessors()}
       (local.set $v (i32.add (i32.shl (global.get $curpsp) (i32.const 4)) (i32.const 0x2E)))
       (i32.store16 (local.get $v) (i32.and (global.get $sp) (i32.const 0xFFFF)))
       (i32.store16 offset=2 (local.get $v) (i32.and (call $sget (i32.const 2)) (i32.const 0xFFFF)))
+      ;; AH=0Bh: AL = FFh when a key is waiting, else 00h. Word-merged like
+      ;; serviceInterrupt's setWord: AH and EAX's high half are kept.
+      (if (i32.eq (local.get $ah) (i32.const 0x0B))
+        (then
+          (global.set $ax (i32.or (i32.and (global.get $ax) (i32.const 0xFFFFFF00))
+            (select (i32.const 0xFF) (i32.const 0)
+              (i32.ne (i32.and (global.get $intfast) (i32.const 16)) (i32.const 0)))))
+          (global.set $sp (i32.and (i32.add (global.get $sp) (i32.const 6)) (i32.const 0xFFFF)))
+          (global.set $intfastn (i32.add (global.get $intfastn) (i32.const 1)))
+          (return (i32.const 1))))
       ;; t = ticks * 55 ms; CX = hours<<8 | minutes, DX = seconds<<8 | centis.
       (local.set $t (i64.mul (i64.extend_i32_u (global.get $dosticks)) (i64.const 55)))
       (global.set $cx (i32.or
@@ -6022,6 +6044,16 @@ ${memAccessors()}
                  (i32.const 8))
         (i32.wrap_i64 (i64.rem_u (i64.div_u (local.get $t) (i64.const 10)) (i64.const 100))))))
     (else
+      ;; AX=0Bh, motion counters: only answered while the host's are zero
+      ;; (they move only between slices), so the read-and-clear clears
+      ;; nothing. Word-merged, as setWord does.
+      (if (i32.eq (i32.and (global.get $ax) (i32.const 0xFFFF)) (i32.const 0x0B))
+        (then
+          (global.set $cx (i32.and (global.get $cx) (i32.const 0xFFFF0000)))
+          (global.set $dx (i32.and (global.get $dx) (i32.const 0xFFFF0000)))
+          (global.set $sp (i32.and (i32.add (global.get $sp) (i32.const 6)) (i32.const 0xFFFF)))
+          (global.set $intfastn (i32.add (global.get $intfastn) (i32.const 1)))
+          (return (i32.const 1))))
       (global.set $bx (global.get $mousebtn))
       (global.set $cx (global.get $mousex))
       (global.set $dx (global.get $mousey))

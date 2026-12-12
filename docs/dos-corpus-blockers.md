@@ -1697,3 +1697,29 @@ both players pressing Done is scripted. Two titles of this batch are blocked:
   from XMS 08h/0Ch, or a VCPI/raw path it prefers).
 - **Not tried by this batch**: Arena, Daggerfall, C&C, Red Alert, Beneath a
   Steel Sky, Lure of the Temptress, Flight of the Amazon Queen (other batch).
+## Desktop titles, third batch, adventures and RPGs (2026-12-11, dos-batch3-b)
+
+Lure of the Temptress, the Flight of the Amazon Queen demo and Arena 1.06
+reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
+`dos_arena`). The rest:
+
+- **Beneath a Steel Sky demo**: the Doug Huffman extender in `SKY.EXE` runs
+  in real mode (CR0 10h), finds no DPMI or VCPI, then executes code it has
+  overwritten: an INT 21h AH=3Fh read with an invalid handle and a slide
+  through zeros to an undecodable `fe fe` at 18f:4ADE. Root cause not
+  found. See `docs/re-notes/dos-bass-demo.md`. The freeware full game is
+  data only (no DOS executable).
+- **Daggerfall demo** and **Command & Conquer demo**: both are DOS/4GW
+  Professional with the virtual-memory manager on (`vm.vmc`, a swap file
+  `00000002.SWP`). Daggerfall shows its "Prepare Thyself" title in mode 13h
+  and C&C stays in text mode; both then run paged at 0.1-0.3 host MIPS, so
+  40 guest seconds take far more than the run's wall limit. This is the
+  paging slow path already on the Quake list (dos-batch3 owns it). Runs:
+  `scratch/runs/20261212T0230Z-dos-daggerfall-demo`,
+  `scratch/runs/20261212T0240Z-dos-cc-demo`. Retry after the paging fix;
+  setting `DOS4GVM` to turn the VMM off is the other route to try.
+- **Red Alert**: archive.org's `ra95demo.zip` is the Windows 95 demo, and no
+  DOS demo was found. EA's 2008 freeware CD images (about 600 MB) are the
+  remaining source. Not fetched.
+- **The FOTAQ and BASS freeware full games** (ScummVM downloads) carry only
+  the data, so the demos are used.
