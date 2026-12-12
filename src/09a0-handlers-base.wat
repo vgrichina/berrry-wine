@@ -3710,11 +3710,42 @@
 
   ;; 13: DeleteFileA(lpFileName) — 1 arg stdcall
   (func $handle_DeleteFileA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $fs_path_result
-      (call $host_fs_delete_file (call $g2w (local.get $arg0)) (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base) (call $delete_file_input
       (local.get $arg0) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
+
+  ;; DeleteFile's provider reads at most 260 TCHARs. Retain one complete
+  ;; guest-authoritative span through deletion AND failure classification:
+  ;; translating only the first byte (or retranslating for attributes) cannot
+  ;; represent shared input or nonaffine adjacent guest pages. The existing
+  ;; provider limit, BOOL, LastError 2/5 and success preservation stay intact.
+  (func $delete_file_input (param $path i32) (param $wide i32) (result i32)
+    (local $n i32) (local $at i32) (local $bytes i32) (local $wa i32) (local $result i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $n) (i32.const 260)))
+      (local.set $at (i32.add (local.get $path) (i32.shl (local.get $n) (local.get $wide))))
+      (br_if $done (i32.eqz
+        (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br $scan)))
+    (local.set $bytes (i32.shl
+      (if (result i32) (i32.lt_u (local.get $n) (i32.const 260))
+        (then (i32.add (local.get $n) (i32.const 1))) (else (i32.const 260))) (local.get $wide)))
+    (local.set $wa (if (result i32) (local.get $path)
+      (then (call $guest_span_in (local.get $path) (local.get $bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $result (call $host_fs_delete_file (local.get $wa) (local.get $wide)))
+    (if (i32.eqz (local.get $result))
+      (then (global.set $last_error
+        (select (i32.const 2) (i32.const 5)
+          (i32.eq (call $host_fs_get_file_attributes (local.get $wa) (local.get $wide))
+            (i32.const -1))))))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
 
   ;; A path operation's BOOL, with the failure's last error set the way
   ;; Windows does: a name that does not exist is ERROR_FILE_NOT_FOUND, one
