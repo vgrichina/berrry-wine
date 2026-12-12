@@ -329,7 +329,14 @@
   ;; zero and the result is TIME_ZONE_ID_UNKNOWN (0). FileTimeToLocalFileTime
   ;; and LocalFileTimeToFileTime apply the same Bias.
   (func $handle_GetTimeZoneInformation (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $guest_memset (local.get $arg0) (i32.const 0) (i32.const 172))
+    (local $i i32)
+    ;; Guest stores also reach authority-owned HEAP_SHARED bytes. A bulk
+    ;; linear clear cannot address those allocations; gs32 handles both them
+    ;; and DWORDs crossing nonaffine guest pages without a linear alias.
+    (loop $clear_timezone
+      (call $gs32 (i32.add (local.get $arg0) (local.get $i)) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br_if $clear_timezone (i32.lt_u (local.get $i) (i32.const 172))))
     (call $gs32 (local.get $arg0) (call $tz_bias_minutes))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))  ;; TIME_ZONE_ID_UNKNOWN
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
