@@ -428,19 +428,19 @@
         (global.get $PE_STAGING) (local.get $header_size))))
 
     ;; Read data directories
-    (local.set $export_rva (i32.load (i32.add (local.get $pe_off) (i32.const 120))))
-    (local.set $export_size (i32.load (i32.add (local.get $pe_off) (i32.const 124))))
-    (local.set $import_rva (i32.load (i32.add (local.get $pe_off) (i32.const 128))))
-    (local.set $import_size (i32.load (i32.add (local.get $pe_off) (i32.const 132))))
-    (local.set $reloc_rva (i32.load (i32.add (local.get $pe_off) (i32.const 160))))
-    (local.set $reloc_size (i32.load (i32.add (local.get $pe_off) (i32.const 164))))
+    (local.set $export_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 0) (i32.const 0)))
+    (local.set $export_size (call $pe_staged_directory (local.get $pe_off) (i32.const 0) (i32.const 4)))
+    (local.set $import_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 1) (i32.const 0)))
+    (local.set $import_size (call $pe_staged_directory (local.get $pe_off) (i32.const 1) (i32.const 4)))
+    (local.set $reloc_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 5) (i32.const 0)))
+    (local.set $reloc_size (call $pe_staged_directory (local.get $pe_off) (i32.const 5) (i32.const 4)))
     ;; IMAGE_DIRECTORY_ENTRY_TLS (9). A DLL with static TLS cannot suppress
     ;; thread notifications because its runtime needs them to initialize each
     ;; thread's static TLS block.
-    (local.set $tls_rva (i32.load (i32.add (local.get $pe_off) (i32.const 192))))
+    (local.set $tls_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 9) (i32.const 0)))
     ;; Resource data directory = entry #2 (offset 136 in optional header)
-    (local.set $rsrc_rva_d  (i32.load (i32.add (local.get $pe_off) (i32.const 136))))
-    (local.set $rsrc_size_d (i32.load (i32.add (local.get $pe_off) (i32.const 140))))
+    (local.set $rsrc_rva_d (call $pe_staged_directory (local.get $pe_off) (i32.const 2) (i32.const 0)))
+    (local.set $rsrc_size_d (call $pe_staged_directory (local.get $pe_off) (i32.const 2) (i32.const 4)))
 
     ;; Map sections
     (local.set $section_off (i32.add (local.get $pe_off) (i32.add (i32.const 24) (local.get $opt_hdr_size))))
@@ -709,7 +709,8 @@
   ;;   -2  no 'PE\0\0' signature
   ;;   -6  headers: file < 0x40 or > PE_STAGING_SIZE, e_lfanew leaves no room
   ;;       for the COFF header, not i386 (0x14C) PE32 (0x10B), optional header
-  ;;       < 172 bytes, SizeOfImage 0, SizeOfHeaders past the file or image
+  ;;       < 96 bytes or too short for its declared directories, SizeOfImage 0,
+  ;;       SizeOfHeaders past the file or image
   ;;   -7  file layout: section table past the file, or a section's raw data
   ;;       outside the file
   ;;   -8  a section's VirtualSize (SizeOfRawData when VirtualSize is 0, the
@@ -738,11 +739,11 @@
     (local $pe i32) (local $pe_wa i32) (local $opt i32) (local $img i32) (local $base i32)
     (local $st i32) (local $nsec i32) (local $i i32) (local $sec i32)
     (local $va i32) (local $vs i32) (local $rs i32) (local $rp i32) (local $extent i32)
-    (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x58))
+    (if (i32.or (i32.lt_u (local.get $size) (i32.const 120))
                 (i32.gt_u (local.get $size) (global.get $PE_STAGING_SIZE)))
       (then (return (i32.const -6))))
     (local.set $pe (i32.load (region.addr $PE_STAGING 0x3C)))
-    (if (i32.gt_u (local.get $pe) (i32.sub (local.get $size) (i32.const 0x58)))
+    (if (i32.gt_u (local.get $pe) (i32.sub (local.get $size) (i32.const 120)))
       (then (return (i32.const -6))))
     (local.set $pe_wa (i32.add (global.get $PE_STAGING) (local.get $pe)))
     (if (i32.ne (i32.load (local.get $pe_wa)) (i32.const 0x00004550))
@@ -751,7 +752,12 @@
     (if (i32.or
           (i32.ne (i32.load16_u offset=4 (local.get $pe_wa)) (i32.const 0x014C))
           (i32.or (i32.ne (i32.load16_u offset=24 (local.get $pe_wa)) (i32.const 0x010B))
-                  (i32.lt_u (local.get $opt) (i32.const 172))))
+                  (i32.lt_u (local.get $opt) (i32.const 96))))
+      (then (return (i32.const -6))))
+    ;; PE32 has 96 fixed bytes followed by a variable number of directory
+    ;; pairs. A short header is valid; section bytes are never directories.
+    (if (i32.gt_u (i32.load offset=116 (local.get $pe_wa))
+          (i32.shr_u (i32.sub (local.get $opt) (i32.const 96)) (i32.const 3)))
       (then (return (i32.const -6))))
     (local.set $img (i32.load offset=80 (local.get $pe_wa)))
     (if (i32.or (i32.eqz (local.get $img))
@@ -798,6 +804,16 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $each)))
     (i32.const 0))
+
+  ;; Only after $pe_image_preflight has bounded the full optional header and
+  ;; declared directory count. $field is the literal 0 (RVA) or 4 (size).
+  ;; Omitted entries are absent even when physical header/section bytes follow.
+  (func $pe_staged_directory (param $pe i32) (param $index i32) (param $field i32) (result i32)
+    (if (i32.ge_u (local.get $index) (i32.load offset=116 (local.get $pe)))
+      (then (return (i32.const 0))))
+    (i32.load (i32.add (local.get $pe)
+      (i32.add (i32.const 120)
+        (i32.add (i32.shl (local.get $index) (i32.const 3)) (local.get $field))))))
 
   ;; ---- PE subparser bounds (issue #22) --------------------------------------
   ;; The import and relocation walks below read RVAs out of the image itself,

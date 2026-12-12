@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "c34c61d762c186bd7243817b873145b1e912997b73f11120ea05fee985cf6378",
+      "sha256": "3e998e7ad2b3c4fafa01f99939071fd3bd0cbace47fb6df2eb123f526df22e26",
+      "reason": "PE32 variable optional header compatibility: load_pe changes only five staged data-directory reads to pe_staged_directory, which returns zero for an absent declared entry and otherwise reads an already-preflight-bounded RVA/size word. The preflight validates fixed 96-byte header and declared count against SizeOfOptionalHeader. No callback entry, EIP/ESP target, invocation boundary, continuation, saved frame, ownership write, retirement or failure restoration changes. Test test-pe-short-optional-header.js covers EXE/DLL short and omitted-directory poison, preflight rejection and real TIDs 1..16; existing section/import/relocation/lifecycle guards remain required."
+    }
+  ]
+}

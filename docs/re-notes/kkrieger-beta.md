@@ -633,3 +633,59 @@ Resolved body position is copied to player +0x14948 and camera +0x15380;
 camera y is separately smoothed. The prepared original-code-pinned reader
 retains those fields and update-context/clock completion guards. It has not
 run against a live guest; no new displacement, collision or FPS claim.
+
+## Current published loader blocker (2026-12-12)
+
+Run `kkrieger-current-browser-first-movement-runtime-fix-20261212T4056`
+recovered only the missing exact original archive and all three members,
+including the .theprodukkt readme and scene.org notice. Archive SHA-256
+`0de0b9abafd78cf7f57fb264c7136ace52b2653f5c675574d0f10eda0a654c9f`;
+original pno0001.exe SHA-256
+`ac2192b740c57125067a29d2e0ea6d95b222543398188c5f67bbf01157622685`.
+No generated settings or state were written to the candidate directory.
+
+A fresh ordinary production browser using published source 87306b8a3 and
+module d9e4297c failed before guest startup with load_pe -6. Scalar PE header
+metadata identifies a valid i386 PE32 optional header of 136 bytes with five
+data directories. The generic preflight required 172 bytes and EXE/DLL
+consumers read directory entries even when their declared count omitted them.
+The fix accepts the 96 fixed PE32 bytes, bounds the directory count by the
+optional header size, and returns zero for omitted entries. Existing image,
+section and subparser bounds remain. This follows Microsoft's
+[PE format directory bounds](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+No app, audio, clock, memory-capacity, input or renderer override was added.
+
+The final frozen synthetic fixture has 52 checks: the pinned baseline fails
+40, while the candidate passes all 52. It covers short EXE/DLL headers,
+physically present poison excluded by the directory count, malformed bounds,
+and initialized DLL peers with real TIDs 1..16. Every EXE entry goes through
+checkLoadPeEntry. The first fixture incorrectly attempted process creation
+under an uninitialized nonmain TID; its failures are retained and the final
+fixture was rerun against both modules. The required callback census first
+rejected the changed load_pe producer; a new anchored review records the
+unchanged callback/continuation lifetime behavior. Node24 locked full build
+and ten focused loader, browser input, Stop, DirectSound, AudioWorklet and
+load_pe-caller checks pass.
+
+The candidate module aff271ff contains exactly the same published compiler
+closure plus the two owned loader files. A fresh ordinary original browser
+passed PE loading and visibly rendered the procedural loading bar, with
+production Worker/deadline clock, registered D3D9 and a running 44100 Hz audio
+context. Audio context state is not an audible-output proof. Viewport remained
+937x773 with defaultViewport:null and no observer resize. No menu or game
+input was sent. The initial startup/control/cleanup deadline remained
+12:24:45.569Z, shared across both fresh scopes, with a 30-second closure reserve.
+
+At 12:18:52 the fresh native supervisor received SIGTERM before that deadline.
+Its receipt records incoming-signal and unavailable siginfo, without a sender
+attribution. The browser then closed with SIGKILL and both pipe EOFs; the
+server and task temporary directory closed, native receipt reports no leaks.
+Graceful browser shutdown and guest-memory release acknowledgement are not
+proved. The scope was closed at 12:18:52.691Z, 547.122 seconds after the initial
+start, and was not restarted or contacted again. This is current-scope
+evidence only; no older lifecycle incident was reconstructed.
+
+The causal loader regression is fixed and the exact original advances from
+load rejection to visible procedural loading. Menu, first-person level and
+persistent camera displacement after one balanced W pulse remain unproved.
+No jump, fire, combat, deeper route, performance or exact-capture claim.
