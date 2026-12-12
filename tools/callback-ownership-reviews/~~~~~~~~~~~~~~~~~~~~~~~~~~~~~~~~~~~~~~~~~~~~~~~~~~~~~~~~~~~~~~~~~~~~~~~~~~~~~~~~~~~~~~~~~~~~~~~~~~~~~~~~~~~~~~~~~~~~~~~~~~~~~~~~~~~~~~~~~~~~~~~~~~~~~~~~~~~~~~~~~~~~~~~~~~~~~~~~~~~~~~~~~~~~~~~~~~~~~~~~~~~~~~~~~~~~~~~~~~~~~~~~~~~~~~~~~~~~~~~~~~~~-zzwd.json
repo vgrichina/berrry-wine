@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "5e7bbd0f5274f8931d08bab1a4810ec46ae7a265328c6667de1156cfca590a4e",
+      "sha256": "1e3958abc97396256ad9b97d23a68a728e1c6b9e8f4d3a24f8f71c22f9f85796",
+      "reason": "Disk-space A/W/Ex mapping: disk-only fs_disk_path_error accepts a guest root and synchronously reads its existing bounded 32768 TCHAR input via current-instance guest_read8. Preserves NUL/current-drive, directory validation and all provider errors; avoids both nonaffine/shared linear reads and a new 16-KiB span/allocation refusal. No guest code callback, retained view, timer, yield or ownership transition; other host functions unchanged."
+    }
+  ]
+}

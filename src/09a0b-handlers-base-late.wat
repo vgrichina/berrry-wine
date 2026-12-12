@@ -514,33 +514,72 @@
   ;; the fixed disk: just under 1GB free of just under 2GB at 8 sectors/cluster,
   ;; 512 bytes/sector. Keep both byte products below INT32_MAX: some Win95-era
   ;; installers multiply this legacy geometry with signed 32-bit arithmetic.
+  ;; Identity providers read at most 16 TCHARs. Gather through their bounded
+  ;; NUL (including a split WCHAR), and refresh for each call: earlier scalar
+  ;; outputs may alias the root before the CD block-count lookup.
+  (func $disk_space_provider (param $root i32) (param $wide i32)
+      (param $size i32) (result i32)
+    (local $n i32) (local $at i32) (local $bytes i32) (local $wa i32) (local $result i32)
+    (if (local.get $root) (then
+      (block $done (loop $scan
+        (br_if $done (i32.ge_u (local.get $n) (i32.const 16)))
+        (local.set $at (i32.add (local.get $root) (i32.shl (local.get $n) (local.get $wide))))
+        (local.set $n (i32.add (local.get $n) (i32.const 1)))
+        (br_if $done (i32.eqz (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+        (br $scan)))
+      (local.set $bytes (i32.shl (local.get $n) (local.get $wide)))
+      (local.set $wa (call $guest_span_in (local.get $root) (local.get $bytes)))))
+    (local.set $result (if (result i32) (local.get $size)
+      (then (call $host_fs_volume_size (local.get $wa) (local.get $wide)))
+      (else (call $host_fs_drive_type (local.get $wa) (local.get $wide)))))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
+
+  ;; Adjacent live shared allocations are independently valid byte storage,
+  ;; even when a whole DWORD/QWORD authority operation cannot span them.
+  ;; Ordinary stores retain their existing translation and write barriers.
+  (func $disk_space_store32 (param $at i32) (param $value i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then (loop $copy
+        (call $gs8 (i32.add (local.get $at) (local.get $i))
+          (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $copy (i32.lt_u (local.get $i) (i32.const 4)))))
+      (else (call $gs32 (local.get $at) (local.get $value)))))
+
+  (func $disk_space_store64 (param $at i32) (param $value i64)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (call $disk_space_store32 (local.get $at) (i32.wrap_i64 (local.get $value)))
+        (call $disk_space_store32 (i32.add (local.get $at) (i32.const 4))
+          (i32.wrap_i64 (i64.shr_u (local.get $value) (i64.const 32)))))
+      (else (call $gs64 (local.get $at) (local.get $value)))))
+
   (func $disk_free_space (param $root i32) (param $spc i32) (param $bps i32)
                          (param $free i32) (param $total i32) (param $wide i32)
-    (local $root_wa i32)
-    (local.set $root_wa
-      (if (result i32) (local.get $root)
-        (then (call $g2w (local.get $root)))
-        (else (i32.const 0))))
-    (if (i32.eq (call $host_fs_drive_type (local.get $root_wa) (local.get $wide))
+    (if (i32.eq (call $disk_space_provider (local.get $root) (local.get $wide) (i32.const 0))
                 (i32.const 5)) ;; DRIVE_CDROM
       (then
-        (if (local.get $spc) (then (call $gs32 (local.get $spc) (i32.const 1))))
-        (if (local.get $bps) (then (call $gs32 (local.get $bps) (i32.const 2048))))
-        (if (local.get $free) (then (call $gs32 (local.get $free) (i32.const 0))))
+        (if (local.get $spc) (then (call $disk_space_store32 (local.get $spc) (i32.const 1))))
+        (if (local.get $bps) (then (call $disk_space_store32 (local.get $bps) (i32.const 2048))))
+        (if (local.get $free) (then (call $disk_space_store32 (local.get $free) (i32.const 0))))
         (if (local.get $total)
-          (then (call $gs32 (local.get $total)
-            (call $host_fs_volume_size (local.get $root_wa) (local.get $wide))))))
+          (then (call $disk_space_store32 (local.get $total)
+            (call $disk_space_provider (local.get $root) (local.get $wide) (i32.const 1))))))
       (else
-        (if (local.get $spc) (then (call $gs32 (local.get $spc) (i32.const 8))))
-        (if (local.get $bps) (then (call $gs32 (local.get $bps) (i32.const 512))))
-        (if (local.get $free) (then (call $gs32 (local.get $free) (i32.const 262143))))
-        (if (local.get $total) (then (call $gs32 (local.get $total) (i32.const 524287)))))))
+        (if (local.get $spc) (then (call $disk_space_store32 (local.get $spc) (i32.const 8))))
+        (if (local.get $bps) (then (call $disk_space_store32 (local.get $bps) (i32.const 512))))
+        (if (local.get $free) (then (call $disk_space_store32 (local.get $free) (i32.const 262143))))
+        (if (local.get $total) (then (call $disk_space_store32 (local.get $total) (i32.const 524287)))))))
 
   (func $disk_path_valid (param $root i32) (param $wide i32) (param $directory i32) (result i32)
     (local $error i32)
     (local.set $error (call $host_fs_disk_path_error
-      (if (result i32) (local.get $root)
-        (then (call $g2w (local.get $root))) (else (i32.const 0)))
+      (local.get $root)
       (local.get $wide) (local.get $directory)))
     (if (local.get $error)
       (then (global.set $last_error (local.get $error)) (return (i32.const 0))))
@@ -590,9 +629,9 @@
     (local.set $total (i64.mul (local.get $unit)
       (i64.extend_i32_u (call $gl32 (i32.add (local.get $geo) (i32.const 12))))))
     (call $heap_free (local.get $geo))
-    (if (local.get $avail) (then (call $gs64 (local.get $avail) (local.get $free))))
-    (if (local.get $total_out) (then (call $gs64 (local.get $total_out) (local.get $total))))
-    (if (local.get $free_out) (then (call $gs64 (local.get $free_out) (local.get $free))))
+    (if (local.get $avail) (then (call $disk_space_store64 (local.get $avail) (local.get $free))))
+    (if (local.get $total_out) (then (call $disk_space_store64 (local.get $total_out) (local.get $total))))
+    (if (local.get $free_out) (then (call $disk_space_store64 (local.get $free_out) (local.get $free))))
     (i32.const 1))
 
   (func $handle_GetDiskFreeSpaceExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
