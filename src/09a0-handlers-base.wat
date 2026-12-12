@@ -5022,6 +5022,24 @@
   ;; stdcall dwords. SetFilePointer's host seek, whose high dword is an in/out
   ;; guest pointer: a heap dword carries it, then the 64-bit position is
   ;; copied out. The error code decides success, as in GetFileSizeEx.
+  (func $file_pointer_write32 (param $dst i32) (param $value i32)
+    (local $i i32)
+    (if (i32.or (i32.eqz (call $shared_heap_address (local.get $dst)))
+                (i32.eqz (call $shared_heap_address (i32.add (local.get $dst) (i32.const 3)))))
+      (then (call $gs32 (local.get $dst) (local.get $value)) (return)))
+    ;; Preflight one DWORD, not the complete optional QWORD. Ex commits its
+    ;; cursor first and writes low before high, including on partial failure.
+    (loop $check
+      (drop (call $gl8 (i32.add (local.get $dst) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $check (i32.lt_u (local.get $i) (i32.const 4))))
+    (local.set $i (i32.const 0))
+    (loop $bytes
+      (call $gs8 (i32.add (local.get $dst) (local.get $i))
+        (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (i32.const 4)))))
+
   (func $handle_SetFilePointerEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $high i32) (local $error i32)
     (local.set $high (call $heap_alloc (i32.const 4)))
@@ -5034,8 +5052,8 @@
           (local.get $arg4) (global.get $reg_base)))
         (if (i32.and (i32.eqz (local.get $error)) (i32.ne (local.get $arg3) (i32.const 0)))
           (then
-            (call $gs32 (local.get $arg3) (i32.load offset=0 (global.get $reg_base)))
-            (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (call $gl32 (local.get $high)))))
+            (call $file_pointer_write32 (local.get $arg3) (i32.load offset=0 (global.get $reg_base)))
+            (call $file_pointer_write32 (i32.add (local.get $arg3) (i32.const 4)) (call $gl32 (local.get $high)))))
         (call $heap_free (local.get $high))))
     (global.set $last_error (local.get $error))
     (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $error)))
