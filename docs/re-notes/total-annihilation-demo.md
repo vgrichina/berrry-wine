@@ -115,3 +115,55 @@ UNKNOWN; endpoints were retired without further contact. This does not claim
 a fully successful outer-wrapper lifecycle. Recovery identities, original
 commands/replies, selected images, traces and failures are retained in the run.
 No Boat box was created (ID/state/expiry/stop receipt are null).
+
+## 2026-12-12 default-browser attempt: harness failure before menu
+
+Evidence: `scratch/runs/total-annihilation-default-browser-first-unit-runtime-fix-20261212T4188/`.
+This attempt does **not** close the browser first-unit gap left by 3580, and
+does not establish an emulator input, simulation, renderer or resource defect.
+No production code changed.
+
+The original 21,540,864-byte self-extractor and the registered native-extracted
+EXE, HPI and readme matched the 3580 pins before and after the attempt. No
+extraction, download, installer/EULA interaction or media modification occurred.
+The unmodified standard devserver passed a no-game preflight of 579 pinned
+shared files plus three support aliases, including msvcrt.dll, stdole2.tlb and
+API metadata, and a 206 range response. There was no restrictive serving
+allowlist. The absent optional stdole32.tlb remained absent.
+
+Puppeteer launch and diagnostic attachment used `defaultViewport:null`.
+Geometry before, during and after attachment was identical: 937×773 inner,
+945×920 outer, DPR 1, with unchanged canvas bounds. The registered app was
+launched once through the ordinary Launch button in a fresh browser profile.
+Worker threading, audio, clock, renderer, slice and input settings were left
+at their defaults; ICE servers were empty, external requests disabled and
+the supported browser time zone set to Etc/UTC. The CLI-only 5M capacity was
+not applied as a browser override.
+
+Main and sibling guest Workers instantiated. The retained startup screenshot
+is black in the guest area and shows their startup log; it is not battlefield
+or primary-slot proof. My added evidence capture then incorrectly called
+`toDataURL()` on the renderer layer's canvas object, which does not implement
+that method. This threw a harness TypeError before the launch reply was saved
+and closed the browser scope. No menu route, selection click or move command
+was performed. Runtime clock samples, slot-1 pixels, unit selection and motion
+remain unverified. The one-initial-attempt bound did not authorize another
+original run for this harness error; no candidate or stale-endpoint contact
+followed.
+
+The served module was SHA-256
+`6ec34b370be429d29a8466ce598515b9ec5694e42fd43dc1d8ac0122e6526c88`
+at Git `86f1acc49003cd1c79b9bb1c21103d8b3c030572`. All 581 unique served
+file identities were recorded; tracked files matched that commit. Build facts
+and the exact module are retained, without claiming a new build or published
+compiler equivalence. This was notes-only work, so no build or runtime
+regression-test success is claimed.
+
+Native supervision ended with exit 1, no incoming signal, and `leaked:false`.
+Chrome closed with exit 0 and both output EOFs; the server closed and the
+owned temporary profile was removed. All 15 recorded native/receiver PIDs
+were absent at closure. Guest retirement/memory-release ACKs are UNKNOWN:
+the failed path closed Chrome without completing the normal host stop
+handshake. The raw harness `endReason:"deadline"` field is an unset default,
+not an observed deadline termination; the TypeError is the actual failure.
+No Boat box was created (ID/state/expiry/create/delete/stop receipt all null).
