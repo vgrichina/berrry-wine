@@ -73,3 +73,46 @@ NetHack repaints on demand per child window: across those 3 turns, 11
 `BeginPaint`/`EndPaint` cycles (map `0x10003` x6, status `0x10004` x4, message
 `0x10002` x1), tiles drawn with 38 `StretchBlt` and 14 masked `BitBlt`. Measure
 turns and paints; there is no frame loop.
+
+## 2026-12-12: builtin COMCTL startup export; first turn still unproved
+
+Fresh registered browser launches on published main `5f19a19061afc788120131e420e24963b82960eb`
+(module SHA-256 `1879d272a8b977ff4a561a35f341c86726fae96893539e36a449fbf2a2205b6f`)
+failed with **Program initialization has failed** before character creation.
+The original official source's `GetComCtlVersion` loads COMCTL32 and queries
+`DllGetVersion`; absence means version 4.0, below WinMain's required 4.71.
+The browser uses builtin common controls, whose existing file-version identity
+is 4.72.3110.1, but that component export was missing. No game code was changed.
+
+The fix supplies the component's legacy 20-byte `DLLVERSIONINFO` through public
+`GetProcAddress` on builtin COMCTL32: major 4, minor 72, build 3110, Windows
+platform 1, `S_OK`. Other static modules do not acquire this export; real image
+exports retain precedence. Guest scalar accessors support direct, shared-heap,
+and non-affine page mappings. `test/test-comctl-dllgetversion.js` uses real x86
+calls and real TIDs 1..16. The same final fixture fails on the published module
+only because the export is absent, then passes 48 valid queries on the candidate,
+including complete buffer bounds, ABI, last-error preservation, unsupported
+structure sizes, name/module negatives, and the real-export control.
+
+The candidate module `15e402e167df8ecada420eb8470e6733d8790f7cd0b5da3752a8f9bdddf005b3`
+passes startup in a fresh default Worker/deadline-clock browser, shows the release
+notes and ordinary name dialog, and accepts typed `Codex`. It does **not** prove
+character creation or a dungeon turn: subsequent ordinary dialog input remained
+queued while the Worker reported yield 15. The run was stopped there, with no
+direction input, second production fix, or cursor-as-turn claim. A name-entry
+observer initially resized the viewport, and its following click used stale
+coordinates; restoring the viewport did not advance the dialog. Some observer
+samples also failed by-value serialization; sanitized observations and the helper
+failures are retained. The audio observer returned null, so audio activation is
+unverified. All three browser scopes closed with released memory and browser
+stdout/stderr EOF.
+
+Evidence: `scratch/runs/nethack-browser-first-turn-runtime-fix-20261212T4016/`.
+The missing-only fixture recovery used the official ZIP with SHA-1
+`5b8e4717fb18d7888678f54b47aafd0060bf576b`; original files/configuration remained
+unchanged afterward. Packaged `defaults.nh` specifies `number_pad:2`, `time`, and
+tiles; the Guidebook confirms digits move. A future first-turn run must choose a
+visible valid neighboring tile, send one physical digit down/char/up, and show
+both the hero moving against the fixed map and T:1 to T:2. The existing arrow
+cursor test remains unchanged and cursor-scoped. No save/config/character bytes,
+seed, Windows version, font, callback, input, or lifetime policy was forced.

@@ -428,6 +428,18 @@
     ;; Not a loaded DLL — create thunk as before (Win32 API). Win32 stubs are
     (if (call $resolve_static_module_ordinal (local.get $arg0) (local.get $arg1)) (then (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     (br_if $gpa (i32.lt_u (local.get $arg1) (i32.const 0x10000)))
+    ;; DllGetVersion describes a DLL, not Windows. Only our builtin COMCTL32
+    ;; supplies this implementation; mapped image exports were resolved above.
+    ;; Never invent the component export in the EXE or another static module.
+    (if (call $str_eq (local.get $name_wa) "DllGetVersion")
+      (then
+        (local.set $api_id (call $static_sys_dll_from_handle (local.get $arg0)))
+        (if (i32.eqz (local.get $api_id))
+          (then (global.set $last_error (i32.const 127)) (br $gpa)))
+        (if (i32.eqz (call $str_eq
+              (call $static_sys_dll_name_at (i32.sub (local.get $api_id) (i32.const 1)))
+              "comctl32"))
+          (then (global.set $last_error (i32.const 127)) (br $gpa)))))
     ;; Allocate hint(2) + name in guest heap
     (local.set $tmp (call $guest_strlen (local.get $arg1)))
     (local.set $v (call $heap_alloc (i32.add (local.get $tmp) (i32.const 4)))) (local.set $v_wa (call $g2w (local.get $v))) ;; 2 hint + name + 'A' + NUL

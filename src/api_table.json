@@ -42656,5 +42656,12 @@
     "nargs": 4,
     "convention": "stdcall",
     "hash": 3525481372
+  },
+  {
+    "id": 5025,
+    "name": "DllGetVersion",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 727342287
   }
 ]

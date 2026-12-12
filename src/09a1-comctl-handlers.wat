@@ -2,6 +2,25 @@
   ;; COMCTL32 Common Controls handlers
   ;; ============================================================
 
+  ;; The builtin common-controls component already publishes 4.72.3110.1 in
+  ;; its file version (process-boot.js). DllGetVersion returns that component's
+  ;; DLLVERSIONINFO, independent of the configured Windows version. The 4.72
+  ;; contract is the original 20-byte structure, not DLLVERSIONINFO2.
+  (func $handle_DllGetVersion (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; E_INVALIDARG
+    (if (i32.ne (local.get $arg0) (i32.const 0))
+      (then
+        (if (i32.eq (call $gl32 (local.get $arg0)) (i32.const 20))
+          (then
+            ;; Guest scalar accessors retain sparse-page and HEAP_SHARED
+            ;; authority; a single linear pointer cannot cover every caller.
+            (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 4))
+            (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 72))
+            (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 3110))
+            (call $gs32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 1)) ;; DLLVER_PLATFORM_WINDOWS
+            (i32.store (global.get $reg_base) (i32.const 0)))))) ;; S_OK
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
 ;; StrToIntA(lpSrc) — 1 arg, returns integer value
   (func $handle_StrToIntA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ptr i32) (local $result i32) (local $neg i32) (local $ch i32)
