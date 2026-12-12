@@ -516,3 +516,54 @@ released. The finite supervisor sampled at least 10,913,861,632 free disk bytes.
 No Boat box was created: box ID/state/expiry/stop receipt are all null. This
 proves only the requested first camera and short movement response; audio
 quality, performance and further mission progression were not assessed.
+
+## Default browser opening mission and first movement, 2026-12-12
+
+Run `scratch/runs/thief2-default-browser-first-movement-runtime-fix-20261212T4304/`
+made **one fresh original browser attempt**, without a save or snapshot. Four
+ordinary DOM clicks passed New Game, Normal / Play, objectives / Continue and
+loadout / Play Mission. The opening world and two subsequent stationary views
+were personally reviewed. The arch pillar, right wall, platform and distant
+window regions were pixel-identical across those three observations, excluding
+the animated torch. One prearmed 700 ms S hold/release then visibly expanded the
+arch opening, raised the platform edge and enlarged the distant yellow window.
+The displaced view persisted in the final all-up capture. The response and final
+images differ slightly; this is not a claim that the entire released frame was
+pixel-stationary. Stop followed immediately after that review. No turn, weapon,
+interaction, objective action, later roof route or second original was attempted.
+
+This was Chrome 143 on the ordinary browser shell with registered/default render,
+audio, clock, CPU and thread settings, an isolated fresh profile and no launch
+overrides. The WebGL choice **fell back to the software executor** after an
+OffscreenCanvas context error; the warning is retained. The run qualifies the
+first movement under that fallback, not hardware WebGL, performance or audible
+audio quality. The DOM key edges were trusted, 698.805 ms apart, and ended with
+S physical state zero, no physical keys down, mouse buttons zero and an empty
+renderer input queue. Guest post-queue state and direct DirectInput consumption
+remain unknown; the changed fixed geometry establishes the behavioral response.
+
+All 41 original recovery files and 40 companion mappings matched before launch
+and after shutdown. EXE SHA256 remained
+`5e5f831ba549081c35e592afaa540f336f76c828a996b4fcb74edef46beba942`.
+No recovery or candidate-tree write was needed. `DARKINST.CFG` is the documented
+**reconstructed installer configuration**. Generated guest state stayed in this
+run's browser VFS/profile. The Node 24.18.1 locked full build passed; launch HEAD
+was `f3ebbfc3afb5ec9cea64392e2c27241f2d851271`, module SHA256
+`fbed68f165a931053e05d97f5e5b58b4bf0a7edeedb272c7151579ec36f106d7`.
+Its 158 compiler input pins include the concurrent VolumeInfo4300 WAT change;
+this is not a clean-published-HEAD build claim. Exact source diff, compiled input
+hashes and all 626 served-path pins are retained. The capture/key-release and
+exception-collector authored controls, recovery, service-clock and LoadPE caller
+checks passed. An initial run-local analysis incorrectly included seven changing
+pixels beside the far window in an exact-stationary assertion; its failure and
+the narrowed static-window region are disclosed. No production fault was
+demonstrated and no emulator fix or artificial RED/GREEN regression was added.
+
+Normal Stop acknowledged released memory with no pinned owner. Four page-owned
+Workers were terminated and subsequently reported destroyed; separate worker and
+nested raster-helper retirement ACKs remain unknown. The flushed exception log
+contains no runtime exception. Browser exit was zero with both pipe EOFs; native
+supervisor, controller and outer execution completed zero, all 33 recorded native
+PIDs were absent, the owned profile/server closed and slot 1 was released. The
+original supervisor's sampled disk minimum was 4,344,631,296 bytes. No auxiliary
+watcher or Boat box was created; box ID/state/expiry/stop receipt are all null.
