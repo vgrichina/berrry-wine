@@ -4006,12 +4006,26 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
+  (import "host" "bass_music_load" (func $host_bass_music_load (param i32 i32 i32 i32) (result i32)))
+  (import "host" "bass_music_control" (func $host_bass_music_control (param i32 i32 i32) (result i32)))
+
   ;; --- BASS 2.x PCM compatibility --------------------------------------
   ;; Pocket Tanks 1.6 loads its effects through BASS_SampleLoad and then
   ;; obtains short-lived HCHANNELs. These are real, typed handles backed by the
-  ;; shared host VoiceManager; tracker music and compressed streams remain
-  ;; truthful failures until the emulator has decoders for those formats.
+  ;; shared host VoiceManager. Supported IT uses a bounded streaming renderer;
+  ;; other music formats and compressed streams remain explicit failures.
   ;;
+  ;; Music handles are independently owned by the process audio host. All
+  ;; source bytes are gathered through canonical guest access before parsing.
+  (func $bass_is_music (param $handle i32) (result i32)
+    (i32.eq (i32.and (local.get $handle) (i32.const 0xFF000000)) (i32.const 0xB3000000)))
+
+  (func $bass_music_result (param $handle i32) (param $op i32) (param $arg i32)
+    (local $r i32)
+    (local.set $r (call $host_bass_music_control (local.get $handle) (local.get $op) (local.get $arg)))
+    (call $bass_set_error (select (i32.sub (i32.const 0) (local.get $r)) (i32.const 0) (i32.lt_s (local.get $r) (i32.const 0))))
+    (i32.store (global.get $reg_base) (select (i32.const 0) (local.get $r) (i32.lt_s (local.get $r) (i32.const 0)))))
+
   ;; BASS_STATE layout:
   ;;   +0 initialized, +4 output started, +8 global sample volume (0..10000)
   ;;   +12 sample generation, +16 channel generation, +20 play serial
@@ -4262,6 +4276,7 @@
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
       (else
+        (drop (call $host_bass_music_control (i32.const 0) (i32.const 4) (i32.const 0)))
         (i32.store offset=4 (global.get $BASS_STATE) (i32.const 1))
         (loop $resume
           (local.set $channel (call $bass_channel_addr (local.get $i)))
@@ -4534,6 +4549,8 @@
     (block $done
       (if (i32.eqz (i32.load (global.get $BASS_STATE)))
         (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (call $bass_is_music (local.get $arg0))
+        (then (call $bass_music_result (local.get $arg0) (i32.const 0) (local.get $arg1)) (br $done)))
       (local.set $channel (call $bass_channel_from_handle (local.get $arg0)))
       (if (i32.eqz (local.get $channel))
         (then (call $bass_set_error (i32.const 5)) (br $done)))
@@ -4572,6 +4589,8 @@
     (block $done
       (if (i32.eqz (i32.load (global.get $BASS_STATE)))
         (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (call $bass_is_music (local.get $arg0))
+        (then (call $bass_music_result (local.get $arg0) (i32.const 1) (local.get $arg1)) (br $done)))
       (local.set $channel (call $bass_channel_from_handle (local.get $arg0)))
       (if (i32.eqz (local.get $channel))
         (then (call $bass_set_error (i32.const 5)) (br $done)))
@@ -4593,6 +4612,8 @@
     (block $done
       (if (i32.eqz (i32.load (global.get $BASS_STATE)))
         (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (call $bass_is_music (local.get $arg0))
+        (then (call $bass_music_result (local.get $arg0) (i32.const 2) (local.get $arg1)) (br $done)))
       (local.set $channel (call $bass_channel_from_handle (local.get $arg0)))
       (if (i32.eqz (local.get $channel))
         (then (call $bass_set_error (i32.const 5)) (br $done)))
@@ -4651,8 +4672,8 @@
       (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
-  ;; Compressed streams and tracker modules are deliberately unavailable: a
-  ;; nonzero token would promise audio that this build cannot decode.
+  ;; Compressed streams remain unavailable. IT music below owns a real parser
+  ;; and renderer; it never shares a sample handle or prerendered song buffer.
   (func $handle_BASS_StreamCreateFile (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $bass_set_error (select (i32.const 41) (i32.const 8)
       (i32.ne (i32.load (global.get $BASS_STATE)) (i32.const 0))))
@@ -4660,10 +4681,118 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
 
   (func $handle_BASS_MusicLoad (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $bass_set_error (select (i32.const 41) (i32.const 8)
-      (i32.ne (i32.load (global.get $BASS_STATE)) (i32.const 0))))
+    (local $flags i32) (local $handle i32) (local $file_size i32)
+    (local $size i32) (local $blk i32) (local $data_guest i32) (local $data i32)
+    (local $ok i32)
+    (local $sample_handle i32) (local $parked i32) (local $freq i32) (local $path i32) (local $j i32) (local $saved_error i32)
+    (local.set $saved_error (global.get $last_error))
+    (call $lazy_park_release)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
+    (local.set $flags (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+    (local.set $freq (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
+    (block $done
+      (block $loaded
+      (if (i32.eqz (i32.load (global.get $BASS_STATE)))
+        (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (i32.or (i32.gt_u (local.get $arg0) (i32.const 1)) (i32.eqz (local.get $arg1)))
+        (then (call $bass_set_error (i32.const 20)) (br $done)))
+      (if (i32.or (i32.ne (i32.and (local.get $flags) (i32.const -5)) (i32.const 0))
+          (i32.ne (local.get $arg3) (i32.const 0)))
+        (then (call $bass_set_error (i32.const 20)) (br $done)))
+      (if (i32.eqz (local.get $freq)) (then (local.set $freq (i32.load offset=32 (global.get $BASS_STATE)))))
+      (if (i32.or (i32.lt_u (local.get $freq) (i32.const 8000)) (i32.gt_u (local.get $freq) (i32.const 192000)))
+        (then (call $bass_set_error (i32.const 20)) (br $done)))
+      (if (local.get $arg0)
+        (then
+          (local.set $size (local.get $arg4))
+          (if (i32.or (i32.lt_u (local.get $size) (i32.const 192)) (i32.gt_u (local.get $size) (i32.const 0x02000000)))
+            (then (call $bass_set_error (i32.const 41)) (br $done)))
+          (if (i32.or (i32.gt_u (local.get $arg2) (i32.sub (i32.const -1) (local.get $arg1)))
+              (i32.gt_u (local.get $size) (i32.sub (i32.const -1) (i32.add (local.get $arg1) (local.get $arg2)))))
+            (then (call $bass_set_error (i32.const 20)) (br $done)))
+          (local.set $blk (call $heap_alloc (local.get $size)))
+          (if (i32.eqz (local.get $blk)) (then (call $bass_set_error (i32.const 1)) (br $done)))
+          (loop $gather
+            (call $gs8 (i32.add (local.get $blk) (local.get $j))
+              (call $gl8 (i32.add (i32.add (local.get $arg1) (local.get $arg2)) (local.get $j))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br_if $gather (i32.lt_u (local.get $j) (local.get $size))))
+          (local.set $data (call $g2w (local.get $blk)))
+          (local.set $sample_handle (call $host_bass_music_load (local.get $data) (local.get $size) (local.get $flags) (local.get $freq)))
+          (call $heap_free (local.get $blk))
+          (br $loaded)))
+      ;; File names may cross non-affine guest pages too. The temporary path
+      ;; is private heap data for the existing VFS import, never a host path.
+      (local.set $path (call $heap_alloc (i32.const 4096)))
+      (if (i32.eqz (local.get $path)) (then (call $bass_set_error (i32.const 1)) (br $done)))
+      (block $path_done (loop $path_copy
+        (local.set $ok (call $gl8 (i32.add (local.get $arg1) (local.get $j))))
+        (call $gs8 (i32.add (local.get $path) (local.get $j)) (local.get $ok))
+        (br_if $path_done (i32.eqz (local.get $ok)))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br_if $path_copy (i32.lt_u (local.get $j) (i32.const 4095)))))
+      (if (local.get $ok) (then (call $heap_free (local.get $path)) (call $bass_set_error (i32.const 20)) (br $done)))
+      (local.set $handle (call $host_fs_create_file
+        (call $g2w (local.get $path)) (i32.const 0x80000000)
+        (i32.const 3) (i32.const 0x80) (i32.const 0)))
+      (call $heap_free (local.get $path))
+      (if (i32.eq (local.get $handle) (i32.const -1))
+        (then (call $bass_set_error (i32.const 2)) (br $done)))
+      (local.set $file_size (call $host_fs_get_file_size (local.get $handle)))
+      (if (i32.or (i32.eq (local.get $file_size) (i32.const -1))
+                  (i32.gt_u (local.get $arg2) (local.get $file_size)))
+        (then
+          (drop (call $host_fs_close_handle (local.get $handle)))
+          (call $bass_set_error (i32.const 20)) (br $done)))
+      (local.set $size (select (local.get $arg4)
+        (i32.sub (local.get $file_size) (local.get $arg2))
+        (i32.ne (local.get $arg4) (i32.const 0))))
+      (if (i32.or
+            (i32.or (i32.lt_u (local.get $size) (i32.const 12))
+                    (i32.gt_u (local.get $size) (i32.const 0x01000000)))
+            (i32.gt_u (local.get $size) (i32.sub (local.get $file_size) (local.get $arg2))))
+        (then
+          (drop (call $host_fs_close_handle (local.get $handle)))
+          (call $bass_set_error (i32.const 41)) (br $done)))
+      (drop (call $host_fs_set_file_pointer (local.get $handle) (local.get $arg2) (i32.const 0)))
+      (local.set $blk (call $heap_alloc (i32.add (local.get $size) (i32.const 24))))
+      (if (i32.eqz (local.get $blk))
+        (then
+          (drop (call $host_fs_close_handle (local.get $handle)))
+          (call $bass_set_error (i32.const 1)) (br $done)))
+      (local.set $data_guest (i32.add (local.get $blk) (i32.const 24)))
+      (i32.store (call $g2w (local.get $blk)) (i32.const 0))
+      (local.set $ok (call $host_fs_read_file
+        (local.get $handle) (local.get $data_guest) (local.get $size) (local.get $blk)))
+      ;; A streamed sample file not resident yet: park on IO_WAIT and rerun
+      ;; once the host has the bytes, as _lread and PlaySound do. Ask before
+      ;; the close, which clears the pending-read state.
+      (if (i32.eqz (local.get $ok))
+        (then
+          (if (i32.eq (call $host_fs_read_pending) (i32.const 1))
+            (then (local.set $parked (i32.const 1))))))
+      ;; A parked read keeps its handle open for the host fill ($lazy_park_hold).
+      (if (local.get $parked)
+        (then (call $lazy_park_hold (local.get $handle)))
+        (else (drop (call $host_fs_close_handle (local.get $handle)))))
+      (if (local.get $parked)
+        (then
+          (call $heap_free (local.get $blk))
+          (br $done)))
+      (if (i32.or (i32.eqz (local.get $ok))
+                  (i32.ne (i32.load (call $g2w (local.get $blk))) (local.get $size)))
+        (then
+          (call $heap_free (local.get $blk))
+          (call $bass_set_error (i32.const 2)) (br $done)))
+      (local.set $data (call $g2w (local.get $data_guest)))
+      (local.set $sample_handle (call $host_bass_music_load (local.get $data) (local.get $size) (local.get $flags) (local.get $freq)))
+      (call $heap_free (local.get $blk)))
+      (if (call $bass_is_music (local.get $sample_handle))
+        (then (call $bass_set_error (i32.const 0)) (i32.store (global.get $reg_base) (local.get $sample_handle)))
+        (else (call $bass_set_error (i32.sub (i32.const 0) (local.get $sample_handle))))))
+    (global.set $last_error (local.get $saved_error))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
+    (if (local.get $parked) (then (call $io_block (i32.const 32)))))
 
   (func $handle_BASS_StreamFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $bass_set_error (select (i32.const 5) (i32.const 8)
@@ -4672,9 +4801,25 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   (func $handle_BASS_MusicFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $bass_set_error (select (i32.const 5) (i32.const 8)
-      (i32.ne (i32.load (global.get $BASS_STATE)) (i32.const 0))))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (if (i32.eqz (i32.load (global.get $BASS_STATE)))
+      (then (i32.store (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
+      (else (call $bass_music_result (local.get $arg0) (i32.const 8) (i32.const 0))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
+  (func $handle_BASS_ChannelIsActive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $c i32) (local $v i32)
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (block $done
+      (if (i32.eqz (i32.load (global.get $BASS_STATE))) (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (call $bass_is_music (local.get $arg0)) (then (call $bass_music_result (local.get $arg0) (i32.const 3) (i32.const 0)) (br $done)))
+      (local.set $c (call $bass_channel_from_handle (local.get $arg0)))
+      (if (i32.eqz (local.get $c)) (then (call $bass_set_error (i32.const 5)) (br $done)))
+      (call $bass_set_error (i32.const 0))
+      (if (i32.eq (i32.load offset=16 (local.get $c)) (i32.const 3))
+        (then (i32.store (global.get $reg_base) (i32.const 3)) (br $done)))
+      (local.set $v (i32.load offset=8 (local.get $c)))
+      (if (i32.and (i32.ne (local.get $v) (i32.const 0)) (i32.eq (i32.load offset=16 (local.get $c)) (i32.const 2)))
+        (then (i32.store (global.get $reg_base) (call $host_voice_is_playing (local.get $v))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   (func $bass_pause_all
@@ -4696,6 +4841,7 @@
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
       (else
+        (drop (call $host_bass_music_control (i32.const 0) (i32.const 5) (i32.const 0)))
         (call $bass_pause_all)
         (i32.store offset=4 (global.get $BASS_STATE) (i32.const 0))
         (call $bass_set_error (i32.const 0))
@@ -4707,6 +4853,7 @@
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
       (else
+        (drop (call $host_bass_music_control (i32.const 0) (i32.const 6) (i32.const 0)))
         (loop $stop
           (local.set $channel (call $bass_channel_addr (local.get $i)))
           (if (i32.load (local.get $channel))
@@ -4727,6 +4874,7 @@
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
       (else
+        (drop (call $host_bass_music_control (i32.const 0) (i32.const 7) (i32.const 0)))
         (loop $channels
           (local.set $record (call $bass_channel_addr (local.get $i)))
           (if (i32.load (local.get $record))

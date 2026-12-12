@@ -101,9 +101,11 @@ const extraWat = String.raw`
     (call $handle_BASS_StreamCreateFile (i32.const 0) (i32.const 1)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $bass_test_record (local.get $s)))
-  (func (export "bass_music")
+  (func (export "bass_music") (param $path i32)
     (local $s i32) (local.set $s (i32.load offset=16 (global.get $reg_base)))
-    (call $handle_BASS_MusicLoad (i32.const 0) (i32.const 1)
+    (call $gs32 (i32.add (local.get $s) (i32.const 24)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $s) (i32.const 28)) (i32.const 0))
+    (call $handle_BASS_MusicLoad (i32.const 0) (local.get $path)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $bass_test_record (local.get $s)))
   (func (export "bass_free")
@@ -311,8 +313,8 @@ function makeWave({ format = 1, bits = 8, data = [0x80, 0x90, 0x70, 0x80] } = {}
   assert.strictEqual(call('bass_stream', [], 32), 0,
     'compressed stream path fails instead of returning a fake HSTREAM');
   assert.strictEqual(error(), 41);
-  assert.strictEqual(call('bass_music', [], 32), 0,
-    'tracker music path fails instead of returning a fake HMUSIC');
+  assert.strictEqual(call('bass_music', [putString('C:\\bad.wav')], 32), 0,
+    'malformed tracker input fails without a music handle');
   assert.strictEqual(error(), 41);
   assert.strictEqual(call('bass_free', [], 4), 1, 'BASS_Free releases process audio state');
   assert.strictEqual(call('bass_sample_free', [replacementSample], 8), 0,

@@ -42663,5 +42663,12 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 727342287
+  },
+  {
+    "id": 5026,
+    "name": "BASS_ChannelIsActive",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 49589172
   }
 ]

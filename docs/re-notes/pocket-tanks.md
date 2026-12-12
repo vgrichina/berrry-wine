@@ -1878,3 +1878,97 @@ unverified. **BASS_MusicLoad stays 0/error41**; no BASS/host-audio/filesystem
 integration or audible-game claim. No original game/browser launch, Wine,
 Python, worker, capture/WARP/perf, deployment or Boat box was used. Box
 ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-12: supported IT HMUSIC streaming bridge (4320)
+
+The former unconditional MusicLoad refusal is replaced for the **existing IT
+renderer subset**, with BASS flags 0 or LOOP (4). Both immutable original IT
+files now load through public x86 BASS calls, own independent B3 music handles,
+and produce changing signed stereo PCM16 through the existing host voice stream.
+This supersedes earlier 0/error41 statements only for that supported boundary.
+It does **not** make the original game's requested music mode supported.
+
+MusicLoad gathers memory bytes and filenames through canonical guest access
+(including real shared-heap cuts and non-affine pages), and files through the
+existing guest VFS open/seek/read/close and lazy-read continuation. There is no
+host-filesystem escape or reference-library dependency. Parsing/sample decoding
+happens at load; rendering starts at play. Limits are 64 process-owned music
+records, 32 MiB retained compressed inputs in total, 32 MiB per memory input,
+and the inherited 16 MiB file-read cap. Per-renderer decode/work limits remain.
+Invalid formats, malformed/truncated data and unsupported music flags fail
+explicitly; flags report BASS error20, unsupported file content error41. A
+late unsupported effect closes the entire partial stream and exposes error41
+on the music API, rather than silently completing. Win32 LastError is preserved;
+BASS errors remain per real thread, with shared process music ownership.
+
+The new private player retains the module plus deterministic render frontier,
+not full-song PCM. Pulls are at most 2,048 frames, with 4,096 frames queued ahead;
+consumed chunks are retired (a partially consumed chunk can remain). Output uses
+the established mixer amplitude convention times16384, truncating/clamping only
+at the signed16 output boundary. Pause freezes stream consumption and rendering;
+resume continues, restart/Stop reset transport and the deterministic RNG. B03
+is processed by the sequencer, never replaced with a from-zero loop. MusicFree,
+BASS_Free and instance stop close owned voices, dispose renderer state and clear
+owned input references; stale handles fail. No new timers or guest callbacks
+are introduced. Snapshots save plain inputs/frontiers and the existing queued
+audio graph, then lazily reconstruct renderer state by replaying/discarding
+bounded chunks. Reconstruction cost grows with elapsed frames, but PCM storage
+does not. Snapshot capture is read-only, including before any music exists;
+no refusal was added. The renderer's finite repeat ceiling is100; reaching a
+looping renderer ceiling fails explicitly with resource error1, not a fake
+restart or silent completion.
+
+Public compiled-x86 authored fixtures check checked LoadPE entry, literal
+nonzero PCM/envelope/hard pan, file ranges, real TIDs1..16, shared/non-affine
+input authority, process isolation, end/drain, all transport operations, random
+pan restart seed/state, unsupported late effects and flags, exact-once instance
+voice closure, input release and stale-source callbacks. Fake AudioContext
+checks exercise real buffer decode/scheduling/drain, suspended bounded queues,
+and live-graph snapshot continuation. The nine affected lifecycle handlers
+reverted **verbatim** to Git608b45acb fail the same first owned-HMUSIC assertion;
+linking scaffolding/new IsActive remains in that test module. Six meaningful
+fault controls fail for zero PCM, resume reset, unfrozen pause, retained input,
+ignored global pause and duplicate handles. The preexisting IT/native-reference
+controls and six BASS/PCM/Stop/release/LoadPE protections remain; only the
+obsolete unconditional music refusal assertion is narrowed to malformed input,
+with supported positive coverage in the new test.
+
+Both original tracks pass a whole traversal and repeat through public BASS
+file load/play. Chunk PCM is compared against a separate standalone renderer;
+selected complete transport/voice/cursor/RNG states also agree. This is a bridge
+oracle, **not an independent native PCM oracle**. Intro submits6,777,856 frames
+in3,842 chunks with375 cursor/state comparisons; in-game submits10,842,112 in6,146
+chunks with1,276 comparisons. Maximum queued PCM is16,384 bytes. Intro repeats at
+order0; in-game repeats at **order3 row0 tick0**, honoring B03. Stop and free pass
+for both. Prior pinned-libxmp pan/lifetime/cursor evidence remains applicable
+to the unchanged renderer; Q16 sample reads, double cursors, nearest-only/no-ramp
+mixing, numeric limits and three loop-edge differences remain disclosed policy.
+There is no full-original PCM/reference, Windows or audible-quality parity claim.
+
+**One default-browser original menu run failed the music acceptance check.**
+The immutable official installer was data-extracted to a temporary served VFS
+manifest/asset overlay; the registered app/default renderer, worker and memory
+settings were retained. A normal “Maybe Later” click dismissed the promotion
+and reached the initial Pocket Tanks menu, without Start or gameplay. Sample
+AudioContext sources scheduled/drained, but **zero music stream writes** were
+observed. Static inspection solely to learn the guest's emulator API needs
+identifies its MusicLoad call at0x48d7a6 via0x4a7388/IAT0x4cc000: file mode,
+offset0, length0, flags **0x204**, frequency0. The official
+[BASS MusicLoad documentation](https://www.un4seen.com/doc/bass/BASS_MusicLoad.html)
+defines RAMP as normal ramping; bit0x200 is not implemented by this no-ramp
+renderer. Public calls using0x204 with each original independently confirm
+0/error20, preserved LastError and no owned handle/voice/PCM. Dropping that flag
+would falsely claim support, so it remains rejected. Original-game music is
+therefore **NOT functional**, despite supported-mode IT streaming being real.
+No original retry was made. Browser exit0, both output EOFs, normal emulator
+stop with memoryReleased=true, empty voices, server/profile cleanup and native
+leaked=false are retained; the music assertion itself remains RED. No audible
+quality claim is made from these observations.
+
+Evidence/recovery scripts, exact source patches, input/module identities,
+control failures, build and focused logs are in ignored
+`scratch/runs/pocket-tanks-bass-it-streaming-integration-20261212T4320/`.
+Original installed files were not changed; generated state stayed in temporary
+VFS memory. No Wine, Python, workers, capture/WARP/perf or public deployment.
+Boat box ID/state/expiry/create/delete/stop receipt are all null. Publication
+and bounded CI observations are recorded separately; queued CI is unverified.

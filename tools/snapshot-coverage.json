@@ -593,6 +593,9 @@
   "lib/host-imports.js#glGpsBackend": "wiring",
   "lib/host-imports.js#d3d9GpsBackend": "wiring",
   "lib/host-imports.js#glideBackend": "wiring",
-  "lib/host-imports.js#softwareQuality": "wiring"
+  "lib/host-imports.js#softwareQuality": "wiring",
+  "lib/host-audio.js#_bassMusicSnapshot": "wiring",
+  "lib/it-bass-player.js#engines": "derived",
+  "lib/it-pattern-decoder.js#cells": "transient"
  }
 }

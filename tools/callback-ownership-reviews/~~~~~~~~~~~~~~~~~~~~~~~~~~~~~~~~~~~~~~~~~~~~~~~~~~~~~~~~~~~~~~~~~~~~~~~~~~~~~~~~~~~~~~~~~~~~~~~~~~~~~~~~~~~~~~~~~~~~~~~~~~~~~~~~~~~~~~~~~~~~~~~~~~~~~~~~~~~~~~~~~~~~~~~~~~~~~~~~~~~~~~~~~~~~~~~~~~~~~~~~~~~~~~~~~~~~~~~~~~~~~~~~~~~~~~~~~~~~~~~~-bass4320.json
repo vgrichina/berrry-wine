@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "80ff5db7fea9c50a76bff458860e708fc31e8e4e9d99c930409a83ac81d3eec2",
+      "sha256": "28acfe865def6507c3ba06a73b6faf7503f6da45bddf4ff80fdfb72f2be2b888",
+      "reason": "BASS IT streaming uses existing voice manager queued sources, no guest callbacks or new timers. Process shared HMUSIC records own renderer bytes; fixed 4096 frame lookahead, bounded pull, consumed chunks retired, pause uses stream pause, Stop/free close sources before resetting engines. Instance stop disposes all music and clears records. Deterministic snapshots save plain records and rebuild renderer frontier in bounded discarded chunks; live closures are private WeakMap cache. Existing wave/MIDI callback ownership and completion records unchanged. New private PCM argument on writeStream uses same decode/tap/stream schedule and source lifetime. Completion pump services BASS with no guest-code invocation."
+    }
+  ]
+}
