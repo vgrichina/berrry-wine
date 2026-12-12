@@ -11872,6 +11872,14 @@
       (then (call $env_expand_w (local.get $src) (local.get $dst) (local.get $size)))
       (else (call $env_expand_a (local.get $src) (local.get $dst) (local.get $size)))))
 
+  ;; Setter-private length: retain lstr_len's bounds and NULL policy while
+  ;; using the unchanged wide gather for WCHARs crossing live shared extents.
+  (func $env_set_len (param $s i32) (param $wide i32) (result i32)
+    (if (i32.eqz (local.get $s)) (then (return (i32.const 0))))
+    (if (local.get $wide)
+      (then (return (call $env_expand_wcslen (local.get $s)))))
+    (call $lstr_len (local.get $s) (local.get $wide)))
+
   ;; SetEnvironmentVariable: replaces or removes one entry. A NULL value
   ;; deletes. Returns TRUE unless the block has no room left.
   (func $env_set (param $name_g i32) (param $val_g i32) (param $wide i32) (result i32)
@@ -11880,8 +11888,10 @@
     (if (i32.eqz (local.get $name_g)) (then (return (i32.const 0))))
     (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
     (local.set $size (call $env_size))
+    ;; The unchanged private lookup/gather preserves case, narrowing and
+    ;; ordinary memory access; shared WCHARs may span adjacent allocations.
     ;; Drop any existing entry by shifting the rest of the block over it.
-    (local.set $entry (call $env_find (local.get $name_g) (local.get $wide)))
+    (local.set $entry (call $env_get_find (local.get $name_g) (local.get $wide)))
     (if (local.get $entry)
       (then
         (local.set $tail (i32.add (call $guest_strlen (local.get $entry)) (i32.const 1)))
@@ -11896,8 +11906,8 @@
         (local.set $size (i32.sub (local.get $size) (local.get $tail)))))
     (if (i32.eqz (local.get $val_g)) (then (return (i32.const 1))))
     ;; Append "NAME=VALUE\0" over the block's final NUL.
-    (local.set $name_len (call $lstr_len (local.get $name_g) (local.get $wide)))
-    (local.set $val_len (call $lstr_len (local.get $val_g) (local.get $wide)))
+    (local.set $name_len (call $env_set_len (local.get $name_g) (local.get $wide)))
+    (local.set $val_len (call $env_set_len (local.get $val_g) (local.get $wide)))
     (if (i32.gt_u (i32.add (local.get $size)
                      (i32.add (local.get $name_len)
                        (i32.add (local.get $val_len) (i32.const 2))))
@@ -11908,7 +11918,7 @@
     (block $names_done (loop $name
       (br_if $names_done (i32.ge_u (local.get $i) (local.get $name_len)))
       (call $gs8 (i32.add (local.get $p) (local.get $i))
-        (call $gl_char (i32.add (local.get $name_g) (i32.mul (local.get $i) (local.get $step)))
+        (call $env_get_load_char (i32.add (local.get $name_g) (i32.mul (local.get $i) (local.get $step)))
           (local.get $wide)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $name)))
@@ -11919,7 +11929,7 @@
     (block $vals_done (loop $val
       (br_if $vals_done (i32.ge_u (local.get $i) (local.get $val_len)))
       (call $gs8 (i32.add (local.get $p) (local.get $i))
-        (call $gl_char (i32.add (local.get $val_g) (i32.mul (local.get $i) (local.get $step)))
+        (call $env_get_load_char (i32.add (local.get $val_g) (i32.mul (local.get $i) (local.get $step)))
           (local.get $wide)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $val)))
