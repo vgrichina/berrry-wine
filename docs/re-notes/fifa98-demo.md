@@ -644,3 +644,74 @@ Atomic follow-up `20261018-fifa98-liveplay-atomic` reached match with stable com
 Ordinary-action run `20261018-fifa98-ordinary-action` captured S at visible kickoff/keeper restart, six arrow trials and idle. Root reviewed ArrowUp20 before/sample750/released500: England5 changes position relative to penalty-area landmarks; ArrowDown13 shows selected-player movement but different identity. Evidence supports useful directional-response observations; independent acceptance review pending, no full-playability claim. All browser2170859/controller2170827/supervisor2170819/outer81923 exits0; independentPIDsabsent/portclosed/pins+231fixturesunchanged. Minfree3,452,895,232B; postfree4,205,780,992B below4GiB newbrowser admission. Telegramphoto1452 delivered reviewed20 sample750 with limitedcaption. No audio/FPS/device qualification.
 
 Independent evidence review accepts the limited scope: match gameplay reviewed and ordinary keyboard actions exercised with visible selected-player directional response. Control20 retains ringedEngland5 throughout and displacement relativepenaltyspot/boundary differs from camera motion; Down13 corroborates, idle14 supports. A matched sameplayer idle/opposite trio is not required for this scope. Continuing movement afterrelease means no stop-on-release claim; exclusive movement causality/comprehensive controls remain unqualified. Registration exists; touchlayout is still absent and is the remaining core-task implementation, with audio/FPS/device separate.
+
+## 2026-12-12 fresh browser attempt: current player control unresolved
+
+Run `fifa98-browser-first-player-runtime-fix-20261212T3984` did **not**
+reach a current controlled match or prove a player response. No gameplay
+direction was sent, no production fix was made, and no causal RED/GREEN
+experiment or already-working qualification is claimed. The historical
+touch-layout statement above is superseded: `fifa98_demo` already has its
+minimal d-pad, Pass/Restart and Menu layout. It was preserved without adding
+another layout.
+
+All three fresh Chrome 151 sessions used published main
+`14cffe0ea6524b63d05645730ad4ff453b090c5c`, module
+`6472e43860d8b9d655c3ba351521ddfc4b65b6d954808d81deb39b3af52a4a99`
+(2,786,022 bytes), with the registered app, default Worker/deadline clock,
+enabled audio and registered renderer. The owning module identity and all
+157 compiler inputs were verified. The served source/static/original paths
+matched their pins (206, 190 and 190 unique paths respectively). No cursor,
+capture-ownership, renderer, clock or game-profile workaround was applied.
+Audio contexts were observed running at 22050 Hz; audio quality and the
+internal graphics backend were not qualified.
+
+The partial installed tree had 116 original files. The manifest fetcher
+downloaded the exact `FIFAWC98.zip` and verified its pinned SHA-1
+`922b626954495cc441cbe9bd9f88f6727bdf69ac` in run-owned staging. Only the
+115 missing pinned files were copied into the candidate. All 231 original
+files/configs, 23,411,290 bytes, subsequently passed the full inventory,
+manifest and PE preflight, including exact tree membership. The absent
+candidate browser manifest was served from an identical run-local copy
+(`31400c955692e4323ae363a895d2e53879a596eb868ee1640e918334fe4ad909`);
+it was not written into the candidate. Runtime VFS/registry state remained
+session-only. No installer, EULA choice, guest-code inspection, dump or patch
+was used.
+
+The first session used ordinary Escape, Main Menu / Match Select / Friendly
+clicks and team confirmation. ArrowLeft down/up for keyboard assignment
+eventually showed the keyboard at Config. 1 on England's side; an incidental
+mouse assignment appeared on Italy's side. No Ready click or match followed.
+A separate pointer-move helper omitted Puppeteer's `defaultViewport:null`
+on attachment, inadvertently resizing the viewport and blanking the game
+canvas. This is a retained harness deviation, not an emulator diagnosis.
+That scope was stopped before another session was launched.
+
+The second session kept its viewport and used controller-owned pointer
+movement. Selecting Friendly briefly showed “Connection Terminated”, then
+returned to Match Select. Subsequent Escape/back-control observations did
+not establish further progress. A read-only host inspection found a current
+renderer pointer, no active input event and an empty input queue; it did not
+prove a GetCursorPos or capture bug. The third fresh ordinary attempt kept
+the first session's immediate-click timing, but stayed at Main Menu despite
+reviewed Match Select clicks and Enter. Both were closed as inconclusive.
+These observations do not establish a common emulator root cause, and no
+further runtime was launched after the final stop.
+
+Node 24.18.1 locked `tools/build.sh`, original inventory verification,
+browser Worker input/focus, host Stop and `check-load-pe-callers` passed.
+Two additional **untracked historical** tests failed unchanged:
+`test-pointer-lock-release.cjs` (repeated unowned button-up) and
+`test-pointer-lock-pending-cancel.cjs` (cancelled acquisition). Their logs and
+source patches are retained; they were not retried, edited or used to change
+the frozen input policy. They are not a matched FIFA blocker reproduction.
+
+All three browser/native runtime exits were zero, with Stop acknowledgements,
+memory released, no pinned memory, stdout/stderr EOF and profiles removed.
+The ten supervised scopes had no tracked leaks; all 205 recorded process
+identities were absent at closure. No Boat box was created (box ID, state,
+expiry and stop receipt are null). Selected PNGs, balanced preparation-input
+receipts, failures, source/module/original pins and closure records remain
+in the run directory; `result.json` is published last. The requested
+Config. 1 → Ready → Stadium Play → one selected-player directional response
+remains unachieved on this attempt.
