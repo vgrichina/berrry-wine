@@ -3615,7 +3615,30 @@ GetTopWindow(hWnd) — 1 arg stdcall
 Layout(hdc) -> DWORD — return 0 (LTR layout)
  676: SetCursorPos(x, y) → BOOL — 2 args stdcall
   (func $handle_SetCursorPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $host_set_mouse_position (local.get $arg0) (local.get $arg1))
+    (local $x i32) (local $y i32) (local $lim i32) (local $pos i32)
+    ;; Normalize the signed INT request before the host's packed-coordinate
+    ;; observers can narrow it. Clamping only in GetCursorPos is too late:
+    ;; 65536 would wrap to zero, and physical input would start off-screen.
+    ;; Match cursor_screen_pos's supported desktop/mode and ClipCursor policy.
+    (local.set $x (local.get $arg0))
+    (local.set $y (local.get $arg1))
+    (local.set $lim (call $screen_metric_w))
+    (if (i32.gt_s (local.get $lim) (i32.const 0)) (then
+      (if (i32.ge_s (local.get $x) (local.get $lim))
+        (then (local.set $x (i32.sub (local.get $lim) (i32.const 1)))))
+      (if (i32.lt_s (local.get $x) (i32.const 0))
+        (then (local.set $x (i32.const 0))))))
+    (local.set $lim (call $screen_metric_h))
+    (if (i32.gt_s (local.get $lim) (i32.const 0)) (then
+      (if (i32.ge_s (local.get $y) (local.get $lim))
+        (then (local.set $y (i32.sub (local.get $lim) (i32.const 1)))))
+      (if (i32.lt_s (local.get $y) (i32.const 0))
+        (then (local.set $y (i32.const 0))))))
+    (local.set $pos (call $clip_cursor_clamp
+      (i32.or (i32.and (local.get $x) (i32.const 0xFFFF))
+        (i32.shl (local.get $y) (i32.const 16)))))
+    (call $host_set_mouse_position (i32.extend16_s (local.get $pos))
+      (i32.shr_s (local.get $pos) (i32.const 16)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
