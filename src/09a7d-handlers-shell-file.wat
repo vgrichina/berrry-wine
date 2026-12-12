@@ -203,12 +203,27 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 417: SetFileAttributesW — STUB: unimplemented
+  ;; 417: SetFileAttributesW
   (func $handle_SetFileAttributesW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; SetFileAttributesW(lpFileName, dwFileAttributes) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $fs_path_result
-      (call $host_fs_set_file_attributes (call $g2w (local.get $arg0)) (local.get $arg1) (i32.const 1))
-      (local.get $arg0) (i32.const 1)))
+    (local $chars i32) (local $ch i32) (local $bytes i32) (local $wa i32) (local $ok i32)
+    ;; Same bounded read-only gather as A, including split WCHARs/NUL.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl16
+        (i32.add (local.get $arg0) (i32.shl (local.get $chars) (i32.const 1)))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $bytes (i32.shl (local.get $chars) (i32.const 1)))
+    (local.set $wa (call $guest_span_in (local.get $arg0) (local.get $bytes)))
+    (local.set $ok (call $host_fs_set_file_attributes (local.get $wa) (local.get $arg1) (i32.const 1)))
+    ;; Preserve fs_path_result's current errors using that same gathered path.
+    (if (i32.eqz (local.get $ok))
+      (then (global.set $last_error
+        (select (i32.const 2) (i32.const 5)
+          (i32.eq (call $host_fs_get_file_attributes (local.get $wa) (i32.const 1)) (i32.const -1))))))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 

@@ -880,12 +880,26 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 488: SetFileAttributesA — STUB: unimplemented
+  ;; 488: SetFileAttributesA
   (func $handle_SetFileAttributesA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; SetFileAttributesA(lpFileName, dwFileAttributes) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $fs_path_result
-      (call $host_fs_set_file_attributes (call $g2w (local.get $arg0)) (local.get $arg1) (i32.const 0))
-      (local.get $arg0) (i32.const 0)))
+    (local $chars i32) (local $ch i32) (local $wa i32) (local $ok i32)
+    ;; Match the host's MAX_PATH bound. Shared/nonaffine input must be
+    ;; gathered once for both the operation and its error classification.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl8 (i32.add (local.get $arg0) (local.get $chars))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $wa (call $guest_span_in (local.get $arg0) (local.get $chars)))
+    (local.set $ok (call $host_fs_set_file_attributes (local.get $wa) (local.get $arg1) (i32.const 0)))
+    ;; Preserve fs_path_result's current errors without retranslating the input.
+    (if (i32.eqz (local.get $ok))
+      (then (global.set $last_error
+        (select (i32.const 2) (i32.const 5)
+          (i32.eq (call $host_fs_get_file_attributes (local.get $wa) (i32.const 0)) (i32.const -1))))))
+    (call $guest_span_release (local.get $wa) (local.get $chars))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
