@@ -5753,24 +5753,26 @@
   ;; resolved again here: to the capture window if this instance holds one,
   ;; else by hit test inside the same top-level window.
   (global $capture_lost_hwnd (mut i32) (i32.const 0)) ;; last window to lose capture
-  (func $input_retarget_stale_capture (param $packed i32)
+  (func $input_capture_route (param $packed i32) (param $hwnd i32) (param $lparam i32) (result i64)
     (local $msg i32) (local $h i32) (local $lp i32) (local $sx i32) (local $sy i32)
     (local $cap i32) (local $root i32) (local $next i32) (local $guard i32)
-    (local $target i32) (local $cx i32) (local $cy i32)
+    (local $target i32) (local $cx i32) (local $cy i32) (local $unchanged i64)
+    (local.set $unchanged (i64.or (i64.extend_i32_u (local.get $hwnd))
+      (i64.shl (i64.extend_i32_u (local.get $lparam)) (i64.const 32))))
     (local.set $msg (i32.and (local.get $packed) (i32.const 0xFFFF)))
     (if (i32.or (i32.lt_u (local.get $msg) (i32.const 0x0200))
                 (i32.gt_u (local.get $msg) (i32.const 0x0209)))
-      (then (return)))
-    (local.set $h (global.get $pending_input_hwnd))
+      (then (return (local.get $unchanged))))
+    (local.set $h (local.get $hwnd))
     (if (i32.or (i32.eqz (local.get $h))
                 (i32.lt_s (call $wnd_table_find (local.get $h)) (i32.const 0)))
-      (then (return)))
+      (then (return (local.get $unchanged))))
     (local.set $cap (global.get $capture_hwnd))
-    (if (i32.eq (local.get $cap) (local.get $h)) (then (return)))
+    (if (i32.eq (local.get $cap) (local.get $h)) (then (return (local.get $unchanged))))
     ;; Only the window whose capture has since ended can have been chosen by
     ;; capture; anything else the host addressed by hit test.
-    (if (i32.ne (local.get $h) (global.get $capture_lost_hwnd)) (then (return)))
-    (local.set $lp (global.get $pending_input_lparam))
+    (if (i32.ne (local.get $h) (global.get $capture_lost_hwnd)) (then (return (local.get $unchanged))))
+    (local.set $lp (local.get $lparam))
     (local.set $sx (i32.add (call $wnd_mouse_msg_origin_x (local.get $h))
       (i32.extend16_s (local.get $lp))))
     (local.set $sy (i32.add (call $wnd_mouse_msg_origin_y (local.get $h))
@@ -5782,7 +5784,7 @@
           (i32.and (i32.ge_s (local.get $sy) (call $wnd_window_screen_y (local.get $h)))
                    (i32.lt_s (local.get $sy) (i32.add (call $wnd_window_screen_y (local.get $h))
                                                       (call $wnd_screen_h (local.get $h))))))
-      (then (return)))
+      (then (return (local.get $unchanged))))
     (if (i32.and (i32.ne (local.get $cap) (i32.const 0))
                  (i32.ge_s (call $wnd_table_find (local.get $cap)) (i32.const 0)))
       (then (local.set $target (local.get $cap)))
@@ -5805,18 +5807,27 @@
               (i32.and (i32.ge_s (local.get $sy) (local.get $cy))
                        (i32.lt_s (local.get $sy) (i32.add (local.get $cy)
                          (call $wnd_client_h_for_clip (local.get $root)))))))
-          (then (return)))
+          (then (return (local.get $unchanged))))
         (local.set $target (call $wnd_child_from_point_deep
           (local.get $root) (local.get $sx) (local.get $sy)))
         (if (i32.eqz (local.get $target)) (then (local.set $target (local.get $root))))))
-    (if (i32.eq (local.get $target) (local.get $h)) (then (return)))
-    (global.set $pending_input_hwnd (local.get $target))
-    (global.set $pending_input_lparam
-      (i32.or
+    (if (i32.eq (local.get $target) (local.get $h)) (then (return (local.get $unchanged))))
+    (i64.or (i64.extend_i32_u (local.get $target))
+      (i64.shl (i64.extend_i32_u (i32.or
         (i32.and (i32.sub (local.get $sx) (call $wnd_mouse_msg_origin_x (local.get $target)))
                  (i32.const 0xFFFF))
         (i32.shl (i32.sub (local.get $sy) (call $wnd_mouse_msg_origin_y (local.get $target)))
-                 (i32.const 16)))))
+                 (i32.const 16)))) (i64.const 32))))
+
+  ;; The host cache and retained shared hardware use the same route resolver.
+  ;; Returning both fields keeps guest-pump state private across host geometry calls.
+  (func $input_retarget_stale_capture (param $packed i32)
+    (local $route i64)
+    (local.set $route (call $input_capture_route (local.get $packed)
+      (global.get $pending_input_hwnd) (global.get $pending_input_lparam)))
+    (global.set $pending_input_hwnd (i32.wrap_i64 (local.get $route)))
+    (global.set $pending_input_lparam
+      (i32.wrap_i64 (i64.shr_u (local.get $route) (i64.const 32)))))
 
   (func $mouse_message_is_down (param $msg i32) (result i32)
     (i32.or

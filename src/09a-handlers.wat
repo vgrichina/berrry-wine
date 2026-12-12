@@ -973,6 +973,96 @@
       (local.get $msg_ptr) (local.get $hwnd_filter) (local.get $msg_min)
       (local.get $msg_max) (local.get $remove) (i32.const 0) (i32.const 1)))
 
+  ;; LOCK_WND held. Return a logical FIFO entry in the ring or overflow;
+  ;; callers must resolve it again after dropping the lock, never pin a node.
+  (func $shared_queue_slot_at (param $queue i32) (param $index i32) (result i32)
+    (local $node i32) (local $count i32)
+    (local.set $count (i32.load (local.get $queue)))
+    (if (i32.lt_u (local.get $index) (local.get $count))
+      (then (return (i32.add (local.get $queue) (i32.add (i32.const 16)
+        (i32.mul (i32.rem_u (i32.add (i32.load offset=4 (local.get $queue))
+          (local.get $index)) (global.get $THREAD_MSG_QUEUE_MAX)) (i32.const 16)))))))
+    (local.set $node (i32.load offset=12 (local.get $queue)))
+    (if (i32.eqz (local.get $node)) (then (return (i32.const 0))))
+    (local.set $node (i32.load (call $g2w (local.get $node))))
+    (local.set $index (i32.sub (local.get $index) (local.get $count)))
+    (block $done (loop $walk
+      (br_if $done (i32.eqz (local.get $node)))
+      (if (i32.eqz (local.get $index))
+        (then (return (i32.add (call $g2w (local.get $node)) (i32.const 4)))))
+      (local.set $node (i32.load (call $g2w (local.get $node))))
+      (local.set $index (i32.sub (local.get $index) (i32.const 1)))
+      (br $walk)))
+    (i32.const 0))
+
+  ;; PM_NOREMOVE/filter retention does not turn hardware into an addressed
+  ;; PostMessage. Refresh ended-capture routes before applying HWND filters,
+  ;; preserving FIFO position and input provenance. Geometry may call the host:
+  ;; snapshot under LOCK_WND, resolve unlocked, then re-find and validate the
+  ;; entry and both window lifetimes before updating it. A changed snapshot
+  ;; defers this query instead of modifying a successor or a reused HWND.
+  (func $shared_input_refresh_capture (param $tid i32) (result i32)
+    (local $queue i32) (local $index i32) (local $slot i32) (local $flags_addr i32)
+    (local $hwnd i32) (local $msg i32) (local $wp i32) (local $lp i32) (local $flags i32)
+    (local $serial i32)
+    (local $generation i64) (local $target_generation i64) (local $route i64) (local $target i32)
+    (if (i32.eqz (global.get $capture_lost_hwnd)) (then (return (i32.const 1))))
+    (local.set $queue (call $thread_msg_queue_addr (local.get $tid)))
+    (if (i32.eqz (local.get $queue)) (then (return (i32.const 1))))
+    (if (i32.eqz (i32.load (local.get $queue))) (then (return (i32.const 1))))
+    (loop $scan
+      (call $lock_wnd_acquire)
+      (local.set $slot (call $shared_queue_slot_at (local.get $queue) (local.get $index)))
+      (if (i32.eqz (local.get $slot))
+        (then (call $lock_wnd_release) (return (i32.const 1))))
+      (local.set $flags_addr
+        (if (result i32) (i32.lt_u (local.get $index) (i32.load (local.get $queue)))
+          (then (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)))
+          (else (i32.add (local.get $slot) (i32.const 16)))))
+      (local.set $hwnd (i32.load (local.get $slot)))
+      (local.set $msg (i32.load offset=4 (local.get $slot)))
+      (local.set $wp (i32.load offset=8 (local.get $slot)))
+      (local.set $lp (i32.load offset=12 (local.get $slot)))
+      (local.set $flags (i32.load (local.get $flags_addr)))
+      (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
+      (call $lock_wnd_release)
+      (if (i32.and
+            (i32.ne (i32.and (local.get $flags) (global.get $USER_QUEUE_FLAG_INPUT)) (i32.const 0))
+            (i32.and (i32.ne (local.get $hwnd) (i32.const 0))
+              (i32.eq (local.get $hwnd) (global.get $capture_lost_hwnd))))
+        (then
+          (local.set $serial (call $capture_publication_word (i32.const 0)))
+          (local.set $route (call $input_capture_route (local.get $msg) (local.get $hwnd) (local.get $lp)))
+          (local.set $target (i32.wrap_i64 (local.get $route)))
+          (local.set $target_generation (call $wnd_lookup_generation (local.get $target)))
+          (call $lock_wnd_acquire)
+          (local.set $slot (call $shared_queue_slot_at (local.get $queue) (local.get $index)))
+          (if (i32.eqz (local.get $slot))
+            (then (call $lock_wnd_release) (return (i32.const 0))))
+          (local.set $flags_addr
+            (if (result i32) (i32.lt_u (local.get $index) (i32.load (local.get $queue)))
+              (then (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)))
+              (else (i32.add (local.get $slot) (i32.const 16)))))
+          (if (i32.or
+                (i32.or (i32.ne (local.get $serial) (call $capture_publication_word (i32.const 0)))
+                  (i32.or (i32.ne (i32.load (local.get $slot)) (local.get $hwnd))
+                    (i32.ne (i32.load offset=4 (local.get $slot)) (local.get $msg))))
+                (i32.or
+                  (i32.or (i32.ne (i32.load offset=8 (local.get $slot)) (local.get $wp))
+                    (i32.ne (i32.load offset=12 (local.get $slot)) (local.get $lp)))
+                  (i32.or (i32.ne (i32.load (local.get $flags_addr)) (local.get $flags))
+                    (i32.or (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+                      (i32.or (i64.ne (local.get $target_generation) (call $wnd_lookup_generation (local.get $target)))
+                        (i32.ne (call $wnd_get_thread (local.get $target)) (local.get $tid)))))))
+            (then (call $lock_wnd_release) (return (i32.const 0))))
+          (i32.store (local.get $slot) (local.get $target))
+          (i32.store offset=12 (local.get $slot)
+            (i32.wrap_i64 (i64.shr_u (local.get $route) (i64.const 32))))
+          (call $lock_wnd_release)))
+      (local.set $index (i32.add (local.get $index) (i32.const 1)))
+      (br $scan))
+    (i32.const 1))
+
   (func $shared_post_queue_peek_tid_select
         (param $tid i32) (param $msg_ptr i32) (param $hwnd_filter i32)
         (param $msg_min i32) (param $msg_max i32) (param $remove i32)
@@ -987,6 +1077,10 @@
     (local $flags i32)
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
+    (if (i32.and (i32.ne (local.get $msg_ptr) (i32.const 0))
+                (i32.eq (local.get $tid) (global.get $current_thread_id)))
+      (then (if (i32.eqz (call $shared_input_refresh_capture (local.get $tid)))
+        (then (return (i32.const 0))))))
     (local.set $queue (call $thread_msg_queue_addr (local.get $tid)))
     (if (i32.eqz (local.get $queue)) (then (return (i32.const 0))))
     ;; Count is the producer's publication word. Avoid taking the process-wide
