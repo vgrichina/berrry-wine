@@ -46,10 +46,11 @@ const MEASURED = {
   dos_doom: [20, 486], dos_tyrian2000: [20, 486], dos_wolf3d: [10, 386], dos_keen1: [10, 386],
   dos_jill1: [10, 386], dos_epic_pinball: [10, 386], dos_lemmings: [10, 386], dos_scorch: [10, 386],
   dos_keen4: [10, 386], dos_cosmo1: [10, 386], dos_duke2: [20, 486],
-  // Duke Nukem 3D needs the 486 to boot at all; 10 MIPS because the host
-  // cannot hold more (re-notes/dos-duke3d.md).
-  dos_duke3d: [10, 486],
-  dos_heretic: [10, 486], dos_blakestone: [10, 386], dos_rott: [15, 486], dos_hexen_demo: [15, 486],
+  // Duke Nukem 3D needs the 486 to boot at all; 30 MIPS keeps about a third
+  // of each second spare in Chrome on the M1 (re-notes/dos-duke3d.md).
+  dos_duke3d: [30, 486],
+  dos_heretic: [10, 486], dos_blakestone: [10, 386], dos_rott: [20, 486], dos_hexen_demo: [15, 486],
+  dos_descent: [25, 486], dos_deathrally: [40, 486], dos_jazz: [10, 386], dos_quake: [10, 386],
 };
 for (const [id, [mips, cpu]] of Object.entries(MEASURED)) {
   assert(APPS[id] && APPS[id].dos, `${id}: measured but not registered`);

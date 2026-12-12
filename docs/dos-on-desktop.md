@@ -194,12 +194,12 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_duke1` | Duke Nukem ep. 1 shareware 2.0 | EGA, PC speaker | level 1 moving, firing |
 | `dos_hharry` | Halloween Harry 1.2 shareware | VGA, `BLASTER=` in `env`, seeded binary `HARRY.CFG` (SB + music) | zone 1.1 moving, firing, SB |
 | `dos_raptor` | Raptor shareware episode 1 | DOS/4GW, VGA, SB + OPL from the shipped `SETUP.INI` | Bravo Sector wave 1 flying, firing, ~32 changed fps |
-| `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, 7-12 changed fps |
+| `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, ~27 changed fps at its 25 MIPS |
 | `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
 | `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
 | `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
 | `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the paged block path (fix 19); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~3-4 changed fps per guest second, guest at ~0.45 of real time on the loaded laptop |
-| `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw 3-7 changed fps at the default 10 MIPS |
+| `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw ~16 changed fps at its 40 MIPS (3-7 at 10) |
 | `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
 | `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (paged blocks), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~3 host MIPS on the laptop |
 | `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`, and `CONFIG.000` so the first-run Gameplay Options screen is skipped | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
@@ -222,6 +222,12 @@ the perf HUD's per-tick guest and paint ms (run
 `20261212T0115Z-dos-speed2-mips`, 2026-12-12, same method, one stream at a
 time). A raise is taken when Chrome still holds the target with at least
 half of each second spare on that box, because a phone has less.
+The third batch (`20261212T1045Z-dos-polish`, after the toy VM's
+2026-12-12 speedups) also ran the page in Chrome 158 on the M1 laptop (new
+headless, under the board's browser lock, two repetitions); for Duke3D and
+Death Rally the target was about a quarter of each second spare there.
+On the M1, Duke3D costs about as much as on the box at 10 MIPS and 1.5 times
+as much at 25-30.
 
 | App id | cpu | mips | changed fps in play, 10 / 20 / 30 | Chrome: achieved MIPS, host ms per s (guest + paint), headroom | Why |
 |---|---|---|---|---|---|
@@ -238,9 +244,13 @@ half of each second spare on that box, because a phone has less.
 | `dos_duke2` | **486** | **20** | 15.6 / 17.6 / 17.5 | 20.0, 193 + 34, 77% | Could not hold its ~17.5 at 10. 486 costs less than 386 (182 vs 204 ms at 20). |
 | `dos_heretic` | **486** | 10 | 13 / 23.4 / 32.7 (15: 17.7) | 10.0, 473 + 23, 50% | DOOM's engine at about twice DOOM's host cost: at 15 Chrome fell behind (14.1, 35%), at 20 too (18.5, 34%). 486 is 10% cheaper than 386. |
 | `dos_blakestone` | 386 | 10 | 17.3 / 21.3 / route lost (15: 19.5) | 10.0, 368 + 20, 61% | 15 and 20 add 13% / 23% frames for 55-70% more host. |
-| `dos_rott` | **486** | **15** | 10.9 / 19.7 / 31.9 (15: 15) | 14.7, 361 + 29, 61% | 15 costs the host no more than 10 (0.39 vs 0.35-0.39 s per guest s); 20 costs 0.6 s. |
+| `dos_rott` | **486** | **20** | 10.9 / 19.7 / 31.9 (15: 15; third batch 20: 21, 25: 25) | third batch: 20.0, 287 + 21, 69% (25: 387 + 25, 59%) | Was 15 (14.7, 361 + 29, 61%). Since the speedups 20 costs less than 15 did; 20 matches DOOM's band, and 25 is left for faster hosts. |
 | `dos_hexen_demo` | **486** | **15** | 9.3 / 17.9 / 27.1 (15: 13.6) | 14.8, 458 + 26, 52% | At 20 Chrome kept 41% (19.7 held). |
-| `dos_duke3d` | **486** | 10 | 5.4 / 14.3 / - (486 only) | **2.9**, 919 + 12, 7% | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Cannot hold even 10. The span loops rewrite themselves; fix 26 runs them from wasm (handbacks /9.6), but recompiling cached traces still costs 2.9-3.3 s of host CPU per guest s (re-notes/dos-duke3d.md). Chrome not re-measured since. |
+| `dos_duke3d` | **486** | **30** | 5.4 / 14.3 / 21.1 (25: 17.3) | M1 Chrome: 30.0, 623-667 + 14, 32-36% (worst second 19-27%; 25: 512-521 + 14, 47%). Box Chrome: 453 + 16, 53% (10: 267 + 22, 71%) | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Was 10 at 2.9 achieved (7%) before the Build span-loop work (re-notes/dos-duke3d.md). The game clock is the PIT: Left held for 2 guest s turned 1830 angle units at 10 and 1800 at 25 (box, the view-angle word in memory dumps). |
+| `dos_descent` | **486** | **25** | 11.3 / 22.1 / 32.3 (25: 27.3) | box Chrome: 25.0, 313 + 22, 66% (20: 301 + 23, 68%) | 486 costs the same as 386 (117 vs 122 ms per guest s at 10); 25 costs barely more host than 20. |
+| `dos_deathrally` | **486** | **40** | 3.1 / 7.6 / 11.2 (40: 16) | M1 Chrome at 25: 150 + 13, 84%. Box Chrome at 40: 40.0, 162 + 14, 82% | Races are cheap for the host (131 ms per guest s at 30 headless). At 10 a race crawled: the first lap took over 48 guest s against 19-27 at 20-40 (different tracks: the menus' fixed key times land on different races), so the race steps per drawn frame and 10 was slow motion; 16 fps stays below the period machines'. |
+| `dos_jazz` | 386 | 10 | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS: the time goes outside guest instructions), so fewer MIPS saves little and more is out of reach. `--cpu=486` reopens the Gameplay Options screen. |
+| `dos_quake` | 386 | 10 | 3.1 (486: 3.1) | headless box: 1474 ms per guest s (486: 1710) | Cannot hold even 10 (6.8 host MIPS on the paged block path); 486 is dearer. |
 
 `dos_omf2097` keeps the defaults: no fight has been reached, so there is no
 gameplay to measure (re-notes/dos-omf2097.md). In the second batch the
