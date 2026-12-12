@@ -146,3 +146,60 @@ boundary: navigate original `sr1` to a native interactable/NPC and verify an
 activate/dialog response or targeted melee hit; listening and performance
 need separate qualification. Original demo files and captures remain private;
 no assets or runtime evidence were committed or deployed.
+
+## Fresh current-main first movement, 2026-12-12 (3764)
+
+**Already works; no emulator repair.** Fresh original alpha0.22n startup →
+Escape → GAME → EASY reached the first-person alley with crosshair and health
+68. Two observations established a stationary view after the scripted intro.
+Exactly one trusted ArrowUp down/up pair (603.755 ms) moved forward: the brick
+corner and barrel became larger and the near planks moved toward the left
+edge. Both released views retained that displacement. Stopped immediately;
+no combat, weapon interaction, enemy/mission progress or deeper route tested.
+
+Evidence: `scratch/runs/kingpin-current-first-movement-runtime-fix-20261212T3764/`.
+`route-review.json`, the eight selected named browser screenshots,
+`input-audit.json`, `served-identity-audit.json` and native receipts retain the
+route and checks. This task used ordinary UI and host API/renderer observations
+only, with no guest reverse engineering, disassembly, dumps or patches.
+
+The partial fixture contained 200 matching originals. Downloaded only the
+110023168-byte collector member documented above, verified its full SHA-1 and
+SHA-256, preserved all existing files, and recovered 600 missing members.
+All 800 original members (160420221 bytes), including EXE SHA-256
+`f95dff8f4f97890679e4db4179e8dc39a43d0c1d2871dd4bca901af6aa122f04`,
+matched before and after runtime. Recreated the missing 799-entry manifest
+using the corpus recipe; SHA-256
+`99e5fa753e7561aecf4bce41495e673d550eb0ebfcbb142d3e0c039e4e852f97`.
+`recover.cjs` and `original-pins.json` retain the recovery recipe and pins;
+redundant downloaded/extracted copies were removed. This is collector archive
+recovery, **not native installer acceptance**. No shared generated state was
+written into the fixture or its size table.
+
+Tested published main `408f105b988215d180586c6cabb5fab230a6c15a`, freshly
+full-built under Node v24.18.1 with `/tmp/wine-build.lock`. All 157 compiler
+inputs match that commit; source selection in memory preserved foreign WIP.
+The browser HTTP receipt records the executed 2773663-byte module, SHA-256
+`5fe17c0594a0362199e2f863ee97f56eb42208f6dbce2122f04bd5b43cab2303`.
+All 304 successful HTTP receipts matched their pinned or verified inputs.
+The renderer owner attested `gl-gps`, WebGL1, ANGLE/Intel Mesa, no context loss,
+and error zero. Chrome's standard `--enable-unsafe-swiftshader` capability
+option was retained; the actual adapter reported Intel Mesa. A fresh profile
+preserved registered arguments (including existing timeout cvars), default
+Worker execution, audio, clock and renderer/settings. No additional timeout,
+clock, CPU capacity, software-renderer or other runtime override was used.
+
+Seven focused controls passed: OpenGL client attribute restoration, GPU stream
+decoding, physical keyboard buffer, service-clock WAT ticks, CLI clock source,
+render Worker lifetime and terminal host stop. No RED/GREEN repair claim is
+applicable. Optional `stdole32.tlb` and local build-info/auth/bundle requests
+returned 404; their fallbacks and successful route are retained in the logs.
+
+Native and browser exit were both zero, browser stdout/stderr reached EOF,
+guest memory was released without pinning, and the HTTP server and temporary
+profile closed. All 62 recorded native PID observations across the browser
+and controls were absent at final audit. The outer tool invocation reported
+143 with attribution **UNKNOWN**, separately from the completed native scope.
+Slots 1+3 were released for the queued foreground controls; no further guest
+actions followed. No Boat box was created (ID/state/expiry/stop receipt null).
+No assets/evidence redistribution or public deployment.
