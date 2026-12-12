@@ -978,3 +978,84 @@ diagnostic and final original both have normal quit ACK, runtime/controller/
 native/outer exit 0, both EOFs, gzip finish/fsync and no leaks. All 129 media
 pins still match afterwards. No guest patch, imported save, historical module,
 Wine, worker, benchmark box or deployment was used; all box fields are null.
+
+## Default-browser Homelands first selection and short order (2026-12-12)
+
+Evidence: `scratch/runs/aoe1-default-browser-first-unit-runtime-fix-20261212T4260/`.
+One registered `aoe1` default-browser original reaches explicit Homelands and
+verifies the first unit response. The 3600 CLI timer repair is unchanged;
+`cliCpuBlocksPerSecond` is CLI-only and was not copied into the browser.
+No runtime blocker was reproduced, so this is notes-only, **no core fix and
+no new BUILD**.
+
+All 129 registered original files and the retained `MSAoE.exe` match 3600.
+No download, installation, substitute DLL, new terms or physical configuration
+write was needed. Guest-generated state stayed in the private run VFS/registry.
+The ordinary route was observed-logo Escape, Single Player, Campaign, new name
+AOE, Reign of the Hittites, explicitly Homelands, then briefing OK. Named captures
+retain the chosen scenario and actual briefing, not a default campaign assumption.
+
+`13-world-stationary-a` and `14-world-stationary-b` establish the stationary
+world. Hover at page (244,443), then one balanced 60ms LEFT click there,
+selects the southwest visible villager: `16-villager-selected-display.png`
+shows the **Hatti Villager 25/25** panel and selection marking; hover alone
+had no unit panel. The actual renderer pointer is guest (313,271). One balanced
+RIGHT click at page (284,474), guest (366,310), targets nearby open ground.
+`17-first-displacement-display.png` and `18-released-persistence-display.png`
+show the same selected unit moving from roughly display (234,251) through
+(245,250) to (260,250), with buttons released and its panel retained. The final
+unit remains short of the target. Stop was issued at 16:44:22.359 UTC, about
+1.03 seconds after the right-button release, immediately after those response
+captures. No arrival, gathering, construction, production, combat or further
+scenario objective was attempted.
+
+Viewport remains 937x773 with `defaultViewport:null`; attach preflight preserves
+its geometry and the harness never resizes it. Ordinary page layout changes the
+visible canvas from (10,194), 597x541 to (10,198), 597x537 before the order.
+Current bounds and `order-before.json` retain that change. The 800x600 guest
+image keeps scale 597/800, with its centered letterbox moving by -2 display
+pixels. After that measured offset, four independent tree, terrain and Town
+Center architecture RGB patches are byte-identical across stationary, selected
+and both response captures. The camera did not move. Coordinates came from
+current browser images and renderer mapping, not historical CLI positions.
+Queue-empty, elapsed time, MOVE and callback return were not used to complete
+native hover; no readiness override or private game-state access was used.
+
+Actual backend is guest main Worker plus a subsequently created secondary
+Worker, default deadline clock and threads, running default AudioContext, and
+2D DirectDraw CPU-produced 800x600 OffscreenCanvas presentation. GPU-stream
+counters stay zero; the UI's default WebGL dropdown is not a GPU execution
+claim. Skip intro, renderer, audio, CPU and scheduler defaults stayed unchanged.
+External page requests were blocked, ICE servers empty, timezone Etc/UTC.
+No performance, audio-quality or Windows-parity claim is made.
+
+Tested launch HEAD is `15473480891b4ac3b81adb649242ad86e93f345b`, module SHA-256
+`228edde244173e4d958bcc481cb4b7956cddbcc7097aa12530f86354f5f8544a`.
+All 158 actual compiler inputs match that published commit; compiler identity
+and concurrent foreign JS WIP are retained separately in build provenance and
+`source.patch`. All 711 served paths match the preflight pins; shared support
+aliases and HTTP 206 range preflight pass. Capture helper controls include
+plain backing objects, HTML/OffscreenCanvas, optional failure, replaced canvas,
+retired lease refusal and unchanged attach geometry. Structured pageerror,
+CDP stack/source, asynchronous rejection and Worker-error positive controls
+pass, including String-only RED. No protected suite was changed or rerun,
+and no CI qualification is claimed.
+
+One preparatory browser scope refused a changed peer `lib/it-voice-state.js`
+pin before any guest initialization. It closed native 1/leaked false, browser
+0/both EOF, server/profile removed; its endpoints were never reused. The later
+sole admitted original has no runtime restart or candidate. One name-entry
+scalar diagnostic (`reply-5.json`) is literal `undefined`, so its local reader
+reported a JSON parse error. The A key was not retried; the subsequent AOE-name
+capture verifies input, and later route/selection/order replies are complete.
+This missing scalar is retained rather than treated as runtime failure proof.
+
+The original has normal stop, memory released, browser/native/outer exit 0,
+both browser EOFs, server/profile removed and leaked false. Both Workers have
+termination/destruction records. No separate Worker retirement ACK envelope
+was retained; `whenStopped` completed and memory release is observed. Collector
+flush completed before browser close, with zero collected page/Worker/async/CDP
+exceptions; a later Worker-destroyed notification is also retained. No unknown
+SIGTERM occurred. Run receipts and final PID checks cover owned processes only.
+No snapshot, exact capture, WARP, benchmark box or deployment was used; all
+box ID/state/expiry/create/delete/stop-receipt fields are null.
