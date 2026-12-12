@@ -6220,6 +6220,16 @@
     (call $gs32 (local.get $arg1) (i32.const 0))
     (i32.store (global.get $reg_base) (i32.const 1)))
 
+  ;; GetUserName transport shares the unchanged private scalar implementation:
+  ;; adjacent live shared allocations (including rounded extents) are valid,
+  ;; but a rejected WORD/DWORD publishes no partial scalar. This delegates
+  ;; memory access only; the user literal, counts and errors remain below.
+  (func $user_name_load32 (param $at i32) (result i32)
+    (call $computer_name_load32 (local.get $at)))
+
+  (func $user_name_store (param $at i32) (param $value i32) (param $width i32)
+    (call $computer_name_store (local.get $at) (local.get $value) (local.get $width)))
+
   ;; GetUserName reports its size including the NUL on both success and
   ;; insufficient-buffer failure. A/W differ only in the destination width.
   (func $get_user_name (param $buf_g i32) (param $size_g i32)
@@ -6229,25 +6239,25 @@
         (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
         (return (i32.const 0))))
     (if (i32.or (i32.eqz (local.get $buf_g))
-                (i32.lt_u (call $gl32 (local.get $size_g)) (i32.const 5)))
+                (i32.lt_u (call $user_name_load32 (local.get $size_g)) (i32.const 5)))
       (then
-        (call $gs32 (local.get $size_g) (i32.const 5))
+        (call $user_name_store (local.get $size_g) (i32.const 5) (i32.const 4))
         (global.set $last_error (i32.const 122)) ;; ERROR_INSUFFICIENT_BUFFER
         (return (i32.const 0))))
     (if (local.get $wide)
       (then
-        (call $gs16 (local.get $buf_g) (i32.const 117)) ;; 'u'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 115)) ;; 's'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 101)) ;; 'e'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 6)) (i32.const 114)) ;; 'r'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 8)) (i32.const 0)))
+        (call $user_name_store (local.get $buf_g) (i32.const 117) (i32.const 2)) ;; 'u'
+        (call $user_name_store (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 115) (i32.const 2)) ;; 's'
+        (call $user_name_store (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 101) (i32.const 2)) ;; 'e'
+        (call $user_name_store (i32.add (local.get $buf_g) (i32.const 6)) (i32.const 114) (i32.const 2)) ;; 'r'
+        (call $user_name_store (i32.add (local.get $buf_g) (i32.const 8)) (i32.const 0) (i32.const 2)))
       (else
         (call $gs8 (local.get $buf_g) (i32.const 117)) ;; 'u'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 1)) (i32.const 115)) ;; 's'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 101)) ;; 'e'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 3)) (i32.const 114)) ;; 'r'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 0))))
-    (call $gs32 (local.get $size_g) (i32.const 5))
+    (call $user_name_store (local.get $size_g) (i32.const 5) (i32.const 4))
     (global.set $last_error (i32.const 0))
     (i32.const 1))
 
