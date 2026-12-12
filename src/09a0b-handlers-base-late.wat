@@ -881,11 +881,24 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 487: SetCurrentDirectoryA — STUB: unimplemented
+  ;; 487: SetCurrentDirectoryA
   (func $handle_SetCurrentDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; SetCurrentDirectoryA(lpPathName) — 1 arg
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_set_current_directory
-      (call $g2w (local.get $arg0)) (i32.const 0)))
+    (local $chars i32) (local $ch i32) (local $wa i32) (local $ok i32)
+    ;; Match the host's 260-character input bound, including NUL when present.
+    ;; Shared/nonaffine pathname bytes need a read-only gathered span.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl8 (i32.add (local.get $arg0) (local.get $chars))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    ;; Preserve the existing NULL sentinel handoff.
+    (local.set $wa (if (result i32) (local.get $arg0)
+      (then (call $guest_span_in (local.get $arg0) (local.get $chars)))
+      (else (call $g2w (local.get $arg0)))))
+    (local.set $ok (call $host_fs_set_current_directory (local.get $wa) (i32.const 0)))
+    (call $guest_span_release (local.get $wa) (local.get $chars))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
@@ -1023,11 +1036,23 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 494: SetCurrentDirectoryW — STUB: unimplemented
+  ;; 494: SetCurrentDirectoryW
   (func $handle_SetCurrentDirectoryW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; SetCurrentDirectoryW(lpPathName) — 1 arg
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_set_current_directory
-      (call $g2w (local.get $arg0)) (i32.const 1)))
+    (local $chars i32) (local $ch i32) (local $bytes i32) (local $wa i32) (local $ok i32)
+    ;; Scan UTF-16 through guest reads, including a split code unit or NUL.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl16 (i32.add (local.get $arg0) (i32.shl (local.get $chars) (i32.const 1)))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $bytes (i32.shl (local.get $chars) (i32.const 1)))
+    (local.set $wa (if (result i32) (local.get $arg0)
+      (then (call $guest_span_in (local.get $arg0) (local.get $bytes)))
+      (else (call $g2w (local.get $arg0)))))
+    (local.set $ok (call $host_fs_set_current_directory (local.get $wa) (i32.const 1)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
