@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "62860afb27a299514a1d7fdf34f8d1fbdf5f1961e0dd34b09bc8144013b4ccc4",
+      "sha256": "042666f4cb37bc1660fb1acd1269cbe907a368dd30922f3772835d07776d03b5",
+      "reason": "Append dos_lure, dos_fotaq_demo and dos_arena DOS registry entries and desktop rows; no callback or host-file ownership change"
+    }
+  ]
+}

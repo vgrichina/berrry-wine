@@ -116,6 +116,9 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_hharry` | Halloween Harry 1.2 shareware | VGA, `BLASTER=` in `env`, seeded binary `HARRY.CFG` (SB + music) | zone 1.1 moving, firing, SB |
 | `dos_raptor` | Raptor shareware episode 1 | DOS/4GW, VGA, SB + OPL from the shipped `SETUP.INI` | Bravo Sector wave 1 flying, firing, ~32 changed fps |
 | `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, 7-12 changed fps |
+| `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
+| `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
+| `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -247,6 +250,14 @@ All of these are pinned by tests. None is specific to a game.
    The debug registers are plain registers: DR4/DR5 alias DR6/DR7, and DR6
    reads with its reserved bits set. Enabling a breakpoint in DR7 stops
    with `unsupportedSystem`. CWSDPMI (Quake) clears them at startup.
+16. **A confined mouse keeps the screen's grid** (`mouse-callback.js`
+   `screenInput`, `dos.js` int33 AX=7/8). Arena confines the cursor to each
+   yes/no popup with AX=7/8. The host pointer was mapped onto the new
+   rectangle, so the whole screen shrank into the popup and a click on
+   "Male" chose "Female". The driver now keeps the widest range since the
+   last reset (`spanX`/`spanY`) as the grid, maps the pointer through it and
+   clamps to the current range, as a real driver clamps a moving cursor.
+   Test: `test/test-toyvm-mouse-confine.js`.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
