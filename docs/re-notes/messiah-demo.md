@@ -163,3 +163,43 @@ recorded run IDs, module hashes, limitations, and failed attempts above.
 The original installer at https://archive.org/download/messiahdemo/messiahdemo.exe was freshly downloaded and verified against SHA1 4b03de968e89c68ed2f34f856cc2190a63f9836b (Archive metadata size104219648). The recipe extracts the SFX, then archive/data1.cab group Program Executable Files using existing unshield/is5 fallback, and copies the untouched group to game/. On this host unshield is absent; the existing JS fallback succeeded.
 
 Run `node tools/fetch-candidate-corpus.js --id=messiah-demo`, then `node test/test-messiah-recovery.js` on the pristine tree. All300 original files are pinned by path,size,SHA256 in test/candidate-corpus/messiah-demo-files.json and compare byte-for-byte with the extracted component. The D3D executable matches its prior recorded hash. Existing launch switches and private-fixture restrictions are unchanged; no new runtime/gameplay/audio/FPS validation or public deployment. No synthesized configuration or executable modifications. Recovery remains dependent on upstream availability.
+
+## Fresh current-main first movement (2026-12-12)
+
+Run `messiah-current-first-movement-runtime-fix-20261212T3772` already works;
+no emulator repair or invented RED/GREEN. Fresh registered `messiah_demo`
+startup on then-current main `f0cbf47e374e0c9ddb08a2d55eb8d5abed5b9781`:
+ordinary MCI warning OK → Play Game → New Game → default Prophet → opening
+settles into first world/HUD100 → ONE trusted, balanced ArrowUp press
+603.665ms → forward displacement persists in two released views → STOP.
+The character, red shutter, crates and overhead pipe provide visual movement
+landmarks. No combat, possession, jump, mission or deeper play was performed.
+
+Node24.18.1 locked full build PASS; all157 compiler inputs match that main.
+Actual served module SHA256
+`cb0a9d491e4f5f63e71b0b0b77d7643c7cdfaeb80950c3283d4c52ba2f0ff3f1`.
+Actual backend: D3DIM GPS WebGL1, ANGLE Intel UHD Graphics620/Mesa23.2.1,
+contextLost=false/error=0. Fresh browser profile; registered `-i +!`, audio,
+Worker/threads, renderer, host clock and settings unchanged. Eight focused
+D3D enumeration/texture lifetime, physical input, absent-CD MCI, service-clock,
+CLI clock-source, host-stop and render-worker-lifetime controls PASS. Existing
+original-recovery test PASS. Browser/native exit0, both browser pipes EOF,
+memory released/unpinned, server/profile closed; nine native scopes report
+no leaks and all51 tracked PID observations are absent after closure.
+
+Recovered only225 missing matching originals, preserved75; all300 path/size/
+SHA256 pins plus299-entry browser manifest verified, including original D3D
+EXE `1f622eca30b2554b61a41aa2ef33f07d42a1fd10493b754fbfc51ded5e4500a3`.
+Recovery used the pinned104219648-byte installer/SHA1 above, SFX then IS5
+Program Executable Files extraction. This is extracted recovery, not native
+installer acceptance. No candidate generated state/configuration was written.
+
+Initial MCI warning and FAILURE TO READ FROM AUDIO CD overlay remain; no
+CD/audio-fidelity qualification. Optional stdole32.tlb and local web-service
+fallback404s are recorded; no pageerror. No performance, exact-capture,
+touch/device or public-deployment claim. Only ordinary UI, host API and renderer
+observations were used, within the shipped local-only licence boundary.
+Main advanced to `3ce1088a3` via another worker's normal pull during this run;
+this qualification names the actual launch build, with no postmerge GL claim
+or additional game actions after STOP. Evidence retains the exact module,
+source pins/diffs, route/input review, selected captures and native receipts.
