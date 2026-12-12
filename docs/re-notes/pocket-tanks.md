@@ -952,3 +952,168 @@ All 158 actual compiler-input hashes match disk and published
 through those checks. That includes the separately published TempFile fix;
 it is not a voice-core change. Build/source pins and exact publication/CI/
 closure receipts are in the run directory, with `result.json` written last.
+
+## Bounded sample cursor and stereo PCM core, 2026-12-12 (4196)
+
+`lib/it-pcm-mixer.js` is production pure DSP, exported as browser `ITPCMMixer`
+and Node `require`. It consumes the existing sample decoder's signed8 mono
+PCM and descriptors. Supported authored voices produce real nonzero stereo
+PCM. This is Win98 game music compatibility work; no guest disassembly,
+dumps, patches, game/browser launch or new game media was used.
+**BASS_MusicLoad remains handle 0/error 41.** This library is not wired to
+BASS, host audio, scheduling or the voice-state core's sample-end lifecycle.
+
+`createMixer(sampleTable, options)` privately copies PCM and loop metadata.
+`sampleRate` is integer 8000..192000 (default 44100); `gain` is 0..16 (default
+1); `clip` is `none` (default) or `hard`. Only `interpolation:'nearest'` is
+supported. The returned API is:
+
+- `startVoice({id,sample,note,pitchCents,volume,pan,released?,cursor?})` creates
+  a lifetime with explicit positive safe-integer id and one-based sample id.
+  `note` is IT's 0..119 mapped note (C5=60), `pitchCents` is -19200..19200,
+  `volume` is normalized 0..1, and `pan` is 0..256, inclusive left/right.
+  Cursor defaults to zero; an explicit finite cursor must be within the
+  physical sample, including the end boundary. Direction starts forward.
+- `updateVoice(id, {note?,pitchCents?,volume?,pan?,released?})` preserves the
+  cursor. Release is irreversible until a new voice. It uses **sample**
+  release, independently of envelope/NNA release. The sample, cursor and
+  lifetime cannot be replaced through an update.
+- `render(frames)` returns interleaved Float32 `pcm` in L,R order, actual frame
+  count, absolute start/end frame, charged work and `ended` events. Each end
+  event is `{id,reason:'sample-end',frame}`; frame is the exclusive boundary
+  after the last contributed frame, or the current boundary for an initially
+  exhausted cursor. Events are returned once. Render zero does not advance or
+  consume events. Retained ended slots can be replaced by a new id.
+- `stopVoice(id)` removes a voice and returns a stopped event. `stop()` returns
+  events for active voices, clears slots and prevents start/update/render
+  until `reset()`. Reset clears all voices and frame counters. Reusing an id
+  still present in a slot requires `stopVoice` first. `getState` and
+  `getSamples` expose private snapshots, never mutable engine aliases or PCM.
+
+Sample step is `c5Speed * 2**((note-60+pitchCents/100)/12) / sampleRate`,
+validated finite in 1/65536..32767. Cursor accumulation uses persistent double
+precision, independent of render chunking. Nearest chooses
+`floor(cursor+0.5)` in either direction. A rounded physical-end guard repeats
+its final sample, matching libxmp nearest; an internal loop-end read can see
+sample data immediately after that endpoint. There is no linear/spline
+interpolation, antialias filter or browser renderer flag involved.
+
+Sample loop ends are exclusive. The prefix before loop start plays once;
+held sustain takes priority over normal looping. Forward wrapping uses
+modulo; IT ping-pong uses period `2*(end-start)-1`, repeating the upper integer
+sample and playing the lower integer sample once. Normalization is constant
+work even for multiple wraps in one step. One-frame loops explicitly hold
+that frame. Sample release changes to normal-loop/physical-end addressing,
+preserving current cursor; reverse is canceled unless an enabled normal
+ping-pong loop takes over. A new endpoint behind the cursor is resolved on
+render, so sample-end notification cannot disappear inside an update.
+Disabled loop enable/direction bits and unused uint32 coordinates survive
+exactly and do not change addressing.
+
+Signed amplitude is `Int8 / 128`: -128 is -1, zero is zero, 127 is 127/128.
+Each voice contributes amplitude times volume times `(256-pan)/256` left
+and `pan/256` right. Double precision sums precede global gain and optional
+final clamp to [-1,1], followed by Float32 conversion. There is no unsigned
+bias, DC injection, per-voice saturation, automatic voice-count division,
+dither, ramp, anticlick tail or hidden master attenuation. Default unclipped
+output can exceed unity and is bounded by 256 voices and gain16; callers
+choose final output clipping explicitly.
+
+The DSP parameters are resolved values, not raw tracker cells. Unknown fields,
+including raw commands, pending effects, surround and supplied direction,
+fail `UNSUPPORTED`; they are not silently ignored. A future adapter can use
+`pitchBase.note`, `pitchEnvelopeCents`, `sampleReleased`, `pan256`, and
+`volumeQ16/(64*65536)` multiplied by sample/instrument/channel/global volume
+factors. It must first resolve or refuse pending effects, apply the selected
+module mix-volume policy, synchronize ids/cuts and consume returned end events.
+No adapter or end-event injection into 4176 is claimed here. In particular,
+4176's `sampleEndKnown=false` and background lifetime remain unqualified by
+this isolated core. Original channel8 scheduling/envelope projection is not
+repeated as a claim of complete audio.
+
+Hard lowerable `LIMITS`: 256 samples, 4 Mi frames/sample, 16 Mi aggregate copied
+sample frames, 256 voices, 16384 frames/render, 8 Mi work/render and 1 billion
+output frames/reset. Render charges `frames*(maxVoices+1)` before allocation
+or mutation. Only a bounded output array plus at most one end event/voice is
+allocated per render; there is no growing history or expanded loop buffer.
+Aggregate sample sizes are validated before any PCM copy. Sparse/mismatched
+sample tables, shared buffers, format/flag disagreements, invalid enabled
+loops, empty/untuned voices, missing/nonfinite/out-of-range parameters,
+unsafe ids/counts and step extremes fail explicitly. Invalid calls leave
+state unchanged; no partial successful output is returned.
+
+Tracked `test/test-it-pcm-mixer.js` uses literal signed waveforms and literal
+expected frames for integer/half/double pitch and C5/rate scaling, normal ends,
+forward/ping-pong endpoints, high-step multiple wraps, one-frame loops,
+sustain release into normal/no loop, reverse preservation/cancellation,
+negative amplitudes, silence, pan, gain/clipping/cancellation, parameter
+updates, aliases, reset/stop, exact partition invariance and bounds. Node
+and browser UMD run the same suite. Fourteen corrupted production cores must
+fail it. Tests read no retained runs or original media.
+
+Independent evidence is
+`scratch/runs/pocket-tanks-it-pcm-mixer-core-implementation-20261212T4196/`.
+The 4176 source recovery recipe pins complete libxmp commit
+`5c63c2f7809dc6f17342df738a3dde5ca65221c9`, archive SHA-256
+`121665775eaa2bce339f6544f0225410c749c47c59e72641405a1028591314a1`,
+and source hashes. `xmp-pcm.c` runs its unmodified complete native player,
+sets nearest interpolation and stereo separation100, and saves **authored**
+module PCM plus explicitly internal version-specific cursor/direction/end
+observations. Fifteen no-effect authored modules, four ticks each, compare
+10020 stereo frames: **20040 PCM values plus 180 cursor/direction/end fields
+all agree**. Expected reference s16 is exactly core Float32 times16384 for
+these authored dyadic inputs: libxmp amp1's downmix shift11, voice volume1024
+and mix-volume48 produce half our normalized full-scale output. Its right
+channel setting is clamped to pan255; the comparison passes that same value
+to the core. This is exact equality after the stated gain conversion, not
+identical unscaled PCM or arbitrary-frequency bit-exact equivalence. Libxmp
+uses Q16 segment resampling; the core retains double steps. Non-dyadic rates
+can therefore round differently.
+
+Three additional authored cases explicitly assert a difference: pinned
+libxmp's high-step safety clamp leaves cursor at physical length+1 rather
+than modulo-reducing many wraps, and its one-frame ping-pong case spends the
+bounded tick on direction changes without rendering the expected held wave.
+The core deliberately uses bounded modulo and a one-frame hold, proven with
+literal vectors; these cases are **not** counted as matching reference audio.
+Reference source semantics for ordinary loop/release/end/nearest behavior:
+[`mixer.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mixer.c),
+[`mix_all.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mix_all.c)
+and [`sample.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/sample.c).
+A nonzero final sample also leaves a libxmp anticlick tail; this core's explicit
+policy has no tail. Matching end cases end in authored zero, and a 168-frame
+boundary case independently catches early end even when that last zero would
+mask an audio difference. Ten production corruption controls independently
+fail actual reference comparisons: cursor, loop, direction, rate, C5, output
+mix, sign, nearest rounding, sustain release and end timing.
+
+The retained original two modules are read in place only after 4120's hashes
+match. All 21 populated samples render bounded nonzero signed PCM using their
+actual C5/loop metadata, and a release phase stays finite. Only output hashes,
+energy and bounded final states are retained, never original audio. This is
+sample-core bounds coverage, not original music/effect/audio equivalence.
+Remaining integration/effect gaps include G/L/Q and lifecycle FX, ordinary
+D/E/H and other unresolved voice effects, DCT/DCA, swing, pitch-pan separation,
+filters/MIDI, surround, the 4176 instrument-only/carry boundaries, scheduling,
+end-event/NNA lifetime reconciliation and BASS/host stop/free/reload ownership.
+No original full-music or audible-game claim is made.
+
+Validation: Node24.18.1 first on PATH; locked full build, all six IT suites,
+independent PCM playback/ten controls, original21 bounds, LoadPE caller gate
+and six BASS/PCM/audio-release/STOP/PE-entry/LoadPE protections PASS (18 steps).
+All158 actual compiler-input hashes match disk and published
+`39cf6d01b0a491058af7dddb448cbb09eb1c71c6`; protected tests used Wasm
+`b8ddeeed8990a898f3c435cade0b4ed6cd61045cd3154a4a1a684a5619c569f6`,
+unchanged through those tests. This includes CreateDir4192's separately
+published API fix, not a mixer change; this standalone JS core is tested
+through its actual source and is not linked into Wasm. Initial literal
+expectations for half-step/release positions were corrected by hand; initial
+reference inspection had a driver format warning subsequently fixed with
+`-Wall -Werror`. An early end mutant survived a zero-final-wave comparison,
+so the independent 168-frame tick-boundary case was added and catches it.
+The original bounds harness first used the wrong intro path, then used the
+retained documented path. Failed/initial scopes and logs remain named in the
+run; no failed emulator test or original game runtime was retried. Publication,
+bounded CI status, source recovery, hashes and native closure receipts are
+retained there, with `result.json` written last. No remote box, worker, Wine,
+Python, WARP, performance claim, host-audio/filesystem change or deployment.
