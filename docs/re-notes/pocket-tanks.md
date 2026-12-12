@@ -2152,9 +2152,10 @@ zero events while loading, trusted balanced down/up after readiness, release
 on cancellation, real capture and closed-page refusal. The actual forwarding
 observer passes argument/return/PCM identity and separate music attribution
 checks. Production launch-progress (29 cases) and LoadPE caller checks pass.
-The additional shell launch-failure test fails existing overlay detach and
-exact-once exit assertions in unchanged published source/test files; that
-unrelated failure is retained, not waived or repaired here. The passing
+The additional existing on-disk shell launch-failure fixture fails overlay
+detach and exact-once exit assertions against unchanged published shell source.
+That fixture itself is untracked, so this is not a tracked-test regression
+claim. Its failure is retained, not waived or repaired here. The passing
 prelaunch checks missed the new console-to-failure adapter.
 
 That adapter sets `failed=true` for **every** `console.error`. The first retained
