@@ -2065,3 +2065,61 @@ reference sources and extracted browser media have reproducible recovery recipes
 No workers, Python, Wine, capture/WARP/perf or public deployment. Boat box
 ID/state/expiry/create/delete/stop receipt are all null. Publication identity and
 bounded CI observations are recorded separately; queued CI is unverified.
+
+## 2026-12-12: menu-to-arena first-aim attempt stopped during loading (4360)
+
+**The actual menu-to-arena music transition and first aiming response remain
+unproved.** The one authorized fresh default-browser invocation was closed by
+an erroneous run-only controller readiness predicate before the original
+finished initializing. Its first sample, after a 500ms controller wait, showed
+`running=false`, a live main-worker endpoint, 512MiB memory, no stopped flag,
+and status `Loading data files 40/141`. Requiring `running=true` immediately
+misclassified this asset-loading state as a lost primary lease. This is a
+harness error, not evidence of an emulator API, BASS, renderer or input bug.
+No input command, promotion dismissal, Start, mode/player selection, weapon
+selection, aim, shot or CPU turn occurred. There is no screenshot: the controller
+failed before the first requested view. No second original was launched.
+
+Read-only checks matched every original payload pin from 4344 and both exact
+4120 music hashes. The unchanged official installer was data-extracted into
+this run's served overlay; no installer/EULA was executed and no original,
+registered candidate, configuration or saved game was modified. Generated
+manifest and browser profile were run-only. Registered audio/render/thread,
+memory, clock and CPU settings were retained. All 158 compiler input hashes
+matched the previously tested ramp build; the server recorded the actual
+`wine-assembly.wasm` response as
+`6c42311675ec65be3271647fa7dff9df836a9e2cf77ae2be94903687ae11dafb`.
+There are 187 server response pins, not proof of complete application consumption;
+loading was interrupted. Active GPU/context/software-fallback identity was not
+collected and remains unknown. No quality, FPS or performance claim follows.
+
+Before launch, authored checks passed balanced short-click/release-on-error,
+capture/closed-endpoint checks, and forwarding-observer return/argument/PCM
+identity and music attribution. They missed the startup readiness error.
+After closure, an offline state-contract check reproduces the exact executed
+predicate's RED rejection of the retained loading sample. A candidate guard
+waits for first readiness, then closes terminally on actual stopped state,
+cancellation, deadline, controller failure or lost running/memory/endpoint;
+all checks are GREEN, and exact predicate reversion is RED again. This is only
+an offline harness diagnostic. No production source, tracked test, BASS flags,
+audio backend or game behavior was changed, and it does not authorize or prove
+a retry. The prior 34 IT suites, ramp/no-ramp PCM controls and three snapshot
+guards were not modified or rerun for this notes-only outcome.
+
+Normal emulator Stop reported `memoryReleased=true`, no pinned memory and zero
+voices. Separate guest/render retirement acknowledgments were not captured.
+Browser exit0 and both pipe EOFs, controller/native exit1 from the owned
+assertion, native `leaked=false`, no incoming signal/deadline/disk cancellation,
+and profile/server cleanup are retained. Collector-consumption completeness and
+nested retirement details remain unknown; no closed endpoint was reused.
+The 4320 failed menu and 4344 successful actual menu music evidence stand;
+neither this run nor their standalone traversal/repeat comparisons establish
+the game's menu-HMUSIC free/new in-game play or an aiming response.
+
+Evidence: ignored
+`scratch/runs/pocket-tanks-browser-first-aim-music-transition-20261212T4360/`.
+Source recovery is published Git plus the recorded narrow diff; original media
+has the retained installer/extraction recipe and hashes. No workers, Python,
+Wine, capture/WARP/perf, deployment or Boat box. Box ID/state/expiry/create/
+delete/stop receipt are all null. This notes-only publication has no new CI
+qualification; queued prior CI remains unverified.
