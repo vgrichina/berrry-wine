@@ -11792,14 +11792,49 @@
   ;; through the process code page both ways, so %NAME% lookup is the same
   ;; $env_expand_a path. Returns required WCHARs including the NUL; the
   ;; destination is written only when $size (WCHARs) holds all of it.
+  ;; Expand-private WCHAR transport, sharing the getter's validated byte
+  ;; gather and WORD publication. Ordinary scalar translation is unchanged.
+  (func $env_expand_load_wchar (param $at i32) (result i32)
+    (call $env_get_load_char (local.get $at) (i32.const 1)))
+
+  ;; Preserve guest_wcslen's existing bound and wide_to_ansi_cp's process-page
+  ;; encoding/capacity policy; only their guest WCHAR reader differs here.
+  (func $env_expand_wcslen (param $gp i32) (result i32)
+    (local $len i32)
+    (block $d (loop $l
+      (br_if $d (i32.eqz (call $env_expand_load_wchar (i32.add (local.get $gp) (i32.shl (local.get $len) (i32.const 1))))))
+      (local.set $len (i32.add (local.get $len) (i32.const 1)))
+      (br_if $d (i32.ge_u (local.get $len) (i32.const 32768))) (br $l)))
+    (local.get $len))
+
+  (func $env_expand_wide_to_ansi (param $src i32) (param $dst i32) (param $max i32) (result i32)
+    (local $cp i32) (local $i i32) (local $n i32) (local $enc i32) (local $elen i32) (local $ch i32)
+    (local.set $cp (call $resolve_code_page (i32.const 0)))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $n) (i32.sub (local.get $max) (i32.const 1))))
+      (local.set $ch (call $env_expand_load_wchar (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 1)))))
+      (br_if $d (i32.eqz (local.get $ch)))
+      (local.set $enc (call $ansi_char_encode (local.get $cp) (local.get $ch) (i32.const 0x3F) (i32.const 1)))
+      (local.set $elen (i32.shr_u (i32.and (local.get $enc) (i32.const 0xFF0000)) (i32.const 16)))
+      ;; Do not split a pair at the buffer edge; the terminator needs a slot.
+      (br_if $d (i32.gt_u (i32.add (local.get $n) (local.get $elen)) (i32.sub (local.get $max) (i32.const 1))))
+      (call $gs8 (i32.add (local.get $dst) (local.get $n)) (i32.and (local.get $enc) (i32.const 0xFF)))
+      (if (i32.eq (local.get $elen) (i32.const 2))
+        (then (call $gs8 (i32.add (local.get $dst) (i32.add (local.get $n) (i32.const 1))) (i32.and (i32.shr_u (local.get $enc) (i32.const 8)) (i32.const 0xFF)))))
+      (local.set $n (i32.add (local.get $n) (local.get $elen)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $l)))
+    (call $gs8 (i32.add (local.get $dst) (local.get $n)) (i32.const 0))
+    (local.get $n))
+
   (func $env_expand_w (param $src i32) (param $dst i32) (param $size i32) (result i32)
     (local $wlen i32) (local $asrc i32) (local $areq i32) (local $abuf i32)
-    (local $wtmp i32) (local $required i32)
+    (local $wtmp i32) (local $required i32) (local $i i32)
     (if (i32.eqz (local.get $src)) (then (return (i32.const 0))))
-    (local.set $wlen (call $guest_wcslen (local.get $src)))
+    (local.set $wlen (call $env_expand_wcslen (local.get $src)))
     (local.set $asrc (call $heap_alloc (i32.add (i32.shl (local.get $wlen) (i32.const 1)) (i32.const 1))))
     (if (i32.eqz (local.get $asrc)) (then (return (i32.const 0))))
-    (drop (call $wide_to_ansi (local.get $src) (local.get $asrc)
+    (drop (call $env_expand_wide_to_ansi (local.get $src) (local.get $asrc)
       (i32.add (i32.shl (local.get $wlen) (i32.const 1)) (i32.const 1))))
     (local.set $areq (call $env_expand_a (local.get $asrc) (i32.const 0) (i32.const 0)))
     (local.set $abuf (call $heap_alloc (i32.add (local.get $areq) (i32.const 1))))
@@ -11815,7 +11850,17 @@
       (i32.add (local.get $areq) (i32.const 1))) (i32.const 1)))
     (if (i32.and (i32.ne (local.get $dst) (i32.const 0))
                  (i32.ge_u (local.get $size) (local.get $required)))
-      (then (drop (call $ansi_to_wide (local.get $abuf) (local.get $dst) (local.get $required)))))
+      (then
+        ;; The complete converted output already lives in wtmp. Scatter its
+        ;; WCHARs, validating each complete shared WORD before publishing it.
+        (block $done (loop $copy
+          (br_if $done (i32.ge_u (local.get $i) (local.get $required)))
+          (call $env_get_store_char
+            (i32.add (local.get $dst) (i32.shl (local.get $i) (i32.const 1)))
+            (call $gl16 (i32.add (local.get $wtmp) (i32.shl (local.get $i) (i32.const 1))))
+            (i32.const 1))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $copy)))))
     (call $heap_free (local.get $wtmp))
     (call $heap_free (local.get $abuf))
     (call $heap_free (local.get $asrc))
