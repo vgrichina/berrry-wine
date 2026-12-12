@@ -1347,3 +1347,69 @@ on control 0xb8. After, with `--batch-size=100000 --headless-gl --no-threads`
 and the route above (click 320,240 at 280; Single Player 670/695; Stars and
 Stripes 920/945; Launch 1020/1045), batch 1800 is in the Luna Outpost 3
 mission (Recycler, light tank, scrap field, HUD). Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.
+
+## 2026-12-12: current-main default browser reaches first player movement
+
+Run `scratch/runs/battlezone-current-browser-runtime-blocker-fix-20261212T3832/`
+uses one fresh registered original in headful Chrome **151.0.7922.108**,
+with a new profile and the ordinary app picker/Launch button. The tested main
+is `9d32acd8784a248260abd991be56732c3b8d089c`. A fresh Node **24.18.1** locked
+full build passes; all **157 compiler input hashes** match that main. The
+browser's forwarding compile observer independently records the actual
+2,776,869-byte module, SHA-256
+`a0911f0d94162e81c1ddb4a64417306b3a13f5405395fefa323903ae122fad50`.
+The active SetCursor worker's uncommitted `lib/host-imports.js` change was
+excluded through a read-only Git source view for this build and HTTP serving;
+its shared files were never rewritten. The initial ordinary shared-tree build
+failed its callback-census gate during that work; its failure is retained.
+
+All **151 registered manifest members** exist at their declared sizes. The
+two zero-byte `bzhw/err.erd` and `bzsw/err.erd` files are declared zero in
+the manifest. No recovery, extraction, installer, substitute DLL or fixture
+mutation was needed. Before/after payload and manifest hashes match, including
+the original EXE hash recorded above. The source remains archive.org
+`Bzone/Bzone.rar`, 47,633,321 bytes, SHA-1
+`6a4c384207d3f1030135fb9f84251f477ba761ba`; that archive was not locally
+reverified. This is local-only original-demo evidence, not native installer
+acceptance or permission to redistribute the media.
+
+The fresh browser retains the initial Auto slice, WebGL selector, app-default
+software quality, Threads, lazy sync and skip-intro UI settings. No game option
+was changed. Actual execution has a **512 MiB** shared guest, a main guest
+Worker, `deadlineClock=true`, `strictServiceTime=false`, and a running
+44,100-Hz AudioContext. No renderer Worker endpoint appears in the observations;
+the selected WebGL setting alone does not establish a WebGL execution path.
+There was no clock override, forced backend, disabled audio, snapshot or seeded
+state. Audio activity is observed; audio quality is not qualified.
+
+At the 1024×768 browser viewport, the original ad area is black; the ordinary
+center click **352,462** dismisses it. Its visibility remains unexplained,
+without a root-cause claim. The actual menu then renders: **Single Player
+194,321 → Stars and Stripes 139,373 → Launch 600,220**. The briefing explicitly
+names Luna Outpost 3 and the vehicle/Recycler/Scavenger orders. Real opening
+views progress from the lander through the lunar base to the pilot HUD, scrap
+**05/30**, pilots **02/03**, and Plasma Rifle/Sniper Rifle. Startup/opening waits
+were judged from observed work and changing original views, not old batch
+numbers. No route-blocking compatibility defect was established.
+
+`09-movement-before.png` follows a neutral observation of the earned world.
+Exactly one trusted **KeyQ** down/up pair lasts **853.000 ms**, using the
+shipped `Input.map` forward control. `10-movement-released.png` shows the
+enlarged foreground vehicles and changed terrain view; `11-postrelease.png`
+retains the displacement **14.955 seconds after keyup**. The neutral before
+views retain the earlier geometry. Browser input records and the existing host
+input-poll log retain the Q edges; no guest game structures were read. Walking
+settling changes the view slightly after release, so this is persistence of
+forward displacement, not a claim of pixel-identical stationary frames.
+No second movement, firing, unit construction, mission progression or save ran.
+
+The PIT mode-4 regression and real-Worker PIT phase-sharing test pass, as do
+seven focused heap, DirectInput, PCM, Worker DLL-I/O, clock and lifecycle tests.
+The first tests also ran against the shared host-JS WIP; the separately named
+main-source runs all pass. No speculative core change or artificial RED/GREEN
+pair was produced. Normal stop releases guest memory without a pinned state;
+Chrome exits **0**, both output streams reach EOF, server/profile cleanup
+completes, and the native scope exits **0**, `leaked=false`, after **241.463 s**.
+The detached supervisor's separate outer OS wait was not collected. Slot 2 is
+released; Max Payne's priority slots 1+3 were preserved. No Boat box was created
+(ID/state/expiry/stop receipt are null). Only these route notes are tracked.
