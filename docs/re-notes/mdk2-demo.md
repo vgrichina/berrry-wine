@@ -1,5 +1,16 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-12: authored GL checks do not reproduce the historical export blocker
+
+Run `next-tier-game-visible-blocker-fix-20261212T4580` passes the existing
+`test/test-wgl-proc-availability.js` checks and its three deliberately broken
+lookup controls, plus 469 direct lighting/material-query checks in
+`test/test-opengl-light-material-query.js`, under Node 24.18.1. This agrees with
+the December 4 inventory superseding the historical mandatory-export report;
+it supplies no current failure for a new emulator fix. No original game ran,
+no visible response was qualified, and the parked browser route remains
+untouched. No production code change or RED/GREEN repair is claimed.
+
 The [2026-12-12 default browser tutorial attempt](mdk2-browser-first-tutorial-movement-20261212.md)
 reaches the New Game menu and original loading/attract rendering before actual
 primary SIGTERM. Medium/tutorial control and movement remain unverified; zero
