@@ -331,3 +331,50 @@ and an initial static region-check failure are retained separately from emulator
 failures. The bounded diagnostic observer's cost is excluded from performance
 claims; its first terminal reserve was incomplete, and the later narrow observer
 used per-endpoint reserves. No missing or stale observation is upgraded to success.
+
+### 2026-12-12 T3896: ordinary Tutorial, first controlled movement
+
+A fresh browser run admitted published main `761f8ece6344b485a0c7ba9d7aaa42126974ec82`
+and a newly compiled canonical module
+`a3bf2c06da3a7d1bdd86a46b71fce027e681ffc9e5bfea3659376a067608ff7c`.
+All 157 compiler inputs and served runtime source responses match that pin;
+concurrent keyboard-worker host changes were excluded through pinned Git bytes.
+Normal Play retained Wine Assembly D3D8 / 640x480x32 / D3D Software T&L,
+default Workers, audio, deadline clock and browser renderer. The original
+35 files / 176,977,155 bytes and source package remain unchanged.
+
+The main menu appeared at 08:15:17 UTC with Tutorial highlighted by default.
+One balanced Enter selected that visible choice. The tutorial first rendered
+a cinematic close-up; that observation is not control proof. At 08:16:44 the
+third-person courtyard, player and health/ammo HUD were visible. A later
+stationary observation retained the same courtyard viewpoint with no held keys,
+no mouse buttons and an empty input queue.
+
+Exactly one forward `W` press followed: requested 500 ms, observed production
+keydown-to-keyup interval 509.575 ms. The player/camera advanced relative to the
+door, van and courtyard walls. A forwarding renderer-input observer recorded
+the physical key state `0 -> 32768 -> 0`, then no held keys/buttons and an empty
+queue. The moved viewpoint persisted **13.705 seconds after keyup**, with the
+player's ordinary idle animation and snow continuing. These observations,
+together with the paired input, establish the first controlled movement;
+no guest position, registers, stack or internal game structures were inspected.
+The HUD's existing weapon display is incidental; no weapon action, combat,
+target interaction, bullet time, mission progress or second movement occurred.
+STOP followed the persistence observation. No compatibility repair was needed
+or made, and no performance claim is derived from these timings.
+
+The first locked Node v24.18.1 full-build preflight stopped on four raw region
+literals in the concurrent worker's uncommitted keyboard test, before producing
+a module. That file was left untouched. A fresh pinned-source compile supplied
+the game module; after the other worker corrected its test, the ordinary locked
+full build passed and produced the identical canonical hash. The LoadPE caller
+gate also passed. No code change or new regression test belongs to this task.
+
+Evidence: `scratch/runs/maxpayne-first-world-runtime-blocker-fix-20261212T3896/`.
+The scope closed at 08:17:32 UTC: native exit 0 / `leaked:false`, browser exit 0
+with both pipe EOFs, acknowledged guest-memory release, no pin, local server
+closed and temporary profile removed. Recorded process identities are checked
+absent separately; unrecorded outer tool waits are not claimed. Main advanced
+with a SimGolf notes-only commit during the run; this does not relabel the
+admitted build. The existing resource/catalog version discrepancy, unproven
+publisher equivalence, local-only media and untested native installer remain.
