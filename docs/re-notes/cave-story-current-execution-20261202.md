@@ -296,3 +296,81 @@ Historical inputs and foreign WIP remain unchanged.
 ## Actual published-main runtime numbers, 2026-12-08 (2240)
 
 [Current-published runtime measurement](../perf/cave-story-current-published-runtime-performance-numbers-20261208T2240.md) closes the current-WAT gap: exact published3894/canonicalb727b55c/twin68f14984, fresh ordinary safe Start Point seed, **11.0560764196 CPU-derived fps**, **0.1029124215 guestFps**, **90.448 USER CPU ms per completed publication** (actual middle repeat3/5). One authentic800×600 DirectDraw publication323→324 spans9717 service5000 guest ms/48581 blocks. Five CPU plus five separate authentic captures match all23 canonical chunks/event chains; all corrected native scopes exit0 without leaks. Prior failed/excluded observers remain literal. Physical/logical FPS, WARP/SM/native guest exit and broader release gates remain open; no unlike-window speedup or deeper gameplay claim.
+
+## Default browser New Game and interrupted first movement, 2026-12-12 (4336)
+
+**Fresh browser startup → New Game → initial Start Point PASS; first movement
+UNVERIFIED.** The primary native supervisor received SIGTERM before the single
+ArrowRight request. Its sender is unknown. Cancellation propagated normally;
+the controller subsequently refused the request locally without contacting the
+closed endpoint. No movement key reached the guest, no original was repeated,
+and no causal emulator defect or runtime correction was established.
+
+Evidence: `scratch/runs/cave-story-default-browser-first-movement-runtime-fix-20261212T4336/`.
+This is Win98 emulator compatibility work with ordinary guest input only,
+never host-user capture. One original invocation used a fresh temporary browser
+profile and run-only VFS/registry. All **436** original/media/registered-manifest
+pins from 2960's `identity.json` match before and after; all **435** registered
+mounts were preserved. No recovery, substitute assets/DLL, new terms acceptance,
+imported save, snapshot, guest patch or option override occurred. `Profile.dat`,
+`Config.dat` and `mute` were absent in both neutral VFS observations.
+
+Personally reviewed `browser-game/title.png` shows the original Japanese title
+with New Game selected. Ten balanced, trusted Z pairs total selected New Game
+and advanced only visibly reviewed opening dialogue. The last reaches Start
+Point with health 3; no further Z, jump, door, weapon, item or NPC action was
+sent. `dialogue9.png` records the room title; `neutral-a.png` and `neutral-b.png`
+show the player standing on the initial central ledge. Four tile/door regions
+and the player region have zero changed pixels between neutral views; the
+save disk/heart region has 376 changing pixels from autonomous animation.
+Both views have all physical keys up and an empty renderer input queue.
+These observations establish the scene and neutral state, not displacement.
+
+The actual browser preserved registered ACP932/font, 512 MiB, default enabled
+guest Workers, Auto slice, sound, renderer and clock/CPU settings. Chrome used
+the ordinary 937×773 viewport, DPR1, with a 640×480 DirectDraw backing and
+597×537 visible presentation. Capture reads the visible canvas without
+serializing the OffscreenCanvas backing or changing focus/geometry. The guest
+path is CPU/Canvas2D DirectDraw composition. The UI selected WebGL, but the
+original's browser-compositor GPU identity and software GPU fallback were not
+collected before cancellation and remain unknown. No hardware-acceleration,
+FPS, performance, physical audio or audio-quality claim is made.
+
+Module SHA-256:
+`d5d66076cabdb5f52b8cead57380bb5d208d20ed1f0483a912fffdece70846d6`.
+The tested base was `f59b489dffb34fc2a2cce29def0b252074ca3bba` plus the
+retained `source.patch` and new IT-player patch, including foreign audio and
+volume-label work without editing it. All 1,021 served pins match preflight;
+all 158 compiler and 579 tracked runtime inputs subsequently match published
+`df6beb4267d00ac3d6aaea75d0b0131a80524896`. This is exact input identity,
+not a claim that the initial base commit alone built this module.
+
+Node 24.18.1 locked full build, five focused input/clock/Stop/load-PE checks,
+authored capture and prearmed ArrowRight release/stale-endpoint controls pass.
+Authored lease baseline RED / candidate GREEN / exact reversion RED and six
+negative controls retain primary death, cancellation, deadline, disk and live
+endpoint enforcement while excluding incidental ancestors. Three authored
+collector controls pass. None of these authored results qualifies original
+movement. An initial nonblocking slot-1 admission exited 1 before any controller
+or browser; the actual sole original took slot 2. That failed admission remains
+in its separate native receipt.
+
+`browser-main-native/receipt.json` records actual primary
+`1957397:92652608` receiving SIGTERM at **18:38:25.352 UTC**, before its
+960-second deadline and without a disk trigger (sampled minimum 4,108,537,856
+bytes). It propagated to controller 1957430 and browser 1957946. This was an
+actual primary signal, not an incidental-ancestor disappearance or auxiliary
+watcher failure. Native child signal is SIGTERM; outer tool exit is 143;
+the controller's separate exit status is unknown. Browser close reports
+SIGKILL and both pipe EOFs. Normal Stop, memory ACK, guest/render/nested-helper
+retirement and collector flush are **UNKNOWN**: Stop and flush both encountered
+a detached Frame. Six incomplete collector records contain no observed
+exception, which does not establish an exception-free completed scope.
+
+All six native receipts have `leaked:false`; all 95 recorded PIDs are no longer
+live. The owned server/profile/temp and slot were released, with no auxiliary
+watcher or global watchdog change. The known Sam4328 signal remains unresolved
+and was not retried. Only this note changes; no invented production regression
+or fix. CI status is recorded separately as unverified. No WARP, replay,
+benchmark, deeper play, public deployment or Boat box: box ID/state/expiry/
+create/delete/stop receipt are all null. `result.json` is written last.
