@@ -1261,3 +1261,102 @@ original game runtime was retried. Publication, bounded CI status, source hashes
 and finite native/process closure are retained with `result.json` written last.
 No new media, installer/game/browser/EULA execution, subworker, Python, Wine,
 remote box, performance/WARP/exact-capture claim or deployment.
+
+## 4232 — G/L and volume-column tone portamento (2026-12-12)
+
+Implemented production tone portamento in the existing
+`createVoiceState(header, samples, {effects:true})` path. G sets a mapped target
+period on the actual foreground voice, leaves its playing pitch/sample and
+voice id intact, and slides on subsequent ticks without overshoot. Target,
+current period, original C5 base, channel memories, envelope and NNA ownership
+are distinct state. The default raw-state API still refuses G/L; it does not
+silently become a player. This is Win98 emulator game-music format
+compatibility, with no guest disassembly, dumps or patches.
+
+G00 recalls channel G memory. With compatibleG clear, ordinary E/F and G share
+memory; fine/extra-fine E/F update E/F memory but bypass G memory. With the flag
+set, E/F and G memories are separate. A completed target stops no-note G from
+reactivating it after an E/F slide; a new target note or L can reactivate it.
+Both linear and non-linear periods retain the previous tuning/rounding policy.
+L uses G speed/target plus D's independent full-byte memory, including D00,
+normal/fine slides, edge nibbles, volume clamps and tick-zero ordering.
+Volume-column bytes193..202 implement the documented ten G rates
+`0,1,4,8,16,32,64,96,128,255`; zero recalls G memory. The primary effect runs
+before the volume slot; simultaneous G rates add. D/E/F/H and their nibble,
+waveform and oldEffects behavior remain covered by their prior tests.
+
+A note with active G normally retargets the existing sample without allocating
+a new voice or applying NNA. Compatible G keeps the playing instrument/sample;
+an explicit instrument resets non-carry envelopes while preserving sample
+sustain release. In incompatible mode, an explicit instrument/sample change
+follows the reference's actual replacement/NNA behavior. A same-instrument
+sample change cuts the old voice and applies the reference's C5 period fix
+for NNA continue. A different instrument using the same sample changes channel
+envelopes/gain while the virtual voice retains its original NNA ownership.
+Instrument-only G, release ordering, carry, and direction selection before a
+synthetic target replacement are covered explicitly. Background voices retain
+their period/volume and receive no foreground G/L. Unsupported Q, K, lifecycle
+S effects, DCT, swing, pitch-pan, filters, MIDI and other volume-column effects
+still refuse explicitly, including an unsupported proposed G instrument.
+The existing ended-envelope/instrument-only boundaries outside this G subset
+remain pending. Fixed lowerable work/tick/voice caps include the extra channel
+scan; snapshots do not alias target or memory state.
+
+Independent semantics use primary
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT)
+and complete unmodified libxmp commit
+`5c63c2f7809dc6f17342df738a3dde5ca65221c9`:
+[effects.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/effects.c),
+[read_event.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c),
+[player.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c),
+and [it_load.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c).
+The retained native driver calls `xmp_play_frame` and `xmp_get_frame_info`;
+public channel period/pitchbend/volume/pan are labeled separately from
+version-specific internal current/target periods, memory, envelope/release,
+instrument/sample and background fields. No audio is saved. Source-only
+recovery and archive/source pins are retained in the run.
+
+`test/test-it-portamento.js` authors literal modules and expectations, with no
+retained-run dependency. Actual independent playback covers **181 authored
+modules, 3040 ticks and 60128 assertions**, without excluded ticks. This
+includes all eight instrument-mode flag combinations, sample mode, rising,
+falling, same/near targets, no voice/no note/G00, E/F/G memory matrices, sample
+C5/note maps, instrument-only changes, no retrigger, NNA backgrounds, envelope
+carry/release, L normal/fine/zero D memory and all ten volume rates. Fourteen
+literal production mutants are RED; thirteen mutations independently fail
+actual native-reference comparisons. The preceding production commit is RED
+because it refuses G. A narrow coordinator-authorized update replaces only
+obsolete G/L refusals in the prior effects test with literal supported-state
+checks; its remaining refusals and all fourteen D/E/F/H mutants still pass.
+
+Both original4120 modules are read in place only after matching the retained
+SHA-256 pins (`pocket.it` 5e59cddc…93672; `ingame.it` 259d60d3…efb24).
+Five bounded foreground windows compare **310 ticks / 3282 assertions**, with
+zero skipped selected ticks: pocket ch0 [0,56), pocket ch9 [2744,2860), ingame
+ch5 [8010,8028), ch4 [7140,7176), and ch12 [4884,4968). Ranges are absolute,
+half-open,20ms/tick. This includes original G09/G00, GE0/G08/G00 sequences,
+and previously excluded following E/H contexts, plus the prior D/E/H windows.
+Target/current periods and refreshed G/E/F memories agree; five original
+causal controls are RED. Prior backgrounds, other channels' voice states and
+inactive pre-window memories before explicit refresh remain excluded, exactly
+as recorded in `original-reference.json`. Full transport is retained. There
+is no full-song, original PCM/audio or audible-game acceptance claim.
+
+Evidence and finite process receipts:
+`scratch/runs/pocket-tanks-it-portamento-implementation-20261212T4232/`.
+Node24.22.1 locked full build and all21 focused steps pass: exact prior effects
+suite, all six earlier IT suites, native authored/original comparisons and
+controls,19968 original transport ticks plus20 authored80-tick cases, LoadPE
+caller gate and six BASS/PCM/STOP/lifecycle/PE-entry protections. Actual158
+compiler-input hashes match the published build-input head in `build-pins.json`;
+standalone JS is tested from its actual files, not represented as Wasm code.
+Initial comparison/harness failures and their corrected causes are retained;
+no failed game runtime or endpoint was reused. Publication and bounded CI
+observations are recorded separately; queued CI is not a verified pass.
+
+**BASS_MusicLoad remains0/error41.** No PCM mixer, BASS, host-audio or filesystem
+code changed. Pending4176 sample-end/NNA lifetime reconciliation, PCM/scheduling
+adaptation, and4196 nearest-only behavior/three high-step and one-frame
+reference differences remain unchanged. No new media, installer/game/browser/
+EULA execution, Windows/Wine reference, subworker, Python, benchmark box,
+performance/WARP/exact capture, deployment or full-music claim.
