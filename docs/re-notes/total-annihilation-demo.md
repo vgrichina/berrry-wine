@@ -167,3 +167,89 @@ the failed path closed Chrome without completing the normal host stop
 handshake. The raw harness `endReason:"deadline"` field is an unset default,
 not an observed deadline termination; the TypeError is the actual failure.
 No Boat box was created (ID/state/expiry/create/delete/stop receipt all null).
+
+## 2026-12-12 capture preflight and default-browser Stumpy selection
+
+Evidence: `scratch/runs/total-annihilation-capture-preflight-first-unit-20261212T4200/`.
+The concrete 4188 capture helper was repaired in this run's `browser.cjs` and
+`capture.cjs`. Puppeteer screenshots the page and the currently displayed DOM
+canvas clip; it never serializes a renderer backing object. Layer metadata
+identifies HTMLCanvasElement, OffscreenCanvas, plain object and missing layer.
+Optional diagnostics are caught and recorded without aborting the game route.
+No shared product code or protected CPU-capacity test changed.
+
+The harmless authored browser preflight first reproduces the old
+`toDataURL is not a function` TypeError, then passes the corrected capture:
+160×120 at (40,50), background RGBA (18,52,86,255), green patch (0,255,0,255).
+Offscreen/HTML/plain-object backings, missing layer, disabled optional paths,
+an intentionally failing optional diagnostic, replacement of a detached canvas
+and refusal of a retired lease all pass. Screenshot operations preserve the
+authored clock sentinel, focus and geometry. Attachment uses
+`defaultViewport:null` and preserves geometry too. Two earlier authored-only
+setup scopes failed because the test returned its throwing-getter object across
+DevTools serialization; both closed before any original launch. The final
+`authored-pass/checks.json` is GREEN, native exit 0, no leaks, Chrome exit 0
+and both output EOFs. These are capture-helper checks, not guest clock parity.
+
+The standard unmodified devserver passes 580 pinned files plus three support
+aliases, including msvcrt.dll, stdole2.tlb and API metadata, and a 206 range
+response. There is no restrictive serving allowlist. The optional absent
+stdole32.tlb stays absent. Slot 1 and 2 nonblocking admission attempts refused
+before the browser script; neither created a browser or guest. The actual scope
+holds slot 3 for the 512MiB app. It launches the registered original exactly
+once in a fresh profile, with empty ICE servers, external requests disabled,
+`--bw-timezone=Etc/UTC` and unchanged production audio, Worker, clock, renderer,
+slice, memory and optimizer settings. No CLI 20K/16ms or 5M capacity override
+is applied. All four 3580/4188 installer/EXE/HPI/readme pins match before and
+after; no recovery, extraction, new EULA interaction or media writes occur.
+
+The actual viewport remains 937×773, outer 945×920, DPR 1. Its displayed
+canvas occupies (10,198), 597×537, with the current letterboxed 640×480 game
+picture approximately (10,242), 597×448. Current screenshot coordinates are:
+Single (183,618), New Campaign (483,378), Start with default Arm/Medium
+(508,646), briefing `10001ARME` Start (519,660), Stumpy (208,455). Exactly one
+stationary balanced left-button down/up selects Stumpy: the image shows its
+green box, the orders panel and “Stumpy / Standby.” The helper requests a
+60ms hold; the retained native input log records WM_LBUTTONDOWN at
+15:16:39.191Z and WM_LBUTTONUP at 15:16:39.227Z on HWND 0x10001. The document
+observer does not retain those later mouseups; the runtime log supplies the
+release evidence. This is a unit-selection change beyond cursor pixels.
+
+At selection, actual slot 1 is 640×480, 8bpp, pitch 640, flags 1, with 295,624
+nonzero bytes. Slot 2 is the blank proxy (zero nonzero bytes, flags 2050).
+The default main/sibling Workers and running AudioContext are observed;
+the clock sample reports the production Worker deadline backend. Captures work
+with an OffscreenCanvas layer at startup and a missing layer at selection.
+No layer serialization is attempted in either case.
+
+Before the move command, the native supervisor receives SIGTERM at
+15:16:53.108Z; the browser helper records it at 15:16:53.152Z. The finite runtime
+deadline is 15:40:01.646Z, so this is not that deadline. Own signal-audit records
+show the supervisor forwarding SIGTERM after its incoming callback; they do
+not identify the sender of the incoming signal. The controller subsequently
+refuses command 09 locally because the scope is terminal, before writing the
+command or contacting an endpoint. **No ground move is injected.** First
+displacement, released movement persistence and fixed-building/camera movement
+comparison remain unverified. No second original or stale-endpoint contact
+follows. Autonomous firing/explosion is visible in the selected image; there
+are no attack, production or additional unit orders and no combat qualification.
+This does not establish an emulator input, clock, rendering or resource defect.
+
+The exact served module is `b8ddeeed8990a898f3c435cade0b4ed6cd61045cd3154a4a1a684a5619c569f6`
+(2,795,543 bytes), verified by the page delivery guard. Source base is
+`59342b23cf8f92909bac882ee1d80ca8a0bc3520` plus recorded shared WIP.
+Of 158 recorded compiler inputs, two CreateDirectory source files differ from
+that published base; this run preserves their relevant diff and the exact
+module and makes no published compiler-equivalence claim. The 582 unique
+served file identities are recorded. No new build, production code fix,
+runtime regression-suite pass, exact capture, WARP, snapshot or performance
+claim is made by this notes-only work.
+
+Closure: native exit status 143, incoming SIGTERM, `leaked:false`; Chrome
+SIGKILL with both output EOFs, server closed, own temporary profile removed,
+and all 52 recorded native/receiver PIDs absent. Normal guest retirement and
+memory-release ACKs are UNKNOWN because signal closure bypassed the ordinary
+host-stop handshake. The move goal remains incomplete. No Boat box was
+created (ID/state/expiry/create/delete/stop receipt all null). Tachyon remains
+parked awaiting the existing owner logs; pending licences, Windows reference
+requests, foreign changes and frozen actions/cleanup paths are untouched.
