@@ -480,3 +480,57 @@ release acknowledgement is unknown. Follow-up guards refused locally without
 contacting the closed endpoint. No second loading run was made under the
 one-initial/causal-candidate limit, no code was changed, and no cockpit input,
 firing, deeper navigation or mission completion is claimed.
+
+## Browser support and viewport harness repair; interrupted route (2026-12-12)
+
+Run `tachyon-browser-support-preflight-first-control-20261212T4172` repairs
+4168's two concrete harness defects in ignored, run-only helpers. It uses the
+unmodified `tools/dev-server.js` full-root static server, with loopback binding,
+isolation headers and agent injection disabled. Before any game launch, 579
+local support/source/module files plus three required URL aliases returned 200
+with matching size and SHA-256; a shared CRT byte-range check returned the
+correct 206 response. In particular, the real shared `msvcrt.dll`, existing
+`stdole2.tlb` and `src/api_table.json` were delivered. The only observed 404s
+were files actually absent locally: optional `build-info.js`, `stdole32.tlb`
+and the latter's normal `.part000` fallback. No substitute DLL was supplied.
+
+Browser creation and every auxiliary attachment use `defaultViewport:null`.
+The no-game attachment test proved identical before/during/after geometry:
+937x773 CSS pixels, outer window 945x920, device scale 1. Subsequent route
+captures and replies retained that viewport. Trusted menu clicks were chosen
+from the current screenshot and checked against the current viewport, rather
+than reusing 4168's positions. Default Worker execution, threads, audio,
+deadline clock, renderer selection and Skip intro stayed unchanged. No browser
+CPU headroom override was applied. As in 4168, WebGL context creation failed
+on this box and the production executor automatically selected software;
+this is not WebGL parity evidence. AudioContext was running, without a sound
+quality or physical audibility claim.
+
+Exactly one fresh registered original invocation reached the textured menu,
+pilot `A`, and the successful Play transition into the starbase exterior
+cutscene. The base interior, ship bay, training cockpit and first cockpit
+control were **not reached**. At the last live observation the executor had
+332,174 native software draws, 795 uploads and 732 presents. These are
+presentation evidence, not performance or mission-progress measurements.
+The real shared CRT loaded through the production loader. All 15 original
+installed/manifest pins still matched 3560 before and after execution; no
+recovery, installer, EULA or candidate-directory write was performed.
+
+At `2026-12-12T14:50:21.383Z`, the native supervisor received SIGTERM before
+its `15:13:21.069Z` deadline. The original sender is unknown. Its 24 outgoing
+audit records describe propagation after receipt only. The scope closed with
+native status 143, `leaked:false`, browser SIGKILL and both pipe EOFs, server
+closed and owned temporary profile removed. All 14 tracked PIDs were absent
+at audit. Guest-memory release acknowledgement is unknown. A subsequent
+inspection guard refused locally before endpoint contact; there was no retry,
+second original run, cockpit input, firing or deeper navigation.
+
+The tested source was HEAD `b79d6baa5a668316e98304e45d897063de7e092c`;
+583 distinct served files are pinned, and every served tracked static input
+matched that commit. The retained 2,795,321-byte module SHA-256 is
+`47a18c5313a9d3b0cdbb626c1e9aad67ccf111f94c5f121985e928d9c3835ce7`;
+its compiler provenance is recorded separately. This is a docs-only result:
+no production emulator defect or core fix was established, so no build or
+emulator tests were run. The served-dependency and viewport preflights passed;
+the requested cockpit-control proof remains incomplete. Licensing and the
+pending real-Windows reference requirements are unchanged.
