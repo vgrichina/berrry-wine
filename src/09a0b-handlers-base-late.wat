@@ -1130,11 +1130,47 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 497: MoveFileA — STUB: unimplemented
+  ;; MoveFile's provider consumes at most 260 TCHARs per input. Scan guest
+  ;; bytes, including split UTF-16 code units/NUL, without extending that limit.
+  (func $move_file_path_bytes (param $path i32) (param $wide i32) (result i32)
+    (local $n i32) (local $at i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $n) (i32.const 260)))
+      (local.set $at (i32.add (local.get $path) (i32.shl (local.get $n) (local.get $wide))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br_if $done (i32.eqz
+        (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+      (br $scan)))
+    (i32.shl (local.get $n) (local.get $wide)))
+
+  ;; Retain BOTH guest-authoritative inputs until the rename completes. A
+  ;; single g2w cannot represent shared input or nonaffine adjacent pages.
+  ;; Keep the existing provider's BOOL, LastError and open-entry behavior.
+  (func $move_file_input (param $src i32) (param $dst i32) (param $wide i32) (result i32)
+    (local $src_bytes i32) (local $dst_bytes i32)
+    (local $src_wa i32) (local $dst_wa i32) (local $result i32)
+    (local.set $src_bytes (call $move_file_path_bytes (local.get $src) (local.get $wide)))
+    (local.set $src_wa (if (result i32) (local.get $src)
+      (then (call $guest_span_in (local.get $src) (local.get $src_bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $dst_bytes (call $move_file_path_bytes (local.get $dst) (local.get $wide)))
+    (local.set $dst_wa (if (result i32) (local.get $dst)
+      (then (call $guest_span_in (local.get $dst) (local.get $dst_bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $result (call $host_fs_move_file
+      (local.get $src_wa) (local.get $dst_wa) (local.get $wide)))
+    (call $guest_span_release (local.get $dst_wa) (local.get $dst_bytes))
+    (call $guest_span_release (local.get $src_wa) (local.get $src_bytes))
+    (local.get $result))
+
+  ;; 497: MoveFileA
   (func $handle_MoveFileA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; MoveFileA(lpExistingFileName, lpNewFileName) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_move_file
-      (call $g2w (local.get $arg0)) (call $g2w (local.get $arg1)) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $move_file_input
+      (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
