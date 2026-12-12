@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "dc0d173f432e9b6107f3e768f10faa1fdbce4ce81fed0a47fc7a2ab93dbb2688",
+      "sha256": "f0230ffe314b9a29838590bfe3e8e3626821fdc41e611de043ef70e012c0daf5",
+      "reason": "2026-12-12 mouse_event DirectInput wheel publication only: call the existing synchronous _queueDirectInputMouseWheel helper after this injection's movement and left/right/middle button transitions, before the unchanged queued WM_MOUSEWHEEL and device/message wake. The helper borrows the same already selected guest memory, atomically updates the existing lZ accumulator and FIFO, and may enter the preexisting _directInputMousePublished observer synchronously. No new retained owner/reference, callback producer, allocation, promise, timer, continuation, guest WNDPROC dispatch or process/thread retirement path. Existing queue bounds/overflow, selection, clipping, warp, import ABI and unsupported flag returns remain unchanged. Actual public PE imports and COM vtable calls prove the former missing lZ/FIFO, signed wheel amounts, ordering, acquisition/reset/nonconsumption, all real TIDs1..16, deterministic import reentry, same-turn physical Worker publication and termination. Broad whole-API audit remains red for separate USER high-word, extraInfo and changed-display-mode gaps; this review does not bless those failures. Run mouse-event-api-batch-fix-20261212T3864. General callback ownership remains pending."
+    }
+  ]
+}
