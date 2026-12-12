@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "053ee71775a2bdf19e1eb9104e2725118e5dd9c5ed3f952f0cf1b870de8f5c07",
+      "sha256": "aaaf5e46147e40efe33a59587dc376519a177b64bea26c31568f09fffa43ba75",
+      "reason": "Data-only registry change: adds the dos_jazz DOS app entry (toy VM, vcpi, dos.config seed files) and its desktop row. No Win32 callback, host boundary, run entry or ownership path changes."
+    }
+  ]
+}

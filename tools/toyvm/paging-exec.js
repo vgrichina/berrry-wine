@@ -246,6 +246,7 @@ function iret(vm, width, context = {}, nextIp = vm.get('gip')) {
 
 function exception(vm, vector, error, ip, software = false, faultIp = ip, external = false) {
   const e = vm.exports, chain = [];
+  if (hooks.exception) hooks.exception(vm, vector, error, ip, software, external);
   const fatal = err => { err.pagingException = { chain }; return err; };
   for (let attempt = 0; attempt < 3; attempt++) {
     chain.push(exceptionState(vm, vector, error, ip, software, external));
@@ -477,6 +478,7 @@ function runBlock(vm, budget, single) {
   e.pg_clear(); e.pg_reset_vector(); e.pg_checkpoint();
   let insn = { ip, d: null }, ran = false, found = false;
   try {
+    if (hooks.block) hooks.block(vm, cs, ip);
     const b = blockAt(vm, cs, ip, user, single);
     if (!b) return false;
     insn = b.insns[0];
@@ -550,6 +552,10 @@ function runBlock(vm, budget, single) {
 // protected-mode entry, vcpi.js): a block that ends there is the loop's. HLT
 // alone ends a block and runs on (its 'end' is in RUN_ON).
 const hostEntries = new Set();
+// Tracing callbacks (tools/toyvm/trace-paged.js): block(vm, cs, ip) before
+// each paged block, exception(vm, vector, error, ip, software, external) as
+// each delivery starts. Null unless a tracer sets them.
+const hooks = { block: null, exception: null };
 
 function step(vm, budget = 1000, single = false) {
   const e = vm.exports;
@@ -620,4 +626,4 @@ function serviceRequest(vm) {
   return true;
 }
 
-module.exports = { UNMARKED_RE, hostEntries, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };
+module.exports = { UNMARKED_RE, hostEntries, hooks, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };

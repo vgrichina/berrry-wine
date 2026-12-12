@@ -1,6 +1,6 @@
-# Jazz Jackrabbit shareware (DOS), blocked
+# Jazz Jackrabbit shareware (DOS)
 
-- Root `test/binaries/dos-games/jazz/game`, exe `JAZZ.EXE`. Not registered.
+- Root `test/binaries/dos-games/jazz/game`, exe `JAZZ.EXE`. Registered as `dos_jazz` (`vcpi: true`).
 - Source: https://archive.org/download/ayers-software-repair-jazz-jackrabbit/jazz-sw.zip, SHA-256 `a23616b4a3c3e7e98a55f626c0e5c2f6beee217adf54102f47a3a97fa92c9938`.
 - Extender: the Borland 16-bit DPMI host `DPMI.000` + `RTM.000` (1993).
   `tools/toyvm/dos-disasm.js DPMI.000 463:0` disassembles it (static load
@@ -39,9 +39,49 @@
 
 With `--vcpi` the host gets all the way in: 3825 DE04 pages, page tables in
 EMS pages, a few dozen DE0C round trips for its V86 reflections, RTM loaded,
-JAZZ.EXE's 16-bit protected-mode code running at selector EF.
+JAZZ.EXE's 16-bit protected-mode code running a## The #GP at EF:0208 (dos-jazz, 2026-12-12): DOS allocation strategy
 
-## Where it stops
+"Unhandled exception 000D at 00EF 0208" was not a VCPI fault. Read with
+`tools/toyvm/trace-paged.js`:
+
+- RTM.000 is an MZ loaded at PSP 600h (load seg 610h). Its image tail, from
+  paragraph 1EFEh, holds RTM's own NE header ("NE", [1Ch] = 5 segments,
+  [54h] = F0h).
+- RTM shrinks its block (4A00h, BX=18EDh, ending at 1EEDh). The host then sets
+  the strategy to LAST FIT (5801h, BX=2), allocates 21Dh paragraphs through
+  INT 31h 0100h (reflected INT 21h 4800h), sets first fit back, and zeroes the
+  new block (`rep stosb` at B7:2BB, CX=21C7h).
+- The toy VM ignored AH=58h and gave first fit: 1EEEh, right on RTM's image
+  tail, so the NE header was zeroed. RTM later copies that header through
+  selector 11Fh (base set by INT 31h 0007h, limit 32Fh by 0008h) and loops
+  `mov bx, es:[di+2]` CX = es:[1Ch] = 0 times, which is 65536: past the limit,
+  #GP. DOS's last fit puts the block at the top of memory, clear of the tail.
+- Fix: `Machine.memAlloc` honours first/best/last fit (fix 29 in
+  `docs/dos-on-desktop.md`), test `test/test-toyvm-alloc-strategy.js`.
+  The EF:9BAE fault (base "head") seen with strict checks off was the same
+  zeroed header read as garbage.
+
+## Sound: SETUP's files
+
+Without `SOUNDCRD.INF` the game stops at "SETUP: please run SETUP to
+configure your sound card". SETUP.EXE (text mode) writes, for Sound Blaster
+(Mono) 220h/IRQ 7/DMA 1, quality Medium:
+
+- `SOUNDCRD.INF`, 38 bytes: `FE "PMOD16" FE "MASISBSERIES" 1A 01 00 20 0C
+  "MDRV004D.MUS" 00`.
+- `MDRV004D.MUS` (the SB driver) patched at 10 bytes (0x237, 0x248, 0x250-51,
+  0x254, 0x260, 0x264, 0x268-69, 0x275): port, IRQ, DMA. With SOUNDCRD.INF
+  alone and the unpatched driver the game runs silent (sb-irqs 0); with both,
+  digital sound plays (sb-irqs, audio peak ~0.5).
+
+The entry seeds both through `dos.config` (a latin1 string, and
+`{ from, patch }`). Keys in SETUP: Enter, 3x Down, Enter, Enter x3, Down,
+Enter. `CONFIG.000` is missing on a first run: the game opens its Gameplay
+Options screen first; Escape leaves it.
+
+t selector EF.
+
+## Before the fix: where it stopped
 
 "Unhandled exception 000D at 00EF 0208 ErrCode 0000", 0.05 guest s:
 `mov bx, es:[di+2]` with ES=11Fh (an LDT data segment, limit 32Fh) and
