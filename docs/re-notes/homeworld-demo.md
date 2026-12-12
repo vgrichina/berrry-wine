@@ -1,5 +1,7 @@
 # Homeworld demo
 
+2026-12-12 default-browser first-selection attempt: [mission loading reached; primary SIGTERM before fleet/selection](homeworld-browser-first-owned-ship-selection-20261212.md).
+
 Relic's 1999 3D space RTS, the downloadable demo ("Homeworld Downloadable
 Version", menu shows `Version DLD_05.1`). Registered as `homeworld_demo`.
 
