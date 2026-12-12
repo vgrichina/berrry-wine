@@ -568,3 +568,64 @@ and NEWbox. No native performance/readiness or full acceptance is claimed.
 ## Installer quoting fix and sealed native replay2564, 2026-12-10
 
 [Task2564](diablo-installer-quoting-fix-and-native-replay-20261210T2564.md) fixes the named file-installer shell quoting defect with locally tested argument quoting and uploaded .cjs files, retaining actual stdout/stderr. Native replay COMPLETE: 5/5 d8 + 5/5 SpiderMonkey, 180/180 clean full-hash interval receipts. d8 medianUSER 68730.459ms (64391.116..71341.967), USER/139 494.464ms; sm medianUSER 36017.570ms (35310.566..43084.916), USER/139 259.119ms. CPU sums18 whole engine processes per route, including compile/restore/full verification; prepared2328 remains separate. FPS=guestFps=139/38100.51 publications/abstract guest second, with service-clock/physical/logical-frame caveats. Sealed2552 full-state proof/frozenruntime/all old inputs and38parts unchanged; no capture/prefix rerun/deepergameplay/workers/Heroesedit. NEW bx_84anp7tb archived after SHA/fsync copyback, unforced stop stop_7e806a87d34d9b35, expiry 2026-12-10T12:14:51.880Z, deleteTime=null. Unique2564 retains raw receipts, five-sample summaries where complete, recovery and lifecycle evidence.
+
+## Fresh default browser: first controlled town movement, 2026-12-12
+
+Run `scratch/runs/diablo-default-browser-first-movement-runtime-fix-20261212T4348/`
+used one fresh default browser launch of registered **`diablo_demo`**, with a
+temporary browser profile and fresh VFS. NEW GAME → default WARRIOR → separate
+ordinary name keys **DIABLO** → Enter reached actual Tristram. No save, snapshot,
+old module, CLI clock recipe or historical endpoint was loaded. The four installed
+files matched the maintained recovery record, including executable SHA-256
+`a3fa860165b4fe1add7b89f46173328e33b251087e7b240268f62c13fab0c872`.
+Fresh read-only original-sector derivation reproduced DIABDEMO/STORM from the
+exact installed DIABLO.EXE archive. Source metadata and serialized registered
+manifest were pinned; no file recovery, candidate mutation, substitute DLL or
+new terms acceptance occurred. The outer ZIP identity is the maintained
+authenticated receipt, not a new network fetch.
+
+Two personally inspected neutral views showed the warrior stationary beside
+the cottage, with idle sprite animation and unchanged camera: cottage roof and
+door regions each had zero changed pixels. No autonomous NPC movement was
+visible or credited as player movement. One balanced 60-ms left click on nearby
+clear ground at page `(354,432)` / observed guest `(368,203)` produced visible
+southeast movement. Cottage, tree and river shifted northwest relative to the
+centered warrior; a subsequent view retained the displacement after release and
+pointer movement outside the game. A roof comparison estimates camera translation
+`(-45,-23)` then `(-60,-30)` display pixels; these are image comparisons, not
+guest-coordinate measurements. The controller immediately stopped after those
+first-response/persistence observations. No second movement, dialogue, combat,
+quest, loot or dungeon route was attempted. **No loading/render/input blocker
+was reproduced, so no emulator code change was warranted.**
+
+The tested current-tree module is SHA-256
+`6c42311675ec65be3271647fa7dff9df836a9e2cf77ae2be94903687ae11dafb`.
+Base HEAD was `8c4afbfada4db493b91995f1a40b2cec87320601`; the build included
+foreign DriveType and PocketRamp WAT changes, preserved in `source.patch` and
+compiler facts. This is not a clean-HEAD build claim. All 589 served files matched
+the run's preflight pins. Registered render/audio/thread/clock/CPU defaults were
+unchanged: 512 MiB, main/guest Workers, browser deadline clock, Auto slice.
+DirectDraw CPU/Canvas2D composition was observed. Chrome reported ANGLE/Mesa
+**llvmpipe software rendering**, with software GPU composition and WebGL disabled
+despite the default WebGL selector. No hardware-GPU, FPS, performance or
+audio-quality claim follows.
+
+Node 24 locked full build, five focused input/clock/Stop/load-PE checks and
+authored capture, prearmed mouse release, stale-endpoint refusal, primary-lease
+and exception-collector controls passed before the original. All three mouse
+pairs had release transport ACKs and guest WM_LBUTTONUP trace; final keys/buttons
+were up and input queues empty. The page's document listener did not observe
+mouseup because the existing window capture handler consumes it; release proof
+uses the guest trace, transport ACK and renderer state. Seven name/Enter key
+pairs were trusted and balanced. An initial offline audit incorrectly required
+document mouseup events; its failure and corrected audit are retained, without
+another game run.
+
+Original/controller/native browser scope exited 0 without a signal or native
+leak. Browser stdout/stderr reached EOF; ordinary host Stop acknowledged stopped
+state and released memory. Three guest Worker terminations were observed and
+the collector flushed with zero observed exceptions; independent renderer/nested
+helper retirement ACKs remain unrecorded. All 89 PIDs recorded across five native
+runs were no longer live, and the slot, server and temporary profile were released.
+No box was created (ID/state/expiry/stop receipt all null). Selected named PNGs,
+exact identities, patches, receipts and final `result.json` are in the run.
