@@ -323,11 +323,11 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
-  ;; 348: FindFirstFileW — STUB: unimplemented
+  ;; 348: FindFirstFileW
   (func $handle_FindFirstFileW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; FindFirstFileW(lpFileName, lpFindFileData) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_find_first_file
-      (call $g2w (local.get $arg0)) (local.get $arg1) (i32.const 1)))
+    (i32.store offset=0 (global.get $reg_base) (call $find_first_file_mapped
+      (local.get $arg0) (local.get $arg1) (i32.const 1)))
     (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))

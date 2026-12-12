@@ -3790,10 +3790,31 @@
     (call $ovl_handle_opened (i32.load offset=0 (global.get $reg_base)) (local.get $flags))
   )
 
+  ;; FindFirstFile A/W: the host reads at most MAX_PATH characters from a
+  ;; linear input. Gather the guest pattern, including a split WCHAR/NUL,
+  ;; before the host may overwrite an overlapping WIN32_FIND_DATA buffer.
+  (func $find_first_file_mapped (param $pattern i32) (param $output i32) (param $wide i32) (result i32)
+    (local $chars i32) (local $ch i32) (local $unit i32)
+    (local $bytes i32) (local $wa i32) (local $result i32)
+    (local.set $unit (select (i32.const 2) (i32.const 1) (local.get $wide)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl_char
+        (i32.add (local.get $pattern) (i32.mul (local.get $chars) (local.get $unit))) (local.get $wide)))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $bytes (i32.mul (local.get $chars) (local.get $unit)))
+    (local.set $wa (call $guest_span_in (local.get $pattern) (local.get $bytes)))
+    (local.set $result (call $host_fs_find_first_file
+      (local.get $wa) (local.get $output) (local.get $wide)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
+
   ;; 15: FindFirstFileA(lpFileName, lpFindFileData) — 2 args stdcall
   (func $handle_FindFirstFileA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_find_first_file
-      (call $g2w (local.get $arg0)) (local.get $arg1) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $find_first_file_mapped
+      (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
