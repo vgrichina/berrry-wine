@@ -1,5 +1,66 @@
 # Heroes of Might and Magic II (demo)
 
+## Ordinary first map and released scroll already work (2026-12-12)
+
+Fresh published main `be188fc31ea6257554614b123708ffe13e071a13`, newly
+compiled module SHA-256
+`1879d272a8b977ff4a561a35f341c86726fae96893539e36a449fbf2a2205b6f`,
+reaches the first adventure map through ordinary visible NEW GAME → STANDARD
+GAME → OKAY, with Broken Alliance already selected. One click per control;
+no alternate coordinates, guest changes, backend override or snapshot.
+This is an **already-working result**, not a new rendering/input repair.
+Evidence: `scratch/runs/heroes2-menu-input-runtime-fix-20261212T4004/`,
+especially `original2/`, `verified.json` and the two source/module pin sets.
+
+All fourteen registered original archive files, including `H2DEMOW.EXE`
+SHA-256 `d1ae170c8e1138913bcdb9e9e04b59d9b0b4be0c61b93043de6496876d55b87e`,
+match the existing `h2demo.zip` with SHA-1
+`f324b626e69a6e087364be5f69e5dd13dde814d2`. No recovery, installation,
+configuration write or EULA acceptance was needed. Registered `/R0`, default
+Worker/deadline clock and running 44100 Hz audio were preserved. All generated
+state stayed in the isolated browser's VFS/registry/profile.
+
+The visible menu now fills its source. Its only visible top-level window and
+client are 640×480 at (0,0), owned by guest TID 1. Primary slot 1 is 640×480×8,
+pitch 640, 307200 bytes; the actual fallback-copy destination, copy layer and
+GDI backing are also 640×480. Logical exclusive transform is identity. At the
+1024×768 browser viewport, the ordinary presentation viewport maps that source
+to 684×513 at (0,11) inside the 684×536 presentation canvas; its DOM bounds
+start at page (10,194). These are observed extents, not a title-specific scale.
+There was no hidden modal, incompatible mode or smaller menu artwork in this
+run. This does not retroactively diagnose the December 1 module.
+
+Trusted DOM button-downs at page (568,445), (576,284), (314,605) reached the
+ordinary renderer, queue and `check_input` as guest (522,223), (529,73),
+(284,374), with matching DOWN/UP masks. Each caused the expected visible next
+screen, establishing game consumption beyond WM dispatch alone. The document
+observer did not independently see the canvas button-ups because the earlier
+window release listener intercepts them; renderer release and actual host
+queue consumption are retained. The first scope's asynchronously read public
+MSG samples are non-atomic and are not used as callback/hit-test proof.
+
+On the map, one 385 ms right-edge hover, then pointer return to neutral guest
+(364,257), scrolled the camera. A fixed castle-roof RGB template translates
+exactly −171 screen pixels; the unchanged-position comparison differs. The
+released frame retains the full HUD, buttons are zero, and no movement click,
+combat, town action or turn advancement followed. Stop immediately released
+guest memory; Chrome exited 0 with both output streams closed and its disk
+TMP removed. The supervisor reports no leaked processes.
+
+An earlier fresh scope at published `b7712b36957b7c183924ec7ede9b21f13a96a931`
+also reached the map, but an external incoming SIGTERM ended its supervisor
+(143) before the scroll. Chrome was killed; orderly guest memory release is
+UNKNOWN for that scope. Its logs/closure are preserved. A subsequent scroll
+helper refused the closed scope before contacting any endpoint. Only the
+separate fresh scope above establishes complete input and Stop closure.
+
+No production change or causal RED/GREEN fixture was warranted. Node 24.18.1
+locked full build, browser Worker input-focus, exclusive touch/fit, terminal
+Stop and `check-load-pe-callers` checks pass. Both freshly compiled modules'
+157 compiler inputs and all 328 distinct served scope/path pins were verified;
+all fourteen originals remain unchanged. No historical renderer restoration
+or uniform 0.75-scale claim is made.
+
 ## First-menu geometry with the host layer correction (2026-12-01)
 
 One fresh registered `heroes2_demo` `/R0` original measured the actual first
