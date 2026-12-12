@@ -99,6 +99,29 @@ node tools/profile-web-frames.js --app=blobby_volley --seconds=20 --query='?debu
 
 **Rule:** before adding a `console.log` to source, check that none of the above already covers it. If tracing a new primitive that isn't wrapped yet, add a `wrap(...)` entry to the `gdi` block (or the appropriate one) — that investment pays off on every future session. Source stays clean between sessions; tracing is a runtime flag, not an edit.
 
+### WebGL executor per-draw cost (render Worker)
+
+The GPU-stream WebGL executor (`lib/gpu-stream-webgl.js` on
+`lib/gpu-backend.js`) is plain JS run per draw: Spelunky Classic makes ~217
+draws per present, dx_boids ~118, Quake III ~37. Since 2026-12-12 a draw
+builds no strings, arrays or closures on its hot path: the program choice is
+memoized per shader (`_programMemoHit`: same layout, raster fields the key
+reads, and per-slot texture/sampler identity or same-shape image), the draw
+uniforms are numbered (`U`, `U_NAMES`) with a per-program value mirror
+(`_u4`/`_u1`) in front of `setUniform`, blend/stencil/logic state use integer
+keys and tables built once (`getExtension` once, not per draw), attribute lists
+are cached per layout, 2D texture parameters per program memo, and the
+backend's capability/viewport/depth/stencil/cull setters compare before they
+allocate. Measure it by replaying a GPSD dump (`test/run.js
+--gpu-stream-dump=F`) through the executor in a Worker on an OffscreenCanvas,
+skipping draws before the timed window and timing per PRESENT record; frames
+are hashed per present for the exactness check. Laptop M1, load 30-56,
+4 interleaved reps, mean of the middle two rep means, ms per present base →
+fix: WebKit Spelunky 3.16 → 1.34, boids 1.40 → 0.59, Quake III 0.77 → 0.54;
+Chrome Spelunky 2.89 → 2.20, boids 1.40 → 1.12, Quake III neutral. Frames
+were byte-identical base/fix in Chrome, WebKit and headless-gl. Scripts and
+data: `scratch/runs/20261212-webgl-draw/` (`scripts/bench-browser.js`).
+
 ### Tiled software raster helpers (on by default for the software renderer)
 
 Whenever the native software executor rasterizes (`?gl-gps=software`,
