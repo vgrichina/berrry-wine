@@ -109,3 +109,76 @@ unproven); later baseline traps and the successful candidate acknowledged memory
 release and closed their browsers. A local candidate observation formatter
 failed on a null renderer-status result after saving the valid world observation
 and screenshot; the game did not fail. No closed endpoint was contacted again.
+
+## 2026-12-12: original Miles sample audio and PCM silence
+
+The original already produced varying startup sample audio; its running
+AudioContext alone had not established that. A bounded browser trace found a
+separate, reproduced DirectSound defect: the device-owned primary ring began
+as zero bytes, then Miles selected unsigned 8-bit PCM and played it looping.
+That ring added constant full-scale -1.0 to the independently mixed secondary
+voice. Thirty idle master-output windows had min=max=mean=-1, AC RMS=0 while
+both worklets continued draining. This was incorrect silence encoding, not an
+absent Miles decoder.
+
+The original `mss32.dll` executes as a guest PE through `lib/dll-registry.js`;
+there is no separate JavaScript AIL handler layer. Built-in named public-export
+counters observed `AIL_quick_startup`, `AIL_quick_handles`, six provider
+enumerations, `AIL_open_3D_provider`, twelve sample allocations and sample
+initialization, then `AIL_set_named_sample_file` -> volume -> `AIL_start_sample`.
+The ordinary title/menu/New Game/sewer route observed eight named-file/start
+pairs, twelve volume calls and six pan calls. The provider-open observation
+does not prove 3D sample playback. No armed AIL 3D-sample, stream or loop-setter
+entry was observed on this route; their behavior remains unverified.
+
+Built-in Win32/host traces followed the native driver through DirectSoundCreate,
+primary SetFormat/Play and secondary Play, including the initial driver probe
+and reopen. The live rings were 65536 and 4416 bytes, stereo unsigned PCM8 at
+22050 Hz. Miles repeatedly locked/unlocked alternating 2208-byte halves of the
+secondary ring; `voice_refresh_ring` handed those writes to the existing shared
+memory AudioWorklet path. The observed route did not use waveOut streaming.
+
+`handle_IDirectSound_CreateSoundBuffer` now initializes secondary PCM8 storage
+to 128 (PCM16 remains zero). Primary SetFormat initializes its ring to the
+correct silence when sample depth changes; applying the same depth preserves
+caller PCM. No decoder, gain, pan, rate, loop, callback or completion mechanism
+was replaced. `test/test-directsound-pcm-silence.js` drives actual public x86
+COM calls on real guest TIDs 1..16, production shared-heap output authority and
+the production host/worklet processor with authored samples. All 128
+primary/secondary, mono/stereo, PCM8/PCM16 cases pass, including caller and
+allocation guards, exact PCM output, live depth changes, invalid-format
+preservation, Stop/replay and retired endpoint isolation. The same final test
+fails on the unchanged module's first PCM8 primary silence check. Twelve
+additional focused DirectSound, Miles, BASS, lifecycle and LoadPE checks passed,
+as did the Node24 locked full build.
+
+A fresh original browser run reached the sewer through Single Player / New
+Game / default Purgatory and the completed briefing. Passive master-output
+measurements recorded 147 varying 2048-frame windows, including 92 during
+level entry; the first level window ranged -0.578125..0.6484375 with AC RMS
+0.1807766. Maximum level AC RMS was 0.583080. The intervening 1100 idle windows
+were exactly zero. Each real worklet reported 9526784 bytes consumed before
+Stop (this includes silence, not that many nonzero decoded bytes). These
+measurements establish original sample PCM delivery through the browser mix;
+subjective speaker output, sound quality, streams and complete Windows audio
+parity remain unverified. Only analyser statistics were retained, no audio.
+The default registered app, DirectX 4.07 startupRegistry, Worker, audio, deadline
+clock and renderer settings were retained; no forced backend or timing budget
+was used. Trace instrumentation is diagnostic, not a performance measurement.
+
+Stopped in the sewer without walking, firing or combat input. Stop acknowledged
+guest memory release, Chrome exited 0 with both output EOFs, and the loopback
+server/profile closed. An earlier candidate reached the New Game menu but
+received an incoming SIGTERM before its deadline; sender and guest-memory
+release are unknown. Its propagation audit and closed-scope failure are
+retained separately; no stale endpoint was contacted. The fresh sewer run
+closed normally. All 659 originals and the browser manifest still match the
+prior 3856 pins; no recovery, installer execution, EULA acceptance, media or
+configuration write to the installed fixture was needed. Browser external
+requests were disabled, ICE servers empty and timezone fixed to Etc/UTC.
+
+Evidence: `scratch/runs/requiem-original-miles-audio-compatibility-fix-20261212T4148/`.
+Baseline module SHA-256 `3b327393dda25fb0b082e737bf0e6870a1ef4bba386172ce2542a43fb1b909e2`;
+candidate `47a18c5313a9d3b0cdbb626c1e9aad67ccf111f94c5f121985e928d9c3835ce7`.
+All 158 compiler inputs matched the published baseline except the owned audio
+change; the final locked build reproduced the candidate module exactly.

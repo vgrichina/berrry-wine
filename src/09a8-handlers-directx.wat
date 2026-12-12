@@ -9580,7 +9580,11 @@
               (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
               (return)))
           (local.set $buf_wa (call $g2w (local.get $buf_guest)))
-          (call $zero_memory (local.get $buf_wa) (local.get $buf_size))
+          ;; PCM8 is unsigned: its quiet midpoint is 128, not zero (-1.0).
+          (memory.fill (local.get $buf_wa)
+            (select (i32.const 128) (i32.const 0)
+              (i32.eq (i32.load16_u offset=14 (local.get $fmt_wa)) (i32.const 8)))
+            (local.get $buf_size))
           (store.field DxObject misc1 (local.get $entry) (local.get $buf_wa))))
         ;; Store buffer size in w/h fields
         (i32.store (i32.add (local.get $entry) (i32.const 12)) (local.get $buf_size))
@@ -10614,6 +10618,17 @@
       (then
         (drop (call $host_voice_close (local.get $handle)))
         (store.field DxObject misc0 (local.get $entry) (i32.const 0))))
+    ;; Re-encode the device-owned primary ring's silence when its sample
+    ;; depth changes. A zeroed ring played as unsigned PCM8 adds a full-scale
+    ;; DC offset to every independently mixed secondary voice (Miles).
+    ;; Reapplying the same encoding must preserve caller-written PCM.
+    (if (i32.ne (load.field DxObject pitch (local.get $entry))
+                (i32.load16_u offset=14 (local.get $wa)))
+      (then
+        (memory.fill (load.field DxObject misc1 (local.get $entry))
+          (select (i32.const 128) (i32.const 0)
+            (i32.eq (i32.load16_u offset=14 (local.get $wa)) (i32.const 8)))
+          (i32.load offset=12 (local.get $entry)))))
     (store.field DxObject bpp (local.get $entry) (i32.load16_u (i32.add (local.get $wa) (i32.const 2)))) ;; nChannels
     (store.field DxObject pitch (local.get $entry) (i32.load16_u (i32.add (local.get $wa) (i32.const 14)))) ;; wBitsPerSample
     (store.field DxObject misc2 (local.get $entry) (i32.load (i32.add (local.get $wa) (i32.const 4)))) ;; nSamplesPerSec
