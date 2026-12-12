@@ -36,9 +36,16 @@ Rock Zone and the race at ~117 s; Enter dismisses its help box, and the car
 drives with the arrows. Script: `45:key:Enter,58:key:Enter,62:key:V,63:key:G`,
 then `key:Enter` at 66,70,74,80,84,90,96,102,108,121 and `down:ArrowUp` at 123.
 
-Speed: the menus run at ~31 changed fps, a race at only 3-7 at the default
-10 MIPS (host 34-50 MIPS headless, so the guest runs ahead of real time
-there). It wants a faster machine; not raised without a box measurement.
+Speed: the menus run at ~31 changed fps, a race at 3-7 at 10 MIPS. Raised
+to **40 MIPS 486** (2026-12-12, run `scratch/runs/20261212T1045Z-dos-polish/`):
+race window guest s125-141, changed fps 3.1 / 7.6 / 7.8 / 11.2 / 16 at
+10 (386) / 20 / 25 / 30 / 40 (486), host CPU 72 / 123 / 144 / 131 / 196 ms per
+guest s headless on the bench box. Chrome: M1 at 25 MIPS 150 + 13 ms per s
+(84% spare), box at 40 162 + 14 (82%). At 10 the race ran slow: the first lap
+had not ended 48 guest s after the lights, against 19-27 s laps at 20, 30 and
+40 (`box/drspeed/`, a PNG every guest second). The same key times land on
+different races at different speeds, so the tracks differ; still, the race
+advances per drawn frame, and 16 fps is below the period machines'.
 
 `SETUP.EXE` runs (Choose Sound Card menu) and writes `DR.CFG`.
 

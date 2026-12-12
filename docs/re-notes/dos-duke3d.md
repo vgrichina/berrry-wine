@@ -73,6 +73,12 @@ That is about 0.18 s of host CPU per guest second in E1L1 on that box, against a
 - On b71dc6c51, before fix 26 (`dos-b71/`), all 3 reps stalled at "Loading palette/lookups." at 0.5 MIPS, with 840 ms guest per s and 9% headroom.
 - So in Chrome, 10 MIPS now leaves room on the M1. A `mips` raise could be measured next.
 
+**Raised to 30 MIPS (2026-12-12, dos-polish).** Run `scratch/runs/20261212T1045Z-dos-polish/` (`page/` M1, `boxpage/` and `box/` bench box), same E1L1 window.
+
+- M1 Chrome 158, new headless, 2 reps: 10 MIPS 201-213 + 13 ms (77-79%), 20: 359-464 + 13-17 (52-63%), 25: 512-521 + 14 (47%), **30: 623-667 + 14 (32-36%, worst second 711-799 ms)**, 22.4 changed fps against 5.4 at 10.
+- Bench box Chrome 151: 10: 267 + 22 (71%), 20: 278 (71%), 25: 353 (63%), 30: 453 + 16 (53%). Headless box host CPU per guest s: 166 / 276 / 400 / 456 ms at 10 / 20 / 25 / 30.
+- Game speed: Left arrow held from guest s64; `angle.js` reads the view angle (u16 at linear 2B3100h) in `mem:` dumps at s64.5 and s66.5: 1830 angle units turned in those 2 guest s at 10 MIPS, 1800 at 25 (`duke-speed.sh`). The Build clock is the PIT, so more MIPS only draws more frames.
+
 ## Reaching gameplay headless
 
 Enter on the title skips to the demo; Enter every 3 s from 36 s walks New Game -> L.A. Meltdown -> Let's Rock and starts E1L1 (Hollywood Holocaust) at about 60 s.

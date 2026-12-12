@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "eea2ca099d940059c96482e1971b8512ba71003cdcedf571ddb51c9ec9b90062",
+      "sha256": "752e9bd90d944d6de8a9e8206bebaf6358ff464f08d3b119d1f341edc517fc9b",
+      "reason": "Data-only registry change: per-app dos.mips/dos.cpu for dos_duke3d, dos_deathrally, dos_descent and dos_rott, and their comments (toy VM machine speed). No Win32 callback, host boundary, run entry or ownership path changes."
+    }
+  ]
+}
