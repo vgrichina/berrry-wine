@@ -267,8 +267,9 @@
   ;; Program header: +0 gen +4 head eip +8 nwins +12 wins +16 enters
   ;; +20 blocks +24 head exits +28 window epoch +32 work (a trace's x86
   ;; instructions retired, summed over its exits' WORK ops; 0 for a loop)
-  ;; +36..+47 unused.
-  (global $UOP_HDR        i32 (i32.const 48))
+  ;; +36..+47 census only; +48 tile extent, +52 chained-into mark, +56 enters
+  ;; at the eviction cursor's last pass (see $uop_place).
+  (global $UOP_HDR        i32 (i32.const 64))
   ;; Set by 84 WORK on the way out of a trace program, read and cleared by
   ;; the enter op.
   (global $uop_xwork (mut i32) (i32.const 0))
@@ -677,6 +678,7 @@
   ;;  11 live       head, enters, blocks, work   (each live program in the arena
   ;;                at exit, including ones a map way no longer names)
   ;;  12 mega kill  head, enters, blocks, work   (killed at a megamorphic ICG)
+  ;;  20 evicted    head, enters, blocks, work   (--uop-evict's cursor took it)
   ;;  13 exits      head, dominant exit EIP (Misra-Gries), its net count, exits
   ;;                to a cut landing; follows every 2, 3, 10, 11 and 12
   ;; and what a program was built from (07e, at install, before its kind 1):
@@ -4746,7 +4748,7 @@
     (i32.add (local.get $pc) (i32.const 32)))
 
   ;; ===================================================================
-  ;; Installation. A program header, $UOP_HDR (48) bytes, precedes its code:
+  ;; Installation. A program header, $UOP_HDR (64) bytes, precedes its code:
   ;;   +0 gen   ($uop_gen at install; a killed program holds 0; necessary
   ;;            for "live" but not sufficient -- see $uop_live)
   ;;   +4 head  (the guest EIP it is entered at)
@@ -4755,6 +4757,10 @@
   ;;   +24 exits back to the head
   ;;   +28 the $UOP_WIN_EPOCH its windows were last poisoned under
   ;;   +32 work: x86 instructions its exits' WORK ops credited (traces only)
+  ;;   +36..+47 --uop-census exit statistics
+  ;;   +48 tile extent: the arena bytes this placement owns, header included
+  ;;   +52 set when a RET/CALL chain ran it; +56 +16 at the cursor's last pass
+  ;;       (both $uop_place's heat test)
   ;; ===================================================================
 
   ;; The verdict map is 1024 sets of four {eip, pc} ways (32 bytes a set, the
@@ -5239,7 +5245,8 @@
     ;; generation's programs now fails $uop_live, whatever lands on the bytes.
     (memory.fill (i32.add (global.get $uop_arena) (global.get $uop_starts_off))
                  (i32.const 0) (global.get $UOP_STARTS_BYTES))
-    (global.set $uop_alloc (i32.const 0)))
+    (global.set $uop_alloc (i32.const 0))
+    (global.set $uop_top (i32.const 0)))
   ;; ... and when the code itself may have changed, the verdicts on it too:
   ;; forget every retired and declined marker ($uop_mark_dead).
   (func $uop_flush_all
@@ -5255,6 +5262,160 @@
     (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x2E00))
                  (i32.const 0) (i32.const 256))
     (global.set $uop_icg_retire (i32.const 0)))
+
+  ;; ---- ring eviction (--uop-evict=N) ------------------------------------
+  ;; With the arena full, $uop_flush drops every program, and on UT2003 98.7%
+  ;; of repeat compiles were heads recompiling after such a flush (15 in a
+  ;; 300-batch window, docs/re-notes/ut2003-where-time-goes-20261211.md).
+  ;; N > 0 places programs with a CLOCK cursor instead: the arena below
+  ;; $uop_top is tiled by placements (header +48 is a tile's extent; a dead
+  ;; program or a gen-0 filler is a tile too), $uop_alloc is the cursor, and a
+  ;; placement takes the tiles in [cursor, cursor+bytes), wrapping to 0 at the
+  ;; end of the code area. A live tile entered N times since the cursor last
+  ;; passed it (+16 against +56), or chained into at all (+52), is hot: the
+  ;; cursor passes over it, clearing its marks, and the placement starts after
+  ;; it. Everything else in the way is evicted. A hot tile's marks are cleared
+  ;; as it is passed, so a placement ends within two laps; a third wrap falls
+  ;; back to the full flush.
+  ;;
+  ;; Exactness: programs never move. An evicted program loses what a flush
+  ;; takes from it -- its start bit and gen word ($uop_live fails), its map
+  ;; way, its ranges -- so the only references that outlive it are enter ops
+  ;; and chain hints, which already check the head EIP because a flush reuses
+  ;; addresses the same way. S1 variants (0x200) link programs to each other
+  ;; by address, so with S1 on this falls back to the full flush.
+  (global $uop_evict (mut i32) (i32.const 1))
+  (global $uop_top (mut i32) (i32.const 0))
+  (global $uop_place_ext (mut i32) (i32.const 0))
+  (global $uop_place_next (mut i32) (i32.const 0))
+  (global $uop_evicted (mut i32) (i32.const 0))
+  (global $uop_evict_skips (mut i32) (i32.const 0))
+  (global $uop_evict_runs (mut i32) (i32.const 0))
+  (func (export "set_uop_evict") (param $n i32)
+    (local.set $n (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0))))
+    (if (i32.eq (local.get $n) (global.get $uop_evict)) (then (return)))
+    (global.set $uop_evict (local.get $n))
+    ;; the old policy leaves no tiling behind it
+    (call $uop_flush))
+  (func (export "get_uop_evict") (result i32) (global.get $uop_evict))
+  ;; Is the tile at $p worth keeping? Clears its marks either way.
+  (func $uop_tile_hot (param $p i32) (result i32)
+    (local $n i32) (local $hot i32)
+    (if (i32.eqz (call $uop_live (local.get $p))) (then (return (i32.const 0))))
+    (local.set $n (i32.load offset=16 (local.get $p)))
+    (local.set $hot
+      (i32.or (i32.ge_u (i32.sub (local.get $n) (i32.load offset=56 (local.get $p))) (global.get $uop_evict))
+              (i32.ne (i32.load offset=52 (local.get $p)) (i32.const 0))))
+    (i32.store offset=56 (local.get $p) (local.get $n))
+    (i32.store offset=52 (local.get $p) (i32.const 0))
+    (local.get $hot))
+  ;; Drop the ranges of every program placed in [lo, hi).
+  (func $uop_drop_ranges_in (param $lo i32) (param $hi i32)
+    (local $i i32) (local $e i32) (local $last i32)
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $i) (global.get $uop_nranges)))
+      (local.set $e (i32.add (i32.add (global.get $uop_arena) (global.get $uop_ranges_off))
+                             (i32.mul (local.get $i) (i32.const 12))))
+      (if (i32.lt_u (i32.sub (i32.load offset=8 (local.get $e)) (local.get $lo))
+                    (i32.sub (local.get $hi) (local.get $lo)))
+        (then
+          (global.set $uop_nranges (i32.sub (global.get $uop_nranges) (i32.const 1)))
+          (local.set $last (i32.add (i32.add (global.get $uop_arena) (global.get $uop_ranges_off))
+                                    (i32.mul (global.get $uop_nranges) (i32.const 12))))
+          (i32.store (local.get $e) (i32.load (local.get $last)))
+          (i32.store offset=4 (local.get $e) (i32.load offset=4 (local.get $last)))
+          (i32.store offset=8 (local.get $e) (i32.load offset=8 (local.get $last)))
+          (global.set $uop_cw_stale (i32.const 1))
+          (br $l)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $l))))
+  ;; Evict every tile in arena offsets [lo, hi) (tile boundaries).
+  (func $uop_reclaim (param $lo i32) (param $hi i32)
+    (local $o i32) (local $p i32) (local $s i32) (local $b i32)
+    (if (i32.ge_u (local.get $lo) (local.get $hi)) (then (return)))
+    (global.set $uop_evict_runs (i32.add (global.get $uop_evict_runs) (i32.const 1)))
+    (local.set $o (local.get $lo))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $o) (local.get $hi)))
+      (local.set $p (i32.add (global.get $uop_arena) (local.get $o)))
+      (if (call $uop_live (local.get $p))
+        (then
+          (global.set $uop_evicted (i32.add (global.get $uop_evicted) (i32.const 1)))
+          (if (global.get $uop_census) (then (call $uop_census_prog (i32.const 20) (local.get $p))))
+          (local.set $s (call $uop_map_slot (i32.load offset=4 (local.get $p))))
+          (if (i32.ne (local.get $s) (i32.const 0))
+            (then (if (i32.eq (i32.load offset=4 (local.get $s)) (local.get $p))
+              (then (i32.store offset=4 (local.get $s) (i32.const 0))))))))
+      (i32.store (local.get $p) (i32.const 0))
+      (local.set $b (call $uop_start_byte (local.get $p)))
+      (if (local.get $b)
+        (then (i32.store8 (local.get $b)
+                (i32.and (i32.load8_u (local.get $b))
+                         (i32.xor (call $uop_start_bit (local.get $p)) (i32.const -1))))))
+      (local.set $o (i32.add (local.get $o) (i32.load offset=48 (local.get $p))))
+      (br $l)))
+    (call $uop_drop_ranges_in (i32.add (global.get $uop_arena) (local.get $lo))
+                              (i32.add (global.get $uop_arena) (local.get $hi))))
+  ;; Where the next program of $bytes goes. Sets $uop_place_ext (the tile's
+  ;; extent, for header +48) and $uop_place_next (the cursor once the
+  ;; compile succeeds; the compiler stores it into $uop_alloc).
+  (func $uop_place (param $bytes i32) (result i32)
+    (local $al i32) (local $c i32) (local $t i32) (local $sz i32) (local $wraps i32) (local $end i32)
+    (local.set $al (i32.and (i32.add (local.get $bytes) (i32.const 15)) (i32.const -16)))
+    (if (i32.or (i32.eqz (global.get $uop_evict))
+                (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x200)) (i32.const 0)))
+      (then
+        (if (i32.gt_u (i32.add (global.get $uop_alloc) (local.get $bytes)) (global.get $uop_code_bytes))
+          (then (call $uop_flush) (global.set $uc_flushes (i32.add (global.get $uc_flushes) (i32.const 1)))))
+        (global.set $uop_place_ext (local.get $al))
+        (global.set $uop_place_next (i32.add (global.get $uop_alloc) (local.get $al)))
+        (return (i32.add (global.get $uop_arena) (global.get $uop_alloc)))))
+    (local.set $c (global.get $uop_alloc))
+    (block $found (loop $scan
+      (if (i32.gt_u (i32.add (local.get $c) (local.get $al)) (global.get $uop_code_bytes))
+        (then
+          (local.set $wraps (i32.add (local.get $wraps) (i32.const 1)))
+          (local.set $c (i32.const 0))
+          (if (i32.gt_u (local.get $wraps) (i32.const 2))
+            (then (call $uop_flush)
+                  (global.set $uc_flushes (i32.add (global.get $uc_flushes) (i32.const 1)))
+                  (local.set $t (i32.const 0))
+                  (br $found)))))
+      (local.set $t (local.get $c))
+      (block $walked (loop $w
+        (br_if $walked (i32.ge_u (local.get $t) (i32.add (local.get $c) (local.get $al))))
+        (br_if $walked (i32.ge_u (local.get $t) (global.get $uop_top)))
+        (local.set $sz (i32.load offset=48 (i32.add (global.get $uop_arena) (local.get $t))))
+        ;; every tile is at least a header; anything else is a broken tiling,
+        ;; and the flush is always a correct answer
+        (if (i32.lt_u (local.get $sz) (global.get $UOP_HDR))
+          (then (call $uop_flush)
+                (global.set $uc_flushes (i32.add (global.get $uc_flushes) (i32.const 1)))
+                (local.set $c (i32.const 0)) (local.set $t (i32.const 0))
+                (br $found)))
+        (if (call $uop_tile_hot (i32.add (global.get $uop_arena) (local.get $t)))
+          (then (global.set $uop_evict_skips (i32.add (global.get $uop_evict_skips) (i32.const 1)))
+                (local.set $c (i32.add (local.get $t) (local.get $sz)))
+                (br $scan)))
+        (local.set $t (i32.add (local.get $t) (local.get $sz)))
+        (br $w)))))
+    (call $uop_reclaim (local.get $c) (local.get $t))
+    ;; what the reclaimed tiles leave past this program: its own slack when
+    ;; too small to be a tile, else a filler tile the cursor takes next
+    (local.set $end (i32.add (local.get $c) (local.get $al)))
+    (global.set $uop_place_ext (local.get $al))
+    (if (i32.gt_u (local.get $t) (local.get $end))
+      (then
+        (if (i32.lt_u (i32.sub (local.get $t) (local.get $end)) (global.get $UOP_HDR))
+          (then (global.set $uop_place_ext (i32.sub (local.get $t) (local.get $c))))
+          (else
+            (memory.fill (i32.add (global.get $uop_arena) (local.get $end)) (i32.const 0) (global.get $UOP_HDR))
+            (i32.store offset=48 (i32.add (global.get $uop_arena) (local.get $end))
+              (i32.sub (local.get $t) (local.get $end)))))))
+    (global.set $uop_place_next (i32.add (local.get $c) (global.get $uop_place_ext)))
+    (if (i32.gt_u (global.get $uop_place_next) (global.get $uop_top))
+      (then (global.set $uop_top (global.get $uop_place_next))))
+    (i32.add (global.get $uop_arena) (local.get $c)))
 
   ;; Cut-exit landings (docs/uop-tier-design.md section 21.6). A trace's
   ;; straight-line cut EXITs to an address in the middle of the threaded
@@ -5460,6 +5621,9 @@
     ;; Spelunky's boot chained a RET into another head's program at batch
     ;; 3022 and returned to a wild EIP.
     (if (i32.ne (i32.load offset=4 (local.get $op)) (local.get $eip)) (then (return (i32.const 0))))
+    ;; a chain does not count as an enter: the eviction cursor's heat mark
+    ;; (stored here, before the window reset, so $op dies before that call)
+    (i32.store offset=52 (local.get $op) (i32.const 1))
     (local.set $run (local.get $op))
     (if (i32.lt_s (i32.load offset=8 (local.get $op)) (i32.const 0))
       (then (if (call $uop_hdr_bad (local.get $op)) (then (return (i32.const 0))))
@@ -5515,7 +5679,11 @@
             (if (i32.ne (local.get $op) (i32.const 0))
               (then (if (call $uop_live (local.get $op))
                 (then (if (i32.eq (i32.load offset=4 (local.get $op)) (local.get $eip))
-                  (then (global.set $uop_pic_hits (i32.add (global.get $uop_pic_hits) (i32.const 1)))
+                  ;; the eviction cursor's heat mark, as in $uop_ret_chain
+                  ;; (here and on the fill below rather than after the merge,
+                  ;; where it costs TurboFan a reload-heavy tail)
+                  (then (i32.store offset=52 (local.get $op) (i32.const 1))
+                        (global.set $uop_pic_hits (i32.add (global.get $uop_pic_hits) (i32.const 1)))
                         (br $hit)))))))))
         (local.set $k (i32.add (local.get $k) (i32.const 1)))
         (br_if $l (i32.lt_u (local.get $k) (local.get $n))))
@@ -5530,6 +5698,7 @@
         (then (i64.store offset=8 (local.get $c) (i64.load (local.get $c)))))
       (i32.store (local.get $c) (local.get $eip))
       (i32.store offset=4 (local.get $c) (local.get $op))
+      (i32.store offset=52 (local.get $op) (i32.const 1))
       (global.set $uop_pic_fills (i32.add (global.get $uop_pic_fills) (i32.const 1))))
     (local.set $run (local.get $op))
     (if (i32.lt_s (i32.load offset=8 (local.get $op)) (i32.const 0))
@@ -5790,6 +5959,10 @@
     ;; 21 sites found megamorphic, 22 programs killed for one (section 23)
     (if (i32.eq (local.get $which) (i32.const 21)) (then (return (global.get $uop_icg_megas))))
     (if (i32.eq (local.get $which) (i32.const 22)) (then (return (global.get $uop_icg_mkills))))
+    ;; 23 programs evicted, 24 hot tiles the cursor passed over, 25 reclaims
+    (if (i32.eq (local.get $which) (i32.const 23)) (then (return (global.get $uop_evicted))))
+    (if (i32.eq (local.get $which) (i32.const 24)) (then (return (global.get $uop_evict_skips))))
+    (if (i32.eq (local.get $which) (i32.const 25)) (then (return (global.get $uop_evict_runs))))
     (i32.const 0))
   ;; Where the lowering may write: 0 code base, 1 code bytes, 2 temps base,
   ;; 3 windows base.

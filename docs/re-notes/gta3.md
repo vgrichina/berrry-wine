@@ -876,7 +876,13 @@ x87 interpreter ~14%, D3D front end ~9%, hot gate ~7%, Win32 API ~4%.
 * **Main thread dispatch mix**: x87 is 31% of interpreted dispatches (`$th_fpu_reg` 14.7%,
   `$th_fpu_mem_ro` 14.1%, `$th_fpu_mem` 2.6%), but only ~14% of wasm time: the x87 arms are
   cheap per op. µop census (main): declined heads are call-shaped (`ret` 1.28M entries,
-  `call` 0.31M, `ret imm` 0.14M, no-backedge); 23.9% repeat compiles.
+  `call` 0.31M, `ret imm` 0.14M, no-backedge); 23.9% repeat compiles. Ring eviction
+  (`--uop-evict`, default since 2026-12-12, `docs/uop-tier-design.md` §38) takes the main
+  instance's compiles from snapshot to window end 2793 → 2260 and its flushes 3 → 0, and
+  instructions in the drive window −2.1..−4.5% (minimum per arm, three arena sizes). The
+  window needs `--branch-clock` on both the snapshot and the run to compare arms: without
+  it each build's snapshot is a different guest state (−3.7% instructions between two
+  builds that differ only in a header size).
 * `_getptd` (exe+0x5c4f80, 5 blocks, 5% of block entries, ~22 calls per batch) costs
   nothing visible: its GetLastError/TlsGetValue/SetLastError are WAT fast paths.
 

@@ -148,6 +148,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --uop-hot-age=N: halve every sticky hot count each N hot-table bumps
   // (07c $bx_hot_age; 0 = never, the section-21.5 behaviour; §22).
   const UOP_HOT_AGE = getArg('uop-hot-age', null);
+  // --uop-evict=N: a full uop arena evicts cold programs with a CLOCK cursor
+  // instead of flushing all (07d $uop_place; N = enters since the cursor's
+  // last pass that keep a program; 0 = the full flush).
+  const UOP_EVICT = getArg('uop-evict', null);
   // --uop-desk-bump: $run's desk counts indirect jmp/call targets, API returns
   // and batch starts toward the hot gate as well (04 $uop_desk_bump; off by
   // default, docs/uop-tier-design.md section 37.8).
@@ -449,6 +453,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (NO_UOP_VOLATILE) inheritWasm('set_uop_volatile', 0);
     if (NO_UOP_HOT_STICKY) inheritWasm('set_uop_hot_sticky', 0);
     if (UOP_HOT_AGE !== null) inheritWasm('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
+    if (UOP_EVICT !== null) inheritWasm('set_uop_evict', Number(UOP_EVICT) | 0);
     if (UOP_DESK_BUMP) inheritWasm('set_uop_desk_bump', 1);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
@@ -494,6 +499,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (NO_UOP_VOLATILE && available('set_uop_volatile')) set('set_uop_volatile', 0);
       if (NO_UOP_HOT_STICKY && available('set_uop_hot_sticky')) set('set_uop_hot_sticky', 0);
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
+      if (UOP_EVICT !== null && available('set_uop_evict')) set('set_uop_evict', Number(UOP_EVICT) | 0);
       if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);

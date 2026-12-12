@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "0df3111d24da59780894d80bed091e907ba8184a8063de4001d36b98c8222bad",
+      "sha256": "d7b36c9c2bb502d34d7de54fb1d54a55520ae27077bf8fb5c3ea4944c75f15ae",
+      "reason": "Review 20261211 uop-evict: one inherited runtime-policy setter row (set_uop_evict / get_uop_evict, --uop-evict=N) beside set_uop_hot_age. No callback, timer, guest entry or lifetime change."
+    }
+  ]
+}

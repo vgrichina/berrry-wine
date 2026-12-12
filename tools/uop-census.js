@@ -129,7 +129,8 @@ for (let i = 0; i + 4 < vals.length; i++) {
   if ((vals[i] & 0xFFFF0000) >>> 0 !== 0xC5E50000) continue;
   const k = vals[i] & 0xFFFF;
   // 10-18 (program lifetimes, exits, shape, retries) are read by tools/uop-census-diff.js
-  if (k < 1 || k > 19) continue;
+  // 20 is a program the --uop-evict cursor evicted (07d $uop_reclaim)
+  if (k < 1 || k > 20) continue;
   recs.push({ k, a: vals[i + 1], b: vals[i + 2], c: vals[i + 3], d: vals[i + 4] });
   i += 4;
 }
@@ -144,10 +145,10 @@ const head = eip => {
   let h = heads.get(eip);
   if (!h) heads.set(eip, h = { eip, compiles: 0, installs: 0, declines: {}, busy: 0,
     poor: [], writes: 0, live: null, marker: false, last: null, insns: 0, unsup: new Map(),
-    flushSeq: 0, flushAllSeq: 0, writesAt: 0 });
+    flushSeq: 0, flushAllSeq: 0, writesAt: 0, evicts: 0, evictsAt: 0 });
   return h;
 };
-let flushes = 0, flushAll = 0;
+let flushes = 0, flushAll = 0, evictions = 0;
 // Why a head was compiled again: what happened since its previous compile.
 const repeatWhy = {};
 // --uop-opt S1 (0x200): every variant compiled, {head, reg, value, folds, jcc}
@@ -165,13 +166,14 @@ for (const r of recs) {
       // verdict's map way was taken by another head of its set
       const w = flushAll > h.flushAllSeq ? 'flush-all'
         : h.writes > h.writesAt ? 'code-write kill'
+        : h.evicts > h.evictsAt ? 'evicted (--uop-evict cursor)'
         : flushes > h.flushSeq && h.last === 'installed' ? 'flush (program dropped)'
         : h.last === 'installed' ? 'map way lost (live program)'
         : h.last === 'poor' ? 'map way lost (poor marker)'
         : 'map way lost (decline marker)';
       repeatWhy[w] = (repeatWhy[w] || 0) + 1;
     }
-    h.flushSeq = flushes; h.flushAllSeq = flushAll; h.writesAt = h.writes;
+    h.flushSeq = flushes; h.flushAllSeq = flushAll; h.writesAt = h.writes; h.evictsAt = h.evicts;
     h.compiles++;
     // d = 1: the install is a --uop-trace-heads region, not a loop
     if (r.b === 0) { h.installs++; h.insns = r.c; if (r.d === 1) h.traces = (h.traces || 0) + 1; } else h.declines[why(r.b)] = (h.declines[why(r.b)] || 0) + 1;
@@ -186,6 +188,10 @@ for (const r of recs) {
   } else if (r.k === 4) {
     flushes++;
     flushAt.push([r.b, r.c]);
+  } else if (r.k === 20) {
+    // 07d $uop_reclaim: the --uop-evict cursor took a live program
+    head(r.a).evicts++;
+    evictions++;
   } else if (r.k === 5) {
     flushAll++;
   } else if (r.k === 6) {
@@ -257,7 +263,7 @@ const say = s => out.push(s);
 say(`records: ${recs.length}   heads seen: ${all.length}`);
 say(`compiles: ${compiles} over ${distinct} distinct heads  (repeat compiles: ${compiles - distinct}, ` +
   `${compiles ? (100 * (compiles - distinct) / compiles).toFixed(1) : 0}%)`);
-say(`flushes: ${flushes} (of them flush-all, verdicts forgotten: ${flushAll})   busy (lock held): ${sum(all, h => h.busy)}`);
+say(`flushes: ${flushes} (of them flush-all, verdicts forgotten: ${flushAll})   evicted programs: ${evictions}   busy (lock held): ${sum(all, h => h.busy)}`);
 if (variants.length) {
   // S1: one line per (head, register, value), compiles of it counted (a flush recompiles them)
   const REG = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi'];

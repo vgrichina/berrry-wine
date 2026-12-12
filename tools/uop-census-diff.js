@@ -69,7 +69,7 @@ function load(file) {
     if (k !== 2 && k !== 3) h.work += d;
     if (k === 2) h.poor++;
     else if (k === 3) h.cw++;
-    else if (k === 10) h.flushed++;
+    else if (k === 10 || k === 20) h.flushed++; // 20: evicted by --uop-evict's cursor
     else if (k === 11) h.liveEnd++;
     else if (k === 12) h.mega++;
     lastProg = { h, enters: b, blocks: c, k, sites: h.sites, insns: h.insns, trace: h.lastTrace };
@@ -79,7 +79,7 @@ function load(file) {
   for (let i = 0; i + 4 < vals.length; i++) {
     if ((vals[i] & 0xFFFF0000) >>> 0 !== 0xC5E50000) continue;
     const k = vals[i] & 0xFFFF;
-    if (k < 1 || k > 18) continue;
+    if (k < 1 || k > 20 || k === 19) continue;
     const [a, b, c, d] = [vals[i + 1], vals[i + 2], vals[i + 3], vals[i + 4]];
     i += 4; n++;
     if (k === 1) {
@@ -93,7 +93,7 @@ function load(file) {
         h.allRanges.push(...h.pendRanges);
       } else h.declines[b] = (h.declines[b] || 0) + 1;
       h.pendSites = []; h.pendRanges = [];
-    } else if (k === 2 || k === 3 || k === 10 || k === 11 || k === 12) {
+    } else if (k === 2 || k === 3 || k === 10 || k === 11 || k === 12 || k === 20) {
       prog(k, a, b, c, d);
     } else if (k === 13) {
       if (lastProg && lastProg.h.eip === a) {
