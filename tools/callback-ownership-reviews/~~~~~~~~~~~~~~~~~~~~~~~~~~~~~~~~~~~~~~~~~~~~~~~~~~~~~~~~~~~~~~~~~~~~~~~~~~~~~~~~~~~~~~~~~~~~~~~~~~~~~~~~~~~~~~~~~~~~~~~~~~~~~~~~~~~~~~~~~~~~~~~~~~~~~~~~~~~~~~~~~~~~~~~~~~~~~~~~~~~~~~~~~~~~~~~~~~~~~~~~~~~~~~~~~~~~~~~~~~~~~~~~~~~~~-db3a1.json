@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "e9ba50020211767343a5b7ea3488fd168f2a26ef1a5dfa24208d80108bfcce51",
+      "sha256": "7dee9ba307700b72b1613cbe81ff165d5d500fcbda133b936d87b135df361f2f",
+      "reason": "DOS desktop batch 3 registration is static registry data only: dosApp entries for Liero, Duke Nukem 1 and Halloween Harry (file lists, BLASTER= env, seeded binary HARRY.CFG text) plus three LOCAL_CANDIDATE_APPS rows. No callback implementation, timer, service ledger, guest EIP/stack, ownership or invocation lifetime change."
+    }
+  ]
+}
