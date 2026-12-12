@@ -4850,28 +4850,59 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
-  ;; GetTempFileName A/W client adapter: the host producer requires guest-linear
-  ;; output. Publish its exact encoded name through authority stores instead.
+  ;; Full input length for the existing output allocation calculation. Read
+  ;; guest bytes, including WCHARs split across mappings/shared allocations.
+  (func $temp_file_name_input_length (param $ptr i32) (param $wide i32) (result i32)
+    (local $n i32) (local $at i32)
+    (block $done (loop $scan
+      (local.set $at (i32.add (local.get $ptr) (i32.shl (local.get $n) (local.get $wide))))
+      (br_if $done (i32.eqz
+        (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br $scan)))
+    (local.get $n))
+
+  ;; The host reads at most 260 TCHARs from each input. Gather that bounded
+  ;; window; keep the existing scratch output and authority-store publication.
   (func $temp_file_name_output (param $path_g i32) (param $prefix_g i32)
     (param $unique i32) (param $out i32) (param $wide i32) (result i32)
     (local $path i32) (local $prefix i32) (local $scratch i32)
+    (local $path_len i32) (local $prefix_len i32)
+    (local $path_bytes i32) (local $prefix_bytes i32)
     (local $size i32) (local $len i32) (local $i i32) (local $result i32)
-    (local.set $path (call $g2w (local.get $path_g)))
-    (local.set $prefix (call $g2w (local.get $prefix_g)))
+    (local.set $path_len (call $temp_file_name_input_length (local.get $path_g) (local.get $wide)))
+    (local.set $prefix_len (call $temp_file_name_input_length (local.get $prefix_g) (local.get $wide)))
+    (local.set $path_bytes (i32.shl
+      (if (result i32) (i32.lt_u (local.get $path_len) (i32.const 260))
+        (then (i32.add (local.get $path_len) (i32.const 1))) (else (i32.const 260))) (local.get $wide)))
+    (local.set $prefix_bytes (i32.shl
+      (if (result i32) (i32.lt_u (local.get $prefix_len) (i32.const 260))
+        (then (i32.add (local.get $prefix_len) (i32.const 1))) (else (i32.const 260))) (local.get $wide)))
+    (local.set $path (if (result i32) (local.get $path_g)
+      (then (call $guest_span_in (local.get $path_g) (local.get $path_bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $prefix (if (result i32) (local.get $prefix_g)
+      (then (call $guest_span_in (local.get $prefix_g) (local.get $prefix_bytes)))
+      (else (call $g2w (i32.const 0)))))
     ;; Preserve the provider's full path/prefix behavior, including long names.
     ;; Separator, hex UINT, suffix, default prefix and NUL fit in 32 TCHARs.
     (local.set $size (i32.shl (i32.add (i32.const 32)
-      (if (result i32) (local.get $wide)
-        (then (i32.add (call $strlen_w (local.get $path)) (call $strlen_w (local.get $prefix))))
-        (else (i32.add (call $strlen_a (local.get $path)) (call $strlen_a (local.get $prefix))))))
+      (i32.add (local.get $path_len) (local.get $prefix_len)))
       (local.get $wide)))
     (local.set $scratch (call $heap_alloc (local.get $size)))
     (if (i32.eqz (local.get $scratch))
       (then
+        (call $guest_span_release (local.get $prefix) (local.get $prefix_bytes))
+        (call $guest_span_release (local.get $path) (local.get $path_bytes))
         (global.set $last_error (i32.const 8)) ;; ERROR_NOT_ENOUGH_MEMORY
         (return (i32.const 0))))
     (local.set $result (call $host_fs_get_temp_file_name
       (local.get $path) (local.get $prefix) (local.get $unique) (local.get $scratch) (local.get $wide)))
+    (call $guest_span_release (local.get $prefix) (local.get $prefix_bytes))
+    (call $guest_span_release (local.get $path) (local.get $path_bytes))
     (if (local.get $result)
       (then
         (local.set $len (i32.shl (i32.add (i32.const 1)
