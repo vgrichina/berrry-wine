@@ -18,7 +18,7 @@
 //   by form     group/reg with operand size, and the threaded op the decoder
 //               emits for it: 190 th_fpu_mem_ro (base+disp), 188 th_fpu_mem
 //               (absolute or SIB), 189 th_fpu_reg. For memory forms, whether
-//               06's threaded fast arm takes it ("fast", ops 189 and 190),
+//               06's threaded fast arm takes it ("fast", ops 188-190),
 //               else whether $fpu_exec_mem's --fpu-direct entry takes it
 //               ("direct"), falls to $fpu_exec_mem_plain ("plain") or to
 //               $fpu_exec_reg ("reg");
@@ -121,12 +121,13 @@ function directForm(g, r) {
   if (r === 0 && (g === 5 || g === 1 || g === 3)) return true;         // fld m64/m32, fild m32
   return false;
 }
-// Mirrors 06's threaded fast arms: $th_fpu_mem_ro (190) takes FLD/FST/FSTP and
-// FADD/FMUL/FSUB/FSUBR with m32/m64 operands; $th_fpu_reg (189) takes D8/DC/DE
-// add/mul/sub/subr, FLD ST(i), FXCH and FST/FSTP ST(i). Op 188 has none.
+// Mirrors 06's threaded fast arms: $th_fpu_mem_ro (190) and $th_fpu_mem (188)
+// share them: FLD/FST/FSTP, FADD/FMUL/FSUB/FSUBR and FCOM/FCOMP with m32/m64
+// operands, FILD/FIST/FISTP m32; $th_fpu_reg (189) takes D8/DC/DE
+// add/mul/sub/subr, FLD ST(i), FXCH, FST/FSTP ST(i), FRNDINT and FNSTSW AX.
 const ARITH = r => r === 0 || r === 1 || r === 4 || r === 5;
-function fastMem(g, r) { return ((g === 0 || g === 4) && ARITH(r)) || ((g === 1 || g === 5) && (r === 0 || r === 2 || r === 3)); }
-function fastReg(g, r) { return ((g === 0 || g === 4 || g === 6) && ARITH(r)) || (g === 1 && r <= 1) || (g === 5 && (r === 2 || r === 3)); }
+function fastMem(g, r) { return ((g === 0 || g === 4) && (ARITH(r) || r === 2 || r === 3)) || ((g === 1 || g === 5 || g === 3) && (r === 0 || r === 2 || r === 3)); }
+function fastReg(g, r, modrm) { return ((g === 0 || g === 4 || g === 6) && ARITH(r)) || (g === 1 && r <= 1) || (g === 5 && (r === 2 || r === 3)) || modrm === 0xfc && g === 1 || modrm === 0xe0 && g === 7; }
 const REG = {
   0: ['fadd st,st(i)', 'fmul st,st(i)', 'fcom st(i)', 'fcomp st(i)', 'fsub st,st(i)', 'fsubr st,st(i)', 'fdiv st,st(i)', 'fdivr st,st(i)'],
   2: ['fcmovb', 'fcmove', 'fcmovbe', 'fcmovu', '(da /4)', 'fucompp', '(da /6)', '(da /7)'],
@@ -155,7 +156,7 @@ function classify(bytes) {
     if (g === 1) name = D9REG[r] || D9E[modrm] || `(d9 ${modrm.toString(16)})`;
     else if (g === 7 && modrm === 0xe0) name = 'fnstsw ax';
     else name = REG[g][r];
-    return { form: name, path: fastReg(g, r) ? 'fast' : 'reg', handler: 189 };
+    return { form: name, path: fastReg(g, r, modrm) ? 'fast' : 'reg', handler: 189 };
   }
   // memory: base+disp (no SIB index) -> 190, absolute or SIB -> 188
   let simple;
@@ -164,7 +165,7 @@ function classify(bytes) {
     const index = (sib >> 3) & 7, base = sib & 7;
     simple = index === 4 && !(base === 5 && mod === 0);   // [esp+disp] style: no index
   } else simple = !(rm === 5 && mod === 0);               // disp32 absolute -> 188
-  if (simple && fastMem(g, r)) return { form: MEM[g][r], path: 'fast', handler: 190 };
+  if (fastMem(g, r)) return { form: MEM[g][r], path: 'fast', handler: simple ? 190 : 188 };
   return { form: MEM[g][r], path: directForm(g, r) ? 'direct' : 'plain', handler: simple ? 190 : 188 };
 }
 

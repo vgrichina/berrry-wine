@@ -364,3 +364,75 @@ No browser-profile or phone measurement was taken; the result is box
 Each is a candidate for the same treatment. The larger lever is still the
 verdict side: 73% of this x87 sits in poor or live blocks. That is the
 uop-hottable lane.
+
+## x87 outside the tier, round 2: the leftover forms (2026-12-12, x87-tier)
+
+Evidence: `scratch/runs/20261212T0120Z-x87-tier/` (`result.json`).
+
+**Tier or threaded?** The leftover forms were not refused by the µop tier:
+FNSTSW AX and FCOM/FCOMP m32/m64 are already native 07e ops, FRNDINT a service
+op, and every decline together is 0.6% of the threaded x87. They run threaded
+because their blocks are poor (40%), live (33%) or not loop heads (25%). So
+the tier-first rule points at the verdict side (uop-evict / uop-hottable
+lanes), and the form side is 06's threaded arms.
+
+**Change (src/06-fpu.wat).** The memory arms of `$th_fpu_mem_ro` became the
+`fx-mem-arms` macro, now shared by op 188 `$th_fpu_mem` (absolute and SIB
+operands, which previously had no fast arm at all). The macro gained:
+
+- FCOM/FCOMP m32/m64 (D8/DC r2,3): IE on NaN, C3/C2/C0 with C1 cleared, pop.
+- FILD m32 (DB r0) into an empty slot.
+- FIST/FISTP m32 (DB r2,3): rounds by RC with nearest/floor/ceil/trunc (no
+  plain trunc of an unrounded guest float); out of range stores 0x80000000 with
+  IE alone; inexact sets PE and C1=up; status and pop only after the store
+  and not when it redirected.
+
+`$th_fpu_reg` gained FRNDINT (D9 FC: C1 cleared, PE and C1=up only when the
+value changed, image left stale) and FNSTSW AX (DF E0). Every arm that reads
+ST0 requires `$fpu_mv_exact`, exactly as the round-1 arms do, so the image
+path is never bypassed for an 80-bit value with extra precision.
+
+**Coverage.** Census of the variant, UT2003 batches 1600..1700: threaded x87
+on a 06 fast arm went from 89.2% to 98.5% (static classification by form;
+`tools/x87-threaded-census.js` updated). What is left: fild/fistp m64
+(0.3% each), fchs (0.2%), fcomp st(i) (0.2%), fdiv m32 (0.1%), fsqrt (0.1%).
+
+**Bit-exactness.** `test/test-x87-fast-arms.js` now fuzzes the new forms,
+op-188 absolute and SIB encodings included, with pools around ±2^31, ±0.5,
+±1.5 and 2^52+1. 3000/3000 cases against the plain 06 bodies in the same
+module and against the control module. Mutants each caught: FRNDINT C1
+(13/1500), FIST bound off by one (5/1500), FILD unsigned (218/1500), FNSTSW
+TOP (793/1500), FCOM C1 kept (10/1500). An op-188 FISTP m32 of 2^31 through
+abs, SIB and 190 encodings gives 0x80000000 on all three. All `test-*x87*` /
+`test-*fpu*` pass (sqrt suites on the box; fprem1-rounding's 72 FRNDINT C1
+failures are identical on control), as do test-uop-opt-identity,
+test-uop-compiler, test-x86-ops and test-dispatch-macro.
+
+**Measured** on box bx_3xh7cpdc (x86-64, window-only `instructions:u`,
+c1=ctl / v / c2=ctl rotated), base b71dc6c51:
+
+| workload | reps ctl/var | control | variant | delta | ctl spread (null) |
+|---|---:|---:|---:|---:|---:|
+| UT2003 benchmark, 1500..1800 | 8/4 | 195.031 G | 194.571 G | **−0.24%** | 0.04% |
+| Unreal SE Nyleve walk, 1550..2290 | 6/3 | 1113.847 G | 1109.733 G | **−0.37%** | 0.00% |
+| Deus Ex Training walk, 1600..1990 | 6/3 | 285.216 G | 284.218 G | −0.35% (inside null) | 0.98% |
+| StarCraft Terran mission, 4800..5300 | 6/3 | 59.463 G | 59.458 G | −0.01% (neutral) | 0.04% |
+
+UT2003 re-measured rebased on 080885dd9 (uop-svc SEH push, uop-evict): 4/2 reps,
+192.531 G → 192.031 G, **−0.26%**, null 0.00%.
+The new arms cover about 10% of the threaded x87 executions (fnstsw 2.5%,
+fcom/fcomp 2.1%, frndint and fistp m32 1.1% each, fild m32 0.7%, other op-188
+forms 2.5%). Several already ran on the fpu-direct entry, so a fraction of a
+percent is the expected size. The forms side of threaded x87 is now
+exhausted; what is left of the 10.8% is the cost of running x87 threaded at
+all, which only the verdict side (getting poor/live/not-a-head blocks into
+the tier) can remove.
+
+**Native code** (`native/` in the run; laptop arm64 V8 15.4 / SM, box x64 V8
+16.1.146 / SM). x64 bytes ctl → var: `$th_fpu_mem` Ion 523 → 6845, TurboFan
+896 → 6016; `$th_fpu_mem_ro` Ion 3748 → 6853, TurboFan 3584 → 6080;
+`$th_fpu_reg` Ion 3818 → 5038, TurboFan 16960 → 16256 (V8 no longer inlines
+all of `$fpu_exec_reg` into it: 243 → 102 call sites). Ion keeps the guest
+load/store helpers (`$gl32`, `$gl64`, `$gs32`) as calls in the new arms, as it
+does on every 06 path; TurboFan inlines them. StarCraft, the integer-path
+guard, did not move.

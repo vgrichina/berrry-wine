@@ -2,8 +2,10 @@
 // 06's threaded x87 fast arms ($th_fpu_reg / $th_fpu_mem_ro, gated by
 // $fpu_direct) must leave exactly what the 06 bodies leave. Random x87
 // sequences over the forms the arms take -- FLD/FADD/FMUL/FSUB/FSUBR/FST/FSTP
-// m32 and m64 through [ebx+disp32] (op 190), D8/DC/DE register arithmetic,
-// FLD ST(i), FXCH, FST/FSTP ST(i) -- mixed with what makes them decline:
+// m32 and m64 through [ebx+disp32] (op 190) and through absolute and SIB
+// operands (op 188), FCOM/FCOMP m32/m64, FILD/FIST/FISTP m32, D8/DC/DE
+// register arithmetic, FLD ST(i), FXCH, FST/FSTP ST(i), FRNDINT and FNSTSW
+// AX -- mixed with what makes them decline:
 // FLD m80 images wider than their f64, FILD m64 exact-integer shadows, NaN
 // payloads, infinities, denormals, signed zeros, FFREE'd (empty) slots for
 // stack underflow and overflow, and FLDCW to every precision and rounding
@@ -21,6 +23,11 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>
 
 // [ebx+disp32] ModRM for /reg: mod 10, rm 011 (no SIB, so the decoder emits 190)
 const mro = (op, reg, disp) => [op, 0x83 | reg << 3, ...le(disp)];
+// The same operand as op 188: absolute [disp32], or SIB [ebx+ebx*1+disp32]
+// (EBX = IN, so the disp is IN short)
+const m188 = (op, reg, off, sib) => sib ? [op, 0x84 | reg << 3, 0x1b, ...le(off - IN)] : [op, 0x05 | reg << 3, ...le(IN + off)];
+// 188 forms: D8 / DC every reg, D9 / DD FLD FST FSTP, DB FILD FIST FISTP
+const F188 = [[0xd8, [0, 1, 2, 3, 4, 5, 6, 7]], [0xdc, [0, 1, 2, 3, 4, 5, 6, 7]], [0xd9, [0, 2, 3]], [0xdd, [0, 2, 3]], [0xdb, [0, 2, 3]]];
 
 function gen(r, k) {
   const R = n => r() % n, st = () => R(8);
@@ -48,7 +55,15 @@ function gen(r, k) {
     () => [0xd9, 0xe0], () => [0xd9, 0xe8], () => [0xd9, 0xee], // FCHS, FLD1, FLDZ
     () => mro(0xdb, 7, out),                                    // FSTP m80
     () => mro(0xdd, 6, save),                                   // FNSAVE (then FRSTOR it back)
-    () => [0xdf, 0xe0],                                         // FNSTSW AX
+    () => [0xdf, 0xe0], () => [0xdf, 0xe0],                     // FNSTSW AX
+    () => [0xd9, 0xfc], () => [0xd9, 0xfc],                     // FRNDINT
+    () => mro(0xdb, 2 + R(2), out), () => mro(0xdb, 3, out),    // FIST / FISTP m32
+    () => mro(0xdc, 2 + R(2), inp),                             // FCOM / FCOMP m64
+    () => mro(0xd8, 2 + R(2), inp),                             // FCOM / FCOMP m32
+    () => { const [op, regs] = F188[R(F188.length)], reg = regs[R(regs.length)];   // op 188
+            return m188(op, reg, (op === 0xd9 || op === 0xdd || op === 0xdb) && reg ? out : inp, R(2)); },
+    () => { const [op, regs] = F188[R(F188.length)], reg = regs[R(regs.length)];
+            return m188(op, reg, (op === 0xd9 || op === 0xdd || op === 0xdb) && reg ? out : inp, R(2)); },
     () => [0x0f, 0x6f, 0xc0 | R(8) << 3 | R(8)],                // MOVQ mm, mm: an MMX write pends
     () => [0x0f, 0x77],                                         // EMMS
   ];
@@ -60,8 +75,12 @@ function gen(r, k) {
 // Operand pool: 32 slots of 16 bytes. Slot words hold f32/f64/int specials;
 // +0x200 holds 80-bit images, some wider than f64, NaN payloads, unnormals.
 function fill(r, dv, g) {
-  const f32s = [0x7fc12345, 0xffa00001, 0x7f800000, 0xff800000, 0x00000001, 0x807fffff, 0x80000000, 0, 0x3f800001, 0x7f7fffff, 0x00800000, 0x0d000001];
-  const f64s = [[0x7ff80000, 0x00012345], [0xfff40000, 1], [0x7ff00000, 0], [0x00000000, 1], [0x800fffff, 0xffffffff], [0x80000000, 0], [0x47efffff, 0xe0000000], [0x38100000, 0], [0x36a00000, 1]];
+  // with ties and the FIST m32 range edges (+-0.5, 1.5, 2.5, -0.75, 0.25, +-2^31, 2^31 - 2^7)
+  const f32s = [0x7fc12345, 0xffa00001, 0x7f800000, 0xff800000, 0x00000001, 0x807fffff, 0x80000000, 0, 0x3f800001, 0x7f7fffff, 0x00800000, 0x0d000001,
+    0x3f000000, 0xbf000000, 0x3fc00000, 0x40200000, 0xbf400000, 0x3e800000, 0x4f000000, 0xcf000000, 0x4effffff];
+  // with 2^31 - 0.5, -2^31 - 0.5, +-2^31, -2^31 + 0.5, 2^53 + 2
+  const f64s = [[0x7ff80000, 0x00012345], [0xfff40000, 1], [0x7ff00000, 0], [0x00000000, 1], [0x800fffff, 0xffffffff], [0x80000000, 0], [0x47efffff, 0xe0000000], [0x38100000, 0], [0x36a00000, 1],
+    [0x41dfffff, 0xffe00000], [0xc1e00000, 0x00100000], [0x41e00000, 0], [0xc1e00000, 0], [0xc1dfffff, 0xffe00000], [0x43400000, 1]];
   for (let i = 0; i < 32; i++) {
     const at = g(IN + i * 16), c = i % 8;
     if (c < 4) { dv.setUint32(at, r(), true); dv.setUint32(at + 4, (r() & 0x3fffffff) | 0x3e000000 | (r() & 0x80000000), true); }
