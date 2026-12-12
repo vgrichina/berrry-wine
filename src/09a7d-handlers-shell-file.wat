@@ -87,10 +87,83 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x0409))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; Private accessors for the SYSTEMTIME/FILETIME pair. Shared authority
+  ;; grants can meet inside a scalar; ordinary memory retains its accessors
+  ;; and their existing missing-page, wrap and write policy.
+  (func $system_filetime_read16 (param $src i32) (result i32)
+    (if (call $shared_heap_address (local.get $src))
+      (then (return (i32.or (call $gl8 (local.get $src))
+        (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 1))) (i32.const 8))))))
+    (call $gl16 (local.get $src)))
+
+  (func $system_filetime_read64 (param $src i32) (result i64)
+    (local $i i32) (local $value i64)
+    (loop $bytes
+      (local.set $value (i64.or (local.get $value)
+        (i64.shl (i64.extend_i32_u (call $gl8 (i32.add (local.get $src) (local.get $i))))
+          (i64.extend_i32_u (i32.shl (local.get $i) (i32.const 3))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (i32.const 8))))
+    (local.get $value))
+
+  (func $system_filetime_write32 (param $dst i32) (param $value i32)
+    (local $i i32)
+    ;; Preserve the old DWORD store's failure boundary: a missing byte in
+    ;; this group cannot leave a shorter prefix of the DWORD written.
+    (loop $check
+      (drop (call $gl8 (i32.add (local.get $dst) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $check (i32.lt_u (local.get $i) (i32.const 4))))
+    (local.set $i (i32.const 0))
+    (loop $bytes
+      (call $gs8 (i32.add (local.get $dst) (local.get $i))
+        (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (i32.const 4)))))
+
+  (func $system_filetime_write64 (param $dst i32) (param $value i64)
+    (if (call $shared_heap_address (local.get $dst)) (then
+      (call $system_filetime_write32 (local.get $dst) (i32.wrap_i64 (local.get $value)))
+      (call $system_filetime_write32 (i32.add (local.get $dst) (i32.const 4))
+        (i32.wrap_i64 (i64.shr_u (local.get $value) (i64.const 32))))
+      (return)))
+    (call $gs64 (local.get $dst) (local.get $value)))
+
+  ;; Keep the existing UTC calendar provider. Only shared pointers need a
+  ;; private contiguous bridge. Snapshot input before output, and release the
+  ;; per-call bridge before scattering, including when authority rejects a
+  ;; destination. No persistent arena is shared between guest threads.
+  (func $system_filetime_to_systemtime (param $src i32) (param $dst i32) (result i32)
+    (local $shared_src i32) (local $shared_dst i32) (local $copy i32)
+    (local $input i64) (local $first i64) (local $last i64) (local $ok i32)
+    (local.set $shared_src (call $shared_heap_address (local.get $src)))
+    (local.set $shared_dst (call $shared_heap_address (local.get $dst)))
+    (if (i32.eqz (i32.or (local.get $shared_src) (local.get $shared_dst)))
+      (then (return (call $host_fs_filetime_to_systemtime (local.get $src) (local.get $dst)))))
+    (if (local.get $shared_src)
+      (then (local.set $input (call $system_filetime_read64 (local.get $src)))))
+    (local.set $copy (call $heap_alloc (i32.const 24)))
+    (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+    (if (local.get $shared_src)
+      (then (call $gs64 (local.get $copy) (local.get $input))))
+    (local.set $ok (call $host_fs_filetime_to_systemtime
+      (select (local.get $copy) (local.get $src) (local.get $shared_src))
+      (select (i32.add (local.get $copy) (i32.const 8)) (local.get $dst) (local.get $shared_dst))))
+    (if (i32.and (local.get $shared_dst) (i32.ne (local.get $ok) (i32.const 0)))
+      (then
+        (local.set $first (i64.load offset=8 (call $g2w (local.get $copy))))
+        (local.set $last (i64.load offset=16 (call $g2w (local.get $copy))))))
+    (call $heap_free (local.get $copy))
+    (if (i32.and (local.get $shared_dst) (i32.ne (local.get $ok) (i32.const 0)))
+      (then
+        (call $system_filetime_write64 (local.get $dst) (local.get $first))
+        (call $system_filetime_write64 (i32.add (local.get $dst) (i32.const 8)) (local.get $last))))
+    (local.get $ok))
+
   ;; 414: FileTimeToSystemTime
   (func $handle_FileTimeToSystemTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; FileTimeToSystemTime(lpFileTime, lpSystemTime) — 2 args
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_filetime_to_systemtime
+    (i32.store offset=0 (global.get $reg_base) (call $system_filetime_to_systemtime
       (local.get $arg0) (local.get $arg1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; 2 args
   )
@@ -1615,13 +1688,13 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (local.set $year (call $gl16 (local.get $arg0)))
-    (local.set $mon  (call $gl16 (i32.add (local.get $arg0) (i32.const 2))))
-    (local.set $day  (call $gl16 (i32.add (local.get $arg0) (i32.const 6))))
-    (local.set $hour (call $gl16 (i32.add (local.get $arg0) (i32.const 8))))
-    (local.set $min  (call $gl16 (i32.add (local.get $arg0) (i32.const 10))))
-    (local.set $sec  (call $gl16 (i32.add (local.get $arg0) (i32.const 12))))
-    (local.set $ms   (call $gl16 (i32.add (local.get $arg0) (i32.const 14))))
+    (local.set $year (call $system_filetime_read16 (local.get $arg0)))
+    (local.set $mon  (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 2))))
+    (local.set $day  (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 6))))
+    (local.set $hour (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 8))))
+    (local.set $min  (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 10))))
+    (local.set $sec  (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 12))))
+    (local.set $ms   (call $system_filetime_read16 (i32.add (local.get $arg0) (i32.const 14))))
     ;; FILETIME cannot represent anything before 1601, and Win32 rejects a
     ;; SYSTEMTIME whose fields are out of range rather than normalizing it.
     (if (i32.or
@@ -1662,7 +1735,7 @@
     (local.set $days (i32.sub
       (i32.add (i32.mul (local.get $era) (i32.const 146097)) (local.get $doe))
       (i32.const 584694)))
-    (call $gs64 (local.get $arg1)
+    (call $system_filetime_write64 (local.get $arg1)
       (i64.add
         (i64.mul
           (i64.add
