@@ -261,3 +261,52 @@ memory, so loading alone is not a change. `--watch-start-batch=N` stays delayed
 when the restored batch is before N and arms immediately when N has passed;
 `--watch-js-only` clears the restored main-instance Wasm watch and samples in JS.
 This does not change snapshot contents, restore checks or refusal rules.
+
+
+### Terminal consuming-transfer provenance
+
+For an unexpected secondary-thread zero EIP, construct GuestThreadHost (Worker)
+or ThreadManager (cooperative) with terminalTransferDiagnostics:true. Default
+is off. This extends the existing NULL-transfer scalar record; it does not arm
+set_null_diag(1/2), instruction tracing, debug guards or tier exclusion. The
+Worker sliceDone reply, and the retained thread.terminalTransfer, add one
+version-1 envelope only at an untrapped EIP=0/yield=0 terminal, before detach:
+kind RET/JMP/CALL/other, site, sourceEip, target, preEsp/postEsp, ownerTid,
+incarnation and entry. No extra clock samples, imports, guest-byte reads, stack
+contents or memory region. ExitThread and traps have no envelope. This data
+cannot certify a return, change an exit code or suppress a fault.
+
+The interpreter records at the consuming threaded handler after its existing
+target read. Sites 2/3/4 are RET/RET-imm/folded-POP-RET, 5 JMP, 6 CALL. The
+preEsp for a folded operation is immediately before its terminating transfer,
+after the folded pushes/pops. Actual source is the decoder instruction start,
+associated with that exact emitted cursor (and relocated at cache publication),
+never the previous block EIP. Eight instance-local cursor/source pairs overwrite
+on fullness; evicted, already-cached-before-arm and unsupported tier sources
+are UNKNOWN (sourceEip:null), never reconstructed from a predecessor. Unsupported
+consumers yield kind:other with null preEsp/sourceEip. Target is zero because
+this bounded facility exports only the zero terminal. Nonzero transfers produce
+no diagnostic stream. No optimizer, cache capacity or memory-size setting changes.
+
+The low-level exports configure_terminal_transfer(incarnation,entry) (zero
+incarnation disables) and terminal_transfer_field(index) expose kind, source,
+target, pre/post ESP, real TID, incarnation and entry at indices 0..7. The
+host envelope obtains current owner identity even when consuming kind is unknown.
+Arming clears proof and cursor pairs; init_thread and host set_eip invalidate
+old proof. Active faults and SEH redirects cannot leave consuming proof. The
+new state is 88 bytes of mutable globals per instance, covered by the existing
+gexport snapshot machinery. Worker adoption rebinds the endpoint identity and
+clears old cursor/proof state; resumed warm sources may therefore be UNKNOWN.
+There is no shared-memory/global ownership or registered-layout change.
+
+Run node test/test-terminal-transfer-provenance.js. It exercises authored x86
+through production cooperative and actual Worker paths, identical legacy
+RET/JMP signatures but different exact consumers, ordinary DWORD returns,
+RET-imm, folded RET, CALL, ExitThread, fault exits and detach/stack reclamation.
+Additional real initialized TIDs 1..16 cover owner rejoin, stack reuse, warm
+cache, host-zero injection, opt-out and scalar snapshot restoration. A native
+production diagnostic closure covers active-fault/SEH guards and bounded-map
+eviction/relocation. These guards are not a Windows exception-semantics oracle.
+
+The fixture also holds all fifteen secondary slots and verifies real owners
+2..16 on each backend through production suspend/resume and retirement.

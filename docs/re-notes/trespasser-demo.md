@@ -193,3 +193,65 @@ Evidence: `scratch/runs/trespasser-thread-start-return-runtime-fix-20261212T4068
 (`diagnosis.json`, original boundary replies, prior small fault/receipt evidence,
 authored controls, source/media pins, build failures and passing build, native
 receipts, publication and closure).
+
+
+## 2026-12-12: actual terminal consumer resolved (4080)
+
+The generic gap from 4068 is fixed by extending the existing NULL-transfer
+record with opt-in terminal provenance; see docs/tracing.md. It records the
+actual consuming threaded transfer and exact decoder instruction start,
+pre/post ESP and owner incarnation. No game disassembly, code/stack capture,
+new game reader, patch, optimizer exclusion or Windows semantic change.
+
+The frozen 4068 module and the same authored 26-case fixture both preserve the
+old cdecl-RET/adjusted-ESP NULL-JMP signature: EIP=0, relative ESP=4,
+EAX=FFFFFFFF, yield=0, certifiedReturn=false, trap=null. Baseline has no consumer
+and fails the distinguishing assertion (RED). Candidate identifies RET and JMP
+with their different exact sources on both cooperative and actual Worker paths
+(GREEN). Existing normal DWORD, RET-imm/folded RET, NULL CALL, bad return/cleanup,
+ExitThread, trap, public Wait/GetExitCode, detach and reclaim assertions stay
+unchanged. Real initialized TIDs 1..16, owner rejoin/stack reuse, warm/rearmed
+cache, scalar snapshot, opt-out, active-fault and SEH-redirect diagnostic guards
+also pass. Unknown source is explicit after eviction/rearm; no stale entry is
+borrowed. Protected return/fault/native-stop/lifetime tests pass.
+
+ONE fresh default browser run used the already pinned 200 originals from the
+31,214,964-byte ZIP (SHA1 5d847447cf84041d35c849757fa2e9ee30b086eb), with
+original DLLs and registry/manifest intact. Compiled module SHA256:
+dd15bf6e3f8b6328ab6baecee626fde556c7446bcb493cb92e0c172575bb5d21.
+The ordinary menu appeared; one Play Demo click reached the FIRST TID2 boundary
+at 12:51:05.223Z and stopped promptly. Its single first reply ran 6 blocks:
+
+- ThreadManager TID2, real guest TID3, endpoint/incarnation 3, slot 2;
+  entry 0x005DFE20; actual consumer plain RET (site 2) at 0x005DFF9E.
+- Actual target 0, preESP 0x7E2EFFF8, postESP 0x7E2EFFFC (four-byte pop).
+- EAX=FFFFFFFF, yield=0, trap=null, certifiedReturn=false, returnedDWORD=null;
+  existing reason remains unexpected-eip=0. Prior block EIP 0x005DFF8E was
+  NOT used to attribute the consuming instruction.
+
+Thus this occurrence is an actual plain RET consuming the host-seeded zero
+return slot, not the previously indistinguishable adjusted-ESP NULL jump.
+This does not prove that accepting a cdecl ThreadProc return is correct Windows
+behavior. The next semantic decision needs a real Windows VM reference for
+this ThreadProc entry's plain-return ABI/cleanup and exit-DWORD behavior;
+no blanket NULL-return acceptance or thread-contract repair is justified yet.
+No walk, combat, second original, candidate game replay or retry followed.
+
+The initial slot-3 admission failed before the browser script executed (empty
+log/no runtime directory); the one original then took free slot 1. Its terminal
+watcher stopped on the unexpected exit. Later teardown importScripts errors
+are retained separately in the event sequence; the convenience last-failure
+file was overwritten by a teardown error and is not the first-cause record.
+Browser exit 0/both EOF, server closed, temporary profile removed, host memory
+released and native leaked=false are recorded. All 200 originals, manifest
+and DLL pins match after the run. Defaults remain Workers, clock, 512 MiB,
+input and registered reservedPageFaults. No configuration/EULA write outside
+run-only VFS, external box or deployment. The earlier successful walk and all
+frozen rejected actions remain untouched.
+
+Evidence: scratch/runs/trespasser-terminal-transfer-provenance-runtime-fix-20261212T4080/
+(source/media pins, same-fixture RED/GREEN observations, protected checks,
+original menu and terminal wire event, native receipts, publication and closure).
+
+All fifteen secondary owner slots (real TIDs 2..16) additionally pass on
+both cooperative and actual Worker backends; real TID1 has scalar coverage.

@@ -172,6 +172,9 @@
     (dispatch-next))
   (func $th_call_r (param $op i32)
     (local $reg i32) (local $target i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $reg (read-thread-word))
     (local.set $target (i32.load (i32.add (global.get $reg_base) (i32.shl (local.get $reg) (i32.const 2)))))
     ;; Check thunk zone (guest-space bounds)
@@ -185,9 +188,13 @@
     (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
     (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $op))
     (call $pending_push (local.get $target) (local.get $op) (i32.load offset=16 (global.get $reg_base)))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 6) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
   (func $th_jmp_r (param $op i32)
     (local $target i32) (local $ret_addr i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $target (i32.load (i32.add (global.get $reg_base) (i32.shl (local.get $op) (i32.const 2)))))
     ;; Check thunk zone — JMP reg, return addr already on stack from prior CALL
     (if (thunk-contains (local.get $target))
@@ -196,6 +203,7 @@
         (call $win32_dispatch (i32.div_u (i32.sub (local.get $target) (global.get $thunk_guest_base)) (i32.const 8)))
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 5) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
   (func $th_push_m32 (param $op i32)
      (local $nx_fn i32) (local $nx_op i32) (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
@@ -228,6 +236,9 @@
   ;; operand=ignored, mem_addr in next thread word
   (func $th_jmp_ind (param $op i32)
     (local $mem_addr i32) (local $target i32) (local $ret_addr i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $mem_addr (call $read_addr))
     (local.set $target (call $gl32 (local.get $mem_addr)))
     ;; Check thunk zone (guest-space bounds) — JMP, not CALL. Return addr already on stack.
@@ -238,6 +249,7 @@
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
     ;; Not a thunk — regular indirect jump
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 5) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
 
   ;; --- Runtime EA handlers (compute address from base_reg + disp at execution time) ---
@@ -1291,6 +1303,9 @@
   ;; Different encoding: we need ret_addr in operand AND base+disp. Pack base in w1, disp in w2.
   (func $th_call_ind_ro (param $op i32)
     (local $base i32) (local $disp i32) (local $mem_addr i32) (local $target i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $base (read-thread-word))
     (local.set $disp (read-thread-word))
     (local.set $mem_addr (i32.add (i32.load (i32.add (global.get $reg_base) (i32.shl (local.get $base) (i32.const 2)))) (local.get $disp)))
@@ -1306,11 +1321,15 @@
     (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $op))
     (call $pending_push (local.get $target) (local.get $op) (i32.load offset=16 (global.get $reg_base)))
     (call $cs_push (local.get $op))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 6) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
   ;; 141: jmp [base+disp]. op=0, w1=base, w2=disp.
   (func $th_jmp_ind_ro (param $op i32)
     (local $base i32) (local $disp i32) (local $mem_addr i32) (local $target i32)
     (local $ret_addr i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $base (read-thread-word))
     (local.set $disp (read-thread-word))
     (local.set $mem_addr (i32.add (i32.load (i32.add (global.get $reg_base) (i32.shl (local.get $base) (i32.const 2)))) (local.get $disp)))
@@ -1324,10 +1343,14 @@
         ;; If dispatch redirected (steps=0), EIP was already set by the handler
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 5) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
   ;; 355: jmp [disp+eax*4]. Hot AoE blitter command-table dispatch.
   (func $th_jmp_ind_sib_eax4_abs (param $op i32)
     (local $disp i32) (local $target i32) (local $ret_addr i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $disp (read-thread-word))
     (local.set $target
       (call $gl32
@@ -1339,6 +1362,7 @@
         (call $win32_dispatch (i32.div_u (i32.sub (local.get $target) (global.get $thunk_guest_base)) (i32.const 8)))
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 5) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target)))
   ;; 498: jmp [disp+r*4] -- a switch statement's table jump (op = r, disp in
   ;; the word). Emitted instead of 355/125 while $jump_table_on. Two changes
@@ -1354,6 +1378,9 @@
   ;; guest rewrites needs no invalidation. See docs/uop-tier-design.md §16.
   (func $th_jmp_tbl (param $op i32)
     (local $ga i32) (local $wa i32) (local $target i32) (local $ret_addr i32)
+    (local $nt_cursor i32) (local $nt_pre i32)
+    (local.set $nt_cursor (i32.sub (global.get $ip) (i32.const 8)))
+    (local.set $nt_pre (i32.load offset=16 (global.get $reg_base)))
     (local.set $ga
       (i32.add (read-thread-word)
         (i32.shl (i32.load (i32.add (global.get $reg_base) (i32.shl (local.get $op) (i32.const 2))))
@@ -1370,6 +1397,7 @@
         (call $win32_dispatch (i32.div_u (i32.sub (local.get $target) (global.get $thunk_guest_base)) (i32.const 8)))
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
+    (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 5) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target))
     (return_call $branch_end))
   ;; 142: push [base+disp]. op=base, disp in word.

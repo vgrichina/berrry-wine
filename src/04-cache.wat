@@ -1787,6 +1787,8 @@
       (i32.add (global.get $cur_page_chunk) (local.get $used))
       (local.get $tstart)
       (local.get $len))
+    (if (global.get $nt_on) (then (call $null_terminal_move
+      (local.get $tstart) (i32.add (global.get $cur_page_chunk) (local.get $used)) (local.get $len))))
     ;; Persist this block's op boundaries alongside it, so a later pass can read
     ;; the published stream without re-decoding. Section 22.
     (call $page_opbits_publish (local.get $tstart) (local.get $used) (local.get $len))
@@ -2578,6 +2580,8 @@
 
   ;; Thread emit helpers
   (func $te (param $fn i32) (param $op i32)
+    (if (global.get $nt_on) (then
+      (call $null_terminal_decode (local.get $fn) (global.get $thread_alloc))))
     (if (global.get $smc_same_block)
       (then
         (if (i32.eqz (call $decode_handler_readonly (local.get $fn) (local.get $op)))

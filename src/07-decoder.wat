@@ -1944,6 +1944,8 @@
       (then (return (i32.const 0))))
     (local.set $ops (i32.or (local.get $ops)
       (i32.or (local.get $n) (i32.shl (local.get $np) (i32.const 28)))))
+    (if (i32.and (global.get $nt_on) (i32.ne (local.get $tail) (i32.const 0)))
+      (then (global.set $nt_decode_source (local.get $p))))
     (if (local.get $pop)
       (then
         (call $te (select (i32.const 475) (i32.const 473) (local.get $tail)) (local.get $ops))
@@ -3193,6 +3195,7 @@
           (br $exit)))
 
       (local.set $insn_start (global.get $d_pc))
+      (if (global.get $nt_on) (then (global.set $nt_decode_source (local.get $insn_start))))
       ;; Reset prefixes
       (local.set $prefix_rep (i32.const 0))
       (local.set $prefix_66 (i32.const 0))

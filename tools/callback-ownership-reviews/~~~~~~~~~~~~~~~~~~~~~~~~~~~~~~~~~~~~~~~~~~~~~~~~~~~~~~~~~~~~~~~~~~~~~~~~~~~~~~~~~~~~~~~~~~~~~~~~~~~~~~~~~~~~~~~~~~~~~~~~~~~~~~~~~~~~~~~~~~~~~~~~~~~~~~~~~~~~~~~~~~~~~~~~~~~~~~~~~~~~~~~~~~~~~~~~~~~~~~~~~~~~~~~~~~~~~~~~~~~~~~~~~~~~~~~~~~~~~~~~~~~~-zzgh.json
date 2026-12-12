@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "d1201fb877dd4a4e0b0e1a6b82b56618e0d96ed41e3f93a08f16c82a0d3fb0a7",
+      "sha256": "40993e7f27d0e1430101dd7936dab4a35ec57fbdb36cd5a425572ee4f472e959",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "a0dae6a1b2c4b756b0436e13d1cb73b734aeed41c61521fea2afdcc1701eaea3",
+      "sha256": "ef10d46f43228fc383e3dd1a8e9edf5d460f1f066374a1e5fcba11c96a1425d1",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "5e4f30d0eef1238fbe3aca517958abf0106215fbf8c28dfdcc431d4d738887cb",
+      "sha256": "ff3e2a18a550c08d0fef17e658f6c050373c39e825712b89116a94cd425a7615",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_ind",
+      "baseSHA256": "7fc2bfeb3a829e1aa46623d120b51fb316fa4218a4ab57f28cd037e75d35cdf3",
+      "sha256": "96e1819e516b6f0924cdac6ff2195178a0485596152d721220ae848dd6606d87",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_rel",
+      "baseSHA256": "cde57b0980d0794f413dbbbeddc4bd27849da83317eca803b15adf7cac4a715b",
+      "sha256": "78082614b0d53c9c1a548863f41742b9e20cfd1f6828374b3dc8bf5ebd3d32f8",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_jmp",
+      "baseSHA256": "9417afe03015c8bc3cba14c5533af1ebf782b1ff8ddd6997db39915a93a13fd6",
+      "sha256": "9f62481e44598fd3c07f01feed26997dfa943f577bd6fa68c8224691b2a67b34",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_pop_run_ret",
+      "baseSHA256": "2073550f4930b337cb2b8ee565f5ba52aaf4b194a37e2269b7ea7cc4516a6950",
+      "sha256": "e32e394c46ebd030f996a823926a7a93ade473ad7a02a7511deeff12eb61efc4",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_push_run_call",
+      "baseSHA256": "c0f0660265186c6d0b3832629d99160f243077eccc6bcfd0983a0ab3d00c3385",
+      "sha256": "decbb8bd688eb1353d3fb3073d8d4ff3df8664d3aeaba0fdc590b3f2f39f443b",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "4fda18e07ec2907ce03e8f9cbfaa508d6df18b3d16d9609ea562718405f222df",
+      "sha256": "06d13623f030ca414035092f3edbe0a2d206228cf30c8479c98fb0c87899d9cb",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret_imm",
+      "baseSHA256": "2173ee13067d477012b0645f3ae04bbbceac1c0cea00cb834b777219b89df6b0",
+      "sha256": "37a3d3137fa6a99b3df7b6598fc4bb6f7a4f44f893275e5ad31f464ca42db6e1",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_call_ind_ro",
+      "baseSHA256": "d8771b23e24307a55f34ae4b457d2f32f0ec3d6d26e7669cb479ed260c371b4a",
+      "sha256": "83a0a7076680c07f8222dd162d9ca9006f20bc4c4b6c2615a5451fccb2c69dc6",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_call_r",
+      "baseSHA256": "2ad3b6d8fc105c70ce814252ac5d86c663191dde39e2ee5ab8736490a595022f",
+      "sha256": "4fa40adf3334090482b114989232430346ee2e399f8dfcbde8e185b62269113c",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_ind",
+      "baseSHA256": "921381cc48982fc4ee5a19bd7a949fe803146d467eda2c7f9a1da63f510231b2",
+      "sha256": "18e3e243c60eda12d3c8dfb6860116cd0eafeffd4de838f72780e27e442407ba",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_ind_ro",
+      "baseSHA256": "f5763c883aa28b79e130cc0159c106865705dffce1de2e3c65d379521bc2585a",
+      "sha256": "3642291416a8734657d444d036428dcf5a7c45847547712780a025782e1c4be8",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_ind_sib_eax4_abs",
+      "baseSHA256": "df53c79d206213bde3215eebef8d6c9a67a89097ac39709ccfe7fb1b24f6a69d",
+      "sha256": "e3edd238a356f439c3831a902d8e32b3a55b1970d253418ceb6f633813a2f17a",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_r",
+      "baseSHA256": "dc555a546734cd92082908e15230d95a24d9159899abaa0792c581580d8392d2",
+      "sha256": "6be7f028da3ea4d11430a66229863dfc12e2861a3f6ed4b764d9a6af29e45fbc",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_tbl",
+      "baseSHA256": "b507e66f44aab8aa536c8e2a8469d3460a07e682bfd0667e04d50f86784fc08a",
+      "sha256": "65e22b125ed99c4a22301c4015b01cff888bd8b6c8dcd4f9bb12b5de2eb22441",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:init_thread",
+      "baseSHA256": "96652a939d3034f5ca47143cd2332328d9ed477f54902bea71b58bcbb48b38af",
+      "sha256": "3e5a6999927e5b6beeaed7eb4542f2fec5230d6bbadea9456fef64021ecb8ae6",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:set_eip",
+      "baseSHA256": "a6faec92e63f1992a7c5ac71a2856053a680c3c120f9e56fd3784ebc006cfbe2",
+      "sha256": "12041d54cb0a943c896c067d309c829c4725dcac6ad0167da1437a9b853a8f8e",
+      "reason": "4080: opt-in terminal scalar provenance only; no EIP/ESP/control target, invocation enter/leave, callback admission, scheduling, exceptions, retirement or exit-code change. Private bounded decoder associations, no guest reads; unknown source on eviction. init_thread and host EIP replacement invalidate stale diagnostic ownership. Runtime ownership remains pending."
+    }
+  ]
+}
