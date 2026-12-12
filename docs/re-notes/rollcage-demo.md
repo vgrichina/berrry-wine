@@ -127,3 +127,52 @@ error matcher flagged callback-retirement messages during requested shutdown;
 its failed marker is retained and is not evidence of a pre-stop runtime defect.
 Detached outer launcher wait statuses remain unknown; supervisor receipts and
 independent PID absence establish closure instead.
+
+## Current default-browser first driving response (2026-12-12)
+
+Fresh run `scratch/runs/rollcage-menu-first-driving-runtime-fix-20261212T3848/`
+continued the ordinary root-process menu and reached the first actual race.
+The historical `/FRONTEND` child discrepancy above remains unresolved, but
+does not prevent using the observed original UI. This run observed one
+512 MiB process, `spawnProcesses: true`, and no child launch; it does not
+establish the historical child route or original Windows behavior.
+
+Node 24.18.1 freshly built published main
+`7ba708fe1aa0ff5e8cd761690a18117c550d6857`; all 157 compiler inputs matched
+that commit. The tested module SHA-256 was
+`e267d568ef1f80801981c0ae21b180e66c8b4889f5cc5a72784dfd45a2ad53cd`.
+A read-only Git source view excluded concurrent SetCursorPos WIP without
+changing the shared files. The eight restored original members and browser
+manifest matched their predecessor pins before and after the run. There was
+no download, reinstall or fixture rewrite.
+
+With the registered working directory and original QMixer seed, a trusted
+click on default **Play** reached **Arcade**. Four separately inspected Enter
+presses accepted **Harpoon**, **Daytona**, the default **Jet** driver/car,
+and the race. The observed selection order was region, track, then driver.
+The race HUD showed lap 00/03, sixth place and 0 KPH after the countdown.
+Exactly one trusted Up down/up pair was then sent: requested 700 ms,
+705.53 ms between recorded DOM edges. The first capture after release showed
+14 KPH. The later no-input capture showed 0 KPH with a displaced road,
+checkered start marking and tunnel scene; the car had not returned to its
+starting position. This demonstrates a short driving response and retained
+world displacement after release, not sustained speed after release.
+The run stopped immediately after that check, still on lap 00/03.
+
+Default Worker execution, deadline clock, audio and rendering were retained.
+Audio ran at 44,100 Hz; the D3DIM GPS renderer used WebGL 1 on ANGLE/Intel
+with no observed GL error or lost context. No generic compatibility blocker
+was demonstrated and no emulator repair was made. No additional driving,
+lap completion, performance or audio-quality result is claimed.
+
+The game stopped normally, released its guest memory, and closed the browser
+with exit 0 and both streams at EOF. The server and owned temporary profile
+were removed; the native supervisor returned exit 0 with no leaks. The
+harness classifies known callback-retirement diagnostics only after a requested
+stop, preserving the pre-stop failure checks. One premature control request
+was refused before the harness was ready and contacted no browser endpoint.
+The evidence retains selected screenshots, the trusted input journal, exact
+served source/media/module identities and closure receipts.
+The locked full build, ten focused checks (including actual Worker DLL I/O,
+PCM, DirectInput/RPC/physical input, child DLL identity, heap, deadline clock
+and shutdown), and the LoadPE caller gate passed on the pinned main source.
