@@ -1,5 +1,31 @@
 # Jazz Jackrabbit 2 Shareware 1.23s
 
+## Shared fixture and repeatable installer runs (2026-12-12)
+
+The pristine shared `installed/uninst.j2` is 5,420 bytes (owner-provided
+SHA-256 prefix `b18c7069`). The 5,538-byte log documented in run 3540 is
+output of that particular installation, not the shared fixture. The size
+table describes the pristine file. Preserve the historical generated log as
+run evidence; do not rerun its `verify-install.cjs` to publish generated
+state into the candidate directory.
+
+Use `node tools/install-jazz2-demo.js` for subsequent installer investigations,
+inside the normal finite native supervisor and an available emulator slot.
+It verifies the pinned original installer, copies it into a fresh
+`scratch/runs/jazz2-install-*/` directory, and starts the frozen stdio controller.
+The ordinary wizard sequence below still applies. Its VFS export, including
+any generated uninstall log, stays under that run's `vfs/games/jazz2sw/`.
+There is no fixture-publication step or output-directory override. Compare
+installed members there; never copy generated state into
+`test/binaries/candidates/`. Later runs always start with another copy.
+
+`node test/test-jazz2-installer-isolation.js` exercises the real launch plan
+with a child that rewrites its installer copy and exports an uninstall log.
+It verifies that both shared inputs remain byte-identical and a second run
+inherits no generated state. This is host-file isolation coverage, not another
+installer/gameplay acceptance claim. Repair evidence:
+`scratch/runs/jazz2-pristine-fixture-20261212/`.
+
 ## Original installer
 
 The source fixture is the unchanged 20,069,847-byte `J2swc123.exe`; installed
