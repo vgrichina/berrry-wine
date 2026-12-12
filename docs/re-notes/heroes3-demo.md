@@ -1,5 +1,7 @@
 # Heroes of Might and Magic III Demo
 
+- [2026-12-12 default browser: owned Christian selected; primary SIGTERM before destination input](heroes3-browser-first-hero-movement-20261212.md).
+
 ## Browser audio delivery: graph output and repeated menu refill observed (2026-12-11)
 
 Run `scratch/runs/heroes3-browser-audio-20261211T2984/` reaches the visible
