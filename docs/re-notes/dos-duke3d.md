@@ -20,7 +20,19 @@ sampled at 70 Hz.
 
 ## Numbers
 
-At 10 guest MIPS: E1L1 4-6 changed fps, menus over the demo 3-4. The registry entry runs at the desktop default (10 MIPS, 386); per-title speed is doom-speed's (board). A 486DX2/66, roughly 40 MIPS, is the period machine; Duke ran about 15-20 fps there at 320x200.
+At 10 guest MIPS: E1L1 4-6 changed fps, menus over the demo 3-4. A 486DX2/66, roughly 40 MIPS, is the period machine; Duke ran about 15-20 fps there at 320x200.
+
+**The entry is a 10 MIPS 486, and the 486 is required** (run `scratch/runs/20261212T0115Z-dos-speed2-mips`, dos-speed2, 2026-12-12). On the desktop's default 386 the game never leaves text mode: it prints "Loading palette/lookups." and sits there at about 1 host MIPS. Build executes 486-only instructions, and the decoder refuses those on a 386 (`decode.js` `cpuLevel < 486`). The evidence above was taken headless with `cpu` unset. `dos-app-run.js` then passed NaN, and `NaN < 486` is false, so those runs decoded as a 486 while the page ran a 386.
+
+**The toy VM cannot hold even 10 MIPS here.** Quiet 4-vCPU x86-64 box, E1L1 window s63-81:
+
+| machine | changed fps | host CPU per guest s | achieved |
+|---|---|---|---|
+| 10 MIPS 486, headless | 5.4 | 4.2 s | 2.4 host MIPS |
+| 20 MIPS 486, headless | 14.3 | 10.0 s | 2.3 host MIPS |
+| 10 MIPS 486, Chrome page | 0.9 | 919 ms per wall s | 2.9 MIPS |
+
+Raising `mips` therefore only slows the guest clock. The cost is self-modifying code. `--exits-from=63` over E1L1 (`dos-app-run.js`): 136,609 handbacks in three guest seconds, one per 220 dispatches. 122,001 of them are "early edge", almost all at one site, `180:255490`, a span routine in a paragraph the cache has marked volatile. Each entry is an uncached compile: 127,384 of them, 113,287 reused from the memo. Plus 5,975 "smc2 flush". So the lever is volatile code that can be entered without a handback, for example a memo entry kept in the arena behind a byte guard checked in wasm. Scorched Earth's last two handbacks per poll are the same thing (dos-on-desktop.md fix 17).
 
 ## Reaching gameplay headless
 

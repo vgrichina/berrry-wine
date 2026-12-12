@@ -29,6 +29,8 @@
 // --exe=NAME runs another program from the same root; --save-files=DIR copies
 // out what the guest wrote; --wav=FILE the sound; --json=FILE everything.
 // --mips=N / --cpu=386|486 run another machine than the entry names.
+// --exits-from=S prints why the guest left wasm (handback kinds) from guest
+// second S to the end; every perSecond row carries its handbacks.
 //
 // Reported: per guest second, distinct frames (sampled at 70 Hz, which is the
 // game's own frame rate up to the VGA refresh), and the host speed: guest
@@ -221,7 +223,11 @@ async function main() {
   // CPU next to wall: on a shared host the wall second measures the other
   // processes too, and the process's own CPU time is what a page would spend.
   const cpuNow = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
-  let curStart = { d: 0, w: Date.now(), c: cpuNow(), sq: 0, n: 0 };
+  let curStart = { d: 0, w: Date.now(), c: cpuNow(), sq: 0, n: 0, h: 0 };
+  // --exits-from=S: why the guest left wasm (DosSession.exitKinds), counted
+  // from guest second S to the end -- the gameplay window, not the boot.
+  const exitsFrom = arg('exits-from') === undefined ? null : Number(arg('exits-from'));
+  let exitsAt = null;
   const pointer = { x: 0, y: 0, buttons: 0, last: null };
   const pngs = [];
   let ev = 0;
@@ -254,10 +260,15 @@ async function main() {
     cur.dispatched = s.dispatched - curStart.d;
     cur.wallMs = Date.now() - curStart.w;
     cur.cpuMs = Math.round(cpuNow() - curStart.c);
+    cur.handbacks = s.handbacks - curStart.h;
     cur.rms = n ? Math.sqrt(sq / n) : 0;
     cur.mode = fb.screenSurface(m).text ? 'text' : `${canvas.width}x${canvas.height}`;
     perSecond.push(cur);
-    curStart = { d: s.dispatched, w: Date.now(), c: cpuNow(), sq: sumSq, n: samples };
+    curStart = { d: s.dispatched, w: Date.now(), c: cpuNow(), sq: sumSq, n: samples, h: s.handbacks };
+    if (exitsFrom !== null && exitsAt === null && perSecond.length >= exitsFrom) {
+      exitsAt = { kinds: new Map(s.exitKinds), handbacks: s.handbacks, dispatched: s.dispatched, second: perSecond.length,
+        volatile: s.stats().volatile };
+    }
   };
 
   let stop = 'guest-seconds';
@@ -317,6 +328,14 @@ async function main() {
       .map(([k, n]) => `int ${k.replace(':', 'h AH=')} x${n}`),
     where: `${run.vm.get('cs').toString(16)}:${run.vm.get('gip').toString(16)}`,
     log: (s.stuckAt !== null && s.stuckAt !== undefined) ? String(s.stuckAt) : null,
+    exits: exitsAt && {
+      from: exitsAt.second, handbacks: s.handbacks - exitsAt.handbacks, dispatched: s.dispatched - exitsAt.dispatched,
+      kinds: Object.fromEntries([...s.exitKinds].map(([k, n]) => [k, n - (exitsAt.kinds.get(k) || 0)])
+        .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])),
+      // dos-loop.js stats().volatile, counted over the same window.
+      volatile: (() => { const v = s.stats().volatile; return v.map((n, i) => i === 0 ? n : n - exitsAt.volatile[i]); })(),
+      earlySitesWholeRun: s.stats().earlySites,
+    },
   };
   if (wav) fs.writeFileSync(wav, wavBytes(chunks, rate));
   // --save-files=DIR: what the program wrote (configuration, saves). They
@@ -331,6 +350,13 @@ async function main() {
   if (result.unhandled.length) console.log(`  unhandled: ${result.unhandled.join(', ')}`);
   if (stop !== 'guest-seconds') console.log(`  stopped at ${result.where}${result.log ? ` (${result.log})` : ''}`);
   if (flag('mouse') && result.mouse) console.log(`  mouse ${JSON.stringify(result.mouse)}`);
+  if (result.exits) {
+    const x = result.exits;
+    console.log(`  from guest s${x.from}: ${x.handbacks} handbacks, ${Math.round(x.dispatched / Math.max(1, x.handbacks))} dispatches each; `
+      + Object.entries(x.kinds).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(', '));
+    console.log(`  volatile [paras, uncached compiles, promotions, demotions, pure, links, reused]: ${x.volatile.join(' ')}; `
+      + `early sites (whole run): ${x.earlySitesWholeRun.map(([k, n]) => `${k} ${n}`).join(', ')}`);
+  }
   if (result.filesMissed.length) console.log(`  files missed: ${result.filesMissed.join(' ')}`);
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(result, null, 1));
   run.stop();

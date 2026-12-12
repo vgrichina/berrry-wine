@@ -39,6 +39,24 @@ for (const id of dosIds) {
   assert(spec.mips >= 1 && spec.mips <= 60, `${id}: mips is a machine speed`);
 }
 
+// The machine each measured title was chosen to be, [mips, cpu]: the table in
+// docs/dos-on-desktop.md "Machine speed per title", which says why. A registry
+// edit that changes one of these has to change the table (and re-measure).
+const MEASURED = {
+  dos_doom: [20, 486], dos_tyrian2000: [20, 486], dos_wolf3d: [10, 386], dos_keen1: [10, 386],
+  dos_jill1: [10, 386], dos_epic_pinball: [10, 386], dos_lemmings: [10, 386], dos_scorch: [10, 386],
+  dos_keen4: [10, 386], dos_cosmo1: [10, 386], dos_duke2: [20, 486],
+  // Duke Nukem 3D needs the 486 to boot at all; 10 MIPS because the host
+  // cannot hold more (re-notes/dos-duke3d.md).
+  dos_duke3d: [10, 486],
+  dos_heretic: [10, 486], dos_blakestone: [10, 386], dos_rott: [15, 486], dos_hexen_demo: [15, 486],
+};
+for (const [id, [mips, cpu]] of Object.entries(MEASURED)) {
+  assert(APPS[id] && APPS[id].dos, `${id}: measured but not registered`);
+  const spec = dosLaunchSpec(APPS[id]);
+  assert.deepStrictEqual([spec.mips, spec.cpu], [mips, cpu], `${id}: the measured machine`);
+}
+
 // Listed on the private desktop only where it is registered as DOS.
 const listed = LOCAL_CANDIDATE_APPS.filter(([id]) => id.startsWith('dos_'));
 assert(listed.length >= 5, 'working DOS titles are on the local desktop list');

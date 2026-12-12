@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "042666f4cb37bc1660fb1acd1269cbe907a368dd30922f3772835d07776d03b5",
+      "sha256": "334e9161f7e44c920c876a49e54abbe99a400cfa75b3e27f224e067e82b5746c",
+      "reason": "Review 20261212 dos-speed2: mips/cpu stated on dos_keen4, dos_cosmo1, dos_blakestone (10/386), dos_heretic, dos_duke3d (10/486), dos_rott, dos_hexen_demo (15/486) and dos_duke2 (20/486), with comments. Static registry data read once by lib/dos-app.js dosLaunchSpec at launch: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}
