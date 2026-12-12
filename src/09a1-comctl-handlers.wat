@@ -1366,7 +1366,7 @@
       (then (local.set $new (i32.or (local.get $new) (i32.const 64)))))
     ;; Quit and mouse tracking are posted work, with separate observations for
     ;; the two posted flags just like the shared FIFO's category epochs.
-    (local.set $value (i32.or (global.get $quit_flag) (call $tme_poll (i32.const 0))))
+    (local.set $value (i32.or (call $user_quit_flag) (call $tme_poll (i32.const 0))))
     (if (local.get $value) (then (local.set $bits (i32.or (local.get $bits) (i32.const 264)))))
     (if (call $user_queue_value_new (i32.add (local.get $p) (i32.const 232))
           (local.get $value) (i32.and (local.get $mask) (i32.const 8)))

@@ -6139,7 +6139,7 @@
     ;; loop exit that lets a launcher unwind and create its game window outside
     ;; the old message pump. Half-Life Uplink exercises both paths in sequence.
     ;; Flag 2 remains the real queued quit produced by PostQuitMessage.
-    (if (i32.eq (global.get $quit_flag) (i32.const 1))
+    (if (i32.eq (call $user_quit_flag) (i32.const 1))
       (then
         (if (i32.and
               (i32.ne (global.get $main_hwnd) (i32.const 0))
@@ -6157,17 +6157,9 @@
             (i32.store offset=0 (global.get $reg_base) (i32.const 0))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
             (return)))))
-    (if (i32.eq (global.get $quit_flag) (i32.const 2))
+    (if (i32.eq (call $user_quit_flag) (i32.const 2))
       (then
-        ;; Retrieving WM_QUIT removes it, as from the real queue: a loop that
-        ;; drains with PeekMessage(PM_NOREMOVE) + GetMessage (Driver's
-        ;; 0x513335) otherwise sees the same quit forever and never returns.
-        (global.set $quit_flag (i32.const 0))
-        ;; Fill MSG with WM_QUIT (0x0012).
-        (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0012))
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))
+        (call $user_quit_message (local.get $msg_ptr) (i32.const 1))
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
@@ -6657,14 +6649,9 @@
     ;; Only an explicit PostQuitMessage (flag == 2) is delivered here: the
     ;; teardown-synthesized quits (flag == 1) fire during window recreation and
     ;; would kill a healthy app on its very next poll.
-    (if (i32.eq (global.get $quit_flag) (i32.const 2))
+    (if (i32.eq (call $user_quit_flag) (i32.const 2))
     (then
-    (if (i32.and (local.get $arg4) (i32.const 1)) ;; PM_REMOVE
-      (then (global.set $quit_flag (i32.const 0))))
-    (call $gs32 (local.get $arg0) (global.get $main_hwnd))
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 0x0012)) ;; WM_QUIT
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0))
+    (call $user_quit_message (local.get $arg0) (i32.and (local.get $arg4) (i32.const 1)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (return)))
     ;; Deliver pending child WM_CREATE
@@ -8367,16 +8354,50 @@
       (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)
       (local.get $arg4) (local.get $name_ptr)))
 
+  ;; Explicit Win32 quit belongs to the thread queue, not this WASM instance
+  ;; or a window lifetime. The status row's unused tail holds pending (+864)
+  ;; and the full int exit code (+868); USER/MM observations end at +864.
+  ;; Read without allocating: host readiness may query before a PE is loaded.
+  ;; The process epoch check rejects heap pointers left by a previous load.
+  (func $user_posted_quit_row (param $tid i32) (result i32)
+    (if (i32.ge_u (i32.sub (local.get $tid) (i32.const 1)) (i32.const 16))
+      (then (return (i32.const 0))))
+    (if (i64.ne (i64.atomic.load (global.get $USER_QUEUE_STATUS))
+          (i64.atomic.load (region.addr $CALLBACK_OWNERSHIP 8)))
+      (then (return (i32.const 0))))
+    (i32.atomic.load (i32.add (region.addr $USER_QUEUE_STATUS 16)
+      (i32.shl (i32.sub (local.get $tid) (i32.const 1)) (i32.const 2)))))
+  (func $user_quit_flag (result i32)
+    (local $p i32)
+    (local.set $p (call $user_posted_quit_row (global.get $current_thread_id)))
+    (if (local.get $p)
+      (then (if (i32.atomic.load offset=864 (local.get $p))
+        (then (return (i32.const 2))))))
+    ;; Preserve the existing teardown marker and legacy Win16 quit route.
+    (global.get $quit_flag))
+  (func $user_quit_message (param $msg i32) (param $remove i32)
+    (local $p i32) (local $code i32)
+    (local.set $p (call $user_posted_quit_row (global.get $current_thread_id)))
+    (if (local.get $p)
+      (then (if (i32.atomic.load offset=864 (local.get $p))
+        (then (local.set $code (i32.load offset=868 (local.get $p)))))))
+    ;; WM_QUIT is a thread message, including when a live HWND is queried.
+    (call $gs32 (local.get $msg) (i32.const 0))
+    (call $gs32 (i32.add (local.get $msg) (i32.const 4)) (i32.const 0x12))
+    (call $gs32 (i32.add (local.get $msg) (i32.const 8)) (local.get $code))
+    (call $gs32 (i32.add (local.get $msg) (i32.const 12)) (i32.const 0))
+    (if (local.get $remove)
+      (then
+        (if (local.get $p) (then (i32.atomic.store offset=864 (local.get $p) (i32.const 0))))
+        (global.set $quit_flag (i32.const 0)))))
+
   ;; 79: PostQuitMessage
   (func $handle_PostQuitMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; 2, not 1: the app really posted a quit. The other writers of $quit_flag
-    ;; synthesize one from a window teardown, and those are guesses — RCT
-    ;; destroys and recreates its main window during video init, which leaves a
-    ;; synthesized quit behind that nothing cancels. Both GetMessageA and
-    ;; PeekMessageA honour only this explicit value.
-    (drop (call $user_queue_status_row (global.get $current_thread_id)))
+    (local $p i32)
+    (local.set $p (call $user_queue_status_row (global.get $current_thread_id)))
+    (i32.store offset=868 (local.get $p) (local.get $arg0))
+    (i32.atomic.store offset=864 (local.get $p) (i32.const 1))
     (call $user_queue_status_arrived (global.get $current_thread_id) (i32.const 0x12) (i32.const 0) (i32.const 0))
-    (global.set $quit_flag (i32.const 2))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) (return)
   )

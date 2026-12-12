@@ -1222,6 +1222,10 @@
   (func (export "test_shared_post_read") (param $msg_ptr i32) (param $remove i32) (result i32)
     (call $shared_post_queue_read (local.get $msg_ptr) (local.get $remove)))
   (func (export "reset_thread_message_queue") (param $tid i32)
+    (local $quit i32)
+    ;; Thread exit/slot reuse clears explicit quit; init_thread rejoin does not.
+    (local.set $quit (call $user_posted_quit_row (local.get $tid)))
+    (if (local.get $quit) (then (i64.atomic.store offset=864 (local.get $quit) (i64.const 0))))
     (call $cursor_thread_reset (local.get $tid))
     (call $getmessage_hook_reset (local.get $tid))
     (call $shared_post_queue_reset_tid (local.get $tid)))
@@ -2668,7 +2672,7 @@
   (func (export "get_sync_table") (result i32) (global.get $SYNC_TABLE))
   (func (export "get_yield_flag") (result i32) (global.get $yield_flag))
   ;; Diagnostic state used by app-level print lifecycle tests.
-  (func (export "get_quit_flag") (result i32) (global.get $quit_flag))
+  (func (export "get_quit_flag") (result i32) (call $user_quit_flag))
   (func (export "get_printer_doc_state") (result i32) (global.get $printer_doc_state))
   (func (export "get_printer_page_count") (result i32) (global.get $printer_page_count))
   (func (export "get_printer_bitmap") (result i32) (global.get $printer_bitmap))
@@ -3095,7 +3099,7 @@
     ;; CLI never saw it because run.js pumps the wire between batches. Same
     ;; drain the vlan_pump export does; a no-op when Winsock is unused.
     (call $vsock_pump)
-    (if (global.get $quit_flag) (then (return (i32.const 1))))
+    (if (call $user_quit_flag) (then (return (i32.const 1))))
     (if (global.get $pending_child_create) (then (return (i32.const 1))))
     (if (global.get $pending_child_size) (then (return (i32.const 1))))
     (if (global.get $pending_input_packed) (then (return (i32.const 1))))

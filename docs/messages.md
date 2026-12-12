@@ -262,7 +262,7 @@ Evidence: `scratch/runs/crusaders-invalid-hwnd-20261211T2968/`.
 
 GetMessageA in `09a5-handlers-window.wat` delivers messages in a priority-based phased sequence. This list was last checked against the code on 2026-12-02 (symbol names only, not the full order); read `$handle_GetMessageA` before relying on a detail.
 
-1. **WM_QUIT** — if `$quit_flag` is set
+1. **WM_QUIT** — if explicit calling-thread quit is pending; a separate local teardown marker may unwind GetMessage
 2. **Pending child WM_CREATE** — queued during CreateWindowExA for child controls
 3. **Pending child WM_SIZE** — follows child WM_CREATE
 4. **Post queue** (`$post_queue_count`, per-thread `$LOCAL_POST_QUEUES` partition) — drained FIFO, 64 slots of {hwnd, msg, wParam, lParam} 16-byte entries per thread. PostMessageA and TranslateAcceleratorA write here. Host diagnostics use the exported queue base, not a fixed address.
@@ -448,3 +448,49 @@ child's sibling group; observing a call does not prove a global reorder. The
 MoveWindow fixture now requires independent public enumeration, owned-popup,
 global-order, renderer, pixel and retained-clip controls alongside its original
 geometry/paint checks. See [the semantic boundary and reproduction](movewindow-child-zorder-contract.md).
+
+## PostQuitMessage exit code and queue lifetime
+
+[PostQuitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postquitmessage)
+posts to the calling thread and returns immediately. Its signed 32-bit argument
+supplies the complete bit pattern of
+[WM_QUIT.wParam](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-quit).
+WM_QUIT has no window. The documented
+[GetMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagea)
+and [PeekMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagea)
+message-range exception retrieves it through A/W entry points even when the
+range excludes WM_QUIT. GetMessage returns zero and removes it; PeekMessage
+returns nonzero, retaining it under PM_NOREMOVE and removing under PM_REMOVE.
+
+The former producer discarded the code and the two consumers wrote zero and
+the main HWND. Explicit Win32 quit now occupies the calling thread's shared
+queue-status row at +864 (pending) and +868 (exit code), after the independent
+USER/MM timer observations. The existing process-epoch guard and row allocation
+retain it across a same-process instance rejoin and discard it on process
+reload. The existing ThreadManager queue-reset export clears it on thread exit
+and TID reuse; instance rejoin does not clear it. Readiness, queue-category
+observation, host diagnostics and the modal
+pump read the same explicit state without allocating. The message writer
+returns a NULL HWND, the full code and zero unused lParam. It leaves the
+existing time/point behavior unchanged; no new timestamp or cursor contract is
+inferred for this synthetic message.
+
+The local teardown marker remains separate. It retains its existing
+GetMessage launcher-unwind behavior and cannot become an explicit PeekMessage
+quit during RollerCoaster window recreation. Explicit quit survives unrelated
+window destruction/creation. Host exit, ExitProcess/ExitThread and scheduler
+retirement are unchanged. Legacy Win16 quit remains outside this Win32 repair.
+Repeated posts while a quit is already pending, their coalescing/priority and
+ordering relative to other eligible work are not established here; a real
+Windows owner reference is required before changing those rules.
+
+`test/test-postquitmessage-api-batch.js` loads a generated PE with checked
+load_pe results and executes public x86 imports in the whole canonical module.
+It covers real TIDs 1..16, simultaneous distinct codes, zero/sign/high-word
+values, A/W retrieval and filters, retention/removal, queue observations,
+WaitMessage, new-instance rejoin, live HWND/window lifecycle, separate process
+memories and reload. Guest continuations write actual result buffers; guarded
+MSG/stack/allocation checks verify ABI completion and bounded writes. The same
+fixture is run against baseline and candidate, with causal mutations retained
+in `scratch/runs/postquitmessage-api-batch-fix-20261212T3936/`. This is documented
+API evidence, without a Windows VM reference or an original-game route claim.

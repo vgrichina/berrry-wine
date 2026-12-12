@@ -1539,7 +1539,7 @@
     ;; this wait. Leave it pending for the outer caller instead of turning
     ;; it into a button command. Flag 1 is only a window-recreation marker.
     ;; https://devblogs.microsoft.com/oldnewthing/20101008-01/?p=12573
-    (if (i32.eq (global.get $quit_flag) (i32.const 2))
+    (if (i32.eq (call $user_quit_flag) (i32.const 2))
       (then
         (call $modal_finish_local (i32.const 0))
         (return (call $modal_resume_completed))))

@@ -112,7 +112,7 @@
       (i64.ne (local.get $epoch) (i64.load offset=40 (local.get $p)))))
     (if (i32.and (local.get $observe) (call $user_queue_input_class)) (then (i64.store offset=40 (local.get $p) (local.get $epoch))))
     (local.set $new (i32.or (local.get $new) (call $user_queue_value_new
-      (i32.add (local.get $p) (i32.const 48)) (global.get $quit_flag) (i32.and (local.get $observe) (i32.const 264)))))
+      (i32.add (local.get $p) (i32.const 48)) (call $user_quit_flag) (i32.and (local.get $observe) (i32.const 264)))))
     (local.set $new (i32.or (local.get $new) (call $user_queue_value_new
       (i32.add (local.get $p) (i32.const 52)) (global.get $pending_child_create) (i32.and (local.get $observe) (i32.const 64)))))
     (local.set $new (i32.or (local.get $new) (call $user_queue_value_new
@@ -220,7 +220,7 @@
   ;; QS_KEY 1 / QS_MOUSEMOVE 2 / QS_MOUSEBUTTON 4 by its message number.
   (func $msgwait_queue_bits (result i32)
     (local $bits i32) (local $msg i32)
-    (if (i32.or (i32.ne (global.get $quit_flag) (i32.const 0))
+    (if (i32.or (i32.ne (call $user_quit_flag) (i32.const 0))
           (i32.or (i32.gt_u (call $post_queue_total_count) (i32.const 0))
                   (i32.gt_u (call $shared_post_queue_total_count) (i32.const 0))))
       (then (local.set $bits (i32.const 0x108))))

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "7a9e82a8ccbdb5121f2f3ddecb8f47447ce4fdf366e8e0882b6df3a602644a76",
+      "sha256": "b0b1ffb5be1d5bf361f67faf7e3792b7759ee5eee3487a47f94dc461345dcc0f",
+      "reason": "PostQuitMessage whole API batch 20261212T3936: replace only explicit-quit read/delivery with shared calling-thread queue state and full-width exit code. Peek retains its existing public return/stack/filter and callback paths; helper writes a windowless WM_QUIT and removes only on PM_REMOVE. Modal pump observes the same explicit marker and leaves it for the outer caller. Queue state is ordinary shared process-epoch-guarded memory, no host/guest callback, EIP redirection, new retained continuation or restored actor is introduced. Existing teardown lifecycle marker remains separate. Public PE x86 tests cover real TIDs1..16, guarded result/MSG/stacks, new-instance rejoin and process reload; general callback ownership remains pending."
+    },
+    {
+      "file": "src/09c3a-dialog-runtime.wat",
+      "name": "$modal_pump_step",
+      "baseSHA256": "ba6e03afc40cb01a1940f520fd68b884bda81f8f4654ed9a21005fb9b777d15a",
+      "sha256": "e0d5fc3347f528e7cab1e384ace93c6feb192aefc4cbd68f63126c09a9746296",
+      "reason": "PostQuitMessage whole API batch 20261212T3936: replace only explicit-quit read/delivery with shared calling-thread queue state and full-width exit code. Peek retains its existing public return/stack/filter and callback paths; helper writes a windowless WM_QUIT and removes only on PM_REMOVE. Modal pump observes the same explicit marker and leaves it for the outer caller. Queue state is ordinary shared process-epoch-guarded memory, no host/guest callback, EIP redirection, new retained continuation or restored actor is introduced. Existing teardown lifecycle marker remains separate. Public PE x86 tests cover real TIDs1..16, guarded result/MSG/stacks, new-instance rejoin and process reload; general callback ownership remains pending."
+    }
+  ]
+}
