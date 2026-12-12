@@ -358,3 +358,68 @@ Only these findings are committed. No production input, renderer, callback,
 clock/audio default, registry or original binary was changed. First gameplay
 control remains UNKNOWN; no performance, full-game, Windows-parity or public
 release claim. No Boat box was created.
+
+## Authored logger repair and one selection trace (2026-12-12; UNKNOWN)
+
+Run `hock-shared-log-selection-trace-fix-20261212T4128` removes the previous
+run helper's redundant `h.log` wrapper. Its direct SharedArrayBuffer view was
+the diagnosed TextDecoder failure. The existing product logger already copies
+at most 256 bytes into a private array before decoding; no production fix or
+new tracked tracing framework was needed. A harmless isolated Chrome page and
+actual Worker reproduced the old wrapper's TypeError, then passed the same
+payload through the unchanged product logger. Controls passed for UTF-8, NUL,
+empty reads, the 256-byte cap, unchanged source bytes and disabled tracing.
+Out-of-bounds and negative lengths remained explicit RangeErrors at the
+authored preflight boundary, with no guest API result invented or fault hidden.
+
+Exactly one registered default browser launch served published Git
+`375d55623d2ec289a7c9057ae6733f1b3be8cbe0` and module
+`2a294cc45e4c5efdbb757fdd7a4eb9b324ea9cdb007ad08cf92490f99378020a`.
+All 158 compiler-input hashes matched that Git revision; 189 served resources
+and all 39 original files / 2,224,918 bytes were verified. The 38 companions,
+C:\\ root, ordinary Worker/deadline clock, 22,050 Hz audio and
+`defaultViewport:null` were preserved. The separate required shared-tree build
+included foreign SearchPath work and was not served to this original run.
+
+The inspected title retained the previously verified geometry. One balanced
+250 ms physical click used the measured visible left torso at CSS `(90,600)`,
+screen `(85,467)`, client `(81,387)`, lParam `0x01830051`, HWND `0x10001`.
+Built-in renderer tracing records DOWN and its matching UP. The built-in
+native USER observer records slot 0, TID 1 accepting each edge with
+PeekMessage PM_REMOVE, immediately followed by native handler return EAX=1
+without yield (DOWN native sequences 45/46; UP 115/116). Its single scope
+was explicitly cancelled after the gesture: 376 native records, 5,154 total
+records, no overflow or logger error. The built-in API logger retained 145
+entry lines, including DispatchMessage. These copied API stacks do not pair
+an exact WndProc entry and return. The document capture listener retained
+DOM DOWN but no DOM UP; physical mouse.up completed and the renderer matching-UP
+path is observed, so complete DOM edge-pair coverage is not claimed.
+
+The left character visibly raises a hand, but the selection prompt remains
+in both inspected later captures. Buttons are zero and the renderer queue is
+empty at both observations. No selection advance, first gameplay control or
+exact callback completion is proved; the next boundary is beyond the clean
+native owner acceptance/return and Dispatch entry evidence. The game's private
+hit rectangle remains UNKNOWN. No second click, game disassembly, private
+state read, forced callback, guest patch or clock/input behavior change was
+used to fill that gap.
+
+At 13:44:06.863Z the supervisor received SIGTERM before its deadline, about
+35 seconds after the diagnostic scope had closed. Browser SIGKILL and both
+pipe EOFs, private-server closure, removed profile and no tracked native leak
+are recorded; guest-memory release acknowledgement is unavailable. Own signal
+auditing records subsequent supervisor propagation attempts only, with delivery
+unverified. Incoming and historical senders remain UNKNOWN. A later local
+STOP-writing attempt refused on the existing closure file before writing or
+contacting an endpoint. There was no original retry. Windows 98 plain RET
+reference `60541ae9e` remains pending; no thread-semantics claim is added.
+
+Node 24.18.1 locked full build and the nine required focused checks, including
+LoadPE caller and regression gates, passed. Additional worker-import logger
+controls and API-exit observer checks passed. Two additional unchanged published
+tests failed and are retained honestly: worker API batching expects the old
+counter object without `waitMs`, and the native USER observer fixture fails its
+cached-path assertion. Neither assertion nor fixture setup was patched. These
+limit tracing qualification; no all-tests-pass or emulator repair claim is made.
+No new media, candidate writes, registry/licence changes, deployment, performance
+claim or Boat box.
