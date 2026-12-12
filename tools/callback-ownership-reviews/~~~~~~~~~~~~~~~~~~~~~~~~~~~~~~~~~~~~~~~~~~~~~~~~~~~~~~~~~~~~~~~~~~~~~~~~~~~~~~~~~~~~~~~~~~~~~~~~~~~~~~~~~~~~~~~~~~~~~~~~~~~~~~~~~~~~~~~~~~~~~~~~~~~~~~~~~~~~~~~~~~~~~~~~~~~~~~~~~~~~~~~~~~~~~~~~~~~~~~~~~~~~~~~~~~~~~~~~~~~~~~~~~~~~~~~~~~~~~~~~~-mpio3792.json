@@ -1,0 +1,12 @@
+{
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "b592e2e87253c40b29801edce58ce2e96f9bd2c5e491fa9cf4bd0449eeb32d99",
+      "sha256": "a0dae6a1b2c4b756b0436e13d1cb73b734aeed41c61521fea2afdcc1701eaea3",
+      "reason": "MaxPayne3792: the existing owning DLL blocking-yield resolver admits lazy ReadFile yield12 through existing io_fill_sync broker. No new callback entry or synthetic time/work. The existing DLL callback owner/gate and stdcall frame stay suspended across fill; owner checks and exact instance, transport, memory buffer, Win32 TID1..16, EIP/ESP/halt/yield checks reject retired or changed continuations. Only a broker success permits clear_yield; retried public ReadFile consumes filled bytes or a latched provider fault. CS yield9 behavior retained. Actual Worker interpreted-PE public ReadFile regression is RED at yield12/halt4 before repair and GREEN for TIDs1..16, two reads, held callback gate, exact bytes/counts and fault path; stale/retired/failed transport guards plus existing CS/lifetime tests. Broader ownership remains pending. Evidence scratch/runs/maxpayne-original-startup-runtime-fix-20261212T3792/."
+    }
+  ],
+  "version": 1
+}

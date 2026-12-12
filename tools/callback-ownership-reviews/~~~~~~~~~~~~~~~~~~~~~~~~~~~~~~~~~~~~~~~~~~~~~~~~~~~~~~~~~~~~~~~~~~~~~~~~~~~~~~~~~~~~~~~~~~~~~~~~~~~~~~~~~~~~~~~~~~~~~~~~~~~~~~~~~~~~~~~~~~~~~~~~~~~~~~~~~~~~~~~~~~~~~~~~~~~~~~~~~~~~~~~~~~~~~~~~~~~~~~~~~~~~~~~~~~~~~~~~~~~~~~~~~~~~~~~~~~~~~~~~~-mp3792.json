@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "9f95b1faf94d23714e9b5acd2b6ee16b14e04422158665877c85e34715a020ce",
+      "sha256": "8eed96f8be46de77d634ddb2d207a2286ad46942833dee096bb1ee73dc763a20",
+      "reason": "Max Payne catalog 1.05 original full-demo local selector, original EXE/eight shipped DLL seeds and required original companion manifest only. Original resource version 1.0.4.0 retained. No guest settings/registry/DirectX state, clock, CPU capacity, threads, renderer or input override; no callback, invocation, continuation or lifetime changes. Ownership remains pending. Shipped licence local only; publisher signature/upstream byte equivalence unproven."
+    }
+  ]
+}

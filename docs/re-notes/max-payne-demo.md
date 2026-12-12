@@ -1,0 +1,117 @@
+# Max Payne original full demo: local startup (2026-12-12)
+
+Source history and exclusions: [full source note](max-payne-demo-source-20261202.md).
+This task concerns Win98 emulator compatibility using UI, host API and renderer
+observations. No guest disassembly, dumps, patches, substituted DLLs or Wine
+reference behavior were used.
+
+## Exact recovered original
+
+Selected catalog artifact: `MaxPayneDemo1-05.exe`, downloaded from
+`https://www.classicdosgames.com/files/games/remedy/MaxPayneDemo1-05.exe`.
+Actual size **137,198,704 bytes**, MD5
+`0a8cc6e413c6d60196b449fc327ed155`, SHA-256
+`53da5b715d22dd0b4eb4eb5f7127815d074653dfc263fc4a08c6d39bb7e4dc8e`.
+The size and MD5 match the selected catalog entry. That catalog hash is not a
+publisher signature; equivalence to the period official/FTP mirror remains
+unproven. The actual main executable resource reports file 1.0.1.0,
+product 1.0.4.0 and FileVersion string `1, 0, 4, 0`, despite the catalog's
+v1.05 label. These are observations of the chosen matching package, not a
+claim that the resource and catalog versions agree.
+
+`7z t` verified the outer self-extractor; `7z x` recovers the embedded MSZip
+CAB (offset 168733), and `unshield x package/data1.cab` recovers the original
+InstallShield payload, including `data2.cab`. The complete original
+`Program_Executable_Files` group has **35 files / 176,977,155 bytes**, including
+`MaxPayneDemo.exe` (4,943,872 bytes, SHA-256
+`efeea10d09171d80c531905a8b7ce0973fc121ec16abe4681e11630c4f8bc002`),
+eight adjacent shipped DLLs, the shipped D3D8 driver, two `.ras` data files,
+help and savegame directory contents. All 35 original member hashes are in
+the ignored run's `original-members.json`.
+
+Local recovery paths:
+
+- `test/binaries/candidates/max-payne-demo/MaxPayneDemo1-05.exe`
+- `test/binaries/candidates/max-payne-demo/package/`
+- `test/binaries/candidates/max-payne-demo/extracted/Program_Executable_Files/`
+
+The shipped license was read in full. It permits personal local use and
+restricts redistribution/public display; media and captures stay local. The
+native installer was **not run**. This is verified original-member recovery,
+not a claim of installer completion or provisioned DirectX/registry state.
+No generated runtime file was written back over the original fixtures.
+`maxpayne_demo` is a local-only candidate using 34 original companion members
+and eight original DLL preload entries; no command-line, clock, CPU capacity,
+audio, renderer, thread, game setting or save override is supplied.
+
+## First demonstrated emulator blocker
+
+Fresh ordinary browser startup on main `78dde651f059796866f034426c2af14d2e8784c6`
+with freshly compiled canonical module
+`e5548911c3122fdd5792ade72d2db3abdc5d0da557c48e7e2f2105cbc6091c27` failed before the
+configuration UI: a shipped DLL initializer parked with **yield 12 / halt 4**,
+and the loader reported `DLL initializer did not return: module=0xb39000`.
+The failed guest scope was closed normally and its memory released before
+further investigation.
+
+Yield 12 is an emulator lazy-file-read wait. The async DLL loader already
+retains its callback frame and owner across supported blocking yields, but
+the production Worker's resolver admitted only critical-section waits.
+The repair services the parked owning thread through the existing
+`io_fill_sync` broker. It keeps the DLL gate and continuation, checks owner
+retirement plus exact instance, transport, memory, TID, EIP, ESP, halt and
+yield after the fill, then admits the identical public `ReadFile` retry.
+The retry consumes filled bytes or a latched provider fault. No guest work,
+callback or timer is skipped and no clock is advanced by this branch.
+
+`test/test-worker-dll-io-wait.js` uses a real production Worker and authored
+interpreted PE/DLL fixtures calling public `CreateFileA`, `ReadFile`,
+`CloseHandle` and `GetCurrentThreadId`. The unchanged baseline Worker is RED
+at the same yield/halt before provider entry. The repaired Worker is GREEN
+for Win32 TIDs 1–16, two independently parked reads, exact bytes/counts,
+no duplicate initializer work, a retained callback gate, caller restoration,
+and provider failure. Separate guards reject stale frames/memory/instances,
+changed threads/transports, retirement, failed brokers and invalid IDs.
+Final RED/GREEN use the same fresh current-main wasm; baseline Worker bytes
+are identical across the intervening main advance.
+
+Evidence: `scratch/runs/maxpayne-original-startup-runtime-fix-20261212T3792/`.
+Original before/after observations and final validation are recorded there;
+startup progress does not qualify player-world movement or gameplay.
+
+## Original advancement and stop
+
+After the repair, a separate fresh ordinary launch used then-current main
+`7d1a3345bd0c0e215893d4709870c18d26063fe1`, canonical module
+`eea3441213766a10d303395cfa33bf914bc0d02d6601c1b7024f58df38b8b7cb`,
+and the recorded owning-Worker JS delta. HEAD at actual admission matched
+that pin. All 157 compiler inputs matched main. Main advanced between the
+original runs (ReleaseCapture and uop ring eviction); the causal real-Worker
+RED/GREEN comparison separately uses the same final module and proves the
+specific resolver change.
+
+The formerly failing DLL entry `0xb4a627` returns `EAX=1`, remaining startup
+initializers complete, and the original **“Max Payne v1.05 (Demo)”**
+configuration window appears with Play, Options, Parental Lock and Quit.
+Its untouched video selections are Wine Assembly D3D8, 640×480×32 and
+D3D Software T&L. This is the game's observed default configuration UI;
+no acceleration setting was forced or changed. **Stop here: Play was not
+pressed.** No player world, movement, combat, mission or performance claim.
+
+The configuration UI is visible through the ordinary host desktop canvas.
+The allocated render Worker endpoint reports `d3d9-gps`, actual WebGL1 via
+ANGLE/Intel Mesa, no context loss/error, and zero rendering records/draws/
+presents. This allocation does not establish a rendered D3D8 game backend.
+Audio context is null at this checkpoint; audio was not disabled or changed.
+Default main guest Worker/Worker backend and service/deadline clock are
+preserved. The shell's default Skip intro checkbox stays untouched and the
+Max Payne entry has no skip-intro recipe.
+
+Before and after scopes both close normally: browser exit 0 with both pipe
+EOFs, released guest memory, no pinned memory, closed local server/profile,
+and native supervisor exit 0 / `leaked:false`. No stale endpoint is reused.
+Final Node v24.18.1 locked full build passes, along with seven startup/IO/CS/
+callback lifetime checks and eight refreshed actual D3D8/input/clock/host-stop/
+render-lifetime checks on final current-main module. The final regression is
+RED with the unchanged Worker and GREEN with the repair. Intermediate fixture
+and slot-admission failures remain disclosed in `validation.json`.
