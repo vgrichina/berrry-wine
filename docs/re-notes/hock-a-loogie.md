@@ -223,3 +223,72 @@ accepts historical explicit-EXE real-input 0/20 → 5/20 evidence only. The
 Windows parity and broad goal completion remain unqualified. No runtime access,
 new build or registration qualification was performed; the former scoring box
 is coordinator-reported stopped.
+
+## Fresh registered local browser attempt (2026-12-12; UNKNOWN)
+
+Run `hock-loogie-original-browser-first-control-runtime-fix-20261212T4096`
+used published main `0ecefc17a0e26130dcce87d3f6383411a0e050e8` and freshly
+full-built WASM SHA-256
+`54df14dc42e770c5d24b9c2e24aa9a3871d385c2f8dbe4ca2ce3d520ccdd09e8`.
+The existing `hock_a_loogie` registry and actual selector/Launch button were
+used on a loopback-only server. Source responses came from that Git commit;
+the actual module response hash was verified before compilation. No selector
+promotion or production change was needed.
+
+Both runtime/static app notes and the historical original-control observations
+in `docs/reviews/hock-scoring-runtime-20261021.md` were read before input.
+The exact package still contains no `Bbgame.hlp` or control-instruction file.
+The historical observations identify horizontal mouse aiming and left-button
+charge/release; they are not fresh disassembly or Windows reference evidence.
+
+The fixture directory and historical intake were absent. Recovered only missing
+originals from the requested archive: outer 1,256,578 bytes, SHA-1
+`68be591b75813f81409314ad1944d64927835be5`, SHA-256
+`e10d150131258641af11609249ac7f1c430e67e4138943d175b0365ba64be00b`;
+inner `BEAVISLG.ZIP` 1,254,275 bytes, SHA-256
+`24da14e65b7a5418f9f4099a8ec6dcf6998004c350f365936b8d9ef0b6a3f05e`.
+All 39 names/sizes/hashes match the existing registration test's literal pins,
+totalling 2,224,918 bytes. Generated only the existing browser inventory format:
+38 original companions at `c:\\<filename>`, with the EXE loaded separately.
+No registry seeds, DLL replacements, version mixing or fixture INI/save files.
+Historical intake-seal replay was unavailable; the current recovery separately
+checks both archive layers and every payload hash.
+
+Chrome used a fresh profile, `defaultViewport:null`, ordinary registered
+Worker/audio/clock defaults and 512 MiB guest memory. Character selection
+rendered with both characters and the complete prompt. Samples establish
+`backend:worker`, `deadlineClock:true`, a running 22,050 Hz AudioContext whose
+time advances, and a real `waveOut` open (mono, 8 bit). Sound quality and callback
+correctness are unqualified. The existing missing-COMCTL32 advisory appeared;
+it was not a fatal event. No Win32s identity forcing or optional-probe DLL
+substitution was attempted.
+
+At 13:05:35Z one trusted physical click at browser `(90,600)`, held 80 ms,
+delivered guest `WM_LBUTTONDOWN`/`WM_LBUTTONUP` and returned the host button mask
+to zero. The later observation still shows character selection; **no character
+selection advance or first gameplay control is proved**. Two later offline
+control-file requests were never consumed and are not input evidence.
+
+At 13:06:24.735Z the native supervisor received SIGTERM before its 13:19:59Z
+runtime deadline. Its receipt records `incoming-signal`, unavailable sender
+siginfo, no disk trigger, and no leaked tracked process. The browser received
+SIGKILL and both pipes reached EOF; the owned profile was removed and the
+private server closed. Guest-memory release acknowledgement is unavailable.
+No guest fault, unexpected zero EIP, transport failure or causal emulator
+blocker was observed before that signal. Existing terminal-transfer diagnostics
+were opted in for a possible first zero-EIP event; no such event was recorded.
+The failed process scope is closed and was not retried. Sender attribution,
+the click's lack of selection advance, and gameplay remain UNKNOWN; no core
+fix is justified by this evidence.
+
+Node v24.18.1 locked full build and LoadPE caller gate passed; all 158 compiler
+inputs were pinned under the same lock. Eight focused checks passed: local
+registration metadata/11 negative controls (historical intake option skipped),
+window-placement client behavior, Worker input-event slots, foreground routing,
+cooperative deadline clock, input clock domain, service-clock rate changes and
+the LoadPE caller gate. These checks do not qualify original gameplay.
+No scoring, full round, deeper stage, performance, canonical capture,
+persistence or Windows parity claim is added. No new EULA acceptance, public
+deployment, Boat box or workers. Evidence retains the signal audit, exact
+served-byte receipts, selected title screenshots, native closure, recovery
+recipe, package pins and tests; `result.json` is written last.
