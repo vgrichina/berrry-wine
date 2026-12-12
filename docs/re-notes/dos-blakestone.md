@@ -13,6 +13,12 @@ Run by the toy VM on the desktop: see [../dos-on-desktop.md](../dos-on-desktop.m
   Enter there opens the 32-page "Quick Reference", and Escape from the menu
   asks "Quit to DOS?". Press Up twice before Enter.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- Wolf3D's mouse code: INT 33h AX=0Bh mickeys in play, AX=03h buttons, one AX=04h, no range (`--int-census=33`); entry `mouse: 'lock'`.
+- No `CONFIG.BS1` ships; at the default sensitivity a mickey turns 1/16 degree (5760 a turn). A sweep of eight 720-mickey steps came back to the first frame only at the eighth. `mouseScale: 3.6`: four 400 px sweeps of the 640-px window return to the start frame exactly.
+- The left button fires (the weapon recoils). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`v-dos_blakestone-*.png`, `blake-s*.png`).
+
 ## Numbers (10 guest MIPS)
 
 Mission 1 floor 1: 10-14 changed fps. Host 68-126 MIPS.

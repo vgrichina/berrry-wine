@@ -45,6 +45,13 @@ dispatches; the attract demo is running by 8 guest seconds.
 - Unhandled calls int 15h AH=BF, int 21h AH=38, int 2Fh AH=16, int 33h AH=53
   are probes DOOM survives; none was on the failing path.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- `I_ReadMouse` polls INT 33h AX=0Bh (and AX=03h for buttons) once a tic, about 35 a second; no range, no AX=04h (`--int-census=33`). Entry `mouse: 'lock'`.
+- The seeded `DEFAULT.CFG` leaves `mouse_sensitivity` at its default 5, where a mickey is `angleturn` 8 of 65536: 8192 mickeys a turn. Measured: 8192 sent as a sweep gave the starting frame back exactly, 2048 turned 90 degrees. `mouseScale: 5` makes 400 px of the 640-px window 88 degrees.
+- Vertical motion moves forward and back (DOOM's own mouse Y), five times as fast as at scale 1.
+- The left button fires (ammo 50 -> 49). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`doom-*.png`, `v-dos_doom-*.png`).
+
 ## Sound (2026-12-11)
 
 Without a `DEFAULT.CFG` DOOM uses its built-in defaults, which select no sound

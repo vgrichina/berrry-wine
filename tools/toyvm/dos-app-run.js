@@ -24,8 +24,20 @@
 //                with dos.mouse 'lock' the pointer is captured, as in the page:
 //                each move sends only the motion from the previous scripted
 //                point (the first one only sets that point), as mickeys.
+//   rmove:DX:DY[:STEPS[:SECONDS]]   captured-pointer motion of DX,DY host px
+//                in the desktop's default 640-px-wide window (lock mode only),
+//                split into STEPS events (default 1) over SECONDS (default 0):
+//                a hand's sweep, for measuring how far a fixed motion turns
 //   png:FILE     screenshot of what the canvas shows
+//   mem:FILE     the guest's linear memory from 0, --mem-bytes=N long (16 MB),
+//                for tools/toyvm/mem-step-find.js
 //
+// --mouse-lock[=SCALE] runs the entry as dos.mouse 'lock' with that
+// mouseScale (default: the entry's), for trying a mode before registering it.
+// --int-census[=33,21] counts each serviced interrupt by vector and AX (and
+// prints the first CX/DX seen for each), at the end: which INT 33h functions a
+// program really calls (AX=0Bh mickeys, AX=03h/04h recentering, AX=07h/08h
+// ranges). Like --trace-int it turns the wasm fast path off.
 // --log prints the machine's log (EXEC, exit codes, mode sets) with guest times.
 // --trace-io=3d4,3d5 prints those ports' accesses (hex, comma-separated) with
 // guest times, from --trace-from=SECONDS on; --trace-io alone prints every port.
@@ -99,9 +111,15 @@ function parseScript(spec) {
       out.push({ at: at + 0.15, action: 'buttons', buttons: 0, x: Number(rest[0]), y: Number(rest[1]) });
     } else if (action === 'move') {
       out.push({ at, action: 'move', x: Number(rest[0]), y: Number(rest[1]) });
+    } else if (action === 'rmove') {
+      const steps = Math.max(1, Math.round(Number(rest[2] || 1))), secs = Number(rest[3] || 0);
+      for (let i = 0; i < steps; i++) {
+        out.push({ at: at + (steps > 1 ? secs * i / (steps - 1) : 0), action: 'rmove',
+          dx: Number(rest[0]) / steps, dy: Number(rest[1]) / steps });
+      }
     } else if (action === 'down' || action === 'up') {
       out.push({ at, action, name: rest[0] });
-    } else if (action === 'png') {
+    } else if (action === 'png' || action === 'mem') {
       out.push({ at, action, file: rest.join(':') });
     } else throw new Error(`unknown input action ${action}`);
   }
@@ -150,6 +168,10 @@ async function main() {
   // --exe=NAME runs another program of the same install (its setup, say),
   // with the same root and file list.
   if (arg('exe')) spec.exe = arg('exe');
+  if (argv.some(a => a === '--mouse-lock' || a.startsWith('--mouse-lock='))) {
+    spec.mouse = 'lock';
+    if (Number(arg('mouse-lock')) > 0) spec.mouseScale = Number(arg('mouse-lock'));
+  }
   const rootDir = path.resolve(ROOT, spec.root);
   const exeBytes = fs.readFileSync(path.join(rootDir, spec.exe));
   // Every listed file must exist: the page fetches exactly this list.
@@ -201,6 +223,21 @@ async function main() {
       }
     };
   }
+  // --int-census[=33]: calls per vector and AX, with the first CX/DX and the
+  // guest second of the first and last call.
+  const intCounts = argv.some(a => a === '--int-census' || a.startsWith('--int-census=')) ? new Map() : null;
+  if (intCounts) {
+    const vecs = arg('int-census', '') ? new Set(arg('int-census').split(',').map(v => parseInt(v, 16))) : null;
+    const prev = s.hooks.onInt;
+    s.hooks.onInt = e => {
+      if (prev) prev(e);
+      if (vecs && !vecs.has(e.vec)) return;
+      const key = `${e.vec.toString(16)}h AX=${(e.before[0] & 0xffff).toString(16)}h`;
+      const c = intCounts.get(key);
+      if (c) { c.n++; c.last = +stamp().toFixed(2); }
+      else intCounts.set(key, { n: 1, first: +stamp().toFixed(2), last: +stamp().toFixed(2), cx: e.before[2] & 0xffff, dx: e.before[3] & 0xffff });
+    };
+  }
   const videoState = () => m.vga && m.vga.bpp ? (({ attr, ...g }) => g)(vgaGeometry(m.vga)) : null;
   // Sound: the same sink shape the page's ring takes, measured instead of
   // played. Peak and RMS per guest second say whether anything was audible.
@@ -238,6 +275,7 @@ async function main() {
   let exitsAt = null;
   const pointer = { x: 0, y: 0, buttons: 0, last: null, carry: { x: 0, y: 0, mx: 0, my: 0 } };
   const pngs = [];
+  const rmoved = { x: 0, y: 0 };        // mickeys sent by rmove, before truncation
   let ev = 0;
 
   const surfacePoint = (x, y) => {
@@ -267,7 +305,22 @@ async function main() {
     if (e.action === 'down') run.keyDown(keyEvent(e.name));
     else if (e.action === 'up') run.keyUp(keyEvent(e.name));
     else if (e.action === 'move') sendPointer(e.x, e.y, pointer.buttons);
+    else if (e.action === 'rmove') {
+      // As bindInput's locked path: MICKEYS_PER_WIDTH across the displayed
+      // width (640 px here, the window's default), the same per px down.
+      if (spec.mouse !== 'lock') throw new Error('rmove needs a dos.mouse lock entry (or --mouse-lock)');
+      const g = surfacePoint(0, 0);
+      if (!g) return;
+      const mc = require('./mouse-callback'), perPx = mc.MICKEYS_PER_WIDTH * spec.mouseScale / 640;
+      const [mx, my, mdx, mdy] = mc.relativeInput(m.mouse, e.dx * perPx, e.dy * perPx, g.width, g.height, pointer.carry);
+      run.mouseInput(mx, my, pointer.buttons, mdx, mdy);
+      rmoved.x += e.dx * perPx; rmoved.y += e.dy * perPx;
+    }
     else if (e.action === 'buttons') { pointer.buttons = e.buttons; sendPointer(e.x, e.y, e.buttons); }
+    else if (e.action === 'mem') {
+      fs.mkdirSync(path.dirname(path.resolve(e.file)), { recursive: true });
+      fs.writeFileSync(e.file, run.vm.mem.subarray(0, Math.min(run.vm.mem.length, Number(arg('mem-bytes', 16 << 20)))));
+    }
     else if (e.action === 'png') { run.paint(); writePng(e.file, canvas.last); pngs.push({ at: e.at, file: e.file, width: canvas.last.width, height: canvas.last.height, video: videoState() }); }
   };
   const closeSecond = () => {
@@ -339,7 +392,9 @@ async function main() {
       gus: m.gus ? m.gus.stats.starts : 0,
     },
     mouse: m.mouse ? { x: m.mouse.x, y: m.mouse.y, rangeX: m.mouse.rangeX || null, rangeY: m.mouse.rangeY || null,
-      ratioX: m.mouse.ratioX || null, ratioY: m.mouse.ratioY || null, callback: !!(m.mouse.callback && m.mouse.callback.mask) } : null,
+      ratioX: m.mouse.ratioX || null, ratioY: m.mouse.ratioY || null, callback: !!(m.mouse.callback && m.mouse.callback.mask),
+      lock: spec.mouse === 'lock' ? { scale: spec.mouseScale, rmoveMickeys: [+rmoved.x.toFixed(1), +rmoved.y.toFixed(1)] } : null } : null,
+    intCensus: intCounts ? Object.fromEntries([...intCounts].sort((a, b) => b[1].n - a[1].n)) : null,
     perSecond, pngs,
     filesMissed: m.filesMissed || [],
     filesOpened: m.filesOpened || [],
@@ -374,6 +429,11 @@ async function main() {
   if (result.unhandled.length) console.log(`  unhandled: ${result.unhandled.join(', ')}`);
   if (stop !== 'guest-seconds') console.log(`  stopped at ${result.where}${result.log ? ` (${result.log})` : ''}`);
   if (flag('mouse') && result.mouse) console.log(`  mouse ${JSON.stringify(result.mouse)}`);
+  if (result.intCensus) {
+    for (const [k, c] of Object.entries(result.intCensus)) {
+      console.log(`  int ${k} x${c.n} (s${c.first}-${c.last}, first cx=${c.cx.toString(16)} dx=${c.dx.toString(16)})`);
+    }
+  }
   if (result.exits) {
     const x = result.exits;
     console.log(`  from guest s${x.from}: ${x.handbacks} handbacks, ${Math.round(x.dispatched / Math.max(1, x.handbacks))} dispatches each; `

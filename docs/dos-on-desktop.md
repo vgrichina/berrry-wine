@@ -38,10 +38,36 @@ the emulator.
   screen grid, so AX=03h and callbacks stay coherent (`relativeInput` in
   `mouse-callback.js`). Esc frees the pointer. Losing the lock, blur and
   closing the window release the guest's buttons. Touch never captures.
-  Test: `test/test-toyvm-mouse-lock.js`. Candidates not switched yet: the
-  mouse-turning shooters (Wolf3D, Blake Stone, DOOM, Heretic, Hexen, ROTT,
-  Duke3D, Descent) read mickeys too, and absolute mode stops their turning at
-  the canvas edge.
+  Test: `test/test-toyvm-mouse-lock.js`.
+  The mouse-turning shooters are lock entries too: each turns from AX=0Bh
+  mickeys (confirmed with `dos-app-run.js --int-census=33`; none sets a range
+  or recenters with AX=04h in play), so absolute mode stopped their turning at
+  the canvas edge. Their `mouseScale` makes 400 px of the default 640-px
+  window turn about 90 degrees at the game's own default sensitivity, which
+  the entries leave alone. A wider window (full screen) sends fewer mickeys
+  per host pixel, since 640 mickeys always span the displayed width.
+
+  | entry | mickeys per turn (default sensitivity) | mouseScale | 400 px turns |
+  |---|---|---|---|
+  | `dos_wolf3d`, `dos_blakestone` | 5760 (1/16 degree each) | 3.6 | 90 |
+  | `dos_doom`, `dos_heretic`, `dos_hexen_demo` | 8192 (`mouse_sensitivity` 5) | 5 | 88 |
+  | `dos_rott` | about 4900 (`MouseAdjustment 5`) | 3.2 | 83 (0.5 s sweep) to 94 (slow) |
+  | `dos_duke3d` | 1820 (`MouseSensitivity = 32768`) | 1.15 | 89 |
+  | `dos_descent` | about 1330 | 0.85 | 92 slow, about 80 in a 0.5 s sweep (held to the ship's turn rate) |
+
+  Measured headless (2026-12-12, `scratch/runs/20261212T0520Z-dos-mouselock/`)
+  by `rmove` sweeps: four sweeps of 400 px come back to the starting frame
+  exactly in Wolf3D and Blake Stone and 8 degrees short of it in the DOOM
+  engine games; ROTT's and Duke3D's angle words were read with
+  `tools/toyvm/mem-step-find.js`. The left button fires in every one.
+  Wolf3D caps turning at 100 units a tic (about 350 degrees a second), so a
+  flick faster than that turns less, as on DOS. Duke3D needs SETUP's
+  "Keyboard and Mouse" lines in its seeded `DUKE3D.CFG` (`ControllerType =
+  1` and the mouse mappings); with the old keyboard-only seed it never called
+  INT 33h. Descent reads the mouse only for a pilot who picks "Mouse" as the
+  input device; with "Keyboard only" the capture does nothing harmful.
+  In the browser Esc first ends the capture, so a game's own Esc menu takes a
+  second press.
 - **Touch.** When the program is blocked waiting for a key, a tap sends
   Enter (`run.tap()`), which is enough for "press any key" screens on a
   device with no keyboard.
@@ -82,13 +108,23 @@ node tools/toyvm/dos-app-run.js --app=dos_wolf3d --guest-seconds=36 \
   - `T:click:X:Y`, `T:rclick:` and `T:move:` use mode pixels. For a
     `mouse: 'lock'` entry they send only the motion from the previous
     scripted point, as a captured pointer would (the first one sets the point).
-  - `T:png:FILE` saves a screenshot.
+  - `T:rmove:DX:DY[:STEPS[:SECONDS]]` (lock entries, or `--mouse-lock[=SCALE]`)
+    sends captured motion of DX,DY host pixels in the default 640-px window,
+    split into STEPS events over SECONDS. Use about 60 steps a second, as a
+    browser delivers them: a few big events per frame trip a game's per-tic
+    turn cap (Wolf3D) where real motion would not.
+  - `T:png:FILE` saves a screenshot; `T:mem:FILE` writes guest memory
+    (`--mem-bytes=N`, 16 MB) for `tools/toyvm/mem-step-find.js`.
 - Key names are the browser's `code` or `key` (`ArrowUp`, `ControlLeft`, `F1`,
   `a`).
 - Guest time stands still while a program blocks on a key, and the driver skips
   ahead to the next scripted event.
 - Other flags:
   - `--mouse` prints the INT 33h state.
+  - `--int-census[=33]` counts serviced interrupts by vector and AX (first
+    CX/DX, first and last guest second): which INT 33h functions a program
+    really calls. Like `--trace-int` it turns the wasm fast path off.
+  - `--mouse-lock[=SCALE]` runs the entry in lock mode with that mouseScale.
   - `--exe=NAME` runs another program from the same install (a setup).
   - `--root=DIR --exe=NAME` runs an unregistered program, as the tests do.
   - `--save-files=DIR` copies out what the guest wrote.
