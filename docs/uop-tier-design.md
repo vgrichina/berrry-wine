@@ -3437,7 +3437,7 @@ from `watx-facts.json`.
   - Exact on the bit tests and on Spelunky's frame hash.
   - −18.8% whole-run CPU on Spelunky HD, far outside a 3.4% band.
   - Neutral on a non-SSE app.
-- Not flipped on main. Before flipping:
+- Flipped on main 2026-12-12 (§43), after the checks below. Before flipping:
   - x86-64 disassembly;
   - one more SSE-heavy app that reaches gameplay (crimsonland with the
     dlls, or a BW2 segment);
@@ -4996,7 +4996,7 @@ of the µop stack still had to be landed default-on.
 | piece | state on main | where |
 |---|---|---|
 | µop tier (07d engine, 07e compiler) | **on** since 2026-09-28 (CLI and browser); `--no-uop`, `uop:false`, `?no-uop` | §8, `runner-experiments.js`, `host.js` |
-| trace heads, retry ladder (mask 7), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
+| trace heads, retry ladder (mask 7; mask 15 since 2026-12-12, §43), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
 | stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
@@ -5005,7 +5005,7 @@ of the µop stack still had to be landed default-on.
 | M2 store forwarding (0x1000000) | off, neutral | uop-optimizer-pipeline §10.15 |
 | FS push m32 (0x4000000) | not landed (patch only) | §31.4 |
 | zero-idiom fold | not landed (patch only) | §32.2 |
-| `--uop-sse --uop-sse-native`, ladder bit 8 | off | §25, this section |
+| SSE kind 34 + native ops, ladder bit 8 | **on** since 2026-12-12; `--no-uop-sse`, `--no-uop-sse-native`, `--uop-retry-ladder=7` | §25, §43 |
 | `--uop-icall`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
 | mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
@@ -5124,7 +5124,8 @@ listings are §30.4's, unchanged since; this box only measured x86-64.
   - H3's −2.4% / −3.5% median cycles sits inside the per-run spread.
   - Re-measure on a box with a ~2% null band before flipping. If it
     flips, change only `$uop_opt`'s initializer to `0xa6ffdb7`.
-- **`--uop-sse --uop-sse-native` + ladder 15: stays off.** No measurable
+- **`--uop-sse --uop-sse-native` + ladder 15: stays off** (superseded:
+  default-on since 2026-12-12, §43). No measurable
   effect on these five non-SSE workloads (instructions within ±0.2%), so
   ladder bit 8 costs nothing here. §25.6's other preconditions still stand:
   a second SSE-heavy app in gameplay.
@@ -7082,3 +7083,161 @@ Native code (`native/`) shows why the gain is small:
 
 Promotion to locals therefore turns memory vregs into stack spills. The
 saving is the dispatch and operand decode, not memory traffic.
+
+## 43. SSE in the tier and ladder mask 15 on by default; two costs found and removed (2026-12-12)
+
+Owner decision: turn on `--uop-sse --uop-sse-native` (kind 34 and its native
+07d ops, §25) and retry-ladder bit 8 (mask 15), unless a case is known
+where they cost. This section is that search. Evidence:
+`scratch/runs/20261212T1300Z-uop-sse/` (`ab/*.tsv`, `native/`, `tests/`).
+
+### 43.1 Why they were off
+
+§25.6 set three preconditions: x86-64 disassembly, a second SSE-heavy app
+in gameplay, and ladder bit 8 checked on the ladder corpus. §33.3 kept them
+off because the five non-SSE workloads showed no effect. None of these was
+a measured regression. XLDOP (bit 0x8000000) is a separate lever and stays
+off (§33.3).
+
+### 43.2 Method
+
+- Three Boat boxes (4 vCPU EPYC, Node 24), one lane each. Workloads run
+  from boot with `--branch-clock` (UT2003, H3, Unreal SE, Deus Ex,
+  StarCraft, Spelunky HD on headless GL), or from a snapshot (Spelunky
+  Classic, GTA III).
+- The snapshot fingerprint covers the uop flags, so every arm saved its
+  own snapshot with its own flags.
+- `perf stat instructions:u,cycles:u` over the batch window only. Arms are
+  interleaved and rotated, 3-4 reps, with a null arm (the control
+  repeated).
+- Cycles on these boxes swung ±10-40% between identical runs (box A had
+  7-27% steal). Cycles therefore only bound large effects, and
+  instructions decide. Instructions are stable to ±0.05% except on H3
+  (±1.5%) and GTA III (bimodal ±4%), both multi-threaded; the null arm
+  shows the spread.
+- Frame identity is every run's final PNG sha256. Spelunky HD draws
+  through headless GL (the GPU route).
+
+### 43.3 Sweep 1: each lever alone and both, on main as it was
+
+Arms: c (old defaults), s = SSE + native, l = ladder 15, sl = both. The
+table gives instructions vs c.
+
+| workload | SSE sites | s | l | sl | null |
+|---|---|---|---|---|---|
+| Spelunky HD | 3030 (2641 native) | **−10.6%** (cyc −17.6%) | 0.0% | **−11.5%** | 0.0% |
+| UT2003 | 2200 (1101 native) | +0.02% | −0.34% | +0.23% | 0.00% |
+| Deus Ex | 0 | +0.17% | −0.57% | −0.69% | +0.03% |
+| StarCraft | 0 | **+0.08%** | **+0.24%** | **+0.34%** | −0.01% |
+| Spelunky Classic | 0 | **+1.20%** | +0.01% | **+1.21%** | 0.00% |
+| Unreal SE | 0 | +0.06% | +0.18% | +0.06% | +0.07% |
+| H3 / GTA III | 0 | within the null arm (±1.5% / ±4%) | | | |
+
+All runs of a workload ended on the same frame. Two costs showed up:
+
+1. **SSE with no SSE sites still cost instructions.** Spelunky Classic was
+   +1.20% and StarCraft +0.08%, with the tier's counters identical to c.
+   The cost was compile time. `$uc_decode` called `$uc_sse_decode` for
+   every scanned instruction, and that call read three guest bytes
+   before giving up. Spelunky Classic's GM8 thread recompiles all the time
+   (663k installs on thread 2), so the scan runs constantly. Fix, exact
+   because `$uc_sse_decode` answers 0 in both cases:
+   - the call is made only when the opcode byte is 0F or F2;
+   - with no prefix, `$uc_sse_decode` returns before reading the ModRM
+     byte when the 0F opcode is outside 10-17/28-2F/50-5F/C2/C6, which
+     covers Jcc rel32, SETcc, MOVZX and IMUL.
+   Fuzz discovery still finds the same 178 forms.
+2. **Ladder bit 8 replaced good programs on StarCraft.** It halves the span
+   on loop-too-big, and it also did so in the calls-followed rungs.
+   There, a head that used to compile as a full-span nocall program
+   became a half-span calls-followed one. On StarCraft that was 19 heads
+   (ok-halved 67→86, ok-nocall 185→165), 2 of them retired poor, +0.24%.
+   Fix: bit 8 now halves only where calls are not followed (no call met,
+   or the nocall rungs, `$uc_halve_on_calls` in rungs 1-2). A head whose
+   nocall region still passes MAX_LOOP is rescued as before; the Spelunky
+   HD mixer and the unit case `ladder-loop-big` both still compile.
+
+### 43.4 The landed defaults vs the old ones
+
+Same tree, d = new defaults, o = `--no-uop-sse --no-uop-sse-native
+--uop-retry-ladder=7`, n = o repeated. Three reps each.
+
+| workload | d instructions | d cycles (min / median) | null n |
+|---|---|---|---|
+| Spelunky HD | **−11.46%** | **−20.6% / −19.9%** | −0.02% |
+| Deus Ex | **−0.92%** | −6.1% / −4.6% | −0.04% |
+| StarCraft | +0.03% | noise (n +9.5%) | +0.01% |
+| Spelunky Classic | +0.04% | +0.9% / −0.3% | 0.00% |
+| UT2003 | −0.02% | noise (n +5.5%) | −0.03% |
+| Unreal SE | 0.00% | +1.9% / +1.9% | 0.00% |
+| H3 | −1.30% | noise | −0.69% |
+| GTA III (4 reps) | −3.68% (bimodal, see below) | +6.7% / −4.8% (noise) | −0.17% |
+
+- GTA III instructions are bimodal in every arm: each run lands near 49.0G
+  or near 52.5G. Within the low mode, d is 48.96–49.32G and o is
+  48.77–49.54G, so there is no measurable effect either way. The −3.68%
+  only reflects how the runs split between the two modes.
+- Frames are identical within every workload: 9/9 each here (12/12 on
+  GTA III), plus all sweep-1 runs.
+- On H3, Unreal SE and UT2003, ladder mask 15 compiles exactly what mask 7
+  did (same ladder counters).
+- UT2003's SSE sites run, but they take 50M window-miss services per run
+  (memory forms whose window guard fails). Their saving and that cost
+  cancel. That is the open lead for UT2003 (§43.6).
+
+### 43.5 Exactness and native code
+
+- New `test/test-uop-sse-fuzz.js` (about 16 s):
+  - discovers every kind-34 form the compiler takes (178: 88 memory,
+    10 with imm8, 2 group);
+  - runs random loops over F32/F64 specials (NaN payloads, signed zeros,
+    denormals, rounding ties, CVT range edges) through threaded, hot and
+    pre-compiled, with native ops on and off, under both clocks, and
+    compares XMM/memory hashes, registers, flags and stop points;
+  - checks memory operands across a non-contiguous page seam;
+  - checks that loops writing MXCSR (LDMXCSR/STMXCSR) never compile.
+    MXCSR is not modelled (reset state only, round-nearest-even, no
+    DAZ/FTZ), so the tier refusing those writes is the whole DAZ/FTZ and
+    rounding-mode story.
+- Three seeds × 2000 loops pass. Three injected bugs in 07d's native arms
+  were each caught (MOVSS load not zeroing 32-63, ANDNPS operand swap,
+  CVTSI2SS unsigned).
+- Also PASS with the new defaults: `test-uop-compiler` (FEAT_DEFAULT now
+  includes sse/sse_native; `ladder-loop-big-old` pins mask 7),
+  `test-uop-sse-scalar-nan`, `test-uop-opt`, `test-uop-opt-identity`,
+  `test-uop-context-flags`, `test-uop-evict`, `test-uop-fast-callfree`,
+  `test-mmx-x87-lazy-fuzz`, `test-same-block-self-modifying-code`,
+  `test-sse-fast-handlers`, `test-dispatch-macro`,
+  `test-worker-wasm-globals`, `test-browser-uop-mmx-param`,
+  `test-cli-main-worker-boot`. `test-delphi-fold` fails on main already
+  (gm_fold mask, unrelated).
+- Native code. The flip changes global initializers and the compiler, not
+  the engine.
+
+  | function | SM arm64 | V8 arm64 | SM x64 | V8 x64 |
+  |---|---|---|---|---|
+  | `$uop_fast` | 22872 B, 0 calls | 18976 B, 6 bl | 24678 B, 0 calls | 23808 B, 6 calls |
+  | `$uop_run` | 2472 B | 14304 B | 2170 B, 29 calls | 15232 B, 169 calls |
+  | `$th_uop_enter` | 1600 B | 7104 B | 1301 B | 6784 B |
+  | `$th_uop_enter_opt` | 2720 B | 9920 B | 2231 B | 10304 B |
+
+  `$uop_fast`, which holds the native SSE arms (07d ops 120-142), stays
+  call-free under SpiderMonkey on both architectures. V8's 6 are its
+  out-of-line stubs, as before.
+
+### 43.6 Plumbing, and what is left
+
+- **CLI:** `--no-uop-sse`, `--no-uop-sse-native`, `--uop-retry-ladder=N`.
+  `--uop-sse` / `--uop-sse-native` are accepted and change nothing. An app
+  can set `uopSse: false` / `uopSseNative: false`. Both setters are now
+  always called and inherited by thread instances, as with MMX.
+- **Browser:** `?no-uop-sse`, `?no-uop-sse-native`. host.js used to
+  record `set_uop_opt(0)` for spawned threads when there was no
+  `?uop-opt`, which ran every browser guest thread with the optimizer off.
+  Threads now inherit the module's mask (`get_uop_opt`).
+- **Left:**
+  - UT2003's SSE memory forms miss their window 50M times per run. Find
+    which guard fails, as with the `0/256 blk/entry` programs of §40.7.
+  - A second SSE-heavy title: crimsonland and BW2 were not run.
+  - Cycles on Boat boxes need longer windows or a quieter host to resolve
+    effects under 5%.

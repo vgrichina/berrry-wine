@@ -1754,13 +1754,13 @@ CASES.push(
 // the head inside an outer loop of 420 three-byte instructions, so the
 // region from the head is past MAX_LOOP at every span that reaches the
 // outer head (Spelunky HD's mixer, 0x493830 in 0x4933e0's loop). At span
-// 0x400 the outer back edge is a side exit and the inner loop compiles; the
-// default mask declines it (loop-too-big).
+// 0x400 the outer back edge is a side exit and the inner loop compiles; mask
+// 7 (the default before §43) declines it (loop-too-big).
 const NESTED_BIG = [L('o'), new Array(420).fill([0x83, 0xC3, 0x01]).flat(), [0xBA, 0x04, 0x00, 0x00, 0x00],
   L('l'), [0x03, 0x04, 0x96], 0x4A, J(cc.NZ, 'l'), [0x83, 0xC6, 0x04], 0x49, JFAR(cc.NZ, 'o'), 0xC3];
 CASES.push(
   { name: 'ladder-loop-big', regs: { ecx: N }, head: 'l', ladder: 15, code: NESTED_BIG },
-  { name: 'ladder-loop-big-old', regs: { ecx: N }, head: 'l', modes: ['pre'], declines: true, code: NESTED_BIG },
+  { name: 'ladder-loop-big-old', regs: { ecx: N }, head: 'l', ladder: 7, modes: ['pre'], declines: true, code: NESTED_BIG },
 );
 
 const REGS = ['eax', 'ecx', 'edx', 'ebx', 'ebp', 'esi', 'edi'];
@@ -1834,21 +1834,26 @@ function runCase(inst, c, a, codeAddr, mode) {
   // the widenings that are on by default go back on after the case
   // (set_uop_muldiv is a mask: 3 = mul/imul and div/idiv)
   const FEAT_ON = { muldiv: 3 };
-  const FEAT_DEFAULT = { muldiv: 1, intx: 1 };
+  const FEAT_DEFAULT = { muldiv: 1, intx: 1, sse: 1, sse_native: 1 };
   // c.sseFast: 06c's --sse-fast handlers in every mode (a decode-time choice)
   if (c.sseFast) e.set_sse_fast(1);
   for (const f of feats) e['set_uop_' + f](mode === 'off' ? 0 : FEAT_ON[f] || 1);
+  // an sse case without sse_native tests 108-110 (the handler call): native
+  // ops are the default since §43, so turn them off for it
+  const sseCall = c.sse && !c.sse_native;
+  if (sseCall) e.set_uop_sse_native(0);
   // c.icgMega: the megamorphic-site threshold for this case (07d
   // $uop_icg_mega), put back to the default after
   if (c.icgMega !== undefined) e.set_uop_icg_mega(c.icgMega);
   // c.ladder: the retry-ladder mask (07e $uc_ladder, section 24), put back
-  // to the default (7) after
+  // to the default (15 since §43) after
   if (c.ladder !== undefined) e.set_uop_retry_ladder(c.ladder);
   const unfeat = () => {
     for (const f of feats) e['set_uop_' + f](FEAT_DEFAULT[f] || 0);
     if (c.sseFast) e.set_sse_fast(0);
     if (c.icgMega !== undefined) e.set_uop_icg_mega(32);
-    if (c.ladder !== undefined) e.set_uop_retry_ladder(7);
+    if (c.ladder !== undefined) e.set_uop_retry_ladder(15);
+    if (sseCall) e.set_uop_sse_native(1);
   };
   const before = { installs: e.uop_stats(2), enters: e.uop_stats(4), blocks: e.uop_stats(5), traces: e.uop_cstat(26) };
   // uop_stats counters, then (negative) uop_cstat ones: sites kept, FF /2 refused
