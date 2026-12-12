@@ -760,3 +760,65 @@ Runs1138/1140/1145/1154/1200/1212/1216/1222/1227 (full20261008T IDs in
 handoff) retain original-source/module/478pin identity, ordinary input,
 reviewed images and independent retrieval/cleanup. Original fonts/assets
 unchanged. Earlier sealed evidence remains untouched.
+
+## 2026-12-12: current-main reproduction cannot start without the exact source
+
+Run `tiberian-sun-current-campaign-controlflow-fix-20261212T4432` inspected
+shared main `65ec1153f4ef53c89a5453479d95924e359c22d3`. The current registry
+and candidate manifest contain no Tiberian Sun entry. This is an availability
+finding, not a compatibility regression. The retained local app ID is
+`tiberian_sun_demo`; candidateId remains null.
+
+The original executable identity is **SUN.EXE, 3,256,592 bytes, SHA-256
+`f70dcf32a25fe63cde2dd16bcf60feea93a98c94fc371ee97446df247160414b`**,
+documented above and in the [owning campaign handoff](../../ops/handoffs/tiberian-menu-pump-owner-20261008.md).
+The local archive
+`test/binaries/win98-games-a-d/CnC-TiberianSUn-ts_demo-SW.exe` and the
+documented sibling `CnC-TiberianSun-demo-SW/extracted/` payload are absent.
+Also absent are these required identity/mapping authorities:
+
+- `scratch/runs/20261007-tiberian-sun-preparation/original-fixture-closure.json`,
+  `loader-closure.json`, `browser-pins.json` and `READY.json`;
+- `scratch/runs/20261008T002800Z-tiberian-release-preparation/transfer-files.json`,
+  `serve-plan.json`, `browser-pins.json` and `baseline-runtime.tar.gz`;
+- the checked historical focused browser driver and later exact-route/trap
+  manifests checked in `identity-audit.json`.
+
+`tools/tiberian-original-prepare.js` preserves the recipe for importing the
+private registration and selector from retained inputs, with original media
+hash checks. Its required inputs are missing; it was read, not executed.
+Its historical source/module equality gate must not be used to substitute an
+old build for current main. The 478-pin/29-alias counts alone cannot recover
+the per-file manifest, original launch defaults or exact private mapping.
+The original archive SHA-256 is unavailable without its closure record;
+the executable hash is not an archive hash.
+
+A filename scan under `/home/user` (excluding `.git`, `.codex` and
+`node_modules`) found no SUN.EXE, named original package or retained Tiberian
+fixture manifests. Read-only member catalogs of
+`/home/user/backup-untrack-20261210.tgz` (1,368 members) and
+`/home/user/jedi-recovery.tar.gz` (157 members) contain no matching members.
+This does not prove absence from every opaque archive or differently named
+file. No Internet lookup, third-party network request, alternate demo or
+guessed registration was used.
+
+Recovery requires the exact original payload and its closure plus private
+registration/alias manifests from the owner/laptop. A retained baseline
+recovery lead has full authority in the
+[release handoff](../../ops/handoffs/tiberian-release-ready-20261008.md):
+54,300,272 bytes, SHA-256
+`78a92aa0a3838ac1b8add36f90ce3d3f28b00928142cbfc1289457942413ce75`.
+It is absent locally and has not been validated in this task. Such an archive
+would supply identity/mapping inputs only; runtime hosts and module must be
+fresh current main. Extraction and native installer acceptance remain
+separate; no installer was run here.
+
+No original run, input/capture/Worker startup preflight, served-hash check,
+campaign HRESULT or consuming-transfer observation occurred. Current campaign
+behavior and the first invalid transfer remain **unknown**. October's owning
+heap-target trap is historical evidence only. Static review finds the
+registered-factory requesting-CPU continuation and unsigned AddRef handling
+still present, with their existing yield/reference-balance regression; no
+fresh execution of that regression or build is claimed. The Node 24
+`tools/check-load-pe-callers.js` gate passes. No core/test change, guessed API
+return, guest patch or control-flow forcing was made. No box was created.
