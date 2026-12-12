@@ -59,3 +59,53 @@ Audio (Miles), the 3Dfx and software renderers, mouse look, angelic powers.
 else (including the 9.0c default "4.09.00.0904") reads as "Sorry, DirectX 6 or
 later is required." lib/apps.js gives it `Version` "4.07.00.0700" via
 `startupRegistry` (bbfafec74); it then reaches its title screen. Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.
+
+## 2026-12-12: browser level-loading texture rejection
+
+Fresh Chrome, the registered `requiem_demo`, original `ReqDemo_D3D.exe`,
+ordinary Single Player / New Game / default Purgatory, full scrolling briefing
+and a center click reached a main guest Worker `unreachable` during level
+loading on published main `cce689c72`. The existing DirectX registry setting
+above was preserved. No launcher, installer execution or configuration change
+was needed.
+
+Built-in API tracing and an emulator exception stack identified
+`IDirect3DDevice3_DrawPrimitive` -> `$d3g_draw` -> `$d3g_decline`, texture-upload
+reason 1. The device had color keying enabled and linear mip filtering selected;
+state 144 was untouched. The renderer rejected that combination before checking
+whether the texture actually supplied more than one image.
+
+The generic `$d3g_texture` fix applies the unresolved keyed inter-level filtering
+guard after enumerating the validated images. A single image uses the existing
+base-image filtering/key rejection path; actual multi-image chains with state
+144 FALSE or untouched retain their rejection. This does not establish a Windows
+default for state 144 or resolve its multi-level filtering contract.
+
+`test/test-d3dim-keyed-single-level-mip-filter.js` uses real surface/state/draw
+handlers through test exports, actual shared process storage, TIDs 1..16 and
+guarded inputs/outputs. The unchanged core accepts MIP NONE but traps on the
+same single-image keyed texture with MIP POINT. The changed core passes all 96
+keyed/opaque pixel observations with NONE, POINT and LINEAR. This is a handler
+fixture, not a guest x86 COM ABI or Windows parity test. The existing keyed mip
+chain regression also passes, including the retained FALSE-mode rejection.
+
+With only that renderer change, the original repeated the ordinary route and
+reached the textured sewer world, crosshair, weapon and health/ammunition HUD.
+Stopped there with **no gameplay keys, turn, walking or firing**: this run took
+the blocker-fix route. Default Worker execution, audio, deadline clock and
+renderer settings remained enabled. Software execution was the browser's
+automatic fallback; no backend was forced. AudioContext was running at 22050 Hz;
+sound quality and full Windows parity were not evaluated.
+
+Evidence: `scratch/runs/requiem-current-browser-runtime-blocker-fix-20261212T3856/`.
+Baseline module SHA-256 `96523c8d7644aa4f84a130f36cfabd2176e64aaa967c9b546696cbdf7dd67d9b`;
+candidate `85dfdad5849dfdc52008f6047286cd0bd48ff795675e496fe470a624cadf4d83`.
+All 659 originals and the browser manifest were hash-checked after running.
+Recovery from the exact source archive was extraction only, not native installer
+acceptance. Readme publisher/copyright caveats apply; media remains local only.
+Earlier failed scopes and fixture preflight/control failures are retained:
+the first supervisor received an unexplained SIGTERM (guest memory release
+unproven); later baseline traps and the successful candidate acknowledged memory
+release and closed their browsers. A local candidate observation formatter
+failed on a null renderer-status result after saving the valid world observation
+and screenshot; the game did not fail. No closed endpoint was contacted again.

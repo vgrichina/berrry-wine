@@ -1422,7 +1422,6 @@
     (local.set $mip (i32.ne (i32.load offset=188 (local.get $d)) (i32.const 0)))
     (local.set $keyed (i32.ne (i32.load offset=52 (local.get $d)) (i32.const 0)))
     (local.set $kb (i32.ne (i32.load offset=160 (local.get $d)) (i32.const 0)))
-    (if (i32.and (local.get $mip) (i32.and (local.get $keyed) (i32.eqz (local.get $kb)))) (then (return (i32.const 0))))
     (local.set $mode (select (i32.const 2) (local.get $keyed) (i32.and (local.get $keyed) (local.get $kb))))
     (local.set $lv (i32.add (local.get $pb) (i32.const 656)))
     (i32.store (local.get $lv) (i32.load offset=28 (local.get $d)))
@@ -1476,6 +1475,12 @@
       (i32.store offset=36 (local.get $e)
         (i32.and (local.get $keyed) (i32.ne (i32.load offset=36 (local.get $wa)) (i32.const 0))))
       (br $levels)))
+    ;; A selected mip filter still samples level zero when there is only one
+    ;; validated image. Keep the unresolved keyed inter-level filtering guard
+    ;; for actual chains, without rejecting the ordinary single-image path.
+    (if (i32.and (i32.gt_u (local.get $n) (i32.const 1))
+          (i32.and (local.get $keyed) (i32.eqz (local.get $kb))))
+      (then (return (i32.const 0))))
     (local.set $sig (i32.xor (local.get $sig) (i32.or (i32.shl (local.get $n) (i32.const 4)) (local.get $mode))))
     ;; A level that is a GPU target the CPU cannot see yet: read it back.
     (local.set $i (i32.const 0))
