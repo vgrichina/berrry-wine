@@ -6134,6 +6134,30 @@
       (else (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
+  ;; SYSTEM_INFO alone admits a DWORD split between adjacent shared-heap
+  ;; allocations. Validate all four authority bytes before publishing any;
+  ;; an invalid DWORD must leave its bytes untouched, after earlier DWORDs.
+  ;; Ordinary guest stores retain their existing translation/fault behavior.
+  (func $system_info_store32 (param $at i32) (param $value i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (loop $validate
+          (drop (call $host_shared_heap (i32.const 10)
+            (i32.add (local.get $at) (local.get $i))
+            (i32.const 1) (i32.const 0) (i32.const 0)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $validate (i32.lt_u (local.get $i) (i32.const 4))))
+        (local.set $i (i32.const 0))
+        (loop $copy
+          (call $gs8 (i32.add (local.get $at) (local.get $i))
+            (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $copy (i32.lt_u (local.get $i) (i32.const 4)))))
+      (else (call $gs32 (local.get $at) (local.get $value)))))
+
   ;; GetSystemInfo(lpSystemInfo) — fill SYSTEM_INFO struct (36 bytes)
   (func $handle_GetSystemInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32)
@@ -6155,15 +6179,15 @@
       )
       (else
         ;; Guest fields can cross pages with nonadjacent physical backing.
-        (call $gs32 (local.get $arg0) (i32.const 0))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 4096))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0x00010000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0x7FFEFFFF))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 1))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 20)) (i32.const 1))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 24)) (i32.const 586))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 28)) (i32.const 0x10000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 32)) (i32.const 6))
+        (call $system_info_store32 (local.get $arg0) (i32.const 0))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 4096))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0x00010000))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0x7FFEFFFF))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 1))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 20)) (i32.const 1))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 24)) (i32.const 586))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 28)) (i32.const 0x10000))
+        (call $system_info_store32 (i32.add (local.get $arg0) (i32.const 32)) (i32.const 6))
       ))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
