@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "3991d584f304bf00a80fbae6cf8e632ef5407d33dbea99245983586d875287b0",
+      "sha256": "dd05b1669639ecbe2fc3703c6bfb6fa626e4a9a40832928912f360041f8692c1",
+      "reason": "Review 20261212 SetCursor3828: bitmap cursor CSS caches follow the guest shared-memory buffer instead of an individual host import scope, matching CURSOR_TABLE uploaded flags across cooperative thread and Worker broker scopes. A WeakMap holds weak buffer keys and Maps of numeric handles to owned CSS strings only; no guest view, buffer, context or callback is retained in values. A reused slot is overwritten on the existing first raster publication. Synchronous pixel consumption and async value-only cursor transport, guest entry, callback ownership, continuation, scheduling and retirement order are unchanged. Public x86 SetCursor reproduces cross-scope missing images and validates TIDs1..16 and an actual Worker. Broader callback ownership remains pending."
+    }
+  ]
+}

@@ -235,7 +235,7 @@
   "lib/host-audio.js#setAudioMixerVolume": "audio",
   "lib/host-audio.js#skip": "transient",
   "lib/host-audio.js#stopAudio": "audio",
-  "lib/host-imports.js#_builtCursorCss": "unclassified",
+  "lib/host-imports.js#_builtCursorCssByMemory": "unclassified",
   "lib/host-imports.js#_cursorCssCache": "unclassified",
   "lib/host-imports.js#_daImageIds": "unclassified",
   "lib/host-imports.js#_dxAllocationGenerations": "dx-present",
