@@ -4696,7 +4696,7 @@
         (then (call $bass_set_error (i32.const 8)) (br $done)))
       (if (i32.or (i32.gt_u (local.get $arg0) (i32.const 1)) (i32.eqz (local.get $arg1)))
         (then (call $bass_set_error (i32.const 20)) (br $done)))
-      (if (i32.or (i32.ne (i32.and (local.get $flags) (i32.const -5)) (i32.const 0))
+      (if (i32.or (i32.ne (i32.and (local.get $flags) (i32.const -517)) (i32.const 0))
           (i32.ne (local.get $arg3) (i32.const 0)))
         (then (call $bass_set_error (i32.const 20)) (br $done)))
       (if (i32.eqz (local.get $freq)) (then (local.set $freq (i32.load offset=32 (global.get $BASS_STATE)))))

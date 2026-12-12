@@ -1972,3 +1972,96 @@ Original installed files were not changed; generated state stayed in temporary
 VFS memory. No Wine, Python, workers, capture/WARP/perf or public deployment.
 Boat box ID/state/expiry/create/delete/stop receipt are all null. Publication
 and bounded CI observations are recorded separately; queued CI is unverified.
+
+## 2026-12-12: actual LOOP+RAMP menu music (4344)
+
+The original menu's concrete `BASS_MusicLoad(...,0x204,...)` blocker is fixed.
+The supported mask is now LOOP (4) plus normal RAMP (0x200), with either bit
+optional. Sensitive RAMPS (0x400), interpolation and other unimplemented flags
+still fail with error20; the WAT mask and private player both enforce this.
+This supersedes the 4320 unsupported0x204 result, whose single browser failure
+remains valid historical evidence.
+
+The mixer implements **compatible smoothing**, not just flag acceptance:
+`N = round(sampleRate/1000)` output frames (8..192) linearly interpolate each
+voice's left/right gain from its current value to its new target. Starts ramp
+from zero. Volume, pan, surround and resolved volume-envelope changes retarget
+from the gain actually reached, without restarting an unchanged target every
+tick. Note cuts, NNA retirement and physical sample ends discharge the last
+stereo contribution to zero over N frames. A fixed stereo Float64 ring sums
+retired tails independently of voice-slot reuse. No retired-voice list grows;
+per-voice state and at most384 tail numbers suffice. Tails continue across
+render chunks and ordinary loop/repeat boundaries. Finite song end drains one
+N-frame tail without advancing the sequencer; explicit transport Stop/restart,
+free and instance shutdown discard DSP history with their existing queue
+lifecycle. Pause freezes it. No tempo, cursor stepping, RNG seed/draw, sample
+interpolation, decoder or effect processing changed. No-ramp PCM arithmetic
+and its literal/reference/fault-control tests remain exact.
+
+The official [BASS MusicLoad documentation](https://www.un4seen.com/doc/bass/BASS_MusicLoad.html)
+describes volume/pan smoothing but specifies no duration. The original shipped
+DLL reports2.4.2 (1999–2008); the official downloaded BASS2.4-family header
+confirms RAMP0x200, RAMPS0x400 and LOOP4 plus the matching QWORD-offset ABI.
+That available header is the later2025 revision, **not an exact archived2008
+header**. Pinned libxmp5c63's actual
+[mixer](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mixer.c)
+and [gain kernels](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/mix_all.c)
+provide independent signal references: an observational C driver calls the
+unmodified compiled stereo linear kernel on authored constant signed8 PCM,
+with explicit eight-frame gains/deltas, and its nearest kernel as an unramped
+control. Normalized vectors equal our literal start and pan/volume vectors.
+This isolates gain smoothing from interpolation. Libxmp itself uses a
+fraction of tick length and quadratic anticlick tails; our fixed1ms linear
+policy intentionally differs. Exact proprietary BASS timing, original Windows
+PCM and audible quality remain unknown. No Wine or Windows-parity inference
+is involved; an exact parity claim would need the owner's real Windows VM.
+
+The new authored test covers literal start/change/retarget/cut/end signals,
+overlapping old/new voices, chunk partitions, NNA0..3, finite end, reset,
+frontier reconstruction inside gain ramps and pending tails, and unchanged
+event/voice/RNG transport. Checked public compiled x86 covers0x204 memory/file
+loads, real TIDs1..16, shared adjacent allocations and non-affine memory and
+filename boundaries, positive submitted PCM, pause/restart/free and failclosed
+higher flags. Live AudioContext-graph fixtures additionally verify decoded
+ramp PCM, bounded suspended queues, snapshot continuation, stale source callbacks
+and exact-once instance closure. Snapshots retain the ramp boolean with the
+existing serialized input/frontier/queued graph; deterministic bounded-chunk
+reconstruction recreates gain history and pending tails. No snapshot schema,
+refusal, host callback or host-audio changes were needed.
+
+Baseline public loads of both immutable original tracks in memory/file mode
+return0/error20 and no record/PCM. Exact source reversion repeats that failure.
+Candidate public0x204 loads/play complete full traversals and repeat for both;
+LOOP-only controls do likewise, in both memory and file modes. Paired standalone
+renderer comparisons check PCM and selected cursor/voice/RNG frontiers (a bridge
+oracle, **not independent original native PCM**). Queue maximum remains16,384B;
+intro repeats at order0 and in-game B03 at order3. Ramp/no-ramp PCM hashes differ
+for each track, while memory/file hashes agree. Seven causal fault controls
+reject ignored flags, instant gains, missing start ramp, missing release tails,
+wrong pan, cleared chunk history and lost reconstruction history. Existing IT
+and reference suites, prior bridge tests, snapshot guards and LoadPE caller gate
+pass. Harness mistakes encountered during construction are retained separately
+and are not counted as causal baseline failures.
+
+**One fresh original default-browser run passed at the actual initial menu.**
+After a directly viewed ordinary “Maybe Later” click, the unmodified game's
+actual host load used flags516/frequency44100 and returned B3 handle3003121665;
+its play returned1. The owned music record was running with loop/ramp true,
+error0 and frame51712. Its stream submitted206,848B in96 changing nonzero chunks
+(96 distinct hashes), scheduled96 music AudioContext sources and observed88
+music source ends. Separate sample effects accounted for the other four source
+starts/ends. This proves actual music-stream activity and drainage, not merely
+sample effects or a fake handle. The menu screenshot shows Start/Quit; neither
+was activated. Normal emulator Stop released memory, left zero voices and no
+runtime errors; browser/native exit0, both browser pipe EOFs, profile/server
+closure and native leaked=false are recorded. Separate nested render retirement
+ACK detail was not captured. No match, gameplay, retry, full-native PCM capture,
+audible-quality or performance claim follows.
+
+Evidence is ignored `scratch/runs/pocket-tanks-bass-it-ramping-fix-20261212T4344/`.
+Original input hashes are unchanged; generated manifest/state stayed in the
+owned served overlay/VFS. Source recovery is Git plus narrow owned patches;
+reference sources and extracted browser media have reproducible recovery recipes.
+No workers, Python, Wine, capture/WARP/perf or public deployment. Boat box
+ID/state/expiry/create/delete/stop receipt are all null. Publication identity and
+bounded CI observations are recorded separately; queued CI is unverified.

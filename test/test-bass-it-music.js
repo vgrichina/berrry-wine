@@ -157,7 +157,7 @@ async function suite(module) {
     assert.deepEqual(player.inspect(a.music().records.get(rh)),seedState);call('BASS_MusicFree',[rh]);
     // Explicit load failures own no record or voice.
     const live=a.music().records.size,voices=Object.keys(ctx._voices._map).length;
-    for(const [bytes,flags,length] of [[Buffer.from('NOT IT'),0,6],[raw,0,raw.length-1],[raw,0x200,raw.length],[raw,0x204,raw.length]]) {
+    for(const [bytes,flags,length] of [[Buffer.from('NOT IT'),0,6],[raw,0,raw.length-1],[raw,0x400,raw.length],[raw,0x604,raw.length]]) {
       put(data,bytes);assert.equal(call('BASS_MusicLoad',[1,data,0,0,length,flags,8000]),0);
       assert.equal(call('BASS_ErrorGetCode'),flags?20:41);assert.equal(a.music().records.size,live);assert.equal(Object.keys(ctx._voices._map).length,voices);
     }
@@ -216,13 +216,13 @@ function fakeAudioContext() {
     close(){this.state='closed';return Promise.resolve();},
   };
 }
-async function audioSuite(module) {
+async function audioSuite(module, flags = 4) {
   const ac=fakeAudioContext(),a=fixture(module,ac);
   try {
     const {call}=a,raw=wire(),ptr=a.alloc(raw.length);a.put(ptr,raw);call('BASS_Init',[-1,8000,0,0,0]);
-    const h=call('BASS_MusicLoad',[1,ptr,0,0,raw.length,4,8000]);assert.equal(call('BASS_ChannelPlay',[h,1]),1);
+    const h=call('BASS_MusicLoad',[1,ptr,0,0,raw.length,flags,8000]);assert.equal(call('BASS_ChannelPlay',[h,1]),1);
     assert.equal(ac.buffers.length,2);assert.equal(ac.sources.length,2);
-    assert.deepEqual(Array.from(ac.buffers[0].getChannelData(0).slice(0,8)),[.25,.125,-.125,-.25,.25,.125,-.125,-.25]);
+    assert.deepEqual(Array.from(ac.buffers[0].getChannelData(0).slice(0,8)),flags & 0x200 ? [.03125,.03125,-.046875,-.125,.15625,.09375,-.109375,-.25] : [.25,.125,-.125,-.25,.25,.125,-.125,-.25]);
     assert(ac.buffers[0].getChannelData(1).every(v=>v===0));
     a.tick(100);assert(ac.sources.length>2);const s=a.music().records.get(h),v=a.ctx._voices._map[s.voice];
     assert(v.streamChunks.reduce((n,c)=>n+c.byteLength,0)<=player.AHEAD*4+player.CHUNK*4);
@@ -240,7 +240,7 @@ async function audioSuite(module) {
     for(const src of old)src.onended?.();a.tick(1000);assert.equal(a.records.length,count,'stale source callbacks submit no PCM');
     assert.equal(Object.keys(a.ctx._voices._map).length,0);
     // Instance stop also clears live music inputs and graph sources exactly once.
-    const h2=call('BASS_MusicLoad',[1,ptr,0,0,raw.length,4,8000]);call('BASS_ChannelPlay',[h2,1]);
+    const h2=call('BASS_MusicLoad',[1,ptr,0,0,raw.length,flags,8000]);call('BASS_ChannelPlay',[h2,1]);
     const owned=a.music().records.get(h2),voice=owned.voice,close=a.ctx._voices.close;let closes=0;
     a.ctx._voices.close=function(id){if(id===voice)closes++;return close.call(this,id);};
     a.ctx.stopAudio();a.ctx.stopAudio();assert.equal(closes,1,'instance stop closes owned voice exactly once');
