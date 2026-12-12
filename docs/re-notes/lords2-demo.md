@@ -1,5 +1,95 @@
 # Lords of the Realm II original playable Windows demo
 
+## Layout investigation — 2026-12-12, no fix
+
+Run `lords2-win16-dialog-layout-runtime-fix-20261212T3960` reproduced
+System Test text behind Yes/No and a clipped final question with an ordinary
+Install click and the same original 181-file fixture. It leaves Yes, No and
+Continue unanswered. No installation, legal acceptance or game route occurred.
+The earlier plain-click UNKNOWN remains UNKNOWN; no click-timing fix is claimed.
+
+The frozen baseline module is `8b1de617b04b4f8b88e1926efd41f3437fe407f69bfedc8282fa677e84515da0`
+from `efa7448124ca0d9bbbb34a326f210041723ba441`. Browser sources use that
+commit's pinned bytes, excluding shared-tree changes. The first new scope
+reproduced the reported 431-pixel-wide prompt; an incorrect VFS diagnostic
+then threw and closed that scope. A separate fresh resource-observation scope
+reached a narrow, tall prompt (129×1243) with the same module. Read-only
+observation can affect scheduling; neither geometry nor the previous optional
+trace establishes deterministic original behavior. Idle host-shadow exports
+also report Win32 mode and must not be mistaken for the nested Win16 task's
+selected-font state.
+
+Resource DATA inspection of the generated run-only VFS files found 23 NE
+RT_DIALOG templates. SETUPL.DLL dialog102 Main Menu is 243×250 DLU,
+dialog145 System Test Results is 328×218 DLU; both specify DS_SETFONT,
+8-point MS Sans Serif and style 0x90c800c0. No stored template has a System
+Test caption. The live prompt retains a 234×120 DLU record but is resized at
+runtime. Its runtime dimensions therefore cannot be inferred solely from the
+Results resource or used to justify enlarging that template. The renderer
+already consumes authoritative owner control rectangles; static painting
+wraps and clips against the control's rectangle.
+
+The dialog loader explicitly ignores Win16 DS_SETFONT. The documented
+contract selects the requested font and sends WM_SETFONT to the controls
+([Microsoft dialog styles](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dialog-box-styles)).
+An authored NE resource/API oracle retained in this run independently tests
+20-point Courier New, a no-font 8×16 DLU control, and a valid stock-font
+GetObject call, across real init_thread TIDs 1–16. Baseline DS_SETFONT returns
+NULL from WM_GETFONT; both negative controls pass. A bounded experimental
+candidate enabled requested-font creation/measurement through existing helpers.
+Its first weaker non-NULL-only check passed, but the strengthened oracle is
+RED: WM_GETFONT returns raw low word 1, which cannot be used by GetObject;
+the ordinary GDI stock-font handle works. This distinguishes font creation
+from usable Win16 API behavior; it is not a complete generic font repair.
+
+The frozen candidate changes only the two dialog-font functions over the
+baseline closure (module SHA256
+`69ab0e2c53cf54372cd7e618416ba6014cdf7faf16c4dbb318eb5d6a3a6dde36`).
+A fresh original run with that candidate visibly rescales resource dialogs,
+but System Test STILL overlaps Yes/No and clips its final question. That
+experiment fails the assigned original-improvement requirement. It later
+received an incoming supervisor SIGTERM of unknown origin; native supervision
+records no leaked process, while browser close is SIGKILL and Stop/memory
+release acknowledgement is absent. This failed scope was closed without
+retrying or contacting its endpoints. No tracing was enabled in these runs;
+module-hash and input-event observers remained active.
+
+The candidate was reverted exactly. **No production layout change, causal
+baseline-RED/candidate-GREEN claim or original visible improvement is published.**
+The font-contract defects are concrete leads, not proof that they cause this
+prompt. DLU conversion, selected font, guest resizing, frame extent and static
+wrapping have not been causally separated for the dynamically generated prompt.
+
+The missing original ABOUTTET.DLL was not fabricated or replaced. The existing
+fixture test remains unchanged and missing. The new self-contained
+`test/test-win16-dialog-resource-layout.js` exercises an authored NE resource
+through public CreateDialog/GetClientRect calls, independent literal DLU
+coordinates, bottom-control containment and an independently initialized Win32
+renderer shadow across real TIDs 1–16. It guards generic owner/client geometry;
+it does not assert that System Test is fixed. The failing font diagnostic
+stays in ignored run evidence rather than becoming a broken main test.
+
+A real Windows 98 VM reference is needed before attributing the prompt to an
+original-resource defect or choosing a further layout change: run these exact
+original hashes to Main Menu → Install, leave System Test unanswered, and
+retain a screenshot plus the prompt/static/Yes/No window and client rectangles,
+styles, WM_GETFONT handles, GetObject(LOGFONT16), selected DC text metrics and
+MapDialogRect results. A bounded API observation should include the generated
+CreateDialogIndirect template DATA and DrawText DT_CALCRECT input/output RECT,
+flags, selected font, followed by SetWindowPos/MoveWindow rectangles during
+initialization. No guest-code dump or disassembly is required. This would tell
+whether the original deliberately overlaps controls or our measurement/resize
+sequence disagrees with Windows. No Wine reference was used.
+
+
+Validation: Node 24 locked full builds pass with the experimental source and
+again after restoration. The new NE geometry regression, initial-focus and
+focus-lifetime fixtures, hidden-owner/button-queue tests and checked-load-pe
+caller check pass. Additional modeless IsDialogMessage assertions fail with
+byte-identical output on the frozen baseline; renderer-shell SW_SHOW fails
+with baseline-identical test and renderer sources. Both failures are retained,
+not masked. All 181 original hashes are unchanged.
+
 ## Fresh current-main browser observation — 2026-12-12
 
 Run `lords2-win16-setup-runtime-fix-20261212T3948` demonstrates original
