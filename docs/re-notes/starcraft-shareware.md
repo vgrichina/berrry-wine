@@ -1,5 +1,8 @@
 # StarCraft shareware
 
+Current browser first-Marine selection/movement and capture-timing limits:
+[2026-12-12 bounded run](starcraft-browser-first-marine-movement-20261212.md).
+
 Registry id `starcraft_shareware` (`lib/apps.js`) mounts
 `test/binaries/candidates/starcraft-demo-official/installed/` and its sibling
 `SCDemo.exe`. The older `starcraft-shareware/installed/` build used in some
