@@ -58,3 +58,52 @@ art and differ by more than 1,000 pixels.
 
 Screenshots are written to `build/icy-tower-candidate/`: the installer finish
 page, title menu, and two gameplay frames.
+
+## Ordinary browser first control (2026-12-12, IcyTower4028)
+
+Published main `ca73bcb33fce8144a2ca31f31c33502c218ee16f`, module SHA-256
+`15e402e167df8ecada420eb8470e6733d8790f7cd0b5da3752a8f9bdddf005b3`,
+reached the title and first tower through the registered `icy_tower` browser
+launcher. This was a continuously running Chromium Worker session, with the
+default deadline clock, registered renderer and running 44,100 Hz audio
+context. The launcher used `?candidates&debug` to expose its ordinary Launch
+button; no clock, capacity, audio, renderer or game-settings override was used.
+This establishes a browser route independently of the frozen CLI test above.
+
+Two balanced Space pulses were issued while the title was visible, with an
+ordinary title-bar activation between them. The immediate post-key captures
+still show the title; a later capture establishes the first tower. Consequently
+the evidence does not identify which pulse selected Start Game or establish
+transition latency. No Space was issued after the tower was observed.
+One Right down/up pair lasted 196.52 ms in trusted DOM events. Harold's visible
+blue-hat centroid moved from x=230.48 to x=249.87 at the release capture, then
+to x=271.87 in the persistent response capture 296.82 ms after keyup. A separate
+470x350 wall/platform region was RGB-identical across all four movement
+captures. Harold remained on the starting floor, with floor zero visible.
+The host was stopped immediately after that capture: memory released, no
+pinned memory, browser exit zero with both output pipes at EOF, temporary
+profile removed. No jump, climb, score route, replay or performance run followed.
+
+The exact archive SHA-1 and both executable SHA-256 pins above were verified.
+Missing-only extraction recovered 23 packaged files and preserved seven
+matching original survivors. The surviving uninstall data was left alone.
+The manifest contains the packaged originals; browser writes stayed in fresh
+in-memory VFS/registry state and a temporary browser profile. Extraction used
+`unar` and `innoextract`, not installer execution: this is **not native installer
+proof**. No installer wizard or new EULA acceptance was exercised.
+
+Limits and failures are retained. The first browser scope exited during
+startup because the evidence HTTP helper omitted the existing ignored common
+`msvcrt.dll`; it was closed before a separate fresh scope served that unchanged,
+pinned dependency. Its memory-release state was not observed. Initial 7z RAR
+extraction and a compile-helper output-property assumption also failed before
+runtime and were corrected. A diagnostic CDP attachment temporarily changed
+the viewport; named movement screenshots use the owning driver's viewport.
+Brief built-in API logging was restored before movement. None of these is
+claimed as an emulator defect, and no production fix or RED/GREEN repair is
+claimed. The locked Node 24 full build reproduced the tested module; browser
+Worker input-focus, exclusive-touch geometry, terminal Stop, audio-worklet
+release and LoadPE caller checks passed.
+
+Evidence, source/module/original pins, input checks, failures and closure:
+`scratch/runs/icy-tower-browser-first-control-runtime-fix-20261212T4028/`.
