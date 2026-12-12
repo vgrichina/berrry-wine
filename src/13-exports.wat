@@ -672,6 +672,8 @@
       ;; of them are off in a normal run. $dbg_any is the OR of the six arming
       ;; flags, so the common case pays one test instead of six.
       (if (global.get $dbg_any) (then
+      ;; --gml-diff: a checked evaluate call returning (10-helpers-gml-eval)
+      (if (global.get $ge_pend) (then (call $ge_diff_check)))
       ;; Watchpoint: break when watched region (1/2/4 bytes) changes
       (if (global.get $watch_addr)
         (then
@@ -3360,6 +3362,9 @@
                       (i32.ne (global.get $handler_hist_enabled) (i32.const 0))))))))
     (global.set $dbg_any (i32.or (global.get $dbg_any) (global.get $native_store_on)))
     (global.set $dbg_any (i32.or (global.get $dbg_any) (global.get $selective_watch_on)))
+    ;; --gml-diff (10-helpers-gml-eval): the guest's return from each checked
+    ;; evaluate call is caught at block entry
+    (global.set $dbg_any (i32.or (global.get $dbg_any) (global.get $ge_diff)))
     (global.set $dbg_chain_guard (global.get $dbg_any))
     (if (global.get $benchmark_chain_bp)
       (then (global.set $dbg_chain_guard
@@ -3387,7 +3392,9 @@
                     (i32.ne (global.get $trace_eip_flag) (i32.const 0)))))))
     ;; Store receipts require original instruction boundaries and gsN helpers.
     (global.set $dbg_tier_guard (i32.or (global.get $dbg_tier_guard)
-      (i32.or (global.get $native_store_on) (global.get $selective_watch_on)))))
+      (i32.or (global.get $native_store_on) (global.get $selective_watch_on))))
+    ;; --gml-diff sees each return address as a block entry
+    (global.set $dbg_tier_guard (i32.or (global.get $dbg_tier_guard) (global.get $ge_diff))))
   (func (export "get_dbg_tier_guard") (result i32) (global.get $dbg_tier_guard))
   (func (export "set_benchmark_chain_bp") (param $on i32)
     (global.set $benchmark_chain_bp (local.get $on)) (call $dbg_recompute))

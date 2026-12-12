@@ -235,6 +235,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // collision-event pass, 6 the object-filter instance loop); default 0x7F.
   // Decode-time, every thread.
   const GM_FOLD = getArg('gm-fold', null);
+  // --gml-diff: the GM 8 GML evaluator's differential test (bit 7 of
+  // --gm-fold; 10-helpers-gml-eval.wat): each call its plan accepts runs as
+  // the guest body and is compared with the plan at the return.
+  const GML_DIFF = hasFlag('gml-diff');
   // --no-uop-nobump: turn off the page index's no-bump mark (01-header
   // PAGE_INDEX_NOBUMP) -- heads with a settled uop verdict stop counting
   // toward hotness and taken Jccs into them keep the inline fast path.
@@ -432,6 +436,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (sseFastWanted()) inheritWasm('set_sse_fast', 1);
     if (NO_DELPHI_FOLD) inheritWasm('set_delphi_fold', 0);
     if (GM_FOLD !== null) inheritWasm('set_gm_fold', Number(GM_FOLD) | 0);
+    if (GML_DIFF) inheritWasm('set_gml_diff', 1);
     if (uopWanted()) inheritWasm('set_uop', 1);
     if (NO_UOP_NOBUMP) inheritWasm('set_uop_nobump', 0);
     if (aggrWanted()) inheritWasm('set_aggressive_stack', 1);
@@ -481,6 +486,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (NO_DELPHI_FOLD && available('set_delphi_fold')) set('set_delphi_fold', 0);
     if (NO_FPU_DIRECT && available('set_fpu_direct')) set('set_fpu_direct', 0);
     if (GM_FOLD !== null && available('set_gm_fold')) set('set_gm_fold', Number(GM_FOLD) | 0);
+    if (GML_DIFF && available('set_gml_diff')) set('set_gml_diff', 1);
     if (NO_UOP_NOBUMP && available('set_uop_nobump')) set('set_uop_nobump', 0);
     if (uopWanted() && available('set_uop') && ctx) {
       if (UOP_CENSUS && available('set_uop_census')) set('set_uop_census', 1);

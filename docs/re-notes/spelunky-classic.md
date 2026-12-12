@@ -2031,3 +2031,109 @@ The level was reached in all 6 measured runs with 0 retries. Each run then measu
 
 - Notes on the WebKit numbers: the laptop screen was locked. Headful WebKit was occluded and throttled to 1-2 page fps, so WebKit ran headless. Real Safari cannot be automated here.
 - In WebKit the render Worker is the bottleneck, with a GPS sync wait of about 7-9 ms per present. The guest slice is also about 1.7x slower than in Chrome.
+
+## GML expression evaluator HLE, GM fold id 30 (2026-12-12, spel-gml)
+
+Source `src/10-helpers-gml-eval.wat`; `--gm-fold` bit 7 (0x80), off in the
+default mask 0x7F. Evidence `scratch/runs/20261212-spel-gml/`. Disassembly
+listings for every routine below are in its `dis/`.
+
+### What it is
+
+The Delphi fold's handler 395 at the evaluator entry 0x52786c. When the whole
+tree under the node is made of modeled kinds, it is evaluated natively and the
+call returns as the guest's would; otherwise the guest body runs, and its own
+nested evaluate calls come back to the handler, so a subtree can still go
+native. Plan first (guest reads only), then commit; nothing is written before
+the plan accepts.
+
+Gate: the exact build. FNV-1a over 0x525af8..0x5278fa (GF, instance get, var
+read, operator routines with their 80-bit epsilons, eval) = 0x329db849,
+0x4a8a30..0x4a8b0f (var list) = 0x8c70cd7f, 0x405958..0x405987
+(_LStrArrayClr) = 0x1417b900, 0x406d64..0x406d6c (DynArray length) =
+0x567cdfc7; _CopyRecord / _InitializeRecord / _FinalizeRecord must pass the
+Delphi fold's own checks; the record typeinfo [0x5436f0] is 24 bytes with one
+AnsiString at +0x10. The ranges join the fold's SMC groups.
+
+### Modeled paths and their branch-clock counts
+
+T(node) is the branches one evaluate call retires, its CALL and RET included.
+CR = _CopyRecord = 15 + Move(16) + Move(4) (nil strings only).
+
+| Node | T | Notes |
+|---|---|---|
+| 5 constant | 4 + CR | |
+| 8 var, index 0 | 5 + 17 + path | path: local 4+VL; global 4+VL; self/other 5+VL; unqualified 1+GF+1+(global or self) |
+| 1010 unary | 6 + 5 + T(child) + UO | `!` 5, `+` 4, `-` 6; `~` declines |
+| 1011 binary | 7 + 12 + IR + 10 + T(l) + T(r) + BO | IR = _InitializeRecord's plan; FR of a nil temp = 10 |
+
+- VL (0x4a8a30) = 5 + 2 x (rows scanned) + CR; not found or n <= 0 declines.
+- GF (global-flag test) = 2 below id 100000, else 6.
+- BO: `+` `-` 8, `*` 9, `/` 11 (declines on r == 0); `&&` 12/12/13 and `||`
+  12/13/14 by path; comparisons 5 (op 101) or 8 + 2 + inner dispatch + body + 1.
+  Comparisons go through diff = l - r against eneg/epos (+-1e-13 as 80-bit
+  constants at 0x526e30/0x526e3c), and store tag 0 and 1.0/0.0.
+- Every operator result goes into the left record; `&&`/`||` write only the
+  f64; arithmetic keeps the tag.
+- Declines: call nodes, kind 7, builtin getters (id < 10000), strings, NaN,
+  owner iteration (-3, -4, >= 0), reads overlapping the result record or the
+  stack below the entry ESP, depth > 64, an occupied x87 TOP-1 slot.
+
+Root exit state (EBX/ESI/EDI/EBP restored; EAX 0):
+const: ECX/EDX/flags of _CopyRecord's tail Move; var: ECX = E-20, EDX 0,
+flags dec(1) after add; unary: ECX 0, EDX = the child's +0x30, test al,al
+(AL=1); binary: ECX 1, EDX 0, flags of _FinalizeRecord's dec.
+
+Not reproduced by design: the dead stack below ESP and the x87 physical images
+the bodies' FLD/FSTP leave in empty slots.
+
+### Differential test
+
+`--gml-diff`: each outermost call the plan accepts records the expected record,
+registers, EFLAGS, x87 TOP/tag/status and branch count, then runs the guest
+body; the run loop's debug section compares at the return. `GML diff:` in the
+run.js summary.
+
+### Builtin getters
+
+The builtin variable table holds rows of 80 bytes (0x50) at 0x6c8dd8 + id*80,
+filled at run time: a ShortString name, the getter at +0x44, the setter at
++0x48. Instance get 0x525de8 calls `[0x6c8e1c + id*80]` for an id below 10000
+(eax = instance, ecx = dst). The hottest ids in the boot to batch 28400 are
+argument0 53, y 1, x 0, sprite_index 24, room 69, argument1 54,
+image_index 25, visible 17 and object_index 13. All except object_index are
+modeled natively, each gated by a hash of its code bytes:
+
+- x and y are the f64 at +0x50 and +0x58; image_index is the f64 at +0x10.
+- sprite_index is FILD of the dword at +8; visible is FILD of the
+  sign-extended byte at +0xc8; room is FILD of `[[0x58f408]]`.
+- argument0 and argument1 are _CopyRecord from `[0x58f6e4]` (+0 and +0x18).
+
+The simple getters write only the tag (0) and the f64.
+
+### Result (box, 2026-12-12)
+
+The run was a snapshot at batch 28400, then the window 28401..29400. Both
+arms used `--d3d9-gps=null`. There were 6 rounds; the two arms ran at the
+same time, alternating which started first.
+
+- Exactness:
+  - `--gml-diff` over the window: 395,997 compared, 0 mismatched, 0 lost,
+    clock offset [0,0].
+  - A boot with the evaluator on from batch 0 reached the same 6,459,206 API
+    calls at 28400.
+  - Window API calls, presents (436) and draws (96,472) were identical in both
+    arms.
+- Coverage: 60% of entries run natively (2.74M of 4.56M in the boot; 397k in
+  the window, 940k nodes). The remaining declines are mostly call nodes
+  (1.37M) and strings (245k).
+- Performance: the median host change was instructions:u -0.20%,
+  cycles:u +0.57% and task-clock +0.58%. The cycle numbers ranged from -4.2%
+  to +3.8%, which is noise.
+- Conclusion: the GML expression evaluator is too small a slice of this
+  window. A gain of 2G host instructions out of 966G is roughly 5k host
+  instructions saved per native entry.
+- Status: landed OFF, as bit 7 of `--gm-fold` (`--gm-fold=0xFF`).
+  `--gml-diff` is the differential test.
+- PNG frames on the null executor are blank, so pixel identity is not shown
+  here.

@@ -365,6 +365,11 @@
     ;; LStrCmp is an RTL helper, independent of the Game Maker mask.
     (if (i32.eq (local.get $w) (i32.const 0x89575653))
       (then (if (call $d_sig (local.get $eip) (i32.const 29)) (then (return (i32.const 29))))))
+    ;; 30, the GM 8 runner's GML expression evaluator (10-helpers-gml-eval):
+    ;; one build, at its own address ($gm_fold bit 7)
+    (if (i32.and (i32.eq (local.get $eip) (global.get $GE_EVAL))
+                 (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x80)) (i32.const 0)))
+      (then (if (call $ge_check (local.get $eip)) (then (return (i32.const 30))))))
     (local.set $id (i32.const 1))
     (loop $l
       ;; 19/20 start with mov eax,[abs32]: their opcode byte alone
@@ -624,6 +629,7 @@
   (func $dfold_reg_tree (param $ga i32) (param $id i32) (result i32)
     (local $b i32)
     (if (i32.eq (local.get $id) (i32.const 29)) (then (return (call $dfold_reg_one (local.get $ga) (local.get $id)))))
+    (if (i32.eq (local.get $id) (i32.const 30)) (then (return (call $ge_reg))))
     ;; a collision-event head: the whole function, its two reads (with
     ;; their DynArray length) and its box test
     (if (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 3))
@@ -718,7 +724,7 @@
     (call $te_raw (local.get $eip))
     ;; the var scan is a loop inside its function, not a helper: no RET, its
     ;; handler always leaves through $branch_end
-    (if (i32.or (i32.eq (local.get $id) (i32.const 29))
+    (if (i32.or (i32.or (i32.eq (local.get $id) (i32.const 29)) (i32.eq (local.get $id) (i32.const 30)))
                  (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15))))
       (then (call $te (i32.const 41) (i32.const 0))))
     (global.set $dfold_cover_end (i32.add (local.get $eip) (call $d_k (local.get $id))))
@@ -1487,6 +1493,8 @@
     (local $i i32) (local $n i32) (local $k i32) (local $v i32) (local $ga i32) (local $pg i32) (local $wd i32)
     (local $acc i32) (local $p i32) (local $c i32) (local $gx i32)
     (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
+    ;; 30 the GML evaluator: 0 back to its body, 1 done
+    (if (i32.eq (local.get $id) (i32.const 30)) (then (return (call $ge_run (local.get $entry)))))
     (local.set $eax (i32.load (global.get $reg_base)))
     (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
     (local.set $edx (i32.load offset=8 (global.get $reg_base)))
@@ -2675,7 +2683,8 @@
       (if (i32.eq (local.get $id) (i32.const 10))     ;; lea ebx,[esi+esi*4]
         (then (i32.store offset=12 (global.get $reg_base) (i32.mul (i32.load offset=24 (global.get $reg_base)) (i32.const 5)))
               (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
-      (if (i32.and (i32.ge_u (local.get $id) (i32.const 11)) (i32.le_u (local.get $id) (i32.const 13)))   ;; push ebx
+      (if (i32.or (i32.and (i32.ge_u (local.get $id) (i32.const 11)) (i32.le_u (local.get $id) (i32.const 13)))
+                  (i32.eq (local.get $id) (i32.const 30)))   ;; push ebx
         (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
               (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
       (if (i32.eq (local.get $id) (i32.const 21))     ;; mov eax,[esp+8]
@@ -2744,10 +2753,11 @@
   (func (export "get_delphi_fold") (result i32) (global.get $delphi_fold))
   ;; --gm-fold=MASK: bit 0 var scan, 1 instance reads, 2 record arrays, 3
   ;; line collision scan, 4 point collision scan, 5 collision-event pass, 6
-  ;; object-filter instance loop.
+  ;; object-filter instance loop, 7 the GML expression evaluator
+  ;; (10-helpers-gml-eval.wat).
   ;; Decode-time per instance, like set_delphi_fold.
   (func (export "set_gm_fold") (param $mask i32)
-    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x7F))))
+    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0xFF))))
   (func (export "get_gm_fold") (result i32) (global.get $gm_fold))
   ;; 0 native, 1 fallback, 2 partial, 3 CAS lost, 4 SMC group drops,
   ;; 11-19 native per helper id, 21-29 fallback per id

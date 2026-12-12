@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "053ec87cfbe09ea68416d1e7035e5376c7b67a404f75c632dcc0ef7ed93b317c",
+      "sha256": "6136902eb52b5403ee4c74692d165537fbd595b6d4fa8ffb720d45e8bfb747a5",
+      "reason": "--gml-diff adds one debug-section call ($ge_diff_check, when a GML evaluate call is pending) that only reads guest state and bumps counters; no callback, EIP or ownership change."
+    }
+  ]
+}

@@ -1176,6 +1176,10 @@
   (region.declare $MM_CALLBACK_CONTEXTS (size 0x00008000) (align 16)
     (owner "09a-handlers.wat:$MM_CALLBACK_CONTEXTS"))
 
+  ;; The GM 8 GML evaluator's counters (decline reasons, --gml-diff results,
+  ;; builtin-getter declines by variable id); process-shared, atomic adds.
+  (region.declare $GML_EVAL_STATS (size 0x00000800) (align 0x00000010)
+    (owner "10-helpers-gml-eval.wat:$GML_EVAL_STATS"))
   ;; Standalone Screen Savers applet strings, appended to preserve allocations.
   (region.declare $SCRSAVE_TEXT (size 0x00001000) (align 0x00000010)
     (owner "09ca-screensavers.wat:$SCRSAVE_TEXT"))

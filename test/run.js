@@ -9194,6 +9194,11 @@ async function main() {
     await mainOwner.optionalCall('set_api_log', 1);
     threadManager.setWasmGlobalAll('set_api_log', 1);
   }
+  // --gml-diff is diagnostic (not fingerprinted): a restore brings back the
+  // saved $ge_diff, so the request is applied again here.
+  if (snapLoop !== null && snapLoop.restored !== null && hasFlag('gml-diff') && instance.exports.set_gml_diff) {
+    instance.exports.set_gml_diff(1);
+  }
   for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
     const snapshotStop = snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
@@ -13875,6 +13880,28 @@ if (VERBOSE) {
         `event-pass outer ${f(49)}/${f(59)}/${f(69)} middle ${f(50)}/${f(60)}/${f(70)} inner ${f(51)}/${f(61)}/${f(71)} ` +
         `(end/fallback/head) units=${f(52)} middle-trips=${f(53)} pairs=${f(54)} ` +
         `object-filter ${f(72)}/${f(73)}/${f(74)} (end/fallback/head) trips=${f(75)}`);
+    }
+  }
+
+  // The GM 8 GML evaluator (--gm-fold bit 7, 10-helpers-gml-eval.wat):
+  // printed only when it was entered.
+  if (instance.exports.gml_eval_stat && instance.exports.gml_eval_stat(0)) {
+    const g = (k) => instance.exports.gml_eval_stat(k) >>> 0;
+    const reasons = ['call', 'kind7', 'kind?', 'getter', 'string', 'iter-owner', 'not-found', 'op', 'nan/div0',
+      'overlap', 'depth', '-', 'x87-slot', 'form', 'res-string'];
+    const declined = reasons.map((name, r) => [name, g(16 + r)]).filter(([, n]) => n)
+      .map(([name, n]) => `${name}=${n}`).join(' ');
+    console.log(`GML eval: entries=${g(0)} native=${g(1)} declined=${g(2)} nodes-native=${g(3)} budget=${g(8)} ` +
+      `[${declined}]`);
+    const getters = [];
+    for (let id = 0; id < 256; id++) { const n = g(0x100 + id); if (n) getters.push([id, n]); }
+    getters.sort((a, b) => b[1] - a[1]);
+    if (getters.length) console.log(`GML eval getter declines by id: ${getters.slice(0, 16).map(([id, n]) => `${id}:${n}`).join(' ')}`);
+    if (g(4) || g(6) || g(7)) {
+      const fields = ['record', 'EAX', 'ECX', 'EDX', 'callee-saved', 'EFLAGS', 'x87-top/tag', 'x87-sw'];
+      console.log(`GML diff: compared=${g(4)} mismatched=${g(5)} lost=${g(6)} nested-skipped=${g(7)} ` +
+        `clock-offset=[${instance.exports.gml_eval_stat(-1)},${instance.exports.gml_eval_stat(-2)}] ` +
+        fields.map((name, b) => `${name}=${g(32 + b)}`).join(' '));
     }
   }
 
