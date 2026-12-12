@@ -432,3 +432,61 @@ which wraps to its texel row 0. The lift is now 1/16 px (`Y_CENTRE` in
 gone. Headless GL keeps more subpixel bits, so the CLI never showed it:
 `test/test-gpu-stream-webgl-subpixel.js` snaps vertices in the VS to
 reproduce it. Evidence `scratch/runs/20261116-gps-edges/`.
+
+## Fresh original campaign first-movement check, 2026-12-12
+
+Run `scratch/runs/heretic2-current-first-movement-runtime-fix-20261212T3752/`
+is restricted to fresh original startup, the normal Game → Easy campaign
+selection, the first earned world and one short balanced movement with a
+released persistent view. The historical saved-load WebGL Exit8 lane remains
+unresolved and is separate; no saved game, snapshot, console command, guest
+code inspection or guest patch is used in this check.
+
+The recorded Archive.org installer was recovered with its exact 40,079,639-byte
+size, SHA-1 `d6593f2a1a12e39edd92338f95566e9c360d0c4e` and SHA-256
+`a7b29d478abfffc2221e2d713c2068d1e9f44292875db007160fefc7c0064307`.
+The corpus recipe (`7z`, then `tools/is5-extract.js`) reproduced all 1,825
+members / 63,842,666 bytes. All 456 existing installed files matched and were
+preserved; only 1,369 absent members were restored. The existing browser
+manifest was unchanged and all 1,824 entries passed. Cabinet recovery is
+verified; native installer acceptance remains untested. The bundled licence
+and Readme were reviewed; the original fixture remains private and local.
+
+**Already works; no emulator repair.** Fresh published main
+`18775346e87787639e89cccd0d3a2f7079117a7b`, rebuilt with Node 24.18.1 under
+the build lock, produced module SHA-256
+`5fe17c0594a0362199e2f863ee97f56eb42208f6dbce2122f04bd5b43cab2303`.
+All 157 compiler inputs matched that published source. The successful
+`browser3` scope used the ordinary local candidate launcher, Enter into
+Game, Down from Tutorial to the visibly selected Easy, then Enter. The
+intro/loading completed without further input and reached the first docks.
+One trusted W press lasted 602.77 ms with matching release. The released
+and later persistent views show Corvus farther along the dock, with the
+arch/crate larger and the near dock posts passed. Testing stopped there.
+Named views, trusted input edges and passive host/renderer observations are
+retained in the run; no combat or deeper progression was attempted.
+
+Actual render-owner identity was WebGL1, using ANGLE on Intel UHD 620 / Mesa,
+with `contextLost:false` and error 0 at startup and after release. The
+registered arguments, modern-controls config, 1998-09-01 clock, Worker
+execution and running 11,025 Hz audio were preserved. Chrome required its
+standard harness `--enable-unsafe-swiftshader` capability opt-in; actual
+identity reported Intel/Mesa, not the software executor. No emulator
+renderer, audio, thread or clock override was made.
+
+Failed and excluded scopes remain explicit: the first browser harness failed
+on a hidden launch button before starting the game; the second reached only
+the Game menu and closed when actual identity showed automatic software
+fallback after Chrome context creation failed. The successful fresh third
+scope is separate. The CLI WebGL control skipped because optional native
+dependencies were absent; no CLI game ran. An earlier build retention check
+rejected a shared mutable artifact with unpublished inputs before admission;
+the accepted build was retained inside the same lock as compilation.
+
+Node 24 full build and the focused renderer lifecycle, physical keyboard,
+service-clock, CLI clock source and host-stop controls passed. Browser and
+native scope closed normally with both browser pipes at EOF, memory released,
+no pinned memory, server/profile removed and all tracked processes absent.
+The outer tool launcher nevertheless reported 143; its attribution remains
+unknown and is recorded separately from the native/browser exit 0 receipts.
+No RED/GREEN repair claim is made because this original route already works.
