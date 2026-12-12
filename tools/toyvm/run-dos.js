@@ -1996,6 +1996,8 @@ async function main() {
     // prints this, so --dump and --disasm photograph the failure instead of
     // whatever reused its memory afterwards. See Machine.conWatch.
     stopText: arg('stop-on-text') || null,
+    // --vcpi: the machine runs the VCPI server behind EMS (vcpi.js).
+    vcpi: flag('vcpi'),
     // --trace-io[=220,22c,0a] -- every port read and write, or only these
     // ports. Bare, it is everything, which on a demo polling 0x3DA is a lot;
     // the list is how a sound-card or chipset conversation gets read on its

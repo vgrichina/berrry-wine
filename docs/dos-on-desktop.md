@@ -10,7 +10,7 @@ the emulator.
 
 | Piece | File | What it does |
 |---|---|---|
-| Registry kind | `lib/apps.js` (`dosApp(root, exe, names, dos)`) | An entry with `dos: { root, args?, mips?, cpu?, env?, card?, config? }`. `config` maps a file name to the text the program's own SETUP would have written (DOOM's `DEFAULT.CFG`); `LiveRun`'s `seedFiles` puts it in the guest's writable C: layer before the program starts, so the program may rewrite it and the install is never touched. `exe` and `files` are URLs under `root`. |
+| Registry kind | `lib/apps.js` (`dosApp(root, exe, names, dos)`) | An entry with `dos: { root, args?, mips?, cpu?, env?, card?, config? }`. `config` maps a file name to what the program's own SETUP would have written: a string is the file's bytes, one per character (DOOM's `DEFAULT.CFG`, Jazz's binary `SOUNDCRD.INF`), and `{ from, patch: { offset: [bytes] } }` is an install file with bytes changed (the sound driver Jazz's SETUP patches); `configBytes` in `lib/dos-app.js` turns either into bytes for the page and the headless driver alike; `LiveRun`'s `seedFiles` puts it in the guest's writable C: layer before the program starts, so the program may rewrite it and the install is never touched. `exe` and `files` are URLs under `root`. |
 | Launch spec | `lib/dos-app.js` `dosLaunchSpec(app, {args})` | Refuses a file outside `root`. Returns the root-relative names the guest sees, the arguments, and the 10 MIPS / 386 defaults. The page and the headless driver share it. |
 | Window | `lib/dos-app.js` `wineDos.launch(id, app, opts)` | A Win98-style window holding one canvas. The canvas is always 4:3 (a DOS monitor was 4:3 for 320x200, 640x480 and mode X alike); when windowed it is the largest whole multiple of 320x240 that fits (`fitSize`). The titlebar drags the window. The fullscreen button or Alt+Enter toggles fullscreen, and the browser's Esc returns to the window. |
 | Routing | `lib/browser-shell.js` `launchAppInner` | A `dos` entry goes to `wineDos.launch` before any Win32 launch work. `?app=ID&app-args=...` replaces its command line. `index.html` loads `lib/dos-app.js` straight after `lib/apps.js`. |
@@ -202,6 +202,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw 3-7 changed fps at the default 10 MIPS |
 | `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
 | `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (paged blocks), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~3 host MIPS on the laptop |
+| `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`; Escape leaves the first-run Gameplay Options | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -431,8 +432,8 @@ All of these are pinned by tests. None is specific to a game.
    switch both ways, EMS pages with physical homes, INT 1Ah AH=02 (AH=04 stays
    unanswered: a century sends Borland's 16-bit hosts to error 4004,
    `test/test-toyvm-borland-rtc-route.js`), INT 21h
-   AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. No registered title uses it
-   yet (Jazz Jackrabbit gets into its protected-mode code with it).
+   AH=34h/5D06h. Test: `test/test-toyvm-vcpi.js`. Jazz Jackrabbit
+   (`dos_jazz`) runs on it, with fix 29.
 26. **Volatile code runs from wasm** (`emit.js` `$vguard`/`$vbits`,
    `dos-loop.js` `volatileResident`/`volatileClaims`/`volReset`, `isa.js`
    `VOL_CTL`/`VOL_TAB`/`VOL_HEAP`). Before, every entry into a volatile
@@ -538,6 +539,14 @@ All of these are pinned by tests. None is specific to a game.
    the old rule kept the widest range since a reset, and Daggerfall, which
    never resets, sets 10..630 then 0..310: its clicks landed at the bottom
    edge. Test: `test/test-toyvm-mouse-confine.js`.
+29. **INT 21h AH=48h honours the AH=58h strategy** (`dos.js` `memAlloc`).
+   Last fit takes the top of the highest region that fits (the frontier
+   counts as a region), best fit the smallest; before, every allocation was
+   first fit. Borland's 16-bit DPMI host sets last fit, allocates 0x21D
+   paragraphs through INT 31h 0100 and zeroes them; first fit put the block
+   right after RTM.000's shrunk block, over RTM's own NE header in its image
+   tail, and RTM then walked a zero segment count into #GP at EF:0208 (Jazz
+   Jackrabbit). Test: `test/test-toyvm-alloc-strategy.js`.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

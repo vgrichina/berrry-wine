@@ -57,7 +57,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { APPS } = require(path.join(ROOT, 'lib', 'apps.js'));
-const { dosLaunchSpec } = require(path.join(ROOT, 'lib', 'dos-app.js'));
+const { dosLaunchSpec, configBytes } = require(path.join(ROOT, 'lib', 'dos-app.js'));
 const live = require('./live');
 const fb = require('./framebuffer');
 const { wavBytes } = require('./audio');
@@ -192,7 +192,8 @@ async function main() {
     canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu,
     mips, paced: false, env: spec.env, card: spec.card, fileRoot: rootDir,
     vcpi: spec.vcpi || flag('vcpi'),
-    seedFiles: Object.fromEntries(spec.config.map(c => [c.name, Buffer.from(c.text, 'latin1')])),
+    seedFiles: Object.fromEntries(spec.config.map(c => [c.name,
+      configBytes(c, name => fs.readFileSync(path.join(rootDir, name)))])),
     slice: 1e5,
     // --log prints the machine's own lines (exec, exit codes, mode sets),
     // each stamped with the guest second it happened at.

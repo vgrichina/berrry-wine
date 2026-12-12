@@ -1754,7 +1754,10 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   continues it) and mission 1; registered as `dos_cc_demo`. Sound cards
   other than None fail with "Unable to initialize the sound driver." before
   the HMI driver is opened. `docs/re-notes/dos-cc-demo.md`.
-- **Jazz Jackrabbit**: the toy VM has a VCPI server now (`tools/toyvm/vcpi.js`,
+- **Jazz Jackrabbit**: fixed and registered as `dos_jazz` (2026-12-12): the
+  #GP below was INT 21h AH=58h last fit being ignored, so the Borland host's
+  zeroed DOS block landed on RTM.000's NE header (`docs/re-notes/dos-jazz.md`,
+  fix 29 in `docs/dos-on-desktop.md`). Before that: the toy VM has a VCPI server now (`tools/toyvm/vcpi.js`,
   opt-in `dos.vcpi`, test `test-toyvm-vcpi.js`), plus INT 1Ah AH=02 (AH=04
   answered briefly broke Tyrian 2000: error 4004, so it stays unanswered) and
   INT 21h AH=34h/5D06h. The Borland host takes the VCPI route and runs JAZZ's

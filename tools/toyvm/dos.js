@@ -5095,8 +5095,57 @@ class Machine {
     }
   }
 
+  // INT 21h AH=48h under the AH=58h strategy. First fit (0) takes the lowest
+  // free region that fits, best fit (1) the smallest, last fit (2) the highest,
+  // carving the block from that region's TOP. Bits 6-7 (UMB first/only) have
+  // no UMBs to choose and fall back to conventional memory, as DOS does.
+  // Last fit is not cosmetic: Borland's DPMI host (Jazz Jackrabbit's RTM)
+  // sets it around its INT 31h 0100 allocations, because RTM has just shrunk
+  // its own block over the tail of its image (its NE header and segment
+  // table) and reads that tail afterwards. First fit put the new block, which
+  // the host zeroes, right on top of it: "Unhandled exception 000D at 00EF
+  // 0208", a 64K loop over a segment count of 0.
   memAlloc(want) {
     const need = want + 1;                      // ...plus the arena header
+    const fit = (this.allocStrategy || 0) & 3;
+    if (fit === 1 || fit === 2) {
+      // Candidates: each free region, and the frontier (allocTop..ceiling).
+      let pick = null;
+      const frontier = DEFAULT_ALLOC_TOP - this.allocTop;
+      const regions = this.memFree.map((b, i) => ({ seg: b.seg, size: b.size, i }));
+      if (frontier >= need) regions.push({ seg: this.allocTop, size: frontier, i: -1 });
+      for (const r of regions) {
+        if (r.size < need) continue;
+        if (!pick || (fit === 1 ? r.size < pick.size : r.seg > pick.seg)) pick = r;
+      }
+      if (!pick) return null;
+      if (fit === 2) {
+        const seg = pick.seg + pick.size - want;           // data; header just below
+        if (pick.i >= 0) {
+          const b = this.memFree[pick.i];
+          if (b.size === need) this.memFree.splice(pick.i, 1); else b.size -= need;
+        } else {
+          // The frontier keeps meaning "free from here to the ceiling", so what
+          // is left below the new block becomes an ordinary free region.
+          const lo = this.allocTop;
+          this.allocTop = DEFAULT_ALLOC_TOP;
+          if (pick.size > need) {
+            this.memFree.push({ seg: lo, size: pick.size - need });
+            this.memFree.sort((a, b) => a.seg - b.seg);
+          }
+        }
+        this.memBlocks.set(seg, want);
+        this.mcbWrite(seg, this.curPsp, want);
+        return seg;
+      }
+      if (pick.i >= 0) {
+        const b = this.memFree[pick.i], seg = b.seg + 1;
+        if (b.size === need) this.memFree.splice(pick.i, 1); else { b.seg += need; b.size -= need; }
+        this.memBlocks.set(seg, want);
+        this.mcbWrite(seg, this.curPsp, want);
+        return seg;
+      }
+    }
     for (let i = 0; i < this.memFree.length; i++) {
       const b = this.memFree[i];
       if (b.size < need) continue;

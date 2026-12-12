@@ -62,4 +62,21 @@ assert.deepStrictEqual([cfg.snd_sfxdevice, cfg.snd_musicdevice, cfg.snd_sbport, 
 const dosSrc = fs.readFileSync(path.join(ROOT, 'tools', 'toyvm', 'dos.js'), 'utf8');
 assert(/const SB_IRQ_VEC = 0x0F;/.test(dosSrc), 'the card raises IRQ 7; DEFAULT.CFG must follow it if that changes');
 
-console.log('PASS seed files: guest reads a dos.config file from C:, host untouched; DOOM DEFAULT.CFG names SB 220/IRQ7/DMA1');
+// Binary seeds: a string is one byte per character (latin1, as in the page),
+// and { from, patch } is an install file with bytes changed -- Jazz
+// Jackrabbit's SETUP patches port/IRQ/DMA into its sound driver.
+const { configBytes } = require(path.join(ROOT, 'lib', 'dos-app.js'));
+assert.deepStrictEqual(Array.from(configBytes({ name: 'X', text: '\xfeA\x00' })), [0xfe, 0x41, 0]);
+const base = Uint8Array.from([1, 2, 3, 4, 5]);
+const patched = configBytes({ name: 'D', from: 'D', patch: [[1, [9, 8]], [4, [7]]] }, () => base);
+assert.deepStrictEqual(Array.from(patched), [1, 9, 8, 4, 7]);
+assert.deepStrictEqual(Array.from(base), [1, 2, 3, 4, 5], 'the install file is not touched');
+assert.throws(() => configBytes({ name: 'D', from: 'D', patch: [[4, [1, 2]]] }, () => base), /outside/);
+const jazz = dosLaunchSpec(APPS.dos_jazz).config;
+const inf = jazz.find(c => c.name === 'SOUNDCRD.INF'), drv = jazz.find(c => c.name === 'MDRV004D.MUS');
+assert.strictEqual(configBytes(inf)[0], 0xfe, 'SOUNDCRD.INF starts with its FEh signature byte');
+assert.deepStrictEqual(drv.patch.find(([at]) => at === 0x250)[1], [0x20, 0x02], 'driver patched to port 220h');
+assert.deepStrictEqual(drv.patch.find(([at]) => at === 0x254)[1], [0x07], 'driver patched to IRQ 7');
+assert.throws(() => dosLaunchSpec({ dos: { root: 'r', config: { A: { from: 'NOPE' } } }, exe: 'r/X.EXE' }), /not an install file/);
+
+console.log('PASS seed files: guest reads a dos.config file from C:, host untouched; DOOM DEFAULT.CFG names SB 220/IRQ7/DMA1; binary and patched seeds (Jazz SB driver)');
