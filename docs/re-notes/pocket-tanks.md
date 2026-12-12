@@ -307,3 +307,129 @@ handle 0/error 41. Protected checks used one emulator slot sequentially with
 available-memory checks, and the finite native supervisor closed with exit 0,
 `leaked:false`. No game, installer, Wine, Windows ABI oracle, remote bench box,
 performance measurement, or deployment was used.
+
+## Bounded order/pattern decoding stage, 2026-12-12 (4144)
+
+`lib/it-pattern-decoder.js` adds a standalone production UMD reader (Node
+`require`, browser `ITPatternDecoder`). It does not create music handles,
+sequence ticks, execute effects, or open voices. `BASS_MusicLoad` still returns
+handle 0/error 41 pending real sequencer, instruments, envelopes, effects and
+voice integration. The sample decoder and audio/stop/LoadPE protections are
+unchanged. This stage is game music data-format compatibility, with no guest
+disassembly, memory patching, installer or EULA execution.
+
+`decodePackedPattern(bytes, rowCount, options)` reads a packed byte range;
+`offset` defaults to 0 and exclusive `endOffset` to the input length.
+`loadITPatternTable(bytes, options)` reads the actual IMPM order list and every
+pattern pointer, including patterns outside the first FF-terminated prefix.
+Both return explicit row arrays containing channel-sorted event cells. Every
+cell has zero-based `channel`, raw `note`, `instrument`, `volume`, `command`
+and `parameter`, plus `noteKind`. Absent fields are **null**; note 0, volume 0,
+instrument 0, command 0 and parameter 0 remain explicit values. Notes 0..119
+are pitches, 255 is off, 254 is cut, and **every** 120..253 value is fade per
+ITTECH, with its original byte retained. Volume/effect bytes remain encoded
+IT values, not translated playback instructions. Parameters such as D00/G00,
+C00 and B03 are preserved without executing effect memory or following jumps.
+Multiple markers for the same row/channel update that cell in stream order.
+
+Each pattern starts with separate 64-channel masks and last-field memories.
+Both explicit fields and all four reuse bits are supported, including masks
+with both literal and reuse bits; literals update memory before reuse. Reuse
+before any literal for that field fails `UNSUPPORTED` rather than guessing an
+initial raw note/volume. Mask-zero markers create no cell. Each row must have
+its own zero terminator, and the final terminator must consume exactly the
+declared packed length. A zero pattern pointer means 64 empty rows; a stored
+empty pattern still needs its declared row terminators. Channel aliases use
+`(marker - 1) & 63` as documented, and muted channel events are retained.
+
+Orders retain `{index,value,kind,pattern}` for **all** stored slots. FE is
+`skip`, FF is `end`, other values index a pattern. `endOrder` is the index of
+the first FF, or null if absent. Entries after FF remain available at their
+original indexes, and are validated too. No flattened song, invented repeat
+region, automatic wrap or traversal is returned: a later sequencer must apply
+Bxx/Cxx and playback loop policy to these indexed structures.
+
+The supported compatible versions are 0x214..0x215 and IT's documented 32..200
+rows. Extended row counts, MIDI/unknown header features, undefined volume bytes
+125..127 and 213..255, commands above 31, and unsupported versions explicitly
+fail. Instruments/samples use the documented 0..99 pattern field range and
+are checked against the selected module table (instrument versus sample mode).
+The loader checks full order/pointer tables, optional message, instrument/sample
+header extents, pattern headers/payloads, structural overlap and nonempty
+sample-data starts inside structures. It does not decode sample bodies or
+instrument/envelope contents, and makes no completeness claim for those data.
+
+Errors have stable `ITPatternError.code` values `INVALID`, `TRUNCATED`,
+`UNSUPPORTED`, `LIMIT`, and never return partial results. Input must be a
+private Uint8Array (slices respected; shared input refused). Exported `LIMITS`
+can only be lowered: 32 MiB input, 256 orders, 254 patterns, 1024 pointers,
+200 rows/pattern, 50800 total rows, 4 MiB total packed bytes, 262144 output
+cells and 8 Mi work units. Pattern header plus payload must be below 64 KiB.
+Table/row/payload work is reserved before row allocation; each new cell adds a
+work unit. Table counts bound the structural scans separately. Packed bytes
+bound marker processing even when the stream contains only no-op markers.
+
+Tracked `test/test-it-pattern-decoder.js` uses authored literal bytes and
+hand-reasoned expected rows, not generated round trips or original media.
+It covers every mask/reuse field, persistent and channel-local masks/values,
+row and pattern reset, channel 63, all 256 note bytes, all defined volume
+bytes and 32 command bytes, raw zero effects, multiple markers, no-op masks,
+empty patterns, skipped/end/tail orders, sample-index bounds, every truncated
+prefix, overlapping pointers/messages/sample starts, invalid counts/versions,
+sliced/shared input, allocation/work limits and the browser UMD export.
+Eleven deliberately broken decoder implementations must fail the same suite.
+No tracked test reads a retained run.
+
+Independent reference evidence is in
+`scratch/runs/pocket-tanks-it-pattern-decoder-implementation-20261212T4144/`.
+`reference-check.cjs` pins libxmp commit
+`5c63c2f7809dc6f17342df738a3dde5ca65221c9`, `it_load.c` SHA-256
+`fc46f030a2d1457db5afe0507a45462936e6931a4bb5ffafaa6bf921effff14a`.
+It extracts `load_it_pattern` **verbatim**, compiles it with clang 18 to bounded
+reference-only Wasm, and supplies only memory IO/allocation/ABI stubs. The
+volume and effect translation hooks are no-ops to expose original column and
+command/parameter bytes; the actual mask/reuse/row/note unpacker is unchanged.
+All 64 channels are enabled in the reference, with destination sentinels to
+check absence as well as zero values. Notes are mapped to libxmp's semantic
+pitch/off/cut/fade symbols for comparison; tracked tests separately check raw
+fade-byte preservation. The authored literal fixture also matches this
+reference cell by cell. No new runtime dependency is introduced. The first
+compile failed on the shim's non-variadic logging macro; its log is retained,
+and the corrected variadic no-op shim compiles without changing the unpacker.
+
+Both original modules are read **in place** from 4120's extracted paths after
+checking the exact lengths and SHA-256 pins above. All 57 stored patterns are
+compared at **every row x 64 channels x 5 fields**, including empty cells:
+intro 26 patterns/2496 rows/12880 cells with events; ingame 31 patterns/3968
+rows/7244 cells with events. **413696 cells / 2068480 fields match, with zero
+differing cells**. Every stored order slot also matches the independent raw
+order-list reference (first FF indexes 20 and 16). Comparison is direct byte
+comparison, not agreement between counts or hashes. Any disagreement emits
+pattern/row/channel plus both five-field tuples; deliberate one-cell
+corruptions in each original report exactly that row/channel. Per-pattern
+comparison results/hashes are in `original-pattern-reference.json`. Full event
+tables and media are not committed or duplicated into this run.
+
+Recovery: restore this stage's tracked files from its commit, use the same
+pinned original asset paths (or the 4120 extraction recipe), and run the
+retained `reference-check.cjs` with Node 24, clang 18 and 4132's retained lld
+package/extraction path. The source URL is the pinned libxmp
+[`it_load.c`](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c);
+format semantics follow Jeffrey Lim's
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT).
+This proves bounded data decoding only, with no timing/performance, sound
+quality, music playback or gameplay success claim.
+
+Validation: Node 24.18.1 first on PATH; full build under
+`flock /tmp/wine-build.lock` PASS; authored pattern fixtures/11 negative controls,
+independent original/reference comparison, unchanged sample fixtures,
+`tools/check-load-pe-callers.js`, `test-bass-compat-handlers`, `test-bass-pcm`,
+`test-audio-worklet-release`, `test-host-stop-terminal`, `test-pe-entry-return`
+and `test-load-pe-callers-checked` all PASS. The shared build's 158 compiler
+input hashes match disk; five WAT inputs contain foreign WIP relative to HEAD,
+recorded in `build-pins.json` and `shared-build.diff`, without edits or claims
+that these changes belong to this task. Pattern tests/reference are independent
+of that Wasm module. Protected tests used free emulator slot 2 sequentially;
+the finite native supervisor ended with exit 0, `leaked:false`. No remote box,
+performance run, capture, deployment, full music playback or new runtime
+library dependency was used.
