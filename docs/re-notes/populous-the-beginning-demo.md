@@ -151,3 +151,78 @@ Startup free disk was 2,349,559,808 bytes; observed minimum 2,287,992,832.
 Own runtime/driver/observer/watcher PIDs, process group and new temporary
 directories were absent after cleanup. Box ID/state/expiry: N/A. No claim
 about audio, FPS, browser/GPU rendering, mission completion, or full playability.
+
+## Default browser: one selected shaman move (2026-12-12)
+
+Run `scratch/runs/populous-browser-first-unit-runtime-fix-20261212T3944/`
+reached Journey Begins and proved one input-caused shaman displacement with
+ordinary browser mouse input. No emulator blocker required a fix. The game
+was stopped after released arrival; no spells, combat, construction, further
+mission route or performance measurement was attempted.
+
+The fresh browser served published main
+`f8a5c8f6f54bb6de9d5447424cba2df7344d8dca`; all 157 compiler inputs and 264
+unique served paths matched their pins. The actual compiled production module
+was 2,785,838 bytes, SHA-256
+`f7b6c006aa74b60e3d61e312848056b8029d731e2c3811664c870044eb00e265`.
+Published source was read from Git in memory to exclude concurrent PostQuit
+WIP without changing its files. The browser used the registered software EXE,
+default Worker scheduling/deadline clock, original DirectInput threads and
+default audio; no frozen batches, forced tick, CLI input, snapshot, camera
+keys, scrolling or guest memory modification. The AudioContext was running at
+22,050 Hz; audible correctness was not evaluated. This DirectDraw route did
+not create a separate D3D render Worker.
+
+The original archive matched manifest SHA-1
+`abf9dcba52eac145ae5a893565ec0061c88b6210`. All 385 extracted files were
+missing and were recovered unchanged without executing setup. The original
+WEANETR/QMixer DLLs loaded; the original SFMAN32 DLL was served/mounted, with
+its actual dynamic load unverified. A run-only VFS manifest retained the
+registered `InstallDrive=C:` and single-backslash `InstallDirectory` values. No candidate
+manifest/config was generated on disk, no native install ran, and no new EULA
+was accepted. The recovered original `Guide.txt` is retained as
+`originalGuide.txt` in the run.
+
+Route: New Game, tutorial No, The Journey Begins briefing click,
+reincarnation-site story OK, then ordinary flyby completion. The first menu
+click did not advance: the initial browser pointer and guest software cursor
+were offset. Subsequent ordinary mouse motion was guided by the visible
+guest sprite, and the next New Game click succeeded. Coordinates were
+observed afresh, not replayed from the old CLI route. `control-view.png`
+still shows the flyby; `flyby-end-check.png` shows its completed state.
+
+- `shaman-hover.png` shows the white bracket around the central blue shaman.
+  One 125 ms down/up selection produced the gold selection marker and
+  one-unit cursor indicator in `shaman-selected.png`.
+- After moving only the pointer onto nearby open ground,
+  `ground-before.png` shows her feet near viewport pixel `(406,456)`.
+  One requested 120 ms ground click held for 127 ms. Read-only DI samples
+  bracket its type-1/type-2 edges at ring positions 20/21; the consumer
+  subsequently reached `head=tail=22`.
+- `walking.png` shows the same gold-marked blue shaman near `(383,464)`;
+  `arrival.png` and `settled.png` show her near `(323,526)`, 12.042 seconds
+  apart, with mouse buttons zero and both host/DI queues empty. The endpoint
+  lies left of the visible destination cursor near `(370,525)`: this proves
+  a short commanded move and stationary arrival, without claiming exact
+  destination placement or raycast accuracy.
+- `landmarks.json` compares four fixed half-open viewport rectangles:
+  tree canopy `[480,557,534,584)`, hut roof `[368,636,388,650)`, standing
+  stone `[526,478,542,500)`, terrain `[184,558,245,584)`. Each has zero changed
+  pixels across before/walking/arrival/settled, excluding camera displacement.
+  Water, other followers, smoke, UI and tooltips still animate.
+
+The document-level input observer saw trusted button downs; production
+window-level capture consumed ups before that observer. Released delivery is
+supported by the production input log, cleared button mask and consumed DI
+up edge, rather than a claimed document-level trusted-up observation.
+
+Normal Stop completed at 09:33:16 UTC: guest memory released, no pin, Chrome
+exit 0 with both output streams at EOF, native supervisor exit 0 with no
+tracked leaks, local server/profile gone and actual nonblocking emulator
+slot 3 released. No Boat box was created (ID/state/expiry/stop receipt null).
+Recovery-path and premature-compile harness errors and initial busy-slot
+admission failures are retained; they did not launch a failed game scope.
+Node 24 locked full build and focused LoadPE, real-TID 1..16 DirectInput
+granularity, terminal Stop and forced-retirement checks passed. Publication
+and bounded exact-commit CI observations are recorded separately in the run;
+CI remains unverified unless its receipt reports completed success.
