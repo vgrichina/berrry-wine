@@ -113,14 +113,14 @@ function suite(vapi = voice, rapi = renderer) {
       assert.equal(last.randomPan,target.randomPan);assert.equal(last.sampleReleased,true);
     }
   }
-  // NNA backgrounds retain their OWN sampled draw through new notes, targets,
-  // release and envelope advancement (pinned libxmp's copy ordering differs).
+  // The new channel draw is copied into its departing NNA foreground before
+  // the foreground's later effects; targets/releases do not draw again.
   for(const nna of [1,2,3]) {
     c=core(moduleBytes({speed:1,nna:[nna,0],rows:[[cell(null,null,60,1)],
       [cell(null,null,62,2)],[cell(7,4,67)],[cell(null,null,255)]]}),{rngState:4169137152},vapi);
     out=c.player.advance(c.events.slice(0,4)).outputs;
     const old=current(out[0]);
-    for(const t of out.slice(1))assert.equal(t.voices.find(v=>v.id===old.id).randomPan,32);
+    for(const t of out.slice(1))assert.equal(t.voices.find(v=>v.id===old.id).randomPan,-6);
     assert.equal(c.player.getState().rng.draws,2);
   }
   // Sample mode ignores instrument RP; absent/unmapped/suppressed notes do
@@ -189,7 +189,7 @@ function main() {
     ['advance','if (!amount) return 0;','if (false) return 0;'],
     ['reset','rngState = rngInitialState; rngDraws = 0;','rngState = rngState === undefined ? rngInitialState : rngState; rngDraws = 0;'],
     ['step','n << 5) >>> 0','n ^ (n << 5)) >>> 0'],
-    ['background','prev.foreground = false;','prev.foreground = false; prev.randomPan = 0;'],
+    ['background','if (prev && !prev.ended) prev.randomPan = v.randomPan;','if (prev && !prev.ended) prev.randomPan = 0;'],
     ['target','effects.setTarget(prev, map.note);','prev.randomPan = randomPan(i ? i.randomPan : 0); effects.setTarget(prev, map.note);'],
     ['snapshot','function getState() {','function getState() { randomPan(64);']
     ,['explicit pan','c.pan = v.pan; v.randomPan = 0;','c.pan = v.pan;']

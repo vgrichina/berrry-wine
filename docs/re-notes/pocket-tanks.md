@@ -1773,3 +1773,108 @@ reversion then hit its180-second deadline after the intro and stopped cleanly.
 A fresh isolated CommonJS process compiled the same SHA-verified Git baseline
 sources and completed both traversals/repeats, reproducing the entire baseline
 result exactly. No original runtime or stale endpoint was used by these checks.
+
+## 2026-12-12: supported random-pan/NNA channel-copy order (4308)
+
+The standalone streaming renderer now follows pinned libxmp's channel-copy
+order. A genuine trigger assigns its new random-pan value to the channel and
+the departing NNA foreground inherits that value, including zero, before the
+new foreground's explicit pan clears its own swing. Older backgrounds retain
+their existing values. Base pan, envelope, release, fade, sample cursor and
+voice identity are not copied from the new foreground. This supersedes 4268's
+root-requested keep-own-pan rule and its disclosed 47,679 in-game differences;
+that rule was an assumption, not an automatic-review restriction.
+
+The exact independent implementation is pinned
+[read_event.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c#L1182-L1328):
+validate/map the trigger, call virtual setpatch, sample volume swing then pan
+swing into the foreground channel, check allocation result, copy that channel
+to the NNA background, then reset foreground instrument/envelopes/fade/sustain,
+apply pan defaults and effects. The background keeps its old sample/base pan
+and envelope state but receives the newly assigned raw swing. Existing tails
+are not revisited. [virtual.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/virtual.c#L434-L540)
+performs duplicate checks before virtual allocation and before these draws.
+DCT execution remains explicitly unsupported here; DCT=0 repeated identical
+keys/samples positively verify that equality alone neither cuts old tails nor
+redraws them. DCA is not newly implemented or inferred. Q retrigger and other
+unsupported lifecycle controls still refuse before allocation/drawing.
+
+The primary source was also inspected directly, rather than treating ITTECH's
+old "not implemented yet" RP description as a playback specification.
+Jeffrey Lim's released
+[IT_MUSIC.ASM](https://github.com/jthlim/impulse-tracker/blob/58c44e48dfdf479b186db17df0f2fa494b8c9aa9/IT_MUSIC.ASM)
+(`AllocateChannel`, `InitPlayInstrument`, `ApplyRandomValues`, `Random`) and
+[IT_M_EFF.INC](https://github.com/jthlim/impulse-tracker/blob/58c44e48dfdf479b186db17df0f2fa494b8c9aa9/IT_M_EFF.INC)
+(`InitNoCommand`) use a different model: disown/apply NNA and duplicate handling,
+allocate/initialize the new slave, mark pending randomization, then apply random
+values to the current slave. `ApplyRandomValues` calls its two-word `Random`
+routine for volume and pan even when the corresponding amount is zero; pan
+uses signed multiplication/shift and writes the slave's pan directly. That
+source does **not** establish libxmp's raw-RPV copy order, generator or draw
+counts. The supported behavior tested here is explicitly the independently
+seeded pinned-libxmp contract, not original-IT bit identity or a Windows oracle.
+Primary source commit, file hashes, retained license and observations are in
+`primary-source-provenance.json` and `source-order.json` in the run.
+
+The actual code change is one conditional swing assignment in
+`lib/it-voice-state.js`'s real trigger transition; renderer/effects/mixer policy
+is unchanged. There are no song-specific rules or production native-library
+dependencies. New RP is still sampled once per supported trigger, including a
+G which really replaces the sample; ordinary G/L/volume-G targets and their
+compatible/same-sample paths do not draw. Unmapped/suppressed notes do not draw;
+RP0 assigns zero without drawing. Releases, sustain, carry, logical/physical
+end, snapshots and chunking introduce no extra draws. Reset restores each
+player's configured initial raw seed and count, rather than using time or a
+shared generator. Original-song repeats continue the stream without reseeding.
+
+Evidence: `scratch/runs/pocket-tanks-it-nna-pan-order-20261212T4308/`.
+`test/test-it-nna-pan-order.js` authors 330 complete tiny modules covering all
+eight compatibility-flag combinations, four NNA modes, identical-note
+duplicates, mapped instruments, zero RP, explicit/default pan, sustain/release,
+carry, silence, physical end, targets and repeated keys. Each is decoded and
+rendered with partition/reset/UMD controls. The unmodified pinned static
+reference, seeded through its real context after player start, passes 74,744
+state/transport/RNG/cursor checks and 32,064 exact signed16 PCM values across
+these modules. Baseline fails 252 modules and preserves 78 meaningful controls.
+Exact SHA-checked Git-source reversion in isolated CommonJS processes restores
+the same 252 failures and **all** baseline original counters, reference/PCM
+hashes and repeat observations. Six tracked and six native negative controls
+are RED: omit copy, copy after explicit pan, overwrite all backgrounds, copy
+new base pan, draw twice, and omit zero copy. Initial literal/API test-authoring
+assumption failures are retained and distinguished from these final controls.
+
+Both unmodified originals retain their pinned 4120 input hashes. Complete
+first traversals plus the first repeat compare all paired raw/final pans,
+volume/fade/envelopes/release, period/step, cursor/direction, channel counts,
+transport and RNG. There are 391,699 paired observations including repeat,
+with zero differences in those comparisons. The baseline's first raw-pan
+failure is reproduced at in-game tick12/order0/pattern4/row2/channel6, -16
+versus -14; all 47,679 raw-pan and 23,716 resulting final-pan differences become
+zero. The prior 112 count/336 silent-foreground mismatches remain zero.
+
+| Original | Traversal ticks | Stereo frames | Draws before repeat | PCM SHA-256 |
+|---|---:|---:|---:|---|
+| pocket.it | 7680 | 6773760 | 2531 | `519637db73d5e9a55aa46da238705bc36235f5eb3819100928eaf4cf3d17658b` |
+| music/ingame.it | 12288 | 10838016 | 2021 | `f1b3ee7e234703aaef6b7cfe828c6ffefe9127fcd25422ceba9310472f5a0a46` |
+
+Irregular chunk partitions reproduce both complete PCM hashes exactly. Each
+repeat:0 renderer ends with zero music frames; repeat:1 yields another 882
+frames with matching pan/lifetime/cursor/RNG state. Intro PCM is unchanged;
+in-game PCM changes with the corrected background pan. No original audio or
+full event table is retained. Q16 sample reads, double cursors, numeric limits,
+nearest-only mixing and the three prior high-step/one-frame reference edge
+differences remain unchanged; neither original reaches those edge cases. No
+full-original PCM/reference, listening, Windows or unseeded identity claim.
+
+Node24 locked full build and 34 focused steps pass, including the 111 pan,
+282 lifetime, 160 C5, 181 portamento and 30 renderer native modules; all prior
+decoder/transport/effects tests and existing mutants; six BASS/PCM/Stop/entry
+guards and `check-load-pe-callers`. The only prior tracked pan changes replace
+the obsolete own-draw assertion and retarget its background mutation to the
+actual copy. Prior independent pan comparisons now assert background RPV/final
+pan positively instead of exempting it. Actual build input identities and
+publication/CI observations are retained separately; incomplete CI remains
+unverified. **BASS_MusicLoad stays 0/error41**; no BASS/host-audio/filesystem
+integration or audible-game claim. No original game/browser launch, Wine,
+Python, worker, capture/WARP/perf, deployment or Boat box was used. Box
+ID/state/expiry/create/delete/stop receipt are all null.
