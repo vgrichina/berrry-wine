@@ -340,3 +340,47 @@ accepted sample. Cooperative gaps between steps totaled0.45–0.62seconds per
 20-second sample. That rules out deliberate scheduler sleep for these samples;
 it does not retrospectively identify every idle sample in the earlier separate
 CPU profile. No scheduler behavior was changed.
+
+## 2026-12-12 fresh original default first movement
+
+Already works on the maintained Node CLI software OpenGL/GPU-stream-v2 route.
+Fresh ordinary startup, Information dialog, intro, Single Player → New Game →
+Normal reached Karnak's NETRICSA briefing and the initial room. Let the original
+initial autosave finish before clicking NETRICSA Exit; its first rendered
+briefing precedes completion of that work. No old save, snapshot or private
+state was loaded. Audio, cooperative threading, original settings and the default
+service clock were preserved; no renderer, CPU registration or clock change.
+This checks bounded compatibility, not audio quality or performance.
+
+The original Controls/00-Default.ctl defines Strafe Left twice: A/Q near the
+start, then Arrow Left later. Two short A probes produced no player displacement;
+the registered arrow control is the useful default here. One balanced Arrow Left
+hold at batches20524–20527 produced visible leftward player displacement in the
+starting room. The guest dequeued down at20526 and up at20536. Presentation18957
+at batch20537 followed the observed key-up and retained the shifted doorway and
+near pillar, with physicalUp=true, health100 and ammo3. Quit immediately then.
+No firing, enemies, mission progression or further movement was exercised.
+
+The fixture initially had no payload files or manifest. Recovered only the
+recorded public SeriousSamDemo.exe (82,531,165 bytes, SHA1
+9ba3a09da86754d27470c049a89e127959d1ecbe) from
+https://archive.org/download/SeriousSamDemo/SeriousSamDemo.exe.
+Its tested cabinet/SFX supplies173 original members and172 manifest mounts;
+package/payload hashes and a recovery recipe are retained, and all payloads and
+the manifest matched after running. This is cabinet recovery, not native
+installer acceptance. No substitute DLL, guest patch or duplicate archive kept.
+
+Node24.18.1 locked full build and eight focused GL, input, service-clock,
+multimedia-timer, reserved-page-fault and host-stop controls passed. Retained
+module SHA256 dbd3bf2735dbbb27ad9414005ff542cee6f8db0c7e196f8c1a1947d6ceb2fe0f
+matches all157 compiler inputs and403 runtime source pins at
+fe10b54d536d8cef9783cb2d7d40b2785d0b84ba. That includes the EnableWindow work
+which was shared WIP during the build and subsequently landed unchanged.
+No emulator repair or artificial RED/GREEN regression was added.
+
+Three earlier ordinary scopes are UNKNOWN_CLOSED: two bounded controller ACK
+timeouts, and one malformed trace command sent by this worker. None was resumed.
+The final fresh run has guest/controller exit0, both output EOFs, and native
+scope/launch exit0 with leaked=false. The outer tool nevertheless returned143;
+that anomaly is retained separately and is not reported as a clean outer exit.
+Evidence: scratch/runs/serious-sam-current-first-movement-runtime-fix-20261212T3720/.
