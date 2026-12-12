@@ -532,7 +532,7 @@ images differ slightly; this is not a claim that the entire released frame was
 pixel-stationary. Stop followed immediately after that review. No turn, weapon,
 interaction, objective action, later roof route or second original was attempted.
 
-This was Chrome 143 on the ordinary browser shell with registered/default render,
+This was Chrome 151.0.7922.108 on the ordinary browser shell with registered/default render,
 audio, clock, CPU and thread settings, an isolated fresh profile and no launch
 overrides. The WebGL choice **fell back to the software executor** after an
 OffscreenCanvas context error; the warning is retained. The run qualifies the
