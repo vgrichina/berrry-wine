@@ -234,3 +234,74 @@ process/media postflight are recorded in the run's `result.json`.
 This establishes fresh CLI first movement only. Audible output, browser play,
 native installer acceptance and performance remain unqualified. No Boat box
 was created; box ID/state/expiry/stop receipt are null.
+
+## Current default browser first movement (2026-12-12, T4312)
+
+Evidence: `scratch/runs/systemshock2-default-browser-first-movement-runtime-fix-20261212T4312/`.
+One fresh default browser run passed the bounded route without a runtime
+blocker. No production change, new emulator regression, RED/GREEN repair,
+post-fix repeat or deeper training was needed. This is current browser
+evidence, separate from T3676's CLI result and the October browser captures.
+
+The locked Node 24 build passed. Its 158 compiler inputs match published
+`bd12c950e7582ad6bd32266aee8b874fa5cdff2f`; the delivered module was independently
+SHA-256 verified in the browser as
+`fbed68f165a931053e05d97f5e5b58b4bf0a7edeedb272c7151579ec36f106d7`.
+All 622 served source/support/media pins match preflight and postflight.
+One served JavaScript file, another worker's `lib/it-voice-state.js`, was WIP
+at preflight; its exact patch is retained. All 576 tracked served inputs
+subsequently match published `608b45acb6b041a8a8cc67837b1532f25c7a8f16`;
+that publication changes no compiler input. This is not a clean initial-HEAD
+runtime claim.
+
+The 36 registered companion payloads, executable and manifest retain T3676's
+sizes and hashes. The executable retains the pinned `029d7933...462b528c`
+SHA-256 above; the available original extraction also matches. No missing
+file recovery, replacement DLL/media or candidate write occurred. The outer
+installer remains absent. Historical recovered-CAB preparation remains
+distinct from native installer acceptance, which was not tested.
+
+Chrome `151.0.7922.108` used a fresh temporary profile, default Threads, Auto
+slice, original configuration, enabled audio and unchanged browser clock/CPU
+policy. No clock, memory, rendering-quality, optimization, API or guest
+override, imported save or snapshot was supplied. The browser's default WebGL
+request logged an OffscreenCanvas context failure and fell back to the
+software executor; hardware WebGL is not qualified. The page stayed at
+937×773, device scale 1, with a 640×480 game fitted into its visible canvas.
+All input concerned the emulated Win98 guest, not host input capture.
+
+Ordinary trusted pointer move/down/up selected New Game, the already-selected
+Normal Start Game, Welcome to UNN Continue and keycard Continue. Transfer
+pictures were classified as loading. `07-loading-progress.png` actually shows
+the first earned textured training corridor. Personally reviewed
+`08-stationary-one.png` and `09-stationary-two.png` show unchanged entrance,
+right wall, floor threshold and ceiling geometry: all four measured regions
+are pixel-identical. There are 98 changing pixels in the far-door panels;
+they do not establish viewpoint motion. Two initial run-local analysis
+assertions incorrectly required the far-door region/crop to be fully static;
+both failures are retained and no original was repeated.
+
+Exactly one prearmed 700 ms W press/release produced trusted DOM edges
+702.3 ms apart. `10-first-W-response.png` shows the entrance jamb expanding
+outward, the lintel rising, the floor threshold passing beneath the viewpoint
+and the far blue door growing. `11-all-up-persisted.png` retains that forward
+displacement with W up, no physical keys/buttons held and an empty renderer
+input queue. The response and later frame differ during settling; no exact
+post-release stationarity or direct guest-queue/DirectInput-consumption claim
+is made. No turn, door, loot, combat, objective or deeper action followed.
+
+Normal Stop released guest memory; browser, native controller/supervisor and
+outer launcher exited 0, with both browser output streams at EOF and no
+tracked native leaks. All 36 recorded PIDs are absent. Six page-owned Workers
+were terminated/destroyed; the collector flushed 29 records before browser
+close and retained 31 final records with zero runtime exceptions. Separate
+Worker/nested-helper retirement ACKs remain unknown. The local server,
+temporary profile and slot 1 were released. No auxiliary watcher was used.
+Authored capture, prearmed release, stale-lease refusal, three exception
+collector controls, service-clock regression and LoadPE caller gate passed.
+A read-only provenance helper exceeded Node's default output buffer; the
+bounded scoped audit completed successfully, with the helper limitation
+recorded. Final publication, bounded CI observation and evidence hashes are
+in the run record. Audible audio quality, FPS/performance and native installer
+acceptance remain unqualified. No Boat box was created; its ID, state, expiry
+and stop receipt are null.
