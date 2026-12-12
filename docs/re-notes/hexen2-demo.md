@@ -101,7 +101,10 @@ extracted recovery; native installer acceptance remains untested. Fixtures
 and sublicence remain local and ignored; no deployment was performed.
 
 Node 24.18.1 locked full build passed with all 157 canonical compiler inputs
-verified, followed by eight focused GL, input, clock and lifetime checks.
+verified. Seven focused GL, input, clock and lifetime checks passed. The
+additional headless WebGL border-linear test skipped because its optional
+native dependencies were absent; the original game's actual WebGL route was
+validated separately above.
 Normal stop released guest memory; browser exit was zero with both output
 pipes closed, and the local server/profile closed. Native supervision reported
 no tracked leaks. Main advanced to `45cc99b8e` during the run (Sacrifice
