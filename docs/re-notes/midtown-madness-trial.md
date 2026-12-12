@@ -63,3 +63,61 @@ unpacks it directly into `MIDTRIAL.EXE`, `MIDTRIAL.AR` (85 MB data archive),
 The keyboard table poll is at `0x545610` (it returns `0x713b00`). Its retry
 path re-acquires the mouse device `[0x713c54]`, not the keyboard
 `[0x713c58]`.
+
+## Fresh browser first throttle, 2026-12-12
+
+Evidence: `scratch/runs/midtown-current-first-driving-runtime-fix-20261212T3924/`.
+Published main `8b745dc22573c1b11d327ced4759fae346885d07` (including
+`080885dd9` uop/Delphi changes) was freshly compiled and actually loaded as
+SHA-256 `b72c4f488833c7660d76c315e75cc2ef1cc4ed14ff4d5bb2f16565d864895809`.
+All 157 compiler inputs match that commit. Committed source was read from Git
+in memory and served with hash checks; foreign queue-status and thread-lifecycle
+WIP was excluded without changing the shared checkout. This is not the older
+`a3bf` module.
+
+The pinned MMDemo.zip SHA-1 matched the corpus manifest. Both surviving DLLs
+matched; six missing files were recovered, giving eight unchanged originals.
+Extraction used an owned temporary directory, with missing-only copies into
+`installed/`. Browser mapping metadata stayed in the run directory. There was
+no installer execution, candidate configuration write or substituted media.
+
+Fresh Chrome, default Worker/audio/deadline clock/renderer and run-only writable
+VFS/registry reached Quick Race → Vehicles/default yellow Ford Mustang GT →
+Go Drive → the original Chicago race. The routine hardware-detection warning
+was visually checked and acknowledged; no new legal agreement appeared.
+Enter selected Quick Race. A normal click acquired pointer lock, ordinary
+relative mouse movement reached Go Drive, then a roughly 350 ms physical click
+started loading. Pre-capture absolute mouse movement was intentionally ignored
+by the existing production relative-input path; no DI/WM duplicate injection
+was used.
+
+Exactly one gameplay left-button pulse, approximately one second, produced
+tire smoke and forward street/banner movement from a stationary baseline.
+Renderer buttons were `0 → 1 → 0`; the released queue drained to zero.
+An immediately preceding screenshot showed the same stationary scene as the
+earlier neutral observation. Forward travel continued for approximately
+2.739 seconds after the released-state observation: this is coasting, not a
+held accelerator or an instant stop. The controller then stopped the game;
+there was no second pulse, steering experiment or checkpoint progression.
+
+Limits: the brief countdown/GO overlay was missed. The image named
+`countdown-check.png` actually shows opponent position labels, not countdown
+digits. The default chase view exposed no numeric speed readout; zero speed
+is inferred from the unchanged road scene, not a measured speedometer value.
+Audio context was running; audibility was not separately checked. No gameplay
+blocker or production fix was demonstrated, so no RED/GREEN claim is made.
+
+The first scope ended on an incoming SIGTERM of unknown origin before any
+gameplay pulse (native 143, browser SIGKILL, memory retirement unknown). A
+separate fresh scope supplied the driving evidence and released guest memory,
+closed the browser with both EOFs, and removed its profile/server. After the
+explicit stop it retained the already separately owned callback-retirement/
+null-buffer diagnostics. A redundant harness observation after stop then hit
+TargetCloseError, leaving that native scope exit 1 despite browser exit 0 and
+the successful memory-release acknowledgement. No stale endpoint was contacted
+after that failure, and no shutdown repair or further game run was attempted.
+
+Node 24 full locked published-main build, DirectInput granularity,
+terminal-stop, forced-retirement and LoadPE caller checks passed. The initial
+plain shared-tree build failed the other agents' in-progress callback census;
+that failure is retained separately from the published runtime identity.
