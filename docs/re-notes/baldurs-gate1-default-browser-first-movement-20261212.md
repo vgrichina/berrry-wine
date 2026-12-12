@@ -57,3 +57,106 @@ All three cases reach secondary ready and actual thread initialization/execution
 Node 24 locked full build passes. Eleven focused checks pass: the new startup-stage contract, bootstrap progress/retirement, Worker scheduler/imports, proxy import throws, slice retirement, forced retirement, retired-stack lease, real shared-memory sparse thread setup and LoadPE caller gate. The additional existing `test-worker-api-batching.js` fails its early exact-stat-shape assertion because actual stats include `waitMs: 0`; an in-memory exact HEAD Worker-source control fails identically before the test reads Worker source. This unrelated assertion is disclosed, not changed or counted as passing. No causal startup regression test is claimed; the new focused test verifies default silence, unchanged batched/versioned imports, failure boundary and bounded diagnostic messages.
 
 The authored browser scope exits normally under native supervision with no leaks; server/profile close and all test scopes are retired. Source/module identities, the finite authored executable and recovery recipe, full request/response records, stages, focused-test logs, native receipts and publication identity remain in the ignored run folder. No Boat box is created (ID/state/expiry/create/delete/stop receipt all null). CI and original readiness-to-gameplay remain unverified. Further original execution requires a concrete tested runtime fix; these diagnostic results do not authorize a retry.
+
+## One newly authorized original with startup stages (4388)
+
+Run: `bg1-original-worker-startup-stage-cause-20261212T4388`. The owner separately
+authorized one original to use the newly published optional observations. **That
+run does not reproduce the earlier secondary-Worker stall. Its cause remains
+UNKNOWN.** No core fix, causal RED/GREEN/reversion, additional guest patch or
+second original is made. Readiness in this diagnostic is not evidence that the
+observer fixed the earlier failure; the changed observation conditions and
+uncontrolled shared-box workload preclude that inference.
+
+The actual observer first passes a browser preflight using the production
+`WorkerLink`, production Worker, generated signatures, compiled module and shared
+512 MiB memory. It receives all seven contracted stages, in order:
+`script-enter`, `imports-enter`, `imports-complete`, `init-received`,
+`instantiate-enter`, `instantiate-complete`, `ready-send`, followed by real
+`ready`. The compiled module is supplied by the page; this contract has no
+separate Worker compilation stage. A deliberately missing authored import
+records the import-entry boundary, HTTP 404, Worker error and rejected startup.
+A silent authored Worker records the actual unchanged `WorkerLink` timeout at
+20,000.93 ms, then normal retirement. These are observer controls, not causal
+game regressions. All seven stages are also checked in the successful direct
+transport control; the final preflight uses the original run's existing local
+request interception policy.
+
+Preparation mistakes are retained honestly: the first authored failure/timeout
+routes omitted isolation headers and failed at COEP before the intended
+boundaries; a second scope's single long CDP evaluation hit its own 20-second
+protocol limit. The final controller starts that authored operation asynchronously
+and polls completion, preserving every production deadline. Another preflight
+refuses before browser creation when the concurrent SetFileTime worker changes
+its owned filesystem source. Refreshed exact source pins and that foreign diff
+are retained; no filesystem hunk is edited here. Neither these errors nor the
+authored timeout consumes an original invocation.
+
+The sole original launches at **19:43:56.452 UTC**. Worker identity 2, endpoint 2,
+slot 1 is created at **19:44:01.349 UTC** and receives init immediately. It executes
+import entry at .390, import completion at .852, init receipt at .874,
+instantiate entry at .878, instantiate completion at .883, and ready send at .884.
+The page receives ready at .896, approximately **547 ms after construction**.
+Execution and page-receipt times are retained separately; the secondary's stage
+delivery delays are approximately 11–16 ms. These are diagnostic timestamps,
+not performance measurements.
+
+All five observed guest Workers (slots 0–4) receive all seven stages and real
+ready, each within 548 ms of construction. TIDs 1–4 receive the actual guest
+thread initialization messages and report thread readiness. Each Worker's
+unique script URL binds its construction, init, stages, ready and termination.
+Server request IDs bind its script plus 21 imports using that exact URL and
+the import requests' exact Worker Referer. Worker-specific CDP sessions retain
+the import request URLs/IDs, start, response headers/status, completion and
+failure events. All 110 bound script/import responses are HTTP 200; all 105
+Worker-session import requests have responses and completion with no failure.
+In particular slot 1's `dll-registry.js` import completes successfully before
+`imports-complete`. No resource cause is inferred from server finish time or
+from this healthy run.
+
+There is **no predeadline stall to locate in this run**: the bounded observer's
+five-second no-progress detector never fires. No Worker startup timeout,
+Worker exception, page exception or posttermination import NetworkError is
+observed. The observer stops after 55 seconds without sending game input.
+Before stop the host is running, TIDs 1–4 are active and its 640×480 window has
+a DirectDraw frame layer. The only screenshot is an early black startup
+window; it does not prove a menu, gameplay, first movement or visible response.
+All Worker terminations occur during the final normal stop, long after ready.
+Thus the new evidence supplies a complete healthy startup sequence, but still
+does not identify the stalled boundary in the earlier 4364 original. There is
+no basis for a runtime repair or another original attempt in this task.
+
+All **304 original media pins** and the complete registered app configuration
+match 4364. Both existing byte-checked wait bypasses are logged, with no
+additional patch: **this is not unpatched-original acceptance**. The ordinary
+Worker backend, 512 MiB memory, clock/CPU/thread/audio defaults, default
+viewport and existing 20-second readiness deadline remain unchanged. The
+run-only observer appends `startupStages=1` plus a per-Worker observation ID;
+the production batched/versioned imports remain unchanged. Its bounded event
+listeners acquire no guest locks, read no private guest memory and do not
+await, substitute ready or intercept guest proxy calls. Primary cancellation,
+native parent death, controller deadline and disk pressure remain terminal;
+incidental outer-ancestor/auxiliary-watcher failure alone is not a primary lease.
+
+Node 24.18.1 locked full build and eleven focused Worker/thread/proxy/memory/
+retirement checks, including `tools/check-load-pe-callers.js`, pass. No code
+regression is claimed without a causal failure. All 225 successful actual
+source/module response pins match their prepared runtime pins; module SHA-256
+remains `f959b398f85cdaa01fe5ce84bb5bf5b288838846bcb98c40608b5c8d5714ccc5`.
+The tested source is recorded as published base plus the exact concurrent
+filesystem setter diff, with publication matching checked separately in the
+evidence. This task does not claim that foreign API fix. Generic page HTTP 404
+records (including unavailable stdole type libraries) and a page-script
+`ERR_ABORTED` are retained; they do not prevent the observed Worker readiness.
+
+The original controller/native scope and Chrome exit 0 without leaks; Chrome's
+two output streams reach EOF. Normal host stop reports memory released and no
+pinned memory. Nested retirement result and voice-count coverage remain unknown;
+no complete cross-endpoint acknowledgement or audio-quality claim is made.
+Profiles, server and owned emulator lock close; recorded native PIDs are absent.
+No Boat box is created (ID/state/expiry/create/delete/stop receipt all null).
+Only this append is published. Request/stage timelines, actual served hashes,
+authored controls and their preparation failures, selected startup screenshot,
+source recovery recipe, native receipts, publication/CI status and final
+`result.json` remain in the ignored run folder. CI is not inferred from local
+checks. No further original is authorized by this non-reproduction.
