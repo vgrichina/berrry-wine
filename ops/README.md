@@ -351,6 +351,27 @@ Before refilling worker slots, budget the expected writes of the whole batch
 above the 6 GB launcher floor. At marginal headroom, run work that fits its
 disk budget and continue storage recovery before admitting heavier tasks.
 
+## Native supervisor signal audit
+
+`tools/native-supervise.cjs` already supports opt-in outgoing send records via
+`--signal-audit=FILE`, API `signalAudit: FILE`, or
+`NATIVE_SUPERVISE_SIGNAL_AUDIT=FILE`. Select a run-owned append-only JSONL path
+and finite runtime/cleanup deadlines. Records contain controlled sender and
+target identities/start tokens, cause and send result, without command or
+environment capture. Output grows with actual sends; keep scopes bounded.
+
+The selected absolute path is forwarded through the child environment to nested
+supervisors, including when a custom `env` is supplied. The selected supervisor
+option takes precedence over that environment's audit variable; the caller's
+environment object is unchanged. API `signalAudit:null` removes the inherited
+opt-in for that scope and its children. A nested scope may explicitly opt in
+again. Audit I/O failure is reported in the receipt and never blocks cleanup.
+
+An incoming Node callback has no OS sender siginfo. Join actual controlled send
+records by PID/start token and lifecycle generation when available; a successful
+send still records delivery as unverified. Missing records, receiver identity
+or timing alone cannot identify a historical sender.
+
 ## Runs: one folder per execution
 
 Create a folder such as `scratch/runs/R-0085/` with a `result.json` and its

@@ -43,7 +43,9 @@
 // Node does not expose sender siginfo; null siginfo never attributes a sender.
 // Opt-in outgoing sends: --signal-audit=FILE, API signalAudit: FILE, or inherited
 // NATIVE_SUPERVISE_SIGNAL_AUDIT=FILE. Append-only JSONL; no command/env capture.
-// API signalAudit:null disables inherited auditing. I/O errors go in receipt.
+// The selected path is forwarded to nested scopes through the child env.
+// API signalAudit:null disables inherited auditing, including nested scopes.
+// I/O errors go in receipt.
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const proc = require('./native-proc.cjs');
 const {randomUUID} = require('node:crypto');
@@ -166,7 +168,16 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   const startedAt = new Date().toISOString();
   const receiver = receiverIdentity();
   const argv = wrap(level, command);
-  const child = cp.spawn(argv[0], argv.slice(1), {detached: true, stdio, env, cwd});
+  // Keep explicit API/CLI selection across nested supervisors, even with a
+  // custom env. Resolve once before a possible child cwd change. Copy rather
+  // than mutate caller/process env; null removes the inherited opt-in too.
+  let childEnv = env;
+  if (signalAudit !== undefined) {
+    childEnv = {...(env ?? process.env)};
+    if (senderAudit) childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT = senderAudit.path;
+    else delete childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT;
+  }
+  const child = cp.spawn(argv[0], argv.slice(1), {detached: true, stdio, env: childEnv, cwd});
   const pgid = child.pid;
   const events = [];
   const note = (kind, extra = {}) => events.push({at: Date.now() / 1000, kind, ...extra});
