@@ -2123,3 +2123,82 @@ has the retained installer/extraction recipe and hashes. No workers, Python,
 Wine, capture/WARP/perf, deployment or Boat box. Box ID/state/expiry/create/
 delete/stop receipt are all null. This notes-only publication has no new CI
 qualification; queued prior CI remains unverified.
+
+## 2026-12-12: corrected readiness, separate console-adapter failure (4368)
+
+**The menu-to-arena music transition and first aiming response remain unproved.**
+One newly authorized original default-browser invocation was made after offline
+verification of a run-only readiness correction. It closed during initialization,
+before any game input, because this worker introduced a separate overly broad
+console-error adapter. No emulator core defect or core fix was established, and
+no second original was launched in this scope.
+
+The executed loop imports `controller.cjs:readiness`, with explicit `wait`,
+`loading`, `init`, `running`, `failed` and `closed` states. Before first readiness,
+pending loading and initialization can retain `running=false`; input admission
+requires running, memory, the original endpoint identity, exactly one host and
+completed shell launch. Failure, cancellation, stopped/closed endpoints, deadline,
+runtime trap and post-readiness identity loss are terminal. The existing 840s
+controller bound is capped by an absolute launch deadline, with the existing
+900s native bound and finite cleanup. No budget or global watchdog was changed.
+
+Prelaunch checks exercise the exact imported readiness/input/capture helper and
+the production `lib/launch-progress.js:createLaunchController`. Authored slow
+loading through initialization to running succeeds; fail/cancel/dismiss, error,
+closure, deadline and lost identity remain terminal. The retained 4360 loading
+sample stays non-ready without failing, while the exact former predicate and
+its reversion reject it. A separately supervised authored Chrome page verifies
+zero events while loading, trusted balanced down/up after readiness, release
+on cancellation, real capture and closed-page refusal. The actual forwarding
+observer passes argument/return/PCM identity and separate music attribution
+checks. Production launch-progress (29 cases) and LoadPE caller checks pass.
+The additional shell launch-failure test fails existing overlay detach and
+exact-once exit assertions in unchanged published source/test files; that
+unrelated failure is retained, not waived or repaired here. The passing
+prelaunch checks missed the new console-to-failure adapter.
+
+That adapter sets `failed=true` for **every** `console.error`. The first retained
+console entry is `Failed to load resource: the server responded with a status
+of 404 (Not Found)`, before the shell's startup log. Two more generic 404 entries
+occur later. At the first readiness sample the original is still pending,
+phase `downloading`, status `Loading PE...`, `running=false`, with 512MiB memory,
+one host, endpoint1, no runtime error/trap and no inputs. The external failure
+flag makes the corrected helper terminal. A post-close offline VM test extracts
+the **exact executed callback** from `browser.cjs` and feeds the actual retained
+message: it produces the same failure. Diagnostic removal of that adapter
+leaves this sample loading/non-ready; exact callback reversion fails again.
+This is causal harness evidence, not a validated replacement error policy or
+an original retry. Failed-request URLs were not retained, so their required
+versus optional asset origin and any subsequent loader outcome remain unknown.
+There were no recorded JavaScript page exceptions. No error was ignored to
+continue the game, no readiness was forced, and no closed endpoint was reused.
+
+All immutable original payload pins and the exact 4120 music hashes are unchanged.
+Data extraction into the owned served overlay executed no installer or terms
+acceptance; configurations, saves, manifest and browser profile were fresh and
+run-only. Registered audio/render/thread, clock, CPU and memory settings were
+retained. Before launch, HTTP body checks match 362 files and all158 canonical
+compiler inputs. The original server hashes actual response bytes, retaining
+137 successful response pins and its unique module:
+`f959b398f85cdaa01fe5ce84bb5bf5b288838846bcb98c40608b5c8d5714ccc5`.
+The shared module includes CompressedSize4356's separately owned source, later
+published as `7e59bcf30`; it differs from 4344's historical menu module.
+Response pins do not prove complete application consumption. No actual game
+GPU/software-fallback identity was captured before closure; it remains unknown.
+
+There was no promotion dismissal, Start, mode/player/weapon choice, arena, aim,
+shot or CPU turn. No menu music, in-game stream ownership transition, music PCM
+drain or gameplay screenshot was observed. Normal emulator Stop reports
+`memoryReleased=true`, no pinned memory and zero voices. Browser exit0 and both
+pipe EOFs, controller/native exit1 from the owned assertion, native
+`leaked=false`, no incoming signal/deadline/disk termination and profile/server
+closure are retained. Separate nested guest/render retirement acknowledgments
+and complete collector consumption remain unknown. No quality, Windows-parity,
+FPS or performance claim follows. The prior 34 IT suites, ramp/no-ramp PCM and
+three snapshot guards are unchanged and were not rerun for this notes-only
+outcome; no new CI qualification is claimed.
+
+Evidence and reproducible recovery recipes are in ignored
+`scratch/runs/pocket-tanks-browser-corrected-readiness-first-aim-20261212T4368/`.
+No workers, Python, Wine, capture/WARP/perf, deployment or Boat box were used.
+Box ID/state/expiry/create/delete/stop receipt are all null.
