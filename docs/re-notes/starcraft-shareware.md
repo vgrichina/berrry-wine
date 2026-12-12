@@ -1,5 +1,8 @@
 # StarCraft shareware
 
+Current browser SCV selection; first mineral order interrupted by primary SIGTERM:
+[2026-12-12 bounded harvest attempt](starcraft-browser-first-scv-mineral-deposit-20261212.md).
+
 Current browser first-Marine selection/movement and capture-timing limits:
 [2026-12-12 bounded run](starcraft-browser-first-marine-movement-20261212.md).
 
