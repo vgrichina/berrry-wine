@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/10-helpers-delphi-fold.wat",
+      "name": "$th_delphi_rtti",
+      "baseSHA256": "b5c3026267a7fc344fae45e8e6f4c4883a5f38c70bb95c0b7420bb79a80cc58b",
+      "sha256": "83174c76ed1ddba6472269e89e2cae9b6fedd2f247bbab67e2d47f71c778c041",
+      "reason": "Review 20261212 _CopyRecord (id 5) native tail: when the decoder proved the trailing call Move (+0x110) targets the same checked and registered Move (op bit 0x800), the bytes after the string field are copied by the existing $d_move_run and the call completes through the existing following RET op via dispatch-next. No new EIP write, callback, retained continuation or suspension; the old resume-at-CALL path (entry+0x110 through branch_end) is unchanged for a Move the native form declines."
+    }
+  ]
+}

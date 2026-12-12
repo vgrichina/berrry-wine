@@ -721,7 +721,12 @@
                   (then (local.set $op (i32.or (local.get $op) (i32.const 0x100)))))))
         (if (call $d_check (local.get $mv) (i32.const 9))
           (then (if (call $dfold_reg_one (local.get $mv) (i32.const 9))
-                  (then (local.set $op (i32.or (local.get $op) (i32.const 0x200)))))))))
+                  (then (local.set $op (i32.or (local.get $op) (i32.const 0x200)))))))
+        ;; bit 11: the trailing `call Move` (+0x110) calls that same checked
+        ;; Move, so a tail after the field runs natively too
+        (if (i32.and (i32.ne (i32.and (local.get $op) (i32.const 0x300)) (i32.const 0))
+                     (i32.eq (call $d_rel (local.get $eip) (i32.const 0x111)) (local.get $mv)))
+          (then (local.set $op (i32.or (local.get $op) (i32.const 0x800)))))))
     ;; _FinalizeArray over records (bit 10, $gm_fold bit 2): its record loop
     ;; calls _FinalizeRecord (+0xB0), which must be the System unit's and
     ;; call this _FinalizeArray back (+0x21) -- the per-element native form
@@ -2507,7 +2512,24 @@
                 (local.get $edx) (local.get $eax) (local.get $off)))
               (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
               (local.set $esp (i32.add (local.get $esp) (i32.add (local.get $f) (i32.const 2))))))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $esp))))
+          ;; a tail after the field (bit 11: the same checked Move): its CALL,
+          ;; Move and Move's RET, plus the one the charge below takes off for
+          ;; a resume's transfer (the tail's jle); the body's own RET follows
+          ;; this op. $c is that count, or -1 to resume the guest at the CALL.
+          (local.set $c (i32.const -1))
+          (if (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
+                       (i32.ne (i32.and (local.get $op) (i32.const 0x800)) (i32.const 0)))
+            (then
+              (local.set $c (call $d_move_br
+                (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
+                (i32.add (local.get $edx) (i32.add (local.get $off) (i32.const 4)))
+                (i32.add (local.get $eax) (i32.add (local.get $off) (i32.const 4)))
+                (i32.sub (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
+              (if (i32.ge_s (local.get $c) (i32.const 0))
+                (then (local.set $c (i32.add (local.get $c) (i32.const 3)))))))
+          (br_if $fallback (i32.eqz (call $d_can
+            (select (i32.add (local.get $esp) (i32.sub (local.get $c) (i32.const 1))) (local.get $esp)
+                    (i32.ge_s (local.get $c) (i32.const 0))))))
           ;; the slot first (it can still fail and fall back); the Move of the
           ;; bytes before it touches neither the slot nor a refcount
           (br_if $fallback (i32.eqz (call $d_asg_commit (i32.add (local.get $eax) (local.get $off))
@@ -2526,6 +2548,21 @@
               (i32.store (global.get $reg_base) (local.get $off))
               (call $set_flags_sub (local.get $size) (local.get $off) (i32.sub (local.get $size) (local.get $off)))
               (global.set $flag_sign_shift (i32.const 31))
+              (dispatch-next)))
+          ;; A tail the native Move takes: the registers at the `call Move`
+          ;; (EAX = src+off, EDX = dst+off, ECX = n), then Move's exit state;
+          ;; pop ebp/edi/esi/ebx leave those four as they were. The CALL's
+          ;; return address and the size word below ESP are dead residue.
+          (if (i32.ge_s (local.get $c) (i32.const 0))
+            (then
+              (call $d_charge (local.get $c))
+              (local.set $size (i32.sub (local.get $size) (local.get $off)))
+              (i32.store (global.get $reg_base) (i32.add (local.get $edx) (local.get $off)))
+              (i32.store offset=8 (global.get $reg_base) (i32.add (local.get $eax) (local.get $off)))
+              (call $d_move_run
+                (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
+                (i32.add (local.get $edx) (local.get $off)) (i32.add (local.get $eax) (local.get $off))
+                (local.get $size))
               (dispatch-next)))
           ;; A tail: the app's own System.Move copies it, so its register and
           ;; flag exit state is that body's. Rebuild the frame (push ebx, esi,

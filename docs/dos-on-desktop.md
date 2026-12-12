@@ -111,6 +111,9 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_blakestone` | Blake Stone: Aliens of Gold 2.1 shareware | Wolf3D engine, AdLib | mission 1 floor 1 |
 | `dos_rott` | Rise of the Triad 1.3 shareware | DOS/4GW, seeded `SOUND.ROT` (SB16 for music and effects) | E1A1 moving, firing, SB + OPL |
 | `dos_hexen_demo` | Hexen 4-level demo | DOS/4GW, blocking key read under an INT 15h hook (fix 13), seeded `HEXEN.CFG` | Winnowing Hall in play, SB + OPL |
+| `dos_liero` | Liero 1.33 (freeware) | VGA, two players on one keyboard, `BLASTER=` in the entry's `env` | both worms in play (dig, fire), SB |
+| `dos_duke1` | Duke Nukem ep. 1 shareware 2.0 | EGA, PC speaker | level 1 moving, firing |
+| `dos_hharry` | Halloween Harry 1.2 shareware | VGA, `BLASTER=` in `env`, seeded binary `HARRY.CFG` (SB + music) | zone 1.1 moving, firing, SB |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
