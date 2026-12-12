@@ -75,4 +75,32 @@ for (const [name, macro] of Object.entries(cases)) {
   ok(got === 5, `forms after a spliced expansion survive in order: f() = ${got} (expected 5)`);
 }
 
+// The streaming (production) compiler collects the module's macro table once
+// and expands every function body against it, instead of re-collecting every
+// defmacro per body. Module scope must not change: a macro used before its
+// definition, a redefinition (the later one wins for every body, as when the
+// whole module was expanded at once), a macro calling a macro, and many bodies
+// sharing the table, all compiled byte-identically to the non-streaming path.
+{
+  const src = [
+    '(global $g (mut i32) (i32.const 0))',
+    '(func $a (export "a") (result i32) (effects) (fwd) (global.get $g))', // used before defined
+    '(defmacro (fwd) (global.set $g (i32.add (global.get $g) (i32.const 3))))',
+    '(defmacro (add $n) (global.set $g (i32.add (global.get $g) $n)))',
+    '(func $b (export "b") (result i32) (effects) (add (i32.const 5)) (global.get $g))',
+    '(defmacro (add $n) (global.set $g (i32.add (global.get $g) (i32.mul $n (i32.const 100)))))', // redefinition
+    '(defmacro (both) (fwd) (add (i32.const 1)))',
+    '(func $c (export "c") (result i32) (effects) (both) (both) (global.get $g))',
+  ].join('\n');
+  const prod = compile(src, new Map(), { mode: 'production' });
+  const full = compile(src, new Map(), {});
+  ok(prod.success && full.success, `shared-table module compiles in both modes (${prod.error || full.error || 'ok'})`);
+  ok(Buffer.compare(Buffer.from(prod.wasmBinary), Buffer.from(full.wasmBinary)) === 0,
+    'streaming expansion against the shared macro table is byte-identical to whole-module expansion');
+  const run1 = (name) => new WebAssembly.Instance(new WebAssembly.Module(prod.wasmBinary), {}).exports[name]();
+  ok(run1('a') === 3, `forward-used macro expands: a() = ${run1('a')} (expected 3)`);
+  ok(run1('b') === 500, `the later definition wins for every body: b() = ${run1('b')} (expected 500)`);
+  ok(run1('c') === 206, `macro calling macros, twice in one body: c() = ${run1('c')} (expected 206)`);
+}
+
 console.log(`\n${checks} checks, all PASS`);
