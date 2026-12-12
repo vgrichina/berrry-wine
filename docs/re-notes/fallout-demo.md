@@ -1,5 +1,7 @@
 # Fallout Win95 Interactive Demo
 
+Current default-browser first-walk proof: [2026-12-12 fresh original run](fallout-demo-browser-first-movement-20261212.md).
+
 ## On-demand fixture recovery (2026-12-05)
 
 `node tools/fetch-fixture.js fallout_demo --plan` reports the recorded direct
