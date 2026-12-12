@@ -494,3 +494,46 @@ MSG/stack/allocation checks verify ABI completion and bounded writes. The same
 fixture is run against baseline and candidate, with causal mutations retained
 in `scratch/runs/postquitmessage-api-batch-fix-20261212T3936/`. This is documented
 API evidence, without a Windows VM reference or an original-game route claim.
+
+## Win16 DS_SETFONT association and usable HFONTs
+
+[DS_SETFONT](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dialog-box-styles)
+selects the requested template font and sends WM_SETFONT to the dialog and
+controls. [WM_GETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-getfont)
+returns an HFONT usable by GDI, or NULL for the system default. The Win16 loader
+previously skipped template font creation altogether. Enabling creation alone
+exposed a second boundary in the same contract: native SendMessage returned the
+canonical HFONT as an ordinary LONG, so AX was its unusable low word. Even an
+explicitly associated, valid stock font failed that round trip independently
+of dialog creation. SendDlgItemMessage also lacked font argument/result mapping.
+
+Win16 templates now use the existing font creation, measurement, propagation
+and dialog-owned lifetime path, including an explicit 8pt MS Sans Serif request.
+The no-font Win16 8x16 default and the Win32 stock-face shortcut are unchanged.
+The dialog's WM_SETFONT receives the mapped HFONT before WM_INITDIALOG; pending
+initialization lives on its invocation's stack across nested dialog creation.
+Only native WM_GETFONT results are narrowed through the existing handle table;
+far guest procedures keep their own DX:AX results. No general handle-conversion
+rule is relaxed.
+
+`test/test-win16-font-association.js` generates an independent NE executable
+with resource dialogs, actual far Pascal callbacks and public USER/GDI imports.
+It checks requested LOGFONT face/height, selection, text metrics and extent,
+control dimensions, guarded output buffers, caller registers and stack, stock
+font round trips through SendMessage and SendDlgItemMessage, wrong-but-valid
+association, owner/sibling isolation, nested creation and font retirement.
+Each real init_thread TID 1–16 receives the NE loader's actual initial register
+context; selecting a different register bank alone does not migrate that
+context. A separate Win32 PE checks full canonical HFONTs and no-font behavior;
+a Win32 renderer shadow is explicitly distinguished from the active NE task.
+The focused controls are STATIC and EDIT. A development BUTTON probe exposed
+its pre-existing native omission of WM_SETFONT; that separate control behavior
+is not repaired here.
+
+Frozen baseline is RED and the candidate GREEN; independent creation, native
+result, SendDlgItemMessage argument/result, notification, wrong-font and
+lifetime mutations are RED. Evidence:
+`scratch/runs/win16-ds-setfont-contract-fix-20261212T3980/`.
+This generic API repair makes no claim about Lords2 System Test clipping or
+historical prompt geometry. Its dynamic layout still needs a real Windows 98
+VM reference; no original layout qualification was run for this repair.

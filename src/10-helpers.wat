@@ -10730,7 +10730,9 @@
   ;; lfHeight = -MulDiv(points, 96, 72), the template's weight and italic.
   ;; $face is the template's UTF-16 typeface. Returns 0 for the stock dialog
   ;; font -- an MS Sans Serif alias at 8pt, normal weight, upright -- which
-  ;; controls already draw with and whose 6x13 base the loader already uses.
+  ;; Win32 controls already draw with and whose 6x13 base the loader uses.
+  ;; Win16 has a different default: an explicit template face always owns a
+  ;; real font, including 8pt MS Sans Serif; no-font dialogs keep 8x16.
   (func $dlg_template_font (param $face i32) (param $points i32)
         (param $weight i32) (param $italic i32) (result i32)
     (local $buf i32) (local $buf_wa i32) (local $i i32) (local $ch i32)
@@ -10750,12 +10752,12 @@
         (select (local.get $ch) (i32.const 0x3F) (i32.lt_u (local.get $ch) (i32.const 0x80))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $copy)))
-    (if (i32.eqz (i32.or
+    (if (i32.and (i32.eqz (global.get $is_win16)) (i32.eqz (i32.or
           (i32.or (i32.ne (local.get $points) (i32.const 8))
                   (i32.gt_u (local.get $weight) (i32.const 400)))
           (i32.or (i32.ne (local.get $italic) (i32.const 0))
                   (i32.eqz (call $gdi_bitmap_font_face_matches (local.get $buf_wa)
-                    (region.addr $GDI_BITMAP_FONT_STATIC 0x0AC))))))
+                    (region.addr $GDI_BITMAP_FONT_STATIC 0x0AC)))))))
       (then
         (call $heap_free (local.get $buf))
         (return (i32.const 0))))
@@ -11008,8 +11010,7 @@
             (local.set $font_weight (i32.load16_u (local.get $p)))
             (local.set $font_italic (i32.load8_u offset=2 (local.get $p)))
             (local.set $p (i32.add (local.get $p) (i32.const 4)))))  ;; weight+italic+charset
-        (if (i32.eqz (global.get $is_win16))
-          (then
+        (block
             (local.set $dlg_font (call $dlg_template_font (local.get $p)
               (local.get $font_pts) (local.get $font_weight) (local.get $font_italic)))
             (if (local.get $dlg_font)
@@ -11020,7 +11021,7 @@
                     (local.set $base_x (i32.and (local.get $font_units) (i32.const 0xFFFF)))
                     (local.set $base_y (i32.shr_u (local.get $font_units) (i32.const 16)))))
                 (call $dialog_font_set (local.get $dlg_slot)
-                  (local.get $dlg_font) (local.get $font_units))))))
+                  (local.get $dlg_font) (local.get $font_units)))))
         (local.set $p (call $dlg_skip_sz (local.get $p)))))  ;; typeface
     ;; Propagate dialog style onto the hwnd so $wnd_get_style sees it —
     ;; needed by $defwndproc_do_ncpaint to recognise WS_CAPTION and draw

@@ -28,6 +28,7 @@
   ;; fields rather than as arithmetic.
   (global $win16_dlg_w (mut i32) (i32.const 0))
   (global $WIN16_DLG_INIT_RET i32 (i32.const 0xFF44))
+  (global $WIN16_DLG_FONT_RET i32 (i32.const 0xFF48))
 
   (func $win16_dlg_emit16 (param $v i32)
     (call $gs16 (global.get $win16_dlg_w) (local.get $v))
@@ -252,12 +253,41 @@
             (i32.const 0) (i32.const 0) (i32.const 0))
           (global.get $WIN16_DLG_CWP))
         (return)))
-    (call $win16_dlg_init (local.get $proc) (call $win16_h16 (local.get $hwnd))
+    (call $win16_dlg_font_start (local.get $proc) (call $win16_h16 (local.get $hwnd))
       (local.get $init_param)))
 
   ;; WM_INITDIALOG. wParam is the control that would take focus; a Win16 dialog
   ;; procedure returning TRUE means "leave it where USER put it". Reached both
   ;; directly and from the filter's continuation, so the two cannot drift.
+  ;; DS_SETFONT delivers a usable HFONT to the dialog before WM_INITDIALOG.
+  ;; Save the pending init on this invocation's stack: the application may
+  ;; create another dialog from WM_SETFONT. No task-global pending font/init.
+  (func $win16_dlg_font_start (param $proc i32) (param $hwnd16 i32) (param $init_param i32)
+    (local $font i32)
+    (local.set $font (call $dialog_font_get (call $win16_h32 (local.get $hwnd16))))
+    (if (i32.and (i32.ne (local.get $proc) (i32.const 0))
+                 (i32.ne (local.get $font) (i32.const 0)))
+      (then
+        (call $win16_push16 (i32.shr_u (local.get $init_param) (i32.const 16)))
+        (call $win16_push16 (local.get $init_param))
+        (call $win16_push16 (i32.shr_u (local.get $proc) (i32.const 16)))
+        (call $win16_push16 (local.get $proc))
+        (call $win16_push16 (local.get $hwnd16))
+        (call $win16_enter_wndproc (local.get $proc) (local.get $hwnd16)
+          (i32.const 0x0030) (call $win16_h16 (local.get $font)) (i32.const 0)
+          (global.get $WIN16_THUNK_SEL) (global.get $WIN16_DLG_FONT_RET))
+        (return)))
+    (call $win16_dlg_init (local.get $proc) (local.get $hwnd16) (local.get $init_param)))
+
+  (func $win16_dlg_font_complete
+    (local $sp i32) (local $proc i32) (local $hwnd16 i32) (local $init i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $hwnd16 (call $gl16 (local.get $sp)))
+    (local.set $proc (call $gl32 (i32.add (local.get $sp) (i32.const 2))))
+    (local.set $init (call $gl32 (i32.add (local.get $sp) (i32.const 6))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 10)))
+    (call $win16_dlg_init (local.get $proc) (local.get $hwnd16) (local.get $init)))
+
   (func $win16_dlg_init (param $proc i32) (param $hwnd16 i32) (param $init_param i32)
     ;; A null lpDialogFunc is legal: DefDlgProc then has no procedure to hand
     ;; WM_INITDIALOG to and answers FALSE itself. InstallShield's 16-bit
@@ -310,7 +340,7 @@
     (local.set $init (i32.or (call $gl16 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
       (i32.shl (call $gl16 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 6))) (i32.const 16))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-    (call $win16_dlg_init (local.get $proc) (call $gl16 (i32.load offset=16 (global.get $reg_base)))
+    (call $win16_dlg_font_start (local.get $proc) (call $gl16 (i32.load offset=16 (global.get $reg_base)))
       (local.get $init)))
 
   ;; USER.87 DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc) and
@@ -1460,9 +1490,13 @@
       (call $ctrl_find_by_id (local.get $dlg) (local.get $id)) (local.get $msg)))
     (call $win16_call32_begin (i32.const 5))
     (call $handle_SendDlgItemMessageA (local.get $dlg)
-      (local.get $id) (local.get $msg) (local.get $wp) (local.get $lp)
+      (local.get $id) (local.get $msg)
+      (call $win16_msg_wparam32 (local.get $msg) (local.get $wp)) (local.get $lp)
       (i32.const 0))
     (call $win16_call32_end)
+    (if (i32.eq (local.get $msg) (i32.const 0x0031))
+      (then (i32.store (global.get $reg_base)
+        (call $win16_h16 (i32.load (global.get $reg_base))))))
     (i32.store offset=8 (global.get $reg_base) (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 16)))
     (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 12)))

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "3d55beca8fc0c84c08c6108562d7aecb24fcfe6df36a4a6385ad5aeee36dbc2f",
+      "sha256": "d810b3086e4e873bdaab196da66a89f17199683733192d57374734e7857f0084",
+      "reason": "DS_SETFONT association: unique 0xFF48 continuation resumes the existing WM_INITDIALOG entry after a FAR Pascal WM_SETFONT callback. Ten bytes on this invocation's guest stack retain hwnd16, original procedure and init parameter; completion consumes those ten bytes before entering the unchanged init path. No global pending init/font, synchronous run or EIP-write/target shape change. Public NE tests prove nested CreateDialog from WM_SETFONT, actual task TIDs 1..16, preserved registers/segments/SP and stack/output canaries, usable font during callback, sibling/owner/retirement isolation. Existing broader ownership pending and nonlocal API closure remain unchanged."
+    }
+  ]
+}

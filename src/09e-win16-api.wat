@@ -11979,6 +11979,12 @@
           (call $win16_msg_wparam32 (local.get $msg) (local.get $wp))
           (local.get $lp)))
         (call $win16_call32_end)
+        ;; WM_GETFONT returns an HFONT, not an arbitrary LONG. Only the
+        ;; native result crosses handle spaces; a far guest procedure already
+        ;; returns its Win16 value in DX:AX. Never expose a raw low word.
+        (if (i32.eq (local.get $msg) (i32.const 0x0031))
+          (then (i32.store (global.get $reg_base)
+            (call $win16_h16 (i32.load (global.get $reg_base))))))
         (i32.store offset=8 (global.get $reg_base) (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 16)))
         (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $win16_api_return (i32.const 10))
@@ -19235,6 +19241,8 @@
     ;; driving the task's own DLGPROC. It owns its splice, so nothing here.
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_DLG_PUMP))
       (then (call $win16_dlg_pump) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_DLG_FONT_RET))
+      (then (call $win16_dlg_font_complete) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_DLG_INIT_RET))
       (then (call $win16_dlg_init_complete) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_DLG_DESTROY_RET))
