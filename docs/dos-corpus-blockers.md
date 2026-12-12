@@ -1744,13 +1744,14 @@ reach gameplay and are registered (`dos_lure`, `dos_fotaq_demo`,
   wrapping its low 16 bits, so the game's LZW decoder read a code from 64 KB
   back at ESI=1AFFFFh, overran its output and wrecked PMODE/W's heap chain;
   every later allocation then fell back to DOS memory. Fixed (test
-  `test-toyvm-off-add32.js`); the main menu runs. Next blocker: typed letters
-  never reach the Driver's Licence name field. `docs/re-notes/dos-deathrally.md`.
+  `test-toyvm-off-add32.js`); registered as `dos_deathrally`, a race is
+  driven (the name field takes keys once it is open). `docs/re-notes/dos-deathrally.md`.
 - **Beneath a Steel Sky demo**: fixed, see the batch3-b entry above
   (entry stack, `test-toyvm-entry-stack.js`; Sreg #GP, `test-toyvm-sload-gp.js`).
   Not registered: only the opening scene was seen, no input tried.
 - **Command & Conquer demo**: a seeded `CONQUER.INI` (SETUP needs the CD and
-  cannot write it) gets to the main menu and the demo briefing. Sound cards
+  cannot write it) gets to the main menu, the briefing (a click, not a key,
+  continues it) and mission 1; registered as `dos_cc_demo`. Sound cards
   other than None fail with "Unable to initialize the sound driver." before
   the HMI driver is opened. `docs/re-notes/dos-cc-demo.md`.
 - **Jazz Jackrabbit**: the toy VM has a VCPI server now (`tools/toyvm/vcpi.js`,

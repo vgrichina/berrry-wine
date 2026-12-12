@@ -35,6 +35,11 @@ so the loader fails before the driver; not traced. `Card=0` is silent.
 With that seed: main menu ("Start New Game / Load Mission / Order Info /
 Replay Introduction / Exit Game", DEMO 1.0A) at ~24 guest s; a click on Start
 New Game at (160,40) opens the demo briefing ("Welcome to the Command &
-Conquer demo ... PRESS ANY KEY TO CONTINUE") by ~50 guest s.
+Conquer demo ... PRESS ANY KEY TO CONTINUE"). Despite the text it takes a
+mouse click, not a key: the game installs no keyboard handler (real-mode
+vector 9 stays the BIOS's, DOS/4GW's gate 9 is unchanged) and never calls
+INT 16h there, so keys queue unread. A click at (160,150) starts mission 1:
+the MCV, infantry and $2000 credits on the beach, by mouse. Registered as
+`dos_cc_demo`.
 
 Evidence: `scratch/runs/20261212T0700Z-dos-stuck/`.
