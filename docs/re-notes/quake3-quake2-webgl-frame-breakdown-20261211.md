@@ -173,3 +173,28 @@ the front-end levers above are the share of it that this work shrank.
 5. Laptop M1 Chrome and WebKit fps before/after were not measured (laptop load
    15-200 all session). Re-run `scripts/q3-browser.cjs --threads=1` there at
    load < 8.
+
+## M1 laptop, Chrome (2026-12-12, m1-browser)
+
+Run `scratch/runs/20261212T0120Z-m1-browser/` (`q3q2/`, `raster/`, `summary.json`). Apple M1 laptop, Chrome 158 headful, real WebGL (ANGLE Metal), crossOriginIsolated, Threads. Before = 94ff8ce52 (f44c35444^), after = f44c35444. The two builds have the same wasm (sha 4c8d70b1), so only the JS changed. Driver: `q3-browser.cjs --threads=1`, the same route as the box run, 3 x 10 s windows per run. The arms were interleaved, with 3 reps each. Other agents shared the laptop. Every run started with 1-min load < 4, and load during the windows was 2-9 (logged per window).
+
+| | before (f44c35444^) | after (f44c35444) |
+|---|---|---|
+| Quake III presents/s, median [range] | 46.8 [46.5-64.6] | 64.7 [55.6-64.9] |
+| Q3 per present: wall / slice / round trip / page gap | 21.4 / 18.6 / 20.3 / 0.97 ms | 15.5 / 14.9 / 15.2 / 0.30 ms |
+| Q3 Worker slices per present | 16.9 | 1.76 |
+| Quake II presents/s | 79.3 [58.8-80.2] | 80.3 [78.7-80.5] |
+| Q2 Worker slices per present | 14.0 | 4.0 |
+
+- On the M1 the fix is worth +38% in Quake III. One before rep (b2, load 3.3) already reached 64.6, and the other two ran at load 5-7. The before arm is therefore sensitive to page load, and the after arm is not.
+- Quake II sits at about 80/s in both arms, which looks like a game cap. The fix only lowers its slice count. The before rep b3 (58.8) ran at load about 6.
+- Render drain is 1.1-1.3 ms per present. The guest slice is the whole frame cost on the M1.
+
+### Software raster helpers (Quake III, `gl-gps=software`, M1 Chrome, current main b71dc6c51)
+
+| | presents/s median [range] | render drain ms/present |
+|---|---|---|
+| tiles off (`raster-helpers=0`) | 10.5 [10.5-11.8] | 86.7 |
+| default, 3 helpers (HUD "raster: tiles×3") | 22.4 [21.0-34.8] | 36.4 |
+
+The helpers give about 2.1x on the M1. Real WebGL (64.7) is still about 3x faster than software raster with tiles.

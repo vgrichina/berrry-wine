@@ -66,6 +66,13 @@ Evidence: `scratch/runs/20261212T0410Z-dos-smc/` (`ab-rebased/` is the A/B, `pro
 
 That is about 0.18 s of host CPU per guest second in E1L1 on that box, against about 2.8 s before. The headless 10 MIPS limit in the table above no longer holds. Chrome numbers still need a new browser measurement, and a `mips` raise waits on that.
 
+**M1 laptop, desktop page (2026-12-12, m1-browser).** Run `scratch/runs/20261212T0120Z-m1-browser/dos/`, Chrome 158 headful, `/?app=dos_duke3d&perf`, E1L1 window guest s64-78.
+
+- Main 0c176cae8 (includes fixes 26/27), 3 reps at load 1.3-3.9: 10.0 MIPS held, guest 275 ms + paint 16 ms per s, **71% headroom** [71-71], 5.4 changed frames/s, page host 36.4 MIPS.
+- The game reached E1L1 with the HUD in every rep.
+- On b71dc6c51, before fix 26 (`dos-b71/`), all 3 reps stalled at "Loading palette/lookups." at 0.5 MIPS, with 840 ms guest per s and 9% headroom.
+- So in Chrome, 10 MIPS now leaves room on the M1. A `mips` raise could be measured next.
+
 ## Reaching gameplay headless
 
 Enter on the title skips to the demo; Enter every 3 s from 36 s walks New Game -> L.A. Meltdown -> Let's Rock and starts E1L1 (Hollywood Holocaust) at about 60 s.

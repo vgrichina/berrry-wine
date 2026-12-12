@@ -151,3 +151,19 @@ throw "Unknown GPU stream renderer").
   3. ESP-relative icalls and SSE packed forms in the tier
 - M1 numbers are owed when the laptop is quiet: browser vs `node test/run.js`
   on the same route, plus a WebGL (not null) run.
+
+## M1 laptop, Chrome with real WebGL (2026-12-12, m1-browser)
+
+Run `scratch/runs/20261212T0120Z-m1-browser/ut2003/` (`ab-summary.txt`, per-run dirs). Apple M1, Chrome 158 headful, ANGLE Metal (not the null executor), Threads. The route is the same 2311-frame botmatch benchmark span. Before = ef0de6e3c (75fc7fcfb^), after = 75fc7fcfb. Both builds have the same wasm (7c4477ae). 4 reps per arm, interleaved. Load is the 1-min average during the run (other agents shared the laptop).
+
+| rep | before s (load) | after s (load) |
+|---|---|---|
+| 1 | 353.0 (3.4-6) | 279.4 (3-9) |
+| 2 | 304.2 (spike to 15-24, contaminated) | 276.2 (2-5) |
+| 3 | 315.7 (3-6) | 292.1 (2-5) |
+| 4 | 251.1 (1-2) | 250.8 (1-2) |
+
+- Fixed work, medians: before 310.0 s (315.7 without b2), after 277.8 s [250.8-292.1]. That is -10% to -12%.
+- On a quiet laptop (rep 4, load about 1.5) the two arms are equal. At load 3-6 the after arm is 7-21% faster. This matches the box conclusion: the fix removes round trips, and that only pays when the page or the machine is busy.
+- Worker slices per second drop from 114-157 to 79-80. Worker idle drops from 2.6% to 1.2-1.7%.
+- A first after run was cut off at 480 s by a load spike to 34-38. It is kept as `ut2003/x-a1-truncated-loadspike` and not counted.
