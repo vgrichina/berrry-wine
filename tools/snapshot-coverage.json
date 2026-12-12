@@ -1,5 +1,5 @@
 {
- "maxUnclassified": 334,
+ "maxUnclassified": 333,
  "note": "tools/check-snapshot-coverage.js: classify every host state holder; unclassified may only shrink",
  "holders": {
   "lib/api-thread-census.js#GFX": "transient",
@@ -151,6 +151,8 @@
   "lib/gdi-surface.js#_paletteCache": "unclassified",
   "lib/gl-command-stream.js#BARRIERS": "unclassified",
   "lib/gpu-backend.js#_attributeState": "unclassified",
+  "lib/gpu-backend.js#_capKeys": "derived",
+  "lib/gpu-backend.js#_usedAttributes": "transient",
   "lib/gpu-backend.js#_boundBuffers": "unclassified",
   "lib/gpu-backend.js#_boundTextures": "unclassified",
   "lib/gpu-backend.js#_buffers": "unclassified",
@@ -165,7 +167,6 @@
   "lib/gpu-backend.js#_textures": "unclassified",
   "lib/gpu-backend.js#_uniformValues": "unclassified",
   "lib/gpu-backend.js#state": "unclassified",
-  "lib/gpu-backend.js#used": "unclassified",
   "lib/gpu-backend.js#v": "unclassified",
   "lib/gpu-stream-node-owner.js#_replies": "transient",
   "lib/gpu-stream-node-owner.js#rings": "unclassified",
