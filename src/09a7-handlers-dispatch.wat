@@ -2315,11 +2315,11 @@
   ;; fills, read from $winver rather than hardcoded to Windows 98. The shared
   ;; numeric prefix is encoding-neutral and this runtime reports an empty
   ;; szCSDVersion, whose two zero bytes terminate both CHAR and WCHAR arrays;
-  ;; delegate so the reported platform cannot drift again.
+  ;; share the fill while validating the WCHAR structure's own byte size.
   (func $handle_GetVersionExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $handle_GetVersionExA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+    (i32.store offset=0 (global.get $reg_base)
+      (call $version_info_query (local.get $arg0) (i32.const 276)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; ---- In-proc activation as guest calls ----------------------------------
   ;; A class factory's CreateInstance is free to create threads and wait on

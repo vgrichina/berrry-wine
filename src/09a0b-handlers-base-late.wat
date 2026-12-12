@@ -106,10 +106,24 @@
     (call $gs8 (i32.add (local.get $out_g) (i32.const 20)) (i32.const 0))
     (call $gs8 (i32.add (local.get $out_g) (i32.const 21)) (i32.const 0)))
 
-  ;; 472: GetVersionExA — fill OSVERSIONINFOA (148 bytes min) from $winver
+  ;; GetVersionEx requires the caller to identify its structure by exact size.
+  ;; A and W have different array widths, even though their numeric fields
+  ;; share version_info. Keep the existing extended-size path and prefix fill;
+  ;; this does not add or qualify OSVERSIONINFOEX payload support.
+  (func $version_info_query (param $out_g i32) (param $basic_size i32) (result i32)
+    (local $size i32)
+    (local.set $size (call $gl32 (local.get $out_g)))
+    (if (i32.and
+          (i32.ne (local.get $size) (local.get $basic_size))
+          (i32.ne (local.get $size) (i32.add (local.get $basic_size) (i32.const 8))))
+      (then (return (i32.const 0))))
+    (call $version_info (local.get $out_g))
+    (i32.const 1))
+
+  ;; 472: GetVersionExA — basic OSVERSIONINFOA is 148 bytes.
   (func $handle_GetVersionExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $version_info (local.get $arg0))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=0 (global.get $reg_base)
+      (call $version_info_query (local.get $arg0) (i32.const 148)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
