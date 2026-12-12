@@ -1,5 +1,6 @@
 # Baldur's Gate previews
 
+- 2026-12-12 [default-browser interactive BG1 startup timeout](baldurs-gate1-default-browser-first-movement-20261212.md): secondary Worker misses readiness; authored loading/init controls do not reproduce it. No core fix, character creation or movement acceptance; both registered wait bypasses disclosed.
 - 2026-12-07 [Chapters SYSTEMMEMORY Lock and unresolved palette assertion](baldurs-gate-chapters-palette-assertion-and-gameplay-20261207T1296.md): two originals still assert; display-only candidate disproved by actual caps `0x4000`, removed with foreign WIP preserved; no gameplay or production-fix pass.
 - 2026-12-07 [committed-main Chapters/BGII family verdict](baldurs-gate-tier-a-current-main-verdict-20261207T1256.md): Chapters reproduces ChVidPal1122 before creation; no gameplay/release pass. BGII is separately recorded as interrupted before gameplay.
 
