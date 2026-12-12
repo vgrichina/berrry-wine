@@ -568,6 +568,8 @@ Route (box2; flags as for UT2003 above):
 
 ## UT 348 route (2026-10-06)
 
+Current default-browser attempt (2026-12-12): [practice-entry interruption and zero forward input](ut348-browser-first-practice-movement-20261212.md).
+
 ### Native main-menu input handoff (2026-11-21)
 
 `scratch/runs/20261121-ut-mainmenu-handoff/` proves one unchanged 599-file
