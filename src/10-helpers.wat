@@ -11567,12 +11567,58 @@
       (br $entry)))
     (i32.const 0))
 
+  ;; Getter-private WCHAR transport: a name or output may cross adjacent live
+  ;; shared allocations (including rounded extents). Keep ordinary scalar
+  ;; translation, first-NUL scanning and the shared environment lookup intact.
+  (func $env_get_load_char (param $at i32) (param $wide i32) (result i32)
+    (if (i32.and (i32.ne (local.get $wide) (i32.const 0))
+                  (call $shared_heap_address (local.get $at)))
+      (then (return (i32.or (call $gl8 (local.get $at))
+        (i32.shl (call $gl8 (i32.add (local.get $at) (i32.const 1))) (i32.const 8))))))
+    (call $gl_char (local.get $at) (local.get $wide)))
+
+  (func $env_get_store_char (param $at i32) (param $ch i32) (param $wide i32)
+    (if (local.get $wide)
+      (then (call $computer_name_store (local.get $at) (local.get $ch) (i32.const 2)))
+      (else (call $gs8 (local.get $at) (local.get $ch)))))
+
+  ;; Same lookup as env_find; only this getter's name reader differs. Setters,
+  ;; expanders and CRT consumers retain their original reader and allocation.
+  (func $env_get_find (param $name_g i32) (param $wide i32) (result i32)
+    (local $p i32) (local $i i32) (local $a i32) (local $b i32) (local $step i32)
+    (call $env_ensure)
+    ;; No empty-name variable: a hidden drive entry's leading '=' belongs to
+    ;; its name (e.g. "=C:"), not an empty name's separator. Keep %% literal.
+    (if (i32.eqz (call $env_get_load_char (local.get $name_g) (local.get $wide)))
+      (then (return (i32.const 0))))
+    (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
+    (local.set $p (global.get $env_block))
+    (block $miss (loop $entry
+      (br_if $miss (i32.eqz (call $gl8 (local.get $p))))
+      (local.set $i (i32.const 0))
+      (block $next (block $hit (loop $cmp
+        (local.set $a (call $tolower (call $gl8 (i32.add (local.get $p) (local.get $i)))))
+        (local.set $b (call $tolower (call $env_get_load_char
+          (i32.add (local.get $name_g) (i32.mul (local.get $i) (local.get $step)))
+          (local.get $wide))))
+        ;; End of the caller's name: a match needs '=' on our side.
+        (if (i32.eqz (local.get $b))
+          (then (br_if $hit (i32.eq (local.get $a) (i32.const 0x3D))) (br $next)))
+        (br_if $next (i32.ne (local.get $a) (local.get $b)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $cmp)))
+        (return (local.get $p)))
+      (local.set $p (i32.add (local.get $p)
+        (i32.add (call $guest_strlen (local.get $p)) (i32.const 1))))
+      (br $entry)))
+    (i32.const 0))
+
   ;; GetEnvironmentVariable: characters written on success, or the buffer size
   ;; the caller needs (including the NUL) when the buffer is too small, or 0
   ;; when the variable does not exist.
   (func $env_get (param $name_g i32) (param $buf_g i32) (param $size i32) (param $wide i32) (result i32)
     (local $p i32) (local $len i32) (local $i i32) (local $step i32)
-    (local.set $p (call $env_find (local.get $name_g) (local.get $wide)))
+    (local.set $p (call $env_get_find (local.get $name_g) (local.get $wide)))
     (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
     ;; Skip past "NAME=".
     (local.set $p (i32.add (local.get $p)
@@ -11583,7 +11629,7 @@
     (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
     (block $done (loop $copy
       (br_if $done (i32.gt_u (local.get $i) (local.get $len)))
-      (call $store_char
+      (call $env_get_store_char
         (i32.add (local.get $buf_g) (i32.mul (local.get $i) (local.get $step)))
         (call $gl8 (i32.add (local.get $p) (local.get $i))) (local.get $wide))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
