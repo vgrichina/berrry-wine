@@ -1117,3 +1117,147 @@ run; no failed emulator test or original game runtime was retried. Publication,
 bounded CI status, source recovery, hashes and native closure receipts are
 retained there, with `result.json` written last. No remote box, worker, Wine,
 Python, WARP, performance claim, host-audio/filesystem change or deployment.
+
+## 4212 — D/E/F/H voice effects implementation (2026-12-12)
+
+Implemented `lib/it-voice-effects.js` (Node/browser UMD) and the bounded,
+explicit `createVoiceState(header, samples, {effects: true})` integration in
+`lib/it-voice-state.js`. Browser callers load `ITVoiceEffects` first. The
+existing default raw-state API remains available for unresolved-command
+inspection; the new mode consumes sequencer row/tick commands, updates real
+foreground voice volume and pitch state before envelope scaling, and returns
+copied effect state with `effectsPending=false`. This is Windows 98 emulator
+music-format compatibility, with no guest disassembly, dumps or patches.
+BASS_MusicLoad still returns handle0/error41. No BASS, host-audio or filesystem
+implementation changed, and this is not full-music or audible-game acceptance.
+
+D uses independent channel full-byte memory, normal following-tick slides,
+tick-zero fine xF/Fy slides, D00 recall, DFF upward precedence, D0F/DF0 edge
+behavior and volume0..64 clamps. E/F share their channel full-byte memory:
+normal following-tick pitch down/up, tick-zero Fx fine and Ex extra-fine
+(low-nibble/4) slides; EF0/EE0 are zero amounts, not nibble recall. G/L are
+never routed through these slides. H recalls speed/depth independently by
+nibble, preserves channel phase between H rows, resets phase on an ordinary
+new note, removes modulation on an inactive row and resumes retained memory
+on H00. New-effects H advances phase on tick zero and uses the new sign/depth;
+old-effects H leaves tick-zero phase unchanged and doubles depth with the old
+sign. S30/31/32 select deterministic sine/ramp/square; random and non-reset
+waveforms refuse. The sine is generated mathematically, not copied from a song
+or player table. Both linearSlides and oldEffects flag combinations are tested.
+
+The previous foreground's NNA remains authoritative. Detached/background
+voices keep their slid base period and volume, stop receiving foreground row
+effects, clear row vibrato modulation, and continue envelope/fade processing.
+Note-only allocation retains the slid channel volume; an explicit instrument
+restores that sample's defaults. Mapped note, original C5 speed and pan are
+preserved. Each voice exposes `effects.period`, `vibratoPeriod`, `frequencyHz`
+and `pitchCents`, plus labeled reference diagnostic fields. Period diagnostics
+use the pinned player's sample-tuning quantization to 1/128 semitone; actual
+`frequencyHz` retains the exact raw sample C5 and applies the relative pitch
+change and pitch envelope. Public reference pitchbend is signed integer cents;
+public period is the clamped/truncated Q12 mixer representation. This is not a
+claim that arbitrary players or PCM resamplers round identically.
+
+The stage has 64 private channel memories, at most256 voice slots, at most
+10 million ticks/reset and at most16777216 work/tick, all lowerable. Voice-state
+work reservation includes the stage before mutation. There is no growing event
+history, NaN propagation, wrapping arithmetic or public snapshot aliasing.
+Linear periods clamp0..7680; non-linear period underflow is retained explicitly
+with a pitch-muted indication and finite frequency diagnostics, rather than
+silently wrapping. PCM/end-event retirement remains the separate pending4176
+integration, so an effect state does not establish a live rendered sample.
+
+Ordinary volume-column volume0..64 and pan128..192 are sufficient for both
+originals; other volume-column operations explicitly fail `UNSUPPORTED`.
+G/L portamento, Q retrigger, combined K/L, lifecycle S effects, other voice
+commands, random/non-reset waves, DCT/DCA, swing, filters and MIDI remain
+unsupported. Transport A/B/C/T, SB and SE continue through the existing
+sequencer. An unsupported opcode cannot bypass refusal by claiming a transport
+disposition. Existing instrument-only/carry boundaries, sample-end/lifetime
+reconciliation, PCM adaptation, scheduling and BASS stop/free/reload ownership
+remain pending. The 4196 nearest-only model and its three documented high-step
+and one-frame reference differences remain unchanged.
+
+Primary semantics: [ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT),
+and unmodified libxmp commit `5c63c2f7809dc6f17342df738a3dde5ca65221c9`
+([effects.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/effects.c),
+[player.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c),
+[read_event.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c),
+[period.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/period.c),
+[lfo.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/lfo.c),
+[it_load.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c)).
+The source-only recovery recipe and SHA-256 pins are retained in
+`scratch/runs/pocket-tanks-it-slide-vibrato-effects-implementation-20261212T4212/`.
+No third-party test media were extracted. The observational native driver runs
+actual `xmp_play_frame` and `xmp_get_frame_info`; it labels public channel fields
+separately from version-specific internal periods, LFO and background fields.
+The reference library is complete and unmodified. Expected reference values
+are its observations, not calculations from the new production code.
+
+Tracked `test/test-it-voice-effects.js` authors literal modules and literal
+expected states, in Node and browser UMD, without retained-run dependencies.
+It covers normal/fine/extra-fine and zero-memory slides, independent channels,
+new-note reset, instrument/C5 changes, NNA/background ownership, envelope
+scaling, volume/pitch clamps, both flags, tick-zero ordering, aliases, limits,
+refusals and reset. Fourteen memory/direction/wave/phase/ordering/clamp mutants
+must be RED. The previous Git voice implementation is independently RED on
+a literal D02 sequence: volume stays32 instead of32,30,28,26.
+
+Actual native reference playback covers49 authored modules/57 channel cases,
+1488 observed ticks and18432 assertions. Eleven production mutations fail
+those independent comparisons. Full effect-state comparison covers1248 ticks;
+240 post-retirement high-pitch ticks compare transport only: `pitchHigh-5` and
+`pitchHigh-21` ticks2..63, `pitchHigh-13` and `pitchHigh-29` ticks6..63. These
+exact contexts are listed in `authored-reference.json`. Libxmp already retired
+the virtual sample there; the pending4176 lifetime wiring prevents claiming
+post-retirement voice parity. Internal period tolerance is1e-7, public Q12
+period tolerance is one unit, and compared volume, pan, pitchbend and LFO
+fields are exact. No reference or original audio is stored.
+
+Both original4120 files are read in place only after their exact hashes match:
+`pocket.it` SHA-256 `5e59cddc5190b2c13ba44172edf7aa1453c2d112c005f2df5531d0b26bf93672`;
+`ingame.it` SHA-256 `259d60d304a7b08e337ad179b17b112631908d0128f8a436d88b7682f1fefb24`.
+Actual unmodified native playback starts at the beginning, while the production
+voice model selects only these foreground channel/time windows. Tick ranges
+are absolute, half-open, at20ms/tick; order/row/channel numbers are zero-based.
+
+| Original / effect | Channel | Ticks | Order / rows | Assertions |
+| --- | ---: | --- | --- | ---: |
+| pocket / D | 0 | [0,48) | 0 / 0..11 | 384 |
+| ingame / D | 5 | [8010,8028) | 10 / 55..57 | 144 |
+| ingame / E | 4 | [7140,7176) | 9 / 38..43 | 288 |
+| ingame / H | 12 | [4884,4920) | 6 / 46..51 | 324 |
+
+All138 selected ticks/1140 assertions agree, with no skipped tick inside those
+windows. Four additional production direction/wave/phase controls are RED
+against those actual original observations. Each window starts at an explicit
+ordinary note on an instrument without envelope carry; prior background
+voices and other channels' voice states are excluded, while full transport is
+retained. Inactive H speed/depth inherited before the ingame H window are
+excluded until its fully specified H94 refresh; the starting note resets phase.
+Pocket ch0 stops before G at tick48. Pocket ch9 E10 at2784 has prior G00 at2776,
+and H94 at2836 has prior G00 at2808, so those original E/H contexts are excluded
+rather than falsely qualified. Ingame H stops before GE0 at4920; E ends before
+the next note at7176. Full-song background accumulation and unsupported
+contexts are not accepted; no surrogate projection or copyrighted tables are
+committed. `original-reference.json` records the exact selected/excluded scope.
+
+Validation PASS with Node24.18.1: locked full build, the new effects suite,
+all six prior IT suites, independent authored/original comparisons and causal
+controls, independent19968 original transport ticks plus20 authored80-tick
+transport cases, LoadPE caller gate and six BASS/PCM/audio-release/STOP/PE-entry/
+LoadPE protections (21 recorded steps). Protected Wasm SHA-256 is
+`e7e6e1412cf36642bdfd071ea8a8f6ff2a221b91cf1cff4605b0ad2f6d1a6df2`,
+unchanged through those tests. All158 actual compiler-input hashes match
+published `2f27b0e7ed651c7d8365c2634fcc366df1b898e8`. Two disk sources already
+contained later DeleteFile4220 WIP after compilation; an initial overstrict
+post-build disk-equality check failed before focused tests. Its log/receipt
+are retained; the fresh focused scope validates the actual compiled inputs
+against Git and does not claim that later WIP was compiled. This standalone
+JS effects stage is tested through its actual source, not linked into Wasm.
+Initial literal math/cross-realm assertions and reference-window assumptions
+were corrected; failed scopes are retained with their actual status. No failed
+original game runtime was retried. Publication, bounded CI status, source hashes
+and finite native/process closure are retained with `result.json` written last.
+No new media, installer/game/browser/EULA execution, subworker, Python, Wine,
+remote box, performance/WARP/exact-capture claim or deployment.
