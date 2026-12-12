@@ -6259,6 +6259,37 @@
     (i32.store offset=0 (global.get $reg_base) (call $get_user_name (local.get $arg0) (local.get $arg1) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
+  ;; GetComputerName's size DWORD and WCHARs may straddle adjacent live
+  ;; shared allocations, including their rounded extents. Ordinary accesses
+  ;; keep scalar translation and unmapped-sentinel behavior unchanged.
+  (func $computer_name_load32 (param $at i32) (result i32)
+    (call $memory_status_load32 (local.get $at)))
+
+  ;; Validate the complete WORD/DWORD before writing any of its bytes.
+  ;; A later invalid scalar still leaves earlier output scalars published.
+  (func $computer_name_store (param $at i32) (param $value i32) (param $width i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (loop $validate
+          (drop (call $host_shared_heap (i32.const 10)
+            (i32.add (local.get $at) (local.get $i))
+            (i32.const 1) (i32.const 0) (i32.const 0)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $validate (i32.lt_u (local.get $i) (local.get $width))))
+        (local.set $i (i32.const 0))
+        (loop $copy
+          (call $gs8 (i32.add (local.get $at) (local.get $i))
+            (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $copy (i32.lt_u (local.get $i) (local.get $width)))))
+      (else
+        (if (i32.eq (local.get $width) (i32.const 2))
+          (then (call $gs16 (local.get $at) (local.get $value)))
+          (else (call $gs32 (local.get $at) (local.get $value)))))))
+
   ;; GetComputerName reports the required size including NUL on overflow,
   ;; but the copied character count excluding NUL on success.
   (func $get_computer_name (param $buf_g i32) (param $size_g i32)
@@ -6268,21 +6299,21 @@
         (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
         (return (i32.const 0))))
     (if (i32.or (i32.eqz (local.get $buf_g))
-                (i32.lt_u (call $gl32 (local.get $size_g)) (i32.const 3)))
+                (i32.lt_u (call $computer_name_load32 (local.get $size_g)) (i32.const 3)))
       (then
-        (call $gs32 (local.get $size_g) (i32.const 3))
+        (call $computer_name_store (local.get $size_g) (i32.const 3) (i32.const 4))
         (global.set $last_error (i32.const 111)) ;; ERROR_BUFFER_OVERFLOW
         (return (i32.const 0))))
     (if (local.get $wide)
       (then
-        (call $gs16 (local.get $buf_g) (i32.const 80)) ;; 'P'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 67)) ;; 'C'
-        (call $gs16 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 0)))
+        (call $computer_name_store (local.get $buf_g) (i32.const 80) (i32.const 2)) ;; 'P'
+        (call $computer_name_store (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 67) (i32.const 2)) ;; 'C'
+        (call $computer_name_store (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 0) (i32.const 2)))
       (else
         (call $gs8 (local.get $buf_g) (i32.const 80)) ;; 'P'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 1)) (i32.const 67)) ;; 'C'
         (call $gs8 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 0))))
-    (call $gs32 (local.get $size_g) (i32.const 2))
+    (call $computer_name_store (local.get $size_g) (i32.const 2) (i32.const 4))
     (global.set $last_error (i32.const 0))
     (i32.const 1))
 
