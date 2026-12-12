@@ -46,3 +46,40 @@ never a headless per-guest-second rate.
 Evidence: `scratch/runs/20261010T0630Z-generally-control-frames-w6` (A/B:
 both arms identical at 117700; only the post column sways without input; the
 car drives to the top straight with Up held).
+
+## Current default browser: first throttle works (2026-12-12)
+
+The legacy 2 ms batch override above is historical CLI guidance, not a
+requirement for the current browser. Fresh published main
+`be188fc31ea6257554614b123708ffe13e071a13`, module SHA-256
+`1879d272a8b977ff4a561a35f341c86726fae96893539e36a449fbf2a2205b6f`,
+reached first driving with default Worker, deadline clock, registered renderer,
+normal optimizers and running 44.1 kHz audio. No runtime fix was needed.
+
+Ordinary trusted clicks selected the original Player and Agari, then Start.
+Loading completed to the time-trial overlay. One balanced Enter dismissed it;
+the first red countdown light was captured, followed by lights-out. The car
+remained at approximately screen (565,407) in both the neutral baseline and
+the capture immediately before throttle. One Up down/up pair lasted 700.27 ms
+in the DOM event record. The car moved to about (564,393) during throttle,
+(558,374) immediately after release, and (549,344) after 500 ms of coasting.
+These are approximate visual centers in the unchanged 1024x768 viewport,
+not guest telemetry. Track landmarks remained fixed; the baseline separates
+car motion from countdown progression and animated spectators.
+
+Input used only the normal browser keyboard route; no additional DirectInput
+or WM injection, driver/config edits, clock/capacity overrides or renderer/audio
+changes. Original Player.drv retains arrow DIKs 200/208/203/205. Stop followed
+the single pulse and coasting observation; no lap or deeper driving was tested.
+Guest memory released, browser exited 0 with both output EOFs, and native
+supervision reported no leaks. No performance claim is made.
+
+The fixture was partial. The manifest's original generally105.zip SHA-1
+`0b2841eb9f3545c22b0f9869a94591d6edd0b26f` supplied 27 missing files;
+28 existing files matched the archive and were preserved. All 55 original
+payload files and the generated missing manifest were pinned. Game writes
+remained in the fresh run's private VFS/registry/profile, with no installation
+or EULA action. Node 24 locked build, DirectInput8 creation, physical immediate
+keyboard, Worker input focus, terminal Stop and checked load_pe callers passed.
+
+Evidence: `scratch/runs/generally-default-first-driving-runtime-fix-20261212T4008/`.
