@@ -12,37 +12,38 @@
 // the helper's OWN $main_hwnd -- per instance, i.e. the socket window -- and
 // kept the key. The main thread's WH_KEYBOARD hook never saw Space and the
 // title never started. This drives $input_route_to_owner directly with that
-// two-thread window table.
+// two-thread window table. The fixture now creates its windows through USER
+// on separate initialized guest instances, and supplies the complete polled
+// event state expected by the routing seam.
 
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const { bootRenderHarness } = require('./render-helper');
+const { attachThreads } = require('./test-input-route-foreground-public');
+const { makeFixture } = require('../tools/kernel32-native-fixture');
 
-const ROOT = path.join(__dirname, '..');
 const MAIN_TID = 1;
 const HELPER_TID = 2;
-const GAME_HWND = 0x10002;     // main thread's window, the foreground one
-const SOCKET_HWND = 0x18001;   // helper thread's hidden window
+let GAME_HWND = 0x10002;     // main thread's window, the foreground one
+let SOCKET_HWND = 0x18001;   // helper thread's hidden window
 const WM_KEYDOWN = 0x0100;
 const WM_LBUTTONDOWN = 0x0201;
 const VK_SPACE = 0x20;
 const KEY_LPARAM = 0x00390001;
 
 const extraWat = String.raw`
-  (func (export "test_set_tid") (param $tid i32)
-    (global.set $current_thread_id (local.get $tid)))
-  (func (export "test_add_window") (param $hwnd i32)
-    (call $wnd_table_set (local.get $hwnd) (i32.const 0x00401000)))
   (func (export "test_set_input_state")
       (param $main i32) (param $focus i32) (param $pending_hwnd i32) (param $lparam i32)
-    (global.set $main_hwnd (local.get $main))
-    (global.set $focus_hwnd (local.get $focus))
+    ;; Creator/main/focus state belongs to public USER setup, not this seam.
+    (if (i32.ne (global.get $main_hwnd) (local.get $main)) (then (unreachable)))
+    (if (i32.ne (global.get $focus_hwnd) (local.get $focus)) (then (unreachable)))
     (global.set $pending_input_hwnd (local.get $pending_hwnd))
     (global.set $pending_input_lparam (local.get $lparam))
     (global.set $pending_input_packed (i32.const 0)))
   (func (export "test_route") (param $packed i32) (result i32)
+    ;; The public pump saves wParam separately before invoking this seam.
+    ;; The packed argument alone is no longer the complete input event.
+    (global.set $pending_input_wparam (i32.shr_u (local.get $packed) (i32.const 16)))
     (call $input_route_to_owner (local.get $packed)))
   (func (export "test_pending_packed") (result i32)
     (global.get $pending_input_packed))
@@ -60,9 +61,24 @@ const extraWat = String.raw`
     fonts: 'none',
     extraHostOverrides: { foreground_window: () => foreground },
   });
-  const { exports: e, memory } = harness;
+  const { exports: mainExports, memory } = harness;
+  let current = mainExports;
+  let instances, world;
+  // Preserve the original seam calls while selecting complete initialized
+  // instances instead of editing the current_thread_id global in one instance.
+  const e = new Proxy({}, { get: (_, name) => {
+    if (name === 'test_set_tid') return tid => {
+      assert(instances.has(tid)); current = instances.get(tid);
+    };
+    if (name === 'test_set_input_state') return (main, focus, hwnd, lp) => {
+      const thread = current === mainExports ? world.game : world.helper;
+      thread.api('SetFocus', focus);
+      current.test_set_input_state(main, focus, hwnd, lp);
+    };
+    return current[name];
+  } });
 
-  const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
+  const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
   assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes the guest heap');
 
@@ -73,10 +89,10 @@ const extraWat = String.raw`
   const field = off => view.getUint32((msg + off - imageBase + guestBase) >>> 0, true);
   const keyDown = ((VK_SPACE << 16) | WM_KEYDOWN) >>> 0;
 
-  e.test_set_tid(MAIN_TID);
-  e.test_add_window(GAME_HWND);
-  e.test_set_tid(HELPER_TID);
-  e.test_add_window(SOCKET_HWND);
+  world = await attachThreads(harness, { foreground_window: () => foreground });
+  GAME_HWND = world.gameWindow; SOCKET_HWND = world.helperWindow;
+  foreground = GAME_HWND;
+  instances = new Map([[MAIN_TID, mainExports], [HELPER_TID, world.helper.e]]);
 
   const drain = tid => { while (e.test_take_queued(tid, msg)) { /* discard */ } };
   const reset = () => { drain(MAIN_TID); drain(HELPER_TID); };

@@ -451,3 +451,43 @@ main, exact work), with no calls in `$uop_fast`. Op mix per step (laptop,
 the `uop_hist_*` exports between pinned steps): 33 82.3k, 2 74.4k, 3 42.5k,
 8 41.9k, 58 39.8k, 4 33.5k, ..., 82 COPY 16.7k, 83 FILL 1. Evidence:
 `scratch/runs/20261210T1500Z-step-regress/`.
+
+### Foreground routing regression fixture repair (2026-12-12)
+
+The tracked `test-input-route-foreground-thread.js` failure (`wParam` zero
+instead of VK_SPACE 32) was a stale fixture, not a new routing defect. The
+current GetMessage/PeekMessage callers save `pending_input_wparam` separately
+before calling `input_route_to_owner`; the direct test supplied only packed
+input, HWND and lParam. Its synthetic thread-ID/window-table setup also skipped
+real instance initialization and the scheduler's disjoint HWND allocation.
+
+Only test setup changed. Real initialized guest instances create the visible
+game window and hidden helper via public CreateWindowExA, and SetFocus supplies
+focus. The direct seam now supplies the missing event field. All original
+assertion expressions remain verbatim and in order. Removing just that field
+from the repaired setup reproduces zero versus 32 on the same production
+compiler inputs. No production routing, ABI, keyboard toggle or policy changed.
+
+`test-input-route-foreground-public.js` independently uses the whole production
+module and public x86 USER calls. It checks foreground/main/hidden creator
+association, bidirectional key/mouse owner selection, exact-once FIFO and full
+lParam, real public TIDs 1–16, same-slot rejoin and a destroyed numeric HWND
+recreated by TID 16 after TID 2. A real Node Worker uses the production RPC
+broker. Wrong-owner, lost-event and duplicate-event producer controls fail the
+same delivery checks. Empty repeated PeekMessage can park with reason 15;
+the harness checks its retained argument frame as an absence observation,
+without counting it as a completed delivery.
+
+Evidence: `scratch/runs/moorhuhn-foreground-routing-regression-fix-20261212T4084/`.
+This fixture repair does not establish a Moorhuhn 2 original-game pass. No new
+game launch was made. Its unexpected EIP-zero outcome remains UNKNOWN, with
+terminal-transfer provenance owned by the separate TrespasserTrace4080 task.
+The four untracked pointer-lock diagnostics and frozen pointer actions were
+neither changed nor run.
+
+Validation includes the Node 24 full locked build, LoadPE guard and the
+protected broker/focus/wake/clock/queue checks. An overbroad auxiliary guard
+sweep also exposed unchanged failures outside this repair: two local untracked
+keyboard-state fixtures expect toggle bits, and the tracked snapshot extraction
+expects an absent `input_sync_toggle_mask` helper. Those failures are retained
+in the run, with no keyboard semantic change or passing claim for that sweep.
