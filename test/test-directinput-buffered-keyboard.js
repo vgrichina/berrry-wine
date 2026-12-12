@@ -22,7 +22,7 @@ const sources=files.map((f,i)=>fs.readFileSync(i===0&&controlSource?controlSourc
 if(process.argv.includes('--baseline'))assert.equal(sha(sources[0]),'d5fb8b951707ffef055ba46eddcabc812b2b4ea8660956122c1e6da34cf2ef4e');
 const all=sources.flatMap(forms), byName=new Map();
 for(const f of all){let m=f.match(/^\((?:func|global)\s+(\$[\w-]+)/)||f.match(/^\(defmacro\s+\(([^\s)]+)/);if(m)byName.set(m[1],f);}
-const funcs=new Set(['$handle_IDirectInputDevice_GetDeviceData','$handle_IDirectInputDevice_Acquire','$handle_IDirectInputDevice_Unacquire','$dx_from_this','$dx_slot_of','$dx_surf_state_ptr','$di_device_is_acquired','$di_format_offset','$di_format_map','$di_format_map_get','$di_object_offset','$g2w','$gl32','$gs32']);
+const funcs=new Set(['$handle_IDirectInputDevice_GetDeviceData','$handle_IDirectInputDevice_Acquire','$handle_IDirectInputDevice_Unacquire','$dx_from_this','$dx_slot_of','$dx_surf_state_ptr','$di_device_is_acquired','$di_device_unacquired_error','$di_format_offset','$di_format_map','$di_format_map_get','$di_object_offset','$g2w','$gl32','$gs32']);
 for(const name of byName.keys())if(/^\$di_(kbd_|dik_to_vk)/.test(name))funcs.add(name);
 const picked=new Map(),stubs=new Map();
 funcs.add('$page_watch_write_one');

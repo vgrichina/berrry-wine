@@ -37,13 +37,14 @@ check('the process-scoped half crosses into a worker', () => {
   const closeSyncHandle = () => true;
   const worker = processSharedCtx({
     vfs, vlanWire: wire, guestNowMs: clock,
-    sharedGdi: { bitmaps: 1 }, sharedAudio: { open: 0 },
+    sharedGdi: { bitmaps: 1 }, sharedAudio: { open: 0 }, diKeyboardBuffers: new Map([[7, 'device']]),
     closeSyncHandle,
   });
   assert.strictEqual(worker.vfs, vfs, 'a worker must see main-thread file writes');
   assert.strictEqual(worker.vlanWire, wire, 'one wire per process, not per thread');
   assert.strictEqual(worker.guestNowMs, clock, 'threads cannot disagree about now');
   assert.strictEqual(worker.sharedAudio.open, 0);
+  assert.strictEqual(worker.diKeyboardBuffers.get(7), 'device', 'DirectInput device state crosses thread contexts');
   assert.strictEqual(worker.closeSyncHandle, closeSyncHandle,
     'worker CloseHandle must release the process synchronization object');
 });
@@ -56,6 +57,33 @@ check('the thread-scoped half does not', () => {
   });
   for (const key of ['instance', 'exports', 'threadId', 'getMemory']) {
     assert.ok(!(key in worker), `${key} is per-thread and must not be copied`);
+  }
+});
+
+check('browser import construction preserves the process keyboard device map', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const { createHostImports } = require('../lib/host-imports');
+  const scopes = [];
+  const context = {
+    console, performance, WebAssembly, setTimeout, clearTimeout, setInterval, clearInterval,
+    require: require('node:module').createRequire(require.resolve('../host.js')),
+    createHostImports(ctx) { scopes.push(ctx); return createHostImports(ctx); },
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../host.js'), 'utf8') +
+    '\n;globalThis.WineAssembly = WineAssembly;', context);
+  const host = new context.WineAssembly();
+  host.memory = new WebAssembly.Memory({ initial: 1 });
+  host.getImports();
+  host.getImports({ ...processSharedCtx(host.hostCtx), detached: true });
+  assert.ok(scopes[0].diKeyboardBuffers instanceof Map);
+  assert.strictEqual(scopes[1].diKeyboardBuffers, scopes[0].diKeyboardBuffers);
+  const other = new context.WineAssembly();
+  other.memory = new WebAssembly.Memory({ initial: 1 });
+  other.getImports();
+  assert.notStrictEqual(scopes[2].diKeyboardBuffers, scopes[0].diKeyboardBuffers);
+  for (const owner of [host, other]) {
+    for (const release of owner._importMemoryReleases || []) release();
   }
 });
 

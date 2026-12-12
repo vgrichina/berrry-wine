@@ -111,11 +111,11 @@ const signatures = require('../lib/host-import-sigs.generated.json').sigs;
     const desktop=api('GetDesktopWindow'); assert(desktop);
     const coop=(obj,hwnd,flags)=>com(obj,13,hwnd,flags);
     const pairs=p=>p.records.map(r=>[r[0],r[1]|0]);
-    function notAcquired(obj,label) {
+    function notAcquired(obj,label,hr=0x8007000c) {
       raw(state,256).fill(165);wr(count,16);raw(area,352).fill(165);
-      equal(com(obj,9,16,state),0x8007000c,label+' state denied');
+      equal(com(obj,9,16,state),hr,label+' state denied');
       equal([...raw(state,256)],Array(256).fill(165),label+' state unchanged');
-      equal(com(obj,10,20,data,count,0),0x8007000c,label+' FIFO denied');
+      equal(com(obj,10,20,data,count,0),hr,label+' FIFO denied');
       equal(rd(count),16,label+' count unchanged');
       equal([...raw(area,352)],Array(352).fill(165),label+' FIFO unchanged');
     }
@@ -168,7 +168,7 @@ const signatures = require('../lib/host-import-sigs.generated.json').sigs;
         equal(com(obj,7),0,'foreground Acquire');
         api('SetForegroundWindow',b);api('SetForegroundWindow',a);
         equal(coop(obj,b,10),0,'cooperation after sticky focus loss');
-        notAcquired(obj,'cooperation after focus loss');
+        notAcquired(obj,'cooperation after focus loss',0x8007001e);
         equal(com(obj,7),0,'background Acquire after focus loss');
         input();equal(pairs(poll(obj)),expected,'focus-loss reconfiguration fresh input');
         equal(com(obj,8),0,'focus-loss final Unacquire');

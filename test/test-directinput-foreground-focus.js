@@ -198,7 +198,7 @@ function log(name,value) {
  if (positive[name]) assert.deepEqual(value,positive[name],name);
  if ('expected' in value && value.actual !== value.expected) faults.push(name);
  if (name.includes('foreground') && (name.includes('after B activation') || name.includes('foreign B')) &&
-     'hr' in value && value.hr !== 0x8007000c) faults.push(name);
+     'hr' in value && value.hr !== 0x8007001e) faults.push(name);
 }
 try {
  const a=f.processHost(0x10000), b=f.processHost(0x20000);
@@ -209,7 +209,7 @@ try {
    b.h.activate_window(0x20001);
    f.bridge.key('keydown',87,'KeyW');f.bridge.key('keyup',87,'KeyW');
    a.h.activate_window(0x10001);
-   assert.equal(isolated.data().hr,0x8007000c,'unpolled away/back must lose acquisition');
+   assert.equal(isolated.data().hr,0x8007001e,'unpolled away/back must lose acquisition');
    assert.equal(isolated.acquire(),0);
    assert.deepEqual(isolated.data(),{hr:0,records:[]});
  } else {
@@ -281,7 +281,7 @@ try {
    b.h.activate_window(0x20001);
    f.bridge.key('keydown',87,'KeyW');
    a.h.activate_window(0x10001);
-   assert.equal(immediate.state().hr,0x8007000c,'immediate unpolled focus loss');
+   assert.equal(immediate.state().hr,0x8007001e,'immediate unpolled focus loss');
    assert.equal(immediate.acquire(),0,'implicit reacquire after focus loss is fresh');
    assert.deepEqual(immediate.state(),{hr:0,w:128},'new acquisition sees currently held key');
    f.bridge.key('keyup',87,'KeyW');
@@ -309,7 +309,8 @@ try {
    try { assert.equal(fg.acquire(),side==='before'?0x80070005:0);assert(hit); }
    finally { f.renderer.directInputKeyboardBuffer=original; }
    a.h.activate_window(0x10001);
-   assert.equal(fg.state().hr,0x8007000c,'activation boundary never leaves stale acquisition');
+   assert.equal(fg.state().hr,side==='before'?0x8007000c:0x8007001e,
+     'failed acquisition stays unacquired; a published acquisition reports loss');
    assert.equal(fg.acquire(),0);fg.unacquire();
  }
  const implicit = dev(a,0x10001,undefined);
@@ -325,12 +326,12 @@ try {
  assert.equal(fg.acquire(),0);
  a.h.show_window(0x10001,0);
  a.h.show_window(0x10001,5);a.h.activate_window(0x10001);
- assert.equal(fg.state().hr,0x8007000c,'hide/show cannot revive acquisition');
+ assert.equal(fg.state().hr,0x8007001e,'hide/show cannot revive acquisition');
  assert.equal(fg.acquire(),0);
  a.host.stop({repaint:false});
  const replacement=f.processHost(0x10000);
  f.windowFor(replacement,0x10001);
- assert.equal(fg.state().hr,0x8007000c,'retired process acquisition stays lost');
+ assert.equal(fg.state().hr,0x8007001e,'retired process acquisition stays lost');
  assert.equal(fg.acquire(),0x80070005,'old context cannot acquire replacement HWND');
  const fresh=dev(replacement,0x10001,6);
  assert.equal(fresh.acquire(),0);

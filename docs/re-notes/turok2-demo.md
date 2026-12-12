@@ -357,3 +357,81 @@ Earlier runs1817Z/1825Z are retained as menu/cinematic evidence only;
 45s after New Game was insufficient. FPS, audio and mobile controls remain
 unverified. Missing test/binaries/tlbs/stdole2.tlb did not block this route.
 Main integration is still pending; no public deployment or release approval.
+
+## Current-main original New Game and released movement (2026-12-12)
+
+Run `turok2-current-first-movement-runtime-fix-20261212T3740` recovered only
+missing matching demo files through the recorded archive/InstallShield cabinet
+route. The 23,873,852-byte `turok2demo.exe` has SHA1
+`d985ae568ad2f5dfc50f7592681ba10201278020`; the original game executable still
+has SHA256 `478e2cf70395a54422bbb4dafd5229905e2777b37b32677b2cd6884b9f500a2c`.
+All 33 cabinet entries (including 12 empty ancillary files), 43 manifest mounts
+and 11 original data aliases were verified. This is cabinet recovery, **not
+native installer acceptance**. The shipped license/ReadMe were reviewed; no
+redistribution, public hosting, substituted DLL or guest modification occurred.
+
+The first actual current-main blocker was the DirectInput keyboard lifetime
+across the original Video dialog and guest threads. The demo creates/acquires
+the keyboard on the main thread, loses foreground acquisition while the Video
+window is active, then polls from another thread. Each host context previously
+closed over a private device map. The worker therefore saw neither the main
+host's event FIFO nor its loss tombstone. Sharing that process-owned map through
+the CLI and browser thread import construction fixes that boundary. Separately,
+automatic foreground loss previously returned `DIERR_NOTACQUIRED`; retaining a
+loss bit and returning `DIERR_INPUTLOST` from State/Data/Poll lets the demo take
+its existing recovery branch. Successful Acquire or explicit Unacquire clears
+that loss. Existing cooperation/foreground admission and event discard rules
+remain in force. The documented recovery distinction is described in
+[Microsoft's keyboard input guidance](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416312(v=vs.85)).
+
+Two public-PE/x86-COM regressions exercise real guest TIDs 1..16 and guard the
+caller stack and denied output buffers. `test-directinput-input-lost.js` gives
+2,928 passing checks against 208 expected failures on published baseline
+`014fbf09…` (13 loss/recovery assertions per TID). The cross-thread test gives
+687 passing checks against 105 expected failures with the previous two host
+files and the same repaired native module (seven assertions per TID 2..16).
+It creates all thread instances before loading the process and uses immutable
+COM call sites. `test-worker-imports.js` also constructs the actual browser
+imports and checks shared device identity and separate-process isolation.
+Node24 locked full builds, the integration module's two new tests, cooperative
+lifecycle (1,770 checks/direct and RPC), production DOM/foreground routing,
+buffered and physical keyboard, service clock, host shutdown, CLI clock source,
+snapshot codec/mapping/input transport checks pass. An optional older snapshot
+source-contract test fails because `input_sync_toggle_mask` is absent; this
+pre-existing fixture failure is retained, not counted as a production RED.
+
+The successful `green4` scope started fresh from published main `3b86701fc`
+plus only these input fixes, using a newly compiled module `e3bafeee…`.
+All 157 compiler inputs and 234 runtime-file hashes were recorded; the native
+module excluded the then-unpublished SetActiveWindow worker's WIP. That change
+was separately included in the passing locked integration build/tests. No old
+snapshot, module continuation or seeded save was used.
+
+The original route was Options -> Video -> the ordinary driver selector ->
+Wine Assembly DirectDraw (Direct3D), Video OK, ordinary Properties Enter,
+Go Back, Single Player. At the rendered custom menu, two balanced physical Up
+presses selected Start Game. A balanced physical Enter opened the visibly
+selected New Game submenu at batch 27112; another accepted it. The transition
+ran without gameplay input until the weapon/100-health player view at 27738.
+One physical Up press ran 27738..27758. Both released views, at 27778 and
+27798, retain the displaced stone column/wall relative to the starting view;
+the live probe confirms all keys up. The scope immediately quit normally with
+native/game/controller exit 0, both output EOFs, no leaked tracked process and
+all tracked PIDs absent. No combat or deeper progression was attempted.
+
+The actual Node renderer was the default D3DIM software stream executor, API2,
+with 271 presents at the final probe; the renderer was selected only through
+the original UI. Default cooperative guest threads, enabled audio, original
+settings and the registered 5,000-block/s service clock were preserved. The
+texture-loading work budget was temporarily larger, then restored to 1,000
+before rendered interaction; all retired work remained charged. No capacity
+correction, clock override, cooperative-level override or audio disable was
+needed. Audible audio quality and the browser gameplay route were not newly
+qualified by this CLI run.
+
+Earlier finite scopes are retained honestly: oversized control-step timeouts,
+two invalid diagnostic probes, and a first three-batch movement pulse that
+showed only a transient camera change and returned to the starting terrain.
+Those scopes were closed and never contacted again. Only the fresh `green4`
+released views qualify persistent player displacement. No further game runs
+are part of this task.

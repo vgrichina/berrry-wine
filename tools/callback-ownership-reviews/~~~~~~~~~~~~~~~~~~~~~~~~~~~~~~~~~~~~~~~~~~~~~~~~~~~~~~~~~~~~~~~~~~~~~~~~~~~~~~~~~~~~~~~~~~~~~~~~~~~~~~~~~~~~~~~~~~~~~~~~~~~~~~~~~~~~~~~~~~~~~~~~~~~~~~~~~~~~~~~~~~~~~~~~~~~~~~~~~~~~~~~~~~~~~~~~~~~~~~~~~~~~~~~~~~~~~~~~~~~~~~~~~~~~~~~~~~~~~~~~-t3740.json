@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f08cb802577669d45a9a98db7dc7220ec4ca3bef4b22dabe0689519800a99b13",
+      "sha256": "86007bd06e78aa903d8bcee9a6107469904a5fb0a5dc24bf0e824e00265bc241",
+      "reason": "Turok3740: forward the process-owned DirectInput keyboard FIFO/loss map into each thread host context. Devices retain their existing COM lifetime and foreground loss rules; no new guest entry, callback, run boundary, scheduling, continuation or invocation ownership. Callback ownership remains pending."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "c3b8d0b823a50aaeaa1fadaa771a6834dbfc5301a11787adb58ea3f7c285a312",
+      "sha256": "0df3111d24da59780894d80bed091e907ba8184a8063de4001d36b98c8222bad",
+      "reason": "Turok3740: forward the process-owned DirectInput keyboard FIFO/loss map into each thread host context. Devices retain their existing COM lifetime and foreground loss rules; no new guest entry, callback, run boundary, scheduling, continuation or invocation ownership. Callback ownership remains pending."
+    }
+  ]
+}

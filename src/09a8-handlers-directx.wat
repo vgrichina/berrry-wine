@@ -11948,6 +11948,7 @@
   (global $DIDEV_FORMAT_SET i32 (i32.const 0x00000100))
   (global $DIDEV_COOP_SET i32 (i32.const 0x00000200))
   (global $DIDEV_ACQUIRED i32 (i32.const 0x00000400))
+  (global $DIDEV_INPUT_LOST i32 (i32.const 0x00001000))
 
   (func $di_device_is_acquired (param $entry i32) (result i32)
     ;; The renderer loses foreground acquisition when activation changes, not
@@ -11960,11 +11961,21 @@
       (then
         (if (call $host_di_keyboard_buffer (local.get $entry) (i32.const 11) (i32.const 0))
           (then (store.field DxObject flags (local.get $entry)
-            (i32.and (load.field DxObject flags (local.get $entry)) (i32.const 0xFFFFFBFF)))))))
+            (i32.or
+              (i32.and (load.field DxObject flags (local.get $entry)) (i32.const 0xFFFFFBFF))
+              (global.get $DIDEV_INPUT_LOST)))))))
     (i32.ne
       (i32.and (load.field DxObject flags (local.get $entry))
                (global.get $DIDEV_ACQUIRED))
       (i32.const 0)))
+
+  ;; Automatic loss must remain distinguishable from explicit Unacquire.
+  ;; Applications retry Acquire on DIERR_INPUTLOST, not DIERR_NOTACQUIRED.
+  ;; Call di_device_is_acquired first to synchronize the renderer tombstone.
+  (func $di_device_unacquired_error (param $entry i32) (result i32)
+    (select (i32.const 0x8007001E) (i32.const 0x8007000C)
+      (i32.ne (i32.and (load.field DxObject flags (local.get $entry))
+                       (global.get $DIDEV_INPUT_LOST)) (i32.const 0))))
 
   ;; Validate the standard formats that the browser implementation can return
   ;; faithfully. Applications pass their own copy of DIDATAFORMAT, so pointer
@@ -12303,7 +12314,8 @@
         ;; the preceding acquisition's button history.
         (global.set $di_mouse_data_initialized (i32.const 0))))
     (store.field DxObject flags (local.get $entry)
-      (i32.or (local.get $flags) (global.get $DIDEV_ACQUIRED)))
+      (i32.or (i32.and (local.get $flags) (i32.const 0xFFFFEFFF))
+              (global.get $DIDEV_ACQUIRED)))
     (drop (call $host_di_mouse_receipt (local.get $entry)
       (i32.const 7) (i32.const 0) (i32.const 0) (i32.const 0)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)) ;; DI_OK
@@ -12312,9 +12324,10 @@
   (func $handle_IDirectInputDevice_Unacquire (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $flags i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (drop (call $di_device_is_acquired (local.get $entry)))
     (local.set $flags (load.field DxObject flags (local.get $entry)))
     (if (i32.eqz
-          (i32.and (local.get $flags) (global.get $DIDEV_ACQUIRED)))
+          (i32.and (local.get $flags) (i32.or (global.get $DIDEV_ACQUIRED) (global.get $DIDEV_INPUT_LOST))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 1)) ;; DI_NOEFFECT / S_FALSE
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
@@ -12322,7 +12335,7 @@
     (if (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 1))
       (then (drop (call $host_di_keyboard_buffer (local.get $entry) (i32.const 1) (i32.const 0)))))
     (store.field DxObject flags (local.get $entry)
-      (i32.and (local.get $flags) (i32.const 0xFFFFFBFF)))
+      (i32.and (local.get $flags) (i32.const 0xFFFFEBFF)))
     (drop (call $host_di_mouse_receipt (local.get $entry)
       (i32.const 6) (i32.const 0) (i32.const 0) (i32.const 0)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)) ;; DI_OK
@@ -12560,7 +12573,8 @@
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (i32.eqz (call $di_device_is_acquired (local.get $entry)))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0x8007000C)) ;; DIERR_NOTACQUIRED
+        (i32.store offset=0 (global.get $reg_base)
+          (call $di_device_unacquired_error (local.get $entry)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
     (if (i32.or
@@ -12729,7 +12743,8 @@
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (i32.eqz (call $di_device_is_acquired (local.get $entry)))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0x8007000C)) ;; DIERR_NOTACQUIRED
+        (i32.store offset=0 (global.get $reg_base)
+          (call $di_device_unacquired_error (local.get $entry)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
     ;; An absolute-axis mouse reports each X/Y event as the position after it;
@@ -13234,8 +13249,9 @@
   (func $handle_IDirectInputDevice2_Poll (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
-    (i32.store offset=0 (global.get $reg_base) (select (i32.const 1) (i32.const 0x8007000C)
-        (call $di_device_is_acquired (local.get $entry)))) ;; DI_NOEFFECT / DIERR_NOTACQUIRED
+    (i32.store offset=0 (global.get $reg_base) (if (result i32) (call $di_device_is_acquired (local.get $entry))
+        (then (i32.const 1)) ;; DI_NOEFFECT
+        (else (call $di_device_unacquired_error (local.get $entry)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; SendDeviceData(this, cbObjectData, rgdod, pdwInOut, fl) — output devices

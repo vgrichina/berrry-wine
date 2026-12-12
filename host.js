@@ -2089,6 +2089,7 @@ class WineAssembly {
       sharedGdi: opts.sharedGdi || null,
       sharedAudio,
       sharedMixer,
+      diKeyboardBuffers: opts.diKeyboardBuffers,
       callbackHost: self,
       get callbackDocument() { return typeof document==='undefined' ? null : document; },
       get waveCallbackOwner() {
