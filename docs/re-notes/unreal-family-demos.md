@@ -3039,3 +3039,47 @@ Glide execution fell back to software after OffscreenCanvas rejected
 experimental-webgl; this does not qualify WebGL. First movement does not qualify
 full gameplay, audible quality, performance or Windows parity. No Boat box
 was created; its ID/state/expiry/create/delete/stop-receipt fields are null.
+
+## Special Edition: authored Stop retirement race (2026-12-12)
+
+Run `unreal-stop-stack-capture-and-causal-fix-20261212T4228` repairs the run-only
+exception collector first. It retains Puppeteer pageerror name/message/stack,
+CDP Runtime.exceptionThrown source URL, line/column and stackTrace, unhandled
+rejection stacks, and public Worker error source identity/generation. Harmless
+browser null.terminate, async rejection and Worker-error positive controls pass;
+the former String-only record fails the caller-preservation check. Events are
+flushed before closing the page, without suppressing their default reporting.
+An initial opaque-origin control missed the rejection event, and an initial
+script-string syntax error are retained as harness failures, not product faults.
+
+An authored endpoint transport through the real WineAssembly.stop path
+reproduces the same TypeError with memoryReleased=true. With releaseNow,
+_terminateAgentsNow closes Glide, then _releaseGuestMemory closes it again in
+the same task. Bridge.close previously queued both calls behind workerTail
+without publishing workerClosing. The first _retireWorker cleared endpointReady;
+the second captured null. Its continuation threw at gpu-stream-host.js:548:77.
+Puppeteer, the rejection listener and CDP independently retain that exact caller.
+The historical 4216 collector discarded its stack: this identifies a reproduced
+product mechanism on its Stop path, not recovered historical stack evidence.
+
+Bridge.close now claims retirement synchronously and captures the endpoint
+promise and epoch before awaiting queued work. Concurrent calls join one
+retirement. The KICK_CLOSE continuation carries its original owner, and stale
+retirement cannot clear a replacement endpoint. Active termination errors still
+reject. The authored browser is clean with the change; exact source reversion
+restores the original stack and fails the new focused regression. Four negative
+controls reject deferred ownership, skipped queued work, missing owner fences
+and swallowed active faults. Coverage includes live/concurrent/already retired
+close, pending startup, startup failure, queued KICK_CLOSE, stale frames/errors,
+new endpoint safety, real host Stop, and memory retention until guest, endpoint
+and manager retirement complete.
+
+Node 24 locked full build, the load_pe caller gate and 21 focused lifecycle
+suites pass, including host, guest Worker, renderer, audio and cancellation
+coverage. test-web-shutdown skips because its configured Chrome path is absent;
+it is not counted as passed. Existing worker-slice tests cover real TIDs 1–16.
+The authored endpoint model does not qualify game rendering or audible output.
+No original game was launched: the conditional diagnostic startup/Stop allowance
+was unnecessary and remains unused. No candidate original, gameplay, viewport
+change, guest inspection, media change or Boat box was involved. The prior 4216
+first-movement result and its historical exception record remain unchanged.
