@@ -115,3 +115,72 @@ or repaired in this first-control task. No audio-quality or longer-play claim.
 Evidence: `scratch/runs/expendable-current-browser-first-control-20261212T3904/`
 (`ordinary/before-canvas.png`, `after-canvas.png`, `persisted-canvas.png`,
 balanced input/state records, source/member pins and terminal receipts).
+
+## Pending callback Stop boundary (2026-12-12)
+
+Run3920 fixes one generic scheduler lifetime defect exposed by the failed
+post-Stop diagnostics above. A held WorkerLink slice rejects when Stop begins.
+Previously its queued scheduler continuation treated intentional retirement as
+a guest fault, called native thread-exit cleanup and then polled the process
+clock from its free-run finalizer. A synchronous host release can already have
+removed the memory reference before either continuation runs. The controlled
+production-path fixture proves this ordering; the old3904 log has no stack
+identifying its exact null-buffer accessor, which remains unknown. Its original
+`closed.failed=true` is preserved, not reclassified.
+
+WorkerLink now gives intentional Stop cancellation its own error identity.
+ThreadManager unwinds only that identity, fences resolved-but-not-resumed
+replies, and settles its finalizer without starting native work on a retired
+owner. Cancellation supplies no retirement receipt. Existing physical Worker
+termination, render retirement and uncertain-memory pinning rules still apply.
+Transport and guest errors with identical text remain faults; traps received
+immediately before Stop remain visible without post-retirement native stack
+inspection. This is Win98 guest callback lifetime compatibility, with no guest
+disassembly, binary patching or host-user input capture.
+
+The same final `test-worker-slice-retirement.js` fixture fails 24 of 27 cases
+with the two baseline runtime modules from published `8b745dc22` loaded in
+memory, and passes all 27 with the fix. Held slice, held `clear_yield`, and
+resolved-before-Stop interleavings cover guest TIDs 1–16; actual Node guest and
+render Workers prove asynchronous joins precede memory release. Controlled
+transport replies isolate ordering; this test does not execute guest CPU code.
+Transport/guest/trap negative controls run both active and immediately before
+a same-turn Stop. Sixteen focused checks, including the scheduler, host Stop,
+forced retirement, loader callback, render and audio neighbors and load_pe
+caller guard, pass. The plain shared-tree Node24 locked full build also passes;
+foreign GetQueueStatus WAT changes are not part of this fix.
+
+Fresh original default-browser scope `ordinary2` stops during startup at a
+real pending thread1 slice (main slice also pending), using production Stop All
+without releaseNow or forced release. Both guest Workers retire before memory
+release; links have no pending requests, backend active/starting/retiring maps
+are empty, no pinned memory or live clock remains, and the audit sees no later
+buffer getter or native exit cleanup. No guest keys, movement or combat were
+sent. The selected startup screenshot is gray, not a gameplay claim. The render
+Worker had not yet been created in this scope.
+
+The served runtime is committed `8b745dc22` plus only the two runtime changes
+above, pinned per file; compiled module SHA-256
+`b72c4f488833c7660d76c315e75cc2ef1cc4ed14ff4d5bb2f16565d864895809`.
+An in-memory read view excludes foreign WAT WIP without editing it; the separate
+plain shared-tree full build is recorded separately. All 4,648 originals and
+the exact archive remain intact; browser state and manifest are run-only.
+No reinstall, performance repeat, exact capture or public deployment.
+
+Earlier fixture-setup failures and two full-build failures (foreign region
+allocation WIP, then callback census requiring reviewed digest records) remain
+in the evidence. Browser scope1 failed because the harness treated known HTTP
+404 search fallbacks as fatal; those exact paths are now classified separately,
+with every diagnostic retained and all guest/slice/transport/page faults still
+fatal. Scope3 failed with Puppeteer “Waiting failed”; its nested cause was not
+serialized, so its retirement is UNKNOWN. Both failed scopes closed without
+tracked process leaks and were never contacted again. A separate final scope4
+with nested-cause reporting and a longer protocol deadline reached the explicit
+90-second wait timeout without observing a render endpoint. It also closed
+without a tracked leak; its Stop/retirement is UNKNOWN. No further route or
+gameplay input followed. Original-app render retirement is therefore unverified;
+the actual guest/render join proof above is deterministic fixture coverage.
+
+Evidence: `scratch/runs/expendable-stop-callback-retirement-runtime-fix-20261212T3920/`
+(same-fixture RED/GREEN, exact source/module/served pins, selected screenshot,
+Stop receipts, failed-scope logs and native/PID/EOF receipts).

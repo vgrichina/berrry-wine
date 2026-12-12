@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "029fc9a1f1c603238c8a05db8a5befcc92f81eb0cb4339eebd0c9e27d08a1004",
+      "sha256": "d1201fb877dd4a4e0b0e1a6b82b56618e0d96ed41e3f93a08f16c82a0d3fb0a7",
+      "reason": "Expendable Stop 20261212 run3920: intentional WorkerLink retirement creates one link-owned cancellation Error, reused for pending command rejection and later admission. Scheduler recognizes exact error identity, never message text; genuine transport faults retain their identity and existing loader-retirement failure/physical-join requirements. No guest callback entry, EIP/ESP mutation, pin release, retirement receipt or forced-retirement rule changed. Held production slice/callExport interleavings and actual Worker joins are covered by test-worker-slice-retirement.js; broader callback ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "4f41869f6ddbe46b2284dbd0ed9e2a1eb01d53bae6b24fde3ec634ba756bb25e",
+      "sha256": "5e4f30d0eef1238fbe3aca517958abf0106215fbf8c28dfdcc431d4d738887cb",
+      "reason": "Expendable Stop 20261212 run3920: _runWorkerThread captures its link, rejects new retiring-owner admission, and unwinds only that link's intentional cancellation without fabricating guest exit/native cleanup after host release. A resolved normal slice queued before Stop cannot service a retired yield. Real faults stay diagnostic, including same-turn Stop; a retired trap prints supplied scalar EIP/trap without native stack reads. Free-run finalization settles JS flags/wake before fencing retired clock/wait/sibling work. Transport failure in a still-live process retains normal exit cleanup and unknown physical retirement. Same-fixture baseline 24/27 RED, candidate 27/27 GREEN with guest TIDs 1..16 and real guest/render Worker joins. No guest callback target, invocation token, EIP/ESP restore or memory-release guard changed; broader ownership remains pending."
+    }
+  ]
+}

@@ -177,6 +177,31 @@ kills an owner with retained pins. That used to pin 512 MB for good. The rule:
 Reproduced by `test-browser-lifecycle-engines-web.js --hold-guest`; unit
 coverage in `test-guest-force-retire.js` and `test-host-stop-terminal.js`.
 
+### Pending scheduler continuations
+
+Worker termination does not remove JavaScript promise continuations already
+queued on the page. `WorkerLink._beginRetiring` creates one intentional
+cancellation error per link; `isRetirementCancellation` recognizes that exact
+object. `_ask` rejects both outstanding commands and later admission with it.
+Transport failures retain their own error identity, even when their text is
+`Callback owner retired`.
+
+`ThreadManager._runWorkerThread` unwinds this cancellation without inventing
+a guest thread exit or entering native exit cleanup. This covers an unanswered
+slice and its pending post-slice command such as `clear_yield`. A successful
+reply queued immediately before retirement also cannot resume normal yield
+handling. Actual faults remain diagnostic, including traps received just
+before Stop; a retired trap cannot safely walk native memory for more details.
+The free-run finalizer settles its JavaScript flags/wake and then fences clock
+polling, native wait inspection and sibling admission on a retiring owner.
+
+Cancellation is **not** a retirement receipt. Worker/render termination and
+the existing memory-pinning rules above still decide whether memory can be
+released. `test-worker-slice-retirement.js` holds replies through the production
+WorkerLink, scheduler and host Stop paths, checks guest TIDs 1–16, and joins
+actual guest/render Workers. It also checks genuine transport/guest/trap faults
+with and without a same-turn Stop.
+
 ### RPC slot reuse
 
 `GuestThreadHost._allocRpcSlot` takes a slot from `_freeSlots` first and only
