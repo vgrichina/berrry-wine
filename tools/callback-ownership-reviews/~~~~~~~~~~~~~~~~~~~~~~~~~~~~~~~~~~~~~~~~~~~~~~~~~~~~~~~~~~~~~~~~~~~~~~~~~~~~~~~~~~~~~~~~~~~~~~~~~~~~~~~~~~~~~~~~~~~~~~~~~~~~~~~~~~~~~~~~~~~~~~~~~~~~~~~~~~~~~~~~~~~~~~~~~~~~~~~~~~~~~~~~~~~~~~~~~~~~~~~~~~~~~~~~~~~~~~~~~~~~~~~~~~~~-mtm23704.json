@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "15e2522a7d84c0e55a6884fd8373ff4b806d77be9dfe0c10ec47f019d5f4f9dd",
+      "sha256": "e9ba50020211767343a5b7ea3488fd168f2a26ef1a5dfa24208d80108bfcce51",
+      "reason": "MTM23704: only monster_truck_madness2_trial registers 5000000 blocks/s. Original API-only observations show >=807910 charged paint blocks consuming161583ms against the live200ms animationtimer at5000blocks/s, and selector initialization2645293ms before autoattract. All work, timers, deadlines, callbacks, audio, guest settings and scheduler modes remain intact. No callback producer, continuation, lifetime or invocation-ownership changes. Authored public-timer RED/GREEN executes all work and preserves eventual callback/cancellation. Broader ownership remains pending."
+    }
+  ]
+}

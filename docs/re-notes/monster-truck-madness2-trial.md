@@ -126,3 +126,78 @@ Other addresses:
 Breakpoints after an indirect call (for example `0x5450af`) do not fire,
 because they are not block entries. Use `--count` on branch targets and
 `--watch` with `--watch-start-batch`.
+
+## Fresh original first response (2026-12-12, MTM23704)
+
+Run: `scratch/runs/mtm2-current-first-driving-runtime-fix-20261211T3704/`.
+This is a new startup, without a save, snapshot or historical module. The
+freshly compiled baseline module was SHA-256
+`080a9482eade4953e08277d88cb5ae1a2cbb82bfbaeb2a09d80358bc341e755b`;
+all 157 compiler inputs matched main `e58dab563`. The simultaneous SetParent
+work was excluded from this baseline module, without changing its worktree.
+Investigation used ordinary UI, public API traces and charged-block/clock
+observations only, respecting the original EULA's reverse-engineering
+restriction. No game disassembly, guest patch or replacement DLL was used.
+
+The local fixture initially had six originals and no browser manifest. The
+candidate corpus's recorded source is
+`https://archive.org/download/MonsterTruckMadness2_1020/MtM2trial.zip`, SHA-1
+`d12c783aab1f9b88834c43879560c5d08eee8966`. One downloaded archive matched
+that pin; all six survivors matched its extracted payload byte-for-byte.
+Only the 19 missing originals were added, including `Trid3d.dll`, the original
+settings, audio and PODs. `recovery.json` records every file's SHA-256 and the
+generated 24-entry browser manifest. This is the recorded SFX extraction
+method; **native installer acceptance remains unvalidated**. Preserve these
+pins and survivors when recovering a partial fixture.
+
+The first demonstrated emulator blocker was the default CLI CPU capacity.
+At 5,000 blocks/s, public `timeGetTime` calls bracketing the software preview
+paint advanced from 5,684,745 to 5,846,328 ms: at least 807,910 charged blocks,
+allowing for integer-ms rounding. The unchanged GO animation timer is 200 ms
+(the preview timer is 66 ms). A single paint thus consumed over 161 guest
+seconds, and the original entered attract mode before a fully selectable
+check-in could be used. `baseline-ledger.jsonl` independently records the
+actual retired work and service-clock relation; no clock override was used.
+
+Registering `cliCpuBlocksPerSecond: 5000000` gives that same work less than
+162 ms. This changes CPU capacity, preserving every executed block, timer
+deadline, callback and shipped game setting. The authored public-API
+regression `test/test-mtm2-trial-cpu-capacity.js` loads a checked PE, uses real
+TID 1, executes the whole observed workload, and exercises an actual x86
+TIMERPROC plus cancellation. Old 5,000 and insufficient 4,000,000 capacities
+miss the 200-ms deadline; registered 5,000,000 finishes before it, then still
+delivers the callback at the same deadline after additional paid work. The
+test genuinely failed before registration and passed afterward.
+
+The successful original route (`capacity-observe`) was: startup prompt Enter
+at b2000, initial shell at b7100, GO click (565,465), wait in 50-batch steps
+until the fully painted driver check-in at b8960, GO again, then the original
+Before You Begin OK (457,306). Defaults remained DriverX/Rookie/Firestone
+Wilderness/Farm Road 29, original software renderer, audio, thread and clock
+modes. The player reached the grid at b39980 and green lights at b42980,
+without a Demo Mode overlay. Earlier coarse-step attempts entered attract
+mode and are explicitly not race acceptance.
+
+Exactly one accelerator pair was sent: Up down at b42980, 1,000 paid batches,
+Up up at b43980, then 50 batches to consume release. The service clock
+advanced 37,862 to 38,772 ms, including release processing; the race display
+advanced 2.22 to 2.97 seconds. The analog speedometer moved clockwise and the
+player's view advanced past the starting gantry toward the road. See the
+selected `earned-race-before.png` / `first-response.png` and `first-pulse.json`.
+The final public snapshot reports `physicalUp: true`; quit followed
+immediately at b44030. No steering, laps, race completion or performance
+claim was attempted.
+
+Game, controller and native supervisor exited 0 with both output streams at
+EOF and no leaks. The outer tool wrapper returned 143 and omitted its launch
+receipt; that outer scope remains UNKNOWN, rather than being reported as a
+normal closure. Two earlier exploratory scopes also have missing terminal
+receipts; their processes were checked absent and their endpoints were never
+reused. Full scope accounting belongs in the run's final result.
+
+Validation: Node 24 locked full build passed; paid-clock/deadline, CLI input,
+controller, host-stop/render lifetime controls and actual cooperative D3DIM
+routing passed. The initial final build failed the callback hash census;
+an anchored data-only registry review was added and the subsequent full
+build passed. These changes do not repeat or modify the published
+CreateDialog/WM_CREATE fix above.
