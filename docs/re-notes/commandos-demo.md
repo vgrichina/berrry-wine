@@ -1,5 +1,7 @@
 # Commandos: Behind Enemy Lines (demo)
 
+2026-12-12: [Fresh default browser through briefing and camera tour](commandos-browser-first-movement-20261212.md) reached the rendered first mission, then actual primary SIGTERM closed the sole scope before selection or movement; no emulator defect, fix or retry is claimed.
+
 Pyro Studios / Eidos, 1998. Playable demo with two missions (Baptism of
 Fire, Reverse Engineering). Registered as `commandos_demo`.
 
