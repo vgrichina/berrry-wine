@@ -2546,6 +2546,90 @@
       (then (local.set $bits (i32.or (local.get $bits) (i32.const 2)))))
     (local.get $bits))
 
+  ;; ---- vertex transform cache ------------------------------------------------
+  ;; Within one $gl_sw_draw every input of $gl_sw_xform_vertex other than the
+  ;; source vertex is fixed (matrices, lighting, texgen, user planes), and a
+  ;; triangle list repeats its vertices: DrawElements copies one per index, a
+  ;; fan or polygon lowered to triangles repeats the hub and every rim vertex.
+  ;; So a source vertex bitwise equal to one already transformed in this draw
+  ;; gets that clip record back. Bitwise, so NaN payloads and signed zeros
+  ;; key exactly what they would compute. Clip bytes 88..100 are written only
+  ;; when +84 (the exact-colour tag) is, and read only then; +104 is the
+  ;; caller's. Off in a render Worker (no GL lock there) and under
+  ;; selection/feedback ($gl_sf_attributes writes more than the clip record).
+  (global $gl_sw_xc_epoch (mut i32) (i32.const 0))
+  (global $GL_SW_XCACHE i32 (region.addr $GL_SW_XCACHE 0))
+  (global $GL_SW_XCACHE_SIZE i32 (region.size $GL_SW_XCACHE))
+
+  (func $gl_sw_xc_begin
+    (local $e i32)
+    (if (i32.or (i32.ne (global.get $gl_sw_in_worker) (i32.const 0))
+          (i32.eqz (global.get $gl_object_lock_depth)))
+      (then (global.set $gl_sw_xc_epoch (i32.const 0)) (return)))
+    (local.set $e (i32.add (i32.atomic.rmw.add (global.get $GL_SW_XCACHE) (i32.const 1)) (i32.const 1)))
+    ;; 0 means "no entry"; skip it when the counter wraps.
+    (if (i32.eqz (local.get $e))
+      (then (local.set $e (i32.add (i32.atomic.rmw.add (global.get $GL_SW_XCACHE) (i32.const 1)) (i32.const 1)))))
+    (global.set $gl_sw_xc_epoch (local.get $e)))
+
+  ;; The modelview-projection product of a draw, reused while both matrices
+  ;; are bitwise the ones last multiplied: Quake II's glBegin/glEnd draws
+  ;; (one $gl_sw_draw each, ~450 a frame) mostly share one modelview.
+  (func $gl_sw_mvp (param $dst i32) (param $proj i32) (param $mv i32)
+    (local $i i32)
+    (if (i32.or (i32.ne (global.get $gl_sw_in_worker) (i32.const 0))
+          (i32.eqz (global.get $gl_object_lock_depth)))
+      (then (call $gl_mtx_mul_into (local.get $dst) (local.get $proj) (local.get $mv)) (return)))
+    (block $miss
+      (br_if $miss (i32.eqz (i32.load (region.addr $GL_SW_XCACHE 4))))
+      (loop $cmp
+        (br_if $miss (i64.ne (i64.load (i32.add (local.get $proj) (local.get $i)))
+          (i64.load (i32.add (region.addr $GL_SW_XCACHE 0x4040) (local.get $i)))))
+        (br_if $miss (i64.ne (i64.load (i32.add (local.get $mv) (local.get $i)))
+          (i64.load (i32.add (region.addr $GL_SW_XCACHE 0x4080) (local.get $i)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 8)))
+        (br_if $cmp (i32.lt_u (local.get $i) (i32.const 64))))
+      (memory.copy (local.get $dst) (region.addr $GL_SW_XCACHE 0x40C0) (i32.const 64))
+      (return))
+    (call $gl_mtx_mul_into (local.get $dst) (local.get $proj) (local.get $mv))
+    (memory.copy (region.addr $GL_SW_XCACHE 0x4040) (local.get $proj) (i32.const 64))
+    (memory.copy (region.addr $GL_SW_XCACHE 0x4080) (local.get $mv) (i32.const 64))
+    (memory.copy (region.addr $GL_SW_XCACHE 0x40C0) (local.get $dst) (i32.const 64))
+    (i32.store (region.addr $GL_SW_XCACHE 4) (i32.const 1)))
+
+  (func $gl_sw_xform_cached (param $mvp i32) (param $src i32) (param $k i32) (result i32)
+    (local $e i32) (local $stride i32) (local $i i32) (local $n i32) (local $bits i32)
+    (local.set $stride (global.get $gl_sw_vertex_stride))
+    (if (i32.or (i32.or (i32.eqz (global.get $gl_sw_xc_epoch)) (global.get $gl_sf_active))
+          (i32.gt_u (local.get $stride) (i32.const 112)))
+      (then (return (call $gl_sw_xform_vertex (local.get $mvp) (local.get $src) (local.get $k)))))
+    (local.set $e (i32.add (region.addr $GL_SW_XCACHE 64)
+      (i32.shl (i32.shr_u (i32.mul
+        (i32.xor (i32.load (local.get $src))
+          (i32.xor (i32.mul (i32.load offset=4 (local.get $src)) (i32.const 0x85EBCA77))
+                   (i32.mul (i32.load offset=8 (local.get $src)) (i32.const 0xC2B2AE3D))))
+        (i32.const 0x9E3779B1)) (i32.const 26)) (i32.const 8))))
+    (block $miss
+      (br_if $miss (i32.ne (i32.load (local.get $e)) (global.get $gl_sw_xc_epoch)))
+      (local.set $n (i32.and (local.get $stride) (i32.const -8)))
+      (block $done (loop $words
+        (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+        (br_if $miss (i64.ne (i64.load (i32.add (local.get $src) (local.get $i)))
+          (i64.load offset=16 (i32.add (local.get $e) (local.get $i)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 8)))
+        (br $words)))
+      (if (i32.and (local.get $stride) (i32.const 4)) (then
+        (br_if $miss (i32.ne (i32.load (i32.add (local.get $src) (local.get $n)))
+          (i32.load offset=16 (i32.add (local.get $e) (local.get $n)))))))
+      (memory.copy (call $gl_sw_clip_at (local.get $k)) (i32.add (local.get $e) (i32.const 128)) (i32.const 108))
+      (return (i32.load offset=4 (local.get $e))))
+    (local.set $bits (call $gl_sw_xform_vertex (local.get $mvp) (local.get $src) (local.get $k)))
+    (i32.store (local.get $e) (global.get $gl_sw_xc_epoch))
+    (i32.store offset=4 (local.get $e) (local.get $bits))
+    (memory.copy (i32.add (local.get $e) (i32.const 16)) (local.get $src) (local.get $stride))
+    (memory.copy (i32.add (local.get $e) (i32.const 128)) (call $gl_sw_clip_at (local.get $k)) (i32.const 108))
+    (local.get $bits))
+
   ;; ---- triangles ----------------------------------------------------------
   ;; Signed projected area without dividing by W. Clipping to positive W
   ;; preserves this orientation even when an original vertex is behind eye.
@@ -2572,7 +2656,7 @@
     (local $plane i32) (local $dst i32) (local $clip i32)
     (local.set $k (i32.const 0))
     (loop $lp
-      (local.set $bits (call $gl_sw_xform_vertex (local.get $mvp)
+      (local.set $bits (call $gl_sw_xform_cached (local.get $mvp)
         (i32.add (local.get $v0) (i32.mul (local.get $k) (global.get $gl_sw_vertex_stride))) (local.get $k)))
       (if (i32.and (local.get $bits) (i32.const 1))
         (then (local.set $inside (i32.or (local.get $inside)
@@ -3832,7 +3916,7 @@
     ;; Stacks BY NAME -- 0 modelview, 1 projection -- and not "the current
     ;; matrix", which is correct only for as long as an app happens to leave
     ;; GL_MODELVIEW selected.
-    (call $gl_mtx_mul_into (local.get $mvp)
+    (call $gl_sw_mvp (local.get $mvp)
       (call $gl_mtx_stack_top (local.get $b) (i32.const 1))
       (call $gl_mtx_stack_top (local.get $b) (i32.const 0)))
     (global.set $gl_sw_mv (call $gl_mtx_stack_top (local.get $b) (i32.const 0)))
@@ -3876,6 +3960,7 @@
       (i32.and (i32.shr_u (i32.load offset=8 (local.get $start)) (i32.const 28)) (i32.const 7))
       (i32.const 7) (i32.ne (i32.and (i32.load offset=8 (local.get $start)) (i32.shl (i32.const 1) (i32.const 27))) (i32.const 0))))
     (global.set $gl_sw_vertex_stride (call $gl_source_packed_stride (local.get $start)))
+    (call $gl_sw_xc_begin)
     (local.set $base (i32.add (local.get $start) (i32.const 32)))
     (local.set $i (i32.const 0))
     (block $done (loop $lp

@@ -944,8 +944,33 @@
       (then (local.set $stride (i32.mul (local.get $size) (local.get $bytes)))))
     (i32.add (local.get $guest) (i32.mul (local.get $index) (local.get $stride))))
 
+  ;; Lever for DrawElements/DrawArrays: an f32 array element that lies within
+  ;; one guest page is translated once ($gl_af_base: its wasm address, else
+  ;; 0) and its components loaded directly, the same values $gl_array_read
+  ;; and $gl_array_read_or_zero return for 0x1406 (normalize does not apply
+  ;; to floats). Any other type, or an element straddling a page end, keeps
+  ;; the per-component translated read.
+  (func $gl_af_base (param $ga i32) (param $type i32) (param $size i32) (result i32)
+    (if (i32.and (i32.eq (local.get $type) (i32.const 0x1406))
+          (i32.le_u (i32.add (i32.and (local.get $ga) (i32.const 0xFFF)) (i32.shl (local.get $size) (i32.const 2)))
+            (i32.const 0x1000)))
+      (then (return (call $g2w (local.get $ga)))))
+    (i32.const 0))
+  (func $gl_af_z (param $w i32) (param $p i32) (param $ga i32) (param $type i32) (result f32)
+    (local $v f32)
+    (if (i32.eqz (local.get $w))
+      (then (return (call $gl_array_read_or_zero (local.get $ga) (local.get $type)))))
+    (local.set $v (f32.load (i32.add (local.get $w) (i32.sub (local.get $ga) (local.get $p)))))
+    (if (i32.or (f32.eq (local.get $v) (f32.const 0)) (f32.ne (local.get $v) (local.get $v)))
+      (then (return (f32.const 0))))
+    (local.get $v))
+  (func $gl_af_n (param $w i32) (param $p i32) (param $ga i32) (param $type i32) (param $normalize i32) (result f32)
+    (if (i32.eqz (local.get $w))
+      (then (return (call $gl_array_read (local.get $ga) (local.get $type) (local.get $normalize)))))
+    (f32.load (i32.add (local.get $w) (i32.sub (local.get $ga) (local.get $p)))))
+
   (func $gl_state_array_element (param $index i32)
-    (local $p i32) (local $b i32) (local $x f32) (local $y f32) (local $z f32)
+    (local $p i32) (local $b i32) (local $w i32) (local $x f32) (local $y f32) (local $z f32)
     (if (i32.and (global.get $gl_client_bits) (i32.const 32)) (then
       (f32.store offset=1044 (call $gl_list_context) (call $gl_index_array_value (local.get $index)))))
     (if (i32.and (global.get $gl_client_bits) (i32.const 64)) (then
@@ -956,15 +981,17 @@
       (local.set $p (call $gl_array_addr (global.get $gl_np_guest) (i32.const 3)
         (global.get $gl_np_type) (global.get $gl_np_stride) (local.get $index)))
       (local.set $b (call $gl_array_type_bytes (global.get $gl_np_type)))
-      (global.set $gl_normal_x (call $gl_array_read (local.get $p) (global.get $gl_np_type) (i32.const 1)))
-      (global.set $gl_normal_y (call $gl_array_read (i32.add (local.get $p) (local.get $b)) (global.get $gl_np_type) (i32.const 1)))
-      (global.set $gl_normal_z (call $gl_array_read (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_np_type) (i32.const 1)))))
+      (local.set $w (call $gl_af_base (local.get $p) (global.get $gl_np_type) (i32.const 3)))
+      (global.set $gl_normal_x (call $gl_af_n (local.get $w) (local.get $p) (local.get $p) (global.get $gl_np_type) (i32.const 1)))
+      (global.set $gl_normal_y (call $gl_af_n (local.get $w) (local.get $p) (i32.add (local.get $p) (local.get $b)) (global.get $gl_np_type) (i32.const 1)))
+      (global.set $gl_normal_z (call $gl_af_n (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_np_type) (i32.const 1)))))
     (if (i32.and (i32.ne (i32.and (global.get $gl_client_bits) (i32.const 4)) (i32.const 0))
         (i32.and (i32.ne (i32.and (global.get $gl_state_pointer_bits) (i32.const 4)) (i32.const 0))
           (i32.ne (call $gl_array_type_bytes (global.get $gl_cp_type)) (i32.const 0)))) (then
       (local.set $p (call $gl_array_addr (global.get $gl_cp_guest) (global.get $gl_cp_size)
         (global.get $gl_cp_type) (global.get $gl_cp_stride) (local.get $index)))
       (local.set $b (call $gl_array_type_bytes (global.get $gl_cp_type)))
+      (local.set $w (call $gl_af_base (local.get $p) (global.get $gl_cp_type) (global.get $gl_cp_size)))
       ;; Straight into the source state, as the 0x10003 intercept would from
       ;; an argument frame. That frame used to be a heap block per element,
       ;; and the free's duplicate scan of its bin was 22% of Quake III's
@@ -973,13 +1000,13 @@
         (then
           (global.set $gl_source_tag (i32.const 0))
           (if (i32.gt_u (global.get $gl_cp_size) (i32.const 0)) (then
-            (global.set $gl_color_r (call $gl_array_read (local.get $p) (global.get $gl_cp_type) (i32.const 1)))))
+            (global.set $gl_color_r (call $gl_af_n (local.get $w) (local.get $p) (local.get $p) (global.get $gl_cp_type) (i32.const 1)))))
           (if (i32.gt_u (global.get $gl_cp_size) (i32.const 1)) (then
-            (global.set $gl_color_g (call $gl_array_read (i32.add (local.get $p) (local.get $b)) (global.get $gl_cp_type) (i32.const 1)))))
+            (global.set $gl_color_g (call $gl_af_n (local.get $w) (local.get $p) (i32.add (local.get $p) (local.get $b)) (global.get $gl_cp_type) (i32.const 1)))))
           (if (i32.gt_u (global.get $gl_cp_size) (i32.const 2)) (then
-            (global.set $gl_color_b (call $gl_array_read (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_cp_type) (i32.const 1)))))
+            (global.set $gl_color_b (call $gl_af_n (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_cp_type) (i32.const 1)))))
           (if (i32.gt_u (global.get $gl_cp_size) (i32.const 3))
-            (then (global.set $gl_color_a (call $gl_array_read (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_cp_type) (i32.const 1))))
+            (then (global.set $gl_color_a (call $gl_af_n (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_cp_type) (i32.const 1))))
             (else (global.set $gl_color_a (f32.const 1))))))))
     (if (i32.and (i32.ne (i32.and (global.get $gl_client_bits) (i32.const 8)) (i32.const 0))
         (i32.and (i32.ne (i32.and (global.get $gl_state_pointer_bits) (i32.const 8)) (i32.const 0))
@@ -987,16 +1014,17 @@
       (local.set $p (call $gl_array_addr (global.get $gl_tp0_guest) (global.get $gl_tp0_size)
         (global.get $gl_tp0_type) (global.get $gl_tp0_stride) (local.get $index)))
       (local.set $b (call $gl_array_type_bytes (global.get $gl_tp0_type)))
-      (global.set $gl_tex_s (call $gl_array_read_or_zero (local.get $p) (global.get $gl_tp0_type)))
+      (local.set $w (call $gl_af_base (local.get $p) (global.get $gl_tp0_type) (global.get $gl_tp0_size)))
+      (global.set $gl_tex_s (call $gl_af_z (local.get $w) (local.get $p) (local.get $p) (global.get $gl_tp0_type)))
       (if (i32.gt_u (global.get $gl_tp0_size) (i32.const 1))
-        (then (global.set $gl_tex_t (call $gl_array_read_or_zero (i32.add (local.get $p) (local.get $b)) (global.get $gl_tp0_type))))
+        (then (global.set $gl_tex_t (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (local.get $b)) (global.get $gl_tp0_type))))
         (else (global.set $gl_tex_t (f32.const 0))))
       ;; Missing components take GL's defaults, r = 0 and q = 1.
       (if (i32.gt_u (global.get $gl_tp0_size) (i32.const 2))
-        (then (global.set $gl_tex_r (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_tp0_type))))
+        (then (global.set $gl_tex_r (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_tp0_type))))
         (else (global.set $gl_tex_r (f32.const 0))))
       (if (i32.gt_u (global.get $gl_tp0_size) (i32.const 3))
-        (then (global.set $gl_tex_q (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_tp0_type))))
+        (then (global.set $gl_tex_q (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_tp0_type))))
         (else (global.set $gl_tex_q (f32.const 1))))))
     (if (i32.and (i32.ne (i32.and (global.get $gl_client_bits) (i32.const 16)) (i32.const 0))
         (i32.and (i32.ne (i32.and (global.get $gl_state_pointer_bits) (i32.const 16)) (i32.const 0))
@@ -1004,15 +1032,16 @@
       (local.set $p (call $gl_array_addr (global.get $gl_tp1_guest) (global.get $gl_tp1_size)
         (global.get $gl_tp1_type) (global.get $gl_tp1_stride) (local.get $index)))
       (local.set $b (call $gl_array_type_bytes (global.get $gl_tp1_type)))
-      (global.set $gl_tex1_s (call $gl_array_read_or_zero (local.get $p) (global.get $gl_tp1_type)))
+      (local.set $w (call $gl_af_base (local.get $p) (global.get $gl_tp1_type) (global.get $gl_tp1_size)))
+      (global.set $gl_tex1_s (call $gl_af_z (local.get $w) (local.get $p) (local.get $p) (global.get $gl_tp1_type)))
       (if (i32.gt_u (global.get $gl_tp1_size) (i32.const 1))
-        (then (global.set $gl_tex1_t (call $gl_array_read_or_zero (i32.add (local.get $p) (local.get $b)) (global.get $gl_tp1_type))))
+        (then (global.set $gl_tex1_t (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (local.get $b)) (global.get $gl_tp1_type))))
         (else (global.set $gl_tex1_t (f32.const 0))))
       (if (i32.gt_u (global.get $gl_tp1_size) (i32.const 2))
-        (then (global.set $gl_tex1_r (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_tp1_type))))
+        (then (global.set $gl_tex1_r (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_tp1_type))))
         (else (global.set $gl_tex1_r (f32.const 0))))
       (if (i32.gt_u (global.get $gl_tp1_size) (i32.const 3))
-        (then (global.set $gl_tex1_q (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_tp1_type))))
+        (then (global.set $gl_tex1_q (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_tp1_type))))
         (else (global.set $gl_tex1_q (f32.const 1))))))
     (if (i32.and (i32.ne (i32.and (global.get $gl_client_bits) (i32.const 1)) (i32.const 0))
         (i32.and (i32.ne (i32.and (global.get $gl_state_pointer_bits) (i32.const 1)) (i32.const 0))
@@ -1020,18 +1049,19 @@
       (local.set $p (call $gl_array_addr (global.get $gl_vp_guest) (global.get $gl_vp_size)
         (global.get $gl_vp_type) (global.get $gl_vp_stride) (local.get $index)))
       (local.set $b (call $gl_array_type_bytes (global.get $gl_vp_type)))
+      (local.set $w (call $gl_af_base (local.get $p) (global.get $gl_vp_type) (global.get $gl_vp_size)))
       (local.set $x (f32.const 0)) (local.set $y (f32.const 0))
       (if (i32.gt_u (global.get $gl_vp_size) (i32.const 0)) (then
-        (local.set $x (call $gl_array_read_or_zero (local.get $p) (global.get $gl_vp_type)))))
+        (local.set $x (call $gl_af_z (local.get $w) (local.get $p) (local.get $p) (global.get $gl_vp_type)))))
       (if (i32.gt_u (global.get $gl_vp_size) (i32.const 1)) (then
-        (local.set $y (call $gl_array_read_or_zero (i32.add (local.get $p) (local.get $b)) (global.get $gl_vp_type)))))
+        (local.set $y (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (local.get $b)) (global.get $gl_vp_type)))))
       (local.set $z (f32.const 0))
       (if (i32.gt_u (global.get $gl_vp_size) (i32.const 2)) (then
-        (local.set $z (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_vp_type)))))
+        (local.set $z (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 2))) (global.get $gl_vp_type)))))
       ;; A 4-component position array carries w; fewer components mean w = 1.
       (call $gl_append_vertex4 (local.get $x) (local.get $y) (local.get $z)
         (if (result f32) (i32.gt_u (global.get $gl_vp_size) (i32.const 3))
-          (then (call $gl_array_read_or_zero (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_vp_type)))
+          (then (call $gl_af_z (local.get $w) (local.get $p) (i32.add (local.get $p) (i32.mul (local.get $b) (i32.const 3))) (global.get $gl_vp_type)))
           (else (f32.const 1)))))))
 
   ;; Texture unit $unit's (s, t, r, q) from four f32 at wasm $p; a unit other

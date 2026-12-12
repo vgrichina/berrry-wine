@@ -884,6 +884,14 @@
   ;; used of 2048.
   (region.declare $GL_SW_SCRATCH (size 0x00001800) (align 0x00001000)
     (owner "09a8g-gl-raster.wat:$gl_sw_scratch"))
+  ;; Per-draw vertex transform cache for $gl_sw_triangle: an atomic draw
+  ;; epoch at +0, the MVP memo's valid word at +4, then from +64 sixty-four
+  ;; 256-byte entries {epoch, near/far bits, source vertex bytes at +16, clip
+  ;; record at +128}, then at +0x4040 the MVP memo: projection, modelview,
+  ;; their product (64 bytes each). Used only under the GL object lock; the
+  ;; epoch makes every draw's entries its own.
+  (region.declare $GL_SW_XCACHE (size 0x00004100) (align 0x00000100)
+    (owner "09a8g-gl-raster.wat:$gl_sw_xform_cached"))
   ;; The GL state the software rasterizer decides pixels by: a 64-byte block
   ;; at +0, then sixteen 96-byte glPushAttrib frames at +64 (1600 bytes).
   (region.declare $GL_SW_STATE (size 0x00001100) (align 0x00000100)
