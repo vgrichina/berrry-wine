@@ -180,3 +180,51 @@ recorded run IDs, module hashes, limitations, and failed attempts above.
 Fresh acquisition from https://archive.org/download/NocturneDemo/NocturneDemo.zip verified84965751 bytes and SHA-1 b56df8ca1a91a21803482897748c46d6678a5866. Extract ZIP with7-Zip23.01, then data1.cab groups Program Executable Files and System Files. On this host unshield is absent: the existing tools/is5-extract.js fallback extracted both successfully. Copy those component roots into game/, preserving system/nocturne.ini and system/RENDER.INI exactly, without gameplay configuration changes.
 
 Run `node tools/fetch-candidate-corpus.js --id=nocturne-demo`, then `node test/test-nocturne-recovery.js` on the freshly recovered tree. All17 original output files are pinned in test/candidate-corpus/nocturne-demo-files.json by path,size and SHA-256 and were compared byte-for-byte to the extracted components. The verifier is for pristine payloads: game-written configuration may subsequently differ. Private-fixture restrictions remain. No runtime/gameplay/deployment validation was performed in this recovery check. Source archive retained separately from Git; archive mirrors are not an availability guarantee.
+
+## 2026-12-12 — Published-main browser first control, then Stop
+
+Evidence: `scratch/runs/nocturne-browser-first-control-runtime-fix-20261212T3972/`.
+Published source a2df3787e7f938d5f9da39e396df6898f24a1179, Node24.18.1,
+canonical module SHA256
+6472e43860d8b9d655c3ba351521ddfc4b65b6d954808d81deb39b3af52a4a99.
+All157 compiler inputs and165/166 served paths in the two scopes match their
+recorded pins. Missing-only recovery used the pinned archive recipe in a
+task-owned staging directory; all17 original files match before and after.
+Original useDirect3D=1, tridx6.dll and game/system layout were preserved.
+The browser manifest was served from the run, without candidate manifest or
+configuration writes; generated settings remained in the browser's VFS/registry.
+
+Fresh Chrome151.0.7922.108 profile,1024x768, registered nocturne_demo launch,
+default guest Workers/deadline clock/audio/renderer. UI GPU selection WebGL;
+no D3D render-Worker endpoint was observed. The original game automatically
+changed its presentation to512x384; no renderer, clock or resolution override
+was supplied. AudioContext was running at44100Hz at the movement checkpoint;
+audio quality and the internal rendering backend remain unqualified.
+
+Scope1 reached the chapter selector, then the capture helper failed while
+taking a separate canvas screenshot during a visibility transition (Chapter4).
+The guest was still active; this was not a reproduced emulator blocker.
+The helper's final Stop released memory, browser exited0/both streams EOF,
+native scope exited1 with leaked=false. No stale endpoint was contacted.
+Scope2 used a fresh profile and full-page screenshots, the same source/module
+and defaults. Ordinary Space advanced the intro and swap warning, then the
+original calibration pages. Enter selected START, Down twice selected Volume3,
+Enter opened chapters, Down five times selected Chapter6 Crescent Theater,
+and Enter started the opening. The opening advanced naturally without inputs.
+
+Reviewed movement-baseline-a/b show a stationary world position with idle
+animation. Exactly one trusted Up down/up pair held701.345ms (700ms request;
+host command duration703ms) moved the Stranger from the right wall toward
+the center relative to the unchanged doorway and wall. Released and two later
+captures retain the displaced position, with settling/idle animation; this is
+world-control evidence, not the earlier narrative animation. No HUD indicators
+were visible in this original view; HUD-specific behavior is not established.
+No other world input, weapon, firing, jumping or brightness test was sent.
+Automatic Stop at10:20:15Z released memory without pinning; browser exited0,
+both streams EOF, native scope exited0/leaked=false. No further game run.
+
+Already works: no production change or invented causal RED/GREEN fix.
+Node24 PATH locked full build, original recovery verification, Worker input
+focus, host terminal Stop, and check-load-pe-callers passed. Notes only are
+published; exact CI status is recorded separately and is not assumed passed.
+No Boat box was created (box ID/state/expiry/stop receipt all null).
