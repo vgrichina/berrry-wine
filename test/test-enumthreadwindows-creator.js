@@ -3,6 +3,8 @@
 // Whole production module; real PE loader/thunks, independently initialized
 // guest threads, public window creation and guest WNDPROC callbacks. Diagnostic
 // owner/generation getters are read-only controls, never setup or the oracle.
+// Owner destruction includes owned windows:
+// https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-destroywindow
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,7 +14,8 @@ const {createHostImports} = require('../lib/host-imports');
 const {makeFixture, iat} = require('../tools/kernel32-native-fixture');
 const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
 
-async function run({bytes: suppliedBytes, report = true} = {}) {
+async function run({bytes: suppliedBytes, report = true, workerTid = 2} = {}) {
+  assert(Number.isInteger(workerTid)&&workerTid>=2&&workerTid<=16);
   const file = process.argv.find(a => a.endsWith('.wasm')) || process.env.WINE_TEST_WASM;
   const bytes = suppliedBytes || (file ? fs.readFileSync(file) : require('./compile-src').compileSrcWasm());
   if(report)console.log('module SHA256=' + crypto.createHash('sha256').update(bytes).digest('hex'));
@@ -30,17 +33,21 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
   observe(imports.host);
   const instance = new WebAssembly.Instance(module, imports), worker = instance.exports;
   ctx.exports = worker; ctx.instance = instance; ctx.wasmMemory = memory;
-  worker.init_thread(1,main.get_image_base(),main.get_code_start(),main.get_code_end(),
+  worker.init_thread(workerTid-1,main.get_image_base(),main.get_code_start(),main.get_code_end(),
     main.get_thunk_base(),main.get_thunk_end(),main.get_num_thunks(),main.get_rsrc_rva());
   // Scheduler allocation range, set before creation; never rewrite an owner.
   worker.set_hwnd_base(0x18001); worker.set_api_log(0);
   const alloc=n=>{const p=main.guest_alloc(n)>>>0;assert(p);return p;};
-  const raw=(p,n)=>new Uint8Array(memory.buffer,main.guest_to_wasm(p)>>>0,n);
+  // A translated first byte does not authorize a linear span. Keep guest
+  // code and data initialization valid across noncontiguous guest pages too.
+  const put=(p,b)=>b.forEach((v,i)=>main.guest_write8(p+i,v));
+  const read=(p,n)=>Buffer.from(Array.from({length:n},(_,i)=>main.guest_read8(p+i)));
+  const fill=(p,n,v)=>{for(let i=0;i<n;i++)main.guest_write8(p+i,v);};
   const wr=(p,v)=>main.guest_write32(p,v>>>0), rd=p=>main.guest_read32(p)>>>0;
-  const input=b=>{const p=alloc(b.length);raw(p,b.length).set(b);return p;};
+  const input=b=>{const p=alloc(b.length);put(p,b);return p;};
   const str=s=>input(Buffer.from(s+'\0'));
   const marker=alloc(4), continuation=input([0xc7,0x05,...u32(marker),...u32(0x2345abcd),0xc3]);
-  const actors = [main,worker].map((e,i)=>({e,tid:i+1,stack:alloc(16384)+12288,entries:{}}));
+  const actors = [main,worker].map((e,i)=>({e,tid:i?workerTid:1,stack:alloc(16384)+12288,entries:{}}));
   function call(a,entry,...args) {
     const {e,stack} = a;
     wr(marker,0);wr(stack,continuation);args.forEach((v,i)=>wr(stack+4+i*4,v));
@@ -69,7 +76,7 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
       a.entries[name]=call(a,rd(iat('GetProcAddress')),user,str(name));assert(a.entries[name]);
     }
     a.proc=input([0x81,0x7c,0x24,8,...u32(0x81),0xb8,0,0,0,0,0x0f,0x94,0xc0,0xc2,16,0]);
-    a.klass=str('EnumCreatorGuest'+a.tid);const wc=alloc(40);raw(wc,40).fill(0);
+    a.klass=str('EnumCreatorGuest'+a.tid);const wc=alloc(40);fill(wc,40,0);
     wr(wc+4,a.proc);wr(wc+16,0x400000);wr(wc+36,a.klass);assert(api(a,'RegisterClassA',wc));
   }
   const [a,b]=actors, title=str('Enum guest'), native=str('STATIC');
@@ -81,23 +88,44 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
   // Each emitted WNDENUMPROC executes on the x86 interpreter, preserves all
   // callee-saved registers, records the actual HWND/opaque LPARAM, optionally
   // calls public APIs, then executes RET 8. No JS callback return simulation.
-  function callback(actor,{stop=0,value=0x80000002,action=[]}={}) {
-    const data=alloc(2048);raw(data,2048).fill(0);
-    const code=input([0x8b,0x0d,...u32(data),0x8b,0x44,0x24,4,0x89,0x04,0xcd,...u32(data+16),
+  function callback(actor,{stop=0,value=0x80000002,action=[],data: suppliedData=0,code: suppliedCode=0}={}) {
+    const data=suppliedData||alloc(2048);fill(data,2048,0);
+    // Keep the original allocation sizes/placement. Interleaved unused DWORDs
+    // and header/tail bytes are independent guards around the guest's stores.
+    const guards=[];
+    for(let i=4;i<2048;i++)if(i<16||(i>=1024&&i<1040)||
+      (i<1040?(i-16)%8>=4:(i-1040)%8>=4))guards.push(i);
+    for(const i of guards)main.guest_write8(data+i,0xa5);
+    const body=[0x8b,0x0d,...u32(data),0x8b,0x44,0x24,4,0x89,0x04,0xcd,...u32(data+16),
       0x8b,0x44,0x24,8,0x89,0x04,0xcd,...u32(data+1040),0xff,0x05,...u32(data),
-      ...(typeof action==='function'?action(data):action),0xb8,...u32(value),...(stop?[0x83,0x3d,...u32(data),stop,0x75,2,0x31,0xc0]:[]),0xc2,8,0]);
-    return {code,data,reset(){raw(data,2048).fill(0);},seen(){return Array.from({length:rd(data)},(_,i)=>rd(data+16+i*8));},
-      payloads(){return Array.from({length:rd(data)},(_,i)=>rd(data+1040+i*8));}};
+      ...(typeof action==='function'?action(data):action),0xb8,...u32(value),...(stop?[0x83,0x3d,...u32(data),stop,0x75,2,0x31,0xc0]:[]),0xc2,8,0];
+    const code=suppliedCode||input(body);if(suppliedCode)put(code,body);
+    const verify=()=>{assert(rd(data)<=126,'bounded callback record count');
+      for(const i of guards)assert.equal(main.guest_read8(data+i),0xa5,'callback data guard '+i);
+      assert.deepEqual(read(code,body.length),Buffer.from(body),'callback guest code unchanged');};
+    return {code,data,verify,
+      reset(){fill(data,2048,0);for(const i of guards)main.guest_write8(data+i,0xa5);},
+      seen(){verify();return Array.from({length:rd(data)},(_,i)=>rd(data+16+i*8));},
+      payloads(){verify();return Array.from({length:rd(data)},(_,i)=>rd(data+1040+i*8));}};
   }
   const checks=[];
   const check=(name,fn)=>{try{fn();checks.push({name,pass:true});if(report)console.log('PASS '+name);}
     catch(error){checks.push({name,pass:false});failures.push({name,error:error.stack});if(report)console.error('FAIL '+name+'\n'+error.stack);}};
   const same=(actual,expected)=>assert.deepEqual(actual.slice().sort((x,y)=>x-y),expected.slice().sort((x,y)=>x-y));
-  const enumerate=(actor,kind,id,cb,payload=0x87654321)=>kind==='EnumWindows'?
-    api(actor,kind,cb.code,payload):api(actor,kind,id,cb.code,payload);
+  const enumerate=(actor,kind,id,cb,payload=0x87654321)=>{
+    const result=kind==='EnumWindows'?api(actor,kind,cb.code,payload):api(actor,kind,id,cb.code,payload);
+    cb.verify();return result;
+  };
   check('setup: public identities, hidden/owned/native/child windows from two guest threads',()=>{
     for(const actor of actors){assert.equal(api(actor,'GetCurrentThreadId'),actor.tid);
-      actor.root=create(actor);actor.hidden=create(actor,0);actor.popup=create(actor,0x80000000,actor.root);
+      // The final self-destroying walk must visit the popup before its owner:
+      // DestroyWindow(owner) also retires owned windows. Ordinary USER calls
+      // leave an earlier free slot for the popup; no metadata is rewritten.
+      // This controls this fixture's walk order, not a Windows order promise.
+      const earlier=create(actor,0);
+      actor.root=create(actor);actor.hidden=create(actor,0);
+      assert.equal(api(actor,'DestroyWindow',earlier),1);
+      actor.popup=create(actor,0x80000000,actor.root);
       actor.child=create(actor,0x40000000,actor.root);actor.grandchild=create(actor,0x40000000,actor.child);
       actor.native=create(actor,0,0,native);actor.tops=[actor.root,actor.hidden,actor.popup,actor.native];
       assert.equal(api(actor,'GetWindow',actor.popup,4),actor.root,'owned popup control');
@@ -160,7 +188,7 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
   for(const outer of ['EnumThreadWindows','EnumWindows','EnumChildWindows'])
     for(const inner of ['EnumThreadWindows','EnumWindows','EnumChildWindows'])check('real nested '+outer+'/'+inner+' distinct filter/payload',()=>{
       const nested=callback(a),result=alloc(4);wr(result,0xdeadbeef);
-      const args=inner==='EnumWindows'?[nested.code,0x1234abcd]:[inner==='EnumThreadWindows'?2:b.root,nested.code,0x1234abcd];
+      const args=inner==='EnumWindows'?[nested.code,0x1234abcd]:[inner==='EnumThreadWindows'?b.tid:b.root,nested.code,0x1234abcd];
       const action=[...args.slice().reverse().flatMap(v=>[0x68,...u32(v)]),0xb8,...u32(a.entries[inner]),0xff,0xd0,0xa3,...u32(result)];
       const cb=callback(a,{action});const r=enumerate(a,outer,outer==='EnumThreadWindows'?1:a.root,cb);
       const expected=outer==='EnumThreadWindows'?a.tops:outer==='EnumWindows'?[...a.tops,...b.tops]:[a.child,a.grandchild];
@@ -172,7 +200,7 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
       if(outer!=='EnumChildWindows')assert.equal(r,1);
     });
   check('successive mixed walks clear stopped/empty/thread state',()=>{
-    for(let i=0;i<3;i++)for(const [kind,id,expected]of [['EnumThreadWindows',2,b.tops],['EnumWindows',0,[...a.tops,...b.tops]],
+    for(let i=0;i<3;i++)for(const [kind,id,expected]of [['EnumThreadWindows',b.tid,b.tops],['EnumWindows',0,[...a.tops,...b.tops]],
       ['EnumThreadWindows',99,[]],['EnumChildWindows',a.root,[a.child,a.grandchild]],['EnumThreadWindows',1,a.tops]]){
       const cb=callback(a);enumerate(a,kind,id,cb);same(cb.seen(),expected);}
   });
@@ -184,15 +212,15 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
     const cb=callback(a,{action:data=>[0x83,0x3d,...u32(data),1,0x75,operation.length,...operation]});
     try {assert.equal(enumerate(a,'EnumThreadWindows',1,cb),1);same(cb.seen(),a.tops);
       assert(replacement);assert.equal(main.wnd_slot_hwnd(slot),replacement,'actual retired slot reuse');
-      assert.equal(api(a,'GetWindowThreadProcessId',replacement,0),2);assert.equal(api(a,'IsWindow',victim),0);
-      const next=callback(a);enumerate(a,'EnumThreadWindows',2,next);same(next.seen(),[...b.tops,replacement]);
+      assert.equal(api(a,'GetWindowThreadProcessId',replacement,0),b.tid);assert.equal(api(a,'IsWindow',victim),0);
+      const next=callback(a);enumerate(a,'EnumThreadWindows',b.tid,next);same(next.seen(),[...b.tops,replacement]);
       const process=callback(a);enumerate(a,'EnumWindows',0,process);same(process.seen(),[...a.tops,...b.tops,replacement]);
       const descendants=callback(a);enumerate(a,'EnumChildWindows',a.root,descendants);same(descendants.seen(),[a.child,a.grandchild]);
     } finally {onDestroy=null;onTicks=null;if(replacement)assert.equal(api(b,'DestroyWindow',replacement),1);}
   });
   for(const outer of ['EnumThreadWindows','EnumWindows','EnumChildWindows'])check('nested FALSE followed by outer stop '+outer,()=>{
     const nested=callback(a,{stop:1}), result=alloc(4);
-    const action=[0x68,...u32(0xffffffff),0x68,...u32(nested.code),0x6a,2,
+    const action=[0x68,...u32(0xffffffff),0x68,...u32(nested.code),0x6a,b.tid,
       0xb8,...u32(a.entries.EnumThreadWindows),0xff,0xd0,0xa3,...u32(result)];
     const cb=callback(a,{stop:1,action});const r=enumerate(a,outer,outer==='EnumThreadWindows'?1:a.root,cb);
     assert.equal(cb.seen().length,1);assert.equal(nested.seen().length,1);assert.equal(rd(result),0);
@@ -202,7 +230,7 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
   check('empty nested thread walk restores outer seen and requested creator',()=>{
     const nested=callback(a),result=alloc(4),action=[0x6a,0,0x68,...u32(nested.code),0x6a,99,
       0xb8,...u32(a.entries.EnumThreadWindows),0xff,0xd0,0xa3,...u32(result)];
-    const cb=callback(a,{action});assert.equal(enumerate(a,'EnumThreadWindows',2,cb),1);
+    const cb=callback(a,{action});assert.equal(enumerate(a,'EnumThreadWindows',b.tid,cb),1);
     same(cb.seen(),b.tops);assert.equal(rd(result),0);assert.deepEqual(nested.seen(),[]);
   });
   for(const kind of ['EnumWindows','EnumChildWindows'])check(kind+' destroys future callback target and reuses retired slot on next walk',()=>{
@@ -223,6 +251,52 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
       assert.deepEqual(repeat.seen(),next.seen(),'stable order in unchanged fixture, no general Z-order claim');
     } finally {assert.equal(api(a,'DestroyWindow',replacement),1);}
   });
+  for(const kind of ['EnumThreadWindows','EnumWindows'])check(kind+' owner retirement excludes unvisited owned popup and child',()=>{
+    // Keep the opposite order as an independent lifetime control. A callback
+    // destroys a future owner and popup; neither may be enumerated afterwards.
+    const owner=create(a,0),popup=create(a,0x80000000,owner),child=create(a,0x40000000,owner);
+    // The surrounding tops survive to exercise every original case below.
+    const operation=[0x68,...u32(owner),0xb8,...u32(a.entries.DestroyWindow),0xff,0xd0];
+    const destroy=callback(a,{action:data=>[0x83,0x3d,...u32(data),1,0x75,operation.length,...operation]});
+    assert.equal(enumerate(a,kind,1,destroy),1);
+    same(destroy.seen(),kind==='EnumThreadWindows'?a.tops:[...a.tops,...b.tops]);
+    for(const hwnd of [owner,popup,child])assert.equal(api(a,'IsWindow',hwnd),0,'recursively retired lifetime');
+    assert.equal(api(a,'DestroyWindow',popup),0,'retired popup cannot be destroyed twice');
+  });
+  check('guest-addressed callback data and split-page code retain independent guards',()=>{
+    const kernel=call(a,rd(iat('GetModuleHandleA')),str('kernel32.dll'));
+    for(const name of ['HeapCreate','HeapAlloc','HeapSize','HeapValidate','HeapFree','HeapDestroy','VirtualAlloc','VirtualFree']){
+      a.entries[name]=call(a,rd(iat('GetProcAddress')),kernel,str(name));assert(a.entries[name]);
+    }
+    const heap=api(a,'HeapCreate',0x04000000,4096,0);assert(heap);
+    const shared=api(a,'HeapAlloc',heap,8,2080);assert(shared>=0x80000000&&shared<0x81000000);
+    assert.equal(api(a,'HeapSize',heap,0,shared),2080);assert.equal(api(a,'HeapValidate',heap,0,shared),1);
+    // Keep g2w's authority guard intact: this allocation has no linear alias.
+    assert.throws(()=>main.guest_to_wasm(shared),/ESHAREDHEAP_LINEAR_ACCESS/);
+    const maps=[];
+    const reserve=p=>{assert.equal(api(a,'VirtualAlloc',p,65536,0x3000,4),p);maps.push(p);return p;};
+    try {
+      const first=reserve(0x30000000),spacer=reserve(0x28000000),second=reserve(0x30010000);
+      assert.notEqual(main.guest_to_wasm(second)>>>0,(main.guest_to_wasm(first)+65536)>>>0,'noncontiguous backing');
+      fill(spacer,65536,0xc7);
+      for(const actor of actors)for(const kind of ['EnumThreadWindows','EnumWindows','EnumChildWindows'])
+        for(const layout of ['shared-data/split-code','split-data']){
+          const data=layout==='split-data'?second-1024:shared+16;
+          fill(data-16,16,0x69);fill(data+2048,16,0x96);
+          const cb=callback(actor,{data,code:layout==='split-data'?0:second-20});
+          const result=enumerate(actor,kind,kind==='EnumThreadWindows'?b.tid:a.root,cb,0x87654321);
+          same(cb.seen(),kind==='EnumThreadWindows'?b.tops:kind==='EnumWindows'?[...a.tops,...b.tops]:[a.child,a.grandchild]);
+          assert(cb.payloads().every(v=>v===0x87654321));if(kind!=='EnumChildWindows')assert.equal(result,1);
+          assert.deepEqual(read(data-16,16),Buffer.alloc(16,0x69),'leading data guard');
+          assert.deepEqual(read(data+2048,16),Buffer.alloc(16,0x96),'trailing data guard');
+        }
+      assert.deepEqual(read(spacer,65536),Buffer.alloc(65536,0xc7),'entire physical spacer');
+      assert.throws(()=>worker.guest_to_wasm(shared),/ESHAREDHEAP_LINEAR_ACCESS/);
+    } finally {
+      for(const p of maps.reverse())assert.equal(api(a,'VirtualFree',p,0,0x8000),1);
+      assert.equal(api(a,'HeapFree',heap,0,shared),1);assert.equal(api(a,'HeapDestroy',heap),1);
+    }
+  });
   check('callback destroys itself: continuation still visits remaining creator windows',()=>{
     const victim=create(a), cb=callback(a,{action:[0xff,0x74,0x24,4,0xb8,...u32(a.entries.DestroyWindow),0xff,0xd0]});
     // All enumerated windows are owned by this caller. The callback retires
@@ -231,7 +305,7 @@ async function run({bytes: suppliedBytes, report = true} = {}) {
     for(const hwnd of cb.seen())assert.equal(api(a,'IsWindow',hwnd),0);
     assert.equal(enumerate(a,'EnumThreadWindows',1,callback(a)),0);
   });
-  check('owner teardown',()=>{for(const hwnd of b.tops)assert.equal(api(b,'DestroyWindow',hwnd),1);
+  check('owner teardown',()=>{for(const hwnd of b.tops.slice().reverse())assert.equal(api(b,'DestroyWindow',hwnd),1);
     assert.equal(Object.keys(renderer.windows).length,0);
     for(const kind of ['EnumThreadWindows','EnumWindows','EnumChildWindows']){
       const cb=callback(a),result=enumerate(a,kind,kind==='EnumThreadWindows'?1:0,cb);
