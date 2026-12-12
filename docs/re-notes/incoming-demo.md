@@ -369,3 +369,79 @@ playthrough.
 
 Audio output, DirectPlay, completion of flying/driving phases after the turret,
 Threads vs cooperative mode differences, WebKit.
+
+## Current default browser: first turret turn, then stop (2026-12-12)
+
+Run `scratch/runs/incoming-current-browser-runtime-blocker-fix-20261212T3852/`
+used one fresh registered `incoming_demo` browser execution on published main
+`7ba708fe1aa0ff5e8cd761690a18117c550d6857`. Visible Start Game led to the
+Campaign Action menu, then the Kenya / ADATA installation mission briefing
+and its automatic camera introduction, and finally the turret HUD at score
+0, phase 1/10. Each menu input followed inspection of the current screen.
+An initial 184.7 ms Enter on Campaign Action left that menu visible; a later
+654.7 ms hold selected it. This was not a replay of the historical batch route.
+
+Two no-input observations retained the valley between the hills before the
+only directional input. Exactly one trusted browser Right-arrow hold lasted
+**656.45 ms**, with one matching release. The view shifted from the valley
+opening to the large hillside, which remained in view in the later no-input
+capture, about 7.69 seconds after release. The immediate release and later
+frames differ slightly, so they establish retained heading change rather than
+an exact measured angle or zero angular velocity. No second turn was attempted.
+Space, Shift and all other weapon/movement keys were absent from the journal;
+the retained later HUD remains score 0, phase 1/10. The run stopped there.
+No combat, phase completion, helicopter route or deeper play was attempted.
+
+This is UI/input/renderer compatibility evidence for the original game inside
+the Win98 emulator. No guest disassembly, dumps, patches, substituted binary,
+DLL, config or seeded state was used. No generic compatibility blocker was
+demonstrated, so no emulator or registration change was made.
+
+The partial fixture initially contained 84 nonempty files, with no game EXE
+or browser manifest. The supplied archive URL, byte length 3,971,633 and SHA-1
+`c00f73f19088d50c8fb3690fc7a0fea503ea5f5f` matched. Every surviving file
+matched its archive member; missing-only extraction recovered 250 originals
+for a total of 334, then generated the ordinary manifest from their actual
+sizes. The game EXE is 926,208 bytes with SHA-256
+`4830a5d5091a6c4f528cd2aa3d7821873346b6e5a823ac4e71692d18d2f4402c`.
+All 334 originals and the manifest matched their before-runtime hashes after
+shutdown, including shipped `save/incoming.cfg` and `save/store.lev`.
+All 335 distinct original/manifest HTTP responses matched the source/member
+pins; this observes bytes delivered to the browser loader, not every guest
+file read. Archive/member hashes and the missing-only recovery recipe are
+retained without a duplicate media archive. The ready-to-run WinZip SFX tree
+needed no installer; native installer behavior remains untested. Media stays
+local only; archive availability is not a redistribution licence.
+
+The fresh locked Node 24.18.1 full build passed. All 157 compiler inputs
+matched published main; the read-only Git byte view excluded the separately
+owned SetCursorPos WIP without editing it. The actual browser compilation
+matched module SHA-256
+`e267d568ef1f80801981c0ae21b180e66c8b4889f5cc5a72784dfd45a2ad53cd`.
+The normal working directory was `c:\incoming`. Chrome 151.0.7922.108 used
+one 512 MiB guest process, the default main Worker and deadline clock, ordinary
+audio and renderer settings, with no clock override, snapshot, backend force
+or disabled audio. The requested WebGL renderer fell back normally to the
+software GPU-stream executor after an OffscreenCanvas context warning; its
+default tiled helper and actual presentations were observed. AudioContext was
+observed running at 22,050 Hz, but audible output was not assessed. The unused
+legacy endpoint observer returned null/empty records; the host bridge record
+and fallback log establish the actual executor. The first CLI observation
+summary threw on that null record after its response/capture had completed;
+the formatter was corrected without replaying the action. This was not a
+Worker or renderer failure.
+
+The finite native supervisor recorded exit 0 with no tracked survivors. The
+normal stop acknowledgment confirms guest memory released, no pinned memory,
+browser exit 0 with both pipe EOFs, and server/profile cleanup. All 92 distinct
+receipt-tracked and supervisor PIDs were independently absent afterwards;
+sampled descendant discovery is not exhaustive process-creation tracing.
+The separate finite board watcher was launched directly and its outer tool
+wait returned 143 for an unknown reason; its initial PID was not recorded.
+No matching watcher process remained. This is a helper supervision limit,
+not an inferred failure of the normally closed game/browser scope.
+Slot 2 was released at closure, preserving the neighboring agents' slots.
+No Boat box was created (ID, state, expiry and stop receipt are null).
+Selected menu/briefing and before/released/later PNGs, input journal, identity,
+media verification and closure records are retained. No FPS, performance,
+complete-playthrough or Windows-reference parity claim is made.
