@@ -2095,3 +2095,71 @@ abstract service clock is not laptop calibration. No clock/rate hack, runtime
 fix, readiness-only code, extra build, synthetic regression, deeper gameplay,
 or new snapshot/replay/capture bundle was introduced. `audit.cjs` and
 `audit.json` retain the focused actual-evidence checks.
+
+## 2026-12-12 4352: default browser reaches fresh town; movement unverified
+
+One fresh default-browser `diablo2_demo` reached the actual Rogue Encampment
+through SINGLE PLAYER, the demo's Barbarian, a visibly entered fresh `test`
+name, and ordinary OK. Evidence:
+`scratch/runs/diablo2-default-browser-first-movement-runtime-fix-20261212T4352/`.
+This is Win98 emulator guest-input compatibility work, with no host-user input
+capture. The earlier2964 CLI PCM observation and historical full routes are
+not substituted for current browser acceptance.
+
+Both neutral town views show the hero anchored in the same position; cart,
+wall and hero regions have best translation `(0,0)`. Rain and idle animation
+change pixels. The nearby NPC independently changes position between the
+earlier town-check image and these views while the hero stays put. Both
+observations have physical keys up, mouse buttons0 and input queue empty.
+Five menu/title/name/OK click pairs and four trusted name-key pairs occurred.
+No town click occurred: the proposed single short ground click was refused
+locally before endpoint contact after the scope had closed. Player movement
+and persisted displacement therefore remain **UNVERIFIED**.
+
+The actual primary native supervisor `2009791:92803402` received SIGTERM at
+19:02:37.704 UTC, before its1000-second deadline; sender/cause is UNKNOWN.
+Cancellation propagated normally to controller2009802 and browser2009815.
+This is an actual primary cancellation, not an auxiliary-watcher or incidental
+ancestor failure. There was no retry, signal suppression, global-watchdog
+change, stale-endpoint contact, or causal emulator fix. The native child has
+SIGTERM/143 and `leaked:false`; Chrome has SIGKILL and both pipe EOFs. All93
+recorded receiver/descendant PIDs are absent. Profile/server cleanup completed.
+Normal Stop, memory-release ACK, guest/render/nested-helper retirement and
+collector flush are UNKNOWN: Stop lost its target and flush found a detached
+frame. The incomplete collector has no observed runtime exception; that is
+not complete exception coverage.
+
+The browser UI retained default Auto slice, WebGL selection, enabled threads,
+512MiB memory and deadline clock, with no CPU/render/audio/clock overrides.
+The actual D3DIM GPU-stream renderer warned that OffscreenCanvas WebGL context
+creation failed and used the **software executor**. Chrome separately reports
+ANGLE/Mesa llvmpipe software rendering. No hardware-GPU, FPS, performance,
+device audibility or audio-quality claim follows.
+
+All25 immutable installed payloads match `diablo2-fixtures-20261019.json` and
+the registered EXE/DLL/file manifest; source authority remains the original
+DiabloIIDemo.exe candidate record. No download, candidate mutation, alternate
+payload, terms acceptance, save/config import, snapshot, WARP or deployment
+occurred. Generated state lived only in the fresh VFS/registry/temp profile.
+The route stayed Single Player, with external browser requests blocked and
+no Battle.net, Internet-game or server-lookup action.
+
+Node24.18.1 locked full build, four focused input/clock/terminal-stop tests
+and `check-load-pe-callers.js` pass. Authored capture checks cover backing
+object failure, visible HTML/Offscreen/missing layers, optional failure,
+unchanged viewport/focus, stale-endpoint rejection and prearmed button release;
+primary-lease controls retain baseline RED/GREEN/exact-reversion RED and six
+terminal refusals. Three exception-collector controls pass. One resource
+limitation is retained: the synthetic collector control had native supervision
+but no separate weighted flock; the authored capture and original browser
+held slot2. No further run was made to replace that record.
+
+Loaded module SHA256 is
+`6c42311675ec65be3271647fa7dff9df836a9e2cf77ae2be94903687ae11dafb`.
+All614 served pins match; all158 compiler inputs and tracked runtime inputs
+match later published `6f0a1fbbca4dfcbfbb445f4bc95159c96dcf1abf`.
+The initially foreign PocketRamp/DriveType work is disclosed with patches;
+this worker changed only these notes. No fresh clean-own-commit runtime claim
+is made. Evidence retains the exact module, source recovery, originals,
+selected stage screenshots, route audit and native signal receipts. No Boat
+box was created: ID/state/expiry/create/delete/stop receipt are all null.
