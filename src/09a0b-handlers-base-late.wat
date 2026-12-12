@@ -1064,11 +1064,35 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 493: RemoveDirectoryA — STUB: unimplemented
+  ;; RemoveDirectory reads the same bounded 260-TCHAR provider window.
+  ;; Gather guest-authoritative bytes without changing results or LastError.
+  (func $remove_directory_input (param $path i32) (param $wide i32) (result i32)
+    (local $n i32) (local $at i32) (local $bytes i32) (local $wa i32) (local $result i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $n) (i32.const 260)))
+      (local.set $at (i32.add (local.get $path) (i32.shl (local.get $n) (local.get $wide))))
+      (br_if $done (i32.eqz
+        (i32.or (call $gl8 (local.get $at))
+          (if (result i32) (local.get $wide)
+            (then (call $gl8 (i32.add (local.get $at) (i32.const 1))))
+            (else (i32.const 0))))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br $scan)))
+    (local.set $bytes (i32.shl
+      (if (result i32) (i32.lt_u (local.get $n) (i32.const 260))
+        (then (i32.add (local.get $n) (i32.const 1))) (else (i32.const 260))) (local.get $wide)))
+    (local.set $wa (if (result i32) (local.get $path)
+      (then (call $guest_span_in (local.get $path) (local.get $bytes)))
+      (else (call $g2w (i32.const 0)))))
+    (local.set $result (call $host_fs_remove_directory (local.get $wa) (local.get $wide)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
+    (local.get $result))
+
+  ;; 493: RemoveDirectoryA
   (func $handle_RemoveDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; RemoveDirectoryA(lpPathName) — 1 arg
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_remove_directory
-      (call $g2w (local.get $arg0)) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $remove_directory_input
+      (local.get $arg0) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
@@ -1092,11 +1116,11 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 495: RemoveDirectoryW — STUB: unimplemented
+  ;; 495: RemoveDirectoryW
   (func $handle_RemoveDirectoryW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; RemoveDirectoryW(lpPathName) — 1 arg
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_remove_directory
-      (call $g2w (local.get $arg0)) (i32.const 1)))
+    (i32.store offset=0 (global.get $reg_base) (call $remove_directory_input
+      (local.get $arg0) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
