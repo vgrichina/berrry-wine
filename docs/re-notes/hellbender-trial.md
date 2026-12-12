@@ -77,3 +77,46 @@ Evidence: `scratch/runs/20261011T0830Z-hellbender_trial-quickconfig-w5`.
   on PeekMessage: about 37M API calls over 1500 idle batches.
 - Not looked at: the Direct3D renderer (`useDirect3D=1`), DISPDIB / WinG
   use, sound, the browser.
+
+## First browser flight (2026-12-12, worker 3928)
+
+Fresh published main `34a1d52707eafc738891c79f4085f102c69bec0f`, including
+FPU merge `852d99043`, worker retirement `fb68d0cdf` and GetQueueStatus
+`34a1d5270`; loaded module SHA-256
+`f7b6c006aa74b60e3d61e312848056b8029d731e2c3811664c870044eb00e265`.
+This is distinct from the older `b72c` module. Foreign working-tree changes
+were excluded by a committed-byte read view and served hashes were retained.
+
+The original registered localOnly app now has a browser observation: default
+Worker backend, deadline clock, app-default software renderer and original
+`System/HELLBNDX.INI` (`useDirect3D=0`). AudioContext was running at 11025 Hz;
+this verifies the audio runtime, not subjective sound quality. No settings,
+clock, CD state, guest code or licence agreement were changed. Nine missing
+files were recovered from exact `heltrial.zip` SHA-1
+`175117d9483b7e1ca31b3013320939edd8bd9dc1`; both surviving files matched and
+all eleven required installed originals remained unchanged. The existing
+manifest and original installed/System layout were preserved; no installer ran.
+
+Visible route: Quick Configuration -> New Game -> original ship schematic
+with full loading bar -> Enter (no immediate visible advance) -> click ->
+first canyon cockpit. Exactly one ArrowLeft press/release followed. The
+703 ms harness interval (trusted browser event interval about 705 ms) changed
+renderer key state `0 -> 32769 -> 0`, visibly turned the canyon and deflected
+the cockpit hand left. The immediate baseline, response and two short released
+captures are retained. The queue drained to zero while Left stayed released;
+the last released observation was about 805 ms after the release-state sample.
+Then Stop: guest memory released, no memory pin, browser exit 0 with both
+stdout/stderr EOF, native supervisor exit 0 with no tracked leaks, local server
+and temporary profile removed. No firing, further mission route or second
+control pulse was attempted. No generic blocker reproduced, so no emulator fix
+or RED/GREEN claim is warranted.
+
+Node 24 full locked build and LoadPE caller gate passed, as did focused
+DirectInput granularity, terminal Stop and forced-retirement checks. Browser
+screenshots, exact source/module/served pins, original hashes, API/input logs
+and cleanup receipts are in
+`scratch/runs/hellbender-browser-first-flight-runtime-fix-20261212T3928/`.
+The early capture named `first-canyon-cockpit.png` still shows the loading
+screen; `canyon-after-load.png` is the first verified cockpit. No performance
+claim follows from the earlier idle repaint observation. Remote CI is recorded
+separately in the run; local checks do not establish remote CI success.
