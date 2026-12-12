@@ -160,3 +160,78 @@ authored controls and their preparation failures, selected startup screenshot,
 source recovery recipe, native receipts, publication/CI status and final
 `result.json` remain in the ignored run folder. CI is not inferred from local
 checks. No further original is authorized by this non-reproduction.
+
+## Ordinary UI continuation interrupted by primary SIGTERM (4396)
+
+Run: `baldurs-gate1-browser-candlekeep-first-movement-20261212T4396`.
+The owner separately authorized one fresh original to resume the still unmet
+character-creation → Candlekeep → first-movement goal. **The run reaches the
+Single Player / New Game menu, then receives primary SIGTERM before character
+creation is observed. Candlekeep and first movement remain unverified.** No
+core change, new guest patch, causal fix or second original is made.
+
+The controller reuses 4388's working server, launch sequence, local request
+interception and bounded startup observer. Before the original, its authored
+browser check receives all seven startup stages and real ready, observes the
+deliberate missing-import failure and the unchanged production 20-second
+timeout, and verifies capture, balanced trusted mouse/key edges, release and
+local refusal before closed-endpoint contact. Startup-stage and 29-case launch
+progress tests plus the LoadPE caller gate pass under Node 24.18.1. No maintained
+code changes or new full-build result are claimed.
+
+The sole original launches at **19:54:26.167 UTC** on 2026-12-12. All five guest
+Workers receive all seven stages and real ready; slot 1 takes approximately
+427 ms from construction to observed ready. These are diagnostic timestamps,
+not performance measurements. Each Worker has 22 exact-URL/Referer-bound server
+requests. No secondary startup timeout or predeadline stall is observed, so
+the earlier startup cause remains unknown.
+
+Reviewed captures show the animated cinematics, then the interactive-demo
+Single Player menu after three balanced Escape gestures. One balanced click
+opens the visible New Game / Load Game / Back menu. A second balanced click
+targets New Game; the subsequent reviewed capture still shows that menu.
+Browser trusted-event records and guest input logs retain the key and mouse
+edges. No character panel is credited, and the menu observation alone does
+not establish an API, DirectDraw or input defect. No further click, blind key
+probe, world click, combat or deeper route follows. A later capture request
+is refused locally because the process scope is already closed.
+
+At **19:56:01.835 UTC**, actual native supervisor PID 2094522 records incoming
+SIGTERM and propagates it to its original target group and tracked descendants.
+The original controller also records SIGTERM. The sender is **UNKNOWN**:
+Node exposes no sender siginfo, and the outgoing audit identifies only the
+supervisor's subsequent propagation. The native deadline is 20:15:13.354 UTC;
+its disk guard does not trigger (sampled minimum 3,717,390,336 bytes). Neither
+an incidental ancestor nor an auxiliary watcher is used to revoke the lease.
+Cancellation is propagated without detaching, ignoring signals, changing
+watchdogs or retrying the original.
+
+Native exit status is 143, leaked false. Chrome closes by SIGKILL with both
+stdout and stderr at EOF. The attempted normal host stop fails because the
+frame has detached; memory release, guest/render retirement acknowledgements,
+voice coverage and complete collector coverage are **UNKNOWN**. No normal-stop
+or successful memory-ACK claim is made. The server and fresh temporary profile
+close, and all recorded native PIDs are absent. No Boat box is created: ID,
+state, expiry, creation/deletion times and stop receipt are null.
+
+All 304 original media pins and the complete registered app configuration
+remain unchanged. **Both existing byte-verified executable compatibility wait
+bypasses disclosed above are preserved; this is not unpatched-original
+acceptance.** No additional bypass, save import, snapshot, terms acceptance,
+media substitution or runtime flag override is introduced. Actual memory is
+512 MiB with the ordinary Worker backend and default thread/clock/audio/CPU
+settings. The UI requests WebGL and presents DirectDraw frames; this run does
+not retain a GPU-context/fallback query, so the actual GPU/software path is
+unknown. No hardware-GPU, FPS, performance or audio-quality result is claimed.
+
+All 225 successful actual source/module response pins match preparation.
+The retained module is unchanged SHA-256
+`f959b398f85cdaa01fe5ce84bb5bf5b288838846bcb98c40608b5c8d5714ccc5`;
+all 158 compiler input pins match before launch. The exact published source
+base, relevant diff and response identities are retained; concurrent
+FileTimeBias work is preserved and is not claimed as tested by this original.
+Only this note append is published. Run-only driver sources, reviewed captures,
+network/stage/input records, native signal receipts, recovery metadata and
+publication/CI status remain in the ignored run folder, with `result.json`
+written last. This interrupted run supplies no authorization for another
+original and no causal basis for an emulator repair.
