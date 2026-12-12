@@ -388,7 +388,7 @@ edge scrolling, sparse-recenter absolute-input mismatch and dropped-message
 contributions cannot be separated from these retained records. Further
 original execution was therefore not justified by this task's evidence.
 
-Validation limits: the six initially completed tracked pointer/capture suites,
+Validation limits: the five initially completed tracked pointer/capture suites,
 tracked clip-edge suite, new browser regression, locked full build and
 `tools/check-load-pe-callers.js` pass. The existing **untracked**
 `test/test-relative-absolute-transition.cjs` fails its first post-lock-loss
