@@ -1,4 +1,10 @@
-# No One Lives Forever demo source — PREPARATION only
+# No One Lives Forever demo source and original startup
+
+2026-12-12 update: the selected original Mega Mix 1.002 package was verified
+and reached the first player world on current main. One balanced forward
+press produced persistent displacement, then testing stopped. The December 2
+preparation record below is historical; acquisition and startup findings are
+appended at the end.
 
 2026-12-02; task `T-b8d60e2f-3084-4385-99af-9815be03d658`;
 run `20261202-nolf-demo-source`. This is a bounded metadata scout for Windows
@@ -99,3 +105,81 @@ fell below that floor during concurrent shared-box work. Resource validation
 therefore failed; no continuous floor compliance is claimed. Browsing stopped,
 with only minimal documentation/evidence publication remaining. No other
 owner's files were removed.
+
+## Verified acquisition — 2026-12-12
+
+Run `nolf-original-startup-runtime-fix-20261212T3796` rechecked local names
+before downloading the exact selected GamesDomain mirror ZIP. It is
+135,075,151 bytes, with computed MD5 `90f467ab8498d0c29ab7f07ddb49325c`
+matching the published mirror value and computed SHA-256
+`0baf11edd1abb88fa6abd840b3fc4342afd56ea6ca10ab50946c4cef42080804`.
+This is not a publisher signature; equivalence to the historical Monolith
+FTP body remains unproven. No alternative version was acquired.
+
+All ZIP members passed CRC validation. The archive has 56 regular files:
+48 under `Game/`, and eight installer files outside it. The game tree includes
+`NOLFDEMO.exe` (573,440 bytes), separate `lithtech.exe` (790,528 bytes),
+`d3d.ren`, original Miles/Bink modules, configuration files and
+`nolfdemo.rez` (233,437,503 bytes). `SETUP.EXE` is an NE Windows installer.
+The actual bundled README identifies **NO ONE LIVES FOREVER DEMO, version
+1.002, March 7, 2001**. The full bundled license was read: single-computer
+use, with restrictions on copying, uploads (including screenshots),
+modifications and reverse engineering. Media and captures stay local.
+
+Missing-only extraction produced
+`test/binaries/candidates/nolf-demo/original/`, preserving the archive layout.
+The evidence records size/SHA-256 of every original file and compares every
+extracted member with the verified ZIP. Recovery is the exact URL above,
+strict size/MD5/SHA-256 verification, `unzip -t`, then missing-only extraction;
+never substitute another package or DLL. The local companion manifest maps
+the 47 original companions in `Game/` alongside the original launcher.
+This establishes an extracted original tree, not a completed native install
+or invented registry/DirectX state.
+
+## Original startup — 2026-12-12
+
+The fresh browser run used main `7d1a3345bd0c0e215893d4709870c18d26063fe1`,
+freshly compiled with Node 24.18.1 from all 157 current-main WAT inputs.
+The running module SHA-256 was
+`eea3441213766a10d303395cfa33bf914bc0d02d6601c1b7024f58df38b8b7cb`.
+Host sources were pinned to that main revision, excluding concurrent runtime
+work. The local-only registry entry and unrelated Max Payne data-only entry
+were present in the served app catalog. No game-specific startup settings,
+registry entries, DLL replacements or CPU-capacity changes were added.
+
+The original `NOLFDEMO.exe` launcher opened its performance dialog. Accepting
+the focused **Average Performance** choice launched the original separate
+`lithtech.exe` through ShellExecute. Ordinary UI navigation reached Demo
+1.002's Single Player / Select Mission / focused Normal difficulty / The
+Assignment briefing and objectives / Start Mission. Loading eventually
+reached the player view facing the reception window. Loading time alone and
+host critical-section release activity did not establish a blocker.
+
+Two stationary views established the starting position. Exactly one trusted
+`KeyW` down/up pair, 1,005 ms apart, moved forward toward that window. The
+released view and another view at least three seconds later retained the
+displacement. Testing stopped immediately, without combat or further mission
+progress. No generic emulator blocker was demonstrated, so no repair or
+RED/GREEN regression is claimed.
+
+The actual renderer was `d3dim-gps`, WebGL 1, executing through ANGLE on Intel
+Mesa UHD Graphics 620; it reported no context loss, worker error or GL errors
+at the recorded checkpoints. Audio remained running at 22,050 Hz with original
+voices. Worker threads and the ordinary unfrozen deadline service clock
+remained enabled. Browser controls, including its default checked Skip intro
+control, were untouched. No CLI clock override, snapshot, seeded save,
+optimizer disable, forced renderer or audio disable was used. The native
+installer was not run; generated browser VFS state was never copied over the
+56 verified originals.
+
+Validation: the Node 24 locked full build passed, as did eight focused
+D3DIM, DirectInput, service-clock and host/renderer lifetime tests, refreshed
+after the incoming main change. An earlier build refresh failed only on a
+concurrent worker's pending callback-review anchor; that failure is retained.
+The browser's supervised target exited 0 with no tracked leaks, both Chrome
+output pipes reached EOF, guest memory was released, and the local server and
+temporary profile closed. The outer tool session reported 143 separately;
+this is not represented as a clean wrapper result. Small local evidence,
+selected screenshots and receipts are in
+`scratch/runs/nolf-original-startup-runtime-fix-20261212T3796/`.
+No Boat box was created and no media or screenshots were published.
