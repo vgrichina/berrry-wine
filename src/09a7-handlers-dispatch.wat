@@ -5601,7 +5601,9 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
     (local.set $scan (i32.and (i32.shr_u (local.get $arg0) (i32.const 16)) (i32.const 0xFF)))
     (local.set $extended (i32.and (local.get $arg0) (i32.const 0x01000000)))
-    (local.set $buf (call $g2w (local.get $arg1)))
+    ;; Keep caller output in guest coordinates: shared-heap authority and
+    ;; nonaffine page boundaries require a guest store for every byte.
+    (local.set $buf (local.get $arg1))
     ;; Reserve one byte for NUL.
     (local.set $end (i32.add (local.get $buf) (i32.sub (local.get $arg2) (i32.const 1))))
     (local.set $len (i32.const 0))
@@ -5817,19 +5819,20 @@
     (if (i32.gt_s (local.get $arg2) (i32.const 0))
       (then (if (i32.ge_u (local.get $len) (local.get $arg2))
         (then (local.set $len (i32.sub (local.get $arg2) (i32.const 1)))))))
-    (i32.store8 (i32.add (local.get $buf) (local.get $len)) (i32.const 0))
+    (call $gs8 (i32.add (local.get $buf) (local.get $len)) (i32.const 0))
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
   ;; Copy only non-NUL bytes from an existing little-endian name chunk.
   ;; The handler emits exactly one terminator after clamping the final length.
+  ;; dst/end are guest addresses, including when a chunk crosses backing pages.
   (func $keyname_store_prefix (param $dst i32) (param $value i32)
     (param $width i32) (param $end i32)
     (block $done (loop $copy
       (br_if $done (i32.eqz (local.get $width)))
       (br_if $done (i32.ge_u (local.get $dst) (local.get $end)))
       (br_if $done (i32.eqz (i32.and (local.get $value) (i32.const 255))))
-      (i32.store8 (local.get $dst) (local.get $value))
+      (call $gs8 (local.get $dst) (local.get $value))
       (local.set $dst (i32.add (local.get $dst) (i32.const 1)))
       (local.set $value (i32.shr_u (local.get $value) (i32.const 8)))
       (local.set $width (i32.sub (local.get $width) (i32.const 1)))
