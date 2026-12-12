@@ -1,5 +1,86 @@
 # Rune (Human Head, 2000) Windows demo
 
+## 2026-12-12: current main, original wizard to first cave and one movement
+
+**The requested first response already works; no emulator repair was needed.**
+A fresh original startup reached the first cave through Software Rendering →
+Next → Next → Run, physical Escape, New Game and visibly selected **Easy**.
+The inspected cave/HUD image is at batch **212300**. One W down at **212300**,
+1,000 completed batches, W up at **213300**, and 500 released batches changed
+the viewpoint. The **213800** released view and **214300** view after another
+500 input-free batches retain the displacement. Normal quit followed immediately.
+There was no combat, jump, mission progress, deeper play, performance measurement,
+snapshot, seeded save or guest modification.
+
+Evidence is in
+`scratch/runs/rune-current-first-movement-runtime-fix-20261212T3744/`.
+The selected images are `fresh/wizard.png`, `fresh/difficulty.png`,
+`fresh/easy-selected.png`, `fresh/easy-result.png`,
+`fresh/load1.png`, `fresh/movement-released.png` and
+`fresh/movement-persistent.png`. These were visually reviewed;
+no exact pixel-match or wider gameplay/audio-quality claim is made.
+
+The published main at startup was **f9b41fd906d8c734bee977575446d8e84250c3b8**.
+Its fresh Node **24.18.1**, build-lock-protected full build passed; the task-built
+module is **2,773,499 bytes**, SHA-256
+**014fbf09f3f9d9eea518b87998afb615932d2e788f2d574cf83ea62fe2c84587**.
+This was a new build, not a historical module. Both actual parent and renderer
+child compiled that module. All **154 / 141** observed tracked JavaScript reads
+match the retained published-source pins. During the second startup, another
+worker owned three changed host JavaScript files. A scratch-only in-memory
+loader supplied the matching published Git contents for those reads; it did
+not edit the shared files, copy a source tree or change guest/API behavior.
+Foreign WAT changes were likewise excluded by the retained task-built module.
+The source-selection and actual loaded-read receipts are retained.
+
+The registered CPU service capacity (**5000 blocks/s**), clock, audio, threads,
+shipped INIs, empty parent arguments and **C:\System** were preserved. No clock,
+CPU capacity, renderer, cooperative-mode or audio override was supplied.
+The original wizard offered **only Software Rendering** in its compatible list;
+ordinary Next accepted it. The live parent module list at **124100** confirms
+**SoftDrv** and **Galaxy**, with two host audio voices present. This attests the
+actual backend rather than inferring it solely from the wizard. Historical
+**200 ms** clock and instrumented-loading sections below describe old runs and
+are **not current launch policy**. Disassembly/API/input examination serves only
+emulated guest Win98 compatibility; this task used ordinary UI and emulator-side
+observations, with no guest disassembly, dumps or patching under the shipped
+license restrictions.
+
+The local candidate was missing, so only matching originals were recovered from
+the recorded original package source using the recorded pinned REWise native
+extraction route. The installer remains **90,741,739 bytes**, SHA-256
+**048e14f0b9f5c9945ce506778452b251f6f625ba62a77e6b352ee33d3f3eca1a**.
+The REWise source archive pin, all **143** cabinet CRC checks, full inventory
+**5d5bf9de…**, payload inventory **914a2372…**, all **142** original payload
+files (**128,542,865 bytes**) and the **141** companion manifest entries
+(**ed536fbc…**) matched the previously recorded pins. Restoration did not
+replace existing files, use substitute versions or DLLs, or alter shipped INIs.
+All payload/package/manifest pins still match after the run. Recovery scripts,
+full hashes and URLs are in `recovery.json` and the retained recipes.
+This is **cabinet recovery only; native installer acceptance remains untested**.
+
+One earlier scope is honestly retained as **harness-error**, not emulator RED:
+it reached the rendered title at **124100**, then an erroneous read-only
+diagnostic called the audio snapshot property as a function. The controller
+closed that scope before Escape or New Game. Native/controller exit **1**,
+game SIGTERM, both EOFs, no leaks and all owned PIDs absent are recorded; no
+stale endpoint was contacted. The fresh invocation above restarted from the
+original wizard. It closed with **game/controller/native exit 0**, both EOFs,
+no leak, all five tracked PIDs plus the receiver absent, and its temporary child
+directory removed. Weighted slots were released immediately for Turok3740.
+No Boat box was created: box ID/state/expiry/create/delete/stop receipt are null.
+
+Focused registration, host-stop lifetime, service-clock WAT, source-only CLI
+clock/input checks and renderer frame-stop checks (**27**) passed during task
+preparation. The legacy registration `--fixture` VM helper separately fails
+because its extracted resolver lacks the current `APP_ENTRY` binding; it was
+retained unchanged and is not reported green. A run-local check of the actual
+CLI resolver with its real bindings passes all **141** mounted paths/sizes:
+**51 eager / 90 lazy**, zero unknown entries. This helper failure did not block
+the original route. No generic Rune failure or repair, RED/GREEN regression,
+production change or new tracked test is invented for an already-working result.
+
+
 ## 2026-11-01: LoadMap completes; ordinary movement reaches rendered gameplay
 
 **The original demo reaches a rendered first-person cave scene and responds to
