@@ -68,3 +68,43 @@ executor had no linear-filtered border, so every frame declined with reason
 10 and went to the CPU. It now filters BORDER samplers in the shader
 (`_filteredTex` in `lib/gpu-stream-webgl.js`); at 1950 batches the CLI run
 shows 222 gpu frames, 0 declines. Evidence `scratch/runs/20261116-gps-edges/`.
+
+## Fresh registered startup and first movement (2026-12-12)
+
+**Already works** on main `38f8654454d527e4b22a7125a00183df04616677`
+(current at launch), module SHA-256
+`e5548911c3122fdd5792ade72d2db3abdc5d0da557c48e7e2f2105cbc6091c27`.
+A fresh browser profile reached Single Player → New Mission → Paladin →
+default Apprentice with four balanced Enter presses. First-load model meshing
+finished normally. Two stationary views showed the first world, statue and
+Paladin HUD (80 health). One trusted, balanced W press, measured at 603.610 ms,
+moved forward to the statue pedestal. Two views after release retained that
+displacement; the run then stopped. No further gameplay was attempted and no
+emulator repair or RED/GREEN regression was needed.
+
+The registered modern controls, autoexec, arguments, Flag registry seed,
+audio, thread and clock settings were preserved. The actual GL GPS renderer
+was WebGL1 on ANGLE/Intel Mesa, with no context loss or GL error. The default
+guest Worker and deadline clock were active. Audio initialization remained
+enabled; audible correctness was not independently assessed. No guest reverse
+engineering, dumps, patches, snapshots or historical qualification artifacts
+were used. A missing optional `stdole32.tlb` warning remained nonfatal.
+
+Recovery fetched only the recorded 15,334,912-byte member, verifying full
+SHA-1 `dcb5ab7c92352a8af4975151bd089354723d9417` and SHA-256
+`b349824ba09ddf0e95ca8a0f1783640d745c560b67da20a9cc31d1e816e63ab8`.
+The Install/Hexen2 tree plus GLRoot/glh2.exe root-copy recipe restored twelve
+missing files, preserving three original payloads and the existing manifest.
+All fifteen payload pins and fourteen manifest entries passed. The bundled
+MiniGL stayed in GLRoot, absent beside the registered executable. This was
+extracted recovery; native installer acceptance remains untested. Fixtures
+and sublicence remain local and ignored; no deployment was performed.
+
+Node 24.18.1 locked full build passed with all 157 canonical compiler inputs
+verified, followed by eight focused GL, input, clock and lifetime checks.
+Normal stop released guest memory; browser exit was zero with both output
+pipes closed, and the local server/profile closed. Native supervision reported
+no tracked leaks. Main advanced to `45cc99b8e` during the run (Sacrifice
+registration only); the runtime qualification above names the actual loaded
+build. Evidence, original pins, input timing and closure receipts:
+`scratch/runs/hexen2-current-first-movement-runtime-fix-20261212T3784/`.
