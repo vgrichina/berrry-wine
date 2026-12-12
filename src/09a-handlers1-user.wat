@@ -1217,17 +1217,9 @@
       (if (i32.ge_s (local.get $y) (local.get $lim))
         (then (local.set $y (i32.sub (local.get $lim) (i32.const 1)))))
       (if (i32.lt_s (local.get $y) (i32.const 0)) (then (local.set $y (i32.const 0))))))
-    (if (global.get $clip_cursor_active) (then
-      (if (i32.lt_s (local.get $x) (global.get $clip_cursor_l))
-        (then (local.set $x (global.get $clip_cursor_l))))
-      (if (i32.ge_s (local.get $x) (global.get $clip_cursor_r))
-        (then (local.set $x (i32.sub (global.get $clip_cursor_r) (i32.const 1)))))
-      (if (i32.lt_s (local.get $y) (global.get $clip_cursor_t))
-        (then (local.set $y (global.get $clip_cursor_t))))
-      (if (i32.ge_s (local.get $y) (global.get $clip_cursor_b))
-        (then (local.set $y (i32.sub (global.get $clip_cursor_b) (i32.const 1)))))))
-    (i32.or (i32.and (local.get $x) (i32.const 0xFFFF))
-            (i32.shl (local.get $y) (i32.const 16))))
+    (call $clip_cursor_clamp
+      (i32.or (i32.and (local.get $x) (i32.const 0xFFFF))
+        (i32.shl (local.get $y) (i32.const 16)))))
 
   ;; 98: GetLastActivePopup(hWnd) — 1 arg stdcall. USER remembers the last
   ;; active direct owned popup; child/owned windows and empty groups return hWnd.

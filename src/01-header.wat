@@ -3363,13 +3363,10 @@
   ;; source here (host input, posted, timers, synthesized) attaches 0, so
   ;; each GetMessage/PeekMessage that retrieves a message clears it.
   (global $msg_extra_info (mut i32) (i32.const 0))
-  ;; ClipCursor confinement rectangle, in screen coordinates. Real USER clips
-  ;; hardware cursor movement; JS reads this and clamps generated mouse input.
-  (global $clip_cursor_active (mut i32) (i32.const 0))
-  (global $clip_cursor_l (mut i32) (i32.const 0))
-  (global $clip_cursor_t (mut i32) (i32.const 0))
-  (global $clip_cursor_r (mut i32) (i32.const 0))
-  (global $clip_cursor_b (mut i32) (i32.const 0))
+  ;; ClipCursor is shared by every guest thread instance in this process.
+  ;; No data segment: instantiating a later thread must preserve the live clip.
+  (global $CLIP_CURSOR_STATE i32 (region.addr $CLIP_CURSOR_STATE 0))
+  (global $CLIP_CURSOR_STATE_SIZE i32 (i32.const 20))
   ;; Consecutive fruitless EnterCriticalSection rounds on THIS thread, and how
   ;; many sections were taken from a holder that never released one (see
   ;; $handle_EnterCriticalSection). Per-instance on purpose: the count is about

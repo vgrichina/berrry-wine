@@ -187,7 +187,10 @@ async function scenario(module, workerMode) {
     if (remote) assert.equal(count('set_mouse_position'), warps + 1, 'FIFO has no corrective second warp');
     // Host ownership is independent of renderer selection. A real third
     // compiled instance is the decoy; public ClipCursor must update ctx.exports.
-    const decoy = new WebAssembly.Instance(module, { host: h.host });
+    // A different process requires a different Memory. Another instance over
+    // h.memory is a guest thread and must observe the same ClipCursor state.
+    const decoyHarness = await bootRenderHarness({ fonts: 'none', prebuiltModule: module });
+    const decoy = decoyHarness.instance;
     const decoyBefore = tuple(decoy.exports);
     r.wasm = decoy;
     await invoke('ClipCursor', [0]);

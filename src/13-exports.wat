@@ -5691,19 +5691,19 @@
   (func (export "get_capture_hwnd")     (result i32) (global.get $capture_hwnd))
   (func (export "release_capture")
     (drop (call $capture_replace (i32.const 0))))
-  (func (export "clip_cursor_active")   (result i32) (global.get $clip_cursor_active))
-  (func (export "clip_cursor_left")     (result i32) (global.get $clip_cursor_l))
-  (func (export "clip_cursor_top")      (result i32) (global.get $clip_cursor_t))
-  (func (export "clip_cursor_right")    (result i32) (global.get $clip_cursor_r))
-  (func (export "clip_cursor_bottom")   (result i32) (global.get $clip_cursor_b))
-  ;; Host mirror only: no guest dispatch, input, or cursor movement.
+  ;; Internal host/module compatibility marker, not a guest Win32 API.
+  (func (export "clip_cursor_state_shared") (result i32) (i32.const 1))
+  (func (export "clip_cursor_active")   (result i32) (i32.load offset=0 (global.get $CLIP_CURSOR_STATE)))
+  (func (export "clip_cursor_left")     (result i32) (i32.load offset=4 (global.get $CLIP_CURSOR_STATE)))
+  (func (export "clip_cursor_top")      (result i32) (i32.load offset=8 (global.get $CLIP_CURSOR_STATE)))
+  (func (export "clip_cursor_right")    (result i32) (i32.load offset=12 (global.get $CLIP_CURSOR_STATE)))
+  (func (export "clip_cursor_bottom")   (result i32) (i32.load offset=16 (global.get $CLIP_CURSOR_STATE)))
+  ;; Existing host synchronization seam, now writing the process-shared tuple.
+  ;; No guest dispatch, input, or cursor movement.
   (func (export "sync_clip_cursor") (param $active i32)
     (param $l i32) (param $t i32) (param $r i32) (param $b i32)
-    (global.set $clip_cursor_l (local.get $l))
-    (global.set $clip_cursor_t (local.get $t))
-    (global.set $clip_cursor_r (local.get $r))
-    (global.set $clip_cursor_b (local.get $b))
-    (global.set $clip_cursor_active (local.get $active)))
+    (call $clip_cursor_store (local.get $active) (local.get $l)
+      (local.get $t) (local.get $r) (local.get $b)))
   (func (export "set_focus_hwnd")       (param i32)  (global.set $focus_hwnd (local.get 0)))
   ;; Set focus via the proper SETFOCUS/KILLFOCUS message round-trip so
   ;; per-class focus bits + default-button flip + invalidates fire.

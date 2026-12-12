@@ -4076,81 +4076,97 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
-  ;; 692: ClipCursor(lprc) — store the screen-coordinate confinement rect.
-  ;; JS clamps subsequent mouse input to this rect so apps that watch for the
-  ;; cursor reaching a clipped edge (Bricks/Klotski) see Win32-like coords.
+  ;; Every guest thread instance shares one cursor rectangle. LOCK_WND protects
+  ;; complete tuples; neither memory update nor snapshot calls a host import.
+  (func $clip_cursor_store (param $active i32) (param $l i32) (param $t i32) (param $r i32) (param $b i32)
+    (call $lock_wnd_acquire)
+    (i32.store offset=0 (global.get $CLIP_CURSOR_STATE) (local.get $active))
+    (i32.store offset=4 (global.get $CLIP_CURSOR_STATE) (local.get $l))
+    (i32.store offset=8 (global.get $CLIP_CURSOR_STATE) (local.get $t))
+    (i32.store offset=12 (global.get $CLIP_CURSOR_STATE) (local.get $r))
+    (i32.store offset=16 (global.get $CLIP_CURSOR_STATE) (local.get $b))
+    (call $lock_wnd_release))
+
+  ;; Clamp against the latest committed tuple after any host call/reentry.
+  (func $clip_cursor_clamp (param $pos i32) (result i32)
+    (local $x i32) (local $y i32)
+    (local.set $x (i32.extend16_s (local.get $pos)))
+    (local.set $y (i32.shr_s (local.get $pos) (i32.const 16)))
+    (call $lock_wnd_acquire)
+    (if (i32.load offset=0 (global.get $CLIP_CURSOR_STATE)) (then
+      (if (i32.lt_s (local.get $x) (i32.load offset=4 (global.get $CLIP_CURSOR_STATE)))
+        (then (local.set $x (i32.load offset=4 (global.get $CLIP_CURSOR_STATE)))))
+      (if (i32.ge_s (local.get $x) (i32.load offset=12 (global.get $CLIP_CURSOR_STATE)))
+        (then (local.set $x (i32.sub (i32.load offset=12 (global.get $CLIP_CURSOR_STATE)) (i32.const 1)))))
+      (if (i32.lt_s (local.get $y) (i32.load offset=8 (global.get $CLIP_CURSOR_STATE)))
+        (then (local.set $y (i32.load offset=8 (global.get $CLIP_CURSOR_STATE)))))
+      (if (i32.ge_s (local.get $y) (i32.load offset=16 (global.get $CLIP_CURSOR_STATE)))
+        (then (local.set $y (i32.sub (i32.load offset=16 (global.get $CLIP_CURSOR_STATE)) (i32.const 1)))))))
+    (call $lock_wnd_release)
+    (i32.or (i32.and (local.get $x) (i32.const 0xFFFF))
+      (i32.shl (local.get $y) (i32.const 16))))
+
+  ;; 692: ClipCursor — process-shared guest screen-coordinate confinement.
   (func $handle_ClipCursor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $pos i32) (local $x i32) (local $y i32)
-    (if (i32.eqz (local.get $arg0))
+    (local $pos i32) (local $clamped i32)
+    (local $l i32) (local $t i32) (local $r i32) (local $b i32)
+    ;; Synchronous Worker barrier flushes earlier queued SetCursorPos calls.
+    ;; Commit only after transport success. Idle and executing instances share
+    ;; memory, so no host mirror may overwrite a later guest-thread update.
+    (call $host_publish_clip_cursor (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (if (local.get $arg0)
       (then
-        (global.set $clip_cursor_active (i32.const 0))
-        (call $host_publish_clip_cursor (global.get $clip_cursor_active)
-          (global.get $clip_cursor_l) (global.get $clip_cursor_t)
-          (global.get $clip_cursor_r) (global.get $clip_cursor_b))
-        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-        (return)))
-    ;; RECT fields can straddle separately backed guest pages.
-    (global.set $clip_cursor_l (call $gl32 (i32.add (local.get $arg0) (offset-of Rect left))))
-    (global.set $clip_cursor_t (call $gl32 (i32.add (local.get $arg0) (offset-of Rect top))))
-    (global.set $clip_cursor_r (call $gl32 (i32.add (local.get $arg0) (offset-of Rect right))))
-    (global.set $clip_cursor_b (call $gl32 (i32.add (local.get $arg0) (offset-of Rect bottom))))
-    (global.set $clip_cursor_active
-      (i32.and
-        (i32.lt_s (global.get $clip_cursor_l) (global.get $clip_cursor_r))
-        (i32.lt_s (global.get $clip_cursor_t) (global.get $clip_cursor_b))))
-    (call $host_publish_clip_cursor (global.get $clip_cursor_active)
-      (global.get $clip_cursor_l) (global.get $clip_cursor_t)
-      (global.get $clip_cursor_r) (global.get $clip_cursor_b))
-    ;; Establish confinement immediately, before any later mouse input.
-    ;; Use the existing packed signed-coordinate read and cursor-warp import;
-    ;; Worker RPC flushes that warp before the following GetCursorPos read.
-    (if (global.get $clip_cursor_active)
+        ;; All four signed LONGs may cross separately backed guest pages.
+        (local.set $l (call $gl32 (i32.add (local.get $arg0) (i32.const 0))))
+        (local.set $t (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
+        (local.set $r (call $gl32 (i32.add (local.get $arg0) (i32.const 8))))
+        (local.set $b (call $gl32 (i32.add (local.get $arg0) (i32.const 12))))
+        (call $clip_cursor_store
+          (i32.and (i32.lt_s (local.get $l) (local.get $r))
+            (i32.lt_s (local.get $t) (local.get $b)))
+          (local.get $l) (local.get $t) (local.get $r) (local.get $b)))
+      (else
+        ;; Preserve the stored coordinates, matching existing NULL semantics.
+        (call $lock_wnd_acquire)
+        (i32.store (global.get $CLIP_CURSOR_STATE) (i32.const 0))
+        (call $lock_wnd_release)))
+    (if (local.get $arg0)
       (then
         (local.set $pos (call $host_get_mouse_position))
-        (local.set $x (i32.shr_s (i32.shl (local.get $pos) (i32.const 16)) (i32.const 16)))
-        (local.set $y (i32.shr_s (local.get $pos) (i32.const 16)))
-        (if (i32.lt_s (local.get $x) (global.get $clip_cursor_l))
-          (then (local.set $x (global.get $clip_cursor_l))))
-        (if (i32.ge_s (local.get $x) (global.get $clip_cursor_r))
-          (then (local.set $x (i32.sub (global.get $clip_cursor_r) (i32.const 1)))))
-        (if (i32.lt_s (local.get $y) (global.get $clip_cursor_t))
-          (then (local.set $y (global.get $clip_cursor_t))))
-        (if (i32.ge_s (local.get $y) (global.get $clip_cursor_b))
-          (then (local.set $y (i32.sub (global.get $clip_cursor_b) (i32.const 1)))))
-        (if (i32.or
-              (i32.ne (local.get $x) (i32.shr_s (i32.shl (local.get $pos) (i32.const 16)) (i32.const 16)))
-              (i32.ne (local.get $y) (i32.shr_s (local.get $pos) (i32.const 16))))
-          (then (call $host_set_mouse_position (local.get $x) (local.get $y))))))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-  )
+        (local.set $clamped (call $clip_cursor_clamp (local.get $pos)))
+        (if (i32.ne (local.get $pos) (local.get $clamped))
+          (then (call $host_set_mouse_position
+            (i32.extend16_s (local.get $clamped))
+            (i32.shr_s (local.get $clamped) (i32.const 16)))))))
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
-  ;; GetClipCursor(lpRect) returns the current screen-coordinate confinement.
-  ;; With no explicit ClipCursor rectangle, Windows reports the full virtual
-  ;; screen rather than failing; fullscreen games use that successful query
-  ;; while switching from a menu cursor to their playfield cursor.
+  ;; Essential public observer of the same shared confinement tuple.
   (func $handle_GetClipCursor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $active i32) (local $l i32) (local $t i32) (local $r i32) (local $b i32)
     (if (i32.eqz (local.get $arg0))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
-    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left))
-      (select (global.get $clip_cursor_l) (i32.const 0)
-        (global.get $clip_cursor_active)))
-    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top))
-      (select (global.get $clip_cursor_t) (i32.const 0)
-        (global.get $clip_cursor_active)))
-    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right))
-      (select (global.get $clip_cursor_r) (call $screen_metric_w)
-        (global.get $clip_cursor_active)))
-    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom))
-      (select (global.get $clip_cursor_b) (call $screen_metric_h)
-        (global.get $clip_cursor_active)))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-  )
+    (call $lock_wnd_acquire)
+    (local.set $active (i32.load offset=0 (global.get $CLIP_CURSOR_STATE)))
+    (local.set $l (i32.load offset=4 (global.get $CLIP_CURSOR_STATE)))
+    (local.set $t (i32.load offset=8 (global.get $CLIP_CURSOR_STATE)))
+    (local.set $r (i32.load offset=12 (global.get $CLIP_CURSOR_STATE)))
+    (local.set $b (i32.load offset=16 (global.get $CLIP_CURSOR_STATE)))
+    (call $lock_wnd_release)
+    (call $gs32 (local.get $arg0)
+      (select (local.get $l) (i32.const 0) (local.get $active)))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 4))
+      (select (local.get $t) (i32.const 0) (local.get $active)))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 8))
+      (select (local.get $r) (call $screen_metric_w) (local.get $active)))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 12))
+      (select (local.get $b) (call $screen_metric_h) (local.get $active)))
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; Window enumeration uses CACA002B to resume after each real WNDENUMPROC.
   ;; Active state is spilled on the guest stack for nested API calls; each

@@ -1265,3 +1265,7 @@
     (owner "09c0-window-table.wat:$class_small_icon"))
 
 
+
+  ;; Process-shared guest cursor bounds; active, left, top, right, bottom.
+  (region.declare $CLIP_CURSOR_STATE (size 20) (align 4)
+    (owner "09a5b-handlers-window-late.wat:$handle_ClipCursor"))
