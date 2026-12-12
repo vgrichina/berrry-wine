@@ -4,6 +4,7 @@
   "compilerPeakRssMb": 370,
   "srcReadPasses": 50.207,
   "compileCpuUnits": 308.29,
+  "compileInstructions": 172865216878,
   "wallMs": 18085,
   "recorded": {
     "when": "2026-11-22T10:06:48.370Z",
@@ -19,7 +20,30 @@
     "compileCpuMs": 18080,
     "calibrationMs": 59.71,
     "srcBytes": 1305729668,
-    "srcTreeBytes": 26006855
+    "srcTreeBytes": 26006855,
+    "instructions": {
+      "counter": "time-l",
+      "platform": "darwin-arm64",
+      "node": "v24.21.0",
+      "when": "2026-12-12T15:40:00.000Z",
+      "base": "da91129fd",
+      "runsG": [
+        171.84,
+        172.14,
+        172.56,
+        173.17,
+        173.48,
+        173.5
+      ],
+      "load1": [
+        20.7,
+        22.4,
+        23.3,
+        39.1,
+        76.1,
+        115.6
+      ]
+    }
   },
-  "basis": "M1 (4P+4E), 16 GB, shared box. Re-recorded 2026-11-22 on the PR #35 merge with main 562a22e15 (includes PR #34, one-pass protectClosure + build/watx-facts.json), default 4 jobs, calibration in the compile's tail: compile units 309.74/308.29/302.80 at load 6.4-7.4 (median 308.29 recorded); compiler peak RSS 469.5/486.9/472.3 MB (highest, 486.9, recorded: maxRSS reads LOW under memory pressure). 55 node processes and 50.207 src/ read passes on every run. Previous baseline (e83c6221c + PR #35, before #34): 1240 MB / 446.35 units / 50.156 passes / 55 procs / wall 16.5 s, runs in scratch/runs/20261121-build-budget. This one: scratch/runs/20261122-merge-35. compilerPeakRssMb 486.9 -> 370.0 on 2026-12-10 (watx-memory: compile step gets --max-semi-space-size=8 and protectClosure keeps a per-form summary instead of every top-level child): M1 final-variant builds 348.7/349.0/316.3/283.0/261.8 MB at load 40-94 (maxRSS reads low under pressure) and 346-370 MB for the 4 MiB variant at load 12-17, so the highest, 370.0, is recorded; origin/main fe2eca27a measured 474.8-544.8 MB (median 511.8) on the same laptop. linux-x64 box: 285-340 MB (median ~303) vs 490-513 MB (median ~505). Only the RSS field was edited by hand: --update would also have re-recorded compile CPU units from a build at load 70. Runs: scratch/runs/20261210T1500Z-watx-memory."
+  "basis": "M1 (4P+4E), 16 GB, shared box. Re-recorded 2026-11-22 on the PR #35 merge with main 562a22e15 (includes PR #34, one-pass protectClosure + build/watx-facts.json), default 4 jobs, calibration in the compile's tail: compile units 309.74/308.29/302.80 at load 6.4-7.4 (median 308.29 recorded); compiler peak RSS 469.5/486.9/472.3 MB (highest, 486.9, recorded: maxRSS reads LOW under memory pressure). 55 node processes and 50.207 src/ read passes on every run. Previous baseline (e83c6221c + PR #35, before #34): 1240 MB / 446.35 units / 50.156 passes / 55 procs / wall 16.5 s, runs in scratch/runs/20261121-build-budget. This one: scratch/runs/20261122-merge-35. compilerPeakRssMb 486.9 -> 370.0 on 2026-12-10 (watx-memory: compile step gets --max-semi-space-size=8 and protectClosure keeps a per-form summary instead of every top-level child): M1 final-variant builds 348.7/349.0/316.3/283.0/261.8 MB at load 40-94 (maxRSS reads low under pressure) and 346-370 MB for the 4 MiB variant at load 12-17, so the highest, 370.0, is recorded; origin/main fe2eca27a measured 474.8-544.8 MB (median 511.8) on the same laptop. linux-x64 box: 285-340 MB (median ~303) vs 490-513 MB (median ~505). Only the RSS field was edited by hand: --update would also have re-recorded compile CPU units from a build at load 70. Runs: scratch/runs/20261210T1500Z-watx-memory. compileInstructions added 2026-12-12 (budget-instr, owner-approved new field): instructions retired by the compile child, counted by /usr/bin/time -l around it (tools/build-run-steps.js `instr`); on darwin-arm64 under Node 24 this check replaces the calibration-unit check, which only warns there. Six builds of da91129fd at load 21-116 (two with 8 extra busy loops): 171.84-173.50 G (+-0.5%) while units read 276-370; median 172.87 G recorded. Runs: scratch/runs/20261212T1530Z-budget-instr."
 }

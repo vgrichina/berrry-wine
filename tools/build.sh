@@ -644,7 +644,10 @@ COMPILE_AFTER=manifest,fragments,watx-provenance,region-decls,api-table,api-tabl
 # ~600 and +10-15% compile CPU on linux-x64; 8 adds ~0.45 s of scavenge
 # pause on the M1 (~2%) and measured +2-4% CPU, inside the shared box's noise.
 # (scratch/runs/20261210T1500Z-watx-memory)
-step compile after=$COMPILE_AFTER early kill -- node --max-old-space-size=384 --max-semi-space-size=8 tools/build-compile-wat.js
+# `instr`: the runner reads the instructions this compile retires (darwin
+# /usr/bin/time -l, linux perf stat when available) from the same run; that,
+# not CPU time, is what the budget judges where the baseline has a count.
+step compile after=$COMPILE_AFTER early kill instr -- node --max-old-space-size=384 --max-semi-space-size=8 tools/build-compile-wat.js
 # The budget gate's yardstick: a fixed CPU workload measured in the same minute
 # as the compile, so compile CPU can be judged in units that a loaded box does
 # not move. `last`: it waits for every gate and runs beside the compile's
