@@ -852,12 +852,21 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
-  ;; 485: GetFileAttributesA — STUB: unimplemented
+  ;; 485: GetFileAttributesA
   (func $handle_GetFileAttributesA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $attrs i32)
-    ;; GetFileAttributesA(lpFileName) — 1 arg
+    (local $attrs i32) (local $chars i32) (local $ch i32) (local $wa i32)
+    ;; Match the host's MAX_PATH bound, including NUL when present. Shared
+    ;; and nonaffine guest paths need a read-only gathered input span.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl8 (i32.add (local.get $arg0) (local.get $chars))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $wa (call $guest_span_in (local.get $arg0) (local.get $chars)))
     (local.set $attrs (call $host_fs_get_file_attributes
-      (call $g2w (local.get $arg0)) (i32.const 0)))
+      (local.get $wa) (i32.const 0)))
+    (call $guest_span_release (local.get $wa) (local.get $chars))
     (i32.store offset=0 (global.get $reg_base) (local.get $attrs))
     (if (i32.eq (local.get $attrs) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND

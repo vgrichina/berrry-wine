@@ -333,12 +333,22 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 349: GetFileAttributesW — STUB: unimplemented
+  ;; 349: GetFileAttributesW
   (func $handle_GetFileAttributesW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $attrs i32)
-    ;; GetFileAttributesW(lpFileName) — 1 arg
+    (local $attrs i32) (local $chars i32) (local $ch i32) (local $bytes i32) (local $wa i32)
+    ;; Gather at most the host's 260 WCHARs, including split WCHARs/NUL.
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl16
+        (i32.add (local.get $arg0) (i32.shl (local.get $chars) (i32.const 1)))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br $scan)))
+    (local.set $bytes (i32.shl (local.get $chars) (i32.const 1)))
+    (local.set $wa (call $guest_span_in (local.get $arg0) (local.get $bytes)))
     (local.set $attrs (call $host_fs_get_file_attributes
-      (call $g2w (local.get $arg0)) (i32.const 1)))
+      (local.get $wa) (i32.const 1)))
+    (call $guest_span_release (local.get $wa) (local.get $bytes))
     (i32.store offset=0 (global.get $reg_base) (local.get $attrs))
     (if (i32.eq (local.get $attrs) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND
