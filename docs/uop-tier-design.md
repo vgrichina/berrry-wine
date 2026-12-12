@@ -4997,7 +4997,7 @@ of the µop stack still had to be landed default-on.
 |---|---|---|
 | µop tier (07d engine, 07e compiler) | **on** since 2026-09-28 (CLI and browser); `--no-uop`, `uop:false`, `?no-uop` | §8, `runner-experiments.js`, `host.js` |
 | trace heads, retry ladder (mask 7), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
-| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
+| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
 | GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
@@ -6256,3 +6256,145 @@ in `disasm/x64/` and `disasm/arm64/`.
 - **Workers.** The 256 KB worker arenas use the same ring. GTA III's Miles
   thread (82% repeat compiles, ~0.2% of the process) was not re-censused.
 - Spelunky was not measured.
+
+## 39. Delphi helpers as a service op (`--uop-opt 0x10000000`, off), the SEH push on by default, short ret/call traces (2026-12-12)
+
+Evidence: `scratch/runs/20261212T0400Z-uop-svc/` (box tables in `box/`,
+native code in `native/`, main-thread profiles in `prof/`). Base 12f1b9493.
+
+### 39.1 What was expected
+
+Spelunky's guest main thread ends a µop program at every call into a
+Delphi fold helper (`_LStrClr`, `_LStrAsg`, `_FinalizeRecord`,
+`_FinalizeArray`, `_CopyRecord`, `_InitializeRecord`, ...): `$uc_form_loop`
+marked the helper's entry unsupported. The re-notes put 19% of the main
+thread in tier enter/exit and bounded the lever at 1.1–1.3×, paired with
+the §31.4 SEH push (0x4000000), whose gain these exits were said to cancel.
+
+### 39.2 Change
+
+- **10 `dfold-body`.** `$th_delphi_rtti`'s body is a macro over the caller's
+  locals with one parameter, `$SVC`. It is expanded twice, so neither caller
+  pays a call or a `$SVC` test. `$th_delphi_rtti` (threaded, `$SVC` 0)
+  behaves as before. `$dfold_run(op, entry)` (`$SVC` 1) answers 1, before
+  anything is written, ticked or charged, on every path that is not the
+  native one: the partial paths, the fallback and the GM paths. A first
+  version made the threaded handler call `$dfold_run`; that cost +0.04% of
+  window instructions and was undone.
+- **`$dfold_epoch`** is bumped by `$dfold_code_write`. An op compiled under
+  another epoch leaves the program.
+- **07e `$uc_dfold_rec`.** Under 0x10000000, a CALL target that `$dfold_op`
+  folds (ids 1–9 and 29, no GM form bit) becomes a kind-24 RET record whose
+  +32 holds the op word and +36 the epoch. `$uc_writes` (23) and
+  `$uc_flag_class` (3) treat it as a helper. `$uc_emit_dfold` emits
+  `151 DFOLD op entry epoch t x`, then the RET's candidate chain on t.
+- **07d `$uop_dfold`.** It leaves to x, the deopt stub at the helper entry,
+  when any of these holds: the epoch moved, a recorder is on
+  (`thread_return_slot`, null transfer, CS or callback feed), the return
+  address is 0, or `$dfold_run` declines. The threaded op 395 then takes
+  the same path itself, so `dfold_tick` and the branch clock are exact.
+  Otherwise it does the RET's pop (with the `pending_pop` seam) into t. The
+  op is reached from `$uop_run`'s 147–150 arm, so no other service op pays
+  a compare for it. `uop_dfold_stat(k)` and run.js's
+  `uop dfold: records= runs= head-outs= declines=` count it.
+- **07e `$uc_decode_pfx`.** `$uc_decode`'s F0/64 prefix arm, with the SEH
+  push in it, moved out of line. With the push inline, `$uc_decode` was too
+  big for V8 to inline into the scan. Every build carrying the prototype
+  then ran **+0.56% instructions** on Spelunky with identical ledgers. Split
+  out, the gap is +0.08%.
+- **Default mask 0x66ffdb7**: 0x26ffdb7 plus the SEH push.
+
+### 39.3 Spelunky (rtd window 28401..29400, `--branch-clock --d3d9-gps=null`, 3 rotated reps, 4 vCPU box)
+
+| arm | mask | instructions:u (median) | vs ctl | enters | charged blocks |
+|---|---|---|---|---|---|
+| ctl 12f1b9493 | 0x26ffdb7 | 967.15G | | 191.3M | 1.659G |
+| new build, old default | 0x26ffdb7 | 967.88G | +0.08% | 191.3M | 1.659G |
+| SEH | 0x66ffdb7 | **957.12G** | **−1.04%** | 190.4M | 1.683G |
+| SEH + DFOLD | 0x166ffdb7 | 970.12G | +0.31% | **102.1M** | 2.969G |
+
+- **Exact in every arm**: 390,016,121 blocks and 7,128,442 API calls.
+- **DFOLD counts** (fs arm): 17,918 records, 132.6M helpers run inside
+  programs, 12.8M declines, 0 head-outs.
+- **Cycles** move within the box's noise (medians 247 / 244 / 236 / 255G).
+- **Main-thread profile** under `--threads` (V8 sampled wasm self time,
+  2 reps each): ctl 3933/3937 ms, new default 3855/4216 ms, SEH+DFOLD
+  3785/3864 ms. That is −2..−4% at best.
+- **Where DFOLD's cost goes**: `$uop_fast` +300 ms. It takes over what
+  `$th_delphi_rtti`, `$branch_end_at` and the enter ops shed (−330 ms),
+  because the blocks now run in the tier cost about what they cost threaded.
+
+**Verdict.** Enters halve, as designed. Enter/exit was never 19% of the
+instructions, though, and each of the 12.8M declines runs the helper's
+checks twice (in the op and again threaded). DFOLD stays **off**. The SEH
+push alone is −1.0% on Spelunky's instructions and is now **on**.
+
+| other games | arm | result |
+|---|---|---|
+| UT2003 (1500..1800) | new build, SEH+DFOLD | 240,000,000 blocks, 7,936,041 APIs, 122 presents in every arm; instructions +0.05% / +0.05% vs ctl |
+| StarCraft (4800..5300) | new build, SEH+DFOLD | 141,721,426 blocks, 4,820,259 APIs in every arm; −0.02% / −0.02% |
+| GTA III (215000..225000) | new build, SEH, SEH+DFOLD | identical ledger, no FS push and no fold compiled; instructions bimodal per run (49.1 / 52.2G in every arm) |
+
+The UT2003 and StarCraft rows ran the earlier build, without the decode
+split; their ledgers show nothing compiled for either bit.
+
+### 39.4 GTA III: short ret/call traces (lever 2, not landed)
+
+The census (snapshot from boot under `--branch-clock --uop-census`,
+window 215000..225000) shows 2405 compiles over 2084 heads and 513
+programs retired poor. Of the block entries left to threaded code:
+
+| reason | share of entries |
+|---|---|
+| no verdict | 17.4% |
+| live | 16.2% |
+| poor | 14.3% |
+| declined: no-backedge | 2.7% (107 heads) |
+
+The declined heads are tiny: `mov eax,1; ret` at 0x5b3d32, 2
+instructions, and `call [..]` heads.
+
+`--uop-trace-heads=MIN,MAX,CHAINED` now sets the chained floor (default 3,
+was the constant `$UC_TRACE_MIN_CHAINED`). Results:
+
+- **CHAINED=1** admits them: no-backedge drops 2.7% → 0.3%. The admitted
+  programs are retired poor instead: poor 14.3% → 16.6%, retirements
+  513 → 584.
+- **Instructions** (5 rotated reps, medians): n 52.15G, CHAINED=1 52.24G
+  (+0.17%). **CHAINED=2** in the census run: 63.95G vs 64.00G.
+
+Null, so the default stays 3. An arena sweep would only add pressure to a
+change that makes no difference at the shipped size.
+
+The real lever is the poor class: call-cut traces averaging about one
+block per entry, such as 0x5e4000 exiting at 0x42c798. Crediting chained
+exits in `$uop_poor_check`, or not judging chain-entered programs poor,
+would address it.
+
+### 39.5 Tests
+
+- `test/test-delphi-fold.js` has a new tier pass. Each of its 492 cases
+  runs a driver loop (`mov regs; call helper; dec; jnz`) compiled and
+  installed with 0x10000000. The run is checked against the threaded run
+  after 6 trips, and at every budget for the string/record helpers:
+  20,067 DFOLD runs and 15,870 declines, all exact.
+- `test/test-uop-opt.js` has the SEH arms (55 arms × 2 clocks, 33
+  invalidation checks).
+- All PASS on the final build: `test-uop-opt-identity`, `test-uop-compiler`,
+  `test-uop-evict`, `test-same-block-self-modifying-code`,
+  `test-code-write-granularity`, `test-uop-fast-entry-state`,
+  `test-mmx-x87-images`, `test-mmx-x87-lazy-fuzz`, `test-x87-fast-arms`,
+  `test-uop-context-flags`.
+
+### 39.6 Native code (arm64, final build; `native/final/`)
+
+| function | V8 TurboFan | SM Ion |
+|---|---|---|
+| `$uop_run` | 13984 → 14304 B | 2396 → 2472 B |
+| `$uop_dfold` | 2528 B | 544 B |
+| `$dfold_run` | 17280 B | 3932 B |
+| `$th_delphi_rtti` | 20128 B | 7644 B |
+| `$uc_decode` | 1056 B | 300 B |
+| `$uc_decode_pfx` | 960 B | 1144 B |
+
+The extra `$uop_run` compare sits in the chain-op arm only.

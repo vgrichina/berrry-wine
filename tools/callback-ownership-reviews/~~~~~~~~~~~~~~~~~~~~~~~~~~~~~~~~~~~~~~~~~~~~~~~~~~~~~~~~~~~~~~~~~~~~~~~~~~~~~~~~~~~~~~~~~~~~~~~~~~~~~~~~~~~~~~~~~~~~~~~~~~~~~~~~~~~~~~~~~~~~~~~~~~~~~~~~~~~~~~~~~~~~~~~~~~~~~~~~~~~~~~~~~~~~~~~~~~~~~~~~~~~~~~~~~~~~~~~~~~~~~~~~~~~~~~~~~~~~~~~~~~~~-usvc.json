@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/10-helpers-delphi-fold.wat",
+      "name": "$th_delphi_rtti",
+      "baseSHA256": "83174c76ed1ddba6472269e89e2cae9b6fedd2f247bbab67e2d47f71c778c041",
+      "sha256": "bb7733dc5e590297b659159b496cc8be869084680ccfbc1a257b5458b72adf5d",
+      "reason": "Review 20261212 uop-svc: the handler body became the dfold-body macro, expanded inline here with $SVC = 0 (and in $dfold_run for the uop service op with $SVC = 1); it yields 0 (the RET op follows) or the resume EIP instead of writing it; $th_delphi_rtti keeps its six reviewed EIP writes (same targets, same order) and dispatches on that answer. Same paths, ticks and block charges; no callback, frame or lifetime change."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "5456a3e2c01c3c01231a6088b98567596312d6f710047e0cb2bd6a3f7a7e8738",
+      "sha256": "b42000353af41512656d5c4d2aebbcfef12c299de454a857a1bb855123c0c7dd",
+      "reason": "Review 20261212 uop-svc: one service arm, op 151 DFOLD ($uop_dfold, --uop-opt 0x10000000): $dfold_run in service mode plus the RET pop, on the program budget synced through $block_budget; any non-native path leaves at the helper entry through the deopt stub with nothing written. No EIP write added to $uop_run; no callback, frame or lifetime change."
+    }
+  ]
+}

@@ -664,6 +664,84 @@ function everyBudget(off, on, tag) {
   else console.log(`${`[${tag}] every budget`.padEnd(43)} ok (${cut} batches)`);
 }
 
+// --uop-opt 0x10000000 (07d DFOLD): every case's helper called from a µop
+// program. A driver per case at its own address -- load the case's
+// registers, CALL the helper, dec dword [CNT], jnz back, ret -- is compiled
+// and installed as a program, so the helper entry is a record inside it (not
+// its head). The off instance runs the same driver threaded with the fold
+// off: registers, EIP, flags, the buffer and (branch clock) the blocks must
+// agree after N trips, and after every budget from 1 to two trips' blocks
+// for the cases DFOLD_BUDGET names. The service op must run natively at
+// least once over the cases (uop_dfold_stat 0).
+const DRV = STUB + 0x1000, CNT = STUB + 0x3F0, DFOLD_BUDGET = /^(CopyRecord|FinalizeRecord|InitRecord|FinalizeArray|LStr)/;
+function driverBytes(at, c) {
+  const regs = c.regs || {};
+  const b = [];
+  // mov r32, imm32 (B8+r; 4 is ESP, left alone)
+  [['eax', 0], ['ecx', 1], ['edx', 2], ['ebx', 3], ['ebp', 5], ['esi', 6], ['edi', 7]]
+    .forEach(([r, k]) => b.push(0xB8 + k, ...le32(regs[r] || 0)));
+  b.push(0xE8, ...le32(c.entry - (at + b.length + 5)));
+  b.push(0xFF, 0x0D, ...le32(CNT));
+  b.push(0x0F, 0x85, ...le32(at - (at + b.length + 6)));
+  b.push(0xC3);
+  return b;
+}
+async function tierCases(img) {
+  const off = await delphiInstance(img, false, true), on = await delphiInstance(img, true, true);
+  on.e.set_uop(1);
+  on.e.set_uop_opt((on.e.get_uop_opt() | 0x10000000) >>> 0);
+  const dv = (inst) => new DataView(inst.e.memory.buffer);
+  const runs0 = on.e.uop_dfold_stat(0);
+  let bad = 0, compiled = 0, slot = 0, cuts = 0;
+  const N = 6;
+  const setup = (inst, c, at, trips) => {
+    layoutBuf(inst, c.buf);
+    if (c.fpu) resetFpu(inst);
+    dv(inst).setUint32(inst.g2w(CNT), trips, true);
+  };
+  for (const c of CASES) {
+    const at = DRV + 0x40 * slot++;
+    const bytes = driverBytes(at, c);
+    for (const inst of [off, on]) inst.mem.set(bytes, inst.g2w(at));
+    const pc = on.e.uop_compile(at) >>> 0;
+    if (pc) { on.e.uop_install(at, pc); compiled++; }
+    const r0 = on.e.uop_dfold_stat(0);
+    setup(off, c, at, N); setup(on, c, at, N);
+    const a = call(off, at, {}), b = call(on, at, {});
+    const diffs = compare(a, b, true, c.fpu);
+    if (diffs.length) { bad++; console.log(`[uop DFOLD] ${c.name.padEnd(28)} FAIL ${diffs.join(', ')}`); }
+    // every budget over two trips (the program, its DFOLD and the exits
+    // a batch end takes inside it)
+    if (DFOLD_BUDGET.test(c.name) && !diffs.length) {
+      setup(off, c, at, 2);
+      const full = call(off, at, {}).blocks;
+      for (let k = 1; k <= full + 1; k++) {
+        const st = [];
+        for (const inst of [off, on]) {
+          setup(inst, c, at, 2);
+          const { e } = inst;
+          e.set_esp(STACK);
+          dv(inst).setUint32(inst.g2w(STACK), 0, true);
+          e.set_eip(at);
+          e.run(k);
+          const o = [e.get_eip() >>> 0, e.get_last_run_blocks(), e.uop_flags(), ...REGS.map((r) => e['get_' + r]() >>> 0)];
+          o.push(Buffer.from(inst.mem.subarray(inst.g2w(BUF), inst.g2w(BUF) + 0x2000)).toString('base64'));
+          st.push(o.join(','));
+        }
+        cuts++;
+        if (st[0] !== st[1]) { bad++; console.log(`[uop DFOLD] ${c.name} budget ${k} FAIL ${st[0].slice(0, 90)} / ${st[1].slice(0, 90)}`); break; }
+      }
+    }
+    if (process.env.DFOLD_VERBOSE) console.log(`[uop DFOLD] ${c.name.padEnd(28)} pc=${pc ? 'y' : 'n'} runs=${on.e.uop_dfold_stat(0) - r0}`);
+  }
+  const runs = on.e.uop_dfold_stat(0) - runs0;
+  const line = `${CASES.length} cases, ${compiled} drivers compiled, DFOLD runs=${runs} outs=${on.e.uop_dfold_stat(1)} ` +
+    `declines=${on.e.uop_dfold_stat(2)}, ${cuts} budgets`;
+  if (bad) fail(`[uop DFOLD] ${bad} differ; ${line}`);
+  else if (runs < 1) fail(`[uop DFOLD] the service op never ran; ${line}`);
+  else console.log(`${'[uop DFOLD] helpers inside programs'.padEnd(43)} ok (${line})`);
+}
+
 // Run `c` in an off and an on instance after `prep` (which may poke code
 // through a guest store in both); the on instance must match and its counters
 // move as `check` says.
@@ -752,6 +830,7 @@ async function main() {
   const { off, on } = await casesUnder(img, true);
   everyBudget(off, on, 'branch clock');
   compareMemoryCases(off, on);
+  await tierCases(img);
   // the event pass was entered at each of its three heads, and stopped at one
   {
     const st = (k) => on.e.delphi_fold_stat(k);

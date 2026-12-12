@@ -550,6 +550,10 @@
   ;; at 0x4AC000.., that read on the System unit's DynArray length).
   (global $DFOLD_GAP i32 (i32.const 0x4000))
   (global $dfold_ng (mut i32) (i32.const 0))
+  ;; Bumped each time a code write forgets the groups: a uop program's DFOLD
+  ;; op (07d $uop_dfold) carries the epoch it was compiled under and declines
+  ;; under any other, so a rewritten helper body never runs natively there.
+  (global $dfold_epoch (mut i32) (i32.const 0))
   (global $dfold_lo0 (mut i32) (i32.const 0)) (global $dfold_hi0 (mut i32) (i32.const 0))
   (global $dfold_lo1 (mut i32) (i32.const 0)) (global $dfold_hi1 (mut i32) (i32.const 0))
   (global $dfold_lo2 (mut i32) (i32.const 0)) (global $dfold_hi2 (mut i32) (i32.const 0))
@@ -699,12 +703,30 @@
       (local.set $k (i32.add (local.get $k) (i32.const 1)))
       (br $l)))
     (global.set $cache_inval_hits (i32.add (global.get $cache_inval_hits) (i32.const 1)))
+    (global.set $dfold_epoch (i32.add (global.get $dfold_epoch) (i32.const 1)))
     (global.set $dfold_ng (i32.const 0))
     (call $dfold_union))
 
   ;; From 07-decoder $decode_block: emit the HLE block for a helper entry, or
   ;; 0 to decode normally. On 1, $dfold_cover_end is the cover's end.
   (func $dfold_emit (param $eip i32) (result i32)
+    (local $id i32) (local $op i32)
+    (local.set $op (call $dfold_op (local.get $eip)))
+    (if (i32.eqz (local.get $op)) (then (return (i32.const 0))))
+    (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
+    (call $te (i32.const 395) (local.get $op))
+    (call $te_raw (local.get $eip))
+    ;; the var scan is a loop inside its function, not a helper: no RET, its
+    ;; handler always leaves through $branch_end
+    (if (i32.or (i32.eq (local.get $id) (i32.const 29))
+                 (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15))))
+      (then (call $te (i32.const 41) (i32.const 0))))
+    (global.set $dfold_cover_end (i32.add (local.get $eip) (call $d_k (local.get $id))))
+    (i32.const 1))
+  ;; The op word 395 carries for a helper entry at $eip (id | form bits), its
+  ;; whole range tree registered; 0 when there is none (or no room). Also
+  ;; 07e's, for a program's DFOLD service op (07d $uop_dfold).
+  (func $dfold_op (param $eip i32) (result i32)
     (local $id i32) (local $op i32) (local $mv i32)
     (local.set $id (call $dfold_at (local.get $eip)))
     (if (i32.eqz (local.get $id)) (then (return (i32.const 0))))
@@ -739,15 +761,7 @@
           (then (if (i32.eq (call $d_rel (local.get $mv) (i32.const 0x21)) (local.get $eip))
                   (then (if (call $dfold_reg_one (local.get $mv) (i32.const 3))
                           (then (local.set $op (i32.or (local.get $op) (i32.const 0x400)))))))))))
-    (call $te (i32.const 395) (local.get $op))
-    (call $te_raw (local.get $eip))
-    ;; the var scan is a loop inside its function, not a helper: no RET, its
-    ;; handler always leaves through $branch_end
-    (if (i32.or (i32.eq (local.get $id) (i32.const 29))
-                 (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15))))
-      (then (call $te (i32.const 41) (i32.const 0))))
-    (global.set $dfold_cover_end (i32.add (local.get $eip) (call $d_k (local.get $id))))
-    (i32.const 1))
+    (local.get $op))
 
   ;; ---- atomic refcount / slot primitives -----------------------------------
   ;; A word a native atomic RMW may use: aligned, not in the shared heap.
@@ -2278,396 +2292,448 @@
       (select (i32.const 0x24) (select (i32.const 0x6E) (i32.const 0xAE) (i32.eq (local.get $c_lvl) (i32.const 2)))
               (i32.eq (local.get $c_lvl) (i32.const 1)))))
 
-  ;; 395: one of the five helpers (operand = id | move-form-ok << 8, one word
-  ;; = entry EIP), followed by RET.
-  (func $th_delphi_rtti (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32)
+  ;; One helper call at $entry (op = id | form bits): 0 when it ran natively
+  ;; and the body's RET is all that is left; else the EIP to resume the guest
+  ;; at (a partial path or the fallback, its blocks and tick already charged).
+  ;; A macro over the caller's locals ($op $entry and the ones declared
+  ;; below), expanded twice so neither caller pays a call or a $SVC test:
+  ;; $th_delphi_rtti (threaded, $SVC = 0) and $dfold_run (07d $uop_dfold, a
+  ;; uop program's service op, $SVC = 1). With $SVC, every path that is not
+  ;; native -- partial, fallback, GM -- answers 1 instead, before it writes,
+  ;; ticks or charges anything, and the program leaves at $entry so that the
+  ;; threaded op below takes that path itself.
+  (defmacro (dfold-body $SVC)
+    (block $dfold_out (result i32)
+      (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
+      (local.set $eax (i32.load (global.get $reg_base)))
+      (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
+      (local.set $edx (i32.load offset=8 (global.get $reg_base)))
+      ;; every exit that is not a RET resumes at $entry (the GM paths set it)
+      (block $resume
+      (block $fallback
+        ;; Signature-checked counted byte comparison; no source/refcount stores.
+        (if (i32.eq (local.get $id) (i32.const 29))
+          (then (br_if $fallback (i32.eqz (call $d_lstrcmp (local.get $eax) (local.get $edx) (local.get $ecx))))
+                (call $dfold_tick (local.get $id) (i32.const 0))
+                (br $dfold_out (i32.const 0))))
+        ;; the GM fold ($gmf_run, its own function so this handler stays the
+        ;; Delphi paths' size): 0 fall back, 1 done (the RET op follows), 2 not
+        ;; this call's (the Delphi path below), else the EIP to resume at
+        (if (i32.or (i32.ge_u (local.get $id) (i32.const 10))
+                    (i32.ne (i32.and (local.get $op) (i32.const 0x400)) (i32.const 0)))
+          (then
+            (if $SVC (then (br $dfold_out (i32.const 1))))
+            (local.set $c (call $gmf_run (local.get $op) (local.get $entry)))
+            (br_if $fallback (i32.eqz (local.get $c)))
+            (if (i32.eq (local.get $c) (i32.const 1)) (then (br $dfold_out (i32.const 0))))
+            (if (i32.ne (local.get $c) (i32.const 2))
+              (then (local.set $entry (local.get $c)) (br $resume)))))
+        ;; 1 _LStrClr(eax = @s)
+        (if (i32.eq (local.get $id) (i32.const 1))
+          (then
+            (local.set $s (call $gl32 (local.get $eax)))
+            (if (call $d_last (local.get $s))
+              (then
+                ;; a service op ($uop_dfold) declines here, nothing written
+                (if $SVC (then (br $dfold_out (i32.const 1))))
+                ;; jz jl jnz, then the CALL; the body up to its CALL FreeMem
+                ;; (+0x1C): [p] = 0, ECX = 0, LOCK DEC 1 -> 0, PUSH EAX,
+                ;; EAX = s-8, EDX = s
+                (br_if $fallback (i32.eqz (call $d_can (i32.const 3))))
+                (br_if $fallback (i32.eqz (call $d_cas (i32.sub (local.get $s) (i32.const 8)) (i32.const 1) (i32.const 0))))
+                (call $d_charge (i32.const 2))
+                (call $gs32 (local.get $eax) (i32.const 0))
+                (i32.store offset=4 (global.get $reg_base) (i32.const 0))
+                (call $set_flags_dec (i32.const 1) (i32.const 0))
+                (global.set $flag_sign_shift (i32.const 31))
+                (call $d_push (local.get $eax))
+                (i32.store (global.get $reg_base) (i32.sub (local.get $s) (i32.const 8)))
+                (i32.store offset=8 (global.get $reg_base) (local.get $s))
+                (call $dfold_partial_tick)
+                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x1C)))))
+            (local.set $rs (call $d_rc (local.get $s)))
+            (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
+            (local.set $f (call $d_clr_pre (local.get $s) (local.get $rs)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+            (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
+            (call $d_charge (local.get $f))
+            (call $d_clr_claimed (local.get $eax) (local.get $s) (local.get $rs))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        ;; 2 _LStrAsg(eax = @dest, edx = s)
+        (if (i32.eq (local.get $id) (i32.const 2))
+          (then
+            (br_if $fallback (i32.eqz (call $d_rc_ok (local.get $eax))))
+            (local.set $d (call $gl32 (local.get $eax)))
+            (local.set $rs (call $d_rc (local.get $edx)))
+            (if (local.get $edx)
+              (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
+                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $edx) (i32.const 8)))))))
+            ;; the old string's last reference: add s, swap, then the body's
+            ;; release up to its CALL FreeMem (+0x3D): ECX = 0, LOCK DEC 1 -> 0,
+            ;; EAX = old-8, EDX = old
+            (if (i32.and (call $d_last (local.get $d)) (i32.ne (local.get $d) (local.get $edx)))
+              (then
+                ;; a service op ($uop_dfold) declines here, nothing written
+                (if $SVC (then (br $dfold_out (i32.const 1))))
+                ;; the add half, then jz jl jnz, then the CALL
+                (local.set $f (i32.add (select (i32.const 2) (i32.const 1) (i32.ne (local.get $edx) (i32.const 0))) (i32.const 3)))
+                (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+                (br_if $fallback (i32.eqz (call $d_cas (i32.sub (local.get $d) (i32.const 8)) (i32.const 1) (i32.const 0))))
+                (if (local.get $edx)
+                  (then (drop (call $d_add (i32.sub (local.get $edx) (i32.const 8)) (i32.const 1)))))
+                (if (i32.eqz (call $d_cas (local.get $eax) (local.get $d) (local.get $edx)))
+                  (then
+                    (drop (call $d_add (i32.sub (local.get $d) (i32.const 8)) (i32.const 1)))
+                    (if (local.get $edx)
+                      (then (drop (call $d_add (i32.sub (local.get $edx) (i32.const 8)) (i32.const -1)))))
+                    (br $fallback)))
+                (call $d_charge (i32.sub (local.get $f) (i32.const 1)))
+                (i32.store offset=4 (global.get $reg_base) (i32.const 0))
+                (call $set_flags_dec (i32.const 1) (i32.const 0))
+                (global.set $flag_sign_shift (i32.const 31))
+                (i32.store (global.get $reg_base) (i32.sub (local.get $d) (i32.const 8)))
+                (i32.store offset=8 (global.get $reg_base) (local.get $d))
+                (call $dfold_partial_tick)
+                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x3D)))))
+            (local.set $rd (call $d_rc (local.get $d)))
+            (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
+              (i32.add (local.get $rd)
+                (i32.and (i32.eq (local.get $d) (local.get $edx)) (i32.ne (local.get $edx) (i32.const 0)))))))
+            (local.set $f (call $d_asg_pre (local.get $d) (local.get $edx) (local.get $rd)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+            (br_if $fallback (i32.eqz (call $d_asg_commit (local.get $eax) (local.get $d) (local.get $edx) (local.get $rd))))
+            (call $d_charge (local.get $f))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        ;; 4 _FinalizeArray(eax = p, edx = typeinfo, ecx = count)
+        (if (i32.eq (local.get $id) (i32.const 4))
+          (then
+            (if (i32.eqz (local.get $ecx))
+              (then (br_if $fallback (i32.eqz (call $d_can (i32.const 1))))   ;; jz
+                    (call $d_charge (i32.const 1))
+                    (call $set_flags_sub (i32.const 0) (i32.const 0) (i32.const 0))
+                    (global.set $flag_sign_shift (i32.const 31))
+                    (call $dfold_tick (local.get $id) (i32.const 0))
+                    (br $dfold_out (i32.const 0))))
+            (br_if $fallback (i32.ne (local.get $ecx) (i32.const 1)))
+            (br_if $fallback (i32.ne (call $gl8 (local.get $edx)) (i32.const 0xA)))
+            (local.set $s (call $gl32 (local.get $eax)))
+            ;; the string's last reference: the body up to its CALL _LStrClr
+            ;; (+0x4A), which then releases it: PUSH EAX/EBX/ESI/EDI; EBX = EAX
+            ;; = p, ESI = typeinfo, EDI = 1, EDX = name length; flags of CMP ECX,1
+            (if (call $d_last (local.get $s))
+              (then
+                ;; a service op ($uop_dfold) declines here, nothing written
+                (if $SVC (then (br $dfold_out (i32.const 1))))
+                ;; jz jz jg, then the CALL
+                (br_if $fallback (i32.eqz (call $d_can (i32.const 3))))
+                (call $d_charge (i32.const 2))
+                (call $d_push (local.get $eax))
+                (call $d_push (i32.load offset=12 (global.get $reg_base)))
+                (call $d_push (i32.load offset=24 (global.get $reg_base)))
+                (call $d_push (i32.load offset=28 (global.get $reg_base)))
+                (i32.store offset=12 (global.get $reg_base) (local.get $eax))
+                (i32.store offset=24 (global.get $reg_base) (local.get $edx))
+                (i32.store offset=28 (global.get $reg_base) (i32.const 1))
+                (i32.store offset=8 (global.get $reg_base) (call $gl8 (i32.add (local.get $edx) (i32.const 1))))
+                (call $set_flags_sub (i32.const 1) (i32.const 1) (i32.const 0))
+                (global.set $flag_sign_shift (i32.const 31))
+                (call $dfold_partial_tick)
+                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x4A)))))
+            (local.set $rs (call $d_rc (local.get $s)))
+            (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
+            ;; jz jz jg CALL, _LStrClr and its RET, JMP
+            (local.set $f (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.const 6)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+            (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
+            (call $d_charge (local.get $f))
+            (call $d_clr_claimed (local.get $eax) (local.get $s) (local.get $rs))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        ;; 3 _FinalizeRecord(eax = p, edx = typeinfo): EAX = p on return
+        (if (i32.eq (local.get $id) (i32.const 3))
+          (then
+            (local.set $f (call $d_one_str_field (local.get $edx)))
+            (br_if $fallback (i32.eqz (local.get $f)))
+            (local.set $off (i32.sub (local.get $f) (i32.const 1)))
+            (local.set $f (i32.add (local.get $eax) (local.get $off)))
+            (local.set $s (call $gl32 (local.get $f)))
+            ;; the field's last reference: the body up to its CALL _FinalizeArray
+            ;; (+0x20): PUSH EBX/ESI/EDI; EBX = p, ESI = the field entry, EDI = 1,
+            ;; EDX = the field's typeinfo, EAX = p+off, ECX = 1; flags of ADD EAX,EBX
+            (if (call $d_last (local.get $s))
+              (then
+                ;; a service op ($uop_dfold) declines here, nothing written
+                (if $SVC (then (br $dfold_out (i32.const 1))))
+                ;; no branch before the CALL: the resume's own transfer is refunded
+                (br_if $fallback (i32.eqz (call $d_can (i32.const 0))))
+                (call $d_charge (i32.const -1))
+                (call $d_push (i32.load offset=12 (global.get $reg_base)))
+                (call $d_push (i32.load offset=24 (global.get $reg_base)))
+                (call $d_push (i32.load offset=28 (global.get $reg_base)))
+                (i32.store offset=12 (global.get $reg_base) (local.get $eax))
+                (local.set $s (i32.add (i32.add (local.get $edx) (call $gl8 (i32.add (local.get $edx) (i32.const 1)))) (i32.const 0xA)))
+                (i32.store offset=24 (global.get $reg_base) (local.get $s))
+                (i32.store offset=28 (global.get $reg_base) (i32.const 1))
+                (i32.store offset=8 (global.get $reg_base) (call $gl32 (call $gl32 (local.get $s))))
+                (i32.store (global.get $reg_base) (local.get $f))
+                (i32.store offset=4 (global.get $reg_base) (i32.const 1))
+                (call $set_flags_add (local.get $off) (local.get $eax) (local.get $f))
+                (global.set $flag_sign_shift (i32.const 31))
+                (call $dfold_partial_tick)
+                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x20)))))
+            (local.set $rs (call $d_rc (local.get $s)))
+            (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
+            ;; CALL, _FinalizeArray (6 + _LStrClr) and its RET, the loop's jg
+            (local.set $d (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.const 9)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $d))))
+            (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
+            (call $d_charge (local.get $d))
+            (i32.store offset=4 (global.get $reg_base) (i32.const 1))
+            (call $d_clr_claimed (local.get $f) (local.get $s) (local.get $rs))
+            ;; the loop's DEC EDI, 1 -> 0, is the last flag write
+            (call $set_flags_dec (i32.const 1) (i32.const 0))
+            (global.set $flag_sign_shift (i32.const 31))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        ;; 5 _CopyRecord(eax = dst, edx = src, ecx = typeinfo)
+        (if (i32.eq (local.get $id) (i32.const 5))
+          (then
+            (local.set $f (call $d_one_str_field (local.get $ecx)))
+            (br_if $fallback (i32.eqz (local.get $f)))
+            (local.set $off (i32.sub (local.get $f) (i32.const 1)))
+            (br_if $fallback (i32.eqz (call $d_rc_ok (i32.add (local.get $eax) (local.get $off)))))
+            (local.set $size (call $gl32 (i32.add (local.get $ecx)
+              (i32.add (call $gl8 (i32.add (local.get $ecx) (i32.const 1))) (i32.const 2)))))
+            (local.set $s (call $gl32 (i32.add (local.get $edx) (local.get $off))))
+            (local.set $d (call $gl32 (i32.add (local.get $eax) (local.get $off))))
+            (local.set $rs (call $d_rc (local.get $s)))
+            (local.set $rd (call $d_rc (local.get $d)))
+            (if (local.get $s)
+              (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
+                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $s) (i32.const 8)))))))
+            (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
+              (i32.add (local.get $rd)
+                (i32.and (i32.eq (local.get $d) (local.get $s)) (i32.ne (local.get $s) (i32.const 0)))))))
+            ;; the string slot must not overlap the bytes Move copies around it
+            (br_if $fallback (i32.and (i32.ne (local.get $eax) (local.get $edx))
+              (i32.lt_u (i32.add (i32.sub (local.get $eax) (local.get $edx)) (local.get $size))
+                        (i32.shl (local.get $size) (i32.const 1)))))
+            ;; the clock: jle, [CALL Move, Move, its RET], jz, CALL _LStrAsg,
+            ;; _LStrAsg and its RET, JMP, the field loop's jnz, the tail's jle.
+            ;; A tail resumes at its CALL Move (the resume's transfer charges one).
+            (local.set $esp (i32.add (call $d_asg_pre (local.get $d) (local.get $s) (local.get $rd)) (i32.const 7)))
+            (if (i32.gt_s (local.get $off) (i32.const 0))
+              (then
+                ;; the decoder checked Move's code and registered it (bit 8
+                ;; FILD form, bit 9 REP form); Move(src = edx, dst = eax, off)
+                (br_if $fallback (i32.eqz (i32.and (local.get $op) (i32.const 0x300))))
+                (local.set $f (call $d_move_br
+                  (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
+                  (local.get $edx) (local.get $eax) (local.get $off)))
+                (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
+                (local.set $esp (i32.add (local.get $esp) (i32.add (local.get $f) (i32.const 2))))))
+            ;; a tail after the field (bit 11: the same checked Move): its CALL,
+            ;; Move and Move's RET, plus the one the charge below takes off for
+            ;; a resume's transfer (the tail's jle); the body's own RET follows
+            ;; this op. $c is that count, or -1 to resume the guest at the CALL.
+            (local.set $c (i32.const -1))
+            (if (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
+                         (i32.ne (i32.and (local.get $op) (i32.const 0x800)) (i32.const 0)))
+              (then
+                (local.set $c (call $d_move_br
+                  (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
+                  (i32.add (local.get $edx) (i32.add (local.get $off) (i32.const 4)))
+                  (i32.add (local.get $eax) (i32.add (local.get $off) (i32.const 4)))
+                  (i32.sub (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
+                (if (i32.ge_s (local.get $c) (i32.const 0))
+                  (then (local.set $c (i32.add (local.get $c) (i32.const 3)))))))
+            ;; (a service op declines the tail its own Move would copy: +0x110)
+            (if (i32.and $SVC
+                         (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
+                                  (i32.lt_s (local.get $c) (i32.const 0))))
+              (then (br $dfold_out (i32.const 1))))
+            (br_if $fallback (i32.eqz (call $d_can
+              (select (i32.add (local.get $esp) (i32.sub (local.get $c) (i32.const 1))) (local.get $esp)
+                      (i32.ge_s (local.get $c) (i32.const 0))))))
+            ;; the slot first (it can still fail and fall back); the Move of the
+            ;; bytes before it touches neither the slot nor a refcount
+            (br_if $fallback (i32.eqz (call $d_asg_commit (i32.add (local.get $eax) (local.get $off))
+                                        (local.get $d) (local.get $s) (local.get $rd))))
+            (call $d_charge (i32.sub (local.get $esp)
+              (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
+            (call $d_move (local.get $eax) (local.get $edx) (local.get $off))
+            (local.set $off (i32.add (local.get $off) (i32.const 4)))
+            ;; pop ecx (= size); sub ecx,eax (eax = off+4); jle
+            (i32.store offset=4 (global.get $reg_base) (i32.sub (local.get $size) (local.get $off)))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (if (i32.le_s (i32.sub (local.get $size) (local.get $off)) (i32.const 0))
+              (then
+                ;; no tail: pop ebp/edi/esi/ebx (unchanged), ret. EDX is what
+                ;; _LStrAsg left.
+                (i32.store (global.get $reg_base) (local.get $off))
+                (call $set_flags_sub (local.get $size) (local.get $off) (i32.sub (local.get $size) (local.get $off)))
+                (global.set $flag_sign_shift (i32.const 31))
+                (br $dfold_out (i32.const 0))))
+            ;; A tail the native Move takes: the registers at the `call Move`
+            ;; (EAX = src+off, EDX = dst+off, ECX = n), then Move's exit state;
+            ;; pop ebp/edi/esi/ebx leave those four as they were. The CALL's
+            ;; return address and the size word below ESP are dead residue.
+            (if (i32.ge_s (local.get $c) (i32.const 0))
+              (then
+                (call $d_charge (local.get $c))
+                (local.set $size (i32.sub (local.get $size) (local.get $off)))
+                (i32.store (global.get $reg_base) (i32.add (local.get $edx) (local.get $off)))
+                (i32.store offset=8 (global.get $reg_base) (i32.add (local.get $eax) (local.get $off)))
+                (call $d_move_run
+                  (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
+                  (i32.add (local.get $edx) (local.get $off)) (i32.add (local.get $eax) (local.get $off))
+                  (local.get $size))
+                (br $dfold_out (i32.const 0))))
+            ;; A tail: the app's own System.Move copies it, so its register and
+            ;; flag exit state is that body's. Rebuild the frame (push ebx, esi,
+            ;; edi, ebp; the size word pushed below it is popped residue) and
+            ;; the registers at the `call Move` (entry+0x110), and resume there:
+            ;; Move returns into the body's own pops and RET.
+            (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+            (call $gs32 (i32.sub (local.get $esp) (i32.const 4)) (i32.load offset=12 (global.get $reg_base)))
+            (call $gs32 (i32.sub (local.get $esp) (i32.const 8)) (i32.load offset=24 (global.get $reg_base)))
+            (call $gs32 (i32.sub (local.get $esp) (i32.const 12)) (i32.load offset=28 (global.get $reg_base)))
+            (call $gs32 (i32.sub (local.get $esp) (i32.const 16)) (i32.load offset=20 (global.get $reg_base)))
+            (call $gs32 (i32.sub (local.get $esp) (i32.const 20)) (local.get $size))
+            (i32.store offset=16 (global.get $reg_base) (i32.sub (local.get $esp) (i32.const 16)))
+            (i32.store offset=12 (global.get $reg_base) (local.get $eax))       ;; ebx = dst
+            (i32.store offset=24 (global.get $reg_base) (local.get $edx))       ;; esi = src
+            ;; edi = the field table walked past its one entry
+            (i32.store offset=28 (global.get $reg_base)
+              (i32.add (i32.add (local.get $ecx) (call $gl8 (i32.add (local.get $ecx) (i32.const 1)))) (i32.const 0x12)))
+            (i32.store offset=20 (global.get $reg_base) (i32.const 0))          ;; ebp = 0 fields left
+            (i32.store offset=8 (global.get $reg_base) (i32.add (local.get $eax) (local.get $off)))
+            (i32.store (global.get $reg_base) (i32.add (local.get $edx) (local.get $off)))
+            (call $set_flags_add (local.get $off) (local.get $edx) (i32.add (local.get $edx) (local.get $off)))
+            (global.set $flag_sign_shift (i32.const 31))
+            (br $dfold_out (i32.add (local.get $entry) (i32.const 0x110)))))
+        ;; 6 _InitializeRecord(eax = p, edx = typeinfo), 7 _InitializeArray(eax
+        ;; = p, edx = typeinfo, ecx = n): plain stores, as the bodies' MOVs
+        (if (i32.or (i32.eq (local.get $id) (i32.const 6)) (i32.eq (local.get $id) (i32.const 7)))
+          (then
+            (local.set $f (call $di_plan (i32.eq (local.get $id) (i32.const 6)) (local.get $eax) (local.get $edx) (local.get $ecx)))
+            (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+            (call $d_charge (local.get $f))
+            (if (i32.eq (local.get $id) (i32.const 6))
+              (then (call $di_ir_run (local.get $eax) (local.get $edx)))
+              (else (call $di_ia_run (local.get $eax) (local.get $edx) (local.get $ecx))))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        ;; 8, 9 System.Move(eax = src, edx = dst, ecx = n)
+        (if (i32.or (i32.eq (local.get $id) (i32.const 8)) (i32.eq (local.get $id) (i32.const 9)))
+          (then
+            (local.set $f (call $d_move_br (local.get $id) (local.get $eax) (local.get $edx) (local.get $ecx)))
+            (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
+            (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
+            (call $d_charge (local.get $f))
+            (call $d_move_run (local.get $id) (local.get $eax) (local.get $edx) (local.get $ecx))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))
+        (unreachable))
+      ;; Back to the guest body: perform its first instruction, resume after it.
+      ;; (A service op declines first: the threaded op then does all of this.)
+      (if $SVC (then (br $dfold_out (i32.const 1))))
+      ;; That instruction is no branch: the resume's transfer is refunded.
+      (call $dfold_tick (local.get $id) (i32.const 1))
+      (global.set $block_budget (i32.add (global.get $block_budget) (global.get $branch_clock)))
+      (if (i32.eq (local.get $id) (i32.const 1))      ;; mov edx,[eax]
+        (then (i32.store offset=8 (global.get $reg_base) (call $gl32 (local.get $eax)))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
+      (if (i32.eq (local.get $id) (i32.const 2))      ;; test edx,edx
+        (then (call $set_flags_logic (local.get $edx)) (global.set $flag_sign_shift (i32.const 31))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
+      (if (i32.or (i32.eq (local.get $id) (i32.const 3)) (i32.eq (local.get $id) (i32.const 6)))      ;; xor ecx,ecx
+        (then (i32.store offset=4 (global.get $reg_base) (i32.const 0))
+              (call $set_flags_logic (i32.const 0)) (global.set $flag_sign_shift (i32.const 31))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
+      (if (i32.eq (local.get $id) (i32.const 4))      ;; cmp ecx,0
+        (then (call $set_flags_sub (local.get $ecx) (i32.const 0) (local.get $ecx))
+              (global.set $flag_sign_shift (i32.const 31))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
+      (if (i32.eq (local.get $id) (i32.const 29))      ;; push ebx
+        (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
+      (if (i32.eq (local.get $id) (i32.const 5))      ;; push ebx
+        (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+              (call $gs32 (local.get $esp) (i32.load offset=12 (global.get $reg_base)))
+              (i32.store offset=16 (global.get $reg_base) (local.get $esp))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
+      (if (i32.eq (local.get $id) (i32.const 7))      ;; test ecx,ecx
+        (then (call $set_flags_logic (local.get $ecx))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
+      (if (i32.eq (local.get $id) (i32.const 8))      ;; cmp eax,edx
+        (then (call $set_flags_sub (local.get $eax) (local.get $edx) (i32.sub (local.get $eax) (local.get $edx)))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
+      (if (i32.eq (local.get $id) (i32.const 10))     ;; lea ebx,[esi+esi*4]
+        (then (i32.store offset=12 (global.get $reg_base) (i32.mul (i32.load offset=24 (global.get $reg_base)) (i32.const 5)))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
+      (if (i32.and (i32.ge_u (local.get $id) (i32.const 11)) (i32.le_u (local.get $id) (i32.const 13)))   ;; push ebx
+        (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
+      (if (i32.eq (local.get $id) (i32.const 21))     ;; mov eax,[esp+8]
+        (then (i32.store (global.get $reg_base) (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
+      (if (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))
+                  (i32.eq (local.get $id) (i32.const 24)))   ;; mov eax,[abs32]
+        (then (i32.store (global.get $reg_base) (call $gl32 (call $gl32 (i32.add (local.get $entry) (i32.const 1)))))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 5)))))
+      (if (i32.lt_u (i32.sub (local.get $id) (i32.const 15)) (i32.const 2))   ;; cmp byte [ebp+8],0
+        (then (local.set $c (call $gl8 (i32.add (i32.load offset=20 (global.get $reg_base)) (i32.const 8))))
+              (call $set_flags_sub (local.get $c) (i32.const 0) (local.get $c))
+              (global.set $flag_sign_shift (i32.const 7))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
+      (if (i32.eq (local.get $id) (i32.const 9))      ;; push esi
+        (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+              (call $gs32 (local.get $esp) (i32.load offset=24 (global.get $reg_base)))
+              (i32.store offset=16 (global.get $reg_base) (local.get $esp))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
+      )
+      (local.get $entry)))
+  (func $dfold_run (param $op i32) (param $entry i32) (result i32)
     (local $id i32) (local $eax i32) (local $ecx i32) (local $edx i32) (local $f i32) (local $s i32) (local $d i32)
-    (local $size i32) (local $off i32) (local $entry i32) (local $esp i32) (local $rs i32) (local $rd i32)
+    (local $size i32) (local $off i32) (local $esp i32) (local $rs i32) (local $rd i32)
     (local $c i32)
-    (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
-    (local.set $eax (i32.load (global.get $reg_base)))
-    (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
-    (local.set $edx (i32.load offset=8 (global.get $reg_base)))
+    (dfold-body (i32.const 1)))
+
+  ;; 395: one of the helpers (operand = id | form bits, one word = entry
+  ;; EIP), followed by RET. dfold-body does the work: 0 the RET op follows,
+  ;; else the EIP to resume the guest body at.
+  (func $th_delphi_rtti (param $op i32)
+    (local $nx_fn i32) (local $nx_op i32) (local $entry i32) (local $r i32)
+    (local $id i32) (local $eax i32) (local $ecx i32) (local $edx i32) (local $f i32) (local $s i32) (local $d i32)
+    (local $size i32) (local $off i32) (local $esp i32) (local $rs i32) (local $rd i32)
+    (local $c i32)
     ;; the body's entry address, in the op's one extra word
     (local.set $entry (read-thread-word))
-    ;; every exit that is not a RET resumes at $entry (the GM paths set it)
-    (block $resume
-    (block $fallback
-      ;; Signature-checked counted byte comparison; no source/refcount stores.
-      (if (i32.eq (local.get $id) (i32.const 29))
-        (then (br_if $fallback (i32.eqz (call $d_lstrcmp (local.get $eax) (local.get $edx) (local.get $ecx))))
-              (call $dfold_tick (local.get $id) (i32.const 0))
-              (dispatch-next)))
-      ;; the GM fold ($gmf_run, its own function so this handler stays the
-      ;; Delphi paths' size): 0 fall back, 1 done (the RET op follows), 2 not
-      ;; this call's (the Delphi path below), else the EIP to resume at
-      (if (i32.or (i32.ge_u (local.get $id) (i32.const 10))
-                  (i32.ne (i32.and (local.get $op) (i32.const 0x400)) (i32.const 0)))
-        (then
-          (local.set $c (call $gmf_run (local.get $op) (local.get $entry)))
-          (br_if $fallback (i32.eqz (local.get $c)))
-          (if (i32.eq (local.get $c) (i32.const 1)) (then (dispatch-next)))
-          (if (i32.ne (local.get $c) (i32.const 2))
-            (then (local.set $entry (local.get $c)) (br $resume)))))
-      ;; 1 _LStrClr(eax = @s)
-      (if (i32.eq (local.get $id) (i32.const 1))
-        (then
-          (local.set $s (call $gl32 (local.get $eax)))
-          (if (call $d_last (local.get $s))
-            (then
-              ;; jz jl jnz, then the CALL; the body up to its CALL FreeMem
-              ;; (+0x1C): [p] = 0, ECX = 0, LOCK DEC 1 -> 0, PUSH EAX,
-              ;; EAX = s-8, EDX = s
-              (br_if $fallback (i32.eqz (call $d_can (i32.const 3))))
-              (br_if $fallback (i32.eqz (call $d_cas (i32.sub (local.get $s) (i32.const 8)) (i32.const 1) (i32.const 0))))
-              (call $d_charge (i32.const 2))
-              (call $gs32 (local.get $eax) (i32.const 0))
-              (i32.store offset=4 (global.get $reg_base) (i32.const 0))
-              (call $set_flags_dec (i32.const 1) (i32.const 0))
-              (global.set $flag_sign_shift (i32.const 31))
-              (call $d_push (local.get $eax))
-              (i32.store (global.get $reg_base) (i32.sub (local.get $s) (i32.const 8)))
-              (i32.store offset=8 (global.get $reg_base) (local.get $s))
-              (call $dfold_partial_tick)
-              (global.set $eip (i32.add (local.get $entry) (i32.const 0x1C)))
-              (return_call $branch_end)))
-          (local.set $rs (call $d_rc (local.get $s)))
-          (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
-          (local.set $f (call $d_clr_pre (local.get $s) (local.get $rs)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-          (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
-          (call $d_charge (local.get $f))
-          (call $d_clr_claimed (local.get $eax) (local.get $s) (local.get $rs))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      ;; 2 _LStrAsg(eax = @dest, edx = s)
-      (if (i32.eq (local.get $id) (i32.const 2))
-        (then
-          (br_if $fallback (i32.eqz (call $d_rc_ok (local.get $eax))))
-          (local.set $d (call $gl32 (local.get $eax)))
-          (local.set $rs (call $d_rc (local.get $edx)))
-          (if (local.get $edx)
-            (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
-                  (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $edx) (i32.const 8)))))))
-          ;; the old string's last reference: add s, swap, then the body's
-          ;; release up to its CALL FreeMem (+0x3D): ECX = 0, LOCK DEC 1 -> 0,
-          ;; EAX = old-8, EDX = old
-          (if (i32.and (call $d_last (local.get $d)) (i32.ne (local.get $d) (local.get $edx)))
-            (then
-              ;; the add half, then jz jl jnz, then the CALL
-              (local.set $f (i32.add (select (i32.const 2) (i32.const 1) (i32.ne (local.get $edx) (i32.const 0))) (i32.const 3)))
-              (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-              (br_if $fallback (i32.eqz (call $d_cas (i32.sub (local.get $d) (i32.const 8)) (i32.const 1) (i32.const 0))))
-              (if (local.get $edx)
-                (then (drop (call $d_add (i32.sub (local.get $edx) (i32.const 8)) (i32.const 1)))))
-              (if (i32.eqz (call $d_cas (local.get $eax) (local.get $d) (local.get $edx)))
-                (then
-                  (drop (call $d_add (i32.sub (local.get $d) (i32.const 8)) (i32.const 1)))
-                  (if (local.get $edx)
-                    (then (drop (call $d_add (i32.sub (local.get $edx) (i32.const 8)) (i32.const -1)))))
-                  (br $fallback)))
-              (call $d_charge (i32.sub (local.get $f) (i32.const 1)))
-              (i32.store offset=4 (global.get $reg_base) (i32.const 0))
-              (call $set_flags_dec (i32.const 1) (i32.const 0))
-              (global.set $flag_sign_shift (i32.const 31))
-              (i32.store (global.get $reg_base) (i32.sub (local.get $d) (i32.const 8)))
-              (i32.store offset=8 (global.get $reg_base) (local.get $d))
-              (call $dfold_partial_tick)
-              (global.set $eip (i32.add (local.get $entry) (i32.const 0x3D)))
-              (return_call $branch_end)))
-          (local.set $rd (call $d_rc (local.get $d)))
-          (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
-            (i32.add (local.get $rd)
-              (i32.and (i32.eq (local.get $d) (local.get $edx)) (i32.ne (local.get $edx) (i32.const 0)))))))
-          (local.set $f (call $d_asg_pre (local.get $d) (local.get $edx) (local.get $rd)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-          (br_if $fallback (i32.eqz (call $d_asg_commit (local.get $eax) (local.get $d) (local.get $edx) (local.get $rd))))
-          (call $d_charge (local.get $f))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      ;; 4 _FinalizeArray(eax = p, edx = typeinfo, ecx = count)
-      (if (i32.eq (local.get $id) (i32.const 4))
-        (then
-          (if (i32.eqz (local.get $ecx))
-            (then (br_if $fallback (i32.eqz (call $d_can (i32.const 1))))   ;; jz
-                  (call $d_charge (i32.const 1))
-                  (call $set_flags_sub (i32.const 0) (i32.const 0) (i32.const 0))
-                  (global.set $flag_sign_shift (i32.const 31))
-                  (call $dfold_tick (local.get $id) (i32.const 0))
-                  (dispatch-next)))
-          (br_if $fallback (i32.ne (local.get $ecx) (i32.const 1)))
-          (br_if $fallback (i32.ne (call $gl8 (local.get $edx)) (i32.const 0xA)))
-          (local.set $s (call $gl32 (local.get $eax)))
-          ;; the string's last reference: the body up to its CALL _LStrClr
-          ;; (+0x4A), which then releases it: PUSH EAX/EBX/ESI/EDI; EBX = EAX
-          ;; = p, ESI = typeinfo, EDI = 1, EDX = name length; flags of CMP ECX,1
-          (if (call $d_last (local.get $s))
-            (then
-              ;; jz jz jg, then the CALL
-              (br_if $fallback (i32.eqz (call $d_can (i32.const 3))))
-              (call $d_charge (i32.const 2))
-              (call $d_push (local.get $eax))
-              (call $d_push (i32.load offset=12 (global.get $reg_base)))
-              (call $d_push (i32.load offset=24 (global.get $reg_base)))
-              (call $d_push (i32.load offset=28 (global.get $reg_base)))
-              (i32.store offset=12 (global.get $reg_base) (local.get $eax))
-              (i32.store offset=24 (global.get $reg_base) (local.get $edx))
-              (i32.store offset=28 (global.get $reg_base) (i32.const 1))
-              (i32.store offset=8 (global.get $reg_base) (call $gl8 (i32.add (local.get $edx) (i32.const 1))))
-              (call $set_flags_sub (i32.const 1) (i32.const 1) (i32.const 0))
-              (global.set $flag_sign_shift (i32.const 31))
-              (call $dfold_partial_tick)
-              (global.set $eip (i32.add (local.get $entry) (i32.const 0x4A)))
-              (return_call $branch_end)))
-          (local.set $rs (call $d_rc (local.get $s)))
-          (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
-          ;; jz jz jg CALL, _LStrClr and its RET, JMP
-          (local.set $f (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.const 6)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-          (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
-          (call $d_charge (local.get $f))
-          (call $d_clr_claimed (local.get $eax) (local.get $s) (local.get $rs))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      ;; 3 _FinalizeRecord(eax = p, edx = typeinfo): EAX = p on return
-      (if (i32.eq (local.get $id) (i32.const 3))
-        (then
-          (local.set $f (call $d_one_str_field (local.get $edx)))
-          (br_if $fallback (i32.eqz (local.get $f)))
-          (local.set $off (i32.sub (local.get $f) (i32.const 1)))
-          (local.set $f (i32.add (local.get $eax) (local.get $off)))
-          (local.set $s (call $gl32 (local.get $f)))
-          ;; the field's last reference: the body up to its CALL _FinalizeArray
-          ;; (+0x20): PUSH EBX/ESI/EDI; EBX = p, ESI = the field entry, EDI = 1,
-          ;; EDX = the field's typeinfo, EAX = p+off, ECX = 1; flags of ADD EAX,EBX
-          (if (call $d_last (local.get $s))
-            (then
-              ;; no branch before the CALL: the resume's own transfer is refunded
-              (br_if $fallback (i32.eqz (call $d_can (i32.const 0))))
-              (call $d_charge (i32.const -1))
-              (call $d_push (i32.load offset=12 (global.get $reg_base)))
-              (call $d_push (i32.load offset=24 (global.get $reg_base)))
-              (call $d_push (i32.load offset=28 (global.get $reg_base)))
-              (i32.store offset=12 (global.get $reg_base) (local.get $eax))
-              (local.set $s (i32.add (i32.add (local.get $edx) (call $gl8 (i32.add (local.get $edx) (i32.const 1)))) (i32.const 0xA)))
-              (i32.store offset=24 (global.get $reg_base) (local.get $s))
-              (i32.store offset=28 (global.get $reg_base) (i32.const 1))
-              (i32.store offset=8 (global.get $reg_base) (call $gl32 (call $gl32 (local.get $s))))
-              (i32.store (global.get $reg_base) (local.get $f))
-              (i32.store offset=4 (global.get $reg_base) (i32.const 1))
-              (call $set_flags_add (local.get $off) (local.get $eax) (local.get $f))
-              (global.set $flag_sign_shift (i32.const 31))
-              (call $dfold_partial_tick)
-              (global.set $eip (i32.add (local.get $entry) (i32.const 0x20)))
-              (return_call $branch_end)))
-          (local.set $rs (call $d_rc (local.get $s)))
-          (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
-          ;; CALL, _FinalizeArray (6 + _LStrClr) and its RET, the loop's jg
-          (local.set $d (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.const 9)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $d))))
-          (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
-          (call $d_charge (local.get $d))
-          (i32.store offset=4 (global.get $reg_base) (i32.const 1))
-          (call $d_clr_claimed (local.get $f) (local.get $s) (local.get $rs))
-          ;; the loop's DEC EDI, 1 -> 0, is the last flag write
-          (call $set_flags_dec (i32.const 1) (i32.const 0))
-          (global.set $flag_sign_shift (i32.const 31))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      ;; 5 _CopyRecord(eax = dst, edx = src, ecx = typeinfo)
-      (if (i32.eq (local.get $id) (i32.const 5))
-        (then
-          (local.set $f (call $d_one_str_field (local.get $ecx)))
-          (br_if $fallback (i32.eqz (local.get $f)))
-          (local.set $off (i32.sub (local.get $f) (i32.const 1)))
-          (br_if $fallback (i32.eqz (call $d_rc_ok (i32.add (local.get $eax) (local.get $off)))))
-          (local.set $size (call $gl32 (i32.add (local.get $ecx)
-            (i32.add (call $gl8 (i32.add (local.get $ecx) (i32.const 1))) (i32.const 2)))))
-          (local.set $s (call $gl32 (i32.add (local.get $edx) (local.get $off))))
-          (local.set $d (call $gl32 (i32.add (local.get $eax) (local.get $off))))
-          (local.set $rs (call $d_rc (local.get $s)))
-          (local.set $rd (call $d_rc (local.get $d)))
-          (if (local.get $s)
-            (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
-                  (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $s) (i32.const 8)))))))
-          (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
-            (i32.add (local.get $rd)
-              (i32.and (i32.eq (local.get $d) (local.get $s)) (i32.ne (local.get $s) (i32.const 0)))))))
-          ;; the string slot must not overlap the bytes Move copies around it
-          (br_if $fallback (i32.and (i32.ne (local.get $eax) (local.get $edx))
-            (i32.lt_u (i32.add (i32.sub (local.get $eax) (local.get $edx)) (local.get $size))
-                      (i32.shl (local.get $size) (i32.const 1)))))
-          ;; the clock: jle, [CALL Move, Move, its RET], jz, CALL _LStrAsg,
-          ;; _LStrAsg and its RET, JMP, the field loop's jnz, the tail's jle.
-          ;; A tail resumes at its CALL Move (the resume's transfer charges one).
-          (local.set $esp (i32.add (call $d_asg_pre (local.get $d) (local.get $s) (local.get $rd)) (i32.const 7)))
-          (if (i32.gt_s (local.get $off) (i32.const 0))
-            (then
-              ;; the decoder checked Move's code and registered it (bit 8
-              ;; FILD form, bit 9 REP form); Move(src = edx, dst = eax, off)
-              (br_if $fallback (i32.eqz (i32.and (local.get $op) (i32.const 0x300))))
-              (local.set $f (call $d_move_br
-                (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
-                (local.get $edx) (local.get $eax) (local.get $off)))
-              (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
-              (local.set $esp (i32.add (local.get $esp) (i32.add (local.get $f) (i32.const 2))))))
-          ;; a tail after the field (bit 11: the same checked Move): its CALL,
-          ;; Move and Move's RET, plus the one the charge below takes off for
-          ;; a resume's transfer (the tail's jle); the body's own RET follows
-          ;; this op. $c is that count, or -1 to resume the guest at the CALL.
-          (local.set $c (i32.const -1))
-          (if (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
-                       (i32.ne (i32.and (local.get $op) (i32.const 0x800)) (i32.const 0)))
-            (then
-              (local.set $c (call $d_move_br
-                (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
-                (i32.add (local.get $edx) (i32.add (local.get $off) (i32.const 4)))
-                (i32.add (local.get $eax) (i32.add (local.get $off) (i32.const 4)))
-                (i32.sub (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
-              (if (i32.ge_s (local.get $c) (i32.const 0))
-                (then (local.set $c (i32.add (local.get $c) (i32.const 3)))))))
-          (br_if $fallback (i32.eqz (call $d_can
-            (select (i32.add (local.get $esp) (i32.sub (local.get $c) (i32.const 1))) (local.get $esp)
-                    (i32.ge_s (local.get $c) (i32.const 0))))))
-          ;; the slot first (it can still fail and fall back); the Move of the
-          ;; bytes before it touches neither the slot nor a refcount
-          (br_if $fallback (i32.eqz (call $d_asg_commit (i32.add (local.get $eax) (local.get $off))
-                                      (local.get $d) (local.get $s) (local.get $rd))))
-          (call $d_charge (i32.sub (local.get $esp)
-            (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
-          (call $d_move (local.get $eax) (local.get $edx) (local.get $off))
-          (local.set $off (i32.add (local.get $off) (i32.const 4)))
-          ;; pop ecx (= size); sub ecx,eax (eax = off+4); jle
-          (i32.store offset=4 (global.get $reg_base) (i32.sub (local.get $size) (local.get $off)))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (if (i32.le_s (i32.sub (local.get $size) (local.get $off)) (i32.const 0))
-            (then
-              ;; no tail: pop ebp/edi/esi/ebx (unchanged), ret. EDX is what
-              ;; _LStrAsg left.
-              (i32.store (global.get $reg_base) (local.get $off))
-              (call $set_flags_sub (local.get $size) (local.get $off) (i32.sub (local.get $size) (local.get $off)))
-              (global.set $flag_sign_shift (i32.const 31))
-              (dispatch-next)))
-          ;; A tail the native Move takes: the registers at the `call Move`
-          ;; (EAX = src+off, EDX = dst+off, ECX = n), then Move's exit state;
-          ;; pop ebp/edi/esi/ebx leave those four as they were. The CALL's
-          ;; return address and the size word below ESP are dead residue.
-          (if (i32.ge_s (local.get $c) (i32.const 0))
-            (then
-              (call $d_charge (local.get $c))
-              (local.set $size (i32.sub (local.get $size) (local.get $off)))
-              (i32.store (global.get $reg_base) (i32.add (local.get $edx) (local.get $off)))
-              (i32.store offset=8 (global.get $reg_base) (i32.add (local.get $eax) (local.get $off)))
-              (call $d_move_run
-                (select (i32.const 8) (i32.const 9) (i32.and (local.get $op) (i32.const 0x100)))
-                (i32.add (local.get $edx) (local.get $off)) (i32.add (local.get $eax) (local.get $off))
-                (local.get $size))
-              (dispatch-next)))
-          ;; A tail: the app's own System.Move copies it, so its register and
-          ;; flag exit state is that body's. Rebuild the frame (push ebx, esi,
-          ;; edi, ebp; the size word pushed below it is popped residue) and
-          ;; the registers at the `call Move` (entry+0x110), and resume there:
-          ;; Move returns into the body's own pops and RET.
-          (local.set $esp (i32.load offset=16 (global.get $reg_base)))
-          (call $gs32 (i32.sub (local.get $esp) (i32.const 4)) (i32.load offset=12 (global.get $reg_base)))
-          (call $gs32 (i32.sub (local.get $esp) (i32.const 8)) (i32.load offset=24 (global.get $reg_base)))
-          (call $gs32 (i32.sub (local.get $esp) (i32.const 12)) (i32.load offset=28 (global.get $reg_base)))
-          (call $gs32 (i32.sub (local.get $esp) (i32.const 16)) (i32.load offset=20 (global.get $reg_base)))
-          (call $gs32 (i32.sub (local.get $esp) (i32.const 20)) (local.get $size))
-          (i32.store offset=16 (global.get $reg_base) (i32.sub (local.get $esp) (i32.const 16)))
-          (i32.store offset=12 (global.get $reg_base) (local.get $eax))       ;; ebx = dst
-          (i32.store offset=24 (global.get $reg_base) (local.get $edx))       ;; esi = src
-          ;; edi = the field table walked past its one entry
-          (i32.store offset=28 (global.get $reg_base)
-            (i32.add (i32.add (local.get $ecx) (call $gl8 (i32.add (local.get $ecx) (i32.const 1)))) (i32.const 0x12)))
-          (i32.store offset=20 (global.get $reg_base) (i32.const 0))          ;; ebp = 0 fields left
-          (i32.store offset=8 (global.get $reg_base) (i32.add (local.get $eax) (local.get $off)))
-          (i32.store (global.get $reg_base) (i32.add (local.get $edx) (local.get $off)))
-          (call $set_flags_add (local.get $off) (local.get $edx) (i32.add (local.get $edx) (local.get $off)))
-          (global.set $flag_sign_shift (i32.const 31))
-          (global.set $eip (i32.add (local.get $entry) (i32.const 0x110)))
-          (return_call $branch_end)))
-      ;; 6 _InitializeRecord(eax = p, edx = typeinfo), 7 _InitializeArray(eax
-      ;; = p, edx = typeinfo, ecx = n): plain stores, as the bodies' MOVs
-      (if (i32.or (i32.eq (local.get $id) (i32.const 6)) (i32.eq (local.get $id) (i32.const 7)))
-        (then
-          (local.set $f (call $di_plan (i32.eq (local.get $id) (i32.const 6)) (local.get $eax) (local.get $edx) (local.get $ecx)))
-          (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-          (call $d_charge (local.get $f))
-          (if (i32.eq (local.get $id) (i32.const 6))
-            (then (call $di_ir_run (local.get $eax) (local.get $edx)))
-            (else (call $di_ia_run (local.get $eax) (local.get $edx) (local.get $ecx))))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      ;; 8, 9 System.Move(eax = src, edx = dst, ecx = n)
-      (if (i32.or (i32.eq (local.get $id) (i32.const 8)) (i32.eq (local.get $id) (i32.const 9)))
-        (then
-          (local.set $f (call $d_move_br (local.get $id) (local.get $eax) (local.get $edx) (local.get $ecx)))
-          (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
-          (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
-          (call $d_charge (local.get $f))
-          (call $d_move_run (local.get $id) (local.get $eax) (local.get $edx) (local.get $ecx))
-          (call $dfold_tick (local.get $id) (i32.const 0))
-          (dispatch-next)))
-      (unreachable))
-    ;; Back to the guest body: perform its first instruction, resume after it.
-    ;; That instruction is no branch: the resume's transfer is refunded.
-    (call $dfold_tick (local.get $id) (i32.const 1))
-    (global.set $block_budget (i32.add (global.get $block_budget) (global.get $branch_clock)))
-    (if (i32.eq (local.get $id) (i32.const 1))      ;; mov edx,[eax]
-      (then (i32.store offset=8 (global.get $reg_base) (call $gl32 (local.get $eax)))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
-    (if (i32.eq (local.get $id) (i32.const 2))      ;; test edx,edx
-      (then (call $set_flags_logic (local.get $edx)) (global.set $flag_sign_shift (i32.const 31))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
-    (if (i32.or (i32.eq (local.get $id) (i32.const 3)) (i32.eq (local.get $id) (i32.const 6)))      ;; xor ecx,ecx
-      (then (i32.store offset=4 (global.get $reg_base) (i32.const 0))
-            (call $set_flags_logic (i32.const 0)) (global.set $flag_sign_shift (i32.const 31))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
-    (if (i32.eq (local.get $id) (i32.const 4))      ;; cmp ecx,0
-      (then (call $set_flags_sub (local.get $ecx) (i32.const 0) (local.get $ecx))
-            (global.set $flag_sign_shift (i32.const 31))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
-    (if (i32.eq (local.get $id) (i32.const 29))      ;; push ebx
-      (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
-    (if (i32.eq (local.get $id) (i32.const 5))      ;; push ebx
-      (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-            (call $gs32 (local.get $esp) (i32.load offset=12 (global.get $reg_base)))
-            (i32.store offset=16 (global.get $reg_base) (local.get $esp))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
-    (if (i32.eq (local.get $id) (i32.const 7))      ;; test ecx,ecx
-      (then (call $set_flags_logic (local.get $ecx))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
-    (if (i32.eq (local.get $id) (i32.const 8))      ;; cmp eax,edx
-      (then (call $set_flags_sub (local.get $eax) (local.get $edx) (i32.sub (local.get $eax) (local.get $edx)))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
-    (if (i32.eq (local.get $id) (i32.const 10))     ;; lea ebx,[esi+esi*4]
-      (then (i32.store offset=12 (global.get $reg_base) (i32.mul (i32.load offset=24 (global.get $reg_base)) (i32.const 5)))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
-    (if (i32.and (i32.ge_u (local.get $id) (i32.const 11)) (i32.le_u (local.get $id) (i32.const 13)))   ;; push ebx
-      (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
-    (if (i32.eq (local.get $id) (i32.const 21))     ;; mov eax,[esp+8]
-      (then (i32.store (global.get $reg_base) (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
-    (if (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))
-                (i32.eq (local.get $id) (i32.const 24)))   ;; mov eax,[abs32]
-      (then (i32.store (global.get $reg_base) (call $gl32 (call $gl32 (i32.add (local.get $entry) (i32.const 1)))))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 5)))))
-    (if (i32.lt_u (i32.sub (local.get $id) (i32.const 15)) (i32.const 2))   ;; cmp byte [ebp+8],0
-      (then (local.set $c (call $gl8 (i32.add (i32.load offset=20 (global.get $reg_base)) (i32.const 8))))
-            (call $set_flags_sub (local.get $c) (i32.const 0) (local.get $c))
-            (global.set $flag_sign_shift (i32.const 7))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
-    (if (i32.eq (local.get $id) (i32.const 9))      ;; push esi
-      (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-            (call $gs32 (local.get $esp) (i32.load offset=24 (global.get $reg_base)))
-            (i32.store offset=16 (global.get $reg_base) (local.get $esp))
-            (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
-    )
+    (local.set $r (dfold-body (i32.const 0)))
+    (if (i32.eqz (local.get $r)) (then (dispatch-next)))
+    ;; a partial path resumes at its CALL (_LStrClr +0x1C, _LStrAsg +0x3D,
+    ;; _FinalizeArray +0x4A, _FinalizeRecord +0x20, _CopyRecord's Move
+    ;; +0x110); the fallback and the GM paths anywhere else in the body
+    (if (i32.eq (local.get $r) (i32.add (local.get $entry) (i32.const 0x1C)))
+      (then (global.set $eip (i32.add (local.get $entry) (i32.const 0x1C)))
+            (return_call $branch_end)))
+    (if (i32.eq (local.get $r) (i32.add (local.get $entry) (i32.const 0x3D)))
+      (then (global.set $eip (i32.add (local.get $entry) (i32.const 0x3D)))
+            (return_call $branch_end)))
+    (if (i32.eq (local.get $r) (i32.add (local.get $entry) (i32.const 0x4A)))
+      (then (global.set $eip (i32.add (local.get $entry) (i32.const 0x4A)))
+            (return_call $branch_end)))
+    (if (i32.eq (local.get $r) (i32.add (local.get $entry) (i32.const 0x20)))
+      (then (global.set $eip (i32.add (local.get $entry) (i32.const 0x20)))
+            (return_call $branch_end)))
+    (if (i32.eq (local.get $r) (i32.add (local.get $entry) (i32.const 0x110)))
+      (then (global.set $eip (i32.add (local.get $entry) (i32.const 0x110)))
+            (return_call $branch_end)))
+    (local.set $entry (local.get $r))
     (global.set $eip (local.get $entry))
     (return_call $branch_end))
 
