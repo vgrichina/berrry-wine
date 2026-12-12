@@ -15,6 +15,13 @@ game, not the host.
 - No toy VM fix was needed. A menu key looks "lost" only because the menu fades in and takes input from about guest 15 s onward, so presses before that do nothing. This is not an input bug. Use the `n` hotkey (New Game) at 16 and 17.5 s, then Enter three times (episode, difficulty, start).
 - Missing `CONFIG.WL1` is normal (it is created on exit).
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- In play it reads INT 33h AX=0Bh mickeys (~950 calls in 15 guest s) and AX=03h for the buttons; one AX=04h to the centre at the menu, no range (`--int-census=33`). So the entry is `mouse: 'lock'`.
+- No `CONFIG.WL1` ships, so the defaults hold (mouse sensitivity 5): a mickey turns 1/16 degree, 5760 a turn. `mouseScale: 3.6`: four sweeps of 400 px of the 640-px window return to the starting frame exactly (each 90 degrees).
+- `PollControls` caps turning at 100 units (5 degrees) a tic. Big motion events, a few per frame, trip it: four 400 px sweeps sent as 10 events each turned visibly short, as 30 events each they did not. A browser sends 60+ events a second, so only a flick over ~350 degrees a second loses turn, as on DOS.
+- The left button fires (ammo 8 -> 7). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`v-dos_wolf3d-*.png`, `wolf-*.png`).
+
 ## Numbers
 
 Gameplay: 24-31 changed fps while moving (bursts up to 68). Host speed: 26-40 MIPS on a quiet laptop; 9 MIPS with the laptop at load 20.

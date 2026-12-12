@@ -18,6 +18,13 @@ sampled at 70 Hz.
 - Unhandled at startup, no visible effect: INT 15h AH=BFh x3 (DOS/4GW probe), INT 21h AH=38h x1 (country info), INT 2Fh AH=16h x1 (Windows check).
 - Loading is long: about 24 guest seconds between the title and the attract demo at 10 MIPS. Keys pressed during "LOADING..." are lost, so a script must press after the menu is drawn.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- **With the old seed it never touched the mouse**: `ControllerType = 0` (keyboard only) and the census showed no INT 33h call but DOS/4GW's AX=15h. The seed's `[Controls]` now carries what SETUP 1.3D writes for "Keyboard and Mouse" (`--exe=SETUP.EXE`, Controller Setup, Choose Controller Type, `--save-files`): `ControllerType = 1`, `MouseSensitivity = 32768`, buttons Fire / Strafe (double-click Open) / Move_Forward, axes `analog_turning` and `analog_moving` at scale 65536.
+- Then it polls INT 33h AX=0Bh and AX=03h; no range (`--int-census=33`). Entry `mouse: 'lock'`.
+- `ang` (0-2047) found with `tools/toyvm/mem-step-find.js` (linear `0x2b3100` in this build): 144 units per 128 mickeys, 1820 a turn. `mouseScale: 1.15`: a 400 px sweep of the 640-px window turned 504 units, 89 degrees. Mouse Y walks (SETUP's `analog_moving`).
+- The left button fires (ammo 48 -> 47). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`duke-*.png`, `v-dos_duke3d-*.png`).
+
 ## Numbers
 
 At 10 guest MIPS: E1L1 4-6 changed fps, menus over the demo 3-4. A 486DX2/66, roughly 40 MIPS, is the period machine; Duke ran about 15-20 fps there at 320x200.

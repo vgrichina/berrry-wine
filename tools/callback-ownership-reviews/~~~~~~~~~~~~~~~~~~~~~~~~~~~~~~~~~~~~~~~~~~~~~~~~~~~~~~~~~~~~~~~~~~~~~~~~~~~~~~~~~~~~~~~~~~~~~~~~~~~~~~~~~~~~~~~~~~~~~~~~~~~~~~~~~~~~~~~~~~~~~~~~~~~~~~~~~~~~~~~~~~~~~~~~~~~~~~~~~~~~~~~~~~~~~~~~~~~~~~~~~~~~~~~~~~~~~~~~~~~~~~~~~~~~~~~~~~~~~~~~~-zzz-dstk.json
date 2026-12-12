@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "e399d07b96f67058637b596a9ec772632cb71332eb8a77fd8a7507e502c05b90",
+      "sha256": "c1d1f9d81e9ebc4529562ed34d63bccc275e55ee3ff316a4982d1493ae18d46a",
+      "reason": "Review 20261212 dos-stuck: APPS.dos_daggerfall_demo (dosApp entry, FALL.EXE z.cfg, file list) and its DESKTOP_APPS row. Static registry data read by lib/dos-app.js dosLaunchSpec at launch: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

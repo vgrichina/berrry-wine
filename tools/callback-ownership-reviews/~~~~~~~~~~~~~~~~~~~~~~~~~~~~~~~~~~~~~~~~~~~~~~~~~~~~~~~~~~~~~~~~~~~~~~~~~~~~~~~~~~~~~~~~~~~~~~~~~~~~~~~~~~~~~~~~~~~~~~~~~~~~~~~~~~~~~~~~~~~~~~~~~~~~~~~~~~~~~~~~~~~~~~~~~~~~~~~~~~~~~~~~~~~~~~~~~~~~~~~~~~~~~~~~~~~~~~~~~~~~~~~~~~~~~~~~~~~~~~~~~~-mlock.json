@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "c1d1f9d81e9ebc4529562ed34d63bccc275e55ee3ff316a4982d1493ae18d46a",
+      "sha256": "053ee71775a2bdf19e1eb9104e2725118e5dd9c5ed3f952f0cf1b870de8f5c07",
+      "reason": "DOS desktop data-only mouse settings for the mouse-turning shooters (dos_wolf3d, dos_blakestone, dos_doom, dos_heretic, dos_hexen_demo, dos_rott, dos_duke3d, dos_descent): dos.mouse lock and dos.mouseScale, plus SETUP 1.3D Keyboard and Mouse [Controls] lines in the seeded DUKE3D.CFG text. Reviewed exact catalog diff: no new callback, continuation, actor or lifetime; existing host-file ownership remains pending."
+    }
+  ]
+}

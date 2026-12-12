@@ -187,6 +187,23 @@ function specs() {
   const scorch = dosLaunchSpec(APPS.dos_scorch);
   assert.strictEqual(scorch.mouse, 'lock');
   assert.strictEqual(scorch.mouseScale, 2);
+  // The mouse-turning shooters: mickeys per full turn at each game's default
+  // in-game sensitivity, measured headless (dos-app-run.js rmove; frame
+  // identity after a whole turn, or the angle word via mem-step-find.js).
+  // 400 px of the default 640-px window must turn about 90 degrees.
+  const perTurn = { dos_wolf3d: 5760, dos_blakestone: 5760, dos_doom: 8192, dos_heretic: 8192,
+    dos_hexen_demo: 8192, dos_rott: 4900, dos_duke3d: 1820, dos_descent: 1333 };
+  const { MICKEYS_PER_WIDTH } = require('../tools/toyvm/mouse-callback');
+  for (const [id, turn] of Object.entries(perTurn)) {
+    const spec = dosLaunchSpec(APPS[id]);
+    assert.strictEqual(spec.mouse, 'lock', id);
+    const degrees = 400 * MICKEYS_PER_WIDTH / 640 * spec.mouseScale / turn * 360;
+    assert.ok(degrees > 80 && degrees < 100, `${id}: 400 px turns ${degrees.toFixed(1)} degrees`);
+  }
+  // Duke3D reads the mouse only with SETUP's "Keyboard and Mouse" lines.
+  const duke = dosLaunchSpec(APPS.dos_duke3d).config.find(c => c.name === 'DUKE3D.CFG').text;
+  assert.ok(/ControllerType = 1/.test(duke) && /MouseAnalogAxes0 = "analog_turning"/.test(duke)
+    && /MouseButton0 = "Fire"/.test(duke), 'Duke3D seed enables the mouse');
   for (const id of Object.keys(APPS).filter(id => APPS[id].dos && !APPS[id].dos.mouse)) {
     const spec = dosLaunchSpec(APPS[id]);
     assert.deepStrictEqual([spec.mouse, spec.mouseScale], ['absolute', 1], id);

@@ -19,6 +19,12 @@ Numbers come from `tools/toyvm/dos-app-run.js` on the shared, heavily loaded lap
 - The level load ("The HUNT Begins" screen) takes about 20 guest seconds at
   10 MIPS with sound on.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- In play: INT 33h AX=0Bh about 10 times a guest second, AX=03h for buttons; no range, no AX=04h (`--int-census=33`). Entry `mouse: 'lock'`. The shipped `CONFIG.ROT` has `MouseEnabled 1`, `MouseAdjustment 5`.
+- The view angle is a 16.16 word in 2048 units (found with `tools/toyvm/mem-step-find.js`; at linear `0x285ed0` in this build, start value 512). 128-mickey steps spaced apart turned 53.4 units each (0.417 a mickey, about 4900 a turn); a 400 px sweep in 0.5 s at scale 3.2 (1280 mickeys) turned 474 units, 83 degrees, so a quick sweep turns about 10% less. `mouseScale: 3.2`: 83-94 degrees per 400 px of the 640-px window.
+- The left button fires (bullet impact on the wall). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`v-dos_rott-*.png`).
+
 ## Numbers (10 guest MIPS)
 
 E1A1: 5-12 changed fps while moving. Host 29-32 MIPS at load ~20.

@@ -21,6 +21,11 @@ Numbers come from `tools/toyvm/dos-app-run.js` on the shared, heavily loaded lap
   SB at 220h/IRQ 7/DMA 1). SB effects and OPL music both play.
 - Unhandled, no visible effect: INT 15h AH=BFh x3, INT 21h AH=38h, INT 2Fh AH=16h, INT 33h AH=53h.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- DOOM's mouse code: INT 33h AX=0Bh and AX=03h once a tic, no range (`--int-census=33`). Entry `mouse: 'lock'`, `mouseScale: 5` (8192 mickeys a turn at the default `mouse_sensitivity` 5; the seeded `HEXEN.CFG` leaves it). Four 400 px sweeps of the 640-px window land 8 degrees short of the starting view, as 4 x 88 predicts.
+- The left button attacks (the weapon swings). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`v-dos_hexen_demo-*.png`).
+
 ## Numbers (10 guest MIPS)
 
 Winnowing Hall: 6-10 changed fps. Host 35-40 MIPS at load ~20.

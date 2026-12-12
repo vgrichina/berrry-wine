@@ -28,6 +28,13 @@ Numbers come from `tools/toyvm/dos-app-run.js` on the shared, heavily loaded lap
   Rookie, then **one** Esc to skip the briefing (a second Esc opens "Abort
   game?" in the level). Arrows turn, Ctrl fires.
 
+## Mouse (2026-12-12, dos-mouselock)
+
+- It installs an INT 33h callback for button events (AX=0Ch, mask 7Eh) and reads motion with AX=0Bh, but only for a pilot whose input device is "Mouse" (the new-pilot "Choose input device" list, five Downs from "Keyboard only"). With "Keyboard only" AX=0Bh stops at the briefing. No range. Entry `mouse: 'lock'`; for a keyboard pilot the capture is harmless.
+- With "Mouse": about 1330 mickeys a turn when swept slowly (a 250-mickey step sweep repeated the start view every ~5.3 steps). `mouseScale: 0.85`: 92 degrees per 400 px of the 640-px window when slow. Descent clamps the turn to the ship's own rate, so a 0.5 s sweep turns about 80.
+- The left button fires through the callback (energy 100 -> 97 after eight clicks, bolts on screen). Evidence `scratch/runs/20261212T0520Z-dos-mouselock/` (`desc-s*.png`, `descent-*.png`, `v-dos_descent-*.png`).
+- Mouse route: `...,24:key:Enter,27.3:key:ArrowDown` x5 (0.5 s apart)`,30.5:key:Enter,34.5:key:Enter,38.5:key:Enter,48.5:key:Escape`.
+
 ## Numbers (10 guest MIPS)
 
 In the level: 7-12 changed fps while turning (the 3D renderer at 10 MIPS).
