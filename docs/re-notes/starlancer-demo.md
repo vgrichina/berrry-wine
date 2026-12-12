@@ -102,3 +102,39 @@ Enter for missiles. Inventory hashes are in
 `scratch/runs/20261011T1400Z-starlancer-fixture-audit/inventory.json`.
 Packed `lancer.exe` has no plain-text default.txt/profile-API match in this
 static scan; the actual runtime reader remains unproven.
+
+## 2026-12-12: fresh main stops at a new licence agreement
+
+Evidence: `scratch/runs/starlancer-loadout-first-flight-runtime-fix-20261212T3912/`.
+The current checkout's candidate contained only empty directories: no surviving
+files or browser manifest. Downloaded the documented `sldemo.exe`, verified
+75,535,872 bytes and SHA-1 `ca8e2733aa6344b99c241023b3425ce8556739b9`,
+extracted in a task-owned temporary directory, and recovered all 104 original
+payload files (112,704,106 bytes) into this checkout's candidate `installed/`.
+No old checkout or other box was used. The package now lives in the candidate's
+`sources/sldemo.exe`; the inventory and recovery recipe are retained in the run.
+The missing host file manifest was served from run-local metadata at the
+registered URL. No installer/config output or accepted-licence registry state
+was written into the candidate.
+
+Fresh published main `b8a02ea7a98891adaf63c86cdb07170d3fff4d0a`, full Node 24
+locked build, all 157 compiler-input pins matching main, loaded module SHA-256
+`a3bf2c06da3a7d1bdd86a46b71fce027e681ffc9e5bfea3659376a067608ff7c`:
+ordinary browser launch with default Worker, clock, audio and renderer settings
+reached the original **Microsoft StarLancer — End User License Agreement**.
+`original/01-startup.png` was visually reviewed: Accept, Decline and Print
+License are visible; the dialog explicitly says acceptance signifies agreement.
+It was left unaccepted and the host stopped normally. Prior acceptance clicks
+provide no authority to enter this new agreement. No guest input was sent.
+
+Briefing, Ships and Loadout, actual Launch and first controllable flight remain
+**unknown** on this run. No runtime regression or generic emulator fix is
+established, and no RED/GREEN, steering, deeper gameplay or performance claim
+is made. The earlier no-Esc Predator route remains historical evidence only;
+the `default.txt`/profile-string launch diagnosis remains unproven. Continuing
+requires the owner's decision on the newly displayed agreement.
+
+Full build, `check-load-pe-callers`, host terminal-stop and forced-retirement
+tests passed. The one game scope exited native 0 with no leaked processes;
+browser exit 0 and both output EOFs, guest memory release without pinning,
+server closure and temporary-profile removal were recorded. No box was created.
