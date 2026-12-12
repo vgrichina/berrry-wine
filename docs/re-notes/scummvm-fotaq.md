@@ -100,3 +100,76 @@ msvcrt `memcpy` import thunk `jmp [0x8694c8]` at `0x6ddd60` (6%) called from
 row copies at `0x591156` (320-byte rows) and `0x4035b4`, a sprite blit loop at
 `0x591a38`, and a state switch at `0x6bf36d`. No fetch/dispatch loop appears;
 use COMI for SCUMM. Evidence: `scratch/runs/20261124-interp-bench/scummvm_fotaq/`.
+
+## 2026-12-12: current browser first walk and released position proved
+
+The registered **ScummVM 0.8.0 + official FOTAQ floppy** route already works
+in the browser. No emulator fix was made. Evidence:
+`scratch/runs/scummvm-fotaq-browser-first-walk-runtime-fix-20261212T4108/`.
+Published source `b56a6b4c30fd7157824230014fc47d36b12be246`, browser-delivered
+module SHA-256 `54df14dc42e770c5d24b9c2e24aa9a3871d385c2f8dbe4ca2ce3d520ccdd09e8`;
+all 158 compiler inputs matched that Git revision. The local loopback server
+served published Git sources, excluding concurrent foreign uncommitted changes.
+
+Recovered missing original files only, checking the exact three package SHA-1s
+in the corpus manifest and every archive member; the surviving fixture contained
+directories only. GPL COPYING, engine documentation, and the freeware readme
+were preserved. `recovery.json` records URLs, outer hashes and member hashes;
+all ten extracted/downloaded original files were unchanged afterward. No DLL
+substitution, generated configuration, save or browser VFS state was written
+into the fixture. The registered `-pC:\games\FOTAQ_Floppy queen` was retained.
+
+The fresh successful scope used headful Chrome 151.0.7922.108, `defaultViewport:null`
+(937×773 viewport throughout), default Worker threads, deadline clock, live
+22050 Hz audio and the registered SDL1 renderer. No shell/runtime settings
+were changed. Two balanced 80 ms Escape presses during the observed intro
+and credits used the original ScummVM README's cutscene control. The lobby
+and hotel dialogue then advanced naturally, without more keys. The hotel
+control panel and Joe's standing position appeared before the floor click.
+The original [manual, PDF page 3](https://www.dosdays.co.uk/media/games/amazon/Flight_of_the_Amazon_Queen.pdf)
+specifies pointing within the play area and clicking the left button to walk;
+its cutaway section also states that some story sequences cannot be skipped.
+
+One trusted browser left click at **viewport (355,430)**, with a planned
+120 ms down/up interval, walked Joe from approximately screen x=178 at the
+coat rack to x=354 on the floor in front of the chest. The door, curtains
+and floorboard reference rectangles were unchanged. Screenshots
+`fresh/hotel-floor-ready.png`, `fresh/floor-click-released.png`,
+`fresh/walk-position-settled.png` and `fresh/walk-position-persistent.png`
+show the starting position, release, completed displacement and persistence.
+The latter two observations retained the same play-area pixels. No further
+gameplay input was sent; the host was stopped immediately after reviewing
+the persistent position. No puzzle, inventory action, room transition or
+deeper progress was attempted.
+
+Release evidence is the completed Puppeteer `mouse.up`, one guest
+WM_LBUTTONDOWN/WM_LBUTTONUP pair, zero renderer buttons and an empty input
+queue. The document capture listener observed the trusted gameplay down but
+did not observe its up; `walk-proof.json` preserves that observation limit
+rather than claiming a complete DOM pair. The earlier UI Launch click is
+recorded separately. No CLI DI/WM double injection was used.
+
+Audio did not reproduce the old Worker stall: by the persistent observation,
+the stream had submitted over 22 MB PCM and the original owner Worker had
+accepted over 1,000 completion offers (slot 0, endpoint 1), with no callback
+error responses. Joe's walk therefore supplies browser input progress beyond
+animated intro alone. This is not an audio-quality or performance claim.
+
+An earlier, separate scope remains **UNKNOWN**: its native supervisor received
+incoming SIGTERM at 13:18:49 UTC, before its deadline; sender and siginfo were
+unavailable. It had advanced intro/audio but never reached a floor click.
+It was closed before the fresh ordinary launch; no stale endpoint was reused.
+Its browser died by SIGKILL with both pipe EOFs, and guest-memory release was
+not acknowledged. The successful scope stopped normally at 13:24:38 UTC,
+acknowledged guest-memory release, closed Chrome with code 0/both EOFs, removed
+its own temporary profile and closed the server. Native receipts reported no
+leaks; recorded PIDs were no longer live and the emulator locks were released.
+No Boat box was created (ID/state/expiry/stop receipt all null).
+
+Validation: Node 24 with its bin directory first on PATH, full
+`flock /tmp/wine-build.lock bash tools/build.sh` PASS; nine focused checks PASS
+(wave callback owner, scheduler, queue, WAT callback function, NC/message wake,
+foreground input routing, cooperative deadline clock, service clock rate and
+the LoadPE caller gate). No new PE fixture or production code change was
+needed. See `full-build.log`, `focused-results.json`, `walk-proof.json`,
+`native-closure.json` and the final `result.json` for exact receipts and limits.
