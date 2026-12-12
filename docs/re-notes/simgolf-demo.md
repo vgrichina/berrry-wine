@@ -1851,3 +1851,97 @@ assets, source fixes or new build are claimed. Both browsers are absent, six
 ports closed and both private profiles removed. The first controller exited
 0; the second reported 143 after successful explicit cleanup, sender unknown.
 The board watcher is absent. No Boat/test box was used; ID/state/expiry N/A.
+
+## 2026-12-12: fresh default browser reaches Ocean's Edge; interaction unproven
+
+Run: `scratch/runs/simgolf-current-browser-runtime-blocker-fix-20261212T3884/`.
+This investigation concerns the original game's Win98 UI, host APIs and browser
+presentation. It performs no guest reverse engineering, disassembly, memory
+inspection or patching. The historical imported-course/editor route above was
+not used.
+
+The fixture had directories but no surviving files. After auditing survivors,
+recovered only missing originals from the exact 41,170,929-byte
+`https://archive.org/download/Simgolfdemo/simgolfdemo.exe`, SHA-1
+`81b72aea22cb147979cb3068588cab8b024f8cea`. The existing manifest/fetch recipe
+identified the self-extracting CAB and InstallShield `Disk1/data1.cab` and
+`data2.cab`, groups `Program Executable` and `Program Files`. Package/member
+pins and recovery commands are retained locally. All 1,763 originals total
+65,166,518 bytes; the six original EXE/DLL files total 4,722,342 bytes. The two
+original empty members, `Saved_Games/AS1.sve` and `logfile.txt`, remain empty.
+The ordinary browser manifest mounts the complete original tree at `C:\`,
+without aliases, replacement configs, registry overrides or a seeded career.
+The shipped restrictive EA EULA and readme were read. Extraction is not license
+acceptance; native installation remains untested and the assets remain local.
+
+A fresh Node 24.18.1 locked full build pinned all 157 compiler inputs to
+published main `ee6ebfbc87306baf7c5c35d43fac2af1423f8fa9`. Its 2,777,251-byte
+module is SHA-256
+`85dfdad5849dfdc52008f6047286cd0bd48ff795675e496fe470a624cadf4d83`.
+Dirty foreign source and callback-review work was excluded using Git reads;
+no shared source was restored or changed. GL/GDI composite ordering,
+DirectSound ring wrap and complete-frame play cursor, Worker callback,
+terminal-stop and `check-load-pe-callers.js` checks passed. This is not a
+qualification of the later mouse-event commit `06a7184fe6`, published after the
+last browser had closed.
+
+Each browser had a fresh private profile, normal renderer/settings, default
+Worker and deadline clock, running audio, 512 MiB guest memory, a finite native
+supervisor and one weighted slot. No old module, cooperative mode, clock
+change, optimizer override, snapshot, save, imported course or forced backend
+was used. Captures inspect the full page and actual `#screen-present`, including
+the whole GDI UI and course; the stale `#screen` loader is not used as a stall
+oracle.
+
+The first ordinary launch faulted during startup at 07:53:33 UTC with an
+unmapped access to `0x7ef40000`. It had no menu/course click. The terminal guard
+closed it promptly: native exit 1, no leak, browser exit 0 with both output
+streams ended, released guest memory, removed profile and closed server.
+The fault does **not** establish its cause. No post-failure guest diagnostics
+or stale endpoint contacts were made.
+
+A separate diagnostic setup failed before starting the guest because the
+legacy Launch button was hidden. That scope also closed completely, native
+exit 1. Its replacement selected the registered original app and invoked the
+same ordinary picker `launchApp` handler in that page. It added read-only
+wrappers around public audio imports and selected DirectSound API logging;
+all results were returned unchanged. Four observed host audio calls showed
+stereo 16-bit snapshot rings, zero start offsets, no notification registration,
+and frame-aligned cursor returns. Subsequent Worker-local cursor returns were
+not observed by those host wrappers. All 4,423 logged Lock requests had
+four-byte-aligned offsets and lengths. The suspected notification branch is
+therefore unsupported as this game's startup cause. The observers affect
+timing, so this run cannot establish that the initial fault disappeared because
+of a repair. No emulator fix was made.
+
+The diagnostic original progressed naturally to the default **Ocean's Edge
+MC**, March 2001, with 120,000 cash, clubhouse, Gary Golf, trees, water and the
+complete UI visible (`diagnostic2/startup-later.png` and its actual-presented-
+canvas counterpart). There was no visible New Game or legal agreement prompt;
+no menu route was invented. The original empty career marker had not been
+replaced. The welcome panel described inheriting Ocean's Edge and invited
+building the first golf course.
+
+Exactly one trusted left mousedown was delivered at page `(546,620)` on the
+visible clubhouse. The controller awaited 350 ms and its `finally` mouse-up
+call before taking the next capture. The welcome panel disappeared and the
+course remained visible, but neither a persistent selection indicator nor a
+placement/cost/tile change was demonstrated. A later idle capture still showed
+120,000 cash and the ordinary Build Course instruction. **The requested
+meaningful course interaction is unproven.** No second click, placement or other
+gameplay action was attempted. The document-level input listener missed the
+mouseup, and the sampled renderer button field was wrong; the completed
+controller call is not a full guest-input-release oracle.
+
+Stopped normally at 08:01:29 UTC: native exit 0/no leak, browser exit 0/both
+streams ended, guest memory released, no pin, server closed and private
+profile removed. The stop helper returned `scope closed` after the normal stop
+acknowledgement; it was not treated as a failed live runtime or retried. All
+three scopes' served runtime-code hashes match the published source/module
+pins; original fixture and browser manifest hashes remain unchanged. The
+verification records 2,173 pinned responses and 601 hash-only catalog/static
+responses across the three scopes, 164 recorded native/receiver/browser/
+launcher/watcher PIDs absent, and three former listening ports absent from
+`/proc/net/tcp*`. No Boat box was created (ID/state/expiry/stop receipt null).
+This notes-only result earns fresh default course presentation, but neither a
+proven compatibility root fix nor the bounded meaningful interaction goal.
