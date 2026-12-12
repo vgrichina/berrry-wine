@@ -1945,3 +1945,67 @@ launcher/watcher PIDs absent, and three former listening ports absent from
 `/proc/net/tcp*`. No Boat box was created (ID/state/expiry/stop receipt null).
 This notes-only result earns fresh default course presentation, but neither a
 proven compatibility root fix nor the bounded meaningful interaction goal.
+
+## 2026-12-12: first persistent selection in a fresh default browser course
+
+Run: `scratch/runs/simgolf-first-course-response-runtime-fix-20261212T3892/`.
+The original demo reached **Dolphin Coast MC, March 2001** through ordinary
+startup on published main `761f8ece6344b485a0c7ba9d7aaa42126974ec82`.
+The full course, GDI interface, welcome panel and 120,000 cash were visible.
+There was no New Game or agreement prompt. This task used visible UI and
+host/API/presentation observations only, with no guest reverse engineering,
+disassembly, memory inspection, patches or fixture writes.
+
+Enter dismissed the welcome panel as preparation. A hover identified the
+visible **Build Course** control by its original tooltip; one trusted left
+click at page `(75,614)` selected it. The button became yellow and the original
+terrain palette opened, with labeled Tees, Green, Sand trap and other tools.
+After button release and moving the pointer away to `(512,384)`, that yellow
+selection marker and expanded palette remained visible **10.552 seconds after
+release**. Gary's original instruction advanced to “First we need to build a
+tee.” Full-page `build-course-selected.png` and `selection-persists.png`, plus
+the latter's actual `#screen-present` PNG, were inspected. The measured button
+region contains zero yellow pixels before selection, 2,156 after selection and
+2,495 with the pointer away; 99.9989% of the palette region is unchanged between
+the two post-release frames. This establishes a persistent **Build Course mode
+selection**, not an individual tile selection, placement or expenditure.
+Cash stayed 120,000. Stop followed this first consequence; no second click or
+deeper play occurred.
+
+The window-capture input recorder retained all eight trusted events, including
+Enter down/up and the single left-button down/up. Production
+`renderer._mouseButtonsMask` and `renderer.getMouseButtons()` both measured
+`1 -> 0 -> 0` at down, up and persistence; the input queue was empty after
+release and at persistence. This corrects the predecessor's missing-up and
+wrong-field evidence limitations. It does not infer a release from the
+controller's mouse-up call alone.
+
+A fresh Node 24.18.1 locked full build passed; all 157 compiler inputs match
+that published commit. The newly built, served and compiled 2,778,151-byte
+module is SHA-256
+`a3bf2c06da3a7d1bdd86a46b71fce027e681ffc9e5bfea3659376a067608ff7c`.
+All 1,403 pinned HTTP responses match the source/module/original-media census;
+121 catalog/static responses have separate hashes. All six original EXE/DLL
+seeds were served. Focused GL/GDI compositing, DirectSound ring wrap, complete
+PCM-frame cursor, Worker audio cursor, terminal stop and LoadPE caller checks
+passed. No production code was changed. The predecessor's plain startup fault
+did not reproduce, so this run proves neither its cause nor a new repair.
+
+Settings remained ordinary: default Worker, deadline clock, running audio,
+512 MiB memory, fresh private profile, 1024x768 viewport and 800x600 guest
+window. The renderer automatically fell back to its software executor after
+the default WebGL context request was refused; no backend was forced. The
+actual course was presented through the normal GDI composition. An AudioContext
+in the running state is not an audible-quality check. All 1,763 original files
+(65,166,518 bytes) and the existing browser manifest remain unchanged; no
+download, installation, aliases, save/import or generated fixture was used.
+The restrictive EA/local-only and untested-native-installer limits above remain.
+
+Normal close completed at 08:12:33 UTC: native exit 0/no leak, browser exit 0
+with both output streams ended, guest memory released, no pin, loopback server
+closed and private profile removed. All eight native scopes exited 0 without
+recorded leaks; 251 recorded supervisor/receiver/browser/launcher/watcher PIDs
+are absent and the former server port is not listening. Unsampled short outer
+waits are not claimed independently observed. No Boat box was created (ID,
+state, expiry and stop receipt null). Evidence remains local and gitignored;
+the result earns the requested first persistent selection and stops there.
