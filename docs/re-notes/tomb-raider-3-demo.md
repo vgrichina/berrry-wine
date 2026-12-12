@@ -193,3 +193,77 @@ Evidence: `scratch/runs/tr3-current-first-gameplay-runtime-fix-20261211T3588/`:
 `passport.png`, `jungle-observe.png` (Controls), `jungle-before.png`,
 `jungle-up.png`, command/reply records, original file pins, tested module and
 Git recovery identity, full build log and both terminal receipts.
+
+## Default browser first controlled Jungle movement (2026-12-12, task 4236)
+
+One fresh registered `tomb_raider_3_demo` Chromium run reaches the Jungle
+Controls screen and responds to one balanced Up press. No current browser
+loading/control blocker reproduced, so no emulator fix or new build was made.
+This supplements the CLI-only 3588 result; the historical November browser
+captures and the 3500 passport producer/sampling finding remain unchanged.
+
+All ten original files match the 3588 manifest pins, including `tomb3.exe`
+SHA-256 `8c7b25460f62c180ae675c2696ac66c8f97948a16458d0598ba72794ddcc7814`.
+No recovery, substitute DLL/source, installer, license acceptance or candidate
+directory/config/size-census write was needed. Generated state stayed in this
+run's browser profile and in-memory VFS/registry.
+
+The actual browser defaults stayed selected: guest Worker, checked Threads,
+deadline clock, Auto slice, WebGL selection, app-default software quality,
+sound and Skip intro. The displayed guest setup remained Direct3D HAL,
+640x480x16, ZBuffer, Dither and Bilinear Filter, with sound enabled. The
+requested WebGL context failed and the normal GPU-stream **software fallback**
+ran; no renderer/audio/clock/thread/capacity override was applied. This is not
+a WebGL or audio-quality qualification. The CLI's 5000-block service-clock
+result above is separate from this browser deadline-clock observation.
+
+Inputs followed the visible UI: click Welcome OK, click setup OK, then a
+305 ms Enter pair opens the passport visibly on New Game; a separate 302 ms
+pair selects it. The next retained loading observation already shows Lara
+on the Jungle slope behind the Controls overlay. The intermediate INDIA
+picture was not separately captured. A 109 ms Enter tap left Controls visible;
+a separate 502 ms balanced Enter pair dismissed it. No Enter was held across
+the whole loading sequence, and no repeated long loading attempt was made.
+
+Two subsequent all-keys-up observations, 12.125 seconds apart, show Lara
+standing beside the same moss wall, slope, left tree and right sapling.
+Exactly one trusted Up down/up pair then lasts **622.975 ms**, including the
+held screenshot work (250 ms requested before capture). The held image shows
+a running stride and displacement along that fixed terrain. Released and
+persist images retain the changed position as the automatic camera settles
+behind her; physical keys are empty at both observations. No turn, jump,
+fire, combat, pickup or deeper route input followed. No numeric HUD bar is
+visible in these unarmed standing frames, so no HUD value is inferred. The
+explicit New Game route, stationary-before views and held/released response
+distinguish this from the attract sequence. Stop followed this first movement.
+
+The unmodified shared development server passed hash/status checks for 592
+pinned files, required DLL/TLB/API aliases and a 206 byte-range check. Authored
+controls qualified page/display screenshots without serializing backing-layer
+objects, unchanged `defaultViewport:null` attachment geometry (937x773), and
+structured pageerror/CDP source-line-column/Worker/rejection capture, including
+a failing String-only control. The collector flushed before browser close and
+recorded no runtime exceptions. ICE servers were empty, external page requests
+and name resolution were blocked, and the browser timezone was UTC.
+
+Delivered module SHA-256:
+`0e26d622c259b27e07e224a8383b46b5bd0cd17955f33dc716c7b5772c943252`.
+Its 158 recorded compiler input hashes match published base
+`076380666d674becfdbeb1ab2a0e2a163cafa45f`; concurrently served foreign
+`lib/it-voice-effects.js` and `lib/it-voice-state.js` WIP is separately pinned
+with the recovery patch, not represented as published-source equivalence.
+No D3DIM/DirectDraw/input/lifecycle change or new Windows semantic inference
+was made. AudioContext running/suspended observations do not assess sound.
+
+Memory release was acknowledged; browser exit 0, both output EOFs, server and
+profile cleanup, three native scopes exit 0 with `leaked:false`, and absence
+of all 37 recorded native PIDs were verified. No incoming SIGTERM occurred.
+No Boat box was created. This notes-only task did not run a new full build,
+protected core fixtures, performance campaign or CI qualification.
+
+Evidence: `scratch/runs/tr3-default-browser-loading-first-control-runtime-fix-20261212T4236/`:
+`browser/controls-dismiss-feedback.png`,
+`browser/jungle-stationary-confirmed-b.png`, `browser/movement-held.png`,
+`browser/jungle-movement-released.png`, `browser/jungle-movement-persist.png`,
+`route-evidence.json`, original/source/module pins, authored controls,
+structured exception log, native receipts and cleanup audit.
