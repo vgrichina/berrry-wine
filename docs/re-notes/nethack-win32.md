@@ -116,3 +116,39 @@ visible valid neighboring tile, send one physical digit down/char/up, and show
 both the hero moving against the fixed map and T:1 to T:2. The existing arrow
 cursor test remains unchanged and cursor-scoped. No save/config/character bytes,
 seed, Windows version, font, callback, input, or lifetime policy was forced.
+
+## 2026-12-12: fresh ordinary name input and first actual turn
+
+A fresh original browser run on published `607d206a3dda6931ac5a363d80cf1c64bc8029e3`
+(module `15e402e167df8ecada420eb8470e6733d8790f7cd0b5da3752a8f9bdddf005b3`)
+works through the name dialog without another emulator fix. The viewport stayed
+at the browser's default 800x600 throughout; every observer connection used
+`defaultViewport:null`. The visible canvas remained 640x509, displayed at
+460x366. Coordinates were taken from each current screenshot, with no viewport
+restoration or reuse of the previous task's endpoints.
+
+Ordinary clicks dismissed Welcome, focused the visible name EDIT, submitted
+`Codex` with OK, accepted the all-random character with Play, and dismissed the
+story. Bounded trusted DOM records, renderer routing traces and an observational
+`takeInput` wrapper show the five physical name keystrokes entering the owning
+process and draining completely. The live Worker had focus HWND `0x10008` and
+continued polling even while idle slices reported yield 15. Name OK targeted
+`0x10006`; the guest's own DLGPROC called `EndDialog(0x10005,1)`, and its normal
+continuation opened the character dialog. Thus yield 15 alone does not establish
+an input-delivery defect. The earlier resized/stale-click run remains an honest
+unresolved failure; this run does not establish its exact causal boundary.
+
+The random lawful male human Monk reached Dlvl:1, T:1. One physical **Digit6**
+down/character/up used the original `number_pad:2` setting and an open east floor
+tile. The guest log records exactly WM_KEYDOWN/WM_CHAR/WM_KEYUP, each with
+wParam `0x36`. The red hero tile remains at the same viewport position while
+the fixed room wall moves left by one 16-pixel native tile (about 11–12 display
+pixels), proving movement relative to the map. The visible status changes
+**T:1 -> T:2**; the later released capture stays at T:2. No second direction
+was sent. Stop then released guest memory, closed the browser with exit 0 and
+both output EOFs, and removed the task's temporary profile.
+
+Evidence: `scratch/runs/nethack-name-dialog-input-runtime-fix-20261212T4032/`.
+The 13 original files and packaged configuration are unchanged; generated game
+state remained in the run's VFS/registry. No new production fix or RED/GREEN
+claim is warranted. The existing arrow cursor test is unchanged.
