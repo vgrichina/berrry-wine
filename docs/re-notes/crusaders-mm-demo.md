@@ -1,5 +1,7 @@
 # Crusaders of Might and Magic (demo)
 
+The [2026-12-12 fresh default-browser run](crusaders-browser-first-movement-20261212.md) reached the initial corridor and one balanced 405.77 ms forward movement, with original gfx_d3d.dll and actual software executor fallback; no runtime fix was needed.
+
 ## Original browser renderer/title/menu route verified, 2026-12-11
 
 On source main `1cee7abbd`, a fresh headful browser with the registered original
