@@ -77,3 +77,58 @@ missing original files. The run's `prepare.cjs` and `fixture-before.json` record
 the procedure and expected hashes. Use a fresh run-only profile/VFS/registry for
 any later approved browser execution; preserve originals and registration/trial
 terms. No test box was created.
+
+## Offline JS manual text fix, 2026-12-12 (QBobHelp4060)
+
+Run: `scratch/runs/qbob-winhelp-text-parser-runtime-fix-20261212T4060/`.
+This is manual-only documentation parsing. No QBob executable, browser game,
+installer, acceptance control, help macro or native help command was executed.
+License approval remains pending and first control remains unverified.
+
+The original manual has no `|Phrases`, `|PhrIndex` or `|PhrImage` dictionary.
+Its SYSTEM minor version is 33 and flags are 4: TOPIC blocks use LZ77 while
+LinkData2 is literal. The JS parser instead scanned compressed bytes for
+24-byte records with apparent separator bytes, then treated literal text as
+phrase/format commands. It also read SYSTEM tags at byte 10 instead of 12,
+missing the compression flags and title. This explains the earlier three
+garbled topics without invoking an unknown phrase encoding.
+
+The no-dictionary HC31/HCW path now reads the declared SYSTEM flags, expands
+bounded 2K/4K physical blocks, follows the 21-byte TOPICLINK chain, gathers
+records across blocks and reads exactly DataLen2 literal bytes. NUL string
+boundaries become newlines; high bytes remain literal. Titles come from the
+type-2 record's first string; subsequent macro data is never interpreted.
+Malformed links, unsupported versions/flags/types, invalid back-references and
+impossible spans fail explicitly without publishing partial topics. The old
+phrase-table branch remains separate and retains its prior limitations.
+
+Format authority: [HELPDECO format description](https://github.com/joncampbell123/helpdeco/blob/master/doc/html/Windows%20Help%20File%20Format.htm)
+and [HELPDECO implementation](https://github.com/pmachapman/helpdeco/blob/master/src/helpdeco.c)
+(`TopicRead`, SYSTEM setup and `TopicPhraseRead`). The latter explicitly uses
+a 16K TopicPos stride for HC31 even with uncompressed physical blocks. The
+earlier WAT decoding was a diagnostic comparison, not a new decoding authority.
+
+The same ignored original manual (SHA-256
+`063e7e65adbe04db46720aa76eb526b95be5a246d9f2c4a5bde35f222b13260c`)
+now yields ten topics with correct boundaries and titles, including Menu Items
+and Getting Started. All ten text lengths and raw text match the earlier WAT
+diagnostic. Baseline JS fails the meaningful original checks; disabling LZ77
+or retaining the old scanner after fixing SYSTEM also fails. Both existing
+offline consumers, `tools/hlp-fulltext.js` and `tools/hlp-parse-topic.js`, now
+print the parser's topics instead of scanning/decoding compressed bytes again.
+The production browser/CLI viewer already uses WAT and was not changed or
+newly qualified here; this is an offline consumer text advance.
+
+`test/test-hlp-parser.js` builds independent authored binary-format fixtures
+in JavaScript, including overlapping compressed runs, high literal bytes,
+multiple topics, cross-block records and malformed inputs. It exercises both
+existing tools even when original files are absent. Optional ignored original
+fixtures print explicit missing-file skips; no tracked test reads a run folder
+or contains copyrighted manual bytes. Six available other HLP fixtures retain
+their exact pre-change JS topic output; this protects that branch without
+claiming its existing phrase decoding is correct. Node 24 locked full build,
+focused parser/help/input/lifecycle/audio checks and LoadPE caller gate passed.
+An initial protected generated-dialog-PE test omitted its slot lock; the
+mistake is retained in evidence and that check passed again under a free slot,
+memory/disk admission and native deadline/cleanup supervision. No QBob PE was
+loaded in either scope. No Boat box was created.
