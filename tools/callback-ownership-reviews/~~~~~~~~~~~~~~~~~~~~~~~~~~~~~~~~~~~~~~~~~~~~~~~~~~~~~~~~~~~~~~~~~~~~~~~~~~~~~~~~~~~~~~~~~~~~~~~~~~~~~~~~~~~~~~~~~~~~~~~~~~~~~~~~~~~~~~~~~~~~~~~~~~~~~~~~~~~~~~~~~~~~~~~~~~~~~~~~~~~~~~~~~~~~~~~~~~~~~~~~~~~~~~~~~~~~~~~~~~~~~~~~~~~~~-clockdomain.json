@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "f1c74d8c8c4c325d77ecc5c0270006ecc2ce2a35b71ea6abf40dd9fdfd696480",
+      "sha256": "4f41869f6ddbe46b2284dbd0ed9e2a1eb01d53bae6b24fde3ec634ba756bb25e",
+      "reason": "Review 20261212 cli-clockdomain: new ThreadManager.namedWaitEntryFor(handle, timeout) samples a named wait entry only for a nonzero wait on an authority-issued event (the predicate waitSingle already applied to a direct caller with no entry); waitSingle and the CLI wait_single adapters in test/run.js use it so non-authority waits no longer read procfs per call. Entry contents, sampling order and every consumer are unchanged. No new callback, continuation thunk or invocation lifetime; ownership unchanged. Covered by test/test-named-event-wait-entry-lazy.js and the test-named-event-* suite."
+    }
+  ]
+}

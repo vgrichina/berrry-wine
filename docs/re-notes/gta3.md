@@ -908,6 +908,12 @@ Negative / not mine to change:
   Capturing only for authority-issued events (as `ThreadManager.waitSingle` already does)
   would remove it; the clock-scope test stubs `readlinkSync` per call, so memoizing the
   domain instead changes audited semantics.
+  **Fixed 2026-12-12 (cli-clockdomain):** `ThreadManager.namedWaitEntryFor` samples only
+  for a nonzero wait on an authority-issued event; both CLI adapters use it, and the
+  `--threads` guest-rpc wrapper no longer samples for polls/INFINITE. Box (EPYC, Node
+  24.22.1), Diablo II demo, fixed 20000 batches: `callerClockDomain` 1.6-1.9% of main-thread
+  CPU -> 0 (first 3000 batches: 18% -> 0); strace over 3000 batches: 147,758 `boot_id`
+  opens + 147,782 readlinks -> 1 + 26. Evidence scratch/runs/20261212T0130Z-cli-clockdomain.
 
 Next levers, ranked: fixed T&L cache misses in steady driving (~110 in the window by the
 `fixed-tl` counter, ~1 ms of guest CPU each in `$d9g_shader_emit` + `$d9cl_ps_emit`, plus
