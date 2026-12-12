@@ -27,6 +27,65 @@ all subsequent frames were identical over its two-second loop. The controller
 now launches live from the start and rejects identical start/end frames.
 This experiment does not establish match-winning ability.
 
+## Published-main first horizontal control, 2026-12-12 (4020)
+
+Evidence: `scratch/runs/blobby-volley-first-control-runtime-fix-20261212T4020/`.
+Guest Win98 input compatibility only; no host input capture or guest binary
+inspection/patching. No emulator defect reproduced, so this is notes only.
+**First horizontal control passed; the requested no-points route did not.**
+
+The fresh Chromium profile served published commit
+`19a869b8c01497fc7794d3eaf8156f554bcdbbb4` and actually loaded module SHA-256
+`20dfbce0894fada82216be2f9fe608402749f1dafd54e3c36ed2599f1cc37d65`.
+All 157 recorded compiler inputs matched that commit. The module was recovered
+from TimeZone4012's retained candidate, avoiding NetHack4016's concurrent
+unpublished COMCTL changes. `?debug` exposed the normal Launch toolbar;
+registered app settings, Auto slice, Worker backend, deadline clock and audio
+defaults were preserved. The first helper scope had tried the hidden Launch
+button without this toolbar and failed before guest launch; its failure and
+clean browser closure are retained separately. No stale endpoint was reused.
+
+The exact manifest archive `https://archive.org/download/volley/volley.zip`
+verified SHA-1 `8d22d8918960dec5cda1abc3b5e97eb83aca982d`. The executable,
+three PAKs and original Instructions matched its members. All six registered
+files already existed; recovery wrote nothing. The deliberately shipped
+117-byte settings file (SHA-256
+`67a011af522308889a1b0d03407bc02358dfbeb0ae5afdeef3edb06fca09758b`)
+remained unchanged. No saved profile was imported; browser persistence stayed
+in the run's disposable profile. No installer or EULA was invoked.
+
+One trusted Enter down/up selected **SPIEL STARTEN**, showing a local match
+against **ADAM**, initially 0–0. One trusted D down/up then moved red right:
+requested hold 150 ms, observed DOM hold 181.905 ms. Red's thresholded screen
+centroid was unchanged at x=177.439 between entry and the pre-input image,
+then x=218.876 on release and x=218.496 at the later released observation.
+The net's selected pixel region stayed identical. The red sprite's feet
+remained on the same baseline. The later observation was about 296 ms after
+the release observation; the changed horizontal position persisted. Screens
+and DOM events, rather than a guest memory read, establish this response.
+
+**Scope limit:** the roughly 12-second observation gap after entering the
+match let ADAM score twice before D was pressed. The pre-input and final
+images already show 0–2. This cannot qualify a strict no-points run, and no
+retry or deeper gameplay followed. There was no jump, network/virtualLAN,
+Decisions API, external model call, autoplay loop, control/clock override or
+settings-byte edit. The historical Decisions smoke was not run.
+
+The 44.1 kHz audio context was running at match entry, suspended at the
+pre-input idle observation, and running again during/after the press. This
+records default audio lifecycle state, not independent audible verification.
+The run-only analysis initially overasserted that the idle context must be
+running; that helper failure is retained, and the final record reports the
+actual states. No tracked assertion was changed. Guest stop released memory
+without pinning; Chromium exited 0 with both pipes at EOF and its temporary
+profile removed. Both native scopes report no tracked leaks.
+
+Node 24 full build under `wine-build.lock` passed on the shared tree (including
+the other owner's WIP; that module was not used for gameplay). Unchanged
+Worker input focus, exclusive touch inset, host terminal stop, audio-worklet
+release and load-PE caller checks passed. There is no baseline RED/candidate
+GREEN claim because no generic compatibility blocker was found.
+
 Binary: `packages/freeware/blobby-volley/volley.exe`, image base `0x00400000`.
 Delphi/VCL, German UI. Registry entry `blobby_volley` in `lib/apps.js`; the
 network match is DirectPlay over the virtual LAN (`src/09d4-dplay-net.wat`).
