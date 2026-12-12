@@ -92,3 +92,10 @@ box ID, state, expiry, creation/deletion time and stop receipt are all null.
 Publication CI status is recorded separately as unverified, never inferred
 from these local checks. This attempt does not alter the earlier CLI result
 or resolve the separate NFS3 outer-143 investigation.
+
+The [follow-up consumer investigation](nfs2se-browser-throttle-consumer-20261212.md)
+identifies the shipped Up binding and a WM scan-code-maintained key-state
+path. Authored Worker controls pass on numeric CLI and trusted DOM routes,
+including a control showing both callbacks can precede a zero held-state
+sample. The original race's table-read timing remains unobserved; no new
+original run or production fix was made.
