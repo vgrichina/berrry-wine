@@ -1688,3 +1688,88 @@ bounded CI observations are separate; an unfinished/inaccessible CI is unverifie
 new media, installer/game/browser/EULA execution, guest disassembly/dumps/
 patches, Wine, subworker, temporary Boat box, WARP/perf/exact capture or public
 deployment. Box ID/state/expiry/create/delete/stop receipt are null.
+
+## 2026-12-12: silent foreground ownership and subsequent notes (4296)
+
+Standalone playback now separates logical IT `NOTE_END` (`noteEnded`) from
+physical voice retirement (`ended`). Fadeout zero and a final zero volume node
+mark the logical end while foreground envelopes and the PCM cursor continue.
+They still own their slot. Backgrounds retire at logical end or integer mixed
+volume zero; physical sample exhaustion, cuts, replacement, Stop/reset/dispose
+still retire normally. There is no keep-all or implicit stealing policy.
+
+[ITTECH](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT) describes
+fade calculation and foreground/background allocation. The precise ownership
+and later-command policy is independently checked against unmodified pinned
+libxmp5c63c2f7809dc6f17342df738a3dde5ca65221c9:
+[player.c process_volume](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/player.c),
+[read_event.c read_event_it/check_fadeout](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/read_event.c),
+and [virtual.c setvol/setpatch](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/virtual.c).
+`NOTE_END` disables tone targeting: a later keyed G/L/volume G starts a new
+sample incarnation, rather than sliding the silent cursor. G without a key
+keeps the existing owner. Instrument-only G can reset volume/fade without
+restarting the sample; an ended envelope resets volume separately from pan
+and pitch. Carry with remaining fade preserves volume position and fade;
+otherwise volume resets. The first instrument-only command after a key and
+subsequent commands differ (`noteSet`), including after revival. A real key
+clears logical end before copying an NNA background, so a revived audible
+background survives. Incompatible G sample replacement clears envelope/fade
+release before that copy, while sample-sustain release remains separate.
+Even a cut followed by an ended carry retrigger can retain fade while resetting
+the envelope; this unintuitive pinned behavior has positive native coverage.
+The earlier statement that G necessarily revives the old silent cursor was too
+broad: keyed G after logical end actually retriggers.
+
+Evidence: `scratch/runs/pocket-tanks-it-silent-foreground-20261212T4296/`.
+Literal whole compressed modules isolate fade zero versus envelope zero,
+foreground ownership versus all four NNA actions, physical exhaustion/cuts,
+ordinary notes, G/L/volume G, instrument changes, carry/fade reset, first/later
+instrument-only commands, bounded slots, prolonged silence and Stop/reset.
+282 authored modules pass56384 state/transport/cursor assertions and112224
+exact signed16 PCM values; seven tracked and seven native causal mutations are
+RED. Exact baseline source makes268 of282 modules fail;14 preserved controls
+still pass. The reference runs real pinned playback with nearest interpolation; production
+has no libxmp dependency. Every reference tick is split across two production
+render calls. Narrow old end/refusal assertions now have positive independent
+coverage; prior effects/transport/G-L/mixer tests and their mutants remain.
+
+Both exact unchanged4120 originals still render all channels through complete
+first traversals plus a bounded repeat tick: intro7680 ticks/6773760 frames,
+in-game12288 ticks/10838016 frames, then882 repeat frames each. All transport,
+active counts, pairing, periods, fade, envelope counters, release, RNG and
+foreground pan comparisons agree. There are391699 paired cursor/direction
+observations including repeats; the former112 count differences and336 unmatched
+silent observations are zero. Specifically in-game voices732..734/channels8..10/
+sample4 stay foreground from tick2960/order3/pattern7/row109/tick2/frame2610720
+through tick3071, then ordinary notes replace them at tick3072. Those336 silent
+cursor observations are explicitly checked. Original full PCM and irregular
+partition hashes remain exactly the4284 hashes, since retained voices are
+silent. Exact source reversion restores the baseline lifetime mismatch and
+full-original hashes; this is functional correctness, not a performance result.
+
+C5/effect-period adaptation and double cursor precision remain unchanged, as do
+seeded RNG and own-pan NNA behavior. The47679 in-game background-pan copy-order
+differences remain disclosed. Native nearest Q16 segment reads versus double
+nearest reads, the488 previous authored scalar choices, and the three previous
+high-step/one-frame reference edges remain unchanged; no full-original PCM or
+Windows/listening parity is claimed. Other unsupported effects/instrument-only
+combinations still refuse explicitly. **BASS_MusicLoad remains0/error41**;
+there is no BASS/host-audio/filesystem integration or audible-game claim.
+
+Node24 locked full build, focused suites, pinned authored/reference comparisons,
+LoadPE caller gate and six BASS/PCM/Stop/lifecycle/entry guards pass. Actual build
+input pins disclose foreign volume-information WIP, rather than claiming the
+published commit alone regenerated that Wasm. Publication and bounded CI are
+recorded separately; queued/inaccessible CI remains unverified. No original
+game or browser launch, new media, guest disassembly/dumps/patches, Wine,
+Python, workers, exact capture, WARP/perf, deployment or Boat box was used.
+Box ID/state/expiry/create/delete/stop receipt are all null.
+
+Initial fixture/API assumptions and a mutation that the first literal selection
+failed to detect are retained in the run; additional causal literals now make
+all seven controls RED. The first reversion launcher exceeded the per-variable
+environment limit before spawning the reference. The cross-context full-song
+reversion then hit its180-second deadline after the intro and stopped cleanly.
+A fresh isolated CommonJS process compiled the same SHA-verified Git baseline
+sources and completed both traversals/repeats, reproducing the entire baseline
+result exactly. No original runtime or stale endpoint was used by these checks.

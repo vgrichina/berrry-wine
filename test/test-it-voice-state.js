@@ -43,7 +43,7 @@ function suite(d) {
   // Literal vectors independently calculated from authored points, C integer
   // interpolation, inclusive IT loops and before-evaluation advancement.
   let f = fixture(); f.header.instruments[0].envelopes.volume = env('volume', [[0, 64], [3, 0]], 1);
-  assert.deepEqual(values(f, 5), [[0,64],[1,43],[2,22],[3,0],[3,0]]);
+  assert.deepEqual(values(f, 5), [[0,64],[1,43],[2,22],[3,0],[4,0]]);
   f = fixture(); f.header.instruments[0].envelopes.volume = env('volume', [[0, 1], [4, 8], [7, 5]], 1);
   assert.deepEqual(values(f, 9), [[0,1],[1,2],[2,4],[3,6],[4,8],[5,7],[6,6],[7,5],[8,5]]);
   f.header.instruments[0].envelopes.volume = env('volume', [[2, 9], [2, 30], [5, 60]], 1);
@@ -100,16 +100,16 @@ function suite(d) {
   f=fixture(); f.header.instruments[0].fadeout=128;
   s=make(f); step(s,[cell(60,1)]); v=step(s,[cell(255)]).voices[0];
   assert.deepEqual([v.keyReleased,v.sampleReleased,v.envelopeReleased,v.fade], [true,true,true,57344]);
-  for(let j=0;j<7;j++) step(s); assert.equal(s.getState().voices[0].endReason,'fadeout-zero');
+  for(let j=0;j<7;j++) step(s); assert.equal(s.getState().voices[0].noteEnded,true); assert.equal(s.getState().voices[0].ended,false); assert.equal(s.getState().voices[0].fade,0);
   for(const note of [120,121,253]) { s=make(f); step(s,[cell(60,1)]); v=step(s,[cell(note)]).voices[0]; assert.equal(v.fading,true); assert.equal(v.keyReleased,false); assert.equal(v.fade,57344); }
   s=make(f); step(s,[cell(60,1)]); v=step(s,[cell(254)]).voices[0]; assert.equal(v.endReason,'note-cut'); assert.equal(v.age,1);
   // Non-looping volume release waits for envelope END before starting fade;
-  // nonzero final node starts fade strictly AFTER its tick, zero ends AT it.
+  // nonzero final node starts fade strictly AFTER its tick, zero marks a logical end AT it, retaining the foreground owner.
   f.header.instruments[0].envelopes.volume=env('volume',[[0,64],[2,32]],1);
   s=make(f); step(s,[cell(60,1)]); assert.equal(step(s,[cell(255)]).voices[0].fade,65536);
   assert.equal(step(s).voices[0].fade,65536); assert.equal(step(s).voices[0].fade,57344);
   f.header.instruments[0].envelopes.volume=env('volume',[[0,64],[2,0]],1);
-  s=make(f); step(s,[cell(60,1)]); step(s); v=step(s).voices[0]; assert.equal(v.ended,true); assert.equal(v.volumeQ16,0);
+  s=make(f); step(s,[cell(60,1)]); step(s); v=step(s).voices[0]; assert.equal(v.noteEnded,true); assert.equal(v.ended,false); assert.equal(v.volumeQ16,0);
   // Disabled envelopes retain flags but do not evaluate declared nodes.
   f.header.instruments[0].envelopes.volume=env('volume',[[0,0]],8);
   s=make(f); assert.equal(step(s,[cell(60,1)]).voices[0].envelopes.volume.value,64);
@@ -162,7 +162,7 @@ function suite(d) {
   }
   f=fixture(); f.header.instruments[0].envelopes.pitch=env('pitch',[[0,0]],129); bad(()=>step(make(f),[cell(60,1)]),'UNSUPPORTED');
   f=fixture(); f.header.instruments[0].envelopes.volume=env('volume',[[0,32]],9); s=make(f);
-  step(s,[cell(60,1)]); bad(()=>step(s,[cell(62,1)]),'UNSUPPORTED');
+  step(s,[cell(60,1)]); v=step(s,[cell(62,1)]).voices[0]; assert.equal(v.envelopes.volume.position,0); assert.equal(v.fade,65536);
   for(const value of [NaN,Infinity,-1,1.5]) {f=fixture(); f.header.instruments[0].envelopes.volume=env('volume',[[value,32]],1);bad(()=>make(f),'INVALID');}
   for(const commands of [[cell(60)],[cell(null,1)],[cell(255,1)]]) bad(()=>step(make(),commands),'UNSUPPORTED');
   // Caps yield BEFORE mutation and permit exact resumption. Exhaustion never

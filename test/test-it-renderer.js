@@ -139,9 +139,9 @@ function suite(r = api, vapi = require('../lib/it-voice-state')) {
   assert.deepEqual(Array.from(p.render(1).pcm),[.375,.125]);assert.equal(active(p)[0].surround,false);
   p=make({speed:1,rows:[[cell(null,null,60,1,192)],[cell(7,4,72)]],samples:[{pan:128|16}]});
   p.render(160);p.render(1);assert.equal(active(p)[0].pan256,255);
-  // A silent ended envelope cannot be misrepresented as a G retrigger.
+  // A logical envelope end retains ownership, but a keyed G starts afresh.
   p=make({speed:1,rows:[[cell(null,null,60,1)],[cell()],[cell(7,4,72)]],envelopes:[[1,'volume',[[0,64],[1,0]]]]});
-  p.render(320);bad(()=>p.render(1),'UNSUPPORTED');
+  p.render(320);assert.equal(active(p)[0].noteEnded,true);p.render(1);assert.equal(active(p)[0].id,2);assert.equal(active(p)[0].mappedNote,72);assert.equal(active(p)[0].envelopes.volume.position,0);
   // Tick timing/loops/tempo/partial requests: byte-for-byte PCM and complete
   // event/end sequence equality for arbitrary partitions, including zeros.
   const song={speed:2,rows:[[cell(null,null,60,1,64),cell(19,0xb0,null,null,null,1)],
