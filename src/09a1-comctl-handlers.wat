@@ -3504,6 +3504,24 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
+  ;; A length DWORD can straddle independently owned adjacent shared blocks.
+  ;; Read each authority byte before deciding whether the caller supplied 64.
+  ;; Other addresses keep the existing scalar translation and fault behavior.
+  (func $memory_status_load32 (param $at i32) (result i32)
+    (local $i i32) (local $value i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (loop $read
+          (local.set $value (i32.or (local.get $value)
+            (i32.shl (call $host_shared_heap (i32.const 10)
+              (i32.add (local.get $at) (local.get $i))
+              (i32.const 1) (i32.const 0) (i32.const 0))
+              (i32.shl (local.get $i) (i32.const 3)))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $read (i32.lt_u (local.get $i) (i32.const 4))))
+        (return (local.get $value))))
+    (call $gl32 (local.get $at)))
+
   ;; MEMORYSTATUSEX reports this VM's bounded memory, not the host computer's
   ;; RAM. Available capacity is conservative: the remaining sparse backing
   ;; excludes emulator-private storage and arenas already assigned to heaps.
@@ -3514,7 +3532,7 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (block $done
       (if (i32.eqz (local.get $arg0)) (then (br $done)))
-      (if (i32.ne (call $gl32 (local.get $arg0)) (i32.const 64)) (then (br $done)))
+      (if (i32.ne (call $memory_status_load32 (local.get $arg0)) (i32.const 64)) (then (br $done)))
       ;; The physical total is the sparse backing pool, not the whole linear
       ;; memory: everything else in it is emulator-private and no guest commit
       ;; can ever reach it. Black & White 2 reads this total, subtracts 50MB
@@ -3524,19 +3542,19 @@
       (local.set $avail (call $virtual_backing_available))
       (local.set $i (i32.const 4))
       (loop $clear
-        (call $gs32 (i32.add (local.get $arg0) (local.get $i)) (i32.const 0))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (local.get $i)) (i32.const 0))
         (local.set $i (i32.add (local.get $i) (i32.const 4)))
         (br_if $clear (i32.lt_u (local.get $i) (i32.const 64))))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 4))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 4))
         (i32.wrap_i64 (i64.div_u
           (i64.mul (i64.extend_i32_u (i32.sub (local.get $total) (local.get $avail))) (i64.const 100))
           (i64.extend_i32_u (local.get $total)))))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (local.get $total))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 16)) (local.get $avail))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 24)) (local.get $total))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 32)) (local.get $avail))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 40)) (i32.const 0x7FFE0000))
-      (call $gs32 (i32.add (local.get $arg0) (i32.const 48)) (local.get $avail))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 8)) (local.get $total))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 16)) (local.get $avail))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 24)) (local.get $total))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 32)) (local.get $avail))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 40)) (i32.const 0x7FFE0000))
+      (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 48)) (local.get $avail))
       (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
     (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
       (then (global.set $last_error (i32.const 87))))

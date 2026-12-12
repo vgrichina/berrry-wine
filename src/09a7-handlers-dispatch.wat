@@ -6570,6 +6570,11 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $err))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
+  ;; MEMORYSTATUS and MEMORYSTATUSEX use the same per-DWORD shared authority
+  ;; transport as SYSTEM_INFO; ordinary pointers retain scalar store semantics.
+  (func $memory_status_store32 (param $at i32) (param $value i32)
+    (call $system_info_store32 (local.get $at) (local.get $value)))
+
   ;; 862: GlobalMemoryStatus(lpBuffer) — fill MEMORYSTATUS struct
   (func $handle_GlobalMemoryStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32) (local $avail_page_file i32)
@@ -6590,14 +6595,14 @@
       )
       (else
         ;; Guest DWORDs may cross pages with nonadjacent physical backing.
-        (call $gs32 (local.get $arg0) (i32.const 32))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 50))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0x04000000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0x02000000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 0x10000000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 20)) (local.get $avail_page_file))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 24)) (i32.const 0x7FFE0000))
-        (call $gs32 (i32.add (local.get $arg0) (i32.const 28)) (i32.const 0x7FFC0000))
+        (call $memory_status_store32 (local.get $arg0) (i32.const 32))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 50))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0x04000000))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0x02000000))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 0x10000000))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 20)) (local.get $avail_page_file))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 24)) (i32.const 0x7FFE0000))
+        (call $memory_status_store32 (i32.add (local.get $arg0) (i32.const 28)) (i32.const 0x7FFC0000))
       ))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
