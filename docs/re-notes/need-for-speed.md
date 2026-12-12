@@ -4,6 +4,8 @@ The [2026-12-12 default-browser SE attempt](nfs2se-default-browser-first-driving
 
 The [2026-12-12 ordered-consumer investigation](nfs2se-browser-ordered-throttle-consumer-20261212.md) passed authored internal x86 controls, but original window-owner admission failed before any Up input or observer arm; throttle root cause remains unknown.
 
+The [2026-12-12 public-window-owner diagnostic](nfs2se-browser-window-owner-throttle-20261212.md) fixes the run-only primary-window assumption with genuine multiWorker controls. One 1506 ms Up reached the public creator and both callbacks returned, but speed stayed 0 MPH and no reader/update event was observed on that owner; throttle root cause remains unknown.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
