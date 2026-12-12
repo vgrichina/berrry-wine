@@ -278,3 +278,52 @@ stack garbage (bdf496fb4) and failed with DDERR_OUTOFVIDEOMEMORY. On failure the
 loader returns at `0x40c505` without fclose, so the slot has 0 glyphs and
 `0x40c720` draws nothing. CreateSurface now honors lPitch only with
 DDSD_LPSURFACE. Covered in test-directdraw-surface-caps.
+
+## Fresh default browser first paddle control (2026-12-12)
+
+Published main `b38bff54a4a4d75c1e56e045181914864649a297`, Chrome
+151, original registered `dxball` package: ordinary title click → instructions
+click → first level. No installation, configuration changes, guest writes,
+launch click or deeper route was needed. All 48 tracked original files were
+present and remained byte-identical to Git, including `score.dat`.
+
+The actual browser module was SHA-256
+`6472e43860d8b9d655c3ba351521ddfc4b65b6d954808d81deb39b3af52a4a99`,
+compiled from the published source with Node 24.18.1; 157 compiler inputs and
+217 served source/media responses were verified. Foreign shared-tree WIP was
+excluded through committed-file reads, without another checkout. Threads stayed
+on: the guest main endpoint was a Worker, deadline clock enabled, AudioContext
+running at 22050 Hz. The registered DirectDraw renderer and normal browser
+clock/audio settings were retained. This is input compatibility evidence, not
+an audio-quality or performance measurement.
+
+After the level was visibly ready, two stationary captures put the paddle's
+cyan edge center at screen x=349.5. One ordinary trusted mouse move, four
+intermediate events from x=350 to x=440 at y=450, moved that edge center to
+439.5; it remained there in the next capture. Every move event had buttons=0,
+and the renderer ended at guest x=402 versus 318 before input. The brick
+occupancy mask at fixed screen coordinates was identical in all four captures;
+brick highlights and paddle animation continued. Thus the displacement is
+caused by mouse input rather than the fade or animation. Preparation clicks
+completed their down/up pairs; the game consumes their DOM mouseups before the
+document observer, while the ordinary guest input log records both
+WM_LBUTTONUP messages. The scope stopped immediately after the short movement
+and persistence check: browser exit 0, both output streams ended, guest memory
+released without pins, native supervisor exit 0 with no tracked leaks.
+
+No emulator blocker reproduced and no production fix was invented. The
+historical candidate installer test was not run: it installs a separate fixture,
+which this task expressly forbade. Its fixed fade-time schedule was not used
+as the browser's readiness oracle, and no assertion or batch constant was
+changed. Evidence: `scratch/runs/dxball-browser-first-control-runtime-fix-20261212T3988/`
+(selected screenshots, input/source/module pins, checks and closure receipts).
+
+Validation: Node 24 PATH, locked `tools/build.sh` passed after the active
+Win16 worker completed its callback-census review; the earlier shared-tree
+build failure is retained. `test-midi-worker-callback.js` passed actual Worker
+callback delivery/x86 return on its existing TIDs 1 and 4;
+`test-host-stop-terminal.js` and `tools/check-load-pe-callers.js` passed.
+An earlier MIDI test admission was refused below the RAM floor before any
+emulator started; its later admitted scope passed. These supplemental checks
+used the current shared tree; the original browser used the pinned published
+module above. No tracked test or runtime code changed.
