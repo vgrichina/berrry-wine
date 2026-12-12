@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "ef10d46f43228fc383e3dd1a8e9edf5d460f1f066374a1e5fcba11c96a1425d1",
+      "sha256": "b11e453c257caaf9ec891925edec7ae0c83d44ba2ce813cba4535bb0a1fdcee9",
+      "reason": "Opt-in startupStages=1 emits at most sixteen data-only bootstrap stage messages using existing Worker postMessage, with worker execution timestamp and URL/endpoint/slot. Ordinary batched dependency import unchanged. No promise, reply, guest callback, memory view, timer, loader pin or lock is introduced; ready, failure, cancellation, command queue and retirement paths unchanged. Default emits no messages; observer runs before guest execution and never intercepts a proxy call."
+    }
+  ]
+}
