@@ -1360,3 +1360,104 @@ adaptation, and4196 nearest-only behavior/three high-step and one-frame
 reference differences remain unchanged. No new media, installer/game/browser/
 EULA execution, Windows/Wine reference, subworker, Python, benchmark box,
 performance/WARP/exact capture, deployment or full-music claim.
+
+## 2026-12-12: bounded streaming renderer composition (4252)
+
+`lib/it-renderer.js` now composes the actual instrument/pattern/sample decoders,
+sequencer, effects-enabled voice state and PCM mixer. Node and browser UMD API:
+`ITRenderer.createRenderer(Uint8Array, outputRate, options)` returns `render(n)`,
+`getState()`, `reset()`, `stop()` and `dispose()`. `render` returns interleaved
+stereo Float32 PCM, requested frames, music frames, absolute frame bounds,
+tick/voice observations and end events. Partial requests retain the exact
+sequencer tick remainder; zero-frame requests do not advance. An order end or
+bounded repeat produces explicit terminal state and a silent requested suffix.
+SB pattern loops and SE delays remain inside a traversal; backward B and FF
+restart boundaries consume `repeat` (default0). No visited-row approximation.
+
+Each player copies its input and owns all engines. Reset reconstructs them in
+a new epoch; Stop releases decoded samples/engines but retains private module
+bytes for reset; dispose also drops those bytes. Snapshots are copies. Stable
+voice serial, slot, sample and core epoch identify a PCM incarnation. Physical
+sample exhaustion retires only that incarnation before another tick command:
+D/H/G cannot operate on its dead foreground, and its end cannot kill a later
+voice reusing the slot. New notes retrigger, G/L/volume G preserve cursor and
+identity, and NNA backgrounds keep their own cursors, envelopes and release
+state until actual end/cut/fade. Integer IT mixed-volume zero now retires only
+backgrounds, matching pinned `virtual.c:libxmp_virt_setvol`, including positive
+raw volume reduced to zero by sample/instrument/channel/global factors.
+
+Adapters preserve note maps, C5 tuning, effects pitch/vibrato and envelopes,
+independent sample/instrument/channel/global volume factors, header mix gain
+and pan separation. Surround is now a supported PCM parameter: centered left
+and inverted centered right. Explicit volume-column pan and new-note default
+sample/instrument pan clear surround. G retains its prior pan (the independent
+reference rejected an attempted default-pan reset). Default gain is mixVolume/48;
+user `gain` multiplies final Float32 values, without implicit clipping.
+
+Options have hard ceilings and can only lower them: input32MiB, peak decoded
+sample copies32MiB, voices256, frames/call16384, lifetime frames1e9, ticks1e7,
+ticks/call256, work/call16777216, repeats100; output rate8000..192000 and gain0..16.
+Budgets are checked before output/sample allocations and tick loops. Both
+construction and runtime failures discard partial engines. Mandatory unsupported
+events raise contextual errors; no original event is removed. The inherited
+signed8 mono IT214/215 and nearest interpolation restrictions remain. Automatic
+sample vibrato is explicitly refused at trigger. Portamento after a foreground
+volume-envelope/fade zero is explicitly refused: the state core ends it whereas
+libxmp retains a silent foreground cursor that G can revive. Foreground-only
+retention is therefore a remaining lifecycle gap, not claimed parity.
+
+Evidence: `scratch/runs/pocket-tanks-it-streaming-renderer-implementation-20261212T4252/`.
+The recovered, unmodified pinned libxmp5c63 player is reference-only, with an
+observational C driver; production has no native/library runtime dependency.
+Thirty authored whole compressed modules compare9341 observations and30574
+exact signed16 values against renderer PCM scaled by16384. Every reference
+tick is split across two production render calls. Other authored cursor cases
+allow at most1/16 sample (actual maximum below3e-12); selected dyadic samples,
+gain/pan and unit-rate stepping give exact PCM. Tests cover real decode through
+DSP: mid-tick/end-boundary, next note, old NNA tail/new slot, sustain/normal/
+ping-pong release, maps, all supported D/E/F/G/H/L/volume G, envelopes, surround,
+tempo/row loops, arbitrary partitions, caps, malformed/unsupported, Stop/reset/
+dispose and stale identity/epoch. Twelve tracked renderer mutants, fifteen PCM
+mutants and nine independent reference mutations are RED. The first chunk
+control failed to detect a mutation with whole-tick requests; that failure is
+retained and the partitioned reference check detects it. Other initial reference
+assumption failures and corrections are also retained.
+
+Both exact4120 originals were played by libxmp completely through their first
+traversals plus the first repeat tick (7681 and12289 observations). Production
+transport matches every tick/order/pattern/row/speed/tempo/frame count; the prior
+19968-tick check passes separately. Actual renderer consumes **all channels and
+events** until a mandatory random-pan feature: pocket instrument8/randomPan13,
+tick1024, order2/pattern7/row64/tick0/channel7, frame903168; ingame
+instrument3/randomPan32, tick0/order0/pattern4/row0/channel6. Thus only pocket's
+first1024 ticks (20.48s,903168 frames) are rendered; ingame has zero supported
+rendered ticks. No full-song renderer or original PCM parity claim is made.
+
+The intro prefix has66166 voice observations, with no count/instrument/raw
+volume/fade/envelope-position/base-period/pan/release/direction differences after
+silent-NNA reconciliation. There are5650 cursor differences above1/16 sample:
+raw C5 stepping versus libxmp's loader transposition/finetune quantization, then
+`note_to_period_mix`. The first four differences reproduce exactly from the
+independent mixer formula428*8363/rate/period (`cursor-cause.json`). For example,
+first voice cursor116.398822560 versus116.310612490 after882 frames. This affects
+nearest sample selection and prevents exact original PCM parity. The prior4196
+three high-step/one-frame reference differences remain disclosed; none occurred
+among4688 loop-voice observations in this prefix (maximum step/loop span0.007942).
+Later original paths remain unrendered and unqualified.
+
+Prefix PCM is finite/nonzero stereo: RMS0.221998/0.213151, mean-0.001354/-0.000682,
+peak1.60517 with unclipped headroom;3585 silent frames, longest2646 (60ms).
+The complete supported prefix in214 irregular chunks has the same SHA-256
+`be926f3ef8e9f7ac1f9cc00824dfb1bd0e0f5b3bfba8785ce88918015ba25266`.
+Only hashes, aggregate metrics and selected original diagnostics are retained,
+not original audio or full event tables. No music/listening quality claim.
+
+Node24 locked full build passes with158 actual compiler inputs, plus all23
+focused steps: new renderer, every prior IT suite, prior pinned effects and181
+portamento modules, authored/full original transport, reference mutations,
+LoadPE caller gate and six BASS/PCM/Stop/lifecycle/entry guards. Standalone JS
+is tested from actual files; it is not misrepresented as a Wasm compiler input.
+Publication and bounded CI observations are separate; uncompleted CI remains
+unverified. **BASS_MusicLoad remains0/error41**. No BASS/host-audio/filesystem
+integration, game/browser/installer/EULA run, new media, Wine, subworker,
+benchmark/WARP/perf/exact capture or deployment occurred.

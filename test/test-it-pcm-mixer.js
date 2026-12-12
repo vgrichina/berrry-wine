@@ -56,6 +56,11 @@ function suite(api) {
   m=start(sample([-128,0,64,-64]),{pan:128,volume:.5});
   assert.deepEqual(Array.from(m.render(4).pcm),[-.25,-.25,0,0,.125,.125,-.125,-.125]);
   m=start(sample([64]),{pan:256}); assert.deepEqual(Array.from(m.render(1).pcm),[0,.5]);
+  m=start(sample([64,-64],[0,2]),{surround:true,pan:0});
+  assert.deepEqual(Array.from(m.render(2).pcm),[.25,-.25,-.25,.25]);
+  m.updateVoice(1,{surround:false,pan:256});
+  assert.deepEqual(Array.from(m.render(2).pcm),[0,.5,0,-.5]);
+  bad(()=>m.updateVoice(1,{surround:1}));bad(()=>start(undefined,{surround:1}));
   m=start(sample([64,-64],[0,2]),{pan:64});
   assert.deepEqual(Array.from(m.render(2).pcm),[.375,.125,-.375,-.125]);
   const a=sample([64,0,-64]), b={...sample([-64,0,64]),index:2};
@@ -114,7 +119,7 @@ function suite(api) {
   m=make(undefined,{maxFrames:1,maxTotalFrames:1});m.render(1);bad(()=>m.render(1));
   // Rejected mutations to parameters are atomic and leave playback intact.
   m=start();bad(()=>m.updateVoice(1,{volume:.2,pan:NaN}));assert.equal(m.getState().voices[0].volume,1);
-  for(const field of ['command','parameter','effectsPending','rawCommands','surround','direction']) {
+  for(const field of ['command','parameter','effectsPending','rawCommands','direction']) {
     bad(()=>start(undefined,{[field]:1}));bad(()=>m.updateVoice(1,{[field]:1}));
   }
   // Voices accumulate before gain/clipping; a large positive and negative
@@ -136,10 +141,11 @@ const mutations = [
   ['wrong direction','v.direction = phase < length ? 1 : -1;','v.direction = 1;'],
   ['no sustain exit','!v.released && s.sustainLoop.enabled','s.sustainLoop.enabled'],
   ['early end','v.cursor >= s.length','v.cursor >= s.length - 1'],
-  ['pan swapped','amplitude * (256 - v.pan) / 256','amplitude * v.pan / 256'],
+  ['pan swapped','amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)','amplitude * (v.surround ? 0.5 : v.pan / 256)'],
   ['gain ignored','left *= gain; right *= gain;','left *= 1; right *= 1;'],
   ['empty PCM','const amplitude = s.pcm[index] / 128 * v.volume;','const amplitude = 0;'],
-  ['per voice clipping','left += amplitude * (256 - v.pan) / 256;','left = Math.max(-1, Math.min(1, left + amplitude * (256 - v.pan) / 256));']
+  ['per voice clipping','left += amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256);','left = Math.max(-1, Math.min(1, left + amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)));'],
+  ['surround sign','v.surround ? -0.5','v.surround ? 0.5']
 ];
 for(const [name,from,to] of mutations){assert.ok(source.includes(from),name+' mutation anchor');assert.throws(()=>suite(browser(source.replace(from,to))),undefined,name+' must be RED');}
 console.log('PASS IT PCM literal vectors, bounds, UMD, partition invariance; '+mutations.length+' production corruption controls RED');
