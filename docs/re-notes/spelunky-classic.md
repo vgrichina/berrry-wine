@@ -5,6 +5,26 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## WebKit level: render Worker presentation (2026-12-12)
+
+Evidence: `scratch/runs/20261212T1040Z-spel-webkit/`. In Playwright WebKit on
+the M1, the level ran at ~42 presents/s against 60 in Chromium. The render
+Worker was saturated (drain ~790 ms/s) and the guest waited on it
+(`gpsSyncWaitMs` ~7 ms per present). Almost none of that was drawing (~210
+draws, 4–5.5 ms). Most of it was handing the 960x720 frame to the page: first
+a 2D copy of the WebGL canvas, then postMessage of a WebGL ImageBitmap with
+long WebKit-side stalls. The render Worker now drops the copy and times the
+bitmap transport against readPixels + transferred buffer on live frames. It
+keeps the cheaper one: WebKit picks pixels, Chromium bitmap. Pixels and bitmap
+frames are byte-identical (60 live frames in each browser). See
+[browser-perf.md](../browser-perf.md) ("WebKit render Worker").
+Interleaved laptop A/B (base b38bff54a against the fix, 2 runs each, three
+10 s level windows per run, load 3-6, attribution only): WebKit went from
+41.3-43.3 to 49.0-54.4 presents/s. Render drain fell from 784-811 to
+404-451 ms/s, and `gpsSyncWaitMs` from 6.6-7.7 to 0-0.4 per present. The
+level is now bound by the guest slice (16-18 ms per present), not the
+render Worker.
+
 ## WebKit first cave and normal input (2026-12-11, task 3504)
 
 Evidence: `scratch/runs/spelunky-webkit-first-level-compatibility-fix-20261211T3504/`.

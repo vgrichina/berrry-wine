@@ -56,6 +56,16 @@ Measured on Deus Ex, D3DDrv at 32-bit, 2026-12-11 (`scratch/runs/20261211T0250Z-
 - The guest Worker is busy 86–96% in both browsers, with 22–40 ms of guest CPU per frame.
 - `rpcWaitMs` is under 17 ms/s. The WebKit page gap is 55–106 ms/s against 24–73 in Chromium. The render drain is 190 ms/s against 85.
 
+**WebKit render Worker: how a frame reaches the page** (Spelunky Classic, 960x720 WebGL, M1, 2026-12-12, `scratch/runs/20261212T1040Z-spel-webkit/`).
+In WebKit the render Worker, not the guest, capped Spelunky's level at ~40 presents/s against 60 in Chromium. Wrapping every WebGL, executor and post call in the Worker showed where its 18–19 ms per present went:
+- The ~210 draws per present cost 4–5.5 ms, and the GL calls themselves only 0.6–1.8 ms. JSC is not slow at the executor.
+- The rest was presenting. The backend copied the WebGL canvas into a 2D OffscreenCanvas (7.6 ms), and postMessage of the ImageBitmap took another 3 ms.
+- Dropping the copy (`WebGLBackend` option `presentationCopy: false`; the Worker transfers the WebGL canvas itself, byte-identical over 120 frames) only moved the cost. postMessage of a WebGL-backed ImageBitmap then took 8–17 ms per frame on average. Most frames take ~1 ms, with long stalls between them that grow over the session.
+- That cost is not GPU work: `gl.finish` and a 1x1 `readPixels` sync before the transfer take under 1 ms, and skipping every draw or every page-side drawImage leaves postMessage just as slow. An isolated 960x720 probe posts the same bitmap in 0.3 ms, so the in-game stall is still unexplained.
+- `readPixels` of the frame into a transferred buffer costs 3–5 ms in WebKit, and the page puts it with putImageData. In Chromium the bitmap post costs 0.04 ms and readPixels 2.7.
+
+So the render Worker picks the transport per browser by timing both on live frames (`presentTransport` in `lib/gpu-stream-render-worker.js`, default `auto`): 30 bitmap frames, then 30 pixels frames, every 1800 presents, keeping the lower *mean*. `stats.presentTransport`, `presentBitmapMs`, `presentPixelsMs` and `presentMs`/`presentFrames` report it. Force one with `presentTransport` in the endpoint options or `WINE_GPS_PRESENT` on the Worker global. Chromium stays on bitmap (0.038 against 2.7 ms), and WebKit moves to pixels (17.1 against 5.5 ms). Both paths gave byte-identical 960x720 frames over 60 live presents in both browsers.
+
 **JavaScriptCore is not the bottleneck for this workload.** The same Training walk at load 40–118 (other agents' builds) gave 4–10 fps in either browser. That is the "Safari 10 fps" report: a single-thread-bound Worker on a contended laptop.
 
 ### Streaming a real session
