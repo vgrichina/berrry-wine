@@ -1785,7 +1785,7 @@
   (func $focus_target_allowed (param $hwnd i32) (result i32)
     (local $h i32) (local $depth i32)
     (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 1))))
-    (if (i32.lt_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
       (then (global.set $last_error (i32.const 1400)) (return (i32.const 0))))
     (if (i32.ne (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id))
       (then (return (i32.const 0))))
@@ -1798,7 +1798,7 @@
         (then (return (i32.const 1))))
       (local.set $h (call $wnd_get_parent (local.get $h)))
       (local.set $depth (i32.add (local.get $depth) (i32.const 1)))
-      (if (i32.or (i32.lt_s (call $wnd_table_find (local.get $h)) (i32.const 0))
+      (if (i32.or (i32.eqz (call $wnd_lookup_live (local.get $h)))
             (i32.ge_u (local.get $depth) (global.get $MAX_WINDOWS)))
         (then (return (i32.const 0))))
       (br $parents))
@@ -1816,11 +1816,12 @@
       (i32.eq (global.get $focus_transition_serial) (local.get $serial))
       (i32.and (i32.eq (global.get $focus_hwnd) (local.get $hwnd))
         (i32.or (i32.eqz (local.get $hwnd))
-          (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))))))
+          (call $wnd_lookup_live (local.get $hwnd))))))
 
   (func $focus_set_core (param $hwnd i32) (result i32)
-    (local $top i32)
+    (local $top i32) (local $generation i64)
     (if (i32.eqz (call $focus_target_allowed (local.get $hwnd))) (then (return (i32.const 0))))
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
     (if (i32.eq (global.get $focus_hwnd) (local.get $hwnd))
       (then (return (local.get $hwnd))))
     (if (local.get $hwnd)
@@ -1835,6 +1836,10 @@
             (global.set $activation_skip_focus (i32.const 1))
             (drop (call $activate_window_with_host (local.get $top)))
             (global.set $activation_skip_focus (i32.const 0))))
+        ;; Activation enters guest callbacks. The original request never owns
+        ;; a replacement generation allocated under the same numeric HWND.
+        (if (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))
+          (then (return (i32.const 0))))
         (if (i32.or (i32.ne (global.get $active_hwnd) (local.get $top))
               (i32.eqz (call $focus_target_allowed (local.get $hwnd))))
           (then (return (i32.const 0))))))
@@ -1844,17 +1849,27 @@
   ;; Internal control focus changes share this transaction; API activation
   ;; and ABI-specific far completion remain the caller's responsibility.
   (func $focus_notify_transfer (param $hwnd i32) (result i32)
-    (local $old i32) (local $serial i32)
+    (local $old i32) (local $serial i32) (local $generation i64)
     ;; Native Win98 snapshots the return HWND AFTER ancestor activation.
     ;; Do not short-circuit a same-focus value reached during that activation:
     ;; the outer transfer still sends the measured self kill/set pair.
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
     (local.set $old (call $focus_publish (local.get $hwnd)))
     (local.set $serial (global.get $focus_transition_serial))
     (if (local.get $old)
       (then (drop (call $wnd_send_message (local.get $old) (i32.const 8) (local.get $hwnd) (i32.const 0)))))
     (if (i32.and (i32.ne (local.get $hwnd) (i32.const 0))
-          (i32.ne (call $focus_transfer_current (local.get $hwnd) (local.get $serial)) (i32.const 0)))
+          (i32.and (call $focus_transfer_current (local.get $hwnd) (local.get $serial))
+            (i64.eq (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))))
       (then (drop (call $wnd_send_message (local.get $hwnd) (i32.const 7) (local.get $old) (i32.const 0)))))
+    ;; Either notification may retire the target while retaining its USER row.
+    ;; Clear only this invocation's invalid publication, never a nested winner.
+    (if (i32.and (i32.eq (global.get $focus_transition_serial) (local.get $serial))
+          (i32.eq (global.get $focus_hwnd) (local.get $hwnd)))
+      (then
+        (if (i32.or (i32.eqz (call $focus_transfer_current (local.get $hwnd) (local.get $serial)))
+              (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd))))
+          (then (drop (call $focus_publish (i32.const 0)))))))
     (local.get $old))
 
   ;; USER's QF_FOCUSNULLSINCEACTIVE: the application called SetFocus(NULL)
