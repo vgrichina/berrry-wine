@@ -231,3 +231,77 @@ recorded run IDs, module hashes, limitations, and failed attempts above.
 The formerly manual recipe is now automated. Archive.org metadata independently lists sanitydemosetup.exe,64250880 bytes,SHA-1 000cd1c36262a1a883fd6d6b67d6629e732d5b9d. A fresh fetch from https://archive.org/download/sanitydemosetup/sanitydemosetup.exe passed that hash, extracted with 7-Zip23.01, copied archive/Game/ to game/, and copied archive/Data/SANITY.REZ to game/SANITY.REZ. No configuration bytes were synthesized.
 
 Recovery: `node tools/fetch-candidate-corpus.js --id=sanity-demo`. Verify pristine output with `node test/test-sanity-recovery.js`. The checked-in test/candidate-corpus/sanity-demo-files.json pins all30 original output files by path,size and SHA-256; each was compared byte-for-byte with its source extraction. Mutable configuration may change after playing, so run the verifier on fresh recovery. Existing private-fixture licence limits remain; no binary or runtime screenshot committed. This is successful clean acquisition, not new gameplay/audio/FPS validation or a guarantee of upstream availability.
+
+## 2026-12-12 — current browser first-control attempt unresolved
+
+Run `scratch/runs/sanity-browser-first-control-runtime-fix-20261212T3956/`
+contains three finite, separately closed browser scopes. This attempt did **not**
+reach Cain's control, demonstrate a movement response, or establish a runtime
+fix. The October movement evidence above remains historical.
+
+All 30 exact originals were initially missing. The existing fetch recipe
+recovered the pinned 64250880-byte installer (SHA1 above), copied `Game/` and
+`Data/SANITY.REZ` to the registered game layout, and verified every original
+against `test/candidate-corpus/sanity-demo-files.json`. No installer was run.
+The browser manifest, generated VFS files and registry were run-only; candidate
+configuration bytes remained unchanged. The recovery wrapper's first completion
+hook did not run because the fetch tool calls `process.exit`; verified staged
+originals were then copied without another download. No EULA was accepted.
+
+The first two scopes served published main `acee7e5b356c45b702e9a6bcf47823c7b486767c`
+with module SHA256
+`8b1de617b04b4f8b88e1926efd41f3437fe407f69bfedc8282fa677e84515da0`.
+Fresh Chrome profiles launched registered `sanity_demo` with real original
+MSS32/d3d.ren, default Worker scheduling, deadline clock and running audio at
+22050 Hz. The selected WebGL renderer automatically reported software fallback;
+no renderer or clock preference was forced. A separate adapter identity was
+not successfully observed. Three balanced ordinary Enter presses selected
+Single Player, Headquarters, and highlighted Mentally Stable. Both reached
+DNPC Headquarters loading and “Processing lightmaps”. Neither reached the
+opening camera, tutorial panel or player control.
+
+In `original/`, guest heap logs at 09:50:41 UTC report a refused 1048576-byte
+sparse-arena commit followed by a refused 21928-byte allocation. The loading
+screen remained unchanged until Stop at 09:56:54, with the main Worker returning
+12-block Sleep(2) slices, active audio/threads, and no observed trap or bad
+critical-section leave. This is a failure symptom, not proof of allocator,
+thread, renderer or guest causality. A later diagnostic switched existing uop
+execution off and observed no advance; that interval is not a default-runtime
+success. Two intended API-trace inspections mistakenly returned arrow functions
+without executing them, so they armed no trace. Corrected read-only metadata
+observations are retained separately.
+
+`original2/` enabled bounded API-name logging from launch. It was still executing
+lightmap work at its last sampled observation, so that sample does not prove a
+second settled sleep loop. The console subsequently recorded the same sparse
+commit/21928-byte refusal at 10:07:30, shortly before Stop at 10:07:34. API logging
+changes timing; no faulty API return or causal root was isolated.
+
+`original3/` tested newly published main
+`a2df3787e7f938d5f9da39e396df6898f24a1179` (including the independently published
+GetStartupInfo repair), module SHA256
+`6472e43860d8b9d655c3ba351521ddfc4b65b6d954808d81deb39b3af52a4a99`.
+It used another empty profile without API logging or optimization changes.
+The main menu rendered, but sparse commit/130728-byte allocation failures
+appeared at 10:12:06 before the first menu input. Two subsequent balanced Enter
+presses and one ordinary Single Player click produced no visible advance.
+Capture labels `headquarters` and `difficulty` in this scope are intended targets,
+not reached screens. Read-only `heap_stat` calls through Worker RPC returned
+null, so no allocator-counter conclusion follows. Stop completed at 10:13:48.
+
+No world movement, tutorial dismissal, combat or deeper route was attempted.
+A same-character stationary baseline, safe movement response and persistence
+after release all remain unproven. A next investigation needs to isolate the
+first backing-commit refusal and its allocation lifetime with a meaningful
+same-fixture causal control before changing generic emulator behavior. No guest
+code disassembly or memory patch was used in this attempt.
+
+Node 24 locked full builds and focused load-PE caller, public DirectInput
+(695 calls over real TIDs 1..16), host Stop and force-retirement checks passed.
+All 157 compiler inputs and served source/module/original hashes were checked
+against their respective published commits. Each browser scope acknowledged
+Stop, released memory without pins, exited with both output pipes closed, and
+removed its server/profile. Native supervision receipts report no leaks. No
+Boat box was created. Publication of this note does not convert the unresolved
+runtime result into first-control acceptance; bounded exact-commit CI status
+and final artifact hashes are recorded in the run's result.
