@@ -92,3 +92,7 @@ E1M1, peak 0.34 (run `20261211T123134Z-dos-doom-dosdesk`). No game file changed.
   +region JIT 8.6 (declines: "a block of this region has no covered span"),
   +µop 10.7 (12 heads, 30% of steps, same frame), µop-only 57.5 and a
   different frame.
+
+## M1 laptop, desktop page (2026-12-12, m1-browser)
+
+Run `scratch/runs/20261212T0120Z-m1-browser/dos/` (route `scripts/routes-m1.json`, measured over E1M1 guest s12-18). Chrome 158 headful on the M1, `/?app=dos_doom&perf`, main 0c176cae8. 3 reps, load 1.3-3.9: 20.0 MIPS achieved, guest 372 ms + paint 24 ms per s, **60% headroom** [60-60], 28.7 changed frames/s, page host 53.7 MIPS. Main b71dc6c51 (`dos-b71/`) gave the same result: 20.05 MIPS, guest 388 ms, 59% headroom.

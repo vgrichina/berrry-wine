@@ -1996,3 +1996,26 @@ worth keeping.
   hot node page 17.5k times without changing a byte.
 - `--uop-opt 0x4000000` (FS push m32, prototype only) cuts threaded block
   entries by 23%. It is exact, but CPU is within the box's null band.
+
+## In-level speed, M1 Chrome vs WebKit (2026-12-12, m1-browser)
+
+Run `scratch/runs/20261212T0120Z-m1-browser/spelunky/`. Driver: `scripts/spel-drive.js` (`chromium` or `webkit`). Current main b71dc6c51, `?app=spelunky_classic&perf`, Threads, muted.
+
+The route is closed-loop on pixels, because the intro length varies and a fixed present count missed the START door:
+1. Press Enter until the title room shows, checked on the rope pixel (1000,400).
+2. Walk Left 260 presents into the wall.
+3. Walk Right 21 presents, then press Up at the door.
+4. Confirm the level by the red HUD heart at (208,134). Retry Right 3 + Up, up to 10 times.
+
+The level was reached in all 6 measured runs with 0 retries. Each run then measures 3 x 10 s windows while moving (Left and Right, Z jump, X whip).
+
+| | Chrome 158 headful | Playwright WebKit 26.0 headless |
+|---|---|---|
+| presents/s, median [range] | 59.8 [59.8-60.0] (60 cap = full speed) | 41.8 [36.8-42.7] |
+| Mblk/s | 18.1 | 13.4 |
+| per present: slice / round trip / page gap | 12.8 / 13.0 / 3.7 ms | 21.7 / 22.1 / 1.9 ms |
+| render Worker drain | 112 ms/s | 766 ms/s (close to saturated) |
+| page fps | 60 | 39 |
+
+- Notes on the WebKit numbers: the laptop screen was locked. Headful WebKit was occluded and throttled to 1-2 page fps, so WebKit ran headless. Real Safari cannot be automated here.
+- In WebKit the render Worker is the bottleneck, with a GPS sync wait of about 7-9 ms per present. The guest slice is also about 1.7x slower than in Chrome.
