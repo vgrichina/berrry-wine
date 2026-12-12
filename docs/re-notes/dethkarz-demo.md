@@ -341,6 +341,84 @@ Evidence: `scratch/runs/dethkarz-current-browser-runtime-blocker-fix-20261212T38
 Node 24 full build and LoadPE caller gate passed. No source fix means no
 baseline RED/candidate GREEN claim. The single assignment stops here.
 
+## 2026-12-12: one Left pulse consumed; retained steering consequence unknown
+
+Evidence: `scratch/runs/dethkarz-first-steering-runtime-fix-20261212T3900/`.
+This assignment ends **UNKNOWN**, with no emulator change and no second
+gameplay action. It establishes original keyboard press/hold/release
+consumption, but not the requested retained, direction-specific steering
+response.
+
+The final fresh ordinary run used published main
+`e1289c56cce0d0e58e762db86cb6877f1e35773e`, a fresh Node 24.18.1 locked
+full build, and module SHA-256
+`a3bf2c06da3a7d1bdd86a46b71fce027e681ffc9e5bfea3659376a067608ff7c`.
+All 157 compiler inputs matched main. Served code was hash-pinned; concurrent
+foreign WIP was excluded. The initial build had the same module bytes and
+published WAT inputs, with main `651102cabec421c6157438393e2cb240132922ed`.
+Both full builds and the LoadPE caller gate passed.
+
+Accepted the original default **3Dfx Voodoo Native** dialog, then used
+ordinary Enter menu pairs through Arcade, Metro City / Medium, default
+Hyperon Alpha “Arrow” / automatic, and Begin Race. No Direct3D selection,
+backend override, audio disable, clock override, snapshot, save or guest
+inspection was used. The normal 512 MiB Worker and running 44.1 kHz audio
+remained active. The renderer logged automatic software-executor fallback
+after OffscreenCanvas WebGL context creation failed. The endpoint identity
+observer serialized as null, so this run does not independently establish its
+error counter or full adapter identity.
+
+The original readme specifies `STEER LEFT - Left Arrow` and
+`STEER RIGHT - Right Arrow`. Before the world, the production renderer's
+non-consuming key-state API reported Enter and all four arrows released,
+with input queue length zero. A live overwritten preview showed the player
+grid and subsequently the running race HUD, but **the countdown/GO banner
+was not captured**. No gameplay key was used during this preparation.
+
+Two neutral presented-canvas views showed slight automatic motion at 3 km/h.
+One full-page neutral capture was teal while its subsequent canvas capture
+contained the world; that observation is retained, not counted as a valid
+full-page world view. Other full-page and actual presented-canvas views were
+visually inspected. Approximately 24 seconds elapsed between the second
+baseline and the pulse, weakening the visual causal comparison.
+
+Exactly one trusted Left Arrow down/up pair occurred, **514.28 ms between
+browser events** (500 ms requested). Production key state was
+`0 -> 0x8000 -> 0`. A read-only wrapper around the production renderer's
+`getAsyncKeyState`, preserving every original call and result, observed the
+original game's Left polling return **0 -> 0x8001 -> 0x8000 -> 0**. Right
+remained zero; the final observation counted 8,216 calls for each arrow.
+This proves actual public keyboard API consumption, not DirectInput
+keyboard-specific consumption. The immediate release producer queue length
+was one; its later length was not sampled. Subsequent original API reads
+returned released state.
+
+The postrelease images show a changed car/world relationship and a retained
+textured world. They do **not** establish a leftward heading change beyond
+neutral drift and camera motion, or its persistence. Speed changes are not
+treated as causal acceleration. The GO omission, baseline gap and uncertain
+directional comparison prevent accepting the requested steering consequence.
+No accelerator, brake, firing, boost, second steering pulse or further
+gameplay action followed. Normal stop completed at 08:32:15 UTC.
+
+Earlier scopes are retained separately: scope 1's capture helper requested
+a not-yet-visible canvas during startup (native exit 1); scope 2's controller
+wait expired during browser startup and it was normally stopped without
+gameplay; scope 3 reached a textured world but received an unexplained
+supervisor SIGTERM before the later stop-file request (native 143, browser
+SIGKILL, detached-frame observer error). Its sender/cause and guest-memory
+retirement are unknown. No postfailure endpoint was contacted. These are
+not emulator root-cause fixes or successful lifecycle qualification.
+
+Final scope: native exit 0 with no tracked leak, browser exit 0 and both
+EOFs, guest memory released, no pin, server closed and profile removed.
+All 236 recorded native/receiver/launcher PIDs across the assignment were
+absent at final audit; sampled process discovery is not exhaustive custody.
+No emulator slot remains held. All 14 original files and the browser manifest
+matched their prior pinned hashes before/after; no fixture writes, downloads,
+installer run or redistribution occurred. Source archive identity and local
+licensing limits remain as documented above. No Boat box was created.
+
 ## Open
 
 - Historical Glide startup trap is superseded by the 2026-12-12 default-driver
