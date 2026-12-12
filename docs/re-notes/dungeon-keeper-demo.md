@@ -325,3 +325,81 @@ notes-only evidence of a healthy primary scope with an unresolved visible
 input qualification, not successful pickup/drop. CI is unverified. Pending
 licences, real-Windows references and the Tachyon/TA/AoE2/RA parks remain
 unchanged. No Boat box was created (ID/state/expiry/stop receipt all null).
+
+## Offline browser pointer boundary and authored regression (2026-12-12)
+
+Evidence: `scratch/runs/dungeon-keeper-browser-pointer-cause-20261212T4292/`.
+This task launched **zero original games** and never contacted 4288's closed
+endpoint. Browser Imp hover, pickup and drop remain unverified. No source
+correction or calibrated original-game steering path was established.
+
+The retained DOM records and public renderer samples narrow the boundary.
+The viewport is 937×773, the logical canvas 640×480, and both canvas element
+boxes are (10,198), 597×537. Production Fit computes a 597×448 image at output
+(0,44). Input first floors CSS coordinates into the logical canvas, then maps
+through that physical presentation viewport. Applying this independently to
+commands 3–17 matches thirteen of fifteen retained renderer samples exactly.
+The two exceptions are command3 and command16, both sampled at (320,240).
+No CSS offset, letterbox or double-scaling defect was reproduced. The paced
+run-only helper issued ordinary CSS-pixel positions, with no pointer lock;
+its dx/dy arguments were not guest mouse counts.
+
+Command15 ends at DOM (264,590), mapping to guest (272,372). Command16's twenty
+steps end at DOM (369,655), mapping to (384,441), but its later public renderer
+sample is (320,240). Command17 starts with DOM (369,648): an upward physical
+step of seven CSS pixels, mapping to guest (384,434). After a virtual recenter
+to (320,240), that absolute point is 194 guest pixels **downward**. Subsequent
+absolute samples end at (384,292), exactly the command17 renderer sample.
+This explains a concrete mechanism by which an inward physical correction
+can initially oppose the virtual cursor's motion; it does not prove which
+messages the original consumed or its software hand position.
+
+`test/test-dungeon-keeper-pointer-web.js` exercises Chromium's trusted DOM
+MouseEvents, the production browser bridge, production Fit calculation,
+production renderer and ordinary WM_MOUSEMOVE queue at that geometry. Two
+authored scopes reproduce commands16/17's twenty-step paths, paced at 100 ms,
+with and without one modeled SetCursorPos callback between commands. All 82
+moves have the independently expected client coordinates, no held buttons
+and no pointer lock. The single-warp control changes the first inward sample
+from -7 to +194 relative to the virtual cursor; stationary observation adds
+no move. This is a renderer-boundary fixture, with explicit guest-export
+stubs and no PE, guest memory or invented thread IDs. It does not simulate
+the game's mouse algorithm, scheduler, creature state or edge-scroll policy.
+
+The canonical path passes. Independent in-memory mutations dropping the CSS
+left offset, dropping the physical letterbox viewport, or treating unlocked
+DOM movement as relative counts each fail the coordinate oracle. These are
+test sensitivity controls, **not** baseline-defect/candidate-fix evidence;
+corrective RED/GREEN/exact-reversion results are inapplicable because no core
+or helper correction is justified. The Node24 locked full build, focused
+pointer/capture regressions and LoadPE-caller gate are recorded with the run.
+
+The precise unresolved boundary is after mapped WM_MOUSEMOVE publication:
+4288 did not retain ordered SetCursorPos callbacks, guest message-consumption
+and synthetic-warp-message timing, semaphore success/timeouts, or the game's
+own visible-hand trajectory for every step. Historical documentation says
+this guest derives deltas from WM_MOUSEMOVE, recenters near clip edges and
+can drop a move after a 5 ms semaphore timeout; it does not use DirectInput.
+The current public automatic capture heuristic requires repeated recenters
+or an exclusive DirectInput device. Sparse renderer snapshots do not establish
+whether that heuristic should have fired. No threshold, capture profile,
+focus rule, edge scrolling or registered default was changed. Normal game
+edge scrolling, sparse-recenter absolute-input mismatch and dropped-message
+contributions cannot be separated from these retained records. Further
+original execution was therefore not justified by this task's evidence.
+
+Validation limits: the six initially completed tracked pointer/capture suites,
+tracked clip-edge suite, new browser regression, locked full build and
+`tools/check-load-pe-callers.js` pass. The existing **untracked**
+`test/test-relative-absolute-transition.cjs` fails its first post-lock-loss
+DirectInput delta assertion against unchanged production files: observed
+(-16,+13), expected (+4,+3). Its absolute cursor and WM_MOUSEMOVE coordinates
+agree. This unrelated lock-loss/DirectInput boundary is retained as a failure,
+not silently repaired, promoted or counted green; the remaining untracked
+lock-release fixture was not reached. Original Dungeon Keeper uses neither
+DirectInput nor pointer lock in 4288. All 166 installed originals, installer
+and manifest retain their prior hashes. Authored browsers closed, profiles
+were removed and native receipts report no tracked leak. Guest memory/Worker
+retirement ACK is inapplicable to this no-PE renderer fixture; the original
+4288 scope's separate retirement-ACK unknown is unchanged. No Boat box was
+created (ID/state/expiry/create/delete/stop receipt all null).
