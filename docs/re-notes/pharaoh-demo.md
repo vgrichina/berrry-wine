@@ -256,6 +256,8 @@ is claimed. No remote box was created; box ID/state/expiry/stop receipt are null
 
 ## 2026-12-12: original road consumer located; browser cause remains unproven
 
+Follow-up 4532: [owning-Worker ordered authored prerequisite passed; the single original was interrupted before city/road observation](pharaoh-browser-road-ordered-consumer-20261212.md).
+
 Run `scratch/runs/pharaoh-browser-road-consumer-cause-fix-20261212T4436/`
 examined retained browser 4420 and CLI 3660 without launching another original.
 Disassembly was solely to understand the Win98 API/x86 input implementation
