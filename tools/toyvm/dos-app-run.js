@@ -278,7 +278,8 @@ async function main() {
     curStart = { d: s.dispatched, w: Date.now(), c: cpuNow(), sq: sumSq, n: samples, h: s.handbacks };
     if (exitsFrom !== null && exitsAt === null && perSecond.length >= exitsFrom) {
       exitsAt = { kinds: new Map(s.exitKinds), handbacks: s.handbacks, dispatched: s.dispatched, second: perSecond.length,
-        volatile: s.stats().volatile };
+        volatile: s.stats().volatile, volResident: s.stats().volResident,
+        compiles: s.stats().compiles, compiledWords: s.stats().compiledWords, arenaResets: s.stats().arenaResets };
     }
   };
 
@@ -346,7 +347,11 @@ async function main() {
         .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])),
       // dos-loop.js stats().volatile, counted over the same window.
       volatile: (() => { const v = s.stats().volatile; return v.map((n, i) => i === 0 ? n : n - exitsAt.volatile[i]); })(),
+      volResident: (() => { const v = s.stats().volResident; return v.map((n, i) => n - exitsAt.volResident[i]); })(),
       earlySitesWholeRun: s.stats().earlySites,
+      // Every compile the window paid for (cached, volatile and resident).
+      compiles: s.stats().compiles - exitsAt.compiles, compiledWords: s.stats().compiledWords - exitsAt.compiledWords,
+      arenaResets: s.stats().arenaResets - exitsAt.arenaResets,
     },
   };
   if (wav) fs.writeFileSync(wav, wavBytes(chunks, rate));
@@ -368,6 +373,14 @@ async function main() {
       + Object.entries(x.kinds).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(', '));
     console.log(`  volatile [paras, uncached compiles, promotions, demotions, pure, links, reused]: ${x.volatile.join(' ')}; `
       + `early sites (whole run): ${x.earlySitesWholeRun.map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    if (x.volResident) {
+      console.log(`  volatile resident [guard hits, misses, no site, installs, resets, host hits, scratch, patches, claimed]: ${x.volResident.join(' ')}`);
+    }
+    console.log(`  compiles ${x.compiles} (${x.compiledWords} words), arena resets ${x.arenaResets}`);
+    // Why a store into cached code was not repaired in place (an "smc2
+    // flush"): CodeCache.decline's reasons, keyed with the written range.
+    const why = [...(s.stats().repairWhy || [])].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (why.length) console.log(`  smc repairs declined (whole run): ${why.map(([k, n]) => `${k} x${n}`).join('; ')}`);
   }
   if (result.filesMissed.length) console.log(`  files missed: ${result.filesMissed.join(' ')}`);
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(result, null, 1));

@@ -6219,7 +6219,151 @@ ${memAccessors()}
                (i32.and (i32.eq (i32.load offset=4 (local.get $a)) (call $sget (i32.const 1)))
                         (i32.eq (i32.load offset=12 (local.get $a)) (global.get $csb))))
     (then (return (i32.load offset=8 (local.get $a)))))
+  ;; Volatile entries are never in the table; their resident compiles are
+  ;; behind the guard. Bit 1 of $edgelook is the host's permission for it.
+  (if (i32.and (global.get $edgelook) (i32.const 2))
+    (then (return (call $vguard (local.get $ip)))))
   (i32.const 0))
+
+;; VOLATILE CODE, RESIDENT (isa.js VOL_*, dos-loop.js volatileResident).
+;;
+;; A paragraph the guest keeps rewriting is compiled per entry and never
+;; published in the jump table. Its compiles stay resident in VOL_HEAP, each
+;; with a snapshot of the guest bytes it decoded, and this picks the one whose
+;; bytes still match: the same answer the host's memo gave, without leaving
+;; wasm. Only a miss -- bytes no resident compile was made from -- hands back,
+;; and the host compiles that variant and installs it.
+;;
+;; Bytes that are only an instruction's immediate or displacement are left out
+;; of the compare (their mask bytes are 0) and are read into the compile's
+;; operand words instead, so one compile serves every value the guest patches
+;; in there. The host claims an operand only when the decoder says the handler
+;; and every other word do not depend on it (dos-loop.js volatileClaims).
+;;
+;; Then, exactly as the host did per entry: the code bits this compile asks
+;; for (set where an instruction can run again after a store, cleared behind
+;; the store in a straight line), and an empty shadow return stack, since a
+;; return address may point into some other resident compile.
+;;
+;; No match with $smc up or paging on: the caller refuses the address anyway
+;; on $smc, and a paged machine has no volatile code.
+(func $vguard (param $ip i32) (result i32)
+  (local $s i32) (local $fl i32) (local $i i32) (local $n i32) (local $d i32)
+  (local $p i32) (local $e i32) (local $lin i32) (local $len i32) (local $sn i32)
+  (local $mk i32) (local $o i32) (local $k i32) (local $v i32) (local $cs i32)
+  (if (i32.or (i32.ne (global.get $smc) (i32.const 0)) (i32.lt_s (global.get $cr0) (i32.const 0)))
+    (then (return (i32.const 0))))
+  (local.set $cs (i32.and (call $sget (i32.const 1)) (i32.const 0xFFFF)))
+  (local.set $s (i32.add (i32.const ${isa.VOL_TAB}) (i32.mul
+    (i32.and (i32.shr_u (i32.mul (i32.xor (local.get $ip) (i32.shl (local.get $cs) (i32.const 16)))
+                                 (i32.const ${isa.JTAB_HASH_MUL}))
+                        (i32.const 16))
+             (i32.const ${isa.VOL_SITES - 1}))
+    (i32.const ${isa.VOL_SITE_SIZE}))))
+  (local.set $fl (i32.ne (global.get $d32) (i32.const 0)))
+  (local.set $fl (i32.or (i32.or (local.get $fl) (i32.const 0x80000000))
+    (i32.shl (i32.or (local.get $fl)
+                     (i32.and (i32.and (global.get $cr0) (i32.const 1))
+                              (i32.eqz (global.get $vm86))))
+             (i32.const 1))))
+  (if (i32.eqz (i32.and
+        (i32.and (i32.eq (i32.load offset=0 (local.get $s)) (local.get $ip))
+                 (i32.eq (i32.load offset=4 (local.get $s)) (local.get $cs)))
+        (i32.and (i32.and (i32.eq (i32.load offset=8 (local.get $s)) (global.get $csb))
+                          (i32.eq (i32.load offset=12 (local.get $s)) (global.get $linmask)))
+                 (i32.eq (i32.load offset=16 (local.get $s)) (local.get $fl)))))
+    (then
+      (i32.store offset=8 (i32.const ${isa.VOL_CTL})
+        (i32.add (i32.load offset=8 (i32.const ${isa.VOL_CTL})) (i32.const 1)))
+      (return (i32.const 0))))
+  (local.set $n (i32.load offset=20 (local.get $s)))
+  (block $found
+    (loop $slots
+      (if (i32.ge_u (local.get $i) (local.get $n)) (then
+        (i32.store offset=4 (i32.const ${isa.VOL_CTL})
+          (i32.add (i32.load offset=4 (i32.const ${isa.VOL_CTL})) (i32.const 1)))
+        (return (i32.const 0))))
+      (local.set $d (i32.load offset=32 (i32.add (local.get $s) (i32.shl (local.get $i) (i32.const 2)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      ;; Compare ranges: [lin, len, snapshot], the mask after the snapshot.
+      (local.set $p (i32.add (local.get $d) (i32.const 16)))
+      (local.set $e (i32.add (local.get $p) (i32.mul (i32.load offset=4 (local.get $d)) (i32.const 12))))
+      (block $next
+        (loop $ranges
+          (br_if $found (i32.ge_u (local.get $p) (local.get $e)))
+          (local.set $lin (i32.load offset=0 (local.get $p)))
+          (local.set $len (i32.load offset=4 (local.get $p)))
+          (local.set $sn (i32.load offset=8 (local.get $p)))
+          (local.set $mk (i32.add (local.get $sn) (i32.and (i32.add (local.get $len) (i32.const 7)) (i32.const -8))))
+          (local.set $o (i32.const 0))
+          (loop $bytes
+            (if (i32.lt_u (local.get $o) (local.get $len)) (then
+              (br_if $next (i64.ne (i64.and
+                (i64.xor (i64.load (i32.add (local.get $lin) (local.get $o)))
+                         (i64.load (i32.add (local.get $sn) (local.get $o))))
+                (i64.load (i32.add (local.get $mk) (local.get $o)))) (i64.const 0)))
+              (local.set $o (i32.add (local.get $o) (i32.const 8)))
+              (br $bytes))))
+          (local.set $p (i32.add (local.get $p) (i32.const 12)))
+          (br $ranges)))
+      (br $slots)))
+  ;; $d matched and $p is its first operand patch: [lin, kind, word].
+  (local.set $e (i32.add (local.get $p) (i32.mul (i32.load offset=8 (local.get $d)) (i32.const 12))))
+  (block $done (loop $patch
+    (br_if $done (i32.ge_u (local.get $p) (local.get $e)))
+    (local.set $lin (i32.load offset=0 (local.get $p)))
+    (local.set $k (i32.load offset=4 (local.get $p)))
+    ;; decode.js readOperand: u8, u16, i32, s8w16, s8w32.
+    (local.set $v
+      (if (result i32) (i32.eqz (local.get $k)) (then (i32.load8_u (local.get $lin)))
+      (else (if (result i32) (i32.eq (local.get $k) (i32.const 1)) (then (i32.load16_u (local.get $lin)))
+      (else (if (result i32) (i32.eq (local.get $k) (i32.const 2)) (then (i32.load (local.get $lin)))
+      (else (if (result i32) (i32.eq (local.get $k) (i32.const 3))
+        (then (i32.and (i32.load8_s (local.get $lin)) (i32.const 0xFFFF)))
+        (else (i32.load8_s (local.get $lin)))))))))))
+    (i32.store (i32.load offset=8 (local.get $p)) (local.get $v))
+    (local.set $p (i32.add (local.get $p) (i32.const 12)))
+    (br $patch)))
+  (local.set $e (i32.add (local.get $p) (i32.mul (i32.load offset=12 (local.get $d)) (i32.const 12))))
+  (block $done2 (loop $bits
+    (br_if $done2 (i32.ge_u (local.get $p) (local.get $e)))
+    (call $vbits (i32.load offset=0 (local.get $p)) (i32.load offset=4 (local.get $p))
+                 (i32.load offset=8 (local.get $p)))
+    (local.set $p (i32.add (local.get $p) (i32.const 12)))
+    (br $bits)))
+  (global.set $rtop (i32.const 0))
+  (i32.store offset=0 (i32.const ${isa.VOL_CTL})
+    (i32.add (i32.load offset=0 (i32.const ${isa.VOL_CTL})) (i32.const 1)))
+  (i32.load offset=0 (local.get $d)))
+
+;; CODE_BITMAP bits [from, to) all set ($set 1) or all cleared.
+(func $vbits (param $b i32) (param $to i32) (param $set i32)
+  (local $a i32) (local $n i32)
+  (block $out (loop $head
+    (br_if $out (i32.or (i32.ge_u (local.get $b) (local.get $to))
+                        (i32.eqz (i32.and (local.get $b) (i32.const 7)))))
+    (call $vbit (local.get $b) (local.get $set))
+    (local.set $b (i32.add (local.get $b) (i32.const 1)))
+    (br $head)))
+  (if (i32.lt_u (local.get $b) (local.get $to)) (then
+    (local.set $n (i32.shr_u (i32.sub (local.get $to) (local.get $b)) (i32.const 3)))
+    (memory.fill (i32.add (i32.const ${isa.CODE_BITMAP}) (i32.shr_u (local.get $b) (i32.const 3)))
+                 (select (i32.const 0xFF) (i32.const 0) (local.get $set)) (local.get $n))
+    (local.set $b (i32.add (local.get $b) (i32.shl (local.get $n) (i32.const 3))))))
+  (block $out2 (loop $tail
+    (br_if $out2 (i32.ge_u (local.get $b) (local.get $to)))
+    (call $vbit (local.get $b) (local.get $set))
+    (local.set $b (i32.add (local.get $b) (i32.const 1)))
+    (br $tail))))
+
+(func $vbit (param $b i32) (param $set i32) (local $a i32) (local $m i32)
+  (local.set $a (i32.add (i32.const ${isa.CODE_BITMAP}) (i32.shr_u (local.get $b) (i32.const 3))))
+  (local.set $m (i32.shl (i32.const 1) (i32.and (local.get $b) (i32.const 7))))
+  (i32.store8 (local.get $a) (if (result i32) (local.get $set)
+    (then (i32.or (i32.load8_u (local.get $a)) (local.get $m)))
+    (else (i32.and (i32.load8_u (local.get $a)) (i32.xor (local.get $m) (i32.const -1)))))))
+
+(func (export "vguard") (param $ip i32) (result i32) (call $vguard (local.get $ip)))
 
 ;; The cold arm of a direct edge (GO) and of a shadow-stack miss on RET: resume
 ;; at $gip's block if the jump table has one and the boundary test allows it,

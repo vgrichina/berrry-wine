@@ -52,6 +52,16 @@ const VOLATILE_AFTER = 8;
 const VOLATILE_STALE = 256;
 // How many volatile compiles volatileEntry remembers for reuse, in all.
 const VOLATILE_MEMO = 1024;
+// Resident volatile compiles (CodeCache.volatileResident) and, within them,
+// patched immediates read from the guest bytes. The env forms reach a worker
+// or child process that never sees run-dos's argv; the flags set them.
+const VOL_ENV = typeof process !== 'undefined' && process.env ? process.env : {};
+const VOL_RESIDENT = VOL_ENV.TOYVM_VOL_RESIDENT !== '0';
+const VOL_OPERANDS = VOL_ENV.TOYVM_VOL_OPERANDS !== '0';
+// Room a resident compile needs before it is made: 1000 words of code plus a
+// descriptor that, for at most 4096 covered bytes, cannot reach this.
+const VOL_ROOM = 4000 + 0x20000;
+const VOL_KIND = { u8: 0, u16: 1, i32: 2, s8w16: 3, s8w32: 4 };
 
 // The registers checkProgress folds into its "did anything move" hash. Hoisted
 // out of the function because that function runs once per handback, and a
@@ -128,7 +138,7 @@ class CodeCache {
                     traceBlocks = true, spinLoops = true, regSpec = false, treeFold = null,
                     traceDeadFlags = null, regionAt = null, regionSucc = null,
                     regionBytes = null, regionCodeBits = true,
-                    volatileCode = true } = {}) {
+                    volatileCode = true, volResident = VOL_RESIDENT, volOperands = VOL_OPERANDS } = {}) {
     // Code the guest rewrites too often to cache. See noteSmc: a paragraph
     // that keeps taking self-modify breaks is marked volatile, cached compiles
     // stop at its edges, and a block inside it is compiled fresh into the
@@ -152,6 +162,23 @@ class CodeCache {
     this.volMemoGenP = 0; this.volMemoGenD = 0; this.volMemoGenB = 0;   // generation the memo holds
     this.volatilePure = 0;       // ...of which ran with their code bits down
     this.volatileLinks = 0;      // exits resolved straight into cached blocks
+    // Resident volatile compiles (volatileResident, emit.js $vguard). Off
+    // (`--no-vol-resident`, TOYVM_VOL_RESIDENT=0) is the per-entry handback;
+    // `--no-vol-operands` keeps them but compares every byte, patched
+    // immediates included.
+    this.volResident = volResident;
+    this.volOperands = volOperands;
+    this.volResOn = false;           // this slice may use them (DosSession.step)
+    this.volResHeap = isa.VOL_HEAP;  // next free byte
+    this.volResClear = new Set();    // paragraphs some installed compile clears bits in
+    this.volResPure = new Set();     // entry addresses of installed straight-line compiles (stats)
+    this.volResInstalls = 0;
+    this.volResResets = 0;
+    this.volResHostHits = 0;
+    this.volResFallbacks = 0;
+    this.volResPatches = 0;          // operand patches across installs
+    this.volResClaimed = 0;          // bytes left out of the compare across installs
+    vm.mem.fill(0, isa.VOL_CTL, isa.VOL_HEAP);
     this.promotions = 0;
     this.demotions = 0;
     // Self-modify breaks answered by rewriting an operand word in the arena
@@ -704,6 +731,7 @@ class CodeCache {
   }
 
   promote(p) {
+    this.volReset();
     this.volPara[p] = 1;
     this.volList.push(p);
     this.volList.sort((a, b) => a - b);
@@ -755,6 +783,7 @@ class CodeCache {
       this.stubProgs.delete(p);
     }
     this.volState.delete(head);
+    this.volReset();
     this.demotions++;
     if (doomed.size) { this.vm.set('rtop', 0); this.dropProgs(doomed); }
   }
@@ -775,6 +804,244 @@ class CodeCache {
       if (runEnd) for (let l = (p + 1) << 4; l < ((p + 1) << 4) + 16; l++) ips.push(((l & mask) - codeBase) >>> 0);
     }
     return ips;
+  }
+
+  // RESIDENT VOLATILE COMPILES.
+  //
+  // Every entry into a volatile paragraph used to be a handback: its heads are
+  // never in the jump table, so the edge exited, and the host compiled the
+  // block into scratch or reused a remembered compile of the same bytes.
+  // Duke Nukem 3D's span routine is entered that way 150,000 times a guest
+  // second, and 96% of those entries found a compile they had already made.
+  //
+  // So a compile now stays in VOL_HEAP with the bytes it decoded and what an
+  // entry has to do besides running it (operand patches, code bits), and the
+  // jump table's miss path in wasm ($vguard) picks the one whose bytes still
+  // match. The host is entered only for a variant nothing resident was made
+  // from. What can make a resident compile wrong other than its bytes -- the
+  // volatile map, the benign set, which paragraphs cached programs hold -- is
+  // all host state, and every change to it empties the table (volReset).
+  //
+  // Nothing outside the heap points into it: compiles here are not published
+  // in the jump table, their exits are not linked to cached blocks (an exit
+  // resolves through the table, so a dropped block is never reached), and the
+  // shadow return stack is emptied at every entry and every reset.
+  volResAllowed() {
+    return this.volResident && this.volatileCode && !this.noCache && !this.regSpec
+      && !this.treeFold && !this.regionAt && !this.traceDeadFlags
+      && !(this.watch.length || this.watch.size);
+  }
+
+  volReset() {
+    this.volResHeap = isa.VOL_HEAP;
+    this.volResClear.clear();
+    this.volResPure.clear();
+    this.vm.mem.fill(0, isa.VOL_TAB, isa.VOL_TAB + isa.VOL_SITES * isa.VOL_SITE_SIZE);
+    this.vm.set('rtop', 0);
+    this.volResResets++;
+  }
+
+  // Guard hits counted in wasm: [hits, misses at a known site, no site].
+  volResCounts() {
+    const v = new Uint32Array(this.vm.mem.buffer, isa.VOL_CTL, 3);
+    return [v[0], v[1], v[2]];
+  }
+
+  volatileResident(cs, ip, codeBase, mask, d32, ip32, st, base) {
+    const vm = this.vm;
+    this.volatileCompiles++;
+    const hit = vm.exports.vguard(ip | 0);
+    if (hit) {
+      this.volatileReuses++; this.volResHostHits++;
+      if (this.volResPure.has(hit >>> 0)) this.volatilePure++;
+      return hit >>> 0;
+    }
+    let prog = null, desc = null;
+    for (let attempt = 0; attempt < 2 && desc === null; attempt++) {
+      if (attempt || isa.VOL_HEAP + isa.VOL_HEAP_SIZE - this.volResHeap < VOL_ROOM) this.volReset();
+      prog = compileProgram((lin) => vm.mem[lin], cs, ip, {
+        arenaBase: this.volResHeap,
+        maxWords: 1000,
+        codeBase, mask, d32, ip32, benign: this.benign, wasmDecoder: this.wasmDecoder,
+        fuse: this.fuse, deadFlags: this.deadFlags, crossFlags: this.crossFlags,
+        traceBlocks: this.traceBlocks, spinLoops: this.spinLoops,
+        regSpec: this.regSpec,
+        volatile: (gip) => this.volPara[((codeBase + gip) & mask) >>> 4] === 1,
+        volatileOnly: true,
+      });
+      let n = 0;
+      for (const [from, to] of prog.covered) n += to - from;
+      if (n > 4096) { this.volatileCompiles--; return 0; }   // the scratch path takes it
+      desc = this.volDescribe(prog, cs, codeBase, mask, d32, ip32);
+      const at = (prog.arenaBase + prog.words.length * 4 + 7) & ~7;
+      if (at + desc.size > isa.VOL_HEAP + isa.VOL_HEAP_SIZE) desc = null;
+      else desc.at = at;
+    }
+    if (desc === null) { this.volatileCompiles--; return 0; }
+    new Int32Array(vm.mem.buffer, prog.arenaBase, prog.words.length).set(prog.words);
+    this.volWriteDesc(prog, desc);
+    this.volResHeap = desc.at + desc.size;
+    // The site: taken over if it held another entry (the table is
+    // direct-mapped), then a free slot or the next one round the ring.
+    const s = (isa.VOL_TAB + isa.vhash(cs, ip >>> 0) * isa.VOL_SITE_SIZE) >> 2;
+    const t = new Int32Array(vm.mem.buffer);
+    const fl = (d32 ? 1 : 0) | (ip32 ? 2 : 0) | 0x80000000;
+    if (t[s] !== (ip | 0) || t[s + 1] !== (cs & 0xFFFF) || t[s + 2] !== (codeBase | 0)
+      || t[s + 3] !== (mask | 0) || t[s + 4] !== (fl | 0)) {
+      t.fill(0, s, s + isa.VOL_SITE_SIZE / 4);
+      t[s] = ip | 0; t[s + 1] = cs & 0xFFFF; t[s + 2] = codeBase | 0; t[s + 3] = mask | 0; t[s + 4] = fl | 0;
+    }
+    let slot = t[s + 5];
+    if (slot < isa.VOL_SLOTS) t[s + 5] = slot + 1;
+    else { slot = t[s + 6]; t[s + 6] = (slot + 1) % isa.VOL_SLOTS; }
+    t[s + 8 + slot] = desc.at;
+    for (const p of desc.clearParas) this.volResClear.add(p);
+    if (desc.sets) codeGen.bump();
+    // What this compile read is what the next entry's hash covers.
+    for (const [from, to] of prog.covered) {
+      const hi = Math.min(to, base + st.decoded.length);
+      for (let b = Math.max(from, base); b < hi; b++) st.decoded[b - base] = 1;
+    }
+    this.compiles++;
+    this.volResInstalls++;
+    this.volResPatches += desc.patches.length;
+    this.volResClaimed += desc.claimed;
+    if (!(prog.calls || prog.cyclic)) { this.volatilePure++; this.volResPure.add(prog.entryAddr >>> 0); }
+    // The guard applies the entry's effects (patches, code bits, rtop) and must
+    // now find what was just installed; anything else is a bug in one of them.
+    const a = vm.exports.vguard(ip | 0) >>> 0;
+    if (a !== prog.entryAddr >>> 0) {
+      throw new Error(`volatile resident: guard returned ${a.toString(16)} for the compile just installed at `
+        + `${prog.entryAddr.toString(16)} (${cs.toString(16)}:${ip.toString(16)})`);
+    }
+    return a;
+  }
+
+  // What an entry into a resident compile checks and does, from the compile
+  // and the cache state now: compare ranges (every covered byte, less the
+  // operand bytes volatileClaims hands to patches), operand patches, and the
+  // code-bit ops volatileEntry used to apply on the host, in its order.
+  volDescribe(prog, cs, codeBase, mask, d32, ip32) {
+    const claims = this.volOperands ? this.volatileClaims(prog, cs, codeBase, mask, d32, ip32) : null;
+    const ranges = prog.covered.map(([from, to]) => [from, to - from]);
+    const bits = [];
+    const clearParas = new Set();
+    let sets = false;
+    if (prog.calls || prog.cyclic) {
+      for (const [from, to] of prog.covered) bits.push([from, to, 1]);
+      sets = true;
+    } else {
+      // volatileEntry's pure path, as ops; see the comment there.
+      let stored = false;
+      prog.covered.forEach(([from, to], i) => {
+        const s = PURE_CLEAR_ALL ? -1 : (prog.coveredStore ? prog.coveredStore[i] : -2);
+        let clearTo;
+        if (stored) clearTo = from;
+        else if (s === -1) clearTo = to;
+        else if (s === -2) { clearTo = from; stored = true; }
+        else { clearTo = Math.min(to, Math.max(from, s)); stored = true; }
+        for (let p = from >>> 4; p <= (to - 1) >>> 4; p++) {
+          if (this.volPara[p] !== 1 || this.byPara.has(p)) continue;
+          const lo = Math.max(from, p << 4), hi = Math.min(clearTo, (p + 1) << 4);
+          if (lo < hi) { bits.push([lo, hi, 0]); clearParas.add(p); }
+        }
+        if (clearTo < to) { bits.push([clearTo, to, 1]); sets = true; }
+      });
+    }
+    const patches = claims ? claims.patches : [];
+    let size = 16 + 12 * (ranges.length + patches.length + bits.length);
+    for (const [, len] of ranges) size += 2 * ((len + 7) & ~7);
+    return { ranges, patches, bits, sets, clearParas, size, excluded: claims ? claims.excluded : null,
+      claimed: claims ? claims.excluded.size : 0, at: 0 };
+  }
+
+  volWriteDesc(prog, desc) {
+    const mem = this.vm.mem;
+    const t = new Int32Array(mem.buffer);
+    let w = desc.at >> 2;
+    t[w++] = prog.entryAddr; t[w++] = desc.ranges.length; t[w++] = desc.patches.length; t[w++] = desc.bits.length;
+    let snap = desc.at + 16 + 12 * (desc.ranges.length + desc.patches.length + desc.bits.length);
+    const snaps = [];
+    for (const [lin, len] of desc.ranges) {
+      t[w++] = lin; t[w++] = len; t[w++] = snap;
+      snaps.push([lin, len, snap]);
+      snap += 2 * ((len + 7) & ~7);
+    }
+    for (const [lin, kind, word] of desc.patches) { t[w++] = lin; t[w++] = kind; t[w++] = word; }
+    for (const [from, to, set] of desc.bits) { t[w++] = from; t[w++] = to; t[w++] = set; }
+    for (const [lin, len, at] of snaps) {
+      const pad = (len + 7) & ~7;
+      mem.copyWithin(at, lin, lin + len);
+      mem.fill(0, at + len, at + pad);
+      for (let i = 0; i < pad; i++) {
+        mem[at + pad + i] = i < len && !(desc.excluded && desc.excluded.has(lin + i)) ? 0xFF : 0;
+      }
+    }
+  }
+
+  // PATCHED IMMEDIATES AS LOADS. Which covered bytes are only an operand --
+  // an immediate or a displacement, whatever decode notes as one (a shift
+  // count is not: noting it moved Duke 3D's frames, so it stays compared) --
+  // of an instruction whose compiled words are what the decoder makes of the bytes now with that
+  // operand's word equal to readOperand of them. Such a byte can change
+  // without changing anything but that word, so it leaves the compare and the
+  // word is reloaded from it at every entry: the same claim repairOperands
+  // makes for a store into a cached program (same twin, arity and
+  // non-operand-word tests), made once at install.
+  //
+  // A byte is left out only if every instruction that decoded it claims it
+  // as an operand, and an operand is patched only if all of its bytes are
+  // left out -- otherwise its bytes stay in the compare and the compiled
+  // value is the right one by construction. An instruction the decoder
+  // refuses, a fused pair, a branch (its arena words are links) or anything
+  // a wrap could split is compared byte for byte.
+  volatileClaims(prog, cs, codeBase, mask, d32, ip32) {
+    const mem = this.vm.mem;
+    const rd = (l) => mem[l];
+    const words = prog.words;
+    const byteAt = (ip, i) => (ip32 ? codeBase + ip + i : codeBase + ((ip + i) & 0xFFFF)) & mask;
+    const claim = new Set(), hard = new Set();
+    const cands = [];
+    for (const [q, ip] of prog.wordIp) {
+      const d = decodeOne(rd, cs, ip, codeBase, mask, d32, this.benign, ip32);
+      if (!d) { for (let i = 0; i < 15; i++) hard.add(byteAt(ip, i)); continue; }
+      const w = d.words, h = words[q];
+      let ok = h !== undefined && twinOf(h, w[0]) && ARITY[h] === ARITY[w[0]];
+      let i = 0;
+      while (i < w.length) i += 1 + ARITY[w[i]];
+      if (i !== w.length) ok = false;
+      const opWords = new Set(d.operands.map((o) => o.word));
+      for (let k = 1; ok && k < w.length; k++) if (!opWords.has(k) && words[q + k] !== w[k]) ok = false;
+      const own = new Set();
+      if (ok) {
+        for (const o of d.operands) {
+          const size = OPERAND_SIZE[o.kind];
+          const at = byteAt(ip, o.at);
+          if (byteAt(ip, o.at + size - 1) !== at + size - 1) continue;
+          if (words[q + o.word] !== readOperand(rd, at, o.kind)) continue;
+          const lins = [];
+          for (let b = 0; b < size; b++) { lins.push(at + b); own.add(at + b); }
+          cands.push({ lins, at, kind: VOL_KIND[o.kind], word: prog.arenaBase + 4 * (q + o.word), dead: false });
+        }
+      }
+      for (let b = 0; b < d.length; b++) {
+        const l = byteAt(ip, b);
+        if (own.has(l)) claim.add(l); else hard.add(l);
+      }
+    }
+    const out = (l) => claim.has(l) && !hard.has(l);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const c of cands) {
+        if (c.dead || c.lins.every(out)) continue;
+        c.dead = true;
+        for (const l of c.lins) if (!hard.has(l)) { hard.add(l); changed = true; }
+      }
+    }
+    const excluded = new Set();
+    for (const [from, to] of prog.covered) for (let l = from; l < to; l++) if (out(l)) excluded.add(l);
+    const patches = cands.filter((c) => !c.dead).map((c) => [c.at, c.kind, c.word]);
+    return { excluded, patches };
   }
 
   // Compile the volatile block at cs:ip into the scratch headroom, uncached.
@@ -817,6 +1084,11 @@ class CodeCache {
       this.volState.set(head, st = { hash, stale: 0, decoded: new Uint8Array(n) });
     }
     const key = keyFor(codeBase, d32, ip32);
+    if (this.volResOn) {
+      const a = this.volatileResident(cs, ip, codeBase, mask, d32, ip32, st, base);
+      if (a) return a;
+      this.volResFallbacks++;
+    }
     // The same bytes compile to the same words. A run that alternates
     // between a few versions of itself -- Borland's intr(), which writes the
     // vector into a `push bp; int nn; pop bp; retf` stub in the data segment
@@ -1159,7 +1431,13 @@ class CodeCache {
         if (prog.paras.has(p)) continue;
         prog.paras.add(p);
         let list = this.byPara.get(p);
-        if (!list) this.byPara.set(p, list = []);
+        if (!list) {
+          this.byPara.set(p, list = []);
+          // An installed volatile compile clears the code bits here on every
+          // entry (the straight line's own bytes), which is only right while no
+          // cached program needs them.
+          if (this.volResClear.has(p)) this.volReset();
+        }
         list.push(prog);
       }
     }
@@ -1336,7 +1614,9 @@ class DosSession {
         traceBlocks, spinLoops, regSpec, traceDeadFlags, treeFold,
         regionAt: opts.regionAt || null, regionSucc: opts.regionSucc || null,
         regionBytes: opts.regionBytes || null,
-        regionCodeBits: opts.regionCodeBits !== false, volatileCode });
+        regionCodeBits: opts.regionCodeBits !== false, volatileCode,
+        volResident: opts.volResident === undefined ? VOL_RESIDENT : opts.volResident,
+        volOperands: opts.volOperands === undefined ? VOL_OPERANDS : opts.volOperands });
 
     this.dispatched = 0;
     this.handbacks = 0;
@@ -1749,6 +2029,7 @@ class DosSession {
       this.cache.benign.clear(); this.cache.benignGen++; this.cache.patchMisses.clear(); this.cache.siteRange.clear();
       this.cache.volPara.fill(0); this.cache.volHits.fill(0); this.cache.volList.length = 0;
       this.cache.volState.clear();
+      this.cache.volReset();
       this.pagingEpoch = epoch; this.pagingActive = paging;
     }
     const mask = vm.exports.get_linmask();
@@ -1826,6 +2107,9 @@ class DosSession {
     // Where a µop program left, the program it stands in for resumes: its
     // own edge to that block, not a fresh entry (uop-live.js resume).
     const resumed = !paging && !uopEnter && !stepping && this.uop ? this.uop.resume(ip, codeBase, d32, ip32) : 0;
+    // Resident volatile compiles answer in wasm only where nothing observes
+    // the per-entry handback they remove; see CodeCache.volatileResident.
+    this.cache.volResOn = !paging && !stepping && this.edgeLookup && !this.uop && this.cache.volResAllowed();
     const entry = paging ? 0 : uopEnter ? 0 : resumed ? resumed : stepping
       ? this.cache.stepOne(cs, ip, codeBase, mask, d32, ip32)
       : this.cache.entryFor(cs, ip, codeBase, mask, d32, ip32);
@@ -2053,7 +2337,8 @@ class DosSession {
     // and a table hit would run on into cached code instead. Not under
     // --no-cache either, where a handback recompiles and a hit would not.
     if (vm.exports.set_edgelook) {
-      vm.exports.set_edgelook(this.edgeLookup && !stepping && !this.cache.noCache ? 1 : 0);
+      vm.exports.set_edgelook(this.edgeLookup && !stepping && !this.cache.noCache
+        ? (this.cache.volResOn ? 3 : 1) : 0);
     }
     // What $intfast answers from (emit.js): the tick count the host's own
     // INT 21h AH=2Ch reads, the PSP its pspSaveStack stamps, and the mouse its
@@ -2691,7 +2976,7 @@ class DosSession {
     const n = (this.cache.patchMisses.get(site) || 0) + 1;
     this.cache.patchMisses.set(site, n);
     if (n === PATCH_MISSES) {
-      this.cache.benign.add(site); this.cache.benignGen++;
+      this.cache.benign.add(site); this.cache.benignGen++; this.cache.volReset();
       // The compiled copy still carries the cut, so drop it: the block the
       // store sits in has to be re-decoded for the suppression to take effect.
       this.cache.invalidate(cs, ip, csb);
@@ -2727,6 +3012,12 @@ class DosSession {
       volatile: [this.cache.volList.length, this.cache.volatileCompiles,
         this.cache.promotions, this.cache.demotions,
         this.cache.volatilePure, this.cache.volatileLinks, this.cache.volatileReuses],
+      // Resident volatile compiles: [guard hits in wasm, misses at a known
+      // site, misses with no site, installs, table resets, host-side hits,
+      // entries the scratch path took, operand patches installed, bytes left
+      // out of the compare].
+      volResident: [...this.cache.volResCounts(), this.cache.volResInstalls, this.cache.volResResets,
+        this.cache.volResHostHits, this.cache.volResFallbacks, this.cache.volResPatches, this.cache.volResClaimed],
       // The widened-REP census: [runs, bytes, declined by reason 0..6, declined bytes].
       rep: this.vm.exports.get_rep_stat
         ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => this.vm.exports.get_rep_stat(i) >>> 0)

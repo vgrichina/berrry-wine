@@ -312,7 +312,38 @@ const PAGE_UNDO_BASE = REGFILE_SEL + REGFILE_SIZE;
 const PAGE_UNDO_SIZE = 4096;
 const PAGE_REG_SAVE = PAGE_UNDO_BASE + PAGE_UNDO_SIZE;
 const PAGE_CTL_SAVE = PAGE_REG_SAVE + REGFILE_SIZE;
-const DEC_END = PAGE_CTL_SAVE + 0x100;
+
+// Resident compiles of VOLATILE code (dos-loop.js volatileResident, emit.js
+// $vguard). A paragraph the guest keeps rewriting is never cached, so every
+// entry into it used to leave wasm for a fresh compile or a memo reuse. These
+// compiles stay here instead, each with the guest bytes it was decoded from,
+// and a jump-table miss at a volatile entry runs the one whose bytes still
+// match without a handback.
+//
+// VOL_CTL: three u32 counters the guard bumps (hits, misses, no site).
+// VOL_TAB: VOL_SITES direct-mapped entries of VOL_SITE_SIZE bytes, keyed the
+//   way the jump table is (ip, cs selector, cs base) plus the address mask and
+//   the code size bits: +0 ip, +4 cs, +8 csb, +12 linmask, +16 flags (bit0 D,
+//   bit1 32-bit EIP, bit31 valid), +20 slot count, +24 next victim (host),
+//   +32 up to VOL_SLOTS descriptor addresses.
+// VOL_HEAP: the compiled words (at the address they were compiled for, since
+//   a compile's internal links are absolute) each followed by its descriptor:
+//   +0 entry, +4 compare ranges, +8 operand patches, +12 code-bit ops, then the
+//   ranges [lin, len, snapshot], patches [lin, kind, word], bit ops [from, to,
+//   set], and each range's snapshot bytes followed by its compare mask.
+// Past every guest address ($lin masks to GUEST_RAM_SIZE - 1), and outside the
+// cached arena, so recycling that arena moves nothing here.
+const VOL_CTL = (PAGE_CTL_SAVE + 0x100 + 0xFF) & ~0xFF;
+const VOL_SITES = 1024;
+const VOL_SITE_SIZE = 64;
+const VOL_SLOTS = 8;
+const VOL_TAB = VOL_CTL + 0x40;
+const VOL_HEAP = VOL_TAB + VOL_SITES * VOL_SITE_SIZE;
+const VOL_HEAP_SIZE = 0x400000;
+function vhash(cs, ip) {
+  return (Math.imul((ip ^ ((cs & 0xFFFF) << 16)) | 0, JTAB_HASH_MUL) >>> 16) & (VOL_SITES - 1);
+}
+const DEC_END = VOL_HEAP + VOL_HEAP_SIZE;
 
 // The µop engines' tail (uop-wasm.js): vreg files, out slots, the one-program
 // code page and the arena where a live run keeps many chained programs at
@@ -359,5 +390,6 @@ module.exports = {
   DEC_HEADS, DEC_HEADS_SIZE, DEC_SCRATCH, DEC_SCRATCH_WORDS, DEC_INSNS, DEC_INSNS_MAX, DEC_END,
   IPHIST_BASE, IPHIST_SIZE, REGFILE_BASE, REGFILE_SEL, REGFILE_SEGB, REGFILE_SIZE,
   PAGE_UNDO_BASE, PAGE_UNDO_SIZE, PAGE_REG_SAVE, PAGE_CTL_SAVE,
+  VOL_CTL, VOL_SITES, VOL_SITE_SIZE, VOL_SLOTS, VOL_TAB, VOL_HEAP, VOL_HEAP_SIZE, vhash,
   EA, EA_DEFAULT_SEG, EA_A32,
 };
