@@ -535,3 +535,86 @@ artifacts were copied and verified by SHA-256. `result.json` was published
 last after artifact verification. The presentation counters in the snapshots
 were not enabled for measurement, so their zeros are **not an FPS result**.
 No public deployment or production desktop promotion was performed.
+
+## Current original recovery and bounded first response (2026-12-12)
+
+Run `nwn-current-first-response-runtime-fix-20261212T3732` found no local
+archive or registered payload. It recovered the single recorded
+`Neverwinternights001/NWNDemo.zip`: 408857829 bytes, SHA-1
+`fd71deea70c7a4d6b6677893b0fed4738b4f5a0a`; ZIP integrity passes. The
+recorded eleven InstallShield groups produce 702 original game files and
+701 browser-manifest mounts. Every copied file was SHA-256 compared with its
+extracted group, and the complete payload pinset is retained in the run.
+`nwmain.exe` retains SHA-256
+`1c54767bac878459615fa7dc913e1dbdd80bbd70cf40d6249a7c8098fa95fd1f`;
+`Mss32.dll` is `2a515199cc7a2e1ccd8d756efdaab07cedd5c3052309ef1c7499c2560e2097bd`,
+and `binkw32.dll` is
+`892a51c4056efcb22297a3b44a3491e3f5888f28b08ed1b17030f24acffedb44`.
+The registered fixture planner reports local-complete, with its narrower
+presence/recorded-size verification explicitly retained. This is cabinet
+recovery; native installer UI acceptance/completion is untested.
+
+The shipped `readme.txt` restricts reverse engineering. This task uses only
+ordinary UI and emulator API/backend observations, with no disassembly,
+guest-memory dumps, guest changes, replacement DLLs or altered configuration.
+The shipped `DisableSound=0`, 800x600 fullscreen configuration and original
+premade characters are retained. The verified duplicate `extracted/` tree
+was removed; recovery is the retained pinned ZIP plus the existing manifest
+preparation recipe, not a second archive or copied source tree.
+
+Fresh current-main CLI startup exposed a CPU-capacity blocker before the
+menu. At the inherited 5000 blocks/s, the original music refill could not
+keep up with enabled playback: eight 1424-byte chunks supply 64.58 ms of
+44.1 kHz stereo 16-bit audio but took 18526–26305 guest ms. An observed
+100-batch window retired 426800 blocks across the main, audio and timer
+threads and advanced exactly 85360 ms. At batch 100010 the startup remained
+black with only one GL presentation. These are API/service-clock
+observations, not a disassembly-based root-cause claim.
+
+The `nwn_demo` registration now supplies 5000000 blocks/s. It changes no
+clock algorithm, retired work, audio format, timer deadline, callback,
+thread mode, renderer or guest file. The focused authored-PE regression
+executes the conservative observed 131520-block refill workload against the
+real service clock and host audio cursor, on real TIDs 1 through 16. The
+old registration is RED; the new registration is GREEN: every TID finishes
+in 26–27 ms before the unchanged 50-ms timer and 64.58-ms audio deadline.
+An insufficient 1000000-block/s control is still RED. Every timer callback
+runs exactly once through normal PeekMessage/DispatchMessage, all executed
+work stays charged, reads add no time and audio remains enabled/looping.
+No original binary or retained run is a tracked test dependency.
+
+The final fresh run used the default 1000-block work budget and original
+configuration, cooperative threads and service clock, without a CLI rate
+or clock override. It followed New → Select Premade Character → the shipped
+Aluvian Darkstar → Play. An earlier splash-transition click opened an empty
+Load screen; Cancel returned to the menu, and no save was selected or
+loaded. The actual Prelude world appeared at batch 258150. One ordinary
+nearby ground click at control coordinates (329,218) caused player movement;
+room geometry moved relative to the camera-tracked player in the following
+rendered frame and the displacement persisted after release at batch
+259270. No dialogue opened and no second world input was sent. The game
+was then closed normally. This is the requested first movement only, with
+no combat, quest, level-up, further dialogue or performance qualification.
+
+The live bridge attests `gl-gps`, requested/local role `software`, local
+`Executor`, no GL worker; both original 44100-Hz stereo 16-bit looping
+voices were playing. This establishes the actual backend, independently
+of a menu selector. The retained module is SHA-256
+`9d56c02c9ab0e117e10eba67dfbc22c7cb21c1bb285398164ffacff5a9998af9`;
+its 157 compiler inputs match committed main `de61c1738f`. The final full
+build also includes another owner's uncommitted SetFocus work; that module
+was not used for the original-game claim. The NWN repair is host registry
+metadata only, so the committed runtime module itself is unchanged.
+
+Node 24.18.1 locked full build, the final causal RED/GREEN pair, and focused
+GL command/raster, pointer/control input, guest message-hook, service-clock,
+multimedia-timer and terminal-stop controls pass. Final game/controller and
+native supervisor exit 0, both game streams reach EOF, the native receipt
+reports no leaks, and all five tracked/supervisor PIDs are absent. Earlier
+oversized command timeouts and one external SIGTERM remain explicitly
+UNKNOWN_CLOSED in the run history; none establishes a second emulator
+blocker, and their endpoints were not reused after closure. The final
+successful scope is a new ordinary startup, without snapshots, seeded saves
+or private-state continuation. All 702 recovered original payload hashes
+still match their pins after the run. Cabinet recovery still does not
+establish native installer acceptance.

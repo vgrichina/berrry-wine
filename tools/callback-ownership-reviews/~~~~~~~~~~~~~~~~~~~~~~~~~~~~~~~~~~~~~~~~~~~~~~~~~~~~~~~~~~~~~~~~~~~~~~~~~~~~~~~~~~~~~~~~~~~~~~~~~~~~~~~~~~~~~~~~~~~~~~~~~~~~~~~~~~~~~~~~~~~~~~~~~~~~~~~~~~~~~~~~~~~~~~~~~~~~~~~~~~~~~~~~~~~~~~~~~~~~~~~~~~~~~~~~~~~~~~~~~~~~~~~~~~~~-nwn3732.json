@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "e9ba50020211767343a5b7ea3488fd168f2a26ef1a5dfa24208d80108bfcce51",
+      "sha256": "a7b5e0b5c33655a98ffaff66fa6e351b84036bd22e69cca80c5c6dcf7bbe6ab4",
+      "reason": "NWN original-demo CPU capacity registration only: 131520 paid refill blocks supply 64.58 ms stereo 44100-Hz 16-bit PCM; raise registered service capacity to 5000000 blocks/s. No invocation, callback, context, suspension, identity or lifetime change. All work remains charged, sound and timer deadlines unchanged; real-TID 1..16 audio/timer regression and fresh original startup validate. Run nwn-current-first-response-runtime-fix-20261212T3732."
+    }
+  ]
+}
