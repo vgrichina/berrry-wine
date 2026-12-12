@@ -1643,7 +1643,7 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (local.set $previous (global.get $active_hwnd))
     (if (i32.and
           (i32.ne (local.get $previous) (i32.const 0))
-          (i32.lt_s (call $wnd_table_find (local.get $previous)) (i32.const 0)))
+          (i32.eqz (call $wnd_lookup_live (local.get $previous))))
       (then
         (local.set $previous (i32.const 0))
         (global.set $active_hwnd (i32.const 0))))
@@ -1680,11 +1680,20 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
           (local.get $target) (i32.const 0x0006) ;; WM_ACTIVATE
           (i32.or (local.get $reason) ;; WA_ACTIVE or WA_CLICKACTIVE
             (i32.shl (call $wnd_min_get (local.get $target)) (i32.const 16)))
-          (local.get $previous)))
-        (call $host_invalidate_frame (local.get $target))))
+          (local.get $previous)))))
     (if (i32.or (i32.ne (global.get $active_transition_serial) (local.get $serial))
           (i32.ne (global.get $active_hwnd) (local.get $target)))
       (then (return (local.get $previous))))
+    ;; A host retirement can keep the USER row while making its HWND invalid.
+    ;; This invocation owns only the admitted generation, never a replacement
+    ;; created by its callback. A nested activation keeps its own publication.
+    (if (i32.and (i32.ne (local.get $target) (i32.const 0))
+          (i32.or (i32.eqz (call $wnd_lookup_live (local.get $target)))
+            (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $target)))))
+      (then
+        (call $active_window_publish (i32.const 0))
+        (return (local.get $previous))))
+    (if (local.get $target) (then (call $host_invalidate_frame (local.get $target))))
 
     ;; USER's own closing step, after WM_ACTIVATE returns: when the keyboard
     ;; focus is not inside the window that is still active, it moves to that
@@ -1730,6 +1739,15 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
                 (drop (call $wnd_send_message
                   (local.get $old_focus) (i32.const 0x0008) ;; WM_KILLFOCUS
                   (i32.const 0) (i32.const 0)))))))))
+    ;; The closing focus transfer also enters guest callbacks. Retire only
+    ;; our abandoned publication, without overwriting a callback's winner.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $target) (i32.const 0))
+            (i32.eq (global.get $active_transition_serial) (local.get $serial)))
+          (i32.and (i32.eq (global.get $active_hwnd) (local.get $target))
+            (i32.or (i32.eqz (call $wnd_lookup_live (local.get $target)))
+              (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $target))))))
+      (then (call $active_window_publish (i32.const 0))))
     (local.get $previous))
 
   ;; Foreground/restore wrappers also activate the browser window. For our
@@ -1754,14 +1772,17 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
 
   ;; 406: SetActiveWindow(hwnd) — previous active top-level for this thread.
   (func $handle_SetActiveWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $generation i64)
     (if (i32.or
-          (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+          (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+            (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
           (i32.ne (i32.and (call $wnd_get_style (local.get $arg0))
                            (i32.const 0x40000000)) (i32.const 0)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
+    (local.set $generation (call $wnd_lookup_generation (local.get $arg0)))
     (if (i32.ne (call $wnd_get_thread (local.get $arg0))
                 (global.get $current_thread_id))
       (then
@@ -1772,7 +1793,9 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
         (i32.store offset=0 (global.get $reg_base) (call $active_window_transition (local.get $arg0)))
         ;; The callback may have completed another SetActiveWindow, including
         ;; its browser activation. Do not undo it after unwinding this call.
-        (if (i32.eq (global.get $active_hwnd) (local.get $arg0))
+        (if (i32.and (i32.eq (global.get $active_hwnd) (local.get $arg0))
+              (i32.and (call $wnd_lookup_live (local.get $arg0))
+                (i64.eq (local.get $generation) (call $wnd_lookup_generation (local.get $arg0)))))
           (then (drop (call $host_activate_window (local.get $arg0)))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
