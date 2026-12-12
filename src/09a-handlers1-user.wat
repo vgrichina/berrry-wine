@@ -1875,40 +1875,49 @@
   ;; changed state, then re-enables the owner after destroying the sheet.
   (func $handle_EnableWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $style i32) (local $new_style i32) (local $prev_disabled i32)
+    (local $generation i64)
     ;; NULL can match an empty table slot; retired rows are not windows.
     (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
+    (local.set $generation (call $wnd_lookup_generation (local.get $arg0)))
     (local.set $style (call $wnd_get_style (local.get $arg0)))
     (local.set $prev_disabled
       (i32.ne
         (i32.and (local.get $style) (i32.const 0x08000000))
         (i32.const 0)))
-    ;; Disabling cancels the target's modal input state before WM_ENABLE.
-    ;; MFC's modeless modal loops depend on this to release owner capture;
-    ;; otherwise every press remains aimed at the now-disabled owner.
-    (if (i32.eqz (local.get $arg1))
-      (then
-        (drop (call $wnd_send_message
-          (local.get $arg0) (i32.const 0x001F) (i32.const 0) (i32.const 0)))))
-    (if (local.get $arg1)
-      (then
-        (local.set $new_style
-          (i32.and (local.get $style) (i32.const 0xF7FFFFFF))))
-      (else
-        (local.set $new_style
-          (i32.or (local.get $style) (i32.const 0x08000000)))))
-    (if (i32.ne (local.get $new_style) (local.get $style))
-      (then
-        (drop (call $wnd_set_style (local.get $arg0) (local.get $new_style)))
-        ;; WM_ENABLE(wParam=bEnable). Most built-in controls ignore it, but
-        ;; owner/subclassed windows may rely on the notification.
-        (drop (call $wnd_send_message
-          (local.get $arg0) (i32.const 0x000A)
-          (select (i32.const 1) (i32.const 0) (local.get $arg1))
-          (i32.const 0)))))
+    (block $enable_state
+      ;; Disabling cancels the target's modal input state before WM_ENABLE.
+      ;; MFC's modeless modal loops depend on this to release owner capture;
+      ;; otherwise every press remains aimed at the now-disabled owner.
+      (if (i32.eqz (local.get $arg1))
+        (then
+          (drop (call $wnd_send_message
+            (local.get $arg0) (i32.const 0x001F) (i32.const 0) (i32.const 0)))))
+      ;; Cancellation may destroy/reuse the HWND or change its style. This
+      ;; invocation retains its entry return value, but no replacement authority.
+      (br_if $enable_state (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
+      (br_if $enable_state
+        (i64.ne (call $wnd_lookup_generation (local.get $arg0)) (local.get $generation)))
+      (local.set $style (call $wnd_get_style (local.get $arg0)))
+      (if (local.get $arg1)
+        (then
+          (local.set $new_style
+            (i32.and (local.get $style) (i32.const 0xF7FFFFFF))))
+        (else
+          (local.set $new_style
+            (i32.or (local.get $style) (i32.const 0x08000000)))))
+      (if (i32.ne (local.get $new_style) (local.get $style))
+        (then
+          (drop (call $wnd_set_style (local.get $arg0) (local.get $new_style)))
+          ;; WM_ENABLE(wParam=bEnable). Most built-in controls ignore it, but
+          ;; owner/subclassed windows may rely on the notification.
+          (drop (call $wnd_send_message
+            (local.get $arg0) (i32.const 0x000A)
+            (select (i32.const 1) (i32.const 0) (local.get $arg1))
+            (i32.const 0))))))
     (i32.store offset=0 (global.get $reg_base) (local.get $prev_disabled))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
