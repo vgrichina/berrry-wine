@@ -20,6 +20,14 @@ structure; use profiles to establish where time is spent. Explicitly report
 missing captures or engine/tier mismatches; do not treat an older variant's
 disassembly as evidence for a new one.
 
+Boat bench boxes (x86-64 Linux) start without engine shells. Install them
+first; it takes about 10 s and needs no root:
+`cd ~ && npx -y jsvu@latest --os=linux64 --engines=v8,spidermonkey`.
+That gives `~/.jsvu/bin/v8` and `~/.jsvu/bin/sm`, which `tools/wasm-native.js`
+finds on its own; `objdump` is preinstalled. Verified 2026-12-12 (V8 16.1.149,
+SpiderMonkey 163.0b3), so "the box had no shell" is not a valid missing-capture
+reason.
+
 ## Explicit CPU metric selection
 
 `perf-suite.js run` and `perf-compare.cjs` accept
