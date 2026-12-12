@@ -379,3 +379,63 @@ The controller, game, native supervisor and outer process exited 0 with quit
 ACK, both EOFs, gzip/fsync and no leaks. Two earlier diagnostic observer errors
 are retained as failed, closed scopes; neither was resumed. Historical failed
 scopes and prior evidence remain unchanged.
+
+## Default-browser Allied transition and first selection (2026-12-12)
+
+Run `red-alert-default-browser-allied-first-selection-runtime-fix-20261212T4272`
+used the registered `red_alert_95_demo` and unchanged 3624 CD INSTALL pins:
+the eight manifest files, original EXE and manifest all match. One original
+browser invocation reached Start New Game, accepted untouched Normal, chose
+Allied and accepted the completed briefing. The snowy battlefield displayed
+"Clear the way for the convoy". No transition or selection blocker reproduced;
+this is a notes-only verification, with no core fix or new build.
+
+Inputs came from the actual 937×773 viewport, with `defaultViewport:null`
+and unchanged attachment geometry. Start New Game was `(310,451)`, Normal OK
+`(475,516)`, Allied `(252,492)` and briefing OK `(307,532)`. After two
+stationary views, one balanced 60 ms LEFT click at `(245,418)` selected a
+visible Allied vehicle. Moving the pointer away without another click left
+its white selection bracket and green health bar visible in two captures.
+Pixel checks find both absent before selection and present afterward; button
+masks and physical keys are released. Three fixed scenery patches match across
+the observations. A fourth changes during autonomous activity and is retained
+as a failed initial analysis assumption, not camera-motion proof.
+
+The run stopped immediately after released selection persistence. No movement,
+attack, construction, economy or deeper-play orders were issued. Infantry,
+airborne activity, automatic MCV deployment and scenario construction occurred
+naturally while observing; these are not attributed to player orders.
+Main and secondary guest Workers, default deadline clock, audio, renderer,
+Skip intro and registered settings were untouched. The observed renderer was
+2D DirectDraw with an OffscreenCanvas layer and HTML presentation canvas;
+the WebGL dropdown does not establish a WebGL execution claim. Audio quality,
+performance and Windows parity were not evaluated.
+
+All 593 pinned served files match preflight, with standard support aliases
+and HTTP206 range validation. Capture-helper controls and all three structured
+exception-collector positives pass, including the String-only RED control.
+Original startup still logged unavailable `stdole32.tlb` (HTTP404); no DLL or
+support substitution was made. Generated state remained in the run's VFS and
+registry. The tested module was
+`269a44ff34e8f1cc1f601e2b733e7e6b14ae2e4a02c37c10830f1b8b64e7666f`,
+at launch HEAD `ffb972d4bc47e66b29bf3e7f4795c6b3ec851976`, including the
+peer's then-unpublished CopyFile WAT changes. Actual compiler input hashes,
+module and relevant source diff are retained; this is not a clean published
+HEAD build qualification. Eighteen protected test hashes are unchanged and
+were not rerun. No new BUILD or CI qualification is claimed.
+
+Original native and browser receipts report exit 0, both browser EOFs,
+released memory, two destroyed Workers, flushed collection and no collected
+exceptions. A separate Worker retirement ACK envelope is unavailable; the
+retirement scalar is null. The flush receipt counts eight records before two
+later durable Worker-destroyed notifications (ten final records).
+
+Operational closure is qualified: the separate board watcher received an
+unknown incoming SIGTERM at `16:57:06.300Z`, before its deadline, and exited
+143 with no leaks. The outer browser tool also returned 143 despite the
+original native exit-0 receipt and normal browser close at `16:57:19Z`.
+Its cause is UNKNOWN and is not inferred from the watcher signal. These facts
+were discovered after selection and normal original closure. No stopped
+endpoint was contacted, no runtime retry occurred, and further runtime work
+is PARKED. The final evidence records PID absence and these discrepancies;
+no historical sender attribution or fully clean outer-tool claim is made.
