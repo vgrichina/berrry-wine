@@ -433,3 +433,154 @@ of that Wasm module. Protected tests used free emulator slot 2 sequentially;
 the finite native supervisor ended with exit 0, `leaked:false`. No remote box,
 performance run, capture, deployment, full music playback or new runtime
 library dependency was used.
+
+## Bounded module/instrument/envelope decoding stage, 2026-12-12 (4152)
+
+`lib/it-instrument-decoder.js` adds a standalone production UMD reader (Node
+`require`, browser `ITInstrumentDecoder`). This is original game music format
+compatibility only. The sample and pattern readers remain separate and
+unchanged. No sequencer, envelope evaluation, effect execution, voice creation
+or playback is implemented here. **BASS_MusicLoad remains handle 0/error 41**
+until real sequencer/instrument/envelope/effect/voice integration is complete.
+No BASS, host audio, lifecycle or filesystem code is changed by this stage.
+
+`loadITInstrumentTable(bytes, options)` returns the actual `mode` (`instrument`
+or `sample`), all 192 main-header bytes, byte-string name, editor highlights,
+counts, creator/compatible versions, raw flags/special/reserved values, stereo,
+volume-zero optimization, slide/effect/G flags, global/mix volumes, initial
+speed/tempo, pan separation, MIDI pitch-wheel depth metadata, and all 64 channel
+defaults. Channel entries preserve raw pan, mute and surround separately from
+pan/volume values. Muted channels are not removed. The optional message retains
+its declared flag/length/offset and exact bytes, including data after NUL;
+absent messages remain null and their unused offsets are not dereferenced.
+This reader does not duplicate order or pattern decoding.
+
+Each stored IMPI produces an indexed descriptor with its independent 554-byte
+raw header, DOS/name byte strings, NNA/DCT/DCA, unscaled fadeout, signed
+pitch-pan separation, pitch-pan center, global volume, default pan and its
+**inverted** enable bit, random volume/pan amounts, tracker/associated-sample
+metadata, reserved byte, initial filter cutoff/resonance enable/value/raw
+fields, inactive MIDI metadata, and all 120 `{key,note,sample}` keyboard pairs.
+Sample zero means no sample; no fallback is invented. Note remapping and
+sample selection remain independent. A zero instrument pointer returns only
+`{present:false,headerOffset:0,index}`. Sample mode is preserved even if unused
+instrument headers are stored; a sample-mode module with no instrument table
+returns an empty instrument list. No instruments are synthesized from samples.
+
+Volume, pan and pitch envelopes retain raw 82-byte structures, flag bytes,
+enabled/carry/filter bits, declared nodes, raw loop/sustain indices and their
+enable bits. Nodes expose tick, signed value (pan/pitch) or unsigned value
+(volume), and raw value byte. Filter bit 7 is defined only for the pitch
+envelope; the carry bit follows the pinned libxmp modern-format definition.
+Loop ends are inclusive node indexes, not tick or sample coordinates. Disabled
+envelopes retain their declared nodes and disabled loop coordinates; an empty
+disabled envelope has no invented node. Unused node slots, envelope reserved
+bytes and instrument padding survive in raw copies. Names/messages are IT
+**byte strings**, with one JS code unit per byte through the first NUL, plus
+all original bytes. They are not assumed UTF-8 or assigned a guessed codepage.
+Returned bytes, names and structures do not alias the input or another slot.
+
+`parseInstrumentHeader(bytes, offset=0, options)` reads one modern 554-byte
+IMPI; compatible version defaults to 0x214 and may be explicitly 0x214/0x215.
+Its sample-index bound defaults to IT's 99 and can be supplied as `sampleCount`;
+the module loader always supplies the actual table count. This API is a modern
+header reader, not an old-instrument or standalone ITI sample-body loader.
+
+Supported compatible versions are 0x214..0x215, including the originals'
+creator 0x216/compatible 0x214. Old instruments, extended/unknown flags,
+MIDI module features and nonzero MIDI instrument channel fail explicitly.
+Inactive MIDI program/bank, instrument tracker/NoS and reserved bytes remain
+raw metadata, without pretending to support MIDI playback or ITI allocations.
+NNA 0..3, DCT 0..3, DCA 0..2, fadeout 0..128, PPS -32..32, PPC 0..119,
+volume/pan/variation ranges and keyboard samples are checked. Keyboard notes
+must be documented pitches 0..119: special **pattern** note bytes are explicitly
+unsupported in keyboard maps. Envelope count is 0..25; values are 0..64 or
+-32..32, ticks 0..9999 in nondecreasing order (equal ticks retained). Enabled
+envelopes need nodes; enabled loops/sustains require ordered in-range indexes.
+Disabled loop coordinates remain unconstrained metadata. Undefined envelope
+flags fail even when off. No repair, clamp, scaling or guessed playback default
+is applied. Errors are `ITInstrumentError` with `INVALID`, `TRUNCATED`,
+`UNSUPPORTED` or `LIMIT`; no partial result is returned.
+
+Hard, lowerable `LIMITS`: 32 MiB input, 256 orders, 99 instrument slots,
+256 samples, 254 patterns, 1024 pointers, 8000 message bytes, 7425 declared
+envelope nodes and 128 Ki work units. Table extents, message length, 554-byte
+instrument/80-byte sample structures, pattern header/payload extents, signatures,
+structural overlap and nonempty sample-data starts are checked before decoding
+instrument descriptors. Zero pattern pointers remain empty-pattern metadata;
+stored patterns require documented 32..200 rows and header+payload below 64 KiB.
+Instrument-byte work is reserved before descriptor allocation; read header,
+table, sample/pattern header and message bytes are charged. Structural scans
+are separately bounded by the fixed pointer/sample ceilings. No sample bodies,
+packed cells or arbitrary gap reads are performed. Input must be a private
+Uint8Array (slices respected; SharedArrayBuffer rejected).
+
+Tracked `test/test-it-instrument-decoder.js` uses authored literal layouts and
+literal expected values, with no retained-run dependency or copyrighted media.
+It checks every supported field, all action codes, transposed/empty/high sample
+maps, rejection of special map notes, signed/unsigned nodes, 0/25-node bounds,
+enabled/disabled/carry/filter flags, loop/sustain ranges, full byte strings and
+NUL tails, sample mode with/without stored headers, missing instrument slots,
+message states, channel mute/surround, every instrument prefix truncation,
+module table/structure cuts, malformed pointers/counts/ranges/flags, overflow,
+work/allocation caps, independent output copies and browser UMD behavior.
+Thirteen deliberately corrupted decoder implementations must fail the same
+suite. No tracked test reads `scratch/runs/`.
+
+Independent evidence: `scratch/runs/pocket-tanks-it-instrument-envelope-decoder-implementation-20261212T4152/`.
+`reference-check.cjs` uses pinned libxmp commit
+`5c63c2f7809dc6f17342df738a3dde5ca65221c9`, retained 4144 `it_load.c`
+SHA-256 `fc46f030a2d1457db5afe0507a45462936e6931a4bb5ffafaa6bf921effff14a`,
+and `it.h` SHA-256
+`424bf050b67e270fb52e3b776950f689cb6e650ffe18ae7f0254ce2af658894e`.
+It compiles the original modern instrument/envelope functions and module
+header read block into bounded reference-only Wasm with clang18 and the
+retained 4132 lld recipe. Two observational assignments copy parsed local
+IMPI/envelope structures before libxmp's playback normalization; byte parsing,
+keyboard map and envelope logic remain unchanged. IO/memory/ABI helpers are
+stubs and display-name cleanup is disabled to observe original byte strings.
+Fields libxmp leaves unassigned (reserved/padding) are not claimed as semantic
+reference comparisons; production raw copies are separately checked with
+literal fixtures. No reference code or library is a runtime dependency.
+
+The originals are read in place from the retained 4120 paths and length/SHA-256
+pins above. **All 10113 compared original fields match**, including both
+174-field module headers/channel defaults and every instrument's 465 fields:
+actions, volumes/pan, filter/MIDI/tracker metadata, names, 120 note/sample
+pairs, and all three envelope headers plus every 25-node slot. Declared nodes
+are compared from production descriptors; unused slots from retained raw bytes.
+This covers all 21 instruments/63 envelopes and 128 declared nodes, including
+the disabled envelopes. Ingame instrument 4's enabled pan envelope retains
+flags 7, loop/sustain 0..3 and `(0,0),(43,15),(101,-16),(139,-1)` exactly.
+Five deliberate original-result corruptions (maps, channel mute bytes and the
+active pan node) fail field comparison. Authored instrument/header vectors
+also match the independent parser. Full original tables/media are not copied
+into Git or this run; only comparison counts, hashes and recovery recipes are
+retained. The first reference compile lacked the shim's NULL definition; its
+failure log is retained, and the corrected shim compiled successfully.
+
+Primary layout: Jeffrey Lim's
+[ITTECH.TXT](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT).
+Independent modern parser/flag definitions:
+[libxmp it_load.c](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it_load.c),
+[it.h](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/it.h).
+Recovery: restore this stage's tracked files from its commit, retain/recover
+only the two pinned original modules using 4120's recipe, and run the retained
+reference-check script with Node24/clang18/4132 lld. No installer/game or new
+EULA execution, media download, guest disassembly/dump/patch, Wine, Python,
+worker, remote box, exact capture, WARP, performance run or deployment is used.
+
+Validation: Node 24.22.1 first on PATH; full build under
+`flock /tmp/wine-build.lock` PASS; instrument fixtures/13 corruption controls,
+unchanged sample/pattern fixtures, independent originals/reference comparison,
+`tools/check-load-pe-callers.js`, `test-bass-compat-handlers`, `test-bass-pcm`,
+`test-audio-worklet-release`, `test-host-stop-terminal`, `test-pe-entry-return`
+and `test-load-pe-callers-checked` all PASS. The initial validation scope passed
+build and non-emulator checks, then ended exit 1/leaked false because all three
+emulator locks were occupied; **no protected test started in that attempt**.
+A separate bounded scope waited for free slot 2 and ran all six protected
+checks sequentially, exit 0/leaked false. All 158 compiler-input hashes matched
+disk; three WAT inputs had foreign WIP relative to HEAD, recorded with the
+actual module/hash pins and binary diff. This is a shared-tree build, with no
+claim of equivalence to a published compiler or ownership of foreign changes.
+The standalone decoder/reference checks do not depend on that Wasm module.
