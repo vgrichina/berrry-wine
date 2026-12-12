@@ -253,3 +253,101 @@ the successful main-pinned route above, normal quit ACK, game/controller/
 native/outer exits 0, both EOFs and `leaked:false`. Node v24.18.1 locked full
 build and focused clock/input/lifetime controls passed. No RED/GREEN repair
 is claimed. No remote box was created; box ID/state/expiry/stop receipt are null.
+
+## 2026-12-12: original road consumer located; browser cause remains unproven
+
+Run `scratch/runs/pharaoh-browser-road-consumer-cause-fix-20261212T4436/`
+examined retained browser 4420 and CLI 3660 without launching another original.
+Disassembly was solely to understand the Win98 API/x86 input implementation
+needed by this original demo, with no host input capture or security target.
+No production input, renderer, scheduler, game data or settings were changed.
+
+The original remains `PharaohDemo.exe`, 1,589,248 bytes, SHA-256
+`4159e2e8b7aee3e682b01d8f9cc27a75d8b752305b298887e96e48337427e5ee`.
+Both retained routes use the 304-member browser manifest SHA-256
+`8cad6bf68a5e01e47c6eb1d20718d1c852ad94bcc87a5392072e4f4a68e35382`;
+4420 retained all 637 local game/setup pins unchanged. Neither route loaded
+an old save or snapshot. Both reached Nubt, population 0 and treasury 13500.
+This establishes shared original payload and visible city, not identical
+runtime, input schedule, tile or private construction state. Browser 4420
+served module `4304c4c1064d35eadd3518dd3c4de5f733d1059c51c375a5eb7b9c7e1ecb3495`
+from published `3f3c1a2a2ed8b0ac01a1f1a6adf72c70892e8e36`; CLI 3660 used
+its separately pinned `0add742a9bf07f65d2d205f6bda4d85e0806fd9d` source.
+Do not treat 4420's earlier preparation pin as its final served build.
+
+The original's direct mouse path is message state followed by a frame sample:
+
+- Main loop `0x40ec03` tests `PeekMessageA`; pending work goes through
+  `GetMessageA`, `TranslateMessage`, and `DispatchMessageA`. An empty queue
+  permits `0x40eca0` and its frame call `0x4ae1e0`.
+- The window procedure's `WM_LBUTTONDOWN` branch at `0x410808` sets bit 0
+  of byte `0xc63b4e`, copies the message coordinates to `0xc63b4a/c`, and
+  sets a separate down latch `0xc63b55`. UP at `0x41083e` clears that bit.
+- Frame `0x4ae1e0` calls `0x4a9120` at `0x4ae2d1`. That function calls
+  `GetCursorPos` at `0x4a912a` (IAT `0x5251b0`), saves the prior left
+  sample at `0x4a91f4`, and samples the message-maintained button byte.
+  The comparison at `0x4a92cc` derives press `0xc63ff0` and release
+  `0xc6193c`; current held state is `0xc61930`.
+- The frame subsequently calls the consumer `0x4af6d0`, then clears the
+  separate down latch through `0x4a9100`. Generic UI code `0x417fa0`
+  also reads that latch. A responding Roads button alone therefore does
+  not prove construction received a frame-derived press.
+- One construction-dispatch path first checks `0x901c8c` at `0x4afca6`.
+  Press at `0x4afcb9`, after three additional guards, calls `0x4039f0`;
+  held at `0x4afcf6` calls `0x403b60`; release at `0x4afd0c` calls
+  `0x403c60`. The press routine has further `0x901cc8`/`0xc61978`
+  guards, records start/end tiles and arms `0x5802b4`. Release requires
+  that arm at `0x403cb4`, clears it, and can call `0x45cc10` at
+  `0x403d24`. These are static control/data-flow observations, not proof
+  that 4420 entered this path or selected the road subtype there.
+
+All addresses above are original guest VAs, not emulator memory region bases.
+The identified direct `GetAsyncKeyState` callsite at `0x4ba46e` uses keys
+F2/F5/F6, so the existing physical mouse Async controls do not establish this
+construction path. They must not be used to justify faking key state or
+extending held state after physical release.
+
+A concrete hypothesis is that both message edges were dispatched before a
+construction frame sampled the held bit: that can leave current and previous
+samples at zero, even though DOWN/UP completion and the UI latch were seen.
+Retained evidence does not establish that ordering. Invalid construction
+state, a failed guard, or different ground coordinates remain alternatives.
+Neither the hypothesis nor a longer hold is a demonstrated emulator fix.
+
+The routes also did not prove the same tile. CLI 3660 recorded a 640x480
+canvas with an 800x600 source, transform destination `(0,0,640,480)` and no
+viewport. Its ground point `(100,300)` maps to guest `(125,375)`. Its full
+queue includes an earlier short drag before the successful stationary
+100-batch DOWN plus 100-batch release, with treasury 13500 -> 13496 and a
+persistent road. Browser 4420 used page `(220,469)` for its single 506 ms
+press, then released and moved away. Its presentation was CSS 597x537 at
+`(10,198)` around an 800x600 surface, with visible letterboxing. The retained
+JSON lacks the live exclusive viewport/transform and guest message lParams.
+Applying a plain 800/597 scale to that bounding box would be unjustified.
+The retained green diamond over open desert is visible preview evidence,
+not accepted-order or exact-tile evidence.
+
+Both public routes ultimately call renderer `handleMouseDown/Up`; CLI's
+button 1 and DOM's button 0 both normalize to left. That static commonality
+does not prove equal scheduling or default browser receipt behavior. A
+scratch authored PE attempted the same PeekMessage/DispatchMessage ->
+GetCursorPos -> frame-edge pattern in a real Worker. Early fixture attempts
+lacked normal run-loop queue publication; after adding publication, DOWN
+reached the real WndProc and one held frame was observed, but release remained
+queued in the manual harness. These are failed/incomplete harness controls,
+not production baseline RED or CLI/DOM equivalence. Their logs and finite
+native receipts are retained; no regression test or causal fix was invented.
+
+The exact missing observation is an ordered, owning-Worker record across the
+original ground DOWN/UP: dispatched coordinates and frame sample/derived
+edges, active construction path and its guards, armed start/end tile state,
+then release/commit entry or the first rejected guard. It must correlate the
+live CSS/letterbox transform and guest draw, and preserve the original's
+normal input and scheduling. Existing ordered ValueProbe support documents
+synchronous main-instance observations; no equivalent original Worker
+observer was proven here. Consequently the prerequisite for the one allowed
+new original diagnostic was not met. No new original, postfix original,
+extra road, held-time increase, private game write, or speculative core edit
+was made. Focused input/DI/clock checks are recorded in the run; they cannot
+supply the missing original observation. The old 4420 outer exit 143 and its
+nested ACK/collector unknowns remain separate, unchanged historical facts.
