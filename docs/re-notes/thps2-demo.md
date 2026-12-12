@@ -84,3 +84,46 @@ Validation: fresh installer replay and all eight payload hashes pass; fetcher
 Baldur's Gate source-pin assertion before testing THPS2 (it expects the old ISO,
 while committed main already uses the Silver Edition ZIP). This is unrelated
 to the new candidate. The direct CLI launch independently reaches the main menu.
+
+## Fresh original first directional response, 2026-12-12
+
+Current main `fe10b54d5` already reaches the requested first response; no
+emulator change or artificial RED/GREEN regression was needed. Evidence:
+`scratch/runs/thps2-current-first-movement-runtime-fix-20261212T3724/`.
+The missing local originals were recovered from the pinned public
+`pro-skater-2/Files/Demo/thps2.exe` (28,785,118 bytes, SHA-1
+`8fbb8860ce20ca5c7c94a1ec93bd04738afc6699`) through the documented,
+unmodified native Wise installer helper. Its completion screen was reviewed;
+all eight installed payload hashes passed before and after the game run.
+The helper exited 0 after CLI idle detection on the completed wizard. Finish
+was not clicked, so this proves completed payload recovery, not an installer
+ExitProcess/Finish-button exit. No host extractor or substitute files were used.
+
+A newly built Node 24 module and fresh ordinary registered startup used the
+original audio, threading, renderer, clock and app settings. Enter navigated
+Single Session → Tony Hawk → Marseille → loading/Play. Releasing Enter left
+the game's button-release wait and exposed the earned world at 2:00, score 0;
+this was neither attract mode nor a Space/ollie claim. One Left press at batches
+12710–12830 was released, with both Enter and Left up at batch 13080. Across
+three rendered frames Tony visibly leaned/turned left while the fixed fence
+and banner poles shifted right relative to him. The run stopped immediately,
+still at 2:00 and score 0, without jump, tricks or deeper play. Selected before
+and after images are `fresh/post-release.png` and
+`fresh/balanced-left-response.png`.
+
+An earlier bounded run waited for a WM key dequeue that did not occur and was
+closed without establishing skating; that UNKNOWN scope is retained separately.
+The successful fresh game's controller and guest closed 0 with both streams
+at EOF. Its outer launcher returned 143 without a final native-supervisor
+receipt; that outer closure remains UNKNOWN, rather than a claimed all-zero
+supervision result. No owned runtime processes remained. No old saves, snapshots
+or modules were resumed. This CLI/software-renderer run does not requalify the
+older browser's WebGL error-limit warning.
+
+Validation: Node 24 locked full build; focused D3D stdcall arity, control-input,
+service-clock rate-change and terminal-lifetime controls; original installer
+completion/eight payload pins; fetcher `--prepare`. Binary/API/input investigation
+only identified requirements of the guest Win98 emulator. The additional global
+debug-dropdown-manifest test could not reach THPS2: the unrelated local
+Black & White 2 manifest is absent on this partial-fixture box. It is not a
+passing check or a THPS2 regression.
