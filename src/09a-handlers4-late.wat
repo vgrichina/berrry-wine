@@ -1753,10 +1753,31 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; Foreground/restore wrappers also activate the browser window. For our
   ;; queue, finish guest notifications first, then publish only if callbacks
   ;; still select this top-level. Foreign-thread targets retain host delegation.
+  (func $activation_target_chain_live (param $hwnd i32) (result i32)
+    (local $cur i32) (local $guard i32)
+    (local.set $cur (local.get $hwnd))
+    ;; Match wnd_top_level's child-only walk and bound. A host retirement can
+    ;; leave a live descendant under a retired row; owner links do not count.
+    (block $done (loop $walk
+      (if (call $wnd_lookup_retired (local.get $cur))
+        (then (return (i32.const 0))))
+      (br_if $done (i32.eqz (local.get $cur)))
+      (br_if $done (i32.ge_u (local.get $guard) (i32.const 32)))
+      (br_if $done (i32.eqz (i32.and (call $wnd_get_style (local.get $cur)) (i32.const 0x40000000))))
+      (local.set $cur (call $wnd_get_parent (local.get $cur)))
+      (local.set $guard (i32.add (local.get $guard) (i32.const 1)))
+      (br $walk)))
+    (i32.const 1))
+
   (func $activate_window_with_host (param $hwnd i32) (result i32)
-    (local $top i32) (local $generation i64)
+    (local $top i32) (local $generation i64) (local $top_generation i64)
+    ;; A retired USER row outranks a lingering renderer publication. Reject
+    ;; before activating its parent or notifying the previous active window.
+    (if (i32.eqz (call $activation_target_chain_live (local.get $hwnd)))
+      (then (return (i32.const 0))))
     (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
     (local.set $top (call $wnd_top_level (local.get $hwnd)))
+    (local.set $top_generation (call $wnd_lookup_generation (local.get $top)))
     (if (i32.and
           (i32.ge_s (call $wnd_table_find (local.get $top)) (i32.const 0))
           (i32.eq (call $wnd_get_thread (local.get $top)) (global.get $current_thread_id)))
@@ -1767,6 +1788,16 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (if (i32.and (i64.ne (local.get $generation) (i64.const 0))
           (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
             (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))))
+      (then (return (i32.const 0))))
+    ;; A callback may reparent a still-live child or replace its top-level
+    ;; while preserving that child's generation. Publish only the relationship
+    ;; and top-level lifetime this invocation admitted; a nested winner keeps
+    ;; its own renderer publication.
+    (if (i32.or
+          (i32.eqz (call $activation_target_chain_live (local.get $hwnd)))
+          (i32.or
+            (i32.ne (call $wnd_top_level (local.get $hwnd)) (local.get $top))
+            (i64.ne (local.get $top_generation) (call $wnd_lookup_generation (local.get $top)))))
       (then (return (i32.const 0))))
     (call $host_activate_window (local.get $hwnd)))
 
