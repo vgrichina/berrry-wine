@@ -1,5 +1,7 @@
 # Monster Truck Madness 2 Trial (Terminal Reality / Microsoft, 1998)
 
+Current browser attempt: [2026-12-12 terrain loading, interrupted before grid/input](mtm2-browser-first-driving-20261212.md).
+
 App `monster_truck_madness2_trial` (candidate `monster-truck-madness2-trial`,
 localOnly; plays in the software renderer). `Monsterx.exe` is a statically linked MFC 4.0 MDI app
 (`AfxFrameOrView40s`, `AfxMDIFrame40s` classes). Its UI frames are
