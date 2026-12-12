@@ -1,5 +1,7 @@
 # Pharaoh demo
 
+2026-12-12: [Current browser: Nubt reached; first road response produced no debit or construction](pharaoh-browser-first-road-placement-20261212.md).
+
 Impressions' 1999 city builder, built on the Caesar III engine family
 ([caesar3-demo.md](caesar3-demo.md)). Registered as `pharaoh_demo`.
 
