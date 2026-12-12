@@ -1,5 +1,10 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [2026-12-12 default browser tutorial attempt](mdk2-browser-first-tutorial-movement-20261212.md)
+reaches the New Game menu and original loading/attract rendering before actual
+primary SIGTERM. Medium/tutorial control and movement remain unverified; zero
+Up inputs, no demonstrated runtime defect, and no related retry.
+
 The [2026-12-11 original browser startup check](mdk2-browser-startup-20261211.md)
 reaches the visible New Game menu with the default Worker/WebGL/audio route,
 sampled guard count zero and QPF 1 MHz. No runtime fix is needed for this
