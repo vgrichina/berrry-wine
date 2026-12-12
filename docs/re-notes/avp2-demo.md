@@ -226,3 +226,50 @@ was normally stopped and independently confirmed archived at08:49:27Z,
 receipt `stop_fe089fd9a4dd4d4b`, before fixed09:03:03Z expiry. The independent
 watchdog exits0 unfired. Next gameplay step is the displayed Hall objective;
 this run ends at the measured weapon consequence.
+
+### Fresh original launcher through first movement, 2026-12-12
+
+Run `scratch/runs/avp2-current-startup-runtime-blocker-fix-20261212T3812/`
+freshly compiles main `423dcb33144890b123309ddfbd2d59df5eee513e` (all 157
+compiler inputs verified), module SHA256
+`80fabb1ff18be988bd127beaac000f736a0c52178cf8f3ee7f7eb3cce2810ae6`.
+The absent fixture was recovered with the recorded pinned original product-demo
+ISO recipe. Exact installer identity, all 18 cabinet-file hashes/sizes, the
+17-companion manifest and unchanged post-run originals pass. This is extraction,
+not native-installer acceptance; the shipped licence was read and use stays local.
+
+The existing local-only `avp2_demo` registration is absent from the HTML picker.
+The test page exposes that existing entry as an option without changing its
+configuration. An initial unchecked picker selection instead launched Notepad;
+that preparation scope was closed normally and is not AVP2 evidence.
+The fresh checked launch runs original AVP2.exe, which generates its own
+136-byte avp2cmds.txt and actually ShellExecutes
+`lithtech.exe -cmdfile avp2cmds.txt`. No command file or install registry was seeded.
+Ordinary Single Player / Marine / Unwelcome Guests / default Normal reaches
+the textured opening briefing, then the first player HUD/world. Loading was
+long, but bounded host ReadFile observations show successful advancing reads;
+no emulator blocker was demonstrated.
+
+Two stationary views preserve static corridor geometry. Exactly one trusted
+KeyD down/up lasts 652.305 ms. The overhead panel and lattice support shift in
+the player view and remain shifted in the later passive observation after
+release. Knife/NPC animation is excluded from that inference. The run stops
+there, with no combat, weapon selection, enemy interaction, objective action,
+deeper play or performance claim. No emulator repair or RED/GREEN is claimed.
+
+Registered arguments, original settings, default Workers, unfrozen default
+deadline clock and audio remain in force. The actual renderer is D3DIM GPS /
+WebGL1 / ANGLE Intel Mesa, with reported error zero; audio context runs at
+22050 Hz (audible quality unreviewed). Node 24.22.1 locked full build and ten
+distinct focused launcher/D3D7/surface/input/clock/lifetime checks pass. One
+nonblocking test-slot refusal happened before test execution; its finite retry
+passes. An early build-identity check raced the still-running compile and found
+no facts file; the completed compile subsequently passes all source pins.
+
+Browser close is exit0 with both pipe EOFs, memory released, no pinned memory,
+server closed and temporary profile removed. The outer launch tool reports143
+and its native supervisor receipt is missing: outer supervision is UNKNOWN,
+not a clean-exit claim. Controller, Chrome and task-profile processes are
+independently absent; no stale endpoint was contacted. No Boat box was created
+(id/state/expiry/stop receipt all null). Six selected screenshots and the exact
+input/route/build receipts remain in the run.
