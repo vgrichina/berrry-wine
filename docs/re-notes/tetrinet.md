@@ -70,3 +70,81 @@ blits/guest-s, Left 4.33, Space 7.57 (InvalidateRect 0, 0, 18). TetriNET draws
 only on change: a row step of the falling piece (about 1.1 rows/guest-s),
 a landing, or a peer's field arriving off the wire. So this rate depends on
 input and on the peer. It is not a fixed frame rate.
+
+## Default browser, private local two-seat control (2026-12-12)
+
+Run `tetrinet-local-browser-first-piece-control-runtime-fix-20261212T4136`
+proves one Left down/up moves an actual falling piece in a started match.
+No emulator fix was needed. This is separate from the historical CLI A/B
+above: no batch-clock override, six-key sequence, hard drop, or full round.
+
+The original `tnet113.zip` was recovered from the manifest's exact archive.org
+URL, SHA-1 `f60a155c3a7f5ba775b4d7bd1b32a066dd5ce647`. Recovery compared
+survivors and wrote only missing archive members and the missing browser
+manifest. The original README was read first; its Server/Client instructions
+were followed. Misc. Settings visibly confirmed **Move Piece Left: LEFT**
+and **Sound Effects Activated**. Originals, notices and manifest were pinned;
+generated nicknames/settings remained in each run's VFS.
+
+Both registered `tetrinet` launches used Chromium with `defaultViewport:null`
+(1092×703 CSS viewport), the published module `5eb0633b…`, Worker execution,
+and the default deadline clock. The retained module's 158 compiler inputs
+matched published commit `86d284356`; served source bytes were pinned to Git.
+All served tracked bytes and compiler inputs also matched `65abfbc5f`, the
+latest published main before this fresh launch (its added IT decoder was
+outside this app's delivery graph).
+There was no clock, capacity, backend, optimizer, RAM or audio override.
+The ordinary audio context was running at 44100 Hz after the Left input;
+this test does not establish audible music or sound correctness on both seats.
+
+Networking used a fresh `tools/dev-server.js` in-memory signaling service
+bound to `127.0.0.1` on an ephemeral port, restricted to the two own browser
+identities. A unique private room and `iceServers:[]` kept the virtual LAN
+local; page requests outside that origin were refused. Through the original
+UI, `bob` clicked Start Server and `ann` connected to guest address
+`10.0.0.1`. The maintained room assigned `.1` and `.2`; the original player
+list showed both names. No protocol messages or gameplay were fabricated.
+The server clicked Start New Game once and opened Show Fields. The large
+field labeled `1. bob` contained the falling green piece, beyond merely
+opening the fields window. The client also processed the start, showing its
+next-piece preview and active level; its captured start frame preceded its
+first own-piece draw, so that frame alone is not claimed as client control.
+
+The fixed own-field interior in the browser screenshots is x87..278,
+y219..570, with 16 px cells. `piece-control-proof.json` measures screenshot
+pixels only, excluding next-piece and remote fields:
+
+| Observation | Green piece bounds | Leftmost column | Top row |
+|---|---|---|---|
+| Earlier autonomous fall | x167..198, y315..362 | 5 | 6 |
+| Immediately before Left | x167..198, y491..538 | 5 | 17 |
+| After the single release | x151..182, y491..538 | 4 | 17 |
+| 676 ms later | x151..182, y507..554 | 4 | 18 |
+
+The identical four-cell shape and 848 green pixels shifted **16 px left
+without changing row**, then fell one row with its new column retained.
+The border/background stayed fixed. DOM evidence records exactly one trusted
+ArrowLeft down/up, held 101.695 ms; the input queue was empty afterward.
+The ordinary Worker slice reported focus HWND 65553 (Playing Fields) before
+and after; no forced SetFocus or private game-state reads were used. Lines
+remained zero, level one. Both guests were stopped immediately after the
+release observation at 14:01:08 UTC, before a completed round. Each
+acknowledged memory release and room closure; both browsers exited 0 with
+both pipes at EOF, the local service closed, and owned temporary files were
+removed. Native supervision retained deadlines, disk guarding and own signal
+audit; no historical signal sender is inferred.
+
+One earlier startup scope was closed with **zero gameplay keys** after the
+box's Chrome wrapper was observed launching its external timezone probe.
+Delivery of that lookup is unknown; that scope is not local-only acceptance.
+The wrapper's supported `--bw-timezone=Etc/UTC` flag suppresses the lookup
+and was supplied before launching the fresh successful scope. This is browser
+setup, not an emulator/game-clock fix. Both scopes and their closure evidence
+are retained separately. No stale endpoint was reused, no game executable
+was patched, and no new Windows RET/reference-behavior claim is made.
+
+Required Node 24.18.1 PATH, locked full build, eleven focused checks (virtual
+LAN wire/RTC/star, Worker input slots, foreground public/thread routes,
+deadline/input/service clocks and both LoadPE caller guards) all passed.
+The screenshot-shape/translation, unchanged background, pinned originals,
+published delivery equivalence and both-scope cleanup checks also passed.
