@@ -427,3 +427,56 @@ reports physical keys/buttons up. After explicit quit, the native scope records
 guest exit 0 and no leaked processes; the enclosing tool command returned 143,
 whose cause is unestablished. Failed diagnostic attempts and closed scope
 receipts remain in the ignored run; none is substituted for this proof.
+
+## Default-browser startup check, first control incomplete (2026-12-12)
+
+Run `tachyon-default-browser-startup-first-control-runtime-fix-20261212T4168`
+observed no CLI-like startup starvation in one bounded browser launch, but
+**does not establish the complete registered default-browser route**. The
+textured main menu appeared, Single Player opened the
+pilot slots, and ordinary keyboard input created run-local pilot `A`.
+The owning D3DIM GPU-stream bridge reported 73,788 completed native software
+draws, 291 texture uploads and 248 presents at the menu observation. Thus this
+startup had actual textures/draws/presentation, unlike 3560's old CLI baseline.
+No guest deadline-memory probe was used, so timer debt is not quantified.
+No emulator defect or runtime fix is established by this check.
+
+Registered Worker execution, threads, deadline clock, audio, renderer selection
+and Skip intro stayed unchanged; no CLI CPU capacity was applied to the browser.
+The toolbar selected WebGL, but context creation failed and the production
+executor automatically fell back to software (`glRenderer:null`, native draw
+counters and one default raster helper). This establishes this box's actual
+fallback route only, not current WebGL parity. An AudioContext was running;
+no PCM observation or sound-quality claim was made. External page requests were
+disabled, ICE servers emptied, Chrome used `--bw-timezone=Etc/UTC`, and the
+service listened only on loopback. The run's static-file allowlist incorrectly
+excluded existing `test/binaries/dlls/msvcrt.dll`,
+`test/binaries/tlbs/stdole2.tlb` and `src/api_table.json`, in addition to shell
+icons/manifest; their requests returned 404. The guest then used the normal
+built-in CRT fallback. This harness mistake limits the default-route claim:
+unchanged control settings do not prove complete default asset delivery.
+
+The original 14 installed files plus browser manifest matched all 3560 pins
+before execution; no recovery, installer or EULA execution was needed. Host
+inputs actually served are hashed in `browser/served-pins.json`. The page
+verified the served 2,795,321-byte Wasm SHA-256
+`47a18c5313a9d3b0cdbb626c1e9aad67ccf111f94c5f121985e928d9c3835ce7`.
+The checkout HEAD was `908d989d222ed65ee687c9ba1120c412b0c64aa7`;
+the shared build and working tree are recorded separately and are not claimed
+equivalent to that published commit. Pilot/VFS state stayed in this isolated
+browser process/profile, never in the original fixture.
+
+First training cockpit control remains **incomplete**. The auxiliary Puppeteer
+diagnostic connection accidentally applied its default 800x600 viewport to the
+existing 1024x768 page; the subsequent screenshot temporarily showed the larger
+layout, and the Play click missed the smaller live canvas. This is a harness
+limitation, not an emulator input defect. Before a guarded viewport correction
+could execute, the native supervisor received SIGTERM at
+2026-12-12T14:39:14.631Z, before its 14:45:22 deadline. The sender is unknown;
+24 outgoing audit records describe propagation after receipt only. The scope
+closed with native status 143, `leaked:false`, browser SIGKILL with both pipe
+EOFs, loopback server closed and owned temporary profile removed. Guest memory
+release acknowledgement is unknown. Follow-up guards refused locally without
+contacting the closed endpoint. No second loading run was made under the
+one-initial/causal-candidate limit, no code was changed, and no cockpit input,
+firing, deeper navigation or mission completion is claimed.
