@@ -292,3 +292,69 @@ persistence or Windows parity claim is added. No new EULA acceptance, public
 deployment, Boat box or workers. Evidence retains the signal audit, exact
 served-byte receipts, selected title screenshots, native closure, recovery
 recipe, package pins and tests; `result.json` is written last.
+
+## Character-selection coordinate investigation (2026-12-12; UNKNOWN)
+
+Run `hock-character-selection-input-runtime-fix-20261212T4116` first inspected
+both retained 4096 title PNGs offline. The old CSS `(90,600)` lies inside the
+visible left character's torso, approximately CSS x75..104 / y536..678. The
+recorded canvas backing size 640×612 and CSS rectangle `(10,164,597,571)` map
+that point to screen `(85.76,467.31)`, consistent with the recorded renderer
+`(85,467)`. This is evidence against an off-character page-coordinate mistake;
+it does not establish the game's private hit-test rectangle. The old log did
+not retain WM lParam or actual owner Get/Dispatch/callback completion. Neither
+the black background nor a host dequeue alone establishes those facts.
+
+One fresh registered local browser investigation served published Git
+`1deeafd5ba2b418215ad3a9902a03a10bffa7a9f`, including supervisor audit propagation
+`cca4c26d9`, and module `54df14dc42e770c5d24b9c2e24aa9a3871d385c2f8dbe4ca2ce3d520ccdd09e8`.
+Every one of that retained module's 158 compiler-input hashes matched the
+published Git inputs. A fresh full build passed but included another owner's
+unpublished FullPath work, so that newly built module was deliberately not the
+browser artifact. Published source responses and the actual WASM response were
+pinned separately. All 39 originals / 2,224,918 bytes and the 38-companion C:\
+inventory remained unchanged; no media recovery or candidate state writes.
+
+The inspected fresh title had the same viewport and canvas geometry. Its actual
+Win32 client origin was `(4,80)`, extent 632×493, HWND `0x10001`, owning TID 1.
+A single selection click at the verified visible torso used the historical
+ordinary-selection route's 250 ms hold. Host dequeue records give client
+`(81,387)`, lParam `0x01830051`, for the move and DOWN; the NCHITTEST record uses
+screen coordinates separately. The existing native USER causal observer records
+TID 1 PeekMessage with PM_REMOVE accepting the DOWN (`0x201`). These records
+belong to the failed diagnostic scope described next, not a clean successful
+selection or callback-completion qualification.
+
+The run-only API-entry logger was faulty: it passed a SharedArrayBuffer-backed
+view directly to TextDecoder. Chrome rejected that view with TypeError at
+13:29:21.050Z, before the selection gesture finished. This is an authored
+instrumentation failure, not a reproduced generic input/USER/GDI/callback
+blocker. The planned gesture's mouse.up call completed, but its DOM UP,
+owner-queue UP, neutral state, selection transition and callback result are not
+proved in a clean scope. A later post-error reply reports host button mask zero
+and an empty renderer queue, but cannot repair the failed causal observation.
+The immediate input sample contains no UP; the attempted after-input JSON
+serialized as `undefined`, and its PNG still shows character selection
+with the diagnostic errors in the log. No clean post-failure observation or
+emulator fix is inferred. The controller closed the process scope automatically
+at 13:29:21.836Z; a later local stop-file request was never consumed. There was
+no original restart, gameplay action, score objective or stale-endpoint contact.
+
+The browser exited 0 with both pipes at EOF, its private server closed and
+profile removed. Native supervision reports child exit 1, no incoming signal,
+no deadline/disk trigger and no tracked leak; guest-memory release acknowledgement
+is unavailable. The new own-path signalAudit option was enabled with nested
+inheritance; no outgoing send was recorded and no sender/delivery join exists.
+Historical 4096 SIGTERM attribution therefore remains UNKNOWN. Windows 98 plain
+RET semantics remain pending the real-VM probe `60541ae9e`.
+
+Node 24.18.1 locked full build and nine focused checks passed, including LoadPE
+caller gate and its regression test, registration metadata, placement, Worker
+input slots, foreground routing and clock-domain checks. Historical intake
+package replay explicitly skipped; the current exact 39-file pins were checked
+separately. An initial build-pin helper rejected the unrelated unpublished
+compiler input; that failure is retained, not relabeled as a game regression.
+Only these findings are committed. No production input, renderer, callback,
+clock/audio default, registry or original binary was changed. First gameplay
+control remains UNKNOWN; no performance, full-game, Windows-parity or public
+release claim. No Boat box was created.
