@@ -79,3 +79,57 @@ level. 196ea863c makes LZRead/LZOpenFile/LZInit park like ReadFile; the level
 now loads in the page (Threads, WebGL). Reproduce the browser's file policy
 headless with `--lazy-ranges=5`; diffing the eager and lazy runs' file
 accesses (`tres-lazydiff.sh` in the evidence folder) is what found it.
+
+## Current default browser: first short walk (2026-12-12)
+
+Published main `cce689c72ff93bf848db720381354634d7a76a6d`, freshly built with
+Node 24.18.1 under the build lock, reached the original menu, **Play Demo**,
+the actual **World Initialization / Level File Copy** screen, and the first
+world. All 157 compiler inputs matched that commit; module SHA-256 was
+`96523c8d7644aa4f84a130f36cfabd2176e64aaa967c9b546696cbdf7dd67d9b`.
+The registered app used its normal `C:\demo` layout, 512 MiB, default Worker
+threads, deadline clock, audio and page renderer settings. No saved state,
+clock override, guest inspection, new guest patch or compatibility change was
+used. The existing reserved-page, unaligned-commit, x87 and lazy-LZ32 fixes
+were preserved. The AudioContext was running at 22,050 Hz; physical audibility
+was not assessed. The renderer observer saw no D3D render endpoint, so this
+run does not establish a hardware-renderer result.
+
+After two no-input world observations, exactly one trusted browser **S**
+keydown/keyup pair (204.68 ms, requested 200 ms) used the game's walk control.
+Nearby crate edges and ground texture moved slightly relative to the distant
+hills; their displacement remained in the later no-input frame. The camera
+also settled between release and that frame, so neither a distance nor exact
+zero post-release velocity is claimed. The later frame showed the ordinary
+`Press 'Q' to jump` prompt. The run stopped there, without another gameplay
+action. No W, turn, jump, firing, object interaction, fall probe or deeper play
+was attempted. No generic compatibility blocker was demonstrated, so only
+these notes changed.
+
+The initially empty candidate tree was recovered missing-only from the exact
+31,214,964-byte ZIP above: 200 original members, no surviving or zero-byte
+files to overwrite. The missing MSVCIRT was recovered from the pinned VC6
+wrapper and inner redistributable in `test/binaries/dlls/SOURCES.md`; its
+77,878 bytes matched SHA-256
+`647f7534aaaedffa93534e4cb9b24bfcf91524828ff0364d88973be58139e255`.
+Original SMACKW32 and MSVCRT were used. All originals and the generated
+size-accurate browser manifest remained unchanged after the runs. The supplied
+readme and installation instructions were read; no redistribution grant was
+found. Local only, no deployment, native installer **untested** (the supplied
+instructions say to unzip and run the executable).
+
+An earlier browser scope reached Play Demo but the observer stopped it on
+`worker thread 2 exited (unexpected-eip=0)`. Host source treats this as a
+thread-scoped exit with code 1 and retires that Worker; it does not stop the
+main host. Its guest cause remains unknown. That scope was closed before a
+separate fresh ordinary launch; a later command was refused locally without
+contacting the closed endpoint. The same diagnostic occurred in the second
+run, followed by replacement of the thread and successful world entry and
+the short walk. This is retained as a caveat, not described as a fixed or
+proven-benign thread exit. Both browser scopes released memory, exited with
+both output EOFs, and closed their server and temporary profile. The first
+native scope exited 1 because of the observer; the successful scope exited 0.
+
+Evidence: `scratch/runs/trespasser-current-browser-runtime-blocker-fix-20261212T3860/`
+(source/media pins, fresh build and LoadPE gate, trusted input journal, six
+selected PNGs, failed-scope record, native receipts and closure checks).
