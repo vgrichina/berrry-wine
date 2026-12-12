@@ -205,3 +205,10 @@ do not independently qualify historical Windows behavior or audio quality.
 
 Evidence: `scratch/runs/jardinains-browser-first-control-runtime-fix-20261212T3992/`
 (`recovery.json`, `verified.json`, both closed browser scopes and selected PNGs).
+
+## First-serve attempt stopped before input (2026-12-12)
+
+[Bounded first-serve attempt](jardinains-browser-first-serve-20261212.md): one
+current default browser reached Easy/Level 1, score 0, three lives and a stable
+parked ball. Actual primary SIGTERM closed the scope before acquisition or serve;
+ball/brick response and graceful retirement remain unknown. No retry or core fix.
