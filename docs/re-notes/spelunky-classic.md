@@ -115,6 +115,18 @@ Route = rtd, `--branch-clock --d3d9-gps=null`, window 28401 → 29400 from a
   3× needs the GML tree walk itself (0x52786c / 0x5277c0 / 0x5265a4 /
   0x527530) evaluated natively, which means exact per-path branch-clock
   charges through the recursion and the builtin-var getters.
+- **Built and measured 2026-12-12: the service op does not pay**
+  (`docs/uop-tier-design.md` §39). It is `--uop-opt 0x10000000`, off by
+  default.
+  - Inside programs it runs 132.6 M helpers per window and declines 12.8 M,
+    exact. Enters fall 191.3 M → 102.1 M.
+  - Window instructions go up by 0.31% over ctl, and up by 1.4% over the
+    SEH push alone. The main thread's wasm time moves −2..−4%.
+  - The blocks that now run in the tier cost what they cost threaded, so
+    tier enter/exit was never the 19% of instructions the profile
+    suggested.
+  - The SEH push (0x4000000) alone is −1.04% instructions, exact. It is
+    now on by default (mask 0x66ffdb7).
 
 ## Level per-frame cost and the music thread's code cache (2026-12-11)
 

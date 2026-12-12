@@ -115,7 +115,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // LEAVE (07e kind 33; on by default, --no-uop-leave or `uopLeave: false`).
   const uopLeaveWanted = () => uopWanted() && !hasFlag('no-uop-leave') && (appPolicy() || {}).uopLeave !== false;
   // Trace heads (on by default; --no-uop-trace-heads or `uopTraceHeads: false`
-  // on the app turns them off; --uop-trace-heads=MIN,MAX sets the limits): a hot
+  // on the app turns them off; --uop-trace-heads=MIN,MAX[,CHAINED] sets the limits,
+  // CHAINED the floor of a trace holding a RET or chaining call edge, default 3): a hot
   // head with no back edge is lowered as a forward trace -- straight-line
   // code, both arms of a branch, calls and rets to an in-region call -- of
   // MIN..MAX instructions (default 8..160) instead of declined as no-backedge
@@ -124,8 +125,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const traceWanted = () => uopWanted() && !hasFlag('no-uop-trace-heads') &&
     (appPolicy() || {}).uopTraceHeads !== false;
   const TRACE_LIMITS = (() => {
-    const [mn = '0', mx = '0'] = (UOP_TRACE_ARG && UOP_TRACE_ARG !== 'true' ? UOP_TRACE_ARG : '').split(',');
-    return [parseInt(mn, 10) || 0, parseInt(mx, 10) || 0];
+    const [mn = '0', mx = '0', ch = '0'] = (UOP_TRACE_ARG && UOP_TRACE_ARG !== 'true' ? UOP_TRACE_ARG : '').split(',');
+    return [parseInt(mn, 10) || 0, parseInt(mx, 10) || 0, parseInt(ch, 10) || 0];
   })();
   // --uop-poor-work=N: the x86 instructions per entry a trace program must
   // average to escape the poor-program retirement (07d $uop_poor_check,
@@ -444,7 +445,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
     if (traceWanted()) {
-      if (TRACE_LIMITS[0] || TRACE_LIMITS[1]) inheritWasm('set_uop_trace_limits', TRACE_LIMITS[0], TRACE_LIMITS[1]);
+      if (TRACE_LIMITS.some(Boolean)) inheritWasm('set_uop_trace_limits', ...TRACE_LIMITS);
     }
     if (UOP_CENSUS) inheritWasm('set_uop_census', 1);
     if (UOP_POOR_WORK !== null) inheritWasm('set_uop_poor_work', Number(UOP_POOR_WORK) | 0);
@@ -517,7 +518,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (available('set_uop_muldiv')) set('set_uop_muldiv', muldivMask());
       if (available('set_uop_intx')) set('set_uop_intx', intxWanted() ? 1 : 0);
       if (traceWanted() && available('set_uop_trace_limits')) {
-        if (TRACE_LIMITS[0] || TRACE_LIMITS[1]) set('set_uop_trace_limits', TRACE_LIMITS[0], TRACE_LIMITS[1]);
+        if (TRACE_LIMITS.some(Boolean)) set('set_uop_trace_limits', ...TRACE_LIMITS);
       }
       enablesUop = true;
     }
@@ -717,6 +718,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       }
       // --uop-opt 0x2000000 TLB (07d uop_tlb_stat): 64KB blocks remembered by
       // re-guards, window misses served from them inline, re-guards left
+      // --uop-opt 0x10000000 DFOLD (07d uop_dfold_stat): Delphi helper
+      // records compiled, helpers run inside programs, entries left at the
+      // head check (epoch, recorder, a zero return address), helper declines
+      if (x.uop_dfold_stat) log(`uop dfold: records=${x.uop_dfold_stat(3) >>> 0} runs=${x.uop_dfold_stat(0) >>> 0} ` +
+        `head-outs=${x.uop_dfold_stat(1) >>> 0} declines=${x.uop_dfold_stat(2) >>> 0}`);
       if (x.uop_tlb_stat) log(`uop tlb: fills=${x.uop_tlb_stat(0) >>> 0} hits=${x.uop_tlb_stat(1) >>> 0} reguards=${x.uop_tlb_stat(2) >>> 0}`);
       // --uop-census: program exits by class (07d XTAG, 07e $uc_xclass);
       // +16 the exit lands inside --uop-xrange, +32 a program exists there

@@ -883,6 +883,13 @@ x87 interpreter ~14%, D3D front end ~9%, hot gate ~7%, Win32 API ~4%.
   window needs `--branch-clock` on both the snapshot and the run to compare arms: without
   it each build's snapshot is a different guest state (−3.7% instructions between two
   builds that differ only in a header size).
+* **Short ret/call heads, measured 2026-12-12** (`docs/uop-tier-design.md` §39.4): a
+  boot census puts `declined:no-backedge` at only 2.7% of threaded entries (107 heads,
+  e.g. `mov eax,1; ret` at 0x5b3d32). Lowering the chained trace floor to 1
+  (`--uop-trace-heads=8,160,1`) admits them, but they retire poor (poor 14.3% → 16.6%),
+  and instructions are +0.17% (null). The bigger class is `poor` (14.3%): call-cut traces
+  at about one block per entry. Window instructions are bimodal per run (49.1G or 52.2G
+  with an identical ledger), so compare minima or medians over 4+ reps.
 * `_getptd` (exe+0x5c4f80, 5 blocks, 5% of block entries, ~22 calls per batch) costs
   nothing visible: its GetLastError/TlsGetValue/SetLastError are WAT fast paths.
 

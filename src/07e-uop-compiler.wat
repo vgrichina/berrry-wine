@@ -773,10 +773,12 @@
   ;;         operand's displacement (+40 flag 0x200), the program stamped
   ;;         with fs_base. No ESP-based operand (the stack analyses assume
   ;;         SS), no LEA (which ignores the segment), no string op.
+  ;;   0x4000000 (with 0x020) 64 FF /6, push dword fs:[r]: the Delphi/MSVC
+  ;;         SEH frame link, fs_base folded into the source operand only
   (global $uc_st_lock (mut i32) (i32.const 0))
   (global $uc_st_fs (mut i32) (i32.const 0))
   (func $uc_decode (param $addr i32) (param $R i32)
-    (local $b i32) (local $k i32) (local $m i32) (local $ok i32) (local $j i32) (local $o i32)
+    (local $b i32)
     (local.set $b (call $uc_rd8 (local.get $addr)))
     (if (i32.and (i32.eqz (global.get $code16))
           (i32.or
@@ -785,64 +787,87 @@
                        (i32.eqz (i32.load (global.get $LOCK_MODE)))))
             (i32.and (i32.eq (local.get $b) (i32.const 0x64))
                      (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x20)) (i32.const 0)))))
+      (then (if (call $uc_decode_pfx (local.get $addr) (local.get $R) (local.get $b)) (then (return)))))
+    (call $uc_decode1 (local.get $addr) (local.get $R)))
+
+  ;; $uc_decode's prefixed forms, out of line so that $uc_decode itself (run
+  ;; for every instruction a compile scans) stays small enough to inline: 1
+  ;; the record is the prefixed instruction, 0 decode it plainly.
+  (func $uc_decode_pfx (param $addr i32) (param $R i32) (param $b i32) (result i32)
+    (local $k i32) (local $m i32) (local $ok i32) (local $j i32) (local $o i32)
+    (call $uc_decode1 (i32.add (local.get $addr) (i32.const 1)) (local.get $R))
+    (local.set $k (call $uc_kind (local.get $R)))
+    (local.set $m (call $uc_is_mem (i32.add (local.get $R) (i32.const 56))))
+    (if (i32.eq (local.get $b) (i32.const 0xF0))
       (then
-        (call $uc_decode1 (i32.add (local.get $addr) (i32.const 1)) (local.get $R))
-        (local.set $k (call $uc_kind (local.get $R)))
-        (local.set $m (call $uc_is_mem (i32.add (local.get $R) (i32.const 56))))
-        (if (i32.eq (local.get $b) (i32.const 0xF0))
-          (then
-            (local.set $ok (i32.and (local.get $m)
-              (i32.or (i32.or (i32.and (i32.eq (local.get $k) (i32.const 1))
-                                       (i32.ne (i32.load offset=12 (local.get $R)) (i32.const 7)))
-                              (i32.or (i32.eq (local.get $k) (i32.const 2)) (i32.eq (local.get $k) (i32.const 3))))
-                      (i32.or (i32.or (i32.eq (local.get $k) (i32.const 12)) (i32.eq (local.get $k) (i32.const 13)))
-                              (i32.eq (local.get $k) (i32.const 8))))))
-            (if (local.get $ok)
-              (then (i32.store offset=40 (local.get $R)
-                      (i32.or (i32.load offset=40 (local.get $R)) (i32.const 0x100)))
-                    (global.set $uc_st_lock (i32.const 1)))))
-          (else
-            (local.set $ok
-              (i32.or (i32.or (i32.or (i32.eq (local.get $k) (i32.const 1)) (i32.eq (local.get $k) (i32.const 2)))
-                              (i32.or (i32.eq (local.get $k) (i32.const 3)) (i32.eq (local.get $k) (i32.const 4))))
-                      (i32.or (i32.or (i32.eq (local.get $k) (i32.const 5)) (i32.eq (local.get $k) (i32.const 8)))
-                              (i32.or (i32.or (i32.eq (local.get $k) (i32.const 11)) (i32.eq (local.get $k) (i32.const 12)))
-                                      (i32.or (i32.or (i32.eq (local.get $k) (i32.const 13)) (i32.eq (local.get $k) (i32.const 14)))
-                                              (i32.or (i32.eq (local.get $k) (i32.const 17)) (i32.eq (local.get $k) (i32.const 19))))))))
-            ;; some operand is memory, none is ESP-based
-            (local.set $m (i32.const 0))
-            (local.set $j (i32.const 0))
-            (block $od (loop $ol
-              (br_if $od (i32.ge_u (local.get $j) (i32.const 3)))
-              (local.set $o (i32.add (local.get $R) (i32.add (i32.const 56) (i32.mul (local.get $j) (i32.const 24)))))
-              (if (call $uc_is_mem (local.get $o))
-                (then (local.set $m (i32.const 1))
-                      (if (i32.or (i32.eq (i32.load offset=4 (local.get $o)) (i32.const 4))
-                                  (i32.eq (i32.load offset=8 (local.get $o)) (i32.const 4)))
-                        (then (local.set $ok (i32.const 0))))))
-              (local.set $j (i32.add (local.get $j) (i32.const 1)))
-              (br $ol)))
-            (local.set $ok (i32.and (local.get $ok) (local.get $m)))
-            (if (local.get $ok)
-              (then
-                (local.set $j (i32.const 0))
-                (block $fd (loop $fl
-                  (br_if $fd (i32.ge_u (local.get $j) (i32.const 3)))
-                  (local.set $o (i32.add (local.get $R) (i32.add (i32.const 56) (i32.mul (local.get $j) (i32.const 24)))))
-                  (if (call $uc_is_mem (local.get $o))
-                    (then (i32.store offset=16 (local.get $o)
-                            (i32.add (i32.load offset=16 (local.get $o)) (global.get $fs_base)))))
-                  (local.set $j (i32.add (local.get $j) (i32.const 1)))
-                  (br $fl)))
+        (local.set $ok (i32.and (local.get $m)
+          (i32.or (i32.or (i32.and (i32.eq (local.get $k) (i32.const 1))
+                                   (i32.ne (i32.load offset=12 (local.get $R)) (i32.const 7)))
+                          (i32.or (i32.eq (local.get $k) (i32.const 2)) (i32.eq (local.get $k) (i32.const 3))))
+                  (i32.or (i32.or (i32.eq (local.get $k) (i32.const 12)) (i32.eq (local.get $k) (i32.const 13)))
+                          (i32.eq (local.get $k) (i32.const 8))))))
+        (if (local.get $ok)
+          (then (i32.store offset=40 (local.get $R)
+                  (i32.or (i32.load offset=40 (local.get $R)) (i32.const 0x100)))
+                (global.set $uc_st_lock (i32.const 1)))))
+      (else (if (i32.and (i32.eq (local.get $k) (i32.const 21))
+                         (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x4000000)) (i32.const 0)))
+      ;; --uop-opt 0x4000000: FS: push m32 (the SEH frame link, push
+      ;; dword fs:[r]): fs_base goes into O0 only -- O1 is the SS stack
+      ;; slot the push writes. O0 must be memory and not ESP-based.
+      (then
+        (local.set $o (i32.add (local.get $R) (i32.const 56)))
+        (local.set $ok (i32.and (call $uc_is_mem (local.get $o))
+                         (i32.and (i32.ne (i32.load offset=4 (local.get $o)) (i32.const 4))
+                                  (i32.ne (i32.load offset=8 (local.get $o)) (i32.const 4)))))
+        (if (local.get $ok)
+          (then (i32.store offset=16 (local.get $o)
+                  (i32.add (i32.load offset=16 (local.get $o)) (global.get $fs_base)))
                 (i32.store offset=40 (local.get $R)
                   (i32.or (i32.load offset=40 (local.get $R)) (i32.const 0x200)))
-                (global.set $uc_st_fs (i32.const 1))))))
+                (global.set $uc_st_fs (i32.const 1)))))
+      (else
+        (local.set $ok
+          (i32.or (i32.or (i32.or (i32.eq (local.get $k) (i32.const 1)) (i32.eq (local.get $k) (i32.const 2)))
+                          (i32.or (i32.eq (local.get $k) (i32.const 3)) (i32.eq (local.get $k) (i32.const 4))))
+                  (i32.or (i32.or (i32.eq (local.get $k) (i32.const 5)) (i32.eq (local.get $k) (i32.const 8)))
+                          (i32.or (i32.or (i32.eq (local.get $k) (i32.const 11)) (i32.eq (local.get $k) (i32.const 12)))
+                                  (i32.or (i32.or (i32.eq (local.get $k) (i32.const 13)) (i32.eq (local.get $k) (i32.const 14)))
+                                          (i32.or (i32.eq (local.get $k) (i32.const 17)) (i32.eq (local.get $k) (i32.const 19))))))))
+        ;; some operand is memory, none is ESP-based
+        (local.set $m (i32.const 0))
+        (local.set $j (i32.const 0))
+        (block $od (loop $ol
+          (br_if $od (i32.ge_u (local.get $j) (i32.const 3)))
+          (local.set $o (i32.add (local.get $R) (i32.add (i32.const 56) (i32.mul (local.get $j) (i32.const 24)))))
+          (if (call $uc_is_mem (local.get $o))
+            (then (local.set $m (i32.const 1))
+                  (if (i32.or (i32.eq (i32.load offset=4 (local.get $o)) (i32.const 4))
+                              (i32.eq (i32.load offset=8 (local.get $o)) (i32.const 4)))
+                    (then (local.set $ok (i32.const 0))))))
+          (local.set $j (i32.add (local.get $j) (i32.const 1)))
+          (br $ol)))
+        (local.set $ok (i32.and (local.get $ok) (local.get $m)))
         (if (local.get $ok)
-          (then (i32.store (local.get $R) (local.get $addr))
-                (i32.store offset=52 (local.get $R)
-                  (i32.sub (i32.load offset=4 (local.get $R)) (local.get $addr)))
-                (return)))))
-    (call $uc_decode1 (local.get $addr) (local.get $R)))
+          (then
+            (local.set $j (i32.const 0))
+            (block $fd (loop $fl
+              (br_if $fd (i32.ge_u (local.get $j) (i32.const 3)))
+              (local.set $o (i32.add (local.get $R) (i32.add (i32.const 56) (i32.mul (local.get $j) (i32.const 24)))))
+              (if (call $uc_is_mem (local.get $o))
+                (then (i32.store offset=16 (local.get $o)
+                        (i32.add (i32.load offset=16 (local.get $o)) (global.get $fs_base)))))
+              (local.set $j (i32.add (local.get $j) (i32.const 1)))
+              (br $fl)))
+            (i32.store offset=40 (local.get $R)
+              (i32.or (i32.load offset=40 (local.get $R)) (i32.const 0x200)))
+            (global.set $uc_st_fs (i32.const 1))))))))
+    (if (local.get $ok)
+      (then (i32.store (local.get $R) (local.get $addr))
+            (i32.store offset=52 (local.get $R)
+              (i32.sub (i32.load offset=4 (local.get $R)) (local.get $addr)))
+            (return (i32.const 1))))
+    (i32.const 0))
 
   (func $uc_decode1 (param $addr i32) (param $R i32)
     (local $p i32) (local $v i32) (local $b i32) (local $n i32) (local $form i32)
@@ -1597,6 +1622,40 @@
                 (return)))))
     (call $uc_unsup (local.get $R)))
 
+  ;; --uop-opt 0x10000000: the Delphi helper entry R holds (its decode
+  ;; replaced) as a RET record -- kind 24, [esp] in O1, its candidates from
+  ;; $uc_ret_targets as any RET's -- marked by the 395 op word at +32 and
+  ;; the helper groups' epoch at +36. 0: not one 07d DFOLD runs (a GM fold,
+  ;; no op, 16-bit code, or --aggressive-stack, whose elided pushes the
+  ;; helper's own memory reads could miss), nor at the head: a program that
+  ;; is the helper alone only adds an enter to threaded op 395.
+  (func $uc_dfold_rec (param $R i32) (param $head i32) (result i32)
+    (local $op i32) (local $id i32) (local $a i32)
+    (if (i32.or (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x10000000)))
+                (i32.or (global.get $uc_aggr) (global.get $code16)))
+      (then (return (i32.const 0))))
+    (local.set $a (i32.load (local.get $R)))
+    (if (i32.eq (local.get $a) (local.get $head)) (then (return (i32.const 0))))
+    (local.set $op (call $dfold_op (local.get $a)))
+    (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
+    (if (i32.or (i32.ne (i32.and (local.get $op) (i32.const 0x400)) (i32.const 0))
+                (i32.eqz (i32.or (i32.eq (local.get $id) (i32.const 29))
+                                 (i32.and (i32.ne (local.get $id) (i32.const 0)) (i32.le_u (local.get $id) (i32.const 9))))))
+      (then (return (i32.const 0))))
+    (memory.fill (i32.add (local.get $R) (i32.const 12)) (i32.const 0) (i32.const 216))
+    (memory.fill (i32.add (local.get $R) (i32.const 232)) (i32.const 0) (i32.const 24))
+    (call $uc_stack_slot (i32.add (local.get $R) (i32.const 80)) (i32.const 0))
+    (i32.store offset=16 (local.get $R) (i32.const 32))
+    (i32.store offset=32 (local.get $R) (local.get $op))
+    (i32.store offset=36 (local.get $R) (global.get $dfold_epoch))
+    (call $uc_fin (local.get $R) (i32.const 24) (i32.add (local.get $a) (i32.const 1)))
+    (global.set $uc_n_dfold (i32.add (global.get $uc_n_dfold) (i32.const 1)))
+    (i32.const 1))
+  (global $uc_n_dfold (mut i32) (i32.const 0))
+  (func $uc_is_dfold (param $R i32) (result i32)
+    (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
+             (i32.ne (i32.load offset=32 (local.get $R)) (i32.const 0))))
+
   ;; A stack slot operand: [esp + disp], 32 bits.
   (func $uc_stack_slot (param $o i32) (param $disp i32)
     (i32.store (local.get $o) (i32.const 2))
@@ -1780,6 +1839,8 @@
     ;; push, call, ret move ESP; pop also writes its register
     (if (i32.eq (local.get $k) (i32.const 22))
       (then (return (i32.or (i32.const 16) (call $uc_regbit (i32.add (local.get $R) (i32.const 56)))))))
+    ;; a Delphi helper and its RET (07d DFOLD) leave EAX ECX EDX as its body does
+    (if (call $uc_is_dfold (local.get $R)) (then (return (i32.const 23))))
     (if (i32.or (i32.eq (local.get $k) (i32.const 21))
                 (i32.or (i32.eq (local.get $k) (i32.const 23)) (i32.eq (local.get $k) (i32.const 24))))
       (then (return (i32.const 16))))
@@ -1833,6 +1894,9 @@
   (func $uc_flag_class (param $R i32) (result i32)
     (local $k i32)
     (local.set $k (call $uc_kind (local.get $R)))
+    ;; 07d DFOLD: the incoming record goes to the globals first, then the
+    ;; helper writes whatever its body would
+    (if (call $uc_is_dfold (local.get $R)) (then (return (i32.const 3))))
     (if (i32.or (i32.or (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 20)))
                         (i32.or (i32.eq (local.get $k) (i32.const 25)) (i32.eq (local.get $k) (i32.const 35))))
                 (i32.or (i32.eq (local.get $k) (i32.const 37)) (i32.eq (local.get $k) (i32.const 38))))
@@ -2422,9 +2486,12 @@
       (if (i32.eq (local.get $a) (global.get $logical_frame_addr))
         (then (call $uc_unsup (local.get $R))))
       ;; A Delphi helper entry runs as its native threaded op (10-helpers-
-      ;; delphi-fold.wat), so a program exits to it rather than lowering it.
+      ;; delphi-fold.wat), so a program exits to it rather than lowering it
+      ;; -- or, under --uop-opt 0x10000000, runs that op and the RET after it
+      ;; as 07d DFOLD ($uc_dfold_rec).
       (if (call $dfold_at (local.get $a))
-        (then (call $uc_unsup (local.get $R))))
+        (then (if (i32.eqz (call $uc_dfold_rec (local.get $R) (local.get $head)))
+                (then (call $uc_unsup (local.get $R))))))
       (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 28))
         (then (call $uc_jt_targets (local.get $R))))
       (br_if $l (i32.eqz (call $uc_kind (local.get $R))))
@@ -2747,10 +2814,10 @@
   ;; The fewest instructions a trace is worth. --uop-opt 0x400000 (with
   ;; 0x200000): a trace holding a RET or a class-3..5 call edge is entered
   ;; and left by chains (EXITC/EXITI in, EXITR out) that cost no enter and
-  ;; no exit, so $UC_TRACE_MIN_CHAINED of them already pay; one entered
+  ;; no exit, so $uc_trace_min_chained of them already pay; one entered
   ;; from threaded code and doing nothing is still retired by
   ;; $uop_poor_check.
-  (global $UC_TRACE_MIN_CHAINED i32 (i32.const 3))
+  (global $uc_trace_min_chained (mut i32) (i32.const 3))
   (func $uc_trace_floor (result i32)
     (local $k i32) (local $R i32)
     (if (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x600000)) (i32.const 0x600000))
@@ -2763,8 +2830,8 @@
       (if (i32.or (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
                   (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
                            (i32.ge_u (i32.load offset=12 (local.get $R)) (i32.const 3))))
-        (then (return (select (global.get $UC_TRACE_MIN_CHAINED) (global.get $uc_trace_min)
-                              (i32.lt_u (global.get $UC_TRACE_MIN_CHAINED) (global.get $uc_trace_min))))))
+        (then (return (select (global.get $uc_trace_min_chained) (global.get $uc_trace_min)
+                              (i32.lt_u (global.get $uc_trace_min_chained) (global.get $uc_trace_min))))))
       (br $l)))
     (global.get $uc_trace_min))
 
@@ -6528,6 +6595,60 @@
       (br $l)))
     (i32.const 0))
 
+  ;; --uop-opt 0x10000000: a Delphi helper entry ($uc_dfold_rec) in state (m
+  ;; md c cd). The incoming record goes to the globals (a native path may
+  ;; keep flags it does not write); 07d DFOLD runs the helper and the RET's
+  ;; pop into temp t, or leaves at the entry through the deopt stub with
+  ;; nothing done. After it the flags are the globals', ESP is released, and
+  ;; t is compared with each candidate as $uc_emit_ret does (CHK, JMP); any
+  ;; other address leaves through EXITR from t (07d's RETX form), which
+  ;; charges the RET's block.
+  (func $uc_emit_dfold (param $R i32) (param $pfx i32) (param $peel i32)
+      (param $m i32) (param $md i32) (param $c i32) (param $cd i32) (result i32)
+    (local $t i64) (local $d i64) (local $j i32) (local $n i32) (local $cand i32)
+    (local $alt i64) (local $dest i64) (local $err i32) (local $x i64) (local $ex i64)
+    (local.set $x (call $uc_xstub))
+    (local.set $err (call $uc_rec (local.get $m) (local.get $md) (local.get $c) (local.get $cd)))
+    (if (local.get $err) (then (return (local.get $err))))
+    (local.set $t (call $uc_scratch))
+    (call $uc_emit (i32.const 151) (i32.const 5)
+      (call $uc_aN (i32.load offset=32 (local.get $R))) (call $uc_aN (i32.load (local.get $R)))
+      (call $uc_aN (i32.load offset=36 (local.get $R))) (local.get $t) (local.get $x)
+      (i64.const 0) (i64.const 0))
+    (global.set $uc_sm (global.get $UC_G)) (global.set $uc_smd (i32.const 0))
+    (global.set $uc_sc (global.get $UC_G)) (global.set $uc_scd (i32.const 0))
+    (local.set $ex (call $uc_stub_get (i32.const 3) (i32.wrap_i64 (local.get $t)) (i32.const 0) (i32.const 0)
+                     (global.get $UC_G) (i32.const 0) (global.get $UC_G) (i32.const 0)))
+    (local.set $n (call $uc_nsucc (local.get $R)))
+    (if (i32.eqz (local.get $n))
+      (then (call $uc_o1 (i32.const 62) (local.get $ex))
+            (return (i32.const 0))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $j) (local.get $n)))
+      (local.set $cand (call $uc_succ (local.get $R) (local.get $j)))
+      (local.set $d (call $uc_scratch))
+      (call $uc_o3 (i32.const 42) (local.get $d) (local.get $t) (call $uc_aN (local.get $cand)))
+      (local.set $alt (call $uc_aLc (i32.add (local.get $pfx) (i32.const 6))
+                                    (i32.add (i32.load (local.get $R)) (local.get $j)) (call $uc_ctx (local.get $R))))
+      (call $uc_o2 (i32.const 64) (local.get $d)
+        (if (result i64) (i32.lt_u (i32.add (local.get $j) (i32.const 1)) (local.get $n))
+          (then (local.get $alt)) (else (local.get $ex))))
+      (global.set $uc_sm (global.get $UC_G)) (global.set $uc_smd (i32.const 0))
+      (global.set $uc_sc (global.get $UC_G)) (global.set $uc_scd (i32.const 0))
+      (local.set $err (call $uc_check (i32.const 1) (local.get $cand) (i32.const 0) (i32.const 0)))
+      (if (local.get $err) (then (return (local.get $err))))
+      (local.set $dest
+        (if (result i64) (call $uc_in_loopc (local.get $cand) (call $uc_sctx (local.get $R) (local.get $j)))
+          (then (call $uc_tl (local.get $pfx) (local.get $peel) (local.get $cand) (call $uc_sctx (local.get $R) (local.get $j))))
+          (else (call $uc_stub_get (i32.const 0) (local.get $cand) (i32.const 0) (i32.const 0)
+                  (global.get $UC_G) (i32.const 0) (global.get $UC_G) (i32.const 0)))))
+      (call $uc_o1 (i32.const 25) (local.get $dest))
+      (if (i32.lt_u (i32.add (local.get $j) (i32.const 1)) (local.get $n))
+        (then (call $uc_label (local.get $alt))))
+      (local.set $j (i32.add (local.get $j) (i32.const 1)))
+      (br $l)))
+    (i32.const 0))
+
   ;; A table jump (kind 28, $uc_jt_targets): load the entry, then
   ;;   JTBL idx n x ; GOTO arm0 ... GOTO arm(n-1)
   ;; and arm i re-checks that the entry still holds what the table held at
@@ -6653,6 +6774,13 @@
                 (then
                   (local.set $err (call $uc_emit_jtbl (local.get $R) (local.get $pfx) (local.get $peel) (local.get $rae)
                                                       (local.get $m) (local.get $md) (local.get $c) (local.get $cd)))
+                  (if (local.get $err) (then (return (local.get $err))))
+                  (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                  (br $iloop)))
+              (if (call $uc_is_dfold (local.get $R))
+                (then
+                  (local.set $err (call $uc_emit_dfold (local.get $R) (local.get $pfx) (local.get $peel)
+                                                       (local.get $m) (local.get $md) (local.get $c) (local.get $cd)))
                   (if (local.get $err) (then (return (local.get $err))))
                   (local.set $n (i32.add (local.get $n) (i32.const 1)))
                   (br $iloop)))
@@ -8124,7 +8252,10 @@
   (func (export "get_uop_trace_heads") (result i32) (global.get $uc_trace))
   (func (export "set_uop_trace_cut") (param $on i32)
     (global.set $uc_trace_cut (i32.ne (local.get $on) (i32.const 0))))
-  (func (export "set_uop_trace_limits") (param $min i32) (param $max i32)
+  ;; chained: the floor of a trace that holds a RET or a chaining call edge
+  ;; ($uc_trace_floor; 0 keeps it, as for min and max).
+  (func (export "set_uop_trace_limits") (param $min i32) (param $max i32) (param $chained i32)
+    (if (local.get $chained) (then (global.set $uc_trace_min_chained (local.get $chained))))
     (if (local.get $min) (then (global.set $uc_trace_min (local.get $min))))
     (if (local.get $max)
       (then (global.set $uc_trace_max

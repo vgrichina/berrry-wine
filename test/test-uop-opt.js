@@ -40,7 +40,9 @@ const ARMS = [0, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0xC0, 0x140, 0x1FF,
   // TLB inline proved-block windows (0x2000000), alone, on the stack, both
   0x2000000, 0x26FFDB7, 0x36FFDB7,
   // XLDOP fused FLD m32/m64 + arithmetic m32/m64 (0x8000000), alone and on the default stack
-  1 << 27, 0xA6FFDB7];
+  1 << 27, 0xA6FFDB7,
+  // FS: push m32, the SEH frame link (0x4000000, needs 0x20), on the default stack
+  0x66FFDB7];
 
 const extraWat = String.raw`
   (func (export "test_vprotect")
@@ -202,6 +204,35 @@ async function invalidation() {
     assert.strictEqual(got, want);
     assert(st(0) > s0);
     ok('fs_base change drops the FS: program; same result');
+  }
+
+  // 0x4000000: push dword fs:[esi] (64 FF 36) is taken as a kind-21 push,
+  // fs_base in the source only (the slot it writes is SS); pop it back and
+  // store it, so a wrong segment on either side changes the buffer
+  {
+    const fs0 = e.get_fs_base() >>> 0;
+    const pushLoop = loop([[0x64, 0xFF, 0x36], [0x58], [0x89, 0x07], [0x83, 0xC6, 0x04], [0x83, 0xC7, 0x04]]);
+    e.set_fs_base(0x40);
+    e.set_uop(0); fill(); const want = run(fresh(pushLoop), R); e.set_uop(1);
+    e.set_uop_opt(0x6FFDB7);
+    assert.strictEqual(e.uop_compile(fresh(pushLoop)) >>> 0, 0, 'without 0x4000000 the FS: push is refused');
+    e.set_uop_opt(0x46FFDB7);
+    const { at, pc } = compiled(pushLoop);
+    assert.strictEqual(stamp(pc) & 2, 2, 'the program is stamped with fs_base');
+    fill(); const got = run(at, R);
+    assert.strictEqual(got, want, 'same buffer and eax as threaded code');
+    e.set_fs_base(0x80);
+    e.set_uop(0); fill(); const want2 = run(fresh(pushLoop), R); e.set_uop(1);
+    e.set_uop_opt(0x46FFDB7);
+    const c2 = compiled(pushLoop);
+    e.set_fs_base(0x40);
+    const s0 = st(0);
+    fill(); assert.strictEqual(run(c2.at, R), want, 'an fs_base change drops it; the threaded result');
+    assert(st(0) > s0);
+    assert.notStrictEqual(want, want2);
+    e.set_fs_base(fs0);
+    e.set_uop_opt(0x1FF);
+    ok('push dword fs:[r] under 0x4000000: compiled, exact, fs_base-stamped');
   }
 
   // another instance writes a folded dword: it has none of this instance's

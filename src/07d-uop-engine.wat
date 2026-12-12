@@ -204,6 +204,8 @@
   ;;                                          subop, inline on the XMM file
   ;;  134-141 native SSE memory forms         109's layout; a miss is 109's
   ;;                                          service op
+  ;;  151 DFOLD op entry epoch t x            a Delphi helper call and its RET
+  ;;                                          (--uop-opt 0x10000000, $uop_dfold)
 
   ;; The main thread's arena. Each guest thread is its own instance over the
   ;; shared memory and a program names its instance's $reg_base, so every
@@ -353,14 +355,20 @@
   ;;         compare forms run native in $uop_fast (91-101, 105), leaving
   ;;         06's exact state; any case 06 would treat specially goes to
   ;;         $svc before a write (section 10.11)
+  ;;   0x4000000 (with 0x020) FS: push m32, the Delphi/MSVC SEH frame link
+  ;;         (07e $uc_decode_pfx; uop-tier-design sections 31.4, 39)
   ;;   0x8000000 XLDOP (off): FLD m32/m64 + the next FADD/FMUL/FSUB(R)/
   ;;         FDIV(R) m32/m64 as one op (91/92's $xlo tail; uop-tier-design
   ;;         section 30)
+  ;;   0x10000000 DFOLD (off): a call into a Delphi helper entry and its RET
+  ;;         as one service op, $uop_dfold (uop-tier-design section 39)
   ;; The default mask (2026-11-30 merge-stack sweep, 12 apps, two quiet
   ;; boxes, n=6 paired; scratch/runs/20261130-merge-stack): 0x26ffdb7 =
   ;; 0xffdb7 + the call pair 0x600000 + TLB 0x2000000. M2 (0x1000000) stays
-  ;; off. --uop-opt=0 / ?uop-opt=0 is still the tier as it was.
-  (global $uop_opt (mut i32) (i32.const 0x26ffdb7))
+  ;; off. 2026-12-12 adds the SEH push 0x4000000 (Spelunky -1.0% instructions,
+  ;; uop-tier-design section 39): 0x66ffdb7. --uop-opt=0 / ?uop-opt=0 is
+  ;; still the tier as it was.
+  (global $uop_opt (mut i32) (i32.const 0x66ffdb7))
   ;; The ledger (run.js prints it, $uop_opt_stat): enters falling through on
   ;; a stale stamp, seams stepped over, service exits taken, declines the
   ;; table answered.
@@ -1599,8 +1607,10 @@
       (if (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 73)) (i32.const 5))
                   (i32.eq (local.get $op) (i32.const 114)))
         (then (call $uop_mx_svc (local.get $pc)) (br $L)))
-      ;; 147-149: the call-chain service ops (--uop-opt 0x200000, census)
-      (if (i32.lt_u (i32.sub (local.get $op) (i32.const 147)) (i32.const 4))
+      ;; 147-150: the call-chain service ops (--uop-opt 0x200000, census),
+      ;; and 151 DFOLD (--uop-opt 0x10000000) in the same arm so no other
+      ;; service op pays a compare for it
+      (if (i32.lt_u (i32.sub (local.get $op) (i32.const 147)) (i32.const 5))
         (then
           (if (i32.eq (local.get $op) (i32.const 147))
             (then (call $uop_xtag (local.get $pc))
@@ -1613,6 +1623,14 @@
                 (if (result i32) (call $uop_icall_refused (i32.load (i32.load offset=4 (local.get $pc))))
                   (then (i32.load offset=8 (local.get $pc)))
                   (else (i32.add (local.get $pc) (i32.const 12)))))
+              (br $L)))
+          ;; 151 DFOLD: a Delphi helper and the RET after it, on the
+          ;; program's budget (the helper's d_can / d_charge read $block_budget)
+          (if (i32.eq (local.get $op) (i32.const 151))
+            (then
+              (global.set $block_budget (local.get $budget))
+              (local.set $pc (call $uop_dfold (local.get $pc)))
+              (local.set $budget (global.get $block_budget))
               (br $L)))
           ;; 148 EXITC / 150 EXITI: the transfer EXITR makes for a RET, for
           ;; a CALL (the push is done; EXITI runs the CALL seam itself)
@@ -1710,6 +1728,47 @@
                 (call $eval_cc (i32.load offset=4 (local.get $pc)))))
       (br $L))
     (unreachable))
+
+  ;; 151 DFOLD op entry epoch t x -- --uop-opt 0x10000000: a CALL into a
+  ;; Delphi helper entry (10-helpers-delphi-fold.wat), run as threaded op 395
+  ;; and its RET would run it: $dfold_run natively, then the RET's pop into
+  ;; temp t (the program's compare chain or EXITR goes on from there). Any
+  ;; other path -- the helper's partial paths and fallback, a rewritten helper
+  ;; (epoch), what only $th_ret records, a null return address -- leaves to
+  ;; x, the deopt stub at entry, before anything is written or charged:
+  ;; threaded op 395 then takes that path itself, ticks and blocks exact.
+  (global $uop_dfold_runs (mut i32) (i32.const 0))
+  (global $uop_dfold_outs (mut i32) (i32.const 0))
+  (global $uop_dfold_decl (mut i32) (i32.const 0))
+  (func $uop_dfold (param $pc i32) (result i32)
+    (local $esp i32) (local $v i32)
+    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (if (i32.or (i32.or (i32.ne (i32.load offset=12 (local.get $pc)) (global.get $dfold_epoch))
+                        (i32.ne (global.get $thread_return_slot) (i32.const 0)))
+                (i32.or (i32.or (i32.ne (global.get $null_transfer_on) (i32.const 0))
+                                (i32.ne (global.get $cs_enabled) (i32.const 0)))
+                        (i32.or (i32.ne (global.get $callback_feed_enabled) (i32.const 0))
+                                (i32.eqz (call $gl32 (local.get $esp))))))
+      (then (global.set $uop_dfold_outs (i32.add (global.get $uop_dfold_outs) (i32.const 1)))
+            (return (i32.load offset=20 (local.get $pc)))))
+    (if (call $dfold_run (i32.load offset=4 (local.get $pc)) (i32.load offset=8 (local.get $pc)))
+      (then (global.set $uop_dfold_decl (i32.add (global.get $uop_dfold_decl) (i32.const 1)))
+            (return (i32.load offset=20 (local.get $pc)))))
+    (global.set $uop_dfold_runs (i32.add (global.get $uop_dfold_runs) (i32.const 1)))
+    ;; the RET: $th_ret's pop and pending seam (its recorders are off, above)
+    (local.set $v (call $gl32 (local.get $esp)))
+    (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+      (then (call $pending_pop (local.get $v) (local.get $esp))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $esp) (i32.const 4)))
+    (i32.store (i32.load offset=16 (local.get $pc)) (local.get $v))
+    (i32.add (local.get $pc) (i32.const 24)))
+  ;; 0 natively run, 1 left at the head check, 2 declined by the helper,
+  ;; 3 records compiled (07e $uc_dfold_rec)
+  (func (export "uop_dfold_stat") (param $k i32) (result i32)
+    (if (i32.eqz (local.get $k)) (then (return (global.get $uop_dfold_runs))))
+    (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uc_n_dfold))))
+    (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_dfold_outs))))
+    (global.get $uop_dfold_decl))
 
   ;; An MX op's register read found no valid 80-bit image (07d "MMX" above
   ;; the X87N macros): materialize exactly what 06c's handler reads through
@@ -3233,6 +3292,8 @@
                   $c143 $c144 $c145 $c146
                   ;; 147 XTAG, 148 EXITC, 149 ICHK, 150 EXITI: $uop_run's
                   $svc $svc $svc $svc
+                  ;; 151 DFOLD (--uop-opt 0x10000000): $uop_run's $uop_dfold
+                  $svc
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip

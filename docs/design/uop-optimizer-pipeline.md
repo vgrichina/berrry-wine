@@ -1724,7 +1724,7 @@ end PNG within the sweep; a separate n=1 pass with `--trace-api-counts`
 gave one API histogram, count, batch count and end PNG per app across
 `--no-uop`, `--uop-opt=0`, the unset default and `--uop-opt=0x26ffdb7`.
 
-**Default.** 07d's `$uop_opt` initializer is `0x26ffdb7`. The main
+**Default.** 07d's `$uop_opt` initializer is `0x26ffdb7` (`0x66ffdb7` since 2026-12-12: plus the SEH push 0x4000000, uop-tier-design §39). The main
 instance did *not* pick A1's big arena from it in the CLI: the arena is
 chosen by `set_uop_opt` (which returns early when the mask is unchanged) or
 by `init_thread(0)` (a Worker main only), so the CLI main kept the 1 MB
