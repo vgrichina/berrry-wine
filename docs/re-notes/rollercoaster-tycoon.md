@@ -1,5 +1,7 @@
 # RollerCoaster Tycoon (shareware/demo)
 
+Current default-browser first-carousel placement, 2026-12-12: [one built Merry-Go-Round and exact £460 debit](rct-current-browser-first-carousel-placement-20261212.md).
+
 ## Fresh default first interaction (2026-12-11)
 
 `scratch/runs/rct-current-first-interaction-runtime-fix-20261211T3688/`
