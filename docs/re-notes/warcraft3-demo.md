@@ -3371,3 +3371,15 @@ all 25 tracked PIDs are absent, but normal Stop/memory/render/audio ACKs are
 unavailable. No closed endpoint was reused. See the
 [route, source/media pins, captures and closure limits](warcraft3-prologue-first-quest-20261213.md)
 and `scratch/runs/warcraft3-prologue-first-quest-20261213T4884/`.
+
+### Third Prophet circle and normal closure, 13 December 2026
+
+Fresh run `warcraft3-find-prophet-first-objective-20261213T4896` repins published
+`7a08c40f` to canonical module `76018fbe…` and reaches the third visible Prophet
+circle with six ordinary movement orders. Final F9 still retains the original
+quest and both objectives; no update, hostile, attack or emulator defect is
+verified. Thrall remains at 500/500 HP and 285/285 mana. The new run-only quit
+routine passes five finite failure/success controls and closes this original
+normally: native exit 0, guest/render retirement, memory release, closed audio,
+successful quit reply and all 23 tracked PIDs absent. No production fix or second
+original. See [route, limits and closure evidence](warcraft3-find-prophet-first-objective-20261213.md).
