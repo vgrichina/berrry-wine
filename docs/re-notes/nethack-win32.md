@@ -279,3 +279,13 @@ The 18,588-byte original save was neither edited nor manufactured; no lock
 remained after Save. Both scopes closed cleanly within fixed 720+30-second
 bounds. See the focused note for hashes, selected pixel comparisons and custody
 limits. Evidence: `scratch/runs/nethack-authentic-save-restore-20261213T5424/`.
+
+## 2026-12-13: one authentic-checkpoint door interaction and ordinary Save
+
+[Door interaction 5428](nethack-authentic-door-interaction-5428-20261213.md)
+proves a nearby closed door opened through `o`/west, visible **The door opens**,
+changed tile and T:6→T:7, followed by one clean Save. The retained game-written
+checkpoint is 18,719 bytes, SHA-256
+`e44ea0f09c29d90259d5cb1c95e642104ff2a11728eb8aebe95a4015105ef139`.
+One fresh scope used only FIRST5424's authentic Save; no second restore
+verification, new character, item action or production change.
