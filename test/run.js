@@ -4495,6 +4495,10 @@ async function main() {
   // Browser aliases require a target-owned table; CLI IPC is unsupported.
   // E4 validity and lifetime are independent of every possible DWORD exit code.
   const processCtl = (op, pid, arg) => {
+    if (op === 13 || op === 14) {
+      const query = threadManager?.queryExitCodeThread(pid, arg);
+      return op === 13 ? query?.status ?? -6 : query?.code ?? 0;
+    }
     if (op === 9 || op === 10 || op === 12) return winexecReadiness.control(op, pid, arg);
     if (op === 11) {
       // The first entry always publishes: a WinExec parent looks for this

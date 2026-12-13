@@ -42,6 +42,7 @@ function manager() {
   const thread = { tid: 1, state: 'active', startAddr: 4096, param: 2 };
   Object.assign(tm, {
     threads: new Map([[0xe1000, thread]]), _pendingThreads: [], _maxWorkerThreads: 1,
+    _threadHandleAliases: new Map(),
     _audioThreadHotUntil: new Map([[1, 99]]),
     _cancelAuthorityWait: () => call('wait'), _getVfs: () => ({ releaseIoState: () => call('vfs') }),
     _abandonMutexesOwnedBy: () => call('mutex'), _emitThreadEvent: () => call('event'),

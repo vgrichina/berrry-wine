@@ -1244,30 +1244,33 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; 498: GetExitCodeProcess — STUB: unimplemented
+  ;; 498: GetExitCodeProcess. Validity is independent of every DWORD code.
   (func $handle_GetExitCodeProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.or
-          (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E60000))
-          (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E40000)))
+    ;; An executing caller's own process is live. Both public -1 and the
+    ;; existing OpenProcess identity name that same process, never a child PID.
+    (if (i32.or (i32.eq (local.get $arg0) (i32.const -1))
+          (i32.eq (local.get $arg0) (i32.or (i32.const 0x000E2000)
+            (i32.and (call $current_process_id) (i32.const 0xFFF)))))
       (then
+        (if (local.get $arg1)
+          (then (call $getcursorpos_store_long (local.get $arg1) (i32.const 259))))
+        (i32.store (global.get $reg_base) (i32.const 1)))
+      (else
+        ;; Preserve the existing real-process NULL-output policy. This is
+        ;; separate from valid-storage invalid-handle/access controls.
         (if (i32.eqz (local.get $arg1))
           (then (call $pipe_ret (i32.const 0) (i32.const 87) (i32.const 12)) (return)))
         (local.set $arg2 (call $host_process_ctl (i32.const 6) (local.get $arg0) (i32.const 0x400)))
         (if (i32.eq (local.get $arg2) (i32.const 1))
           (then
-            (call $gs32 (local.get $arg1) (call $host_process_ctl (i32.const 4) (local.get $arg0) (i32.const 0)))
-            (call $pipe_ret (i32.const 1) (i32.const 0) (i32.const 12)))
-          (else (call $pipe_ret (i32.const 0) (i32.sub (i32.const 0) (local.get $arg2)) (i32.const 12))))
-        (return)))
-    (if (local.get $arg1)
-      (then (call $gs32 (local.get $arg1)
-        (if (result i32)
-          (i32.eq (local.get $arg0)
-            (i32.or (i32.const 0x000E2000)
-              (i32.and (call $current_process_id) (i32.const 0xFFF))))
-          (then (i32.const 259))  ;; STILL_ACTIVE
-          (else (i32.const 0))))))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+            (call $getcursorpos_store_long (local.get $arg1)
+              (call $host_process_ctl (i32.const 4) (local.get $arg0) (i32.const 0)))
+            ;; Retain this path's previous pipe_ret success error policy.
+            (global.set $last_error (i32.const 0))
+            (i32.store (global.get $reg_base) (i32.const 1)))
+          (else
+            (global.set $last_error (i32.sub (i32.const 0) (local.get $arg2)))
+            (i32.store (global.get $reg_base) (i32.const 0))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) ;; stdcall, 2 args
   )
 
@@ -3498,9 +3501,18 @@
 
   ;; 1250: GetExitCodeThread(hThread, lpExitCode) — 2 args stdcall
   (func $handle_GetExitCodeThread (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; Write exit code to lpExitCode
-    (call $gs32 (local.get $arg1) (call $host_get_exit_code_thread (local.get $arg0)))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    ;; The existing process-control ABI carries query validity and DWORD in
+    ;; separate operations. Pass the actual caller for contextual -2 handles.
+    (local.set $arg2 (call $host_process_ctl (i32.const 13) (local.get $arg0)
+      (global.get $current_thread_id)))
+    (if (i32.eq (local.get $arg2) (i32.const 1))
+      (then
+        (call $getcursorpos_store_long (local.get $arg1)
+          (call $host_process_ctl (i32.const 14) (local.get $arg0) (global.get $current_thread_id)))
+        (i32.store (global.get $reg_base) (i32.const 1)))
+      (else
+        (global.set $last_error (i32.sub (i32.const 0) (local.get $arg2)))
+        (i32.store (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "80227292d6625912c8aff95e00da6685a1581b3881ccb43866dc6358bd089ba6",
+      "sha256": "546e298f7e6cc3123791713948318a342bcfb99d023d78775c4f3b9c3d7e63c5",
+      "reason": "ExitCodeQueries5252: synchronous process/thread query routing only. Existing process_ctl ABI operations 13/14 separate query validity and DWORD, carrying the actual caller TID for contextual -2. Process status reads use object completion state rather than a numeric code discriminator. No callback producer, publication, lifecycle, endpoint, ownership, async continuation or Stop budget changes. Existing 5232 main ExitThread and durable child-primary semantics remain unchanged. Authored public query controls only; no original binary or Windows parity claim. Nonlocal callback ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "beb372e8caef77641036bcdb7a6b68e46408b9e94923c1c15085831d8489f642",
+      "sha256": "7065a2511c416edbcf0e8f3cb7c0a76d4a19b30c6ba94f3dbfec620263f118cc",
+      "reason": "ExitCodeQueries5252: synchronous process/thread query routing only. Existing process_ctl ABI operations 13/14 separate query validity and DWORD, carrying the actual caller TID for contextual -2. Process status reads use object completion state rather than a numeric code discriminator. No callback producer, publication, lifecycle, endpoint, ownership, async continuation or Stop budget changes. Existing 5232 main ExitThread and durable child-primary semantics remain unchanged. Authored public query controls only; no original binary or Windows parity claim. Nonlocal callback ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "1e3958abc97396256ad9b97d23a68a728e1c6b9e8f4d3a24f8f71c22f9f85796",
+      "sha256": "ff72c3d7d433927f811642a5c02a91b88dba6d7ddcc13c1dcb56f038066a921d",
+      "reason": "ExitCodeQueries5252: synchronous process/thread query routing only. Existing process_ctl ABI operations 13/14 separate query validity and DWORD, carrying the actual caller TID for contextual -2. Process status reads use object completion state rather than a numeric code discriminator. No callback producer, publication, lifecycle, endpoint, ownership, async continuation or Stop budget changes. Existing 5232 main ExitThread and durable child-primary semantics remain unchanged. Authored public query controls only; no original binary or Windows parity claim. Nonlocal callback ownership remains pending."
+    }
+  ]
+}

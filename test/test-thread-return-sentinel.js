@@ -20,6 +20,7 @@ async function exercise(backend, module) {
   Object.assign(imports.host, {
     exit_thread: code => tm.exitThread(code),
     get_exit_code_thread: handle => tm.getExitCodeThread(handle),
+    process_ctl: (op, handle, tid) => { const q = tm.queryExitCodeThread(handle, tid); return op === 13 ? q.status : op === 14 ? q.code : -6; },
     wait_single: (handle, timeout) => tm.waitSingle(handle, timeout),
   });
   const instance = await WebAssembly.instantiate(module, imports), e=instance.exports; ctx.exports=e;

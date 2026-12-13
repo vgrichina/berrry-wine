@@ -2728,6 +2728,10 @@ class WineAssembly {
     // query/terminate/access/close/wait. Status never encodes validity or exit.
     const winexecReadiness = self._winexecReadiness = createWinExecReadiness();
     h.process_ctl = (op, pid, arg) => {
+      if (op === 13 || op === 14) {
+        const query = self.threadManager?.queryExitCodeThread(pid, arg);
+        return op === 13 ? query?.status ?? -6 : query?.code ?? 0;
+      }
       if (op === 9 || op === 10 || op === 12) return winexecReadiness.control(op, pid, arg);
       if (op === 11) {
         self._winexecInputReady = true;
@@ -2749,7 +2753,7 @@ class WineAssembly {
         const object = entry?.object || record;
         const access = entry ? entry.access : 0x1FFFFF;
         if (op === 6) return (access & arg) === arg ? 1 : -5;
-        if (op === 4) return object.exitCode >>> 0;
+        if (op === 4) return object.exited ? object.exitCode >>> 0 : 259;
         if (op === 8) return !(access & 0x100000) ? -1 : object.exited ? 0 : 0x102;
         if (!(access & 1) || object.exited) return -5;
         if (object.pending) {

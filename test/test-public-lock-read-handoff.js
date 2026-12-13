@@ -87,6 +87,7 @@ async function exercise(module, ms, lazy = false) {
       exit_thread: code => tm.exitThread(code),
       wait_single: (h,t) => tm.waitSingle(h,t),
       get_exit_code_thread: h => tm.getExitCodeThread(h),
+      process_ctl: (op, h, tid) => { const q = tm.queryExitCodeThread(h, tid); return op === 13 ? q.status : op === 14 ? q.code : -6; },
     });
     im.__setInstance = instance => {ctx.exports=instance.exports;};
     return im;

@@ -47,6 +47,7 @@ async function comparison(module,name) {
   Object.assign(imports.host,{
     create_thread:(...a)=>tm.createThread(...a),resume_thread:h=>tm.resumeThread(h),
     wait_single:(h,ms)=>tm.waitSingle(h,ms),get_exit_code_thread:h=>tm.getExitCodeThread(h),
+    process_ctl:(op,h,tid)=>{const q=tm.queryExitCodeThread(h,tid);return op===13?q.status:op===14?q.code:-6;},
     exit_thread:c=>tm.exitThread(c),
   });
   const instance=new WebAssembly.Instance(module,imports),e=instance.exports;ctx.exports=e;
