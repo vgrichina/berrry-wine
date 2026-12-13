@@ -654,6 +654,20 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))  ;; stdcall, 0 args
   )
 
+  ;; Shared WCHAR output can span adjacent live allocations. Admit both
+  ;; authority bytes before either store, retaining gs16's failing-unit atomicity.
+  ;; All ordinary mappings keep gs16's existing translation/error policy.
+  (func $logical_drive_store_unit (param $at i32) (param $c i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (drop (call $host_shared_heap (i32.const 10) (local.get $at) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $at) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (call $gs8 (local.get $at) (local.get $c))
+        (call $gs8 (i32.add (local.get $at) (i32.const 1)) (i32.const 0)))
+      (else (call $gs16 (local.get $at) (local.get $c)))))
+
   ;; GetLogicalDriveStringsA/W returns each assigned root plus one final NUL.
   ;; The required size includes that final NUL; a successful return excludes it.
   (func $logical_drive_strings
@@ -683,11 +697,11 @@
         (then
           (if (local.get $wide)
             (then
-              (call $gs16 (i32.add (local.get $buffer_g) (local.get $out))
+              (call $logical_drive_store_unit (i32.add (local.get $buffer_g) (local.get $out))
                 (i32.add (i32.const 0x41) (local.get $letter)))
-              (call $gs16 (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 2))) (i32.const 0x3A))
-              (call $gs16 (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 4))) (i32.const 0x5C))
-              (call $gs16 (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 6))) (i32.const 0)))
+              (call $logical_drive_store_unit (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 2))) (i32.const 0x3A))
+              (call $logical_drive_store_unit (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 4))) (i32.const 0x5C))
+              (call $logical_drive_store_unit (i32.add (local.get $buffer_g) (i32.add (local.get $out) (i32.const 6))) (i32.const 0)))
             (else
               (call $gs8 (i32.add (local.get $buffer_g) (local.get $out))
                 (i32.add (i32.const 0x41) (local.get $letter)))
@@ -698,7 +712,7 @@
       (local.set $letter (i32.add (local.get $letter) (i32.const 1)))
       (br $write_loop)))
     (if (local.get $wide)
-      (then (call $gs16 (i32.add (local.get $buffer_g) (local.get $out)) (i32.const 0)))
+      (then (call $logical_drive_store_unit (i32.add (local.get $buffer_g) (local.get $out)) (i32.const 0)))
       (else (call $gs8 (i32.add (local.get $buffer_g) (local.get $out)) (i32.const 0))))
     (i32.sub (local.get $required) (i32.const 1)))
 
