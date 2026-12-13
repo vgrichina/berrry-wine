@@ -1384,3 +1384,17 @@ cause, production fix, second original or stale contact is established. Normal
 Stop memory ACK, keys-up, Chrome0, postflight and sampled PID absence pass;
 native/outer1 records the persistence assertion. CI is unverified. Evidence:
 `scratch/runs/fifa98-target-review-options-apply-20261213T5092/`.
+
+## Options diagnostics did not reach Apply, 5096
+
+[5096 diagnostic failure](fifa98-options-diagnostic-actor-and-deadline-failure-20261213.md)
+retains the naturally executed Options callback `0x44d6bc` on TID 1, distinct
+from window creator TID 2. Visual Indicators reached the `ops2` callback and
+`0x44e348` with matched RET/ESP; both labels visibly reached On. The harness
+initially filtered the wrong actor, a separate Puppeteer reconnect changed
+the viewport, and its inherited deadline-minus-reserve gate closed the sole
+original before Apply/reopen. These harness errors have focused corrections,
+not another original's validation. The 5092 persistence cause remains unknown;
+no emulator defect or production fix is claimed. Stop/memory/process closure
+and source/compiler/231-media postflight checks pass with disclosed helper
+changes. Evidence: `scratch/runs/fifa98-options-apply-persistence-root-cause-20261213T5096/`.
