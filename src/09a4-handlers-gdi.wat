@@ -5136,8 +5136,8 @@
               (local.get $arg0) (local.get $wide) (local.get $arg2) (local.get $arg3)
               (local.get $scratch) (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))))
             (local.set $included (i32.load offset=28 (local.get $scratch)))
-            (call $gs32 (i32.add (local.get $arg4) (i32.const 28)) (local.get $included))
-            (call $gs32 (i32.add (local.get $arg4) (i32.const 32)) (i32.load offset=32 (local.get $scratch)))
+            (call $computer_name_store (i32.add (local.get $arg4) (i32.const 28)) (local.get $included) (i32.const 4))
+            (call $computer_name_store (i32.add (local.get $arg4) (i32.const 32)) (i32.load offset=32 (local.get $scratch)) (i32.const 4))
             (if (local.get $ansi_out_g)
               (then
                 (local.set $i (i32.const 0))

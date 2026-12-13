@@ -2054,21 +2054,21 @@
               (local.get $max_extent)))
         (then (br $done)))
       (if (local.get $out_string)
-        (then (call $gs16
+        (then (call $computer_name_store
           (i32.add (local.get $out_string) (i32.shl (local.get $included) (i32.const 1)))
-          (local.get $character))))
+          (local.get $character) (i32.const 2))))
       (if (local.get $order)
-        (then (call $gs32
+        (then (call $computer_name_store
           (i32.add (local.get $order) (i32.shl (local.get $included) (i32.const 2)))
-          (local.get $i))))
+          (local.get $i) (i32.const 4))))
       (if (local.get $dx)
-        (then (call $gs32
+        (then (call $computer_name_store
           (i32.add (local.get $dx) (i32.shl (local.get $included) (i32.const 2)))
-          (local.get $width))))
+          (local.get $width) (i32.const 4))))
       (if (local.get $caret)
-        (then (call $gs32
+        (then (call $computer_name_store
           (i32.add (local.get $caret) (i32.shl (local.get $included) (i32.const 2)))
-          (local.get $extent))))
+          (local.get $extent) (i32.const 4))))
       ;; GCP_CLASSIN preserves nonzero caller classifications. Otherwise Latin
       ;; is the deterministic classification for this SBCS placement backend.
       (if (local.get $class)
@@ -2079,9 +2079,9 @@
             (then (call $gs8
               (i32.add (local.get $class) (local.get $included)) (i32.const 1))))))
       (if (local.get $glyphs)
-        (then (call $gs16
+        (then (call $computer_name_store
           (i32.add (local.get $glyphs) (i32.shl (local.get $included) (i32.const 1)))
-          (local.get $character))))
+          (local.get $character) (i32.const 2))))
       (local.set $extent (i32.add (local.get $extent) (local.get $width)))
       (local.set $included (i32.add (local.get $included) (i32.const 1)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -2102,11 +2102,11 @@
         (local.set $i (i32.const 0))
         (block $justify_done (loop $justify
           (br_if $justify_done (i32.ge_u (local.get $i) (local.get $included)))
-          (call $gs32 (i32.add (local.get $dx) (i32.shl (local.get $i) (i32.const 2)))
+          (call $computer_name_store (i32.add (local.get $dx) (i32.shl (local.get $i) (i32.const 2)))
             (i32.add
-              (call $gl32 (i32.add (local.get $dx) (i32.shl (local.get $i) (i32.const 2))))
+              (call $computer_name_load32 (i32.add (local.get $dx) (i32.shl (local.get $i) (i32.const 2))))
               (i32.add (local.get $share)
-                (i32.lt_u (local.get $i) (local.get $remainder)))))
+                (i32.lt_u (local.get $i) (local.get $remainder)))) (i32.const 4))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br $justify)))
         (local.set $extent (local.get $max_extent))))
