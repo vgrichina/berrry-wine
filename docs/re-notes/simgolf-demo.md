@@ -2064,3 +2064,15 @@ black-cache cause remain unknown; no rendering repair or extra original.
 The new command/late-arm path passed compact actual-controller controls;
 both scopes closed with memory release and all 60 recorded runtime PID
 observations absent. EA/local-only restrictions remain unchanged.
+
+### 2026-12-13 — startup terminal provenance remains unresolved (4832)
+
+[Terminal provenance investigation](simgolf-startup-terminal-provenance-20261213.md):
+a stale authored-controller selector consumed the one original allowance before
+qualification; that scope closed without an original terminal report or course
+review. No second original, engine fix, guest input or tee click. Corrected
+authored Worker controls prove explicit main exit, secondary exit with main live,
+an exact computed main RET-to-zero and disabled-observer behavior. These do not
+identify 4820's historical transfer or reinterpret EAX260 as an exit code.
+All six browser scopes closed with memory release and 188 runtime PIDs absent;
+EA/local-only restrictions remain unchanged.
