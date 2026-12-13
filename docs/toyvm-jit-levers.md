@@ -33,7 +33,9 @@ inside the real game runs. Evidence: `scratch/runs/20261213T0010Z-toyvm-jit-benc
   compile and the first INT dominate its short fixed work.
 - `uop-live.js` gained `engine: 'straight'` (off by default): the program is
   compiled to its own module in the background and the head stays L1's until
-  it lands.
+  it lands. Round 2 added `engine: 'loopfn'` (one function per loop) and
+  `uop-lever-hook.js --lever-perf-ctl=FIFO`, which enables a
+  `perf stat --control fifo:FIFO -D -1` at the window start.
 
 ## Hot-loop review
 
@@ -170,6 +172,105 @@ instead of a rebuild) already exists in L1 as volatile residency. The first
 while the tier holds no head, and teach resident compiles to hand back at
 `uopHeads`.
 
+## Second round: wiring fixed, one function per loop
+
+December 2026 (agent toyvm-jitredo). Evidence:
+`scratch/runs/20261213T0400Z-toyvm-jitredo/` (`ab/summary.md`, driver
+`scripts/ab2.js`, native listings in `native/`).
+
+**Changes.**
+
+- `DosSession.step` keeps `volResOn` with the tier attached. A resident
+  volatile compile is built with `handbackAt: uopHeads`, is never made at a
+  head, and `uop-live` empties the table (`volReset`) when it installs one,
+  so no resident compile runs past a head. `test-toyvm-uop-live` VOLRES
+  rewrites a routine's ModRM and imm16 before every call next to a hot loop.
+  It requires resident guard hits with the tier on, and it fails with the old
+  `!this.uop` line.
+- `uop-live` refuses heads in paged code. A paged program's key names its
+  space (`...p<space>`), and the tier never enters paged code. A held paged
+  block hung the run: `hold` compares the jump-table slot against the bare cs,
+  while a paged slot's jcs carries the space. The slot kept the patched
+  block's address, so its `jmp_syn` found itself and looped in wasm with the
+  step refunded. Jazz hung at 8 guest seconds with the tier attached, on
+  origin/main as well.
+- New engine `loopfn` (`uop-wasm.js loopfnWat/loopfnEnter`, opt-in:
+  `engine: 'loopfn'`, `--lever-engine=loopfn`). It is one small wasm
+  function per program, covering only the fast blocks reachable from the
+  fast entry (fenter, loop body, fexit/deopt stubs):
+  - every vreg is a wasm local;
+  - entry loads only what is live into the entry block;
+  - a side exit stores only the written vregs live at its target, then
+    continues in E1 from that block;
+  - a bail stores every written vreg;
+  - the guards stay where uop-opt hoisted them (fenter);
+  - a single-header loop is emitted as structured `block`/`loop`, anything
+    else as a `br_table` over the members.
+
+  It compiles in the background like `straight`. `run-dos.js` now yields one
+  event-loop turn while a compile is pending.
+
+**Native code** (`native/`, the DOOM/Duke3D/Tyrian loop-head snapshots). The
+counts are whole-function native instructions. The share in brackets is the
+instructions that address the stack frame (spill and fill), counted inside the
+largest loop.
+
+| program | arm64 SM | arm64 V8 | x64 SM | x64 V8 | straight (arm64 SM / x64 SM) |
+|---|---|---|---|---|---|
+| DOOM column 170:173df8d | 582 (0%) | 464 (4%) | 604 (22%) | 549 (16%) | 6508 / 5191 (25% / 33%) |
+| Duke3D span 180:255323d | 701 (0%) | 568 (8%) | 644 (18%) | 557 (21%) | 7994 / 6297 (25% / 33%) |
+| Tyrian blend 1ff:647 (table shape) | 1524 (3%) | 1299 (5%) | 1988 (32%) | 1620 (19%) | 70456 / 54305 (25% / 34%) |
+
+On arm64 the locals stay in registers. On x86-64 (16 registers) a fifth to
+a third of the loop body still touches the frame, but the functions are 10-30x
+smaller than `straight`.
+
+**Whole games** (Boat box, x86-64 AMD EPYC, 4 vCPU, Node 24, 3 interleaved
+reps, medians). The figure is `perf stat -e instructions:u` over the gameplay
+window only: the hook enables perf through a control fifo at `--lever-from`.
+Host CPU ms on this box varied up to 40% between identical runs, so CPU is in
+`ab/summary.md` but is not used for verdicts. Routes are as above, plus Quake
+25-40 s and Jazz 47-60 s. `base:all` is origin/main's wiring.
+
+| arm vs L1 (instructions:u) | DOOM | Duke3D | Tyrian | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| L1 (G insns) | 50.1 | 24.5 | 26.5 | 26.7 | 94.1 | 44.6 |
+| tier attached, no heads | +1.3% | +0.8% | +0.3% | +0.7% | +0.1% | +0.2% |
+| `all` (E1), old wiring | +12.5% | **+549%** | -18.6% | **+48%** | +0.1% | hang |
+| `all` (E1), fixed | +13.5% | +4.3% | -18.0% | +0.8% | +0.4% | -0.8% |
+| `all@loopfn` | +15.1% | +1.7% | **-39.0%** | +0.8% | 0.0% | +0.2% |
+
+- The fix takes Duke3D from +549% to +4%, and Scorch from +48% to +0.8%. With
+  the tier attached and no head, every game now costs L1 plus about 1%.
+  Handbacks match L1 exactly: Duke3D 146,540, Scorch 697,236.
+- Scorch, Quake and Jazz install no head. Scorch's heads are declined as
+  before, and Quake's and Jazz's hot code is paged.
+- `loopfn` is the only arm that clearly wins anywhere: Tyrian -39% against
+  E1's -18%. On DOOM it is no better than E1. Half of DOOM's entries leave
+  through a side exit (8,916 of 18,221), the rest of each entry runs in E1,
+  and 32 rebuilds as the drawers are patched. The function itself is not the
+  bottleneck there.
+- **Exactness.** DOOM, Duke3D, Scorch, Quake and Jazz end with the same guest
+  RAM hash and dispatch count as L1 in every arm with the fix. Tyrian's `all`
+  and `loopfn` arms end elsewhere (1120027057 / 1120027152 vs 1120027150
+  dispatches), with or without the fix. An IRQ log (`scripts/irq-hook.js`,
+  `irq-diff.js`, `tyrian-irq/`) shows the first 611 injections identical. At
+  16 guest s one timer IRQ goes in one dispatch earlier, inside the µop
+  program (559:16152) instead of at L1's block end (575:10453). This is the
+  same class as Scorch's: the guest takes another valid path. It is not a
+  wrong result, but it is not bit-exact with L1 either.
+
+**Verdict on "registers in locals".** It pays when the function is one small
+loop, and only then:
+- `straight` (one function per program) spills a quarter to a third of its
+  code and loses up to +134%;
+- `loopfn` keeps arm64 spill-free, halves Tyrian's remaining cost, and breaks
+  even elsewhere.
+
+It stays opt-in. The µop tier as a whole stays off by default: it wins only on
+Tyrian, costs DOOM 13-15%, and moves IRQ points. The wiring fix and the
+paged-head refusal are on, because they are what any attached tier runs.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
@@ -182,7 +283,7 @@ is worse.
 
 | # | lever | what was measured | DOOM | Duke3D | Tyrian | Scorch | compile cost | risk | verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | keep L1's volatile residency on with the tier (lever 6, patched code) | control arm | 10 points of the tier's +33% | ~99% of the +517% | ~0 | all of the +57% | none | low: L1 already ships it | **do first** (not built here) |
+| 1 | keep L1's volatile residency on with the tier (lever 6, patched code) | control arm | 10 points of the tier's +33% | ~99% of the +517% | ~0 | all of the +57% | none | low: L1 already ships it | **done in round 2**: Duke3D +549% -> +4%, Scorch +48% -> +0.8% (instructions) |
 | 2 | µop tier on tight blend and poll loops (all passes) | `all` vs L1 | +8.5% (+0.7% net) | +506% (row 1 missing) | **-18% (-30% net)** | declined | 275-780 ms per game | exact everywhere | wins only where loops run long and are not patched |
 | 3 | registers in vregs (`promote`, lever 1 as built) | all but `promote` | +19.2% | +12.2% | +31.8% | - | - | exact | keep (largest single pass) |
 | 4 | flags as values (`flagfwd`; `flaglive` DOOM only) | all but one | +7.7% / +12.6% | +3.2% | +15.5% | - | - | exact | keep |
@@ -190,6 +291,7 @@ is worse.
 | 6 | stack-slot coalescing (`stack`, lever 2) | all but `stack` | +9.3% | -2.9% | +9.6% | - | - | exact | keep; the hot loops use no stack, so there is little to win |
 | 7 | resident registers across one arena (`allRP@chain`, lever 5) | instead of `all` | +14.3% | -3.9% | +11.6% | - | - | exact | no |
 | 8 | every vreg a wasm local, one function per program (`straight`) | instead of `all` | **+134%** | -1.7% | -4.8% | - | background compile, 48 modules | exact | no: large functions spill |
+| 9 | every vreg a wasm local, one small function per loop (`loopfn`, round 2) | instructions vs L1, `all` beside it | +15.1% (`all` +13.5%) | +1.7% (+4.3%) | **-39.0%** (-18.0%) | no heads | background compile | same as `all` | opt-in: wins only on Tyrian |
 
 Native code says why lever 8 loses (`native/native-summary.txt`; arm64,
 laptop, V8 and SpiderMonkey). The straight function for DOOM's 15-instruction
@@ -201,8 +303,8 @@ function with hundreds of i32 locals and a bail path per µop exceeds the
 register allocator in both engines. "Registers in locals" only pays when the
 function is one small loop.
 
-x86-64 native disassembly of the same modules was not run. The dumps are in
-`native/*.wasm` for `tools/wasm-native.js --wasm=`.
+The second round ran the x86-64 disassembly on a box: `straight` spills 33%
+there. Its per-loop replacement, row 9, is in the section above.
 
 ## What transfers to the main emulator
 
@@ -228,6 +330,12 @@ x86-64 native disassembly of the same modules was not run. The dumps are in
   long loops make 3 icalls to monomorphic targets and could be stitched, but
   they are 8.5% of DOOM. And no stitched region helps while row 1 costs
   Duke3D 6x.
-- Quake and Jazz (paged code) and the toy VM micro benchmarks: the live tier
-  does not run paged code. The micro benchmarks are covered by
-  `test-toyvm-uop*` for exactness only.
+- Quake and Jazz were measured in round 2. The tier runs no paged code, so it
+  installs nothing there. Running paged code in the tier is not built. The
+  toy VM micro benchmarks are covered by `test-toyvm-uop*` for exactness only.
+- Round 2 did not build three things:
+  - patched immediates read behind a guard inside µop programs. Duke3D's
+    loop-head snapshot rebuilds at every entry, but in the whole game it
+    rebuilds 0 times, and DOOM's 32 rebuilds stop at the cap;
+  - entering a loop function directly from L1, with no JS round trip;
+  - re-entering the loop function from E1 after a side exit.

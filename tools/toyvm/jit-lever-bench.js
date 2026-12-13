@@ -15,7 +15,9 @@
 //
 // Each arm is ENGINE/CONFIG: the engine is where vregs live (e1: the
 // universal br_table loop, vregs in memory; straight: one wasm function per
-// program, every vreg a wasm LOCAL -- lever 1), the config the uop-opt
+// program, every vreg a wasm LOCAL -- lever 1; loopfn: one small function
+// per loop, the fast half only, vregs in locals, E1 behind its side exits),
+// the config the uop-opt
 // passes (ablationConfigs: 'all', and '-PASS' for all but one, so each
 // lever's number is all minus that pass). Per arm:
 //   exact   guest state (registers, flags live at the stop, segment bases,
@@ -81,11 +83,12 @@ async function one(file, o) {
       const low = W.lowerProgram(prog);
       let wat = null;
       if (e === 'straight') wat = W.straightWat(low).wat;
+      if (e === 'loopfn') { try { wat = W.loopfnWat(low, prog).wat; } catch (err) { wat = null; } }
       // --dump=DIR: the straight program's module, for tools/wasm-native.js
       // --wasm=FILE (Ion / TurboFan native code of lever 1's function).
       if (wat && o.dump) {
         const { compileWat } = require('../../lib/compile-wat');
-        const nm = `${path.basename(file).replace(/\.snap\.gz$/, '')}-${cn}`;
+        const nm = `${path.basename(file).replace(/\.snap\.gz$/, '')}-${e}-${cn}`;
         fs.mkdirSync(o.dump, { recursive: true });
         fs.writeFileSync(path.join(o.dump, `${nm}.wasm`), await compileWat(() => wat, { files: [`${nm}.wat`],
           cacheKey: `jit-lever:${require('crypto').createHash('sha256').update(wat).digest('hex').slice(0, 16)}` }));

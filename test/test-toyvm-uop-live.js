@@ -153,6 +153,72 @@ function patchExpected() {
   return { bx, si };
 }
 
+// --- VOLRES -----------------------------------------------------------------
+// A hot loop the tier installs, next to a routine the guest rewrites before
+// every call: the ModRM byte (add/sub, which no operand repair absorbs, so the
+// paragraph turns volatile) and the immediate. The routine runs as a RESIDENT
+// volatile compile (dos-loop.js volatileResident) with the tier attached; the
+// tier used to switch those off, and every call was a handback again.
+const V_INNER = 0x0FFF, V_REPS = 2000, V_ADD = 3, V_XOR = 0x1E1E;
+
+function volResProgram() {
+  const a = asm();
+  const { w } = a;
+  w(0xB9, lo(V_REPS), hi(V_REPS));         // mov cx,REPS
+  w(0x31, 0xDB);                           // xor bx,bx
+  w(0x31, 0xF6);                           // xor si,si
+  w(0x31, 0xED);                           // xor bp,bp
+  a.label('outer');
+  w(0xB0, 0xC5);                           // mov al,C5h  (add bp,imm16)
+  w(0xF6, 0xC1, 0x01);                     // test cl,1
+  w(0x74, 0x02);                           // jz +2
+  w(0xB0, 0xED);                           // mov al,EDh  (sub bp,imm16)
+  w(0x2E, 0xA2); a.abs16('vmodrm');        // mov cs:[vmodrm],al
+  w(0x2E, 0x89, 0x0E); a.abs16('vimm');    // mov cs:[vimm],cx
+  w(0xE8); a.rel16('vr');                  // call vr
+  w(0x31, 0xFF);                           // xor di,di
+  w(0x31, 0xD2);                           // xor dx,dx
+  w(0xE8); a.rel16('vhot');                // call vhot
+  w(0x01, 0xD3);                           // add bx,dx
+  w(0xE2); a.rel8('outer');                // loop outer
+  w(0x89, 0xD8);                           // mov ax,bx
+  w(0xE8); a.rel16('hex');                 // call hex
+  w(0x89, 0xE8);                           // mov ax,bp
+  w(0xE8); a.rel16('hex');                 // call hex
+  w(0xB8, 0x00, 0x4C);                     // mov ax,4C00h
+  w(0xCD, 0x21);                           // int 21h
+  hexRoutine(a);
+  while (a.at() & 15) w(0x90);
+  for (let i = 0; i < 16; i++) w(0x90);    // a paragraph of its own
+  a.label('vr');
+  w(0x81); a.label('vmodrm'); w(0xC5);     // add bp,imm16 (rewritten)
+  a.label('vimm'); w(0x00, 0x00);
+  w(0xC3);                                 // ret
+  while (a.at() & 15) w(0x90);
+  for (let i = 0; i < 16; i++) w(0x90);
+  a.label('vhot');
+  w(0x83, 0xC2, V_ADD);                    // add dx,ADD
+  w(0x81, 0xF2, lo(V_XOR), hi(V_XOR));     // xor dx,XOR
+  w(0x46);                                 // inc si
+  w(0x47);                                 // inc di
+  w(0x81, 0xFF, lo(V_INNER), hi(V_INNER)); // cmp di,INNER
+  w(0x74, 0x02);                           // jz +2
+  w(0xEB); a.rel8('vhot');                 // jmp vhot
+  w(0xC3);                                 // ret
+  return a.done();
+}
+
+function volResExpected() {
+  let bx = 0, si = 0, bp = 0;
+  for (let c = V_REPS; c > 0; c--) {
+    bp = (c & 1 ? bp - c : bp + c) & 0xFFFF;
+    let dx = 0;
+    for (let i = 0; i < V_INNER; i++) { dx = ((dx + V_ADD) & 0xFFFF) ^ V_XOR; si = (si + 1) & 0xFFFF; }
+    bx = (bx + dx) & 0xFFFF;
+  }
+  return { bx, si, bp };
+}
+
 // --- SIDEEXIT ---------------------------------------------------------------
 const S_INNER = 0x0FFF, S_REPS = 3000, S_ADD = 5, S_XOR = 0x3C3C, S_RARE = 0x5001;
 
@@ -414,6 +480,9 @@ function muldivExpected() {
 // only place the wasm engine's narrow stores and its missing reload/flush
 // meet a real program.
 let PASSES = null;
+// ...and once more on the 'loopfn' engine (uop-wasm.js loopfnEnter: one
+// function per hot loop, vregs in wasm locals, side exits into E1).
+let ENGINE = undefined;
 const OPT = require('../tools/toyvm/uop-opt');
 
 async function run(com, uop, sched = { sampleAfter: 1e6, profileFor: 2e6, every: 4e6 }) {
@@ -422,13 +491,13 @@ async function run(com, uop, sched = { sampleAfter: 1e6, profileFor: 2e6, every:
     budget: 200e6,
     slice: 5e4,
     log: () => {},
-    uop: uop ? { ...sched, passes: PASSES } : null,
+    uop: uop ? { ...sched, passes: PASSES, ...(ENGINE ? { engine: ENGINE } : {}) } : null,
   });
   const regs = r.vm.getAll();
   const ram = crypto.createHash('sha256')
     .update(Buffer.from(r.vm.mem.buffer, 0, isa.GUEST_RAM_SIZE)).digest('hex');
   return { ...regs, ram, frame: r.frame, cells: r.text.cells,
-    written: r.machine.con.written, dispatched: r.dispatched, uop: r.uop };
+    written: r.machine.con.written, dispatched: r.dispatched, uop: r.uop, volResident: r.volResident };
 }
 
 async function check(name, bytes, want, keys) {
@@ -481,7 +550,7 @@ async function checkSame(name, bytes, sched, { noBails = false, bails = false } 
     assert.ok(/ native$/.test(s), `${name}: a block with no native form bailed: ${s}`);
   }
   for (const k of Object.keys(off)) {
-    if (k === 'uop') continue;
+    if (k === 'uop' || k === 'volResident') continue;   // counters, not guest state
     assert.strictEqual(on[k], off[k], `${name}: ${k} differs with the µop tier on`);
   }
   console.log(`${name}: ok  ${off.dispatched} dispatches, ${(100 * u.steps / on.dispatched).toFixed(1)}% in µop, `
@@ -495,6 +564,9 @@ async function suite() {
   // and rebuilt from the rewritten loop (or given up), never kept.
   assert.ok(p.uop.rebuilds + p.uop.gaveUp >= 1,
     `PATCH: the µop program survived the guest rewriting its loop (rebuilds ${p.uop.rebuilds})`);
+  const v = await check('VOLRES', volResProgram(), volResExpected(), ['bx', 'si', 'bp']);
+  assert.ok(v.volResident && v.volResident[0] > V_REPS / 2,
+    `VOLRES: the rewritten routine did not run resident with the µop tier attached (${JSON.stringify(v.volResident)})`);
   const s = await check('SIDEEXIT', sideExitProgram(), sideExitExpected(), ['bx', 'si', 'bp']);
   assert.ok(sideExitExpected().bp > 0, 'SIDEEXIT: the rare exit is never reached');
   void s;
@@ -514,6 +586,9 @@ async function main() {
     console.log(`-- resident (${name}):`);
     await suite();
   }
+  PASSES = null; ENGINE = 'loopfn';
+  console.log('-- loopfn engine:');
+  await suite();
   console.log('test-toyvm-uop-live: ok');
 }
 
