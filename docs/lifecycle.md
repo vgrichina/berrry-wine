@@ -55,7 +55,7 @@ The step closure in `host.js:run` dispatches each one:
 | 13 | vblank | `host.js:_awaitVblank`, then `clear_yield` |
 | 14, 15 | clock / PeekMessage spin | `clear_yield` + parked sleep |
 | 18 | Win16 guest request (LoadLibrary-shaped) | `ProcessBoot.serviceLoadLibraryYieldSync` (`lib/process-boot.js`) |
-| 2 | exited | `stop()` already ran from the `exit` import |
+| 2 | exited | ExitProcess already called `stop()`; threaded main ExitThread completes its thread after the owning Worker reply, then stops the process only after its last thread |
 | 6 | modal dialog | nothing: the WAT drives the dialog |
 | 11 | self-suspend | the main-suspension gate |
 
@@ -79,7 +79,21 @@ performs is a visible stop, not a silent hang.
 - Trap: the step's catch calls `onFatal`, then `stop()`.
 - Last top-level window closed: `host.js:_checkLastWindowStop`.
 - WAT applet: `wat_app_pump` returns false.
-- Threaded mode (`host.js:_runThreaded`): "Program exited (worker)", a trap, or an unsupported yield.
+- Threaded mode (`host.js:_runThreaded`): explicit main ExitThread plus the last live thread ("Process exited (last thread)"), "Program exited (worker)", a trap, or an unsupported yield.
+
+**Explicit main ExitThread in the browser Worker loop.** The public
+`exit_thread` import records intent and the DWORD on the calling thread.
+Only its owning main Worker reply with EIP 0/yield 2, after DLL_THREAD_DETACH
+and final callback publication, completes the main record using the ordinary
+thread cleanup. The guest main is never sliced again. Its Worker remains a
+process service endpoint while live, suspended or pending siblings continue.
+When no thread remains, the last completed thread supplies the process DWORD
+and ordinary Stop performs the existing retirement joins and memory release.
+Thread/process wait state is separate from the numeric code: 259 can be a
+completed code. CreateProcess's primary-thread handle refers to the durable
+main-thread record independently of its process handle. Raw PE-entry returns,
+zero-EIP/zero-yield behavior and unsupported-yield errors are unchanged.
+See [the authored browser controls](re-notes/main-exitthread-browser-contract-5232-20261213.md).
 
 **`stop(options)`** (`host.js:stop`). This is the only legal transition into
 *stopped*. It is idempotent in effect and runs these steps in order:

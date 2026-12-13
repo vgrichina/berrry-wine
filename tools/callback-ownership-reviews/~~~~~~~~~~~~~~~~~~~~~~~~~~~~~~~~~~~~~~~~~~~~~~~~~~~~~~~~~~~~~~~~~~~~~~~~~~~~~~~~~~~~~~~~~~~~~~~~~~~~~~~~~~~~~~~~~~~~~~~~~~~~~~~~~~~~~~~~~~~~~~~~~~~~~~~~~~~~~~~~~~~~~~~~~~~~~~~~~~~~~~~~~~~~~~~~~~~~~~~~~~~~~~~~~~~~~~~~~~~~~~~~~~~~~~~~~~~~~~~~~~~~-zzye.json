@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "15c0ae2eade84552bd4b622acbec7e0dc632700ff87f67f2ceeff2dae399cc98",
+      "sha256": "80227292d6625912c8aff95e00da6685a1581b3881ccb43866dc6358bd089ba6",
+      "reason": "Review MainExitThread5232 20261213: only public explicit ExitThread intent on primary tid1 is accepted after the owning Worker completes DLL_THREAD_DETACH and final callback publication, returning EIP0/yield2. The main guest is no longer sliced, while its Worker remains the process metadata/service owner for live siblings; ordinary process Stop retains original budgets, release acknowledgements and joins. Last live thread completion supplies process DWORD; 259/260 are never state discriminators. Durable child primary-thread handles reference the registry record without retaining Worker/broker/Memory, independently of process handle lifetime. Existing secondary exit cleanup, callback ABI, publication, ownership and raw entry RET/zero-yield behavior are unchanged. No global suppression of yields/errors/signals or cross-Worker total order. Authored actual browser controls cover TIDs1..16, public waits/status, Stop/cancel and retirement; no original games or Windows parity claim. Nonlocal callback ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "ff3e2a18a550c08d0fef17e658f6c050373c39e825712b89116a94cd425a7615",
+      "sha256": "beb372e8caef77641036bcdb7a6b68e46408b9e94923c1c15085831d8489f642",
+      "reason": "Review MainExitThread5232 20261213: only public explicit ExitThread intent on primary tid1 is accepted after the owning Worker completes DLL_THREAD_DETACH and final callback publication, returning EIP0/yield2. The main guest is no longer sliced, while its Worker remains the process metadata/service owner for live siblings; ordinary process Stop retains original budgets, release acknowledgements and joins. Last live thread completion supplies process DWORD; 259/260 are never state discriminators. Durable child primary-thread handles reference the registry record without retaining Worker/broker/Memory, independently of process handle lifetime. Existing secondary exit cleanup, callback ABI, publication, ownership and raw entry RET/zero-yield behavior are unchanged. No global suppression of yields/errors/signals or cross-Worker total order. Authored actual browser controls cover TIDs1..16, public waits/status, Stop/cancel and retirement; no original games or Windows parity claim. Nonlocal callback ownership remains pending."
+    }
+  ]
+}

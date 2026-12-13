@@ -2639,6 +2639,11 @@ class WineAssembly {
       const rec = { object: { wine: null, pending: true, exited: false, exitCode: 259 },
         exited: false, exitCode: 259, ip };
       self._children.set(pid, rec);
+      // PROCESS_INFORMATION's E5 handle names the child's primary thread,
+      // independently of the E4 process handle. Retain the same record through
+      // attachment and memory release, including after E4 is closed.
+      rec.object.mainThread = { tid: 0, win32Tid: 1, state: 'active', isMain: true };
+      self.threadManager._threadHandleAliases.set(0x00E50000 | (pid & 0xFFFF), rec.object.mainThread);
       const beforeRun = async (child) => {
         child._processObject = rec.object;
         rec.object.pending = false;
@@ -2694,6 +2699,10 @@ class WineAssembly {
           object.wine = null;
         }
         object.pending = false;
+        if (object.mainThread.state !== 'exited') {
+          object.mainThread.state = 'exited';
+          object.mainThread.exitCode = object.exitCode;
+        }
         rec.exitCode = object.exitCode;
         // EOF for the parent's ends of the child's pipes.
         if (pipes && self.vlanWire && self.vlanWire.peerGone) self.vlanWire.peerGone(ip);
@@ -3827,6 +3836,10 @@ class WineAssembly {
         }
       },
     });
+    if (this._processObject.mainThread) {
+      Object.assign(this._processObject.mainThread, this.threadManager._mainThreadState);
+      this.threadManager._mainThreadState = this._processObject.mainThread;
+    } else this._processObject.mainThread = this.threadManager._mainThreadState;
     const serviceCooperativeDllYield = ex => ProcessBoot.serviceLoadLibraryYieldSync({
       exports: ex, memoryBuffer: this.memory.buffer, resourceHost: this, log: console.log,
       onLoadLibraryYield: serviceCooperativeDllYield,
@@ -5775,6 +5788,11 @@ class WineAssembly {
       queue.length = write;
     }
     this._lastInputEvent = null;
+    const primaryThread = this._processObject.mainThread;
+    if (primaryThread && primaryThread.state !== 'exited') {
+      primaryThread.state = 'exited';
+      primaryThread.exitCode = (this._exitCode ?? 0) >>> 0;
+    }
     if (!this._processObject.exited) {
       this._processObject.exited = true;
       this._processObject.exitCode = (this._exitCode ?? 0) >>> 0;
@@ -6784,6 +6802,9 @@ class WineAssembly {
           Rpc.endStepEpoch(self.memory);
         };
         const runMain = async () => {
+          const mainThread = self.threadManager?._mainThreadState;
+          if (mainThread?.state === 'exited' && mainThread._exitRequested)
+            return { eip: 0, yield: 2, blocks: 0, ms: 0 };
           if (self.guestWorker.link.threadSendDepth > 0)
             return { threadSendPending: true, blocks: 0, ms: 0 };
           if(self.guestWorker.link._waveOffer) return {...self._workerLastSlice,blocks:0,ms:0,waveOfferPending:true};
@@ -7007,20 +7028,37 @@ class WineAssembly {
         // Both cooperative scheduler paths do the same at their boundaries.
         self._presentAtBoundary(perf);
 
-        if (!r.threadSendPending && !r.eip && !r.yield) {
+        const mainThread = self.threadManager?._mainThreadState;
+        if (!r.threadSendPending && !r.waveOfferPending && !r.eip && r.yield === 2 && mainThread?._exitRequested) {
+          if (mainThread.state !== 'exited') self.threadManager.completeMainThreadExit(self.guestWorker.link);
+          const code = self.threadManager.processThreadExitCode();
+          if (code !== null) {
+            self._exitCode = code;
+            self.logToUI(`--- Process exited (last thread) --- code: ${code}`);
+            self.stop({ repaint: false });
+            return;
+          }
+        }
+        const mainExited = mainThread?.state === 'exited' && mainThread._exitRequested;
+
+        if (!mainExited && !r.threadSendPending && !r.eip && !r.yield) {
           self.logToUI(`--- Program exited (worker) --- ${self._exitSiteText(r)}`);
           self.stop({ repaint: false });
           return;
         }
         // Every yield the WAT actually raises is handled here: 1 wait, 2 exit
-        // (caught above as eip=0), 3 com_load_dll, 5 load_library, 6
+        // (requires the explicit ExitThread intent above), 3 com_load_dll, 5 load_library, 6
         // modal_dialog, 7 message_wait, 8 net_wait, 9 critical-section wait,
         // 10 cross-thread send, 12 io_wait, 13 vblank_wait, 14/15 spin parks
         // and 16 D3D render wait. Reason 4
         // (help_load) is named in thread-manager.js's map but is never set by
         // any WAT or JS path, so there is nothing to port for it. The fallback
         // below stays as a guard for anything added later.
-        if (r.waveOfferPending || r.threadSendPending) {
+        if (mainExited) {
+          // Only siblings execute now; the main Worker remains a service
+          // endpoint until the ordinary process retirement joins every owner.
+          self._workerIdleMs = Math.max(self._workerIdleMs || 0, 2);
+        } else if (r.waveOfferPending || r.threadSendPending) {
           // The cached result describes the interrupted frame, not the current
           // owning EIP/ESP. Never complete a wait or handle another old yield
           // until the exact offer's accepted/not-admitted reply is known.
