@@ -83,3 +83,56 @@ or EULA action. Node 24 locked build, DirectInput8 creation, physical immediate
 keyboard, Worker input focus, terminal Stop and checked load_pe callers passed.
 
 Evidence: `scratch/runs/generally-default-first-driving-runtime-fix-20261212T4008/`.
+
+## Bounded default-browser steering (2026-12-13, 5340)
+
+One fresh ordinary Player / Agari / Start route established a visible left
+turn beyond 4008's throttle-only result. Loading reached the time-trial
+overlay; one balanced Enter dismissed it, the first red light was captured,
+and lights-out preceded the neutral baseline. The car stayed near screen
+(495,417) through two neutral captures. Original Player.drv was read only:
+DIKs 200/208/203/205 at offset 80, unchanged from 4008.
+
+One Up hold lasted 604.09 ms in trusted DOM events. Its release capture put
+the car near (490,393); the following coasting capture put it near (483,367),
+following a shallow upper-left path along the right straight. A second Up
+hold (609.82 ms) overlapped exactly one Left hold (603.33 ms). The car then
+appeared near (460,346), with its orientation and path bending left. After
+release it continued nearly horizontally to (428,342), across the inside
+road boundary beside the palm strip, before reaching the top hairpin apex.
+The start line, building, curbs and road edge stayed fixed. The changed car
+orientation, curved path and early crossing of the inner edge distinguish
+the turn from the preceding coasting direction and spectator animation.
+These are approximate rendered centers in the unchanged 937x773 browser
+viewport, not telemetry or an absolute heading/speed measurement. This is
+a sequential bounded check, not a matched no-steer A/B or handling-fidelity
+claim. Both arrow keys were released before the final observation and Stop;
+no lap, menu variant, alternate binding or further original run followed.
+
+The tested source was published Git
+`52379b22a8fbf4d25b13d17734b470c8d3b27204`, served and compiled through a
+read-only Git view without rewriting the shared checkout. Frozen/foreign
+WIP was excluded, not described as a clean physical tree. Canonical module
+SHA-256 `ec0105a6bb23c4b4aa909ccd7f136c1261f78dfcc7cdf95ef90d95ba798461f0`
+and compiler fingerprint
+`68256c3611a8dfdd195369497d88c177d4fe0c81c647076aa054523c4d7962d4`
+were independently checked against the pinned Git inputs. Default Worker,
+512 MiB memory, deadline clock, audio, renderer and optimizers were retained;
+no historical CLI tick override, viewport override or emulator fix was used.
+All 55 original payload files plus the manifest matched 4008 before/after,
+and all 236 served responses matched pinned bytes. No download, installation
+or candidate/config/driver/save change occurred; writes stayed in private VFS.
+
+Stop released guest memory; Chrome exited 0 with both output EOFs, the server
+closed and the private profile disappeared. Native supervision, actual outer
+terminal wait and lock wait all returned 0, with no tracked leaks. The primary
+lasted about 134 seconds inside its fixed 720-second bound plus 30-second
+cleanup; 36 recorded process identities were absent afterward. An admission
+diagnostic's slot field was null from a copied environment-variable name;
+the actual flock command, live process identity and lock receipt establish
+slot 3. Notes-only validation passed checked load_pe callers and the canonical
+compile; no full build, Windows reference, performance or full-playability
+claim. An offline verifier initially omitted static assets from its expected
+map; checking those against the same Git pin passed without runtime contact.
+
+Evidence: `scratch/runs/generally-browser-causal-steering-20261213T5340/`.
