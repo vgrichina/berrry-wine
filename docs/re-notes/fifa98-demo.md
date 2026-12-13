@@ -922,3 +922,15 @@ input follows. The global trace cap loses later detailed acceptance records,
 so closing counters/caches are not substituted for exact acceptance tuples.
 No emulator defect, production fix, corrected-target run or gameplay success
 is claimed.
+
+## 2026-12-13 Corrected footer mapping, pre-confirmation guard failure
+
+[The 4848 corrected-target run](fifa98-corrected-team-target-20261213.md)
+maps through current content geometry and the renderer's actual inverse.
+Ordinary host events reach guest `(609,393)`, inside the current rightmost
+footer button; exact natural hit-test RET PC/ESP returns AL 1 and a later
+main-reader receipt reports that button as hovered. An overly strict harness
+guard required the updated hover pointer in the earlier hit-return row and
+stops before confirmation. Its correction passes offline retained-receipt
+replay and negative controls but has not run in an original game. No second
+original, Team Select click, Digit1, emulator fix or player response is claimed.
