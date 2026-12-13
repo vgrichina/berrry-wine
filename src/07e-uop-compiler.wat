@@ -5482,7 +5482,8 @@
     ;; (133, the imm8 in its k word)
     (if (i32.ne (i32.and (i32.load offset=12 (local.get $R)) (i32.const 0xFF0000)) (i32.const 0))
       (then (return (select (i32.const 133) (i32.const 0)
-                            (i32.and (i32.eqz (local.get $form)) (i32.eq (local.get $sub) (i32.const 7)))))))
+                            (i32.and (i32.and (i32.eqz (local.get $form)) (i32.eq (local.get $sub) (i32.const 7)))
+                                     (i32.ne (global.get $uc_sse_native) (i32.const 2)))))))
     (if (i32.eqz (local.get $form))
       (then
         (if (i32.eqz (local.get $sub)) (then (return (i32.const 120))))
@@ -5505,8 +5506,9 @@
                     (i32.lt_u (i32.sub (local.get $sub) (i32.const 22)) (i32.const 3)))
           (then (return (i32.const 133))))
         ;; ADDPS 8 MULPS 9 DIVPS 15 SUBPS 16 (and SHUFPS 7, above)
-        (if (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
-                    (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2)))
+        (if (i32.and (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
+                             (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2)))
+                     (i32.ne (global.get $uc_sse_native) (i32.const 2)))
           (then (return (i32.const 133))))
         (return (i32.const 0))))
     (if (i32.eq (local.get $form) (i32.const 2))
@@ -5524,9 +5526,10 @@
     (if (i32.eq (local.get $sub) (i32.const 39)) (then (return (i32.const 141))))
     ;; 119 XPMEM: MOVLPS 30 / MOVHPS 4 m64 loads, ADDPS 8 MULPS 9 DIVPS 15
     ;; SUBPS 16 m128
-    (if (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 30)) (i32.eq (local.get $sub) (i32.const 4)))
-                (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
-                        (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2))))
+    (if (i32.and (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 30)) (i32.eq (local.get $sub) (i32.const 4)))
+                         (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
+                                 (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2))))
+                 (i32.ne (global.get $uc_sse_native) (i32.const 2)))
       (then (return (i32.const 119))))
     (i32.const 0))
 
@@ -8416,7 +8419,10 @@
   ;; --uop-sse-native: $uc_ssen_op's native ops for programs compiled from
   ;; now on (drops the rest). Only meaningful with --uop-sse.
   (func (export "set_uop_sse_native") (param $flag i32)
-    (global.set $uc_sse_native (i32.ne (local.get $flag) (i32.const 0)))
+    ;; 2 (--no-uop-sse-packed): only the scalar/logical natives of section 43,
+    ;; not section 44's packed arithmetic, SHUFPS and 119 XPMEM
+    (global.set $uc_sse_native (select (i32.const 2) (i32.ne (local.get $flag) (i32.const 0))
+                                       (i32.eq (local.get $flag) (i32.const 2))))
     (call $uop_flush))
   (func (export "get_uop_sse_native") (result i32) (global.get $uc_sse_native))
   ;; --no-uop-mmx: kind 27 off for programs compiled from now on.

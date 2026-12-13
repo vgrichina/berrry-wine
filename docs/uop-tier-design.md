@@ -7180,7 +7180,9 @@ Same tree, d = new defaults, o = `--no-uop-sse --no-uop-sse-native
 - GTA III instructions are bimodal in every arm: each run lands near 49.0G
   or near 52.5G. Within the low mode, d is 48.96–49.32G and o is
   48.77–49.54G, so there is no measurable effect either way. The −3.68%
-  only reflects how the runs split between the two modes.
+  only reflects how the runs split between the two modes. The cause is
+  V8 background work, not the guest; §44.8 explains it and remeasures
+  every lever on GTA III with a 0.23% null band.
 - Frames are identical within every workload: 9/9 each here (12/12 on
   GTA III), plus all sweep-1 runs.
 - On H3, Unreal SE and UT2003, ladder mask 15 compiles exactly what mask 7
@@ -7257,7 +7259,10 @@ Result, instructions:u on fixed work vs the old defaults: UT2003 **−8.6%**
 (native packed SSE −6.7%, PPF the rest), Spelunky Classic **−2.8%**,
 StarCraft **−0.9%**, Deus Ex −0.4% (noise level). PPF and the new SSE
 natives are on by default. Lever 1 (x87/MMX) found the cost, but its one
-change measured negative, so nothing from it landed.
+change measured negative, so nothing from it landed. §44.8 remeasures
+each lever alone, flag against flag on one wasm and one snapshot per game,
+GTA III included: PPF is worth less than the tree-vs-tree numbers here
+(Spelunky Classic −0.36%, not −2.8%).
 
 ### 44.1 Method
 
@@ -7462,7 +7467,110 @@ seeds × 500), `test-uop-sse-scalar-nan`, `test-sse-fast-handlers`,
   Per-op dynamic cost was not measured here (xop-cost.js has no MMX
   shapes yet).
 - CMPPS / MOVMSKPS native (11% of UT2003's remaining non-native SSE).
-- GTA III was not run (snapshot route not set up on this box).
+- GTA III was not run (snapshot route not set up on this box). Done in
+  §44.8.
+
+### 44.8 Remeasured: each lever alone, one wasm and one snapshot per game (2026-12-13)
+
+§43.4 and §44.3 compared trees, or arms from separate snapshots, with 2-4
+reps. GTA III was bimodal and was never resolved. Here every lever is
+switched off alone, by flag, on one wasm (origin/main 6bfd0313a; µop code
+is unchanged up to 4ae21e335), and every arm of a game loads the same
+snapshot. Evidence: `scratch/runs/20261213T0900Z-uop-remeasure/`
+(`ab/*.tsv`, `scripts/`, `census/`, `logs/`).
+
+**Method.**
+- Three Boat boxes (4 vCPU EPYC, Node 24.22), one lane each.
+- One snapshot per game, saved on that box under the defaults with
+  `--branch-clock` (`scripts/w.sh snap`, routes in `scripts/wargs.js`).
+- Every arm loads it with `--snapshot-retranslate --branch-clock`, under
+  `node --predictable` (see the bimodality finding below). perf counts
+  `stat instructions:u` over the batch window only.
+- Arms are interleaved, with the order rotated each rep. `d` = defaults,
+  `n` = defaults again (null), `s0` = `--no-uop-sse`, `l7` =
+  `--uop-retry-ladder=7`, `p0` = `--uop-opt=0x066ffdb7` (PPF off), and
+  `k0` = `--no-uop-sse-packed`. `k0` is new: `set_uop_sse_native(2)`
+  keeps §43's natives and drops §44's packed ones (133 ADD/MUL/DIV/SUBPS
+  and SHUFPS, 119 XPMEM). It is translation-only.
+- Every arm of a game ran the same blocks and API calls and ended on the
+  same frame (PNG sha256).
+
+Arm vs `d`, median instructions:u. A positive number means turning the
+lever off costs that much:
+
+| game (window, reps) | d | null n | no SSE | no packed SSE | ladder 7 | PPF off |
+|---|---|---|---|---|---|---|
+| UT2003 (1500..1800, 3) | 183.65G | −0.01% | **+7.18%** | **+7.04%** | −0.04% | **+1.31%** |
+| Deus Ex (1600..1990, 6) | 290.05G | 0.00% (reps ±0.02%) | +0.09% | | **+0.77%** | **+0.32%** |
+| GTA III (219000..229000, 5) | 59.38G | +0.02% (reps ±0.23%) | 0.00% | | −0.12% | **+1.18%** |
+| StarCraft (4800..5300, 4) | 76.90G | 0.00% | −0.01% | | 0.00% | **+0.64%** |
+| Spelunky Classic (28500..29400, 4) | 481.21G | 0.00% | 0.00% | | 0.00% | **+0.36%** |
+| Spelunky HD (213550..221550, 3) | 64.96G | −0.22% (bimodal ±0.25%) | +0.60% | +0.02% | −0.32% | +0.45% |
+| Spelunky HD (213550..237550, 3) | 191.66G | +0.14% (reps ±0.16%) | **+0.80%** | −0.02% | +0.14% | **+0.89%** |
+
+On Spelunky HD, SSE is now worth 0.8%, not §43's 11.5%. §43 measured
+boot runs, and each arm carried its own guest state. Here guest thread 2,
+the one with no tier programs (`installs=0`), sleeps through the window
+(sleepCount 17842). Whether the mixer that §43 timed still runs in this
+window was not checked: **open**.
+
+Readings:
+- Every lever pays or is neutral. None should be turned off. The one
+  negative cell, ladder 7 on Spelunky HD, sits inside that game's 0.25%
+  null band (min vs min −0.08%), and its ladder counters equal `d`'s.
+- PPF is smaller than §44.3 said where §44.3 compared trees. Spelunky
+  Classic drops from −2.8% to −0.36%, StarCraft from −0.9% to −0.64%, and
+  UT2003 from −2.0% to −1.31%. §44.3's Spelunky and Deus Ex rows put base
+  4a36ea164 against the final tree, so they also carried code layout and
+  every other difference between the trees. Deus Ex agrees: −0.4% there,
+  −0.32% here.
+- Ladder mask 15 is worth −0.77% on Deus Ex (§43.4 said −0.92%, from
+  the old defaults with SSE). Elsewhere it is 0.
+- UT2003's SSE win is almost all §44's packed natives: 7.04 of 7.18 points.
+- Under dynamic tiering (no `--predictable`, 4-6 reps) Deus Ex and UT2003
+  give the same deltas within 0.3 points (`ab/dx-dyn.tsv`, `ab/ut-dyn.tsv`).
+
+**GTA III's bimodality was V8, not the guest.** In every run the window
+ran the same blocks (40,981,512) and API calls (7,733,753) and ended on
+the same frame, but instructions spread 51.3-54.9G (7%). Splitting
+`perf record -e instructions:u -c 2000000` by thread and dso
+(`scripts/rec.sh`) shows where the extra goes:
+
+| mode | main thread, wasm/JS `[JIT]` | main thread, `node` (runtime, GC) | V8Worker threads |
+|---|---|---|---|
+| low | 42.79G | 5.12G | 2.89G |
+| high | 42.98G (+0.4%) | 6.11G | 5.45G |
+
+The guest code differs by 0.4%. The rest is V8 runtime and background
+work, GC and tier-up compiles, that lands inside or outside the window
+depending on timing. These measures did not fix it:
+- a window 4000 batches later still spread 1.7%;
+- `--no-liftoff` loses the Liftoff feedback inlining (+5% instructions) and
+  still had outliers;
+- counting only `[JIT]` samples still spread 0.8%.
+
+`node --predictable` (single-threaded, deterministic GC and compiles) took
+the null spread from 5.6% to 0.23%, and costs about 8% more instructions
+on the main thread, the same in every arm. Use it for any A/B on a
+multi-threaded or JS-heavy game ([perf-method.md](perf-method.md)).
+
+**GTA III guard-hold census** (§41.3's table, which failed before on a
+stale snapshot). Window 219000..221000 of the drive snapshot, 250 live
+programs, 59.1M counted µops (`census/g3-dump.json`,
+`census/g3-guard-census.txt`):
+
+| guard | GTA III |
+|---|---|
+| constant ESP at a program exit | 99.84% |
+| stack window not aliased | 83.1% |
+| ret/indirect target stable | 69.4% |
+| JTBL index same as last | 74.3% |
+| non-stack load value unchanged | 51.9% |
+| x87<->MMX flips per FPU-class µop | 0.012% |
+
+GTA III sits between UT2003 and Spelunky on every guard. Its stack alias
+rate (83%) is the lowest of the five games, so promoting stack slots
+would need per-access checks here too.
 
 ## 45. x87 register moves under an "extended may be live" flag (2026-12-13)
 

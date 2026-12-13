@@ -105,6 +105,7 @@ action at the first window batch instead of a launch flag:
 The µop tier's launch knobs only decide how guest code is translated, never
 guest state, so they are not in the fingerprint and a snapshot loads under
 any of them: `--uop-sse`/`--no-uop-sse`, `--no-uop-sse-native`,
+`--no-uop-sse-packed` (§43's natives only, not §44's packed ones),
 `--uop-retry-ladder[=N]`, `--uop-opt=MASK`, `--uop-hot-age`,
 `--block-exec-walk-k`, `--no-uop-hot-sticky`, `--uop-evict`,
 `--uop-desk-bump`, the per-kind `--no-uop-*` switches, `--no-uop` itself,

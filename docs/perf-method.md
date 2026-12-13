@@ -8,6 +8,19 @@ Start from a saved snapshot whenever you can, for tests and reproductions as wel
 
 A/B arms that differ only in µop tier flags (`--no-uop-sse`, `--uop-retry-ladder=N`, `--uop-opt=MASK`, `--uop-hot-age`, `--block-exec-walk-k`, `--no-uop`, ...) share ONE snapshot: those flags are translation-only, out of the fingerprint, and a load under other ones rebuilds every translation under its own flags. Pass `--snapshot-retranslate` to every arm so the arm whose flags match the save starts cold too, and `--branch-clock` to every arm. `--uop-census` also works from a snapshot. Details: [snapshot.md](snapshot.md#translation-only-flags-µop-tier-policy-and-census).
 
+perf counts every thread of the node process, including V8's GC and
+background compile threads. Their work lands inside or outside a window
+depending on timing, so a game whose host JS allocates a lot can split
+into modes even though the guest work is identical. GTA III spread 7%
+across runs this way, with the same blocks, API calls and frame
+([uop-tier-design.md §44.8](uop-tier-design.md)). For instructions:u
+A/Bs, run node as `node --predictable`, which makes GC and compiles
+single-threaded and deterministic. That took GTA III's null spread to
+0.23% and Deus Ex's to 0.02%, at about +8% absolute instructions in
+every arm. To see where a split comes from, `perf record -e instructions:u
+-c 2000000` and sort by `comm,dso`
+(`scratch/runs/20261213T0900Z-uop-remeasure/scripts/rec.sh`).
+
 ## Optimization variants: native disassembly required
 
 For every new interpreter/JIT optimization variant, including stacked variants,
