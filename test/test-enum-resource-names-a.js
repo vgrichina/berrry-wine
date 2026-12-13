@@ -1,13 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-const { checkLoadPeEntry } = require('../lib/process-boot');
+const { checkLoadPeEntry, serviceLoadLibraryYieldSync } = require('../lib/process-boot');
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const { bootRenderHarness } = require('./render-helper');
-
-const ROOT = path.join(__dirname, '..');
 
 const extraWat = String.raw`
   (func (export "test_set_resource_root") (param $root i32)
@@ -56,12 +52,19 @@ const extraWat = String.raw`
     (global.set $eip (local.get $entry)))
   (func (export "test_resource_last_error") (result i32) (global.get $last_error))
   (func (export "test_resource_dll") (param $base i32) (param $rva i32)
-    (local $n i32)
+    (local $n i32) (local $life i32)
     (local.set $n (i32.atomic.load (global.get $DLL_SHARED)))
+    ;; A high-water/export row alone is not a loaded module. Mirror the
+    ;; loader's separate lifecycle publication before exposing this row.
+    (local.set $life (call $dll_lifecycle_row (local.get $n)))
+    (memory.fill (local.get $life) (i32.const 0) (i32.const 64))
+    (i32.store offset=4 (local.get $life) (i32.const 1)) ;; generation
+    (i32.store offset=8 (local.get $life) (i32.const 1)) ;; explicit root
     (i32.store (i32.add (global.get $DLL_TABLE)
       (i32.mul (local.get $n) (i32.const 32))) (local.get $base))
     (i32.store (i32.add (global.get $DLL_RSRC_TABLE)
       (i32.mul (local.get $n) (i32.const 8))) (local.get $rva))
+    (i32.atomic.store (local.get $life) (global.get $DLL_LIFE_LIVE))
     (i32.atomic.store (global.get $DLL_SHARED) (i32.add (local.get $n) (i32.const 1))))
 `;
 
@@ -74,7 +77,10 @@ function u32(value) {
 
   // Loading any PE initializes the callback-thunk table and establishes the
   // guest-address translation used by the synthetic resource directory.
-  const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
+  const { MiniPe } = require('./helpers/mini-pe');
+  const pe = new MiniPe({ imports: {} });
+  pe.label('entry'); pe.ret();
+  const fixture = pe.build('entry');
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
   assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes callback support');
 
@@ -252,8 +258,19 @@ function u32(value) {
       ...call(thunk), 0xc3,
     ]);
     e.test_resource_program(program);
-    for (let i = 0; i < 80 && e.get_eip(); i++) e.run(5000);
-    assert.strictEqual(e.get_eip() >>> 0, 0, 'API chain returns to guest caller');
+    for (let i = 0; i < 80 && e.get_eip(); i++) {
+      e.run(5000);
+      // Releasing a DLL enumeration pin asks the real host to drain pending
+      // unloads before resuming the saved callback return. Service that
+      // protocol rather than spinning on an already parked guest.
+      if (e.get_yield_reason() === 5) {
+        assert(serviceLoadLibraryYieldSync({ exports: e, memoryBuffer: memory.buffer,
+          findDllSync() { throw new Error('enumeration must not load a DLL'); } }),
+        'host services DLL-pin release');
+      }
+    }
+    assert.strictEqual(e.get_eip() >>> 0, 0,
+      `API chain returns to guest caller (yield=${e.get_yield_reason()}/${e.get_yield_flag()})`);
     assert.strictEqual(e.get_esp() >>> 0, 0x07000004, 'all stdcall frames balance');
     return e.get_eax() >>> 0;
   };
@@ -297,6 +314,12 @@ function u32(value) {
   e.test_set_resource_root(imageBase);
   assert.strictEqual(runApi(thunks.Types, [0, typeCallback, 0]), 0);
   assert.strictEqual(e.test_resource_last_error(), 1812, 'resource-less EXE fails without touching callbacks');
+  for (let i = 0; i < 2; i++) {
+    const life = e.get_dll_lifecycle_table() + i * e.get_dll_lifecycle_stride();
+    assert.strictEqual(view.getUint32(life, true), 2, 'fixture module stays live');
+    assert.strictEqual(view.getUint32(life + 8, true), 1, 'explicit module root survives enumeration');
+    assert.strictEqual(view.getUint32(life + 12, true), 0, 'all temporary resource pins released');
+  }
 
   console.log('PASS resource enumeration: named/ID types and names, actual LANGIDs, nested callbacks, errors and stack restoration');
 })().catch(error => {

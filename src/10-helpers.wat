@@ -5134,20 +5134,23 @@
   ;; Resource name format: u16 length, then u16[] chars. Returns 1 if match (case-insensitive).
   (func $rsrc_name_match (param $str_ptr i32) (param $name_off i32) (result i32)
     (local $str_wa i32) (local $name_wa i32) (local $len i32) (local $j i32)
+    (local $name_ga i32)
     (local $ch_a i32) (local $ch_r i32)
     (local.set $str_wa (call $g2w (local.get $str_ptr)))
-    (local.set $name_wa (call $g2w (i32.add (call $r_base)
-      (i32.add (call $r_rva) (local.get $name_off)))))
-    (local.set $len (i32.load16_u (local.get $name_wa)))
+    (local.set $name_wa (call $g2w (local.tee $name_ga (i32.add (call $r_base)
+      (i32.add (call $r_rva) (local.get $name_off))))))
+    ;; Keep the initial translations above observable, but read each guest
+    ;; element through its own mapping; adjacent pages need not share backing.
+    (local.set $len (call $gl16 (local.get $name_ga)))
     (local.set $j (i32.const 0))
     (block $done (loop $cmp
       (br_if $done (i32.ge_u (local.get $j) (local.get $len)))
-      (local.set $ch_a (i32.load8_u (i32.add (local.get $str_wa)
+      (local.set $ch_a (call $gl8 (i32.add (local.get $str_ptr)
         (i32.mul (local.get $j) (global.get $rsrc_name_char_stride)))))
       (if (i32.eq (global.get $rsrc_name_char_stride) (i32.const 1))
         (then (local.set $ch_a (call $dpw_decode1252 (local.get $ch_a)))))
       (if (i32.eqz (local.get $ch_a)) (then (return (i32.const 0)))) ;; guest string shorter
-      (local.set $ch_r (i32.load16_u (i32.add (local.get $name_wa)
+      (local.set $ch_r (call $gl16 (i32.add (local.get $name_ga)
         (i32.add (i32.const 2) (i32.mul (local.get $j) (i32.const 2))))))
       ;; Uppercase both for case-insensitive compare
       (if (i32.and (i32.ge_u (local.get $ch_a) (i32.const 0x61)) (i32.le_u (local.get $ch_a) (i32.const 0x7a)))
@@ -5158,7 +5161,7 @@
       (local.set $j (i32.add (local.get $j) (i32.const 1)))
       (br $cmp)))
     ;; Matched all $len resource chars — ensure the guest string ends here too.
-    (i32.eqz (i32.load8_u (i32.add (local.get $str_wa)
+    (i32.eqz (call $gl8 (i32.add (local.get $str_ptr)
       (i32.mul (local.get $len) (global.get $rsrc_name_char_stride))))))
 
   ;; Raw eid (name-level directory entry dword, with 0x80000000 set for
@@ -5187,7 +5190,7 @@
             (local.set $decimal_valid (i32.const 1))
             (block $decimal_done
               (loop $decimal
-                (local.set $ch (i32.load8_u (i32.add (local.get $str_wa)
+                (local.set $ch (call $gl8 (i32.add (local.get $id)
                   (i32.mul (local.get $j) (global.get $rsrc_name_char_stride)))))
                 (br_if $decimal_done (i32.eqz (local.get $ch)))
                 (if (i32.or
