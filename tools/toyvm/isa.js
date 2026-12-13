@@ -368,7 +368,8 @@ function vhash(cs, ip) {
 // VCPI_CTL +0: per EMS frame page (4 x 8): state (0 nothing to sync, 1 home
 //   with its clean copy at VCPI_CLEAN + i * 16K, 2 host only), home address.
 // +32: the real-mode GDTR/IDTR DE0C saved (vcpi.js vcpiReal): flag, gdtb,
-//   gdtl, idtb, idtl.
+//   gdtl, idtb, idtl. +52: the host's stamp for the spaces rows (dos.js
+//   fastPrepare; the module never reads it).
 // +64: VCPI_SPACES entries of (cr3, cr0 bits | 1 << 31, group): the paged
 //   address spaces the host has named (dos-loop.js CodeCache.spaceId).
 // +256: VCPI_FILES handles of (flags, size, pos, SFT entry address or 0):
