@@ -945,3 +945,15 @@ then the closing raw image shows Match Select about 5.74 seconds after release.
 The classifier agrees with both images; exact transition time/cause is unknown.
 No Team Select stage, Digit1 or player response runs, and no emulator fix or
 second original follows. Stop, memory release and 33 recorded PID absences pass.
+
+## 2026-12-13 stable-screen waits, Friendly classifier wiring error
+
+[The 4868 stable-screen attempt](fifa98-stable-screen-first-player-20261213.md)
+retires fixed/minimum 4.5-second navigation windows in favor of current stable
+frames, bounded to 30 seconds per stage within the unchanged primary deadline.
+Its one original reaches England/Italy Team Select after one Match Select and
+one Friendly click. The new Friendly wait uses a menu-only classifier lacking
+`team`, so it expires before confirmation. The corrected combined classifier
+passes retained-image and finite exported-helper checks offline only. No
+Team Select confirmation, Digit1, player response, emulator RED or production
+fix follows; no second original runs. Stop and 32 recorded PID absences pass.
