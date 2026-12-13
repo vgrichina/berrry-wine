@@ -83,3 +83,13 @@ the `bytes=0` request.
   at launch therefore means an init failure, not a finished session.
 - Mid-run `B:png:` captures can lag a few frames behind the final one.
 - Not evaluated: steering, audio output, FPS, browser, the network modes.
+
+## Current-original watched-write follow-up (2026-12-13, 4876)
+
+[Investigation and missing original closure](daytona-unaligned-watch-missing-closure-20261213.md):
+the entire local demo file tree is empty, including the registered manifest,
+executable, DLLs and required `thanks.txt`. Exact laptop sync was requested;
+zero originals were launched. A run-only authored production-interpreter matrix
+passed 3,584 unaligned/cross-page watched-write cases across actual TIDs 1–16.
+That does not reproduce or resolve the historical December 10 Daytona trap.
+No engine change or new driving qualification is claimed.
