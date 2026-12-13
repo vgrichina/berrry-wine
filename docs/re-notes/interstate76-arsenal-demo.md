@@ -208,3 +208,62 @@ returned 143 and its own terminal receipt is absent; sender/cause are unknown.
 This outer qualification gap is retained separately from the clean native
 primary, with no extra original or stale endpoint contact. No remote box,
 Windows reference, CI, sustained driving or performance claim is made.
+
+## 2026-12-13: reverse then throttle exposes road; observed retreat (5264)
+
+Evidence: `scratch/runs/i76-reverse-gear-then-throttle-20261213T5264/`.
+One fresh default original supports **backing away from the initial wall**.
+Three no-input cockpit observations over about 89 seconds already showed
+wall-texture drift and small hood/sight bobbing, with the wall filling the
+windshield. One balanced Tab held 305.59 ms visibly moved the transmission
+marker from D to R. Its down/up messages were consumed and the queue emptied;
+the actual R image was reviewed before the next action. One balanced native
+Numpad8 throttle held 553.61 ms then produced VK 38, scan 72, nonextended
+down/up, both consumed, with an empty final queue. There was no third gameplay
+input, steering, engine-start guess, firing or deeper route.
+
+The throttle's initial released frame includes a camera dip. In settled and
+later neutral frames the hood/sight return near their previous screen
+positions while the curved road enters from the left, its bend becomes
+exposed, and more distant wall/sky appears. This persistent change in terrain
+relative to the cockpit supports retreat beyond the earlier neutral drift
+and bobbing. It is an observed movement inference, with no measured physical
+distance or readable numeric speed. All ten named action-phase images and
+the later neutral image were reviewed. Host composition/sample timestamps
+and input dequeue order are retained: held compositions follow keydown
+dequeue; the immediate released compositions slightly precede keyup dequeue;
+settled/later compositions follow both. Independent guest render-producer
+ordering remains unproved, so fresh host screenshots are not themselves a
+producer-frame receipt.
+
+Published runtime pin `d01d531ac7083a26c6a1addd93b828775d08602c` was separately
+compiled with Node 24 from 160 pinned committed inputs; canonical module
+SHA-256 `3929c59921b0a1820da220be89352d40ca3633a96f6686125df7a56233474553`.
+The shared physical tree includes preserved foreign/frozen WIP and is not
+qualified as a clean published build. Defaults remained `Nitro.exe -d3d t03`,
+`c:\data`, private VFS, 512 MiB Worker, clock/audio/renderer unchanged and
+`defaultViewport:null` (937×773, logical 640×480 canvas). Default WebGL failed
+and selected the software executor; no GPU or audio-fidelity claim. All 158
+original files matched the pinned Arsenal.zip bytes; the 57 manifest entries
+and five shared DLLs including msvcrt were pinned, and all 163 files remained
+unchanged. No game/configuration/map/asset patch or new terms were involved.
+
+The fresh authored public Win32 Chromium control passed trusted balanced
+Tab/Numpad8 VK/scan/extended bits, held/released async state, consumed input,
+empty queue, real TIDs 1–16 and `checkLoadPeEntry(e.load_pe(n))`; the LoadPE
+callers gate also passed. An initial authored scope started before its media
+metadata was ready and closed before Chrome launch; that harness failure is
+retained separately. No wrong emulator operation was demonstrated, so this
+is notes-only progression with no production fix or RED/GREEN claim.
+
+Stop followed the one gear+throttle sequence and later neutral observation,
+about 257 seconds into the fixed 12-minute primary plus 30-second cleanup
+allowance. Native primary `435980:100919067` exited 0 with null signal,
+no termination cause or tracked leak; Chrome exited 0, both streams closed,
+memory released without pins, server closed and profile removed. However,
+the enclosing tool returned 143, sender unknown, and the launcher terminal
+receipt is missing. This is a separate unresolved qualification limit,
+as in 5256, not clean whole-run acceptance or a known primary runtime failure.
+Render/audio ACKs remain null (memory release is observed). No further
+original or stopped-endpoint contact occurred. No remote box, Windows
+reference, native CI parity, sustained driving or performance claim is made.
