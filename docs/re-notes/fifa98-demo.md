@@ -783,3 +783,12 @@ the pinned runtime module. Frozen pointer tests and all frozen/rejected
 actions were untouched. No Boat box was created; ID/state/expiry/stop receipt
 are null. The next uncertainty is the application's menu acceptance after
 correct WM dispatch; this run supplies no generic repair for it.
+
+## 2026-12-13 menu consumer observer audit
+
+[The bounded 4712 audit](fifa98-menu-consumer-20261213.md) identifies the
+COM API-ID prefix required for correct DirectInput tracing and why ordinary
+WNDPROC returns are outside the multimedia callback feed. Authored public
+browser controls retain actual returns on TIDs 1–16, with explicit controller
+failures and qualification gaps. Zero originals ran; menu acceptance remains
+unresolved and no production fix is claimed.
