@@ -3580,3 +3580,22 @@ not a completed export; no new output or restore claim. Sender timeout retained,
 render/memory/audio; native1 reflects the Save guard,23recorded owned PIDs absent.
 No execution diagnostics, emulator cause/fix, second original or stale contact.
 Historical stalls remain UNKNOWN. See [route, encounter, Save and closure limits](warcraft3-river-restore-beyond-waterfall-ogre-20261213.md).
+
+## Find The Prophet / Chasing Visions completed: Victory (5104)
+
+Fresh `warcraft3-find-prophet-first-quest-finish-20261213T5104` restores the
+three unchanged5072 exports through ordinary Load Saved Game. Group1 contains
+Thrall Level2/550HP330mana/PotionMana and three grunts. The group repeats the
+revealed waterfall/lake/sleeping-ogre route, defeats the ogre through ordinary
+group attack-move, then continues without an intermediate Save along the new
+eastern/northern forest road. All four survive, Thrall fullHP/mana and potion
+retained at the final approach. A newly visible Prophet circle at the northern
+rocky pass triggers the actual Prophet/Thrall closing cinematic and **Victory!**.
+The first chapter/objective is complete; Continue is not clicked.
+
+One published original under the fixed new30minute+40second reserve closes
+normally after Victory: native0, runtime/render/memory/audio retirement ACK,
+no forced retirement or pin,35sampled runtime PIDs absent. No new Save/export,
+emulator RED/fix, hidden state, execution diagnostics or second original.
+Historical Saving causes remain UNKNOWN. See [route, Victory evidence and
+closure limits](warcraft3-find-prophet-victory-20261213.md).
