@@ -2009,3 +2009,12 @@ are absent and the former server port is not listening. Unsampled short outer
 waits are not claimed independently observed. No Boat box was created (ID,
 state, expiry and stop receipt null). Evidence remains local and gitignored;
 the result earns the requested first persistent selection and stops there.
+
+## 2026-12-13: first tee attempt blocked before placement
+
+[Bounded default-browser first-tee investigation](simgolf-browser-first-tee-20261213.md):
+one fresh Ravenwood Farms original retained black terrain despite updating UI;
+zero mouse clicks and no tee attempt. The internal rendering cause remains
+unknown; no emulator fix or tile progress is claimed. Original media/defaults
+were preserved, and Stop released guest memory. Outer closure qualification
+and null audio/render ACK limits are recorded in the dated note.
