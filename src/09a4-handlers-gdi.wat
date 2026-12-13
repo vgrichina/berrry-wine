@@ -2326,7 +2326,13 @@
     ;; These fixed-size structs may cross nonadjacent sparse backing pages.
     ;; Gather initialized metrics too: a helper may fail or write only part.
     (if (local.get $arg3) (then (local.set $metrics_wa (call $guest_span_in (local.get $arg3) (i32.const 20)))))
-    (if (local.get $buffer_g) (then (local.set $buffer_wa (call $g2w (local.get $buffer_g)))))
+    (if (local.get $buffer_g)
+      (then
+        ;; Shared storage has no process-local linear address. The sizing
+        ;; pass only tests non-NULL; its payload uses the existing copy below.
+        (local.set $buffer_wa (if (result i32) (call $shared_heap_address (local.get $buffer_g))
+          (then (global.get $NULL_SENTINEL))
+          (else (call $g2w (local.get $buffer_g)))))))
     (if (local.get $mat2_g) (then (local.set $mat2_wa (call $guest_span_in (local.get $mat2_g) (i32.const 16)))))
     ;; Size through the selected backend before considering any output copy.
     ;; cjBuffer is a capacity, not an allocation size. Keep query/short-buffer
@@ -2370,9 +2376,11 @@
               (then (local.set $buffer_wa (local.get $copy_wa)) (br $output_ready)))
             (local.set $cursor (i32.const 0))
             (loop $validate_output
-              (br_if $output_ready (i32.eq
-                (call $g2w (i32.add (local.get $buffer_g) (local.get $cursor)))
-                (global.get $NULL_SENTINEL)))
+              (if (i32.eqz (call $shared_heap_address
+                    (i32.add (local.get $buffer_g) (local.get $cursor))))
+                (then (br_if $output_ready (i32.eq
+                  (call $g2w (i32.add (local.get $buffer_g) (local.get $cursor)))
+                  (global.get $NULL_SENTINEL)))))
               (local.set $chunk (i32.sub (i32.const 4096)
                 (i32.and (i32.add (local.get $buffer_g) (local.get $cursor)) (i32.const 4095))))
               (local.set $cursor (i32.add (local.get $cursor) (local.get $chunk)))

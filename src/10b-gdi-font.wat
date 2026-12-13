@@ -1829,7 +1829,12 @@
     (i32.store (local.get $metrics_out) (local.get $black_width))
     (i32.store offset=4 (local.get $metrics_out) (local.get $black_height))
     (i32.store offset=8 (local.get $metrics_out)
-      (select (local.get $min_x) (i32.const 0) (i32.gt_s (local.get $black_width) (i32.const 0))))
+      (select (i32.add (local.get $min_x)
+        (call $gdi_bitmap_font_scaled_ink_value
+          (local.get $hdc) (local.get $strike)
+          (call $gdi_bitmap_font_glyph_ink_left (local.get $strike) (local.get $glyph))
+          (local.get $height)))
+        (i32.const 0) (i32.gt_s (local.get $black_width) (i32.const 0))))
     (i32.store offset=12 (local.get $metrics_out)
       (select (i32.sub (local.get $ascent) (local.get $min_y)) (i32.const 0)
         (i32.gt_s (local.get $black_height) (i32.const 0))))

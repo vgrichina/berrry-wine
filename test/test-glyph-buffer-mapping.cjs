@@ -135,9 +135,8 @@ async function run(options={}){
  for(const [mode,payload]of [[1,ttmono],[2,native],...[4,5,6].map(mode=>{const b=Buffer.alloc(28),max={4:4,5:16,6:64}[mode];for(let y=0;y<7;y++)b.fill(max,y*4,y*4+3);return[mode,b];})]){
   for(const name of ['GetGlyphOutlineA','GetGlyphOutlineW']){
    const modeMetrics=Buffer.from(ttmetrics);
-   // The unchanged ANSI mono fallback crops the cached strike to x=0.
-   // Indexed W mono and outline/gray backends keep geometric origin x=1.
-   if(mode===1&&name==='GetGlyphOutlineA')modeMetrics.writeInt32LE(0,8);
+   // Every format retains this literal rectangle's geometric x-origin 1,
+   // including the ANSI monochrome cached-strike provider.
    // The whole payload, including native headers/POINTFX and gray padding,
    // comes from literal geometry, never from a contiguous helper result.
    query(name,direct+17,direct+128,mode,payload.length,direct+512,{result:payload.length,gm:modeMetrics,buffer:payload});
