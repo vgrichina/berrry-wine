@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a0-handlers-base.wat",
+      "name": "$handle_TerminateProcess",
+      "baseSHA256": "b97dca70e6b9b2a030827cfed006197ffcf4f24480a002c4e10d6e0e915311c2",
+      "sha256": "56f32e8612be7d1e03747ff98172c94910b76becc4341d65fe371b1053d80dbf",
+      "reason": "Only validated self pseudo/real process references with TERMINATE access exit the guest caller. The existing host_exit then zero EIP/steps remain synchronous terminal behavior, no callback or nonlocal injection. Other references use the existing typed process termination import and BOOL/error stdcall completion; failed handles leave caller execution live."
+    }
+  ]
+}

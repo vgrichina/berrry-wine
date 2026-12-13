@@ -7151,22 +7151,28 @@
   )
 
   ;; 57: TerminateProcess
-  ;; Only this process's own handles end this process. A child that
-  ;; CreateProcess started (09d7-pipes.wat) is stopped by its host -- this
-  ;; used to call host_exit for any handle, so a parent killing its engine
-  ;; killed itself.
+  ;; Only a validated current-process reference may exit the caller. Real
+  ;; references also require PROCESS_TERMINATE; other targets and invalid
+  ;; handles use the host's typed process table and ordinary BOOL/error ABI.
   (func $handle_TerminateProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $pid i32)
-    (if (i32.or
-          (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E60000))
-          (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E40000)))
+    (if (call $current_process_handle_valid (local.get $arg0))
       (then
-        (local.set $pid (call $host_process_ctl (i32.const 5) (local.get $arg0) (local.get $arg1)))
-        (call $pipe_ret (i32.eq (local.get $pid) (i32.const 1))
-          (select (i32.const 0) (i32.sub (i32.const 0) (local.get $pid))
-            (i32.eq (local.get $pid) (i32.const 1))) (i32.const 12))
+        (if (i32.ne (local.get $arg0) (i32.const -1))
+          (then
+            (local.set $pid (call $host_process_ctl (i32.const 6) (local.get $arg0) (i32.const 1)))
+            (if (i32.ne (local.get $pid) (i32.const 1))
+              (then
+                (call $pipe_ret (i32.const 0) (i32.sub (i32.const 0) (local.get $pid)) (i32.const 12))
+                (return)))))
+        (call $host_exit (local.get $arg1))
+        (global.set $eip (i32.const 0))
+        (global.set $steps (i32.const 0))
         (return)))
-    (call $host_exit (local.get $arg1)) (global.set $eip (i32.const 0)) (global.set $steps (i32.const 0)) (return)
+    (local.set $pid (call $host_process_ctl (i32.const 5) (local.get $arg0) (local.get $arg1)))
+    (call $pipe_ret (i32.eq (local.get $pid) (i32.const 1))
+      (select (i32.const 0) (i32.sub (i32.const 0) (local.get $pid))
+        (i32.eq (local.get $pid) (i32.const 1))) (i32.const 12))
   )
 
   ;; OpenProcess issues a typed, independent reference through the host's local
