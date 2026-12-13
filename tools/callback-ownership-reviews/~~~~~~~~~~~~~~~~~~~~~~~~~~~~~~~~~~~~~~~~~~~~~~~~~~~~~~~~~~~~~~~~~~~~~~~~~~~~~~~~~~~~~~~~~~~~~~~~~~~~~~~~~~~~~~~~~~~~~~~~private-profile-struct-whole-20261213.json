@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "37074bcc877e35876c3d311d44f89adface06d5b1030d86da422ee00bd6a596b",
+      "sha256": "9931f309d86d66786a55cf658059f6df1b59cacb86f6e17e5f9508ed48ed1d5c",
+      "reason": "Run private-profile-struct-whole-api-mapping-fix-20261213T4636: private struct kind 6 gathers three bounded guest strings through existing byte authority, retaining NULL filename and nonzero invalid-start sink policy. Existing encoded string staging, parser, checksum arithmetic, output publication order, provider flight/pending/readiness/retirement and errors remain unchanged. Other kinds 0..5 and setter modes 2/3 are unchanged. W appends the existing wide host-string contract to the byte record decoder. No new callbacks or retained contexts; general invocation ownership remains pending."
+    }
+  ]
+}

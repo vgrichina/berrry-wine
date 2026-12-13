@@ -42697,5 +42697,36 @@
       }
     ],
     "ret": "DWORD"
+  },
+  {
+    "id": 5028,
+    "name": "GetPrivateProfileStructW",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1146062715,
+    "args": [
+      {
+        "name": "section",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "key",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "buf",
+        "type": "LPVOID",
+        "out": true
+      },
+      {
+        "name": "size",
+        "type": "UINT"
+      },
+      {
+        "name": "file",
+        "type": "LPCWSTR"
+      }
+    ],
+    "ret": "BOOL"
   }
 ]

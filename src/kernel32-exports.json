@@ -2371,6 +2371,7 @@
     { "name": "GetFileAttributesExW", "api": "GetFileAttributesExW", "ordinal": 652 },
     { "name": "GetOverlappedResult", "api": "GetOverlappedResult", "ordinal": 653 },
     { "name": "CancelIo", "api": "CancelIo", "ordinal": 654 },
-    { "name": "GetPrivateProfileSectionW", "api": "GetPrivateProfileSectionW", "ordinal": 655 }
+    { "name": "GetPrivateProfileSectionW", "api": "GetPrivateProfileSectionW", "ordinal": 655 },
+    { "name": "GetPrivateProfileStructW", "api": "GetPrivateProfileStructW", "ordinal": 656 }
   ]
 }

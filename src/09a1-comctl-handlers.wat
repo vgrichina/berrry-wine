@@ -295,10 +295,15 @@
         (i32.and (i32.ge_u (local.get $ch) (i32.const 48))
                  (i32.le_u (local.get $ch) (i32.const 57))))) (i32.const 15)))
 
+  (func $profile_struct_char (param $buffer i32) (param $index i32) (param $wide i32) (result i32)
+    (if (result i32) (local.get $wide)
+      (then (call $gl16 (i32.add (local.get $buffer) (i32.shl (local.get $index) (i32.const 1)))))
+      (else (call $gl8 (i32.add (local.get $buffer) (local.get $index))))))
+
   (func $ini_get_struct (param $app i32) (param $key i32) (param $out i32)
-      (param $size i32) (param $file i32) (result i32)
+      (param $size i32) (param $file i32) (param $wide i32) (result i32)
     (local $encoded i32) (local $buffer i32) (local $i i32)
-    (local $value i32) (local $sum i32) (local $result i32)
+    (local $value i32) (local $sum i32) (local $result i32) (local $bytes i32)
     (if (i32.or (i32.eqz (local.get $app)) (i32.eqz (local.get $key)))
       (then (return (i32.const 0))))
     (if (i32.or (i32.eqz (local.get $out))
@@ -307,25 +312,31 @@
     ;; Two hex digits per byte, two checksum digits, NUL, and one extra byte
     ;; so a truncated longer value cannot masquerade as an exact-length value.
     (local.set $encoded (i32.add (i32.shl (local.get $size) (i32.const 1)) (i32.const 2)))
-    (local.set $buffer (call $heap_alloc (i32.add (local.get $encoded) (i32.const 6))))
+    (local.set $bytes (i32.shl (i32.add (local.get $encoded) (i32.const 2)) (local.get $wide)))
+    ;; W uses the existing wide host-string contract, with a byte-sized record.
+    ;; Bound the doubled staging size before allocation; never wrap to a tiny block.
+    (if (local.get $wide)
+      (then (if (i32.gt_u (local.get $bytes) (i32.const 0x7ffffffb))
+        (then (return (i32.const 0))))))
+    (local.set $buffer (call $heap_alloc (i32.add (local.get $bytes) (i32.const 4))))
     (if (i32.eqz (local.get $buffer)) (then (return (i32.const 0))))
     ;; Readiness and consumption share one RPC, including after a namespace
     ;; replacement. A private result cell leaves EAX and caller output atomic.
-    (if (i32.eq (call $host_ini_read_result (i32.const 0)
-        (call $g2w (local.get $app)) (call $g2w (local.get $key)) (i32.const 0)
+    (if (i32.eq (call $host_ini_read_result (i32.const 6)
+        (local.get $app) (local.get $key) (i32.const 0)
         (local.get $buffer) (i32.add (local.get $encoded) (i32.const 2))
-        (if (result i32) (local.get $file) (then (call $g2w (local.get $file))) (else (i32.const 0)))
-        (i32.const 0) (call $g2w (i32.add (local.get $buffer) (i32.add (local.get $encoded) (i32.const 2))))
+        (local.get $file)
+        (local.get $wide) (call $g2w (i32.add (local.get $buffer) (local.get $bytes)))
         (global.get $current_thread_id)) (i32.const 997))
       (then (call $heap_free (local.get $buffer)) (return (i32.const -1))))
-    (if (i32.eq (call $gl32 (i32.add (local.get $buffer) (i32.add (local.get $encoded) (i32.const 2)))) (local.get $encoded))
+    (if (i32.eq (call $gl32 (i32.add (local.get $buffer) (local.get $bytes))) (local.get $encoded))
       (then
         (loop $decode
           (local.set $value (i32.or
             (i32.shl (call $profile_struct_nibble
-              (call $gl8 (i32.add (local.get $buffer) (i32.shl (local.get $i) (i32.const 1))))) (i32.const 4))
-            (call $profile_struct_nibble (call $gl8 (i32.add (local.get $buffer)
-              (i32.add (i32.shl (local.get $i) (i32.const 1)) (i32.const 1)))))))
+              (call $profile_struct_char (local.get $buffer) (i32.shl (local.get $i) (i32.const 1)) (local.get $wide))) (i32.const 4))
+            (call $profile_struct_nibble (call $profile_struct_char (local.get $buffer)
+              (i32.add (i32.shl (local.get $i) (i32.const 1)) (i32.const 1)) (local.get $wide)))))
           (if (i32.eq (local.get $i) (local.get $size))
             (then (local.set $result
               (i32.eq (local.get $value) (i32.and (local.get $sum) (i32.const 255)))))
@@ -342,12 +353,22 @@
   (func $handle_GetPrivateProfileStructA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
     (local.set $result (call $ini_get_struct
-      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0)))
     (if (i32.eq (local.get $result) (i32.const -1))
       (then (call $io_block (i32.const 0)) (return)))
     (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
   )
+
+  ;; W differs only in the three string arguments; output remains binary bytes.
+  (func $handle_GetPrivateProfileStructW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $result i32)
+    (local.set $result (call $ini_get_struct
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 1)))
+    (if (i32.eq (local.get $result) (i32.const -1))
+      (then (call $io_block (i32.const 0)) (return)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
   ;; 917: CoCreateGuid(pguid) — 1 arg stdcall
   ;; Write a deterministic GUID based on a counter, return S_OK
