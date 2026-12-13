@@ -897,3 +897,15 @@ Match Select after the full bounded observation. No emulator fault was
 proved. An owned stale-latency assertion stopped before Friendly DOWN;
 its corrected fresh-validation helper passes finite controls, without a
 second original. Keyboard assignment and player response remain untested.
+
+## 2026-12-13 fresh-screen route reaches Team Select
+
+[The 4828 fresh-screen route](fifa98-fresh-screen-keyboard-route-20261213.md)
+uses the corrected 4816 helper and reaches England/Italy Team Select with
+all three menu clicks within three seconds of current-screen validation.
+The single specified `(.952,.825)` confirmation reaches owner 2 at client
+`(608,426)` with actual DOWN/UP returns, but verified Controller Select does
+not follow within eight seconds and the final raw image remains Team Select.
+No Digit1 or later input runs. The older 4800 continuation includes other
+actions and an extra center-position release; its success does not isolate
+this click. Cause remains unknown, with no production defect or retry.
