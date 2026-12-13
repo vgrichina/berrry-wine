@@ -2053,3 +2053,14 @@ The remaining unknown is that black branch's terrain generation/cache contents
 at the full-image restore. One visible-welcome Enter, zero mouse/placement
 clicks; no second original or speculative core fix. Local EA assets remain
 local-only. Evidence: `scratch/runs/simgolf-fragment-cache-boundary-20261213T4804/`.
+
+### 2026-12-13 — default browser first-tee attempt exits during startup (4820)
+
+[First-tee attempt and startup exit](simgolf-visible-course-first-tee-20261213.md):
+the single current-published `697e630b8` original stopped at the public Worker
+EIP=0/yield=0 exit boundary before its first course capture. Diagnostics stayed
+off; zero guest inputs or placement clicks. Terrain/course identity, tee and
+black-cache cause remain unknown; no rendering repair or extra original.
+The new command/late-arm path passed compact actual-controller controls;
+both scopes closed with memory release and all 60 recorded runtime PID
+observations absent. EA/local-only restrictions remain unchanged.
