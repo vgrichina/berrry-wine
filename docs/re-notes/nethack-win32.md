@@ -152,3 +152,51 @@ Evidence: `scratch/runs/nethack-name-dialog-input-runtime-fix-20261212T4032/`.
 The 13 original files and packaged configuration are unchanged; generated game
 state remained in the run's VFS/registry. No new production fix or RED/GREEN
 claim is warranted. The existing arrow cursor test is unchanged.
+
+## 2026-12-13: first inventory attempt stopped at the visible launcher
+
+Run `scratch/runs/nethack-browser-first-inventory-20261213T5396/` did **not**
+reach a guest, dungeon, or inventory. The supplied Guidebook documents `i`
+as listing everything carried (line 707), Escape as abort (line 537), and the
+status Time field as elapsed turns (lines 383–385). No explicit inventory
+turn-cost promise was found; an eventual result must compare visible counters.
+No item-description action was attempted.
+
+The exact registered app is `nethack_win32`, using the original `NetHackW.exe`,
+13-file manifest and `HACKDIR=C:\\`. All original and manifest hashes match
+4032 before and after this attempt, including the packaged `defaults.nh`.
+The qualified source was exact Git `21f7c584c76923d9f707c450bf81ec639f265d98`,
+now published, with all 160 compiler inputs verified. Its separately compiled
+module SHA-256 is
+`79db3f7375f5feb719563ef51dbf98061773fabcd5ac5263756371d4e95eeeb9`;
+this module was prepared but **never served, compiled by the browser, or
+executed**. Shared foreign/frozen WIP was excluded, and no production code
+changed.
+
+The normal desktop omits this local candidate. Static inspection also showed
+that `?app=nethack_win32` automatically launches, while the required visible
+launcher helper rejects direct-launch mode. Before browser creation, the
+coordinator explicitly authorized ordinary `/index.html?candidates` instead.
+The fresh private Chromium profile used `defaultViewport:null` on launch and
+the sole observer connection; the actual viewport stayed 937×773. COOP/COEP
+were set and `crossOriginIsolated` was true. The visible desktop Read Me was
+inspected and closed through its own Close button before the one helper call.
+
+NetHack's icon was at `(12,980,80,84)`, below the visible desktop. Its
+`screen-wrap` parent clips overflow rather than exposing ordinary scrolling.
+Helper `6c571520b2544ffbd22a1671f819ca559f60be32` refused
+**control outside viewport/empty** before sending a launch gesture. No forced
+click, scrolling override, resize, debug launcher, URL auto-launch, retry,
+game command or configuration change followed. This is a launcher reachability
+failure, not an original-game regression or an inventory result.
+
+Chromium closed with exit 0 and both stdout/stderr EOFs; the server and private
+profile closed. Native supervision recorded exit 1, no leaks, and actual
+supervisor/lock waits of 1 after the helper refusal. The extra outer wrapper's
+tool terminal returned 143 without writing `outer-close.json`; its final wait
+and pipe receipts are missing, with no sender attribution or healthy outer
+custody claim. Recorded native PIDs were checked absent afterward. Stop and
+memory-release acknowledgments are **N/A because no guest was created**, not
+missing acknowledgments from an active guest. The fixed 720-second runtime
+and 30-second cleanup bounds were not extended. There is no carried-item list,
+description, dungeon return, released game-key, or unchanged-turn claim.
