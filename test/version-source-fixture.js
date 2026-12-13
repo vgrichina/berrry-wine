@@ -34,7 +34,7 @@ function compileSrcWasm(_transform, { source: override, extraWat = '' } = {}) {
   for (const n of ['tolower', 'strlen', 'strlen_a', 'strlen_w', 'guest_strlen', 'env_find'])
     functions.push(sourceFunction(helper, n));
   const base = fs.readFileSync(path.join(root, 'src/09a0-handlers-base.wat'), 'utf8');
-  for (const n of ['module_file_name', 'store_char']) functions.push(sourceFunction(base, n));
+  for (const n of ['module_file_name', 'module_filename_store_char', 'store_char']) functions.push(sourceFunction(base, n));
   functions.push(sourceFunction(fs.readFileSync(path.join(root, 'src/09a-handlers2-runtime.wat'), 'utf8'), 'gl_char'));
   functions.push(sourceFunction(fs.readFileSync(path.join(root, 'src/10c-truetype.wat'), 'utf8'), 'tt_cp1252_to_unicode'));
   const wrappers = [
@@ -77,6 +77,10 @@ function compileSrcWasm(_transform, { source: override, extraWat = '' } = {}) {
     (func $gs8 (param $p i32) (param $v i32) (i32.store8 (call $g2w (local.get $p)) (local.get $v)))
     (func $gs16 (param $p i32) (param $v i32) (i32.store16 (call $g2w (local.get $p)) (local.get $v)))
     (func $gs32 (param $p i32) (param $v i32) (i32.store (call $g2w (local.get $p)) (local.get $v)))
+    ;; This standalone parser fixture substitutes flat guest memory. Shared
+    ;; authority is exercised by the canonical filename public-PE fixture.
+    (func $shared_heap_address (param i32) (result i32) (i32.const 0))
+    (func $host_shared_heap (param i32 i32 i32 i32 i32) (result i32) (unreachable))
     (func $fmt_get (param $p i32) (param $wide i32) (result i32)
       (if (result i32) (local.get $wide) (then (call $gl16 (local.get $p))) (else (call $gl8 (local.get $p)))))
     (func $heap_alloc (export "guest_alloc") (param $size i32) (result i32) (local $p i32)

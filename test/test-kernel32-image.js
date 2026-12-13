@@ -35,7 +35,8 @@ const selected = [
   'guest_name_tail_is_dll', 'guest_name_has_dll_ext',
   'guest_name_is_static_system_dll', 'static_sys_dll_name_at', 'static_sys_dll_from_handle',
   'static_sys_dll_file_name',
-  'emit_path_part', 'store_char', 'resolve_image_export', 'image_rva_span_ok',
+  'emit_path_part', 'store_char', 'module_filename_store_char', 'module_filename_emit_path_part',
+  'resolve_image_export', 'image_rva_span_ok',
   'dll_name_match', 'thunk_reserve', 'thunk_capacity', 'thunk_publish', 'update_thunk_end',
   'dll_load_lock_begin', 'lock_acquire', 'lock_release',
   'handle_GetModuleFileNameA_locked', 'handle_GetModuleFileNameW_locked',
@@ -99,6 +100,7 @@ const mock = Object.fromEntries(external.map(n => [n, () => { throw new Error('U
 Object.assign(mock, {
   memory, g2w: wa, gl8: p => dv.getUint8(p), gl16: p => dv.getUint16(p, true), gl32: p => dv.getUint32(p, true),
   gs8: (p, v) => dv.setUint8(p, v), gs16: (p, v) => dv.setUint16(p, v, true), gs32: (p, v) => dv.setUint32(p, v, true),
+  shared_heap_address: () => 0, // This source fixture substitutes flat memory.
   tolower: c => c >= 65 && c <= 90 ? c + 32 : c,
   heap_alloc: size => { allocations++; if (failAllocation) return 0; const p = heap; heap += size; return p; },
   lookup_api_id: p => api.get(string(p)) ?? -1,

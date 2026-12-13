@@ -217,15 +217,15 @@
     (local.set $limit (i32.const 0x7FFFFFFF))
     (if (local.get $size)
       (then (local.set $limit (i32.sub (local.get $size) (i32.const 1)))))
-    (local.set $at (call $emit_path_part (local.get $buf_g) (i32.const 0)
+    (local.set $at (call $module_filename_emit_path_part (local.get $buf_g) (i32.const 0)
       (local.get $limit) (global.get $STATIC_SYS_DIR) (local.get $wide)))
-    (local.set $at (call $emit_path_part (local.get $buf_g) (local.get $at)
+    (local.set $at (call $module_filename_emit_path_part (local.get $buf_g) (local.get $at)
       (local.get $limit) (call $static_sys_dll_name_at (local.get $idx)) (local.get $wide)))
     (if (i32.eqz (call $str_eq (call $static_sys_dll_name_at (local.get $idx)) "winspool.drv"))
-      (then (local.set $at (call $emit_path_part (local.get $buf_g) (local.get $at)
+      (then (local.set $at (call $module_filename_emit_path_part (local.get $buf_g) (local.get $at)
         (local.get $limit) (global.get $STATIC_SYS_DLL_EXT) (local.get $wide)))))
     (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
-    (call $store_char
+    (call $module_filename_store_char
       (i32.add (local.get $buf_g) (i32.mul (local.get $at) (local.get $step)))
       (i32.const 0) (local.get $wide))
     (local.get $at))
@@ -6953,12 +6953,12 @@
         (if (i32.eq (local.get $i) (i32.const 2)) (then (br $c (i32.const 0x5C))))  ;; '\'
         (i32.load8_u (i32.add (global.get $exe_name_wa)
           (i32.sub (local.get $i) (i32.const 3))))))
-      (call $store_char
+      (call $module_filename_store_char
         (i32.add (local.get $buf_g) (i32.mul (local.get $i) (local.get $step)))
         (local.get $ch) (local.get $wide))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $copy)))
-    (call $store_char
+    (call $module_filename_store_char
       (i32.add (local.get $buf_g) (i32.mul (local.get $n) (local.get $step)))
       (i32.const 0) (local.get $wide))
     (local.get $n))
@@ -6980,16 +6980,49 @@
       (then (local.set $n (i32.sub (local.get $size) (i32.const 1)))))
     (block $done (loop $copy
       (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
-      (call $store_char
+      (call $module_filename_store_char
         (i32.add (local.get $buf_g) (i32.mul (local.get $i) (local.get $step)))
         (call $gl8 (i32.add (local.get $path_g) (local.get $i)))
         (local.get $wide))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $copy)))
-    (call $store_char
+    (call $module_filename_store_char
       (i32.add (local.get $buf_g) (i32.mul (local.get $n) (local.get $step)))
       (i32.const 0) (local.get $wide))
     (local.get $n))
+
+  ;; Filename output can straddle independently owned adjacent shared blocks.
+  ;; Validate both bytes before publishing a WCHAR, retaining the existing
+  ;; no-partial-WCHAR failure policy when either byte has no authority.
+  ;; Keep this local to filename providers; ordinary scalar stores are intact.
+  (func $module_filename_store_char (param $p i32) (param $ch i32) (param $wide i32)
+    (if (i32.and (i32.ne (local.get $wide) (i32.const 0))
+          (call $shared_heap_address (local.get $p)))
+      (then
+        (drop (call $host_shared_heap (i32.const 10) (local.get $p) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $p) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (call $gs8 (local.get $p) (local.get $ch))
+        (call $gs8 (i32.add (local.get $p) (i32.const 1)) (i32.shr_u (local.get $ch) (i32.const 8)))
+        (return)))
+    (call $store_char (local.get $p) (local.get $ch) (local.get $wide)))
+
+  ;; Filename-only spelling of the existing linear path emitter. Other path
+  ;; APIs retain their original scalar writer and all count/source rules.
+  (func $module_filename_emit_path_part (param $buf i32) (param $at i32) (param $limit i32)
+      (param $src i32) (param $wide i32) (result i32)
+    (local $ch i32) (local $step i32)
+    (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
+    (block $done (loop $copy
+      (local.set $ch (i32.load8_u (local.get $src)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (br_if $done (i32.ge_u (local.get $at) (local.get $limit)))
+      (call $module_filename_store_char
+        (i32.add (local.get $buf) (i32.mul (local.get $at) (local.get $step)))
+        (local.get $ch) (local.get $wide))
+      (local.set $at (i32.add (local.get $at) (i32.const 1)))
+      (local.set $src (i32.add (local.get $src) (i32.const 1)))
+      (br $copy)))
+    (local.get $at))
 
   ;; One character to a guest address, ANSI or wide.
   (func $store_char (param $p_g i32) (param $ch i32) (param $wide i32)
