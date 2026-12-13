@@ -1231,3 +1231,26 @@ sequence. Normal Stop memory ACK, keys up, empty queue, pointer lock false,
 native/outer/Chrome exit 0, postflight pins and recorded PID absence pass.
 CI and individual runtime/render/audio ACK remain unverified. Evidence:
 `scratch/runs/fifa98-keyboard-assignment-opposed-direction-control-20261213T5020/`.
+
+## Visible indicators option attempt, 2026-12-13 (5032)
+
+[5032 review](fifa98-visible-indicators-first-controlled-player-20261213.md)
+retains one current published original using normal defaults. Ordinary Match
+Options visibly changed Visual Indicators Off -> On and Player Numbers
+Off -> On with separate balanced 650 ms activations. Both states are captured.
+Escape returned to Pause Menu; persistence/application after Escape is
+unverified, and the bottom-right checkmark was not activated. No distinct
+selection marker or floating number overlay appears in the retained play
+frames. Jersey textures alone do not identify a controlled player or team.
+
+The actual integrated strict clock guard passed visible 03:22 -> 03:45,
+overlay gone and moving pitch, before one automatic Left/Right comparison.
+Trusted DOM holds were 382.510/379.180 ms, with held captures inside each
+interval and all releases complete. White England 4 and blue Italy 7 trend
+left across the opposite holds; no marked actor or field-relative causal
+reversal is established. The helper regression rejects 5020's same-clock
+background-change false positive and covers genuine digit change plus
+release/cancel. No emulator RED, production fix, second original or assignment
+claim. Normal exit/Stop memory ACK and sampled PID absence passed; CI remains
+unverified. Evidence run:
+`fifa98-visible-indicators-first-controlled-player-20261213T5032`.
