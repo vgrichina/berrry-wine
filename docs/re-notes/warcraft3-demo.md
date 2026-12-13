@@ -3599,3 +3599,14 @@ no forced retirement or pin,35sampled runtime PIDs absent. No new Save/export,
 emulator RED/fix, hidden state, execution diagnostics or second original.
 Historical Saving causes remain UNKNOWN. See [route, Victory evidence and
 closure limits](warcraft3-find-prophet-victory-20261213.md).
+
+## Next-chapter attempt blocked at Load Game, 13 December 2026 (5412)
+
+No authentic post-Victory profile export was retained. The one authorized
+river5072 lead-in reaches its ordinary saved-game listing, then Load Game
+traps with `UNIMPLEMENTED API: iswspace` before gameplay. No Continue, next
+chapter, new objective action, Save or new profile export is earned. A separate
+incoming SIGTERM has unknown sender; Stop/memory ACK remains UNKNOWN and the
+route is parked, with no retry or repair. All12 media pins and681 served hashes
+match; all71 recorded PIDs are absent. See [inputs, blocker, published identity
+and custody limits](warcraft3-next-chapter-first-progress-20261213.md).
