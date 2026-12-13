@@ -176,3 +176,60 @@ served source/media/module identities and closure receipts.
 The locked full build, ten focused checks (including actual Worker DLL I/O,
 PCM, DirectInput/RPC/physical input, child DLL identity, heap, deadline clock
 and shutdown), and the LoadPE caller gate passed on the pinned main source.
+
+## Bounded default-browser causal steering (2026-12-13, 5320)
+
+Run `scratch/runs/rollcage-browser-causal-steering-20261213T5320/` used one
+original browser scope, lasting 262.534 seconds under a fixed 720-second
+primary deadline plus 30 seconds for cleanup. All eight original members and
+the manifest matched 3848 before and after. Node 24.18.1 compiled published
+main `82396156344437261b7595083c92e492abfee769` through a read-only Git view;
+all 160 compiler inputs and compiler/build fingerprints matched that commit.
+The actually loaded module SHA-256 was
+`b292ae80adaf3cd0b9e5cbc54beaec4b0091696273847b86e177b52b2e43b76e`.
+Concurrent frozen/foreign WIP was excluded without modifying it. All 273
+served response hashes were checked. This was a targeted canonical compile
+and notes-only investigation, not a new full-build qualification.
+
+The supplied README contains no controls. Before any driving input, the
+original **Options → Controllers → Configure P1** screen showed **Left:
+Cursor Left**, **Right: Cursor Right**, **Accelerate: Cursor Up**, and
+**Joystick: None**. No binding was edited. Initial menu navigation entered
+Harpoon before returning to inspect those controls; the same process then
+returned to **Arcade → Harpoon → Daytona → Jet → Begin**. There was no second
+original launch or race retry. The registered directory, original QMixer seed,
+private VFS, one 512 MiB root process, Worker execution, deadline clock, audio
+and rendering defaults were retained. Every CDP connection used
+`defaultViewport: null`; no viewport override was applied. No child launched,
+so this does not repair or establish the historical `/FRONTEND` route.
+
+After the countdown, two neutral captures showed 0 KPH, the stationary player
+and the fixed road/tunnel aligned; opponents departed before the check. Exactly
+two acceleration holds and one overlapping left hold followed, each requested
+for 650 ms. Trusted DOM edges measured the first Up hold at **652.02 ms**, the
+second Up at **655.78 ms**, and Left at **652.97 ms**. The first release showed
+**169 KPH**: the chase camera had pulled back, but the car axis and tunnel
+remained aligned forward. After Up+Left, **159 KPH** and a diagonally oriented
+car facing the bank replaced that alignment. The fixed road/tunnel turned out
+of view; no opponent was present in these captures. Neutral observation then
+showed **91 KPH**, bank contact and the original **Wrong Way** indicator.
+The final queue was empty and physical keys were released.
+
+The added Left input, changed car/road relationship and game-provided course
+direction feedback establish a bounded steering response beyond camera motion
+or opponent movement. Absolute heading and steering angle were not measured;
+the last pose also includes coast/contact, and there is no matched no-steer
+trajectory. The HUD changed from 00/03 to 01/03 near the start line; no completed
+lap, lap farming, sustained driving, full playability, performance, native
+Windows behavior or audio fidelity is claimed. No weapon/combat input or guest
+patch was used. The run stopped immediately after the neutral observation.
+
+An authored fixture first checked the same finite custody path. Both it and
+the original returned native/browser/actual outer lock-wait exit 0, with both
+browser streams at EOF, Stop memory release and server/profile closure. All
+62 recorded PIDs were independently absent afterward. Original admission RAM
+exceeded 2500 MiB and sampled free disk stayed above 4.7 GB. The LoadPE caller
+gate passed. One pre-ready fixture sender refusal contacted no endpoint;
+offline verifier preparation mistakes and a pending release-keyup observation
+are retained explicitly. No emulator defect was demonstrated, no emulator
+source changed, and no extra original was spent.
