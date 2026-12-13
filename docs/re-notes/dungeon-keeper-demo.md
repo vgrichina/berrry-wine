@@ -448,3 +448,10 @@ New Game hit testing and the candidate frontend consumer remain unknown. No
 emulator RED/fix or original retry. Stop memory/server ACK, native controller
 receipt and EOFs were durable before final Chrome close; browser and outer native
 exit 0 with no tracked leak. The sealed 4660 closure unknown remains unchanged.
+
+## 2026-12-13: mouse synchronization lifecycle audit (4692)
+
+[Semaphore creation, cross-frame token lifetime and observer admission limits](dungeon-keeper-mouse-wait-lifecycle-cause-20261213.md)
+proves initial/max count 1 and the split frame acquire/release path. The earlier
+Wait5 unavailability cause remains UNKNOWN; nested callback/deadline qualification
+was incomplete, so this task made no fresh original launch or core change.
