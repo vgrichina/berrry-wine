@@ -4461,13 +4461,19 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
         e.line = watxNodeLine(expr); e.col = watxNodeCol(expr); e.file = watxNodeFile(expr);
         throw e;
       }
-      // Shared label -> depth resolver (matches br/br_if).
+      // Label -> depth resolver, same rules and errors as br/br_if. It used to
+      // return depth 0 for a `$name` no open scope carries and for a numeric depth
+      // that does not parse or is out of range, so a typo branched to the
+      // innermost scope instead of failing (2026-12-13).
       function resolveDepth(lab) {
         if (typeof lab === 'string' && lab.startsWith('$')) {
           const idx = func.blockLabels.lastIndexOf(lab);
-          return idx >= 0 ? func.blockLabels.length - 1 - idx : 0;
+          if (idx < 0) throw new Error(`Unknown branch label '${lab}' in ${func.name}`);
+          return func.blockLabels.length - 1 - idx;
         }
-        return parseInt(lab) || 0;
+        const d = parseInt(lab);
+        if (!Number.isInteger(d) || d < 0 || d >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${lab}' in ${func.name}`);
+        return d;
       }
       const targetDepths = [];
       for (const labelNode of labelNodes) {

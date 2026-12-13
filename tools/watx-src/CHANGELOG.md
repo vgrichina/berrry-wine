@@ -1,3 +1,21 @@
+## 2026-12-13 — `br_table` rejects an unknown label or bad depth like `br`
+
+Bug fix, no language change. `br` and `br_if` throw `Unknown branch label` for a
+`$name` no open scope carries and `Invalid branch depth` for a numeric depth
+that does not parse or is out of range. `br_table`'s own resolver returned
+depth 0 for all of those, so a typo in a target or default label silently
+branched to the innermost scope. It now applies the same checks and errors,
+in both the standard and the `(labels ...)` spelling. Swept the other label
+users: the compiler has no `try_table`/`catch`/`delegate`/`rethrow`/`br_on_*`
+forms (they fail as unknown instructions), and `if` takes no label, so `br`,
+`br_if` and `br_table` are the only resolvers.
+
+Wine's `.wasm` and `.compat.wasm` are byte-identical before and after.
+`test/watx-compiler-br-depth.test.js` gains 9 checks (8 rejections, one
+numeric `br_table` encoding). Run: scratch/runs/20261213-watx-followups.
+
+Manifest-sha256: f13b6bbcd12aa20784283df8719e8323806fe798e747bc29788229b1212e813b
+
 ## 2026-12-13 — unnamed block/loop scopes count in `$label` branch depths
 
 Bug fix, no language change. `compileExpr` resolves `(br $l)`, `(br_if $l ...)`
