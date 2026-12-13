@@ -251,8 +251,8 @@
   "lib/host-imports.js#_richeditLastSelectionHi": "unclassified",
   "lib/host-imports.js#_richeditLastSelectionLo": "unclassified",
   "lib/host-imports.js#_richeditLastYHeightTwips": "unclassified",
-  "lib/host-imports.js#_syncNamedObjects": "unclassified",
-  "lib/host-imports.js#_syncObjects": "unclassified",
+  "lib/host-imports.js#_syncNamedObjects": "process-references",
+  "lib/host-imports.js#_syncObjects": "process-references",
   "lib/host-imports.js#_unresolvedOrdinals": "unclassified",
   "lib/host-imports.js#_waveStats": "unclassified",
   "lib/host-imports.js#calendarClock": "unclassified",
@@ -612,6 +612,14 @@
   "lib/host-imports.js#softwareQuality": "wiring",
   "lib/host-audio.js#_bassMusicSnapshot": "wiring",
   "lib/it-bass-player.js#engines": "derived",
-  "lib/it-pattern-decoder.js#cells": "transient"
+  "lib/it-pattern-decoder.js#cells": "transient",
+  "lib/host-imports.js#duplicateSyncHandle": "wiring",
+  "lib/host-imports.js#_syncReferenceFlags": "process-references",
+  "lib/thread-manager.js#_threadReferenceFlags": "threads",
+  "lib/thread-manager.js#_syncReferenceFlags": "threads",
+  "test/run.js#kernelHandleInformation": "wiring",
+  "test/run.js#duplicateSyncHandle": "wiring",
+  "lib/thread-manager.js#localRefs": "derived",
+  "lib/thread-manager.js#recreated": "transient"
  }
 }

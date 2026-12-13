@@ -1337,6 +1337,10 @@
           (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40)))
           (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
       (then
+        (local.set $pi (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40))))
+        (if (local.get $pi) (then
+          (call $kernel_handle_created (call $gl32 (local.get $pi)) (local.get $arg2))
+          (call $kernel_handle_created (call $gl32 (i32.add (local.get $pi) (i32.const 4))) (local.get $arg3))))
         (global.set $last_error (i32.const 0))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 44)))
@@ -2515,6 +2519,7 @@
   (func $handle_CreateSemaphoreW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_semaphore_core
       (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
   ;; 523: ReleaseSemaphore(hSem, lReleaseCount, lpPrevCount) → host increments and writes back prior count.
@@ -2548,6 +2553,7 @@
   ;; 524: CreateMutexW(lpMutexAttributes, bInitialOwner, lpName) → HANDLE
   (func $handle_CreateMutexW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_mutex_core (local.get $arg1) (local.get $arg2) (i32.const 1)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; 525: ReleaseMutex(hMutex) — release only the calling thread's ownership.
@@ -2572,37 +2578,44 @@
   ;; OpenMutexA/W resolve named mutexes in this emulated process.
   (func $handle_OpenMutexA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $open_mutex_core (local.get $arg2) (i32.const 0)))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   (func $handle_OpenMutexW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $open_mutex_core (local.get $arg2) (i32.const 1)))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; CreateMutexA(lpAttr, bInitialOwner, lpName)
   (func $handle_CreateMutexA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_mutex_core (local.get $arg1) (local.get $arg2) (i32.const 0)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; CreateSemaphoreA(lpAttr, lInit, lMax, lpName) → counted named semaphore.
   (func $handle_CreateSemaphoreA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_semaphore_core
       (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
   ;; OpenSemaphoreA(dwDesiredAccess, bInheritHandle, lpName). Access masks and
   ;; inheritance are not yet represented, but lookup and reference lifetime are.
   (func $handle_OpenSemaphoreA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $open_semaphore_core (local.get $arg2) (i32.const 0)))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   (func $handle_OpenSemaphoreW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $open_semaphore_core (local.get $arg2) (i32.const 1)))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; 526: CreateEventW(lpAttr, bManualReset, bInitialState, lpName) — 4 args stdcall
   (func $handle_CreateEventW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_event_core
       (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 

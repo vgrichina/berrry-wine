@@ -33,7 +33,7 @@
   ;; never a listener, so fields a socket needs are free here:
   ;;   proto        $PIPE_PROTO, so a reused socket record is never misread
   ;;   backlog      which end: 0 read, 1 write
-  ;;   acc_queue[k] handle k's flags (k < 10): bit0 open, bit1 inherit
+  ;;   acc_queue[k] handle k's flags (k < 10): bit0 open, bit1 inherit, bit2 protect-from-close
   ;;   acc_queue[10..12]  a parked WriteFile's (buffer, length, bytes done)
   ;;   local_ip/port, remote_ip/port  only for an end whose peer is in
   ;;                another instance (phase 2): the wire addresses

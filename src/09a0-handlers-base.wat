@@ -3847,6 +3847,7 @@
       (local.get $creation)            ;; creation disposition
       (local.get $flags)               ;; flags and attributes
       (i32.const 0) (global.get $reg_base))) ;; isWide=0; handle output in EAX
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg3))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))  ;; 7 args + ret
     (if (i32.eq (global.get $last_error) (i32.const 997))
       (then (call $io_block (i32.const 32)) (return)))
@@ -4656,9 +4657,82 @@
     (i32.atomic.store (local.get $rec) (i32.const 0))
     (i32.const 1))
 
+  ;; Handle flags belong to existing typed reference owners. Pipe flags stay
+  ;; in VSock.acc_queue; JS owners use the existing synchronous process bridge.
+  ;; op20 reads; op21 updates (mask << 2) | flags. Negative values are errors.
+  (func $kernel_handle_information (param $op i32) (param $h i32) (param $packed i32) (result i32)
+    (local $rec i32) (local $flags i32) (local $mask i32)
+    (if (i32.eq (i32.and (local.get $h) (i32.const 0xFFFF0000)) (global.get $PIPE_HANDLE_TAG))
+      (then
+        (call $lock_acquire (global.get $LOCK_SOCKET))
+        (local.set $rec (call $pipe_slot (local.get $h)))
+        (if (i32.eqz (local.get $rec)) (then
+          (call $lock_release (global.get $LOCK_SOCKET)) (return (i32.const -6))))
+        (local.set $flags (i32.shr_u
+          (load.field-elem VSock acc_queue (local.get $rec) (call $pipe_h_k (local.get $h))) (i32.const 1)))
+        (if (i32.eq (local.get $op) (i32.const 21)) (then
+          (local.set $mask (i32.and (i32.shr_u (local.get $packed) (i32.const 2)) (i32.const 3)))
+          (local.set $flags (i32.or
+            (i32.and (local.get $flags) (i32.xor (local.get $mask) (i32.const -1)))
+            (i32.and (local.get $packed) (local.get $mask))))
+          (store.field-elem VSock acc_queue (local.get $rec) (call $pipe_h_k (local.get $h))
+            (i32.or (i32.const 1) (i32.shl (local.get $flags) (i32.const 1))))))
+        (call $lock_release (global.get $LOCK_SOCKET))
+        (return (local.get $flags))))
+    (call $host_process_ctl (local.get $op) (local.get $h) (local.get $packed)))
+
+  ;; Called only after successful creation/open. Flag metadata does not add
+  ;; inheritance transport; each existing process/pipe transport keeps ownership.
+  (func $kernel_handle_inherit (param $h i32) (param $inherit i32)
+    (if (i32.and (i32.ne (local.get $h) (i32.const 0)) (i32.ne (local.get $h) (i32.const -1)))
+      (then (drop (call $kernel_handle_information (i32.const 21) (local.get $h)
+        (i32.or (i32.const 4) (i32.ne (local.get $inherit) (i32.const 0))))))))
+  (func $kernel_handle_created (param $h i32) (param $sa i32)
+    (if (local.get $sa) (then
+      (call $kernel_handle_inherit (local.get $h) (call $gl32 (i32.add (local.get $sa) (i32.const 8)))))))
+
+  ;; Probe each byte because independently live shared blocks need not have
+  ;; one contiguous authority allocation. Never write the unmapped sentinel.
+  (func $kernel_handle_output_valid (param $p i32) (result i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $p)) (then
+      (if (i32.gt_u (local.get $p) (i32.const 0x80FFFFFC)) (then (return (i32.const 0))))
+      (loop $probe
+        (drop (call $gl8 (i32.add (local.get $p) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $probe (i32.lt_u (local.get $i) (i32.const 4))))
+      (return (i32.const 1))))
+    (call $vbdd_guest_span_mapped (local.get $p) (i32.const 4)))
+
+  (func $handle_GetHandleInformation (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $flags i32)
+    (local.set $flags (call $kernel_handle_information (i32.const 20) (local.get $arg0) (i32.const 0)))
+    (if (i32.lt_s (local.get $flags) (i32.const 0)) (then
+      (call $pipe_ret (i32.const 0) (i32.sub (i32.const 0) (local.get $flags)) (i32.const 12)) (return)))
+    (if (i32.eqz (call $kernel_handle_output_valid (local.get $arg1))) (then
+      (call $pipe_ret (i32.const 0) (i32.const 87) (i32.const 12)) (return)))
+    ;; Shared outputs use the existing byte-authority DWORD store, including
+    ;; four-byte scalars crossing adjacent live shared allocations.
+    (call $getcursorpos_store_long (local.get $arg1) (local.get $flags))
+    (call $pipe_ret (i32.const 1) (i32.const 0) (i32.const 12)))
+
+  (func $handle_SetHandleInformation (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $flags i32)
+    (if (i32.and (local.get $arg1) (i32.const -4)) (then
+      (call $pipe_ret (i32.const 0) (i32.const 87) (i32.const 16)) (return)))
+    (local.set $flags (call $kernel_handle_information (i32.const 21) (local.get $arg0)
+      (i32.or (i32.shl (local.get $arg1) (i32.const 2)) (i32.and (local.get $arg2) (i32.const 3)))))
+    (call $pipe_ret (i32.ge_s (local.get $flags) (i32.const 0))
+      (select (i32.sub (i32.const 0) (local.get $flags)) (i32.const 0)
+        (i32.lt_s (local.get $flags) (i32.const 0))) (i32.const 16)))
+
   ;; 26: CloseHandle(hObject) — 1 arg stdcall
   (func $handle_CloseHandle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $console_result i32)
+    (local.set $console_result (call $kernel_handle_information (i32.const 20) (local.get $arg0) (i32.const 0)))
+    (if (i32.and (i32.ge_s (local.get $console_result) (i32.const 0))
+          (i32.ne (i32.and (local.get $console_result) (i32.const 2)) (i32.const 0))) (then
+      (call $pipe_ret (i32.const 0) (i32.const 6) (i32.const 8)) (return)))
     ;; A waitable timer's deadline goes with its last handle; the event itself
     ;; is closed by the sync-object path below.
     (drop (call $waitable_timer_cancel (local.get $arg0)))
@@ -5685,6 +5759,7 @@
   (func $handle_CreateEventA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $create_event_core
       (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
@@ -5696,6 +5771,7 @@
       (if (result i32) (local.get $arg2)
         (then (call $host_open_event (call $g2w (local.get $arg2)) (i32.const 0)))
         (else (i32.const 0)))))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
@@ -5705,6 +5781,7 @@
       (if (result i32) (local.get $arg2)
         (then (call $host_open_event (call $g2w (local.get $arg2)) (i32.const 1)))
         (else (i32.const 0)))))
+    (call $kernel_handle_inherit (i32.load (global.get $reg_base)) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
@@ -5725,6 +5802,7 @@
         (then (call $g2w (local.get $lpThreadId)))
         (else (i32.const 0)))
       (global.get $current_thread_id)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
   )
 
@@ -7184,6 +7262,15 @@
     (local.set $handle (call $host_process_ctl
       (select (i32.const 16) (i32.const 15) (i32.ne (local.get $arg1) (i32.const 0)))
       (local.get $arg2) (local.get $arg0)))
+    ;; Native descendant discovery uses the existing finite fork IPC service.
+    ;; Retry the same stdcall frame after a host turn, without consuming it.
+    (if (i32.eq (local.get $handle) (i32.const -997))
+      (then
+        (if (global.get $sync_msg_depth)
+          (then
+            (drop (call $host_process_ctl (i32.const 22) (local.get $arg2) (local.get $arg0)))
+            (local.set $handle (i32.const -50)))
+          (else (call $spin_park (i32.const 14)) (return)))))
     (i32.store offset=0 (global.get $reg_base)
       (select (local.get $handle) (i32.const 0) (i32.gt_s (local.get $handle) (i32.const 0))))
     (global.set $last_error
@@ -7262,15 +7349,6 @@
 
   ;; SetDoubleClickTime(UINT milliseconds) → BOOL. Zero restores the default;
   ;; Microsoft documents that values above 5000 ms are clamped to 5000 ms.
-    ;; Native descendant discovery uses the existing finite fork IPC service.
-    ;; Retry the same stdcall frame after a host turn, without consuming it.
-    (if (i32.eq (local.get $handle) (i32.const -997))
-      (then
-        (if (global.get $sync_msg_depth)
-          (then
-            (drop (call $host_process_ctl (i32.const 22) (local.get $arg2) (local.get $arg0)))
-            (local.set $handle (i32.const -50)))
-          (else (call $spin_park (i32.const 14)) (return)))))
   (func $handle_SetDoubleClickTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $double_click_time
       (if (result i32) (i32.eqz (local.get $arg0))

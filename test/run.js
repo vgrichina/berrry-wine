@@ -4708,6 +4708,18 @@ async function main() {
       const object = nativeTreeObject(pending.result);
       return allocateNativeReference(pid, arg, op === 16, { object, lease: pending.lease });
     }
+    if (op === 20 || op === 21) {
+      const entry = nativeProcessEntry(pid);
+      if (!entry) return h.handle_information(op, pid, arg);
+      // E4 owns its flags on the existing child record; E6 on its alias.
+      const reference = nativeProcessAliases.get(pid) || entry.object;
+      if (op === 21) {
+        const mask = arg >>> 2 & 3;
+        if (mask & 1) reference.inherit = !!(arg & 1);
+        if (mask & 2) reference.protectFromClose = !!(arg & 2);
+      }
+      return +!!reference.inherit | (+!!reference.protectFromClose << 1);
+    }
     if (op === 3) {
       let pending = nativeTreeDuplicates.get(pid);
       if (!pending) {
@@ -6870,6 +6882,9 @@ async function main() {
   if (snap.active) threadManager.snapshotTree = snap.tree;
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
   ctx.closeSyncHandle = handle => threadManager.closeSyncHandle(handle);
+  ctx.kernelHandleInformation = (op, handle, packed) => threadManager.handleInformation(op, handle, packed);
+  ctx.duplicateSyncHandle = (handle, inherit, options, sameProcess) =>
+    threadManager.duplicateKernelReference(handle, inherit, options, sameProcess);
 
   const mem = new Uint8Array(memory.buffer);
 

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "5c868dbb9cd9c97593a5c9c3a8b536666e09213b37b5cbad7b43502ff6b45763",
+      "sha256": "126093c2487146f0228397964f6b17426c15cf0c3debd721b34186b47022177a",
+      "reason": "HandleFlags5376: reviewed guest reference metadata and synchronous typed routing only; no guest callback, saved context, scheduling, endpoint lifetime or restoration changes. Close protection precedes side effects; per-reference flag state retires through existing owner maps and snapshot graph. Public authored PE validation in kernel-handle-information-flags-20261213T5376; general invocation ownership remains pending. Existing foreign 5356 presenter WIP is preserved and unqualified."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "38230225f79f264eca828bde1cd58f7b6d35e9990e2dace7ddd6f1d2943e5d40",
+      "sha256": "ae83dc790b8dced7afbb0f9c9f9bf128b11e1c403867e98770f3097bba4d883a",
+      "reason": "HandleFlags5376: reviewed guest reference metadata and synchronous typed routing only; no guest callback, saved context, scheduling, endpoint lifetime or restoration changes. Close protection precedes side effects; per-reference flag state retires through existing owner maps and snapshot graph. Public authored PE validation in kernel-handle-information-flags-20261213T5376; general invocation ownership remains pending. Published source review excludes foreign 5356 presenter WIP."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "543f60fcb24a033a265c09f2e7aafa6589e599cdf9915a77d1604cc9153a8c61",
+      "sha256": "f621f423a91b5ead2ffbf2b8ff19bb9defa8fe53c001a67205499ff11956b081",
+      "reason": "HandleFlags5376: reviewed guest reference metadata and synchronous typed routing only; no new guest callback, saved context, scheduling or endpoint lifetime. Existing named-event restoration is adjusted for independent references. Close protection precedes side effects; per-reference flag state retires through existing owner maps and snapshot graph. Public authored PE validation in kernel-handle-information-flags-20261213T5376; general invocation ownership remains pending. Existing foreign 5356 presenter WIP is preserved and unqualified. Named-events snapshot retains existing per-reference indices/flags, aggregates same-process leases by name, and recreates independent references after threads restore; no new non-hermetic refusal. Protected and alias save/load fixtures qualify this change."
+    }
+  ]
+}

@@ -42778,5 +42778,19 @@
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3826528234
+  },
+  {
+    "id": 5034,
+    "name": "GetHandleInformation",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4191906585
+  },
+  {
+    "id": 5035,
+    "name": "SetHandleInformation",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2611029141
   }
 ]

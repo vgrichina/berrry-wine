@@ -2743,6 +2743,20 @@ class WineAssembly {
     // query/terminate/access/close/wait. Status never encodes validity or exit.
     const winexecReadiness = self._winexecReadiness = createWinExecReadiness();
     h.process_ctl = (op, pid, arg) => {
+      if (op === 20 || op === 21) {
+        const kind = (pid >>> 0) & 0xFFFF0000;
+        if (kind !== 0x00E40000 && kind !== 0x00E60000)
+          return h.handle_information(op, pid, arg);
+        const entry = self._processHandleEntry(pid);
+        if (!entry) return -6;
+        const reference = entry.reference || entry;
+        if (op === 21) {
+          const mask = arg >>> 2 & 3;
+          if (mask & 1) reference.inherit = !!(arg & 1);
+          if (mask & 2) reference.protectFromClose = !!(arg & 2);
+        }
+        return +!!reference.inherit | (+!!reference.protectFromClose << 1);
+      }
       if (op === 19) return performance.now() | 0;
       if (op === 18) {
         const entry = self._processHandleEntry(pid);
@@ -3082,7 +3096,7 @@ class WineAssembly {
     // name with descendants. Preserve the existing file duplicate/close path.
     const duplicateFileHandle = h.fs_duplicate_handle;
     h.fs_duplicate_handle = (handle, access, inherit, options, sameProcess) => {
-      const result = self.threadManager?.duplicateTreeEvent(handle, options, !!sameProcess);
+      const result = self.threadManager?.duplicateKernelReference(handle, inherit, options, !!sameProcess);
       return result || duplicateFileHandle(handle, access, inherit, options, sameProcess);
     };
     const closeFileHandle = h.fs_close_handle;
@@ -3091,6 +3105,8 @@ class WineAssembly {
       || self.threadManager?._issuedTreeSemaphores?.has(handle >>> 0))
       ? +self.threadManager.closeSyncHandle(handle) : closeFileHandle(handle);
 
+    self._helpCtx.kernelHandleInformation = (op, handle, packed) =>
+      self.threadManager?.handleInformation(op, handle, packed) ?? -6;
     // Wire thread/event imports to ThreadManager
     h.create_thread = (s, p, sz, flags, threadIdWa, creatorTid) => self.threadManager
       ? self.threadManager.createThread(s, p, sz, flags, threadIdWa, creatorTid) : 0;
@@ -3112,6 +3128,7 @@ class WineAssembly {
         result = self.threadManager._allocateThreadHandle();
         self.threadManager._threadHandleAliases.set(result, primary);
         self._issuedPrimaryThreadHandles.add(result);
+        self.threadManager.handleInformation(21, result, 12 | +!!frame.getUint32(24, true));
       }
       if (options & 1) self.threadManager.closeSyncHandle(source);
       return result;
@@ -5887,7 +5904,7 @@ class WineAssembly {
     if ((handle & 0xFFFF0000) === 0x00E60000) return this._processAliases.get(handle);
     if ((handle & 0xFFFF0000) === 0x00E40000) {
       const record = this._children?.get(handle & 0xFFFF);
-      if (record?.object) return { object: record.object, access: 0x1FFFFF };
+      if (record?.object) return { object: record.object, access: 0x1FFFFF, reference: record };
     }
     return null;
   }

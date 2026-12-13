@@ -486,15 +486,16 @@
                   (i32.and (call $current_process_handle_valid (local.get $arg0))
                            (call $current_process_handle_valid (local.get $arg2)))))
                 (if (i32.gt_s (local.get $file_duplicate) (i32.const 0))
-                  (then (local.set $duplicate (local.get $file_duplicate)))
-                  (else (if (i32.eqz (local.get $file_duplicate))
-                    (then (local.set $duplicate (local.get $arg1))))))))
+                  (then (local.set $duplicate (local.get $file_duplicate))))))
             (if (i32.eq (local.get $arg1) (i32.const 0xFFFFFFFE))
               (then
                 (local.set $duplicate
                   (call $host_duplicate_current_thread (global.get $current_thread_id)))))))
         (if (local.get $duplicate)
           (then (call $gs32 (local.get $arg3) (local.get $duplicate))))))
+    (if (local.get $duplicate) (then
+      (call $kernel_handle_inherit (local.get $duplicate)
+        (i32.load offset=24 (call $g2w (i32.load offset=16 (global.get $reg_base)))))))
     (if (i32.eqz (local.get $duplicate))
       (then (global.set $last_error
         (select (i32.sub (i32.const 0) (local.get $file_duplicate)) (i32.const 6)
@@ -1655,6 +1656,7 @@
     (global.set $last_error (call $host_fs_create_file_result
       (local.get $path_wa) (local.get $arg1)
       (local.get $creation_w) (local.get $flags_w) (i32.const 1) (global.get $reg_base)))
+    (call $kernel_handle_created (i32.load (global.get $reg_base)) (local.get $arg3))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
     (if (i32.eq (global.get $last_error) (i32.const 997))
       (then (call $io_block (i32.const 32)) (return)))
