@@ -259,11 +259,52 @@ class Build {
     if (!vk) return null;
     const hit = [];
     for (let s = 0; s < 6; s++) hit.push((((dv.getInt32(isa.REGFILE_SEGB + 4 * s, true) & 0xFFF0000) | 1) === vk));
-    if (!hit.some(Boolean)) return null;
+    // ...or whose ADDRESS is in the window right now: a flat 32-bit program
+    // (DOOM: ds base 0, `mov [edx-2],cx` with edx at 0xA7570) reaches planar
+    // memory through an ordinary register, and every guarded store there
+    // deopted, ran the slow half, and re-entered the fast half through its
+    // FASTENTER: a deopt and a reload per iteration of DOOM's busiest loop.
+    // The address is evaluated from the registers as they stand at the build
+    // (the head), through the instruction's own GETR/arithmetic. A wrong guess
+    // either way stays exact: the predicted form tests for VGA as well.
+    const lm = this.vm.exports.mget_linmask ? this.vm.exports.mget_linmask() >>> 0 : 0xFFFFFFFF;
+    const regVal = (r, w) => {
+      if (w === 9) return (dv.getUint32(isa.REGFILE_BASE + 4 * r, true) >>> 8) & 0xFF;
+      const x = dv.getUint32(isa.REGFILE_BASE + 4 * r, true);
+      return w === 8 ? x & 0xFF : w === 16 ? x & 0xFFFF : x;
+    };
+    const valOf = (ops, v, depth = 0) => {
+      if (v === undefined || v < 0 || depth > 8) return null;
+      const d = ops.find((x) => x.d === v);
+      if (!d) return null;
+      const a = () => valOf(ops, d.a, depth + 1), b = () => valOf(ops, d.b, depth + 1);
+      switch (d.o) {
+        case 'getr': return regVal(d.r, d.w);
+        case 'movi': return d.i >>> 0;
+        case 'mov': return a();
+        case 'addi': { const x = a(); return x === null ? null : (x + d.i) >>> 0; }
+        case 'andi': { const x = a(); return x === null ? null : (x & d.i) >>> 0; }
+        case 'add': { const x = a(), y = b(); return x === null || y === null ? null : (x + y) >>> 0; }
+        default: return null;
+      }
+    };
+    const segOf = (ops, op) => ops.find((x) => x.o === 'gets' && x.d === op.s);
     // The base vreg is the instruction's own GETS (Lowerer.ea / push / pop).
     return (ops, op) => {
-      const g = ops.find((x) => x.o === 'gets' && x.d === op.s);
-      return !!g && hit[g.s];
+      const g = segOf(ops, op);
+      if (!g) return false;
+      if (hit[g.s]) return true;
+      let off = valOf(ops, op.a);
+      if (off === null) return false;
+      if (op.c !== undefined && op.c >= 0) {
+        const c = valOf(ops, op.c);
+        if (c === null) return false;
+        off += c << (op.sc || 0);
+      }
+      off = (off + (op.i || 0)) >>> 0;
+      if (op.am) off = (off & op.am) >>> 0;
+      const lin = ((dv.getUint32(isa.REGFILE_SEGB + 4 * g.s, true) + off) & lm) >>> 0;
+      return ((lin & 0xFFF0000) | 1) === vk;
     };
   }
   // Fast terminator from a slow one: body targets become fast blocks, GO stubs

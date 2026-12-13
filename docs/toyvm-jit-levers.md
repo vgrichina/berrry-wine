@@ -258,7 +258,9 @@ Host CPU ms on this box varied up to 40% between identical runs, so CPU is in
   16 guest s one timer IRQ goes in one dispatch earlier, inside the µop
   program (559:16152) instead of at L1's block end (575:10453). This is the
   same class as Scorch's: the guest takes another valid path. It is not a
-  wrong result, but it is not bit-exact with L1 either.
+  wrong result, but it is not bit-exact with L1 either. **Corrected in round
+  3:** the cause was E1 memory overlapping the paging and volatile tables,
+  plus key input dates and fall-in budget tests. All arms are now bit-exact.
 
 **Verdict on "registers in locals".** It pays when the function is one small
 loop, and only then:
@@ -270,6 +272,85 @@ loop, and only then:
 It stays opt-in. The µop tier as a whole stays off by default: it wins only on
 Tyrian, costs DOOM 13-15%, and moves IRQ points. The wiring fix and the
 paged-head refusal are on, because they are what any attached tier runs.
+
+## Third round: exact IRQs, DOOM's loop, patched immediates
+
+Evidence: `scratch/runs/20261213-toyvm-tier2/` (`irq/`, `logs/`, `ab/`,
+`native/`).
+
+**The Tyrian divergence was a memory overlap, not IRQ timing.** E1's data
+sits in the "tail past DEC_END" (VFILE at `isa.REGFILE_BASE`, then the vreg
+file, OUT, slot homes, code page and arena). The paging journal
+(PAGE_UNDO, PG_TLB, PG_FLAGS) and the volatile tables (VOL_*) were inserted
+after the register file when paging and resident volatile compiles landed.
+So every µop program wrote its vregs and code over them.
+- `isa.js` now makes the register file the last emulator region.
+- `uop-wasm.js` throws if any region lies past it.
+- Every round-2 µop number was measured with this overlap.
+
+Two more causes moved IRQs:
+- **Fall-in.** L1 does not test the budget when it falls into a head
+  through a synthetic jump. `uop-ir` now leaves such a head out of the
+  program's budget points (`region.fallIn`). `dos-loop.js uopChain` hands a
+  spent budget at a fall-in (exit why `syn`) or a line exit straight to the
+  other tier. `TOYVM_UOP_ALIGN=0` turns this off, and the test then fails.
+- **Input dates.** A scripted key used to arrive at the first handback past
+  its time. A tier that runs longer between handbacks took it later.
+  `dos-app-run.js` now gives the session `inputAt` and `endAt`, and
+  `DosSession.step` cuts a slice at both, like at a timer date.
+
+Result: every arm is bit-exact with L1 (same IRQ log, RAM hash and dispatch
+count) on full routes:
+- Tyrian, 3911 IRQs;
+- DOOM, 3890;
+- Scorch, 138599.
+
+`test/test-toyvm-uop-irq.js` is the differential test. It runs Tyrian's
+blit-loop shape under a 7919-dispatch IRQ0 that logs the interrupted IP,
+with L1, E1 and loopfn, at two slice sizes.
+
+**DOOM's loop deopted on every iteration.** In the busiest loop (0x171e0f,
+`mov [edx-2],cx` with edx in 0xA0000-0xAFFFF), the store lands in planar VGA
+through a flat ds. `vgaPredictor` only predicted VGA by segment base. So the
+fast store deopted, ran the slow half, and re-entered through FASTENTER on
+every iteration, in E1 and loopfn alike.
+- The predictor now also evaluates the access's own address from the
+  registers (getr/movi/addi/andi/add, through base, index and immediate).
+- With planar mode on, a head is built once more on its first entry, so it
+  sees the loop's registers rather than wherever the window closed.
+- A wrong guess is still exact, because both forms test for VGA.
+
+**Patched immediates as loads.** DOOM's drawers rewrite `add ebp, imm32` per
+call. Each entry rebuilt the program, and 0x174018 (27% of samples) and
+0x173df8 were given up at the rebuild cap.
+- `uop-x86` now records where each immediate's bytes are (`lin`, `size`).
+- On a rebuild, `uop-live` marks the immediates whose bytes changed
+  (`markLoadImm`). `Lowerer.immLoad` reads them from memory, and the build
+  compare skips their bytes.
+- A store into them during a run is a store onto guarded code, so it exits
+  first.
+- Effect on DOOM: rebuilds 32 to 2, given-up heads 2 to 0, still exact.
+  `TOYVM_UOP_IMMLOAD=0` turns this off.
+
+**Re-entry from E1 and a direct L1 call were measured, not built.** With the
+VGA fix, the loop function runs 99.95% of the tier's DOOM steps
+(119.79M of 119.85M). There are 15.8k entries in 25 guest s (630/s), and the
+JS round trip per entry costs about a microsecond. Neither lever has
+anything left to win.
+
+**Paged code is still refused.** Running Quake and Jazz in the tier needs
+several pieces in every µop load and store and in the build:
+- a TLB translation;
+- a #PF restart that deopts to L1 before the instruction;
+- program keys per address space (CR3), checked against `tlb_gen`;
+- build compares on physical bytes.
+
+None of that is built, and there is no paged differential test yet.
+
+**Box A/B: pending.** It will be 6 games × off / all / all@loopfn /
+base:all@loopfn × 3 interleaved reps, with perf instructions:u. Until it is in,
+the tier and loopfn stay opt-in. Default L1 behaviour is unchanged by this
+round.
 
 ## Levers, ranked
 

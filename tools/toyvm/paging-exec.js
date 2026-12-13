@@ -337,7 +337,7 @@ const alone = new Set(['mov_cr_r', 'mov_r_cr', 'clts', 'mov_dr_r', 'mov_r_dr',
 const UNMARKED_RE = /^(?:(?:add|or|adc|sbb|and|sub|xor|cmp|test|mov)_r[ri](?:8|16|32)|(?:xchg_rr|not_r|neg_r|inc_r|dec_r)(?:8|16|32)|mov[zs]x(?:8|16)_rr(?:16|32)|set_[a-z]+_r8|sh\d_r(?:8|16|32)|cbw|cwd|clc|stc|cmc|cld|std|nop|lahf|sahf|salc)(?:_nf)?$/;
 const unmarked = new Set(Object.keys(H).filter(n => UNMARKED_RE.test(n)).map(n => H[n]));
 // Exits after which the guest is simply somewhere else and may run on.
-const RUN_ON = new Set([1, 2, 3, 4, 7]);   // edge, indirect, ret, end, far32
+const RUN_ON = new Set([1, 2, 3, 4, 7, 14]);   // edge, indirect, ret, end, far32, syn
 
 // The page walk a fetch does, without faulting: the physical address of an
 // ordinary-RAM code byte, or -1. Sets the accessed bits, as the fetch would.

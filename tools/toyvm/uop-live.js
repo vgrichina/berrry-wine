@@ -61,6 +61,8 @@ class UopLive {
     // 'e1' (the universal loop, vregs in memory), 'straight' or 'loopfn'
     // (uop-wasm.js: one wasm function per program; per loop, fast half only).
     this.engine = engine;
+    // markLoadImm. Env read guarded: the browser bundle has no process.
+    this.immLoad = (typeof process === 'undefined' || !process.env || process.env.TOYVM_UOP_IMMLOAD !== '0');
     this.pending = 0;
     this.arenaE = null;
     this.log = log;
@@ -234,6 +236,9 @@ class UopLive {
       // A straight line is entered, runs a few instructions and hands back:
       // it costs a host round trip and saves nothing. Loops only.
       if (!reg.cyclic) { h.why = `not a loop: ${this.cutOf(reg)}`; return false; }
+      h.claims = this.markLoadImm(reg, h.loadImm);
+      // The head is not a stop when L1 falls into it (dos-loop.js uopChain).
+      if (this.session.uopAlign) reg.fallIn = true;
       const passes = this.passes || OPT.ablationConfigs().find(([n]) => n === (this.chain ? 'allRP' : 'all'))[1];
       const prog = OPT.build(reg, { passes, env: h.env, vm });
       const st = {};
@@ -250,7 +255,7 @@ class UopLive {
         // Compiled in the background: the head stays L1's until it lands.
         h.enter = null;
         // The lowering now, for shapeOf; enterOver redoes it when it lands.
-        Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map() });
+        Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map(), sideAt: new Map() });
         const p = W.makeEnter(vm, prog, this.engine, st, { run: this.run });
         h.pending = p;
         this.pending++;
@@ -332,12 +337,49 @@ class UopLive {
     return Uint8Array.from(out);
   }
 
-  // The bytes a program was built from are still the bytes there.
+  // The bytes a program was built from are still the bytes there, less the
+  // immediates it reads from memory (markLoadImm).
   current(h) {
-    const mem = this.vm.mem, snap = h.snap;
+    const mem = this.vm.mem, snap = h.snap, cl = h.claims;
     let i = 0;
-    for (const [from, to] of h.prog.covered) for (let l = from; l < to; l++) if (mem[l] !== snap[i++]) return false;
+    for (const [from, to] of h.prog.covered) {
+      for (let l = from; l < to; l++, i++) if (mem[l] !== snap[i] && !(cl && cl.has(l))) return false;
+    }
     return true;
+  }
+
+  // Which bytes changed since the build: a rebuild learns from them which
+  // immediates the guest rewrites between entries.
+  changedBytes(h) {
+    const mem = this.vm.mem, snap = h.snap, out = [];
+    let i = 0;
+    for (const [from, to] of h.prog.covered) for (let l = from; l < to; l++, i++) if (mem[l] !== snap[i]) out.push(l);
+    return out;
+  }
+
+  // PATCHED IMMEDIATES AS LOADS. DOOM's span and column drawers rewrite the
+  // immediates of their own inner loops (`add ebp, 0x18d00000`, the step)
+  // before every call: each entry found different bytes, rebuilt, and after
+  // maxRebuilds the head was given up (0x174018, a quarter of the samples).
+  // An immediate whose bytes have changed once is read from memory from then
+  // on (Lowerer.immLoad), and its bytes leave the build's compare. Anything
+  // else that changes still rebuilds. Off: TOYVM_UOP_IMMLOAD=0.
+  markLoadImm(reg, want) {
+    if (!want || !want.size) return null;
+    const claims = new Set();
+    for (const k of reg.body) {
+      const d = reg.nodes.get(k).d;
+      for (const x of [d.src, d.imm]) {
+        if (!x || x.t !== 'i' || x.lin === undefined) continue;
+        let hit = false;
+        for (let b = 0; b < x.size; b++) if (want.has(x.lin + b)) hit = true;
+        if (!hit) continue;
+        x.load = true;
+        for (let b = 0; b < x.size; b++) claims.add(x.lin + b);
+      }
+    }
+    if (claims.size) this.stats.immLoads = (this.stats.immLoads || 0) + 1;
+    return claims.size ? claims : null;
   }
 
   demote(h, why) {
@@ -494,10 +536,22 @@ class UopLive {
     const h = this.heads.get(`${key}:${ip}`);
     if (!h) return null;
     if (h.env.mask !== (mask >>> 0)) return null;
-    if (!this.current(h)) {
+    // A head is built when its window closes, wherever the guest happens to
+    // be; uop-opt's VGA predictor reads the registers to tell which accesses
+    // land in planar memory, so with planar mode on, the program is built
+    // once more on its first entry, standing at the head with the loop's own
+    // registers (DOOM's 0x171e0f store loop deopted on every iteration).
+    const atHead = !h.builtAtHead && new DataView(this.vm.mem.buffer).getInt32(isa.VGA_CTL_KEY, true) !== 0;
+    h.builtAtHead = true;
+    if (atHead) this.stats.headBuilds = (this.stats.headBuilds || 0) + 1;
+    if (atHead || !this.current(h)) {
+      if (!atHead && this.immLoad) {
+        if (!h.loadImm) h.loadImm = new Set();
+        for (const l of this.changedBytes(h)) h.loadImm.add(l);
+      }
       // The guest wrote into the program's bytes since it was built. Rebuild
       // from the new bytes, or give the head back to the compiler.
-      if (++h.rebuilds > this.maxRebuilds || !this.build(h)) {
+      if ((!atHead && ++h.rebuilds > this.maxRebuilds) || !this.build(h)) {
         if (h.rec) { this.arenaE.dropHead(h.rec, h.ip); h.rec = null; }
         this.heads.delete(h.hk);
         // Refused, not merely dropped: code rewritten this often is not a
@@ -510,7 +564,7 @@ class UopLive {
         this.stats.demotedHeads.push({ head: h.hk, share: h.share, why: `gave up: ${h.why || 'rebuilds'}` });
         return null;
       }
-      this.stats.rebuilds++;
+      if (!atHead) this.stats.rebuilds++;
     }
     if (!h.enter) return null;
     // Every program a chain from here can reach runs on bytes it was built
@@ -532,6 +586,9 @@ class UopLive {
       const b0 = h.st.bails, f0 = h.st.fnSteps || 0, x0 = h.st.sides || 0;
       const added = reach ? self.guardAll(reach) : self.guard(h);
       const out = h.enter(vm, left);
+      // Whether it left through a straight line (no transfer, so no budget
+      // test in L1): dos-loop.js uopChain runs L1 on from there.
+      self.lineExit = reach ? !!self.arenaE.lineExit : !!h.st.lineExit;
       if (added.length) self.unguard(added);
       self.exit = { h: reach && self.arenaE.last && self.arenaE.last.h ? self.arenaE.last.h : h, gip: vm.get('gip') >>> 0 };
       self.stats.steps += left - out;
@@ -682,7 +739,10 @@ class UopLive {
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
       heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
       bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
-        .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`) })),
+        .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`),
+      // loopfn: the blocks its side exits continue at in E1 (kind@ip).
+      sideAt: [...(h.st.sideAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([bid, n]) => { const b = h.st.prog && h.st.prog.blocks[bid]; return `${n}x B${bid} ${b ? `${b.kind}@${(b.ip >>> 0).toString(16)}` : '?'}`; }) })),
       chains: this.arenaE ? this.arenaE.chains : 0, exitsAt: this.arenaE ? this.exitCensus() : [], arenaBytes: this.arenaE ? this.arenaE.at - this.arenaE.progs[0]?.codeFrom || 0 : 0,
       ...this.stats };
   }
