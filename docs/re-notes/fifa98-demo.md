@@ -1150,3 +1150,28 @@ exit 0, Stop memory ACK and recorded PID absence pass. Pointer lock remains true
 at the Stop sample, followed by browser/profile closure; individual runtime/
 render/audio ACK, separate native EOF and CI remain unverified. Evidence:
 `scratch/runs/fifa98-current-actor-input-capture-continuity-20261213T4992/`.
+
+## 2026-12-13 balanced Controller arrow advances; pause resume remains unproved
+
+[The 5000 finite menu activation repair](fifa98-controller-activation-first-response-20261213.md)
+uses the same balanced 650 ms ordinary click across the exported menu route.
+Focused integrated replay models a 200 ms poll, delayed transition, two reviewed
+arrows at most, no advance and failure/cancel release, followed by the capture
+continuity path. Paused validation excludes unrelated pixels outside the game
+viewport while retaining changed-scene refusal. The one published original
+advances after its first row-arrow click (657.220 ms DOM), reaches Play and
+natural live play, and skips S. Country flags and blank controller rows do not
+prove keyboard assignment.
+
+Ordinary pause has a delayed overlay; a fresh settled Pause Menu frame is
+reviewed against the frozen goalmouth. One finite continuation of the same
+active original invokes the tested exported sequence: Escape resume request,
+one ArrowDown 452.570 ms DOM, and before/held/released/settled composited-page
+captures. Held capture completes inside the down/up interval. All four images
+still show Pause Menu, so resume and in-game player response remain unproved.
+The main route's stop receipt is distinct from this one separately recorded
+direction. No second direction, emulator RED/fix or second original follows.
+Normal Stop memory ACK, keys up, pointer lock false, native/outer/Chrome exit 0,
+postflight pins and recorded PID absence pass; individual runtime/render/audio
+ACK and CI remain unverified. Evidence:
+`scratch/runs/fifa98-controller-activation-first-response-20261213T5000/`.
