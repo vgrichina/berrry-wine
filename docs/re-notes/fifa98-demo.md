@@ -802,3 +802,12 @@ Main Menu, then returned to Demo Match after one Match Select preparation
 click. Zero Friendly clicks ran; the consumer diagnosis remains unperformed,
 with no API RED or production fix. Normal primary Stop/memory ACK and Chrome
 EOF are retained alongside an outer flock SIGTERM of unknown origin.
+
+## 2026-12-13 observer armed before the first preparation
+
+[The 4744 attempt](fifa98-first-menu-consumer-20261213.md) armed the observer
+before Escape and verified Main Menu without a manual analysis pause. Its
+run-only renderer logger then made the page sample unserializable after the
+pointer move, before any Match Select DOWN/UP. One original closed with
+helper failure, memory-release ACK and Chrome EOF; no retry or emulator patch
+followed. The first transition and original DI/WNDPROC results remain unknown.
