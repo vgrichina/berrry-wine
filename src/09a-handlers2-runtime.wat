@@ -1142,6 +1142,19 @@
       (then (call $io_block (i32.const 0)) (return (i32.const 1))))
     (i32.const 0))
 
+  ;; Default-profile strings keep guest byte authority for caller inputs and
+  ;; output, while the existing win.ini constant remains a host pointer.
+  ;; Kind 7 preserves the older delegates and private profile kinds 3..6.
+  (func $ini_default_string_result (param $app i32) (param $key i32)
+      (param $default i32) (param $buf i32) (param $size i32)
+      (param $wide i32) (result i32)
+    (if (i32.eq (call $host_ini_read_result (i32.const 7)
+          (local.get $app) (local.get $key) (local.get $default)
+          (local.get $buf) (local.get $size) (global.get $win_ini_name_ptr) (local.get $wide)
+          (global.get $reg_base) (global.get $current_thread_id)) (i32.const 997))
+      (then (call $io_block (i32.const 0)) (return (i32.const 1))))
+    (i32.const 0))
+
   ;; Private integer inputs retain guest addresses; the DWORD default is never
   ;; translated. Keep the existing atomic result cell and IO_WAIT retry path.
   (func $ini_private_integer_result (param $app i32) (param $key i32)

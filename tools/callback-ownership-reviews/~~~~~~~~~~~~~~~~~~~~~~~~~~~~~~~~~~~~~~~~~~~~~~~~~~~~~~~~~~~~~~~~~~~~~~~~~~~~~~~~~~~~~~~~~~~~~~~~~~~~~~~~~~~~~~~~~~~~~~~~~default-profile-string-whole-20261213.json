@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "9931f309d86d66786a55cf658059f6df1b59cacb86f6e17e5f9508ed48ed1d5c",
+      "sha256": "ab667850264e76109ea4d8fad7a96d4c89a10c5207f6eb0e129bc9870b0d5328",
+      "reason": "Run default-profile-string-whole-api-mapping-fix-20261213T4652: default-profile string kind 7 retains three caller guest pointers and scatters output with existing byte authority. Existing host-owned filename constant and wide decoding, parser, default and enumeration counts, invalid-start sink policy, provider readiness/materialization/pending/retirement and errors remain unchanged. Private kinds 3..6, older kinds 0..2 and setter modes 2/3 are unchanged. No new callbacks or retained contexts; general invocation ownership remains pending."
+    }
+  ]
+}
