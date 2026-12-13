@@ -2018,3 +2018,13 @@ zero mouse clicks and no tee attempt. The internal rendering cause remains
 unknown; no emulator fix or tile progress is claimed. Original media/defaults
 were preserved, and Stop released guest memory. Outer closure qualification
 and null audio/render ACK limits are recorded in the dated note.
+
+## 2026-12-13: bitmap/software presentation control passes; cause unresolved
+
+[Authored WGL/DIB/GDI path control](simgolf-bitmap-software-path-control-20261213.md):
+three ordinary browser scopes presented all 16 literal texture cells across
+16/32-bit and both DIB orientations, including flush-only reverse context
+rebinding and default buffers without a clear. Software/GPS active, decline 7
+and zero GPS readbacks also occur with correct visible output. The original
+raster-result versus selected GDI source/write boundary remains unobserved;
+no causal RED, production patch, new original launch or tee attempt occurred.
