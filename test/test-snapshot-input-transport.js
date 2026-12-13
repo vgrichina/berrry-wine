@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createSnapshotSession, runFingerprint } = require('../lib/snapshot/session');
+const { createSnapshotSession, runFingerprint, translationArgs } = require('../lib/snapshot/session');
 
 const execution = ['--app=authored', '--batch-size=10000', '--tick-ms-per-batch=5', '--entropy-seed=42'];
 const transports = [[], ['--input=9:keydown:65,10:keyup:65'],
   ['--input-file=/literal path/$(input); schedule.txt'], ['--input-file=other/location.txt']];
 const changes = ['--app=other', '--batch-size=20000', '--tick-ms-per-batch=10',
-  '--entropy-seed=43', '--threads', '--uop=0', '--unknown-setting=1',
+  '--entropy-seed=43', '--threads', '--aggressive-stack', '--unknown-setting=1',
   '--input-file-mode=changed', '--input-files=changed', '--input-execution=changed'];
 const changedExecution = flag => [...execution.filter(a => a.split('=')[0] !== flag.split('=')[0]), flag];
 
@@ -26,6 +26,15 @@ test('value probes are diagnostics, like --count: a snapshot loads under them', 
   const probes = ['--value-probe=0x42a4cf@[0x93c33c]|edi', '--value-probe-from=61501',
     '--value-probe-out=/tmp/vp.json', '--value-probe-records=8', '--value-probe'];
   assert.deepEqual(runFingerprint([...execution, ...probes]), [...execution].sort());
+});
+
+test('µop translation flags are not execution: out of the fingerprint, into META.translation', () => {
+  const xl = ['--no-uop-sse', '--uop-retry-ladder=7', '--uop-opt=0x1ff', '--uop-hot-age=512', '--uop-census',
+    '--block-exec-walk-k=64', '--no-uop'];
+  assert.deepEqual(runFingerprint([...execution, ...xl]), [...execution].sort());
+  assert.deepEqual(translationArgs([...execution, ...xl]), [...xl].sort());
+  // a look-alike outside the list stays execution
+  assert.notDeepEqual(runFingerprint([...execution, '--uop-jit']), runFingerprint(execution));
 });
 
 test('saved synthetic state admits either input transport and refuses changed execution before restore', async () => {

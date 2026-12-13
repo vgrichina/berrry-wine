@@ -82,6 +82,7 @@ use snapshots and what they cover today.
 | `--snapshot-save=B+N:PATH` | the same, but slide at most N batches: past B+N the run stops with the last refusal reason instead of running on unsaved |
 | `--snapshot-save-exit` | stop after the last save |
 | `--snapshot-load=PATH` | boot, restore at the loop top, continue at the saved batch |
+| `--snapshot-retranslate` | with a load: drop every translation even when the µop flags match the save's (all A/B arms start cold) |
 | `--snapshot-verify-at=M:OUT.json` | at the top of batch M, write the memory hash, the import-crossing digest and per-part digests, then stop |
 | `--snapshot-crossing-log=FILE` | write the crossings themselves, to find the first divergent one |
 | `--snapshot-info=PATH` | print the chunk table and META, then exit |
@@ -97,9 +98,55 @@ differ between the save and the load. These include `--png`, tracing,
 
 To A/B an execution knob from one saved state, set it with an `--input`
 action at the first window batch instead of a launch flag:
-`B:spin-park-k:N`, `B:cpu-rate:N`, and `B:uop-gate:AGE[:K]` (the µop hot
-gate's `--uop-hot-age` and `--block-exec-walk-k`, on every thread;
-[uop-tier-design.md §42](uop-tier-design.md)).
+`B:spin-park-k:N` and `B:cpu-rate:N`.
+
+### Translation-only flags (µop tier policy and census)
+
+The µop tier's launch knobs only decide how guest code is translated, never
+guest state, so they are not in the fingerprint and a snapshot loads under
+any of them: `--uop-sse`/`--no-uop-sse`, `--no-uop-sse-native`,
+`--uop-retry-ladder[=N]`, `--uop-opt=MASK`, `--uop-hot-age`,
+`--block-exec-walk-k`, `--no-uop-hot-sticky`, `--uop-evict`,
+`--uop-desk-bump`, the per-kind `--no-uop-*` switches, `--no-uop` itself,
+and the censuses `--uop-census`, `--uop-win-census`, `--uop-x87-census`.
+`TRANSLATION_ONLY` in `lib/snapshot/session.js` is the list; a flag goes
+there only if every global it sets is in 07d's `xlat_policy_*` table.
+`--aggressive-stack` (it elides stack stores) and `--branch-clock` stay
+fingerprinted.
+
+META keeps them as `translation`. A load whose list differs (or any load
+with `--snapshot-retranslate`) logs `[snapshot] retranslate: saved [...],
+now [...]`, and for every instance:
+1. reads this run's policy globals (boot + its own flags) before the restore;
+2. restores memory and globals as usual, then writes the policy back;
+3. calls `xlat_reset`: every µop program and verdict (`$uop_flush_all`),
+   the hot table, the A1 arena choice and fold maps, census buffers, and the
+   instance's whole decode cache at its next `$run` loop head (which also
+   drops the page index's no-bump marks and every enter op). It is the flush
+   `FlushInstructionCache(NULL)` makes; guest state is untouched.
+
+So every arm of an A/B starts from the saved guest state with nothing
+translated, each under its own flags. An arm whose flags equal the save's
+does not retranslate (it keeps the saved, warm translations and stays
+byte-exact for VERIFY); pass `--snapshot-retranslate` to every arm when
+they must all start cold. Tier counters (`uop: compiled=...`) are
+cumulative from boot, so compare their difference over the window.
+A save with guest-thread Workers (`--threads`) refuses a retranslating
+load: their globals live in the Workers.
+
+Exactness needs `--branch-clock`: under the block clock a tier config moves
+the block count, which is the guest clock, so two fresh boots under different
+tier flags already differ ([uop-tier-design.md](uop-tier-design.md)).
+`test/test-snapshot-translation-flags.js` proves it on `dx_boids`: save at
+150 under the defaults, then for sse off, ladder 7, ladder 15 with SSE-native
+off, census, hot gate (age 512, k 64), tier off and same flags, a fresh boot
+under those flags and a load of that one snapshot agree at batch 300 on
+`guestHash`, every part digest, crossing count and digest, API call count
+and frame. `--uop-census` from a snapshot logs every compile after the load
+(`tools/uop-census.js` reads it as usual).
+
+`B:uop-gate:AGE[:K]` ([uop-tier-design.md §42](uop-tier-design.md)) still
+switches the gate mid-window without dropping anything translated before it.
 
 Without a `--snapshot-*` flag, a snapshot run costs nothing at runtime:
 - no gexport twin is compiled;
@@ -663,7 +710,10 @@ three runs:
 - **R** loads S and saves again at once.
 
 It compares these between A and C:
-- the memory hash;
+- the memory hash (the report also carries `guestHash`, memory without the
+  translation regions, `TRANSLATION_REGIONS` in `lib/snapshot/session.js`:
+  equal for two runs that translated the same guest differently;
+  `tools/snapshot-mem-diff.js` names the regions two saves differ in);
 - the import-crossing digest since N;
 - every part digest (the first differing field is named);
 - the final PNG.
@@ -671,7 +721,9 @@ It compares these between A and C:
 It also requires `save(load(S)) == S` chunk for chunk.
 
 Only guest-caused import crossings count: those with the guest `run` export
-on the JS stack (the twin's `__snap_run_depth` is nonzero). The host also calls exports on its own schedule (the
+on the JS stack (the twin's `__snap_run_depth` is nonzero), and never
+`log_i32`, a print channel whose call count depends on translation (the
+census, the cache-overflow note). The host also calls exports on its own schedule (the
 compositor reads window origins, input maps points, the desktop publishes
 rows), and a restored run repaints on its own schedule; those crossings are
 host presentation. Memory and part digests still cover what they write.

@@ -1853,6 +1853,8 @@ async function main() {
   const snap = require('../lib/snapshot/session.js').createSnapshotSession({
     getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(
       perfProduction ? perfProduction.executionArgs : args),
+    translation: require('../lib/snapshot/session.js').translationArgs(
+      perfProduction ? perfProduction.executionArgs : args),
     meta: { app: APP_ID, exe: EXE_PATH },
   });
   let wasmBytes;
@@ -2221,8 +2223,9 @@ async function main() {
         // B:uop-gate:AGE[:K] — from this batch on, the µop hot gate halves
         // every count each AGE bumps (0 = never, --uop-hot-age) and fires at
         // K (--block-exec-walk-k; omitted = unchanged) on every guest thread.
-        // Both flags are execution flags a snapshot refuses to load across;
-        // this compares gate settings from ONE saved state.
+        // Both flags now load across a snapshot (translation-only, the load
+        // rebuilds every translation: docs/snapshot.md); this action instead
+        // switches mid-window, keeping what was translated before it.
         const age = Number(parts[2]);
         const k = parts[3] === undefined ? 0 : Number(parts[3]);
         if (!Number.isInteger(age) || age < 0) throw new Error(`uop-gate needs AGE >= 0, got ${parts[2]}`);
