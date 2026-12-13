@@ -415,3 +415,13 @@ consumption from hand updates. The original recenters before its semaphore
 wait, unlike this model. Original-specific consumer/hand/camera observation
 remains unqualified: zero original runs, no Imp interaction claim and no core
 fix. Sealed 4288/4292 evidence is unchanged.
+
+## 2026-12-13: original cursor observer qualification (4644)
+
+[Original wrapper, cursor guards and corrected recenter-before-wait controls](dungeon-keeper-original-cursor-observer-20261213.md)
+add six authored controls and 38 genuine callback return pairs. Timeout,
+disabled and inhibited hand cases still recenter; explicit centers have zero
+delta and are not suppressed. The original also has a secondary cursor
+rollback path and two WNDPROC return frames. Exact original ABI and independent
+hand/camera frame observation remain unqualified: zero original launches,
+no Imp interaction claim and no emulator fix.
