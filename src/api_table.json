@@ -42750,5 +42750,19 @@
       }
     ],
     "ret": "BOOL"
+  },
+  {
+    "id": 5030,
+    "name": "GetGlyphIndicesA",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1991017903
+  },
+  {
+    "id": 5031,
+    "name": "GetGlyphIndicesW",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1689020761
   }
 ]

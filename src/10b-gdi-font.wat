@@ -1885,6 +1885,77 @@
       (local.set $byte (i32.add (local.get $byte) (i32.const 1))) (br $scan)))
     (i32.const 65536))
 
+  ;; GetGlyphIndices uses the selected physical face, without fallback or
+  ;; shaping. A counts input bytes (including a DBCS pair); output is one
+  ;; WORD per decoded character. W counts UTF-16 code units. Publish each
+  ;; scalar through the same checked WORD helper as character placement.
+  (func $gdi_get_glyph_indices (param $hdc i32) (param $text i32)
+        (param $count i32) (param $out i32) (param $flags i32)
+        (param $wide i32) (result i32)
+    (local $strike i32) (local $packed i32) (local $face i32)
+    (local $cp i32) (local $i i32) (local $n i32) (local $step i32)
+    (local $code i32) (local $decoded i32) (local $glyph i32) (local $missing i32)
+    ;; GDI's established failure policy leaves LastError unchanged.
+    (if (i32.or (i32.lt_s (local.get $count) (i32.const 0))
+          (i32.or (i32.ne (i32.and (local.get $flags) (i32.const -2)) (i32.const 0))
+            (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))))
+      (then (return (i32.const -1))))
+    (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
+    (if (i32.or (i32.eqz (local.get $text)) (i32.eqz (local.get $out)))
+      (then (return (i32.const -1))))
+    (local.set $strike (call $gdi_bitmap_font_selected (local.get $hdc)))
+    (if (i32.eqz (local.get $strike)) (then (return (i32.const -1))))
+    (if (i32.eq (i32.load (local.get $strike)) (i32.const 2))
+      (then
+        (local.set $packed (call $tt_gdi_index_face (local.get $hdc)))
+        (if (i32.eqz (local.get $packed)) (then (return (i32.const -1))))
+        (local.set $face (i32.sub (i32.and (local.get $packed) (i32.const 65535)) (i32.const 1)))))
+    (local.set $cp (call $text_decode_cp_for_dc (local.get $hdc)))
+    (block $done (loop $walk
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $step (i32.const 1))
+      (local.set $decoded (local.get $wide))
+      (if (local.get $wide)
+        (then (local.set $code (i32.or
+          (call $gl8 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1))))
+          (i32.shl (call $gl8 (i32.add (local.get $text)
+            (i32.add (i32.shl (local.get $i) (i32.const 1)) (i32.const 1)))) (i32.const 8)))))
+        (else
+          (if (local.get $cp)
+            (then
+              (local.set $decoded (call $ansi_char_decode (local.get $cp)
+                (i32.add (local.get $text) (local.get $i))
+                (i32.sub (local.get $count) (local.get $i))))
+              (local.set $code (i32.and (local.get $decoded) (i32.const 65535)))
+              (local.set $step (i32.and (i32.shr_u (local.get $decoded) (i32.const 16)) (i32.const 255))))
+            (else (local.set $code (call $gl8 (i32.add (local.get $text) (local.get $i))))))))
+      (if (local.get $packed)
+        (then
+          (local.set $glyph
+            (if (result i32) (local.get $decoded)
+              (then (call $tt_face_wide_glyph (local.get $face) (local.get $code)))
+              (else (call $tt_face_ansi_glyph (local.get $face) (local.get $code)))))
+          (local.set $missing (i32.eqz (local.get $glyph))))
+        (else
+          ;; Installed FNT strikes use character addressing. Convert Unicode
+          ;; to the strike's Western charset before checking its range.
+          (if (local.get $decoded)
+            (then (local.set $code (call $gdi_bitmap_unicode_code (local.get $code)))))
+          (local.set $missing (i32.or
+            (i32.lt_u (local.get $code) (i32.load offset=36 (local.get $strike)))
+            (i32.gt_u (local.get $code) (i32.load offset=40 (local.get $strike)))))
+          (local.set $glyph (select (i32.load offset=44 (local.get $strike))
+            (local.get $code) (local.get $missing)))))
+      (if (i32.and (local.get $missing) (i32.ne (local.get $flags) (i32.const 0)))
+        (then (local.set $glyph (i32.const 65535))))
+      (call $computer_name_store
+        (i32.add (local.get $out) (i32.shl (local.get $n) (i32.const 1)))
+        (local.get $glyph) (i32.const 2))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (local.set $i (i32.add (local.get $i) (local.get $step)))
+      (br $walk)))
+    (local.get $count))
+
   (func $gdi_text_character_code (param $code i32) (param $wide i32)
         (param $indexed i32) (result i32)
     (if (local.get $indexed) (then (return (local.get $code))))
