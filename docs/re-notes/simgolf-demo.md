@@ -2028,3 +2028,14 @@ rebinding and default buffers without a clear. Software/GPS active, decline 7
 and zero GPS readbacks also occur with correct visible output. The original
 raster-result versus selected GDI source/write boundary remains unobserved;
 no causal RED, production patch, new original launch or tee attempt occurred.
+
+## 2026-12-13: original bitmap boundary observed; composition repair, black course open
+
+[Original raster/GDI boundary investigation](simgolf-original-raster-boundary-20261213.md):
+public context/DIB identities, triangle-array submission, cache blits and final
+window presentation are now observed. An independent literal fixture reproduces
+private GL color/depth surfaces incorrectly covering correct GDI output; two
+nondisplay flags fix it with RED/GREEN/exact-reversion proof. The one postfix
+original still has a black course with no DX overlay, so this is not a claimed
+SimGolf terrain repair. One visible-welcome Enter, zero mouse clicks, no tee;
+colored writes versus late cache selection/clipping remain unresolved.

@@ -1518,8 +1518,9 @@
     (global.set $gl_sw_zbuf (i32.const 0))
     ;; 16bpp depth: the rasterizer stores z * 65535, so a clear to all-ones
     ;; bytes is exactly GL's default clear depth of 1.0.
+    ;; Depth storage must not enter the DirectDraw display fallback either.
     (local.set $obj (call $d3d9_create_surface
-      (local.get $w) (local.get $h) (i32.const 16) (i32.const 4)))
+      (local.get $w) (local.get $h) (i32.const 16) (i32.const 0)))
     (if (local.get $obj)
       (then
         (global.set $gl_sw_zbuf_obj (local.get $obj))
@@ -1587,7 +1588,10 @@
     (store.field DxObject pitch (local.get $entry) (local.get $stride))
     (store.field DxObject misc1 (local.get $entry) (load.field.memarg GdiBitmap bits (local.get $rec)))
     (store.field DxObject misc2 (local.get $entry) (i32.const 0))
-    (store.field DxObject flags (local.get $entry) (i32.const 4))
+    ;; Borrowed bitmap storage is a raster target, not a displayable
+    ;; DirectDraw offscreen. The fallback presenter must leave publication
+    ;; to the application's later GDI composition of this DIB.
+    (store.field DxObject flags (local.get $entry) (i32.const 0))
     ;; A BI_RGB 16bpp DIB is X1R5G5B5.
     (if (i32.eq (local.get $bpp) (i32.const 16))
       (then
