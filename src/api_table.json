@@ -42792,5 +42792,20 @@
     "nargs": 3,
     "convention": "stdcall",
     "hash": 2611029141
+  },
+  {
+    "id": 5036,
+    "name": "iswspace",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 753922432
+  },
+  {
+    "id": 5037,
+    "name": "_iswctype",
+    "nargs": 2,
+    "convention": "cdecl",
+    "hash": 3999052140,
+    "handler": "iswctype"
   }
 ]

@@ -2934,10 +2934,51 @@
     (global.set $yield_flag (i32.const 1))
     (global.set $steps (i32.const 0)))
 
+  ;; MSVCRT wide ctype masks share C1's UPPER/LOWER/DIGIT/SPACE/PUNCT/
+  ;; CONTROL/ALPHA bits, but also need CRT BLANK=0x40 and HEX=0x80.
+  ;; Keep the full WCHAR: msvcrt_ctype_flags is a BYTE table, not a wide
+  ;; classifier. Reuse the bounded Unicode provider (ASCII, Latin-1 letters,
+  ;; seven CP1252 additions); other BMP classifications remain unqualified.
+  ;; Standard wide whitespace includes VT/FF even though the historical
+  ;; ANSI/GetStringType provider omits those SPACE bits. Do not change it.
+  ;; Microsoft defines wint_t as unsigned short and WEOF as 0xffff. Return
+  ;; zero for WEOF (also a promoted -1); out-of-domain i32 inputs are guarded
+  ;; to zero, with no C or historical Windows parity claimed for those inputs.
+  ;; This bounded Unicode path is independent of the thread/ANSI locale;
+  ;; no authentic CRT setlocale or additional locale tables are implemented.
+  (func $msvcrt_wctype_flags (param $ch i32) (result i32)
+    (local $flags i32)
+    (if (i32.ge_u (local.get $ch) (i32.const 0xffff))
+      (then (return (i32.const 0))))
+    (local.set $flags (call $ctype1_unicode_flags (local.get $ch)))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 9))
+                 (i32.le_u (local.get $ch) (i32.const 13)))
+      (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x08)))))
+    ;; _BLANK is the CRT table's printable space bit; tab's special handling
+    ;; in iswblank is separate, and no new predicate is introduced here.
+    (if (i32.eq (local.get $ch) (i32.const 32))
+      (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x40)))))
+    (if (i32.or
+          (i32.and (i32.ge_u (local.get $ch) (i32.const 48))
+                   (i32.le_u (local.get $ch) (i32.const 57)))
+          (i32.or
+            (i32.and (i32.ge_u (local.get $ch) (i32.const 65))
+                     (i32.le_u (local.get $ch) (i32.const 70)))
+            (i32.and (i32.ge_u (local.get $ch) (i32.const 97))
+                     (i32.le_u (local.get $ch) (i32.const 102)))))
+      (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x80)))))
+    (local.get $flags))
+
+  ;; iswctype and _iswctype share this cdecl entry. Return the requested mask
+  ;; intersection, not a Boolean: combined masks test any selected property.
   (func $handle_iswctype (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crt_ctype_return (i32.const 0))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-  )
+    (i32.store (global.get $reg_base)
+      (i32.and (call $msvcrt_wctype_flags (local.get $arg0)) (local.get $arg1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  (func $handle_iswspace (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_iswctype (local.get $arg0) (i32.const 0x08)
+      (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
 
   (func $handle_signal (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $slot i32)
