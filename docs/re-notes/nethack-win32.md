@@ -1,5 +1,12 @@
 # NetHack 3.4.3 for Windows
 
+2026-12-13: [5436 west-corridor continuation](nethack-authentic-first-new-room-5436-20261213.md)
+left the starting room from the clean 5428 Save, revealed the west corridor,
+and stopped at another closed door after 11 individual movement commands and
+two read-only Looks. First new room remains unknown/not reached. Codex stayed
+alive at HP15(15), visible T7→T15; one ordinary Save naturally exited0 and
+retained authentic 18,783-byte progress. No second door action or original.
+
 This target is the native Win32 graphical build, `NetHackW.exe`, from the
 official NetHack 3.4.3 package. The official download page identifies this
 package for Windows 95/98 as well as later Windows versions. It is not a DOS
