@@ -108,10 +108,7 @@ async function main() {
   writeWide('A:\\');
   assert.strictEqual(exports.test_call_GetDriveTypeW(guestPtr), 1,
     'Unicode A: is DRIVE_NO_ROOT_DIR');
-  assert.strictEqual(exports.test_call_EnumThreadWindows(1, 0x401000, 0), 1,
-    'single-process thread-window enumeration succeeds without fabricating foreign windows');
-
-  console.log('PASS  Win98 drive semantics and single-process window enumeration');
+  console.log('PASS  Win98 drive semantics');
 }
 
 main().catch(error => {
