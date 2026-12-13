@@ -1361,3 +1361,26 @@ second original or stale contact follows. Normal Stop memory ACK, keys-up,
 Chrome0, postflight and sampled PID absence pass; native/outer1 records the
 review decline. Evidence:
 `scratch/runs/fifa98-applied-visual-indicators-first-control-20261213T5080/`.
+
+## Current-target navigation fixed; Apply/reopen persistence fails, task 5092
+
+[5092 navigation review and Options boundary](fifa98-target-review-and-options-persistence-20261213.md)
+retires whole-page equality from the actual exported ordinary navigation/review
+path, accepts normal highlighted Friendly glyphs and retains distinct immutable
+review frames/metadata. Current human review may authorize the mapped 650 ms
+activation despite advisory classifier disagreement; changed target/modal needs
+new review. Geometry/identity/cancel/stopped/deadline/release remain. Compact
+actual-menu checks, six Options cases and full exported Options-cycle simulation
+pass; earlier strict-clock/release checks are reused with hash verification.
+
+The sole current published original advances normally through Friendly/Team/
+one Controller arrow/Play, natural introduction and ordinary Pause/Options.
+Visual Indicators and Player Numbers each reach On after one toggle; uncertain
+values continue through actual human review. Footer Apply returns to Pause,
+but ordinary Options reopen visibly shows Off/Off. Human review confirms
+required persistence false; the original closes without retoggle, final Apply,
+Resume Match or directions. Marked-player control remains untested. No emulator
+cause, production fix, second original or stale contact is established. Normal
+Stop memory ACK, keys-up, Chrome0, postflight and sampled PID absence pass;
+native/outer1 records the persistence assertion. CI is unverified. Evidence:
+`scratch/runs/fifa98-target-review-options-apply-20261213T5092/`.
