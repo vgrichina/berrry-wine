@@ -1,7 +1,7 @@
 # Beneath a Steel Sky, DOS demo
 
 Run by the toy VM: see [../dos-on-desktop.md](../dos-on-desktop.md). Registered as
-`dos_bass_demo` (7 MIPS 386), on the desktop.
+`dos_bass_demo` (25 MIPS 386), on the desktop.
 
 - Exe `SKY.EXE`, root `test/binaries/dos-games/bass-demo/game`.
 - Source: https://archive.org/download/BaSSV0109Demo/BaSS_v0267_Demo.ZIP,
@@ -121,3 +121,33 @@ CX/SI/DI already counted down, and the replay ran the REP from there. Heads
 whose first instruction needs a mark are full marks now. After fix 31: 99-101
 host CPU ms per guest s at 7 on the box (fix 30: 123-124); M1 Chrome at 25:
 36% spare, at 35: 11%; still 25.
+
+## Pacing: the PIT, not the CPU (2026-12-13, dos-vcpi)
+
+The notes above say the intro's progress follows MIPS. It does not: only
+the load before it does. Measured with `dos-app-run.js --frame-log=FILE`
+(new: "guest-seconds hash" for every changed 70 Hz sample) at 5, 7, 12, 25,
+40 and 60 MIPS over 100 guest s, then lining up the logs on frames that
+appear once in each run. Every pair keeps one constant offset for the whole
+intro: 12 -> 5 MIPS +3.96 s, 12 -> 7 +2.00 s, 12 -> 25 -1.44 s, 25 -> 40
+-0.53 s, 25 -> 60 -0.79 s, the same within one 70 Hz sample from the first
+cutscene frame to the last (1181-1249 frames matched per pair). The same
+holds through the first room: a walk and a use (clicks at guest s 156-170)
+line up at 10 and 25 MIPS with one 2.03 s offset to guest s 185.
+
+- What paces it: SKY.EXE programs PIT channel 0 to 0x5D38 (23864, 50 Hz)
+  at start (`--trace-io=40,43`), takes IRQ 0, and latches/reads counter 0
+  ~600 times a guest second; the scene steps every 4th tick (changed frames
+  alternate 12/13 per second, 12.5 Hz at every MIPS). No 3DA polling.
+- What MIPS does change: how long loading the data takes before the first
+  scene (the offset above, and the Virgin logo at s2 vs s3). DOS file reads
+  cost no guest time here, so that part is shorter than on a real disk at
+  any setting.
+- So no MIPS plays it faster than real time and none slower, down to 5. The
+  toyvm clock is right (the PIT runs on guest time, guest time on
+  dispatches). 25 stays; a lower setting would only lengthen the load and
+  would save host CPU on a phone (the room's ambient animation is the same
+  12.5 Hz).
+
+Evidence: `scratch/runs/20261213-dos-vcpi/bass/` (f5..f60 frame logs,
+walk10/walk25, io25*.log).

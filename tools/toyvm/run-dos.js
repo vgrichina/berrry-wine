@@ -424,6 +424,9 @@ async function runDosInner(o) {
     // Resolve unlinked direct edges through the jump table (emit.js GO).
     // `--no-edge-lookup` is the A/B partner.
     edgeLookup = true,
+    // VCPI DE0C and INT 21h AH=42h answered in wasm (fix 33).
+    // `--no-vcpi-fast` / `--no-fast-seek` are the A/B partners.
+    vcpiFast = true, fastSeek = true,
     // The DOS command tail, verbatim. Several demos in this corpus name their
     // own silent-mode switch on the screen they refuse to start from.
     guestArgs = '',
@@ -536,7 +539,7 @@ async function runDosInner(o) {
 
   const machine = new Machine(new Uint8Array(0), {
     pspSeg: wantPsp, loadSeg: wantLoad,
-    log: (s) => traceInt && log(`  ${s}`), autoKey, forceChained, sound, svga, soundPref, gus,
+    log: (s) => traceInt && log(`  ${s}`), logging: !!traceInt, autoKey, forceChained, sound, svga, soundPref, gus,
     dspVersion, keys, autoKeys, env, tempFiles,
     stopText, vcpi: !!o.vcpi,
     // Stamped with the dispatch count so a port write can be lined up with
@@ -773,7 +776,7 @@ async function runDosInner(o) {
     treeFold: folder,
     traceDeadFlags: traceDeadFlags ? ((s) => log(s)) : null,
     mouse, irqEvery, dispatchesPerTick, tickScale, stuckLimit, pitClock,
-    stuckWork, latticeClock, irqSchedule, intFast, edgeLookup,
+    stuckWork, latticeClock, irqSchedule, intFast, edgeLookup, vcpiFast, fastSeek,
     // A watch reports through the census, so asking for one turns it on.
     smcCensus: smcCensus || watch.length > 0, watch,
     // The same count, not recomputed while the page it counts has not changed.
@@ -1995,6 +1998,8 @@ async function main() {
     irqSchedule: !flag('no-irq-schedule'),
     intFast: !flag('no-int-fast'),
     edgeLookup: !flag('no-edge-lookup'),
+    vcpiFast: !flag('no-vcpi-fast'),
+    fastSeek: !flag('no-fast-seek'),
     // --stop-on-text='Runtime error 200' -- end the run the instant the guest
     // prints this, so --dump and --disasm photograph the failure instead of
     // whatever reused its memory afterwards. See Machine.conWatch.

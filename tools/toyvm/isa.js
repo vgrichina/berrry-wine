@@ -363,7 +363,26 @@ const VOL_HEAP_SIZE = 0x400000;
 function vhash(cs, ip) {
   return (Math.imul((ip ^ ((cs & 0xFFFF) << 16)) | 0, JTAB_HASH_MUL) >>> 16) & (VOL_SITES - 1);
 }
-const DEC_END = VOL_HEAP + VOL_HEAP_SIZE;
+// The VCPI switch and INT 21h lseek in wasm (emit.js $vcpi_*, fix 33): state
+// the host owns and refreshes before every slice, read back after it.
+// VCPI_CTL +0: per EMS frame page (4 x 8): state (0 nothing to sync, 1 home
+//   with its clean copy at VCPI_CLEAN + i * 16K, 2 host only), home address.
+// +32: the real-mode GDTR/IDTR DE0C saved (vcpi.js vcpiReal): flag, gdtb,
+//   gdtl, idtb, idtl.
+// +64: VCPI_SPACES entries of (cr3, cr0 bits | 1 << 31, group): the paged
+//   address spaces the host has named (dos-loop.js CodeCache.spaceId).
+// +256: VCPI_FILES handles of (flags, size, pos, SFT entry address or 0):
+//   flags bit 0 open and seekable the plain way (dos.js int21 AH=42h).
+// +1024: the last fast INT 21h's saved registers (flag, psp, then ten
+//   words in dos.js PSP_SAVED_REGS order).
+const VCPI_CTL = (VOL_HEAP + VOL_HEAP_SIZE + 0xFFF) & ~0xFFF;
+// vcpi.js: the server's HLT, which a DE0C far call from protected mode lands on.
+const VCPI_SERVER_CODE = 0xFC000;
+const VCPI_SPACES = 16;
+const VCPI_FILES = 32;
+const VCPI_CLEAN = VCPI_CTL + 0x1000;
+const VCPI_CTL_SIZE = 0x1000 + 4 * 0x4000;
+const DEC_END = VCPI_CTL + VCPI_CTL_SIZE;
 const REGFILE_SEL = DEC_END;
 const REGFILE_BASE = REGFILE_SEL + 32;
 const REGFILE_SEGB = REGFILE_BASE + 32;
@@ -415,5 +434,6 @@ module.exports = {
   PAGE_UNDO_BASE, PAGE_UNDO_SIZE, PAGE_REG_SAVE, PAGE_CTL_SAVE,
   PG_TLB, PG_TLB_ENTRIES, PG_TLB_SIZE, PG_FLAGS, PG_FLAGS_SIZE,
   VOL_CTL, VOL_SITES, VOL_SITE_SIZE, VOL_SLOTS, VOL_TAB, VOL_HEAP, VOL_HEAP_SIZE, vhash,
+  VCPI_CTL, VCPI_SERVER_CODE, VCPI_SPACES, VCPI_FILES, VCPI_CLEAN, VCPI_CTL_SIZE,
   EA, EA_DEFAULT_SEG, EA_A32,
 };

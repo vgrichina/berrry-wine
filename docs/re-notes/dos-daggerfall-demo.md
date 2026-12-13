@@ -60,3 +60,33 @@ MIPS (JS blocks: 5194-6216); M1 Chrome reaches 6.3 of 10 (877 + 12 ms).
 Its profile is now paged stores (`$pg_write` 16%, `$page_translate` 14%,
 `$pg_xlate` 9%) and checkpoints (11%), so the next step is a write TLB hit
 inside the REP/unrolled store paths, not more compile coverage. MIPS stays 10.
+
+## Write TLB and the volatile renderer (2026-12-13, dos-vcpi)
+
+- Fix 33 in `docs/dos-on-desktop.md`: pages that cannot take a TLB write
+  entry keep their translation (bit 11), and `$pg_write` has a one-page
+  path. Box numbers: `scratch/runs/20261213-dos-vcpi/` (`out2`, new vs
+  new2).
+- Determinism: each tree replays its route bit-identically (two runs, same
+  frame log and handbacks). Old vs new TLB: identical PNGs, frame logs
+  differ in 6 lines and handbacks by 1-5 (the date shown is 710 vs 709 at
+  an early edge): the restart journal fills differently, so slices and
+  replays end at slightly different guest times. So the guest work on a
+  fixed route repeats exactly, yet the host cost stays bimodal on the box
+  run to run within one tree (route g30 at 10 MIPS, base: 1861 / 887 /
+  1950 ms per guest s; dos-vcpi: 1737 / 1123 / 918). The mode is host
+  side (which code the engine has tiered up, or which pages are volatile
+  when the dungeon starts), not guest work; not resolved.
+- Why the renderer pages go volatile: memory at 29 guest s shows
+  `16a300`..`16a3dc` is a table of 4-byte records (`61 xx yy 00`), not
+  code, on the same page as the renderer's code. The repair refusals say
+  so: "a decoded byte no op reaches was written at 16a330-16a353" (a block
+  decoded past its last reached op into the table), plus "handler differs
+  at 744b-744c" and "decoder refused the instruction at 744b". In this
+  route only one page went volatile; the remaining `paging-exec.js` slices
+  (8713 over the route) are refused sites `18:288f`, `18:28b3`, `18:2ae`
+  (1555 each), `3e58:4679/467c` (1252), `268:1009ae16` (768). Next step:
+  let a repair accept a write to decoded-but-unreached bytes by cutting
+  the block before them, instead of dropping it.
+
+Evidence: `scratch/runs/20261213-dos-vcpi/dag/`.

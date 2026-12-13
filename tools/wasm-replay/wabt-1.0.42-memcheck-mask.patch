@@ -1,0 +1,289 @@
+diff --git a/src/template/wasm2c.declarations.c b/src/template/wasm2c.declarations.c
+index 19a8e85..41d0315 100644
+--- a/src/template/wasm2c.declarations.c
++++ b/src/template/wasm2c.declarations.c
+@@ -162,7 +162,7 @@ static inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
+ // default-page-size, 32-bit memories. It may do nothing at all
+ // (if hardware bounds-checking is enabled via guard pages)
+ // or it may do a slightly faster RANGE_CHECK.
+-#if WASM_RT_MEMCHECK_GUARD_PAGES
++#if WASM_RT_MEMCHECK_GUARD_PAGES || WASM_RT_MEMCHECK_POW2_RESERVE
+ #define MEMCHECK_DEFAULT32(mem, local_memory_size, a, t) \
+   WASM_RT_CHECK_BASE(mem);
+ #else
+@@ -179,6 +179,15 @@ static inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
+ #endif
+ #endif
+ 
++// berrry-wine: the address a default32 access uses. WASM_RT_MEMCHECK_MASK
++// folds it into the reservation (wasm-rt.h); a = (u64)addr + offset, so the
++// offset is masked too.
++#if WASM_RT_MEMCHECK_MASK
++#define MEMADDR_DEFAULT32(mem, a) ((a) & WASM_RT_MEM_MASK(mem))
++#else
++#define MEMADDR_DEFAULT32(mem, a) (a)
++#endif
++
+ // MEMCHECK_GENERAL can be used for any memory
+ #define MEMCHECK_GENERAL(mem, a, t) \
+   WASM_RT_CHECK_BASE(mem);          \
+@@ -187,7 +196,7 @@ static inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
+ // When using guard pages, reads have to be immediately consumed so that OOB
+ // trap checks are applied in the right place, and not optimized away. This is
+ // done using FORCE_READ_INT/FORCE_READ_FLOAT
+-#if WASM_RT_MEMCHECK_BOUNDS_CHECK || \
++#if WASM_RT_MEMCHECK_BOUNDS_CHECK || WASM_RT_MEMCHECK_POW2_RESERVE || \
+     WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION
+ #define FORCE_READ_INT(var)
+ #define FORCE_READ_FLOAT(var)
+@@ -244,7 +253,8 @@ static inline void load_data(u8* dest, const u8* src, size_t n) {
+       uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,    \
+       u64 addr) {                                                            \
+     MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);      \
+-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);           \
++    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem,                  \
++                            MEMADDR_DEFAULT32(mem, addr));                   \
+   }                                                                          \
+   static inline return_type name(uint8_t* const wasm_rt_local_memory_base,   \
+                                  uint64_t wasm_rt_local_memory_size,         \
+@@ -260,7 +270,8 @@ static inline void load_data(u8* dest, const u8* src, size_t n) {
+       uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,  \
+       u64 addr, val_type1 val1) {                                          \
+     MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);    \
+-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);   \
++    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem,                \
++                            MEMADDR_DEFAULT32(mem, addr), val1);           \
+   }                                                                        \
+   static inline return_type name(uint8_t* const wasm_rt_local_memory_base, \
+                                  uint64_t wasm_rt_local_memory_size,       \
+@@ -277,7 +288,8 @@ static inline void load_data(u8* dest, const u8* src, size_t n) {
+       uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,      \
+       u64 addr, val_type1 val1, val_type2 val2) {                              \
+     MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);        \
+-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1, val2); \
++    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem,                    \
++                            MEMADDR_DEFAULT32(mem, addr), val1, val2);         \
+   }                                                                            \
+   static inline return_type name(uint8_t* const wasm_rt_local_memory_base,     \
+                                  uint64_t wasm_rt_local_memory_size,           \
+diff --git a/src/template/wasm2c_simd.declarations.c b/src/template/wasm2c_simd.declarations.c
+index 0de5500..8842a4e 100644
+--- a/src/template/wasm2c_simd.declarations.c
++++ b/src/template/wasm2c_simd.declarations.c
+@@ -1,4 +1,4 @@
+-#if WASM_RT_MEMCHECK_BOUNDS_CHECK || \
++#if WASM_RT_MEMCHECK_BOUNDS_CHECK || WASM_RT_MEMCHECK_POW2_RESERVE || \
+     WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION
+ #define SIMD_FORCE_READ(var)
+ #elif defined(__GNUC__) && WASM_RT_MEMCHECK_GUARD_PAGES
+diff --git a/wasm2c/wasm-rt-mem-impl-helper.inc b/wasm2c/wasm-rt-mem-impl-helper.inc
+index 4e209ee..4ae51df 100644
+--- a/wasm2c/wasm-rt-mem-impl-helper.inc
++++ b/wasm2c/wasm-rt-mem-impl-helper.inc
+@@ -89,7 +89,21 @@ void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
+       abort();
+     }
+     uint8_t* data_end = addr + mmap_size;
+-#if !WABT_BIG_ENDIAN
++#if WASM_RT_MEMCHECK_POW2_RESERVE
++    /* berrry-wine: all of the reservation and the tail pad, so a masked
++     * access never faults (untouched pages stay uncommitted). */
++    int ret = os_mprotect(addr, mmap_size);
++    memory->mask = get_pow2_reserve_default32(memory->max_pages) - 1;
++#if WASM_RT_MEMCHECK_MASK && WASM_RT_MEM_MASK_SOURCE == 1
++    wasm_rt_mem_mask = (uint32_t)memory->mask;
++#elif WASM_RT_MEMCHECK_MASK && WASM_RT_MEM_MASK_SOURCE == 2
++    if (memory->mask != (uint64_t)(WASM_RT_MEM_MASK_CONST)) {
++      fprintf(stderr, "wasm-rt: memory mask 0x%llx != WASM_RT_MEM_MASK_CONST\n",
++              (unsigned long long)memory->mask);
++      abort();
++    }
++#endif
++#elif !WABT_BIG_ENDIAN
+     int ret = os_mprotect(addr, byte_length);
+ #else
+     int ret = os_mprotect(data_end - byte_length, byte_length);
+diff --git a/wasm2c/wasm-rt-mem-impl.c b/wasm2c/wasm-rt-mem-impl.c
+index 2a335dd..effb433 100644
+--- a/wasm2c/wasm-rt-mem-impl.c
++++ b/wasm2c/wasm-rt-mem-impl.c
+@@ -14,6 +14,7 @@
+  * limitations under the License.
+  */
+ 
++#define WASM_RT_MEM_MASK_WRITER 1
+ #include "wasm-rt-impl.h"
+ 
+ #include <assert.h>
+@@ -121,8 +122,29 @@ static void os_print_last_error(const char* msg) {
+ 
+ #endif /* _WIN32 */
+ 
++#if WASM_RT_MEMCHECK_MASK && WASM_RT_MEM_MASK_SOURCE == 1
++/* berrry-wine: the masked memory's mask (const to the generated code). */
++uint32_t wasm_rt_mem_mask;
++#endif
++
++#if WASM_RT_MEMCHECK_POW2_RESERVE
++/* berrry-wine: the reservation for WASM_RT_MEMCHECK_MASK / _NONE: the
++ * maximum size rounded up to a power of two (4 GiB without a maximum); the
++ * mapping is this plus WASM_RT_MEM_TAIL_PAD, all of it read/write. */
++static uint64_t get_pow2_reserve_default32(uint64_t max_pages) {
++  uint64_t max_size = max_pages ? max_pages * WASM_DEFAULT_PAGE_SIZE
++                                : 0x100000000ull;
++  uint64_t r = 1;
++  while (r < max_size)
++    r <<= 1;
++  return r;
++}
++#endif
++
+ static uint64_t get_alloc_size_for_mmap_default32(uint64_t max_pages) {
+-#if WASM_RT_MEMCHECK_GUARD_PAGES
++#if WASM_RT_MEMCHECK_POW2_RESERVE
++  return get_pow2_reserve_default32(max_pages) + WASM_RT_MEM_TAIL_PAD;
++#elif WASM_RT_MEMCHECK_GUARD_PAGES
+   /* Reserve 8GiB. */
+   const uint64_t max_size = 0x200000000ul;
+   return max_size;
+diff --git a/wasm2c/wasm-rt.h b/wasm2c/wasm-rt.h
+index 537c322..45eee59 100644
+--- a/wasm2c/wasm-rt.h
++++ b/wasm2c/wasm-rt.h
+@@ -125,7 +125,8 @@ extern "C" {
+  * needed (so we can use the guard based range checks below).
+  */
+ #ifndef WASM_RT_USE_MMAP
+-#if UINTPTR_MAX > 0xffffffff
++/* MASK / NONE reserve a power-of-two window with mmap on 32-bit hosts too */
++#if UINTPTR_MAX > 0xffffffff || WASM_RT_MEMCHECK_MASK || WASM_RT_MEMCHECK_NONE
+ #define WASM_RT_USE_MMAP 1
+ #else
+ #define WASM_RT_USE_MMAP 0
+@@ -167,6 +168,63 @@ extern "C" {
+ #define WASM_RT_GUARD_PAGES_SUPPORTED 0
+ #endif
+ 
++/**
++ * berrry-wine (wabt-memcheck-mask.patch): two more strategies for a 32-bit
++ * default-page-size memory, neither of which needs a signal handler or the
++ * 8 GiB guard reservation, so both also work on 32-bit hosts.
++ *
++ * WASM_RT_MEMCHECK_MASK=1: every default32 load/store/atomic/SIMD access
++ *   uses ((u64)addr + offset) & mask, with no compare, branch or trap.
++ *   mask = R - 1, R = the reservation: max_pages * page_size rounded up to
++ *   a power of two (4 GiB with no maximum). R + WASM_RT_MEM_TAIL_PAD bytes
++ *   are mapped read/write at allocation, so every masked access, including
++ *   one that starts below R and runs up to the pad past it, lands inside
++ *   the mapping. An out-of-range access wraps (or lands in [size, R) for a
++ *   non-power-of-two memory) instead of trapping. memory.size and grow
++ *   still use the real size; growth past R is refused by max_pages.
++ *   A 32-bit host passes max_pages = initial pages (e.g. 8192 = 512 MiB):
++ *   R is then the memory itself, not a 4 GiB reservation.
++ *   WASM_RT_MEM_MASK_SOURCE picks where the mask comes from:
++ *     0  a field of the memory struct (reloaded per access in practice)
++ *     1  a process global declared const to the generated code (the
++ *        compiler may hoist and rematerialize it; set once at allocation,
++ *        so a process has one masked memory)                    [default]
++ *     2  the compile-time constant WASM_RT_MEM_MASK_CONST (an immediate);
++ *        allocation aborts if the memory does not match it
++ * WASM_RT_MEMCHECK_NONE=1: no per-access check at all (guard-page codegen)
++ *   on the same R + pad mapping and no signal handler: an out-of-range
++ *   access touches memory outside the mapping. A speed ceiling only.
++ * Bulk operations (memory.fill/copy/init, data segments) keep RANGE_CHECK.
++ * Both leave WASM_RT_MEMCHECK_GUARD_PAGES and _BOUNDS_CHECK at 0.
++ */
++#ifndef WASM_RT_MEMCHECK_MASK
++#define WASM_RT_MEMCHECK_MASK 0
++#endif
++#ifndef WASM_RT_MEMCHECK_NONE
++#define WASM_RT_MEMCHECK_NONE 0
++#endif
++#ifndef WASM_RT_MEM_TAIL_PAD
++#define WASM_RT_MEM_TAIL_PAD 64
++#endif
++#if WASM_RT_MEMCHECK_MASK && WASM_RT_MEMCHECK_NONE
++#error "Cannot use both WASM_RT_MEMCHECK_MASK and WASM_RT_MEMCHECK_NONE"
++#endif
++#if WASM_RT_MEMCHECK_MASK || WASM_RT_MEMCHECK_NONE
++#if defined(WASM_RT_MEMCHECK_GUARD_PAGES) || \
++    defined(WASM_RT_MEMCHECK_BOUNDS_CHECK)
++#error \
++    "WASM_RT_MEMCHECK_MASK / _NONE replace WASM_RT_MEMCHECK_GUARD_PAGES / _BOUNDS_CHECK"
++#endif
++#if !WASM_RT_USE_MMAP || WABT_BIG_ENDIAN
++#error "WASM_RT_MEMCHECK_MASK / _NONE need a little-endian mmap build"
++#endif
++#define WASM_RT_MEMCHECK_GUARD_PAGES 0
++#define WASM_RT_MEMCHECK_BOUNDS_CHECK 0
++#define WASM_RT_MEMCHECK_POW2_RESERVE 1
++#else
++#define WASM_RT_MEMCHECK_POW2_RESERVE 0
++#endif
++
+ /** Specify defaults for memory checks if unspecified */
+ #if !defined(WASM_RT_MEMCHECK_GUARD_PAGES) && \
+     !defined(WASM_RT_MEMCHECK_BOUNDS_CHECK)
+@@ -195,7 +253,8 @@ extern "C" {
+ #error \
+     "Cannot use both WASM_RT_MEMCHECK_GUARD_PAGES and WASM_RT_MEMCHECK_BOUNDS_CHECK"
+ 
+-#elif !WASM_RT_MEMCHECK_GUARD_PAGES && !WASM_RT_MEMCHECK_BOUNDS_CHECK
++#elif !WASM_RT_MEMCHECK_GUARD_PAGES && !WASM_RT_MEMCHECK_BOUNDS_CHECK && \
++    !WASM_RT_MEMCHECK_POW2_RESERVE
+ #error \
+     "Must choose at least one from WASM_RT_MEMCHECK_GUARD_PAGES and WASM_RT_MEMCHECK_BOUNDS_CHECK"
+ #endif
+@@ -494,6 +553,10 @@ typedef struct {
+   uint64_t size;
+   /** Is this memory indexed by u64 (as opposed to default u32) */
+   bool is64;
++#if WASM_RT_MEMCHECK_POW2_RESERVE
++  /** berrry-wine: reservation - 1 (WASM_RT_MEMCHECK_MASK / _NONE) */
++  uint64_t mask;
++#endif
+ } wasm_rt_memory_t;
+ 
+ #ifdef WASM_RT_C11_AVAILABLE
+@@ -525,11 +588,41 @@ typedef struct {
+   uint64_t size;
+   /** Is this memory indexed by u64 (as opposed to default u32) */
+   bool is64;
++#if WASM_RT_MEMCHECK_POW2_RESERVE
++  /** berrry-wine: reservation - 1 (WASM_RT_MEMCHECK_MASK / _NONE) */
++  uint64_t mask;
++#endif
+   /** Lock used to ensure operations such as memory grow are threadsafe */
+   WASM_RT_MUTEX mem_lock;
+ } wasm_rt_shared_memory_t;
+ #endif
+ 
++/* berrry-wine: where a masked access gets its mask (see WASM_RT_MEMCHECK_MASK). */
++#if WASM_RT_MEMCHECK_MASK
++#ifndef WASM_RT_MEM_MASK_SOURCE
++#define WASM_RT_MEM_MASK_SOURCE 1
++#endif
++#if WASM_RT_MEM_MASK_SOURCE == 0
++#define WASM_RT_MEM_MASK(mem) ((mem)->mask)
++#elif WASM_RT_MEM_MASK_SOURCE == 1
++/* Written once by wasm_rt_allocate_memory* (wasm-rt-mem-impl.c defines it
++ * non-const) before any guest code runs; const everywhere else, so a guest
++ * store through a u8* cannot force a reload. A mask never exceeds 32 bits
++ * (R <= 4 GiB), so it is a uint32_t: a 32-bit host masks with one AND. */
++#ifndef WASM_RT_MEM_MASK_WRITER
++extern const uint32_t wasm_rt_mem_mask;
++#endif
++#define WASM_RT_MEM_MASK(mem) ((uint64_t)wasm_rt_mem_mask)
++#elif WASM_RT_MEM_MASK_SOURCE == 2
++#ifndef WASM_RT_MEM_MASK_CONST
++#error "WASM_RT_MEM_MASK_SOURCE=2 needs WASM_RT_MEM_MASK_CONST"
++#endif
++#define WASM_RT_MEM_MASK(mem) ((uint64_t)(WASM_RT_MEM_MASK_CONST))
++#else
++#error "WASM_RT_MEM_MASK_SOURCE must be 0, 1 or 2"
++#endif
++#endif
++
+ /** A Table of type funcref. */
+ typedef struct {
+   /** The table element data, with an element count of `size`. */

@@ -51,3 +51,12 @@ per guest second at 10 MIPS on the headless box (JS blocks: 5051), 564 at 20,
 863 at 25. M1 Chrome at 20: 494 + 13 ms (49% spare), so 20 is the setting.
 The bench's changed-frame counter reads 0 for this title (its page flips are
 not seen), so whether more MIPS draws more is not measured.
+
+## Pace against MIPS (2026-12-13, dos-vcpi)
+
+`dos-app-run.js --frame-log` at 25 and 40 MIPS, clicks at 25 and 31 guest s
+into mission 1: 449 common frames, and from 30 to 55 s the 40-MIPS run is a
+constant 0.27-0.30 s ahead (a load offset), with the same 17-20 changed
+frames per guest s. Gameplay is timer-paced, so more MIPS does not speed
+the game up; the setting only needs enough headroom. Evidence:
+`scratch/runs/20261213-dos-vcpi/pace/cc-play-*`.

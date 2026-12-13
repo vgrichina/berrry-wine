@@ -341,7 +341,15 @@ function genTerminators() {
         (else (call $fault (i32.const 13) (local.get $t0)))))
     (else
       (global.set $gip (local.get $t1))
-      (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))))
+      ;; The VCPI server's HLT (vcpi.js): DE0C back to V86 in wasm (fix 33).
+      (local.set $t2 (i32.const 0))
+      (if (i32.and (i32.and (global.get $cr0) (i32.const 1))
+                   (i32.eq (i32.add (call $sbase (i32.const 1)) (local.get $t1)) (i32.const ${isa.VCPI_SERVER_CODE + 1})))
+        (then (local.set $t2 (call $vcpi_pm_entry))))
+      (if (i32.eq (local.get $t2) (i32.const 1))
+        (then (global.set $exitwhy (i32.const ${EXIT_WHY.end})) ${GO_LOOKUP('end')})
+        (else
+          (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))))))
 `);
 
 // The same, for a block that just patched its own code. A write through a CS
@@ -1643,6 +1651,14 @@ function genExtras() {
   // round trip apiece -- AQUAPHOB asked for the time 150k times in 44M.
   h('int_imm', 3, `
   ${ops(3)}
+  ;; INT 67h DE0C into protected mode (fix 33): 1 runs on, 2 stops there.
+  (local.set $t3 (call $vcpi_int (local.get $t0) (local.get $t1)))
+  (if (local.get $t3) (then
+    (global.set $exitwhy (i32.const ${EXIT_WHY.end}))
+    (if (i32.eq (local.get $t3) (i32.const 2)) (then
+      (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)) (return)))
+    ${GO_LOOKUP('end')})
+  (else
   (if (call $intfast (local.get $t0) (local.get $t1))
     (then
       (global.set $exitwhy (i32.const ${EXIT_WHY.int}))
@@ -1662,7 +1678,7 @@ function genExtras() {
         (global.set $pg_wres (i32.const 0))
         (global.set $exitwhy (i32.const ${EXIT_WHY.int}))))
       (if (i32.eq (global.get $exitwhy) (i32.const ${EXIT_WHY.int}))
-        (then (global.set $halt (i32.const 0)) ${GO_LOOKUP('int')}))))
+        (then (global.set $halt (i32.const 0)) ${GO_LOOKUP('int')}))))))
 `);
   h('iret', 1, `
   ${ops(1)}
@@ -6583,6 +6599,8 @@ ${memAccessors()}
                       (i32.const ${INT_STUB.seg})))
     (then (return (i32.const 0))))
   (local.set $ah (i32.and (i32.shr_u (global.get $ax) (i32.const 8)) (i32.const 0xFF)))
+  (if (i32.and (i32.eq (local.get $vec) (i32.const 0x21)) (i32.eq (local.get $ah) (i32.const 0x42)))
+    (then (return (call $lseek_fast (local.get $next)))))
   (if (i32.eqz (i32.or (i32.or
         (i32.and (i32.eq (local.get $vec) (i32.const 0x21))
                  (i32.eq (local.get $ah) (i32.const 0x2C)))
@@ -6642,6 +6660,443 @@ ${memAccessors()}
   (global.set $sp (i32.and (i32.add (global.get $sp) (i32.const 6)) (i32.const 0xFFFF)))
   (global.set $intfastn (i32.add (global.get $intfastn) (i32.const 1)))
   (i32.const 1))
+
+;; --- INT 21h AH=42h (lseek) and the VCPI DE0C switch in wasm (fix 33) -----
+;; Both used to be host services, one JS round trip each: a VCPI client's
+;; DPMI host reflects every DOS call it gets in protected mode through
+;; DE0C -> V86 INT 21h -> INT 67h DE0C (Jazz Jackrabbit's intro: ~9,400 such
+;; round trips a guest second, nearly all lseek). The host owns the state
+;; these answer from (the file table, the EMS frame map, the address-space
+;; ids, VCPI's saved real-mode GDTR/IDTR) and writes it into VCPI_CTL before
+;; every slice (dos-loop.js vcpiPrepare); what a slice changed it reads back
+;; after (vcpiCollect). Each repeats every guest-visible effect of the host
+;; path it replaces, and declines (0) before changing anything whenever it
+;; cannot: the call then takes the host path exactly as before.
+;; $vcpi_fast: 1 DE0C from protected mode, 2 DE0C from V86, 4 a slice may
+;; run on into paged code after it.
+(global $vcpi_fast (mut i32) (i32.const 0))
+(global $vcpi_bad (mut i32) (i32.const 0))
+(global $vcpi_npm (mut i32) (i32.const 0))
+(global $vcpi_nv86 (mut i32) (i32.const 0))
+(global $lseekn (mut i32) (i32.const 0))
+(func (export "set_vcpi_fast") (param $v i32) (global.set $vcpi_fast (local.get $v)))
+;; Counters, read and cleared: 0 V86->PM switches, 1 PM->V86, 2 lseeks.
+(func (export "vcpi_take") (param $k i32) (result i32) (local $v i32)
+  (if (i32.eqz (local.get $k)) (then (local.set $v (global.get $vcpi_npm)) (global.set $vcpi_npm (i32.const 0))))
+  (if (i32.eq (local.get $k) (i32.const 1)) (then (local.set $v (global.get $vcpi_nv86)) (global.set $vcpi_nv86 (i32.const 0))))
+  (if (i32.eq (local.get $k) (i32.const 2)) (then (local.set $v (global.get $lseekn)) (global.set $lseekn (i32.const 0))))
+  (local.get $v))
+
+;; dos.js int21 AH=42h for a handle the host marked plain (VCPI_FILES): the
+;; position moved and clamped to [0, size], DX:AX word-merged, CF clear in
+;; the IRET frame, PSP:2Eh stamped and the registers pspSaveStack keeps
+;; recorded, and the SFT entry's position field written (the rest of the SFT
+;; is what the host's last syncSft wrote, and a seek changes nothing else in
+;; it). AL > 2, or a handle it did not mark (a device, an ISO file, none), is
+;; the host's. Two ways in: an INT 21h straight onto the host's stub ($intfast:
+;; the frame pushed and popped here), and a far transfer onto the stub with
+;; the frame already on the stack ($stub_fast) -- a real-mode INT 21h hook
+;; chaining on, which is how a VCPI client's DPMI host reflects DOS calls.
+;; $seek_entry: the handle's VCPI_FILES row, or 0 for the host.
+;; Only where the transfer after it would run on (CONT): where the slice
+;; stops anyway, the host's stop lands at the stub exactly as before, an IRQ
+;; owed there included, and the guest clock reads the same either way.
+(func $vcpi_cont (result i32)
+  (i32.eqz (i32.or (i32.or (global.get $smc) (global.get $ifarm)) (i32.lt_s (global.get $steps) (i32.const 0)))))
+(func $seek_entry (result i32)
+  (local $e i32)
+  (if (i32.or (i32.eqz (i32.and (global.get $intfast) (i32.const 32))) (i32.eqz (call $vcpi_cont)))
+    (then (return (i32.const 0))))
+  (if (i32.or (i32.gt_u (i32.and (global.get $ax) (i32.const 0xFF)) (i32.const 2))
+              (i32.ge_u (i32.and (global.get $bx) (i32.const 0xFFFF)) (i32.const ${isa.VCPI_FILES})))
+    (then (return (i32.const 0))))
+  (local.set $e (i32.add (i32.const ${isa.VCPI_CTL + 256})
+    (i32.shl (i32.and (global.get $bx) (i32.const 0xFFFF)) (i32.const 4))))
+  (if (i32.eqz (i32.and (i32.load (local.get $e)) (i32.const 1))) (then (return (i32.const 0))))
+  (local.get $e))
+;; The service itself, with SP at the frame. $fl is FLAGS as the call arrived.
+(func $seek_do (param $e i32) (param $fl i32)
+  (local $al i32) (local $pos i64) (local $p i32) (local $r i32)
+  (local.set $al (i32.and (global.get $ax) (i32.const 0xFF)))
+  ;; from + (CX:DX as a signed dword), clamped like Math.max(0, Math.min(len, .)).
+  (local.set $pos (i64.add
+    (i64.extend_i32_u (select (i32.load offset=8 (local.get $e))
+      (select (i32.load offset=4 (local.get $e)) (i32.const 0) (i32.eq (local.get $al) (i32.const 2)))
+      (i32.eq (local.get $al) (i32.const 1))))
+    (i64.extend_i32_s (i32.or (i32.shl (i32.and (global.get $cx) (i32.const 0xFFFF)) (i32.const 16))
+                              (i32.and (global.get $dx) (i32.const 0xFFFF))))))
+  (if (i64.lt_s (local.get $pos) (i64.const 0)) (then (local.set $pos (i64.const 0))))
+  (if (i64.gt_s (local.get $pos) (i64.extend_i32_u (i32.load offset=4 (local.get $e))))
+    (then (local.set $pos (i64.extend_i32_u (i32.load offset=4 (local.get $e))))))
+  (local.set $p (i32.wrap_i64 (local.get $pos)))
+  ;; pspSaveStack: SS:SP of the frame, and the registers as they arrived.
+  (local.set $r (i32.add (i32.shl (global.get $curpsp) (i32.const 4)) (i32.const 0x2E)))
+  (i32.store16 (local.get $r) (i32.and (global.get $sp) (i32.const 0xFFFF)))
+  (i32.store16 offset=2 (local.get $r) (i32.and (call $sget (i32.const 2)) (i32.const 0xFFFF)))
+  (local.set $r (i32.const ${isa.VCPI_CTL + 1024}))
+  (i32.store (local.get $r) (i32.const 1))
+  (i32.store offset=4 (local.get $r) (global.get $curpsp))
+  ${['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp'].map((n, i) =>
+    `(i32.store offset=${8 + i * 4} (local.get $r) (i32.and (global.get $${n}) (i32.const 0xFFFF)))`).join('\n  ')}
+  (i32.store offset=36 (local.get $r) (i32.and (call $sget (i32.const 3)) (i32.const 0xFFFF)))
+  (i32.store offset=40 (local.get $r) (i32.and (call $sget (i32.const 0)) (i32.const 0xFFFF)))
+  (i32.store offset=44 (local.get $r) (i32.and (local.get $fl) (i32.const 0xFFFF)))
+  (i32.store offset=8 (local.get $e) (local.get $p))
+  (if (i32.load offset=12 (local.get $e)) (then (i32.store (i32.load offset=12 (local.get $e)) (local.get $p))))
+  (global.set $ax (i32.or (i32.and (global.get $ax) (i32.const 0xFFFF0000)) (i32.and (local.get $p) (i32.const 0xFFFF))))
+  (global.set $dx (i32.or (i32.and (global.get $dx) (i32.const 0xFFFF0000)) (i32.shr_u (local.get $p) (i32.const 16))))
+  ;; CF clear in the frame, then serviceInterrupt's IRET: IP, CS, the 16-bit
+  ;; FLAGS, SP past the frame (word-merged).
+  (call $wr16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (i32.const 0xFFFF))
+    (i32.and (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (i32.const 0xFFFF))) (i32.const 0xFFFE)))
+  (global.set $gip (call $rd16 (i32.const 2) (i32.and (global.get $sp) (i32.const 0xFFFF))))
+  (call $sset (i32.const 1) (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 2)) (i32.const 0xFFFF))))
+  (call $flags_put (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (i32.const 0xFFFF))))
+  (global.set $sp (i32.or (i32.and (global.get $sp) (i32.const 0xFFFF0000))
+                          (i32.and (i32.add (global.get $sp) (i32.const 6)) (i32.const 0xFFFF))))
+  (global.set $lseekn (i32.add (global.get $lseekn) (i32.const 1)))
+  (global.set $intfastn (i32.add (global.get $intfastn) (i32.const 1))))
+;; INT 21h onto the stub: the INT's frame (IF and TF then clear), the service.
+(func $lseek_fast (param $next i32) (result i32)
+  (local $e i32) (local $fl i32)
+  (local.set $e (call $seek_entry))
+  (if (i32.eqz (local.get $e)) (then (return (i32.const 0))))
+  (local.set $fl (i32.and (call $flags_word) (i32.const 0xFFFF)))
+  (call $push16 (local.get $fl))
+  (call $push16 (call $sget (i32.const 1)))
+  (call $push16 (local.get $next))
+  (call $flags_put (i32.and (local.get $fl) (i32.const ${0xFFFF & ~((1 << isa.F.IF) | (1 << isa.F.TF))})))
+  (call $seek_do (local.get $e) (call $flags_word))
+  (i32.const 1))
+;; Control arriving at the stub for INT 21h by a transfer ($jlook's miss):
+;; serviced here when it is a seek, and the lookup goes on at the return
+;; address. Refused, so the host's stop is exactly where it was, when the
+;; frame's IRET owes a boundary (TF, or IF up with an IRQ held for it) or
+;; the frame would wrap SP.
+(func $stub_fast (result i32)
+  (local $e i32) (local $ff i32)
+  (if (i32.or (i32.and (global.get $cr0) (i32.const 1))
+              (i32.ne (i32.and (global.get $ax) (i32.const 0xFF00)) (i32.const 0x4200)))
+    (then (return (i32.const 0))))
+  (local.set $e (call $seek_entry))
+  (if (i32.or (i32.eqz (local.get $e)) (i32.gt_u (i32.and (global.get $sp) (i32.const 0xFFFF)) (i32.const 0xFFF8)))
+    (then (return (i32.const 0))))
+  (local.set $ff (call $rd16 (i32.const 2) (i32.and (i32.add (global.get $sp) (i32.const 4)) (i32.const 0xFFFF))))
+  (if (i32.or (i32.and (local.get $ff) (i32.const ${1 << isa.F.TF}))
+              (i32.and (i32.ne (i32.or (global.get $irqwant) (global.get $irqpend)) (i32.const 0))
+                       (i32.ne (i32.and (local.get $ff) (i32.const ${1 << isa.F.IF})) (i32.const 0))))
+    (then (return (i32.const 0))))
+  (call $seek_do (local.get $e) (i32.and (call $flags_word) (i32.const 0xFFFF)))
+  (i32.const 1))
+
+;; The physical address of supervisor linear $lin through page directory
+;; $dir, or -1 (not present, not RAM). A successful walk sets the A (and for
+;; $write D) bits, which are exactly the bits the pg_read/pg_write the host
+;; path makes would set; a failed one changes nothing.
+(func $vcpi_phys (param $dir i32) (param $lin i32) (param $write i32) (result i32)
+  (local $r i64) (local $p i32)
+  (local.set $r (call $page_translate (local.get $dir) (local.get $lin) (local.get $write) (i32.const 0)
+    (i32.ne (global.get $linmask) (i32.const 0xfffff))))
+  (if (i64.ne (i64.shr_u (local.get $r) (i64.const 32)) (i64.const 0)) (then (return (i32.const -1))))
+  (local.set $p (i32.wrap_i64 (local.get $r)))
+  (if (i32.eqz (call $pg_ram_page (local.get $p))) (then (return (i32.const -1))))
+  (local.get $p))
+;; A dword at linear $lin through $dir, or 0 with $vcpi_bad set.
+(func $vcpi_rd32 (param $dir i32) (param $lin i32) (result i32)
+  (local $a i32) (local $b i32) (local $i i32) (local $v i32)
+  (local.set $a (call $vcpi_phys (local.get $dir) (local.get $lin) (i32.const 0)))
+  (local.set $b (call $vcpi_phys (local.get $dir) (i32.add (local.get $lin) (i32.const 3)) (i32.const 0)))
+  (if (i32.or (i32.lt_s (local.get $a) (i32.const 0)) (i32.lt_s (local.get $b) (i32.const 0)))
+    (then (global.set $vcpi_bad (i32.const 1)) (return (i32.const 0))))
+  (if (i32.eq (i32.add (local.get $a) (i32.const 3)) (local.get $b)) (then (return (i32.load (local.get $a)))))
+  (loop $byte
+    (local.set $a (call $vcpi_phys (local.get $dir) (i32.add (local.get $lin) (local.get $i)) (i32.const 0)))
+    (if (i32.lt_s (local.get $a) (i32.const 0)) (then (global.set $vcpi_bad (i32.const 1)) (return (i32.const 0))))
+    (local.set $v (i32.or (local.get $v) (i32.shl (i32.load8_u (local.get $a)) (i32.shl (local.get $i) (i32.const 3)))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br_if $byte (i32.lt_u (local.get $i) (i32.const 4))))
+  (local.get $v))
+;; paging-exec.js access().desc for $sel against the given table state:
+;; the descriptor's linear address, or 0 where desc() throws (a null or
+;; out-of-limit selector), its dwords read into $pgd_lo/$pgd_hi through
+;; $dir ($vcpi_bad when a page is missing).
+(func $vcpi_desc (param $dir i32) (param $sel i32) (param $gdtb i32) (param $gdtl i32)
+                 (param $lvalid i32) (param $lbase i32) (param $llimit i32) (result i32)
+  (local $ldt i32) (local $index i32) (local $p i32)
+  (local.set $ldt (i32.ne (i32.and (local.get $sel) (i32.const 4)) (i32.const 0)))
+  (local.set $index (i32.and (local.get $sel) (i32.const 0xfff8)))
+  (if (i32.or (i32.or (i32.and (i32.eqz (local.get $ldt)) (i32.eqz (local.get $index)))
+                      (i32.and (local.get $ldt) (i32.eqz (local.get $lvalid))))
+              (i32.gt_u (i32.add (local.get $index) (i32.const 7))
+                        (select (local.get $llimit) (local.get $gdtl) (local.get $ldt))))
+    (then (return (i32.const 0))))
+  (local.set $p (i32.add (select (local.get $lbase) (local.get $gdtb) (local.get $ldt)) (local.get $index)))
+  (global.set $pgd_lo (call $vcpi_rd32 (local.get $dir) (local.get $p)))
+  (global.set $pgd_hi (call $vcpi_rd32 (local.get $dir) (i32.add (local.get $p) (i32.const 4))))
+  (if (global.get $vcpi_bad) (then (return (i32.const 0))))
+  (if (i32.eqz (local.get $p)) (then (global.set $vcpi_bad (i32.const 1))))
+  (local.get $p))
+
+;; dos.js emsSettled, split: the compare (1 when every mapped frame page with
+;; a home equals it, or nothing is mapped; 0 for the host's full emsSync) and
+;; the levelling of the clean copies that follows it.
+(func $vcpi_ems_ok (result i32)
+  (local $i i32) (local $e i32) (local $st i32)
+  (block $done (loop $l
+    (br_if $done (i32.ge_u (local.get $i) (i32.const 4)))
+    (local.set $e (i32.add (i32.const ${isa.VCPI_CTL}) (i32.shl (local.get $i) (i32.const 3))))
+    (local.set $st (i32.load (local.get $e)))
+    (if (i32.eq (local.get $st) (i32.const 2)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $st) (i32.const 1)) (then
+      (if (i32.eqz (call $mem_same (i32.add (i32.const 0xE0000) (i32.shl (local.get $i) (i32.const 14)))
+                                   (i32.load offset=4 (local.get $e)) (i32.const 0x4000)))
+        (then (return (i32.const 0))))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $l)))
+  (i32.const 1))
+(func $vcpi_ems_level
+  (local $i i32)
+  (block $done (loop $l
+    (br_if $done (i32.ge_u (local.get $i) (i32.const 4)))
+    (if (i32.eq (i32.load (i32.add (i32.const ${isa.VCPI_CTL}) (i32.shl (local.get $i) (i32.const 3)))) (i32.const 1))
+      (then (memory.copy (i32.add (i32.const ${isa.VCPI_CLEAN}) (i32.shl (local.get $i) (i32.const 14)))
+                         (i32.add (i32.const 0xE0000) (i32.shl (local.get $i) (i32.const 14)))
+                         (i32.const 0x4000))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $l))))
+
+;; A hidden segment cache written whole, as vcpi.js loadSegments does (no
+;; descriptor re-read). $d: 0 null, else valid with base/limit/access.
+(func $vcpi_seg (param $i i32) (param $sel i32) (param $valid i32) (param $base i32) (param $limit i32) (param $access i32)
+  (i32.store (i32.add (i32.const ${isa.REGFILE_SEL}) (i32.shl (local.get $i) (i32.const 2))) (local.get $sel))
+  (i32.store (i32.add (i32.const ${isa.REGFILE_SEGB}) (i32.shl (local.get $i) (i32.const 2))) (local.get $base))
+  ${isa.SEG.map((s, i) => `(if (i32.eq (local.get $i) (i32.const ${i})) (then
+    (global.set $pm_${s}_valid (local.get $valid)) (global.set $pm_${s}_limit (local.get $limit))
+    (global.set $pm_${s}_access (local.get $access))))`).join('\n  ')})
+
+;; vcpi.js pmEntry for AX=DE0C: the client far-called the server's HLT at
+;; CPL 0 under paging; back to V86 with the frame above the return address.
+;; 0 the host's (another call, a frame page missing, the EMS frame out of
+;; step, the oracle running), 1 switched, 2 switched and the slice must stop
+;; here (TF, or an IRQ held for IF with IF now set).
+(func $vcpi_pm_entry (result i32)
+  (local $esp i32) (local $lin i32) (local $i i32)
+  (local $eip i32) (local $cs i32) (local $fl i32) (local $sp i32) (local $ss i32)
+  (local $es i32) (local $ds i32) (local $fs i32) (local $gs i32) (local $r i32)
+  ;; A slice that stored into code stops at this transfer anyway, and its
+  ;; range is physical: the host must see it in the mode it was made in.
+  (if (i32.or (i32.or (i32.eqz (i32.and (global.get $vcpi_fast) (i32.const 1))) (i32.eqz (call $vcpi_cont)))
+              (i32.or (i32.eqz (call $pg_on))
+                      (i32.or (i32.eqz (global.get $pg_inwasm)) (i32.eqz (global.get $pg_authorized)))))
+    (then (return (i32.const 0))))
+  (if (i32.ne (i32.and (global.get $ax) (i32.const 0xFFFF)) (i32.const 0xDE0C)) (then (return (i32.const 0))))
+  (if (i32.eqz (call $vcpi_ems_ok)) (then (return (i32.const 0))))
+  (local.set $esp (select (global.get $sp) (i32.and (global.get $sp) (i32.const 0xFFFF))
+                          (i32.eq (global.get $spm) (i32.const -1))))
+  (local.set $lin (i32.add (call $sbase (i32.const 2)) (local.get $esp)))
+  (global.set $vcpi_bad (i32.const 0))
+  ;; rd(o) for o = 0 .. 40: the return address the host logs, then the frame.
+  (drop (call $vcpi_rd32 (global.get $cr3) (local.get $lin)))
+  (drop (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 4))))
+  (local.set $eip (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 8))))
+  (local.set $cs (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 12))))
+  (local.set $fl (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 16))))
+  (local.set $sp (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 20))))
+  (local.set $ss (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 24))))
+  (local.set $es (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 28))))
+  (local.set $ds (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 32))))
+  (local.set $fs (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 36))))
+  (local.set $gs (call $vcpi_rd32 (global.get $cr3) (i32.add (local.get $lin) (i32.const 40))))
+  (if (global.get $vcpi_bad) (then (return (i32.const 0))))
+  (global.set $cr0 (i32.and (global.get $cr0) (i32.const 0x7FFFFFFE)))
+  (call $tlb_flush)
+  (global.set $vm86 (i32.const 0))
+  (global.set $pg_epoch (i32.add (global.get $pg_epoch) (i32.const 1)))
+  (local.set $r (i32.const ${isa.VCPI_CTL + 32}))
+  (if (i32.load (local.get $r))
+    (then
+      (global.set $gdtb (i32.load offset=4 (local.get $r))) (global.set $gdtl (i32.load offset=8 (local.get $r)))
+      (global.set $idtb (i32.load offset=12 (local.get $r))) (global.set $idtl (i32.load offset=16 (local.get $r))))
+    (else
+      (global.set $gdtb (i32.const 0)) (global.set $gdtl (i32.const 0))
+      (global.set $idtb (i32.const 0)) (global.set $idtl (i32.const 0x3FF))))
+  (global.set $d32 (i32.const 0)) (global.set $spm (i32.const 0xFFFF))
+  ${isa.SEG.map(s => `(global.set $pm_${s}_valid (i32.const 0))`).join(' ')}
+  (call $vcpi_ems_level)
+  ${[['es', '$es'], ['cs', '$cs'], ['ss', '$ss'], ['ds', '$ds'], ['fs', '$fs'], ['gs', '$gs']].map(([s, l]) =>
+    `(call $sset (i32.const ${isa.SEG.indexOf(s)}) (i32.and (local.get ${l}) (i32.const 0xFFFF)))`).join('\n  ')}
+  (global.set $sp (i32.and (local.get $sp) (i32.const 0xFFFF)))
+  (call $flags_put (i32.and (local.get $fl) (i32.const 0xBFFF)))
+  (global.set $gip (i32.and (local.get $eip) (i32.const 0xFFFF)))
+  (global.set $rtop (i32.const 0))
+  (call $tlb_flush)
+  (global.set $jspace (i32.const 0))
+  (global.set $vcpi_nv86 (i32.add (global.get $vcpi_nv86) (i32.const 1)))
+  (if (i32.or (i32.and (global.get $flags) (i32.const ${1 << isa.F.TF}))
+              (i32.and (i32.or (global.get $irqwant) (global.get $irqpend))
+                       (i32.ne (i32.and (global.get $flags) (i32.const ${1 << isa.F.IF})) (i32.const 0))))
+    (then (return (i32.const 2))))
+  (i32.const 1))
+
+;; INT 67h AX=DE0C from the V86 session (PE clear, the vector on the stub):
+;; vcpi.js realCall + serviceInterrupt's IRET + enterProtected. Everything
+;; that can refuse is checked first, purely: the switch structure and the
+;; GDTR/IDTR images in RAM and clear of the INT frame, the frame clear of
+;; the EMS window, the EMS frame settled, A20 open (the host says so in
+;; $vcpi_fast; openBus is then a no-op), and the LDT, TR and CS descriptors
+;; readable through the client's CR3 (a selector desc() refuses or a missing
+;; page is a host error, which the host path then reports). 0 the host's, 1
+;; in protected mode and the slice runs on in the paged space the host named
+;; for this CR3 (VCPI_SPACES), 2 switched but the slice stops (no such space
+;; yet, or the slice may not run paged code).
+(func $vcpi_int (param $vec i32) (param $next i32) (result i32)
+  (local $fr i32) (local $at i32) (local $cr3 i32) (local $gdtp i32) (local $idtp i32)
+  (local $ldt i32) (local $tr i32) (local $eip i32) (local $cs i32)
+  (local $gb i32) (local $gl i32) (local $ib i32) (local $il i32)
+  (local $lv i32) (local $lb i32) (local $ll i32) (local $la i32)
+  (local $tp i32) (local $thi i32) (local $tlo i32) (local $p i32) (local $fl i32) (local $i i32)
+  (local $g i32) (local $key i32)
+  (if (i32.or (i32.ne (local.get $vec) (i32.const 0x67))
+              (i32.ne (i32.and (global.get $ax) (i32.const 0xFFFF)) (i32.const 0xDE0C)))
+    (then (return (i32.const 0))))
+  (if (i32.or (i32.or (i32.eqz (i32.and (global.get $vcpi_fast) (i32.const 2))) (i32.eqz (call $vcpi_cont)))
+              (i32.or (i32.and (global.get $cr0) (i32.const 1))
+                      (i32.and (global.get $flags) (i32.const ${1 << isa.F.TF}))))
+    (then (return (i32.const 0))))
+  (if (i32.ne (global.get $linmask) (i32.const ${isa.LIN_MASK_FLAT})) (then (return (i32.const 0))))
+  (if (i32.or (i32.ne (call $rdphys16 (i32.const ${0x67 * 4})) (i32.const ${0x67 + INT_STUB.off}))
+              (i32.ne (call $rdphys16 (i32.const ${0x67 * 4 + 2})) (i32.const ${INT_STUB.seg})))
+    (then (return (i32.const 0))))
+  ;; The INT frame's six bytes: no wrap, not in the EMS window.
+  (if (i32.lt_u (i32.and (global.get $sp) (i32.const 0xFFFF)) (i32.const 6)) (then (return (i32.const 0))))
+  (local.set $fr (i32.add (call $sbase (i32.const 2)) (i32.sub (i32.and (global.get $sp) (i32.const 0xFFFF)) (i32.const 6))))
+  (if (i32.and (i32.lt_u (local.get $fr) (i32.const 0xF0000)) (i32.gt_u (i32.add (local.get $fr) (i32.const 6)) (i32.const 0xE0000)))
+    (then (return (i32.const 0))))
+  (local.set $at (global.get $si))
+  (if (i32.or (i32.gt_u (local.get $at) (i32.const ${isa.GUEST_RAM_SIZE - 22}))
+              (call $vcpi_ov (local.get $fr) (local.get $at) (i32.const 22)))
+    (then (return (i32.const 0))))
+  (local.set $cr3 (i32.load (local.get $at)))
+  (local.set $gdtp (i32.load offset=4 (local.get $at)))
+  (local.set $idtp (i32.load offset=8 (local.get $at)))
+  (local.set $ldt (i32.load16_u offset=12 (local.get $at)))
+  (local.set $tr (i32.load16_u offset=14 (local.get $at)))
+  (local.set $eip (i32.load offset=16 (local.get $at)))
+  (local.set $cs (i32.load16_u offset=20 (local.get $at)))
+  (if (i32.or (i32.or (i32.gt_u (local.get $gdtp) (i32.const ${isa.GUEST_RAM_SIZE - 6}))
+                      (i32.gt_u (local.get $idtp) (i32.const ${isa.GUEST_RAM_SIZE - 6})))
+              (i32.or (call $vcpi_ov (local.get $fr) (local.get $gdtp) (i32.const 6))
+                      (call $vcpi_ov (local.get $fr) (local.get $idtp) (i32.const 6))))
+    (then (return (i32.const 0))))
+  (local.set $gl (i32.load16_u (local.get $gdtp))) (local.set $gb (i32.load offset=2 (local.get $gdtp)))
+  (local.set $il (i32.load16_u (local.get $idtp))) (local.set $ib (i32.load offset=2 (local.get $idtp)))
+  (if (i32.eqz (call $vcpi_ems_ok)) (then (return (i32.const 0))))
+  ;; The descriptors, in enterProtected's order and table state: LDT (against
+  ;; the old LDT cache), TR and CS (against the new one).
+  (global.set $vcpi_bad (i32.const 0))
+  (local.set $lv (global.get $pm_ldt_valid)) (local.set $lb (global.get $ldtb))
+  (local.set $ll (global.get $pm_ldt_limit)) (local.set $la (global.get $pm_ldt_access))
+  (if (i32.and (local.get $ldt) (i32.const 0xFFFC))
+    (then
+      (if (i32.eqz (call $vcpi_desc (local.get $cr3) (local.get $ldt) (local.get $gb) (local.get $gl)
+                                    (local.get $lv) (local.get $lb) (local.get $ll)))
+        (then (return (i32.const 0))))
+      (local.set $lv (i32.const 1))
+      (local.set $lb (call $pgd_base (global.get $pgd_lo) (global.get $pgd_hi)))
+      (local.set $ll (call $pgd_limit (global.get $pgd_lo) (global.get $pgd_hi)))
+      (local.set $la (i32.and (i32.shr_u (global.get $pgd_hi) (i32.const 8)) (i32.const 255))))
+    (else (local.set $lv (i32.const 0)) (local.set $lb (i32.const 0)) (local.set $ll (i32.const 0))))
+  (if (i32.and (local.get $tr) (i32.const 0xFFFC))
+    (then
+      (local.set $tp (call $vcpi_desc (local.get $cr3) (local.get $tr) (local.get $gb) (local.get $gl)
+                                      (local.get $lv) (local.get $lb) (local.get $ll)))
+      (if (i32.eqz (local.get $tp)) (then (return (i32.const 0))))
+      ;; The busy bit's store must not fault either (WP, a read-only page).
+      (if (i32.lt_s (call $vcpi_phys (local.get $cr3) (i32.add (local.get $tp) (i32.const 5)) (i32.const 1)) (i32.const 0))
+        (then (return (i32.const 0))))
+      (local.set $tlo (global.get $pgd_lo)) (local.set $thi (global.get $pgd_hi))))
+  (if (i32.eqz (call $vcpi_desc (local.get $cr3) (local.get $cs) (local.get $gb) (local.get $gl)
+                                (local.get $lv) (local.get $lb) (local.get $ll)))
+    (then (return (i32.const 0))))
+  ;; Committed. The INT and the stub's IRET.
+  (local.set $fl (i32.and (call $flags_word) (i32.const 0xFFFF)))
+  (call $push16 (local.get $fl))
+  (call $push16 (call $sget (i32.const 1)))
+  (call $push16 (local.get $next))
+  (call $flags_put (local.get $fl))
+  (call $sset (i32.const 1) (call $sget (i32.const 1)))
+  (global.set $gip (local.get $next))
+  (global.set $sp (i32.or (i32.and (global.get $sp) (i32.const 0xFFFF0000))
+                          (i32.and (i32.add (global.get $sp) (i32.const 6)) (i32.const 0xFFFF))))
+  ;; enterProtected.
+  (call $vcpi_ems_level)
+  (local.set $p (i32.const ${isa.VCPI_CTL + 32}))
+  (i32.store (local.get $p) (i32.const 1))
+  (i32.store offset=4 (local.get $p) (global.get $gdtb)) (i32.store offset=8 (local.get $p) (global.get $gdtl))
+  (i32.store offset=12 (local.get $p) (global.get $idtb)) (i32.store offset=16 (local.get $p) (global.get $idtl))
+  (global.set $gdtb (local.get $gb)) (global.set $gdtl (local.get $gl))
+  (global.set $idtb (local.get $ib)) (global.set $idtl (local.get $il))
+  (global.set $cr3 (local.get $cr3)) (call $tlb_flush)
+  (global.set $cr0 (i32.or (global.get $cr0) (i32.const 0x80000001))) (call $tlb_flush)
+  (global.set $vm86 (i32.const 0))
+  (global.set $pg_epoch (i32.add (global.get $pg_epoch) (i32.const 1))) (call $tlb_flush)
+  (call $flags_put (i32.and (i32.and (call $flags_word) (i32.const 0xFFFF)) (i32.const ${0xFFFF & ~0x4300})))
+  (if (i32.and (local.get $ldt) (i32.const 0xFFFC))
+    (then
+      (global.set $ldt (local.get $ldt)) (global.set $ldtb (local.get $lb)) (global.set $pm_ldt_limit (local.get $ll))
+      (global.set $pm_ldt_access (local.get $la)) (global.set $pm_ldt_valid (i32.const 1)))
+    (else
+      (global.set $ldt (i32.const 0)) (global.set $ldtb (i32.const 0))
+      (global.set $pm_ldt_valid (i32.const 0)) (global.set $pm_ldt_limit (i32.const 0))))
+  (if (i32.and (local.get $tr) (i32.const 0xFFFC))
+    (then
+      (global.set $pg_undo_n (i32.const 0))
+      (call $pg_write (i32.add (local.get $tp) (i32.const 5)) (i32.const 1)
+        (i32.or (i32.and (i32.shr_u (local.get $thi) (i32.const 8)) (i32.const 255)) (i32.const 2)) (i32.const 0))
+      (global.set $tr (local.get $tr))
+      (global.set $pm_tr_base (call $pgd_base (local.get $tlo) (local.get $thi)))
+      (global.set $pm_tr_limit (call $pgd_limit (local.get $tlo) (local.get $thi)))
+      (global.set $pm_tr_access (i32.or (i32.and (i32.shr_u (local.get $thi) (i32.const 8)) (i32.const 255)) (i32.const 2)))
+      (global.set $pm_tr_valid (i32.const 1))))
+  ;; CS read again after the busy bit, as the host reads it.
+  (drop (call $vcpi_desc (local.get $cr3) (local.get $cs) (local.get $gb) (local.get $gl)
+                         (local.get $lv) (local.get $lb) (local.get $ll)))
+  (global.set $pm_task_segments (i32.const 1))
+  ${isa.SEG.map((s, i) => s === 'cs'
+    ? `(call $vcpi_seg (i32.const ${i}) (local.get $cs) (i32.const 1)
+      (call $pgd_base (global.get $pgd_lo) (global.get $pgd_hi)) (call $pgd_limit (global.get $pgd_lo) (global.get $pgd_hi))
+      (i32.or (i32.and (i32.shr_u (global.get $pgd_hi) (i32.const 8)) (i32.const 255)) (i32.const 1)))
+  (global.set $d32 (i32.ne (i32.and (global.get $pgd_hi) (i32.const 0x400000)) (i32.const 0)))`
+    : `(call $vcpi_seg (i32.const ${i}) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))`).join('\n  ')}
+  (global.set $gip (local.get $eip))
+  (global.set $rtop (i32.const 0))
+  (call $tlb_flush)
+  (global.set $vcpi_npm (i32.add (global.get $vcpi_npm) (i32.const 1)))
+  ;; The space: CodeCache.spaceId's group for this CR3 and CR0, CPL class.
+  (if (i32.or (i32.eqz (i32.and (global.get $vcpi_fast) (i32.const 4))) (i32.eqz (global.get $pg_authorized)))
+    (then (return (i32.const 2))))
+  (local.set $key (i32.or (i32.and (global.get $cr0) (i32.const 0x1000e)) (i32.const 0x80000000)))
+  (block $found (loop $l
+    (if (i32.ge_u (local.get $i) (i32.const ${isa.VCPI_SPACES})) (then (return (i32.const 2))))
+    (local.set $p (i32.add (i32.const ${isa.VCPI_CTL + 64}) (i32.mul (local.get $i) (i32.const 12))))
+    (br_if $found (i32.and (i32.eq (i32.load (local.get $p)) (local.get $cr3))
+                           (i32.eq (i32.load offset=4 (local.get $p)) (local.get $key))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $l)))
+  (global.set $jspace (i32.or (i32.shl (i32.load offset=8 (local.get $p)) (i32.const 2))
+    (select (i32.const 1) (i32.const 0) (i32.eq (i32.and (local.get $cs) (i32.const 3)) (i32.const 3)))))
+  (global.set $edgelook (i32.and (global.get $edgelook) (i32.const -3)))
+  ;; dos-loop.js runPaged's entry: a fresh restart mark at the new ip.
+  (global.set $pg_pending (i32.const 0))
+  (global.set $pg_vector (i32.const -1))
+  (global.set $pg_code_lo (i32.const 0)) (global.set $pg_code_hi (i32.const 0))
+  (call $pg_checkpoint)
+  (global.set $pg_insn_ip (local.get $eip)) (global.set $pg_heads (i32.const 0))
+  (i32.const 1))
+;; Does [$p, $p + $n) overlap the six-byte frame at $fr?
+(func $vcpi_ov (param $fr i32) (param $p i32) (param $n i32) (result i32)
+  (i32.and (i32.lt_u (local.get $p) (i32.add (local.get $fr) (i32.const 6)))
+           (i32.gt_u (i32.add (local.get $p) (local.get $n)) (local.get $fr))))
 
 ;; Divide error -- the only fault the arithmetic handlers raise.
 (func $fault0 (param $ip i32)
@@ -6724,6 +7179,11 @@ ${memAccessors()}
                                 (i32.or (call $sget (i32.const 1)) (i32.shl (global.get $jspace) (i32.const 16))))
                         (i32.eq (i32.load offset=12 (local.get $a)) (global.get $csb))))
     (then (return (i32.load offset=8 (local.get $a)))))
+  ;; The host's stub for INT 21h, reached by a transfer (fix 33, $stub_fast):
+  ;; never compiled, so always a miss, and a seek is answered right here.
+  (if (i32.and (i32.eq (local.get $ip) (i32.const ${INT_STUB.off + 0x21}))
+               (i32.eq (global.get $csb) (i32.const ${INT_STUB.seg << 4})))
+    (then (if (call $stub_fast) (then (return (call $jlook (global.get $gip)))))))
   ;; Volatile entries are never in the table; their resident compiles are
   ;; behind the guard. Bit 1 of $edgelook is the host's permission for it.
   (if (i32.and (global.get $edgelook) (i32.const 2))

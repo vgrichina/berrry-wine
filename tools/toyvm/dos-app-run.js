@@ -44,6 +44,9 @@
 // --exe=NAME runs another program from the same root; --save-files=DIR copies
 // out what the guest wrote; --wav=FILE the sound; --json=FILE everything.
 // --mips=N / --cpu=386|486 run another machine than the entry names.
+// --frame-log=FILE writes "guest-seconds hash" for every changed 70 Hz sample:
+// two runs' logs line up on the hashes, so how far one runs ahead of the
+// other (a cutscene paced by the CPU, not the clock) is a fit, not a guess.
 // --exits-from=S prints why the guest left wasm (handback kinds) from guest
 // second S to the end; every perSecond row carries its handbacks.
 //
@@ -267,6 +270,7 @@ async function main() {
   const t0 = Date.now();
   const frameEvery = 1 / 70;
   let nextFrame = 0, lastHash = 0, second = 0;
+  const frameLog = arg('frame-log') ? [] : null;
   const perSecond = [];
   let cur = { second: 0, frames: 0, changed: 0, dispatched: 0, wallMs: 0, peak: 0, rms: 0, mode: null };
   // CPU next to wall: on a shared host the wall second measures the other
@@ -377,7 +381,7 @@ async function main() {
       run.paint();
       const h = hashRgba(canvas.last.data);
       cur.frames++;
-      if (h !== lastHash) { cur.changed++; lastHash = h; }
+      if (h !== lastHash) { cur.changed++; lastHash = h; if (frameLog) frameLog.push(`${now().toFixed(4)} ${(h >>> 0).toString(16)}`); }
       nextFrame += frameEvery;
     }
     const sec = Math.floor(now());
@@ -388,6 +392,7 @@ async function main() {
     }
   }
   closeSecond();
+  if (frameLog) fs.writeFileSync(arg('frame-log'), frameLog.join('\n') + '\n');
   // Anything scripted after the stop is still applied if it is a screenshot,
   // so a run that ends early still says what was on the screen.
   while (ev < script.length) { if (script[ev].action === 'png') fire(script[ev]); ev++; }

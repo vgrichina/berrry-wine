@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { runDos } = require('../tools/toyvm/run-dos');
 const { SERVER_CODE } = require('../tools/toyvm/vcpi');
+const isa = require('../tools/toyvm/isa');
 
 const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
 const u16 = n => [n & 255, n >>> 8 & 255];
@@ -111,7 +112,85 @@ async function check(variant) {
   assert.equal(plain.w(R + 2) >> 8, 0x84, `${variant}: no monitor, DE00 is an unknown function`);
 }
 
+// Fix 33: the DE0C switch both ways and INT 21h AH=42h in wasm, against the
+// host path they replace. RT.COM is a DPMI-host-shaped loop (source:
+// docs/dos-on-desktop.md fix 33): V86 opens DATA.BIN, maps one EMS page,
+// DE01, DE0C into protected mode; protected mode counts a round, folds its
+// flags and the EMS page's home (linear E0000h through DE01's table) into a
+// checksum and DE0Cs back to V86 through the server's entry, IF alternating;
+// V86 seeks the file (direct INT 21h on odd rounds, through a JMP FAR hook
+// on even ones), writes the EMS frame every fourth round and INT 67h DE0Cs
+// back. 300 rounds, then V86 stores both checksums and exits.
+const RT_COM = [
+  [0x100, 'b43c31c9ba0202cd21a3f20189c3b440b92c01ba0001cd21b443bb0100cd678916f401b8004431dbcd67b82135cd21891ef6018c06f8011e07bf0030be1880b801decd6766891e0072fa66be00700100b80cdecd67f4a1fa01a80175271eb82125baed01cd211fb801428b1ef20131c9ba0700cd21501ec516f601b82125cd211f58eb0eb801428b1ef20131c9ba0b00cd210106fc01c106fc01033d1801720db800428b1ef20131c931d2cd21f606fa0103751406b800e08ec026fe06000026a00000070106fc0166be00700100b80cdecd67f4a1fc01a30060a1fa01a3026066a1fe0166a30460b8004ccd212eff2ef60100000000000000000000000000000000444154412e42494e'],
+  [0x400, '66b810008ed88ec08ed08ee08ee8bc0090010066ff05fa010100a1fe0101000305fc010100c1c0059c5981e1ff0f000001c80fb60d00000e0001c8c1c003a3fe0101006800100000680010000068001000006800100000680010000068f0ff00000fb705fa01010083e001c1e00983c80250680010000066813dfa0101002c0173076856010000eb0568d4010000b80cde0000ff1d00720100f4'],
+  [0x2000, '073001'],
+  [0x7000, '002001000071010008710100000000000004010008'],
+  [0x7100, '3f0000800100ff03'],
+  [0x7204, '18'],
+  [0x8008, 'ffff0000009acf00ffff00000092cf'],
+];
+const RT_ROUNDS = 300;
+
+async function roundTrips(variant, fast, sabotage) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toyvm-vcpi-rt-'));
+  const exe = path.join(dir, 'RT.COM');
+  const com = Buffer.alloc(0x8030 - 0x100);
+  for (const [at, hex] of RT_COM) com.set(Buffer.from(hex, 'hex'), at - 0x100);
+  fs.writeFileSync(exe, com);
+  const { Machine } = require('../tools/toyvm/dos');
+  const prepare = Machine.prototype.fastPrepare;
+  // A planted bug the comparison has to catch (the test of the test).
+  if (sabotage) {
+    Machine.prototype.fastPrepare = function (spaces) {
+      prepare.call(this, spaces);
+      const ctl = this.fastCtl;
+      if (sabotage === 'seek') for (let h = 0; h < isa.VCPI_FILES; h++) { if (ctl[64 + h * 4]) ctl[64 + h * 4 + 2]++; }
+      // The frame page "settled" against itself: the module skips a sync
+      // the host would have made, and the home goes stale.
+      if (sabotage === 'ems' && ctl[0] === 1) ctl[1] = 0xE0000;
+    };
+  }
+  try {
+    const r = await runDos({ exe, variant, vcpi: true, pspSeg: 0x1000, loadSeg: 0x1000, fileRoot: dir,
+      budget: 400e6, seconds: 60, sound: false, log() {}, vcpiFast: fast, fastSeek: fast });
+    const m = Buffer.from(r.vm.mem.subarray(0x10000, 0x19000));
+    return { r, m, out: m.subarray(R, R + 8).toString('hex'), int67: r.machine.intCount.get(0x67) };
+  } finally {
+    Machine.prototype.fastPrepare = prepare;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function checkRoundTrips(variant) {
+  const host = await roundTrips(variant, false);
+  const fast = await roundTrips(variant, true);
+  const where = `${variant} round trips`;
+  assert.equal(host.r.machine.exited, true, `${where}: host path exits`);
+  assert.equal(fast.r.machine.exited, true, `${where}: fast path exits`);
+  assert.equal(host.m.readUInt16LE(R + 2), RT_ROUNDS, `${where}: ${RT_ROUNDS} rounds`);
+  assert.equal(fast.out, host.out, `${where}: checksums`);
+  assert.ok(fast.m.equals(host.m), `${where}: program, tables and protected-mode stack identical`);
+  assert.equal(fast.int67, host.int67, `${where}: INT 67h count`);
+  assert.ok(fast.r.intsFast >= RT_ROUNDS, `${where}: seeks answered in wasm: ${fast.r.intsFast}`);
+  // What is left is the hook's own INT 21h AH=25h pair on even rounds and
+  // the switches the EMS writes make the host's (the frame out of step).
+  assert.ok(fast.r.handbacks * 3 < host.r.handbacks,
+    `${where}: ${fast.r.handbacks} handbacks vs ${host.r.handbacks} on the host path`);
+  return { fast: fast.r.handbacks, host: host.r.handbacks };
+}
+
 (async () => {
   for (const variant of ['tailcall', 'switch', 'calls', 'repl_tailcall']) await check(variant);
   console.log('PASS VCPI: presence, page table + GDT, PIC bases, page alloc, V86->PM->V86 through DE0C');
+  for (const variant of ['tailcall', 'switch']) {
+    const n = await checkRoundTrips(variant);
+    console.log(`PASS VCPI ${variant}: ${RT_ROUNDS} DE0C round trips + seeks in wasm = host path, ${n.fast} vs ${n.host} handbacks`);
+  }
+  const host = await roundTrips('tailcall', false);
+  for (const sabotage of ['seek', 'ems']) {
+    const bad = await roundTrips('tailcall', true, sabotage);
+    assert.notEqual(bad.out, host.out, `sabotage ${sabotage}: the comparison must see it`);
+  }
+  console.log('PASS VCPI sabotage: a wrong seek position and a skipped EMS frame sync both show');
 })().catch(e => { console.error(e); process.exitCode = 1; });
