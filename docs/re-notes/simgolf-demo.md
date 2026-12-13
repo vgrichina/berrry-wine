@@ -2076,3 +2076,15 @@ an exact computed main RET-to-zero and disabled-observer behavior. These do not
 identify 4820's historical transfer or reinterpret EAX260 as an exit code.
 All six browser scopes closed with memory release and 188 runtime PIDs absent;
 EA/local-only restrictions remain unchanged.
+
+### 2026-12-13 — corrected selection; startup terminal does not reproduce (4844)
+
+[Corrected startup investigation](simgolf-corrected-startup-terminal-20261213.md):
+explicit selector/manifest assertions and authored no-original-fetch control pass.
+The single qualified current-published original stays live at Ravenwood Farms
+with black course terrain; zero guest input or tee clicks. All three Worker
+PID/TID/endpoint envelopes and pre-Stop scalar state are retained. The bounded
+late whole-image GDI sample misses initial terrain generation; neither startup
+terminal nor an emulator cause is reproduced. No production fix or second
+original; normal memory release and all 66 recorded runtime PIDs absent.
+EA/local-only restrictions and pending real-Win98 return reference remain.
