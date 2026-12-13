@@ -436,3 +436,15 @@ the actual audited inner-lock rollback is covered. One original reached only the
 normal menu, so no causal observer was armed, no dungeon/Imp action occurred and
 original execution remains unproven. Stop memory ACK passed; outer closure143
 has no native/browser/EOF receipt and remains unknown. No core change or retry.
+
+## 2026-12-13: original move consumer and menu-scene boundary (4676)
+
+[Actual WM/RET chain, Wait5 rejection and menu-only observation](dungeon-keeper-menu-input-consumer-cause-20261213.md)
+retains one default original with one trusted move and zero clicks. Actual TID 2
+consumed WM_MOUSEMOVE through the same wrapper/virtual method and both RET16
+frames; raw Wait5 returned 258, updating the reference while leaving the software
+hand fixed. The hover capture showed credits instead of the reviewed menu, so
+New Game hit testing and the candidate frontend consumer remain unknown. No
+emulator RED/fix or original retry. Stop memory/server ACK, native controller
+receipt and EOFs were durable before final Chrome close; browser and outer native
+exit 0 with no tracked leak. The sealed 4660 closure unknown remains unchanged.
