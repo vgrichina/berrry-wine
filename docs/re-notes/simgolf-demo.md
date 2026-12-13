@@ -2088,3 +2088,15 @@ late whole-image GDI sample misses initial terrain generation; neither startup
 terminal nor an emulator cause is reproduced. No production fix or second
 original; normal memory release and all 66 recorded runtime PIDs absent.
 EA/local-only restrictions and pending real-Win98 return reference remain.
+
+### 2026-12-13 — initial terrain/cache observation attempt (4856)
+
+[4856 investigation](simgolf-initial-terrain-cache-cause-20261213.md): existing
+literal RGB555/default-off/copy controls and two actual authored Worker scopes
+passed. Sole original served published41ff2191/module4d4741d7 with 160 compiler
+and 1,763 media pins, but Worker startup timed out and importScripts reported a
+NetworkError; cooperative fallback remained endpoint-null. Failed scope stopped
+with explicit primary SIGTERM/exit1 and Stop memory ACK; no restart, guest input,
+tee, qualified original frames/provenance or renderer fix. Initial GL stores →
+cache copy/invalidation/selection → chosen DIB → public presentation remains
+unresolved. Reference4614 still pending; prior 4788 fix unchanged.
