@@ -2,7 +2,7 @@
 
 Current browser first road: [2026-12-12 verification](simcity2000-browser-first-road-placement-20261212.md).
 
-Fresh browser residential check: [2026-12-13 harness failure; placement UNKNOWN](simcity2000-browser-first-residential-zone-20261213.md).
+Fresh browser residential check: [5392 visible helper refused a Read Me-covered icon before Launch; placement UNKNOWN](simcity2000-browser-first-residential-zone-20261213.md). No guest was created; Stop/memory release are N/A. Earlier 5384 remains separately recorded.
 
 Registry id `simcity2000_demo`, local-only (`test/binaries/candidates/simcity-2000-demo/installed/`).
 Maxis/MFC, MDI frame + one MDI child. Loads at the usual `0x400000`, so a

@@ -1,5 +1,72 @@
 # SimCity 2000 Demo: residential check not reached (2026-12-13)
 
+## Fresh visible-helper scope 5392: Read Me covers the icon
+
+**UNKNOWN: residential zoning remains unestablished.** The explicitly
+authorized new scope used `tools/browser-launch-ui.cjs` from
+`6c571520b2544ffbd22a1671f819ca559f60be32`, with its bytes checked before
+and after. On the ordinary `/index.html` desktop the registered SimCity icon
+and selector option were present. The fresh profile's **Read Me** window
+covered the icon. The helper's pre-input hit test rejected it with
+`control covered/nonclickable`; no Launch input was sent. The personally
+inspected `original/00-visible-launch-desktop.png` records that overlay.
+No alternate URL, hidden control, forced click, programmatic launch, second
+browser/original or stale-endpoint continuation followed.
+
+Evidence: `scratch/runs/simcity2000-visible-launch-residential-20261213T5392/`.
+No guest was created, and no WASM or game payload was served or executed.
+Load Demo City, neutral funds/map, Residential density/quote, placement,
+released zone and treasury comparison were never reached. This demonstrates
+a launcher-preparation obstruction, not an emulator defect or construction.
+No production fix or new tracked regression was made.
+
+All 46 installed payloads plus the 45-member manifest and the common
+`stdole2.tlb` match 4448's actual pins before and after, also matching 5384.
+The source installer is still absent; source-package authentication and
+native installer acceptance remain unproved. No installation, download,
+new terms, candidate/configuration/save or generated census writes occurred.
+
+The exact qualified Git revision was
+`21f7c584c76923d9f707c450bf81ec639f265d98`, read without rewriting shared
+WIP. Node 24.18.1 compilation under the build lock passed; all 160 compiler
+inputs and compiler/build fingerprints match. The prepared, **unserved and
+unexecuted** module is SHA-256
+`79db3f7375f5feb719563ef51dbf98061773fabcd5ac5263756371d4e95eeeb9`
+(2,817,926 bytes). All 173 successful static responses match the pinned Git
+bytes. The initial local qualification and later normal publication are
+distinct; no clean shared-tree or final-module execution identity is claimed.
+
+Correct COOP/COEP headers produced **crossOriginIsolated=true** before
+Launch. The registered 100000 blocks/s and indexed-desktop settings were
+unchanged. Actual default 512 MiB Worker memory, deadline clock, rendering
+and audio were not exercised. A fresh private profile supplied empty
+run-specific storage; no prior guest, save or snapshot was adopted.
+
+The fixed bound was 720 seconds plus 30 seconds cleanup; this scope ended
+after 16.7 seconds. Admission had 5,289,452 KiB available RAM, 4,262,166,528
+bytes free on /home and one nonblocking emulator lock. Native supervisor,
+actual outer terminal and lock wait returned **1**, with `leaked:false`.
+Chrome returned **0**, both browser streams reached EOF, and server/profile
+closure completed. All 38 recorded identities across static compilation
+and this scope were absent afterward. Native runtime output used a regular
+file, not pipes. Sampling does not prove complete unsampled-tree discovery.
+The cleanup-local `closed.failed=false` does not override the primary error.
+
+**Stop and guest-memory release are N/A because no guest existed.** The raw
+Stop ACK is null; this is distinct from a missing ACK for an active guest.
+The earlier 5384 failure and its original qualification record below remain
+separate; this task neither repairs it retrospectively nor reopens any other
+parked route. Static preparation retained a broken Node symlink invocation
+and a nonblocking build-lock admission wait before successful compilation;
+neither started an original guest. No further original is authorized here.
+
+No population, services, evolution, save persistence, full playability,
+audio fidelity or performance claim is made. No workers, Python, Wine,
+Windows oracle, Telegram, deployment or external Boat box was used. Box ID,
+state, expiry, creation/deletion times and stop receipt are all null.
+
+## Earlier scope 5384: historical record
+
 **UNKNOWN: no residential placement was established.** One fresh browser
 scope failed in the harness before Launch delivery. Puppeteer's
 `page.click('button[onclick="launchApp()"]')` rejected with
