@@ -59,7 +59,7 @@ async function runCase(test) {
   const page = activePage = await browser.newPage(), origin = 'http://127.0.0.1:' + server.address().port;
   const literals = [], consoles = [], pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
-  page.on('console', m => { const s = m.text(); if (s.startsWith('[5304-public] ')) literals.push(s.slice(14)); if (/5304|exited|ExitProcess|trapped|stopping|worker loop failed/.test(s)) consoles.push(s); });
+  page.on('console', m => { const s = m.text(); if (s.startsWith('[5304-public] ')) literals.push(s.slice(14)); if (/5304|exited|ExitProcess|trapped|stopping|worker loop failed|worker start failed|worker error|did not become ready/.test(s)) consoles.push(s); });
   await page.setRequestInterception(true);
   page.on('request', req => { if (req.url().startsWith(origin + '/') || /^(about:|blob:|data:)/.test(req.url())) void req.continue(); else void req.abort(); });
   await page.evaluateOnNewDocument((observed, cancel) => {
@@ -113,7 +113,7 @@ async function runCase(test) {
       R.hosts.push(this); if (!window.fixture5304) window.fixture5304 = this;
       const log = this.logToUI;
       this.logToUI = function(message, ...rest) {
-        if (/exited|fatal:|stopping|worker loop failed|guest main thread is running/.test(message)) R.rows.push({ message, pid: this.processId, root: this === fixture5304, exitCode: this._exitCode ?? null, running: this.running, main: this.threadManager?._mainThreadState.state, threads: [...(this.threadManager?.threads || [])].map(([, t]) => ({ tid: t.tid + 1, state: t.state, exitCode: t.exitCode ?? null })) });
+        if (/exited|fatal:|stopping|worker loop failed|worker start failed|worker error|did not become ready|guest main thread is running/.test(message)) R.rows.push({ message, pid: this.processId, root: this === fixture5304, exitCode: this._exitCode ?? null, running: this.running, main: this.threadManager?._mainThreadState.state, threads: [...(this.threadManager?.threads || [])].map(([, t]) => ({ tid: t.tid + 1, state: t.state, exitCode: t.exitCode ?? null })) });
         return Reflect.apply(log, this, [message, ...rest]);
       };
       return Reflect.apply(init, this, args);

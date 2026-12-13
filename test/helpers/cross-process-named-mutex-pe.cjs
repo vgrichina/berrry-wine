@@ -9,7 +9,7 @@ module.exports=({mode='parent',api='A',cancel=false,threads=15}={})=>{
  const ok=s=>{p.testEax();const f='f'+failures.length;failures.push([f,s]);p.jz(f);};
  const name=(s,a=api)=>data('n'+p.blobs.length,a==='W'?Buffer.from(s+'\0','utf16le'):s);
  const note=s=>{call('CreateEventA',[0,1,1,data('marker'+p.blobs.length,'5304:'+s)]);p.pushEax();p.callImport('CloseHandle');};
- const mutex=(h,s,owner=0)=>{call('CreateMutex'+api,[0,owner,name(s)]);ok('create:'+s);p.storeEax(h);};
+ const mutex=(h,s,owner=0)=>{call('CreateMutex'+api,[0,owner,s?name(s):0]);ok('create:'+s);p.storeEax(h);};
  const open=(h,s,a=api)=>{call('OpenMutex'+a,[0x100001,0,name(s,a)]);ok('open:'+s);p.storeEax(h);};
  const event=(h,s)=>{call('CreateEventA',[0,1,0,data('event'+p.blobs.length,s)]);ok('event:'+s);p.storeEax(h);};
  const wait=(h,v=0,t=0,s='wait')=>{call('WaitForSingleObject',[m(h),t]);check(v,s);};

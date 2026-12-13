@@ -119,12 +119,44 @@ No event fixture, timeout or production startup behavior was altered. A lifecycl
 wrapper selection error (missing --children) failed before any browser started;
 the corrected invocation has a separate scope.
 
-The locked Node24 full build passes. The module SHA-256 is
+The original locked Node24 build and qualification used module SHA-256
 187e12d341d7fb6c1009085d929d55fd01017e5840d05f6103dc11bbdcda2a52.
-All 160 compiler inputs for baseline, physical and final views reconstruct from
-immutable Git plus retained diffs. The module includes other owners' frozen
+Incoming independent 032fc770b WAT/default changes merged through 08bc689e6;
+the post-merge qualification pins module SHA-256
+b79d540a87f22ce90300b0df8bb5e84dcd79328c3a116a9618f8ac79a288eb60.
+All 160 compiler inputs for each retained module view reconstruct
+from immutable Git plus retained diffs. These modules include shared frozen
 WIP; this is not a clean-published-tree or native Windows/CI parity claim.
-The change is JavaScript and leaves the compiled WAT module unchanged.
+The mutex repair is JavaScript and introduces no WAT change.
+
+The incoming callback review occupied the initially selected review filename.
+Our new review was renamed before committing; the normal merge preserved both
+owners' reviews. Its anchor then required reattachment to the incoming review
+and merged host hash. That integration build failure and the narrow published
+823961563 review repair are retained. No incoming function was rewritten.
+
+A fixture review found that unnamed calls initially passed an empty-string
+pointer. The final fixture passes literal NULL as the public contract requires.
+Earlier observations remain recorded; they establish no Windows 98 empty-name
+semantics. The final authored PEs are rechecked through LoadPE and both observer
+modes. An early post-merge ordinary W run reached all public mutex markers but
+fell back to cooperative root execution. Its strict actual-Worker assertion
+correctly failed; the entire scope closed. It is not counted as qualification.
+Only diagnostic startup log categories were added before fresh scopes; no
+Worker assertion or mutex behavior was weakened. Final source/build and closure
+receipts distinguish these failures from the passing qualification.
+
+The follow-up full build initially stopped on another worker's in-progress
+TerminateProcess producer review. That owner completed its narrow review;
+our subsequent locked Node24 build passes with module SHA-256
+eed1f1d90bd53e0455680c41b524fcb6f7e6110be88145bc3a5d29be4c939127.
+This separate fifth pin includes that owner's uncommitted WAT change and the
+shared frozen WIP. Browser regression results continue to identify their
+b79d540a qualification module; no claim transfers them to the newer WAT.
+The focused checks and caller gates also run on the follow-up physical build.
+A later independent compiler-validation change, ef13379e1, arrived on main.
+A further locked full build passes with the same eed1f1d9 module and all 160
+WAT input hashes unchanged. Its exact facts and Git/diff view are retained.
 
 Final browser, focused, on/off comparison and process-closure totals are sealed
 in result.json after all required checks. No Boat box is created; box ID,
