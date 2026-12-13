@@ -2225,3 +2225,22 @@ after native0, sender UNKNOWN, without reinterpreting historical5116. Three
 native scopes closed/no recorded leak/83 recorded PIDs absent. 160 source,
 nine compiler and 1,763 media pins passed; no fresh full-build claim. EA/local-only
 and every frozen action remain unchanged.
+
+### 2026-12-13 — restore-to-save redraw ordering (5188)
+
+[Retained redraw boundary and authored list/state controls](simgolf-cache-restore-redraw-root-cause-5188-20261213.md):
+all eight retained Ravenwood partial restores to following full saves have zero
+observed GL primitive/fragment counter deltas. Actual GL activity precedes those
+restores; repeated flush ordinals reuse banks. Six distinct banks contract from
+278,454 candidates/stores to zero, with zero sampled alpha/other/depth rejects.
+This narrows the unknown to submission and pre-raster coverage/state; it does
+not establish a wrong clip, copy, surviving-pixel count or terrain fix. Six
+independent authored GL/cache/partial-restore/list/state/full-save controls pass
+off/on with identical public output, demonstrating absent, compile-only,
+clipped, off-target and successful redraw distinctions. No causal renderer RED,
+semantic change or fresh original; exact missing per-operation list/viewport/
+clip/state boundary recorded and investigation stopped. All twelve Node native
+scopes exit0/null signals/no recorded leaks; LoadPE passes. No fresh full build
+or Worker/TIDs1..16 qualification claimed. 5164 remains a different course;
+5176 outer SIGTERM after native0/sender UNKNOWN remains separate. All frozen
+paths, 4788/8274/59d4 support and EA/local-only restrictions remain unchanged.
