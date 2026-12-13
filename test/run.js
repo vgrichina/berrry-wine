@@ -3297,6 +3297,8 @@ async function main() {
   const processDesktop = new ProcessDesktop({ preparation: desktopPreparation });
   ctx.processDesktop = processDesktop;
   ctx.processId = processDesktop.processId;
+  // --entropy-seed: this process's COM identities (lib/com-ids.js).
+  require('../lib/com-ids').seedFromEntropy(`process ${processDesktop.processId}`);
   processDesktop.registerSnapshot(ctx.snapshot);
   // A snapshot tree child (lib/snapshot/process-tree.js) polls in lockstep.
   if (snap.active && snap.tree.isChild) processDesktop.lockstep = true;
@@ -6477,7 +6479,10 @@ async function main() {
     await guestThreadHost.start();
     workerThreadHost = guestThreadHost;
     // Snapshot S8: each guest-thread Worker is saved as one SNAP and rebuilt on restore.
-    if (snap.active) snap.setWorkers(guestThreadHost);
+    // A retranslating load probes each Worker's policy under this run's
+    // spawn-inherited setters (read before the restore overwrites main's).
+    if (snap.active) snap.setWorkers(guestThreadHost,
+      { inheritedWasmGlobals: () => threadManager._workerWasmGlobals(instance.exports) });
     console.log('[threads] guest threads will run in node worker_threads (--threads)');
   } else if (FORCE_COOPERATIVE_THREADS) {
     console.log('[threads] guest threads will use the cooperative scheduler (--no-threads)');

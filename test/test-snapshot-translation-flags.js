@@ -10,16 +10,22 @@
 //     L    load S.wasnap under X -> M                      L.json + L.png
 //   PASS iff for every arm F and L agree on guestHash (memory minus the
 //   translation regions), every host part digest, the import-crossing count
-//   and digest since S, the API call count and the frame at M; a load under
-//   other flags retranslates (and says so), one under the same flags does not
-//   and stays byte-exact (memHash too).
+//   and digest since S, the API call count, the frame at M and every
+//   instance's (and guest-thread Worker's) translation policy; a load under
+//   other flags retranslates (and says so, naming its Workers), one under the
+//   same flags does not and stays byte-exact (memHash too).
+//
+// --args="--threads --threads-serial" (with a threaded app, e.g.
+// --app=winamp_mod --save=60 --at=140) runs every boot with guest-thread
+// Workers: the save must hold some, and a retranslating load gives each
+// Worker this run's policy (guest-worker.js xlatProbe) and resets it.
 //
 // Both clocks run --branch-clock: under the block clock a tier config moves
 // the block count, which IS the guest clock (docs/uop-tier-design.md), so two
 // fresh boots under different flags already differ there.
 //
 //   node test/test-snapshot-translation-flags.js [--out-dir=DIR] [--app=ID]
-//        [--save=S] [--at=M]
+//        [--save=S] [--at=M] [--args="EXTRA RUN ARGS"]
 // Writes DIR/verdict.json; exit 0 pass, 1 fail.
 const fs = require('fs');
 const os = require('os');
@@ -34,8 +40,10 @@ const S = +opt('save', '150'), M = +opt('at', '300');
 const out = path.resolve(opt('out-dir', fs.mkdtempSync(path.join(os.tmpdir(), 'snap-xlat-'))));
 fs.mkdirSync(out, { recursive: true });
 const md5 = f => fs.existsSync(f) ? crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex') : null;
+const extra = opt('args', '').split(/\s+/).filter(Boolean);
+const threaded = extra.includes('--threads');
 const common = [`--app=${app}`, '--no-build', '--quiet-api', '--quiet-blocks', '--branch-clock', '--entropy-seed=7',
-  '--stuck-after=0', '--no-close', `--max-batches=${M + 100}`];
+  '--stuck-after=0', '--no-close', `--max-batches=${M + 100}`, ...extra];
 const run = (name, args) => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'test', 'run.js'), ...common, ...args],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 180000 });
@@ -46,18 +54,35 @@ const run = (name, args) => {
   return { log, api: api ? +api[1] : null };
 };
 
-// Every part digest, except that two BOOTS (F boots on its own, L restores
-// the saving boot) draw their own random COM session oxid
-// (lib/com-owned-channel.js): part `desktop` is compared with it masked.
-const partsEqual = (fa, fb, da, db) => {
+// Every part digest, unmasked: two boots under --entropy-seed draw the same
+// COM identities (lib/com-ids.js seedFromEntropy), the session OXID included.
+// Part `workers` (each guest-thread Worker's globals) after a retranslating
+// load: every global but TRANSLATION_GLOBALS (session.js), the analogue of
+// guestHash for the main instance's memory; byte-exact otherwise.
+const { TRANSLATION_GLOBALS } = require(path.join(ROOT, 'lib', 'snapshot', 'session.js'));
+const facts = JSON.parse(fs.readFileSync(path.join(ROOT, 'build', 'watx-facts.json'), 'utf8'));
+const globalName = new Map(facts.module.globals.map(g => [`__wrg${g.index}`, g.name]));
+// The snapshot twin appends one global, the run-depth counter (lib/snapshot/wasm-state.js).
+globalName.set(`__wrg${facts.module.globals.length}`, '$__snap_run_depth');
+const workersGuest = (fa, fb) => {
+  const strip = f => JSON.stringify(JSON.parse(fs.readFileSync(f, 'utf8')).workers.json.map(w => ({ ...w,
+    globals: Object.fromEntries(Object.entries(w.globals).filter(([k]) => {
+      const n = globalName.get(k);
+      if (!n) throw new Error(`${f}: global ${k} not in build/watx-facts.json`);
+      return !TRANSLATION_GLOBALS.test(n);
+    })) })));
+  return strip(fa) === strip(fb);
+};
+const partsEqual = (da, db, fa, fb, retranslated) => {
   const keys = new Set([...Object.keys(da), ...Object.keys(db)]);
-  for (const k of keys) if (k !== 'desktop' && da[k] !== db[k]) return false;
-  const mask = f => JSON.stringify(JSON.parse(fs.readFileSync(f, 'utf8')).desktop,
-    (k, v) => k === 'oxid' && typeof v === 'string' ? '*' : v);
-  return mask(fa) === mask(fb);
+  for (const k of keys) if (da[k] !== db[k] && !(k === 'workers' && retranslated && workersGuest(fa, fb))) return false;
+  return true;
 };
 const snap = path.join(out, 'S.wasnap');
-run('save', [`--snapshot-save=${S}:${snap}`, '--snapshot-save-exit']);
+const saveLog = run('save', [`--snapshot-save=${S}:${snap}`, '--snapshot-save-exit']).log;
+// A threaded run must save with live guest-thread Workers, or it proves nothing.
+const savedWorkers = new Set((saveLog.match(/\[guest-worker (\d+)\] guest thread tid=/g) || [])).size;
+if (threaded && !savedWorkers) throw new Error(`--threads save at ${S} has no guest-thread Worker`);
 const ARMS = [
   { id: 'same', flags: [] },
   { id: 'sse-off', flags: ['--no-uop-sse'] },
@@ -80,22 +105,28 @@ for (const arm of ARMS) {
   const compiled = (/uop: .*compiled=(\d+)/.exec(L.log) || [])[1];
   const checks = {
     guestHash: a.guestHash === b.guestHash,
-    parts: partsEqual(f + '.F.parts.json', f + '.L.parts.json', a.parts, b.parts),
+    parts: partsEqual(a.parts, b.parts, f + '.F.parts.json', f + '.L.parts.json', retranslated),
     crossings: a.crossings === b.crossings && a.crossingDigest.join() === b.crossingDigest.join(),
     api: F.api !== null && F.api === L.api,
     png: md5(f + '.F.png') !== null && md5(f + '.F.png') === md5(f + '.L.png'),
     retranslate: retranslated === (arm.flags.length > 0),
+    // Main instance(s) and every Worker run under this arm's policy.
+    xlatPolicy: !!a.xlatPolicy && JSON.stringify(a.xlatPolicy) === JSON.stringify(b.xlatPolicy) &&
+      (!threaded || a.xlatPolicy.workers.length > 0),
   };
+  if (threaded && arm.flags.length)
+    checks.workersRetranslated = /\[snapshot\] retranslate:.*\(main \+ \d+ guest-thread Worker/.test(L.log);
   // Same flags: no retranslation, so the load is the byte-exact restore.
   if (!arm.flags.length) checks.memHash = a.memHash.join() === b.memHash.join();
   const ok = Object.values(checks).every(Boolean);
   if (!ok) failed++;
   rows.push({ arm: arm.id, flags: arm.flags, ok, checks, guestHash: [a.guestHash, b.guestHash],
     crossings: [a.crossings, b.crossings], api: [F.api, L.api], png: md5(f + '.L.png'), retranslated,
+    workersAtM: a.xlatPolicy ? a.xlatPolicy.workers.length : null,
     loadCompiled: compiled === undefined ? null : +compiled });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${arm.id.padEnd(18)} ${Object.entries(checks).filter(([, v]) => !v).map(([k]) => k).join(',') || ''}`);
 }
-const verdict = { app, save: S, at: M, pass: failed === 0, arms: rows };
+const verdict = { app, args: extra, save: S, at: M, savedWorkers, pass: failed === 0, arms: rows };
 fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify(verdict, null, 1));
 console.log(`${failed ? 'FAIL' : 'PASS'} ${ARMS.length - failed}/${ARMS.length} arms -> ${path.join(out, 'verdict.json')}`);
 process.exit(failed ? 1 : 0);
