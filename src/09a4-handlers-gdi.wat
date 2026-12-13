@@ -4791,8 +4791,8 @@
         (local.set $dc (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0)))
         (if (local.get $dc)
           (then
-            (call $gs32 (local.get $arg1) (i32.load offset=64 (local.get $dc)))
-            (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+            (call $getcursorpos_store_long (local.get $arg1) (i32.load offset=64 (local.get $dc)))
+            (call $getcursorpos_store_long (i32.add (local.get $arg1) (i32.const 4))
               (i32.load offset=68 (local.get $dc)))
             (local.set $ok (i32.const 1))))))
     (i32.store offset=0 (global.get $reg_base) (local.get $ok))
@@ -4815,8 +4815,8 @@
         (local.set $dc (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0)))
         (if (local.get $dc)
           (then
-            (call $gs32 (local.get $arg1) (i32.load offset=48 (local.get $dc)))
-            (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+            (call $getcursorpos_store_long (local.get $arg1) (i32.load offset=48 (local.get $dc)))
+            (call $getcursorpos_store_long (i32.add (local.get $arg1) (i32.const 4))
               (i32.load offset=52 (local.get $dc)))
             (local.set $ok (i32.const 1))))))
     (i32.store offset=0 (global.get $reg_base) (local.get $ok))
