@@ -2184,7 +2184,7 @@ ret/indirect targets are 82% stable. This makes it the best candidate for stack 
 - In the window it is about 0.69 M x86 instructions per 200 batches, about
   0.01% of host instructions. The call-indirect retry tries the head 4
   times and none of them compiles. A/B: 0.00%.
-- Separate finding, open: on main, thread 2 (the sound thread) reads
+- Separate finding, resolved below ("Thread 2 µop churn"): on main, thread 2 (the sound thread) reads
   664-742 K installs and 15-30 kills at exit. Those counters are cumulative
   since boot and come back with the snapshot. Thread 1 reads 1218.
   - A census log of 28800..29000 is 490 MB of thread-2 compile records,
@@ -2193,6 +2193,20 @@ ret/indirect targets are 82% stable. This makes it the best candidate for stack 
     cause.
   - The churn repeats around head 0x86be60, which is retried at a halved
     span, and 0x87256c, which is evicted.
+
+**Thread 2 µop churn (2026-12-13, [uop-tier-design.md §50](../uop-tier-design.md)).**
+- Thread 2 is supersound.dll's Ogg Vorbis decoder. Its µop working set is
+  about 296 KB of programs; a worker arena has 120 KB of code area, so the
+  CLOCK ring evicts what the next decode lap needs. From boot to 28700:
+  578530 installs, 96.4% recompiles, all evicted.
+- Fix: the eviction strike rule (`--uop-evict-strikes`, default on). A head
+  whose program is evicted twice before it ran 4096 blocks stays threaded
+  until a flush-all, once the arena has evicted 2048 programs.
+- Boot to 28700, instructions:u: 6859.8 G to 3021.7 G (-55.95%, medians of 3 interleaved reps; null 0.00%); thread 2 installs 589390 to 2333. The PNG is unchanged.
+- A 512 KB worker arena would hold the whole set (-61.6%); that is the
+  follow-up.
+- Snapshot windows never show this: a load refreezes the workers. Measure
+  thread 2 from boot.
 
 ## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
 
