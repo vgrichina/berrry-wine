@@ -197,6 +197,7 @@
   "lib/guest-rpc.js#pending": "unclassified",
   "lib/guest-rpc.js#rectCache": "unclassified",
   "lib/guest-rpc.js#seenSlots": "unclassified",
+  "lib/guest-rpc.js#sharedWaitDiagnosticBudgets": "transient",
   "lib/guest-rpc.js#tables": "unclassified",
   "lib/guest-thread-host.js#_dllResourceRequests": "unclassified",
   "lib/guest-thread-host.js#_localSendFrames": "unclassified",

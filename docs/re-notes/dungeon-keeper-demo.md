@@ -464,3 +464,12 @@ records and native controller receipts/EOFs before browser close. The exact
 nested deadline is private JS state absent from the permitted read-only surfaces;
 eligibility and original startup history remain unqualified. Zero original
 launches, no synchronization cause claim and no core fix.
+
+## 2026-12-13: actual nested deadline diagnostic (4716)
+
+[Bounded actual deadline/consume/expiry observations](dungeon-keeper-deadline-diagnostic-20261213.md)
+qualify public nested callbacks on sixteen real TIDs, with sampled before/after
+release cases and unchanged default-off behavior. The single original closed
+during pending DLL startup after an erroneous controller lease check: zero
+input, no original semaphore history, no retry or kernel repair. The earlier
+original mouse-wait cause remains UNKNOWN.
