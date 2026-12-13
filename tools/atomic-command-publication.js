@@ -44,4 +44,26 @@ function readJSON(file) {
   }
 }
 
-module.exports = { publishJSON, readJSON };
+// Cooperating rename publishers serialize each immutable final name. Keep the
+// existing hard-link API unchanged for its current users.
+function publishJSONByRename(file, value) {
+  const reservation = file + '.publishing';
+  const temporary = path.join(path.dirname(file), '.' + path.basename(file) + '.' +
+    process.pid + '.' + crypto.randomBytes(12).toString('hex') + '.tmp');
+  fs.mkdirSync(reservation);
+  let created = false;
+  try {
+    if (fs.existsSync(file)) throw new Error('command already published: ' + file);
+    const fd = fs.openSync(temporary, 'wx', 0o600);
+    created = true;
+    try { fs.writeFileSync(fd, JSON.stringify(value) + '\n'); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(temporary, file);
+    created = false;
+  } finally {
+    if (created) fs.unlinkSync(temporary);
+    fs.rmdirSync(reservation);
+  }
+}
+
+module.exports = { publishJSON, publishJSONByRename, readJSON };
