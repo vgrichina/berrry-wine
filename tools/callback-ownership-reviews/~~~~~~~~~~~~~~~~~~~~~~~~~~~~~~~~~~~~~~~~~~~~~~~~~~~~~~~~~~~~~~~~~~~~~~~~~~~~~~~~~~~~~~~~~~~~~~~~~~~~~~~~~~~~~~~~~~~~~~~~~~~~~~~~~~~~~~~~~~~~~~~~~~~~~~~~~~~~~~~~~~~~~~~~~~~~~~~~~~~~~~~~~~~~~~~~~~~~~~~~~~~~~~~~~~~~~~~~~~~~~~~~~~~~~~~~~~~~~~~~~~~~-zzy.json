@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast_hist",
+      "baseSHA256": "c06af408cc27b55357d4de02f0d01b78204f91647c1c13b27e8f36648e2d557d",
+      "sha256": "28603e42015b7b64dea252ddae4fbf48e1715cf890fa6a809bac4ed68055101f",
+      "reason": "Review 20261212 uop-jit-bench (§41 µop JIT study, measurement only): $uop_fast_hist's histogram hook calls $uop_hist_note_pc (per-pc count into an unused arena); $uop_run calls 07k's $uop_jit_dispatch instead of $uop_fast only while $uop_jit_on is set (default off; the committed 07k stub return_calls $uop_fast). No callback, timer, guest entry or lifetime change."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "b42000353af41512656d5c4d2aebbcfef12c299de454a857a1bb855123c0c7dd",
+      "sha256": "55d2d26d8527c0863e6fca04bd10b074c02b84d242f50d867f35f35164f3e82f",
+      "reason": "Review 20261212 uop-jit-bench (§41 µop JIT study, measurement only): $uop_fast_hist's histogram hook calls $uop_hist_note_pc (per-pc count into an unused arena); $uop_run calls 07k's $uop_jit_dispatch instead of $uop_fast only while $uop_jit_on is set (default off; the committed 07k stub return_calls $uop_fast). No callback, timer, guest entry or lifetime change."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/07j-uop-jit.wat",
+      "name": "$uop_jit_eip",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$v"
+        ]
+      ],
+      "sha256": "8cc72ade6b160e400b0f9556d64283852863c7dda58a8ec7b25088a9be6a68cc",
+      "kind": "guest-control",
+      "reason": "Review 20261212 uop-jit-bench: $uop_jit_eip is the single $eip write of generated µop-JIT exits (EXIT/EXITB/EXITR, the same writes $uop_fast makes at those ops), reached only from 07k generated functions while $uop_jit_on is set. No callback, timer, guest entry or lifetime change.",
+      "ownership": "pending"
+    }
+  ]
+}

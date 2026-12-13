@@ -2145,3 +2145,10 @@ Measured on the box (fixed work: batches 340000..377000 of the Training walk, nu
 4. The page's `rgbaRect` and HUD.
 
 For the owner: close the agents' builds, or run them under `taskpolicy -b` / `nice`, before judging fps on the laptop.
+
+## µop hot loops and JIT ceiling (2026-12-12, uop-jit-bench)
+
+The top 4 µop programs (80% of the window's 1.1G µops) are the SoftDrv span/texture loops. They are 73-85% MMX µops and run
+240-4500 iterations per enter, with 2% stack traffic. Only 47.8% of window µops are translatable without MMX, so an AOT
+region JIT that deopts on MMX was neutral (median instructions +0.5%, 3 reps; cycles within noise). Any JIT/superinstruction win here needs MMX translated
+inline first. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.

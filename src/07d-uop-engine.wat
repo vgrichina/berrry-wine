@@ -1540,11 +1540,14 @@
     (call $committed_return_unsupported (i32.const 1))
     (global.set $pending_seen (i32.const 1))
     (loop $L
-      ;; $uop_fast; the hooked $uop_fast_hist while the op histogram is on.
+      ;; $uop_fast; the hooked $uop_fast_hist while the op histogram is on;
+      ;; 07j's $uop_jit_dispatch while the JIT study arms it (§41).
       (local.set $pc
         (if (result i32) (global.get $uop_hist_on)
           (then (call $uop_fast_hist (local.get $pc) (local.get $budget)))
-          (else (call $uop_fast (local.get $pc) (local.get $budget)))))
+          (else (if (result i32) (global.get $uop_jit_on)
+            (then (call $uop_jit_dispatch (local.get $pc) (local.get $budget)))
+            (else (call $uop_fast (local.get $pc) (local.get $budget)))))))
       (local.set $budget (global.get $uop_io_budget))
       (if (i32.eqz (global.get $uop_io_kind)) (then (return (local.get $budget))))
       ;; 3: 113 EXITR left with $eip set and a block charged; the program
@@ -4706,7 +4709,7 @@
       (global.set $eip (i32.load offset=4 (local.get $pc)))
       (global.set $eip (i32.load offset=4 (local.get $pc)))
       (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
-      (block (if (global.get $uop_hist_on) (then (call $uop_hist_note (i32.load (local.get $pc)))))
+      (block (if (global.get $uop_hist_on) (then (call $uop_hist_note_pc (local.get $pc))))
              (local.set $mp (global.get $mmx_pend)))
       (uop-arm-82) (uop-arm-83) (uop-arm-85) (uop-arm-108) (uop-arm-109)))
 
