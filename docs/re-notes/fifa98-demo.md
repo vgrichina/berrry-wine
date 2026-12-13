@@ -886,3 +886,14 @@ Menu header comparisons are retained; the transition cause remains unknown.
 Controller assignment and player response were untested. The failed scope
 closed with memory release, Chrome exit 0 and recorded PID absence; no
 production fix or second original followed.
+
+## 2026-12-13 actual executed menu consumer
+
+[The 4816 consumer diagnosis](fifa98-executed-menu-consumer-20261213.md)
+traces owner 2's mouse stores through main TID 1's reader, queue/menu
+update, target release callback, screen dispatch and executed acceptance
+return with changed active-menu scalar. Raw end-window frames confirm
+Match Select after the full bounded observation. No emulator fault was
+proved. An owned stale-latency assertion stopped before Friendly DOWN;
+its corrected fresh-validation helper passes finite controls, without a
+second original. Keyboard assignment and player response remain untested.
