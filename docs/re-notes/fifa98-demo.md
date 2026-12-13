@@ -863,3 +863,14 @@ EAX 0 for both button dispatches. Seven uncapped endpoints counted no selected
 Win32 mouse queries or DI calls during the bounded interval. No team choices,
 gameplay or production repair followed; the broader 4000 target remains open.
 Evidence: `scratch/runs/fifa98-friendly-settled-consumer-20261213T4792/`.
+
+## 2026-12-13 controller continuation to Stadium Select, assignment unverified
+
+[The bounded first-player-response attempt](fifa98-browser-first-player-response-20261213.md)
+reached England/Italy Controller Select with four blank rows, then Stadium
+Select after one visible first-row left-arrow click. Keyboard Config. 1,
+human assignment and Ready were not observed; it stopped before Play with
+zero original Digit1 or directional inputs. One earlier misidentified circle
+click and the corrected documented team-confirmation click are retained.
+No production fault/repair or player-control qualification was established;
+outer-wrapper SIGTERM and review-latency limitations remain explicit.
