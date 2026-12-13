@@ -1331,7 +1331,8 @@
     (if (call $pipe_create_process
           (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36)))
           (local.get $arg0) (local.get $arg1) (local.get $arg4) (local.get $launch_dir)
-          (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40))))
+          (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40)))
+          (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
       (then
         (global.set $last_error (i32.const 0))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
@@ -3531,8 +3532,12 @@
     ;; bit from the Win32 caller and stop this guest slice immediately; Windows
     ;; would not let the suspended thread execute its next instruction until a
     ;; different thread resumed it.
-    (i32.store offset=0 (global.get $reg_base) (i32.and (local.get $result) (i32.const 0x7FFFFFFF)))
-    (if (i32.ne (i32.and (local.get $result) (i32.const 0x80000000)) (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (i32.eq (local.get $result) (i32.const -1))
+        (then (i32.const -1))
+        (else (i32.and (local.get $result) (i32.const 0x7FFFFFFF)))))
+    (if (i32.and (i32.ne (local.get $result) (i32.const -1))
+                 (i32.ne (i32.and (local.get $result) (i32.const 0x80000000)) (i32.const 0)))
       (then
         (global.set $yield_reason (i32.const 11)) ;; private self-suspend yield
         (global.set $yield_flag (i32.const 1))))

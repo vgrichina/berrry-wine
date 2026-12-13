@@ -400,6 +400,19 @@
   ;; 422: DuplicateHandle
   (func $handle_DuplicateHandle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $duplicate i32) (local $file_duplicate i32) (local $stack_w i32)
+    ;; Child primary-thread aliases must be independent handles on the same
+    ;; durable record. A zero response leaves every other kind's path intact.
+    (local.set $duplicate (call $host_duplicate_primary_thread
+      (call $g2w (i32.load offset=16 (global.get $reg_base)))))
+    (if (local.get $duplicate)
+      (then
+        (if (i32.gt_s (local.get $duplicate) (i32.const 0))
+          (then
+            (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (local.get $duplicate))))
+            (call $pipe_ret (i32.const 1) (i32.const 0) (i32.const 32)))
+          (else (call $pipe_ret (i32.const 0)
+            (i32.sub (i32.const 0) (local.get $duplicate)) (i32.const 32))))
+        (return)))
     ;; A process pseudo handle is contextual, not a transferable identity.
     ;; Ask the host to allocate a handle in the target process's handle table.
     (if (i32.or (i32.eq (local.get $arg1) (i32.const -1))
@@ -2700,7 +2713,7 @@
             (call $g2w (local.get $launch))
             (if (result i32) (local.get $d) (then (call $g2w (local.get $d))) (else (i32.const 0)))
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
-            (call $gl32 (i32.add (local.get $info) (i32.const 28)))))
+            (call $gl32 (i32.add (local.get $info) (i32.const 28))) (i32.const 0)))
           (call $heap_free (local.get $launch))
           (if (local.get $pid)
             (then

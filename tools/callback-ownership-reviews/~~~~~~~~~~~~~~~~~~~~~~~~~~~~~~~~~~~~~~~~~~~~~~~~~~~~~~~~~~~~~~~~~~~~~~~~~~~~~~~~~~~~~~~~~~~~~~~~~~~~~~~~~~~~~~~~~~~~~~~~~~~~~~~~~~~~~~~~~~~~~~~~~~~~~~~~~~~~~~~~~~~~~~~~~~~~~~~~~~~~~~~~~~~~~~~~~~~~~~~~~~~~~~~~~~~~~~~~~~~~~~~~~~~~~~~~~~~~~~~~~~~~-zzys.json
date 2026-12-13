@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "546e298f7e6cc3123791713948318a342bcfb99d023d78775c4f3b9c3d7e63c5",
+      "sha256": "f28cddf6c62943c2243ab074aeae96500a2ebaabc5e51c0c93e2538595462f75",
+      "reason": "CreateSuspended5280 authored process compatibility: flags publish a durable main suspend count before async boot; initialization binds without resetting it. PE mapping is data-only; one promise continuation parks before guest initialization, final public ResumeThread wakes it, and Stop wakes cancellation before ordinary Worker retirement/memory release. Pending termination preserves the published identity. Main scheduler admits no slice while remotely suspended; explicit main ExitThread and all fatal checks remain intact. Default import gains only the flags parameter. No callback ABI, raw-entry return, event namespace, process issuer or close policy is changed. Browser public parent/child qualification and focused lifecycle checks accompany this review; broader callback ownership remains pending. A dedicated child-primary-only same-process SAME_ACCESS duplicate import issues independent aliases and rejects already-closed issued aliases; all other duplicate paths retain their existing handling. No arbitrary access mask or cross-process transfer policy is inferred."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "7065a2511c416edbcf0e8f3cb7c0a76d4a19b30c6ba94f3dbfec620263f118cc",
+      "sha256": "2e5e487c3c4a94bc416138c0f51bf95155e55c5cd9b4ccab9e1143c2885b684d",
+      "reason": "CreateSuspended5280 authored process compatibility: flags publish a durable main suspend count before async boot; initialization binds without resetting it. PE mapping is data-only; one promise continuation parks before guest initialization, final public ResumeThread wakes it, and Stop wakes cancellation before ordinary Worker retirement/memory release. Pending termination preserves the published identity. Main scheduler admits no slice while remotely suspended; explicit main ExitThread and all fatal checks remain intact. Default import gains only the flags parameter. No callback ABI, raw-entry return, event namespace, process issuer or close policy is changed. Browser public parent/child qualification and focused lifecycle checks accompany this review; broader callback ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "ff72c3d7d433927f811642a5c02a91b88dba6d7ddcc13c1dcb56f038066a921d",
+      "sha256": "e66d8103aa233e1391aa08b6903b8171a751d6ef58e036abe3c10ad9c0643120",
+      "reason": "CreateSuspended5280: default process_spawn receives one additional creationFlags i32; continues returning 0 outside process-capable hosts. No callbacks, lifetimes or guest execution change; browser owner handles suspension separately. Broader callback ownership remains pending. Adds a default-zero duplicate_primary_thread hook for the browser-specific primary alias path; other hosts retain their existing path."
+    }
+  ]
+}

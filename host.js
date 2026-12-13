@@ -2585,7 +2585,7 @@ class WineAssembly {
     // attached before its first slice. Synchronous: the launch is
     // fire-and-forget, and frames sent before the child runs wait in its
     // wire's inbox. 0 = "cannot", and the guest falls back to its old path.
-    h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd) => {
+    h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd, creationFlags) => {
       // Set before launch/fallback or any asynchronous child initialization.
       WineAssembly._threadSnapshotSystemIncomplete = true;
       // An ordinary CreateProcess (no redirected std handles) is a child too
@@ -2596,7 +2596,7 @@ class WineAssembly {
       // launch through shell_execute. The registry needs no merge: every
       // instance on the page shares one store.
       const pipes = count > 0;
-      if (!pipes && !forceSpawn && !self.spawnProcesses) return 0;
+      if (!pipes && !forceSpawn && !self.spawnProcesses && !(creationFlags & 4)) return 0;
       const shell = window.wineShell;
       const Vlan = window.VlanWire;
       if (!shell || !shell.launchVfsExe) return 0;
@@ -2642,8 +2642,11 @@ class WineAssembly {
       // PROCESS_INFORMATION's E5 handle names the child's primary thread,
       // independently of the E4 process handle. Retain the same record through
       // attachment and memory release, including after E4 is closed.
-      rec.object.mainThread = { tid: 0, win32Tid: 1, state: 'active', isMain: true };
-      self.threadManager._threadHandleAliases.set(0x00E50000 | (pid & 0xFFFF), rec.object.mainThread);
+      rec.object.mainThread = { tid: 0, win32Tid: 1, state: 'active', isMain: true,
+        suspendCount: (creationFlags & 4) ? 1 : 0, childPrimary: true };
+      const primaryHandle = 0x00E50000 | (pid & 0xFFFF);
+      (self._issuedPrimaryThreadHandles ||= new Set()).add(primaryHandle);
+      self.threadManager._threadHandleAliases.set(primaryHandle, rec.object.mainThread);
       const beforeRun = async (child) => {
         child._processObject = rec.object;
         rec.object.pending = false;
@@ -3050,6 +3053,28 @@ class WineAssembly {
     // Wire thread/event imports to ThreadManager
     h.create_thread = (s, p, sz, flags, threadIdWa, creatorTid) => self.threadManager
       ? self.threadManager.createThread(s, p, sz, flags, threadIdWa, creatorTid) : 0;
+    // Independent aliases of a child primary use the parent's existing table.
+    h.duplicate_primary_thread = (stackWa) => {
+      const frame = new DataView(self.memory.buffer, stackWa >>> 0, 32);
+      const source = frame.getUint32(8, true);
+      const primary = self.threadManager?._resolveThreadHandle(source);
+      if (!primary?.childPrimary) return self._issuedPrimaryThreadHandles?.has(source) ? -6 : 0;
+      const options = frame.getUint32(28, true);
+      const sameProcess = handle => self._processHandleEntry(handle)?.object === self._processObject;
+      let result;
+      if (!sameProcess(frame.getUint32(4, true)) || !sameProcess(frame.getUint32(12, true))) result = -50;
+      else if (options & ~3) result = -87;
+      // Thread access-bearing issuance is outside this primary scheduling
+      // repair. Qualify SAME_ACCESS rather than guess a Win98 rights policy.
+      else if (!(options & 2)) result = -50;
+      else {
+        result = self.threadManager._allocateThreadHandle();
+        self.threadManager._threadHandleAliases.set(result, primary);
+        self._issuedPrimaryThreadHandles.add(result);
+      }
+      if (options & 1) self.threadManager.closeSyncHandle(source);
+      return result;
+    };
     h.duplicate_current_thread = (tid) => self.threadManager ? self.threadManager.duplicateCurrentThread(tid) : 0;
     h.suspend_thread = (handle) => self.threadManager ? self.threadManager.suspendThread(handle) : 0xFFFFFFFF;
     h.resume_thread = (handle) => self.threadManager ? self.threadManager.resumeThread(handle) : 0xFFFFFFFF;
@@ -3374,6 +3399,17 @@ class WineAssembly {
     if (this._d3dimGpsObservation) await this._d3dimGpsObservation.cancel('process-reinitialized');
     this._d3dimGpsObservation=null;
     this._d3dimPublicationJoin?.retire('process-reinitialized');
+    // A published child can be terminated before the shell reaches init.
+    // Never replace that identity and boot a second, untracked incarnation.
+    if (this._processObject.pending) {
+      if (this._processObject.exited) {
+        const error = new Error('Startup canceled: child terminated before init');
+        error.name = 'AbortError';
+        throw error;
+      }
+      this._processObject.wine = this;
+      this._processObject.pending = false;
+    }
     if (this._processObject.exited) {
       this._processObject = { wine: this, exited: false, exitCode: 259 };
       delete this._exitCode;
@@ -3841,7 +3877,9 @@ class WineAssembly {
       },
     });
     if (this._processObject.mainThread) {
-      Object.assign(this._processObject.mainThread, this.threadManager._mainThreadState);
+      // Suspend/Resume may already have used the parent's primary handle.
+      const suspendCount = this._processObject.mainThread.suspendCount || 0;
+      Object.assign(this._processObject.mainThread, this.threadManager._mainThreadState, { suspendCount });
       this.threadManager._mainThreadState = this._processObject.mainThread;
     } else this._processObject.mainThread = this.threadManager._mainThreadState;
     const serviceCooperativeDllYield = ex => ProcessBoot.serviceLoadLibraryYieldSync({
@@ -4532,6 +4570,9 @@ class WineAssembly {
       ProcessBoot.applyVirtualAllocTop(this.instance.exports, this.virtualAllocTop);
     }
 
+    // load_pe only maps the image/TLS data; it executes no guest callback.
+    // Park before any subsequent DLL/TLS initializer or guest entry can run.
+    await this._awaitPrimaryStartupResume();
     this._applyExeCompatibilityPatches(exeName, opts.launchPrefs);
 
     // A 16-bit task's DLLs go into the same selector arena its own segments
@@ -5099,6 +5140,28 @@ class WineAssembly {
     }
   }
 
+  async _awaitPrimaryStartupResume() {
+    const primary = this._processObject.mainThread;
+    const signal = this._launchTransfer?.signal;
+    const cancel = () => this.stop();
+    if (primary?.suspendCount > 0) {
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        if (signal?.aborted) cancel();
+        while (!this._stopped && !this._processObject.exited && primary.suspendCount > 0) {
+          await new Promise(resolve => { primary._wakeStartup = resolve; });
+          delete primary._wakeStartup;
+        }
+      } finally { signal?.removeEventListener('abort', cancel); }
+    }
+    this._throwIfStartupStopped('primary suspension');
+    if (this._processObject.exited) {
+      const error = new Error('Startup canceled: primary process exited');
+      error.name = 'AbortError';
+      throw error;
+    }
+  }
+
   async loadDlls(dllPaths) {
     if (!this.instance) return;
     const _loadDlls = (typeof DllLoader !== 'undefined' && DllLoader.loadDlls) || (typeof loadDlls === 'function' && loadDlls);
@@ -5136,6 +5199,7 @@ class WineAssembly {
       return item;
     }));
     const readyConfigs = configs.filter(Boolean);
+    await this._awaitPrimaryStartupResume();
     const exeBytes = this._exeBytes;
     this._inDllInit = true;
     const opts = {};
@@ -5793,6 +5857,7 @@ class WineAssembly {
     }
     this._lastInputEvent = null;
     const primaryThread = this._processObject.mainThread;
+    primaryThread?._wakeStartup?.();
     if (primaryThread && primaryThread.state !== 'exited') {
       primaryThread.state = 'exited';
       primaryThread.exitCode = (this._exitCode ?? 0) >>> 0;
@@ -5803,6 +5868,7 @@ class WineAssembly {
       this._processObject.wine = null;
     }
     this._processAliases.clear();
+    this._issuedPrimaryThreadHandles?.clear();
     this._children?.clear();
     if (this._processSendEndpoint && this.renderer?._processSendBroker) {
       this.renderer._processSendBroker.retire(this._processSendEndpoint);
@@ -6809,6 +6875,8 @@ class WineAssembly {
           const mainThread = self.threadManager?._mainThreadState;
           if (mainThread?.state === 'exited' && mainThread._exitRequested)
             return { eip: 0, yield: 2, blocks: 0, ms: 0 };
+          if (self._isMainExecutionSuspended() && !self._workerMainSelfSuspend)
+            return { mainSuspended: true, blocks: 0, ms: 0 };
           if (self.guestWorker.link.threadSendDepth > 0)
             return { threadSendPending: true, blocks: 0, ms: 0 };
           if(self.guestWorker.link._waveOffer) return {...self._workerLastSlice,blocks:0,ms:0,waveOfferPending:true};
@@ -7033,7 +7101,7 @@ class WineAssembly {
         self._presentAtBoundary(perf);
 
         const mainThread = self.threadManager?._mainThreadState;
-        if (!r.threadSendPending && !r.waveOfferPending && !r.eip && r.yield === 2 && mainThread?._exitRequested) {
+        if (!r.mainSuspended && !r.threadSendPending && !r.waveOfferPending && !r.eip && r.yield === 2 && mainThread?._exitRequested) {
           if (mainThread.state !== 'exited') self.threadManager.completeMainThreadExit(self.guestWorker.link);
           const code = self.threadManager.processThreadExitCode();
           if (code !== null) {
@@ -7045,7 +7113,7 @@ class WineAssembly {
         }
         const mainExited = mainThread?.state === 'exited' && mainThread._exitRequested;
 
-        if (!mainExited && !r.threadSendPending && !r.eip && !r.yield) {
+        if (!mainExited && !r.mainSuspended && !r.threadSendPending && !r.eip && !r.yield) {
           self.logToUI(`--- Program exited (worker) --- ${self._exitSiteText(r)}`);
           self.stop({ repaint: false });
           return;
@@ -7062,7 +7130,7 @@ class WineAssembly {
           // Only siblings execute now; the main Worker remains a service
           // endpoint until the ordinary process retirement joins every owner.
           self._workerIdleMs = Math.max(self._workerIdleMs || 0, 2);
-        } else if (r.waveOfferPending || r.threadSendPending) {
+        } else if (r.mainSuspended || r.waveOfferPending || r.threadSendPending) {
           // The cached result describes the interrupted frame, not the current
           // owning EIP/ESP. Never complete a wait or handle another old yield
           // until the exact offer's accepted/not-admitted reply is known.
