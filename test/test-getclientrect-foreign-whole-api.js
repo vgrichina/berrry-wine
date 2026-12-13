@@ -173,6 +173,12 @@ async function actor(module, pid, renderer) {
 
   function query(t, hwnd, dimensions, p = direct + 31) {
     stats.current = {pid,tid:t.get_current_thread_id(),hwnd,dimensions,p}; stats.cases++;
+    // Independent byte stores/loads prove authority before exercising the API.
+    if(dimensions) {
+      const bytes=Buffer.from(Array.from({length:16},(_,i)=>(i*31+97)&255));
+      put(t,p,bytes);eq(read(t,p,16),bytes,'positive per-byte output RW authority');
+      stats.positiveRW=(stats.positiveRW||0)+1;
+    }
     const model = new Map();
     guards.forEach(v=>{v.fill(v.seed);for(let i=0;i<v.n;i++)model.set(key(v.g+i),v.seed[i]);});
     if(dimensions) {
@@ -192,7 +198,7 @@ async function actor(module, pid, renderer) {
     guards.forEach((v,j)=>verify(()=>eq(v.read(),Buffer.from(Array.from({length:v.n},(_,i)=>model.get(key(v.g+i)))),'all RECT/decoy bytes '+j)));
     if(p>=0x80000000&&p<0x81000000) {
       const writes=trace.filter(r=>r[0]==='shared_heap'&&(r[1]===10||r[1]===11));
-      verify(()=>eq(writes.map(r=>[r[1],r[2]>>>0,r[3]]),dimensions?[0,4,8,12].map(o=>[11,p+o,4]):[],'left top right bottom scalar stores'));
+      verify(()=>eq(writes.map(r=>[r[1],r[2]>>>0,r[3]]),dimensions?[0,4,8,12].flatMap(o=>[10,11].flatMap(op=>Array.from({length:4},(_,i)=>[op,p+o+i,1]))):[],'left top right bottom admitted byte stores'));
     }
     if(!dimensions)verify(()=>eq(trace.filter(r=>r[0]==='get_window_client_size'),[],'invalid skips size work'));
   }
@@ -203,17 +209,13 @@ async function actor(module, pid, renderer) {
     eq(api(t,'GetLastError'),0x76543210,'NULL LastError');eq(Buffer.from(mem.slice(0,256)),expected,'NULL final bottom quiet sink/full guards');
   }
   function fault(t,hwnd,role) {
-    const [kind,axis]=role.split('-'),index=['left','top','right','bottom'].indexOf(axis);assert(index>=0);
-    let tail,n,p;
-    if(kind==='tail') {
-      tail=api(e,'HeapAlloc',[heap,8,64]);assert(tail);blocks.push(tail);n=64;p=tail+n-(index*4+3);
-    }else if(kind==='adjacent') {
-      tail=shared;n=128;p=tail+64-(index*4+1);
-    }else {
-      // An actual rounded one-byte allocation has eight writable bytes.
-      // Left/top cuts cover its per-DWORD authority; tail roles cover all four.
-      tail=rounded;n=128;p=tail+({left:5,top:1}[axis]);assert(Number.isInteger(p));
-    }
+    const [kind,axis,cutText='3']=role.split('-'),index=['left','top','right','bottom'].indexOf(axis),cut=Number(cutText);assert(index>=0&&cut>=1&&cut<=3);
+    // Only missing bytes are faults. Rounded extents and allocation boundaries
+    // with fully writable bytes belong to positive whole-RECT coverage.
+    const tail=api(e,'HeapAlloc',[heap,8,64]);assert(tail);blocks.push(tail);let n=64;
+    if(kind==='rounded'){const q=api(e,'HeapAlloc',[heap,8,1]);eq(q,tail+64,'actual terminal rounded allocation');blocks.push(q);n+=8;}
+    else assert.equal(kind,'tail');
+    const p=tail+n-(index*4+cut);
     put(e,tail,Buffer.alloc(n,0xa7));api(t,'SetLastError',[0x76543210]);trace.length=0;
     api(t,'GetClientRect',[hwnd,p],true);
     const expected=Buffer.alloc(n,0xa7),values=[0,0,180,160];
@@ -221,11 +223,12 @@ async function actor(module, pid, renderer) {
     eq(authorityRead(tail,n),expected,'per-DWORD atomicity/completed prefix');
     eq(t.test_get_last_error()>>>0,0x76543210,'terminal LastError');eq(t.guest_span_cursor_bytes(),0,'no pending span');
     const accesses=trace.filter(r=>r[0]==='shared_heap'&&(r[1]===10||r[1]===11));
-    eq(accesses.map(r=>[r[1],r[2]>>>0,r[3]]),Array.from({length:index+1},(_,i)=>[11,p+i*4,4]),'terminal left top right bottom order');
+    eq(accesses.map(r=>[r[1],r[2]>>>0,r[3]]),[...Array.from({length:index},(_,j)=>[10,11].flatMap(op=>Array.from({length:4},(_,i)=>[op,p+j*4+i,1]))).flat(),...Array.from({length:cut+1},(_,i)=>[10,p+index*4+i,1])],'terminal left top right bottom order; all admitted bytes before first write');
     stats.terminalRole=role;stats.terminalSpanCursor=0;
   }
   return {e,memory,renderer,trace,hooks,custom,framed,wide,extended,superclass,create,destroy,api,thread,init,setup,query,nullQuery,
     text,read,put,authorityRead,direct,cleanup,fault,key,hash:()=>sha(mem),token:()=>shared+16,
+    splits:()=>['adjacent','rounded'].flatMap(kind=>Array.from({length:4},(_,field)=>Array.from({length:3},(_,i)=>({kind,field,cut:i+1,p:(kind==='adjacent'?shared+64:rounded+8)-field*4-i-1}))).flat()),
     outputs:()=>[direct+31,shared+16,shared+52,shared+56,shared+60,shared+64,rounded,rounded+4,rounded+8,
       bits+31,0x30800fff,0x30200ff4,0x30200ffc,...Array.from({length:15},(_,i)=>0x30010000-i-1)],
     state:()=>['WND_RECORDS','WND_LOOKUP_RETIRED','WND_LOOKUP_GENERATIONS','CONTROL_TABLE','CLIENT_RECT'].map(n=>[n,sha(Buffer.from(memory.buffer,BASE[n],SIZE[n]))])};
@@ -275,6 +278,12 @@ async function main() {
     }
     stats.foreignBaseline=stats.cases;
     if(flags.has('--dimensions'))return;
+    if(flags.has('--split')) {
+      a.setup();b.setup();const field=process.argv.find(s=>s.startsWith('--field='))?.slice(8)||'left';
+      const index=['left','top','right','bottom'].indexOf(field);assert(index>=0);
+      const p=a.token()+47-index*4;
+      a.query(a.e,domains.find(d=>d.owner===b).h,[181,163],p);return;
+    }
     a.setup();b.setup();const metadata=[a.state(),b.state()];
     for(const caller of [a,b]) {
       const other=domains.find(d=>d.owner!==caller&&d.label==='caption');
@@ -285,6 +294,17 @@ async function main() {
       }
       for(const p of caller.outputs())for(const d of [other,domains.find(d=>d.owner===caller&&d.label==='child')])caller.query(caller.e,d.h,d.dimensions,p);
       for(const d of domains.filter(d=>d.owner!==caller&&['native STATIC','superclass','tiny native child'].includes(d.label)))for(const p of caller.outputs().slice(0,9))caller.query(caller.e,d.h,d.dimensions,p);
+      // Compact covering matrix: every field and byte cut in both actual
+      // allocation layouts, both caller memories, real thread ids and rejoin.
+      let splitIndex=0;
+      for(const split of caller.splits()) {
+        const tid=splitIndex++%16+1,t=caller.thread(tid);eq(caller.api(t,'GetCurrentThreadId'),tid,'split real TID');
+        stats.split={pid:caller.e.get_process_id(),tid,...split};
+        caller.query(t,other.h,other.dimensions,split.p);
+        caller.init(t,tid);caller.query(t,other.h,other.dimensions,split.p);
+        stats.splitCases=(stats.splitCases||0)+2;
+      }
+      delete stats.split;
       for(const h of [0,0x7bad1234])caller.query(caller.e,h,null,caller.outputs()[4]);
     }
     for(const caller of [a,b]) {
@@ -301,6 +321,21 @@ async function main() {
     eq(b.api(b.e,'GetClientRect',[domains[0].h,shared+8]),1,'cross-process shared output BOOL');
     const expected=Buffer.from(buf);[0,0,181,163].forEach((v,i)=>expected.writeInt32LE(v,8+i*4));
     eq(a.authorityRead(shared,40),expected,'cross-process whole RECT authority');eq(a.hash(),ownerHash,'owner linear memory untouched');
+    for(const owner of [a,b]) {
+      const caller=owner===a?b:a,target=domains.find(d=>d.owner===owner&&d.label==='caption');
+      const immutable=owner.hash(),t=caller.thread(16);
+      for(const split of owner.splits()) {
+        const p=split.p,bytes=Buffer.from(Array.from({length:24},(_,i)=>(i*19+71)&255));
+        owner.put(t,p-4,bytes);eq(owner.read(t,p-4,24),bytes,'other-process split per-byte RW authority');
+        const expected=Buffer.from(bytes);[0,0,...target.dimensions].forEach((v,i)=>expected.writeUInt32LE(v,4+i*4));
+        caller.api(t,'SetLastError',[0x76543210]);
+        eq(caller.api(t,'GetClientRect',[target.h,p]),1,'other-process split whole BOOL');
+        eq(caller.api(t,'GetLastError'),0x76543210,'other-process split LastError');
+        eq(owner.authorityRead(p-4,24),expected,'other-process full RECT and both guards');
+        caller.init(t,16);stats.crossProcessSplitCases=(stats.crossProcessSplitCases||0)+1;
+      }
+      eq(owner.hash(),immutable,'other-process split leaves allocation owner linear memory immutable');
+    }
     for(const owner of [a,b]) {
       const local=domains.filter(d=>d.owner===owner),root=local[0];
       eq(owner.api(owner.e,'SetWindowPos',[root.h,0,103,307,211,137,0x14]),1,'public resize');root.dimensions=[211,137];
@@ -342,11 +377,11 @@ async function main() {
   }finally{b?.cleanup();a.cleanup();stats.closed=true;}
 }
 async function suite() {
-  if(['--whole','--ordinary','--dimensions','--fault'].some(f=>flags.has(f)))return main();
+  if(['--whole','--ordinary','--dimensions','--split','--fault'].some(f=>flags.has(f)))return main();
   const {spawnSync}=require('node:child_process'),file=process.argv.slice(2).find(a=>!a.startsWith('--'))||process.env.WINE_TEST_WASM||'build/wine-assembly.wasm';
-  const roles=['tail-left','tail-top','tail-right','tail-bottom','adjacent-left','adjacent-top','adjacent-right','adjacent-bottom','rounded-left','rounded-top'];
+  const roles=['tail','rounded'].flatMap(kind=>['left','top','right','bottom'].flatMap(axis=>[1,2,3].map(cut=>kind+'-'+axis+'-'+cut)));
   for(const mode of [['--whole'],...roles.map(role=>['--fault','--role='+role])]) {
     const c=spawnSync(process.execPath,[__filename,file,...mode],{stdio:'inherit',timeout:90000});assert.equal(c.error,undefined);assert.equal(c.signal,null);assert.equal(c.status,0,mode.join(' '));
-  }stats.freshProcesses=11;stats.closed=true;
+  }stats.freshProcesses=25;stats.closed=true;
 }
 if(require.main===module)suite().then(()=>{console.log(JSON.stringify(stats));assert.equal(stats.failures.length,0,'whole GetClientRect contract');}).catch(err=>{console.error(err.stack||err);console.log(JSON.stringify(stats));process.exitCode=1;});

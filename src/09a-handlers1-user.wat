@@ -732,11 +732,11 @@
       (if (result i32) (i32.eq (local.get $owner_state) (i32.const 1))
         (then (call $host_getclientrect_foreign (local.get $arg0) (i32.const 1)))
         (else (call $wnd_get_client_size_packed (local.get $arg0)))))
-    (call $gs32 (local.get $arg1) (i32.const 0))       ;; left
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0))   ;; top
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
+    (call $getwindowrect_store_long (local.get $arg1) (i32.const 0))       ;; left
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0))   ;; top
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 8))
       (i32.and (local.get $cs) (i32.const 0xFFFF)))     ;; right = clientW
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 12))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 12))
       (i32.shr_u (local.get $cs) (i32.const 16)))       ;; bottom = clientH
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)
