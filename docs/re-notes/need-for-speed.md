@@ -18,6 +18,8 @@ The [2026-12-13 downstream vehicle-consumer audit](nfs2se-vehicle-throttle-consu
 
 The [2026-12-13 anchored execution discovery](nfs2se-anchored-vehicle-discovery-20261213.md) observes actual TID 1 car control, alternate force, velocity stores and physics RET, alongside TID 8 command/queue activity. Original scalar-read coverage was unqualified because its address is inside a block; independent warmed-code controls reproduce that observer limitation. The guard issued zero Up pulses. Acceleration and the earlier zero-entry cause remain unknown; no core change or retry was made.
 
+The [2026-12-13 block-safe force observer](nfs2se-block-safe-force-chain-20261213.md) preserves the original interior layout and qualifies actual postmultiply results through 43 authored browser cases. Its sole fresh default original received actual SIGTERM before neutral race qualification or observer arm, with zero Up pulses. The original held producer/selected-car/force/velocity chain and Stop memory acknowledgment remain unknown; no emulator fix or retry was made.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
