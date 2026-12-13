@@ -1236,8 +1236,11 @@
     ;; Actual execution, after list capture. No argument/payload inspection.
     (if (global.get $gl_submission_limit) (then
       (if (i32.or (i32.le_u (local.get $op) (i32.const 7))
-          (i32.or (i32.eq (local.get $op) (i32.const 20))
-            (i32.eq (local.get $op) (i32.const 0x10002)))) (then
+          (i32.or (i32.le_u (i32.sub (local.get $op) (i32.const 20)) (i32.const 2))
+            (i32.or (i32.eq (local.get $op) (i32.const 142))
+              (i32.or (i32.eq (local.get $op) (i32.const 102))
+                (i32.or (i32.eq (local.get $op) (i32.const 108))
+                  (i32.eq (local.get $op) (i32.const 0x10002))))))) (then
         (call $gl_submission_note (i32.const 4) (local.get $op))))))
     (if (call $gl_index_command (local.get $op) (local.get $stack)) (then (return (i32.const 0))))
     (if (call $gl_g1_validate (local.get $op) (local.get $stack)) (then (return (i32.const 0))))

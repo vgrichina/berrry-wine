@@ -69,6 +69,8 @@ if(require.main===module)(async()=>{
    a.equal(image.data[i+2],0);a.equal(image.data[i+3],255);if(expected)green++;
  }
  if(enabled&&mode!=='cap'){
+   a.equal(rows.filter(r=>r.site===4&&r.detail===142).length,
+     ['no-redraw','compile-only'].includes(mode)?1:2,'actual glRectf execution hook must precede lowering');
    const restores=operations.filter(r=>r.name==='StretchBlt');a.equal(restores.length,4);
    const restore=restores[1].order,save=restores[2].order,interval=rows.filter(r=>r.order>restore&&r.order<save);
    const primitive=rows.filter(r=>r.site===5);
