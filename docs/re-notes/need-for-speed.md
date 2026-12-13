@@ -12,6 +12,8 @@ The [2026-12-12 shared-observation diagnostic](nfs2se-cross-worker-observation-o
 
 The [2026-12-13 bounded transition diagnostic](nfs2se-bounded-throttle-transition-20261213.md) directly samples the neutral command byte after its store. Its sole trusted Up pulse lacked a complete held chain because the callback-entry predicate was misconfigured; corrected six-argument authored controls pass, but original held input and throttle root cause remain unknown.
 
+The [2026-12-13 stack-qualified chain](nfs2se-stack-qualified-throttle-chain-20261213.md) proves original DOWN/UP RET24, held-table 1 → reader/direct-store 255 → released 0 on separate actual creator/consumer threads. Its single 1120.635 ms Up still leaves gear 1 at 0 MPH; the command consumer works under diagnostic timing, while downstream throttle/physics remains unknown. No emulator fix was made.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
