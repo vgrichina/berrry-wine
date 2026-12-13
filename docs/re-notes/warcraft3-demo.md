@@ -3488,3 +3488,20 @@ runtime/render/memory/audio retirement,24runtime PIDs absent. A separate
 command-waiter143 of unknown cause is retained; the detached original continues
 its already-issued sequence without retry. No second original or stale contact.
 [Helper tests, original failure, identity and closure](warcraft3-banner-checkpoint-save-export-order-20261213.md).
+
+## Ordinary Save runtime diagnosis, 13 December 2026 (5024)
+
+One published original restored unchanged4940 normally and completed both an
+early scout Save (`cause5024`,1,779,393bytes) and the closest camp/learned
+Chain Lightning Save (`camp5024`,1,949,008bytes). Both exact profile/save sets
+were exported while live and host-hash/reread verified before normal Stop.
+Neither new export has been restore-tested;4940 remains verified restore input.
+
+Bounded public file metadata and read-only executed EIP/stack/slice diagnostics
+were armed before Save. Camp Save showed advancing compute, successful writes
+and normal close, then Saving disappeared about5seconds later.5004's retained
+451.921seconds of stable-size visible Saving has no comparable execution trace;
+its cause remains unresolved.4988 remains a completed Save with export-order
+failure. No speculative emulator change, extra original or postfix run.
+Normal native0/Stop runtime-render-memory-audio retirement/28runtime PIDs absent.
+[Diagnostic boundary, exact identities and exports](warcraft3-saving-stall-runtime-root-cause-20261213.md).
