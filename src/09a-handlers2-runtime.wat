@@ -1155,6 +1155,17 @@
       (then (call $io_block (i32.const 0)) (return (i32.const 1))))
     (i32.const 0))
 
+  ;; Default integers retain caller guest pointers and the unmodified DWORD
+  ;; default. The existing filename stays host-owned, including wide decoding.
+  (func $ini_default_integer_result (param $app i32) (param $key i32)
+      (param $default i32) (param $wide i32) (result i32)
+    (if (i32.eq (call $host_ini_read_result (i32.const 8)
+          (local.get $app) (local.get $key) (local.get $default)
+          (i32.const 0) (i32.const 0) (global.get $win_ini_name_ptr) (local.get $wide)
+          (global.get $reg_base) (global.get $current_thread_id)) (i32.const 997))
+      (then (call $io_block (i32.const 0)) (return (i32.const 1))))
+    (i32.const 0))
+
   ;; Private integer inputs retain guest addresses; the DWORD default is never
   ;; translated. Keep the existing atomic result cell and IO_WAIT retry path.
   (func $ini_private_integer_result (param $app i32) (param $key i32)

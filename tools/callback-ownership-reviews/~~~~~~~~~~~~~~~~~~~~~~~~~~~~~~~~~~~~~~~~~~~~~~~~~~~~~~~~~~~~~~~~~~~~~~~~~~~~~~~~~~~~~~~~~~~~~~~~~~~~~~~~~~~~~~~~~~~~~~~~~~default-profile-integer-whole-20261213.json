@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "ab667850264e76109ea4d8fad7a96d4c89a10c5207f6eb0e129bc9870b0d5328",
+      "sha256": "0e9e236a7d0b2be3e1f168aef4d867a0dc96a77422ba0138780ecc1fd35b016f",
+      "reason": "Run default-profile-integer-whole-api-mapping-fix-20261213T4664: default integer kind 8 reads two caller strings using existing guest byte authority and retains existing host filename decoding. Kind 8 keeps readiness and consumption in the same invocation, unmodified DWORD default/result cell, pending and error propagation. No new callbacks or retained contexts. Private kinds 3..6, default string kind 7, setter modes 2/3, filename selection, parser and provider lifecycle unchanged. General invocation ownership remains pending."
+    }
+  ]
+}
