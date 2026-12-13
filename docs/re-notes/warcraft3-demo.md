@@ -3542,3 +3542,22 @@ progress is claimed. No emulator cause/fix or second original;5004remainsUNKNOWN
 Normal Stop retires runtime/render/memory/audio; native1 reflects the Save
 guard, all34recorded owned PIDs absent. See [race tests, exact progress, save
 limits and closure](warcraft3-atomic-inbox-river-progress-20261213.md).
+
+## Deferred Saving diagnosis: ordinary Save nonreproduction (5072)
+
+One published original restored the exact5024 camp through ordinary Load Game,
+recalled all four, crossed the river, defeated the murlocs and picked up Potion
+of Mana. Actual tooltip and narrator verify pickup; all four survive and Thrall
+returns to550HP330mana. A fresh `river5072` Save completes before the deferred
+45second visible-Saving/stable-selected-metadata diagnostic gate. **No execution
+observer was armed and zero live EIP/wait/stack samples were taken.**
+
+Saving disappeared, three stable not-Saving samples passed, and the unchanged
+three selected files were live-exported/hash-reread verified before normal Stop.
+The new2,062,343byte Save has SHA-256
+`0d5bec8a0fb413736d70ea943139172e68ed754227d9ac2dc536a39f44823584`;
+it is not restore-tested. All70atomic commands accepted once and replied.
+Normal Stop retires runtime/render/memory/audio; native0/no leaks. No second
+original, emulator cause/regression/fix or postfix run. The repeated5004/5052
+stall remains UNKNOWN; this success establishes no scheduling or observer cause.
+See [deferred gate, actual route and nonreproduction boundaries](warcraft3-deferred-saving-stall-nonreproduction-20261213.md).
