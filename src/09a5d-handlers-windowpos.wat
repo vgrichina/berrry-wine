@@ -16,6 +16,22 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))  ;; stdcall, 3 args
   )
 
+  ;; MapWindowPoints alone needs the foreign owner's nonclient offset. The
+  ;; existing window-screen path already resolves foreign parent chains via
+  ;; get_window_rect; its local CLIENT_RECT lookup cannot see another memory.
+  (import "host" "map_window_points_nc"
+    (func $host_map_window_points_nc (param i32 i32) (result i32)))
+  (func $map_window_points_origin (param $hwnd i32) (param $axis i32) (result i32)
+    (local $origin i32)
+    (local.set $origin
+      (if (result i32) (local.get $axis)
+        (then (call $wnd_client_screen_y (local.get $hwnd)))
+        (else (call $wnd_client_screen_x (local.get $hwnd)))))
+    (if (i32.eq (call $wnd_table_find (local.get $hwnd)) (i32.const -1))
+      (then (local.set $origin (i32.add (local.get $origin)
+        (call $host_map_window_points_nc (local.get $hwnd) (local.get $axis))))))
+    (local.get $origin))
+
   ;; 140: MapWindowPoints(hWndFrom, hWndTo, lpPoints, cPoints) → int
   ;; Translate an array of POINTs from hWndFrom's client space into hWndTo's.
   ;; hWndFrom/hWndTo==NULL means screen coordinates. Return packs dx/dy in
@@ -24,11 +40,11 @@
     (local $dx i32) (local $dy i32)
     (local $i i32) (local $p i32) (local $ga i32)
     (local.set $dx (i32.sub
-      (call $wnd_client_screen_x (local.get $arg0))
-      (call $wnd_client_screen_x (local.get $arg1))))
+      (call $map_window_points_origin (local.get $arg0) (i32.const 0))
+      (call $map_window_points_origin (local.get $arg1) (i32.const 0))))
     (local.set $dy (i32.sub
-      (call $wnd_client_screen_y (local.get $arg0))
-      (call $wnd_client_screen_y (local.get $arg1))))
+      (call $map_window_points_origin (local.get $arg0) (i32.const 1))
+      (call $map_window_points_origin (local.get $arg1) (i32.const 1))))
     ;; Apply to each POINT (or RECT = 2 POINTs, caller picks cPoints)
     (local.set $i (i32.const 0))
     (local.set $ga (local.get $arg2))

@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 317,
+  "count": 318,
   "sigs": {
     "log": {
       "params": [
@@ -2936,6 +2936,15 @@
     "bass_music_control": {
       "params": [
         "i32",
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "map_window_points_nc": {
+      "params": [
         "i32",
         "i32"
       ],
