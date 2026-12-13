@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "b98926dcfc4d3c28aff41e64b593f64b491763a1e2908661ee17c999bb277c2b",
+      "sha256": "262310c5e53bff379d3d54bf1c0d3b58fc2cee464493d55a37dfb9e21e104ab7",
+      "reason": "2026-12-13 relative-to-absolute mouse bridge: only guard the synchronous per-memory absolute point publication in handleMouseMove against relative motion. No added callbacks, scheduling, retained context, ownership transitions, guest calls or queue changes. Relative counts and virtual cursor still follow existing paths; an unlocked absolute sample now uses its physical anchor instead of a prior virtual displacement. Public authored checked PE DirectInput consumers across real TIDs 1..16 and trusted Chromium lock/unlock reproduce the original residual and qualify this guard; existing pointer, clip and focus tests retain established behavior. General callback ownership remains pending. Run quake3-mouse-lock-loss-transition-fix-20261213T4604."
+    }
+  ]
+}
