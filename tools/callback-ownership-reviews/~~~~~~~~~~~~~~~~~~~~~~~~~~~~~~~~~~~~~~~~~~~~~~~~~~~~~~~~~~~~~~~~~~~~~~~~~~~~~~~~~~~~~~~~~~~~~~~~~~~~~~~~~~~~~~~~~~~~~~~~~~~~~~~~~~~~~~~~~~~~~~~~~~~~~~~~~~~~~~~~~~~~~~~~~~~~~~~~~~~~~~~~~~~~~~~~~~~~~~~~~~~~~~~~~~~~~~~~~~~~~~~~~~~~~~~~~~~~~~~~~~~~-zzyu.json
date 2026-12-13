@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "e66d8103aa233e1391aa08b6903b8171a751d6ef58e036abe3c10ad9c0643120",
+      "sha256": "31037ebaa202f6e95d9badaa65e23d15498c5aeb80a5cfbaec47d6ac15445222",
+      "reason": "OpenProcessResume5292 default single-process reference metadata preserves requested supported query/synchronize/set-info/duplicate/terminate mask bits and normalized inheritance, independent issuance and close. Local instances sharing one memory share the same weakly keyed table. No external process lookup, callback or retirement authority is added. Browser registry remains separately owned; native IPC OpenProcess is explicitly unsupported. Scalar process-reference allocator and exact rights/inheritance metadata now participate in snapshot save/restore; default per-memory identity is unchanged."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "e948d8895323e5d5ffbef03b7bf1e66815e5691fcbdff379c0d6b83493529266",
+      "sha256": "4d87e8988f21a44a58be468d8f8af098435ff0c3bb95b28f4426f400b5342508",
+      "reason": "OpenProcessResume5292 guest-only private child PID table and independent E6 references. Child identity matches published PID; existing query/wait/duplicate access metadata and process exit object are reused. Stop disposes only its own references, preserving transferred references and E5 primary identity. Launch failures remove their own unpublished records. No named-event callbacks or namespace ownership changed; reviewed after published CrossProcessNamedEvents5284."
+    }
+  ]
+}

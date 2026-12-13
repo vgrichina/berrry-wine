@@ -4494,7 +4494,14 @@ async function main() {
   });
   // Browser aliases require a target-owned table; CLI IPC is unsupported.
   // E4 validity and lifetime are independent of every possible DWORD exit code.
+  const singleProcessCtl = h.process_ctl;
   const processCtl = (op, pid, arg) => {
+    // Preserve current-process references through the default per-memory table.
+    // Opening native IPC children requires a different ownership/transfer model.
+    if (op === 15 || op === 16) return (pid >>> 0) === instance.exports.get_process_id() >>> 0
+      ? singleProcessCtl(op, pid, arg) : -50;
+    if (op === 17 || ((pid >>> 0) & 0xFFFF0000) === 0x00E60000)
+      return singleProcessCtl(op, pid, arg);
     if (op === 13 || op === 14) {
       const query = threadManager?.queryExitCodeThread(pid, arg);
       return op === 13 ? query?.status ?? -6 : query?.code ?? 0;

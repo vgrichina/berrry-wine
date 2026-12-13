@@ -6870,10 +6870,7 @@
   ;; instance. Retire the caller's range and publish a process generation so
   ;; real Workers discard their local stale translations on the next slice.
   (func $handle_FlushInstructionCache (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.and
-          (i32.ne (local.get $arg0) (i32.const -1))
-          (i32.ne (i32.and (local.get $arg0) (i32.const 0xfffff000))
-                  (i32.const 0x000e2000)))
+    (if (i32.eqz (call $current_process_handle_valid (local.get $arg0)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (global.set $last_error (i32.const 6)) ;; ERROR_INVALID_HANDLE
@@ -7172,31 +7169,26 @@
     (call $host_exit (local.get $arg1)) (global.set $eip (i32.const 0)) (global.set $steps (i32.const 0)) (return)
   )
 
-  ;; OpenProcess(dwDesiredAccess, bInheritHandle, dwProcessId). The emulator
-  ;; hosts one Win32 process, so only its published PID can be opened. Keep the
-  ;; handle in a distinct range so waits can model that live process without
-  ;; confusing it with an event or guest thread handle.
+  ;; OpenProcess issues a typed, independent reference through the host's local
+  ;; process table. Ops 15/16 differ only in the normalized inheritance Boolean.
   (func $handle_OpenProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.eq (local.get $arg2) (call $current_process_id))
-      (then
-        (i32.store offset=0 (global.get $reg_base) (i32.or (i32.const 0x000E2000)
-          (i32.and (local.get $arg2) (i32.const 0xFFF))))
-        (global.set $last_error (i32.const 0)))
-      (else
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-        (global.set $last_error (i32.const 87)))) ;; ERROR_INVALID_PARAMETER
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
-  )
+    (local $handle i32)
+    (local.set $handle (call $host_process_ctl
+      (select (i32.const 16) (i32.const 15) (i32.ne (local.get $arg1) (i32.const 0)))
+      (local.get $arg2) (local.get $arg0)))
+    (i32.store offset=0 (global.get $reg_base)
+      (select (local.get $handle) (i32.const 0) (i32.gt_s (local.get $handle) (i32.const 0))))
+    (global.set $last_error
+      (select (i32.const 0) (i32.sub (i32.const 0) (local.get $handle))
+        (i32.gt_s (local.get $handle) (i32.const 0))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; WaitForInputIdle(hProcess, dwMilliseconds). Win32 returns immediately for
   ;; a console process or one without a message queue. That exactly describes
   ;; the single process hosted by the browser, both through its -1 pseudo
   ;; handle and the real-looking handle OpenProcess exposes for it.
   (func $handle_WaitForInputIdle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.or
-          (i32.eq (local.get $arg0) (i32.const -1))
-          (i32.eq (i32.and (local.get $arg0) (i32.const 0xfffff000))
-                  (i32.const 0x000e2000)))
+    (if (call $current_process_handle_valid (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0)) ;; WAIT_OBJECT_0
         (global.set $last_error (i32.const 0)))

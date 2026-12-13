@@ -1248,9 +1248,12 @@
   (func $handle_GetExitCodeProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; An executing caller's own process is live. Both public -1 and the
     ;; existing OpenProcess identity name that same process, never a child PID.
-    (if (i32.or (i32.eq (local.get $arg0) (i32.const -1))
+    (if (i32.or (i32.or (i32.eq (local.get $arg0) (i32.const -1))
           (i32.eq (local.get $arg0) (i32.or (i32.const 0x000E2000)
             (i32.and (call $current_process_id) (i32.const 0xFFF)))))
+          (i32.and (call $current_process_handle_valid (local.get $arg0))
+            (i32.eq (call $host_process_ctl (i32.const 6) (local.get $arg0) (i32.const 0x400))
+              (i32.const 1))))
       (then
         (if (local.get $arg1)
           (then (call $getcursorpos_store_long (local.get $arg1) (i32.const 259))))

@@ -1258,10 +1258,13 @@ class WineAssembly {
     // One WineAssembly object models one Win32 process. Worker WASM instances
     // created by ThreadManager are threads of this process and share its PID
     // through the process's SharedArrayBuffer-backed memory.
-    this.processId = WineAssembly._nextProcessId++;
+    if (!processObject?.pid && WineAssembly._nextProcessId > 0xFFFFFFFF)
+      throw new Error('guest process ID space exhausted');
+    this.processId = processObject?.pid ?? WineAssembly._nextProcessId++;
     // A tracked CreateProcess already published this identity with hProcess.
     // Imports capture it during init, before the shell's beforeRun callback.
     this._processObject = processObject || { wine: this, exited: false, exitCode: 259 };
+    this._processObject.pid = this.processId;
     this._processAliases = new Map();
     this._nextProcessAlias = 1;
     this.instance = null;
@@ -2631,14 +2634,17 @@ class WineAssembly {
       if (self.threadManager) self.threadManager.processCtl = (op, p, arg) => h.process_ctl(op, p, arg);
       const ip = childIp >>> 0;
       const ipText = [ip >>> 24, (ip >>> 16) & 255, (ip >>> 8) & 255, ip & 255].join('.');
-      const pid = self._nextChildPid || 0x4004;
+      // E4/E5 carry a 16-bit index. Allocate globally unique guest PIDs in
+      // that representable range; refuse exhaustion rather than truncating.
+      const pid = Math.max(WineAssembly._nextProcessId || 1000, 0x4004);
       if (pid > 0xFFFF) return 0;
-      self._nextChildPid = pid + 4;
+      WineAssembly._nextProcessId = pid + 4;
       // Publish the process object with hProcess, before asynchronous boot.
       // Aliases must keep this same identity through attachment and failure.
-      const rec = { object: { wine: null, pending: true, exited: false, exitCode: 259 },
+      const rec = { object: { pid, processReferences: 1, wine: null, pending: true, exited: false, exitCode: 259 },
         exited: false, exitCode: 259, ip };
       self._children.set(pid, rec);
+      (self._childProcessObjects ||= new Map()).set(pid, rec.object);
       // PROCESS_INFORMATION's E5 handle names the child's primary thread,
       // independently of the E4 process handle. Retain the same record through
       // attachment and memory release, including after E4 is closed.
@@ -2720,10 +2726,11 @@ class WineAssembly {
         });
       } catch (error) {
         onExit(null);
-        self._children.delete(pid);
+        self._closeProcessHandle(0x00E40000 | pid);
+        self._childProcessObjects.delete(pid);
         throw error;
       }
-      if (!ok) { onExit(null); self._children.delete(pid); return 0; }
+      if (!ok) { onExit(null); self._closeProcessHandle(0x00E40000 | pid); self._childProcessObjects.delete(pid); return 0; }
       console.log(`[process_spawn] CreateProcess "${cmd}" -> ${file} at ${ipText}, pid ${pid}`);
       return pid;
     };
@@ -2731,6 +2738,8 @@ class WineAssembly {
     // query/terminate/access/close/wait. Status never encodes validity or exit.
     const winexecReadiness = self._winexecReadiness = createWinExecReadiness();
     h.process_ctl = (op, pid, arg) => {
+      if (op === 15 || op === 16) return self._openProcess(pid, arg, op === 16);
+      if (op === 17) return self._processHandleEntry(pid)?.object === self._processObject ? 1 : -6;
       if (op === 13 || op === 14) {
         const query = self.threadManager?.queryExitCodeThread(pid, arg);
         return op === 13 ? query?.status ?? -6 : query?.code ?? 0;
@@ -2749,9 +2758,7 @@ class WineAssembly {
         if ((!entry && !record) || (kind !== 0x00E40000 && kind !== 0x00E60000))
           return op === 8 ? -1 : -6;
         if (op === 7) {
-          if (record) self._children.delete(pid & 0xFFFF);
-          else self._processAliases.delete(pid >>> 0);
-          return 1;
+          return self._closeProcessHandle(pid);
         }
         const object = entry?.object || record;
         const access = entry ? entry.access : 0x1FFFFF;
@@ -2771,7 +2778,7 @@ class WineAssembly {
         object.wine.stop();
         return 1;
       }
-      const rec = self._children && self._children.get(pid & 0xFFFF);
+      const rec = self._children && self._children.get(pid >>> 0);
       if (!rec) return -1;
       if (op === 2) return 1;
       if (op === 0) return (rec.object || rec).exitCode >>> 0;
@@ -5797,6 +5804,41 @@ class WineAssembly {
   // exists -- desktop icons hidden over a blank canvas. The two sites with no
   // repaint had the opposite fault: a crash left the dead app's last frame on
   // screen. Repainting last, once, fixes both.
+  _allocateProcessReference(object, access, inherit) {
+    if (this._nextProcessAlias > 0xFFFF) return -4;
+    const handle = 0x00E60000 | this._nextProcessAlias++;
+    this._processAliases.set(handle, { object, access, inherit: !!inherit });
+    object.processReferences = (object.processReferences || 0) + 1;
+    return handle;
+  }
+
+  _openProcess(pid, access, inherit) {
+    pid >>>= 0; // full guest PID
+    access >>>= 0;
+    const object = pid === this.processId ? this._processObject : this._childProcessObjects?.get(pid);
+    if (!pid || !object) return -87;
+    // A completed object may be reopened while a real process reference still
+    // retains it, including a reference duplicated into another guest owner.
+    if (object !== this._processObject && object.exited && !object.processReferences) {
+      this._childProcessObjects.delete(pid);
+      return -87;
+    }
+    // Only rights already consumed by this process machinery are supported.
+    // No modern ACL/token policy or generic/all-access expansion is invented.
+    if (access & ~0x100641) return -50;
+    return this._allocateProcessReference(object, access, inherit);
+  }
+
+  _closeProcessHandle(handle) {
+    const entry = this._processHandleEntry(handle);
+    if (!entry || (handle & 0xFFFF0000) !== 0x00E40000 &&
+        (handle & 0xFFFF0000) !== 0x00E60000) return -6;
+    if ((handle & 0xFFFF0000) === 0x00E40000) this._children.delete(handle & 0xFFFF);
+    else this._processAliases.delete(handle >>> 0);
+    entry.object.processReferences = Math.max(0, (entry.object.processReferences || 0) - 1);
+    return 1;
+  }
+
   _processHandleEntry(handle) {
     handle >>>= 0;
     if (handle === 0xFFFFFFFF) return { object: this._processObject, access: 0x1FFFFF };
@@ -5804,9 +5846,6 @@ class WineAssembly {
     if ((handle & 0xFFFF0000) === 0x00E40000) {
       const record = this._children?.get(handle & 0xFFFF);
       if (record?.object) return { object: record.object, access: 0x1FFFFF };
-    }
-    if (handle === (0xE2000 | (this.processId & 0xFFF))) {
-      return { object: this._processObject, access: 0x1FFFFF };
     }
     return null;
   }
@@ -5823,12 +5862,7 @@ class WineAssembly {
     const options = frame.getUint32(28, true);
     const source = sourceHost?._processHandleEntry(sourceHandle);
     const closeSource = () => {
-      if ((options & 1) && sourceHost && (sourceHandle & 0xFFFF0000) === 0x00E60000) {
-        sourceHost._processAliases.delete(sourceHandle);
-      }
-      if ((options & 1) && sourceHost && (sourceHandle & 0xFFFF0000) === 0x00E40000) {
-        sourceHost._children?.delete(sourceHandle & 0xFFFF);
-      }
+      if ((options & 1) && sourceHost) sourceHost._closeProcessHandle(sourceHandle);
     };
     // DUPLICATE_CLOSE_SOURCE closes a real alias even when duplication fails.
     try {
@@ -5842,12 +5876,7 @@ class WineAssembly {
       // NULL output is permitted: allocate even though the caller loses the handle.
       const access = options & 2 ? source.access : frame.getUint32(20, true);
       if ((access & source.access) !== access) return -5;
-      if (targetHost._nextProcessAlias > 0xFFFF) return -4;
-      const handle = 0x00E60000 | targetHost._nextProcessAlias++;
-      targetHost._processAliases.set(handle, {
-        object: source.object, access, inherit: !!frame.getUint32(24, true),
-      });
-      return handle;
+      return targetHost._allocateProcessReference(source.object, access, frame.getUint32(24, true));
     } finally { closeSource(); }
   }
 
@@ -5880,9 +5909,10 @@ class WineAssembly {
       this._processObject.exitCode = (this._exitCode ?? 0) >>> 0;
       this._processObject.wine = null;
     }
-    this._processAliases.clear();
+    for (const handle of this._processAliases.keys()) this._closeProcessHandle(handle);
+    for (const pid of this._children?.keys() || []) this._closeProcessHandle(0x00E40000 | pid);
+    this._childProcessObjects?.clear();
     this._issuedPrimaryThreadHandles?.clear();
-    this._children?.clear();
     if (this._processSendEndpoint && this.renderer?._processSendBroker) {
       this.renderer._processSendBroker.retire(this._processSendEndpoint);
       this._processSendEndpoint = null;

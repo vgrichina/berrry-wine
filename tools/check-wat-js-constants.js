@@ -140,24 +140,26 @@ equal(one(threadManager, /csWa\s*-\s*(0x[0-9a-f]+|[0-9]+)\s*\+\s*\(e\.get_image_
   'critical-section guest offset in lib/thread-manager.js'), guestBase,
   'lib/thread-manager.js critical-section guest offset');
 
-// OpenProcess handles are produced in WAT and interpreted by the scheduler.
-// They are not a memory-map global, so derive the tag from the producer body.
-// Function ownership is deliberately free to move between WAT fragments. Read
-// the compiler-authoritative include closure so a source-organization cleanup
-// cannot silently disable this cross-language ABI check.
-const handlers = WAT_FILES
-  .filter(file => file.endsWith('.wat'))
-  .map(file => source(`src/${file}`))
-  .join('\n');
-const openProcessBody = handlers.slice(
-  handlers.indexOf('(func $handle_OpenProcess'), handlers.indexOf('(func $handle_GetTickCount'));
-assert(openProcessBody.length > 0, 'cannot isolate $handle_OpenProcess');
-const processTag = one(openProcessBody, /i32\.or\s+\(i32\.const\s+(0x[0-9a-f]+|[0-9]+)\)/i,
-  '$handle_OpenProcess handle tag');
+// OpenProcess now asks the host for an independent typed E6 reference. Keep
+// the operation numbers and issuer/consumer tags checked across the seam.
+const handlers = WAT_FILES.filter(file => file.endsWith('.wat'))
+  .map(file => source('src/' + file)).join('\n');
+const openStart = handlers.indexOf('(func $handle_OpenProcess ');
+const openProcessBody = handlers.slice(openStart, handlers.indexOf('(func ', openStart + 6));
+assert(openStart >= 0 && openProcessBody.includes('$host_process_ctl'), 'OpenProcess must use process_ctl');
+assert(/i32.const 16/.test(openProcessBody) && /i32.const 15/.test(openProcessBody), 'OpenProcess access/inherit operation ABI');
+const hostSource = source('host.js'), importsSource = source('lib/host-imports.js');
+for (const [file, text] of [['host.js', hostSource], ['lib/host-imports.js', importsSource]]) {
+  assert(/op === 15 \|\| op === 16/.test(text), file + ' OpenProcess operation ABI');
+  equal(one(text, /const handle = (0x[0-9a-f]+) \| /i, file + ' process reference issuer'), 0x00E60000, file + ' process reference tag');
+}
 equal(one(threadManager,
-  /&\s*0x[f]+000\)\s*===\s*(0x[0-9a-f]+|[0-9]+)/i,
-  'OpenProcess handle tag in lib/thread-manager.js'), processTag,
-  'lib/thread-manager.js OpenProcess handle tag');
+  /&\s*0xFFFF0000\)\s*===\s*0x00E40000\s*\|\|\s*\(\(handle\s*>>>\s*0\)\s*&\s*0xFFFF0000\)\s*===\s*(0x[0-9a-f]+)/i,
+  'scheduler process-reference wait tag'), 0x00E60000, 'scheduler process-reference wait tag');
+// Retained E2 query/scheduler consumers keep their existing tag. New
+// OpenProcess calls never issue it.
+equal(one(threadManager, /&\s*0x[f]+000\)\s*===\s*(0x[0-9a-f]+|[0-9]+)/i,
+  'legacy self process tag'), 0x000E2000, 'legacy self process tag');
 
 // The generator assigns GPU opcodes in Map insertion order; the stream
 // encoder indexes ARG_WORDS by that opcode. Compare the whole ordered ABI so

@@ -209,11 +209,10 @@
   ;; and the durable handle OpenProcess issues for its stable PID; no other
   ;; numeric value names a process object in this runtime.
   (func $current_process_handle_valid (param $handle i32) (result i32)
-    (i32.or
-      (i32.eq (local.get $handle) (i32.const -1))
-      (i32.eq (local.get $handle)
-        (i32.or (i32.const 0x000e2000)
-          (i32.and (call $current_process_id) (i32.const 0x0fff))))))
+    (if (result i32) (i32.eq (local.get $handle) (i32.const -1))
+      (then (i32.const 1))
+      (else (i32.eq (call $host_process_ctl (i32.const 17) (local.get $handle) (i32.const 0))
+        (i32.const 1)))))
 
   ;; Windows 98 exposes the original four process classes. The later
   ;; ABOVE_NORMAL/BELOW_NORMAL and background-mode values must not be accepted
