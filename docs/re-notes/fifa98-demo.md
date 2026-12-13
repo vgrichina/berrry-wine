@@ -811,3 +811,12 @@ run-only renderer logger then made the page sample unserializable after the
 pointer move, before any Match Select DOWN/UP. One original closed with
 helper failure, memory-release ACK and Chrome EOF; no retry or emulator patch
 followed. The first transition and original DI/WNDPROC results remain unknown.
+
+## Serializable renderer receipt attempt, 2026-12-13
+
+[Scalar logger diagnosis and bounded stop](fifa98-serializable-menu-consumer-20261213.md)
+reproduces the old logger's circular process graph/CDP undefined failure and
+validates corrected real hover receipts. The sole compact smoke stopped on
+an incorrect `(80,80)` coordinate oracle; actual mapping was `(79,79)`.
+No DOWN/UP qualification or original run followed. MainMenu → MatchSelect
+remains untested; no production API fault or repair is claimed.
