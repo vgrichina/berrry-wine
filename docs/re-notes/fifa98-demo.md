@@ -1132,3 +1132,21 @@ pitch. S requested 90 ms but lasted 183.295 ms. No second gameplay input,
 production fix or postfix original. Stop memory ACK/native0/Chrome0 and PID
 absence pass; outer flock SIGTERM remains separately unknown. Evidence:
 `scratch/runs/fifa98-confirmation-consumption-first-control-20261213T4984/`.
+
+## 2026-12-13 integrated actor/capture sequence prepared; original stays at Controller
+
+[The 4992 continuity correction](fifa98-current-actor-input-capture-continuity-20261213.md)
+uses one composited page surface with capture request/completion stamps and
+bracketing metadata. Ordinary pause holds the reviewed actor scene; exact fresh
+paused-image validation precedes one automated resume/direction/capture sequence.
+Six finite retained-frame cases plus actual entry/route/stage/kickoff integration
+cover delayed review/capture, cancellation, failure, stale scene and key release.
+These are simulations. The sole pinned published original reaches Controller
+Select after the first 650 ms Team confirmation, but its single row-arrow click
+does not advance over the bounded 30-second observation window. No Play, pause,
+S or direction runs; first controlled-player response remains unproved. No
+emulator RED/fix, postfix original or retry follows. Normal native/outer/Chrome
+exit 0, Stop memory ACK and recorded PID absence pass. Pointer lock remains true
+at the Stop sample, followed by browser/profile closure; individual runtime/
+render/audio ACK, separate native EOF and CI remain unverified. Evidence:
+`scratch/runs/fifa98-current-actor-input-capture-continuity-20261213T4992/`.
