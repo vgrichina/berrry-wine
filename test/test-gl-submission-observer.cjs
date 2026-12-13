@@ -31,7 +31,7 @@ const fields=["armed","limit","records","suppressed","site","detail","context","
 module.exports={fixture,fields};
 if(require.main===module)(async()=>{
  a.equal(process.versions.node.split('.')[0],'24');
- const bytes=fs.readFileSync(root+'/build/wine-assembly.wasm'),rows=[],operations=[];
+ const bytes=fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||root+'/build/wine-assembly.wasm'),rows=[],operations=[];
  let current='',seq=0;
  const h=await bootRenderHarness({fonts:'none',width:800,height:600,prebuiltModule:new WebAssembly.Module(bytes),beforeInstantiate(ctx,host){
    const log=host.log,exit=host.log_api_exit,integer=host.log_i32;
