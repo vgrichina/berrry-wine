@@ -8,6 +8,8 @@ The [2026-12-12 public-window-owner diagnostic](nfs2se-browser-window-owner-thro
 
 The [2026-12-12 cross-Worker consumer investigation](nfs2se-cross-worker-consumer-cause-20261212.md) qualifies collision-safe per-instance execution records and creator/consumer separation. Natural cross-Worker callback/reader/update ordering remains unavailable, so no new original run or production fix was admitted; throttle root cause remains unknown.
 
+The [2026-12-12 shared-observation diagnostic](nfs2se-cross-worker-observation-order-20261212.md) qualifies host atomic ordering and identifies the actual scan-72 reader on TID 8. Observation limits stopped the sole original diagnostic with zero Up; throttle root cause remains unknown.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
