@@ -1,3 +1,22 @@
+## 2026-12-13 — unnamed block/loop scopes count in `$label` branch depths
+
+Bug fix, no language change. `compileExpr` resolves `(br $l)`, `(br_if $l ...)`
+and `(br_table ... $l ...)` by position in `func.blockLabels`, but only a
+LABELED `block`/`loop` pushed an entry (`if` already pushed `'__if__'`). A
+named branch that crossed an unnamed `block` or `loop` therefore encoded a
+depth one short per unnamed scope crossed: `(block $out (block (br $out)))`
+emitted `br 0`, and `(block $F0 (loop $top (block (if c (then (br $F0))))))`
+landed on `$top` (found by the uop AOT JIT generator, board 2026-12-12). An
+unnamed typed block made the module invalid instead. Numeric depths (`br 2`)
+were always right. Unnamed `block`/`loop` now push `'__block__'`/`'__loop__'`.
+
+Wine's own closure is byte-identical before and after (no src/ branch crosses
+an unnamed scope by name). `test/watx-compiler-br-depth.test.js` checks 14
+shapes against wat2wasm-equivalent expected results.
+Run: scratch/runs/20261213-watx-brdepth.
+
+Manifest-sha256: 66e8090222debd5d9c5250a61c2989087da9566ae7b4c0a2dfc637772a33accb
+
 ## 2026-12-12 — streaming expansion collects the module macro table once
 
 `prepareStreamingModule()` expanded every function body (once for the header

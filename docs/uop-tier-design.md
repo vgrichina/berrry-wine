@@ -6874,8 +6874,12 @@ One generator bug is worth recording. WATX compiled an unnamed
 `(block (local.set …) (br $F0))` inside `(if … (then …))` with a branch
 depth one too deep, so `br $F0` landed on the enclosing loop. That hung sol
 in `$uop_jit_0`; wasm2wat of the build showed `br 41 (;@3;)` where @2 was
-meant. The generator no longer emits unnamed blocks. A minimal WATX repro
-is still owed.
+meant. The generator no longer emits unnamed blocks. Root cause (fixed
+2026-12-13, `tools/watx-src/CHANGELOG.md`): the `if` was innocent; any
+`$label` branch crossing an unnamed `block` or `loop` was one short per
+unnamed scope, because only labeled scopes entered the compiler's label
+stack. Regression test: `test/watx-compiler-br-depth.test.js`. The
+generator's named labels are kept; they are correct either way.
 
 ### 41.3 What the hot loops look like (binding review), and how often guards hold
 
