@@ -1413,3 +1413,77 @@ completes, and the native scope exits **0**, `leaked=false`, after **241.463 s**
 The detached supervisor's separate outer OS wait was not collected. Slot 2 is
 released; Max Payne's priority slots 1+3 were preserved. No Boat box was created
 (ID/state/expiry/stop receipt are null). Only these route notes are tracked.
+
+## 2026-12-13: owned-vehicle route stops at undocumented entry boundary (5300)
+
+Run `scratch/runs/battlezone-first-owned-vehicle-control-20261213T5300/`
+finishes **UNKNOWN for vehicle entry and driving**, without a demonstrated
+emulator blocker or an emulator change. One fresh registered browser original
+earns Single Player → Stars and Stripes → Launch → the Luna Outpost 3 pilot
+HUD. The final reviewed view retains Plasma Rifle/Sniper Rifle and explicitly
+offers **“Space No Action Light Tank.”** The nearby tank's ownership,
+enterability and required proximity are not established. No cockpit transition
+or causal vehicle translation is claimed.
+
+The shipped plain-text `Input.map` documents Q (`throttle_up`) and Space
+(`menu_press`), but contains no explicit enter/use binding. `Gamekey.map`
+documents I as the information display; the reviewed briefing also directs I
+for vehicle information and orders getting into a vehicle. Neither establishes
+an entry action. Historical walk-in entry is not substituted for current
+control evidence. The run stops at this boundary with **zero gameplay key
+edges, zero approach holds, zero enter/use presses and zero driving holds**.
+Only the picker/Launch and four ordinary route clicks ran. No firing, orders,
+construction, save, mission completion or performance measurement occurred.
+
+All **151 original manifest members**, including EXE/DLLs and both declared
+zero-byte files, match the retained 3832 hashes and declared sizes before and
+after. The manifest and sampled shared DLL dependencies also remain unchanged.
+All 151 VFS paths are mounted in the sole app's private VFS, its host context
+uses that same VFS, cwd is `c:\\data\\`, and restored-save count is zero.
+All 241 served responses have retained SHA-256 receipts and matching source,
+original or shared-dependency identities; this is not an exhaustive guest-read
+census. No archive re-download, installer, media/configuration patch or
+substitute package was used.
+
+Node **24.18.1** compiles the standard canonical artifact configuration from
+published commit **`9cb3f1de05c6747121a25aff656d8dc1435e79a4`**, using a
+read-only Git view that excludes foreign/frozen WIP without rewriting shared
+files. All **160 compiler inputs** match the published Git hashes. The browser
+independently observes the actual **2,813,653-byte** module, SHA-256
+`3382003c7ca16ebcfa27f8bfa331642c4d018f45b516a963197f13c0558de140`.
+The shared physical checkout remains dirty and is not labeled a clean
+published build. This notes-only task runs compilation/provenance validation,
+not a full-build or native Windows CI qualification.
+
+Before the original, an authored PE validates the reused trusted browser
+controls through ordinary PeekMessage/GetMessage/TranslateMessage/
+DispatchMessage and SetWindowText callbacks: Q produces **DCU**, then a
+balanced client click produces **DCUMN**. Known input queues are empty after
+each, sampled Q physical/async states are false, and fixture Stop releases
+memory and closes normally. Current geometry is reviewed with
+**`defaultViewport:null`**, viewport **937×773**, DPR 1. The original's visible
+canvas is **597×541 at (10,194)** over a **640×580** native canvas; route clicks
+come from fresh frames. No historical screenshot coordinates are reused.
+The initial Auto/WebGL/app-default-quality/Threads/lazy-sync/skip-intro choices
+are retained. Running AudioContext activity does not qualify audibility;
+selected WebGL does not establish the actual backend or GPU execution.
+
+The original has an immutable **12-minute runtime plus 30-second Stop** outer
+cap and stops early after **188.678 seconds** at the control boundary. Stop
+acknowledges stopped state and released memory with no pin. Chrome exits **0**,
+signal **null**, both output streams reach EOF, server/profile cleanup passes,
+and native custody exits **0**, `leaked=false`. Actual native/outer lock waits
+and terminal tool-session completion are collected. All **65 recorded PIDs**
+across compilation, authored controls and original scopes are checked absent.
+Original admission has 4,911,712 KiB available RAM; sampled minimum home free
+space is **4,833,165,312 bytes**. Nonblocking emulock slot 3 is released.
+The earlier 3832 detached outer OS wait remains uncollected; this run does not
+change that historical limit or invent an unknown primary signal.
+
+The local sender once refused an observation before `ready.json`, before
+publishing any command; the original process continued normally. Its DOM
+document observer omits some menu UP edges, while production input logs retain
+the ordered `0x201/0x202` pairs and the final known queue is empty. Neither is
+presented as an emulator RED. The black advertisement area remains a
+nonblocking unexplained visual. No second original or repair follows.
+Boat box ID/state/expiry/create/delete/stop receipt are all **null**.
