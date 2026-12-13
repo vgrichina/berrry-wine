@@ -65,5 +65,36 @@ for (const [name, [body, want0, want1]] of Object.entries(cases)) {
   ck('encoding: (block $out (block (br $out))) -> block block br 1 end end', b.indexOf(body) >= 0, b.toString('hex'));
 }
 
+// A label no open scope carries, or a numeric depth that does not parse or is out of
+// range, must fail the compile for every branch form. br_table used to resolve all
+// of these to depth 0 (the innermost scope) silently (2026-12-13).
+const rejects = {
+  br_unknown:          ['(block $out (br $nope))', /Unknown branch label '\$nope'/],
+  br_if_unknown:       ['(block $out (br_if $nope (local.get $c)))', /Unknown branch label '\$nope'/],
+  br_table_unk_target: ['(block $out (br_table $nope $out (local.get $c)))', /Unknown branch label '\$nope'/],
+  br_table_unk_dflt:   ['(block $out (br_table $out $nope (local.get $c)))', /Unknown branch label '\$nope'/],
+  br_table_grouped:    ['(block $out (br_table (labels $out $nope) $out (local.get $c)))', /Unknown branch label '\$nope'/],
+  br_table_out_scope:  ['(block $out (nop)) (block (br_table $out 0 (local.get $c)))', /Unknown branch label '\$out'/],
+  br_table_depth_big:  ['(block $out (br_table 0 7 (local.get $c)))', /Invalid branch depth '7'/],
+  br_table_depth_junk: ['(block $out (br_table 0 x1 (local.get $c)))', /Invalid branch depth 'x1'/],
+};
+for (const [name, [body, re]] of Object.entries(rejects)) {
+  const src = `(func $${name} (param $c i32) ${body})\n(wasm-export "${name}" $${name})`;
+  let msg = null;
+  try {
+    const r = compile(src, new Map(), { runtimeBuiltins: false, standardWat: true, tailCalls: false });
+    if (!r.success) msg = String(r.error);
+  } catch (e) { msg = e.message; }
+  ck(`rejects ${name}`, msg !== null && re.test(msg), msg === null ? 'compiled' : msg);
+}
+
+// The valid numeric spellings keep working: br_table to the function scope (depth 1 here).
+{
+  const r = compile('(func $f (param $c i32) (block (br_table 0 1 (local.get $c))))\n(wasm-export "f" $f)', new Map(),
+    { runtimeBuiltins: false, standardWat: true, tailCalls: false });
+  const b = Buffer.from(r.wasmBinary);
+  ck('encoding: br_table 0 1 -> 0e 01 00 01', b.indexOf(Buffer.from([0x0e, 0x01, 0x00, 0x01])) >= 0, b.toString('hex'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
