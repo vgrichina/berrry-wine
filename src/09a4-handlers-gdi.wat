@@ -4627,9 +4627,9 @@
   ;; calls translate by (viewport_org - window_org). lpPoint receives the previous origin.
   (func $handle_SetWindowOrgEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3) (then
-      (call $gs32 (local.get $arg3)
+      (call $getcursorpos_store_long (local.get $arg3)
         (call $gdi_dc_get_field (local.get $arg0) (i32.const 40) (i32.const 0)))
-      (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+      (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4))
         (call $gdi_dc_get_field (local.get $arg0) (i32.const 44) (i32.const 0)))
     ))
     (drop (call $gdi_dc_set_field (local.get $arg0) (i32.const 40) (local.get $arg1) (i32.const 0)))
@@ -4770,9 +4770,9 @@
   ;; 592: SetViewportOrgEx(hdc, x, y, lpPoint) → BOOL
   (func $handle_SetViewportOrgEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3) (then
-      (call $gs32 (local.get $arg3)
+      (call $getcursorpos_store_long (local.get $arg3)
         (call $gdi_dc_get_field (local.get $arg0) (i32.const 56) (i32.const 0)))
-      (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+      (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4))
         (call $gdi_dc_get_field (local.get $arg0) (i32.const 60) (i32.const 0)))
     ))
     (drop (call $gdi_dc_set_field (local.get $arg0) (i32.const 56) (local.get $arg1) (i32.const 0)))
