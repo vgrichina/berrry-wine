@@ -1600,11 +1600,23 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
 
+  ;; Private to the public ClientToScreen/ScreenToClient pair. The existing
+  ;; window-screen path resolves foreign parent geometry, but CLIENT_RECT is
+  ;; local to this process. Reuse MapWindowPoints' live-owner NC read without
+  ;; changing the coordinate helpers used by paint, input, GDI or Win16.
+  (func $client_screen_foreign_nc (param $hwnd i32) (param $axis i32) (result i32)
+    (if (result i32)
+      (i32.eq (call $wnd_table_find (local.get $hwnd)) (i32.const -1))
+      (then (call $host_map_window_points_nc (local.get $hwnd) (local.get $axis)))
+      (else (i32.const 0))))
+
   ;; 405: ClientToScreen
   (func $handle_ClientToScreen (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ox i32) (local $oy i32)
-    (local.set $ox (call $wnd_client_screen_x (local.get $arg0)))
-    (local.set $oy (call $wnd_client_screen_y (local.get $arg0)))
+    (local.set $ox (i32.add (call $wnd_client_screen_x (local.get $arg0))
+      (call $client_screen_foreign_nc (local.get $arg0) (i32.const 0))))
+    (local.set $oy (i32.add (call $wnd_client_screen_y (local.get $arg0))
+      (call $client_screen_foreign_nc (local.get $arg0) (i32.const 1))))
     ;; Caller POINT bytes may cross separately backed pages or use shared heap.
     (call $gs32 (local.get $arg1)
       (i32.add (call $gl32 (local.get $arg1)) (local.get $ox)))

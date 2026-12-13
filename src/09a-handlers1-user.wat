@@ -2625,8 +2625,10 @@
   ;; 130: ScreenToClient
   (func $handle_ScreenToClient (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ox i32) (local $oy i32)
-    (local.set $ox (call $wnd_client_screen_x (local.get $arg0)))
-    (local.set $oy (call $wnd_client_screen_y (local.get $arg0)))
+    (local.set $ox (i32.add (call $wnd_client_screen_x (local.get $arg0))
+      (call $client_screen_foreign_nc (local.get $arg0) (i32.const 0))))
+    (local.set $oy (i32.add (call $wnd_client_screen_y (local.get $arg0))
+      (call $client_screen_foreign_nc (local.get $arg0) (i32.const 1))))
     ;; Caller POINT bytes may cross separately backed pages or use shared heap.
     (call $gs32 (local.get $arg1)
       (i32.sub (call $gl32 (local.get $arg1)) (local.get $ox)))

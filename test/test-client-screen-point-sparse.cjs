@@ -23,6 +23,7 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
   const sources = files.map(read), functions = new Map();
   const seams = {
     host_get_window_rect:'(param i32 i32)', lock_wnd_acquire:'', lock_wnd_release:'',
+    host_map_window_points_nc:'(param i32 i32) (result i32)',
     wnd_slot_reset:'(param i32)', wnd_z_init_slot:'(param i32)', uop_win_bump:'',
     gdi_refresh_window_dc_system_clips:'',
     host_shared_heap:'(param i32 i32 i32 i32 i32) (result i32)',
@@ -82,6 +83,7 @@ function run(artifacts,read) {
     const fail=()=>{throw Error('Inactive fixture service invoked');}, noop=()=>{};
     let e,host,hostCalls=0;
     const seam={host_get_window_rect:(...args)=>{hostCalls++; return host(...args);},
+      host_map_window_points_nc:fail, // This tiny fixture contains local HWNDs only.
       lock_wnd_acquire:noop,lock_wnd_release:noop,wnd_slot_reset:noop,wnd_z_init_slot:noop,
       uop_win_bump:fail,gdi_refresh_window_dc_system_clips:noop,
       host_shared_heap:fail,g2w_miss:fail,gps_lazy_access:fail,writer_check:fail,
