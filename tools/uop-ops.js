@@ -57,6 +57,10 @@ const OPS = {
   110: K('SSEMS', 'caaiiwx', { sse: 1, svc: 1, mem: 'st', size: 16 }), 111: K('SAHFI', '', { svc: 1 }),
   112: K('RETX', 'aixi', { ret: 1 }), 113: K('EXITR', 'a', { exit: 1, ret: 1 }),
   114: K('MXST32', 'aaaiiwx', { mem: 'st', size: 4, mmx: 1 }), 115: K('BSWAP', 'da'), 116: K('ROTF', 'aaa', { rec: 1 }),
+  // 117/118 (--uop-opt 0x20000000 PPF): STX32 [ESP-4] / LDX32 [ESP] with the ESP step; ESP is the base
+  117: K('PUSH32', 'amaiiwx', { mem: 'st', size: 4 }), 118: K('POP32', 'dmaiiwx', { mem: 'ld', size: 4 }),
+  // 119 XPMEM: packed SSE1 memory loads, size (8 or 16) in the code word's top byte
+  119: K('XPMEM', 'caaiiwx', { sse: 1, mem: 'ld', size: 16 }),
   120: K('XMOV', 'dd', { sse: 1 }), 121: K('XMOVSS', 'dd', { sse: 1 }), 122: K('XCVTSS2SD', 'dd', { sse: 1, svc: 1 }),
   123: K('XCVTPS2PD', 'dd', { sse: 1, svc: 1 }), 124: K('XCVTSD2SS', 'dd', { sse: 1, svc: 1 }), 125: K('XCVTPD2PS', 'dd', { sse: 1, svc: 1 }),
   126: K('XSDAR', 'ddi', { sse: 1, svc: 1 }), 127: K('XSSAR', 'ddi', { sse: 1 }), 128: K('XCOMISS', 'dd', { sse: 1, svc: 1 }),

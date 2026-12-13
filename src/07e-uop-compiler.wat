@@ -186,6 +186,10 @@
   ;; emitter
   (global $uc_nitems  (mut i32) (i32.const 0))
   (global $uc_nops    (mut i32) (i32.const 0))
+  ;; where the last item $uc_emit wrote starts ($uc_esp_step's peephole)
+  (global $uc_last_at (mut i32) (i32.const -1))
+  (global $uc_n_ppf   (mut i32) (i32.const 0))
+  (global $uc_t_ppf   (mut i32) (i32.const 0))
   (global $uc_nscr    (mut i32) (i32.const 0))
   (global $uc_nstubs  (mut i32) (i32.const 0))
   (global $uc_nwin    (mut i32) (i32.const 0))
@@ -3418,6 +3422,7 @@
     (if (i32.gt_u (i32.add (global.get $uc_nitems) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3))))
                   (global.get $UC_ITEMS_BYTES))
       (then (call $uc_fail (i32.const 26)) (return)))
+    (global.set $uc_last_at (global.get $uc_nitems))
     (local.set $p (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
     (i32.store (local.get $p) (local.get $code))
     (i32.store offset=4 (local.get $p) (local.get $n))
@@ -3431,6 +3436,41 @@
     (global.set $uc_nitems (i32.add (global.get $uc_nitems) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
     (if (i32.ge_s (local.get $code) (i32.const 0))
       (then (global.set $uc_nops (i32.add (global.get $uc_nops) (i32.const 1))))))
+
+  ;; ESP += d after a push's store (d -4) or a pop's load (d 4).
+  ;; --uop-opt 0x20000000 PPF: when the item just emitted is that very
+  ;; access -- STX32 / LDX32 at [ESP + 0, idx none] with disp -4 / 0 (a
+  ;; pop not into ESP) -- it becomes 07d's 117 PUSH32 / 118 POP32, the
+  ;; access and the ESP step in one op, and no ADDI follows. Same 7-word
+  ;; layout, same window and deopt stub; the op moves ESP only after the
+  ;; access succeeded, so a miss or deopt leaves what the pair left there.
+  ;; A push or pop whose access is not that item (aggressive-stack or
+  ;; forwarded temps, an M1 hit) keeps the ADDI.
+  (func $uc_esp_step (param $d i32)
+    (local $p i32)
+    (if (i32.and
+          (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.shl (i32.const 1) (i32.const 29))) (i32.const 0))
+                   (i32.ge_s (global.get $uc_last_at) (i32.const 0)))
+          (i32.eq (i32.add (global.get $uc_last_at) (i32.const 64)) (global.get $uc_nitems)))
+      (then
+        (local.set $p (i32.add (global.get $UC_ITEMS) (global.get $uc_last_at)))
+        (if (i32.and
+              (i32.and
+                (i32.and (i32.eq (i32.load (local.get $p)) (select (i32.const 38) (i32.const 33) (i32.lt_s (local.get $d) (i32.const 0))))
+                         (i32.eq (i32.load offset=4 (local.get $p)) (i32.const 7)))
+                (i32.and (i64.eq (i64.load offset=16 (local.get $p)) (call $uc_aR (i32.const 4)))
+                         (i64.eq (i64.load offset=24 (local.get $p)) (call $uc_aC (i32.const 0)))))
+              (i32.and
+                (i32.and (i64.eq (i64.load offset=32 (local.get $p)) (call $uc_aN (i32.const 0)))
+                         (i64.eq (i64.load offset=40 (local.get $p))
+                                 (call $uc_aN (select (i32.const -4) (i32.const 0) (i32.lt_s (local.get $d) (i32.const 0))))))
+                (i32.or (i32.lt_s (local.get $d) (i32.const 0))
+                        (i64.ne (i64.load offset=8 (local.get $p)) (call $uc_aR (i32.const 4))))))
+          (then
+            (i32.store (local.get $p) (select (i32.const 117) (i32.const 118) (i32.lt_s (local.get $d) (i32.const 0))))
+            (global.set $uc_n_ppf (i32.add (global.get $uc_n_ppf) (i32.const 1)))
+            (return)))))
+    (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (local.get $d))))
 
   (func $uc_label (param $l i64)
     (call $uc_emit (i32.const -1) (i32.const 1) (local.get $l) (i64.const 0) (i64.const 0)
@@ -3689,6 +3729,8 @@
     (if (i32.eq (local.get $k) (i32.const 22)) (then (return (global.get $uc_t_m2))))
     ;; 23 block labels M2 carried M1's table across
     (if (i32.eq (local.get $k) (i32.const 23)) (then (return (global.get $uc_t_m2c))))
+    ;; 24 push/pop pairs fused into PUSH32 / POP32 (0x20000000 PPF)
+    (if (i32.eq (local.get $k) (i32.const 24)) (then (return (global.get $uc_t_ppf))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -3710,6 +3752,7 @@
     (global.set $uc_n_lock (i32.const 0))
     (global.set $uc_n_sahf (i32.const 0))
     (global.set $uc_n_m1 (i32.const 0))
+    (global.set $uc_n_ppf (i32.const 0))
     (global.set $uc_n_m2 (i32.const 0))
     (global.set $uc_n_m2c (i32.const 0))
     (global.set $uc_n_ahcc (i32.const 0))
@@ -4719,7 +4762,7 @@
         (if (i32.and (i32.load offset=252 (local.get $R)) (i32.const 1))
           (then (call $uc_o2 (i32.const 2) (call $uc_aT (i32.const 20) (local.get $a)) (local.get $v)))
           (else (call $uc_store (local.get $O1) (i32.const 32) (local.get $v))))
-        (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))
+        (call $uc_esp_step (i32.const -4))
         (return (i32.const 0))))
     (if (i32.eq (local.get $k) (i32.const 22))
       (then
@@ -4729,7 +4772,7 @@
                     (i32.load (call $uc_loop_insn (i32.and (i32.load offset=248 (local.get $R)) (i32.const 0xFFFF)))))))
           (else
             (call $uc_load (local.get $O1) (i32.const 32) (i32.const 0) (call $uc_aR (i32.load offset=4 (local.get $O0))))))
-        (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const 4)))
+        (call $uc_esp_step (i32.const 4))
         (return (i32.const 0))))
     ;; pushad: the eight stores first -- EAX ECX EDX EBX, ESP as it was,
     ;; EBP ESI EDI, from [esp-4] down -- then ESP -= 32, so a deopt at any
@@ -5427,14 +5470,19 @@
   ;;   134 MOVSS load 2  135 MOVSS store 2  136 MOVSD/MOVQ load 37
   ;;   137 MOVSD/MOVQ store 37  138 m128 load 0  139 m128 store 0
   ;;   140 ADD/MUL/DIV/SUBSS m32 10 11 13 14  141 CVTSS2SD m32 39
+  ;;   119 MOVLPS 30 / MOVHPS 4 m64 load, ADD/MUL/DIV/SUBPS m128 8 9 15 16
+  ;; and 133 takes ADD/MUL/DIV/SUBPS 8 9 15 16 and SHUFPS 7 between
+  ;; registers (uop-tier-design 44)
   (func $uc_ssen_op (param $R i32) (result i32)
     (local $sub i32) (local $form i32)
     (if (i32.eqz (global.get $uc_sse_native)) (then (return (i32.const 0))))
     (local.set $sub (call $uc_sse_sub (local.get $R)))
     (local.set $form (i32.load offset=28 (local.get $R)))
-    ;; an imm8 form (none of the subops below takes one) keeps the handler
+    ;; an imm8 form keeps the handler, but for SHUFPS between registers
+    ;; (133, the imm8 in its k word)
     (if (i32.ne (i32.and (i32.load offset=12 (local.get $R)) (i32.const 0xFF0000)) (i32.const 0))
-      (then (return (i32.const 0))))
+      (then (return (select (i32.const 133) (i32.const 0)
+                            (i32.and (i32.eqz (local.get $form)) (i32.eq (local.get $sub) (i32.const 7)))))))
     (if (i32.eqz (local.get $form))
       (then
         (if (i32.eqz (local.get $sub)) (then (return (i32.const 120))))
@@ -5456,6 +5504,10 @@
         (if (i32.or (i32.eq (local.get $sub) (i32.const 1))
                     (i32.lt_u (i32.sub (local.get $sub) (i32.const 22)) (i32.const 3)))
           (then (return (i32.const 133))))
+        ;; ADDPS 8 MULPS 9 DIVPS 15 SUBPS 16 (and SHUFPS 7, above)
+        (if (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
+                    (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2)))
+          (then (return (i32.const 133))))
         (return (i32.const 0))))
     (if (i32.eq (local.get $form) (i32.const 2))
       (then
@@ -5470,6 +5522,12 @@
                 (i32.lt_u (i32.sub (local.get $sub) (i32.const 13)) (i32.const 2)))
       (then (return (i32.const 140))))
     (if (i32.eq (local.get $sub) (i32.const 39)) (then (return (i32.const 141))))
+    ;; 119 XPMEM: MOVLPS 30 / MOVHPS 4 m64 loads, ADDPS 8 MULPS 9 DIVPS 15
+    ;; SUBPS 16 m128
+    (if (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 30)) (i32.eq (local.get $sub) (i32.const 4)))
+                (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 8)) (i32.const 2))
+                        (i32.lt_u (i32.sub (local.get $sub) (i32.const 15)) (i32.const 2))))
+      (then (return (i32.const 119))))
     (i32.const 0))
 
   (func $uc_sse_insn (param $R i32) (result i32)
@@ -5495,7 +5553,11 @@
           (then (local.set $b (call $uc_aR (i32.and (local.get $w) (i32.const 7))))))
         (if (i32.or (i32.or (i32.eq (local.get $nat) (i32.const 126)) (i32.eq (local.get $nat) (i32.const 127)))
                     (i32.eq (local.get $nat) (i32.const 133)))
-          (then (call $uc_o3 (local.get $nat) (local.get $a) (local.get $b) (call $uc_aN (local.get $sub))))
+          (then (call $uc_o3 (local.get $nat) (local.get $a) (local.get $b)
+                  ;; 133's k: the subop, SHUFPS's imm8 in bits 8-15
+                  (call $uc_aN (i32.or (local.get $sub)
+                                       (i32.shl (i32.and (i32.shr_u (i32.load offset=12 (local.get $R)) (i32.const 16)) (i32.const 0xFF))
+                                                (i32.const 8))))))
           (else (call $uc_o2 (local.get $nat) (local.get $a) (local.get $b))))
         (return (i32.const 0))))
     ;; a native memory form names its subop in the code word's bits 8-15,
@@ -6510,7 +6572,7 @@
     (if (i32.eq (local.get $cls) (i32.const 5)) (then (local.set $nx (i32.const 0)))
       (else
         (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
-        (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))))
+        (call $uc_esp_step (i32.const -4))))
     (if (i32.lt_u (local.get $cls) (i32.const 3))
       (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
               (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
@@ -6841,7 +6903,7 @@
                             (call $uc_aN (i32.load (local.get $R)))
                             (call $uc_xstub) (i64.const 0) (i64.const 0))))
                   (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
-                  (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))
+                  (call $uc_esp_step (i32.const -4))
                   (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
                     (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))
                   (local.set $md (i32.or (local.get $md) (i32.const 16)))
@@ -7578,7 +7640,7 @@
   (func $uc_is_store (param $op i32) (result i32)
     (i32.or (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 17)) (i32.const 3))
                     (i32.lt_u (i32.sub (local.get $op) (i32.const 38)) (i32.const 3)))
-            (i32.or (i32.or (i32.or (i32.eq (local.get $op) (i32.const 73)) (i32.eq (local.get $op) (i32.const 114)))
+            (i32.or (i32.or (i32.or (i32.eq (local.get $op) (i32.const 73)) (i32.or (i32.eq (local.get $op) (i32.const 114)) (i32.eq (local.get $op) (i32.const 117))))
                             (i32.eq (local.get $op) (i32.const 89)))
                     ;; native x87 stores: 94-97 FST/FIST m32/m64, 101 FNSTCW
                     (i32.or (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 94)) (i32.const 4))
@@ -8156,6 +8218,7 @@
     (global.set $uc_t_c3r (i32.add (global.get $uc_t_c3r) (global.get $uc_n_c3r)))
     (global.set $uc_t_x87cb (i32.add (global.get $uc_t_x87cb) (global.get $uc_n_x87cb)))
     (global.set $uc_t_m1 (i32.add (global.get $uc_t_m1) (global.get $uc_n_m1)))
+    (global.set $uc_t_ppf (i32.add (global.get $uc_t_ppf) (global.get $uc_n_ppf)))
     (global.set $uc_t_m2 (i32.add (global.get $uc_t_m2) (global.get $uc_n_m2)))
     (global.set $uc_t_m2c (i32.add (global.get $uc_t_m2c) (global.get $uc_n_m2c)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
