@@ -3635,13 +3635,39 @@
     (local.get $length))
 
   (func $handle_GetSystemDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $get_fixed_windows_directory
-      (local.get $arg0) (local.get $arg1) (i32.const 0) (i32.const 1)))
+    (i32.store offset=0 (global.get $reg_base) (call $system_directory_output
+      (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
+  ;; A shared WCHAR can straddle two live allocations. The system heap owns
+  ;; each byte, whereas its scalar width-two operation requires one allocation.
+  ;; Probe BOTH bytes before publishing either, retaining the existing failing
+  ;; WCHAR's no-partial-store policy and all earlier completed characters.
+  ;; Ordinary output keeps gs16's translation/fault/sentinel behavior unchanged.
+  (func $system_directory_output (param $buf i32) (param $size i32) (param $wide i32) (result i32)
+    (local $i i32) (local $at i32) (local $c i32)
+    (if (i32.eqz (i32.and (local.get $wide) (call $shared_heap_address (local.get $buf))))
+      (then (return (call $get_fixed_windows_directory
+        (local.get $buf) (local.get $size) (local.get $wide) (i32.const 1)))))
+    (if (i32.lt_u (local.get $size) (i32.const 18))
+      (then (return (i32.const 18))))
+    (loop $copy
+      (local.set $at (i32.add (local.get $buf) (i32.shl (local.get $i) (i32.const 1))))
+      (local.set $c (call $fixed_windows_path_char (local.get $i)))
+      ;; Match gs16's writer admission before any authority access.
+      (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+        (then (drop (call $writer_check))))
+      (drop (call $host_shared_heap (i32.const 10) (local.get $at) (i32.const 1) (i32.const 0) (i32.const 0)))
+      (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $at) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)))
+      (call $gs8 (local.get $at) (local.get $c))
+      (call $gs8 (i32.add (local.get $at) (i32.const 1)) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $copy (i32.lt_u (local.get $i) (i32.const 18))))
+    (i32.const 17))
+
   (func $handle_GetSystemDirectoryW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $get_fixed_windows_directory
-      (local.get $arg0) (local.get $arg1) (i32.const 1) (i32.const 1)))
+    (i32.store offset=0 (global.get $reg_base) (call $system_directory_output
+      (local.get $arg0) (local.get $arg1) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_GetWindowsDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
