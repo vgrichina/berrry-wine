@@ -3570,11 +3570,12 @@
   (func $handle_Escape (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $query i32) (local $out i32)
     (local.set $out (local.get $arg4))
+    ;; Admit shared scalars bytewise; preserve query and X-before-Y order.
     ;; QUERYESCSUPPORT: lpInData contains the escape number being queried.
     (if (i32.eq (local.get $arg1) (i32.const 8))
       (then
         (if (local.get $arg3)
-          (then (local.set $query (call $gl32 (local.get $arg3)))))
+          (then (local.set $query (call $setwindowplacement_load_dword (local.get $arg3)))))
         (i32.store offset=0 (global.get $reg_base) (i32.or
             (i32.or (i32.eq (local.get $query) (i32.const 12))
                     (i32.eq (local.get $query) (i32.const 13)))
@@ -3586,8 +3587,8 @@
       (then
         (if (local.get $out)
           (then
-            (call $gs32 (local.get $out) (i32.const 2550))
-            (call $gs32 (i32.add (local.get $out) (i32.const 4)) (i32.const 3300))))
+            (call $getcursorpos_store_long (local.get $out) (i32.const 2550))
+            (call $getcursorpos_store_long (i32.add (local.get $out) (i32.const 4)) (i32.const 3300))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
@@ -3596,8 +3597,8 @@
       (then
         (if (local.get $out)
           (then
-            (call $gs32 (local.get $out) (i32.const 75))
-            (call $gs32 (i32.add (local.get $out) (i32.const 4)) (i32.const 75))))
+            (call $getcursorpos_store_long (local.get $out) (i32.const 75))
+            (call $getcursorpos_store_long (i32.add (local.get $out) (i32.const 4)) (i32.const 75))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
@@ -3606,8 +3607,8 @@
       (then
         (if (local.get $out)
           (then
-            (call $gs32 (local.get $out) (i32.const 0))
-            (call $gs32 (i32.add (local.get $out) (i32.const 4)) (i32.const 0))))
+            (call $getcursorpos_store_long (local.get $out) (i32.const 0))
+            (call $getcursorpos_store_long (i32.add (local.get $out) (i32.const 4)) (i32.const 0))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
