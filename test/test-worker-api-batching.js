@@ -91,7 +91,9 @@ quiet.imports.host.log_i32(0xC0DE0001);
 quiet.imports.host.log_api_exit();
 assert.strictEqual(posted, 0,
   'trace-disabled API hooks must not post messages to the browser');
-assert.deepStrictEqual(quiet.stats, { sync: 0, async: 0, local: 3 },
+// waitMs counts elapsed milliseconds for blocking page responses. Local and
+// async-only work must leave it exactly zero, including after a batch flush.
+assert.deepStrictEqual(quiet.stats, { sync: 0, async: 0, local: 3, waitMs: 0 },
   'suppressed hooks are reported as Worker-local work');
 
 const beforeDx = posted;
@@ -101,7 +103,7 @@ assert.strictEqual(posted, beforeDx,
 quiet.flushAsync();
 assert.strictEqual(posted, beforeDx + 1,
   'D3D trace values use ordered fire-and-forget Worker transport');
-assert.deepStrictEqual(quiet.stats, { sync: 0, async: 1, local: 3 },
+assert.deepStrictEqual(quiet.stats, { sync: 0, async: 1, local: 3, waitMs: 0 },
   'D3D trace must never add a synchronous Worker round trip');
 
 const tracedMessages = [];
