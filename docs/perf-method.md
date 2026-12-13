@@ -6,6 +6,8 @@ A performance number is CPU time for a fixed amount of guest work: save a snapsh
 
 Start from a saved snapshot whenever you can, for tests and reproductions as well as benchmarks: booting a game to gameplay costs thousands of batches each time.
 
+A/B arms that differ only in µop tier flags (`--no-uop-sse`, `--uop-retry-ladder=N`, `--uop-opt=MASK`, `--uop-hot-age`, `--block-exec-walk-k`, `--no-uop`, ...) share ONE snapshot: those flags are translation-only, out of the fingerprint, and a load under other ones rebuilds every translation under its own flags. Pass `--snapshot-retranslate` to every arm so the arm whose flags match the save starts cold too, and `--branch-clock` to every arm. `--uop-census` also works from a snapshot. Details: [snapshot.md](snapshot.md#translation-only-flags-µop-tier-policy-and-census).
+
 ## Optimization variants: native disassembly required
 
 For every new interpreter/JIT optimization variant, including stacked variants,
