@@ -1038,3 +1038,16 @@ occurs. Raw final, closing observer and Stop ACK are null because no browser
 exists. Native/outer exit 1 with both outer EOFs, null signals and no tracked
 leak; owned PID absence is verified. The dependency repair is checked, but
 actual kickoff and first-player response remain untested. CI is unverified.
+
+## 2026-12-13 resource admission passes; delayed Stadium handoff stops route
+
+[The 4932 admitted run](fifa98-admitted-kickoff-first-player-20261213.md)
+records raw RAM/disk/time before resource guards, completes dependency/media
+preparation before locks and admits one original at 4.786 GB available RAM.
+It reaches Controller Select and sends one balanced first-row left arrow;
+raw final later shows Stadium Select. The copied one-arrow helper retains its
+earlier Controller frame through the finite review and lacks a fresh delayed
+Stadium handoff, so no Play, kickoff S or direction runs. This is a driver gap,
+not an emulator RED; no production fix or postfix original follows. Native/
+outer/Chrome exit 0, Stop memory ACK and recorded PID absence pass. Actual
+kickoff, assignment and first-player response remain untested; CI unverified.
