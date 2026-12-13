@@ -445,3 +445,71 @@ No Boat box was created (ID, state, expiry and stop receipt are null).
 Selected menu/briefing and before/released/later PNGs, input journal, identity,
 media verification and closure records are retained. No FPS, performance,
 complete-playthrough or Windows-reference parity claim is made.
+
+## Current browser: bounded primary-fire observation, custody incomplete (2026-12-13)
+
+Run `scratch/runs/incoming-browser-first-turret-fire-20261213T5328/` made
+**one** original execution. Before gameplay input, the original Game Options
+→ Controller page visibly showed Keyboard, **FIRE PRIMARY SPACE**, **FIRE
+SECONDARY L SHIFT**, and the arrow aim bindings. Configure was not entered.
+Read-only inspection of the supplied readme and language/control files preceded
+that native UI confirmation. Menu holds sometimes repeated across entries;
+each resulting highlight was inspected before selection. No setting was changed.
+
+The ordinary Start Game → Campaign Action → Kenya / protection of ADATA
+installation briefing → automatic mission camera route reached the turret at
+score **0**, phase **1/10**. Two no-gameplay-input observations retained the
+neutral valley view; red-bracketed dark craft subsequently appeared above the
+central reticle. Exactly one Up hold measured **352.46 ms** between trusted DOM
+keydown and keyup. Its captures do not establish an elevation change. A later
+capture again showed bracketed craft along the valley approach. Exactly one
+Space hold measured **602.29 ms**. Its held capture shows bright projectile
+streaks near the reticle and smoke beside the right gun, absent in the released
+capture. The craft had moved out of that held frame: this is visible firing
+along the previously observed approach, **not a confirmed targeted hit**.
+The released HUD remains score **0**, phase **1/10**. Hit/damage is **UNKNOWN**;
+no score increase or phase response was observed. The unused second aim/fire
+holds were not taken, and Stop was requested immediately after this check.
+No secondary fire, mission farming, helicopter replay or additional original
+was attempted. No specific wrong emulator operation was demonstrated or patched.
+
+The primary's custody is **incomplete; this route is parked**. Stop command 23
+was logged at 20:12:06.446 UTC, but the actual outer tool wait returned **143**
+with unknown cause. The admission/lock launcher, native supervisor and browser
+controller disappeared without the primary native receipt, outer/lock waits,
+final journal or Stop-memory acknowledgment. Chrome remained orphaned. Its
+normal exit status, stdout/stderr EOF and memory-release completion are unknown;
+they must not be inferred from the firing screenshots or later cleanup. No
+endpoint was contacted after failure. A separate finite native cleanup signalled
+only matching recorded PID/start identities; cleanup exited 0, the owned profile
+was removed, and all 29 recorded compile/original/cleanup PIDs were independently
+absent. A nonblocking slot-3 query succeeded afterwards; it does not replace the
+missing original lock wait. Server-owner absence is established, but no normal
+server-close acknowledgment was retained. No further original repaired custody.
+
+Tested source was published Git `ba47184ce38c6e3f2edfe3368b51357d0c70412c`,
+served through a read-only Git byte view excluding foreign/frozen WIP without
+editing it. The locked Node 24.18.1 canonical compile matched all **160** compiler
+inputs and independent compiler/build fingerprints. Actual browser compilation
+matched module SHA-256
+`b292ae80adaf3cd0b9e5cbc54beaec4b0091696273847b86e177b52b2e43b76e`.
+This notes-only task did not run an unnecessary full build; the LoadPE caller
+gate passed. Publication identity is recorded separately from tested identity.
+All **334** originals and their manifest matched before/after, including config
+and save files; all **534** served responses matched their recorded pins,
+including all **335** distinct original/manifest responses. Existing exact
+media was used without extraction, download or installer. EXE identity remains
+the 926,208-byte `4830a5d5...4402c` documented above. This is loader-response
+coverage, not a census of guest reads.
+
+The run used ordinary registration/private VFS, one 512 MiB main Worker,
+default deadline clock/audio/rendering and `defaultViewport:null`, without RAM,
+backend, clock or game overrides. The observed executor was `d3dim-gps` WebGL1,
+with no observed context loss or GL errors; AudioContext ran at 22,050 Hz,
+without an audible-fidelity assessment. Admission recorded 4,670,072 KiB available
+RAM and 4,898,172,928 free disk bytes. The fixed primary/cleanup deadlines were
+720/30 seconds and were not extended. Runtime disk-minimum sampling is unknown
+because its primary receipt is missing. No Boat box was created (ID, state,
+expiry and stop receipt are null). Evidence preserves selected route/control/fire
+captures and the incomplete closure honestly; no healthy-custody, hit, phase
+completion, performance, full-playability or Windows-reference claim is made.
