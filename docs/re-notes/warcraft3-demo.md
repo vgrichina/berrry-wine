@@ -3519,3 +3519,26 @@ preserved. River/potion/waterfall/Prophet progress and new Save/export are not
 achieved.5024 is now restore-verified;5004's stall remains UNKNOWN. Normal Stop
 retires runtime/render/memory/audio; native1 records the helper failure,
 28sampled runtime PIDs absent. See [restore evidence and exact limits](warcraft3-camp-save-upriver-prophet-progress-20261213.md).
+
+## Atomic command inbox repaired; river/potion verified, new Save incomplete (5052)
+
+The actual sender/receiver now use same-directory unique temporary writes,
+close then atomic rename, with numeric final-name admission. Actual exported
+sender/receiver filesystem subprocess tests reproduce old partial-JSON RED and
+new GREEN, including split temporary writes, exactly-once acceptance, ordering,
+cancellation/deadlines, malformed completed JSON and restart/no-replay handling.
+The helper fix is published as `fcb8a7869`; Node24 locked full build, focused
+and existing utility tests and LoadPE caller gate pass.
+
+One current-published original restores the exact5024 camp save normally,
+follows the revealed road, resolves the river murlocs and picks up Potion of
+Mana. All four survive, Thrall550HP330mana; tooltip and narrator confirm pickup.
+Early `river5052` Save starts about528seconds before deadline, but remains
+visibly Saving to its finite guard. The2,067,238byte metadata entry is not a
+completed new export. The sender120second timeout is retained; accepted067 is
+never replayed. All67commands are accepted once,66replies, no JSON read failure.
+No later banners beyond the known waterfall, new encounter/quest or Prophet
+progress is claimed. No emulator cause/fix or second original;5004remainsUNKNOWN.
+Normal Stop retires runtime/render/memory/audio; native1 reflects the Save
+guard, all34recorded owned PIDs absent. See [race tests, exact progress, save
+limits and closure](warcraft3-atomic-inbox-river-progress-20261213.md).
