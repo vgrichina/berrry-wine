@@ -2244,3 +2244,34 @@ scopes exit0/null signals/no recorded leaks; LoadPE passes. No fresh full build
 or Worker/TIDs1..16 qualification claimed. 5164 remains a different course;
 5176 outer SIGTERM after native0/sender UNKNOWN remains separate. All frozen
 paths, 4788/8274/59d4 support and EA/local-only restrictions remain unchanged.
+
+### 2026-12-13 — actual submission/list/rejection boundary (5200)
+
+[Qualified finite submission and rejection observer](simgolf-submission-list-state-rejection-5200-20261213.md):
+new default-off, one-shot scalar bank distinguishes compile capture, actual list
+replay, selected batches, current primitive state and named pre-raster outcomes.
+Six independently expected public-pixel cases pass off/on, plus cap exhaustion,
+real initialized TIDs1..16, final canonical Worker forwarding, locked Node24 full
+build, focused checks and LoadPE. An execution-marker RED was diagnostic only;
+no causal renderer RED or semantic repair was established.
+
+Exactly one original runtime used published35512bfee/canonical7983f91c and all
+160 source/nine compiler/1,763 local media pins, normal defaults and zero input.
+An earlier nonblocking slot denial75 ran no supervisor/emulator; the original
+used the same fixed720s+30Stop deadline. Its public screenshot naturally shows
+colored Ocean's Edge MC, a different branch from historical black Ravenwood.
+55,880 new records/no suppression expose 11,166 triangle entries with context1,
+bitmap4259848, viewport800x600, color mask15/GL_BACK/color-off0. Actual clip-plane
+and zero-row/zero-span decisions now differ from absent submission. Seven
+covered partial-restore/full-save pairs have zero intervening new events, with
+actual execution preceding restores; all uninstrumented writes remain UNKNOWN.
+Early `gl_period_polygon` culling is a remaining exact diagnostic boundary.
+
+The original reported root Program exited, cause/guest code UNKNOWN, before
+completing the planned observation; native1/outer1/null signals and Chrome0 are
+retained. Stop releases memory/noPin/server/profileclosed/no stale endpoint
+contact; no second original/postfix run. All186 distinct native scopes close/no
+leak,631 recorded PIDs absent. Black-terrain cause UNKNOWN/no semantic fix;
+5164 cross-course evidence and5176 outerSIGTERM senderUNKNOWN remain separate.
+4788/8274/59d4, all frozen actions, foreign WIP and EA/local-only restrictions
+remain preserved; no box/subworker/deployment. Evidence result is written last.
