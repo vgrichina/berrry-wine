@@ -820,3 +820,13 @@ validates corrected real hover receipts. The sole compact smoke stopped on
 an incorrect `(80,80)` coordinate oracle; actual mapping was `(79,79)`.
 No DOWN/UP qualification or original run followed. MainMenu → MatchSelect
 remains untested; no production API fault or repair is claimed.
+
+## Scalar held/UP qualification and precise original stop, 2026-12-13
+
+[The 4760 follow-up](fifa98-complete-menu-consumer-20261213.md) completes
+actual CDP scalar held/UP, callback-return and DI controls with an independent
+interior-pixel geometry oracle. Its one original verified Main Menu twice and
+returned a valid hover receipt, then a stale Worker evaluation stopped it
+before DOWN. The run-only lifetime selector was repaired and qualified in
+authored controls; the original stayed closed. Match Select acceptance and
+post-Escape original consumer results remain unknown; no production fix.
