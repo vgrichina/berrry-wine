@@ -1293,3 +1293,26 @@ second original or stale contact follows. Normal Stop memory ACK/keys-up,
 Chrome exit 0 and recorded process absence pass; native/outer exit 1 records
 the helper assertion. CI remains unverified. Evidence:
 `scratch/runs/fifa98-current-menu-options-persistence-fix-20261213T5048/`.
+
+## Hover navigation validated; transient Options check ends route, task 5060
+
+[5060 actual hover/navigation and Options boundary](fifa98-hover-tolerant-menu-options-transition-20261213.md)
+uses 5048's final hover correction and wires the authorized exact-frame ordinary
+visual-review fallback into the exported menu primitive before launch. Compact
+actual-entry retained-frame checks cover plain/highlighted menus, a forced
+classifier disagreement resolved by actual review, changed-screen decline and
+cancellation release. The single published original passes its first Main Menu
+activation, Friendly, Team, one Controller arrow and Play, reaches natural live
+play, pauses normally and opens Options. No live semantic refusal occurs.
+
+Visual Indicators Off receives one balanced toggle. The immediate post-toggle
+capture still shows Off under the cursor and classifies Unknown; the helper's
+immediate On assertion closes the original prematurely. The later retained
+final frame visibly shows On with Player Numbers still Off. Footer apply,
+reopen/persistence and directions are not reached. A postrun finite transition
+observation correction passes one actual exported Options replay with the exact
+retained transient frame, without another original validation. No emulator RED,
+production fix, second original or stale contact follows. Stop memory ACK,
+keys-up, Chrome0 and sampled process absence pass; native/outer1 records the
+helper failure. Evidence:
+`scratch/runs/fifa98-hover-tolerant-menu-applied-options-20261213T5060/`.
