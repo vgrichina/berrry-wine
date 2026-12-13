@@ -27,6 +27,7 @@ function form(source, name) {
 }
 const selected = [
   'handle_GetModuleHandleA_locked', 'handle_GetModuleHandleA',
+  'module_handle_char', 'module_handle_name',
   'handle_GetProcAddress_pinned', 'handle_GetProcAddress',
   'handle_LoadLibraryA', 'loadlib_normalize_name', 'loadlib_path_in_dir',
   'loadlib_path_in_system_dirs', 'loadlib_absent_on_win98',
@@ -101,6 +102,7 @@ Object.assign(mock, {
   memory, g2w: wa, gl8: p => dv.getUint8(p), gl16: p => dv.getUint16(p, true), gl32: p => dv.getUint32(p, true),
   gs8: (p, v) => dv.setUint8(p, v), gs16: (p, v) => dv.setUint16(p, v, true), gs32: (p, v) => dv.setUint32(p, v, true),
   shared_heap_address: () => 0, // This source fixture substitutes flat memory.
+  g2w_affine_span: p => wa(p), // All fixture spans are flat and contiguous.
   tolower: c => c >= 65 && c <= 90 ? c + 32 : c,
   heap_alloc: size => { allocations++; if (failAllocation) return 0; const p = heap; heap += size; return p; },
   lookup_api_id: p => api.get(string(p)) ?? -1,

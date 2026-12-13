@@ -6,20 +6,21 @@
   ;; the name exactly and knew nothing of the ole32 rule, so the same module
   ;; resolved under one spelling and came back NULL under the other.
   (func $handle_GetModuleHandleW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $len i32) (local $ansi i32)
+    (local $name i32)
     (if (local.get $arg0)
       (then
-        (local.set $len (i32.add (call $guest_wcslen (local.get $arg0)) (i32.const 1)))
-        (local.set $ansi (call $heap_alloc (local.get $len)))
-        (if (i32.eqz (local.get $ansi))
-          (then (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-                (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-                (return)))
-        (drop (call $wide_to_ansi (local.get $arg0) (local.get $ansi) (local.get $len)))))
-    (call $handle_GetModuleHandleA (local.get $ansi) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-    (if (local.get $ansi) (then (call $heap_free (local.get $ansi))))
-  )
+        (local.set $name (call $module_handle_name (local.get $arg0) (i32.const 1)))
+        (if (i32.eqz (local.get $name))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+            (return)))))
+    (call $dll_load_lock_begin)
+    (call $handle_GetModuleHandleA_locked (local.get $name) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $lock_release (global.get $DLL_LOAD_LOCK))
+    (if (local.get $name) (then (call $heap_free (local.get $name)))))
 
   ;; 284: GetModuleFileNameW — write L"C:\<exe_name>\0" as wide string
   (func $handle_GetModuleFileNameW_locked (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

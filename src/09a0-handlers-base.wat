@@ -7351,11 +7351,73 @@
 
   ;; One coherent registry read, with no guest callback or host import held.
   (func $handle_GetModuleHandleA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-
+    (local $name i32)
+    (if (local.get $arg0)
+      (then
+        (local.set $name (call $module_handle_name (local.get $arg0) (i32.const 0)))
+        (if (i32.eqz (local.get $name))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+            (return)))))
     (call $dll_load_lock_begin)
-    (call $handle_GetModuleHandleA_locked (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (call $handle_GetModuleHandleA_locked (local.get $name) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
     (call $lock_release (global.get $DLL_LOAD_LOCK))
-    )
+    (if (i32.and (i32.ne (local.get $name) (i32.const 0))
+          (i32.ne (local.get $name) (local.get $arg0)))
+      (then (call $heap_free (local.get $name)))))
+
+  ;; GetModuleHandle alone gathers guest names before the linear registry
+  ;; readers. A token has no linear address; adjacent shared allocations can
+  ;; also divide a WCHAR. Do not change the global scalar or loader readers.
+  (func $module_handle_char (param $p i32) (param $wide i32) (result i32)
+    (local $ch i32)
+    (local.set $ch (call $gl8 (local.get $p)))
+    (if (local.get $wide)
+      (then (local.set $ch (i32.or (local.get $ch)
+        (i32.shl (call $gl8 (i32.add (local.get $p) (i32.const 1))) (i32.const 8))))))
+    (local.get $ch))
+
+  (func $module_handle_name (param $p i32) (param $wide i32) (result i32)
+    (local $len i32) (local $step i32) (local $copy i32) (local $ansi i32) (local $i i32)
+    (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
+    (block $end (loop $scan
+      (br_if $end (i32.eqz (call $module_handle_char
+        (i32.add (local.get $p) (i32.mul (local.get $len) (local.get $step))) (local.get $wide))))
+      (local.set $len (i32.add (local.get $len) (i32.const 1)))
+      ;; Keep guest_wcslen's existing bound for the W adapter.
+      (br_if $end (i32.and (i32.ne (local.get $wide) (i32.const 0))
+        (i32.ge_u (local.get $len) (i32.const 32768))))
+      (br $scan)))
+    ;; Borrow an ordinary contiguous ANSI name as before: a cached module
+    ;; lookup must not acquire an allocation dependency. Tokens and divided
+    ;; physical spans require the private copy below.
+    (if (i32.and (i32.eqz (local.get $wide))
+          (i32.eqz (call $shared_heap_address (local.get $p))))
+      (then
+        (if (i32.ne (call $g2w_affine_span (local.get $p)
+              (i32.add (local.get $len) (i32.const 1))) (global.get $NULL_SENTINEL))
+          (then (return (local.get $p))))))
+    (local.set $copy (call $heap_alloc
+      (i32.mul (i32.add (local.get $len) (i32.const 1)) (local.get $step))))
+    (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+    (block $copied (loop $bytes
+      (br_if $copied (i32.ge_u (local.get $i) (i32.mul (local.get $len) (local.get $step))))
+      (call $gs8 (i32.add (local.get $copy) (local.get $i))
+        (call $gl8 (i32.add (local.get $p) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $bytes)))
+    (call $gs8 (i32.add (local.get $copy) (local.get $i)) (i32.const 0))
+    (if (i32.eqz (local.get $wide)) (then (return (local.get $copy))))
+    (call $gs8 (i32.add (local.get $copy) (i32.add (local.get $i) (i32.const 1))) (i32.const 0))
+    (local.set $ansi (call $heap_alloc (i32.add (local.get $len) (i32.const 1))))
+    (if (local.get $ansi)
+      (then (drop (call $wide_to_ansi (local.get $copy) (local.get $ansi)
+        (i32.add (local.get $len) (i32.const 1))))))
+    (call $heap_free (local.get $copy))
+    (local.get $ansi))
 
   ;; One coherent registry read, with no guest callback or host import held.
   (func $handle_GetModuleFileNameA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
