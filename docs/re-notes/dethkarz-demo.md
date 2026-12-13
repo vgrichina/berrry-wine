@@ -428,3 +428,64 @@ licensing limits remain as documented above. No Boat box was created.
   Shift firing and consumed WM/`GetAsyncKeyState` polling are confirmed above.
 - `ole32.dll` is reported as "loaded as a real PE but is not on disk" on a
   fresh checkout. That is harmless here.
+
+## 2026-12-13: opposed steering consumed; road-relative consequence remains limited
+
+Evidence: `scratch/runs/dethkarz-causal-first-steering-compatibility-20261213T5140/`.
+No emulator compatibility defect was established and no production fix was made.
+The retained road-relative heading/travel result remains **UNKNOWN**. Selected
+frames show narrower, direction-specific front-tire articulation after Left
+and then Right; this is not a claim that the car followed a left/right path.
+
+Before the sole original, the retained route's control/capture entry was
+exported into run-only helpers. Tests exercised finite current lease commands,
+expired/wrong/reused commands, opposed ordering, finally-balanced keys on a
+capture failure, and the actual composed-canvas capture in authored Chrome.
+The latter distinguished a green presentation canvas from a red base canvas,
+checked current geometry, immutable named captures and stopped-host refusal.
+Every browser launch used `defaultViewport:null`; there were no reconnects.
+A fresh Node 24.18.1 locked full build and LoadPE caller gate passed. All 160
+compiler inputs matched published main `73440007285afbf229d6685c24958b3d3f63fd14`;
+actual browser module SHA-256 was
+`82dc46302864023d40dd4f7d239b2e83a6d5c858cd508826e54d0e255b8ea016`.
+
+Ordinary UI accepted default 3Dfx Voodoo Native and followed Arcade → Metro
+City / Medium → Hyperon Alpha “Arrow” / automatic → Begin Race. Actual race
+entry was visible through departing opponents and the natural HUD timer
+advance `00:08.06 → 00:12.23`, limit `1:16 → 1:12`. The GO banner itself was
+not selected. Neutral motion already reached 6 km/h without gameplay input;
+it was 0 km/h at the short action baseline. No acceleration, brake, firing,
+boost, configuration change or guest state intervention occurred.
+
+The automatic sequence captured two neutral composed frames 275.70 ms apart,
+then pressed Left only 31.92 ms after the second capture. Left lasted
+302.72 ms and Right 307.97 ms between trusted browser events. Each direction
+was used once. Held, immediate released and approximately 328 ms later
+captures were taken without a manual review pause. Both original public
+`GetAsyncKeyState` paths returned `0 → 0x8001 → 0x8000 → 0`; final arrow/Enter
+states were released and the producer queue was empty. The non-consuming
+observer preserved and forwarded every original API call/result.
+
+A material presentation limit is retained: `left-held.png` exactly matches
+`neutral-after.png`, and `right-held.png` exactly matches `left-later.png`.
+Thus these held captures are preceding frames despite already-consumed keys.
+New released/later frames show the front tire faces turning left then right
+relative to the bonnet/rear-lamp axis and rear tires. Compared against the
+Michelin arch supports, checker lane edges and right curb, the small chassis
+and world changes at 0–2 km/h do not establish a retained left/right heading
+or path. Neither API receipts, wheel articulation, raw image differences nor
+speed drift are promoted into that broader result. No more pulse or run was
+attempted.
+
+The actual Glide render Worker remained endpoint 1 / generation 1, requested
+WebGL with normal software fallback, error 0; presents advanced 1512 → 1521
+across the sequence. Main guest endpoint 1, normal 512 MiB memory, default
+deadline clock, private VFS and running 44.1 kHz audio were retained. All 14
+original files plus manifest matched before/after. Native and Chrome exited
+0 with null signals; Stop acknowledged memory release without a pin, browser
+EOFs were observed, server/profile closed, and all 94 recorded native-build
+and original receiver/launcher/process PIDs were absent. The stop-command
+client reported closure before its reply, because Stop intentionally ends the
+loop; the successful independent receipts are retained, and it was not retried.
+No Boat box was created. Historical 3900 scope 3 SIGTERM/custody uncertainty
+is unchanged; this healthy run does not explain or erase it.
