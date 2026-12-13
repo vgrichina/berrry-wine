@@ -2100,3 +2100,17 @@ with explicit primary SIGTERM/exit1 and Stop memory ACK; no restart, guest input
 tee, qualified original frames/provenance or renderer fix. Initial GL stores →
 cache copy/invalidation/selection → chosen DIB → public presentation remains
 unresolved. Reference4614 still pending; prior 4788 fix unchanged.
+
+### 2026-12-13 — Worker timeout/cancellation boundary (4864)
+
+[Startup cause investigation](simgolf-worker-startup-cause-20261213.md): three
+actual authored Worker controls pass through 4856's server/bootstrap and initial
+render observer. Withholding the Worker's second helper request at browser
+interception reproduces the unchanged 20-second timeout, termination,
+`ERR_ABORTED`, helper importScripts NetworkError and cooperative fallback.
+This proves a cancellation mechanism, not the historical stall's cause. The
+retained 676-byte helper serve predates the Worker; no second serve is recorded.
+372 startup polls/max63ms gap exclude a continuous 20-second polling stall.
+Historical browser issuance/Fetch continuation/network delivery remains unknown;
+no speculative fix, original launch, terrain observation or tee attempt. All
+four scopes closed with memory release and 113 recorded PIDs absent.
