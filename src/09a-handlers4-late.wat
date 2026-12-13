@@ -483,8 +483,8 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (local.set $old_y (call $gdi_dc_aux_get (local.get $arg0) (i32.const 12) (i32.const 0)))
     (if (local.get $arg3)
       (then
-        (call $gs32 (local.get $arg3) (local.get $old_x))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (local.get $old_y))
+        (call $getcursorpos_store_long (local.get $arg3) (local.get $old_x))
+        (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4)) (local.get $old_y))
       )
     )
     (drop (call $gdi_dc_aux_set (local.get $arg0) (i32.const 8)
