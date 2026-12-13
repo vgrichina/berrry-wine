@@ -1398,3 +1398,16 @@ not another original's validation. The 5092 persistence cause remains unknown;
 no emulator defect or production fix is claimed. Stop/memory/process closure
 and source/compiler/231-media postflight checks pass with disclosed helper
 changes. Evidence: `scratch/runs/fifa98-options-apply-persistence-root-cause-20261213T5096/`.
+
+## Accepted Options OK and settings reset, 5112 (2026-12-13)
+
+[The accepted-footer trace](fifa98-accepted-footer-settings-reset-20261213.md)
+retains TID1/endpoint1 callback `0x44d6bc`, actual `ok` target, the OK branch,
+true RET/ESP pairs, and the two derived row bytes returning to their initial
+values before callback return. Original EXE code explicitly calls settings
+initialization on that path. No emulator defect or production fix is established.
+The single normal-viewport original reached On/On, accepted the footer and sent
+one reopening activation, but its helper prematurely closed on the still-visible
+Pause Menu after four seconds; displayed reopen values/persistence remain
+unqualified. The run-only delayed-transition repair is simulation-tested only.
+Evidence: `scratch/runs/fifa98-accepted-apply-settings-root-cause-20261213T5112/`.
