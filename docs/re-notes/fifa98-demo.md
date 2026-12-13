@@ -1175,3 +1175,35 @@ Normal Stop memory ACK, keys up, pointer lock false, native/outer/Chrome exit 0,
 postflight pins and recorded PID absence pass; individual runtime/render/audio
 ACK and CI remain unverified. Evidence:
 `scratch/runs/fifa98-controller-activation-first-response-20261213T5000/`.
+
+## 2026-12-13 actual Resume Match succeeds before one guarded live direction
+
+[The 5012 resume repair](fifa98-resume-match-live-direction-20261213.md)
+refreshes paused review in the actual exported path, activates visible Resume
+Match with the balanced 650 ms mouse helper, and requires overlay removal plus
+advancing clock and moving pitch in fresh page frames before direction. A second
+activation needs a separate same-menu settled review; two maximum. Ten finite
+exported kickoff/continuity simulations cover persistent overlay → zero direction,
+delayed/successful resume, immediate burst, cancellation/failure release, reviewed
+second activation, 200 ms polling and viewport/taskbar cases. Entry/dependency,
+LoadPE, source/compiler, 231 media, manifest and postflight checks pass.
+
+The sole published original advances after its first Controller arrow and Play,
+reaches natural live play and skips S. Its 90 ms pause misses; one permitted
+350 ms ordinary pause on the same active original opens Pause Menu. The main
+helper refreshes that current scene and invokes its own tested exported resume
+sequence, without a separate resume/direction continuation. First Resume Match
+activation succeeds: fresh frames show overlay gone, 24:45 → 25:07 and pitch
+motion. Exactly one trusted ArrowDown 453.930 ms follows, with held capture inside
+the key interval; all four composited-page burst frames show live play and
+settled 25:30. Automatic processing takes 465 ms between before-frame completion
+and keydown; no model review delay intervenes.
+
+White England number 4 remains visible across the lower pitch, but camera/AI
+motion, no selection ring and unproved controller assignment prevent causal
+controlled-player attribution. Input delivery and actual resume are proved;
+first controlled response remains unproved. Normal Stop memory ACK, keys up,
+empty queue, pointer lock false, native/outer/Chrome exit 0, postflight pins and
+recorded PID absence pass. No second direction, emulator RED/fix, second original,
+Boat/WARP/perf or CI claim. Individual runtime/render/audio ACK remains null.
+Evidence: `scratch/runs/fifa98-resume-match-live-direction-20261213T5012/`.
