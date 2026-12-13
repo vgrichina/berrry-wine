@@ -1024,15 +1024,41 @@
           (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
           (call $host_get_window_info (local.get $hwnd) (i32.const 4))))))
 
+  ;; A shared LONG can span adjacent live allocations. Admit all four bytes
+  ;; before storing any, retaining per-DWORD failure atomicity and allowing
+  ;; the earlier complete RECT fields to survive a later authority fault.
+  ;; Ordinary, sparse and NULL outputs keep their existing scalar policy.
+  (func $getwindowrect_store_long (param $dst i32) (param $value i32)
+    (if (call $shared_heap_address (local.get $dst))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (drop (call $gl8 (local.get $dst)))
+        (drop (call $gl8 (i32.add (local.get $dst) (i32.const 1))))
+        (drop (call $gl8 (i32.add (local.get $dst) (i32.const 2))))
+        (drop (call $gl8 (i32.add (local.get $dst) (i32.const 3))))
+        (call $gs8 (local.get $dst) (local.get $value))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 1)) (i32.shr_u (local.get $value) (i32.const 8)))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 2)) (i32.shr_u (local.get $value) (i32.const 16)))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 3)) (i32.shr_u (local.get $value) (i32.const 24))))
+      (else (call $gs32 (local.get $dst) (local.get $value)))))
+
   ;; 93: GetWindowRect
   (func $handle_GetWindowRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $allocation i32) (local $stage i32)
+    (local $allocation i32) (local $stage i32) (local $invalid i32)
     (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
     ;; GetWindowRect(hwnd, lpRect) — fills RECT with screen coords
+    ;; Preserve ordinary validity/error order before consulting a foreign owner.
+    (local.set $invalid (i32.or
+      (i32.eqz (call $window_handle_valid (local.get $arg0)))
+      (call $wnd_lookup_retired (local.get $arg0))))
+    (if (i32.and
+          (i32.eqz (local.get $invalid))
+          (i32.and (i32.ne (local.get $arg0) (i32.const 0x10000))
+            (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))))
+      (then (local.set $invalid (call $host_getwindowrect_foreign_retired (local.get $arg0)))))
     ;; A retired row can still have renderer publication during teardown.
-    (if (i32.or
-          (i32.eqz (call $window_handle_valid (local.get $arg0)))
-          (call $wnd_lookup_retired (local.get $arg0)))
+    (if (local.get $invalid)
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -1057,10 +1083,10 @@
     (local.set $right (i32.load offset=8 (local.get $stage)))
     (local.set $bottom (i32.load offset=12 (local.get $stage)))
     (call $heap_free (local.get $allocation))
-    (call $gs32 (local.get $arg1) (local.get $left))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $top))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (local.get $right))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 12)) (local.get $bottom))
+    (call $getwindowrect_store_long (local.get $arg1) (local.get $left))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 4)) (local.get $top))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 8)) (local.get $right))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 12)) (local.get $bottom))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)
   )
