@@ -3383,3 +3383,16 @@ routine passes five finite failure/success controls and closes this original
 normally: native exit 0, guest/render retirement, memory release, closed audio,
 successful quit reply and all 23 tracked PIDs absent. No production fix or second
 original. See [route, limits and closure evidence](warcraft3-find-prophet-first-objective-20261213.md).
+
+### Five Prophet circles and northern pass, 13 December 2026
+
+Fresh `warcraft3-prophet-objective-progress-20261213T4916` uses published
+`03778ae2929f`, canonical module `43f3204c…`, and twelve ordinary movement
+orders to reach five visible Prophet circles, the village with three friendly
+orcs, and the northern pass. Final F9 still retains both original objectives;
+the requested quest update remains unverified. Thrall stays 500/500 HP and
+285/285 mana; zero attacks, no hostile, emulator fault or production repair.
+Normal Stop acknowledges runtime/render retirement, memory release and closed
+audio; native exit 0 and all 28 tracked PIDs absent. Separately outer tool
+session returns unexplained 143 after native closure; no restart or stale
+contact. See [route, identity and limits](warcraft3-prophet-objective-progress-20261213.md).
