@@ -1,5 +1,9 @@
 # Disciples II demo
 
+[December12–13 current default browser attempt](disciples2-default-browser-post-lord-first-map-20261212.md):
+fresh Timmoria setup reached the Undead Hordes race screen before primary SIGTERM;
+Lord acceptance/map/movement unproved. Timer2164 remains already fixed by d4ae0e03d.
+
 ## Current ordinary movement and interrupted capture (2026-12-05)
 
 The current module reached the original quest through the retained ordinary
