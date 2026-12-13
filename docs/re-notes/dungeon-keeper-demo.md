@@ -473,3 +473,12 @@ release cases and unchanged default-off behavior. The single original closed
 during pending DLL startup after an erroneous controller lease check: zero
 input, no original semaphore history, no retry or kernel repair. The earlier
 original mouse-wait cause remains UNKNOWN.
+
+## 2026-12-13: pending startup controller (4724)
+
+[Pending-to-ready lease correction and actual startup controls](dungeon-keeper-pending-startup-consumer-20261213.md)
+correct the run-only controller's premature `running=true` assertion. Authored
+browser/Worker controls qualify slow DllMain pending and terminal handling;
+exact old-lease reversion fails. A later authored deadline-selector mistake
+ended in actual native SIGTERM, so runtime work was parked with zero original
+launches. Original menu/semaphore cause remains UNKNOWN; no kernel fix.
