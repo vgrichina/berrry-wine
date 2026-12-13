@@ -2418,6 +2418,13 @@
     (if (i32.and (i32.ne (local.get $object) (i32.const 0))
           (i32.ne (load.field.memarg GdiFont strike (local.get $object)) (i32.const 0)))
       (then (return)))
+    ;; Stock raster fonts have no dynamic object record. Keep their provider
+    ;; identity instead of exporting the default TrueType substitute. CP950
+    ;; UI stocks explicitly select scalable faces and retain that path.
+    (if (i32.and (i32.eqz (local.get $object))
+          (i32.eq (call $gdi_object_type (local.get $handle)) (i32.const 4)))
+      (then (if (i32.eqz (call $gdi_cp950_ui_stock_font (local.get $handle)))
+        (then (return)))))
     (local.set $face (call $tt_face_for_logfont
       (call $gdi_font_face (local.get $handle))
       (call $gdi_font_weight (local.get $handle))
