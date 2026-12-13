@@ -3426,3 +3426,22 @@ No extra targeted order, ability, withdrawal, emulator fault or production
 repair. One published original closes normally with runtime/render/memory/audio
 ACK, native0 and all24 tracked runtime PIDs absent. See
 [save restore, group selection, camp evidence and limits](warcraft3-scout-save-camp-objective-20261213.md).
+
+### Chain Lightning learned and river encounter resolved, 13 December 2026
+
+Fresh `warcraft3-hero-ability-next-tutorial-checkpoint-20261213T4972` restores
+the exact ordinary4940 save, rallies all four friendlies and repeats one camp
+attack-move. Thrall then follows the actual Hero Abilities instruction and
+learns Chain Lightning Level1, confirmed by its tooltip and spent hero point.
+The group follows visible road to the murloc river encounter; F12 directs
+casting the new spell. One UI cast attempt is unverified: mana stays330/330
+as the group resolves the encounter automatically. All four survive, treasure
+is visible, and F12 advances to the chest-pickup instruction. Pickup is not
+performed. No mission-completion or final F9 update claim.
+
+An ordinary new `hero4972` save remains at Saving Game through the fixed
+deadline guard; there is no completed new export/restore claim or established
+emulator cause. Native1 reflects that guard; normal Stop still acknowledges
+runtime/render/memory/audio retirement, with all25 tracked runtime PIDs absent.
+No production fix or second original. See
+[route, ability, cast/save limits and closure](warcraft3-hero-ability-next-tutorial-checkpoint-20261213.md).
