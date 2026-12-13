@@ -4330,7 +4330,10 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
         resultType = VALTYPE[inferExprType(lastExpr, symT)] || VALTYPE.i32;
       }
 
-      if (label) func.blockLabels.push(label);
+      // Every block opens a wasm label scope, named or not. An unnamed one pushes a
+      // sentinel (as `if` does) so a `$name` branch from inside counts it; skipping it
+      // made `(block $out (block (br $out)))` branch one scope short (2026-12-13).
+      func.blockLabels.push(label || '__block__');
 
       bytes.push(OP.block, resultType);
       for (let i = bodyStart; i < (expr.length - 1); i++) {
@@ -4344,7 +4347,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       }
       bytes.push(OP.end);
 
-      if (label) func.blockLabels.pop();
+      func.blockLabels.pop();
       return bytes;
     }
 
@@ -4357,7 +4360,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       const declared = blockSignature(expr[bodyStart + 1], head);
       if (declared !== null) bodyStart++;
 
-      if (label) func.blockLabels.push(label);
+      func.blockLabels.push(label || '__loop__');   // unnamed scopes count too, see block
 
       bytes.push(OP.loop, declared !== null ? VALTYPE[declared] : VALTYPE.void);
       for (let i = bodyStart; i < (expr.length - 1); i++) {
@@ -4370,7 +4373,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       }
       bytes.push(OP.end);
 
-      if (label) func.blockLabels.pop();
+      func.blockLabels.pop();
       return bytes;
     }
 
