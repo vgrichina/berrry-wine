@@ -455,3 +455,12 @@ exit 0 with no tracked leak. The sealed 4660 closure unknown remains unchanged.
 proves initial/max count 1 and the split frame acquire/release path. The earlier
 Wait5 unavailability cause remains UNKNOWN; nested callback/deadline qualification
 was incomplete, so this task made no fresh original launch or core change.
+
+## 2026-12-13: actual nested GUI control and compact early ledger (4704)
+
+[Public nested callbacks, actual RET chain, early ledger and custody controls](dungeon-keeper-nested-mouse-wait-cause-20261213.md)
+pass on sixteen real TIDs, including 300 counted balanced cycles within 52/256
+records and native controller receipts/EOFs before browser close. The exact
+nested deadline is private JS state absent from the permitted read-only surfaces;
+eligibility and original startup history remain unqualified. Zero original
+launches, no synchronization cause claim and no core fix.
