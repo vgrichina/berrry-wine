@@ -182,3 +182,66 @@ Baseline module SHA-256 `3b327393dda25fb0b082e737bf0e6870a1ef4bba386172ce2542a43
 candidate `47a18c5313a9d3b0cdbb626c1e9aad67ccf111f94c5f121985e928d9c3835ce7`.
 All 158 compiler inputs matched the published baseline except the owned audio
 change; the final locked build reproduced the candidate module exactly.
+
+## 2026-12-13: bounded default-Miles opening movement, custody failure (5260)
+
+One fresh registered `requiem_demo` browser scope followed the reviewed native
+title / Single Player / New Game / default Purgatory / completed briefing route
+into the sewer. It retained the original Miles DLL, DirectX 4.07 startupRegistry,
+default Worker, deadline clock, audio, renderer selection, 512 MiB memory and
+private VFS. Chrome used `defaultViewport:null`; the composed canvas bounds were
+937 by 739 at (0,34), with a 640 by 480 backing canvas. AudioContext was running;
+this run did not repeat 4148's PCM measurements or evaluate speaker fidelity.
+
+The shipped Readme lists Numpad8 as forward and Tab as talk/activate, including
+doors and switches. The existing balanced trusted-input helper was reused and
+qualified in a fresh authored browser control: checked PE entry, real TIDs 1–16,
+public GetAsyncKeyState down/up states, consumed mouse/key messages, empty input
+queue, Stop memory release and Chrome/native normal closure all passed.
+
+The original received exactly three Numpad8 holds (requested 600/650/650 ms;
+release-timer receipts 609/652/653 ms) and one Tab press (requested 100 ms,
+receipt 104 ms). Trusted event durations also stayed below 700/150 ms. Retained
+idle, held, released, settled and later-neutral PNGs and input receipts show
+forward progression relative to the tunnel: the right-wall lamp enlarges and
+passes beyond the right edge, wall/floor geometry changes, and the distant
+circular barred opening grows. The crosshair stays fixed. Early settled frames
+still differ from later-neutral frames; the final use-phase roof patch is
+unchanged between settled and later-neutral observations. No firing, combat,
+turning or powers input occurred; ammunition remained 60. A native powers-menu
+tutorial appeared without that menu being opened. HUD health also changed
+during neutral time, so it is not evidence of an input-caused pickup.
+
+The small barred opening remained ahead at the movement limit. Tab produced no
+attributable door/switch/environment change. An exit, usable-door proximity or
+required passage mechanic was not established; no crouch/jump/power sequence was
+attempted. This demonstrates observed movement only, not reaching the sewer
+exit or completing the requested first environment interaction.
+
+**The original scope failed terminal custody and the route is parked.** Stop
+was requested at the bounded input limit; the controller wrote its outcome and
+scope-close records, then its outer launcher returned 143 before the fixed
+deadline. Signal sender, original native terminal receipt, Chrome terminal/EOFs
+and Stop/memory/render/audio acknowledgments are unknown/null. No endpoint was
+contacted after discovering the failure, and no additional original was run.
+An independent finite native cleanup verified Chrome PID/start identity and
+its process group, terminated the remaining owned Chrome group and identified
+crashpad process, verified eleven identities absent or terminal, and removed
+the owned profile. That cleanup does not supply the missing original receipts.
+No wrong emulator operation was independently demonstrated and no emulator fix
+was made. No replay or global watchdog change was attempted.
+
+All 659 originals matched the retained 3856 extracted-cabinet catalog and 4148
+pins before and after the run. The unchanged browser manifest has 658 entries
+(the executable is separate); five available shared DLLs were also pinned.
+The observed loaded DLLs were the original `mss32.dll` and `atl.dll`. There was
+no installed fixture/configuration/media write, installer execution, new licence
+acceptance, backend override, substitute library, game patch or audio bypass.
+The served runtime came from published `905d2eb7496508b9eabdab1d6981b4d0149141fd`
+and an in-memory published-source compile with 160 source and compiler pins;
+module SHA-256 `3929c59921b0a1820da220be89352d40ca3633a96f6686125df7a56233474553`.
+The physical shared checkout contains unrelated frozen/uncommitted changes;
+its build was not used and no clean physical-source identity is claimed.
+No Windows, CI, hardware-GPU, performance or full audio-parity claim follows.
+
+Evidence: `scratch/runs/requiem-default-miles-opening-gameplay-20261213T5260/`.
