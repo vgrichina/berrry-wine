@@ -40,6 +40,11 @@
     (if (i32.eqz (call $win16_process_arena_release)) (then (return (i32.const -4))))
     (call $win16_guest_request_cancel)
     (call $invocation_process_begin)
+    ;; New PE lifetime. Subsystem is in the preflight-validated optional header;
+    ;; thread instantiation must never reset this process-shared first-idle latch.
+    (i32.atomic.store (global.get $INPUT_IDLE_STATE)
+      (select (i32.const 4) (i32.const 0)
+        (i32.eq (i32.load16_u offset=92 (local.get $pe_off)) (i32.const 3))))
     ;; A new process must not inherit the retired NE host request park.
     (if (i32.eq (global.get $yield_reason) (i32.const 18))
       (then

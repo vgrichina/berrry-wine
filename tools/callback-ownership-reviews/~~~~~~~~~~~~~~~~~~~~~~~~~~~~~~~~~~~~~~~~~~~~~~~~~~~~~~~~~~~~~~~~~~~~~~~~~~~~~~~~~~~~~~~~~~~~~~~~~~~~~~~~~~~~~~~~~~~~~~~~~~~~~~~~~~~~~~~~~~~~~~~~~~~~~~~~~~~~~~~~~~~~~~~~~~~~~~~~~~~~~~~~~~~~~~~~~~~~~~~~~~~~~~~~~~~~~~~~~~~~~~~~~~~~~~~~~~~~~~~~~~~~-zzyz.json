@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/04-cache.wat",
+      "name": "$invocation_process_begin",
+      "baseSHA256": "d7aed6bde93a28063f9e5f9507aad410d53f07608f7f159cc019098e85eff0ad",
+      "sha256": "391c57fffde1a828111015fdef02e8df928f50585622901590046511d522b69a",
+      "reason": "InputIdle5336: process-lifetime shared memory reset or guest queue-created/actual empty-wait publication only. Existing callbacks, ownership, frame completion and control flow remain unchanged; WaitForInputIdle retries its existing guest thunk with intact stdcall frame. No invocation ownership is granted."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "3e998e7ad2b3c4fafa01f99939071fd3bd0cbace47fb6df2eb123f526df22e26",
+      "sha256": "7b16c424b15d28a93431b7fc68e4433c83618b7ed1ffe2adbabe6f20e3523d40",
+      "reason": "InputIdle5336: process-lifetime shared memory reset or guest queue-created/actual empty-wait publication only. Existing callbacks, ownership, frame completion and control flow remain unchanged; WaitForInputIdle retries its existing guest thunk with intact stdcall frame. No invocation ownership is granted."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_CreateWindowExA",
+      "baseSHA256": "7ad42959e1719e40b03acbb7083220bc04357e0698b1ba7ad6fa261fdb903c71",
+      "sha256": "09d3067b0aab5c12bcf4f45cf3eb077da1a5a6a1d4643509c48e7ccb0bb3c45c",
+      "reason": "InputIdle5336: process-lifetime shared memory reset or guest queue-created/actual empty-wait publication only. Existing callbacks, ownership, frame completion and control flow remain unchanged; WaitForInputIdle retries its existing guest thunk with intact stdcall frame. No invocation ownership is granted."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "31037ebaa202f6e95d9badaa65e23d15498c5aeb80a5cfbaec47d6ac15445222",
+      "sha256": "38230225f79f264eca828bde1cd58f7b6d35e9990e2dace7ddd6f1d2943e5d40",
+      "reason": "InputIdle5336: typed process-reference input-idle query reads guest-authored shared memory only, monotonic clock is a pure read; Stop retains the final scalar before memory retirement. No observer publishes readiness, no asynchronous reply or callback owner is added. Existing execution, retirement and reference lifetimes remain authoritative."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "c92e5f7a447063c2495789a2e827ab88ab9a3375ff275ceb9929c78360af4df7",
+      "sha256": "8949387348f3af619cfbe8758478829208666febf45f8bddaeed712ad4f89a38",
+      "reason": "InputIdle5336: typed process-reference input-idle query reads guest-authored shared memory only, monotonic clock is a pure read; Stop retains the final scalar before memory retirement. No observer publishes readiness, no asynchronous reply or callback owner is added. Existing execution, retirement and reference lifetimes remain authoritative."
+    }
+  ]
+}

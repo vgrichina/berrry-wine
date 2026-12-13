@@ -1485,6 +1485,7 @@
   ;; the low word, and acknowledges only categories selected by the caller.
   (func $handle_GetQueueStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $status i32)
+    (call $input_idle_queue_created)
     (call $msgwait_probe_input)
     (local.set $status (call $user_queue_status (local.get $arg0)))
     (drop (call $user_queue_check_new (local.get $arg0)))

@@ -7189,18 +7189,52 @@
         (i32.gt_s (local.get $handle) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
-  ;; WaitForInputIdle(hProcess, dwMilliseconds). Win32 returns immediately for
-  ;; a console process or one without a message queue. That exactly describes
-  ;; the single process hosted by the browser, both through its -1 pseudo
-  ;; handle and the real-looking handle OpenProcess exposes for it.
-  (func $handle_WaitForInputIdle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (call $current_process_handle_valid (local.get $arg0))
+  (global $INPUT_IDLE_STATE i32 (region.addr $INPUT_IDLE_STATE 0))
+  (global $INPUT_IDLE_STATE_SIZE i32 (region.size $INPUT_IDLE_STATE))
+  (global $input_idle_retry_esp (mut i32) (i32.const 0))
+  (global $input_idle_retry_start (mut i32) (i32.const 0))
+
+  (func $input_idle_queue_created
+    (drop (i32.atomic.rmw.or (global.get $INPUT_IDLE_STATE) (i32.const 1))))
+
+  ;; Called only at a guest queue-wait commit, after its real queue scan. A
+  ;; filtered-out/previously observed message is still pending input. Never
+  ;; infer idle from entering USER, a window, Sleep, a host observer or silence.
+  (func $input_idle_queue_wait
+    (if (i32.eqz (i32.and (i32.atomic.load (global.get $INPUT_IDLE_STATE)) (i32.const 2)))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0)) ;; WAIT_OBJECT_0
-        (global.set $last_error (i32.const 0)))
-      (else
-        (i32.store offset=0 (global.get $reg_base) (i32.const -1)) ;; WAIT_FAILED
-        (global.set $last_error (i32.const 6)))) ;; ERROR_INVALID_HANDLE
+        (if (i32.and (i32.eqz (global.get $incoming_send_pending))
+                     (i32.eqz (call $msgwait_queue_bits)))
+          (then (drop (i32.atomic.rmw.or (global.get $INPUT_IDLE_STATE) (i32.const 3))))))))
+
+  ;; Typed process references are resolved by the owning host, including E4/E6
+  ;; children and self aliases. Retry the same thunk with its stdcall frame
+  ;; intact. op19 is the host monotonic millisecond clock (not guest batch time).
+  (func $handle_WaitForInputIdle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $status i32) (local $sp i32) (local $now i32)
+    (local.set $status (call $host_process_ctl (i32.const 18) (local.get $arg0) (i32.const 0)))
+    (if (i32.and (i32.eq (local.get $status) (i32.const 0x102))
+                 (i32.ne (local.get $arg1) (i32.const 0)))
+      (then
+        ;; A nested synchronous callback cannot yield this live caller frame.
+        ;; Fail explicitly rather than fabricate an immediate finite timeout.
+        (if (global.get $sync_msg_depth)
+          (then (local.set $status (i32.const -50)))
+          (else
+            (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+            (local.set $now (call $host_process_ctl (i32.const 19) (i32.const 0) (i32.const 0)))
+            (if (i32.ne (global.get $input_idle_retry_esp) (local.get $sp))
+              (then
+                (global.set $input_idle_retry_esp (local.get $sp))
+                (global.set $input_idle_retry_start (local.get $now))))
+            (if (i32.or (i32.eq (local.get $arg1) (i32.const -1))
+                  (i32.lt_u (i32.sub (local.get $now) (global.get $input_idle_retry_start)) (local.get $arg1)))
+              (then (call $spin_park (i32.const 14)) (return)))))))
+    (global.set $input_idle_retry_esp (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base)
+      (select (i32.const -1) (local.get $status) (i32.lt_s (local.get $status) (i32.const 0))))
+    (global.set $last_error
+      (select (i32.sub (i32.const 0) (local.get $status)) (i32.const 0) (i32.lt_s (local.get $status) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; 58: GetTickCount

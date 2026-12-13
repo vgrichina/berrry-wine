@@ -3753,6 +3753,7 @@
     (local $host_win_x i32) (local $host_win_y i32) (local $host_win_cx i32) (local $host_win_cy i32)
     (local $detected_class i32) (local $wat_statusbar i32) (local $wat_tab i32) (local $class_wa i32) (local $title_wa i32)
     (local $startup_cmd i32) (local $cs_native i32)
+    (call $input_idle_queue_created)
     ;; Copy stack parameters that USER32 owns for the whole CreateWindowExA
     ;; operation. Later helper/import calls may use scratch paths; do not keep
     ;; treating the caller's stack frame as the source of truth.
@@ -6012,6 +6013,7 @@
   (func $handle_GetMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sp i32) (local $ret i32) (local $observation i32)
     (local $outer_extra i32) (local $extra i32)
+    (call $input_idle_queue_created)
     ;; NULL and -1 are selectors, all other HWNDs must still exist. Fail
     ;; before pumping sent/input/timer work or entering delivery hooks. A
     ;; resumed wait comes through here too, with its original query intact.
@@ -6534,6 +6536,7 @@
     ;; No message ready. Real GetMessage blocks here; keep the API call live
     ;; and let JS wake/re-enter this handler when input/post/paint/timer work
     ;; becomes available.
+    (call $input_idle_queue_wait)
     (call $host_input_pump_idle (global.get $current_thread_id)
       (local.get $arg1) (local.get $arg2) (local.get $arg3))
     (global.set $message_wait_msg_ptr (local.get $msg_ptr))
@@ -6550,6 +6553,7 @@
   (func $handle_PeekMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sp i32) (local $ret i32) (local $observation i32)
     (local $outer_extra i32) (local $extra i32)
+    (call $input_idle_queue_created)
     (call $native_user_begin (i32.const 2) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.and (local.get $arg4) (i32.const 1)))
     (if (global.get $user_observe_budget)
       (then (local.set $observation (call $user_observe_begin (i32.const 2)

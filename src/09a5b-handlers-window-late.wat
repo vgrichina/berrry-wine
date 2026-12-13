@@ -332,6 +332,7 @@
   (func $msgwait_run (param $count i32) (param $handles i32) (param $wait_all i32)
       (param $timeout i32) (param $mask i32) (param $flags i32) (param $name_ptr i32) (result i32)
     (local $result i32) (local $ready i32) (local $esp i32) (local $now i32)
+    (call $input_idle_queue_created)
     (if (call $incoming_send_yield) (then (return (i32.const 0))))
     ;; MWMO_ALERTABLE: a queued APC runs and the call answers WAIT_IO_COMPLETION.
     (if (i32.and (local.get $flags) (i32.const 2))
@@ -374,6 +375,7 @@
         (return (i32.const 1))))
     (if (i32.eq (global.get $msgwait_park_style) (i32.const 1))
       (then
+        (call $input_idle_queue_wait)
         ;; Scheduler park: the 24-byte yield-1 frame of WaitForMultipleObjectsEx
         ;; plus $wait_msg_mask, which is what tells the two apart.
         (global.set $yield_reason (i32.const 1))
@@ -406,6 +408,7 @@
         (if (i32.ge_u (i32.sub (local.get $now) (global.get $msgwait_retry_start))
                       (global.get $msgwait_retry_timeout))
           (then (call $msgwait_complete (i32.const 0x102)) (return (i32.const 1))))))
+    (call $input_idle_queue_wait)
     (call $spin_park (i32.const 15))
     (i32.const 0))
 
@@ -2266,6 +2269,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; 645: WaitMessage() — block until USER has NEW queue work. The message remains
   ;; queued; unlike GetMessage/PeekMessage, WaitMessage only waits for it.
   (func $handle_WaitMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $input_idle_queue_created)
     (if (call $incoming_send_yield) (then (return)))
     (call $waitmessage_probe)
     (if (call $user_queue_check_new (i32.const -1))
@@ -2275,6 +2279,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (return)))
     ;; A zero message pointer distinguishes this wait from GetMessage's live
     ;; frame when the browser/Worker scheduler resumes yield reason 7.
+    (call $input_idle_queue_wait)
     (global.set $message_wait_msg_ptr (i32.const 0))
     (global.set $yield_reason (i32.const 7))
     (global.set $yield_flag (i32.const 1))

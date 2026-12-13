@@ -2738,6 +2738,22 @@ class WineAssembly {
     // query/terminate/access/close/wait. Status never encodes validity or exit.
     const winexecReadiness = self._winexecReadiness = createWinExecReadiness();
     h.process_ctl = (op, pid, arg) => {
+      if (op === 19) return performance.now() | 0;
+      if (op === 18) {
+        const entry = self._processHandleEntry(pid);
+        if (!entry) return -6;
+        // Use the supported process-wait right; no new ACL/access namespace.
+        if (!(entry.access & 0x100000)) return -5;
+        const object = entry.object;
+        if (object.pending) return 0x102;
+        const wine = object.wine;
+        const state = wine?.memory ? Atomics.load(new Int32Array(wine.memory.buffer,
+          RegionMap.BASE.INPUT_IDLE_STATE, 1), 0) : object.inputIdleState;
+        if (state === undefined) return -50;
+        if (state & 6) return 0; // console or a guest thread already reached idle
+        if (object.exited) return -50; // exited before established GUI idle
+        return state & 1 ? 0x102 : 0; // no queue, or still initializing its queue
+      }
       if (op === 15 || op === 16) return self._openProcess(pid, arg, op === 16);
       if (op === 17) return self._processHandleEntry(pid)?.object === self._processObject ? 1 : -6;
       if (op === 13 || op === 14) {
@@ -5904,6 +5920,12 @@ class WineAssembly {
       queue.length = write;
     }
     this._lastInputEvent = null;
+    // Retain only the final scalar for still-open parent references. This is
+    // read from guest memory before the endpoint/Worker/memory retirement;
+    // no late reply can publish readiness into a replacement process.
+    if (this.memory?.buffer instanceof SharedArrayBuffer && typeof RegionMap !== 'undefined')
+      this._processObject.inputIdleState = Atomics.load(new Int32Array(
+      this.memory.buffer, RegionMap.BASE.INPUT_IDLE_STATE, 1), 0);
     const primaryThread = this._processObject.mainThread;
     primaryThread?._wakeStartup?.();
     if (primaryThread && primaryThread.state !== 'exited') {

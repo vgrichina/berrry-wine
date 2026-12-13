@@ -4500,6 +4500,17 @@ async function main() {
   // Discovery belongs to this parent. Closing E4 drops one reference, not the
   // native child or another E6 reference. No OS PID is a lookup key here.
   const nativeProcessObjects = new Map();
+  // Only console native children have an established immediate input-idle
+  // contract here. GUI queue waits are not carried by WinExec's readiness
+  // notification. Never treat that notification or a native fork as idle.
+  const nativeConsoleImage = image => {
+    if (!image || image.byteLength < 64) return false;
+    const view = new DataView(image.buffer, image.byteOffset, image.byteLength);
+    const pe = view.getUint32(60, true);
+    return pe <= image.byteLength - 94 && view.getUint16(0, true) === 0x5a4d &&
+      view.getUint32(pe, true) === 0x4550 && view.getUint16(pe + 24, true) === 0x10b &&
+      view.getUint16(pe + 92, true) === 3;
+  };
   const nativeProcessAliases = new Map();
   const livePipeChildren = new Set();
   onFailure(async () => {
@@ -4574,6 +4585,7 @@ async function main() {
   };
   const processCtl = (op, pid, arg) => {
     pid >>>= 0;
+    if (op === 19) return (snap.active ? ctx.guestNowMs() : performance.now()) | 0;
     if (op === 15 || op === 16) {
       if (pid === instance.exports.get_process_id() >>> 0) return singleProcessCtl(op, pid, arg);
       const object = nativeProcessObjects.get(pid);
@@ -4584,6 +4596,11 @@ async function main() {
     }
     if (op === 3) return duplicateNativeReference(pid);
     const reference = nativeProcessEntry(pid);
+    if (op === 18) {
+      if (!reference) return singleProcessCtl(op, pid, arg);
+      if (!(reference.access & 0x100000)) return -5;
+      return reference.object?.inputIdleConsole ? 0 : -50;
+    }
     if (op === 17) return reference ? -6 : singleProcessCtl(op, pid, arg);
     if (!reference && (pid & 0xFFFF0000) === 0x00E60000)
       return singleProcessCtl(op, pid, arg);
@@ -4803,7 +4820,8 @@ async function main() {
       relayChild(child, `[child ${pid.toString(16)} ${path.win32.basename(guestExe)}]`);
       pipeChildren.push(child);
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-      const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259 };
+      const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259,
+        inputIdleConsole: resume ? !!resume.desc.inputIdleConsole : nativeConsoleImage(vfs.files.get(guestExe)?.data) };
       nativeProcessObjects.set(pid, rec);
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
@@ -4869,7 +4887,7 @@ async function main() {
       // registry under tmp, or a memory child's launch payload.
       if (tree) tree.adopt(child, pid.toString(16), () => ({
         desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
-          open: pipeChildByPid.has(pid), ready: rec.ready,
+          open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole,
           before: before ? [...before] : null, claim },
         files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
       }), resume && resume.loadFile);
@@ -4955,7 +4973,9 @@ async function main() {
     ctx.vlanWire.addChild(child, ip);
     pipeChildren.push(child);
     pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-    const rec = { child, exited: false, exitCode: 259 };
+    const rec = { child, exited: false, exitCode: 259,
+      inputIdleConsole: resume ? !!resume.desc.inputIdleConsole :
+        nativeConsoleImage(fs.readFileSync(args.find(a => a.startsWith('--exe=')).slice(6))) };
     nativeProcessObjects.set(pid, rec);
     livePipeChildren.add(rec);
     if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
@@ -4973,7 +4993,7 @@ async function main() {
     });
     armChildKill();
     if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
-      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid) } }),
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole } }),
       resume && resume.loadFile);
     return pid;
   };
@@ -5006,9 +5026,9 @@ async function main() {
     const { ParentHub } = require('../lib/vlan-wire');
     const codec = require('../lib/snapshot/codec');
     const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
-      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole]),
       retained: [...nativeProcessObjects].filter(([pid, r]) => r.exited && nativeRetained(pid))
-        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole]),
       aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
@@ -5019,12 +5039,12 @@ async function main() {
       restore: ({ json, blobs }) => {
         const s = codec.decode(json, blobs);
         for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
-        for (const [pid, exitCode, ready] of s.exited) {
-          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready };
+        for (const [pid, exitCode, ready, inputIdleConsole] of s.exited) {
+          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole };
           pipeChildByPid.set(pid, rec); nativeProcessObjects.set(pid, rec);
         }
-        for (const [pid, exitCode, ready] of s.retained || []) if (!nativeProcessObjects.has(pid))
-          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready });
+        for (const [pid, exitCode, ready, inputIdleConsole] of s.retained || []) if (!nativeProcessObjects.has(pid))
+          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole });
         nativeProcessAliases.clear();
         for (const [handle, entry] of s.aliases || []) nativeProcessAliases.set(handle, entry);
         startupNotified = s.startupNotified;

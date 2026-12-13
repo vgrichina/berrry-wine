@@ -2398,6 +2398,9 @@
     (if (global.get $pending_seen) (then (call $pending_gap)))
     ;; Process loads belong to the main instance. Reject before allocation.
     (if (i32.ne (global.get $current_thread_id) (i32.const 1)) (then (unreachable)))
+    (i32.atomic.store (global.get $INPUT_IDLE_STATE) (i32.const 0))
+    (global.set $input_idle_retry_esp (i32.const 0))
+    (global.set $input_idle_retry_start (i32.const 0))
     (local.set $epoch (call $invocation_new_id))
     (local.set $root (call $invocation_new_id))
     (i64.atomic.store (region.addr $CALLBACK_OWNERSHIP 8) (local.get $epoch))

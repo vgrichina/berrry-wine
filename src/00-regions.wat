@@ -1276,3 +1276,8 @@
 
   (region.declare $USER_QUEUE_STATUS (size 0x00000050) (align 0x00000010)
     (owner "09a1-comctl-handlers.wat:$user_queue_status_row"))
+
+  ;; Process queue-created / first actual input-wait / console-subsystem bits.
+  ;; Shared memory, rather than instance globals, lets any guest thread latch it.
+  (region.declare $INPUT_IDLE_STATE (size 4) (align 4)
+    (owner "09a0-handlers-base.wat:$INPUT_IDLE_STATE"))
