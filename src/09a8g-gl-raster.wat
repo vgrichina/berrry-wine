@@ -4951,6 +4951,7 @@
   (func $gl_edge_polygon (param $mvp i32) (param $vp i32) (param $v i32) (param $n i32)
     (local $guest i32) (local $a i32) (local $b i32) (local $poly i32)
     (local $k i32) (local $plane i32) (local $bytes i32) (local $src i32) (local $dst i32)
+    (local $face_area f32)
     (if (i32.lt_u (local.get $n) (i32.const 3)) (then (return)))
     (local.set $bytes (i32.mul (i32.add (local.get $n) (i32.const 12)) (i32.const 108)))
     (local.set $guest (call $gl_alloc_affine (i32.mul (local.get $bytes) (i32.const 2))))
@@ -4970,7 +4971,10 @@
       ;; Convex polygons may start with collinear vertices. Use the same
       ;; nondegenerate fan orientation as culling; homogeneous area also
       ;; preserves the visible orientation across the eye plane.
-      (if (i32.ne (f32.gt (call $gl_edge_face_area (local.get $a) (local.get $n)) (f32.const 0))
+      (local.set $face_area (call $gl_edge_face_area (local.get $a) (local.get $n)))
+      ;; Zero area selects the back material under both winding conventions.
+      (if (select (f32.le (local.get $face_area) (f32.const 0))
+          (f32.ge (local.get $face_area) (f32.const 0))
           (i32.load offset=32 (global.get $gl_sw_st))) (then
         (global.set $gl_sw_reverse_normal (i32.const 1)) (local.set $k (i32.const 0))
         (loop $back
@@ -5008,7 +5012,12 @@
   (func $gl_period_polygon (param $vp i32) (param $poly i32) (param $n i32)
     (local $front i32) (local $mode i32) (local $caps i32) (local $cull i32)
     (local $k i32) (local $a i32) (local $b i32)
-    (local.set $front (i32.eq (f32.gt (call $gl_edge_face_area (local.get $poly) (local.get $n)) (f32.const 0))
+    (local $face_area f32)
+    (local.set $face_area (call $gl_edge_face_area (local.get $poly) (local.get $n)))
+    ;; GL 2.1 3.5.1: only strictly positive convention-adjusted area is
+    ;; front-facing. Zero remains back-facing under either convention.
+    (local.set $front (select (f32.gt (local.get $face_area) (f32.const 0))
+      (f32.lt (local.get $face_area) (f32.const 0))
       (i32.load offset=32 (global.get $gl_sw_st))))
     (local.set $caps (i32.load (global.get $gl_sw_st)))
     (local.set $cull (i32.load offset=28 (global.get $gl_sw_st)))
@@ -5064,6 +5073,21 @@
 
   (func $gl_period_validate (param $ctx i32) (param $op i32) (param $stack i32) (result i32)
     (local $face i32) (local $value i32)
+    ;; Facing setters must be rejected before capture and state observers.
+    ;; An invalid enum cannot silently replace a valid culling convention.
+    (if (i32.or (i32.eq (local.get $op) (i32.const 4))
+        (i32.eq (local.get $op) (i32.const 81))) (then
+      (if (i32.or (i32.ge_s (global.get $gl_immediate_mode) (i32.const 0))
+          (i32.load offset=36 (local.get $ctx))) (then
+        (call $gl_list_error (local.get $ctx) (i32.const 0x502)) (return (i32.const 1))))
+      (local.set $face (i32.load offset=4 (local.get $stack)))
+      (if (if (result i32) (i32.eq (local.get $op) (i32.const 81))
+          (then (i32.gt_u (i32.sub (local.get $face) (i32.const 0x900)) (i32.const 1)))
+          (else (i32.eqz (i32.or (i32.eq (local.get $face) (i32.const 0x404))
+            (i32.or (i32.eq (local.get $face) (i32.const 0x405))
+              (i32.eq (local.get $face) (i32.const 0x408))))))) (then
+        (call $gl_list_error (local.get $ctx) (i32.const 0x500)) (return (i32.const 1))))
+      (return (i32.const 0))))
     (if (i32.and (i32.eq (local.get $op) (i32.const 65))
         (i32.eq (i32.load offset=4 (local.get $stack)) (i32.const 0xb57))) (then
       (if (i32.ge_s (global.get $gl_immediate_mode) (i32.const 0))
