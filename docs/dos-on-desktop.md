@@ -724,6 +724,54 @@ All of these are pinned by tests. None is specific to a game.
    the HLT fix, or giving a wrong class each fails it).
    `test/test-toyvm-ems-sync.js` runs every group on the dword loop and on
    a module's `mem_same`.
+33. **The VCPI switch and INT 21h lseek in wasm; translation-only TLB
+   entries** (2026-12-13, dos-vcpi). What fix 32 left in Jazz: each
+   reflected INT 21h was a PM far call to the server's HLT (DE0C to V86),
+   the V86 INT 21h, and INT 67h DE0C back, three host services.
+   - `isa.js` `VCPI_CTL` (before `DEC_END`) holds what the host owns and
+     refreshes before each slice (`dos.js` `fastPrepare`, read back by
+     `fastCollect`): EMS frame state with clean copies at `VCPI_CLEAN`,
+     the saved real-mode GDTR/IDTR, up to 16 named paged spaces, 32 file
+     handles (flags, size, pos, SFT entry) and the last fast call's saved
+     registers.
+   - `emit.js` `$vcpi_pm_entry` (HLT at `VCPI_SERVER_CODE` from PM) and
+     `$vcpi_int` (INT 67h DE0C from V86) do the switch exactly as
+     `vcpi.js` does: descriptor loads, TSS busy bit, CR3/space switch,
+     EMS leveling. Anything off the plain path (a frame page the host
+     owns, an unnamed space, a fault) declines to the JS path, which stays
+     the oracle. `$lseek_fast` answers AH=42h for a plain handle from
+     `$intfast` (bit 32) and `$stub_fast` serves it when it arrives by a
+     far transfer to the INT 21h stub (`$jlook` miss); it declines when an
+     IRQ is owed.
+   - `paging-exec.js` turns the switch off (`set_vcpi_fast 0`) inside its
+     JS blocks; `dos-loop.js` runs VCPI sessions through `runPaged`.
+     `TOYVM_VCPI_FAST=0` / `TOYVM_FAST_SEEK=0`, `run-dos.js`
+     `--no-vcpi-fast` / `--no-fast-seek` turn each off.
+   - `xmsAlloc` sorted every live block on each 4K VCPI page alloc. Page
+     allocs now walk from a low-water mark (`xmsPageFit`), valid while
+     `xmsGen` (bumped by every free) and the block/page/home sets are
+     unchanged; the sorted first fit stays as `xmsAllocSorted`.
+   - `paging.js`: a page that cannot take a TLB write entry (page table,
+     compiled code, MMIO) still caches its translation, tagged bit 11
+     (`TLB_SLOW`), so `$pg_xlate` hits it and only the store slow path
+     runs; `$tlb_flush` wraps the generation at 2047. `$pg_write` has a
+     one-page path for plain RAM with no flags outside the executing JS
+     block's code range (log, store, return). Daggerfall's frames are
+     identical; its guest timing moves by a few handbacks (the restart
+     journal fills differently), so its frame log differs in 6 of ~600
+     lines.
+   - `dos-app-run.js --frame-log=FILE` writes "guest-s hash" per changed
+     70 Hz sample, for pace comparisons across MIPS (BASS, Jazz, C&C,
+     Descent; see their re-notes).
+   - Result: see the box table in `docs/re-notes/dos-jazz.md` (fix 33).
+   Tests: `test/test-toyvm-vcpi.js` runs 300 PM->V86->PM INT 21h round
+   trips (lseek on a real file plus a write) fast and host-only on both
+   backends: same memory, checksum and INT 67h count, fast handbacks
+   under a third of host (386 vs 1216); a skewed file position or EMS home
+   in `fastPrepare` fails it. `test/test-toyvm-fast-seek.js`: 9600 seeks
+   and reads, same output, 9599 answered in wasm.
+   `test/test-toyvm-xms-page-fit.js`: 20 seeds x 3000 random allocs/frees
+   against the sorted oracle; a missing `xmsGen` bump fails it.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

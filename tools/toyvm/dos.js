@@ -887,6 +887,9 @@ class Machine {
   constructor(mem, opts = {}) {
     this.mem = mem;
     this.log = opts.log || (() => {});
+    // The in-wasm VCPI switch (fix 33) stands aside while the host's calls
+    // are traced (run-dos --trace-int): vcpi.js's log lines are the host path's.
+    this.logging = !!opts.logging;
     this.videoMode = 3;
     // Every video mode this machine was ever put in, in the order it was asked
     // for. `videoMode` alone is the mode at the moment the question is asked,
@@ -6565,7 +6568,54 @@ class Machine {
   // construction: the live blocks are walked in address order and the first gap
   // that fits wins. A handful of allocations is all any of these programs make.
   // VCPI's 4K pages (vcpiPages) are cut from the same pool, aligned to 4K.
+  //
+  // A DOS extender takes thousands of those pages one DE04 at a time (Jazz:
+  // ~2% of its host time went to sorting every live page on each). So a
+  // 4K-aligned request walks pages from a low-water mark instead: no free
+  // 4K-aligned page lies below xmsPageHint.at, the same first fit as the
+  // sorted walk. Anything that frees pool memory bumps xmsGen, which drops
+  // the mark; a restored machine has new maps, which drops it too.
   xmsAlloc(kb, align = 1) {
+    const bytes = kb * 1024;
+    const hint = this.xmsPageHint;
+    if (align === 4096 && !(kb & 3)) {
+      const valid = hint && hint.gen === this.xmsGen && hint.pages === this.vcpiPages
+        && hint.blocks === this.xmsBlocks && hint.homes === this.emsHomes;
+      const at = this.xmsPageFit(valid ? hint.at : Math.ceil(isa.XMS_BASE / 4096) * 4096, bytes);
+      return at + bytes <= isa.XMS_BASE + isa.XMS_SIZE ? at : -1;
+    }
+    return this.xmsAllocSorted(kb, align);
+  }
+
+  // The first 4K-aligned run of `bytes` free from `from` (xmsAlloc's page
+  // path), and the low-water mark: the first free page seen on the way.
+  xmsPageFit(from, bytes) {
+    const blocks = [...this.xmsBlocks.values(), ...this.emsHomes.values()];
+    const end = isa.XMS_BASE + isa.XMS_SIZE;
+    let at = from, firstFree = -1;
+    for (;;) {
+      if (at + bytes > end) break;
+      // The first page of [at, at+bytes) somebody holds, and where it ends.
+      let hit = -1, past = 0;
+      for (let p = at; p < at + bytes; p += 4096) {
+        if (this.vcpiPages.has(p)) { hit = p; past = p + 4096; break; }
+        for (const b of blocks) {
+          if (b.base < p + 4096 && b.base + b.kb * 1024 > p) { hit = p; past = Math.max(past, b.base + b.kb * 1024); }
+        }
+        if (hit >= 0) break;
+        if (firstFree < 0) firstFree = p;
+      }
+      if (hit < 0) break;
+      at = Math.ceil(past / 4096) * 4096;
+    }
+    this.xmsPageHint = { at: firstFree >= 0 ? firstFree : at, gen: this.xmsGen,
+      pages: this.vcpiPages, blocks: this.xmsBlocks, homes: this.emsHomes };
+    return at;
+  }
+
+  // The sorted first fit alone: the oracle test/test-toyvm-xms-page-fit.js
+  // holds the page path to.
+  xmsAllocSorted(kb, align = 1) {
     const bytes = kb * 1024;
     const live = [...this.xmsBlocks.values(), ...this.emsHomes.values(),
       ...[...this.vcpiPages].map(base => ({ base, kb: 4 }))]
@@ -6632,6 +6682,7 @@ class Machine {
         if (!b) { fail(0xA2); return true; }
         if (b.locks) { fail(0xAB); return true; }                 // block is locked
         this.xmsBlocks.delete(h);
+        this.xmsGen = (this.xmsGen | 0) + 1;
         ok();
         return true;
       }
@@ -6823,13 +6874,17 @@ class Machine {
     const kb = EMS_PAGE / 1024, added = [];
     while (b.homes.length + added.length < want) {
       const base = this.xmsAlloc(kb, 4096);
-      if (base < 0) { added.forEach((_, i) => this.emsHomes.delete(`${h}:${b.homes.length + i}`)); return false; }
+      if (base < 0) {
+        added.forEach((_, i) => this.emsHomes.delete(`${h}:${b.homes.length + i}`));
+        this.xmsGen = (this.xmsGen | 0) + 1;
+        return false;
+      }
       this.emsHomes.set(`${h}:${b.homes.length + added.length}`, { base, kb });
       this.mem.fill(0, base, base + EMS_PAGE);
       added.push(base);
     }
     b.homes.push(...added);
-    while (b.homes.length > want) { b.homes.pop(); this.emsHomes.delete(`${h}:${b.homes.length}`); }
+    while (b.homes.length > want) { b.homes.pop(); this.emsHomes.delete(`${h}:${b.homes.length}`); this.xmsGen = (this.xmsGen | 0) + 1; }
     b.pages = want;
     return true;
   }
@@ -6907,6 +6962,70 @@ class Machine {
     return true;
   }
 
+  // The state the module's INT 21h AH=42h and VCPI DE0C answer from
+  // (emit.js $lseek_fast / $vcpi_*, isa.js VCPI_CTL), written before a
+  // slice. `spaces` is the session's CodeCache.spaces (CR3 key -> group).
+  fastPrepare(spaces) {
+    const buf = this.mem.buffer;
+    let ctl = this.fastCtl;
+    if (!ctl || ctl.buffer !== buf) ctl = this.fastCtl = new Int32Array(buf, isa.VCPI_CTL, 0x1000 >> 2);
+    for (let i = 0; i < 4; i++) {
+      const m = this.emsMapped[i], b = m && this.emsHandles.get(m.h);
+      // A clean copy outside the module's memory is one the module cannot
+      // level: the host's sync then (2).
+      const ours = b && m.clean && m.clean.buffer === buf
+        && m.clean.byteOffset === isa.VCPI_CLEAN + i * EMS_PAGE;
+      ctl[i * 2] = !b ? 0 : ours ? 1 : 2;
+      ctl[i * 2 + 1] = ours ? b.homes[m.page] : 0;
+    }
+    const real = this.vcpiReal;
+    ctl[8] = real ? 1 : 0;
+    ctl[9] = real ? real.gdtb : 0; ctl[10] = real ? real.gdtl : 0;
+    ctl[11] = real ? real.idtb : 0; ctl[12] = real ? real.idtl : 0;
+    ctl.fill(0, 16, 16 + isa.VCPI_SPACES * 3);
+    if (spaces && spaces.size) {
+      let k = 0, skip = Math.max(0, spaces.size - isa.VCPI_SPACES);
+      for (const [key, g] of spaces) {
+        if (skip-- > 0) continue;
+        const c = key.indexOf(':');
+        ctl[16 + k * 3] = Number(key.slice(0, c)) | 0;
+        ctl[17 + k * 3] = (Number(key.slice(c + 1)) | 0x80000000) | 0;
+        ctl[18 + k * 3] = g;
+        k++;
+      }
+    }
+    ctl.fill(0, 64, 64 + isa.VCPI_FILES * 4);
+    for (const [h, f] of this.files) {
+      if (h >= isa.VCPI_FILES || !f || !f.buf || f.isoData || f.device) continue;
+      const o = 64 + h * 4;
+      ctl[o] = 1; ctl[o + 1] = f.buf.length; ctl[o + 2] = f.pos;
+      ctl[o + 3] = h >= 5 && h < SFT_ENTRIES ? (SFT_SEG << 4) + 6 + h * SFT_SIZE + 0x15 : 0;
+    }
+  }
+
+  // ...and read back after it: what the module's answers changed here. The
+  // number of DE0C switches into protected mode it made, for the session's
+  // interrupt count (its seeks are in $intfastn with the other wasm answers).
+  fastCollect() {
+    const ex = this.vmExports, ctl = this.fastCtl;
+    if (!ctl) return 0;
+    const seeks = ex.vcpi_take(2), toPm = ex.vcpi_take(0);
+    ex.vcpi_take(1);
+    if (seeks) {
+      for (const [h, f] of this.files) if (h < isa.VCPI_FILES && ctl[64 + h * 4]) f.pos = ctl[64 + h * 4 + 2] >>> 0;
+      this.lastError = 0;
+      const regs = {};
+      PSP_SAVED_REGS.forEach((n, i) => { regs[n] = ctl[258 + i] & 0xFFFF; });
+      this.pspRegs.set(ctl[257] & 0xFFFF, regs);
+      this.intCount.set(0x21, (this.intCount.get(0x21) || 0) + seeks);
+    }
+    if (toPm) {
+      this.intCount.set(0x67, (this.intCount.get(0x67) || 0) + toPm);
+      this.vcpiReal = { gdtb: ctl[9] >>> 0, gdtl: ctl[10] >>> 0, idtb: ctl[11] >>> 0, idtl: ctl[12] >>> 0 };
+    }
+    return toPm;
+  }
+
   emsSameJs(a, b) {
     const f = new Int32Array(this.mem.buffer, this.mem.byteOffset + a, EMS_PAGE >> 2);
     const h = new Int32Array(this.mem.buffer, this.mem.byteOffset + b, EMS_PAGE >> 2);
@@ -6957,8 +7076,16 @@ class Machine {
     }
     if (logical >= b.pages) { st(0x8A); return true; }            // logical out of range
     this.mem.set(this.emsPage(b, logical), at);
-    this.emsMapped[phys] = { h: handle, page: logical,
-      clean: b.homes ? Uint8Array.from(this.emsPage(b, logical)) : null };
+    // The clean copy lives in the module's memory (isa.js VCPI_CLEAN) when
+    // there is a module, so the in-wasm DE0C switch can level it (fix 33).
+    let clean = null;
+    if (b.homes) {
+      clean = this.vmExports && this.mem.byteOffset === 0
+        ? new Uint8Array(this.mem.buffer, isa.VCPI_CLEAN + phys * EMS_PAGE, EMS_PAGE)
+        : new Uint8Array(EMS_PAGE);
+      clean.set(this.emsPage(b, logical));
+    }
+    this.emsMapped[phys] = { h: handle, page: logical, clean };
     this.emsMaps++;
     st(0);
     return true;

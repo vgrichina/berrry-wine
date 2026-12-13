@@ -215,10 +215,19 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
 ;; changes a PDE/PTE, any page newly seen holding one, any page newly holding
 ;; compiled code, and rollback: the only translations it can keep are ones a
 ;; TLB-less walk would also make.
+;;
+;; A page that is not plain RAM (VGA), or a written page holding code or a
+;; page table, still gets an entry, tagged with bit 11 (TLB_SLOW): only
+;; $pg_xlate takes it, for the translation alone, so $pg_read / $pg_write
+;; still do the page's own work (planes, SMC, PTE flush) byte by byte but
+;; walk no tables. The inline hit test in emit.js compares the whole tag and
+;; never matches one. (Daggerfall: its renderer stores into its own code
+;; pages and to VGA, each byte a full walk before.) The generation therefore
+;; stays below bit 11.
 (global $tlb_gen (mut i32) (i32.const 1))
 (func $tlb_flush (export "tlb_flush")
   (global.set $tlb_gen (i32.add (global.get $tlb_gen) (i32.const 1)))
-  (if (i32.gt_u (global.get $tlb_gen) (i32.const 4095)) (then
+  (if (i32.gt_u (global.get $tlb_gen) (i32.const 2047)) (then
     (global.set $tlb_gen (i32.const 1))
     (memory.fill (i32.const ${isa.PG_TLB}) (i32.const 0) (i32.const ${isa.PG_TLB_SIZE})))))
 (func (export "tlb_gen") (result i32) (global.get $tlb_gen))
@@ -239,7 +248,7 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
   (local.set $e (i32.add (i32.const ${isa.PG_TLB})
     (i32.or (i32.or (i32.shl (local.get $user) (i32.const 14)) (i32.shl (local.get $write) (i32.const 13)))
       (i32.shl (i32.and (i32.shr_u (local.get $linear) (i32.const 12)) (i32.const ${isa.PG_TLB_ENTRIES - 1})) (i32.const 3)))))
-  (if (i32.eq (i32.load (local.get $e))
+  (if (i32.eq (i32.and (i32.load (local.get $e)) (i32.const 0xfffff7ff))
         (i32.or (i32.and (local.get $linear) (i32.const 0xfffff000)) (global.get $tlb_gen)))
     (then (return (i32.or (i32.load offset=4 (local.get $e)) (i32.and (local.get $linear) (i32.const 0xfff))))))
   (local.set $r (call $page_translate (global.get $cr3) (local.get $linear)
@@ -257,13 +266,13 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
   (local.set $p (i32.wrap_i64 (local.get $r)))
   (call $pg_mark_table (global.get $pg_last_dp))
   (call $pg_mark_table (global.get $pg_last_tp))
-  (if (call $pg_ram_page (local.get $p)) (then
-    (if (i32.or (i32.eqz (local.get $write))
-          (i32.eqz (i32.load8_u (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12))))))
-      (then
-        (i32.store (local.get $e)
-          (i32.or (i32.and (local.get $linear) (i32.const 0xfffff000)) (global.get $tlb_gen)))
-        (i32.store offset=4 (local.get $e) (i32.and (local.get $p) (i32.const 0xfffff000)))))))
+  (i32.store (local.get $e)
+    (i32.or (i32.or (i32.and (local.get $linear) (i32.const 0xfffff000)) (global.get $tlb_gen))
+      (select (i32.const 0) (i32.const 0x800)
+        (i32.and (call $pg_ram_page (local.get $p))
+          (i32.or (i32.eqz (local.get $write))
+            (i32.eqz (i32.load8_u (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12))))))))))
+  (i32.store offset=4 (local.get $e) (i32.and (local.get $p) (i32.const 0xfffff000)))
   (local.get $p))
 (func $pg_address (export "pg_probe") (param $linear i32) (param $write i32) (param $user i32) (result i32)
   (if (i32.eqz (call $pg_on)) (then
@@ -410,6 +419,24 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
   (local $i i32) (local $p i32) (local $p0 i32) (local $p1 i32) (local $p2 i32) (local $p3 i32)
   (local $fl i32) (local $w i32) (local $old i32) (local $new i32)
   (if (i32.or (i32.eqz (local.get $n)) (i32.gt_u (local.get $n) (i32.const 4))) (then (unreachable)))
+  ;; Inside one page of plain RAM with no table or code in it, outside the
+  ;; running JS block's code: one translation, one journal entry, one store
+  ;; (the inline hit in emit.js, for a JS paged block, whose code range
+  ;; keeps every store off that path).
+  (if (i32.and (i32.ne (local.get $n) (i32.const 3))
+        (i32.le_u (i32.and (local.get $linear) (i32.const 0xfff)) (i32.sub (i32.const 0x1000) (local.get $n)))) (then
+    (local.set $p (call $pg_address (local.get $linear) (i32.const 1) (local.get $user)))
+    (if (call $pg_ram_page (local.get $p)) (then
+      (if (i32.eqz (i32.or
+            (i32.load8_u (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12))))
+            (i32.and (i32.lt_u (local.get $p) (global.get $pg_code_hi))
+                     (i32.gt_u (i32.add (local.get $p) (local.get $n)) (global.get $pg_code_lo)))))
+        (then
+          (call $pg_log (local.get $p) (local.get $n))
+          (if (i32.eq (local.get $n) (i32.const 4)) (then (i32.store (local.get $p) (local.get $v)) (return)))
+          (if (i32.eq (local.get $n) (i32.const 2)) (then (i32.store16 (local.get $p) (local.get $v)) (return)))
+          (i32.store8 (local.get $p) (local.get $v))
+          (return)))))))
   ;; Preflight every byte before publishing any part of a scalar write.
   ;; Freeze these physical addresses: a store can overwrite its own PTE.
   (loop $check

@@ -35,7 +35,7 @@ const isa = require('./isa');
 // Linear (= physical) address of the server's code: one page in the BIOS
 // segment, clear of the host stubs (F000:0100-03FF), the ROM fonts
 // (F400:0-F6FF:F) and the configuration table at F000:E6F5.
-const SERVER_CODE = 0xFC000;
+const SERVER_CODE = isa.VCPI_SERVER_CODE;
 const PAGE = 4096;
 // The page table DE01 fills maps the first megabyte and the HMA one to one:
 // 0x110 entries, as EMM386 does.
@@ -155,6 +155,7 @@ function realCall(machine, al, r) {
 function freePage(machine, p) {
   if (!machine.vcpiPages.has(p)) return 0x8A;
   machine.vcpiPages.delete(p);
+  machine.xmsGen = (machine.xmsGen | 0) + 1;     // Machine.xmsAlloc's low-water mark
   return 0;
 }
 

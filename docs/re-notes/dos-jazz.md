@@ -182,3 +182,22 @@ Evidence: `scratch/runs/20261213-dos-jazzsys/` (box/, page/out/).
 
 Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
 `scratch/runs/20261212T0700Z-dos-stuck/` (VCPI runs).
+
+## After fix 33 (dos-vcpi, 2026-12-13)
+
+- The VCPI DE0C switch (both ways) and INT 21h AH=42h run in wasm
+  (`docs/dos-on-desktop.md` fix 33). 12 guest s of intro at 10 MIPS
+  (laptop smoke): handbacks 317K -> 56K. Left: smc1 self-patches of the
+  reflection stubs.
+- Box, host CPU ms per guest s, 3 reps interleaved, 8 MIPS 386, base
+  823961563 / dos-vcpi / dos-vcpi with both fast paths off: intro (g24)
+  505/486/498 -> 352/335/384 (-29% median; off: 473-526); gameplay (g60)
+  166-189 -> 173-189 (within noise, off 177-213).
+- Pace against MIPS (`dos-app-run.js --frame-log`): the intro's 70 fps
+  scroller is vsync-paced but CPU-starved at 8 MIPS. Aligning frame logs,
+  8 vs 14 MIPS drifts to 3.8 s behind by guest s 40, 14 vs 25 drifts 1.2 s:
+  at 8 MIPS the intro plays slower than real time and needs ~25 to reach
+  70 fps. 8 stays (browser headroom); with the host cost now 35% lower a
+  browser re-measure at 12-15 is the next step.
+
+Evidence: `scratch/runs/20261213-dos-vcpi/` (box/out, pace/).

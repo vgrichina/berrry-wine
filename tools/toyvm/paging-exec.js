@@ -583,6 +583,7 @@ const hooks = { block: null, exception: null };
 function step(vm, budget = 1000, single = false, maxBlocks = Infinity, stay = null) {
   const e = vm.exports;
   e.set_intfast(0);
+  if (e.set_vcpi_fast) e.set_vcpi_fast(0);
   // INT n and IRET are delivered here, by deliver()/iret(), never by the
   // module's own copy ($pg_int/$pg_iret): this is the path that copy is
   // tested against.
