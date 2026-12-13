@@ -95,3 +95,11 @@ object proves none of them. CI is unverified. Boat ID/state/expiry/create/delete
 stop receipt are all null. Evidence, exact owned patches and recovery instructions
 are in the ignored named run, with `result.json` written last. All frozen actions,
 including 4840 and the entire 4896 batch, remain untouched.
+
+Retained recovery entry points in that run are `reuse.json`, `owned-helpers.patch`,
+`continuity.cjs`, `resume-visual.cjs`, `test-continuity.cjs`,
+`original/resume-live-proof.json`, `original/continuity-outcome.json`,
+`original/direction-timing.json`, `closure-audit.json` and `artifacts-sha256.json`.
+The archive's exact suffix is `20261213T5012`; the first documentation commit
+message accidentally retained `T5000`, while both published notes name the
+correct 5012 archive.
