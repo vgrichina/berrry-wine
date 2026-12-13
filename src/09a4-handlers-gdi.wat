@@ -1838,8 +1838,8 @@
           (if (local.get $size) (then
             (local.set $cx (call $gl32 (local.get $size)))
             (local.set $cy (call $gl32 (i32.add (local.get $size) (i32.const 4))))))))
-      (call $gs32 (local.get $arg1) (local.get $cx))
-      (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $cy))
+      (call $getcursorpos_store_long (local.get $arg1) (local.get $cx))
+      (call $getcursorpos_store_long (i32.add (local.get $arg1) (i32.const 4)) (local.get $cy))
       (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
@@ -5644,10 +5644,10 @@
           (local.set $size (call $heap_alloc (i32.const 8)))
           (br_if $done (i32.eqz (local.get $size)))
           (store.field.memarg GdiBitmap logical_size (local.get $record) (local.get $size))))
-      ;; gs32 is the guest-memory boundary for both direct and HEAP_SHARED SIZE.
+      ;; Admit each complete caller LONG before writing it, including split SIZE.
       (if (local.get $arg3) (then
-        (call $gs32 (local.get $arg3) (local.get $cx))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (local.get $cy))))
+        (call $getcursorpos_store_long (local.get $arg3) (local.get $cx))
+        (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4)) (local.get $cy))))
       (call $gs32 (local.get $size) (local.get $arg1))
       (call $gs32 (i32.add (local.get $size) (i32.const 4)) (local.get $arg2))
       (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
