@@ -87,6 +87,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const puppeteer = require('puppeteer');
+const { launchBrowserApp } = require('./browser-launch-ui.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const argv = process.argv.slice(2);
@@ -465,6 +466,18 @@ async function closeBrowser(browser) {
   }
 }
 
+// Testable at the authored UI boundary without running a guest.
+async function launchProbeApp(page, app, timeout = LAUNCH_MS) {
+  if (await page.$eval('#readme-window', el => !el.hidden)) await page.click('.readme-ok');
+  // The phone's existing icon scroller may put the chosen app below the fold.
+  // Scroll it normally, then let the shared helper verify visibility/hit-test.
+  await page.evaluate(id => {
+    const icon = document.querySelector(`.desktop-icon[data-app="${CSS.escape(id)}"]`);
+    if (icon) icon.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, app);
+  return launchBrowserApp(page, app, { timeout });
+}
+
 async function main() {
   // --url points the probe at an already-running origin (the deployed site, or
   // a dev server) instead of serving the working tree. "It works here but not
@@ -574,72 +587,10 @@ async function main() {
     if (BEFORE_LAUNCH) {
       await page.evaluate(js => (0, eval)(js), BEFORE_LAUNCH);
     }
-    if (!AUTO_LAUNCH) {
-    await page.evaluate(app => {
-      const sel = document.getElementById('app-select');
-      if (typeof apps === 'undefined' || !apps[app]) throw new Error(`index.html has no app named ${app}`);
-      if (![...sel.options].some(o => o.value === app)) {
-        const o = document.createElement('option');
-        o.value = app; o.textContent = app; sel.appendChild(o);
-      }
-      stopAllApps();
-      sel.value = app;
-    }, APP);
-    // A fresh shipping profile opens the Read Me over the desktop. Dismiss it
-    // before locating the icon or the synthetic double-click hits its text.
-    await page.evaluate(() => {
-      const readme = document.getElementById('readme-window');
-      if (readme && !readme.hidden && typeof closeReadme === 'function') closeReadme();
-    });
-    // Use a trusted browser gesture for launch. AudioContext.resume() is
-    // gated on user activation, so calling launchApp() through evaluate()
-    // silently exercises a suspended-audio path that real users never take.
-    // Without ?debug there is no Launch button — the shipping desktop starts
-    // an app by double-clicking its icon, which is also the only launch path a
-    // phone has. Fall back to it so the real page can be driven too.
-    const launchPoint = await page.evaluate(app => {
-      const visible = el => {
-        if (!el) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 &&
-          getComputedStyle(el).visibility !== 'hidden';
-      };
-      const centre = el => {
-        const rect = el.getBoundingClientRect();
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      };
-      const button = [...document.querySelectorAll('button[onclick="launchApp()"]')].find(visible);
-      if (button) return { ...centre(button), icon: false };
-      const icon = document.querySelector(`.desktop-icon[data-app="${app}"]`);
-      if (!visible(icon)) throw new Error(`no visible Launch button and no desktop icon for ${app}`);
-      // On a phone the icon grid is a scroller with every app in it, so an
-      // icon near the end of the list has a real size and a real position --
-      // several screens below the viewport. Clicking its centre then clicks
-      // nothing at all, and the run dies 90s later in the wait for
-      // runningApps with an empty #status and no boot ever started, which
-      // reads exactly like the app failing to launch. Winamp, StarCraft,
-      // Heroes II and RollerCoaster Tycoon are all down there.
-      icon.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const point = centre(icon);
-      if (point.x < 0 || point.y < 0 || point.x > innerWidth || point.y > innerHeight) {
-        throw new Error(`desktop icon for ${app} is off-screen at ` +
-          `${Math.round(point.x)},${Math.round(point.y)} in ${innerWidth}x${innerHeight}`);
-      }
-      const hit = document.elementFromPoint(point.x, point.y)?.closest('.desktop-icon');
-      if (hit !== icon) {
-        throw new Error(`desktop icon for ${app} is covered at ` +
-          `${Math.round(point.x)},${Math.round(point.y)} by ` +
-          `${document.elementFromPoint(point.x, point.y)?.outerHTML?.slice(0, 120) || 'nothing'}`);
-      }
-      return { ...point, icon: true };
-    }, APP);
-    await page.mouse.click(launchPoint.x, launchPoint.y);
-    // The desktop's own handler counts two click events within 500ms.
-    if (launchPoint.icon) {
-      await wait(80);
-      await page.mouse.click(launchPoint.x, launchPoint.y);
-    }
-    }
+    // Readiness runs alongside the existing lobby response: the shell may
+    // await that response before it can publish a running app.
+    const uiLaunch = AUTO_LAUNCH ? null : launchProbeApp(page, APP, LAUNCH_MS)
+      .then(receipt => ({ receipt }), error => ({ error }));
     // The lobby appears asynchronously (it is awaited inside launchApp), so
     // poll for it rather than assuming it is up on the next tick.
     for (let i = 0; i < 60; i++) {
@@ -672,6 +623,11 @@ async function main() {
     // out here and report as a launch failure they are not. --launch= raises
     // it rather than making every run wait longer.
     try {
+      if (uiLaunch) {
+        const result = await uiLaunch;
+        if (result.error) throw result.error;
+        console.log(`launch UI ${JSON.stringify(result.receipt)}`);
+      }
       await page.waitForFunction(
         'typeof runningApps !== "undefined" && runningApps.length > 0 && typeof sharedRenderer !== "undefined" && sharedRenderer',
         { timeout: LAUNCH_MS });
@@ -905,4 +861,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { startStaticServer };
+module.exports = { startStaticServer, launchProbeApp };
