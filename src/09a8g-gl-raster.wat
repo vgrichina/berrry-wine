@@ -2634,6 +2634,125 @@
     (memory.copy (i32.add (local.get $e) (i32.const 128)) (call $gl_sw_clip_at (local.get $k)) (i32.const 108))
     (local.get $bits))
 
+  ;; One-shot finite public GL boundary metadata. No guest payload, pointer
+  ;; export, allocation, clock or extra host call while disabled. Existing
+  ;; log_i32 trace plumbing signals a coherent synchronous scalar bank.
+  (global $gl_submission_armed (mut i32) (i32.const 0))
+  (global $gl_submission_limit (mut i32) (i32.const 0))
+  (global $gl_submission_records (mut i32) (i32.const 0))
+  (global $gl_submission_suppressed (mut i32) (i32.const 0))
+  (global $gl_submission_site (mut i32) (i32.const 0))
+  (global $gl_submission_detail (mut i32) (i32.const 0))
+  (global $gl_submission_context (mut i32) (i32.const 0))
+  (global $gl_submission_dc (mut i32) (i32.const 0))
+  (global $gl_submission_bitmap (mut i32) (i32.const 0))
+  (global $gl_submission_list (mut i32) (i32.const 0))
+  (global $gl_submission_depth (mut i32) (i32.const 0))
+  (global $gl_submission_compile (mut i32) (i32.const 0))
+  (global $gl_submission_compileMode (mut i32) (i32.const 0))
+  (global $gl_submission_viewportKnown (mut i32) (i32.const 0))
+  (global $gl_submission_vx (mut i32) (i32.const 0))
+  (global $gl_submission_vy (mut i32) (i32.const 0))
+  (global $gl_submission_vw (mut i32) (i32.const 0))
+  (global $gl_submission_vh (mut i32) (i32.const 0))
+  (global $gl_submission_caps (mut i32) (i32.const 0))
+  (global $gl_submission_sx (mut i32) (i32.const 0))
+  (global $gl_submission_sy (mut i32) (i32.const 0))
+  (global $gl_submission_sw (mut i32) (i32.const 0))
+  (global $gl_submission_sh (mut i32) (i32.const 0))
+  (global $gl_submission_colorMask (mut i32) (i32.const 0))
+  (global $gl_submission_drawBuffer (mut i32) (i32.const 0))
+  (global $gl_submission_colorOff (mut i32) (i32.const 0))
+  (global $gl_submission_width (mut i32) (i32.const 0))
+  (global $gl_submission_height (mut i32) (i32.const 0))
+  (global $gl_submission_tid (mut i32) (i32.const 0))
+  (global $gl_submission_playing (mut i32) (i32.const 0))
+  (func (export "gl_submission_configure") (param $limit i32)
+    ;; A spent instance cannot rearm. Zero disables permanently after arming.
+    (if (global.get $gl_submission_armed) (then
+      (if (i32.eqz (local.get $limit)) (then (global.set $gl_submission_limit (i32.const 0))))
+      (return)))
+    (if (i32.and (i32.gt_s (local.get $limit) (i32.const 0))
+        (i32.le_u (local.get $limit) (i32.const 65536))) (then
+      (global.set $gl_submission_armed (i32.const 1))
+      (global.set $gl_submission_limit (local.get $limit)))))
+  (func (export "gl_submission_field") (param $index i32) (result i32)
+    (if (i32.eq (local.get $index) (i32.const 0)) (then (return (global.get $gl_submission_armed))))
+    (if (i32.eq (local.get $index) (i32.const 1)) (then (return (global.get $gl_submission_limit))))
+    (if (i32.eq (local.get $index) (i32.const 2)) (then (return (global.get $gl_submission_records))))
+    (if (i32.eq (local.get $index) (i32.const 3)) (then (return (global.get $gl_submission_suppressed))))
+    (if (i32.eq (local.get $index) (i32.const 4)) (then (return (global.get $gl_submission_site))))
+    (if (i32.eq (local.get $index) (i32.const 5)) (then (return (global.get $gl_submission_detail))))
+    (if (i32.eq (local.get $index) (i32.const 6)) (then (return (global.get $gl_submission_context))))
+    (if (i32.eq (local.get $index) (i32.const 7)) (then (return (global.get $gl_submission_dc))))
+    (if (i32.eq (local.get $index) (i32.const 8)) (then (return (global.get $gl_submission_bitmap))))
+    (if (i32.eq (local.get $index) (i32.const 9)) (then (return (global.get $gl_submission_list))))
+    (if (i32.eq (local.get $index) (i32.const 10)) (then (return (global.get $gl_submission_depth))))
+    (if (i32.eq (local.get $index) (i32.const 11)) (then (return (global.get $gl_submission_compile))))
+    (if (i32.eq (local.get $index) (i32.const 12)) (then (return (global.get $gl_submission_compileMode))))
+    (if (i32.eq (local.get $index) (i32.const 13)) (then (return (global.get $gl_submission_viewportKnown))))
+    (if (i32.eq (local.get $index) (i32.const 14)) (then (return (global.get $gl_submission_vx))))
+    (if (i32.eq (local.get $index) (i32.const 15)) (then (return (global.get $gl_submission_vy))))
+    (if (i32.eq (local.get $index) (i32.const 16)) (then (return (global.get $gl_submission_vw))))
+    (if (i32.eq (local.get $index) (i32.const 17)) (then (return (global.get $gl_submission_vh))))
+    (if (i32.eq (local.get $index) (i32.const 18)) (then (return (global.get $gl_submission_caps))))
+    (if (i32.eq (local.get $index) (i32.const 19)) (then (return (global.get $gl_submission_sx))))
+    (if (i32.eq (local.get $index) (i32.const 20)) (then (return (global.get $gl_submission_sy))))
+    (if (i32.eq (local.get $index) (i32.const 21)) (then (return (global.get $gl_submission_sw))))
+    (if (i32.eq (local.get $index) (i32.const 22)) (then (return (global.get $gl_submission_sh))))
+    (if (i32.eq (local.get $index) (i32.const 23)) (then (return (global.get $gl_submission_colorMask))))
+    (if (i32.eq (local.get $index) (i32.const 24)) (then (return (global.get $gl_submission_drawBuffer))))
+    (if (i32.eq (local.get $index) (i32.const 25)) (then (return (global.get $gl_submission_colorOff))))
+    (if (i32.eq (local.get $index) (i32.const 26)) (then (return (global.get $gl_submission_width))))
+    (if (i32.eq (local.get $index) (i32.const 27)) (then (return (global.get $gl_submission_height))))
+    (if (i32.eq (local.get $index) (i32.const 28)) (then (return (global.get $gl_submission_tid))))
+    (i32.const 0))
+  (func $gl_submission_note (param $site i32) (param $detail i32)
+    (local $ctx i32) (local $b i32) (local $st i32) (local $rt i32)
+    (if (i32.eqz (global.get $gl_submission_limit)) (then (return)))
+    (if (i32.ge_u (global.get $gl_submission_records) (global.get $gl_submission_limit)) (then
+      (if (i32.lt_u (global.get $gl_submission_suppressed) (i32.const 2147483647)) (then
+        (global.set $gl_submission_suppressed (i32.add (global.get $gl_submission_suppressed) (i32.const 1)))))
+      (return)))
+    (global.set $gl_submission_records (i32.add (global.get $gl_submission_records) (i32.const 1)))
+    (global.set $gl_submission_site (local.get $site))
+    (global.set $gl_submission_detail (local.get $detail))
+    (global.set $gl_submission_context (global.get $gl_current_context))
+    (global.set $gl_submission_dc (global.get $gl_current_dc))
+    (global.set $gl_submission_bitmap (global.get $gl_sw_bitmap))
+    (global.set $gl_submission_list (global.get $gl_submission_playing))
+    (global.set $gl_submission_tid (global.get $current_thread_id))
+    (global.set $gl_submission_depth (i32.const 0))
+    (global.set $gl_submission_compile (i32.const 0))
+    (global.set $gl_submission_compileMode (i32.const 0))
+    (global.set $gl_submission_colorMask (i32.const 0))
+    (global.set $gl_submission_drawBuffer (i32.const 0))
+    ;; Registry lookups are emulator-owned and noncreating.
+    (local.set $ctx (call $gl_share_context_find (global.get $gl_current_context)))
+    (if (local.get $ctx) (then
+      (global.set $gl_submission_depth (i32.load offset=28 (local.get $ctx)))
+      (global.set $gl_submission_compile (i32.load offset=12 (local.get $ctx)))
+      (global.set $gl_submission_compileMode (i32.load offset=24 (local.get $ctx)))
+      (global.set $gl_submission_colorMask (i32.load offset=228 (local.get $ctx)))
+      (global.set $gl_submission_drawBuffer (i32.load offset=232 (local.get $ctx)))))
+    (local.set $b (call $gl_mtx_slot (global.get $gl_current_context) (i32.const 0)))
+    (global.set $gl_submission_viewportKnown (i32.ne (local.get $b) (i32.const 0)))
+    (global.set $gl_submission_vx (if (result i32) (local.get $b) (then (i32.load offset=9008 (local.get $b))) (else (i32.const 0))))
+    (global.set $gl_submission_vy (if (result i32) (local.get $b) (then (i32.load offset=9012 (local.get $b))) (else (i32.const 0))))
+    (global.set $gl_submission_vw (if (result i32) (local.get $b) (then (i32.load offset=9016 (local.get $b))) (else (i32.const 0))))
+    (global.set $gl_submission_vh (if (result i32) (local.get $b) (then (i32.load offset=9020 (local.get $b))) (else (i32.const 0))))
+    (local.set $st (global.get $gl_sw_st))
+    (global.set $gl_submission_caps (i32.load (local.get $st)))
+    (global.set $gl_submission_sx (i32.load offset=48 (local.get $st)))
+    (global.set $gl_submission_sy (i32.load offset=52 (local.get $st)))
+    (global.set $gl_submission_sw (i32.load offset=56 (local.get $st)))
+    (global.set $gl_submission_sh (i32.load offset=60 (local.get $st)))
+    (global.set $gl_submission_colorOff (global.get $gl_sw_color_off))
+    (local.set $rt (global.get $gl_sw_rt))
+    (global.set $gl_submission_width (if (result i32) (local.get $rt) (then (load.field DxObject width (local.get $rt))) (else (i32.const 0))))
+    (global.set $gl_submission_height (if (result i32) (local.get $rt) (then (load.field DxObject height (local.get $rt))) (else (i32.const 0))))
+    (call $host_log_i32 (i32.const 0x47534c53)))
+
   ;; ---- triangles ----------------------------------------------------------
   ;; Signed projected area without dividing by W. Clipping to positive W
   ;; preserves this orientation even when an original vertex is behind eye.
@@ -2658,6 +2777,7 @@
     (local $inside i32) (local $n i32)
     (local $far_in i32) (local $poly i32) (local $side_out i32)
     (local $plane i32) (local $dst i32) (local $clip i32)
+    (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 5) (i32.const 4))))
     (local.set $k (i32.const 0))
     (loop $lp
       (local.set $bits (call $gl_sw_xform_cached (local.get $mvp)
@@ -2715,6 +2835,9 @@
         (return)))
     (if (i32.or (i32.eqz (local.get $inside)) (i32.eqz (local.get $far_in)))
       (then
+        (if (global.get $gl_submission_limit) (then
+          (call $gl_submission_note (i32.const 6)
+            (select (i32.const 0) (i32.const 1) (i32.eqz (local.get $inside))))))
         (global.set $gl_sw_clipped (i32.add (global.get $gl_sw_clipped) (i32.const 1)))
         (return)))
     ;; Up to twelve Sutherland-Hodgman passes preserve winding and attributes.
@@ -2728,6 +2851,7 @@
       (local.set $n (call $gl_sw_clip_pass (local.get $poly) (local.get $n)
         (local.get $dst) (local.get $plane)))
       (if (i32.lt_u (local.get $n) (i32.const 3)) (then
+        (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 7) (local.get $plane))))
         (global.set $gl_sw_clipped (i32.add (global.get $gl_sw_clipped) (i32.const 1)))
         (return)))
       (local.set $poly (local.get $dst))
@@ -2963,7 +3087,9 @@
     (if (call $gl_1d_selected (i32.const 0)) (then
       (local.set $tex (call $dx_from_this (i32.load (i32.load (global.get $gl_1d_draw)))))
       (local.set $flags (i32.const 9))))
-    (if (i32.eqz (local.get $tex)) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $tex)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 10) (i32.const 0))))
+      (return (i32.const 0))))
     (global.set $gl_sw_r_alpha (i32.const 0))
     (if (i32.and (i32.ne (i32.and (local.get $caps) (i32.const 4)) (i32.const 0))
                  (i32.ne (i32.load offset=12 (local.get $s)) (i32.const 8)))
@@ -2979,7 +3105,9 @@
     (if (i32.and (local.get $caps) (i32.const 32))
       (then
         (local.set $rt (call $gl_sw_scissor_view))
-        (if (i32.eqz (local.get $rt)) (then (return (i32.const 0))))
+        (if (i32.eqz (local.get $rt)) (then
+          (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 11) (i32.const 0))))
+          (return (i32.const 0))))
         (if (i32.ne (local.get $rt) (global.get $gl_sw_rt))
           (then
             (if (local.get $zbuf) (then (local.set $zbuf (global.get $gl_sw_sc_zview))))
@@ -3349,6 +3477,7 @@
     (local $row i32) (local $end i32) (local $xa i32) (local $xb i32)
     (local $k i32) (local $a i32) (local $b i32) (local $pa i32) (local $pb i32)
     (local $color_vary i32) (local $col i32)
+    (local $submission_rows i32) (local $submission_spans i32)
     (local.set $g (i32.add (global.get $gl_sw_scratch) (i32.const 0x780)))
     (local.set $x0 (f32.load offset=0 (local.get $g)))
     (local.set $y0 (f32.load offset=4 (local.get $g)))
@@ -3357,7 +3486,9 @@
     (local.set $x2 (f32.load offset=16 (local.get $g)))
     (local.set $y2 (f32.load offset=20 (local.get $g)))
     (local.set $det (f32.sub (f32.mul (f32.sub (local.get $y1) (local.get $y2)) (f32.sub (local.get $x0) (local.get $x2))) (f32.mul (f32.sub (local.get $x1) (local.get $x2)) (f32.sub (local.get $y0) (local.get $y2)))))
-    (if (f32.eq (local.get $det) (f32.const 0)) (then (return)))
+    (if (f32.eq (local.get $det) (f32.const 0)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 12) (i32.const 0))))
+      (return)))
     (local.set $pa (i32.add (global.get $gl_sw_scratch) (i32.const 0x740)))
     (local.set $pb (i32.add (global.get $gl_sw_scratch) (i32.const 0x760)))
     (local.set $color_vary (i32.or
@@ -3372,6 +3503,8 @@
       (then (local.set $end (load.field DxObject height (global.get $gl_sw_r_rt)))))
     (block $done (loop $rows
       (br_if $done (i32.ge_s (local.get $row) (local.get $end)))
+      (if (global.get $gl_submission_limit) (then
+        (local.set $submission_rows (i32.add (local.get $submission_rows) (i32.const 1)))))
       (local.set $yc (f32.add (f32.convert_i32_s (local.get $row)) (f32.const 0.5)))
       (local.set $left (f32.const 16385)) (local.set $right (f32.const -16385))
       (local.set $k (i32.const 0))
@@ -3395,6 +3528,8 @@
       (if (i32.gt_s (local.get $xb) (load.field DxObject width (global.get $gl_sw_r_rt)))
         (then (local.set $xb (load.field DxObject width (global.get $gl_sw_r_rt)))))
       (if (i32.lt_s (local.get $xa) (local.get $xb)) (then
+        (if (global.get $gl_submission_limit) (then
+          (local.set $submission_spans (i32.add (local.get $submission_spans) (i32.const 1)))))
         (call $gl_sw_center_sample (local.get $pa) (f32.add (f32.convert_i32_s (local.get $xa)) (f32.const 0.5)) (local.get $yc))
         (call $gl_sw_center_sample (local.get $pb) (f32.add (f32.convert_i32_s (local.get $xb)) (f32.const 0.5)) (local.get $yc))
         ;; A right-exclusive endpoint can be outside the triangle. Packed
@@ -3415,7 +3550,12 @@
           (else
             (call $gl_sw_span (local.get $row) (local.get $xa) (local.get $pa) (local.get $xb) (local.get $pb))))))
       (local.set $row (i32.add (local.get $row) (i32.const 1)))
-      (br $rows))))
+      (br $rows)))
+    (if (global.get $gl_submission_limit) (then
+      (call $gl_submission_note
+        (select (i32.const 13) (select (i32.const 14) (i32.const 15)
+          (i32.eqz (local.get $submission_spans))) (i32.eqz (local.get $submission_rows)))
+        (local.get $submission_spans)))))
 
   (func $gl_sw_emit (param $vp i32) (param $c0 i32) (param $c1 i32) (param $c2 i32)
     (local $s i32) (local $caps i32) (local $front i32) (local $cull i32)
@@ -3425,6 +3565,7 @@
                    (call $gl_sw_emit_vertex (local.get $c1) (local.get $vp) (i32.const 1)))
           (call $gl_sw_emit_vertex (local.get $c2) (local.get $vp) (i32.const 2))))
       (then
+        (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 8) (i32.const 0))))
         (global.set $gl_sw_clipped (i32.add (global.get $gl_sw_clipped) (i32.const 1)))
         (return)))
     (local.set $s (global.get $gl_sw_st))
@@ -3446,6 +3587,7 @@
                 (i32.and (i32.eq (local.get $cull) (i32.const 0x405)) (i32.eqz (local.get $front)))
                 (i32.and (i32.eq (local.get $cull) (i32.const 0x404)) (local.get $front))))
           (then
+            (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 9) (local.get $cull))))
             (global.set $gl_sw_culled (i32.add (global.get $gl_sw_culled) (i32.const 1)))
             (return)))))
     (if (i32.eqz (call $gl_sw_raster_state)) (then (return)))
@@ -3842,8 +3984,12 @@
   ;; down to points, lines and triangles.
   (func $gl_sw_consume (param $start i32) (param $vertices i32)
     (local $back i32) (local $mode i32)
-    (if (i32.eqz (global.get $gl_sw_enabled)) (then (return)))
-    (if (i32.eqz (call $gl_sw_target)) (then (return)))
+    (if (i32.eqz (global.get $gl_sw_enabled)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 17) (i32.const 0))))
+      (return)))
+    (if (i32.eqz (call $gl_sw_target)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 18) (i32.const 0))))
+      (return)))
     (local.set $back (global.get $gl_sw_rt))
     (global.set $glg_sw_back (local.get $back))
     (local.set $mode (call $gl_color_selection (i32.const 0)))
@@ -3860,6 +4006,8 @@
 
   (func $gl_sw_consume_selected (param $start i32) (param $vertices i32)
     (local $mode i32) (local $step i32)
+    (if (global.get $gl_submission_limit) (then
+      (call $gl_submission_note (i32.const 16) (local.get $vertices))))
     (if (i32.eqz (global.get $gl_sw_enabled)) (then (return)))
     (if (i32.eq (i32.and (i32.load offset=8 (local.get $start)) (i32.const 0x84FDFFFF)) (i32.const 0x50000)) (then
       (if (i32.eqz (call $gl_stencil_ensure)) (then (return)))
@@ -3891,13 +4039,21 @@
     (if (i32.lt_u (local.get $vertices) (local.get $step)) (then (return)))
     ;; State we know we failed to track produces a confident wrong picture;
     ;; refusing is the same contract $gl_dfx1_transform holds to.
-    (if (call $gl_mtx_export_untrusted) (then (return)))
-    (if (i32.eqz (call $gl_sw_target)) (then (return)))
-    (if (i32.eqz (call $gl_stencil_prepare)) (then (return)))
+    (if (call $gl_mtx_export_untrusted) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 19) (i32.const 0))))
+      (return)))
+    (if (i32.eqz (call $gl_sw_target)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 20) (i32.const 0))))
+      (return)))
+    (if (i32.eqz (call $gl_stencil_prepare)) (then
+      (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 21) (i32.const 0))))
+      (return)))
     ;; With a render Worker attached the draw is queued there; otherwise
     ;; anything already queued must land first, since this draws in place.
     (if (call $gl_sw_worker_try (local.get $start) (local.get $vertices))
-      (then (return)))
+      (then
+        (if (global.get $gl_submission_limit) (then (call $gl_submission_note (i32.const 22) (i32.const 0))))
+        (return)))
     (call $d3dim_worker_fence)
     (call $gl_sw_draw (local.get $start) (local.get $vertices) (local.get $step)))
 

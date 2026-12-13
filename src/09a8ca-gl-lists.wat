@@ -142,12 +142,17 @@
 
   (func $gl_list_call (param $ctx i32) (param $name i32)
     (local $slot i32) (local $p i32)
+    (local $submission_parent i32)
     (local.set $slot (call $gl_list_slot (local.get $ctx) (local.get $name)))
     (if (i32.eqz (local.get $slot)) (then (return)))
     ;; OpenGL guarantees at least 64 levels. Stop recursive lists at that
     ;; implementation limit; do not exhaust the host/Wasm call stack.
     (if (i32.ge_u (i32.load offset=28 (local.get $ctx)) (i32.const 64)) (then (return)))
     (i32.store offset=28 (local.get $ctx) (i32.add (i32.load offset=28 (local.get $ctx)) (i32.const 1)))
+    (if (global.get $gl_submission_limit) (then
+      (local.set $submission_parent (global.get $gl_submission_playing))
+      (global.set $gl_submission_playing (local.get $name))
+      (call $gl_submission_note (i32.const 2) (local.get $name))))
     (local.set $p (i32.load (local.get $slot)))
     (block $done (loop $play
       (br_if $done (i32.le_u (local.get $p) (i32.const 2)))
@@ -163,6 +168,9 @@
             (i32.add (local.get $p) (i32.const 8)) (i32.const 0)))))))
       ))
       (local.set $p (i32.load (local.get $p))) (br $play)))
+    (if (global.get $gl_submission_limit) (then
+      (call $gl_submission_note (i32.const 3) (local.get $name))
+      (global.set $gl_submission_playing (local.get $submission_parent))))
     (i32.store offset=28 (local.get $ctx) (i32.sub (i32.load offset=28 (local.get $ctx)) (i32.const 1))))
 
   ;; Material validation precedes capture and observers, so rejected calls
@@ -475,6 +483,8 @@
         (if (local.get $b) (then (i32.store (local.get $b) (local.get $p)))
           (else (i32.store offset=16 (local.get $ctx) (local.get $p))))
         (i32.store offset=20 (local.get $ctx) (local.get $p))
+        (if (global.get $gl_submission_limit) (then
+          (call $gl_submission_note (i32.const 1) (local.get $op))))
         (if (i32.eq (i32.load offset=24 (local.get $ctx)) (i32.const 0x1300))
           (then (return (i32.const 1)))))
       (else
