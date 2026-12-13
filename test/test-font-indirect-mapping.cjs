@@ -50,6 +50,15 @@ async function run(options={}){
  const stats={calls:0,queries:0,comparisons:0,mappingFailures:0,controlFailures:0,pixelControls:0,examples:[]};
  function compare(a,b,label,mapping=false){stats.comparisons++;if(Buffer.isBuffer(a)?a.equals(b):JSON.stringify(a)===JSON.stringify(b))return;stats[mapping?'mappingFailures':'controlFailures']++;if(stats.examples.length<24){let first=0;if(Buffer.isBuffer(a))while(first<a.length&&a[first]===b[first])first++;stats.examples.push({label,first,actual:Buffer.isBuffer(a)?a.subarray(first,first+16).toString('hex'):a,expected:Buffer.isBuffer(b)?b.subarray(first,first+16).toString('hex'):b});}}
  const{exports:e,memory,hostCtx}=await bootRenderHarness({extraWat,width:32,height:32});
+ // SHIFTJIS_CHARSET needs a Japanese-capable face independently of ACP.
+ // Keep the Western harness default and mount this test's required asset.
+ const [japaneseMount]=require('../lib/font-substitutions').optionalFontMounts(
+  require('../fonts/substitutions.json'),{codePage:932,isAvailable:()=>false});
+ assert.ok(japaneseMount,'bundled CP932 fixture mount');
+ const japaneseBytes=fs.readFileSync(path.join(root,'fonts',japaneseMount.file));
+ assert.equal(crypto.createHash('sha256').update(japaneseBytes).digest('hex'),
+  '5bad96b73084d373e12f19ba23321749d5c5c5dce2b5507acec0085122dca172');
+ hostCtx.vfs.files.set(japaneseMount.vfsPath,{data:new Uint8Array(japaneseBytes),attrs:0x20});
  const fixture=fs.readFileSync(path.join(root,'test/fixtures/ttc-ebdt/bitmap.ttf'));assert.equal(crypto.createHash('sha256').update(fixture).digest('hex'),'d3592211c34594d3bb37e72c987dd05cd01f2c47210f508639ad43d4f1ebc81d');
  hostCtx.vfs.files.set('c:\\windows\\fonts\\fi-bitmap.ttf',{data:new Uint8Array(fixture),attrs:0x20});
  e.init_thread(1,0x400000,0,0,0,0,0);e.heap_init(0x800000);e.fi_init();e.set_api_log(0);

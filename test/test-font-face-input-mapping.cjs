@@ -62,6 +62,17 @@ async function run(options={}){
  const fixture=fs.readFileSync(path.join(root,'test/fixtures/ttc-ebdt/bitmap.ttf'));assert.equal(crypto.createHash('sha256').update(fixture).digest('hex'),'d3592211c34594d3bb37e72c987dd05cd01f2c47210f508639ad43d4f1ebc81d');
  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'fonts/Terminal.fon'))).digest('hex'),'dccca736742e4c1bf0b6a98393417c07f6e46ef0ecb2030cec0ebddb2369d4e1');
  const{exports:e,memory,hostCtx}=await bootRenderHarness({extraWat,width:32,height:32});
+ // The SHIFTJIS_CHARSET control needs a Japanese-capable face even under
+ // ACP1252. The ordinary harness deliberately mounts only Western fonts.
+ // Supply the same pinned optional asset as the Japanese GDI tests/host;
+ // an absent Japanese face must not become a Western mapper fallback.
+ const [japaneseMount]=require('../lib/font-substitutions').optionalFontMounts(
+  require('../fonts/substitutions.json'),{codePage:932,isAvailable:()=>false});
+ assert.ok(japaneseMount,'bundled CP932 fixture mount');
+ const japaneseBytes=fs.readFileSync(path.join(root,'fonts',japaneseMount.file));
+ assert.equal(crypto.createHash('sha256').update(japaneseBytes).digest('hex'),
+  '5bad96b73084d373e12f19ba23321749d5c5c5dce2b5507acec0085122dca172');
+ hostCtx.vfs.files.set(japaneseMount.vfsPath,{data:new Uint8Array(japaneseBytes),attrs:0x20});
  const sfnt=extendedFixture(fixture);if(options.input)options.input('extended-cc0-font.ttf',sfnt);
  hostCtx.vfs.files.set('c:\\windows\\fonts\\ff-bitmap.ttf',{data:new Uint8Array(sfnt),attrs:0x20});
  e.init_thread(1,0x400000,0,0,0,0,0);e.heap_init(0x800000);e.ff_init();e.set_api_log(0);
@@ -73,14 +84,14 @@ async function run(options={}){
  const frame=alloc(256),stack=frame+64,unrelated=alloc(64),out=alloc(192),packed=alloc(92),bmi=alloc(40),direct=alloc(32768),fontDataOut=alloc(sfnt.length);
  const entries=new Map();
  for(const[dll,names]of[
-  ['GDI32.DLL',['CreateFontA','CreateFontW','CreateFontIndirectA','CreateFontIndirectW','GetObjectA','GetObjectW','GetObjectType','CreateCompatibleDC','DeleteDC','SelectObject','DeleteObject','GetCurrentObject','GetTextFaceA','GetTextFaceW','GetTextMetricsA','GetTextExtentPoint32A','GetTextCharset','GetFontData','SaveDC','RestoreDC','CreateDIBSection','TextOutA','TextOutW','SetBkMode','GetBkMode','SetTextColor','GetTextColor','IntersectClipRect','GetClipBox']],
+  ['GDI32.DLL',['CreateFontA','CreateFontW','CreateFontIndirectA','CreateFontIndirectW','GetObjectA','GetObjectW','GetObjectType','CreateCompatibleDC','DeleteDC','SelectObject','DeleteObject','GetCurrentObject','GetTextFaceA','GetTextFaceW','GetTextMetricsA','GetTextExtentPoint32A','GetTextExtentPoint32W','GetTextExtentPointA','GetTextExtentPointW','GetTextCharset','GetFontData','SaveDC','RestoreDC','CreateDIBSection','TextOutA','TextOutW','SetBkMode','GetBkMode','SetTextColor','GetTextColor','IntersectClipRect','GetClipBox']],
   ['KERNEL32.DLL',['GetProcessHeap','HeapAlloc','HeapFree','SetLastError','GetLastError']]]){
   view.setUint32(regs+16,stack,true);const module=e.ff_module(str(dll))>>>0;assert.ok(module,dll);
   for(const name of names){view.setUint32(regs+16,stack,true);const resolved=e.ff_resolve(module,str(name))>>>0,row=apiTable.find(r=>r.name===name);let thunk=resolved;if(dll==='KERNEL32.DLL'){assert.equal(e.guest_read8(resolved),0xe9,name+' native export JMP');thunk=(resolved+5+e.guest_read32(resolved+1))>>>0;}assert.ok(thunk,name+' public resolver');assert.equal(row.convention,'stdcall');assert.equal(e.guest_read32(thunk+4),row.id,name+" resolved thunk id");entries.set(name,{thunk,nargs:row.nargs});}
  }
  function call(name,args){const row=entries.get(name);assert.equal(args.length,row.nargs,name+' arity');mem.fill(0x6d,wa(frame),wa(frame)+256);e.guest_write32(stack,0x12345678);args.forEach((x,i)=>e.guest_write32(stack+4+i*4,x));const before=read(frame,256),other=read(unrelated,64),seed=[0x81234567,0x12345678,0x23456789,0x3456789a,stack,0x456789ab,0x56789abc,0x6789abcd];seed.forEach((x,i)=>view.setUint32(regs+i*4,x,true));e.ff_call(row.thunk);stats.calls++;assert.equal(e.get_esp()>>>0,stack+4+args.length*4,name+' ESP');assert.equal(e.get_eip()>>>0,0x456789ab,name+' EIP');for(const i of[1,2,3,5,6,7])assert.equal(view.getUint32(regs+i*4,true),seed[i],name+' register '+i);assert.deepEqual(read(frame,256),before,name+' complete stack');assert.deepEqual(read(unrelated,64),other,name+' unrelated bytes');return e.get_eax()>>>0;}
  function create(f,w,p){return call(w?'CreateFontW':'CreateFontA',[f.height,f.width,123,321,f.weight,f.italic,1,1,f.charset,7,6,5,f.pitch,p]);}
- const dc=call('CreateCompatibleDC',[0]);assert.ok(dc);const sample=str('A');
+ const dc=call('CreateCompatibleDC',[0]);assert.ok(dc);const sample=str('A'),wideControlSample=str('A',true);
  function observe(h){assert.ok(h,'created font');assert.equal(call('GetObjectType',[h]),6);const data={};
   for(const w of[false,true]){put(out,Buffer.alloc(192,0xac));const n=w?92:60;assert.equal(call(w?'GetObjectW':'GetObjectA',[h,n,out+4]),n);data[w?'W':'A']=read(out+4,n).toString('hex');assert.deepEqual(read(out,4),Buffer.alloc(4,0xac));assert.deepEqual(read(out+4+n,188-n),Buffer.alloc(188-n,0xac));}
   const old=call('SelectObject',[dc,h]);put(out,Buffer.alloc(192));assert.equal(call('GetTextMetricsA',[dc,out]),1);data.metrics=read(out,56).toString('hex');assert.equal(call('GetTextExtentPoint32A',[dc,sample,1,out]),1);data.extent=read(out,8).toString('hex');
@@ -95,7 +106,32 @@ async function run(options={}){
   if(f.onlyWide&&!w)continue;
   // Assemble control LOGFONT with scalar field stores, separately from the
   // standalone face input being tested, and use the public indirect API.
-  const h=independentFont(f,w),a=observe(h);for(const q of[false,true])compare(a[q?'W':'A'],expected(f,q).toString('hex'),'literal independent control '+w+'/'+i+'/'+q);controls.set(w+'/'+i,a);assert.equal(call('DeleteObject',[h]),1);
+  const h=independentFont(f,w),a=observe(h);for(const q of[false,true])compare(a[q?'W':'A'],expected(f,q).toString('hex'),'literal independent control '+w+'/'+i+'/'+q);controls.set(w+'/'+i,a);
+  const old=call('SelectObject',[dc,h]);
+  // Independent asset oracles: ANAKRON Terminal has an 8x12 cell; the
+  // original CC0 fixture's 12ppem EBLC A has advance 9 and cell height 12.
+  const literal=f.face==='Terminal'?[8,12]:f.outputFace?[9,12]:null;
+  if(literal)assert.deepEqual([Buffer.from(a.extent,'hex').readInt32LE(0),Buffer.from(a.extent,'hex').readInt32LE(4)],literal,'authored/bundled A measurement');
+  for(const name of['GetTextExtentPoint32A','GetTextExtentPoint32W','GetTextExtentPointA','GetTextExtentPointW']){
+   put(out,Buffer.alloc(192,0xac));
+   assert.equal(call(name,[dc,name.endsWith('W')?wideControlSample:sample,1,out+4]),1,name+' control return');
+   assert.equal(read(out+4,8).toString('hex'),a.extent,name+' A/W and alias measurement');
+   assert.deepEqual(read(out,4),Buffer.alloc(4,0xac));assert.deepEqual(read(out+12,180),Buffer.alloc(180,0xac));
+  }
+  if(f.charset===128){
+   // Name the mounted family explicitly as a separate public selection.
+   // GetFontData on an unknown requested name currently follows its own
+   // face lookup, so it cannot establish the charset mapper's source.
+   const named=independentFont({...f,face:'Droid Sans Fallback'},w),namedObservation=observe(named);
+   assert.equal(namedObservation.extent,a.extent,'SHIFTJIS fallback matches explicit Japanese family');
+   assert.equal(namedObservation.metrics,a.metrics,'SHIFTJIS fallback metrics match explicit Japanese family');
+   call('SelectObject',[dc,named]);
+   assert.equal(call('GetFontData',[dc,0,0,0,0]),japaneseBytes.length);
+   const data=alloc(japaneseBytes.length);
+   try{assert.equal(call('GetFontData',[dc,0,0,data,japaneseBytes.length]),japaneseBytes.length);assert.deepEqual(read(data,japaneseBytes.length),japaneseBytes);}finally{e.guest_free(data);}
+   call('SelectObject',[dc,h]);assert.equal(call('DeleteObject',[named]),1);
+  }
+  call('SelectObject',[dc,old]);assert.equal(call('DeleteObject',[h]),1);
  }
  const fragmented=0x30000000,adjacent=0x31000000,decoys=[0x28000000,0x29000000];
  for(const p of[fragmented,decoys[0],fragmented+4096,decoys[1],...Array.from({length:6},(_,i)=>fragmented+(i+2)*4096)])assert.equal(e.test_virtual_map_commit(p,4096)>>>0,p);
