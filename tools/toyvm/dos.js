@@ -4325,7 +4325,10 @@ class Machine {
         // page -- Borland's DPMI host maps one page into frame pages 0 and 1
         // and writes its page directory through one and a page table through
         // the other. Copies would each hold half; emsSync merges them.
-        if (!this.vcpi) return this.ems(ah, al, r);
+        // VCPI calls (AH=DEh) neither map pages nor read the frame; DE0C's
+        // switch syncs on its own (vcpi.js enterProtected), so the pair here
+        // would only repeat it on every reflected interrupt.
+        if (!this.vcpi || ah === 0xDE) return this.ems(ah, al, r);
         this.emsSync();
         const done = this.ems(ah, al, r);
         this.emsSync();
@@ -6857,9 +6860,20 @@ class Machine {
     if (!cur.clean) { this.emsPage(b, cur.page).set(frame); return; }
     // A page with a home: only what changed in this window, so another
     // window onto the same page keeps its own writes.
+    // Compared a dword at a time (both views are 4-aligned: the frame at
+    // E0000h, clean in its own buffer), bytes only inside a dword that moved:
+    // a VCPI client reflects every INT 21h through DE0C, and the byte loop
+    // over 64KB per sync was 8% of Jazz Jackrabbit's intro.
     const page = this.emsPage(b, cur.page), clean = cur.clean;
-    for (let k = 0; k < EMS_PAGE; k++) if (frame[k] !== clean[k]) page[k] = frame[k];
-    clean.set(frame);
+    const f32 = new Int32Array(this.mem.buffer, this.mem.byteOffset + at, EMS_PAGE >> 2);
+    const c32 = cur.clean32 || (cur.clean32 = new Int32Array(clean.buffer, clean.byteOffset, EMS_PAGE >> 2));
+    let moved = false;
+    for (let k = 0; k < EMS_PAGE >> 2; k++) {
+      if (f32[k] === c32[k]) continue;
+      moved = true;
+      for (let j = k << 2, e = j + 4; j < e; j++) if (frame[j] !== clean[j]) page[j] = frame[j];
+    }
+    if (moved) clean.set(frame);
   }
 
   emsMap(phys, logical, handle, r) {

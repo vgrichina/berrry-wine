@@ -97,5 +97,43 @@ table shorter than it expects, a pointer read from the wrong place); not yet
 traced. Next step: find who sets selector 11Fh's limit (INT 31h 0008 calls)
 and what size it was given.
 
+## Host cost (dos-jazzcost, 2026-12-12)
+
+Measured on a Boat box (x86-64 V8, `node --cpu-prof`, `dos-app-run.js
+--exits-from`, `--int-census`) at 10/386 over the 60-guest-second route
+(intro, menu, level 1):
+
+- The game runs in **paged** protected mode the whole time: the VCPI DE0C
+  switch turns paging on with the client's CR3. So all of its protected-mode
+  code runs on the paged block path (`paging-exec.js`, fix 19), and the
+  real-mode (V86) code the DPMI host reflects to runs on the ordinary
+  compiled path.
+- **Gameplay** (s47-60, ~0.7 s host per guest s): 10M dispatches per guest
+  second (the game spins, so the cost follows MIPS only through the paged
+  path's ~13 host MIPS), ~2300 handbacks and ~165 DE0C round trips per
+  guest s. The profile is `runBlock`/`blockAt`/paged `step` plus the pg_*
+  accessors: the paged JS block path. That is the wasm-TLB / compiled-paged
+  work (dos-paged), not something VCPI-specific.
+- **Intro and menus** (s0-19 and s30-31): ~7.5 s host per guest s. The game
+  calls INT 21h lseek (4200h x2, 4201h, 4202h: a file-length probe) ~9300
+  times per guest s, and the DPMI host reflects each through a DE0C round trip
+  (PM -> V86 -> PM, ~9600 per guest s). Every round trip flushes the whole
+  real-mode CodeCache (the afterIret flush, the vcpi pmEntry flush and
+  `step()`'s paging-epoch flush, which also memsets `volPara`/`volHits`, 2 x
+  1MB), so the reflection stubs are recompiled ~36K times per guest s.
+  Skipping those flushes (unsafe today: paged stores do not consult
+  CODE_BITMAP, so a protected-mode write into compiled real-mode code would go
+  unseen) cut the 12-guest-s intro from 92.8 to 49.2 s user CPU with identical
+  frames and audio. Of the rest, ~10% is `paging-exec.js exception()` building
+  `exceptionState` diagnostics for every delivery, and ~8% the volPara/volHits
+  memsets. Handed to dos-paged (its files).
+- `emsSync` (dos.js) byte-compared the 64KB frame against its clean copy on
+  every INT 67h call, three times per V86->PM switch. It now compares a dword
+  at a time and skips the sync around AH=DEh calls (DE0C's switch syncs
+  itself): intro -2-3% on the box (2 reps each, noisy), output identical.
+  Test: `test/test-toyvm-ems-sync.js`.
+
+Evidence: `scratch/runs/20261212T2345Z-dos-jazzcost/`.
+
 Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
 `scratch/runs/20261212T0700Z-dos-stuck/` (VCPI runs).
