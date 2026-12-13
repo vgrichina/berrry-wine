@@ -3066,7 +3066,8 @@ class WineAssembly {
     };
     const closeFileHandle = h.fs_close_handle;
     h.fs_close_handle = handle => (self.threadManager?._issuedTreeEvents?.has(handle >>> 0)
-      || self.threadManager?._issuedTreeMutexes?.has(handle >>> 0))
+      || self.threadManager?._issuedTreeMutexes?.has(handle >>> 0)
+      || self.threadManager?._issuedTreeSemaphores?.has(handle >>> 0))
       ? +self.threadManager.closeSyncHandle(handle) : closeFileHandle(handle);
 
     // Wire thread/event imports to ThreadManager

@@ -475,6 +475,8 @@
   "lib/thread-manager.js#_audioThreadHotUntil": "threads",
   "lib/thread-manager.js#_authorityEvents": "threads",
   "lib/thread-manager.js#_treeEvents": "threads",
+  "lib/thread-manager.js#_treeSemaphores": "threads",
+  "lib/thread-manager.js#_issuedTreeSemaphores": "threads",
   "lib/thread-manager.js#_treeMutexes": "threads",
   "lib/thread-manager.js#_issuedTreeMutexes": "threads",
   "lib/thread-manager.js#_issuedTreeEvents": "threads",

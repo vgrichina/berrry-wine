@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "ddf80e2c8b3deeabb37084e56b4e464ea9177071dcc5b9c1830d2547d59206f9",
+      "sha256": "c92e5f7a447063c2495789a2e827ab88ab9a3375ff275ceb9929c78360af4df7",
+      "reason": "Semaphore5332 recognizes only issued descendant-tree semaphore handles for CloseHandle. Existing event, mutex, file, process and thread routing is preserved. No new callback or endpoint."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "4e14a979a40014835667a54fb29d7c358b01f090e366e3f8dec4757b9bf6394c",
+      "sha256": "da56a857247998c2cbb049c0db97fed4496e9b97b3cdb78aab21ff072d836023",
+      "reason": "Semaphore5332 adds separate broker-owned count/max and independent handle references in the existing descendant namespace. Public waits consume one unit; wait-all probes before consuming. No mutex ownership or abandonment, new callbacks or authority. Existing runtime/render retirement fences precede closing only this manager references; final reference removes the name. Notifications exclude retired managers and stopped backends. Unnamed/native CLI paths remain local."
+    }
+  ]
+}

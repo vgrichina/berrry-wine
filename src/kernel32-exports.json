@@ -2374,6 +2374,7 @@
     { "name": "GetPrivateProfileSectionW", "api": "GetPrivateProfileSectionW", "ordinal": 655 },
     { "name": "GetPrivateProfileStructW", "api": "GetPrivateProfileStructW", "ordinal": 656 },
     { "name": "WriteProfileStringW", "api": "WriteProfileStringW", "ordinal": 657 },
-    { "name": "OpenEventW", "api": "OpenEventW", "ordinal": 658 }
+    { "name": "OpenEventW", "api": "OpenEventW", "ordinal": 658 },
+    { "name": "OpenSemaphoreW", "api": "OpenSemaphoreW", "ordinal": 659 }
   ]
 }

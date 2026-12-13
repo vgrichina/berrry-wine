@@ -42771,5 +42771,12 @@
     "nargs": 3,
     "convention": "stdcall",
     "hash": 495793820
+  },
+  {
+    "id": 5033,
+    "name": "OpenSemaphoreW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3826528234
   }
 ]

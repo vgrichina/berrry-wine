@@ -1,0 +1,47 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { ThreadManager } = require('../lib/thread-manager');
+const make = namespace => {
+  const m = new ThreadManager({}, { buffer: new SharedArrayBuffer(65536) }, { exports: { get_sync_table: () => 0 } }, () => ({ host: {} }));
+  m._log = () => {}; m.bindEventTree(namespace); return m;
+};
+const ns = new Map(), a = make(ns), b = make(ns), unrelated = make(new Map());
+const create = (manager, initial, max, name = 'literal') => manager.createSemaphore(initial, max, name) >>> 0;
+const h = create(a, 0, 3), k = b.openSemaphore('literal');
+assert(h && k); assert.equal(unrelated.openSemaphore('literal'), 0);
+assert.equal(create(b, -1, -3) >>> 31, 1, 'existing counts ignored');
+assert.equal(a.releaseSemaphore(h, 2, 64), 1); assert.equal(new Int32Array(a.memory.buffer)[16], 0);
+assert.equal(b.waitSingle(k, 0, 16), 0); assert.equal(a.waitSingle(h, 0, 1), 0); assert.equal(a.waitSingle(h, 0), 258);
+assert.equal(b.waitSingle(k, 25), 0xffff);
+assert.equal(b.releaseSemaphore(k, 1, 68), 1); assert.equal(new Int32Array(b.memory.buffer)[17], 0);
+for (const n of [0, -1, 3, 0x7fffffff]) assert.equal(a.releaseSemaphore(h, n, 64), 0);
+assert.equal(a.releaseSemaphore(h, 1, 64), 1); assert.equal(new Int32Array(a.memory.buffer)[16], 1, 'failed releases leave count');
+const d = b.duplicateTreeEvent(k, 3, true); assert(d > 0 && d !== k);
+assert.equal(b.waitSingle(k, 0), 0xffffffff); assert.equal(b.duplicateTreeEvent(k, 2, true), -6);
+const e = b.duplicateTreeEvent(d, 2, true); assert(e > 0 && e !== d); b.closeSyncHandle(d);
+assert.equal(b.waitSingle(e, 0), 0); assert.equal(b.waitSingle(e, 0), 0); assert.equal(b.waitSingle(e, 0), 258);
+assert.equal(b.releaseSemaphore(e, 3, 68), 1, 'release exactly to original maximum'); assert.equal(new Int32Array(b.memory.buffer)[17], 0);
+assert.equal(b.releaseSemaphore(e, 1, 0), 0, 'existing create did not replace maximum');
+for (let i = 0; i < 3; i++) assert.equal(a.waitSingle(h, 0), 0); assert.equal(a.waitSingle(h, 0), 258);
+// Whole-set probing must preserve the unit and the event when another member blocks.
+const event = a.createEvent(0, 0, 'event'), mutex = a.createMutex(false, 'mutex');
+const v = new DataView(a.memory.buffer); v.setUint32(128, h, true); v.setUint32(132, event, true); v.setUint32(136, mutex, true);
+a.releaseSemaphore(h, 1, 0); assert.equal(a.waitMultiple(3, 128, 1, 0), 258); assert.equal(b.waitSingle(e, 0), 0);
+const otherMutex = b.openMutex('mutex'); assert.equal(b.waitSingle(otherMutex, 0), 0, 'failed wait-all did not acquire the mutex'); assert.equal(b.releaseMutex(otherMutex, 1), 1); b.closeSyncHandle(otherMutex);
+a.setEvent(event); assert.equal(a.waitMultiple(3, 128, 1, 0), 258); a.releaseSemaphore(h, 2, 0);
+assert.equal(a.waitMultiple(3, 128, 1, 0), 0); assert.equal(a.releaseMutex(mutex, 1), 1);
+assert.equal(a.waitMultiple(2, 128, 0, 0), 0); assert.equal(a.waitSingle(h, 0), 258); assert.equal(a.waitSingle(event, 0), 258);
+// Invalid later handle cannot consume an earlier semaphore in wait-any.
+a.releaseSemaphore(h, 1, 0); const bv = new DataView(b.memory.buffer); bv.setUint32(128, e, true); bv.setUint32(132, k, true); assert.equal(b.waitMultiple(2, 128, 0, 0), 0xffffffff); assert.equal(a.waitSingle(h, 0), 0);
+for (const [initial, max] of [[-1, 2], [3, 2], [0, 0], [0, -1]]) assert.equal(create(a, initial, max, 'new'), 0);
+assert.equal(a.createEvent(1, 0, 'literal'), 0x80000000); assert.equal(a.createMutex(false, 'literal'), 0x80000000);
+assert.equal(create(b, 1, 2, 'event'), 0x80000000); assert.equal(b.openSemaphore('mutex'), 0x80000000);
+const privateA = create(a, 1, 2, ''), privateB = create(b, 0, 2, '');
+assert.equal(a.waitSingle(privateA, 0), 0); assert.equal(b.waitSingle(privateB, 0), 258);
+const only = create(a, 1, 2, 'owned-only'); a.releaseSemaphore(h, 1, 0);
+a.retireEventTree(); assert.equal(b.waitSingle(e, 0), 0, 'retirement preserves another manager reference and count');
+assert.equal(b.openSemaphore('owned-only'), 0); assert.equal(a.waitSingle(only, 0), 0xffffffff);
+assert.equal(create(a, 0, 1, 'late'), 0); assert.equal(a.openSemaphore('literal'), 0);
+b.closeSyncHandle(e); b.retireEventTree(); assert.equal(ns.size, 0);
+const fresh = make(ns), n = create(fresh, 2, 2); assert.equal(n >>> 31, 0); assert.equal(fresh.waitSingle(n, 0), 0); assert.equal(fresh.waitSingle(n, 0), 0); assert.equal(fresh.waitSingle(n, 0), 258); fresh.closeSyncHandle(n);
+console.log('PASS tree semaphore public count, maximum, independent references, consumption, wait sets, retirement and privacy');
