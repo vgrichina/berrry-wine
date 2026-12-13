@@ -3445,3 +3445,22 @@ emulator cause. Native1 reflects that guard; normal Stop still acknowledges
 runtime/render/memory/audio retirement, with all25 tracked runtime PIDs absent.
 No production fix or second original. See
 [route, ability, cast/save limits and closure](warcraft3-hero-ability-next-tutorial-checkpoint-20261213.md).
+
+## Treasure pickup and upriver waterfall checkpoint, 13 December 2026 (4988)
+
+The unchanged4940 scout save restores normally in a fresh private VFS. The
+four-unit group repeats the camp/learned Chain Lightning/river route, then
+Thrall right-clicks the visible dropped **Potion of Mana**. Item disappearance,
+first inventory slot, tooltip (restores150mana) and narrator confirm pickup.
+The next narration directs exploring upriver following banners; two ordinary
+group orders along the revealed path reach a safe waterfall bend, all four
+alive, Thrall550/550HP330/330mana, potion retained. No later quest/encounter or
+mission-completion claim. An initial village-camera rally detour is retained.
+
+New `treasure4988` Save visibly completes, but Stop precedes capture review:
+**no new export or restore claim**; unchanged4940 remains the verified retained
+restore input. Save starts only about64seconds before deadline, missing the
+requested two-minute lead. No saving defect is established. One published
+original, defaults/Worker512MiB/SwiftShader, native0, normal Stop acknowledges
+runtime/render/memory/audio retirement,25tracked runtime PIDs absent. No emulator
+repair. [Route, evidence and limits](warcraft3-treasure-next-checkpoint-save-20261213.md).
