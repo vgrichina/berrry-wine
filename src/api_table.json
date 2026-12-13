@@ -42670,5 +42670,32 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 49589172
+  },
+  {
+    "id": 5027,
+    "name": "GetPrivateProfileSectionW",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1742623271,
+    "args": [
+      {
+        "name": "section",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "buf",
+        "type": "LPWSTR",
+        "out": true
+      },
+      {
+        "name": "size",
+        "type": "DWORD"
+      },
+      {
+        "name": "file",
+        "type": "LPCWSTR"
+      }
+    ],
+    "ret": "DWORD"
   }
 ]

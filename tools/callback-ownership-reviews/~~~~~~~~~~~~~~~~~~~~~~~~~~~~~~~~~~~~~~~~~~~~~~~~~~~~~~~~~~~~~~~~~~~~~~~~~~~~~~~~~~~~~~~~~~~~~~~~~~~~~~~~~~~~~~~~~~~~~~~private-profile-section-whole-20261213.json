@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "a83710e19f63866066b1511aed7908eb5dd3f83ed6b340d8ad245bdd3f29ec52",
+      "sha256": "37074bcc877e35876c3d311d44f89adface06d5b1030d86da422ee00bd6a596b",
+      "reason": "Run private-profile-section-whole-api-mapping-fix-20261213T4624: section kind 5 preserves bounded input gathering, multistring count/terminator/truncation and invalid-start policy using synchronous guest byte authority. Existing kind 2, string kind 3, integer kind 4, setter modes 2/3, parser, readiness order, provider flight and retirement stay unchanged. No new callbacks or retained contexts; general invocation ownership remains pending."
+    }
+  ]
+}
