@@ -1316,3 +1316,25 @@ production fix, second original or stale contact follows. Stop memory ACK,
 keys-up, Chrome0 and sampled process absence pass; native/outer1 records the
 helper failure. Evidence:
 `scratch/runs/fifa98-hover-tolerant-menu-applied-options-20261213T5060/`.
+
+## Settled Options observation and Player Numbers no effect, task 5068
+
+[5068 settled Options observer and limits](fifa98-settled-options-apply-reopen-control-20261213.md)
+replaces immediate value assertions throughout the actual exported Options path
+with neutral-cursor fresh stable observation and authorized exact-frame visual
+review. Five finite Options cases, uncertain-review and complete exported-entry
+Options-cycle simulations pass; earlier navigation/strict-clock/release checks
+are reused with unchanged helper hashes. The sole published original reaches
+Options normally. Initial visually Off/Off classifies Unknown/Off, remains
+pending and continues after two exact-current human reviews. Visual Indicators
+then reaches settled On.
+
+One Player Numbers click leaves seven fresh recognized On/Off samples over
+3,788 ms, with a 4,372 ms observer window; settled and final images visibly agree.
+The helper stops on meaningful no-effect without retoggling. Trusted DOM input
+and release are proved, but the capped public renderer trace does not cover the
+toggle DOWNs, so guest acceptance/no-effect cause remains unknown. Footer apply,
+reopen/persistence and marked-player control are not reached; no emulator RED,
+production fix or second original follows. Stop memory ACK, keys-up, Chrome0,
+postflight and sampled PID absence pass; native/outer1 records the helper stop.
+Evidence: `scratch/runs/fifa98-settled-options-apply-reopen-control-20261213T5068/`.
