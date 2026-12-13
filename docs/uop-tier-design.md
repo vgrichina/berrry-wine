@@ -6785,3 +6785,299 @@ lands:
     arrives through a bump);
   - the owner walk ends at a bumped no-verdict head, not at a compiled
     program, for 72–99% of the work.
+
+## 41. JIT ceilings: hot µop programs as wasm functions, guard-hold census, the levers ranked (2026-12-12)
+
+Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/` (`dumps/` per-game
+program dumps, side-by-side reviews `*-review.txt`, `top10.md`,
+`lever-census.txt`, `native-share.txt`, `guard-census.jsonl`; `ab/` perf
+tables; `native/` SM Ion and V8 TurboFan x86-64 code; `compile.txt`;
+`scripts/`). Base 2b51b99e0. Box x86-64, `--branch-clock`, perf counts over
+the batch window only (the census window of each workload), arms
+interleaved. This is a benchmark study: nothing here is on by default, and
+runtime wasm codegen stays off the table for the shipped emulator.
+
+The owner asked whether the tier is aggressive enough, and which JIT tricks
+(registers in locals, stack-slot promotion, flags as values, inlining,
+speculation) the real hot loops would reward. The method: dump the hot
+programs of a fixed window, read them next to their x86, count the guards
+each speculation would need, then build the most aggressive translation as
+a ceiling and measure it.
+
+### 41.1 Tools (opt-in, all landed)
+
+- 07j per-µop census. While the op histogram is on, `$uop_fast_hist`'s
+  dispatch head also counts the µop's program address. The table is a
+  65536-entry open-addressed hash in the main instance's unused 1 MB
+  `$UOP_ARENA` (unused because the instance runs on `$UOP_ARENA_BIG`). It
+  matches the op histogram exactly: sol 21841 = 21841.
+- 07j guard-hold census (`uop_spec_arm`, armed with it). Before each µop it
+  checks the guard each speculation would need and counts how often it
+  holds (41.3).
+- `tools/uop-prog-dump-preload.cjs`: `UOP_PROG_DUMP='out=F'` plus run.js's
+  `--cpu-window=A:B`. It arms both censuses at the top of batch A and, at
+  batch B, dumps every live program: header, window slots, code words,
+  per-µop counts and x86 ranges.
+- `tools/uop-ops.js`: the µop table (op, operand kinds, flags) and a program
+  decoder. 105 XARR is 8 bytes when code bit 24 is set, else 32.
+- `tools/uop-hot-review.js DUMP --top=10 [--json=F]`: x86 next to the µops,
+  with counts, per program. Each program is annotated with: classes; vreg
+  traffic; regs read/written; stack slots and their counts; loads/stores by
+  base; flag records; branches, back edges, exits, service ops, x87/MMX;
+  iterations per enter.
+- `tools/uop-aot-jit.js DUMP --cover=F --level=a0|a1|a3|a3w [--count]`: the
+  AOT region JIT (41.2). It writes `src/07k-uop-jit-gen.wat`, split into
+  parts under WATX's 4 MB per-file cap with main.watx listing them, for
+  benchmark trees only. The committed 07k is a stub that hands everything to
+  `$uop_fast`. `$uop_run` calls `$uop_jit_dispatch` only while 07j's
+  `$uop_jit_on` is set (`set_uop_jit`, or
+  `tools/uop-jit-on-preload.cjs` with `UOP_JIT=1`).
+
+### 41.2 The AOT region JIT (idea A) and its levels
+
+Each selected program becomes one wasm function with `$uop_fast`'s contract:
+`(pc, budget) -> pc`, plus `$uop_io_kind` and `$uop_io_budget`.
+
+- Layout. Blocks are emitted in program order inside
+  `(loop $top (block $Ln … (block $L0 (br_table …)) B0) B1 …)`. A forward
+  branch is a `br`. A back edge sets the label and branches to `$top`.
+  Entries are the program start and the op after every service op.
+- Exits keep the tier's semantics: EXIT, EXITB, EXITR, the CHK/CLOCK budget
+  arms, the RETX conditions and the seams' skip test.
+- Service ops return io kind 1 to `$uop_run`, which runs them and
+  re-dispatches. A window miss, or an op the generator does not translate,
+  hands over to `$uop_fast` at that op (deopt).
+- Dispatch is a binary search over the entry pcs. It also checks the
+  program's head eip and 4 sampled code words, then tail-calls the
+  function. Any other pc goes to `$uop_fast`.
+
+Levels:
+
+- **a0** removes the dispatch only. Operands become constants; vregs stay
+  in memory.
+- **a1** puts every guest register and temp in a wasm local. Locals are
+  loaded at entry only when live-in, and flushed per exit site only when
+  that site may have written them (liveness plus may/must-def dataflow).
+- **a3** additionally keeps the flag record (flag_op/a/b/res/sign_shift,
+  saved_cf) in locals and flushes it only at exits.
+- **a3w** additionally loads each window's lo/span/delta into locals once
+  per entry.
+
+Exactness: every level gave state lines identical to the interpreter on sol
+(11 programs, armed mid-run). On the box, the a3w logs of StarCraft and
+Deus Ex were byte-identical to the JIT-off logs at the same blocks and API
+count. TODO-EXACT
+
+One generator bug is worth recording. WATX compiled an unnamed
+`(block (local.set …) (br $F0))` inside `(if … (then …))` with a branch
+depth one too deep, so `br $F0` landed on the enclosing loop. That hung sol
+in `$uop_jit_0`; wasm2wat of the build showed `br 41 (;@3;)` where @2 was
+meant. The generator no longer emits unnamed blocks. A minimal WATX repro
+is still owed.
+
+### 41.3 What the hot loops look like (binding review), and how often guards hold
+
+`dumps/*-review.txt` holds the top 10 programs per game, x86 next to µops,
+and `top10.md` puts one row per program. Coverage of the window's µops by
+the top 10 / top 50 programs:
+
+| game | top10 | top50 | µops/enter | back edges/enter |
+|---|---|---|---|---|
+| UT2003 | 33% | 62% | 102 | 2.4 |
+| StarCraft | 56% | 87% | 334 | 11 |
+| Spelunky | 39% | 80% | 109 | 2.0 |
+| Deus Ex | 87% | 95% | 511 | 15 |
+| GTA III | 33% | 74% | 138 | 2.4 |
+
+What the reading shows:
+
+- **StarCraft.** #1 (18.5%) is a byte-stream decoder at 0x7c0063. Its state
+  lives in stack slots ([esp+0x24], [esp+0x18], [esp+0x38]) that are
+  read-modify-written every iteration. EBP is the *output pointer*, not a
+  frame. A2 stack promotion is a direct fit here. The other StarCraft
+  programs are long loops (1.5K-6K iterations per enter) with almost no
+  exits.
+- **Deus Ex.** The top 4 programs (80%) are the SoftDrv span/texture loops:
+  73-85% MMX µops, 240-4500 iterations per enter, 2% stack traffic.
+- **UT2003 and GTA III.** Flat profiles with short programs (60-760
+  µops/enter), heavy call/ret traffic (16-18 EXITC/EXITR/RETX per 1000 µops)
+  and 12-78% x87 in their top programs.
+- **Spelunky.** Interpreter-style code (GameMaker runner): 65% of memory
+  µops hit the stack, and 32 call/ret exits per 1000 µops.
+
+Static lever census over every program, count-weighted
+(`lever-census.txt`):
+
+| game | reg share of vreg accesses (A1) | ESP/EBP slot µops (A2) | flag records (A3) | dead records | call/ret exits /1000 µops (A4) | x87+MMX µops |
+|---|---|---|---|---|---|---|
+| UT2003 | 59.7% | 14.3% | 4.4% | 3% | 18.4 | 15% |
+| StarCraft | 58.7% | 10.4% | 5.2% | 5% | 4.4 | 0% |
+| Spelunky | 63.6% | 18.2% | 4.0% | 0% | 32.2 | 2.5% |
+| Deus Ex | 32.2% | 3.7% | 3.2% | 0% | 3.6 | 51% |
+| GTA III | 55.8% | 13.7% | 3.1% | 1% | 16.6 | 23% |
+
+The tier already deletes dead flag records (RECSUB/RECADD folds), so A3 has
+3-5% of µops to work on, and almost none of them are dead.
+
+Guard-hold census, dynamic, per execution over the census window (07j
+`$uop_spec_note`):
+
+| guard (speculation) | UT2003 | StarCraft | Spelunky | Deus Ex |
+|---|---|---|---|---|
+| ESP delta at a program exit equals the last at that exit (constant-ESP) | 99.69% | 99.97% | 99.78% | 99.48% |
+| non-ESP/EBP access stays out of [ESP-0x200, ESP+0x1000) (stack window not aliased) | 85.8% | 96.0% | 89.2% | 93.9% |
+| RETX/EXITR/EXITI target equals the last at that µop (indirect/ret target stable) | 65.9% | 91.8% | 82.2% | 67.3% |
+| JTBL index equals the last at that µop | 31.7% | 98.9% | 95.7% | 0.1% |
+| non-stack load returns the value it returned last time at that µop (value unchanged) | 48.2% | 54.6% | 69.5% | 62.4% |
+| x87<->MMX class flips per FPU-class µop (mode flips) | 0.06% | 0 | 0 | 0.03% |
+
+From the run logs: StarCraft page invalidations were 745K over the whole
+run against 149M enters, with PIC hits 80.8M and misses 6.3M (the tier's
+call PIC already holds 92.7%). The FS base was not instrumented: it changes
+only at thread switches.
+
+What the guard rates mean for each speculation:
+
+- **Constant ESP** and **no mode flips** are near-certain. An
+  entry-checked guard is enough.
+- **Stack window not aliased** fails on 4-14% of non-stack accesses, more
+  than toyvm's DOOM loops show. Promotion needs a per-access range check
+  (one compare per non-stack access) or a per-loop alias proof, not an
+  entry guard.
+- **Ret/indirect targets** are 66-92% stable. That is good enough for an
+  inline cache with a fallback (which the tier has), but not for guard-only
+  inlining.
+- **Value speculation** on general loads is a coin flip, 48-70%. It is only
+  viable per site after a site-level census, which the table does not keep.
+- **JTBL** speculation is good only in StarCraft and Spelunky.
+
+toyvm-jit-bench's DOS census agrees on in-loop guards (99.98-100%), and
+also finds stack aliasing in Duke3D (43-59%).
+
+### 41.4 The ceiling, measured
+
+Setup:
+
+- Every arm runs the same fixed work from a cold start: the same boot
+  input, the census window's batches, and `--branch-clock`.
+- perf counts `instructions:u` and `cycles:u` over the window only.
+- Arms rotate order each rep. The JIT-off arm runs the a3w tree with the
+  switch off, so the module is the same and only the dispatch differs.
+- The box was shared (load 1-9 during the runs). Cycles carry ±10%
+  run-to-run noise; instructions are stable to ±0.3%.
+- Rows are in `ab/*.tsv`, with columns rep, arm, instructions, cycles,
+  task-clock ms, blocks, API calls.
+- Blocks and API counts are identical across arms in every lane, and the
+  JIT-on logs match JIT-off byte for byte (timing lines excluded).
+
+| game (window) | covered by JIT | arm | instructions (median) | Δ | cycles (median) | Δ |
+|---|---|---|---|---|---|---|
+| StarCraft (4900-5000), 3 reps | 61 programs, 90% of window µops | off | 11.509 G | | 3.810 G | |
+| | | a3w | 11.098 G | **-3.6%** | 3.789 G | -0.6% (noise) |
+| Deus Ex (1700-1800), 3 reps | 5 programs, 83% of µops, 49% of them MMX (deopt) | off | 72.223 G | | 16.767 G | |
+| | | a3w | 72.602 G | +0.5% | 17.243 G | +2.8% (noise) |
+| UT2003 (1600-1700), 2 reps | 123 programs | off | 64.299 G | | 21.89 G | |
+| | | a0 (dispatch removed, vregs in memory) | 61.417 G | **-4.5%** | 21.37 G | -2.4% (noise) |
+| | | a1 (+ regs/temps in locals) | 62.221 G | -3.2% | 21.78 G | noise |
+| | | a3w (+ flags, window in locals) | 63.328 G | -1.5% | 21.70 G | noise |
+| Spelunky (28600-28700), 2 reps | 84 programs | off | 100.788 G | | 26.99 G | |
+| | | a0 | 100.319 G | -0.47% | noise | |
+| | | a1 | 100.362 G | -0.42% | noise | |
+| | | a3w | 100.425 G | -0.36% | noise | |
+
+The per-level StarCraft lane did not finish before the box was deleted.
+
+**A1/A3 make short programs worse, not better.** In UT2003 (102 µops per
+enter), a0 beats a1 by 1.3 points and a3w by 3 points. Loading live-in
+locals at entry and flushing at each exit costs more than the vreg traffic
+they save, and the extra locals spill (41.6). Spelunky's window is 1500 host
+instructions per µop, so the tier is a small part of its time and no level
+moves it. The win that does show up is a0's: the dispatch and operand
+decode go away, and A1 and A3 add nothing on top of that.
+
+JIT entries per window: StarCraft 4.43 M, Deus Ex 15.5 M. Deus Ex enters
+the JIT often, but every MMX µop deopts to `$uop_fast`, so it pays the
+dispatch twice.
+
+### 41.5 Runtime-generation costs
+
+- **Size.** Generated wasm per program is 14.6 KB on average (Spelunky a3w:
+  84 programs, +1.2 MB; StarCraft 61 programs, +1.1 MB; UT2003 123
+  programs, +1.9 MB). The WAT text is 9 MB for 84 programs.
+- **Compile, whole module, box (loaded).**
+  - SpiderMonkey Ion: 575 ms → 1006 ms with Spelunky's 84 functions, about
+    **5 ms per program**.
+  - SpiderMonkey baseline: about 0.4 ms per program.
+  - V8 eager single-threaded TurboFan takes 13-14 s for the whole 2.8 MB
+    module, about 5 ms/KB, so an estimated ~70 ms per generated program.
+    Whole-module deltas drown in the noise; `compile.txt` has them.
+- **Break-even.** Using StarCraft's measured saving (~87 cycles per entry),
+  break-even is about 20M cycles / 87 ≈ **230K entries per program** with
+  Ion. That is roughly 1 minute of guest time for the average StarCraft
+  program; only the top 2-5 programs of each game pass within seconds.
+- **Install path.** A runtime JIT needs:
+  - a second module instantiated against the same memory and the exported
+    `$uop_fast` and globals (wasm cannot add functions to a live module);
+  - a `call_indirect` table slot per program;
+  - per-worker propagation (each thread instance compiles or shares the
+    module);
+  - SMC invalidation tied to `$uop_gen` or the program's live bit, which
+    the dispatch guard already checks;
+  - CSP `wasm-unsafe-eval` on the page.
+
+  None of this was built; the AOT ceiling says whether it is worth building.
+
+### 41.6 Ranking and recommendation
+
+Superinstruction candidates (idea C), from the count-weighted µop pair census:
+
+- **Push/pop pairs.** STX32+ADDI (push) is 4.6% of pairs in UT2003, 7.8%
+  in Spelunky and 5.1% in GTA III. LDX32+ADDI (pop) is 2.5-4.6%.
+- **Load pairs.** LDX32+LDX32 is 1.9-3.1%.
+- **Byte merge.** LDX8U+MERGE8L is 2.0-3.5%.
+- **Deus Ex** is LDX64+MXOP / MXOP+MXOP / MXOP+LDX64 at about 10% each.
+
+A fused PUSH32/POP32 µop removes one dispatch and one vreg round trip per
+pair, at most 2.5-4% of dispatches in the call-heavy games. That is the
+same order as the whole a3w ceiling, at none of its cost.
+
+| # | lever | ceiling measured / bounded | guard hold | cost / complexity | risk | verdict |
+|---|---|---|---|---|---|---|
+| 1 | translate MMX and x87 inside the tier (no deopt) | Deus Ex 49% of µops deopt on MMX; UT2003 13%, GTA III 23% on x87 | n/a | in progress in uop-sse/x87 lanes | exactness of FPU state | prerequisite for any JIT win in Deus Ex, UT2003 and GTA III |
+| 2 | C: fused PUSH32/POP32 and LDX32 pairs | ≤2.5-4% of dispatches (Spelunky, GTA III, UT2003) | none needed | small: 2-3 µops + compiler peephole | low | **do next**, measure as a tier lever |
+| 3 | A1+A3: regs and flags in wasm locals (AOT function per program) | StarCraft -3.6% insns; UT2003 a0 -4.5%, a1 -3.2%, a3w -1.5%; Spelunky -0.4%; Deus Ex neutral; cycles within noise everywhere | entry only (constant ESP 99.5-99.97%) | large: generator, a second module at runtime, 5 ms (Ion) to ~70 ms (V8) per program | compile pauses, install and SMC plumbing, CSP | **not worth runtime codegen**; keep it as a benchmark tool |
+| 4 | A2: stack-slot promotion plus push/pop elimination | bounded by stack µops: 10-18% (3.7% Deus Ex) | 86-96% per access; needs a per-access range check | medium (needs A1 first) | aliasing through EBP-as-pointer code (StarCraft #1) | only inside a JIT; inside the tier, the fused push/pop gets most of it |
+| 5 | A4: inline small callees with a return guard | call/ret exits 4-32 per 1000 µops | 66-92% target stable; the existing PIC already hits 92.7% | medium | deopt storms on UT2003 (66%) | low; the PIC already covers it |
+| 6 | B: value speculation on loads | n/a | 48-70% | — | high | reject |
+| 7 | B: JTBL index speculation | StarCraft/Spelunky only | 96-99% there, 0-32% elsewhere | small | low | no win: JTBL is <0.1% of µops |
+
+**Recommendation.** The tier is not leaving a large JIT-shaped win on the
+table. With every guest register, temp, flag record and window base in
+locals and no dispatch at all, the best case (StarCraft, 99% translatable)
+saved 3.6% of host instructions. Cycles stayed within the box's noise. The
+time goes into guest memory traffic and long loops, not into the dispatch
+loop: µops per enter run 100-500 and iterations per enter run up to 6K.
+
+- Do not build runtime wasm codegen. Compile cost (5-70 ms per program)
+  needs about 230K entries per program to break even, and only the top
+  2-5 programs per game get there.
+- Spend instead on:
+  1. MMX and x87 coverage inside the tier (Deus Ex, UT2003, GTA III);
+  2. fused push/pop and load-pair µops (Spelunky, GTA III, UT2003);
+  3. later, a stack-slot cache inside the tier with an explicit range
+     check, if a census of loop-resident slots shows reuse.
+
+Native code (`native/`) shows why the gain is small:
+
+- SpiderMonkey Ion compiles Spelunky's a3w program 1 to 5575 instructions,
+  of which 1700 reference stack spill slots. With ~40 live wasm locals, the
+  register allocator spills most of the "promoted" guest state back to the
+  native stack.
+- V8 TurboFan makes it 10727 instructions with 1439 spill references.
+- The a0 version (vregs in guest memory) is 3732 instructions with 173 spill
+  references, and its loads go to the same L1 lines.
+- arm64 (laptop, the same box-built module) shows the same shape: Ion 6194
+  instructions with 1535 stack-frame references; TurboFan 10545 with 1086.
+
+Promotion to locals therefore turns memory vregs into stack spills. The
+saving is the dispatch and operand decode, not memory traffic.
