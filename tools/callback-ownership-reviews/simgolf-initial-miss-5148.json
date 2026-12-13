@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/11-seh.wat",
+      "name": "$seh_fault_sync",
+      "baseSHA256": "6aaebb633b273210b668fbdddfd6cf8ef3bba469c976912292ea3dabe39462c3",
+      "sha256": "516e00dc6f4000da26d3e5bdfcb168123e88478da8b99a292f8a7500e9ce966e",
+      "reason": "5148: default-off finite scalar metadata trace calls only. No guest reads, handler invocation, EIP write, result override, locking, yield, guard or context restoration change. Existing nested invocation child/root/depth checks remain in their exact order; trace import observer must be read-only. Authored PE controls cover initial pre-handler miss, admission, actual returned disposition, retranslation and sentinel outcomes, plus real initialized TIDs1..16/default off/caps."
+    }
+  ]
+}

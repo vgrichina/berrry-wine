@@ -399,7 +399,11 @@
     (call $pending_gap)
     (if (i32.or (global.get $fault_sync_active)
                 (i32.eqz (global.get $sync_msg_ret_thunk)))
-      (then (return (i32.const 0))))
+      (then
+        (call $miss_note (i32.const 2) (local.get $ga) (i32.const 1)
+          (global.get $fault_sync_active) (i32.eqz (global.get $sync_msg_ret_thunk)) (i32.const 0))
+        (return (i32.const 0))))
+    (call $miss_note (i32.const 2) (local.get $ga) (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 1))
     ;; Own this entire synchronous fault walk before touching the interrupted
     ;; context or guest stack. Pin the actual suspended $ip once, not a prior
     ;; filter's spill stream on CONTINUE_SEARCH. Slices/IO/handler visits all
@@ -482,6 +486,8 @@
       (if (i32.eqz (call $seh_is_dispatch_node (local.get $frame)))
         (then
           (local.set $handler (call $gl32 (i32.add (local.get $frame) (i32.const 4))))
+          (call $miss_note (i32.const 3) (local.get $ga) (i32.const 1)
+            (local.get $guard) (i32.const 0) (i32.const 0))
           ;; handler(ExceptionRecord, EstablisherFrame, ContextRecord, 0),
           ;; cdecl, returning to the thunk that ends the nested run.
           (local.set $sp (i32.sub (local.get $rec) (i32.const 32)))
@@ -545,6 +551,12 @@
             (local.set $rounds (i32.add (local.get $rounds) (i32.const 1)))
             (br_if $ran (i32.ge_u (local.get $rounds) (i32.const 64)))
             (br $run_more)))
+          ;; Record the already-computed return only when the handler returned.
+          (if (i32.eqz (global.get $eip))
+            (then (call $miss_note (i32.const 4) (local.get $ga) (i32.const 1)
+              (local.get $guard) (i32.const 0) (i32.load offset=0 (global.get $reg_base))))
+            (else (call $miss_note (i32.const 5) (local.get $ga) (i32.const 1)
+              (local.get $guard) (global.get $yield_reason) (local.get $rounds))))
           ;; The handler never came back: give up on this fault.
           (br_if $walked (i32.ne (global.get $eip) (i32.const 0)))
           (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
@@ -599,6 +611,8 @@
     (global.set $cur_page_desc_cap (local.get $pg_desc_cap))
     (global.set $fault_raising (i32.const 0))
     (global.set $fault_sync_active (i32.const 0))
+    (call $miss_note (i32.const 6) (local.get $ga) (i32.const 1)
+      (local.get $guard) (i32.const 0) (local.get $ok))
     (local.get $ok))
 
   ;; 0xCACA003A called as handler(rec, frame, ctx, dispatcher): cdecl, ESP at

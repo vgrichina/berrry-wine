@@ -252,7 +252,11 @@
           (i32.and (i32.shr_u (local.get $ga) (i32.const 10))
             (i32.const 0x003FFFFC)))))
     (if (i32.eqz (i32.and (local.get $pte) (global.get $GUEST_PTE_PRESENT)))
-      (then (return (global.get $NULL_SENTINEL))))
+      (then
+        ;; Preserve the actual failed lookup word, before any observer or SEH.
+        (if (global.get $miss_note_left)
+          (then (global.set $miss_lookup_pte (local.get $pte))))
+        (return (global.get $NULL_SENTINEL))))
     (i32.or
       (i32.and (local.get $pte) (i32.const 0xFFFFF000))
       (i32.and (local.get $ga) (i32.const 0xFFF))))
@@ -440,8 +444,47 @@
       (br $pages)))
     (local.get $start_wa))
 
+  ;; Default-off finite metadata tap. Uses the existing integer trace import;
+  ;; five words follow each tagged word. No guest reads, locks or interventions.
+  ;; Scalar translation has no access kind or width: neither is inferred here.
+  (global $miss_lookup_pte (mut i32) (i32.const 0))
+  (func (export "miss_observe_lookup_pte") (result i32) (global.get $miss_lookup_pte))
+  (global $miss_note_lo (mut i32) (i32.const 0))
+  (global $miss_note_hi (mut i32) (i32.const 0))
+  (global $miss_note_left (mut i32) (i32.const 0))
+  (func (export "miss_observe_configure") (param $lo i32) (param $hi i32) (param $cap i32)
+    (global.set $miss_note_lo (local.get $lo))
+    (global.set $miss_note_hi (local.get $hi))
+    (global.set $miss_note_left (select (local.get $cap) (i32.const 0)
+      (i32.and (i32.lt_u (local.get $lo) (local.get $hi))
+        (i32.le_u (local.get $cap) (i32.const 128))))))
+  (func (export "miss_observe_remaining") (result i32) (global.get $miss_note_left))
+  (func $miss_note_overlap (param $ga i32) (param $size i32) (result i32)
+    (i32.and (i32.lt_u (local.get $ga) (global.get $miss_note_hi))
+      (i64.gt_u (i64.add (i64.extend_i32_u (local.get $ga))
+        (i64.extend_i32_u (local.get $size))) (i64.extend_i32_u (global.get $miss_note_lo)))))
+  (func $miss_note (param $stage i32) (param $ga i32) (param $size i32)
+      (param $kind i32) (param $protect i32) (param $result i32)
+    (if (i32.eqz (global.get $miss_note_left)) (then (return)))
+    (if (i32.eqz (call $miss_note_overlap (local.get $ga) (local.get $size)))
+      (then
+        ;; A NULL-address VirtualAlloc is selected only by its actual result.
+        (if (i32.or (i32.ne (local.get $stage) (i32.const 11))
+              (i32.or (i32.eqz (local.get $result))
+                (i32.eqz (call $miss_note_overlap (local.get $result) (local.get $size)))))
+          (then (return)))))
+    (global.set $miss_note_left (i32.sub (global.get $miss_note_left) (i32.const 1)))
+    (call $host_log_i32 (i32.or (i32.const 0x51480000) (local.get $stage)))
+    (call $host_log_i32 (local.get $ga))
+    (call $host_log_i32 (local.get $size))
+    (call $host_log_i32 (local.get $kind))
+    (call $host_log_i32 (local.get $protect))
+    (call $host_log_i32 (local.get $result)))
+
   (func $g2w_miss (param $ga i32) (result i32)
     (local $wa i32)
+    (call $miss_note (i32.const 1) (local.get $ga) (i32.const 1)
+      (global.get $fault_unmapped) (global.get $api_handler_depth) (global.get $fault_raising))
     ;; Page-in/filter execution and sentinel writes are outside this session.
     (call $writer_invalidate (i32.const 3))
     ;; Windows' rule for reserved memory, also under the production default.
@@ -468,7 +511,9 @@
               (then
                 (local.set $wa (call $guest_page_translate (local.get $ga)))
                 (if (i32.ne (local.get $wa) (global.get $NULL_SENTINEL))
-                  (then (return (local.get $wa))))))))
+                  (then
+                    (call $miss_note (i32.const 7) (local.get $ga) (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 1))
+                    (return (local.get $wa))))))))
         ;; A reserved page still uncommitted here -- no handler committed it,
         ;; or the access came from inside an API handler or another raise --
         ;; reads zeros and loses writes, which the guest cannot see. Name it in
@@ -476,6 +521,8 @@
         (if (i32.ge_u (local.get $ga) (i32.const 0x10000))
           (then (if (call $virtual_reserved_contains (local.get $ga))
             (then (call $host_unmapped_trace (local.get $ga) (global.get $eip))))))
+        (call $miss_note (i32.const 8) (local.get $ga) (i32.const 1)
+          (i32.const 0) (i32.const 0) (i32.const 0))
         ;; Every other miss keeps the quiet sentinel, as with no mode at all.
         (i32.store (global.get $NULL_SENTINEL) (i32.const 0))
         (return (global.get $NULL_SENTINEL))))

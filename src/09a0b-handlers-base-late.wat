@@ -4723,9 +4723,11 @@
   ;; Keep PE section metadata alive through the complete query/protection
   ;; operation. These handlers perform no host calls or guest callbacks.
   (func $handle_VirtualProtect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $miss_note (i32.const 12) (local.get $arg0) (local.get $arg1) (i32.const 0) (local.get $arg2) (i32.const 0))
     (call $dll_load_lock_begin)
     (call $handle_VirtualProtect_dll_locked (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-    (call $lock_release (global.get $DLL_LOAD_LOCK)))
+    (call $lock_release (global.get $DLL_LOAD_LOCK))
+    (call $miss_note (i32.const 13) (local.get $arg0) (local.get $arg1) (i32.const 0) (local.get $arg2) (i32.load (global.get $reg_base))))
 
   (func $file_attributes_ex (param $path i32) (param $level i32) (param $data i32) (param $wide i32)
     (local $error i32)

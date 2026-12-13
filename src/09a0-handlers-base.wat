@@ -6059,7 +6059,13 @@
 
   ;; 38: VirtualAlloc(lpAddr, dwSize, flAllocType, flProtect)
   ;; NULL reserves return 64KB-granularity bases; commits are page-aligned.
+  ;; Observe original public scalar arguments and actual result, outside all
+  ;; allocator operations. The inner implementation and its returns are unchanged.
   (func $handle_VirtualAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $miss_note (i32.const 10) (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0))
+    (call $handle_VirtualAlloc_observed_inner (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (call $miss_note (i32.const 11) (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.load (global.get $reg_base))))
+  (func $handle_VirtualAlloc_observed_inner (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $size i32) (local $new_top i32)
     ;; The system heap reservation has no process-private sparse backing.
     (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))

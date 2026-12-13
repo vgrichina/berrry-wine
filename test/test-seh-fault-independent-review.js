@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const parser = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../tools/watx-src/compiler-parser.js'), 'utf8'), parser);
 const functions = new Map();
-for (const file of ['04-cache.wat', '05-alu.wat', '11-seh.wat']) {
+for (const file of ['03-registers.wat', '04-cache.wat', '05-alu.wat', '11-seh.wat']) {
   const input = file === '11-seh.wat' && process.argv.find(a=>a.startsWith('--source='));
   for (const n of parser.parseSource(fs.readFileSync(input ? input.slice(9) : path.join(__dirname, '../src', file), 'utf8'), file))
     if (n[1] === 'func') functions.set(n[2], n);
@@ -27,7 +27,7 @@ function fixture({depth=0, syncDepth=depth, spill=false, ip=150, handlers=[0], l
     $fault_sync_active:0, $fault_sync_epoch:8, $fault_raising:0, $current_thread_id:1,
     // Execute production pending_gap/pending_gap_at with diagnostic sessions
     // disabled, as in an ordinary run. The ownership checks remain production.
-    $dao_status:0, $pending_armed:0, $pending_seen:0, $rep_fault_write:0,
+    $miss_note_left:0, $dao_status:0, $pending_armed:0, $pending_seen:0, $rep_fault_write:0,
     $invocation_root:lazy?0n:10n, $invocation_epoch:lazy?0n:9n,
     $invocation_slot:lazy?0:65552, $invocation_tid:lazy?0:1,
     $invocation_depth:depth, $sync_msg_depth:syncDepth, $guest_can_block:1,

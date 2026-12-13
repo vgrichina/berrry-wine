@@ -94,6 +94,9 @@ function fixture({ depth = 0, handlers = [0], dispatch = [], spill = false } = {
           switch (a[0]) {
             // This model has no deferred CPU pipeline to settle.
             case '$pending_gap': return;
+            // Disabled diagnostic has no callback or guest effect; active
+            // tracing is covered by the authored public-PE module controls.
+            case '$miss_note': return;
             case '$invocation_ensure': validate(); return;
             case '$sync_depth_enter':
               validate();
