@@ -148,3 +148,63 @@ profiles removed and native supervision reporting no leaks. No remote box
 was created. CI status is recorded separately in the run; local checks do
 not establish CI success. The result remains a cockpit/no-fix observation
 with steering unproven, not a driving qualification.
+
+## 2026-12-13: native throttle/reverse consumed; translation unproven (5256)
+
+Evidence: `scratch/runs/i76-causal-browser-first-driving-20261213T5256/`.
+One fresh default `Nitro.exe -d3d t03` browser scope reached the canyon-wall
+cockpit. Published source pin `905d2eb7496508b9eabdab1d6981b4d0149141fd`,
+canonical module SHA-256
+`3929c59921b0a1820da220be89352d40ca3633a96f6686125df7a56233474553`;
+160 compiler inputs and compiler hashes are retained. The physical shared
+checkout includes foreign/frozen WIP, preserved as a relevant binary diff;
+the server served committed runtime bytes and the separately compiled module.
+This does not qualify the physical shared build. Worker memory was 512 MiB,
+default deadline clock/audio/backend configuration was unchanged, and
+`defaultViewport:null` produced a 937×773 viewport with a 640×480 game canvas.
+The private VirtualFS reported `c:\data\`. Default WebGL creation failed and
+logged selection of the software executor; there is no GPU qualification.
+Audio configuration was unchanged, but the sampler returned no live audio
+identity, and audibility/fidelity was not evaluated.
+
+The shipped INPUT.MAP/KEYBOARD.MAP distinguish `UpArrow` throttle from
+`GreyUpArrow` glance and name `Tab` as `reverse_direction`. Before the game,
+a fresh authored public Win32 PE in actual Chromium proved trusted balanced
+Numpad8 → VK 38/scan 0x48/nonextended and Tab → VK 9/scan 0x0f/nonextended,
+held/released GetAsyncKeyState high bits, consumed messages, an empty input
+queue and real guest TIDs 1–16. LoadPE used `checkLoadPeEntry(e.load_pe(n))`.
+That control and its browser/native custody exited 0.
+
+Only two original actions were sent: Numpad8 for 483.31 ms (trusted DOM
+down-to-up), then, with the car still facing the nearby wall, Tab for
+458.26 ms. Both balanced message pairs were consumed with their expected
+VK/scan/nonextended values; the final queue was empty. Five named frames
+(idle, held, released, settled, later-neutral) were retained per action.
+The visible transmission marker changed from D to R after Tab. Neither
+sequence establishes causal vehicle translation: no-input arrival/drift and
+cockpit/terrain bobbing already occurred, the nearby wall continued to fill
+the view, and no readable numeric speed was obtained. Pixel differences
+alone do not distinguish translation from camera/neutral motion. The held
+frame composition also preceded the recorded host dequeue of keydown; the
+later frames are after dequeue/release, without a render-producer ordering
+proof. There was no third action, steering, firing, engine-start sequence,
+configuration edit, guest patch or original rerun. No independent emulator
+RED appeared, so there is no root fix or RED/GREEN claim.
+
+The complete Arsenal.zip SHA-1/256 and unzip integrity were verified; all
+158 extracted original files matched their archive bytes. All 57 manifest
+entries and five shared DLLs (including preflight-pinned msvcrt) were checked;
+all 163 media/DLL files remained unchanged afterward. The missing browser
+manifest was served only from the evidence directory, using the prior
+original layout recipe. No installer or new terms were involved.
+
+Stop completed after the two actions, well before the fixed 12-minute
+primary deadline plus 30-second cleanup allowance. Browser and native
+primary exited 0, both browser streams closed, memory was released without
+pins, the local server closed and the temporary profile was removed.
+Native root PID/start `411375:100840011` has a normal terminal receipt with
+no incoming signal or tracked leak. However, the enclosing launcher tool
+returned 143 and its own terminal receipt is absent; sender/cause are unknown.
+This outer qualification gap is retained separately from the clean native
+primary, with no extra original or stale endpoint contact. No remote box,
+Windows reference, CI, sustained driving or performance claim is made.
