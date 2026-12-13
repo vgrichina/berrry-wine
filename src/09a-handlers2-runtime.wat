@@ -1156,9 +1156,22 @@
       (call $g2w (local.get $file_g))
       (local.get $wide)))
 
+  ;; Private-profile strings retain guest addresses at the host boundary.
+  ;; A single translated pointer cannot describe shared or nonaffine strings.
+  ;; Kind 3 uses the same INI policy/readiness path with byte-authority I/O.
+  (func $ini_private_string_result (param $app i32) (param $key i32)
+      (param $default i32) (param $buf i32) (param $size i32)
+      (param $file i32) (param $wide i32) (result i32)
+    (if (i32.eq (call $host_ini_read_result (i32.const 3)
+          (local.get $app) (local.get $key) (local.get $default)
+          (local.get $buf) (local.get $size) (local.get $file) (local.get $wide)
+          (global.get $reg_base) (global.get $current_thread_id)) (i32.const 997))
+      (then (call $io_block (i32.const 0)) (return (i32.const 1))))
+    (i32.const 0))
+
   (func $handle_GetPrivateProfileStringA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (call $ini_read_result (i32.const 0) (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
-          (call $g2w (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))) (i32.const 0))
+    (if (call $ini_private_string_result (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
+          (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (i32.const 0))
       (then (return)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
 

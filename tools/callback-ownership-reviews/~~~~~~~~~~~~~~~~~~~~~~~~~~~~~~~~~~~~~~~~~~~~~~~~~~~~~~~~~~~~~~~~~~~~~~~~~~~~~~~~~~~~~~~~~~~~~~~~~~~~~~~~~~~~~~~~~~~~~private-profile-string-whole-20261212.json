@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "8d63fcf68b0aaea0bb62fc93082c18a4784d272ac815ce3ae42308a42299434b",
+      "sha256": "260609201596061d62c573780225869d82f9c81c5d9488c0bca978e3f05d13a8",
+      "reason": "Run private-profile-string-whole-api-mapping-fix-20261212T4592: private-profile string kind 3 retains guest addresses and uses synchronous exported byte authority for bounded first-NUL input and output, preserving the existing parser, readiness, error and result publication order. No new callback, retained invocation/context, asynchronous flight or retirement path; existing per-thread provider lifetime remains unchanged. General invocation ownership remains pending."
+    }
+  ]
+}
