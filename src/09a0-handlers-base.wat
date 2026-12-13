@@ -6879,21 +6879,30 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
-  ;; 50: GetFileType(hFile) — FILE_TYPE_CHAR=2 for console, FILE_TYPE_DISK=1 for files
+  ;; 50: GetFileType(hFile) — classify only live file/console/pipe handles.
   (func $handle_GetFileType (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $resolved i32)
+    (local $resolved i32) (local $error i32)
     (if (call $pipe_slot (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 3)) ;; FILE_TYPE_PIPE
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
     (local.set $resolved (call $console_handle_resolve (local.get $arg0)))
-    (i32.store offset=0 (global.get $reg_base) (if (result i32) (i32.or
+    (if (i32.or
             (i32.and (i32.ge_u (local.get $resolved) (i32.const 1))
                      (i32.le_u (local.get $resolved) (i32.const 3)))
             (i32.ne (call $console_buffer_record (local.get $arg0)) (i32.const 0)))
-        (then (i32.const 2))   ;; FILE_TYPE_CHAR (console)
-        (else (i32.const 1)))) ;; FILE_TYPE_DISK (regular file)
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 2))) ;; FILE_TYPE_CHAR
+      (else
+        ;; The metadata bridge validates the process's open-file table without
+        ;; reading data, requiring data access, or changing the shared cursor.
+        ;; Its separate status also admits a real size of 0xffffffff.
+        (local.set $error (call $host_fs_file_size_result
+          (local.get $arg0) (global.get $reg_base) (i32.const 0)))
+        (if (local.get $error) (then (global.set $last_error (local.get $error))))
+        (i32.store offset=0 (global.get $reg_base)
+          (i32.eqz (local.get $error))))) ;; DISK=1, UNKNOWN=0 on failure
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
