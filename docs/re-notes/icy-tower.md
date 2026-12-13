@@ -152,3 +152,97 @@ readiness and sent no command. No emulator RED or code repair is claimed.
 LoadPE caller checking passed; this notes-only change needed no full build.
 
 Evidence: `scratch/runs/icy-tower-browser-first-platform-20261213T5344/`.
+
+## Dark gray and repeated score band investigation, 2026-12-13 (5356)
+
+**Rendering divergence established; repair not qualified or published.** The
+retained healthy 5344 first-platform frame is a baseline, not a Windows oracle.
+This task examined the original guest's surface bytes and palette only to learn
+what this Windows 98 emulator must implement for correct rendering. It did not
+repeat the jump route, modify game/media/config/save files, or use Wine, a
+Windows reference, Internet screenshots, substitutions or new distribution terms.
+The shipped readme, retained media/source pins and earlier 4028 notes supplied
+provenance; color expectations below come from actual indexed pixels and their
+attached palette.
+
+One fresh diagnostic reached the ordinary neutral tower, score 0. Existing
+DirectDraw API/dx tracing and the existing default-off host fallback observer
+were sufficient; no production diagnostic framework was added. The retained
+3,000 API records contain NORMAL cooperative setup, primary/offscreen creation,
+CreatePalette/SetPalette/SetEntries, Lock/Unlock and GetDC/ReleaseDC. No Blt/Flip
+occurs within that retained prefix; the trace cap prevents a whole-run absence
+claim. The observed selection has explicit-primary slot -1.
+
+The selected offscreen is slot 5, 640×480, 8 bpp, pitch 640, DIB WA 2592300,
+flags 0x404. Its attached palette object is 0x08222030 (slot 6, 256
+PALETTEENTRYs at WA 2591268, R/G/B/flags). Decoding these actual bytes gives
+257,164 colored pixels and one score band. The global display palette is zero.
+Every one of the canonical window's 307,200 client pixels instead has
+R=G=B=source index. That window is 646×507, top-down 32-bit BGRA, stride 2584;
+source (0,0) maps to client (3,23). Thus the gray pixels already exist in the
+canonical native GDI output; the game did not supply a grayscale palette for
+this offscreen. The indexed-DC paths in `$gdi_dx_dc_bind`,
+`$gdi_raster_palette_color` and `$gdi_raster_palette_base` consult the display
+palette rather than the attached surface palette. Those paths were inspected,
+not changed, and no palette repair is qualified here.
+
+There is a second, independently measurable presentation error. The host's
+content heuristic chooses that unpresented offscreen after the guest's GDI
+window upload. It treats the offscreen as screen-origin pixels: window position
+(-3,31), client screen rectangle (0,54,640,480), source crop (0,54,640,426),
+destination (3,23). All 272,640 opaque overlay pixels equal the corresponding
+cropped source index rendered gray. This moves the one score band upward by
+54 rows while leaving the canonical bottom 54 rows visible, yielding two bands.
+The retained source decoded with its attached palette, canonical window, uploaded
+layer and reconstructed composition show these distinct stages. Two source
+reads surrounding the observer agreed; this is a stable observation, not an
+atomic producer lock or a capture at guest Unlock. CSS/client scaling does not
+introduce the duplicate: it already exists before the final canvas scaling.
+
+An **uncommitted candidate** in `lib/host-imports.js` limits only
+`_presentBestDxOffscreen`: after explicit CPU/GPU-primary handling, an uploaded,
+same-HWND, non-DirectDraw canonical GDI window in nonexclusive mode prevents the
+unpresented-offscreen heuristic from replacing it. The authored
+`test/test-dx-gdi-window-authority.js` uses literal asymmetric palette entries,
+padded indexed/BGRA strides and an offset client/score-like band. It was RED
+before the candidate and GREEN after. Exact production-function reversion plus
+six semantic mutants were RED. Controls retain untouched-window, foreign-HWND,
+DirectDraw-owned, exclusive, explicit-black-primary, GPU-primary and retirement
+behavior. Fourteen focused DirectDraw/palette/client/clip/presentation/Stop/
+snapshot checks and `tools/check-load-pe-callers.js` passed. No full build or
+code commit was made: the original-game qualification below failed. Candidate
+and new-file patches are retained with the evidence; the shared-tree candidate
+is WIP, not a released emulator repair.
+
+Both authorized fresh scopes are consumed; neither may be retried by this task.
+The diagnostic used immutable Git b91994b2ae27f2f1019be7db28933bfd396ac23a
+and module e81ee2e810c060880512b137a1c30b3d496b0c130eb16652465c5b9214936190
+from 5344. The separately authorized postfix served the same Git/module/media,
+changing only the candidate guard in `lib/host-imports.js`. All 278 served
+responses per scope were hash-verified and 31 packaged/common-CRT files,
+manifest and installer pins remained unchanged. Defaults stayed registered
+512 MiB Worker/deadline clock/audio/rendering/optimizers, `defaultViewport:null`
+and private VFS. No physical source snapshot, game copy or historical frozen
+CLI continuation was used. Current shared source/module identity is recorded
+separately from these qualified-input pins.
+
+The diagnostic lasted 82.524 seconds under its fixed 480+30-second bound: Stop
+released memory, native and Chrome returned 0 with both Chrome pipes at EOF,
+server/profile closed. **Full custody remains UNKNOWN:** actual terminal 41122
+returned 143 after known native 0 and the lock-wait receipt is absent. Its route
+is parked. The postfix lasted 54.732 seconds under its own 480+30-second bound.
+Its late inspection incorrectly used `get_main_hwnd()` to look up the rendered
+window and threw a TypeError. Browser cleanup closed Chrome/server/profile, but
+primary Stop is null; native/outer/lock waits returned 1 and actual terminal
+2735 returned 1. Its earlier screenshot is still the title with repeated bands;
+there is no qualified same-neutral-frame after comparison and no claim that the
+candidate resolves the visible game. No endpoints were contacted after closure;
+local closed-scope guards refused subsequent control attempts. All 31 diagnostic
+and 29 postfix recorded native/receiver PIDs were absent on audit. No extra
+original scope, custody repair, supervisor change or forced patch followed.
+
+Evidence: `scratch/runs/icy-tower-dark-duplicate-presentation-20261213T5356/`,
+particularly `pixel-contract.json`, `closure-audit.json`, source/candidate pins,
+fixture/mutant logs and selected named images. Rendering fidelity, a completed
+repair, grayscale correction, gameplay, audio and performance remain unproved.
+No Boat box was created (box ID/state/expiry/stop receipt are null).
