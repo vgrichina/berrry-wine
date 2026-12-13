@@ -4396,15 +4396,26 @@ async function main() {
     };
   }
 
+  let nativeTree = null;
   const nativeInputIdle = require('../lib/native-inputidle.cjs');
-  const publishNativeInputIdle = process.send ? nativeInputIdle.publisher(
+  const publishNativeInputIdle = nativeInputIdle.publisher(
     () => memory.buffer, RegionMap.BASE.INPUT_IDLE_STATE,
-    message => { if (process.connected) process.send(message, () => {}); }) : () => {};
+    message => {
+      if (process.connected) process.send(message, () => {});
+      if (nativeTree) nativeTree.request({ op: 'state', id: nativeTree.id, inputIdleState: message.state });
+    });
 
   // --- Override exit to also log ---
   h.exit = code => {
     publishNativeInputIdle();
     memoryGuestExitCode = code >>> 0;
+    if (nativeTree) {
+      // A normally exiting ancestor retains its IPC service while children
+      // drain. Guest completion is distinct from the host's eventual close.
+      if (!process.send || livePipeChildren.size)
+        nativeTree.request({ op: 'state', id: nativeTree.id, exited: true, exitCode: code >>> 0 });
+      nativeTree.request({ op: 'owner-exit', owner: nativeTree.id });
+    }
     childObservation.exit(code);
     recordNativeExit(code);
     processDesktop.retire();
@@ -4417,7 +4428,7 @@ async function main() {
     // A --spawn-processes child has no wire to keep: once its exit code is
     // on its way, drop the IPC channel, which otherwise keeps this process
     // alive after its shutdown work and the parent waiting on it forever.
-    else if (SPAWNED_CHILD && process.send && !CHILD_MEMORY) {
+    else if (SPAWNED_CHILD && process.send && !CHILD_MEMORY && !livePipeChildren.size) {
       process.send({ t: 'child-exit', code: code >>> 0 }, () => {
         try { process.disconnect(); } catch (_) {}
       });
@@ -4516,6 +4527,35 @@ async function main() {
   // Discovery belongs to this parent. Closing E4 drops one reference, not the
   // native child or another E6 reference. No OS PID is a lookup key here.
   const nativeProcessObjects = new Map();
+  const nativeProcessIdentities = new Map();
+  const nativeTreeOpens = new Map();
+  const { NativeProcessTree } = require('../lib/native-process-tree.cjs');
+  nativeTree = new NativeProcessTree({ pid: ctx.processId >>> 0,
+    id: process.env.WINE_NATIVE_PROCESS_OBJECT || undefined,
+    parent: process.send && process.env.WINE_NATIVE_PROCESS_OBJECT ? process : null,
+    onUpdate: state => {
+      const object = nativeProcessIdentities.get(state.id);
+      if (!object) return;
+      if (!object.child && !state.retired) Object.assign(object, {
+        exited: !!state.exited, exitCode: state.exitCode >>> 0,
+        inputIdleConsole: !!state.inputIdleConsole, inputIdleState: state.inputIdleState >>> 0 });
+      if (state.retired && nativeProcessObjects.get(state.pid) === object)
+        nativeProcessObjects.delete(state.pid);
+      if (state.retired) nativeLocalRetire(state.pid, object);
+    } });
+  const nativeTreeHold = (object, lease) => nativeTree.request({ op: 'hold', id: object.objectId, owner: nativeTree.id, lease });
+  const nativeTreeRelease = (object, lease) => {
+    if (object.objectId && lease) nativeTree.request({ op: 'release', id: object.objectId, owner: nativeTree.id, lease });
+  };
+  const nativeTreeObject = state => {
+    let object = nativeProcessIdentities.get(state.id);
+    if (!object) {
+      object = { objectId: state.id, exited: !!state.exited, exitCode: state.exitCode >>> 0,
+        inputIdleConsole: !!state.inputIdleConsole, inputIdleState: state.inputIdleState >>> 0 };
+      nativeProcessIdentities.set(state.id, object);
+    }
+    nativeProcessObjects.set(state.pid, object); return object;
+  };
   // Console immediacy comes from the actual PE subsystem. GUI first-idle
   // comes only from the child's guest queue word over its existing IPC link,
   // independently of WinExec readiness and native fork/child-ready messages.
@@ -4527,6 +4567,7 @@ async function main() {
       view.getUint32(pe, true) === 0x4550 && view.getUint16(pe + 24, true) === 0x10b &&
       view.getUint16(pe + 92, true) === 3;
   };
+  nativeTree.request({ op: 'state', id: nativeTree.id, inputIdleConsole: nativeConsoleImage(exeBytes) });
   const nativeProcessAliases = new Map();
   const livePipeChildren = new Set();
   onFailure(async () => {
@@ -4537,29 +4578,60 @@ async function main() {
   // The child overlay supplies object state; default entries retain requested
   // access/inheritance metadata and participate in the existing snapshot part.
   const singleProcessCtl = h.process_ctl;
+  const nativeLocalRetire = (pid, object) => {
+    if (!object?.exited || [...pipeChildByPid.values()].includes(object) ||
+        [...nativeProcessAliases.values()].some(entry => entry.objectId === object.objectId)) return;
+    if (nativeProcessObjects.get(pid) === object) nativeProcessObjects.delete(pid);
+    if (nativeProcessIdentities.get(object.objectId) === object) nativeProcessIdentities.delete(object.objectId);
+  };
   const nativeRetained = (pid) => pipeChildByPid.has(pid) ||
     [...nativeProcessAliases.values()].some(entry => entry.pid === pid);
   const nativeProcessEntry = (handle) => {
     handle >>>= 0;
     const alias = nativeProcessAliases.get(handle);
-    if (alias) return { ...alias, object: nativeProcessObjects.get(alias.pid) };
+    if (alias) return { ...alias, object: alias.objectId ? nativeProcessIdentities.get(alias.objectId) : nativeProcessObjects.get(alias.pid) };
     if ((handle & 0xFFFF0000) === 0x00E40000) {
       const object = pipeChildByPid.get(handle & 0xFFFF);
       if (object) return { object, pid: handle & 0xFFFF, access: 0x1FFFFF };
     }
     return null;
   };
-  const allocateNativeReference = (pid, access, inherit) => {
+  const allocateNativeReference = (pid, access, inherit, acquired = null) => {
     // OpenProcess validates its explicit mask before reaching here. A duplicate
     // of an existing E4 reference can preserve its legacy full access value;
     // the overlay is authoritative for that child's rights and snapshot data.
     const handle = singleProcessCtl(inherit ? 16 : 15, instance.exports.get_process_id(), access & 0x100641);
-    if (handle > 0) nativeProcessAliases.set(handle, { pid, access: access >>> 0, inherit: !!inherit });
+    const object = acquired?.object || nativeProcessObjects.get(pid);
+    const lease = acquired?.lease || (object?.objectId ? nativeTree.token() : null);
+    if (handle > 0) {
+      nativeProcessAliases.set(handle, { pid, access: access >>> 0, inherit: !!inherit,
+        ...(object?.objectId ? { objectId: object.objectId, lease } : {}) });
+      if (!acquired?.lease && lease) nativeTreeHold(object, lease);
+    } else if (acquired) nativeTreeRelease(object, lease);
     return handle;
   };
+  const nativeTreeCloses = new Map();
+  const nativeTreeDuplicates = new Map();
+  let nativeDuplicateClosing = null;
   const closeNativeReference = (handle, entry) => {
+    let pending = nativeTreeCloses.get(handle >>> 0);
+    if (!pending) {
+      const lease = (handle & 0xFFFF0000) === 0x00E40000 ? entry.object.originalLease : entry.lease;
+      if (entry.object.objectId && lease) {
+        const result = nativeTree.request({ op: 'release', id: entry.object.objectId, owner: nativeTree.id, lease });
+        if (result && typeof result.then === 'function') {
+          pending = { id: entry.object.objectId, lease, result: null };
+          nativeTreeCloses.set(handle >>> 0, pending);
+          result.then(value => { pending.result = value === -87 ? 1 : value; });
+        }
+      }
+    }
+    if (pending?.result === null) return -997;
+    nativeTreeCloses.delete(handle >>> 0);
+    if (pending && pending.result !== 1) return pending.result;
     if ((handle & 0xFFFF0000) === 0x00E40000) pipeChildByPid.delete(entry.pid);
     else { nativeProcessAliases.delete(handle >>> 0); singleProcessCtl(7, handle, 0); }
+    nativeLocalRetire(entry.pid, entry.object);
     return 1;
   };
   const duplicateNativeReference = (stackWa) => {
@@ -4571,8 +4643,9 @@ async function main() {
     const access = (value, mask) => value === 0xFFFFFFFF ? 1 : singleProcessCtl(6, value, mask);
     const closeSource = () => {
       if (!(options & 1) || !self(sourceProcess)) return;
-      if (source) closeNativeReference(sourceHandle, source);
-      else singleProcessCtl(7, sourceHandle, 0);
+      if (source) {
+        if (closeNativeReference(sourceHandle, source) === -997) nativeDuplicateClosing = sourceHandle;
+      } else singleProcessCtl(7, sourceHandle, 0);
     };
     try {
       // Transporting a handle into another native guest's table is outside
@@ -4592,7 +4665,7 @@ async function main() {
       }
       const requested = options & 2 ? rights : frame.getUint32(20, true);
       if ((requested & rights) !== requested) return -5;
-      if (source) return allocateNativeReference(source.pid, requested, frame.getUint32(24, true));
+      if (source) return allocateNativeReference(source.pid, requested, frame.getUint32(24, true), { object: source.object });
       // The default self issuer supports exactly the same explicit mask.
       if (!(options & 2) && (requested & ~0x100641)) return -50;
       return singleProcessCtl(frame.getUint32(24, true) ? 16 : 15,
@@ -4601,16 +4674,56 @@ async function main() {
   };
   const processCtl = (op, pid, arg) => {
     pid >>>= 0;
+    if (op === 22) {
+      const caller = instance.exports.get_current_thread_id() >>> 0;
+      for (const [key, pending] of nativeTreeOpens) if (key.startsWith(caller + ':') && pending.pid === pid) {
+        pending.cancelled = true; nativeTreeOpens.delete(key);
+        if (pending.result && typeof pending.result !== 'number')
+          nativeTreeRelease(nativeTreeObject(pending.result), pending.lease);
+      }
+      return 1;
+    }
     if (op === 19) return (snap.active ? ctx.guestNowMs() : performance.now()) | 0;
     if (op === 15 || op === 16) {
       if (pid === instance.exports.get_process_id() >>> 0) return singleProcessCtl(op, pid, arg);
-      const object = nativeProcessObjects.get(pid);
-      if (!pid || !object) return -87;
-      if (object.exited && !nativeRetained(pid)) { nativeProcessObjects.delete(pid); return -87; }
+      if (!pid) return -87;
       if ((arg >>> 0) & ~0x100641) return -50;
-      return allocateNativeReference(pid, arg, op === 16);
+      if (!nativeTree) return -87;
+      const caller = instance.exports.get_current_thread_id() >>> 0;
+      const key = caller + ':' + op + ':' + pid + ':' + (arg >>> 0);
+      let pending = nativeTreeOpens.get(key);
+      if (!pending) {
+        const lease = nativeTree.token();
+        const result = nativeTree.request({ op: 'open', pid, owner: nativeTree.id, lease });
+        pending = { lease, pid, owner: nativeTree.id, result: null }; nativeTreeOpens.set(key, pending);
+        if (result && typeof result.then === 'function') result.then(value => {
+          pending.result = value;
+          if (pending.cancelled && value && typeof value !== 'number') nativeTreeRelease(nativeTreeObject(value), pending.lease);
+        });
+        else pending.result = result;
+      }
+      if (pending.result === null) return -997;
+      nativeTreeOpens.delete(key);
+      if (typeof pending.result === 'number') return pending.result;
+      const object = nativeTreeObject(pending.result);
+      return allocateNativeReference(pid, arg, op === 16, { object, lease: pending.lease });
     }
-    if (op === 3) return duplicateNativeReference(pid);
+    if (op === 3) {
+      let pending = nativeTreeDuplicates.get(pid);
+      if (!pending) {
+        const options = new DataView(memory.buffer, pid, 32).getUint32(28, true);
+        if (nativeTree.parent && arg && (options & 1)) return -50;
+        nativeDuplicateClosing = null;
+        const result = duplicateNativeReference(pid);
+        if (nativeDuplicateClosing === null) return result;
+        pending = { result, source: nativeDuplicateClosing }; nativeTreeDuplicates.set(pid, pending);
+      }
+      const source = nativeProcessEntry(pending.source);
+      const status = source ? closeNativeReference(pending.source, source) : -6;
+      if (status === -997) return -997;
+      nativeTreeDuplicates.delete(pid);
+      return status === 1 ? pending.result : status;
+    }
     const reference = nativeProcessEntry(pid);
     if (op === 18) {
       if (!reference) return singleProcessCtl(op, pid, arg);
@@ -4642,12 +4755,13 @@ async function main() {
     if (op === 2) return 1;
     if (op === 0 || op === 4) return rec.exited ? rec.exitCode >>> 0 : 259;
     if (op === 6) return (reference.access & arg) === arg ? 1 : -5;
-    if (op === 7) return closeNativeReference(pid, reference);
+    if (op === 7) return nativeTree.parent && arg ? -50 : closeNativeReference(pid, reference);
     if (op === 8) return !(reference.access & 0x100000) ? -1 : rec.exited ? 0 : 0x102;
     if (op === 1 || op === 5) {
       if (rec.exited || (op === 5 && !(reference.access & 1))) return -5;
       // A signal request is not process completion. Keep STILL_ACTIVE and
       // the wait unsignaled until the native child has closed both pipes.
+      if (!rec.child) return -50;
       if (!rec.child.kill()) return -5;
       rec.terminationCode = arg >>> 0;
       return 1;
@@ -4820,12 +4934,22 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
+    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const originalLease = resume?.desc.originalLease || nativeTree.token();
+    env.WINE_NATIVE_PROCESS_OBJECT = objectId;
+    nativeTree.request({ op: 'birth', pid, id: objectId, owner: nativeTree.id, lease: originalLease });
     if (tree) processDesktop.lockstep = true;
     {
       const { fork } = require('child_process');
-      const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+      let child;
+      try { child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
         ...(tmp ? [`--snapshot-tree-root=${tmp}`] : []), ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args,
-      { serialization: inMemory ? 'advanced' : 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
+      { serialization: inMemory ? 'advanced' : 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env }); }
+      catch (error) {
+        nativeTree.request({ op: 'state', id: objectId, exited: true, exitCode: 1 });
+        nativeTreeRelease({ objectId }, originalLease);
+        throw error;
+      }
       const memoryOutput = inMemory ? memoryChild.receive(child, token, 'completion', (MAX_SECONDS || 600) * 1000 + 60000) : null;
       let memorySendError = null;
       if (inMemory) {
@@ -4838,7 +4962,12 @@ async function main() {
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
       const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259,
         inputIdleConsole: resume ? !!resume.desc.inputIdleConsole : nativeConsoleImage(vfs.files.get(guestExe)?.data),
-        inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0 };
+        inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0,
+        inherit: !!resume?.desc.inherit, protectFromClose: !!resume?.desc.protectFromClose };
+      rec.objectId = objectId; rec.originalLease = originalLease;
+      nativeProcessIdentities.set(objectId, rec);
+      nativeTree.adopt(child);
+      nativeTree.request({ op: 'state', id: rec.objectId, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose });
       nativeProcessObjects.set(pid, rec);
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
@@ -4898,15 +5027,18 @@ async function main() {
         rec.exitCode = (rec.terminationCode != null ? rec.terminationCode :
           (guestCode != null ? guestCode : (code == null ? 1 : code))) >>> 0;
         rec.exited = true;
-        livePipeChildren.delete(rec);
+        nativeTree.request({ op: 'state', id: rec.objectId, exited: true, exitCode: rec.exitCode });
+      nativeTree.request({ op: 'owner-exit', owner: rec.objectId });
+      livePipeChildren.delete(rec);
+      nativeLocalRetire(pid, rec);
       });
       armChildKill();
       // A saved child needs its boot inputs back: the exported C:\ and
       // registry under tmp, or a memory child's launch payload.
       if (tree) tree.adopt(child, pid.toString(16), () => ({
         desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
-          open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState,
-          before: before ? [...before] : null, claim },
+          open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose,
+          before: before ? [...before] : null, claim, objectId, originalLease },
         files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
       }), resume && resume.loadFile);
       if (!resume) console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
@@ -4973,10 +5105,20 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
+    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const originalLease = resume?.desc.originalLease || nativeTree.token();
+    env.WINE_NATIVE_PROCESS_OBJECT = objectId;
+    nativeTree.request({ op: 'birth', pid, id: objectId, owner: nativeTree.id, lease: originalLease });
     if (tree) processDesktop.lockstep = true;
     const { fork } = require('child_process');
-    const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
-      ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
+    let child;
+      try { child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+      ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env }); }
+      catch (error) {
+        nativeTree.request({ op: 'state', id: objectId, exited: true, exitCode: 1 });
+        nativeTreeRelease({ objectId }, originalLease);
+        throw error;
+      }
     const tag = `[child ${ipText} ${hostExe}]`;
     for (const stream of [child.stdout, child.stderr]) {
       let pending = '';
@@ -4994,7 +5136,12 @@ async function main() {
     const rec = { child, exited: false, exitCode: 259,
       inputIdleConsole: resume ? !!resume.desc.inputIdleConsole :
         nativeConsoleImage(fs.readFileSync(args.find(a => a.startsWith('--exe=')).slice(6))),
-      inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0 };
+      inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0,
+        inherit: !!resume?.desc.inherit, protectFromClose: !!resume?.desc.protectFromClose };
+    rec.objectId = objectId; rec.originalLease = originalLease;
+    nativeProcessIdentities.set(objectId, rec);
+    nativeTree.adopt(child);
+    nativeTree.request({ op: 'state', id: rec.objectId, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose });
     nativeProcessObjects.set(pid, rec);
     livePipeChildren.add(rec);
     if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
@@ -5009,11 +5156,14 @@ async function main() {
       rec.exitCode = (rec.terminationCode != null ? rec.terminationCode :
         (guestCode != null ? guestCode : (code == null ? 1 : code))) >>> 0;
       rec.exited = true;
+      nativeTree.request({ op: 'state', id: rec.objectId, exited: true, exitCode: rec.exitCode });
+      nativeTree.request({ op: 'owner-exit', owner: rec.objectId });
       livePipeChildren.delete(rec);
+      nativeLocalRetire(pid, rec);
     });
     armChildKill();
     if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
-      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState } }),
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, objectId, originalLease, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose } }),
       resume && resume.loadFile);
     return pid;
   };
@@ -5046,9 +5196,10 @@ async function main() {
     const { ParentHub } = require('../lib/vlan-wire');
     const codec = require('../lib/snapshot/codec');
     const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
-      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0]),
+      nativeTree: nativeTree.save(), closes: [...nativeTreeCloses], duplicates: [...nativeTreeDuplicates], opens: [...nativeTreeOpens], identities: [...nativeProcessIdentities].map(([id, r]) => [id, { objectId: id, exited: r.exited, exitCode: r.exitCode >>> 0, inputIdleConsole: !!r.inputIdleConsole, inputIdleState: r.inputIdleState >>> 0 }]),
+      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0, { objectId: r.objectId, originalLease: r.originalLease, inherit: !!r.inherit, protectFromClose: !!r.protectFromClose }]),
       retained: [...nativeProcessObjects].filter(([pid, r]) => r.exited && nativeRetained(pid))
-        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0]),
+        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0, { objectId: r.objectId, originalLease: r.originalLease, inherit: !!r.inherit, protectFromClose: !!r.protectFromClose }]),
       aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
@@ -5058,13 +5209,39 @@ async function main() {
       digest: () => codec.digest(state()),
       restore: ({ json, blobs }) => {
         const s = codec.decode(json, blobs);
-        for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
-        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState] of s.exited) {
-          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0 };
-          pipeChildByPid.set(pid, rec); nativeProcessObjects.set(pid, rec);
+        if (s.nativeTree) nativeTree.restore(s.nativeTree);
+        nativeTreeCloses.clear(); nativeTreeDuplicates.clear();
+        for (const [handle, pending] of s.closes || []) {
+          nativeTreeCloses.set(handle, pending);
+          if (pending.result === null) {
+            const result = nativeTree.request({ op: 'release', id: pending.id, owner: nativeTree.id, lease: pending.lease });
+            if (result && typeof result.then === 'function') result.then(value => { pending.result = value === -87 ? 1 : value; });
+            else pending.result = result === -87 ? 1 : result;
+          }
         }
-        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState] of s.retained || []) if (!nativeProcessObjects.has(pid))
-          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0 });
+        for (const [stack, pending] of s.duplicates || []) nativeTreeDuplicates.set(stack, pending);
+        nativeTreeOpens.clear();
+        for (const [key, pending] of s.opens || []) {
+          nativeTreeOpens.set(key, pending);
+          if (pending.result === null) {
+            const result = nativeTree.request({ op: 'open', pid: pending.pid, owner: pending.owner, lease: pending.lease });
+            if (result && typeof result.then === 'function') result.then(value => { pending.result = value; });
+            else pending.result = result;
+          }
+        }
+        nativeProcessIdentities.clear();
+        for (const [id, object] of s.identities || []) nativeProcessIdentities.set(id, object);
+        for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
+        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState, metadata = {}] of s.exited) {
+          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0, ...metadata };
+          pipeChildByPid.set(pid, rec); nativeProcessObjects.set(pid, rec);
+          if (rec.objectId) nativeProcessIdentities.set(rec.objectId, rec);
+        }
+        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState, metadata = {}] of s.retained || []) if (!nativeProcessObjects.has(pid)) {
+          const rec = { exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0, ...metadata };
+          nativeProcessObjects.set(pid, rec);
+          if (rec.objectId) nativeProcessIdentities.set(rec.objectId, rec);
+        }
         nativeProcessAliases.clear();
         for (const [handle, entry] of s.aliases || []) nativeProcessAliases.set(handle, entry);
         startupNotified = s.startupNotified;
@@ -14789,6 +14966,7 @@ if (VERBOSE) {
     }
     memoryInput.dispose();
   }
+  nativeTree.close();
   await processDesktop.close();
   if (perfProduction) await perfProduction.complete({
     normalExit: hostExitRequested && !terminationSignal,

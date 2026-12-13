@@ -57,8 +57,9 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
   const storage = { exportStore: () => ({}), clearStore() {}, importStore: () => 0 };
   const h = {};
   const context = {
-    nativeInputIdle: require('../lib/native-inputidle.cjs'),
-    h, ctx: { vfs, getMemory: () => memory.buffer }, logs, readStr: p => strings.get(p),
+    nativeTree: null, exeBytes: Buffer.alloc(0),
+        nativeInputIdle: require('../lib/native-inputidle.cjs'),
+    h, ctx: { vfs, processId: 1, getMemory: () => memory.buffer }, logs, readStr: p => strings.get(p),
     CAPTURE_LAUNCH: capture, SPAWN_PROCESSES_FLAG: spawn,
     APP_ENTRY: appSpawn ? { spawnProcesses: true } : null,
     EXE_GUEST_PATH: 'c:\\parent.exe', ASSET_ENTRY: null, DLL_SEED: [],
@@ -90,7 +91,7 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
     require(name) {
       if (name === 'os') return { tmpdir: () => root };
       if (name === '../lib/storage') return storage;
-      if (name === 'crypto') return require('crypto');
+      if (name === 'crypto' || name === 'node:crypto' || name === '../lib/native-process-tree.cjs') return require(name);
       if (name === '../lib/cli-child-executable') return require(name);
       if (name === '../lib/vlan-wire') return require(name);
       assert.strictEqual(name, 'child_process');

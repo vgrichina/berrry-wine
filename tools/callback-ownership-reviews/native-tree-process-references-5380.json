@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "revisions": [],
+  "additions": [
+    {
+      "file": "src/09b2-dispatch-table.generated.wat",
+      "name": "export:test_call_CloseHandle",
+      "writes": 0,
+      "boundaryCalls": [
+        "$handle_CloseHandle"
+      ],
+      "exports": [
+        "test_call_CloseHandle"
+      ],
+      "targets": [],
+      "sha256": "8eaae26d9dfa3ca8c8f137795eb7691bf66b423c0c8b679dd65702902a90634f",
+      "kind": "continuation",
+      "reason": "NativeTreeRefs5380: existing direct test export becomes a transitive park boundary because CloseHandle now awaits finite private native-tree release acknowledgment. Its source and synchronous default/browser behavior are unchanged. Actual native public PE thunks preserve their stdcall frame and retry with yield14; no callback invocation, saved context, cross-owner transfer or nonlocal API is admitted. Direct test exports do not provide an asynchronous guest continuation; native qualification uses checked LoadPE entries and actual public API dispatch. The handle protection check remains first. Broader invocation ownership stays pending.",
+      "ownership": "pending"
+    }
+  ]
+}

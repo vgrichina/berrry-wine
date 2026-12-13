@@ -237,8 +237,9 @@ try {
       const observation = new ChildObservation({ moduleBytes: Buffer.from('unused fixture module'),
         runner: __filename, executableBytes: Buffer.from('offline parent'), guestExe: 'c:\\parent.exe', port: null });
       const context = { fs, path, Buffer, console: { log() {} }, ...transport,
+        nativeTree: null, exeBytes: Buffer.alloc(0),
         nativeInputIdle: require('../lib/native-inputidle.cjs'),
-        ctx: { vfs }, SPAWN_PROCESSES_FLAG: true, APP_ENTRY: null, ASSET_ENTRY: null,
+        ctx: { vfs, processId: 1 }, SPAWN_PROCESSES_FLAG: true, APP_ENTRY: null, ASSET_ENTRY: null,
         EXE_GUEST_PATH: 'c:\\app.exe', DLL_SEED: [], PIPE_CHILD_ARGS: [], WASM_PATH: 'never-loaded', MAX_SECONDS: 1,
         parseShellLaunchCommand, appAsset: value => value, childCodePageArgs: () => [], startupShowArgs: () => [],
         CHILD_TRANSPORT: mode, memoryChild, terminationSignal: null,
@@ -252,7 +253,7 @@ try {
         require(name) {
           if (name === 'os') return { tmpdir: () => root };
           if (name === '../lib/storage') return storage;
-          if (name === 'crypto') return require('crypto');
+          if (name === 'crypto' || name === 'node:crypto' || name === '../lib/native-process-tree.cjs') return require(name);
           if (name === '../lib/cli-child-executable') return require(name);
           assert.strictEqual(name, 'child_process');
           return { fork(file, args) {

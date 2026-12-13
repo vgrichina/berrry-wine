@@ -31,20 +31,23 @@ const fresh={inputIdleState:0,exited:false}; assert.equal(nativeInputIdle.status
 
 const source=fs.readFileSync(require.resolve('./run.js'),'utf8');
 const {createHostImports}=require('../lib/host-imports');
-const ctx={getMemory:()=>memory.buffer,exports:{get_process_id:()=>1000}};
+const ctx={processId:1000,getMemory:()=>memory.buffer,exports:{get_process_id:()=>1000,get_current_thread_id:()=>1}};
 const h=createHostImports(ctx).host;
 const begin=source.indexOf('  const pipeChildren = [];'),end=source.indexOf('  const relayChild =',begin);
 assert(begin>=0&&end>begin);
-const box={nativeInputIdle,h,ctx,memory,instance:{exports:ctx.exports},DataView,onFailure(){},threadManager:null,
+const box={require,process:{env:{}},nativeTree:null,exeBytes:Buffer.alloc(0),nativeInputIdle,h,ctx,memory,instance:{exports:ctx.exports},DataView,onFailure(){},threadManager:null,
   winexecReadiness:{control:()=>-1},performance:{now:()=>12},snap:{active:false}};
-vm.runInNewContext(source.slice(begin,end)+'\nthis.objects=nativeProcessObjects;this.originals=pipeChildByPid;this.aliases=nativeProcessAliases;',box);
+vm.runInNewContext(source.slice(begin,end)+'\nthis.tree=nativeTree;this.identities=nativeProcessIdentities;this.objects=nativeProcessObjects;this.originals=pipeChildByPid;this.aliases=nativeProcessAliases;',box);
 const object={inputIdleState:1,exited:false,child:{kill:()=>true}};
+object.objectId='child';object.originalLease='original';
+box.tree.request({op:'birth',pid:1004,id:'child',owner:box.tree.id,lease:'original'});
+box.identities.set('child',object);
 box.objects.set(1004,object);box.originals.set(1004,object);
 const ctl=h.process_ctl, e4=0x00e403ec, opened=ctl(15,1004,0x100400), denied=ctl(15,1004,0x400);
 assert.equal(ctl(18,e4,0),258);assert.equal(ctl(18,opened,0),258);assert.equal(ctl(18,denied,0),-5);
 nativeInputIdle.receive(object,sent[2]);assert.equal(ctl(18,e4,0),0);assert.equal(ctl(18,opened,0),0);
 ctl(7,e4,0);assert.equal(ctl(18,e4,0),-6);assert.equal(ctl(18,opened,0),0);
-object.exited=true;object.exitCode=37;assert.equal(ctl(18,opened,0),0);ctl(7,opened,0);ctl(7,denied,0);
+object.exited=true;object.exitCode=37;box.tree.request({op:'state',id:'child',exited:true,exitCode:37});assert.equal(ctl(18,opened,0),0);ctl(7,opened,0);ctl(7,denied,0);
 assert.equal(ctl(15,1004,0x100400),-87,'last reference retires completed discovery');
 nativeInputIdle.receive(object,sent[2]);assert.equal(ctl(15,1004,0x100400),-87,'late IPC cannot resurrect retired discovery');
 
@@ -54,7 +57,8 @@ const start=source.indexOf('    const state = () => ({ count: pipeChildren.lengt
 const finish=source.indexOf('    snap.tree.setRespawn(',start);assert(start>=0&&finish>start);
 let part;const savedGui={inputIdleState:3,inputIdleConsole:false,exited:true,exitCode:37,ready:false};
 const originals=new Map([[1004,savedGui]]),objects=new Map([[1004,savedGui],[1008,{...savedGui}]]),aliases=new Map([[0xe60001,{pid:1008,access:0x100400}]]);
-const snapshotBox={pipeChildren:[],livePipeChildren:new Set(),startupNotified:false,
+const snapshotTree=new (require('../lib/native-process-tree.cjs').NativeProcessTree)({pid:1000,id:'snapshot'});
+const snapshotBox={nativeTree:snapshotTree,nativeTreeOpens:new Map(),nativeTreeCloses:new Map(),nativeTreeDuplicates:new Map(),nativeProcessIdentities:new Map(),pipeChildren:[],livePipeChildren:new Set(),startupNotified:false,
   pipeChildByPid:originals,nativeProcessObjects:objects,nativeProcessAliases:aliases,
   nativeRetained:pid=>originals.has(pid)||[...aliases.values()].some(e=>e.pid===pid),
   ctx:{vlanWire:null,snapshot:{register:p=>part=p}},ParentHub:class{},codec:require('../lib/snapshot/codec'),ensureParentHub(){throw Error('unexpected hub');}};

@@ -37,8 +37,8 @@ module.exports = ({ child = false, pipe = false, code = 37, baseline = false, wi
       io('ReadFile', m(read), out); p.loadEax(out); check(0x12345678, 'go token');
     }
     open(m(pid), a); query(m(a), 259); wait(m(a), 258); close(m(a));
-    // The parent's PID is not in this child's own discovery table.
-    reject(1000); note('child:done'); call('ExitProcess', [code]);
+    // Parent discovery is now covered by the public PID family protocol.
+     note('child:done'); call('ExitProcess', [code]);
   } else {
     if (pipe) {
       const sa = Buffer.alloc(12); sa.writeUInt32LE(12); sa.writeUInt32LE(1, 8);

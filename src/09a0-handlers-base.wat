@@ -4666,7 +4666,9 @@
           (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E60000))
           (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E40000)))
       (then
-        (local.set $console_result (call $host_process_ctl (i32.const 7) (local.get $arg0) (i32.const 0)))
+        (local.set $console_result (call $host_process_ctl (i32.const 7) (local.get $arg0) (global.get $sync_msg_depth)))
+        (if (i32.eq (local.get $console_result) (i32.const -997))
+          (then (call $spin_park (i32.const 14)) (return)))
         (call $pipe_ret (i32.eq (local.get $console_result) (i32.const 1))
           (select (i32.const 0) (i32.const 6) (i32.eq (local.get $console_result) (i32.const 1))) (i32.const 8))
         (return)))
@@ -7260,6 +7262,15 @@
 
   ;; SetDoubleClickTime(UINT milliseconds) → BOOL. Zero restores the default;
   ;; Microsoft documents that values above 5000 ms are clamped to 5000 ms.
+    ;; Native descendant discovery uses the existing finite fork IPC service.
+    ;; Retry the same stdcall frame after a host turn, without consuming it.
+    (if (i32.eq (local.get $handle) (i32.const -997))
+      (then
+        (if (global.get $sync_msg_depth)
+          (then
+            (drop (call $host_process_ctl (i32.const 22) (local.get $arg2) (local.get $arg0)))
+            (local.set $handle (i32.const -50)))
+          (else (call $spin_park (i32.const 14)) (return)))))
   (func $handle_SetDoubleClickTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $double_click_time
       (if (result i32) (i32.eqz (local.get $arg0))

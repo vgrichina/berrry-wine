@@ -422,7 +422,9 @@
               (i32.eq (i32.and (local.get $arg1) (i32.const 0xFFFFF000)) (i32.const 0x000E2000)))))
       (then
         (local.set $duplicate (call $host_process_ctl (i32.const 3)
-          (call $g2w (i32.load offset=16 (global.get $reg_base))) (i32.const 0)))
+          (call $g2w (i32.load offset=16 (global.get $reg_base))) (global.get $sync_msg_depth)))
+        (if (i32.eq (local.get $duplicate) (i32.const -997))
+          (then (call $spin_park (i32.const 14)) (return)))
         (if (i32.gt_s (local.get $duplicate) (i32.const 0))
           (then
             (if (i32.and (i32.ne (local.get $arg3) (i32.const 0))
