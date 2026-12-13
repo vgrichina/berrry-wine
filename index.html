@@ -771,6 +771,20 @@
       z-index: 1;
       transform-origin: top left;
     }
+    /* Ordinary desktop catalog scrolling. resizeCanvas sizes this grid to
+       the displayed desktop, not to the catalog's content. Keep padding inside
+       that viewport and let the rows overflow into a native scroll surface.
+       Own empty-space wheel/touch gestures above the canvas while prelaunch;
+       Read Me (3), taskbar and dialogs stay above it. Once a guest runs, the
+       existing canvas input/window stack owns the desktop again. */
+    body:not(.single-app):not(.app-running) #desktop-icons {
+      box-sizing: border-box;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      pointer-events: auto;
+      z-index: 2;
+      touch-action: manipulation;
+    }
     /* Which build am I looking at? A phone gives you no way to ask, and a
        stale page is indistinguishable from a broken one -- so the desktop
        says, the way an evaluation copy of Windows did. Filled from
