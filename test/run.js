@@ -1043,7 +1043,12 @@ const HIST_JSON_BLOCKS = parseInt(getArg('hist-json-blocks', '400'), 10) || 0;
 // histogram window ($edge_hist_record, 04-cache.wat) and write them to
 // --hist-json as `edges`. That is what says how many distinct targets an
 // indirect call / jmp / ret site actually reached (tools/call-form-weighted.js).
-const EDGE_HIST = hasFlag('edge-hist');
+// --hist-gate-paths (implies --edge-hist): marker edges {0xffffffff -> eip}
+// for each hot-gate bump and {0xfffffffe -> eip} for each µop exit landing at
+// eip, plus the hot table's halvings over the window (`gate` in the JSON).
+// tools/uop-census.js splits the no-verdict entries by them.
+const HIST_GATE_PATHS = hasFlag('hist-gate-paths');
+const EDGE_HIST = hasFlag('edge-hist') || HIST_GATE_PATHS;
 // --handler-hist-pairs=N: rows in the "top pairs" list (default 12). Raise it when summing
 // an idiom family (every cmp->jcc pair) across apps; the top 12 stops mid-family.
 const HANDLER_HIST_PAIRS = parseInt(getArg('handler-hist-pairs', '12'));
@@ -2212,6 +2217,17 @@ async function main() {
         const k = Number(parts[2]);
         if (!Number.isInteger(k) || k < 0) throw new Error(`spin-park-k needs an integer >= 0, got ${parts[2]}`);
         scheduledInput.push({ batch, action: 'spin-park-k', k });
+      } else if (kind === 'uop-gate') {
+        // B:uop-gate:AGE[:K] — from this batch on, the µop hot gate halves
+        // every count each AGE bumps (0 = never, --uop-hot-age) and fires at
+        // K (--block-exec-walk-k; omitted = unchanged) on every guest thread.
+        // Both flags are execution flags a snapshot refuses to load across;
+        // this compares gate settings from ONE saved state.
+        const age = Number(parts[2]);
+        const k = parts[3] === undefined ? 0 : Number(parts[3]);
+        if (!Number.isInteger(age) || age < 0) throw new Error(`uop-gate needs AGE >= 0, got ${parts[2]}`);
+        if (!Number.isInteger(k) || k < 0 || k > 0xffff) throw new Error(`uop-gate K must be 1..65535 (0 or omitted = unchanged), got ${parts[3]}`);
+        scheduledInput.push({ batch, action: 'uop-gate', age, k });
       } else if (kind === 'slot-count') {
         // B:slot-count[:LABEL] — log live WND_RECORDS slot count.
         scheduledInput.push({ batch, action: 'slot-count', label: parts[2] || '' });
@@ -8041,6 +8057,7 @@ async function main() {
   let handlerHistArmed = false;
   let handlerHistDone = false;
   let handlerHistUopAtArm = null;
+  let handlerHistGateAtArm = null;
   let handlerHistCollection = null;
   if (HANDLER_HIST_ALL) fixedWindowCounters = new (require('../tools/fixed-window-counters.cjs').FixedWindowCounters)({
     start: HANDLER_HIST_START, stop: HANDLER_HIST_STOP, apiCounts, edge: EDGE_HIST,
@@ -8081,6 +8098,8 @@ async function main() {
     if (!handlerHistExports || !handlerHistExports.reset_handler_hist ||
         !handlerHistExports.set_handler_hist_enabled) return;
     if (EDGE_HIST && handlerHistExports.set_edge_hist) handlerHistExports.set_edge_hist(1);
+    if (HIST_GATE_PATHS && handlerHistExports.set_hist_gate_paths) handlerHistExports.set_hist_gate_paths(1);
+    handlerHistGateAtArm = handlerHistExports.uop_hot_halvings ? handlerHistExports.uop_hot_halvings() >>> 0 : null;
     handlerHistExports.reset_handler_hist();
     // The uop tier's block counter at the window's start: blocks run INSIDE
     // uop programs never reach the hot-block histogram, so the tier's share of
@@ -8234,6 +8253,8 @@ async function main() {
           ...(e.get_hist_tier_enters ? { tierEnters: e.get_hist_tier_enters() >>> 0 } : {}),
           blocks: (HIST_JSON_BLOCKS ? blocks.slice(0, HIST_JSON_BLOCKS) : blocks).map(r => [r.addr.toString(16), r.hits]),
           mods, ...(uop ? { uop } : {}), ...(handlerHistCollection || {}),
+          ...(HIST_GATE_PATHS && handlerHistGateAtArm !== null && e.uop_hot_halvings
+            ? { gate: { halvings: ((e.uop_hot_halvings() >>> 0) - handlerHistGateAtArm) >>> 0 } } : {}),
           ...(edges ? { edges, edgeDrops: e.get_edge_hist_collisions() >>> 0, ...(edges.thunks ? { thunks: edges.thunks } : {}) } : {}),
         }));
         console.log(`  wrote histogram JSON to ${jsonPath}`);
@@ -9613,6 +9634,16 @@ async function main() {
         if (instance.exports.set_spin_park_k) instance.exports.set_spin_park_k(ev.k);
         threadManager.setWasmGlobalAll('set_spin_park_k', ev.k);
         logs.push(`[input] spin-park-k ${ev.k} at batch ${batch}`);
+      } else if (ev.action === 'uop-gate') {
+        if (!instance.exports.set_uop_hot_age || !instance.exports.set_block_exec_walk_k)
+          throw new Error('uop-gate: this build has no set_uop_hot_age/set_block_exec_walk_k');
+        instance.exports.set_uop_hot_age(ev.age);
+        threadManager.setWasmGlobalAll('set_uop_hot_age', ev.age);
+        if (ev.k) {
+          instance.exports.set_block_exec_walk_k(ev.k);
+          threadManager.setWasmGlobalAll('set_block_exec_walk_k', ev.k);
+        }
+        logs.push(`[input] uop-gate age ${ev.age}${ev.k ? ` k ${ev.k}` : ''} at batch ${batch}`);
       } else if (ev.action === 'slot-count') {
         const we = instance.exports;
         const dlg = we.get_findreplace_dlg && we.get_findreplace_dlg();

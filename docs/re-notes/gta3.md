@@ -1231,3 +1231,11 @@ key skips it ("Input and the intro scene" above). See
 
 The profile is flat (top 10 programs = 33% of window µops) with short programs (138 µops per enter) and heavy call/ret traffic (16.6 exits per
 1000 µops). 23% of µops are x87, so a JIT that does not translate x87 reaches only 75.5% of the work. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
+
+**Hot gate (2026-12-13, [uop-tier-design.md §42](../uop-tier-design.md)).**
+- 67% of threaded entries in the Callahan window are `no-verdict`: warm,
+  flat code at 1–32 bumps per epoch.
+- `--uop-hot-age=524288` cuts that to 27.5%. But compiles go
+  2.3K → 17.7K, with 65% of them recompiles after eviction, and window
+  instructions rise +33%.
+- `--uop-hot-age=0` costs +320%.

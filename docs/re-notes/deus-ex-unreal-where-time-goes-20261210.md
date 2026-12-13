@@ -312,3 +312,27 @@ by verdict:
 
 The poor traces are 7–13 instructions long and exit into a shared `ret 0xc`
 (core.dll+0x101011b0, 26% of threaded entries). The fix does not touch them.
+
+## Why the no-verdict code is not compiled (2026-12-13)
+
+From the gate-path census
+([uop-tier-design.md §42](../uop-tier-design.md)):
+
+**Deus Ex.**
+- 63% of threaded work is `no-verdict`, and 97% of it arrives through a
+  bump.
+- The bulk sits at 8–32 bumps per epoch against a bar of 128. The
+  leading would-be heads are core.dll 0x1011abd0 and 0x1011bxxx
+  (UnrealScript natives).
+- `--uop-hot-age=524288` takes no-verdict from 63% to 19%. Compiles
+  triple, 44% of them recompiles after eviction, and the net is −0.9%
+  instructions.
+
+**Unreal SE.** Half of its no-verdict work (24% of threaded) is
+desk-starved:
+- core.dll 0x10105730, 0x10104ef0 and 0x10105bb0 are entered 170–260
+  times per epoch and bumped about once;
+- msvcrt 0x78009cb0 and 0x78009d1e are entered 520 times per epoch and
+  never bumped.
+They are reached through `call [mem]` and API returns, which return to
+the `$run` desk (§37.8).

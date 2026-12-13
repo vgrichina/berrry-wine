@@ -716,6 +716,11 @@
   (func $uop_census_exit (param $op i32)
     (local $e i32)
     (local.set $e (global.get $eip))
+    ;; --hist-gate-paths: {0xFFFFFFFE -> exit EIP}, every exit, its own head too
+    (if (i32.and (global.get $hist_gate_paths)
+                 (i32.and (i32.ne (global.get $edge_hist_enabled) (i32.const 0))
+                          (i32.ne (global.get $handler_hist_enabled) (i32.const 0))))
+      (then (call $edge_hist_record (i32.const -2) (local.get $e))))
     (if (i32.eq (local.get $e) (i32.load offset=4 (local.get $op))) (then (return)))
     ;; the head block $run counted was a tier enter, not threaded work
     (if (global.get $handler_hist_enabled)

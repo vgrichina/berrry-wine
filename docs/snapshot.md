@@ -95,6 +95,12 @@ differ between the save and the load. These include `--png`, tracing,
 `--max-batches`, `--input` after N and `--replay-*`; `NON_EXECUTION` in
 `lib/snapshot/session.js` lists them.
 
+To A/B an execution knob from one saved state, set it with an `--input`
+action at the first window batch instead of a launch flag:
+`B:spin-park-k:N`, `B:cpu-rate:N`, and `B:uop-gate:AGE[:K]` (the µop hot
+gate's `--uop-hot-age` and `--block-exec-walk-k`, on every thread;
+[uop-tier-design.md §42](uop-tier-design.md)).
+
 Without a `--snapshot-*` flag, a snapshot run costs nothing at runtime:
 - no gexport twin is compiled;
 - no imports are wrapped;

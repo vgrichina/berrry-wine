@@ -4245,6 +4245,8 @@
   ;; --edge-hist: 65536 {from,to,count,pad} records in the borrowed pair
   ;; matrix (see $edge_hist_record). Arm it before reset_handler_hist.
   (func (export "set_edge_hist") (param $on i32) (global.set $edge_hist_enabled (local.get $on)))
+  (func (export "set_hist_gate_paths") (param $on i32)
+    (global.set $hist_gate_paths (i32.ne (local.get $on) (i32.const 0))))
   (func (export "get_edge_hist_base") (result i32) (global.get $HANDLER_PAIR_HIST_COUNTS))
   (func (export "get_edge_hist_count") (result i32)
     (i32.shr_u (global.get $HANDLER_PAIR_HIST_COUNTS_SIZE) (i32.const 4)))

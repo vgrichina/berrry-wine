@@ -6569,3 +6569,219 @@ never intended). `--uop-poor-work` is unchanged.
     is the open question.
 - **live**: under 3% of threaded work everywhere once enters are no longer
   counted, so the live-settle idea (§37) has nothing to win.
+
+## 42. Why no-verdict code never reaches the gate: it does, the profile is flat (2026-12-13)
+
+Evidence: `scratch/runs/20261212T2350Z-uop-hotgate/` (`census/` logs, JSON
+and `*.census.txt`; `ab/` perf tables; `scripts/`). Base 10567d197. Box
+x86-64 (4 vCPU), `--branch-clock`, perf counts over the batch window only.
+
+§40 left `no-verdict` as the largest threaded class: code whose head the
+hot gate never fired on. There are three possible reasons. Its entries
+might not count (paths that skip the bump). It might be hot but spread
+over many heads, each below the bar. Or it might be cold. A census-only
+switch answers this.
+
+### 42.1 The census: `--hist-gate-paths`
+
+`--hist-gate-paths` (implies `--edge-hist`) adds two kinds of marker
+edge to the borrowed edge table. The hot path is unchanged.
+- `{ffffffff → eip}`: one per hot-table bump. 04 `$uop_fast_bump` and
+  `$desk_hot_bump` call `$hist_gate_bump_mark`. The inline bump in
+  `$branch_end_at` runs only when no histogram is armed. With the
+  histogram on, every transfer leaves through `$uop_fast_bump`.
+- `{fffffffe → eip}`: one per µop exit landing, from 07d
+  `$uop_census_exit`.
+
+The JSON also carries `gate.halvings`, the epochs that passed in the
+window. `tools/uop-census.js` splits `no-verdict` by:
+- arrival;
+- bump rate per epoch against the firing bar (threshold/2 = 128 bumps
+  per epoch in steady state);
+- entries;
+- desk-starved blocks (entered above the bar, bumped below it);
+- the dominant-predecessor owner.
+It also lists the would-be heads. `test/test-hist-gate-paths.js` is the
+smoke test.
+
+### 42.2 Result: counted, warm, flat
+
+Each window is 100 batches of thread 0 (Spelunky 200, GTA III 2000). Shares
+are of `no-verdict` x86 instructions (GTA III: entries, because its exe does
+not decode).
+
+| | UT2003 | Deus Ex | StarCraft | GTA III | Unreal SE | Spelunky |
+|---|---:|---:|---:|---:|---:|---:|
+| no-verdict, % of threaded | 38.6 | 63.3 | 81.0 | 67.0 | 24.2 | 11.6 |
+| arrived by a bumped transfer | 83.0 | 96.9 | 97.5 | 91.1 | 44.7 | 75.4 |
+| arrived by a µop exit landing | 0.3 | 0.0 | 0.0 | 0.1 | 0.6 | 0.0 |
+| heads over the bar (≥128 bumps/epoch) | 0 | 0 | 0 | 0 | 0 | 0 |
+| 32..128 bumps/epoch | 0.0 | 4.3 | 22.2 | 2.0 | 0.0 | 0.0 |
+| 8..32 | 6.9 | 58.4 | 39.0 | 46.2 | 11.1 | 7.2 |
+| 1..8 | 58.2 | 27.7 | 31.4 | 31.8 | 49.4 | 47.3 |
+| under 1, or never bumped | 35.0 | 9.6 | 7.3 | 20.1 | 39.5 | 45.5 |
+| in blocks with ≥1K entries in the window | 80.7 | 86.2 | 65.6 | 55.2 | 62.3 | 61.5 |
+| desk-starved | 9.9 | 0 | 0 | 1.9 | 49.7 | 0 |
+
+The answers:
+- **The paths count.** 83–98% of the work arrives through a transfer
+  that bumps. The exceptions are Unreal SE and Spelunky; see the
+  desk-starved row.
+- **It is not cold.** 55–86% of it is in blocks entered 1K–10K times in
+  100 batches.
+- **It is flat.** No no-verdict head reaches the rate bar in any game.
+  The bulk sits 4–128x below it, at 1–32 bumps per epoch. Every head
+  that would carry it is one of thousands. A bumped would-be head carries
+  0.5–3% of the class at most. The larger owners are declined or
+  desk-starved heads, not cold ones:
+  - UT2003 msvcr70+0x7c00306a, 9.9%: `call [esp+0x128]`, call-indirect.
+  - Spelunky exe+0x4a36e9, 21.8%: no-backedge, `call [eax+0xfc]`.
+  - Unreal SE core.dll+0x10105730, 14.4%: desk-starved.
+- **Side-exit targets are not the gap.** Exit landings are 0.0–0.6%, and
+  the owner walk ends at a bumped no-verdict head for 72–99% of the work.
+  This code is not next to compiled programs, so compiling exit targets or
+  growing regions out of existing traces would not reach it.
+- **Desk-starved code is real in two games.**
+  - Unreal SE: 49.7% of its no-verdict work. core.dll 0x10105730,
+    0x10104ef0 and 0x10105bb0 are entered 170–260 times per epoch and
+    bumped ~1. msvcrt 0x78009cb0/0x78009d1e are entered 520 times and
+    bumped 0: they are reached through `call [mem]` and API returns,
+    which return to the desk (§37.8).
+  - UT2003: 9.9%, all of it engine.dll+0x10424ac0, entered 1710 times
+    per epoch and never bumped (the §40.7 callee).
+
+### 42.3 Loosening the gate pulls the flat code in, and loses to compile churn
+
+There are three arms. Each moves the bar toward the 1–32 bumps per epoch
+where the work sits:
+- `a512`: `--uop-hot-age=524288` (bar 128 bumps per 512K, 16x lower);
+- `a0`: `--uop-hot-age=0` (no aging; 256 lifetime bumps fire);
+- `k64`: `--block-exec-walk-k=64` (bar 32 per epoch).
+
+How each workload runs:
+- UT2003, Deus Ex, Unreal SE and StarCraft run from boot with the
+  launch flag (`wl.sh perf`).
+- Spelunky and GTA III load a snapshot. Their arm is set at the first
+  window batch by the new `--input=B:uop-gate:AGE[:K]`, because the
+  flags are execution flags and a snapshot refuses them.
+
+All arms are interleaved with rotated order: 3 reps, Spelunky and
+StarCraft 1. The counts are x86-64 `instructions:u` over the window, and
+reps of one arm agree within 0.5% (GTA III excepted, §38.4). Cycles were measured on a box
+running 4–5 lanes at once, so only the instruction column is read here;
+§42.5 has quiet-box cycles.
+
+| arm vs base | UT2003 | Deus Ex | GTA III | Spelunky | StarCraft | Unreal SE |
+|---|---:|---:|---:|---:|---:|---:|
+| a512 | +63.1% | −0.87% | +33.4% | +75.0% | +18.5% | −0.15% |
+| a0 | +192.2% | +36.2% | +320.1% | +94.2% | +83.3% | +0.57% |
+| k64 | +119.3% | −0.86% | +1.1% (bimodal, §38.4) | +217.0% | −0.19% | −0.36% |
+
+The census of the arms shows where the time goes. Each row is a
+gate-path census of the arm against base, over the same window.
+
+| | UT2003 base → k64 | Deus Ex base → a512 | GTA III base → a512 |
+|---|---:|---:|---:|
+| compiles (boot to window end) | 3965 → 181090 | 2229 → 6670 | 2325 → 17688 |
+| distinct heads | 3058 → 6757 | 1934 → 3729 | 2055 → 6288 |
+| repeat compiles | 22.9% → 96.3% | 13.2% → 44.1% | 11.6% → 64.5% |
+| evicted programs | 2291 → 178381 | 790 → 4707 | 1008 → 14967 |
+| threaded entries in the window | 28.9 M → 29.7 M | 9.89 M → 6.54 M | 3.78 M → 2.36 M |
+| no-verdict share of threaded | 38.6% → 22.8% | 63.3% → 19.3% | 67.0% → 27.5% |
+| installed (compiled, then evicted) | 4.6% → 13.4% | 0.8% → 3.7% | 1.7% → 8.9% |
+
+What the census shows:
+- **The loosened gate finds the flat code.** Deus Ex's no-verdict share
+  falls from 63% to 19%, and its threaded x86 instructions fall from
+  65.7 M to 35.2 M per 100 batches. GTA III's tier blocks rise by 33%.
+- **The arena cannot hold the bigger program set.** It is the shipped
+  3 MB `$UOP_ARENA_BIG`. UT2003 already evicts 2291 of its 3684
+  installs at base. At k64 it installs 6177 heads, and ring eviction
+  (§38) churns: 96% of its 181K compiles are recompiles of an evicted
+  head. The work moves from `no-verdict` to `installed` (compiled, then
+  evicted, so threaded again), and the threaded total does not fall.
+- **A compile costs about 1M x86-64 instructions.** UT2003 k64 compiles
+  203K more programs for +228 G instructions. Most no-verdict heads are
+  entered 1K–10K times per 100 batches, which does not repay that before
+  the head is evicted.
+- Deus Ex (−0.9%), Unreal SE (−0.4%) and StarCraft k64 (−0.2%) are the
+  only arms that do not lose instructions. They are the small working
+  sets: Deus Ex reaches 3.7K heads at a512.
+
+So there is no default-on gate setting. The flat no-verdict code could
+pay only if programs were cheaper to keep and to make. That means an
+arena that holds a 4–7K-head working set (several times today's 3 MB;
+the memory map has no room for it below the high band, see
+[memory-map.md](memory-map.md)), or a much cheaper compile.
+
+### 42.4 Native code of the census hooks
+
+The census hook adds one call per bump on two paths that are cold in a
+normal run:
+- `$uop_fast_bump`, the early-return path of `$branch_end_at`;
+- `$desk_hot_bump`, which runs only with `--uop-desk-bump`.
+
+The inline bump in `$branch_end_at` is untouched. Sizes, base 10567d197
+→ this change (`tools/wasm-native.js`; `scratch/runs/20261212T2350Z-uop-hotgate/native/`):
+
+| function | x86-64 SM Ion | x86-64 V8 TurboFan | arm64 SM Ion | arm64 V8 TurboFan |
+|---|---|---|---|---|
+| `$branch_end_at` | 985 → 985 B | 3840 → 3840 B | 1176 → 1176 B | 4224 → 4224 B |
+| `$uop_fast_bump` | 100 → 109 B | 128 → 192 B | 132 → 148 B | 128 → 224 B |
+| `$desk_hot_bump` (`--uop-desk-bump` only) | 123 → 132 B | 384 → 768 B | 172 → 188 B | 384 → 640 B |
+| `$uop_census_exit` (census only) | 255 → 329 B | 640 → 1152 B | 324 → 412 B | 608 → 1024 B |
+
+TurboFan inlines `$hist_gate_bump_mark`, which is three global tests
+ahead of the bump call. Ion calls it. Tests:
+- `test-hist-gate-paths`, `test-hot-block-counters`, `test-uop-compiler`,
+  `test-uop-opt`, `test-uop-opt-identity`, `test-uop-fast-entry-state`,
+  `test-uop-fast-callfree`, `test-uop-evict`, `test-mmx-x87-lazy-fuzz`,
+  `test-same-block-self-modifying-code` and `test-fold-uop-priority`
+  pass.
+
+### 42.5 The candidates that do not lose, and the desk
+
+`--uop-desk-bump` (§37.8) targets the desk-starved rows of §42.2 (Unreal SE
+50%, UT2003 10%). The quiet-box rows run one lane on an idle box, 5
+interleaved reps:
+
+| arm | instructions (median, paired range) | cycles (median, paired range) |
+|---|---:|---:|
+| Unreal SE desk-bump (quiet) | +0.62% [+0.42..+0.97] | −0.94% [−6.45..+6.52] |
+| Unreal SE k64 (quiet) | −0.47% [−0.53..−0.16] | −1.77% [−1.77..+3.56] |
+| UT2003 desk-bump (3 reps, loaded box) | +0.22% [+0.18..+0.26] | noise |
+| Deus Ex k64 (quiet) | −1.05% [−1.41..−0.62] | +3.22% [−10.66..+13.71] |
+
+Even on an idle box, Deus Ex and Unreal SE cycles spread ±5–10% from run
+to run, and no arm separates from that spread. A ~1% instruction saving in
+the two smallest working sets is the whole profitable part at today's
+compile cost and arena. It does not justify a gate that costs UT2003
++63..+192% and Spelunky +75..+217%. **Nothing lands default-on.** What
+lands:
+- the census (`--hist-gate-paths`, the `uop-census.js` gate split);
+- `--input=B:uop-gate:AGE[:K]`;
+- `test/test-hist-gate-paths.js`.
+
+### 42.6 What is left
+
+- **Arena capacity is the binding limit for loosening the gate.** UT2003
+  already evicts 62% of its installs at base. Any gate that admits the
+  flat code first needs room for a 4–7K-head working set. A cheaper
+  compile would only make the churn cheaper.
+- **Compile cost.** One compile is ~1M x86-64 instructions. A head
+  entered 5K times has to save ~200 host instructions per entry to repay
+  it, but threaded blocks here average 7–8 x86 instructions per entry
+  (UT2003 229.7M over 28.9M entries). The flat code does not repay a
+  compile in a 100-batch window, and an eviction resets the bill.
+- **Declined owners carry more than any single bumped head:**
+  - UT2003 msvcr70+0x7c00306a, `call [esp+0x128]` (call-indirect, 9.9%
+    of no-verdict);
+  - Spelunky exe+0x4a36e9, `call [eax+0xfc]` (no-backedge, 21.8%).
+  These are form questions, not gate questions.
+- Side-exit target compilation, call/ret target counting and region growth
+  from existing traces were not built. The census rules them out:
+  - exit landings are 0.0–0.6% of no-verdict work;
+  - `ret` and `call rel32` targets already bump (83–98% of the work
+    arrives through a bump);
+  - the owner walk ends at a bumped no-verdict head, not at a compiled
+    program, for 72–99% of the work.
