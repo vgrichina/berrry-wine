@@ -4,9 +4,9 @@
     {
       "file": "host.js",
       "name": "host-file",
-      "baseSHA256": "5c868dbb9cd9c97593a5c9c3a8b536666e09213b37b5cbad7b43502ff6b45763",
-      "sha256": "126093c2487146f0228397964f6b17426c15cf0c3debd721b34186b47022177a",
-      "reason": "HandleFlags5376: reviewed guest reference metadata and synchronous typed routing only; no guest callback, saved context, scheduling, endpoint lifetime or restoration changes. Close protection precedes side effects; per-reference flag state retires through existing owner maps and snapshot graph. Public authored PE validation in kernel-handle-information-flags-20261213T5376; general invocation ownership remains pending. Existing foreign 5356 presenter WIP is preserved and unqualified."
+      "baseSHA256": "f1086a39b7c4ccd56280834b8b894a896d980088338c37bee89de52f673edcab",
+      "sha256": "64d6af4a3ce76c228c0ba8eb94839e3c04e541b73369dd0b331dfa1f1ca8f687",
+      "reason": "HandleFlags5376: reviewed guest reference metadata and synchronous typed routing only; no guest callback, saved context, scheduling, endpoint lifetime or restoration changes. Close protection precedes side effects; per-reference flag state retires through existing owner maps and snapshot graph. Public authored PE validation in kernel-handle-information-flags-20261213T5376; general invocation ownership remains pending. Existing foreign 5356 presenter WIP is preserved and unqualified. Normal-merge anchor includes published compact-x87 host image layout; guest flag dispatch remains unchanged."
     },
     {
       "file": "lib/host-imports.js",
