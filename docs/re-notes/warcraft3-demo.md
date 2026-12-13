@@ -3409,3 +3409,20 @@ with no emulator fault or production repair. A normal in-game save after the
 scout is exported from the private run VFS, without testing restore. Normal
 Stop acknowledges runtime/render/memory/audio retirement, native exit0 and all
 23 tracked runtime PIDs absent. See [route, save, identity and limits](warcraft3-first-prophet-objective-finish-20261213.md).
+
+### Ordinary save restored and gnoll camp resolved, 13 December 2026
+
+Fresh `warcraft3-scout-save-camp-objective-20261213T4960` verifies all three
+4940 save-export hashes, mounts unchanged copies in a fresh private VFS, and
+loads `prophet4940scout` through ordinary Load Saved Game. The restored scout
+road/hero/F12 match retained pre-camp evidence. Ordinary drag/shift-click and
+group keys gather Thrall plus three grunts. One group attack-move resolves the
+three-gnoll camp, all four friendlies survive, and Thrall reaches
+Level2/550of550 HP/330of330 mana. F12 confirms success and explicitly directs
+selecting Thrall and clicking Hero Abilities to spend his hero point; that next
+instruction is not performed. F9 remains the main Find The Prophet quest:
+camp/tutorial progress is verified, mission completion is not claimed.
+No extra targeted order, ability, withdrawal, emulator fault or production
+repair. One published original closes normally with runtime/render/memory/audio
+ACK, native0 and all24 tracked runtime PIDs absent. See
+[save restore, group selection, camp evidence and limits](warcraft3-scout-save-camp-objective-20261213.md).
