@@ -2114,3 +2114,21 @@ retained 676-byte helper serve predates the Worker; no second serve is recorded.
 Historical browser issuance/Fetch continuation/network delivery remains unknown;
 no speculative fix, original launch, terrain observation or tee attempt. All
 four scopes closed with memory release and 113 recorded PIDs absent.
+
+### 2026-12-13 — Initial colored stores and cache-loss boundary (5116)
+
+[Initial cache investigation](simgolf-initial-cache-black-terrain-root-cause-20261213.md):
+one qualified ordinary Worker original reaches **Christmas Pines MC** with a
+black course and zero input. Initial GL records contain 323,018 nonblack stores;
+a full cache save and following window conversion with 326,473 nonblack stores
+are retained. Twelve partial restores `[64,40,800,600]` followed by full cache
+saves accompany a decline to 37,027 nonblack conversion stores. Thus initial
+colored output exists on this black branch; source-coordinate mapping and
+intervening overwrite coverage remain unknown. No causal renderer RED, source
+fix, matched cross-course A/B, postfix run or tee placement is claimed.
+Authored green-cache/late-black/green-restore and identical default-off output,
+selector/dependency/readiness, Node24 locked full build, focused provenance,
+4788 composition and LoadPE checks pass. Native target/Chrome exit0 and Stop
+memory release are recorded; the outer wrapper separately reports SIGTERM with
+unknown sender after the native receipt. Four browser scopes closed and 138
+recorded runtime PIDs are absent. Pending4614 and all frozen actions unchanged.
