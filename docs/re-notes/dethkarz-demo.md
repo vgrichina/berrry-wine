@@ -489,3 +489,79 @@ client reported closure before its reply, because Stop intentionally ends the
 loop; the successful independent receipts are retained, and it was not retried.
 No Boat box was created. Historical 3900 scope 3 SIGTERM/custody uncertainty
 is unchanged; this healthy run does not explain or erase it.
+
+## 2026-12-13: first accelerator consumption and limited forward response (5152)
+
+Evidence: `scratch/runs/dethkarz-first-accelerator-response-20261213T5152/`.
+The shipped `City Demo Readme.txt`, line 52, specifies
+`ACCELERATE - Up Arrow`. One ordinary original used default 3Dfx Voodoo
+Native → Arcade → Metro City / Medium → Hyperon Alpha “Arrow” / automatic
+→ Begin Race. Departing opponents and timer `00:02.13 → 00:09.80`
+established race entry; no literal GO capture gate was imposed.
+
+Exactly one trusted Up pair lasted **702.925 ms** (700 ms requested).
+The original's public `GetAsyncKeyState(38)` returned
+`0 → 0x8001 → 0x8000 → 0`. A 271.69 ms neutral comparison showed
+2 km/h / N in both frames; the second capture preceded keydown by
+23.47 ms. The automatic evidence sequence then showed 2 km/h / N held,
+5 km/h / gear 1 immediately released, and **22 km/h / gear 1** in the
+short later no-input capture, 385 ms after keyup. Earlier neutral drift had
+reached 6 km/h. No steering, brake, fire, boost, additional accelerator,
+gear/settings change or further gameplay action occurred.
+
+Public composed-frame feature measurements support a **limited first forward
+response**: from the last neutral frame to the later frame, the left arch-foot
+patch moved approximately (-2,+2) pixels, the right arch-foot (+1,+1), and
+the right curb (+3,+3); the car-body patch moved (0,+1). The arch therefore
+spread about 3 pixels while the road approached the nearly fixed car. The
+neutral comparison gave zero integer shift for both arch patches and (+1,+1)
+for the curb. From immediate released display to later display, the arch-foot
+shifts were (-1,+1) and (+1,+1), and curb (+4,+3). These are approximate
+integer RGB patch matches on 597×541 composed PNGs, with visible perspective
+change, not world-distance calibration. A repetitive checker patch reached
+the search boundary and is excluded from the directional conclusion. This
+does not qualify sustained driving, steering/road heading, a lap or a race.
+
+The run-only helper reuses 5140's actual exported control/capture entry.
+It now passively forwards the renderer's ordinary publication callback and
+records composition sequence, Glide presenter count/stamp, render endpoint
+and host generation with each PNG. The held capture waited for composition
+956 / stamp 1539, after neutral 955 / 1537, so it is a fresh held presentation.
+The immediate release capture correctly records the still-displayed
+composition 957 / 1540, composed **during** the hold; its filename is capture
+time, not proof of postrelease production. The later capture records
+composition 959 / 1543, composed 12.49 ms after the observed released-key
+API read and captured 385 ms after keyup. Rendering production time inside
+the render Worker is not correlated to that API read; these receipts establish
+display ordering and retained visible displacement, not a stronger simulation
+ordering claim. There was no manual review gap inside the sequence.
+
+Before the original, actual authored Chrome canvases exercised this exported
+capture helper: red base versus green/blue composed output, a presenter advance
+without composition, a bounded stale timeout, immutable captures, endpoint and
+generation correlation, terminal refusal, and trusted key release on capture
+failure, cancellation and a slow observer. No large mock framework was added.
+Every browser launch used `defaultViewport:null`; there were no reconnects.
+
+A fresh Node 24.18.1 locked full build and LoadPE caller gate passed; all 160
+compiler inputs matched published main `fa2a401fa58a60afe29aa7cc8f82929c93ed2ed8`
+at admission. Actual browser module SHA-256 was
+`82dc46302864023d40dd4f7d239b2e83a6d5c858cd508826e54d0e255b8ea016`;
+175 served files matched the pinned source/module or unchanged originals.
+The first build attempt failed because a concurrent untracked callback review
+was read alongside published WAT. The second build's read-only published view
+excluded that foreign review; no foreign file was modified. Concurrent later
+main publication does not change this original's pinned identity.
+
+No emulator defect was demonstrated, so no production fix, RED/GREEN/reversion,
+or postfix original was justified. The normal 512 MiB Worker, private VFS,
+default deadline clock/CPU backend, running audio, default Glide and automatic
+software fallback remained active. Render endpoint 1 / generation 1 reported
+error 0. All 14 originals plus manifest were unchanged. Normal Stop released
+memory without a pin; native/outer/Chrome exits were 0 with null signals,
+both browser EOFs arrived, server/profile closed, and all 124 recorded build
+and original receiver/launcher/process PIDs were absent. The Stop command
+client reported closure before its reply; independent successful receipts
+are retained and no endpoint was retried. No box was created. Historical
+3900 scope 3 SIGTERM uncertainty remains unchanged; 5140's healthy result
+and this run do not explain that older signal.
