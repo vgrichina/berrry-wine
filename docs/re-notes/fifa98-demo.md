@@ -992,3 +992,17 @@ a natural footer AL 1 return, but the required later mouse-reader tuple is
 absent. No controller arrow, Ready/Play, direction, emulator RED, production
 fix or second original follows. Assignment/player response remain untested.
 Stop and all 42 recorded runtime PID absences pass; CI remains unverified.
+
+## 2026-12-13 ordinary visible controller route reaches kickoff
+
+[The 4908 visual route](fifa98-visual-controller-first-player-20261213.md)
+removes mandatory low-level observer proof gates from ordinary UI navigation.
+Its actual exported replay passes with empty observer receipts and no Digit1.
+One original reaches Controller Select, sends one reviewed first-row left
+arrow, advances to Stadium Select after a delay and uses ordinary visible
+Play to reach England/Italy kickoff. No second arrow or Ready is sent.
+The pitch remains at 00:00 with no visible selected England-player ring during
+the bounded observation, so no direction runs. Assignment and first player
+response remain unverified; no emulator RED, production fix or second original
+is claimed. Arrow hold overshoot to 164.375 ms releases normally. Stop and all
+31 recorded runtime PID absences pass; CI remains unverified.
