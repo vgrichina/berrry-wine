@@ -43,3 +43,11 @@ the MCV, infantry and $2000 credits on the beach, by mouse. Registered as
 `dos_cc_demo`.
 
 Evidence: `scratch/runs/20261212T0700Z-dos-stuck/`.
+
+## Host cost on the compiled paged path (2026-12-12, dos-paged)
+
+DOS/4GW's VMM code compiles now (dos-on-desktop.md fix 30): 337 host CPU ms
+per guest second at 10 MIPS on the headless box (JS blocks: 5051), 564 at 20,
+863 at 25. M1 Chrome at 20: 494 + 13 ms (49% spare), so 20 is the setting.
+The bench's changed-frame counter reads 0 for this title (its page flips are
+not seen), so whether more MIPS draws more is not measured.

@@ -45,7 +45,13 @@ function access(vm) {
 // Diagnostics never invoke pg_read/pg_probe: those can set CR2, roll back the
 // guest, mark page tables accessed, or read a device. Only ordinary backed RAM
 // is inspected here; unavailable/device bytes are reported explicitly.
-function exceptionState(vm, vector, error, ip, software, external, taskSelector) {
+function exceptionState(...args) {
+  const state = exceptionStateLazy(...args);
+  state.complete();
+  return state;
+}
+
+function exceptionStateLazy(vm, vector, error, ip, software, external, taskSelector) {
   const e = vm.exports, get = n => e[`mget_${n}`]() >>> 0;
   const state = { vector, error: error >>> 0, returnIp: ip >>> 0, software, external,
     cs: vm.get('cs'), ip: vm.get('gip'), ss: vm.get('ss'), sp: vm.raw('sp') >>> 0 };
@@ -84,6 +90,18 @@ function exceptionState(vm, vector, error, ip, software, external, taskSelector)
     } catch (err) { out.unavailable = err.message; }
     return out;
   };
+  // The tables' bytes are read when a delivery FAILS (exception() calls
+  // complete() once the failed attempt is rolled back): every guest exception
+  // used to pay for this, and it is only ever read from a fatal chain.
+  // Rollback restores the memory it reads, so it sees the same bytes.
+  Object.defineProperty(state, 'complete', { enumerable: false, configurable: true, value: () => {
+    delete state.complete;
+    tables(state, inspect, taskSelector, vector, get);
+  } });
+  return state;
+}
+
+function tables(state, inspect, taskSelector, vector, get) {
   const descriptor = selector => {
     const ldt = selector & 4, offset = selector & 0xfff8;
     return { selector, inBounds: offset + 7 <= state[ldt ? 'pm_ldt_limit' : 'gdtl'],
@@ -249,7 +267,8 @@ function exception(vm, vector, error, ip, software = false, faultIp = ip, extern
   if (hooks.exception) hooks.exception(vm, vector, error, ip, software, external);
   const fatal = err => { err.pagingException = { chain }; return err; };
   for (let attempt = 0; attempt < 3; attempt++) {
-    chain.push(exceptionState(vm, vector, error, ip, software, external));
+    chain.push(exceptionStateLazy(vm, vector, error, ip, software, external));
+    const last = chain[chain.length - 1];
     const context = { committed: false, ip };
     e.pg_clear(); e.pg_checkpoint();
     try { deliver(vm, vector, error, ip, software, external, context); e.pg_set_error(0); e.pg_clear(); e.pg_checkpoint(); return; }
@@ -259,11 +278,12 @@ function exception(vm, vector, error, ip, software = false, faultIp = ip, extern
         cr2: e.mget_cr2() >>> 0, error: e.pg_error() >>> 0,
         vector: err instanceof DeliveryFault ? err.vector : null,
         committed: context.committed, task: e.mget_tr() >>> 0, faultIp: context.ip };
-      if (!pending && !(err instanceof DeliveryFault)) throw fatal(err);
+      if (!pending && !(err instanceof DeliveryFault)) { if (last.complete) last.complete(); throw fatal(err); }
       if (pending === 3) { e.pg_clear(); throw fatal(Error(`unbacked physical paging bus at ${(e.pg_bus_address() >>> 0).toString(16)}`)); }
       const next = pending ? (pending === 4 ? e.pg_vector() : 14) : err.vector;
       const nextError = pending ? e.pg_error() : err.error | (external ? 1 : 0);
       if (!pending) e.pg_rollback();
+      if (last.complete) last.complete();
       if (context.committed) ip = faultIp = context.ip;
       else if (software) ip = faultIp;
       if (!software && !external && vector === 8) { e.pg_clear(); throw fatal(Error('386 shutdown: fault delivering #DF')); }
@@ -557,16 +577,25 @@ const hostEntries = new Set();
 // each delivery starts. Null unless a tracer sets them.
 const hooks = { block: null, exception: null };
 
-function step(vm, budget = 1000, single = false) {
+// `maxBlocks` bounds the blocks run: dos-loop.js runs one here to replay a
+// fault the compiled path rolled back, or an instruction it will not compile.
+// `stay`, when given, is asked after each block whether to run another.
+function step(vm, budget = 1000, single = false, maxBlocks = Infinity, stay = null) {
   const e = vm.exports;
   e.set_intfast(0);
   e.set_rtop(0); e.set_edgelook(0);
+  // Between host entries the host may have written anything, page tables
+  // included (DOS services, test fixtures): no translation survives one.
+  e.tlb_flush();
   let left = budget;
   for (let n = 0; ; n++) {
-    const r = runBlock(vm, left, single);
+    // RF (set in a fault's frame, restored by its IRET) lasts one
+    // instruction: a block would carry it into an INT's frame further on.
+    const r = runBlock(vm, left, single || (vm.raw('flags') & 0x10000) !== 0);
     if (r === false) { if (n) { e.set_steps(left); return true; } return false; }
     const now = e.get_steps() | 0;
-    if (single || r !== 'run' || now <= 0 || e.get_cr0() >= 0) return true;
+    if (single || r !== 'run' || now <= 0 || e.get_cr0() >= 0 || n + 1 >= maxBlocks) return true;
+    if (stay && !stay()) return true;
     // Host entries (the IVT stubs a V86 reflection reaches) are the loop's.
     if (vm.get('cs') === 0xf000) return true;
     if (hostEntries.size && e.get_exitwhy() === 4
@@ -626,4 +655,4 @@ function serviceRequest(vm) {
   return true;
 }
 
-module.exports = { UNMARKED_RE, hostEntries, hooks, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };
+module.exports = { alone, UNMARKED_RE, hostEntries, hooks, step, exception, iret, serviceRequest, DeliveryFault, exceptionState, access };

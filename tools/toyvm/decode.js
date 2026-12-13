@@ -962,6 +962,14 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
           else words.push(H.lmsw_m16, packEa(m), m.disp);
           break;
         }
+        // INVLPG /7 (486): drops the TLB entry for one linear address. The
+        // address is never accessed, so it cannot fault; the handler drops
+        // the whole TLB (paging.js), which is always allowed.
+        if (m.reg === 7) {
+          if (cpuLevel < 486 || m.isReg) return null;
+          words.push(H.invlpg, packEa(m), m.disp);
+          break;
+        }
         // /0 and /1 are the store side, /2 and /3 the load side.
         if (m.reg > 3) return null;
         if (m.isReg) return null;   // no register form exists

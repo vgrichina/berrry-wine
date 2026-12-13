@@ -450,6 +450,10 @@ async function main() {
       console.log(`  volatile resident [guard hits, misses, no site, installs, resets, host hits, scratch, patches, claimed]: ${x.volResident.join(' ')}`);
     }
     console.log(`  compiles ${x.compiles} (${x.compiledWords} words), arena resets ${x.arenaResets}, cross-program links ${x.crossLinks} (unlinked ${x.unlinks})`);
+    // Paged code (fix 30), whole run: compiles, entries refused to
+    // paging-exec.js, slices it ran, and faults the compiled path replayed.
+    console.log(`  paged (whole run): compiles ${s.cache.pagedCompiles}, refused ${s.cache.pagedRefusals}, `
+      + `paging-exec slices ${s.pagedOracle}, replays ${s.pagedReplays}, spaces ${s.cache.spaces.size}, volatile pages ${s.cache.pagedVolatilePages}`);
     // Why a store into cached code was not repaired in place (an "smc2
     // flush"): CodeCache.decline's reasons, keyed with the written range.
     const why = [...(s.stats().repairWhy || [])].sort((a, b) => b[1] - a[1]).slice(0, 6);

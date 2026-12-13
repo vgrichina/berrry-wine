@@ -30,3 +30,33 @@ walk and turn (a corridor to the left of the start). Changed frames are ~10
 per guest second while moving.
 
 Evidence: `scratch/runs/20261212T0700Z-dos-stuck/daggerfall/`.
+
+## Host cost (2026-12-12, dos-paged)
+
+Three things made Daggerfall the slowest of the paged titles once paged code
+compiled (fix 30 in `docs/dos-on-desktop.md`):
+
+- **FindFirst/FindNext re-read the directory.** Every AH=4Fh listed the
+  directory again, and `hostKey` re-resolved each entry with its own
+  `readdir` + `lstat`: 40% of a 12 guest s profile was `readdir`. Host
+  directories are immutable, so `dos.js` `hostListing` lists each one once.
+- **Its renderer rewrites its own code.** In the dungeon, `268:1016a000`..
+  `1016a3dc` store into code ~35,000 times a guest second: some operand
+  patches (repaired in place, `repairProg` through the program's page map),
+  more opcode changes and wide rewrites. Those physical pages turn volatile
+  after 64 unrepaired drops (`CodeCache.pagedCodeDropped`) and run in
+  `paging-exec.js`, whose blocks re-check their bytes per entry; it keeps
+  running while the guest stays on them.
+- **Unrolled stores overran the undo journal** from one block head (a
+  `RuntimeError: unreachable` in `$pg_log`, right after "Go to Dungeon"):
+  paged compiles now mark at least every 32 instructions and the journal is
+  16 KB.
+
+Most of the remaining dungeon time is that volatile renderer in
+paging-exec.js. Evidence: `scratch/runs/20261212-dos-paged/`.
+
+Final (same day): headless box 1925-2654 host CPU ms per guest second at 10
+MIPS (JS blocks: 5194-6216); M1 Chrome reaches 6.3 of 10 (877 + 12 ms).
+Its profile is now paged stores (`$pg_write` 16%, `$page_translate` 14%,
+`$pg_xlate` 9%) and checkpoints (11%), so the next step is a write TLB hit
+inside the REP/unrolled store paths, not more compile coverage. MIPS stays 10.

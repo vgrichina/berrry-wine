@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "74de7106ff95c02be47f12e969e5a72b6d746c0a33aff737b0eba830a478b9d2",
+      "sha256": "c0dda7b29a8c483e89937ef7f4ed6948c569863800cf73e1766f6d43ff9727d6",
+      "reason": "dos-paged 20261212: MIPS/cpu options for dos_quake (15), dos_cc_demo (20), dos_bass_demo (25) and their comments only; no host-file producer, callback or lifetime change."
+    }
+  ]
+}

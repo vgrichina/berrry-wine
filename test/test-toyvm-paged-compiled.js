@@ -1,0 +1,290 @@
+'use strict';
+// Paged code on the compiled path (fix 30, docs/dos-on-desktop.md) against
+// paging-exec.js, the exact path it replaces and keeps as its oracle.
+//
+// Each seed builds a random 32-bit program that runs with CR0.PG set and
+// does what extenders do to the page tables while code runs: stores that
+// straddle pages, REP copies and fills across not-present pages (the guest's
+// #PF handler maps them, from a pool, and IRETDs back into the instruction),
+// PTE rewrites that remap or unmap data pages under live TLB entries, two
+// linear pages aliasing one frame, code patched through an alias mapping of
+// its own page, CR3 reloads, software interrupts and loops. It runs once
+// under paging-exec.js alone and once the way DosSession.step runs paged
+// slices now (pagedEntry/pagedRun, the $smc drop), with random slice budgets.
+// Every register, the flags, the first 512K of physical memory (page tables
+// included, accessed and dirty bits too) and the exception sequence (vector,
+// error code, faulting EIP, CR2) must be identical.
+//
+//   node test/test-toyvm-paged-compiled.js [--seeds=N] [--variant=V]
+const assert = require('node:assert/strict');
+const { makeVm } = require('../tools/toyvm/vm');
+const { setCpuLevel } = require('../tools/toyvm/decode');
+const { DosSession, CodeCache } = require('../tools/toyvm/dos-loop');
+const pagingExec = require('../tools/toyvm/paging-exec');
+const isa = require('../tools/toyvm/isa');
+setCpuLevel(386);
+
+const arg = (n, d) => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
+const SEEDS = Number(arg('seeds', 40));
+const VARIANTS = arg('variant', 'tailcall,switch').split(',');
+
+const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
+const CODE = 0x10000, PF_HANDLER = 0x6000, INT_HANDLER = 0x6100, LOG = 0x7000;
+const PD = 0x20000, PT0 = 0x21000, PT1 = 0x22000, POOL = 0x30000, DATA = 0x400000, ALIAS = 0x410000;
+const STACK = 0x80000;
+// The program's own page is not identity-mapped: linear CODE runs from frame
+// CODE_FRAME, so a physical address taken for a linear one (or back) shows.
+const CODE_FRAME = 0x50000;
+// A code page whose PTE the program rewrites between calls: FUNC is linear,
+// FA and FB the two frames it alternates between.
+const FUNC = 0x411000, FA = 0x48000, FB = 0x49000;
+// Registers the random code may use freely (ECX/ESI/EDI belong to the REP
+// templates, ESP to the stack).
+const FREE = [0, 2, 3, 5];               // eax edx ebx ebp
+
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; };
+}
+
+// The guest program: [{ bytes, patch?: index of a later `mov r, imm32` }].
+function program(seed) {
+  const r = rng(seed * 2654435761);
+  const pick = a => a[r() % a.length];
+  const data = () => DATA + (r() % 4 === 0 ? (r() % 15) * 4096 + 4093 + (r() % 3) : r() % 0xf000);
+  const out = [];
+  const n = 60 + r() % 60;
+  for (let i = 0; i < n; i++) {
+    const reg = pick(FREE), reg2 = pick(FREE);
+    switch (r() % 21) {
+      case 20:
+        // mov ax,sel / mov es,ax / mov [data],eax: a descriptor-cache write
+        // (a global the restart mark saves only when one changed) and then a
+        // store that may #PF and roll back to its own mark. The two selectors
+        // differ in limit, and state() compares the caches.
+        out.push({ bytes: [0x66, 0xb8, r() & 1 ? 0x18 : 0x10, 0, 0x8e, 0xc0, 0x89, 0x05, ...u32(data())] });
+        break;
+      case 19:
+        // A loop keeping a variable in its own code (Daggerfall's spans):
+        // mov ecx,k / L: add eax,imm / mov [alias of M+2],eax / jmp M / M: add ebx,imm32 / dec ecx / jnz L
+        out.push({ selfPatch: true, bytes: null, k: 1 + r() % 20, step: r() });
+        break;
+      case 18: {
+        // Unrolled stores, no branch: more journal bytes than one block head
+        // can cover (Daggerfall's span loops). mov ebx, page / mov [ebx+d8], reg ...
+        // Half go to the code page's unused tail through the alias: a page
+        // holding compiled code takes the byte-wise store path, four journal
+        // entries a dword.
+        if (r() % 3) { out.push({ bytes: [0xeb, 0x00] }); break; }
+        const run = [0xbb, ...u32(r() & 1 ? ALIAS + 0xf80 : DATA + (r() % 15) * 4096 + 0x80)];
+        for (let k = 60 + r() % 40; k > 0; k--) run.push(0x89, 0x43 | (reg & 3) << 3, (r() % 64) * 4 - 128 & 255);
+        out.push({ bytes: run });
+        break;
+      }
+      case 16: out.push({ call: true, bytes: null }); break;
+      case 17: out.push({ bytes: [0xc7, 0x05, ...u32(PT1 + 17 * 4), ...u32((r() & 1 ? FA : FB) | 7)] }); break;
+      case 0: out.push({ bytes: [0xb8 + reg, ...u32(r())] }); break;
+      case 1: out.push({ bytes: [0x89, 0x05 | reg << 3, ...u32(data())] }); break;
+      case 2: out.push({ bytes: [0x8b, 0x05 | reg << 3, ...u32(data())] }); break;
+      case 3: out.push({ bytes: [pick([0x01, 0x31, 0x29]), 0x05 | reg << 3, ...u32(data())] }); break;
+      case 4: out.push({ bytes: [0x66, 0x89, 0x05 | reg << 3, ...u32(data())] }); break;
+      case 5: out.push({ bytes: [0x88, 0x05 | (reg & 3) << 3, ...u32(data())] }); break;
+      case 6: out.push({ bytes: [0x50 + reg, 0x01, 0xc0 | reg << 3 | reg2, 0x58 + reg2] }); break;
+      case 7: out.push({ bytes: [0xbe, ...u32(data()), 0xbf, ...u32(data()), 0xb9, ...u32(1 + r() % 40), 0xf3, 0xa5] }); break;
+      case 8: out.push({ bytes: [0xbf, ...u32(data()), 0xb9, ...u32(1 + r() % 200), 0xf3, 0xaa] }); break;
+      case 9: {
+        // Remap (or unmap) a data page under whatever the TLB holds.
+        const k = r() % 16, v = r() % 3 === 0 ? 0 : (POOL + (r() % 16) * 4096) | 7;
+        out.push({ bytes: [0xc7, 0x05, ...u32(PT1 + k * 4), ...u32(v)] });
+        break;
+      }
+      case 10: {
+        // Two linear pages on one frame.
+        const a = r() % 16, b = r() % 16, frame = (POOL + (r() % 16) * 4096) | 7;
+        out.push({ bytes: [0xc7, 0x05, ...u32(PT1 + a * 4), ...u32(frame), 0xc7, 0x05, ...u32(PT1 + b * 4), ...u32(frame)] });
+        break;
+      }
+      case 11: out.push({ patch: true, bytes: null }); break;
+      case 12: {
+        // A loop: mov ecx,k / L: add [m],eax / add eax,ebx / dec ecx / jnz L
+        const body = [0x01, 0x05, ...u32(data()), 0x01, 0xd8, 0x49];
+        out.push({ bytes: [0xb9, ...u32(1 + r() % 30), ...body, 0x75, (-(body.length + 2)) & 255] });
+        break;
+      }
+      case 13: out.push({ bytes: [0xcd, 0x30] }); break;
+      case 14: out.push({ bytes: [0x0f, 0x20, 0xd8, 0x0f, 0x22, 0xd8] }); break;   // mov eax,cr3 / mov cr3,eax
+      default: out.push({ bytes: [0xeb, 0x00] }); break;                            // a block boundary
+    }
+  }
+  // Patches: a store through the alias mapping of the code page into the
+  // imm32 of a `mov r, imm32` further on, behind a jump (both paths start a
+  // new block there, so neither runs stale bytes it already decoded).
+  for (let i = 0; i < out.length; i++) {
+    if (!out[i].patch) continue;
+    const t = out.findIndex((x, j) => j > i + 1 && x.bytes && x.bytes.length === 5 && (x.bytes[0] & 0xf8) === 0xb8);
+    out[i] = t < 0 ? { bytes: [0x90] } : { target: t, value: r(), bytes: null };
+  }
+  // Layout: the patch instruction is 10 bytes, `mov dword [alias+x], imm32`
+  // then `jmp $+2`.
+  const at = [];
+  let p = CODE;
+  for (const x of out) { at.push(p); p += x.bytes ? x.bytes.length : x.call ? 5 : x.selfPatch ? 27 : 12; }
+  const bytes = [];
+  out.forEach((x, i) => {
+    if (x.bytes) { bytes.push(...x.bytes); return; }
+    if (x.call) { bytes.push(0xe8, ...u32(FUNC - (at[i] + 5))); return; }
+    if (x.selfPatch) {
+      bytes.push(0xb9, ...u32(x.k), 0x05, ...u32(x.step), 0x89, 0x05, ...u32(ALIAS + at[i] + 20 - CODE),
+        0xeb, 0x00, 0x81, 0xc3, ...u32(0), 0x49, 0x75, 0xea);
+      return;
+    }
+    const imm = at[x.target] + 1 - CODE + ALIAS;
+    bytes.push(0xc7, 0x05, ...u32(imm), ...u32(x.value), 0xeb, 0x00);
+  });
+  const end = CODE + bytes.length;
+  bytes.push(0xeb, 0xfe);                  // jmp $: the end
+  assert(bytes.length < 0xf00, 'program fits its page, below the stores into its tail');
+  return { bytes, end };
+}
+
+async function machine(variant, prog) {
+  const vm = await makeVm(variant);
+  const e = vm.exports, v = new DataView(vm.mem.buffer);
+  e.set_cpu(386);
+  const put = (p, n) => v.setUint32(p, n >>> 0, true);
+  const descriptor = (p, access) => { put(p, 0xffff); put(p + 4, 0x00cf0000 | access << 8); };
+  descriptor(0x19008, 0x9a); descriptor(0x19010, 0x92);
+  put(0x19018, 0xffff); put(0x1901c, 0x00c09200);     // data, 256 MB limit (0x10 has 4 GB)
+  e.mset_gdtb(0x19000); e.mset_gdtl(0x1f); e.mset_idtb(0x1a000); e.mset_idtl(0x7ff);
+  const gate = (vec, at) => { put(0x1a000 + vec * 8, 0x00080000 | at & 0xffff); put(0x1a004 + vec * 8, (at & 0xffff0000) | 0x8e00); };
+  gate(14, PF_HANDLER); gate(0x30, INT_HANDLER);
+  e.mset_cr0(1); e.mset_linmask(isa.LIN_MASK_FLAT);
+  vm.setAll({ cs: 8, ds: 16, es: 16, ss: 16, sp: STACK, ip: 0x8000, flags: 2 });
+  put(PD, PT0 | 7); put(PD + 4, PT1 | 7);
+  for (let i = 0; i < 1024; i++) put(PT0 + i * 4, (i * 4096) | 7);
+  put(PT0 + (CODE >>> 12) * 4, CODE_FRAME | 7);
+  for (let k = 0; k < 16; k++) put(PT1 + k * 4, k % 4 === 3 ? 0 : (POOL + k * 4096) | 7);
+  put(PT1 + 16 * 4, CODE_FRAME | 7);     // ALIAS -> the code page
+  put(PT1 + 17 * 4, FA | 7);             // FUNC -> FA (or FB, as the program says)
+  vm.mem.set([0xb8, ...u32(0x11111111), 0x01, 0xc3, 0xc3], FA);   // mov eax,.. / add ebx,eax / ret
+  vm.mem.set([0xb8, ...u32(0x22222222), 0x29, 0xc3, 0xc3], FB);   // mov eax,.. / sub ebx,eax / ret
+  for (let p = POOL; p < POOL + 0x10000; p += 4) put(p, (p * 2654435761) >>> 0);
+  // #PF: map the faulting data page to a pool frame chosen by a counter.
+  vm.mem.set([0x50, 0x53, 0x0f, 0x20, 0xd0, 0xc1, 0xe8, 0x0c, 0x25, 0x0f, 0, 0, 0,
+    0x8b, 0x1d, ...u32(LOG), 0xff, 0x05, ...u32(LOG), 0x83, 0xe3, 0x0f, 0xc1, 0xe3, 0x0c,
+    0x81, 0xc3, ...u32(POOL | 7), 0x89, 0x1c, 0x85, ...u32(PT1), 0x5b, 0x58, 0x83, 0xc4, 0x04, 0xcf], PF_HANDLER);
+  vm.mem.set([0xff, 0x05, ...u32(LOG + 4), 0xcf], INT_HANDLER);
+  // Boot: real CR3 and CR0 loads, then a near jump into the program (CS is
+  // already the flat 32-bit selector).
+  const boot = [0xb8, ...u32(PD), 0x0f, 0x22, 0xd8, 0xb8, ...u32(0x80000011), 0x0f, 0x22, 0xc0,
+    0xe9, ...u32(CODE - (0x8000 + 21))];
+  vm.mem.set(boot, 0x8000);
+  vm.mem.set(prog.bytes, CODE_FRAME);
+  for (let i = 0; i < 4; i++) assert(vm.stepOne());
+  assert.equal(e.get_cr0() >>> 0, 0x80000011);
+  assert(vm.stepOne());
+  assert.equal(vm.get('gip'), CODE);
+  return vm;
+}
+
+function watchExceptions(log) {
+  pagingExec.hooks.exception = (vm, vector, error, ip) => {
+    log.push([vector, error >>> 0, ip >>> 0, vm.exports.get_cr2() >>> 0].join(':'));
+  };
+}
+
+function state(vm) {
+  const regs = {};
+  for (const r of ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']) regs[r] = vm.raw(r) >>> 0;
+  regs.flags = vm.exports.pg_flags() >>> 0;
+  regs.cr3 = vm.exports.mget_cr3() >>> 0;
+  for (const g of ['es', 'ds', 'ss']) for (const k of ['access', 'limit', 'mask', 'valid']) {
+    const get = vm.exports[`mget_pm_${g}_${k}`]; if (get) regs[`pm_${g}_${k}`] = get() >>> 0;
+  }
+  regs.es = vm.raw('es') & 0xffff;
+  return { regs, mem: Buffer.from(vm.mem.subarray(0, 0x80000)) };
+}
+
+async function oracle(variant, prog) {
+  const vm = await machine(variant, prog);
+  const log = []; watchExceptions(log);
+  for (let i = 0; i < 20000 && vm.get('gip') !== prog.end; i++) {
+    assert(pagingExec.step(vm, 1000), 'oracle step');
+  }
+  assert.equal(vm.get('gip'), prog.end, 'oracle reaches the end');
+  return { ...state(vm), log };
+}
+
+async function compiled(variant, prog, seed) {
+  const vm = await machine(variant, prog);
+  const log = []; watchExceptions(log);
+  const s = Object.create(DosSession.prototype);
+  Object.assign(s, { vm, cache: new CodeCache(vm, {}), pagedReplays: 0, pagedOracle: 0, lastSpace: 0 });
+  const r = rng(seed + 99);
+  const e = vm.exports;
+  for (let i = 0; i < 40000 && vm.get('gip') !== prog.end; i++) {
+    const budget = 20 + r() % 3000;
+    e.set_edgelook(1);
+    const entry = s.pagedEntry(vm.get('cs'), vm.get('gip'), e.get_csb(), !!e.get_d32(), true, false);
+    assert(s.pagedRun(entry, budget, false), 'compiled slice');
+    e.set_exitwhy(0);
+    if (vm.raw('smc')) {
+      const kind = vm.raw('smc');
+      vm.set('smc', 0);
+      if (kind === 2) s.codeStored(e.get_smclo() >>> 0, e.get_smchi() >>> 0, true);
+    }
+  }
+  assert.equal(vm.get('gip'), prog.end, 'compiled reaches the end');
+  return { ...state(vm), log, stats: { replays: s.pagedReplays, oracle: s.pagedOracle, compiles: s.cache.pagedCompiles, repairs: s.cache.patched } };
+}
+
+(async () => {
+  const totals = { faults: 0, replays: 0, oracle: 0, compiles: 0, repairs: 0 };
+  for (const variant of VARIANTS) {
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const prog = program(seed);
+      const a = await oracle(variant, prog);
+      const b = await compiled(variant, prog, seed);
+      const where = `${variant} seed ${seed}`;
+      assert.deepEqual(b.log, a.log, `${where}: exception sequence`);
+      assert.deepEqual(b.regs, a.regs, `${where}: registers`);
+      if (!a.mem.equals(b.mem)) {
+        const diff = [];
+        for (let i = 0; i < a.mem.length && diff.length < 8; i++) {
+          if (a.mem[i] !== b.mem[i]) diff.push(`${i.toString(16)}: oracle ${a.mem[i]} compiled ${b.mem[i]}`);
+        }
+        assert.fail(`${where}: memory differs at ${diff.join(', ')}`);
+      }
+      totals.faults += a.log.length;
+      for (const k of ['replays', 'oracle', 'compiles', 'repairs']) totals[k] += b.stats[k];
+    }
+  }
+  // INVLPG (486): decoded and compiled, and each one starts a new TLB
+  // generation. mov ecx,50 / L: invlpg [eax] / dec ecx / jnz L / jmp $
+  setCpuLevel(486);
+  {
+    const bytes = [0xb9, ...u32(50), 0x0f, 0x01, 0x38, 0x49, 0x75, 0xfa], end = CODE + bytes.length;
+    bytes.push(0xeb, 0xfe);
+    const vm = await machine(VARIANTS[0], { bytes, end });
+    vm.set('ax', DATA);
+    const s = Object.create(DosSession.prototype);
+    Object.assign(s, { vm, cache: new CodeCache(vm, {}), pagedReplays: 0, pagedOracle: 0, lastSpace: 0 });
+    const e = vm.exports;
+    let flushes = 0;
+    for (let i = 0; i < 100 && vm.get('gip') !== end; i++) {
+      e.set_edgelook(1);
+      const entry = s.pagedEntry(vm.get('cs'), vm.get('gip'), e.get_csb(), !!e.get_d32(), true, false);
+      assert(entry, 'invlpg compiles');
+      e.tlb_flush();
+      const before = e.tlb_gen();
+      assert(s.pagedRun(entry, 1000, false));
+      flushes += (e.tlb_gen() - before + 4095) % 4095;
+      e.set_exitwhy(0);
+    }
+    assert.equal(vm.get('gip'), end, 'invlpg loop ends');
+    assert(flushes >= 50, `50 invlpg, ${flushes} TLB generations`);
+  }
+  setCpuLevel(386);
+  console.log(`PASS paged compiled path = paging-exec.js on ${SEEDS} random programs x ${VARIANTS.join('/')}: `
+    + `${totals.faults} exceptions, ${totals.replays} replays, ${totals.oracle} refused blocks, ${totals.compiles} paged compiles, ${totals.repairs} operand repairs`);
+})().catch(e => { console.error(e); process.exit(1); });

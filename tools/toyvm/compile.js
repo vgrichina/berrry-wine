@@ -104,7 +104,20 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
   //
   // See docs/toyvm-decoder-in-wasm.md, and tools/toyvm/decode-diff.js for the
   // differential test that the two decoders agree where they overlap.
-  const wd = opts.wasmDecoder || null;
+  // A PAGED compile (dos-loop.js, CR0.PG): `paged(d, ip)` judges each decoded
+  // instruction -- 'refuse' stops the block in front of it (a fetch the page
+  // tables do not map, a system instruction paging-exec.js runs alone),
+  // 'mark' puts a restart mark (emit.js pg_mark) in front of it. Every block
+  // head gets a mark too, so a fault anywhere rolls back to a mark the guest
+  // passed in this block and the host replays from there (dos-loop.js
+  // runPaged). The wasm decoder never sees a paged compile: it has no hook.
+  // A mark also goes in after PAGED_MARK_EVERY unmarked instructions: the
+  // undo journal (isa.js PAGE_UNDO_SIZE) holds every byte stored since the
+  // last mark, and a straight line of unrolled stores (Daggerfall's) overran
+  // it from one block head.
+  const paged = opts.paged || null, PAGED_MARK_EVERY = 32;
+  let pagedRefused = -1, sinceMark = 0;
+  const wd = paged ? null : (opts.wasmDecoder || null);
   const entry = ip32 ? (entryIp >>> 0) : (entryIp & 0xFFFF);
   // Blocks another live program of this code segment already holds
   // (dos-loop.js CodeCache.entryFor). `extern(ip)` is that block's arena
@@ -454,6 +467,7 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
     blockStarts.push(blockStart);
     blocks.set(blockIp, arenaBase + words.length * 4);
     markHead(blockIp);
+    if (paged) { words.push(H.pg_mark, blockIp); sinceMark = 0; }
 
     // A JIT-compiled loop region replaces the whole block: one word, the
     // region handler's index, and nothing else. The region carries its own
@@ -708,6 +722,21 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
       // instruction long -- the single-step trap after STI is owed and is not
       // a maskable interrupt -- and the host simply does not deliver at that
       // handback (dos-loop.js, ifenExit).
+      if (paged) {
+        const v = paged(d, cur);
+        if (v === 'refuse') {
+          words.push(H.end, cur);
+          refusedAt = cur;
+          if (cur === entry) pagedRefused = cur;
+          break;
+        }
+        if ((v === 'mark' || sinceMark >= PAGED_MARK_EVERY) && words.length !== blockStart + 2) {
+          words.push(H.pg_mark, cur);
+          wordIp.set(words.length, cur);
+          sinceMark = 0;
+        }
+        sinceMark++;
+      }
       const opens = d.sti && !shadow && (!opts.oneInsn || opts.ifenShadow);
       // Room for the STI, its follower(s) and the boundary transfer, checked
       // before any of it is emitted: the shadow suspends the maxWords cut.
@@ -1263,7 +1292,7 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
     // block, so the compiled entry is `end, ip` and running it moves the guest
     // nowhere. See DosSession.checkProgress: that is not a program in a wait,
     // it is a program that is not being executed at all.
-    refusedAtEntry: unimplemented.has(entry),
+    refusedAtEntry: unimplemented.has(entry) || pagedRefused === entry,
     entryAddr: blocks.get(entry),
     deadFlags: deadFlagCount,
     tracedBlocks,

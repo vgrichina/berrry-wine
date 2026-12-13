@@ -120,7 +120,9 @@ async function setup() {
   vm.mem.set(code, 0x4065d); put(0x58000, STOP); put(0x586b8, 0xdeadbeef);
   const saved = { bx: 0x12345678, cx: 0x23456789, dx: 0x3456789a, si: 0x456789ab };
   for (const [name, value] of Object.entries({ ax: 0x55667788, ...saved, bp: 0x6789abcd, di: 0x789abcde })) e['set_' + name](value);
-  const session = new DosSession(vm, machine, { stuckLimit: 0 });
+  // This test hooks paging.step itself, so every paged slice must go there:
+  // the compiled paged path (fix 30) is off.
+  const session = new DosSession(vm, machine, { stuckLimit: 0, pagedCompile: false });
   assert.equal(session.dispatchesPerTick, 550000); assert.equal(session.tickScale, 1);
   assert.equal(session.irqSchedule, true);
   return { vm, e, v, put, descriptor, gate, machine, session, saved };

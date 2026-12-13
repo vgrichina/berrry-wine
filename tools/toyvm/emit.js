@@ -95,6 +95,43 @@ const EA_ARMS = [
 // uses. Two copies in the wasm, one copy in the source: same rule EA_ARMS is
 // shared under, for the same reason. A drift here would be two disagreements
 // about where a store went, one of them only reachable from compiled code.
+// Under paging, every accessor goes through the TLB inline (paging.js
+// $pg_xlate fills it): a hit inside one page is one load or store at the
+// physical address, journaled for restart when it is a store. A write entry
+// exists only for plain RAM with no compiled code and no page table in it, so
+// a hit needs no other check. Anything else -- a miss, a page-crossing
+// access, VGA, a fault -- takes $pg_read/$pg_write. The seg-index family
+// checks the task-installed segment cache first, as before.
+function pagedAccess(b, n, write) {
+  const base = b ? '(local.get $base)' : '(call $sbase (local.get $seg))';
+  const seg = b === '' ? `(if (global.get $pm_task_segments) (then (call $pg_segment (local.get $seg) (local.get $off) (i32.const ${n}) (i32.const ${write ? 1 : 0}))))` : '';
+  const hit = `(i32.eq (i32.load (local.get $e)) (i32.or (i32.and (local.get $l) (i32.const 0xfffff000)) (global.get $tlb_gen)))`;
+  const fits = n === 1 ? hit : `(i32.and ${hit} (i32.le_u (i32.and (local.get $l) (i32.const 0xfff)) (i32.const ${0x1000 - n})))`;
+  const entry = `(local.set $e (i32.add (i32.const ${isa.PG_TLB + (write ? isa.PG_TLB_ENTRIES * 8 : 0)})
+      (i32.or (i32.shl (call $pg_user) (i32.const 14))
+        (i32.shl (i32.and (i32.shr_u (local.get $l) (i32.const 12)) (i32.const ${isa.PG_TLB_ENTRIES - 1})) (i32.const 3)))))`;
+  const phys = '(i32.or (i32.load offset=4 (local.get $e)) (i32.and (local.get $l) (i32.const 0xfff)))';
+  const ld = n === 4 ? 'i32.load' : n === 2 ? 'i32.load16_u' : 'i32.load8_u';
+  const st = n === 4 ? 'i32.store' : n === 2 ? 'i32.store16' : 'i32.store8';
+  if (!write) return `(if (call $pg_on) (then
+    ${seg}
+    (local.set $l (i32.add ${base} (local.get $off)))
+    ${entry}
+    (if ${fits} (then (return (${ld} ${phys}))))
+    (return (call $pg_read (local.get $l) (i32.const ${n}) (call $pg_user)))))`;
+  return `(if (call $pg_on) (then
+    ${seg}
+    (local.set $l (i32.add ${base} (local.get $off)))
+    ${entry}
+    (if (i32.and ${fits} (i32.eqz (global.get $pg_code_hi))) (then
+      (local.set $e ${phys})
+      (call $pg_log (local.get $e) (i32.const ${n}))
+      (${st} (local.get $e) (local.get $v))
+      (return)))
+    (call $pg_write (local.get $l) (i32.const ${n}) (local.get $v) (call $pg_user))
+    (return)))`;
+}
+
 function wideAccessors(b, p, a, setL) {
   let s = '';
   for (const [w, half, n] of [[16, 8, 2], [32, 16, 4]]) {
@@ -113,11 +150,8 @@ function wideAccessors(b, p, a, setL) {
     const store = w === 16 ? 'i32.store16' : 'i32.store';
     s += `
 (func $rd${w}${b} ${p} (param $off i32) (result i32)
-  (local $l i32)
-  ${b === '' ? `(if (call $pg_on) (then (call $pg_segment (local.get $seg) (local.get $off) (i32.const ${n}) (i32.const 0))))` : ''}
-  (if (call $pg_on) (then (return (call $pg_read
-    (i32.add ${b ? '(local.get $base)' : '(call $sbase (local.get $seg))'} (local.get $off))
-    (i32.const ${n}) (call $pg_user)))))
+  (local $l i32) (local $e i32)
+  ${pagedAccess(b, n, false)}
   ${setL}
   (if ${plain}
     (then (return (${load} (local.get $l)))))
@@ -127,11 +161,8 @@ function wideAccessors(b, p, a, setL) {
              (i32.const ${half}))))
 
 (func $wr${w}${b} ${p} (param $off i32) (param $v i32)
-  (local $l i32)
-  ${b === '' ? `(if (call $pg_on) (then (call $pg_segment (local.get $seg) (local.get $off) (i32.const ${n}) (i32.const 1))))` : ''}
-  (if (call $pg_on) (then (call $pg_write
-    (i32.add ${b ? '(local.get $base)' : '(call $sbase (local.get $seg))'} (local.get $off))
-    (i32.const ${n}) (local.get $v) (call $pg_user)) (return)))
+  (local $l i32) (local $e i32)
+  ${pagedAccess(b, n, true)}
   ${setL}
   (if (i32.and ${plain} (i32.eqz ${code}))
     (then (${store} (local.get $l) (local.get $v)) (return)))
@@ -155,11 +186,8 @@ function memAccessors() {
       : '(local.set $l (call $lin (local.get $seg) (local.get $off)))';
     s += `
 (func $rd8${b} ${p} (param $off i32) (result i32)
-  (local $l i32)
-  ${b === '' ? '(if (call $pg_on) (then (call $pg_segment (local.get $seg) (local.get $off) (i32.const 1) (i32.const 0))))' : ''}
-  ${b === 'phys' ? '' : `(if (call $pg_on) (then (return (call $pg_read
-    (i32.add ${b ? '(local.get $base)' : '(call $sbase (local.get $seg))'} (local.get $off))
-    (i32.const 1) (call $pg_user)))))`}
+  (local $l i32) (local $e i32)
+  ${b === 'phys' ? '' : pagedAccess(b, 1, false)}
   ${setL}
   (if (i32.eq (i32.or (i32.and (local.get $l) (i32.const 0xFFF0000)) (i32.const 1))
               (i32.load (i32.const ${isa.VGA_CTL_KEY})))
@@ -167,11 +195,8 @@ function memAccessors() {
   (i32.load8_u (local.get $l)))
 
 (func $wr8${b} ${p} (param $off i32) (param $v i32)
-  (local $l i32)
-  ${b === '' ? '(if (call $pg_on) (then (call $pg_segment (local.get $seg) (local.get $off) (i32.const 1) (i32.const 1))))' : ''}
-  ${b === 'phys' ? '' : `(if (call $pg_on) (then (call $pg_write
-    (i32.add ${b ? '(local.get $base)' : '(call $sbase (local.get $seg))'} (local.get $off))
-    (i32.const 1) (local.get $v) (call $pg_user)) (return)))`}
+  (local $l i32) (local $e i32)
+  ${b === 'phys' ? '' : pagedAccess(b, 1, true)}
   ${setL}
   (if (i32.eq (i32.or (i32.and (local.get $l) (i32.const 0xFFF0000)) (i32.const 1))
               (i32.load (i32.const ${isa.VGA_CTL_KEY})))
@@ -1836,7 +1861,7 @@ function genStrings() {
       ${body(w, sz)}
       (drop (call ${dec}))
       (global.set $steps (i32.sub (global.get $steps) (i32.const 1)))
-      (if (call $pg_on) (then (call $pg_checkpoint)))
+      (if (call $pg_on) (then (call $pg_checkpoint_hot)))
       (br $l)))`;
         }
         for (const rep of (isCompare ? ['rep', 'repne'] : ['rep'])) {
@@ -1849,7 +1874,7 @@ function genStrings() {
       ${body(w, sz)}
       (drop (call ${dec}))
       (global.set $steps (i32.sub (global.get $steps) (i32.const 1)))
-      (if (call $pg_on) (then (call $pg_checkpoint)))
+      (if (call $pg_on) (then (call $pg_checkpoint_hot)))
       ${isCompare ? `(br_if $done (i32.ne ${bit(F.ZF)} (i32.const ${zWant})))` : ''}
       (br $l)))
 `);
@@ -3017,6 +3042,15 @@ function gen386() {
       (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (i32.const 0))) (return)))))
   (global.set $cr0 (i32.and (global.get $cr0) (i32.const -9)))
 `);
+  // INVLPG m: [ea][disp]. Privileged like CLTS. The operand only names a
+  // page, so nothing is read; the TLB goes whole (a new generation).
+  h('invlpg', 2, `
+  ${ops(2)}
+  (if (i32.and (global.get $cr0) (i32.const 1)) (then
+    (if (i32.or (global.get $vm86) (i32.and (call $sget (i32.const 1)) (i32.const 3)))
+      (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (i32.const 0))) (return)))))
+  (call $tlb_flush)
+`);
   h('mov_r_cr', 1, `
   ${ops(1)}
   (local.set $t1 (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7)))
@@ -3190,6 +3224,7 @@ function gen386() {
   (if (i32.or (i32.eq (local.get $t1) (i32.const 3))
     (i32.and (i32.eqz (local.get $t1)) (i32.ne (local.get $t4) (i32.const 0)))) (then
     (global.set $gip (local.get $t3))
+    (call $tlb_flush)
     (global.set $pg_epoch (i32.add (global.get $pg_epoch) (i32.const 1)))
     (global.set $rtop (i32.const 0))
     (global.set $edgelook (i32.const 0))
@@ -6206,6 +6241,11 @@ ${memAccessors()}
 ;; which was survivable while only the far forms that already leave wasm could
 ;; reach it. Now that a far RET resolves here, a stale entry would resume the
 ;; guest in whatever got compiled for the same selector in the other mode.
+;; Under paging, word 1 also carries the address space in its high half
+;; ($jspace, dos-loop.js CodeCache.spaceId; 0 unpaged): a linear address names
+;; different bytes under two CR3s.
+(global $jspace (mut i32) (i32.const 0))
+(func (export "set_jspace") (param $v i32) (global.set $jspace (local.get $v)))
 (func $jlook (param $ip i32) (result i32)
   (local $k i32) (local $a i32)
   (local.set $k (i32.xor (local.get $ip)
@@ -6216,7 +6256,8 @@ ${memAccessors()}
              (i32.const ${isa.JTAB_ENTRIES - 1}))
     (i32.const ${isa.JTAB_STRIDE}))))
   (if (i32.and (i32.eq (i32.load offset=0 (local.get $a)) (local.get $ip))
-               (i32.and (i32.eq (i32.load offset=4 (local.get $a)) (call $sget (i32.const 1)))
+               (i32.and (i32.eq (i32.load offset=4 (local.get $a))
+                                (i32.or (call $sget (i32.const 1)) (i32.shl (global.get $jspace) (i32.const 16))))
                         (i32.eq (i32.load offset=12 (local.get $a)) (global.get $csb))))
     (then (return (i32.load offset=8 (local.get $a)))))
   ;; Volatile entries are never in the table; their resident compiles are
@@ -6381,11 +6422,15 @@ ${memAccessors()}
 ${JMP_SYN_BUDGET_TEST ? '' : JLOOK_SYN_FN}${SHIFT_FNS.join('')}${fpuHelpers()}${require('./emit-decoder').decoderWat()}`;
   s += pmTransfer.helpers(isa);
   s += paging.helpers(isa, true);
-  s += paging.runtime(isa, [...STATE, ...MACHINE_STATE, ...FPU_STATE, 'errc',
-    'fop', 'fa', 'fb', 'fu', 'fr', 'fw', 'fcf'],
-    Array.from({length: 8}, (_, i) => `st${i}`));
+  s += paging.runtime(isa, ...pagingSaved());
   return paging.systemLoads(s, n => n.startsWith('pm_') ||
     ['descbase', 'descaddr', 'segd32', 'idtgate', 'v86_to_monitor'].includes(n), isa);
+}
+// What a paging checkpoint saves (paging.js runtime): the machine globals, and
+// the x87 stack as f64.
+function pagingSaved() {
+  return [[...STATE, ...MACHINE_STATE, ...FPU_STATE, 'errc', 'fop', 'fa', 'fb', 'fu', 'fr', 'fw', 'fcf'],
+    Array.from({length: 8}, (_, i) => `st${i}`)];
 }
 
 // --- x87 --------------------------------------------------------------------
@@ -6957,7 +7002,7 @@ const MACHINE_STATE = ['f_res', 'f_def', 'shmask', 'linmask', 'cr0', 'cr2', 'cr3
 // with the hand-written get_cr0/get_linmask exports that already exist.
 const machineAccessors = () => MACHINE_STATE.map(g => `
 (func (export "mget_${g}") (result i32) (global.get $${g}))
-(func (export "mset_${g}") (param $v i32) (global.set $${g} (local.get $v)))`).join('');
+(func (export "mset_${g}") (param $v i32) (global.set $${g} (local.get $v))${['cr0', 'cr3', 'linmask', 'pg_epoch'].includes(g) ? ' (call $tlb_flush)' : ''})`).join('');
 
 // The x87 register file, which is neither in STATE (it is not i32) nor in
 // MACHINE_STATE (it is not a setting). Nothing needed it until a LIVE region
@@ -7126,7 +7171,7 @@ ${body})`).join('\n')}
 (func (export "get_gdtb") (result i32) (global.get $gdtb))
 (func (export "get_gdtl") (result i32) (global.get $gdtl))
 (func (export "get_linmask") (result i32) (global.get $linmask))
-(func (export "set_linmask") (param $v i32) (global.set $linmask (local.get $v)))
+(func (export "set_linmask") (param $v i32) (global.set $linmask (local.get $v)) (call $tlb_flush))
 (func (export "set_cpu") (param $level i32)
   (if (i32.ge_u (local.get $level) (i32.const 386))
     (then
@@ -7408,7 +7453,9 @@ function emit(variant, opts = {}) {
   if (opts.ipHist && variant !== 'tailcall') {
     throw new Error(`--block-hits is only implemented for the tailcall shell, not ${variant}`);
   }
-  const wat = checkNesting(lowerRegs(fn(opts)));
+  // The paging checkpoint's write tracking (paging.js replayWrites) reads
+  // every global.set in the module -- handlers, exported setters, helpers.
+  const wat = checkNesting(paging.replayWrites(lowerRegs(fn(opts)), isa, ...pagingSaved()));
   return opts.exportAll ? exportAll(wat) : wat;
 }
 

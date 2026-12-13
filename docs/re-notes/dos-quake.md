@@ -47,3 +47,14 @@ Evidence: `scratch/runs/20261211T1815Z-dos-quake-dosdesk/` (DR fix, #DF) and
 `q1305.png` (the fstat error), `nocd44.png` (the attract demo), `m28.png` and
 `m33.png` (the menus once keys arrive) and `p56.png` (new game, walked
 forward).
+
+## Host cost on the compiled paged path (2026-12-12, dos-paged)
+
+CWSDPMI's paged code now compiles (dos-on-desktop.md fix 30). Headless box,
+the gameplay window of the 40 s route: 525-581 host CPU ms per guest second at
+10 MIPS (JS blocks: 3802-3910), 863 at 15, 1166 at 20, 1534 at 25; changed
+frames follow MIPS (3.2 / 4.1 / 5.7 / 10.2). M1 Chrome holds 15 with 30%
+spare, so 15 is the setting. What is left of the host time: restart marks
+(`$pg_checkpoint_hot`, ~13%), `$pg_segment` (~6.5%), and the console paint.
+Its task switch (TSS 0x68) is why skipping marks at block heads is unsafe:
+a trial that marked only every 8th head resumed the task at the wrong EIP.
