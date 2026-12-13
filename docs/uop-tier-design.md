@@ -6866,7 +6866,8 @@ Levels:
 Exactness: every level gave state lines identical to the interpreter on sol
 (11 programs, armed mid-run). On the box, the a3w logs of StarCraft and
 Deus Ex were byte-identical to the JIT-off logs at the same blocks and API
-count. TODO-EXACT
+count. UT2003 and Spelunky arms ran the same blocks and API counts as their
+off arms.
 
 One generator bug is worth recording. WATX compiled an unnamed
 `(block (local.set …) (br $F0))` inside `(if … (then …))` with a branch
