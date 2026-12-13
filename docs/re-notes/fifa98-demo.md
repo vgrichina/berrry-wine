@@ -969,3 +969,14 @@ visible. The finite review window ends without Ready/Play or directional
 input; keyboard assignment and player response remain unverified. No emulator
 RED, production fix or second original follows; Stop and 30 recorded PID
 absences pass.
+
+## 2026-12-13 Controller Select key consumer, arrow selection unperformed
+
+[The 4892 controller-choice attempt](fifa98-controller-choice-first-player-20261213.md)
+reaches Controller Select and observes owner 2's key handler plus main TID 1's
+actual screen callback/event return. A reused run-only 150 ms assertion fails
+after the balanced Digit1 release at 157.005 ms, before the first arrow hover.
+The final page still has four blank rows and no visible Ready. Assignment,
+normal arrow semantics and player response remain unestablished; no emulator
+RED, production fix or second original follows. Stop and 34 recorded runtime
+PID absences pass; the outer wrapper's separate SIGTERM remains unexplained.
