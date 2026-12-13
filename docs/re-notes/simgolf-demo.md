@@ -2275,3 +2275,25 @@ leak,631 recorded PIDs absent. Black-terrain cause UNKNOWN/no semantic fix;
 5164 cross-course evidence and5176 outerSIGTERM senderUNKNOWN remain separate.
 4788/8274/59d4, all frozen actions, foreign WIP and EA/local-only restrictions
 remain preserved; no box/subworker/deployment. Evidence result is written last.
+
+## 2026-12-13 — Root Program exited source boundary (5212)
+
+[5212 provenance note](simgolf-root-program-exit-cause-5212-20261213.md) traces
+5200's exact `Program exited (worker)` message to selected root main Worker
+zero-EIP/zero-yield/no-pending-send, logged before Stop. It differs from the
+plain public ExitProcess import message; retained5200 has no children, but
+its consuming RET/JMP/CALL and guest exit code remain UNKNOWN. Seventeen
+independently authored actual-browser lifecycle discrimination cases qualify
+root/child/API/return/Stop/cancel identities and existing finite scalar
+provenance, including real TIDs1–16; no production extension or semantic fix.
+
+The sole fresh published317d3499c/f6726fcb original naturally chose Christmas
+Pines MC, zero inputs, black public play area with calendar advancing. No root
+terminal was observed before the fixed720s deadline. Outer tool143 then lost
+native/Chrome/Stop receipts, sender UNKNOWN; this is FAILED/UNKNOWN custody,
+not guest exit or historical5176. Verified owned Chrome cleanup finished
+21.014s beyond the fixed30s allowance; all recorded PIDs are absent, missing
+ACKs remain unknown. No matched Ocean'sEdge/terrain conclusion, guessed repair,
+second diagnostic original or post-fix original. Full locked build and focused
+lifecycle/observer/LoadPE checks pass; no CI/Windows parity claim. Evidence:
+`scratch/runs/simgolf-root-program-exit-cause-20261213T5212/` (result.json last).
