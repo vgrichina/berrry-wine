@@ -84,7 +84,9 @@ for (const [packed, x, y] of [[0x002affef, -17, 42], [0x80007fff, 32767, -32768]
     [x, y], 'MSG.pt retains signed message screen coordinates');
   assert.equal(call('GetMessagePos'), packed, 'dequeue updates message position');
 
-  for (const current of [[123, -456], [-32768, 32767], [0, 0]]) {
+  // Current cursor coordinates are clamped to this real 64x64 screen; the
+  // independent signed message position above remains exactly as dequeued.
+  for (const [current, expected] of [[[123, -456], [63, 0]], [[-32768, 32767], [0, 63]], [[0, 0], [0, 0]]]) {
     renderer._setMousePoint(...current);
     e.guest_write32(out - 4, 0x12345678);
     e.guest_write32(out, 0x55555555);
@@ -92,7 +94,7 @@ for (const [packed, x, y] of [[0x002affef, -17, 42], [0x80007fff, 32767, -32768]
     e.guest_write32(out + 8, 0x76543210);
     assert.equal(call('GetCursorPos', [out]), 1, 'cursor BOOL success');
     assert.deepEqual([e.guest_read32(out) | 0, e.guest_read32(out + 4) | 0],
-      current, 'POINT returns signed current screen coordinates');
+      expected, 'POINT returns current screen coordinates after the screen clamp');
     assert.equal(e.guest_read32(out - 4), 0x12345678, 'leading POINT guard');
     assert.equal(e.guest_read32(out + 8), 0x76543210, 'trailing POINT guard');
     assert.equal(call('GetMessagePos'), packed, 'cursor query preserves last dequeued position');

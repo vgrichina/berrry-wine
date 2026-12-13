@@ -1218,12 +1218,32 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
 
+  ;; A POINT LONG can span independently live shared allocations. Admit its
+  ;; four bytes before writing any, retaining scalar atomicity and X-before-Y
+  ;; fault order. The starting address selects authority for the whole LONG,
+  ;; including a later byte outside the shared pool; gl8 would reclassify it.
+  ;; Ordinary, sparse and NULL outputs keep the existing gs32 policy.
+  (func $getcursorpos_store_long (param $dst i32) (param $value i32)
+    (if (call $shared_heap_address (local.get $dst))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (drop (call $host_shared_heap (i32.const 10) (local.get $dst) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $dst) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $dst) (i32.const 2)) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $dst) (i32.const 3)) (i32.const 1) (i32.const 0) (i32.const 0)))
+        (call $gs8 (local.get $dst) (local.get $value))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 1)) (i32.shr_u (local.get $value) (i32.const 8)))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 2)) (i32.shr_u (local.get $value) (i32.const 16)))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 3)) (i32.shr_u (local.get $value) (i32.const 24))))
+      (else (call $gs32 (local.get $dst) (local.get $value)))))
+
   ;; 97: GetCursorPos
   (func $handle_GetCursorPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $pos i32)
     (local.set $pos (call $cursor_screen_pos))
-    (call $gs32 (local.get $arg0) (i32.extend16_s (local.get $pos)))
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.shr_s (local.get $pos) (i32.const 16)))
+    (call $getcursorpos_store_long (local.get $arg0) (i32.extend16_s (local.get $pos)))
+    (call $getcursorpos_store_long (i32.add (local.get $arg0) (i32.const 4)) (i32.shr_s (local.get $pos) (i32.const 16)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) (return)
   )

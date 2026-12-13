@@ -35,20 +35,21 @@ const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), imports).expor
 ctx.exports = e;
 e.init_thread(0, 0x400000, 0x401000, 0x402000, 0x7500000, 0x7510000, 0, 0);
 
-// Literal host words and expected POINT LONGs: neither oracle derives the
-// signed answer by decoding the word or by mirroring the handler operations.
+// Literal signed host words and independent POINT LONGs after the real 64x64
+// screen clamp. The provider retains signed coordinates; USER clamps them.
+// Neither oracle decodes the host word or mirrors the handler operations.
 const cases = [
-  [0x00000000, 0, 0], [0x00010001, 1, 1],
-  [0x01e00280, 640, 480], [0x7fff7fff, 32767, 32767],
-  [0x0000ffff, -1, 0], [0xffff0000, 0, -1],
-  [0xffffffff, -1, -1], [0x002affef, -17, 42],
-  [0xffd60011, 17, -42], [0x80008000, -32768, -32768],
-  [0x7fff8000, -32768, 32767], [0x80007fff, 32767, -32768],
-  [0x00008000, -32768, 0], [0x80000000, 0, -32768],
-  [0xfffefffd, -3, -2], [0x80017ffe, 32766, -32767],
+  [0x00000000, 0, 0, [0, 0]], [0x00010001, 1, 1, [1, 1]],
+  [0x01e00280, 640, 480, [63, 63]], [0x7fff7fff, 32767, 32767, [63, 63]],
+  [0x0000ffff, -1, 0, [0, 0]], [0xffff0000, 0, -1, [0, 0]],
+  [0xffffffff, -1, -1, [0, 0]], [0x002affef, -17, 42, [0, 42]],
+  [0xffd60011, 17, -42, [17, 0]], [0x80008000, -32768, -32768, [0, 0]],
+  [0x7fff8000, -32768, 32767, [0, 63]], [0x80007fff, 32767, -32768, [63, 0]],
+  [0x00008000, -32768, 0, [0, 0]], [0x80000000, 0, -32768, [0, 0]],
+  [0xfffefffd, -3, -2, [0, 0]], [0x80017ffe, 32766, -32767, [63, 0]],
 ];
 const out = 0x405000, failures = [];
-for (const [packed, x, y] of cases) {
+for (const [packed, x, y, expected] of cases) {
   renderer._setMousePoint(x, y);
   assert.equal(renderer.getMousePosition() >>> 0, packed, 'renderer signed host contract');
   assert.equal(imports.host.get_mouse_position() >>> 0, packed, 'production host preserves word');
@@ -64,9 +65,9 @@ for (const [packed, x, y] of cases) {
   assert.equal(e.guest_read32(out + 8), 0x76543210, 'trailing guard');
   const actual = [e.guest_read32(out) | 0, e.guest_read32(out + 4) | 0];
   const last = [e.test_last_x(), e.test_last_y()];
-  console.log(JSON.stringify({ packed: packed.toString(16), expected: [x, y], actual, last }));
+  console.log(JSON.stringify({ packed: packed.toString(16), host: [x, y], expected, actual, last }));
   try {
-    assert.deepEqual(actual, [x, y], 'POINT stores signed screen coordinates');
+    assert.deepEqual(actual, expected, 'POINT stores signed LONGs after the screen clamp');
     assert.deepEqual(last, lastBefore, 'cursor query preserves last dequeued message position');
   } catch (error) { failures.push(error.message); }
 }
