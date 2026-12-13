@@ -1022,3 +1022,19 @@ Native/outer exit 1, null signals, no tracked leak; owned PID absence is
 verified. Raw frames, closing observers and Stop ACKs are unavailable because
 no browser/host exists. Assignment and first player response remain untested;
 CI remains unverified.
+
+## 2026-12-13 complete driver dependencies pass; resource admission refuses
+
+[The 4928 complete-bootstrap run](fifa98-complete-bootstrap-kickoff-20261213.md)
+copies the missing unchanged host-readiness classifier, exports a side-effect-free
+actual entry and verifies its dependency closure and finite `main()` launch
+wiring under Node 24 before acquiring a lock. The unchanged 4920 route/S
+replay, published source/compiler/module/231-media pins and LoadPE gate pass.
+The sole supervised controller acquires slot 1 but refuses its disk/RAM
+admission assertion before server, Chrome or FIFA creation. Disk samples stay
+above 10 GB; RAM below the required 2.5e9 bytes is inferred, with the exact
+failed value unavailable. No game input, emulator RED, production fix or retry
+occurs. Raw final, closing observer and Stop ACK are null because no browser
+exists. Native/outer exit 1 with both outer EOFs, null signals and no tracked
+leak; owned PID absence is verified. The dependency repair is checked, but
+actual kickoff and first-player response remain untested. CI is unverified.
