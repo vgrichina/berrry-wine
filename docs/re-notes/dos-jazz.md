@@ -155,5 +155,30 @@ Evidence: `scratch/runs/20261212T2345Z-dos-jazzcost/`.
 
 Evidence: `scratch/runs/20261213-dos-pagedint/` (box3, page/).
 
+## After fix 32 (dos-jazzsys, 2026-12-13)
+
+- `20:1a81` is CLTS. The PM->V86 half of every reflected INT 21h is
+  `mov ax,a8; mov ds,ax; clts; mov eax,de0c; call far es:[616]` (VCPI
+  entry 80:1, a HLT). One round trip, read with `tools/toyvm/handback-seq.js`:
+  20:c7a ends, CLTS in `paging-exec.js`, 1a83 calls 80:1, the host's
+  `pmEntry` runs the V86 INT 21h 42h and INT 67h DE0C, 20:1861 IRETs to
+  b7:13, INT to 20:e3f, IRET to 27f:1c0, HLT #GP to 20:c7a. That was 13
+  steps and 9 slices; with CLTS compiled and ring/V86 changes kept inside
+  the slice it is 6 steps and 3 slices.
+- 12 guest s at 10 MIPS: handbacks 919,580 -> 323,001; `paging-exec.js`
+  slices 112,661 -> 4. Left: INT 67h DE (100K), early end at 80:1 (100K),
+  INT 21h 42h (98K): the VCPI switch and the reflected DOS call are host
+  services, one round trip each.
+- `emsSync` was then 20% of the host profile (two 64KB compare+copy passes
+  per round trip, 81 of 226K syncs saw a change); it is a module compare
+  now, 1.2%.
+- Box, host CPU ms per guest s, 3 reps: intro 772-876 -> 514-595, gameplay
+  (s47-59) 189-216 -> 185-206; frames identical.
+- M1 Chrome intro: 5 MIPS 716 -> 373 ms per s (61% spare), 8: 42%, 10:
+  27%, 12 falls behind (10.7). Intro draws ~9.8 changed frames/s at 8 and
+  10 against 7 at 5; gameplay ~55 at 5 and 10 (68% spare at 10). Now 8.
+
+Evidence: `scratch/runs/20261213-dos-jazzsys/` (box/, page/out/).
+
 Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
 `scratch/runs/20261212T0700Z-dos-stuck/` (VCPI runs).

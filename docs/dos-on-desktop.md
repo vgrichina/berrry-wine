@@ -250,7 +250,7 @@ as much at 25-30.
 | `dos_duke3d` | **486** | **30** | 5.4 / 14.3 / 21.1 (25: 17.3) | M1 Chrome: 30.0, 623-667 + 14, 32-36% (worst second 19-27%; 25: 512-521 + 14, 47%). Box Chrome: 453 + 16, 53% (10: 267 + 22, 71%) | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Was 10 at 2.9 achieved (7%) before the Build span-loop work (re-notes/dos-duke3d.md). The game clock is the PIT: Left held for 2 guest s turned 1830 angle units at 10 and 1800 at 25 (box, the view-angle word in memory dumps). |
 | `dos_descent` | **486** | **25** | 11.3 / 22.1 / 32.3 (25: 27.3) | box Chrome: 25.0, 313 + 22, 66% (20: 301 + 23, 68%) | 486 costs the same as 386 (117 vs 122 ms per guest s at 10); 25 costs barely more host than 20. |
 | `dos_deathrally` | **486** | **40** | 3.1 / 7.6 / 11.2 (40: 16) | M1 Chrome at 25: 150 + 13, 84%. Box Chrome at 40: 40.0, 162 + 14, 82% | Races are cheap for the host (131 ms per guest s at 30 headless). At 10 a race crawled: the first lap took over 48 guest s against 19-27 at 20-40 (different tracks: the menus' fixed key times land on different races), so the race steps per drawn frame and 10 was slow motion; 16 fps stays below the period machines'. |
-| `dos_jazz` | 386 | **5** | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS), so fewer MIPS saves little and more is out of reach. The game runs paged (VCPI), so play is on the compiled paged path (fix 30), and the intro reflects ~9600 INT 21h per guest s through DE0C, each flushing the real-mode code cache: ~7.5 s host per guest s there, 1-2 MIPS in M1 Chrome (re-notes `dos-jazz.md`, Host cost). After fix 31 (run `20261213-dos-pagedint`) M1 Chrome holds 5 in the intro with 27% spare (6: 5.2 achieved, 10: 4.6), so 5. `--cpu=486` reopens the Gameplay Options screen. |
+| `dos_jazz` | 386 | **8** | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS), so fewer MIPS saves little and more is out of reach. The game runs paged (VCPI), so play is on the compiled paged path (fix 30), and the intro reflects ~9600 INT 21h per guest s through DE0C, each flushing the real-mode code cache: ~7.5 s host per guest s there, 1-2 MIPS in M1 Chrome (re-notes `dos-jazz.md`, Host cost). After fix 31 (run `20261213-dos-pagedint`) M1 Chrome held 5 in the intro with 27% spare (6: 5.2 achieved, 10: 4.6). After fix 32 (run `20261213-dos-jazzsys`): box intro 514-595 ms per guest s at 10; M1 Chrome intro at 8: 8.0, 565 + 18, 42% (5: 61%, 10: 27%, 12: 10.7 achieved), ~9.8 changed frames/s against 7 at 5; play 68% spare at 10. So 8. `--cpu=486` reopens the Gameplay Options screen. |
 | `dos_quake` | 386 | **15** | 3.2 / 5.7 / 10.2 at 10 / 20 / 25 (15: 4.1) | headless box, compiled paged path (fix 30): 525-581 ms per guest s at 10 (JS blocks on the same box: 3802-3910), 863 at 15, 1166 at 20; 486 the same (597 at 10). M1 Chrome at 15: 15.0, 683 + 12, 30% (20: 19.1 achieved, 864 + 12, 12%; 10: 363 + 13, 62%) | ~22 host MIPS in M1 Chrome, ~18 on the box. Frames follow MIPS. Run `20261212-dos-paged`. After fix 31 (run `20261213-dos-pagedint`): M1 Chrome at 15: 737 + 14, 25%; at 20: 17.6 achieved, 8%; kept at 15. |
 | `dos_bass_demo` | 386 | **25** | ~13-14 at 7 to 25 (intro) | headless box, fix 30: 287 ms per guest s at 7 (JS blocks: 2305-2349), 395 / 503 / 621 at 10 / 15 / 20. M1 Chrome at 25: 25.0, 625 + 13, 36% (15: 386 + 12, 60%; 10: 266 + 12, 72%) | ~40 host MIPS in M1 Chrome. The cutscene's progress follows MIPS, so the most that keeps a third of the second spare. After fix 31: 25: 624 + 15, 36%; 35: 874 + 14, 11%; kept at 25. |
 | `dos_cc_demo` | 386 | **25** | no changed-frame count (its page flips are not seen) | headless box, fix 30: 337 ms per guest s at 10 (JS blocks: 5051), 450 / 564 / 863 at 15 / 20 / 25. M1 Chrome at 20: 20.0, 494 + 13, 49% | 25 costs half again as much as 20 on the box. After fix 31 (run `20261213-dos-pagedint`) M1 Chrome at 25: 25.0, 507 + 14, 48% (20: 489 + 16, 50%; 30: 608 + 14, 38%), so 25. |
@@ -676,6 +676,54 @@ All of these are pinned by tests. None is specific to a game.
    first in its block, and asserts INT n, IRET and faults were delivered in
    the module; dropping RF, the error code, the TSS stack, the outward null
    selector or the REP head mark each fails it.
+32. **CLTS is compiled; a paged INT/IRET that changes ring or V86 stays in
+   the slice; the EMS sync is a compare** (`emit.js` `clts`, `hlt`,
+   `$pg_classed`, `$mem_same`; `dos-loop.js` `spaceId`/`pagedFetch`;
+   `dos.js` `emsSettled`). Jazz's `refused 20:1a81` was CLTS (`0f 06`) in
+   the Borland DPMI host's PM->V86 path (`mov ax,a8; mov ds,ax; clts; mov
+   eax,de0c; call far es:[616]` to the VCPI entry, a HLT at 80:1).
+   `paging-exec.js` refused it as a system instruction, so every DE0C round
+   trip (~9,400 a guest s in the intro) ran a JS slice. Now it compiles
+   with its own mark (`TOYVM_PAGED_CLTS=0` refuses it again); under paging,
+   CPL>0 or V86 posts #GP from the module. `handback-seq.js` (a
+   `dos-app-run.js --hook`) printed the round trip step by step: 13 steps
+   and 9 slices before, 6 and 3 after. Two more things fell out of it:
+   - A delivery or IRET that moves between supervisor, user and V86 code
+     ended the slice (fix 31's result 2), because a compiled block's
+     jump-table key includes its address space. The space id is now the
+     paging group (cr3, cr0 bits) times 4 plus that class (0 supervisor, 1
+     user, 3 V86), so the module can switch class itself: `$pg_classed`
+     rewrites `$jspace`'s low bits and clears the shadow return stack,
+     and the next lookup finds the right block (`TOYVM_PAGED_SPACESW=0`
+     for the old stop; `pg_wspace` counts switches). RF/TF/IRQ stops
+     still stop.
+   - HLT's #GP-at-CPL-3 path ended the whole slice even when the
+     handler's block was in the jump table (`GO_LOOKUP` then `(return)`,
+     which in the tail-call build returns out of the run). Fix-31 bug.
+   - `emsSync` ran twice per DE0C round trip and compared plus copied
+     64KB each time: 20% of the intro's host profile. In 226K syncs over
+     12 guest s, 81 saw a change. `emsSettled` asks the module
+     (`mem_same`, i64 compare) whether each mapped frame page already
+     equals its home; if all do it only levels the clean copies (it must:
+     both sides may have written the same bytes, and a stale clean byte
+     would later send an older window value home over a newer
+     protected-mode write; the new ems-sync group pins that). 1.2% now.
+   - Result, 12 guest s of Jazz intro at 10 MIPS (laptop smoke): handbacks
+     919,580 -> 323,001, `paging-exec.js` slices 112,661 -> 4. Box (host CPU
+     ms per guest s, 3 reps interleaved, run `20261213-dos-jazzsys`): Jazz
+     intro 772-876 -> 514-595 (with `TOYVM_PAGED_SPACESW=0`: 602-672), Jazz
+     gameplay 189-216 -> 185-206, Quake 215-249 -> 213-256, BASS 85-94 ->
+     91-97, C&C 114-124 -> 114-121; every frame identical across arms.
+     M1 Chrome intro: 5 MIPS 716 -> 373 ms guest per s; Jazz is now 8.
+     Left in the intro: int 67 DE0C and INT 21h 42h reflection are still
+     host services (~100K handbacks each in 12 s).
+   Test: `test/test-toyvm-paged-compiled.js` adds bare CLTS, CLTS after
+   setting TS, CLTS at CPL 3 (#GP), cr0 in the compared state, and a
+   micro check that 8 ring-3 HELPER calls through a #GP handler run in 9
+   slices with space switching and 65 without (dropping the class switch,
+   the HLT fix, or giving a wrong class each fails it).
+   `test/test-toyvm-ems-sync.js` runs every group on the dword loop and on
+   a module's `mem_same`.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

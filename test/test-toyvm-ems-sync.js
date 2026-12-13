@@ -26,10 +26,14 @@ function ems(m, ax, more = {}) {
 }
 
 let groups = 0;
-function test(name, fn) { fn(); groups++; console.log('PASS ' + name); }
+// Every group runs twice: with the dword loop in dos.js (no module), and on a
+// real module's memory, where the "nothing changed" answer is its mem_same.
+const groupFns = [];
+function test(name, fn) { groupFns.push([name, fn]); }
+let newMachine = () => new Machine(new Uint8Array(16 << 20), { vcpi: true });
 
 function setup() {
-  const m = new Machine(new Uint8Array(16 << 20), { vcpi: true });
+  const m = newMachine();
   const a = ems(m, 0x4300, { bx: 2 });
   assert.equal(a.ax >> 8, 0, 'allocate');
   const h = a.dx;
@@ -80,4 +84,35 @@ test('VCPI calls (AH=DEh) leave the frame to the switch', () => {
   assert.equal(m.mem[FRAME + PAGE + 0x40], 0x99, 'the other window too');
 });
 
-console.log(`test-toyvm-ems-sync: ${groups} groups pass`);
+// The settled fast path (frame == home everywhere) must still level the clean
+// copies: here both sides wrote the same byte, so the frame equals its home
+// but not its clean copy. A later protected-mode write to that byte has to
+// survive the next sync, not be overwritten by the window's older value.
+test('both sides wrote the same bytes, then protected mode writes again', () => {
+  const { m, home } = setup();
+  m.mem[FRAME + 0x300] = 0x5c;                 // V86 writes window 0 ...
+  m.mem[FRAME + PAGE + 0x300] = 0x5c;          // ... and window 1 (same page) ...
+  m.mem[home(0) + 0x300] = 0x5c;               // ... and protected mode the home: all equal
+  m.emsSync();
+  m.mem[home(0) + 0x300] = 0x6d;               // protected mode again
+  m.emsSync();
+  assert.equal(m.mem[home(0) + 0x300], 0x6d, 'the newer home write survives');
+  assert.equal(m.mem[FRAME + 0x300], 0x6d, 'window 0 shows it');
+  assert.equal(m.mem[FRAME + PAGE + 0x300], 0x6d, 'window 1 shows it');
+});
+
+(async () => {
+  for (const [name, fn] of groupFns) { fn(); groups++; console.log('PASS ' + name); }
+  const { makeVm } = require(path.resolve(process.argv[2] || path.join(__dirname, '..'), 'tools/toyvm/vm.js'));
+  const vm = await makeVm('tailcall');
+  assert(vm.exports.mem_same, 'the module answers mem_same');
+  let calls = 0;
+  const ex = { mem_same: (...a) => { calls++; return vm.exports.mem_same(...a); } };
+  newMachine = () => {
+    vm.mem.fill(0, 0, 16 << 20);
+    return new Machine(vm.mem, { vcpi: true }).setVmExports(ex);
+  };
+  for (const [name, fn] of groupFns) { fn(); groups++; console.log('PASS ' + name + ' (module mem_same)'); }
+  assert(calls > 0, 'mem_same was asked');
+  console.log(`test-toyvm-ems-sync: ${groups} groups pass`);
+})().catch(e => { console.error(e); process.exit(1); });

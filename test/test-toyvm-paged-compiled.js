@@ -64,7 +64,14 @@ function program(seed) {
   const n = 60 + r() % 60;
   for (let i = 0; i < n; i++) {
     const reg = pick(FREE), reg2 = pick(FREE);
-    switch (r() % 22) {
+    switch (r() % 24) {
+      case 23: out.push({ bytes: [0x0f, 0x06] }); break;                        // CLTS, TS already clear or not
+      case 22:
+        // mov eax,cr0 / or eax,8 / mov cr0,eax: TS set (a new address space:
+        // CR0.TS is in its key), then perhaps more code, then CLTS compiled
+        // in that space clears it (fix 32).
+        out.push({ bytes: [0x0f, 0x20, 0xc0, 0x83, 0xc8, 0x08, 0x0f, 0x22, 0xc0, ...(r() & 1 ? [0x01, 0xc3] : []), 0x0f, 0x06] });
+        break;
       case 21:
       case 20:
         // mov ax,sel / mov es,ax / mov [data],eax: a descriptor-cache write
@@ -186,11 +193,12 @@ async function machine(variant, prog) {
   const skip = k => [0x83, 0x44, 0x24, 0x04, 0x02, 0x36, 0x8f, 0x05, ...u32(LOG + k + 4), 0x50,
     0x8b, 0x44, 0x24, 0x0c, 0x36, 0x01, 0x05, ...u32(LOG + k + 8), 0x36, 0xa1, ...u32(LOG + k + 4),
     0x36, 0x01, 0x05, ...u32(LOG + k + 8), 0x36, 0xc1, 0x05, ...u32(LOG + k + 8), 0x05, 0x58, 0xcf];
-  // add eax,k / push eax / mov eax,ds / push eax / hlt (#GP(0), skipped with the nop) / nop / int 30h / int 31h /
+  // add eax,k / push eax / mov eax,ds / push eax / hlt (#GP(0), skipped with the nop) / nop / clts (#GP(0) at CPL 3,
+  // skipped: fix 32) / int 30h / int 31h /
   // mov eax,ds / push eax / push ebx / int 32h. HLT comes first: the IRETD back from a fault's handler
   // sets RF, and an instruction run under RF is paging-exec.js's.
   // DS as each IRETD outward left it goes onto the user stack, where memory compares it.
-  vm.mem.set([0x05, ...u32(0x01020304), 0x50, 0x8c, 0xd8, 0x50, 0xf4, 0x90, 0xcd, 0x30, 0xcd, 0x31, 0x8c, 0xd8, 0x50, 0x53, 0xcd, 0x32, 0xeb, 0xfe], USTUB);
+  vm.mem.set([0x05, ...u32(0x01020304), 0x50, 0x8c, 0xd8, 0x50, 0xf4, 0x90, 0x0f, 0x06, 0xcd, 0x30, 0xcd, 0x31, 0x8c, 0xd8, 0x50, 0x53, 0xcd, 0x32, 0xeb, 0xfe], USTUB);
   vm.mem.set([...count(8), 0xcf], H31);
   vm.mem.set([...count(12), 0x36, 0x8b, 0x25, ...u32(LOG + 16), 0x66, 0xb8, 0x10, 0, 0x8e, 0xd8, 0x8e, 0xc0, 0xc3], H32);
   vm.mem.set([0x36, 0x89, 0x25, ...u32(LOG + 16), 0x6a, 0x2b, 0x68, ...u32(USTACK), 0x9c, 0x6a, 0x23,
@@ -242,6 +250,7 @@ function state(vm) {
   for (const r of ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']) regs[r] = vm.raw(r) >>> 0;
   regs.flags = vm.exports.pg_flags() >>> 0;
   regs.cr3 = vm.exports.mget_cr3() >>> 0;
+  regs.cr0 = vm.exports.get_cr0() >>> 0;
   for (const g of ['es', 'ds', 'ss']) for (const k of ['access', 'limit', 'mask', 'valid']) {
     const get = vm.exports[`mget_pm_${g}_${k}`]; if (get) regs[`pm_${g}_${k}`] = get() >>> 0;
   }
@@ -280,12 +289,12 @@ async function compiled(variant, prog, seed) {
   }
   assert.equal(vm.get('gip'), prog.end, 'compiled reaches the end');
   return { ...state(vm), log, stats: { replays: s.pagedReplays, oracle: s.pagedOracle, compiles: s.cache.pagedCompiles, repairs: s.cache.patched,
-    wint: e.pg_wint(), wiret: e.pg_wiret(), wexc: e.pg_wexc() } };
+    wint: e.pg_wint(), wiret: e.pg_wiret(), wexc: e.pg_wexc(), wspace: e.pg_wspace() } };
 }
 
 (async () => {
   const vectors = {}, counts = { 8: 0, 12: 0, 20: 0, 40: 0 };
-  const totals = { faults: 0, replays: 0, oracle: 0, compiles: 0, repairs: 0, wint: 0, wiret: 0, wexc: 0 };
+  const totals = { faults: 0, replays: 0, oracle: 0, compiles: 0, repairs: 0, wint: 0, wiret: 0, wexc: 0, wspace: 0 };
   for (const variant of VARIANTS) {
     for (let seed = 1; seed <= SEEDS; seed++) {
       const prog = program(seed);
@@ -304,7 +313,7 @@ async function compiled(variant, prog, seed) {
       totals.faults += a.log.length;
       for (const x of a.log) { const v = x.split(':')[0]; vectors[v] = (vectors[v] || 0) + 1; }
       for (const k of [8, 12, 20, 40]) counts[k] += new DataView(a.mem.buffer, a.mem.byteOffset).getUint32(LOG + k, true);
-      for (const k of ['replays', 'oracle', 'compiles', 'repairs', 'wint', 'wiret', 'wexc']) totals[k] += b.stats[k];
+      for (const k of ['replays', 'oracle', 'compiles', 'repairs', 'wint', 'wiret', 'wexc', 'wspace']) totals[k] += b.stats[k];
     }
   }
   // INVLPG (486): decoded and compiled, and each one starts a new TLB
@@ -336,11 +345,57 @@ async function compiled(variant, prog, seed) {
   // #NP and #GP escalate from a software INT, which the hook reports once,
   // as the INT: their handlers' counters and stored error codes in memory
   // are what both paths must agree on.
-  assert(vectors[14] && counts[20] && counts[40] >= 2 * counts[8] && counts[8] && counts[8] === counts[12],
+  assert(vectors[14] && counts[20] && counts[40] >= 3 * counts[8] && counts[8] && counts[8] === counts[12],
     `#PF, #NP, #GP and ring-3 excursions all happened: ${JSON.stringify({ vectors, counts })}`);
   assert(totals.wint && totals.wiret && totals.wexc, 'INT n, IRET and HLT #GP delivered in the module');
+  assert(totals.wspace, 'INT n / IRET across rings ran on in the module (fix 32)');
+  // Fix 32's shape: a ring-3 excursion (IRETD out, HLT #GP in and IRETD
+  // out, INT 31h in and out, INT 32h in) stays in one compiled slice, the
+  // module moving between the ring 0 and ring 3 spaces itself, and a
+  // delivered HLT #GP runs on into its handler. Here the #GP handler clears
+  // RF in the frame, as a 16-bit gate's frame has none (Jazz's DPMI host),
+  // and INT 30h is left out (a DPL refusal is the host's); CLTS at CPL 3 is
+  // still a rollback and replay, one slice end per excursion. Off, every
+  // ring change ends the slice.
+  setCpuLevel(386);
+  {
+    const slicesFor = async (spaceSwitch) => {
+      const bytes = [], N = 8;
+      for (let i = 0; i < N; i++) bytes.push(0xe8, ...u32(HELPER - (CODE + bytes.length + 5)));
+      const end = CODE + bytes.length;
+      bytes.push(0xeb, 0xfe);
+      const vm = await machine(VARIANTS[0], { bytes, end, trapGate: 0 });
+      // add dword [esp+4],2 / add esp,4 / and dword [esp+8],~RF / iretd
+      vm.mem.set([0x83, 0x44, 0x24, 0x04, 0x02, 0x83, 0xc4, 0x04, 0x81, 0x64, 0x24, 0x08, ...u32(~0x10000), 0xcf], GP_HANDLER);
+      const int30 = vm.mem.indexOf(0x30, USTUB) - 1;
+      assert.equal(vm.mem[int30], 0xcd);
+      vm.mem.set([0x90, 0x90], int30);
+      const s = Object.create(DosSession.prototype);
+      Object.assign(s, { vm, cache: new CodeCache(vm, {}), pagedReplays: 0, pagedOracle: 0, lastSpace: 0,
+        pagedInt: true, pagedSpaceSwitch: spaceSwitch });
+      const e = vm.exports;
+      let slices = 0;
+      // Twice: the first pass compiles, the second runs what is cached.
+      for (let pass = 0; pass < 2; pass++) {
+        if (pass) { vm.set('gip', CODE); slices = 0; }
+        for (let i = 0; i < 2000 && vm.get('gip') !== end; i++) {
+          e.set_edgelook(1);
+          const entry = s.pagedEntry(vm.get('cs'), vm.get('gip'), e.get_csb(), !!e.get_d32(), true, false);
+          assert(s.pagedRun(entry, 100000, false));
+          e.set_exitwhy(0);
+          slices++;
+        }
+        assert.equal(vm.get('gip'), end, 'excursions end');
+      }
+      return { slices, wspace: e.pg_wspace(), oracle: s.pagedOracle };
+    };
+    const on = await slicesFor(true), off = await slicesFor(false);
+    console.log(`8 ring-3 excursions, cached: ${on.slices} slices with the module switching spaces (${on.wspace} switches), ${off.slices} without`);
+    assert(on.wspace >= 8 * 6, `every ring change switched in the module: ${on.wspace}`);
+    assert(on.slices <= 8 + 2 && on.slices * 3 < off.slices, `slices ${on.slices} with switching, ${off.slices} without`);
+  }
   setCpuLevel(386);
   console.log(`ring-3 excursions ${counts[8]}, #NP ${counts[20]}, #GP ${counts[40]}, logged exceptions by vector ${JSON.stringify(vectors)}`);
   console.log(`PASS paged compiled path = paging-exec.js on ${SEEDS} random programs x ${VARIANTS.join('/')}: `
-    + `${totals.faults} exceptions, ${totals.replays} replays, ${totals.oracle} refused blocks, ${totals.compiles} paged compiles, ${totals.repairs} operand repairs, ${totals.wint} INT n, ${totals.wiret} IRET and ${totals.wexc} faults in the module`);
+    + `${totals.faults} exceptions, ${totals.replays} replays, ${totals.oracle} refused blocks, ${totals.compiles} paged compiles, ${totals.repairs} operand repairs, ${totals.wint} INT n, ${totals.wiret} IRET and ${totals.wexc} faults in the module, ${totals.wspace} space switches there`);
 })().catch(e => { console.error(e); process.exit(1); });

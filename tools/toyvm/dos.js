@@ -6857,7 +6857,17 @@ class Machine {
   // frame page is copied in again. Around each INT 67h call, before protected
   // mode reads the homes through a client's page tables, and after it returns
   // having written them. No-op for a frame page without a home.
+  //
+  // Every mapped frame page with a home already equal to it (the common case
+  // by far: Jazz Jackrabbit syncs ~20K times a guest second and in 226K syncs
+  // 81 saw a change) needs only its clean copy brought level, which is what
+  // the full sync would end with too: a window whose bytes equal its home
+  // flushes nothing new and gets the same bytes copied back. The clean copy
+  // has to follow even then -- both sides may have written the same bytes,
+  // and a stale clean byte would later send the window's old value home over
+  // a newer protected-mode write.
   emsSync() {
+    if (this.emsSettled()) return;
     for (let i = 0; i < 4; i++) this.emsFlush(i);
     for (let i = 0; i < 4; i++) {
       const m = this.emsMapped[i];
@@ -6867,6 +6877,41 @@ class Machine {
       this.mem.set(page, (EMS_FRAME_SEG << 4) + i * EMS_PAGE);
       m.clean.set(page);
     }
+  }
+
+  // emsSync's fast answer: true (and every clean copy levelled) when each
+  // mapped frame page has a home and equals it. The compare is the module's
+  // mem_same when there is one, else a dword loop here.
+  emsSettled() {
+    const ex = this.vmExports, same = ex && ex.mem_same;
+    let any = false;
+    for (let i = 0; i < 4; i++) {
+      const m = this.emsMapped[i];
+      if (!m) continue;
+      const b = this.emsHandles.get(m.h);
+      if (!b) continue;
+      if (!m.clean) return false;
+      const at = (EMS_FRAME_SEG << 4) + i * EMS_PAGE, home = b.homes[m.page];
+      const o = this.mem.byteOffset;
+      if (same ? !same(o + at, o + home, EMS_PAGE) : !this.emsSameJs(at, home)) return false;
+      any = true;
+    }
+    if (!any) return false;
+    for (let i = 0; i < 4; i++) {
+      const m = this.emsMapped[i];
+      if (m && m.clean && this.emsHandles.get(m.h)) {
+        const at = (EMS_FRAME_SEG << 4) + i * EMS_PAGE;
+        m.clean.set(this.mem.subarray(at, at + EMS_PAGE));
+      }
+    }
+    return true;
+  }
+
+  emsSameJs(a, b) {
+    const f = new Int32Array(this.mem.buffer, this.mem.byteOffset + a, EMS_PAGE >> 2);
+    const h = new Int32Array(this.mem.buffer, this.mem.byteOffset + b, EMS_PAGE >> 2);
+    for (let k = 0; k < f.length; k++) if (f[k] !== h[k]) return false;
+    return true;
   }
 
   // Copy physical page `phys` out of the frame and back into whichever logical
