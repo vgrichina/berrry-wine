@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "4d87e8988f21a44a58be468d8f8af098435ff0c3bb95b28f4426f400b5342508",
+      "sha256": "eee9da3e8d476ca914a4347066546ebf142a39951502a05a30769799c53e4607",
+      "reason": "NamedMutex5304 adds only recognized tree-mutex handle close routing. Closing releases the exact process reference; existing file/process/thread fallback is unchanged. No new callbacks or endpoint lifetime are introduced. Shared named state remains in the private descendant namespace; root isolation is unchanged."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "ac3ae962115f10c2fa3eb08681f7cf5484acf1a497f3d9e5c2b967a114ca5602",
+      "sha256": "4e14a979a40014835667a54fb29d7c358b01f090e366e3f8dec4757b9bf6394c",
+      "reason": "NamedMutex5304 adds broker-owned mutex state with independent per-process handle references. Owner identity includes this manager and the actual thread record, fencing equal numeric TIDs and reincarnations. Existing normal thread exit cleanup abandons mutexes; existing process retirement fences run before dropping owner state/references. Release and abandonment notify only live holder managers and skip stopped Worker backends; guest acquisition is still performed by public waits. Final reference removes the name. Event signal/reset/reservation semantics remain separate; no callback, native network authority or global registry is introduced."
+    }
+  ]
+}
