@@ -792,3 +792,13 @@ WNDPROC returns are outside the multimedia callback feed. Authored public
 browser controls retain actual returns on TIDs 1–16, with explicit controller
 failures and qualification gaps. Zero originals ran; menu acceptance remains
 unresolved and no production fix is claimed.
+
+## 2026-12-13 qualified consumer controls, bounded original route
+
+[The 4728 follow-up](fifa98-qualified-menu-consumer-20261213.md) closes COM
+return-output, actual owner rejoin and current-module execution gaps on
+published `5acd18b0a` / module `9a41a060`. Its single actual original reached
+Main Menu, then returned to Demo Match after one Match Select preparation
+click. Zero Friendly clicks ran; the consumer diagnosis remains unperformed,
+with no API RED or production fix. Normal primary Stop/memory ACK and Chrome
+EOF are retained alongside an outer flock SIGTERM of unknown origin.
