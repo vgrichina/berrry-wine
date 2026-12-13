@@ -309,9 +309,25 @@ const REGFILE_SEGB = REGFILE_BASE + 32;
 const REGFILE_SIZE = 128;                  // from REGFILE_SEL
 // Restart journal belongs to the emulator, beyond all guest physical RAM.
 const PAGE_UNDO_BASE = REGFILE_SEL + REGFILE_SIZE;
-const PAGE_UNDO_SIZE = 4096;
+// 12-byte entries, one per stored byte (four for a planar VGA byte), since
+// the last restart mark; a paged compile marks at least every 32 instructions.
+const PAGE_UNDO_SIZE = 16384;
 const PAGE_REG_SAVE = PAGE_UNDO_BASE + PAGE_UNDO_SIZE;
 const PAGE_CTL_SAVE = PAGE_REG_SAVE + REGFILE_SIZE;
+// The paging TLB (paging.js $pg_xlate): four direct-mapped tables of
+// PG_TLB_ENTRIES [tag, physical page] pairs -- supervisor read, supervisor
+// write, user read, user write, in that order. A tag is the linear page with
+// the live generation ($tlb_gen, 1..4095) in its low 12 bits, so a flush is a
+// generation bump. A write entry exists only for an ordinary RAM page that
+// holds no compiled code and no page table, so a hit is a plain store.
+// PG_FLAGS: one byte per physical 4K page: 1 = the walker has read a PDE/PTE
+// there, 2 = a translation some compiled code depends on goes through it (the
+// host's paged compile sets it), 4 = compiled code lives in the page.
+const PG_TLB_ENTRIES = 1024;
+const PG_TLB = (PAGE_CTL_SAVE + 0x100 + 0xFF) & ~0xFF;
+const PG_TLB_SIZE = 4 * PG_TLB_ENTRIES * 8;
+const PG_FLAGS = PG_TLB + PG_TLB_SIZE;
+const PG_FLAGS_SIZE = GUEST_RAM_SIZE >> 12;
 
 // Resident compiles of VOLATILE code (dos-loop.js volatileResident, emit.js
 // $vguard). A paragraph the guest keeps rewriting is never cached, so every
@@ -333,7 +349,7 @@ const PAGE_CTL_SAVE = PAGE_REG_SAVE + REGFILE_SIZE;
 //   set], and each range's snapshot bytes followed by its compare mask.
 // Past every guest address ($lin masks to GUEST_RAM_SIZE - 1), and outside the
 // cached arena, so recycling that arena moves nothing here.
-const VOL_CTL = (PAGE_CTL_SAVE + 0x100 + 0xFF) & ~0xFF;
+const VOL_CTL = (PG_FLAGS + PG_FLAGS_SIZE + 0xFF) & ~0xFF;
 const VOL_SITES = 1024;
 const VOL_SITE_SIZE = 64;
 const VOL_SLOTS = 8;
@@ -390,6 +406,7 @@ module.exports = {
   DEC_HEADS, DEC_HEADS_SIZE, DEC_SCRATCH, DEC_SCRATCH_WORDS, DEC_INSNS, DEC_INSNS_MAX, DEC_END,
   IPHIST_BASE, IPHIST_SIZE, REGFILE_BASE, REGFILE_SEL, REGFILE_SEGB, REGFILE_SIZE,
   PAGE_UNDO_BASE, PAGE_UNDO_SIZE, PAGE_REG_SAVE, PAGE_CTL_SAVE,
+  PG_TLB, PG_TLB_ENTRIES, PG_TLB_SIZE, PG_FLAGS, PG_FLAGS_SIZE,
   VOL_CTL, VOL_SITES, VOL_SITE_SIZE, VOL_SLOTS, VOL_TAB, VOL_HEAP, VOL_HEAP_SIZE, vhash,
   EA, EA_DEFAULT_SEG, EA_A32,
 };

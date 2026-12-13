@@ -1,0 +1,61 @@
+'use strict';
+
+// The µop tier (uop-live.js) inside a real game run, one lever arm at a time:
+//
+//   node tools/toyvm/dos-app-run.js --app=dos_doom --guest-seconds=N --input=... \
+//     --hook=tools/toyvm/uop-lever-hook.js [--lever-config=all] [--lever-chain] \
+//     [--lever-top=8] [--lever-after=2m] [--lever-window=2m] [--lever-every=0] \
+//     [--lever-from=S] --json=OUT.json
+//
+// --lever-config names an ablation config (uop-opt.js ablationConfigs: 'all',
+// 'allRP', '-PASS' = all but one pass, ...), so each lever's arm is the tier
+// with that one pass off. --lever-config=off attaches nothing: the L1 arm,
+// through the same hook, for the same fixed work. dos-app-run.js reports host
+// CPU per guest second (perSecond[].cpuMs); this adds the tier's report, the
+// optimizer's own time (off the session clock, as run-dos.js counts it), CPU
+// from --lever-from on, and the end state (guest RAM hash, dispatches,
+// handbacks) that must match across arms for the run to be exact.
+
+const H = require('./uop-harness');
+const OPT = require('./uop-opt');
+
+function attach({ run, s, now, arg }) {
+  const vm = run.vm;
+  const cfg = arg('lever-config', 'all');
+  const count = (v, d) => { if (v === undefined) return d; const m = /^([\d.]+)([km]?)$/i.exec(String(v)); return Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1); };
+  const from = Number(arg('lever-from', 0));
+  let uop = null, ready = null, buildNs = 0n, cpuFrom = null, dispFrom = 0;
+  if (cfg !== 'off') {
+    const hit = OPT.ablationConfigs().find(([n]) => n === cfg);
+    if (!hit) throw new Error(`uop-lever-hook: no config ${cfg}`);
+    const { UopLive } = require('./uop-live');
+    uop = new UopLive({ session: s, vm, passes: hit[1], chain: arg('lever-chain') !== undefined,
+      top: Number(arg('lever-top', 8)), maxHeads: Number(arg('lever-max-heads', 16)),
+      sampleAfter: count(arg('lever-after'), 2e6), profileFor: count(arg('lever-window'), 2e6),
+      every: count(arg('lever-every'), 0), engine: arg('lever-engine', 'e1') });
+  }
+  const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+  let first = true;
+  const step = async () => {
+    if (first) { first = false; if (uop) ready = await uop.init(); }
+    if (cpuFrom === null && now() >= from) { cpuFrom = cpu(); dispFrom = s.dispatched; }
+    if (!ready) return;
+    // A straight program compiles in the background (uop-live.js build):
+    // give the event loop a turn so it can land. Same guest work either way.
+    if (ready.pending) await new Promise(setImmediate);
+    // After the previous slice: run-dos.js samples at every slice end.
+    const t0 = process.hrtime.bigint();
+    ready.sample({ left: vm.raw('left') | 0, dispatched: s.dispatched });
+    buildNs += process.hrtime.bigint() - t0;
+  };
+  const report = () => ({
+    config: cfg, chain: arg('lever-chain') !== undefined, engine: arg('lever-engine', 'e1'),
+    cpuMsFrom: cpuFrom === null ? null : Math.round(cpu() - cpuFrom), from,
+    dispatchedFrom: s.dispatched - dispFrom, dispatched: s.dispatched, handbacks: s.handbacks,
+    optimizerMs: Number(buildNs / 1000000n), memHash: H.memHash(vm),
+    uop: uop ? uop.report() : null,
+  });
+  return { step, report };
+}
+
+module.exports = { attach };

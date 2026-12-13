@@ -484,3 +484,20 @@ Threaded x86 instructions by verdict:
 The profile is flat (top 10 = 33%, top 50 = 62% of window µops). Programs are short (102 µops per enter) and x87 is 13.4% of µops. Guards:
 ret/indirect target stable only 65.9%, JTBL index stable 31.7%, and 14% of non-stack accesses land in the stack window. That is the
 weakest case for speculation in the set. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
+
+## Why the no-verdict code is not compiled (2026-12-13)
+
+[uop-tier-design.md §42](../uop-tier-design.md) has the gate-path census
+of window 1600..1700. 38.6% of threaded x86 instructions are `no-verdict`.
+83% of that work arrives through a transfer that bumps the hot table, and
+81% of it is in blocks entered 1K+ times per window. No head reaches the
+firing rate (128 bumps per epoch); the bulk sits at 1–8 per epoch.
+
+Loosening the gate is a large loss:
+- `--block-exec-walk-k=64` costs +119% instructions over 1500..1800;
+- `--uop-hot-age=524288` costs +63%.
+UT2003 already evicts 2291 programs from the 3 MB arena at base. At k64
+it compiles 181K programs (96% recompiles of evicted heads).
+
+engine.dll+0x10424ac0 (9.9% of no-verdict work) is entered 1710 times per
+epoch from the desk and never bumped.

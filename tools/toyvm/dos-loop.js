@@ -71,13 +71,16 @@ const VOL_KIND = { u8: 0, u16: 1, i32: 2, s8w16: 3, s8w32: 4 };
 const PIC_SOURCES = { timer: 1, kbd: 1, sb: 1, gus: 1, retrace: 1 };
 const PROGRESS_REGS = ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'ds', 'es'];
 const { compileProgram } = require('./compile');
-const { decodeOne, readOperand, OPERAND_SIZE } = require('./decode');
+const { decodeOne, readOperand, OPERAND_SIZE, H } = require('./decode');
 const { ARITY, NOFLAG, FUSE, TRACE, SPIN, PSPIN, EXIT_WHY, INT_STUB } = require('./emit');
 const WHY_NAME = Object.fromEntries(Object.entries(EXIT_WHY).map(([k, v]) => [v, k]));
 // Handback kinds are counted under a number and named only when read: the
 // name of an `int VV:AH` kind is a string built per handback, and building
 // and hashing it was 3% of a Scorched Earth run (400k handbacks in 60M).
 // A string key (the `irq SRC` rows) is its own name.
+// Unrepaired drops of paged code on one physical page before it is left to
+// paging-exec.js (CodeCache.pagedCodeDropped).
+const PAGED_VOLATILE_DROPS = 64;
 const EXIT_CODE = { trap: 1, cut: 2, date: 3, budget: 4, smc1: 5, smc2: 6, 'smc2 plan': 7, 'smc2 walk': 8, 'smc2 flush': 9 };
 const EXIT_CODE_NAME = Object.fromEntries(Object.entries(EXIT_CODE).map(([k, v]) => [v, k]));
 const EXIT_EARLY = 0x100000, EXIT_INT = 0x200000;
@@ -112,6 +115,17 @@ if (INT_STUB.seg !== STUB_SEG || INT_STUB.off !== STUB_OFF) {
 // `w` for a 16-bit one whose EIP is nonetheless a full 32-bit offset (protected
 // mode, D=0, limit past 64K). Compiling one program's blocks and handing them to
 // the other decodes the same bytes into different instructions.
+// Handler sets a paged compile marks around (CodeCache.pagedFetch): port
+// accesses, and REP string ops. Built on first use from the handler names.
+let PAGED_OPS = null;
+function pagedOps() {
+  if (PAGED_OPS) return PAGED_OPS;
+  const { H } = require('./decode');
+  const ids = re => new Set(Object.keys(H).filter(n => re.test(n)).map(n => H[n]));
+  PAGED_OPS = { PORT: ids(/^(?:in|out)_\d|^(?:rep_)?(?:ins|outs)[bwd]/), REP: ids(/^repn?e?_/) };
+  return PAGED_OPS;
+}
+
 function keyFor(codeBase, d32, ip32) {
   return d32 ? `${codeBase}d` : (ip32 ? `${codeBase}w` : codeBase);
 }
@@ -296,6 +310,28 @@ class CodeCache {
     this.jtab.fill(0);
     vm.set('rtop', 0);
     this.codeBits = new Uint8Array(vm.mem.buffer, isa.CODE_BITMAP, isa.CODE_BITMAP_SIZE);
+    // One byte per physical 4K page (isa.js PG_FLAGS); bit 4 here: the page
+    // holds watched bytes (compiled code, or a PDE/PTE compiled code was
+    // fetched through), so the TLB never gives a store into it the fast path.
+    this.pgFlags = new Uint8Array(vm.mem.buffer, isa.PG_FLAGS, isa.PG_FLAGS_SIZE);
+    // Paged address spaces: "cr3:vm86:cr0 bits:user" -> id 1.., the high half
+    // of jump-table word 1 ($jspace). Space 0 is unpaged (linear = physical).
+    this.spaces = new Map();
+    this.pagedCompiles = 0;
+    this.pagedRefusals = 0;
+    // Per physical page: how often a store dropped paged programs there that
+    // repairOperands could not patch, and whether the page is now VOLATILE --
+    // code the guest keeps generating or rewriting (Daggerfall's span
+    // renderer). A paged compile stops at a volatile page as at a gap, and
+    // paging-exec.js runs the code there, whose blocks re-check their bytes
+    // on every entry: a recompile per store cost more than that.
+    this.pagedDrops = new Uint16Array(isa.PG_FLAGS_SIZE);
+    this.pagedVolatile = new Uint8Array(isa.PG_FLAGS_SIZE);
+    this.pagedVolatilePages = 0;
+    // space * 2^20 + linear page, for every linear page a paged compile found
+    // on a volatile frame: where DosSession.pagedRun lets paging-exec.js keep
+    // going. Only a hint for where to hand back; it is never a translation.
+    this.pagedVolatileLinear = new Set();
     this.codeBits.fill(0);
     this.armWatch();
     // paragraph -> the compiled programs that decoded a byte in it. This is the
@@ -342,6 +378,19 @@ class CodeCache {
     this.armWatch();
   }
 
+  // A store into paged code over physical [lo, hi] was not a repair and
+  // dropped what covered it (DosSession.codeStored). Past PAGED_VOLATILE_DROPS
+  // a page turns volatile, and the programs still holding it go too, so the
+  // next compile stops in front of it.
+  pagedCodeDropped(lo, hi) {
+    for (let p = lo >>> 12; p <= hi >>> 12 && p < this.pagedDrops.length; p++) {
+      if (this.pagedVolatile[p] || ++this.pagedDrops[p] < PAGED_VOLATILE_DROPS) continue;
+      this.pagedVolatile[p] = 1;
+      this.pagedVolatilePages++;
+      this.invalidateRange(p << 12, (p << 12) + 0xfff);
+    }
+  }
+
   // Re-mark the watched bytes. Every path that clears the bitmap has to call
   // this, or a watch goes quiet the first time the guest unpacks itself --
   // which is precisely the moment worth watching.
@@ -349,7 +398,32 @@ class CodeCache {
     if (this.watch.length || this.watch.size) codeGen.bump();
     for (const [lo, hi] of this.watch) {
       for (let l = lo; l <= hi; l++) this.codeBits[l >>> 3] |= 1 << (l & 7);
+      this.watchPages(lo, hi + 1);
     }
+  }
+
+  // Bit 4 of PG_FLAGS over the pages of physical [lo, hi): a store there must
+  // reach $wr8phys and its CODE_BITMAP test, so no TLB write entry may cover
+  // it. Newly set bits flush the TLB, which may hold one. Never cleared but
+  // with the arena: a stale bit costs a slow store, never a missed one.
+  watchPages(lo, hi) {
+    let fresh = false;
+    const top = this.pgFlags.length;
+    for (let p = lo >>> 12; p <= (hi - 1) >>> 12 && p < top; p++) {
+      if (!(this.pgFlags[p] & 4)) { this.pgFlags[p] |= 4; fresh = true; }
+    }
+    if (fresh && this.vm.exports.tlb_flush) this.vm.exports.tlb_flush();
+  }
+
+  // The id of the paged address space this slice runs in (see this.spaces).
+  spaceId(key) {
+    let id = this.spaces.get(key);
+    if (id === undefined) {
+      if (this.spaces.size >= 0xFFFE) { this.flush(); this.spaces.clear(); }
+      id = this.spaces.size + 1;
+      this.spaces.set(key, id);
+    }
+    return id;
   }
 
   // The same answer, restricted to the linear bytes the slice actually wrote.
@@ -506,18 +580,32 @@ class CodeCache {
       }
     }
     const mem = this.vm.mem;
-    const rd = (l) => mem[l];
-    const { codeBase, mask, d32, cs, words } = prog;
+    const { codeBase, mask, d32, cs, words, pageMap } = prog;
+    // A paged program (fix 30) decoded LINEAR addresses through the page map
+    // it kept; the store range, the covered bytes and the operand sites are
+    // physical. Unpaged, the two are one address.
+    const phys = pageMap ? (l) => {
+      const q = pageMap.get(l >>> 12);
+      return q === undefined || q < 0 ? -1 : q | (l & 0xfff);
+    } : (l) => l;
+    const rd = pageMap ? (l) => { const p = phys(l >>> 0); return p < 0 ? 0xF1 : mem[p]; } : (l) => mem[l];
     const ip32 = prog.ip32 === undefined ? d32 : prog.ip32;
     const reached = new Uint8Array(hi - lo + 1);
     for (const [q, ip] of prog.wordIp) {
-      const lin = (codeBase + ip) & mask;
+      const lin = phys((codeBase + ip) & mask);
+      // A paged op on a page the walk did not map decoded no byte (its
+      // compile refused there), so no store can have reached it.
+      if (lin < 0) continue;
       // An instruction is at most 15 bytes, so nothing starting further below
       // the store than that can reach it.
       if (lin > hi || lin + 15 < lo) continue;
       const d = decodeOne(rd, cs, ip, codeBase, mask, d32, this.benign, ip32);
       if (!d) return this.decline('decoder refused the instruction');
       if (lin + d.length <= lo) continue;
+      // Operands are read back from consecutive physical bytes.
+      if (pageMap && phys(((codeBase + ip) & mask) + d.length - 1) !== lin + d.length - 1) {
+        return this.decline('a paged instruction across two frames');
+      }
       const w = d.words;
       // The decoded words are whole ops laid out by arity, and the first of
       // them must be the op the arena holds at q: itself, one of its twins
@@ -640,7 +728,7 @@ class CodeCache {
       // check in $jlook cannot tell a stale address from a live one.
       for (const [bip] of prog.blocks) {
         const slot = isa.jhash(prog.cs, bip) * 4;
-        if (this.jtab[slot] === bip && this.jtab[slot + 1] === (prog.cs & 0xFFFF)) {
+        if (this.jtab[slot] === bip && this.jtab[slot + 1] === prog.jcs) {
           this.jtab[slot] = 0;
           this.jtab[slot + 1] = 0;
           this.jtab[slot + 2] = 0;
@@ -772,7 +860,7 @@ class CodeCache {
       for (const [bip] of prog.blocks) {
         if ((((prog.codeBase + bip) & prog.mask) >>> 4) !== p) continue;
         const slot = isa.jhash(prog.cs, bip) * 4;
-        if (this.jtab[slot] === bip && this.jtab[slot + 1] === (prog.cs & 0xFFFF)) {
+        if (this.jtab[slot] === bip && this.jtab[slot + 1] === prog.jcs) {
           this.jtab[slot] = 0;
           this.jtab[slot + 1] = 0;
           this.jtab[slot + 2] = 0;
@@ -1273,17 +1361,21 @@ class CodeCache {
   // and PMODE/W reuses the numbers it was just using as real-mode segments. Key
   // on the selector there and a block compiled before the switch is handed back
   // for an address that is now somewhere else entirely.
-  entryFor(cs, ip, codeBase = (cs << 4), mask = 0xFFFFF, d32 = false, ip32 = d32) {
+  entryFor(cs, ip, codeBase = (cs << 4), mask = 0xFFFFF, d32 = false, ip32 = d32, paged = null) {
     const vm = this.vm;
     // The D bit belongs in the key, not just in the compile: one linear base
     // can be reached through both a 16-bit and a 32-bit descriptor -- a flat
     // extender's code segment and the real-mode segment 0 underneath it are
     // the same bytes at the same address and decode to different programs.
-    const key = keyFor(codeBase, d32, ip32);
+    // A paged program is keyed by its space as well: one linear address names
+    // different bytes under two CR3s, and the space's jump-table entries are
+    // only visible while $jspace names it.
+    const key = paged ? `${keyFor(codeBase, d32, ip32)}p${paged.space}` : keyFor(codeBase, d32, ip32);
+    const jcs = ((cs & 0xFFFF) | (paged ? paged.space << 16 : 0)) | 0;
     // Before the cache lookup, not after: a cached program can hold an `end`
     // stub at a volatile ip (the cut a straight line took at the boundary),
     // and finding that first would hand back to this same entry forever.
-    if (this.volList.length && this.volPara[((codeBase + ip) & mask) >>> 4] === 1) {
+    if (!paged && this.volList.length && this.volPara[((codeBase + ip) & mask) >>> 4] === 1) {
       return this.volatileEntry(cs, ip, codeBase, mask, d32, ip32);
     }
     if (!this.noCache) {
@@ -1301,10 +1393,10 @@ class CodeCache {
         // slot, and a hit resumes the very address this handback resumes.
         const slot = isa.jhash(cs, ip >>> 0) * 4;
         const jt = this.jtab;
-        if (jt[slot + 2] !== a || jt[slot] !== (ip | 0) || jt[slot + 1] !== (cs & 0xFFFF)
+        if (jt[slot + 2] !== a || jt[slot] !== (ip | 0) || jt[slot + 1] !== jcs
           || jt[slot + 3] !== (codeBase | 0)) {
           jt[slot] = ip >>> 0;
-          jt[slot + 1] = cs & 0xFFFF;
+          jt[slot + 1] = jcs;
           jt[slot + 2] = a;
           jt[slot + 3] = codeBase | 0;
           this.jtabRefreshes++;
@@ -1365,9 +1457,21 @@ class CodeCache {
       // have to go with them or a store into what is now plain data breaks the
       // slice forever with nothing left to invalidate.
       this.codeBits.fill(0);
+      for (let p = 0; p < this.pgFlags.length; p++) this.pgFlags[p] &= ~4;
       this.armWatch();
     }
-    const prog = compileProgram((lin) => vm.mem[lin], cs, ip, {
+    const fetch = paged ? this.pagedFetch(codeBase, paged.user, paged.space) : null;
+    const prog = compileProgram(fetch ? fetch.readByte : (lin) => vm.mem[lin], cs, ip, paged ? {
+      // Paged: the plain decoder, every optional pass off (each one reasons
+      // about flags or words across what are now restart marks), and nothing
+      // that keys on linear addresses (regions, volatile code, µop heads).
+      arenaBase: this.arenaNext,
+      maxWords: (this.arenaEnd - this.arenaNext) >> 2,
+      codeBase, mask: -1, d32, ip32,
+      fuse: false, deadFlags: false, crossFlags: false, traceBlocks: false, spinLoops: false,
+      paged: fetch.judge,
+      extern: this.linkPrograms ? this.externFor(key, codeBase, mask) : null,
+    } : {
       arenaBase: this.arenaNext,
       maxWords: (this.arenaEnd - this.arenaNext) >> 2,
       codeBase, mask, d32, ip32, benign: this.benign, wasmDecoder: this.wasmDecoder,
@@ -1435,6 +1539,20 @@ class CodeCache {
     if (this.census) this.census.note(prog, key, ip, this.blockIndex.get(key));
     prog.key = key;
     prog.cs = cs;
+    prog.jcs = jcs;
+    if (paged) {
+      // The bytes it decoded and the PDE/PTE dwords their fetch went through,
+      // all physical: a store into any of them, through any alias, reaches
+      // $wr8phys's CODE_BITMAP test and drops this program.
+      prog.covered = fetch.covered();
+      prog.space = paged.space;
+      // Linear page -> physical page, as decoded: repairProg reads and
+      // patches operands through it. It is what the walk found then, and
+      // stays true while the program lives (its PDE/PTE dwords are covered).
+      prog.pageMap = fetch.pages;
+      this.pagedCompiles++;
+      if (prog.refusedAtEntry) this.pagedRefusals++;
+    }
     // A cached repair plan names the programs it repairs and replays without
     // looking for new ones. A program that has inlined a callee into a tree is
     // the one kind that MUST NOT be repaired that way, so throw the plans out
@@ -1444,7 +1562,7 @@ class CodeCache {
     // this program's instructions again the same way.
     prog.codeBase = codeBase;
     prog.live = true;            // cleared by dropProgs; a repair plan checks it
-    prog.mask = mask;
+    prog.mask = paged ? -1 : mask;   // a paged compile decodes linear addresses unmasked
     prog.d32 = d32;
     prog.ip32 = ip32;
     // A Set, because covered ranges can overlap each other within one program.
@@ -1453,6 +1571,7 @@ class CodeCache {
     prog.paras = new Set();
     codeGen.bump();
     for (const [from, to] of prog.covered) {
+      this.watchPages(from, to);
       for (let b = from; b < to; b++) this.codeBits[b >> 3] |= 1 << (b & 7);
       for (let p = from >> 4; p <= (to - 1) >> 4; p++) {
         if (prog.paras.has(p)) continue;
@@ -1504,10 +1623,10 @@ class CodeCache {
     // guest a few instructions apart.
     for (const [bip, addr] of prog.blocks) {
       if (idx.get(bip) !== prog) continue;
-      if (this.volList.length && this.volPara[((codeBase + bip) & mask) >>> 4] === 1) continue;
+      if (!paged && this.volList.length && this.volPara[((codeBase + bip) & mask) >>> 4] === 1) continue;
       const slot = isa.jhash(cs, bip) * 4;   // jtab is a view starting AT JTAB_BASE
       this.jtab[slot] = bip;
-      this.jtab[slot + 1] = cs & 0xFFFF;
+      this.jtab[slot + 1] = jcs;
       this.jtab[slot + 2] = addr;
       // The linear base the block was decoded at. $jlook checks it against the
       // live one, so a selector that has been given a new descriptor since --
@@ -1522,6 +1641,85 @@ class CodeCache {
   // arena address of a block some live program already holds at `ip`, the one
   // entryFor would resume at, or undefined. Not at a volatile ip (that code is
   // never entered through the cache) -- the same rule the jump table follows.
+  // The fetch side of a paged compile. readByte translates each linear code
+  // address the way paging-exec.js's fetchWalk does (accessed bits included)
+  // and records the physical byte and the PDE/PTE it went through; an address
+  // that does not translate (or is past a task-installed CS limit) reads as
+  // the refused ICEBP byte and raises `gap`. judge(d, ip) is compile.js's
+  // `paged` hook: it refuses an instruction that touched a gap, one
+  // paging-exec.js runs alone, and an x87 one CR0 makes trap; it marks every
+  // port access and the instruction after one (a replay may not run a port
+  // access twice) and every REP string op (its per-iteration checkpoints
+  // name the REP itself).
+  pagedFetch(codeBase, user, space) {
+    const vm = this.vm, e = vm.exports, mem = vm.mem, RAM = isa.GUEST_RAM_SIZE;
+    const pagingExec = require('./paging-exec');
+    const cr0 = e.get_cr0(), cr3 = e.mget_cr3() >>> 0;
+    const bus = (e.get_linmask() >>> 0) !== 0xfffff ? 0xffffffff : 0xffefffff;
+    const limited = !!e.mget_pm_task_segments();
+    const limit = limited ? (e.mget_pm_cs_valid() ? e.mget_pm_cs_limit() >>> 0 : -1) : 0;
+    const pages = new Map();          // linear page -> physical page or -1
+    const tables = new Set();         // PDE/PTE dword addresses consulted
+    const bytes = new Set();          // physical code bytes
+    let gap = false, prevPort = false;
+    const rd32 = p => (mem[p] | mem[p + 1] << 8 | mem[p + 2] << 16 | mem[p + 3] << 24) >>> 0;
+    const ram = p => p <= RAM - 4 && !(p >= 0xa0000 && p < 0xc0000);
+    const walk = (linear) => {
+      const dp = (((cr3 & 0xfffff000) + ((linear >>> 22) << 2)) & bus) >>> 0;
+      if (!ram(dp)) return -1;
+      tables.add(dp);
+      const de = rd32(dp);
+      if (!(de & 1)) return -1;
+      const tp = (((de & 0xfffff000) + ((linear >>> 10) & 0xffc)) & bus) >>> 0;
+      if (!ram(tp)) return -1;
+      tables.add(tp);
+      const te = rd32(tp);
+      if (!(te & 1) || (user && !(de & te & 4))) return -1;
+      const q = ((te & 0xfffff000) & bus) >>> 0;
+      if (q + 0x1000 > RAM || (q >= 0xa0000 && q < 0xc0000)) return -1;
+      if (!(de & 0x20)) mem[dp] = de | 0x20;
+      if (!(te & 0x20)) mem[tp] = te | 0x20;
+      return q;
+    };
+    const readByte = (lin) => {
+      lin >>>= 0;
+      if (limited && (limit < 0 || ((lin - codeBase) >>> 0) > limit)) { gap = true; return 0xF1; }
+      const pg = lin >>> 12;
+      let q = pages.get(pg);
+      if (q === undefined) { q = walk(lin); pages.set(pg, q); }
+      if (q < 0) { gap = true; return 0xF1; }
+      if (this.pagedVolatile[q >>> 12]) {
+        this.pagedVolatileLinear.add(space * 0x100000 + pg);
+        gap = true; return 0xF1;
+      }
+      const p = q | (lin & 0xfff);
+      bytes.add(p);
+      return mem[p];
+    };
+    const { PORT, REP } = pagedOps();
+    const judge = (d, ip) => {
+      const op = d.words[0];
+      if (gap) { gap = false; return 'refuse'; }
+      if (pagingExec.alone.has(op) || (d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10)) return 'refuse';
+      const port = PORT.has(op);
+      const mark = port || prevPort || REP.has(op);
+      prevPort = port;
+      return mark ? 'mark' : null;
+    };
+    const covered = () => {
+      const all = [...bytes];
+      for (const t of tables) for (let i = 0; i < 4; i++) all.push(t + i);
+      all.sort((a, b) => a - b);
+      const out = [];
+      for (const b of all) {
+        const last = out[out.length - 1];
+        if (last && b <= last[1]) { if (b === last[1]) last[1] = b + 1; } else out.push([b, b + 1]);
+      }
+      return out;
+    };
+    return { readByte, judge, covered, pages };
+  }
+
   externFor(key, codeBase, mask) {
     const idx = this.blockIndex.get(key);
     if (!idx || !idx.size) return null;
@@ -1605,6 +1803,10 @@ class DosSession {
       // run is called hung. 0 turns the detector off, which is what to reach for
       // when the question is whether a loop is stuck or merely long.
       stuckLimit = 200,
+      // Paged code on the compiled path (fix 30). false (TOYVM_PAGED_COMPILE=0)
+      // is the A/B partner and the old behaviour: every paged slice runs as
+      // paging-exec.js blocks.
+      pagedCompile = VOL_ENV.TOYVM_PAGED_COMPILE !== '0',
       // ...and how much guest work has to pass with nothing observable
       // changing before that run of handbacks is believed. See the note at the
       // test itself. 20M is well inside the budget a sweep gives a program
@@ -1658,6 +1860,7 @@ class DosSession {
     this.tickScale = tickScale;
     this.pitClock = pitClock;
     this.stuckLimit = stuckLimit;
+    this.pagedCompile = pagedCompile;
     this.stuckWork = stuckWork;
     this.stuckSince = 0;
     this.cells = cells;
@@ -1673,6 +1876,9 @@ class DosSession {
 
     this.dispatched = 0;
     this.handbacks = 0;
+    this.pagedReplays = 0;   // fix 30: compiled paged slices replayed through paging-exec
+    this.pagedOracle = 0;    // paged slices paging-exec ran itself
+    this.lastSpace = 0;
     // Why each handback happened, one key per kind (see `exitKind` in step).
     // Every handback is a trip out of wasm into this loop, and the harness's
     // own cost model is ~200ns apiece, so before moving any service into wasm
@@ -1993,7 +2199,10 @@ class DosSession {
       const f = machine.afterIret;
       machine.afterIret = null;
       f();
-      this.cache.flush();
+      // A mode switch changes the address space, not code: compiled programs
+      // are keyed by space with physical code bits (fix 30). Only the
+      // translations go.
+      vm.exports.tlb_flush();
     }
   }
 
@@ -2030,6 +2239,106 @@ class DosSession {
 
   // One turn of the cycle. Returns 'int' if it serviced one, 'ran' if it ran a
   // slice of guest code, 'done' if there was nothing to do.
+  // One paged slice on the compiled path (fix 30). Every block head and every
+  // port access carries a restart mark (compile.js `paged`): a fault rolls
+  // the machine back to the last mark passed -- memory through the undo
+  // journal, registers and globals from the mark's checkpoint -- and
+  // paging-exec.js, the exact path, runs one block from there, which takes
+  // the same fault at its own instruction and delivers it with the right
+  // CR2, error code and return address. So does anything else the module
+  // leaves to the host under paging: a $fault vector, an IRET, a task switch.
+  // Returns false when the replay meets an unimplemented instruction.
+  // The address space ($jspace): 0 unpaged, else an id for CR3 and the mode
+  // bits a fetch and a decode depend on. A slice in a different space from
+  // the last starts with an empty shadow return stack: its arena addresses
+  // name the other space's programs.
+  setSpace(space) {
+    if (this.vm.exports.set_jspace) this.vm.exports.set_jspace(space);
+    if (space !== this.lastSpace) { this.vm.set('rtop', 0); this.lastSpace = space; }
+  }
+
+  // The compiled entry for a paged slice at cs:ip, or 0 for paging-exec.js
+  // (single-stepping under the trap flag).
+  pagedEntry(cs, ip, codeBase, d32, ip32, stepping) {
+    if (stepping || this.pagedCompile === false) return 0;
+    const e = this.vm.exports;
+    const user = e.get_vm86() || (cs & 3) === 3 ? 1 : 0;
+    const space = this.cache.spaceId(`${e.mget_cr3() >>> 0}:${e.get_vm86()}:${e.get_cr0() & 0x1000e}:${user}`);
+    this.setSpace(space);
+    return this.cache.entryFor(cs, ip, codeBase, e.get_linmask(), d32, ip32, { space, user });
+  }
+
+  // Run a paged slice: compiled, unless there is no entry or its first
+  // instruction is one the paged compile refuses -- that compiles to
+  // [pg_mark ip][end ip], no progress -- and paging-exec.js runs one block.
+  pagedRun(entry, budget, stepping) {
+    // RF set (an IRET back to a faulting instruction): that one instruction
+    // is paging-exec's, which clears RF behind it. A compiled slice would
+    // carry RF on into the next INT's frame.
+    let refused = !entry || (this.vm.raw('flags') & 0x10000) !== 0;
+    if (!refused) {
+      const w = new Int32Array(this.vm.mem.buffer, entry, 4);
+      refused = w[0] === H.pg_mark && w[2] === H.end && w[3] === w[1];
+    }
+    if (!refused) return this.runPaged(entry, budget);
+    this.pagedOracle++;
+    // No entry: single-stepping, or the compiled path is off -- the whole
+    // slice is paging-exec's, as it always was.
+    if (!entry) return require('./paging-exec').step(this.vm, budget, false, Infinity);
+    // Volatile code (CodeCache.pagedCodeDropped): paging-exec runs on for
+    // as long as the guest stays on such pages, then hands back.
+    const vol = this.cache.pagedVolatileLinear, base = this.lastSpace * 0x100000, e = this.vm.exports;
+    const on = () => vol.has(base + (((e.get_csb() >>> 0) + (this.vm.get('gip') >>> 0)) >>> 12 & 0xfffff));
+    if (vol.size && on()) return require('./paging-exec').step(this.vm, budget, false, Infinity, on);
+    return require('./paging-exec').step(this.vm, budget, false, 1);
+  }
+
+  // A slice stored into cached code over [lo, hi] (kind 2 $smc): repair the
+  // operands in place or drop what covered it. Returns the exit kind.
+  codeStored(lo, hi, paging) {
+    const vm = this.vm, fast = this.cache.fastRepairs;
+    // Under paging the range is physical: paged programs repair through
+    // the page map they kept (repairProg), and whatever is not a repair
+    // is dropped -- never noteSmc's volatile paragraphs, which are linear.
+    if (this.cache.repairOperands(lo, hi)) {
+      if (this.cache.volList.length) vm.set('rtop', 0);
+      return this.cache.fastRepairs !== fast ? EXIT_CODE['smc2 plan'] : EXIT_CODE['smc2 walk'];
+    }
+    // A store into volatile code has nothing cached to drop, but the
+    // shadow return stack may still point into the scratch block it
+    // just rewrote; see CodeCache.noteSmc.
+    if (!paging && this.cache.noteSmc(lo, hi)) vm.set('rtop', 0);
+    this.cache.invalidateRange(lo, hi);
+    if (paging) this.cache.pagedCodeDropped(lo, hi);
+    return EXIT_CODE['smc2 flush'];
+  }
+
+  runPaged(entry, budget) {
+    const vm = this.vm, e = vm.exports;
+    // Host services between slices may have written page tables.
+    e.tlb_flush();
+    e.set_exitwhy(0);
+    e.pg_clear(); e.pg_reset_vector(); e.pg_code_range(0, 0); e.pg_checkpoint();
+    let trapped = null;
+    e.pg_authorize(1);
+    try { e.run(entry, budget); } catch (err) { trapped = err; } finally { e.pg_authorize(0); }
+    let replay = false;
+    if (trapped) {
+      const pending = e.pg_pending();
+      if (!pending) throw trapped;
+      if (pending === 3) { e.pg_clear(); throw Error(`unbacked physical paging bus at ${(e.pg_bus_address() >>> 0).toString(16)}`); }
+      replay = true;                       // the fault path rolled back already
+    } else if (e.pg_vector() !== -1 || e.mget_pm_req() === 3) {
+      e.pg_rollback();
+      replay = true;
+    }
+    if (!replay) return true;
+    e.pg_clear(); e.pg_reset_vector(); e.mset_pm_req(0);
+    vm.set('gip', e.pg_insn_ip() >>> 0);
+    this.pagedReplays++;
+    return require('./paging-exec').step(vm, Math.max(1, e.get_steps() | 0), false, 1);
+  }
+
   step() {
     const { vm, machine } = this;
     if (this.done) return 'done';
@@ -2039,7 +2348,7 @@ class DosSession {
     // the HLT there ended its block one byte in.
     if (machine.vcpi && require('./vcpi').atEntry(machine)) {
       require('./vcpi').pmEntry(machine);
-      this.cache.flush();
+      vm.exports.tlb_flush();      // see afterIret in serviceInterrupt
       return 'int';
     }
     const cs = vm.get('cs'), ip = vm.get('gip');
@@ -2070,19 +2379,22 @@ class DosSession {
     const codeBase = vm.exports.get_csb();
     const paging = vm.exports.get_cr0() < 0;
     const epoch = vm.exports.pg_epoch();
+    // The TLB (paging.js) holds translations made under one CR3 and one A20
+    // line: a host-side CR3 load (task switch, VCPI) bumps the epoch, and A20
+    // moves with the keyboard controller.
+    const linmaskNow = vm.exports.get_linmask() >>> 0;
+    if (this.pagingEpoch !== epoch || this.tlbLinmask !== linmaskNow) {
+      vm.exports.tlb_flush();
+      this.tlbLinmask = linmaskNow;
+    }
+    // No code-cache flush here any more (fix 30): every compiled program is
+    // keyed by its address space (unpaged, or CR3 + mode under paging), its
+    // code bits are physical, and the PDE/PTE dwords a paged fetch went
+    // through are watched like code. A CR3 load or a paging switch -- BASS and
+    // Quake make hundreds a second, for real-mode excursions -- only changes
+    // which space the next lookup is in. The TLB above is all that goes.
     if (this.pagingEpoch !== epoch || this.pagingActive !== paging) {
-      if (this.uop) {
-        this.uop.exit = null;
-        if (this.uop.heads && this.uop.release) {
-          for (const h of this.uop.heads.values()) this.uop.release(h);
-          this.uop.heads.clear();
-        }
-      }
-      this.cache.flush();
-      this.cache.benign.clear(); this.cache.benignGen++; this.cache.patchMisses.clear(); this.cache.siteRange.clear();
-      this.cache.volPara.fill(0); this.cache.volHits.fill(0); this.cache.volList.length = 0;
-      this.cache.volState.clear();
-      this.cache.volReset();
+      if (this.uop) this.uop.exit = null;
       this.pagingEpoch = epoch; this.pagingActive = paging;
     }
     const mask = vm.exports.get_linmask();
@@ -2163,7 +2475,9 @@ class DosSession {
     // Resident volatile compiles answer in wasm only where nothing observes
     // the per-entry handback they remove; see CodeCache.volatileResident.
     this.cache.volResOn = !paging && !stepping && this.edgeLookup && !this.uop && this.cache.volResAllowed();
-    const entry = paging ? 0 : uopEnter ? 0 : resumed ? resumed : stepping
+    if (!paging) this.setSpace(0);
+    const entry = paging ? this.pagedEntry(cs, ip, codeBase, d32, ip32, stepping)
+      : uopEnter ? 0 : resumed ? resumed : stepping
       ? this.cache.stepOne(cs, ip, codeBase, mask, d32, ip32)
       : this.cache.entryFor(cs, ip, codeBase, mask, d32, ip32);
     if (this.hooks.beforeSlice) this.hooks.beforeSlice();
@@ -2406,7 +2720,7 @@ class DosSession {
     // the last read, answered only while it is zero). Scorched Earth's menus
     // ask both on every pass, 15,000 times each in 20M dispatches.
     if (vm.exports.set_intfast) {
-      const on = this.intFast && !this.hooks.onInt && !(this.smcSites && this.cache.watch.length);
+      const on = !paging && this.intFast && !this.hooks.onInt && !(this.smcSites && this.cache.watch.length);
       const m = machine.mouse;
       vm.exports.set_dosticks(machine.ticks >>> 0);
       vm.exports.set_curpsp(machine.curPsp & 0xFFFF);
@@ -2416,7 +2730,7 @@ class DosSession {
         | (m.dx === 0 && m.dy === 0 ? 8 : 0)) : 0);
     }
     if (paging) {
-      if (!require('./paging-exec').step(vm, budget)) {
+      if (!this.pagedRun(entry, budget, stepping)) {
         this.cache.unimplemented.set(ip, true);
         return 'unimplemented';
       }
@@ -2591,18 +2905,7 @@ class DosSession {
         // shadow return stack is still emptied when anything is volatile: a
         // scratch block is never in byPara, so its copy of the operand is
         // stale, and a `ret` into it would run the old value.
-        const fast = this.cache.fastRepairs;
-        if (this.cache.repairOperands(lo, hi)) {
-          exitKind = this.cache.fastRepairs !== fast ? EXIT_CODE['smc2 plan'] : EXIT_CODE['smc2 walk'];
-          if (this.cache.volList.length) vm.set('rtop', 0);
-        } else {
-          exitKind = EXIT_CODE['smc2 flush'];
-          // A store into volatile code has nothing cached to drop, but the
-          // shadow return stack may still point into the scratch block it
-          // just rewrote; see CodeCache.noteSmc.
-          if (this.cache.noteSmc(lo, hi)) vm.set('rtop', 0);
-          this.cache.invalidateRange(lo, hi);
-        }
+        exitKind = this.codeStored(lo, hi, paging);
         this.cache.siteRange.set(((vm.exports.get_csb() + vm.get('gip')) & 0xFFFFF) >>> 0, [lo, hi]);
       } else this.benignPatch(vm.get('cs'), vm.get('gip'), vm.exports.get_csb(), lo, hi);
       this.smcBreaks++;

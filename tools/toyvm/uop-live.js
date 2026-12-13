@@ -43,7 +43,7 @@ function envFromKey(key, mask) {
 class UopLive {
   constructor({ session, vm, sampleAfter = 0, profileFor = 2e6, top = 4, minShare = 0.03,
     maxRebuilds = 16, every = 0, maxHeads = 16, judgeAfter = 256, minPerEntry = 200, bailEvery = 64,
-    minBailSteps = 20000, passes = null, resume = true, chain = false, log = () => {} }) {
+    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', log = () => {} }) {
     this.session = session;
     this.vm = vm;
     this.cache = session.cache;
@@ -58,6 +58,9 @@ class UopLive {
     // its registers resident, and a static exit onto another installed head
     // goes straight on into that program inside the engine.
     this.chain = chain;
+    // 'e1' (the universal loop, vregs in memory) or 'straight' (see build).
+    this.engine = engine;
+    this.pending = 0;
     this.arenaE = null;
     this.log = log;
     // Profile windows: the first at sampleAfter, then one every `every`
@@ -227,6 +230,18 @@ class UopLive {
         rec.h = h;
         h.rec = rec;
         h.enter = (vm2, left) => this.arenaE.enter(rec, left);
+      } else if (this.engine === 'straight') {
+        // engine 'straight' (jit-lever-bench lever 1): the program as its own
+        // wasm function, every vreg a wasm local (uop-wasm.js straightWat).
+        // Compiled in the background: the head stays L1's until it lands.
+        h.enter = null;
+        // The lowering now, for shapeOf; enterOver redoes it when it lands.
+        Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map() });
+        const p = W.makeEnter(vm, prog, 'straight', st);
+        h.pending = p;
+        this.pending++;
+        p.then((e) => { if (h.pending === p) { h.enter = e; h.pending = null; } this.pending--; this.stats.landed = (this.stats.landed || 0) + 1; },
+          (err) => { if (h.pending === p) { h.why = `straight compile: ${err.message}`; h.pending = null; } this.pending--; (this.stats.compileErrors = this.stats.compileErrors || []).push(err.message); });
       } else h.enter = W.e1Enter(vm, prog, this.run, st);
       h.st = st;
       const covered = [];
@@ -483,6 +498,7 @@ class UopLive {
       }
       this.stats.rebuilds++;
     }
+    if (!h.enter) return null;
     // Every program a chain from here can reach runs on bytes it was built
     // from, or is unlinked: it rebuilds when the guest next stands at its own
     // head, and its links come back with it. A program whose bytes came back
@@ -645,10 +661,10 @@ class UopLive {
 
   report() {
     const log = this.stats.windowLog;
-    return { phase: this.phase, outcome: this.outcome(), windows: this.windows,
+    return { phase: this.phase, outcome: this.outcome(), windows: this.windows, engine: this.engine, landed: this.stats.landed || 0, compileErrors: (this.stats.compileErrors || []).slice(0, 3),
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
       heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, shape: h.shape,
-      bailAt: [...h.st.bailAt].sort((a, b) => b[1] - a[1]).slice(0, 3)
+      bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`) })),
       chains: this.arenaE ? this.arenaE.chains : 0, exitsAt: this.arenaE ? this.exitCensus() : [], arenaBytes: this.arenaE ? this.arenaE.at - this.arenaE.progs[0]?.codeFrom || 0 : 0,
       ...this.stats };

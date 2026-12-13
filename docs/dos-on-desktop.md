@@ -198,12 +198,12 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
 | `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
 | `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
-| `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the paged block path (fix 19); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~3-4 changed fps per guest second, guest at ~0.45 of real time on the loaded laptop |
+| `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the compiled paged path (fix 30); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~4 changed fps per guest second at 15 MIPS (10 at 25 headless); ~34 host MIPS on the laptop |
 | `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw ~16 changed fps at its 40 MIPS (3-7 at 10) |
-| `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (paged blocks, fix 19), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~1-3 host MIPS on the laptop |
-| `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (paged blocks), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~3 host MIPS on the laptop |
+| `dos_cc_demo` | Command & Conquer demo | DOS/4GW Professional with its VMM (compiled paged path, fix 30), seeded `CONQUER.INI` (sound Card=0) | main menu, briefing (click to continue), mission 1 by mouse; ~31 host MIPS headless on the box (was ~2) |
+| `dos_daggerfall_demo` | Daggerfall demo | DOS/4GW Professional with its VMM (compiled paged path, fix 30; its renderer's pages are paged-volatile and run in paging-exec.js), `z.cfg`; an INT 33h range outside the grid is a new grid (fix 28) | menu, "Go to Dungeon" by mouse, walking and turning in the first dungeon, OPL; ~8.5 host MIPS on the laptop (was ~3), so 10 MIPS is not held |
 | `dos_jazz` | Jazz Jackrabbit shareware | Borland 16-bit DPMI host on the VCPI server (`vcpi: true`, fix 25), DOS last-fit allocation (fix 29); seeded `SOUNDCRD.INF` and the SETUP-patched SB driver `MDRV004D.MUS`, and `CONFIG.000` so the first-run Gameplay Options screen is skipped | intro, title, Start Game, episode and difficulty, walking in level 1 (Diamondus), SB sound; ~2-5 host MIPS on the laptop |
-| `dos_bass_demo` | Beneath a Steel Sky floppy demo 0.0267 | Doug Huffman's extender: raw protected mode with paging (paged blocks, fix 19), the program started at the header's SP (fix 23), #GP on segment loads (fix 24); OPL | intro cutscene, then the first room: hotspot names under the pointer, walking by left click, using by right click; talking not reached. 7 MIPS: paged code runs at ~10 host MIPS |
+| `dos_bass_demo` | Beneath a Steel Sky floppy demo 0.0267 | Doug Huffman's extender: raw protected mode with paging (compiled paged path, fix 30), the program started at the header's SP (fix 23), #GP on segment loads (fix 24); OPL | intro cutscene, then the first room: hotspot names under the pointer, walking by left click, using by right click; talking not reached. 25 MIPS: paged code runs at ~40 host MIPS in M1 Chrome |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -250,9 +250,11 @@ as much at 25-30.
 | `dos_duke3d` | **486** | **30** | 5.4 / 14.3 / 21.1 (25: 17.3) | M1 Chrome: 30.0, 623-667 + 14, 32-36% (worst second 19-27%; 25: 512-521 + 14, 47%). Box Chrome: 453 + 16, 53% (10: 267 + 22, 71%) | **Does not boot on a 386** (486-only instructions; stuck at "Loading palette/lookups"). Was 10 at 2.9 achieved (7%) before the Build span-loop work (re-notes/dos-duke3d.md). The game clock is the PIT: Left held for 2 guest s turned 1830 angle units at 10 and 1800 at 25 (box, the view-angle word in memory dumps). |
 | `dos_descent` | **486** | **25** | 11.3 / 22.1 / 32.3 (25: 27.3) | box Chrome: 25.0, 313 + 22, 66% (20: 301 + 23, 68%) | 486 costs the same as 386 (117 vs 122 ms per guest s at 10); 25 costs barely more host than 20. |
 | `dos_deathrally` | **486** | **40** | 3.1 / 7.6 / 11.2 (40: 16) | M1 Chrome at 25: 150 + 13, 84%. Box Chrome at 40: 40.0, 162 + 14, 82% | Races are cheap for the host (131 ms per guest s at 30 headless). At 10 a race crawled: the first lap took over 48 guest s against 19-27 at 20-40 (different tracks: the menus' fixed key times land on different races), so the race steps per drawn frame and 10 was slow motion; 16 fps stays below the period machines'. |
-| `dos_jazz` | 386 | 10 | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS), so fewer MIPS saves little and more is out of reach. The game runs paged (VCPI), so play is on the paged block path (fix 19), and the intro reflects ~9600 INT 21h per guest s through DE0C, each flushing the real-mode code cache: ~7.5 s host per guest s there, 1-2 MIPS in M1 Chrome (re-notes `dos-jazz.md`, Host cost). `--cpu=486` reopens the Gameplay Options screen. |
-| `dos_quake` | 386 | 10 | 3.1 (486: 3.1) | headless box: 1474 ms per guest s (486: 1710) | Cannot hold even 10 (6.8 host MIPS on the paged block path); 486 is dearer. |
-| `dos_bass_demo` | 386 | **7** | ~14 at 5, 7 and 10 (intro) | headless box: 529 / 717 / 866 ms per guest s at 5 / 7 / 10. Box Chrome at 10: 7.8 achieved, 803 + 17, 18%; at 7: 6.7 achieved, 777 + 16, 21% | Paged code (JS blocks, fix 19) at ~10 host MIPS. The cutscene's progress follows MIPS, so 7 is slower than 10 would be, but 10 is out of reach. |
+| `dos_jazz` | 386 | 10 | 62 at 5, 10 and 20 | headless box: 756 ms per guest s at 10, 694 at 5, 1489 at 20 | Paced at ~62. Its host cost hardly follows MIPS (7-13 host MIPS), so fewer MIPS saves little and more is out of reach. The game runs paged (VCPI), so play is on the compiled paged path (fix 30), and the intro reflects ~9600 INT 21h per guest s through DE0C, each flushing the real-mode code cache: ~7.5 s host per guest s there, 1-2 MIPS in M1 Chrome (re-notes `dos-jazz.md`, Host cost). `--cpu=486` reopens the Gameplay Options screen. |
+| `dos_quake` | 386 | **15** | 3.2 / 5.7 / 10.2 at 10 / 20 / 25 (15: 4.1) | headless box, compiled paged path (fix 30): 525-581 ms per guest s at 10 (JS blocks on the same box: 3802-3910), 863 at 15, 1166 at 20; 486 the same (597 at 10). M1 Chrome at 15: 15.0, 683 + 12, 30% (20: 19.1 achieved, 864 + 12, 12%; 10: 363 + 13, 62%) | ~22 host MIPS in M1 Chrome, ~18 on the box. Frames follow MIPS. Run `20261212-dos-paged`. |
+| `dos_bass_demo` | 386 | **25** | ~13-14 at 7 to 25 (intro) | headless box, fix 30: 287 ms per guest s at 7 (JS blocks: 2305-2349), 395 / 503 / 621 at 10 / 15 / 20. M1 Chrome at 25: 25.0, 625 + 13, 36% (15: 386 + 12, 60%; 10: 266 + 12, 72%) | ~40 host MIPS in M1 Chrome. The cutscene's progress follows MIPS, so the most that keeps a third of the second spare. |
+| `dos_cc_demo` | 386 | **20** | no changed-frame count (its page flips are not seen) | headless box, fix 30: 337 ms per guest s at 10 (JS blocks: 5051), 450 / 564 / 863 at 15 / 20 / 25. M1 Chrome at 20: 20.0, 494 + 13, 49% | 25 costs half again as much as 20 on the box. |
+| `dos_daggerfall_demo` | 386 | 10 | 3.4 at 10 | headless box, fix 30: 1925-2654 ms per guest s at 10 (JS blocks: 5194-6216). M1 Chrome at 10: 6.3 achieved, 877 + 12, 11% | Cannot hold 10: ~7 host MIPS in M1 Chrome. Half its time is paged stores through `$pg_write`/`$page_translate` and the renderer's volatile pages in paging-exec.js. |
 
 `dos_omf2097` keeps the defaults: no fight has been reached, so there is no
 gameplay to measure (re-notes/dos-omf2097.md). In the second batch the
@@ -278,6 +280,11 @@ Scorch's 18% headroom was that: its menus and turns poll through a rewritten
 `intr()` stub, ~170k handbacks a guest second, so its fix was the handback
 path, not a tier (fix 17: 60M dispatches, same frame, 720,211 -> 413,599
 handbacks, 3.72 -> 2.67 s of CPU, median of three on the box).
+
+Which µop JIT levers (registers in locals, stack slots, flags, accessors,
+bigger regions, speculation) would help these games, with the hot loops
+reviewed and each guard's success rate measured, is in
+[toyvm-jit-levers.md](toyvm-jit-levers.md).
 
 Any `mips` change is also a host-capacity question: a page that cannot run
 the guest at its speed slows the guest clock, and the sound with it.
@@ -559,6 +566,66 @@ All of these are pinned by tests. None is specific to a game.
    right after RTM.000's shrunk block, over RTM's own NE header in its image
    tail, and RTM then walked a zero segment count into #GP at EF:0208 (Jazz
    Jackrabbit). Test: `test/test-toyvm-alloc-strategy.js`.
+30. **Paged code runs compiled** (`dos-loop.js` `pagedEntry`/`pagedRun`/
+   `runPaged`/`pagedFetch`, `paging.js` TLB and checkpoint, `emit.js`
+   `pagedAccess`). Fix 19's JS blocks ran every paged program (Quake's
+   CWSDPMI, the C&C and Daggerfall VMMs, BASS, Jazz on VCPI) at ~3-10 host
+   MIPS. Now paged code goes through the same `CodeCache` compile as
+   everything else, keyed by address space (CR3 plus mode; a CR3 load only
+   switches spaces, it flushes nothing), with every code byte and every
+   PDE/PTE the fetch walked watched physically. Memory accesses translate
+   through a wasm TLB (`PG_TLB`, 4 x 1024 entries by CPL class and access
+   kind, generation-flushed on CR3/CR0/A20 changes, INVLPG (decoded now,
+   486 only: `0F 01 /7`), any write that
+   changes a PDE/PTE, a page newly holding code or tables, and rollback); a
+   write entry exists only for plain RAM, so a hit stores straight to memory
+   after journaling. Exactness is fix 19's: block heads, port accesses and
+   the instruction after one, REP string ops, and at least every 32nd
+   instruction take a restart mark (`pg_mark`); a #PF, a fault the module
+   posts, INT n and IRET (`$pg_vector`) and a task switch roll back to the
+   last mark and `paging-exec.js` replays one block from there and delivers
+   it, with the exact error code and CR2. `paging-exec.js` stays as that
+   replayer, for instructions it runs alone (CR/DR/segment-table loads,
+   far transfers through gates), for RF, and as the oracle the test
+   compares against. Also:
+   - The undo journal keeps old dwords, not bytes, and is 16 KB:
+     Daggerfall's unrolled span stores overran 4 KB from one mark
+     (`RuntimeError: unreachable` in `$pg_log` after "Go to Dungeon").
+   - The checkpoint is two-tiered: a mark (and each REP iteration) saves
+     the register file, the VGA control block's live 0x48 bytes and the ~30
+     hot globals; the ~70 cold ones (descriptor
+     caches, CRs, IDT/GDT, PIC and mouse state) only after one changed. Every
+     `global.set` of a cold global in the module goes through
+     `$pg_cset_<name>` (`paging.js` `replayWrites`), which flags the change.
+     Saving them all at every mark was 22% of Quake's host time.
+   - Stores into paged code are repaired in place like unpaged ones
+     (`repairProg` through the program's page map); a physical page dropped
+     64 times without a repair (Daggerfall's renderer generates code) turns
+     volatile and runs in `paging-exec.js`, which re-checks its bytes per
+     block, for as long as the guest stays on it.
+   - VCPI mode switches and the IRET back to V86 flush the TLB only, not the
+     code cache. Building a paged exception's diagnostic record is lazy.
+   - FindFirst/FindNext list each host directory once (`dos.js`
+     `hostListing`): Daggerfall spent 40% of its time in `readdir`.
+   - Result (headless box, host CPU ms per guest second, run
+     `20261212-dos-paged`): Quake 3802-3910 -> 525-581 at 10 MIPS, BASS
+     2305-2349 -> 287 at 7, C&C 5051 -> 337 at 10, Daggerfall 5194-6216 ->
+     1925-2654 at 10; Jazz went from 1.3 to 4.9 host MIPS on the laptop
+     (both before the EMS fix in its re-notes).
+     DOOM, Duke3D and Tyrian (no paging) stay within run-to-run noise. The
+     speeds table has the new MIPS. Left: INT n and IRET still replay through
+     `paging-exec.js`, Daggerfall's volatile renderer pages run there, and
+     the marks cost ~15% of Quake.
+   `TOYVM_PAGED_COMPILE=0` (or `pagedCompile: false`) restores fix 19's
+   path. Test: `test/test-toyvm-paged-compiled.js` (40 random paged programs
+   per dispatch variant: stores straddling pages, REP over unmapped pages
+   with a #PF handler that maps them, PTE rewrites under live TLB entries,
+   aliased frames, code patched through an alias, a remapped code page,
+   CR3 reloads, INT n, segment loads before a faulting store, unrolled
+   store runs; registers, descriptor caches, flags, the first 512 KB with
+   A/D bits, and the exception sequence with error codes and CR2 must equal
+   `paging-exec.js` alone; and an INVLPG loop starts a TLB generation per
+   INVLPG).
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

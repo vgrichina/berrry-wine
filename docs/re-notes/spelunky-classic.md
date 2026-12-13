@@ -2163,3 +2163,10 @@ same time, alternating which started first.
 The GameMaker runner's hot code is interpreter-shaped: in the top 10 programs (39% of window µops), 65% of memory µops hit the stack,
 and there are 32 call/ret exits per 1000 µops (the highest in the set). Stack-slot µops are 18.2% of all µops, and
 ret/indirect targets are 82% stable. This makes it the best candidate for stack promotion and return-address-guarded inlining. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
+
+**Hot gate (2026-12-13, [uop-tier-design.md §42](../uop-tier-design.md)).**
+- `no-verdict` is only 11.6% of threaded work in 28800..29000. The
+  largest owner is exe+0x4a36e9, `call [eax+0xfc]`, declined
+  no-backedge.
+- Loosening the gate from the snapshot costs +75% to +217% instructions
+  (`--input=S:uop-gate:AGE[:K]`).

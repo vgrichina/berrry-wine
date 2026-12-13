@@ -1578,3 +1578,13 @@ decoder at 0x7c0063. It keeps its loop state in stack slots [esp+0x24]/[esp+0x18
 iteration. EBP is the output pointer, not a frame. The loops run 1.5K-6K iterations per enter, there is no x87, and 99.3% of µops are
 natively translatable. Guards: constant ESP at exits 99.97%, ret/indirect target stable 91.8%, JTBL index stable 98.9%. An
 AOT wasm-function-per-program ceiling (regs, flags and window in locals) cut the window's instructions by 3.6% (3 reps, exact logs); cycles were within noise (median -0.6%). Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
+
+**Hot gate (2026-12-13, [uop-tier-design.md §42](../uop-tier-design.md)).**
+- 81% of threaded x86 instructions in 4900..5000 are `no-verdict`. 97.5%
+  of it arrives through a bump. The heads are flat at 1–128 bumps per
+  epoch (bar 128); the leading would-be heads are storm.dll
+  0x15016130/0x15015e66/0x1502503a at 39–56 per epoch.
+- Loosening the gate over 4800..5300 (1 rep):
+  - `--uop-hot-age=524288` +18.5% instructions;
+  - `--uop-hot-age=0` +83%;
+  - `--block-exec-walk-k=64` −0.2%.

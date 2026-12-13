@@ -2174,7 +2174,19 @@
   ;; when the target is entered.
   (func $uop_fast_bump
     (if (i32.and (global.get $uop_fast) (i32.eqz (global.get $uop_desk_bump)))
-      (then (call $bx_hot_bump (global.get $eip)))))
+      (then
+        (call $hist_gate_bump_mark)
+        (call $bx_hot_bump (global.get $eip)))))
+
+  ;; --hist-gate-paths: one {0xFFFFFFFF -> eip} edge per hot-gate bump. Inside
+  ;; the histogram window every taken transfer returns early from
+  ;; $branch_end_at (the chain guard is up), so its bump comes through here or
+  ;; through $desk_hot_bump, never the inline one.
+  (func $hist_gate_bump_mark
+    (if (i32.and (global.get $hist_gate_paths)
+                 (i32.and (i32.ne (global.get $edge_hist_enabled) (i32.const 0))
+                          (i32.ne (global.get $handler_hist_enabled) (i32.const 0))))
+      (then (call $edge_hist_record (i32.const -1) (global.get $eip)))))
 
   ;; --uop-desk-bump (set_uop_desk_bump): $run's desk counts its entries
   ;; toward the hot gate too. OFF by default, because counting them is
@@ -2207,6 +2219,7 @@
   (func $desk_hot_bump (param $t i32) (result i32)
     (local $p i32)
     (local.set $p (global.get $bx_walk_hot_probes))
+    (call $hist_gate_bump_mark)
     (call $bx_hot_bump (global.get $eip))
     (if (i32.ne (local.get $p) (global.get $bx_walk_hot_probes))
       (then (local.set $t (call $page_resolve (global.get $eip)))))

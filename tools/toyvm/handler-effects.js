@@ -93,7 +93,7 @@ const KIND = [
   [/^(rep_decl|rep_span_ok|code_clear)$/, 'bookkeeping'],
   // Paging checkpoints only touch private restart storage. Optimized handlers
   // are entered with PG clear and cannot contain a control-register transition.
-  [/^(pg_on|pg_checkpoint)$/, 'bookkeeping'],
+  [/^(pg_on|pg_checkpoint|pg_checkpoint_hot)$/, 'bookkeeping'],
   // Pure arithmetic helpers: the shift/rotate kernels and the offset adder.
   // They compute a value and touch nothing but the flag record, so the store
   // that consumes them is already counted at the handler's own `$rset`.

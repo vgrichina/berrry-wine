@@ -1536,18 +1536,39 @@ class Machine {
       if (!seen.has(name)) { out.push({ name: name.toUpperCase(), size: 0, attributes: 0x10 }); seen.add(name); }
     }
     const host = this.hostKey(directory);
-    let names = [];
-    try { if (host) names = fs.readdirSync(host); } catch {}
-    for (const f of names) {
-      if (seen.has(dosNameKey(f))) continue;
-      const at = this.hostKey(prefix + dosNameKey(f));
-      if (!at) continue;
-      try {
-        const stat = fs.statSync(at);
-        out.push({ name: f.toUpperCase(), size: stat.isDirectory() ? 0 : stat.size, attributes: stat.isDirectory() ? 0x10 : 0x20 });
-      } catch { continue; }
+    for (const e of host ? this.hostListing(host) : []) {
+      if (seen.has(e.key)) continue;
+      out.push({ name: e.name, size: e.size, attributes: e.attributes });
     }
     return out;
+  }
+
+  // The host side of a directory listing, read once per directory: host files
+  // are immutable (guest writes land in tempFiles), and every FindNext lists
+  // its directory again. Each name resolves the way hostKey resolves a path
+  // component -- exact lower-case name first, then the DOS form -- and a
+  // symlink is not part of the namespace. Daggerfall's FindFirst/FindNext
+  // loops spent 40% of the run in readdir here, one per entry per call.
+  hostListing(host) {
+    if (!this.hostDirs) this.hostDirs = new Map();
+    let list = this.hostDirs.get(host);
+    if (list) return list;
+    list = [];
+    let names = [];
+    try { names = fs.readdirSync(host); } catch {}
+    for (const f of names) {
+      const key = dosNameKey(f);
+      const hit = names.find(n => n.toLowerCase() === key) || names.find(n => dosNameKey(n) === key);
+      if (!hit) continue;
+      const at = host + '/' + hit;
+      try {
+        if (fs.lstatSync && fs.lstatSync(at).isSymbolicLink()) continue;
+        const stat = fs.statSync(at);
+        list.push({ key, name: f.toUpperCase(), size: stat.isDirectory() ? 0 : stat.size, attributes: stat.isDirectory() ? 0x10 : 0x20 });
+      } catch { continue; }
+    }
+    this.hostDirs.set(host, list);
+    return list;
   }
 
   // One step of a FindFirst/FindNext search whose template and position are

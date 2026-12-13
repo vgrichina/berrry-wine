@@ -2157,6 +2157,12 @@
   ;; and $handler_hist_record stops filling pairs while edges are on.
   (global $edge_hist_enabled (mut i32) (i32.const 0))
   (global $edge_hist_prev (mut i32) (i32.const 0))
+  ;; --hist-gate-paths (implies --edge-hist): two marker edges per window, for
+  ;; tools/uop-census.js's hot-gate split. {0xFFFFFFFF -> eip} counts the hot
+  ;; gate's bumps of eip (04 $uop_fast_bump / $desk_hot_bump, the only bump
+  ;; callers while the histogram's chain guard is up), {0xFFFFFFFE -> eip} the
+  ;; µop exits that landed at eip (07d $uop_census_exit).
+  (global $hist_gate_paths (mut i32) (i32.const 0))
   (global $edge_hist_collisions (mut i32) (i32.const 0))
   (global $SIB_CONSUMER_HIST i32 (region.addr $SIB_CONSUMER_HIST 0))
   (global $SIB_CONSUMER_HIST_SIZE i32 (region.size $SIB_CONSUMER_HIST))

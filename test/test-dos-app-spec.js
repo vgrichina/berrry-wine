@@ -50,8 +50,9 @@ const MEASURED = {
   // of each second spare in Chrome on the M1 (re-notes/dos-duke3d.md).
   dos_duke3d: [30, 486],
   dos_heretic: [10, 486], dos_blakestone: [10, 386], dos_rott: [20, 486], dos_hexen_demo: [15, 486],
-  dos_descent: [25, 486], dos_deathrally: [40, 486], dos_jazz: [10, 386], dos_quake: [10, 386],
-  dos_bass_demo: [7, 386],
+  dos_descent: [25, 486], dos_deathrally: [40, 486], dos_jazz: [10, 386],
+  // Paged titles, retuned once paged code compiled (fix 30).
+  dos_quake: [15, 386], dos_bass_demo: [25, 386], dos_cc_demo: [20, 386], dos_daggerfall_demo: [10, 386],
 };
 for (const [id, [mips, cpu]] of Object.entries(MEASURED)) {
   assert(APPS[id] && APPS[id].dos, `${id}: measured but not registered`);

@@ -418,6 +418,110 @@ if (poorHeads.length) {
   say('poor programs, exit EIP relative to head: ' + Object.entries(exits).map(([k, v]) => `${k}=${v}`).join('  '));
 }
 
+// ---- why no-verdict code never reached the gate (run.js --hist-gate-paths) --
+// The window's edges carry two marker sources: {0xffffffff -> b} is one hot-gate
+// bump of b, {0xfffffffe -> b} one µop exit that landed at b; `gate.halvings`
+// is how many times the hot table halved over the window. A head fires when its
+// count reaches the threshold (--uop-hot-thresh, 256) and every count halves
+// each epoch, so a head needs about threshold/2 bumps per epoch to ever fire.
+// Each no-verdict entry is split by how it arrived (bumped transfer, µop exit,
+// or neither: a fall-through, a desk entry or an unbumped return), and each
+// bumped block by its bump rate against that bar.
+function gateSplit(rows, insnsOf, total) {
+  const T = parseInt(flag('hot-thresh', '256'), 10);
+  const H = Math.max(1, hist.gate.halvings);
+  const bumps = new Map(), exits = new Map(), preds = new Map();
+  for (const [f, t, n] of hist.edges) {
+    const to = parseInt(t, 16) >>> 0;
+    if (f === 'ffffffff') bumps.set(to, (bumps.get(to) || 0) + n);
+    else if (f === 'fffffffe') exits.set(to, (exits.get(to) || 0) + n);
+    else {
+      const p = preds.get(to) || [];
+      p.push([parseInt(f, 16) >>> 0, n]);
+      preds.set(to, p);
+    }
+  }
+  const W = r => insnsOf ? r.insns : r.hits;
+  const unit = insnsOf ? 'x86 instructions' : 'entries';
+  const nv = rows.filter(r => r.v === 'no-verdict');
+  const nvW = sum(nv, W), allW = sum(rows, W);
+  const pct = (a, b) => `${(100 * a / Math.max(1, b)).toFixed(1)}%`;
+  say(`\nhot gate over the window: ${hist.gate.halvings} halvings, ${sum([...bumps.values()], x => x)} bumps ` +
+    `(${(sum([...bumps.values()], x => x) / H).toFixed(0)} per epoch); a head needs ~${T / 2} bumps per epoch to fire`);
+  // 1. path: each no-verdict block's entries, split pro rata into bumped / exit / other
+  let wb = 0, wx = 0, wo = 0;
+  for (const r of nv) {
+    const b = Math.min(r.hits, bumps.get(r.eip) || 0), x = Math.min(r.hits - b, exits.get(r.eip) || 0);
+    const w = W(r) / Math.max(1, r.hits);
+    wb += b * w; wx += x * w; wo += (r.hits - b - x) * w;
+  }
+  say(`no-verdict ${unit} (${pct(nvW, allW)} of threaded) by how each entry arrived: ` +
+    `bumped transfer ${pct(wb, nvW)}, µop exit landing ${pct(wx, nvW)}, neither (fall-through/desk/return) ${pct(wo, nvW)}`);
+  // 2. rate: bumped no-verdict blocks by bumps per epoch
+  const rb = [[T / 2, `>= ${T / 2}/epoch (over the bar)`], [T / 8, `${T / 8}..${T / 2}`], [T / 32, `${T / 32}..${T / 8}`],
+    [1, `1..${T / 32}`], [0, '< 1/epoch'], [-1, 'never bumped']];
+  const rate = new Map(rb.map(([, k]) => [k, { w: 0, n: 0 }]));
+  for (const r of nv) {
+    const per = (bumps.get(r.eip) || 0) / H;
+    const k = (bumps.get(r.eip) || 0) === 0 ? 'never bumped' : rb.find(([lo]) => per >= lo)[1];
+    rate.get(k).w += W(r); rate.get(k).n++;
+  }
+  say(`no-verdict blocks by bump rate (blocks, share of no-verdict ${unit}):`);
+  for (const [, k] of rb) say(`  ${k.padEnd(28)} ${String(rate.get(k).n).padStart(6)}  ${pct(rate.get(k).w, nvW).padStart(6)}`);
+  // Entered often enough to fire, but most entries do not bump: indirect
+  // calls/jumps and API returns reach the block through $run's desk (§37.8).
+  const starved = nv.filter(r => r.hits / H >= T / 2 && (bumps.get(r.eip) || 0) / H < T / 2);
+  say(`no-verdict blocks entered >= ${T / 2}/epoch whose bumps stay under the bar (desk-starved): ` +
+    `${starved.length} blocks, ${pct(sum(starved, W), nvW)} of no-verdict ${unit}` +
+    (starved.length ? ` (top: ${starved.sort((a, b) => W(b) - W(a)).slice(0, 4).map(r =>
+      `${where(r.eip)} ${(r.hits / H).toFixed(0)} ent/${((bumps.get(r.eip) || 0) / H).toFixed(1)} bump per epoch`).join(', ')})` : ''));
+  // 3. absolute heat: entries per window, the "genuinely cold" question
+  const eb = [[100000, '>= 100K entries'], [10000, '10K..100K'], [1000, '1K..10K'], [100, '100..1K'], [0, '< 100']];
+  const heat = new Map(eb.map(([, k]) => [k, { w: 0, n: 0 }]));
+  for (const r of nv) { const k = eb.find(([lo]) => r.hits >= lo)[1]; heat.get(k).w += W(r); heat.get(k).n++; }
+  say(`no-verdict blocks by entries in the window (blocks, share of no-verdict ${unit}):`);
+  for (const [, k] of eb) say(`  ${k.padEnd(28)} ${String(heat.get(k).n).padStart(6)}  ${pct(heat.get(k).w, nvW).padStart(6)}`);
+  // 4. the head each unbumped block hangs off: follow the dominant predecessor
+  // until a block that was bumped (a would-be head) or has a verdict.
+  const rowOf = new Map(rows.map(r => [r.eip, r]));
+  const domPred = e => { const p = preds.get(e); if (!p) return null; p.sort((a, b) => b[1] - a[1]); return p[0][0]; };
+  const owner = new Map();
+  const ownerOf = e => {
+    let cur = e;
+    for (let i = 0; i < 24; i++) {
+      if ((bumps.get(cur) || 0) > 0 || (heads.get(cur) && cur !== e)) return cur;
+      const p = domPred(cur);
+      if (p === null || p === cur) return cur;
+      cur = p;
+    }
+    return cur;
+  };
+  for (const r of nv) {
+    const o = ownerOf(r.eip);
+    const g = owner.get(o) || { w: 0, n: 0 };
+    g.w += W(r); g.n++;
+    owner.set(o, g);
+  }
+  const ownerCls = o => {
+    const h = heads.get(o);
+    if (h) return verdict(h);
+    return (bumps.get(o) || 0) > 0 ? `bumped ${((bumps.get(o) || 0) / H).toFixed(1)}/ep` : 'unbumped';
+  };
+  const byCls = {};
+  for (const [o, g] of owner) {
+    const c = ownerCls(o).replace(/^bumped .*/, 'a bumped no-verdict head');
+    byCls[c] = (byCls[c] || 0) + g.w;
+  }
+  say(`no-verdict ${unit} by the block they hang off (dominant-predecessor walk to a bumped block or a verdict):`);
+  for (const [c, w] of Object.entries(byCls).sort((a, b) => b[1] - a[1])) say(`  ${c.padEnd(30)} ${pct(w, nvW).padStart(6)}`);
+  say(`top ${TOP} would-be heads by the no-verdict ${unit} hanging off them (share | blocks | bumps/epoch | entries/epoch):`);
+  for (const [o, g] of [...owner].sort((a, b) => b[1].w - a[1].w).slice(0, TOP)) {
+    const r = rowOf.get(o);
+    say(`  ${pct(g.w, nvW).padStart(6)} ${String(g.n).padStart(4)}  ${((bumps.get(o) || 0) / H).toFixed(1).padStart(7)}  ` +
+      `${((r ? r.hits : 0) / H).toFixed(1).padStart(7)}  ${where(o).padEnd(26)} ${ownerCls(o).padEnd(24)} ${firstInsn(o)}`);
+  }
+}
+
 // ---- coverage against a histogram window ----------------------------------
 const verdict = h => !h ? 'no-verdict' : h.live ? 'live' : h.poor.length ? 'poor'
   : Object.keys(h.declines).length ? `declined:${h.last}` : h.last || 'seen';
@@ -489,6 +593,7 @@ if (hist) {
     say(`  ${v.padEnd(28)} ${(100 * n / total).toFixed(1).padStart(5)}%` +
       (insnsOf ? ` | ${(100 * (insByVerdict[v] || 0) / Math.max(1, insTotal)).toFixed(1).padStart(5)}%` : ''));
   }
+  if (hist.gate && hist.edges) gateSplit(rows, insnsOf, total);
   // --verdict=V lists only that verdict's blocks (e.g. poor, no-verdict)
   const only = flag('verdict', null);
   const list = rows.filter(r => !only || r.v === only);

@@ -104,3 +104,10 @@ Loader stub at 110:0152 (load segment 110, header SS:SP = 004F:0100, i.e.
 
 The earlier note "something overwrote the extender's open-file code at linear
 1396h" was a misreading: that is the stub's own `pop dword [0x296]`.
+
+## Host cost on the compiled paged path (2026-12-12, dos-paged)
+
+The extender's paged code compiles now (dos-on-desktop.md fix 30): 287 host
+CPU ms per guest second at 7 MIPS on the headless box (JS blocks: ~2300),
+621 at 20; M1 Chrome at 25 MIPS spends 625 + 13 ms (36% spare), so 25 is the
+setting. The intro's progress follows MIPS; changed frames stay ~13-14.

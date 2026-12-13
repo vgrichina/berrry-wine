@@ -16,6 +16,9 @@ const STATUS = Object.freeze({ ok: 0, notPresent: 1, protection: 2, backing: 3 }
 
 function helpers(isa, physicalBus = false) {
   const wat = `
+;; The PDE and PTE addresses the last walk read (for $pg_xlate's table marks).
+(global $pg_last_dp (mut i32) (i32.const 0))
+(global $pg_last_tp (mut i32) (i32.const 0))
 (func $page_result (param $address i32) (param $status i32) (param $error i32) (result i64)
   (i64.or (i64.extend_i32_u (local.get $address))
     (i64.shl (i64.extend_i32_u
@@ -49,6 +52,7 @@ function helpers(isa, physicalBus = false) {
     (local.get $a20)))
   (if (i32.eqz (call $page_table_ram (local.get $dp))) (then
     (return (call $page_result (local.get $dp) (i32.const ${STATUS.backing}) (i32.const 0)))))
+  (global.set $pg_last_dp (local.get $dp))
   (local.set $de (i32.load (local.get $dp)))
   (if (i32.eqz (i32.and (local.get $de) (i32.const 1))) (then
     (return (call $page_result (local.get $linear) (i32.const ${STATUS.notPresent}) (local.get $error)))))
@@ -58,6 +62,7 @@ function helpers(isa, physicalBus = false) {
     (local.get $a20)))
   (if (i32.eqz (call $page_table_ram (local.get $tp))) (then
     (return (call $page_result (local.get $tp) (i32.const ${STATUS.backing}) (i32.const 0)))))
+  (global.set $pg_last_tp (local.get $tp))
   (local.set $te (i32.load (local.get $tp)))
   (if (i32.eqz (i32.and (local.get $te) (i32.const 1))) (then
     (return (call $page_result (local.get $linear) (i32.const ${STATUS.notPresent}) (local.get $error)))))
@@ -90,12 +95,21 @@ function helpers(isa, physicalBus = false) {
     '(i32.const 1)')
     .replace(/\(i32.load \(local.get \$(dp|tp)\)\)/g, '(call $page_phys_read (local.get $$$1))')
     .replace(/\(i32.store \(local.get \$(dp|tp)\)/g, '(call $page_phys_write (local.get $$$1)') + `
+;; Page-table entries are dwords at 4-aligned addresses, so one in ordinary
+;; RAM is one plain access. A walk rewrites its entries only to set A/D bits;
+;; an entry that already has them is not written again, and the write never
+;; goes through the guest store path: CODE_BITMAP marks the PDEs/PTEs compiled
+;; code depends on (dos-loop.js), and the walker's own A/D update is not the
+;; guest changing a translation.
 (func $page_phys_read (param $p i32) (result i32)
+  (if (call $pg_ram_page (local.get $p)) (then (return (i32.load (local.get $p)))))
   (i32.or (i32.or (call $rd8phys (local.get $p))
     (i32.shl (call $rd8phys (i32.add (local.get $p) (i32.const 1))) (i32.const 8)))
     (i32.or (i32.shl (call $rd8phys (i32.add (local.get $p) (i32.const 2))) (i32.const 16))
       (i32.shl (call $rd8phys (i32.add (local.get $p) (i32.const 3))) (i32.const 24)))))
 (func $page_phys_write (param $p i32) (param $v i32)
+  (if (i32.eq (call $page_phys_read (local.get $p)) (local.get $v)) (then (return)))
+  (if (call $pg_ram_page (local.get $p)) (then (i32.store (local.get $p) (local.get $v)) (return)))
   (call $wr8phys (local.get $p) (local.get $v))
   (call $wr8phys (i32.add (local.get $p) (i32.const 1)) (i32.shr_u (local.get $v) (i32.const 8)))
   (call $wr8phys (i32.add (local.get $p) (i32.const 2)) (i32.shr_u (local.get $v) (i32.const 16)))
@@ -111,11 +125,35 @@ function unpack(result) {
 // A checked accessor aborts the WASM invocation, rather than returning a dummy
 // address that a caller could accidentally dereference. The host distinguishes
 // this architectural unwind from unrelated traps using pg_pending.
-function runtime(isa, state, fpu) {
+// THE CHECKPOINT IS TWO-TIERED. A paged block checkpoints at every restart
+// mark, and saving all ~100 machine globals there was 22% of Quake's host
+// time. Most of them -- descriptor caches, control registers, the IDT/GDT,
+// mouse and PIC state -- change a few times a second. So a mark
+// (`$pg_checkpoint_hot`) saves the HOT globals below and the cold ones only
+// when `$pg_cold_dirty` says one was written since they were last saved.
+// `coldWrites` flags every `global.set` of a cold global in the finished
+// module text, host setters and rollback included, so whether a name is hot
+// is a cost question only: a cold global written often just makes marks full.
+const HOT = new Set(['ip', 'gip', 'exitwhy', 'steps', 'left', 'halt', 'flags',
+  'fa', 'fb', 'fu', 'fr', 'fw', 'fcf', 'fop', 'f_def', 'f_res', 'fsw', 'fcw', 'ftop', 'ftag',
+  'smc', 'smclo', 'smchi', 'rtop', 'edgelook']);
+function savedGlobals(isa, state, fpu) {
   const regs = [...new Set(state)].filter(x => !isa.REG16.includes(x) && !isa.SEG.includes(x)
     && !['esb', 'csb', 'ssb', 'dsb', 'fsb', 'gsb'].includes(x));
-  const saved = regs.map(x => [x, 'i32']).concat(fpu.map(x => [x, 'f64']));
+  return regs.map(x => [x, 'i32']).concat(fpu.map(x => [x, 'f64']));
+}
+const isHot = ([x, t]) => t === 'f64' || HOT.has(x);
+// The VGA control block's live bytes: everything up to the last graphics
+// controller register (isa.js VGA_CTL_GC, nine words). The checkpoint copies
+// only these; the rest of its 0x100 is unused.
+const vgaLive = isa => (isa.VGA_CTL_GC + 9 * 4 - isa.VGA_CTL + 7) & ~7;
+const copy64 = (to, from, n) => Array.from({ length: n / 8 }, (_, i) =>
+  `(i64.store (i32.const ${to + i * 8}) (i64.load (i32.const ${from + i * 8})))`).join('\n  ');
+function runtime(isa, state, fpu) {
+  const saved = savedGlobals(isa, state, fpu);
+  const hot = saved.filter(isHot), cold = saved.filter(x => !isHot(x));
   return `
+(global $pg_cold_dirty (mut i32) (i32.const 1))
 (global $pg_pending (mut i32) (i32.const 0))
 (global $pg_bus_address (mut i32) (i32.const 0))
 (global $pg_authorized (mut i32) (i32.const 0))
@@ -132,23 +170,76 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
 (func $pg_checkpoint (export "pg_checkpoint")
   (global.set $pg_undo_n (i32.const 0))
   (memory.copy (i32.const ${isa.PAGE_REG_SAVE}) (i32.const ${isa.REGFILE_SEL}) (i32.const ${isa.REGFILE_SIZE}))
-  (memory.copy (i32.const ${isa.PAGE_CTL_SAVE}) (i32.const ${isa.VGA_CTL}) (i32.const 0x100))
-  ${saved.map(([x]) => `(global.set $pg_save_${x} (global.get $${x}))`).join('\n  ')})
+  (memory.copy (i32.const ${isa.PAGE_CTL_SAVE}) (i32.const ${isa.VGA_CTL}) (i32.const ${vgaLive(isa)}))
+  ${saved.map(([x]) => `(global.set $pg_save_${x} (global.get $${x}))`).join('\n  ')}
+  (global.set $pg_cold_dirty (i32.const 0)))
+(func $pg_checkpoint_hot
+  (global.set $pg_undo_n (i32.const 0))
+  ;; Unrolled: memory.copy is a runtime call in V8, twice per restart mark.
+  ${copy64(isa.PAGE_REG_SAVE, isa.REGFILE_SEL, isa.REGFILE_SIZE)}
+  ${copy64(isa.PAGE_CTL_SAVE, isa.VGA_CTL, vgaLive(isa))}
+  (if (global.get $pg_cold_dirty) (then
+    ${cold.map(([x]) => `(global.set $pg_save_${x} (global.get $${x}))`).join('\n    ')}
+    (global.set $pg_cold_dirty (i32.const 0))))
+  ${hot.map(([x]) => `(global.set $pg_save_${x} (global.get $${x}))`).join('\n  ')})
 (func $pg_rollback (export "pg_rollback")
   (local $p i32)
+  (local $a i32) (local $n i32)
+  ;; Entries are [address, old value, width], undone newest first.
   (block $done (loop $undo
     (br_if $done (i32.eqz (global.get $pg_undo_n)))
-    (global.set $pg_undo_n (i32.sub (global.get $pg_undo_n) (i32.const 8)))
+    (global.set $pg_undo_n (i32.sub (global.get $pg_undo_n) (i32.const 12)))
     (local.set $p (i32.add (i32.const ${isa.PAGE_UNDO_BASE}) (global.get $pg_undo_n)))
-    (i32.store8 (i32.load (local.get $p)) (i32.load offset=4 (local.get $p)))
+    (local.set $a (i32.load (local.get $p)))
+    (local.set $n (i32.load offset=8 (local.get $p)))
+    (if (i32.eq (local.get $n) (i32.const 4))
+      (then (i32.store (local.get $a) (i32.load offset=4 (local.get $p))))
+      (else (if (i32.eq (local.get $n) (i32.const 2))
+        (then (i32.store16 (local.get $a) (i32.load offset=4 (local.get $p))))
+        (else (i32.store8 (local.get $a) (i32.load offset=4 (local.get $p)))))))
     (br $undo)))
+  ;; A rolled-back store may have been a page-table write the TLB already
+  ;; acted on (or the walker's own A/D bits): start the TLB over.
+  (call $tlb_flush)
   (memory.copy (i32.const ${isa.REGFILE_SEL}) (i32.const ${isa.PAGE_REG_SAVE}) (i32.const ${isa.REGFILE_SIZE}))
-  (memory.copy (i32.const ${isa.VGA_CTL}) (i32.const ${isa.PAGE_CTL_SAVE}) (i32.const 0x100))
+  (memory.copy (i32.const ${isa.VGA_CTL}) (i32.const ${isa.PAGE_CTL_SAVE}) (i32.const ${vgaLive(isa)}))
   ${saved.map(([x]) => `(global.set $${x} (global.get $pg_save_${x}))`).join('\n  ')})
-(func $pg_address (export "pg_probe") (param $linear i32) (param $write i32) (param $user i32) (result i32)
-  (local $r i64) (local $tag i32)
-  (if (i32.eqz (call $pg_on)) (then
-    (return (i32.and (local.get $linear) (global.get $linmask)))))
+;; THE TLB (isa.js PG_TLB). A hit is a translation the walker made since the
+;; last flush, for this CPL class and access kind; a write entry also promises
+;; the page is ordinary RAM with no compiled code and no page table in it, so
+;; whoever hits it may store straight to memory. Everything else walks
+;; ($page_translate, which sets A/D exactly as before) and fills on the way.
+;; Flushed on CR3 writes, paging switches, A20 changes, every write that
+;; changes a PDE/PTE, any page newly seen holding one, any page newly holding
+;; compiled code, and rollback: the only translations it can keep are ones a
+;; TLB-less walk would also make.
+(global $tlb_gen (mut i32) (i32.const 1))
+(func $tlb_flush (export "tlb_flush")
+  (global.set $tlb_gen (i32.add (global.get $tlb_gen) (i32.const 1)))
+  (if (i32.gt_u (global.get $tlb_gen) (i32.const 4095)) (then
+    (global.set $tlb_gen (i32.const 1))
+    (memory.fill (i32.const ${isa.PG_TLB}) (i32.const 0) (i32.const ${isa.PG_TLB_SIZE})))))
+(func (export "tlb_gen") (result i32) (global.get $tlb_gen))
+;; Ordinary RAM: inside guest memory and outside the VGA window.
+(func $pg_ram_page (param $p i32) (result i32)
+  (i32.and (i32.lt_u (local.get $p) (i32.const ${isa.GUEST_RAM_SIZE}))
+    (i32.ge_u (i32.sub (local.get $p) (i32.const 0xa0000)) (i32.const 0x20000))))
+;; A page the walker read a PDE/PTE from. The first time, every write entry
+;; that might cover it goes.
+(func $pg_mark_table (param $p i32) (local $a i32)
+  (if (i32.ge_u (local.get $p) (i32.const ${isa.GUEST_RAM_SIZE})) (then (return)))
+  (local.set $a (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12))))
+  (if (i32.eqz (i32.and (i32.load8_u (local.get $a)) (i32.const 1))) (then
+    (i32.store8 (local.get $a) (i32.or (i32.load8_u (local.get $a)) (i32.const 1)))
+    (call $tlb_flush))))
+(func $pg_xlate (param $linear i32) (param $write i32) (param $user i32) (result i32)
+  (local $e i32) (local $r i64) (local $tag i32) (local $p i32)
+  (local.set $e (i32.add (i32.const ${isa.PG_TLB})
+    (i32.or (i32.or (i32.shl (local.get $user) (i32.const 14)) (i32.shl (local.get $write) (i32.const 13)))
+      (i32.shl (i32.and (i32.shr_u (local.get $linear) (i32.const 12)) (i32.const ${isa.PG_TLB_ENTRIES - 1})) (i32.const 3)))))
+  (if (i32.eq (i32.load (local.get $e))
+        (i32.or (i32.and (local.get $linear) (i32.const 0xfffff000)) (global.get $tlb_gen)))
+    (then (return (i32.or (i32.load offset=4 (local.get $e)) (i32.and (local.get $linear) (i32.const 0xfff))))))
   (local.set $r (call $page_translate (global.get $cr3) (local.get $linear)
     (local.get $write) (local.get $user)
     (i32.ne (global.get $linmask) (i32.const 0xfffff))))
@@ -161,14 +252,28 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
       (else (global.set $cr2 (local.get $linear))))
     (global.set $errc (i32.shr_u (local.get $tag) (i32.const 8)))
     (unreachable)))
-  (i32.wrap_i64 (local.get $r)))
+  (local.set $p (i32.wrap_i64 (local.get $r)))
+  (call $pg_mark_table (global.get $pg_last_dp))
+  (call $pg_mark_table (global.get $pg_last_tp))
+  (if (call $pg_ram_page (local.get $p)) (then
+    (if (i32.or (i32.eqz (local.get $write))
+          (i32.eqz (i32.load8_u (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12))))))
+      (then
+        (i32.store (local.get $e)
+          (i32.or (i32.and (local.get $linear) (i32.const 0xfffff000)) (global.get $tlb_gen)))
+        (i32.store offset=4 (local.get $e) (i32.and (local.get $p) (i32.const 0xfffff000)))))))
+  (local.get $p))
+(func $pg_address (export "pg_probe") (param $linear i32) (param $write i32) (param $user i32) (result i32)
+  (if (i32.eqz (call $pg_on)) (then
+    (return (i32.and (local.get $linear) (global.get $linmask)))))
+  (call $pg_xlate (local.get $linear) (i32.ne (local.get $write) (i32.const 0)) (i32.ne (local.get $user) (i32.const 0))))
 ;; A paged block (paging-exec.js) runs several decoded instructions in one
 ;; invocation with this between them: each instruction is restartable from
 ;; its own checkpoint, and $pg_insn_ip names the one a fault belongs to.
 (global $pg_insn_ip (mut i32) (i32.const 0))
 (func $pg_mark_insn (param $ip i32)
   (global.set $pg_insn_ip (local.get $ip))
-  (call $pg_checkpoint))
+  (call $pg_checkpoint_hot))
 (func (export "pg_insn_ip") (result i32) (global.get $pg_insn_ip))
 ;; The physical span of the running paged block's code. A paged block may
 ;; branch back to its own head without handing back (paging-exec.js), so a
@@ -226,6 +331,14 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
     (unreachable))))
 (func $pg_read (export "pg_read") (param $linear i32) (param $n i32) (param $user i32) (result i32)
   (local $i i32) (local $v i32) (local $p i32)
+  ;; Inside one page: one translation, and one load when it is plain RAM.
+  (if (i32.le_u (i32.and (local.get $linear) (i32.const 0xfff)) (i32.sub (i32.const 0x1000) (local.get $n))) (then
+    (local.set $p (call $pg_address (local.get $linear) (i32.const 0) (local.get $user)))
+    (if (i32.and (call $pg_ram_page (local.get $p))
+          (i32.le_u (i32.and (local.get $p) (i32.const 0xfff)) (i32.sub (i32.const 0x1000) (local.get $n)))) (then
+      (if (i32.eq (local.get $n) (i32.const 4)) (then (return (i32.load (local.get $p)))))
+      (if (i32.eq (local.get $n) (i32.const 2)) (then (return (i32.load16_u (local.get $p)))))
+      (return (i32.load8_u (local.get $p)))))))
   (loop $byte
     (local.set $p (call $pg_address (i32.add (local.get $linear) (local.get $i)) (i32.const 0) (local.get $user)))
     (local.set $v (i32.or (local.get $v) (i32.shl
@@ -233,21 +346,35 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
     (local.set $i (i32.add (local.get $i) (i32.const 1)))
     (br_if $byte (i32.lt_u (local.get $i) (local.get $n))))
   (local.get $v))
-(func $pg_log_byte (param $p i32) (local $j i32)
-  (if (i32.ge_u (global.get $pg_undo_n) (i32.const ${isa.PAGE_UNDO_SIZE})) (then (unreachable)))
+;; The restart journal: [address, old value, width] per store since the last
+;; checkpoint, undone newest first by $pg_rollback.
+(func $pg_log (param $p i32) (param $n i32) (local $j i32)
+  (if (i32.ge_u (global.get $pg_undo_n) (i32.const ${isa.PAGE_UNDO_SIZE - 12})) (then (unreachable)))
   (local.set $j (i32.add (i32.const ${isa.PAGE_UNDO_BASE}) (global.get $pg_undo_n)))
   (i32.store (local.get $j) (local.get $p))
-  (i32.store offset=4 (local.get $j) (i32.load8_u (local.get $p)))
-  (global.set $pg_undo_n (i32.add (global.get $pg_undo_n) (i32.const 8))))
+  (i32.store offset=4 (local.get $j)
+    (if (result i32) (i32.eq (local.get $n) (i32.const 4)) (then (i32.load (local.get $p)))
+      (else (if (result i32) (i32.eq (local.get $n) (i32.const 2)) (then (i32.load16_u (local.get $p)))
+        (else (i32.load8_u (local.get $p)))))))
+  (i32.store offset=8 (local.get $j) (local.get $n))
+  (global.set $pg_undo_n (i32.add (global.get $pg_undo_n) (i32.const 12))))
 (func $pg_log_physical (param $p i32)
   ;; Journal backing bytes directly: an extra VGA bus read would change the
   ;; latch which the real guest write is about to consume.
   (if (i32.eq (i32.or (i32.and (local.get $p) (i32.const 0xfff0000)) (i32.const 1))
       (i32.load (i32.const ${isa.VGA_CTL_KEY})))
-    (then ${[0,1,2,3].map(i => `(call $pg_log_byte (call $vga_plane (i32.const ${i}) (local.get $p)))`).join('\n      ')})
-    (else (call $pg_log_byte (local.get $p)))))
+    (then ${[0,1,2,3].map(i => `(call $pg_log (call $vga_plane (i32.const ${i}) (local.get $p)) (i32.const 1))`).join('\n      ')})
+    (else (call $pg_log (local.get $p) (i32.const 1)))))
+(func $pg_smc_note (param $p i32)
+  (if (i32.eq (global.get $smc) (i32.const 2))
+    (then
+      (if (i32.lt_u (local.get $p) (global.get $smclo)) (then (global.set $smclo (local.get $p))))
+      (if (i32.gt_u (local.get $p) (global.get $smchi)) (then (global.set $smchi (local.get $p)))))
+    (else (global.set $smclo (local.get $p)) (global.set $smchi (local.get $p))))
+  (global.set $smc (i32.const 2)))
 (func $pg_write (export "pg_write") (param $linear i32) (param $n i32) (param $v i32) (param $user i32)
   (local $i i32) (local $p i32) (local $p0 i32) (local $p1 i32) (local $p2 i32) (local $p3 i32)
+  (local $fl i32) (local $w i32) (local $old i32) (local $new i32)
   (if (i32.or (i32.eqz (local.get $n)) (i32.gt_u (local.get $n) (i32.const 4))) (then (unreachable)))
   ;; Preflight every byte before publishing any part of a scalar write.
   ;; Freeze these physical addresses: a store can overwrite its own PTE.
@@ -263,16 +390,22 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
         (i32.eq (local.get $i) (i32.const 2))) (i32.eq (local.get $i) (i32.const 1)))
       (i32.eqz (local.get $i))))
     (call $pg_log_physical (local.get $p))
+    (local.set $fl (i32.const 0))
+    (if (i32.lt_u (local.get $p) (i32.const ${isa.GUEST_RAM_SIZE})) (then
+      (local.set $fl (i32.load8_u (i32.add (i32.const ${isa.PG_FLAGS}) (i32.shr_u (local.get $p) (i32.const 12)))))))
+    (local.set $w (i32.and (local.get $p) (i32.const -4)))
+    (if (i32.and (local.get $fl) (i32.const 1)) (then (local.set $old (i32.load (local.get $w)))))
     (call $wr8phys (local.get $p) (i32.shr_u (local.get $v) (i32.shl (local.get $i) (i32.const 3))))
+    ;; A page-table byte: a changed entry ends every translation made from it.
+    ;; (A PDE/PTE compiled code depends on is also marked in CODE_BITMAP by the
+    ;; host, so $wr8phys raises $smc for it and the host re-walks the code.)
+    (if (i32.and (local.get $fl) (i32.const 1)) (then
+      (local.set $new (i32.load (local.get $w)))
+      (if (i32.ne (local.get $old) (local.get $new)) (then
+        (call $tlb_flush)))))
     (if (i32.lt_u (i32.sub (local.get $p) (global.get $pg_code_lo))
                   (i32.sub (global.get $pg_code_hi) (global.get $pg_code_lo)))
-      (then
-        (if (i32.eq (global.get $smc) (i32.const 2))
-          (then
-            (if (i32.lt_u (local.get $p) (global.get $smclo)) (then (global.set $smclo (local.get $p))))
-            (if (i32.gt_u (local.get $p) (global.get $smchi)) (then (global.set $smchi (local.get $p)))))
-          (else (global.set $smclo (local.get $p)) (global.set $smchi (local.get $p))))
-        (global.set $smc (i32.const 2))))
+      (then (call $pg_smc_note (local.get $p))))
     (local.set $i (i32.add (local.get $i) (i32.const 1)))
     (br_if $byte (i32.lt_u (local.get $i) (local.get $n)))))
 `;
@@ -314,4 +447,31 @@ function systemLoads(wat, names, isa) {
     }).join('');
 }
 
-module.exports = { STATUS, helpers, unpack, runtime, systemLoads };
+// Every `(global.set $X v)` of a cold checkpointed global X, anywhere in the
+// module, becomes `(call $pg_cset_X v)`, which also sets `$pg_cold_dirty`
+// when v differs (see HOT above). Only a change counts: Quake reloads DS and
+// ES with the selector they already hold all the time, and every reload
+// rewrites the descriptor cache with the same values.
+function replayWrites(module, isa, state, fpu) {
+  const end = module.lastIndexOf(')');
+  if (end < 0 || module.slice(end + 1).trim()) throw Error('replayWrites: not a module');
+  const [body, helpers] = coldWrites(module.slice(0, end), isa, state, fpu);
+  return body + helpers + '\n' + module.slice(end);
+}
+function coldWrites(wat, isa, state, fpu) {
+  const cold = new Set(savedGlobals(isa, state, fpu).filter(x => !isHot(x)).map(([x]) => x));
+  if (/[^(\w]global\.set\s/.test(wat.replace(/;;[^\n]*/g, ''))) throw Error('coldWrites: an unfolded global.set');
+  const types = new Map(savedGlobals(isa, state, fpu));
+  const used = new Set();
+  const out = wat.replace(/\(global\.set \$([\w.]+)(?=\s)/g, (m, x) => {
+    if (!cold.has(x)) return m;
+    used.add(x);
+    return `(call $pg_cset_${x}`;
+  });
+  return [out, [...used].map(x => `
+(func $pg_cset_${x} (param $v ${types.get(x)})
+  (if (${types.get(x)}.ne (local.get $v) (global.get $${x})) (then
+    (global.set $${x} (local.get $v)) (global.set $pg_cold_dirty (i32.const 1)))))`).join('')];
+}
+
+module.exports = { STATUS, helpers, unpack, runtime, systemLoads, replayWrites };
