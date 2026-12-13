@@ -7757,18 +7757,18 @@
   ;; HDC = 0x200000 + slot_index (unique range, doesn't conflict with hwnd-based DCs)
   (func $handle_IDirectDrawSurface_GetDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $slot i32) (local $hdc i32) (local $state i32) (local $record i32)
+    (local $out_byte i32)
     (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
     (if (i32.eqz (local.get $entry)) (then
       (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
       (return)))
     ;; Validate the complete HDC output before allocating a lock or changing
-    ;; GPU/GDI ownership. gs32 supports mapped split pages, but a missing page
-    ;; must fail without a guest access fault or a partially written handle.
-    (if (i32.or
-          (i32.or (i32.eqz (local.get $arg1)) (i32.gt_u (local.get $arg1) (i32.const -4)))
-          (i32.or (i32.eqz (call $guest_addr_mapped (local.get $arg1)))
-            (i32.eqz (call $guest_addr_mapped (i32.add (local.get $arg1) (i32.const 3)))))) (then
+    ;; GPU/GDI ownership. Shared bytes belong to the system-heap authority,
+    ;; not the process page table. Reuse GetCaps' checked byte/span validation:
+    ;; ordinary missing pages return INVALIDPARAMS; invalid shared accesses
+    ;; keep the authority's existing fault contract, before any allocation.
+    (if (i32.eqz (call $ddcaps_span_valid (local.get $arg1) (i32.const 4))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
       (return)))
@@ -7800,7 +7800,18 @@
         (call $gs32 (i32.add (local.get $record) (i32.const 4)) (local.get $hdc))
         (call $gs32 (i32.add (local.get $record) (i32.const 8)) (i32.const 2)) ;; DC whole lock
         (i32.store offset=32 (local.get $state) (local.get $record))
-        (call $gs32 (local.get $arg1) (local.get $hdc))
+        ;; A valid output DWORD may span adjacent live shared allocations.
+        ;; All four bytes were admitted above; a shared scalar gs32 would
+        ;; incorrectly require one allocation to contain the entire DWORD.
+        ;; Ordinary gs32 retains its non-affine guest-page writeback.
+        (if (call $shared_heap_address (local.get $arg1))
+          (then
+            (loop $publish
+              (call $gs8 (i32.add (local.get $arg1) (local.get $out_byte))
+                (i32.shr_u (local.get $hdc) (i32.shl (local.get $out_byte) (i32.const 3))))
+              (local.set $out_byte (i32.add (local.get $out_byte) (i32.const 1)))
+              (br_if $publish (i32.lt_u (local.get $out_byte) (i32.const 4)))))
+          (else (call $gs32 (local.get $arg1) (local.get $hdc))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))) ;; DD_OK
       (else
         (call $heap_free (local.get $record))
