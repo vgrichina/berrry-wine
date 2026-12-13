@@ -301,6 +301,13 @@ function genTerminators() {
   (global.set $steps (i32.add (global.get $steps) (i32.const 1)))
   (call $pg_mark_insn (local.get $t0))
 `);
+// A paged block head that is not its program's entry: [own ip]. A mark only
+// every so many heads (paging.js $pg_head).
+  h('pg_head', 1, `
+  ${ops(1)}
+  (global.set $steps (i32.add (global.get $steps) (i32.const 1)))
+  (call $pg_head_mark (local.get $t0))
+`);
 
 // HLT: [own ip][next ip]. HLT is privileged: outside real mode at CPL > 0
 // (V86 included) it is #GP(0) at the HLT itself. DPMI hosts rely on exactly
@@ -317,6 +324,16 @@ function genTerminators() {
         (i32.or (call $pg_on) (i32.ne (call $idtgate (i32.const 13)) (i32.const 0))))
     (then
       (global.set $errc (i32.const 0))
+      ;; Paged: the module delivers the #GP itself when it can (fix 31) --
+      ;; DPMI hosts' HLT callback pages (Jazz Jackrabbit: ~11K a guest second).
+      (if (call $pg_on) (then
+        (local.set $t2 (call $pg_deliver (i32.const 13) (local.get $t0) (i32.const 0)))
+        (if (local.get $t2) (then
+          (global.set $exitwhy (i32.const ${EXIT_WHY.int}))
+          (if (i32.eq (local.get $t2) (i32.const 2)) (then
+            (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)) (return)))
+          ${GO_LOOKUP('int')}
+          (return)))))
       (call $fault (i32.const 13) (local.get $t0)))
     (else
       (global.set $gip (local.get $t1))
@@ -1623,15 +1640,33 @@ function genExtras() {
       ${GO_LOOKUP('int')})
     (else
       (call $faultsw (local.get $t0) (local.get $t1) (local.get $t2))
-      (if (call $pg_on) (then (return)))
+      ;; Paged: posted (0) stops as $fault left it; delivered in another
+      ;; space (2) stops here; delivered in this one (1) runs on.
+      (if (call $pg_on) (then
+        (if (i32.ne (global.get $pg_wres) (i32.const 1)) (then
+          (if (global.get $pg_wres) (then
+            (global.set $exitwhy (i32.const ${EXIT_WHY.int}))
+            (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))))
+          (global.set $pg_wres (i32.const 0))
+          (return)))
+        (global.set $pg_wres (i32.const 0))
+        (global.set $exitwhy (i32.const ${EXIT_WHY.int}))))
       (if (i32.eq (global.get $exitwhy) (i32.const ${EXIT_WHY.int}))
         (then (global.set $halt (i32.const 0)) ${GO_LOOKUP('int')}))))
 `);
   h('iret', 1, `
   ${ops(1)}
+  ;; Paged: $pg_iret, or posted for the host's replay (0).
   (if (call $pg_on) (then
-    (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 2))
-    (global.set $halt (i32.const 1)) (return)))
+    (local.set $t3 (call $pg_iret (i32.const 2)))
+    (if (i32.eqz (local.get $t3)) (then
+      (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 2))
+      (global.set $halt (i32.const 1)) (return)))
+    (global.set $exitwhy (i32.const ${EXIT_WHY.iret}))
+    (if (i32.eq (local.get $t3) (i32.const 2)) (then
+      (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)) (return)))
+    ${GO_LOOKUP('iret')})
+  (else
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
     (then (call $pm_nt_iret (local.get $t0)) (return)))
   (if (call $pm_iret_host (i32.const 2) (local.get $t0)) (then (return)))
@@ -1655,7 +1690,7 @@ function genExtras() {
                        (i32.ne (i32.and (global.get $flags) (i32.const ${1 << isa.F.IF}))
                                (i32.const 0))))
     (then (global.set $exitwhy (i32.const ${EXIT_WHY.iret})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)))
-    (else ${GO_LOOKUP('iret')}))
+    (else ${GO_LOOKUP('iret')}))))
 `);
   // IRETD. The frame is three dwords, and the selector is the low half of the
   // middle one -- the upper half is pushed and popped but means nothing.
@@ -1673,9 +1708,17 @@ function genExtras() {
   // that guard the guest's own IRETs would drop it back out on the first one.
   h('iret32', 1, `
   ${ops(1)}
+  ;; Paged: $pg_iret, or posted for the host's replay (0).
   (if (call $pg_on) (then
-    (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 4))
-    (global.set $halt (i32.const 1)) (return)))
+    (local.set $t3 (call $pg_iret (i32.const 4)))
+    (if (i32.eqz (local.get $t3)) (then
+      (global.set $pg_vector (i32.const -2)) (global.set $pg_return (i32.const 4))
+      (global.set $halt (i32.const 1)) (return)))
+    (global.set $exitwhy (i32.const ${EXIT_WHY.iret}))
+    (if (i32.eq (local.get $t3) (i32.const 2)) (then
+      (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)) (return)))
+    ${GO_LOOKUP('iret')})
+  (else
   (if (i32.and (call $pm_active) (i32.ne (i32.and (global.get $flags) (i32.const 0x4000)) (i32.const 0)))
     (then (call $pm_nt_iret (local.get $t0)) (return)))
   (if (call $pm_iret_host (i32.const 4) (local.get $t0)) (then (return)))
@@ -1707,7 +1750,7 @@ function genExtras() {
                        (i32.ne (i32.and (global.get $flags) (i32.const ${1 << isa.F.IF}))
                                (i32.const 0))))
     (then (global.set $exitwhy (i32.const ${EXIT_WHY.iret})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)))
-    (else ${GO_LOOKUP('iret')}))))
+    (else ${GO_LOOKUP('iret')}))))))
 `);
 }
 
@@ -1861,7 +1904,7 @@ function genStrings() {
       ${body(w, sz)}
       (drop (call ${dec}))
       (global.set $steps (i32.sub (global.get $steps) (i32.const 1)))
-      (if (call $pg_on) (then (call $pg_checkpoint_hot)))
+      (if (call $pg_on) (then (call $pg_rep_mark)))
       (br $l)))`;
         }
         for (const rep of (isCompare ? ['rep', 'repne'] : ['rep'])) {
@@ -1874,7 +1917,7 @@ function genStrings() {
       ${body(w, sz)}
       (drop (call ${dec}))
       (global.set $steps (i32.sub (global.get $steps) (i32.const 1)))
-      (if (call $pg_on) (then (call $pg_checkpoint_hot)))
+      (if (call $pg_on) (then (call $pg_rep_mark)))
       ${isCompare ? `(br_if $done (i32.ne ${bit(F.ZF)} (i32.const ${zWant})))` : ''}
       (br $l)))
 `);
@@ -6068,7 +6111,10 @@ ${memAccessors()}
 ;; because the handler has to be able to decode it -- hence the third operand.
 (func $faultsw (param $vec i32) (param $next i32) (param $ip i32)
   (local $g i32)
-  (if (call $pg_on) (then (call $fault (local.get $vec) (local.get $next)) (return)))
+  (if (call $pg_on) (then
+    (global.set $pg_wres (call $pg_int (local.get $vec) (local.get $next)))
+    (if (i32.eqz (global.get $pg_wres)) (then (call $fault (local.get $vec) (local.get $next))))
+    (return)))
   (if (global.get $vm86)
     (then
       (local.set $g (call $idtgate (local.get $vec)))
@@ -6091,6 +6137,364 @@ ${memAccessors()}
   (global.set $fault_kind (i32.const 1))
   (global.set $fault_fip (local.get $ip))
   (call $fault (local.get $vec) (local.get $next)))
+
+;; PAGED INT n AND IRET IN THE MODULE (docs/dos-on-desktop.md fix 31).
+;; Under paging an INT n or IRET used to post $pg_vector and stop: the host
+;; rolled the machine back to the last restart mark and paging-exec.js
+;; replayed the block, so every DPMI call, every mouse call and every IRET out
+;; of an IRQ handler paid a rollback and a block decoded in JS. These two are
+;; paging-exec.js deliver() and iret() for the shapes extenders use: 286/386
+;; interrupt and trap gates, same ring or inward through the TSS stack, out of
+;; V86, and the same-ring, outer-ring and into-V86 returns. They make the same
+;; reads, in the same order, through the same checked accessors, and write the
+;; same frame. A #PF or a segment fault on the way traps like any other paged
+;; access: the host rolls back and the replay takes the fault exactly. Every
+;; case deliver()/iret() would refuse (a DeliveryFault: bad gate, selector,
+;; limit, TSS), a task gate, NT and IRET's V86 IOPL test returns 0: the
+;; caller then posts the vector as before. Nothing either changes before that
+;; outlives the rollback the post brings. 1 = delivered, the next code is in
+;; the same address space; 2 = delivered, the space changed (the CPL class or
+;; V86), so the slice ends and the host picks the space.
+;; $pg_inwasm is the host's switch: DosSession.runPaged sets it for each
+;; compiled slice (off under TOYVM_PAGED_INT=0 or a paging-exec.js exception
+;; hook), and paging-exec.js clears it, so the oracle stays the JS path.
+(global $pg_inwasm (mut i32) (i32.const 0))
+(global $pg_wint (mut i32) (i32.const 0))
+(global $pg_wiret (mut i32) (i32.const 0))
+(func (export "set_pg_inwasm") (param $v i32) (global.set $pg_inwasm (local.get $v)))
+(func (export "pg_wint") (result i32) (global.get $pg_wint))
+(func (export "pg_wiret") (result i32) (global.get $pg_wiret))
+;; The descriptor $pg_desc read last: its address and its two dwords.
+(global $pgd_p (mut i32) (i32.const 0))
+(global $pgd_lo (mut i32) (i32.const 0))
+(global $pgd_hi (mut i32) (i32.const 0))
+;; paging-exec.js access().desc: 0 where it throws.
+(func $pg_desc (param $sel i32) (result i32)
+  (local $ldt i32) (local $index i32)
+  (local.set $ldt (i32.ne (i32.and (local.get $sel) (i32.const 4)) (i32.const 0)))
+  (local.set $index (i32.and (local.get $sel) (i32.const 0xfff8)))
+  (if (i32.or (i32.or (i32.and (i32.eqz (local.get $ldt)) (i32.eqz (local.get $index)))
+                      (i32.and (local.get $ldt) (i32.eqz (global.get $pm_ldt_valid))))
+              (i32.gt_u (i32.add (local.get $index) (i32.const 7))
+                        (select (global.get $pm_ldt_limit) (global.get $gdtl) (local.get $ldt))))
+    (then (return (i32.const 0))))
+  (global.set $pgd_p (i32.add (select (global.get $ldtb) (global.get $gdtb) (local.get $ldt)) (local.get $index)))
+  (global.set $pgd_lo (call $pg_read (global.get $pgd_p) (i32.const 4) (i32.const 0)))
+  (global.set $pgd_hi (call $pg_read (i32.add (global.get $pgd_p) (i32.const 4)) (i32.const 4) (i32.const 0)))
+  (i32.const 1))
+(func $pgd_base (param $lo i32) (param $hi i32) (result i32)
+  (i32.or (i32.or (i32.shr_u (local.get $lo) (i32.const 16))
+                  (i32.shl (i32.and (local.get $hi) (i32.const 255)) (i32.const 16)))
+          (i32.and (local.get $hi) (i32.const 0xff000000))))
+(func $pgd_limit (param $lo i32) (param $hi i32) (result i32)
+  (local $l i32)
+  (local.set $l (i32.or (i32.and (local.get $lo) (i32.const 0xffff))
+                        (i32.and (local.get $hi) (i32.const 0xf0000))))
+  (select (i32.or (i32.shl (local.get $l) (i32.const 12)) (i32.const 0xfff)) (local.get $l)
+          (i32.ne (i32.and (local.get $hi) (i32.const 0x800000)) (i32.const 0))))
+;; access().stack's bounds test (its probes are the accesses that follow):
+;; 1 when [sp, sp+bytes) fits the stack segment, sp already masked.
+(func $pg_stack_ok (param $sp i32) (param $bytes i32) (param $wide i32) (param $limit i32) (param $access i32) (result i32)
+  (local $end i64) (local $mask i64)
+  (local.set $mask (select (i64.const 0xffffffff) (i64.const 0xffff) (local.get $wide)))
+  (local.set $end (i64.sub (i64.add (i64.extend_i32_u (local.get $sp)) (i64.extend_i32_u (local.get $bytes))) (i64.const 1)))
+  (if (i64.gt_u (local.get $end) (local.get $mask)) (then (return (i32.const 0))))
+  (if (i32.and (local.get $access) (i32.const 4))
+    (then (return (i32.gt_u (local.get $sp) (local.get $limit)))))
+  (i64.le_u (local.get $end) (i64.extend_i32_u (local.get $limit))))
+
+(func $pg_int (param $vec i32) (param $ip i32) (result i32)
+  (call $pg_deliver (local.get $vec) (local.get $ip) (i32.const 1)))
+;; A fault the module raised at an instruction's start, before it changed
+;; anything (HLT's #GP(0) at CPL > 0): deliver() with RF in the saved flags
+;; for a fault vector and $errc pushed for one that takes an error code.
+(global $pg_wexc (mut i32) (i32.const 0))
+(func (export "pg_wexc") (result i32) (global.get $pg_wexc))
+(func $pg_deliver (param $vec i32) (param $ip i32) (param $soft i32) (result i32)
+  (local $gate i32) (local $lo i32) (local $hi i32) (local $type i32)
+  (local $v86 i32) (local $old i32) (local $width i32) (local $sel i32)
+  (local $cp i32) (local $clo i32) (local $chi i32) (local $level i32) (local $target i32)
+  (local $ss i32) (local $sp i32) (local $sbase i32) (local $swide i32) (local $slimit i32)
+  (local $saccess i32) (local $sdp i32) (local $inner i32) (local $tt i32) (local $tss32 i32)
+  (local $off i32) (local $t i32) (local $flags i32) (local $mask i32) (local $full i32)
+  (local $wuser i32) (local $oldcs i32) (local $oldss i32) (local $oldsp i32) (local $n i32)
+  (local $v i32) (local $k i32) (local $count i32) (local $haserr i32)
+  (if (i32.eqz (global.get $pg_inwasm)) (then (return (i32.const 0))))
+  ;; errorVectors 8 10-14, faultVectors 0 5-7 10-14 (paging-exec.js).
+  (local.set $haserr (i32.and (i32.eqz (local.get $soft))
+    (i32.ne (i32.and (i32.shr_u (i32.const 0x7d00) (i32.and (local.get $vec) (i32.const 31))) (i32.const 1)) (i32.const 0))))
+  (local.set $haserr (i32.and (local.get $haserr) (i32.lt_u (local.get $vec) (i32.const 15))))
+  (if (i32.gt_u (i32.add (i32.shl (local.get $vec) (i32.const 3)) (i32.const 7)) (global.get $idtl))
+    (then (return (i32.const 0))))
+  (local.set $gate (i32.add (global.get $idtb) (i32.shl (local.get $vec) (i32.const 3))))
+  (local.set $lo (call $pg_read (local.get $gate) (i32.const 4) (i32.const 0)))
+  (local.set $hi (call $pg_read (i32.add (local.get $gate) (i32.const 4)) (i32.const 4) (i32.const 0)))
+  (local.set $type (i32.and (i32.shr_u (local.get $hi) (i32.const 8)) (i32.const 31)))
+  (local.set $oldcs (i32.and (call $sget (i32.const 1)) (i32.const 0xffff)))
+  (local.set $oldss (i32.and (call $sget (i32.const 2)) (i32.const 0xffff)))
+  (local.set $oldsp (global.get $sp))
+  (local.set $v86 (i32.ne (global.get $vm86) (i32.const 0)))
+  (local.set $old (select (i32.const 3) (i32.and (local.get $oldcs) (i32.const 3)) (local.get $v86)))
+  ;; 286/386 interrupt and trap gates (6, 7, 14, 15) only: a task gate (5)
+  ;; and the #GP deliver() raises for anything else are the host's.
+  (if (i32.ne (i32.and (local.get $type) (i32.const 0x16)) (i32.const 6)) (then (return (i32.const 0))))
+  (if (i32.and (local.get $soft) (i32.gt_u (local.get $old) (i32.and (i32.shr_u (local.get $hi) (i32.const 13)) (i32.const 3))))
+    (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $hi) (i32.const 0x8000))) (then (return (i32.const 0))))
+  (local.set $width (select (i32.const 4) (i32.const 2) (i32.ne (i32.and (local.get $type) (i32.const 8)) (i32.const 0))))
+  (if (i32.and (local.get $v86) (i32.ne (local.get $width) (i32.const 4))) (then (return (i32.const 0))))
+  (local.set $sel (i32.shr_u (local.get $lo) (i32.const 16)))
+  (if (i32.eqz (call $pg_desc (local.get $sel))) (then (return (i32.const 0))))
+  (local.set $cp (global.get $pgd_p)) (local.set $clo (global.get $pgd_lo)) (local.set $chi (global.get $pgd_hi))
+  (if (i32.eqz (i32.and (local.get $chi) (i32.const 0x8000))) (then (return (i32.const 0))))
+  (if (i32.or (i32.ne (i32.and (local.get $chi) (i32.const 0x1800)) (i32.const 0x1800))
+              (i32.gt_u (i32.and (i32.shr_u (local.get $chi) (i32.const 13)) (i32.const 3)) (local.get $old)))
+    (then (return (i32.const 0))))
+  (local.set $level (select (local.get $old) (i32.and (i32.shr_u (local.get $chi) (i32.const 13)) (i32.const 3))
+                            (i32.ne (i32.and (local.get $chi) (i32.const 0x400)) (i32.const 0))))
+  (local.set $target (i32.or (i32.and (local.get $lo) (i32.const 0xffff))
+                             (select (i32.and (local.get $hi) (i32.const 0xffff0000)) (i32.const 0)
+                                     (i32.eq (local.get $width) (i32.const 4)))))
+  (if (i32.gt_u (local.get $target) (call $pgd_limit (local.get $clo) (local.get $chi))) (then (return (i32.const 0))))
+  (local.set $ss (local.get $oldss))
+  (local.set $sp (local.get $oldsp))
+  (local.set $sbase (call $sbase (i32.const 2)))
+  (local.set $swide (i32.eq (global.get $spm) (i32.const -1)))
+  (local.set $slimit (select (global.get $pm_ss_limit) (i32.const -1) (global.get $pm_ss_valid)))
+  (local.set $saccess (select (global.get $pm_ss_access) (i32.const 0x92) (global.get $pm_ss_valid)))
+  (local.set $inner (i32.lt_u (local.get $level) (local.get $old)))
+  (if (local.get $inner) (then
+    (if (i32.eqz (global.get $pm_tr_valid)) (then (return (i32.const 0))))
+    (local.set $tt (i32.and (global.get $pm_tr_access) (i32.const 15)))
+    (local.set $tss32 (i32.or (i32.eq (local.get $tt) (i32.const 9)) (i32.eq (local.get $tt) (i32.const 11))))
+    (if (i32.and (i32.eqz (local.get $tss32))
+                 (i32.and (i32.ne (local.get $tt) (i32.const 1)) (i32.ne (local.get $tt) (i32.const 3))))
+      (then (return (i32.const 0))))
+    (local.set $off (select (i32.add (i32.const 4) (i32.shl (local.get $level) (i32.const 3)))
+                            (i32.add (i32.const 2) (i32.shl (local.get $level) (i32.const 2))) (local.get $tss32)))
+    (if (i32.gt_u (i32.add (local.get $off) (select (i32.const 5) (i32.const 3) (local.get $tss32)))
+                  (global.get $pm_tr_limit))
+      (then (return (i32.const 0))))
+    (local.set $t (i32.add (global.get $pm_tr_base) (local.get $off)))
+    (local.set $sp (call $pg_read (local.get $t) (select (i32.const 4) (i32.const 2) (local.get $tss32)) (i32.const 0)))
+    (local.set $ss (call $pg_read (i32.add (local.get $t) (select (i32.const 4) (i32.const 2) (local.get $tss32)))
+                                  (i32.const 2) (i32.const 0)))
+    (if (i32.eqz (call $pg_desc (local.get $ss))) (then (return (i32.const 0))))
+    (local.set $sdp (global.get $pgd_p))
+    (if (i32.or (i32.or (i32.ne (i32.and (local.get $ss) (i32.const 3)) (local.get $level))
+                        (i32.ne (i32.and (i32.shr_u (global.get $pgd_hi) (i32.const 13)) (i32.const 3)) (local.get $level)))
+                (i32.ne (i32.and (global.get $pgd_hi) (i32.const 0x1a00)) (i32.const 0x1200)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (i32.and (global.get $pgd_hi) (i32.const 0x8000))) (then (return (i32.const 0))))
+    (local.set $sbase (call $pgd_base (global.get $pgd_lo) (global.get $pgd_hi)))
+    (local.set $swide (i32.ne (i32.and (global.get $pgd_hi) (i32.const 0x400000)) (i32.const 0)))
+    (local.set $slimit (call $pgd_limit (global.get $pgd_lo) (global.get $pgd_hi)))
+    (local.set $saccess (i32.and (i32.shr_u (global.get $pgd_hi) (i32.const 8)) (i32.const 255)))))
+  (local.set $flags (i32.or (call $flags_word) (select (i32.const 0x20000) (i32.const 0) (local.get $v86))))
+  (local.set $flags (i32.or (local.get $flags)
+    (select (i32.const 0x10000) (i32.const 0)
+      (i32.and (i32.eqz (local.get $soft)) (i32.and (i32.lt_u (local.get $vec) (i32.const 15))
+        (i32.ne (i32.and (i32.shr_u (i32.const 0x7ce1) (i32.and (local.get $vec) (i32.const 31))) (i32.const 1)) (i32.const 0)))))))
+  (local.set $mask (select (i32.const -1) (i32.const 0xffff) (local.get $swide)))
+  (local.set $full (local.get $sp))
+  (local.set $wuser (i32.eq (local.get $level) (i32.const 3)))
+  ;; The frame, top down: GS FS DS ES (from V86), SS ESP (inward), EFLAGS CS
+  ;; EIP. A software INT pushes no error code and no RF.
+  (local.set $n (i32.const 0))
+  (local.set $count (i32.add (i32.const 3) (i32.add (select (i32.const 4) (i32.const 0) (local.get $v86))
+                                                    (select (i32.const 2) (i32.const 0) (local.get $inner)))))
+  (local.set $count (i32.add (local.get $count) (local.get $haserr)))
+  (block $pushed (loop $push
+    (br_if $pushed (i32.ge_u (local.get $n) (local.get $count)))
+    (local.set $k (i32.sub (local.get $n) (select (i32.const 4) (i32.const 0) (local.get $v86))))
+    (if (i32.eqz (local.get $inner)) (then (local.set $k (i32.add (local.get $k) (i32.const 2)))))
+    (local.set $v
+      (if (result i32) (i32.and (local.get $v86) (i32.lt_u (local.get $n) (i32.const 4)))
+        ;; gs fs ds es: segment indexes 5 4 3 0
+        (then (i32.and (call $sget (select (i32.sub (i32.const 5) (local.get $n)) (i32.const 0)
+                                           (i32.lt_u (local.get $n) (i32.const 3))))
+                       (i32.const 0xffff)))
+        (else (if (result i32) (i32.eqz (local.get $k)) (then (local.get $oldss))
+          (else (if (result i32) (i32.eq (local.get $k) (i32.const 1)) (then (local.get $oldsp))
+            (else (if (result i32) (i32.eq (local.get $k) (i32.const 2)) (then (local.get $flags))
+              (else (if (result i32) (i32.eq (local.get $k) (i32.const 3)) (then (local.get $oldcs))
+                (else (select (local.get $ip) (global.get $errc) (i32.eq (local.get $k) (i32.const 4))))))))))))))
+    (local.set $sp (i32.and (i32.sub (local.get $sp) (local.get $width)) (local.get $mask)))
+    (if (i32.eqz (call $pg_stack_ok (local.get $sp) (local.get $width) (local.get $swide) (local.get $slimit) (local.get $saccess)))
+      (then (return (i32.const 0))))
+    (call $pg_write (i32.add (local.get $sbase) (local.get $sp)) (local.get $width) (local.get $v) (local.get $wuser))
+    (local.set $n (i32.add (local.get $n) (i32.const 1)))
+    (br $push)))
+  (call $pg_write (i32.add (local.get $cp) (i32.const 5)) (i32.const 1)
+    (i32.or (i32.and (i32.shr_u (local.get $chi) (i32.const 8)) (i32.const 255)) (i32.const 1)) (i32.const 0))
+  (if (local.get $inner) (then
+    (call $pg_write (i32.add (local.get $sdp) (i32.const 5)) (i32.const 1) (i32.or (local.get $saccess) (i32.const 1)) (i32.const 0))))
+  (global.set $vm86 (i32.const 0))
+  (call $sset (i32.const 1) (i32.or (i32.and (local.get $sel) (i32.const 0xfffc)) (local.get $level)))
+  (if (local.get $inner) (then (call $sset (i32.const 2) (i32.and (local.get $ss) (i32.const 0xffff)))))
+  (global.set $sp (i32.or (i32.and (local.get $full) (i32.xor (local.get $mask) (i32.const -1))) (local.get $sp)))
+  (if (local.get $v86) (then
+    (call $sset (i32.const 0) (i32.const 0)) (call $sset (i32.const 3) (i32.const 0))
+    (call $sset (i32.const 4) (i32.const 0)) (call $sset (i32.const 5) (i32.const 0))))
+  (call $flags_put (i32.and (local.get $flags)
+    (i32.xor (i32.or (i32.const 0x34100) (select (i32.const 0) (i32.const 0x200) (i32.and (local.get $type) (i32.const 1))))
+             (i32.const -1))))
+  (global.set $gip (local.get $target))
+  (global.set $intno (local.get $vec))
+  (global.set $rtop (i32.const 0))
+  (global.set $errc (i32.const 0))
+  (if (local.get $soft)
+    (then (global.set $pg_wint (i32.add (global.get $pg_wint) (i32.const 1))))
+    (else (global.set $pg_wexc (i32.add (global.get $pg_wexc) (i32.const 1)))))
+  (select (i32.const 2) (i32.const 1)
+    (i32.or (local.get $v86) (i32.ne (i32.eq (local.get $old) (i32.const 3)) (i32.eq (local.get $level) (i32.const 3))))))
+
+;; paging-exec.js iret() for width $w (2 or 4). 0 for the host (NT, IRET's
+;; V86 IOPL test, any check iret() throws on), else 1 or 2 as $pg_int. 2 also
+;; when the slice must stop where it stands: RF or TF in the new flags (the
+;; next instruction is paging-exec.js's, or traps), or an IRQ held for IF.
+(func $pg_iret (param $w i32) (result i32)
+  (local $v86 i32) (local $old i32) (local $mask i32) (local $of i32) (local $sp i32)
+  (local $base i32) (local $wide i32) (local $limit i32) (local $access i32) (local $user i32)
+  (local $ip i32) (local $cs i32) (local $fl i32) (local $level i32) (local $chi i32)
+  (local $nsp i32) (local $ss i32) (local $outer i32)
+  (local $nf i32) (local $e5 i32) (local $e6 i32) (local $e7 i32) (local $e8 i32)
+  (if (i32.eqz (global.get $pg_inwasm)) (then (return (i32.const 0))))
+  (local.set $v86 (i32.ne (global.get $vm86) (i32.const 0)))
+  (local.set $old (select (i32.const 3) (i32.and (call $sget (i32.const 1)) (i32.const 3)) (local.get $v86)))
+  (local.set $mask (global.get $spm))
+  (local.set $of (call $flags_word))
+  (if (i32.and (local.get $v86) (i32.ne (i32.and (local.get $of) (i32.const 0x3000)) (i32.const 0x3000)))
+    (then (return (i32.const 0))))
+  (if (i32.and (i32.eqz (local.get $v86)) (i32.ne (i32.and (local.get $of) (i32.const 0x4000)) (i32.const 0)))
+    (then (return (i32.const 0))))
+  (local.set $sp (global.get $sp))
+  (local.set $base (call $sbase (i32.const 2)))
+  (local.set $wide (i32.eq (local.get $mask) (i32.const -1)))
+  (local.set $limit (select (i32.const 0xffff) (global.get $pm_ss_limit) (local.get $v86)))
+  (local.set $access (select (i32.const 0x92) (global.get $pm_ss_access) (local.get $v86)))
+  (local.set $user (i32.eq (local.get $old) (i32.const 3)))
+  (if (i32.eqz (call $pg_stack_ok (i32.and (local.get $sp) (local.get $mask)) (i32.mul (local.get $w) (i32.const 3))
+                                  (local.get $wide) (local.get $limit) (local.get $access)))
+    (then (return (i32.const 0))))
+  (local.set $ip (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (local.get $w) (i32.const 0) (local.get $user)))
+  (local.set $cs (i32.and (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (local.get $w) (i32.const 1) (local.get $user))
+                          (i32.const 0xffff)))
+  (local.set $fl (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (local.get $w) (i32.const 2) (local.get $user)))
+  (local.set $nsp (i32.or (i32.and (local.get $sp) (i32.xor (local.get $mask) (i32.const -1)))
+                          (i32.and (i32.add (local.get $sp) (i32.mul (local.get $w) (i32.const 3))) (local.get $mask))))
+  (if (local.get $v86) (then
+    (if (i32.gt_u (local.get $ip) (i32.const 0xffff)) (then (return (i32.const 0))))
+    (call $sset (i32.const 1) (local.get $cs))
+    (global.set $gip (local.get $ip))
+    (global.set $sp (local.get $nsp))
+    (if (i32.eq (local.get $w) (i32.const 2))
+      (then (local.set $fl (i32.or (i32.and (local.get $of) (i32.const 0xffff0000)) (local.get $fl)))))
+    (call $flags_put (i32.or (i32.or (i32.and (local.get $fl) (i32.const -0x3001)) (i32.and (local.get $of) (i32.const 0x3000)))
+                             (i32.const 0x20002)))
+    (return (call $pg_iret_done (i32.const 1)))))
+  (if (i32.and (i32.and (i32.eq (local.get $w) (i32.const 4)) (i32.eqz (local.get $old)))
+               (i32.ne (i32.and (local.get $fl) (i32.const 0x20000)) (i32.const 0)))
+    (then
+      (if (i32.eqz (call $pg_stack_ok (i32.and (local.get $sp) (local.get $mask)) (i32.const 36)
+                                      (local.get $wide) (local.get $limit) (local.get $access)))
+        (then (return (i32.const 0))))
+      (if (i32.gt_u (local.get $ip) (i32.const 0xffff)) (then (return (i32.const 0))))
+      (local.set $nsp (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 3) (local.get $user)))
+      (local.set $ss (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 4) (local.get $user)))
+      ;; Read all six before any is published: SS and ESP still name the
+      ;; ring-0 frame.
+      (local.set $e5 (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 5) (local.get $user)))
+      (local.set $e6 (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 6) (local.get $user)))
+      (local.set $e7 (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 7) (local.get $user)))
+      (local.set $e8 (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (i32.const 4) (i32.const 8) (local.get $user)))
+      (global.set $vm86 (i32.const 1))
+      (call $sset (i32.const 1) (local.get $cs))
+      (call $sset (i32.const 2) (i32.and (local.get $ss) (i32.const 0xffff)))
+      (global.set $sp (local.get $nsp))
+      (call $sset (i32.const 0) (i32.and (local.get $e5) (i32.const 0xffff)))
+      (call $sset (i32.const 3) (i32.and (local.get $e6) (i32.const 0xffff)))
+      (call $sset (i32.const 4) (i32.and (local.get $e7) (i32.const 0xffff)))
+      (call $sset (i32.const 5) (i32.and (local.get $e8) (i32.const 0xffff)))
+      (call $flags_put (local.get $fl))
+      (global.set $gip (i32.and (local.get $ip) (i32.const 0xffff)))
+      (return (call $pg_iret_done (i32.const 2)))))
+  (local.set $level (i32.and (local.get $cs) (i32.const 3)))
+  (if (i32.eqz (call $pg_desc (local.get $cs))) (then (return (i32.const 0))))
+  (local.set $chi (global.get $pgd_hi))
+  (if (i32.or (i32.or (i32.lt_u (local.get $level) (local.get $old))
+                      (i32.ne (i32.and (local.get $chi) (i32.const 0x1800)) (i32.const 0x1800)))
+              (select (i32.gt_u (i32.and (i32.shr_u (local.get $chi) (i32.const 13)) (i32.const 3)) (local.get $level))
+                      (i32.ne (i32.and (i32.shr_u (local.get $chi) (i32.const 13)) (i32.const 3)) (local.get $level))
+                      (i32.ne (i32.and (local.get $chi) (i32.const 0x400)) (i32.const 0))))
+    (then (return (i32.const 0))))
+  (if (i32.eqz (i32.and (local.get $chi) (i32.const 0x8000))) (then (return (i32.const 0))))
+  (if (i32.gt_u (local.get $ip) (call $pgd_limit (global.get $pgd_lo) (local.get $chi))) (then (return (i32.const 0))))
+  (local.set $outer (i32.gt_u (local.get $level) (local.get $old)))
+  (if (local.get $outer) (then
+    (if (i32.eqz (call $pg_stack_ok (i32.and (local.get $sp) (local.get $mask)) (i32.mul (local.get $w) (i32.const 5))
+                                    (local.get $wide) (local.get $limit) (local.get $access)))
+      (then (return (i32.const 0))))
+    (local.set $nsp (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (local.get $w) (i32.const 3) (local.get $user)))
+    (local.set $ss (i32.and (call $pg_iret_word (local.get $base) (local.get $sp) (local.get $mask) (local.get $w) (i32.const 4) (local.get $user))
+                            (i32.const 0xffff)))
+    (if (i32.eqz (call $pg_desc (local.get $ss))) (then (return (i32.const 0))))
+    (if (i32.or (i32.or (i32.ne (i32.and (local.get $ss) (i32.const 3)) (local.get $level))
+                        (i32.ne (i32.and (i32.shr_u (global.get $pgd_hi) (i32.const 13)) (i32.const 3)) (local.get $level)))
+                (i32.ne (i32.and (global.get $pgd_hi) (i32.const 0x1a00)) (i32.const 0x1200)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (i32.and (global.get $pgd_hi) (i32.const 0x8000))) (then (return (i32.const 0))))))
+  (call $sset (i32.const 1) (local.get $cs))
+  (if (local.get $outer) (then (call $sset (i32.const 2) (local.get $ss))))
+  (global.set $sp (local.get $nsp))
+  (global.set $gip (local.get $ip))
+  ;; Outward, data selectors the new ring may not hold are nulled: es ds fs gs.
+  (if (local.get $outer) (then
+    (call $pg_null_seg (i32.const 0) (global.get $pm_es_access) (local.get $level))
+    (call $pg_null_seg (i32.const 3) (global.get $pm_ds_access) (local.get $level))
+    (call $pg_null_seg (i32.const 4) (global.get $pm_fs_access) (local.get $level))
+    (call $pg_null_seg (i32.const 5) (global.get $pm_gs_access) (local.get $level))))
+  (local.set $nf (select (i32.or (i32.and (local.get $of) (i32.const 0xffff0000)) (local.get $fl)) (local.get $fl)
+                         (i32.eq (local.get $w) (i32.const 2))))
+  (if (local.get $old) (then
+    (local.set $nf (i32.or (i32.and (local.get $nf) (i32.const -0x3001)) (i32.and (local.get $of) (i32.const 0x3000))))))
+  (if (i32.gt_u (local.get $old) (i32.and (i32.shr_u (local.get $of) (i32.const 12)) (i32.const 3)))
+    (then (local.set $nf (i32.or (i32.and (local.get $nf) (i32.const -0x201)) (i32.and (local.get $of) (i32.const 0x200))))))
+  (call $flags_put (local.get $nf))
+  (call $pg_iret_done (select (i32.const 2) (i32.const 1)
+    (i32.ne (i32.eq (local.get $old) (i32.const 3)) (i32.eq (local.get $level) (i32.const 3))))))
+(func $pg_iret_word (param $base i32) (param $sp i32) (param $mask i32) (param $w i32) (param $i i32) (param $user i32) (result i32)
+  (call $pg_read (i32.add (local.get $base) (i32.and (i32.add (local.get $sp) (i32.mul (local.get $i) (local.get $w))) (local.get $mask)))
+                 (local.get $w) (local.get $user)))
+;; iret()'s outward rule for one data segment register: a selector the new
+;; ring may not hold (not data or readable code, or a nonconforming DPL below
+;; max(CPL, RPL)) becomes null.
+(func $pg_null_seg (param $i i32) (param $a i32) (param $level i32)
+  (local $sel i32) (local $rpl i32)
+  (local.set $sel (i32.and (call $sget (local.get $i)) (i32.const 0xffff)))
+  (if (i32.eqz (i32.and (local.get $sel) (i32.const 0xfffc))) (then (return)))
+  (local.set $rpl (i32.and (local.get $sel) (i32.const 3)))
+  (if (i32.or (i32.or (i32.eqz (i32.and (local.get $a) (i32.const 16)))
+                      (i32.and (i32.ne (i32.and (local.get $a) (i32.const 8)) (i32.const 0))
+                               (i32.eqz (i32.and (local.get $a) (i32.const 2)))))
+              (i32.and (i32.ne (i32.and (local.get $a) (i32.const 12)) (i32.const 12))
+                       (i32.lt_u (i32.and (i32.shr_u (local.get $a) (i32.const 5)) (i32.const 3))
+                                 (select (local.get $level) (local.get $rpl)
+                                         (i32.gt_u (local.get $level) (local.get $rpl))))))
+    (then (call $sset (local.get $i) (i32.const 0)))))
+;; Delivered: count it, and stop the slice where an IRET leaves something owed
+;; at this boundary -- RF or TF set, or an IRQ held for IF.
+(func $pg_iret_done (param $r i32) (result i32)
+  (global.set $pg_wiret (i32.add (global.get $pg_wiret) (i32.const 1)))
+  (if (i32.and (call $flags_word) (i32.const 0x10100)) (then (return (i32.const 2))))
+  (if (i32.and (i32.ne (i32.or (global.get $irqwant) (global.get $irqpend)) (i32.const 0))
+               (i32.ne (i32.and (call $flags_word) (i32.const 0x200)) (i32.const 0)))
+    (then (return (i32.const 2))))
+  (local.get $r))
+
+;; $faultsw's answer from $pg_int for int_imm: 0 posted, 1 delivered in this
+;; space, 2 delivered, the slice stops.
+(global $pg_wres (mut i32) (i32.const 0))
 
 ;; Host calls answered without leaving wasm: INT 21h AH=2Ch (get time) and
 ;; AH=0Bh (input status), INT 33h AX=3 (position and buttons) and AX=0Bh

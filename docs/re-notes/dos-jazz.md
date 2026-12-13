@@ -135,5 +135,25 @@ Measured on a Boat box (x86-64 V8, `node --cpu-prof`, `dos-app-run.js
 
 Evidence: `scratch/runs/20261212T2345Z-dos-jazzcost/`.
 
+## After fixes 30-31 (dos-pagedint, 2026-12-13)
+
+- The code-cache flushes per round trip are gone since fix 30 (a VCPI switch
+  flushes the TLB only): the intro compiles ~400 programs in 10 guest s.
+- Its protected-mode code runs HLT at CPL 3 as a probe; each one is a #GP
+  the DPMI host handles. Fix 30 replayed every one through `paging-exec.js`
+  (114,128 of 114,241 replays in 12 guest s); fix 31 delivers it in the
+  module, leaving 113 replays.
+- Box, host CPU ms per guest s over the intro (s2-20) at 10 MIPS, 3 reps:
+  1085-1092 before fix 31, 852-868 after.
+- Left: ~9,400 slices per guest s still run in `paging-exec.js`, almost all
+  `refused 20:1a81`, a system instruction in the DE0C switch path that is
+  compiled nowhere, and ~90,000 handbacks per guest s (early ends, IRETs and
+  INTs of the reflection: INT 67h DE0C and INT 21h 42h).
+- M1 Chrome (Chrome 158, board browser lock): the intro achieved 4.6 MIPS at
+  10 and 5.2 at 6, and holds 5 with 27% spare, so `lib/apps.js` runs it at 5;
+  play draws the same ~62 frames at 5 as at 10 and 20.
+
+Evidence: `scratch/runs/20261213-dos-pagedint/` (box3, page/).
+
 Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
 `scratch/runs/20261212T0700Z-dos-stuck/` (VCPI runs).

@@ -117,6 +117,12 @@ if (INT_STUB.seg !== STUB_SEG || INT_STUB.off !== STUB_OFF) {
 // the other decodes the same bytes into different instructions.
 // Handler sets a paged compile marks around (CodeCache.pagedFetch): port
 // accesses, and REP string ops. Built on first use from the handler names.
+// Fix 31: paged INT n / IRET delivered in the module. TOYVM_PAGED_INT=0 is
+// the A/B partner (every one posted and replayed through paging-exec.js).
+const PAGED_INT = process.env.TOYVM_PAGED_INT !== '0';
+// Compiled REP iterations checkpoint only when the journal is a quarter full
+// (paging.js $pg_rep_mark). TOYVM_PAGED_REP_SPARSE=0: one per iteration.
+const PAGED_REP_SPARSE = process.env.TOYVM_PAGED_REP_SPARSE !== '0';
 let PAGED_OPS = null;
 function pagedOps() {
   if (PAGED_OPS) return PAGED_OPS;
@@ -1883,6 +1889,7 @@ class DosSession {
     this.handbacks = 0;
     this.pagedReplays = 0;   // fix 30: compiled paged slices replayed through paging-exec
     this.pagedOracle = 0;    // paged slices paging-exec ran itself
+    this.pagedReplayKinds = Object.create(null);   // why: pf, v<n>, iret, task<n>
     this.lastSpace = 0;
     // Why each handback happened, one key per kind (see `exitKind` in step).
     // Every handback is a trip out of wasm into this loop, and the harness's
@@ -2283,10 +2290,18 @@ class DosSession {
     let refused = !entry || (this.vm.raw('flags') & 0x10000) !== 0;
     if (!refused) {
       const w = new Int32Array(this.vm.mem.buffer, entry, 4);
-      refused = w[0] === H.pg_mark && w[2] === H.end && w[3] === w[1];
+      refused = (w[0] === H.pg_mark || w[0] === H.pg_head) && w[2] === H.end && w[3] === w[1];
     }
     if (!refused) return this.runPaged(entry, budget);
     this.pagedOracle++;
+    {
+      const vl = this.cache.pagedVolatileLinear, ee = this.vm.exports;
+      const isVol = vl.size && vl.has(this.lastSpace * 0x100000 + (((ee.get_csb() >>> 0) + (this.vm.get('gip') >>> 0)) >>> 12 & 0xfffff));
+      const why = !entry ? 'noentry' : (this.vm.raw('flags') & 0x10000) ? 'rf' : isVol ? 'vol' : 'refused';
+      const k = `${why} ${this.vm.get('cs').toString(16)}:${(this.vm.get('gip') >>> 0).toString(16)}`;
+      const m = this.pagedOracleSites || (this.pagedOracleSites = new Map());
+      m.set(k, (m.get(k) || 0) + 1);
+    }
     // No entry: single-stepping, or the compiled path is off -- the whole
     // slice is paging-exec's, as it always was.
     if (!entry) return require('./paging-exec').step(this.vm, budget, false, Infinity);
@@ -2324,24 +2339,36 @@ class DosSession {
     e.tlb_flush();
     e.set_exitwhy(0);
     e.pg_clear(); e.pg_reset_vector(); e.pg_code_range(0, 0); e.pg_checkpoint();
+    e.pg_set_insn_ip(vm.get('gip'));
     let trapped = null;
+    // INT n and IRET in the module (fix 31), unless switched off or a tracer
+    // wants to see every delivery through paging-exec.js's hook.
+    // this.pagedInt, when set, decides (the differential test forces it on).
+    e.set_pg_rep_sparse(PAGED_REP_SPARSE ? 1 : 0);
+    e.set_pg_inwasm((this.pagedInt ?? (PAGED_INT && !require('./paging-exec').hooks.exception)) ? 1 : 0);
     e.pg_authorize(1);
-    try { e.run(entry, budget); } catch (err) { trapped = err; } finally { e.pg_authorize(0); }
+    try { e.run(entry, budget); } catch (err) { trapped = err; } finally { e.pg_authorize(0); e.set_pg_rep_sparse(0); }
     let replay = false;
+    // Unmarked block heads passed since the mark rolled back to: the replay
+    // runs that many blocks more, to get past the one that posted.
+    const heads = e.pg_heads();
     if (trapped) {
       const pending = e.pg_pending();
       if (!pending) throw trapped;
       if (pending === 3) { e.pg_clear(); throw Error(`unbacked physical paging bus at ${(e.pg_bus_address() >>> 0).toString(16)}`); }
-      replay = true;                       // the fault path rolled back already
+      replay = 'pf';                       // the fault path rolled back already
     } else if (e.pg_vector() !== -1 || e.mget_pm_req() === 3) {
+      const v = e.pg_vector();
+      replay = v === -2 ? 'iret' : v >= 0 ? 'v' + v.toString(16) : 'task' + e.mget_pm_req();
       e.pg_rollback();
-      replay = true;
     }
     if (!replay) return true;
+    const kinds = this.pagedReplayKinds || (this.pagedReplayKinds = Object.create(null));
+    kinds[replay] = (kinds[replay] || 0) + 1;
     e.pg_clear(); e.pg_reset_vector(); e.mset_pm_req(0);
     vm.set('gip', e.pg_insn_ip() >>> 0);
     this.pagedReplays++;
-    return require('./paging-exec').step(vm, Math.max(1, e.get_steps() | 0), false, 1);
+    return require('./paging-exec').step(vm, Math.max(1, e.get_steps() | 0), false, 1 + heads);
   }
 
   step() {

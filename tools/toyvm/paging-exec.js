@@ -583,6 +583,11 @@ const hooks = { block: null, exception: null };
 function step(vm, budget = 1000, single = false, maxBlocks = Infinity, stay = null) {
   const e = vm.exports;
   e.set_intfast(0);
+  // INT n and IRET are delivered here, by deliver()/iret(), never by the
+  // module's own copy ($pg_int/$pg_iret): this is the path that copy is
+  // tested against.
+  if (e.set_pg_inwasm) e.set_pg_inwasm(0);
+  if (e.set_pg_rep_sparse) e.set_pg_rep_sparse(0);
   e.set_rtop(0); e.set_edgelook(0);
   // Between host entries the host may have written anything, page tables
   // included (DOS services, test fixtures): no translation survives one.

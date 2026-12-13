@@ -111,3 +111,13 @@ The extender's paged code compiles now (dos-on-desktop.md fix 30): 287 host
 CPU ms per guest second at 7 MIPS on the headless box (JS blocks: ~2300),
 621 at 20; M1 Chrome at 25 MIPS spends 625 + 13 ms (36% spare), so 25 is the
 setting. The intro's progress follows MIPS; changed frames stay ~13-14.
+
+Fix 31 (2026-12-13): with block-head marks thinned, BASS exited at 0.5 guest
+s. Its #PF handler (8:34f0..35d5, a demand pager that maps the faulting page
+from CR2) got CR2 0x100650c8 on the replay instead of 0x10040000: a head
+that began with `rep movsb` (2b:5fdd) was a conditional mark, so the fault
+after the REP's mid-run checkpoint rolled back to the mark before it with
+CX/SI/DI already counted down, and the replay ran the REP from there. Heads
+whose first instruction needs a mark are full marks now. After fix 31: 99-101
+host CPU ms per guest s at 7 on the box (fix 30: 123-124); M1 Chrome at 25:
+36% spare, at 35: 11%; still 25.
