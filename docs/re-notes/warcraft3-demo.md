@@ -3505,3 +3505,17 @@ its cause remains unresolved.4988 remains a completed Save with export-order
 failure. No speculative emulator change, extra original or postfix run.
 Normal native0/Stop runtime-render-memory-audio retirement/28runtime PIDs absent.
 [Diagnostic boundary, exact identities and exports](warcraft3-saving-stall-runtime-root-cause-20261213.md).
+
+## camp5024 ordinary restore verified; road run closed early (5036)
+
+The exact retained5024 profile/save files pass host and in-page hashes and
+restore through ordinary Load Saved Game. The camp scene, four-unit group1,
+Thrall Level2/550HP330mana and learned Chain Lightning Level1 match. Eight
+ordinary group orders advance down the visible south road, all four surviving.
+The run-only receiver then fails parsing inbox044 before dispatch; later valid
+file bytes and direct final-path writes support a command-file publication race.
+No emulator defect or production fix is established, and the one-run limit is
+preserved. River/potion/waterfall/Prophet progress and new Save/export are not
+achieved.5024 is now restore-verified;5004's stall remains UNKNOWN. Normal Stop
+retires runtime/render/memory/audio; native1 records the helper failure,
+28sampled runtime PIDs absent. See [restore evidence and exact limits](warcraft3-camp-save-upriver-prophet-progress-20261213.md).
