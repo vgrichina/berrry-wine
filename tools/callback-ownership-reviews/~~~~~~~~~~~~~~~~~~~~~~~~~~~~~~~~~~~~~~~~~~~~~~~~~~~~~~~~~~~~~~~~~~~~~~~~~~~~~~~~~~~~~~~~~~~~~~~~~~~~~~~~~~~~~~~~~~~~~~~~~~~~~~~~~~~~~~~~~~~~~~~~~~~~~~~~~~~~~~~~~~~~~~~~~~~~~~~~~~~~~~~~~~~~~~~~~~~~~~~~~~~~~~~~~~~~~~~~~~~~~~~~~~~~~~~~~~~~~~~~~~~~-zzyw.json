@@ -4,9 +4,9 @@
     {
       "file": "host.js",
       "name": "host-file",
-      "baseSHA256": "4d87e8988f21a44a58be468d8f8af098435ff0c3bb95b28f4426f400b5342508",
-      "sha256": "eee9da3e8d476ca914a4347066546ebf142a39951502a05a30769799c53e4607",
-      "reason": "NamedMutex5304 adds only recognized tree-mutex handle close routing. Closing releases the exact process reference; existing file/process/thread fallback is unchanged. No new callbacks or endpoint lifetime are introduced. Shared named state remains in the private descendant namespace; root isolation is unchanged."
+      "baseSHA256": "5890b7df0ac3fa9ebdd3e753f1937e3ee8a933882d964a5b88d2eca018c96f8b",
+      "sha256": "ddf80e2c8b3deeabb37084e56b4e464ea9177071dcc5b9c1830d2547d59206f9",
+      "reason": "NamedMutex5304 adds only recognized tree-mutex handle close routing. Closing releases the exact process reference; existing file/process/thread fallback is unchanged. No new callbacks or endpoint lifetime are introduced. Shared named state remains in the private descendant namespace; root isolation is unchanged. Incoming032fc770b independently adds uop call-indirect retry initialization; this review anchors its published host revision and preserves that separate branch."
     },
     {
       "file": "lib/thread-manager.js",
