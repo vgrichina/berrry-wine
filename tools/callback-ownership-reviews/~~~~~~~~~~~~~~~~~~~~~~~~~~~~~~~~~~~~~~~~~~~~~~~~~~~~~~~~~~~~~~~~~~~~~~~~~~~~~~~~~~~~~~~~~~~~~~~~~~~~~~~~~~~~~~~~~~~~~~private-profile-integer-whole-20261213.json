@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "062915d3fc0dd851e24e9e45265129ee8f5e9b61ac2d2d32e4e74b07e1e58541",
+      "sha256": "a83710e19f63866066b1511aed7908eb5dd3f83ed6b340d8ad245bdd3f29ec52",
+      "reason": "Run private-profile-integer-whole-api-mapping-fix-20261213T4620: private integer kind 4 retains three guest string pointers and the unmodified DWORD default, reads bounded mapped strings through existing synchronous byte authority, and preserves invalid-start/NULL policy. Existing result cell, parser, readiness order, provider flight and retirement are unchanged; no new callbacks or retained contexts. General invocation ownership remains pending."
+    }
+  ]
+}
