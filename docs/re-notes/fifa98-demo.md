@@ -1114,3 +1114,21 @@ unachieved. Stop releases memory; Chrome exits 0; native/outer exit 1 for the
 run-only route assertion with null signals/cancellation cause, no tracked leak,
 and all 41 recorded runtime PIDs absent. Evidence:
 `scratch/runs/fifa98-live-first-player-direction-20261213T4976/`.
+
+## 2026-12-13 longer confirmation is consumed; first direction observed
+
+[Finite confirmation repair and control limitation](fifa98-confirmation-consumption-first-control-20261213.md).
+The run-only helper now holds Team Select confirmation for 650 ms, releases on
+failure/cancel, observes a bounded settled window and permits at most one
+separately reviewed additional confirmation. Nine finite integrated replays
+include a 200 ms main poll, an 85 ms missed-pulse control and release controls.
+The one original advances after the first confirmation: main-reader mask 1,
+matched pressed/hover footer, acceptance and screen dispatch prove consumption.
+One row arrow, Stadium/Play, one S and one 454.985 ms ArrowDown follow.
+Before/held/released/settled frames retain live England/Italy, but camera/AI
+motion, unproved selection/assignment and actor-review drift prevent first
+controlled-player attribution. Raw held is black; asynchronous page held shows
+pitch. S requested 90 ms but lasted 183.295 ms. No second gameplay input,
+production fix or postfix original. Stop memory ACK/native0/Chrome0 and PID
+absence pass; outer flock SIGTERM remains separately unknown. Evidence:
+`scratch/runs/fifa98-confirmation-consumption-first-control-20261213T4984/`.
