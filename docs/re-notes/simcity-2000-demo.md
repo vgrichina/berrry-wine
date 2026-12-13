@@ -2,7 +2,7 @@
 
 Current browser first road: [2026-12-12 verification](simcity2000-browser-first-road-placement-20261212.md).
 
-Fresh browser residential check: [5392 visible helper refused a Read Me-covered icon before Launch; placement UNKNOWN](simcity2000-browser-first-residential-zone-20261213.md). No guest was created; Stop/memory release are N/A. Earlier 5384 remains separately recorded.
+Fresh browser residential check: [5404 closed Read Me through its visible Close button, launched once and placed one Dense Residential tile for $10](simcity2000-browser-first-residential-zone-20261213.md#fresh-read-me-close-scope-5404-one-residential-tile). The released green tile remains after pointer withdrawal; funds $967,006 → $966,996. Host Stop released memory; browser/native/outer/lock waits returned 0. No growth, services or save persistence claim. Earlier prelaunch failures 5384/5392 remain separately recorded.
 
 Registry id `simcity2000_demo`, local-only (`test/binaries/candidates/simcity-2000-demo/installed/`).
 Maxis/MFC, MDI frame + one MDI child. Loads at the usual `0x400000`, so a
