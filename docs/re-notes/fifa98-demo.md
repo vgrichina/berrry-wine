@@ -1411,3 +1411,15 @@ one reopening activation, but its helper prematurely closed on the still-visible
 Pause Menu after four seconds; displayed reopen values/persistence remain
 unqualified. The run-only delayed-transition repair is simulation-tested only.
 Evidence: `scratch/runs/fifa98-accepted-apply-settings-root-cause-20261213T5112/`.
+
+## 2026-12-13 — effective apply destination and natural reopen (5124)
+
+[Actual apply/reopen boundary](fifa98-effective-settings-and-reopen-cause-20261213.md):
+Indicators changes the executed apply DWORD `52bd2c` from 0 to 1. Accepted OK
+runs original initialization, resets row 3 to 1, and applies 0 to that destination
+before the matched callback return. One natural reopen copies reset settings and
+passes value 1 into rows 3/5, visibly Off/Off. The repaired exported helper completed
+this live cycle and retained healthy diagnosis after failed persistence; normal
+native/outer/Chrome exits were 0. No emulator RED or production fix. Numbers'
+independent apply destination and downstream match-renderer consumption remain
+unqualified. Evidence: `scratch/runs/fifa98-effective-settings-and-reopen-cause-20261213T5124/`.
