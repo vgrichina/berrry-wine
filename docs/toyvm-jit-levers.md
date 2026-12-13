@@ -345,7 +345,29 @@ several pieces in every µop load and store and in the build:
 - program keys per address space (CR3), checked against `tlb_gen`;
 - build compares on physical bytes.
 
-None of that is built, and there is no paged differential test yet.
+None of that is built, and there is no paged differential test yet. The
+pieces L1 already has fix the shape:
+- Paged L1 code translates through `$pg_xlate` (`paging.js`, TLB at
+  `PG_TLB`, tagged with `$tlb_gen`). A fault calls `$pg_rollback` and traps
+  (`unreachable`).
+- Rollback undoes the store journal (`PAGE_UNDO`) and restores the register
+  file and globals from the last `$pg_mark_insn` checkpoint. The host then
+  replays from `$pg_insn_ip` (`paging-exec.js`).
+
+So an exact µop entry under CR0.PG would work like this:
+- Take `pg_mark_insn(head)` at entry.
+- Lower every `ld`/`st` (E1 opcode and loopfn alike) through L1's own
+  journaled paged accessors, imported from the L1 instance, so the TLB, A/D
+  bits, the undo journal and code-page SMC are L1's.
+- On the trap, drop the resident vreg file (`enterOver`'s `put()`), roll
+  back, and let L1 replay from the head to the faulting instruction.
+- Key heads by `CodeCache` space id (CR3), not only `cs:ip`.
+- Discover and compare code through translated (physical) bytes, rebuilding
+  on a `tlb_gen` change.
+- Guard the physical code bytes in `codeBits`.
+
+That is a per-access call where the unpaged tier has an inline load, so it
+needs its own A/B before anyone expects a win.
 
 **Box A/B: pending.** It will be 6 games × off / all / all@loopfn /
 base:all@loopfn × 3 interleaved reps, with perf instructions:u. Until it is in,
