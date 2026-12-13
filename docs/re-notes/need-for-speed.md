@@ -10,6 +10,8 @@ The [2026-12-12 cross-Worker consumer investigation](nfs2se-cross-worker-consume
 
 The [2026-12-12 shared-observation diagnostic](nfs2se-cross-worker-observation-order-20261212.md) qualifies host atomic ordering and identifies the actual scan-72 reader on TID 8. Observation limits stopped the sole original diagnostic with zero Up; throttle root cause remains unknown.
 
+The [2026-12-13 bounded transition diagnostic](nfs2se-bounded-throttle-transition-20261213.md) directly samples the neutral command byte after its store. Its sole trusted Up pulse lacked a complete held chain because the callback-entry predicate was misconfigured; corrected six-argument authored controls pass, but original held input and throttle root cause remain unknown.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
