@@ -1269,3 +1269,27 @@ Options application, persistence and marked-player control remain untested;
 5032's visible toggles followed by Escape still do not prove application.
 No emulator defect, production fix or second original was established/run.
 Evidence: `scratch/runs/fifa98-applied-indicators-controlled-player-20261213T5040/`.
+
+## Current-menu freshness repair and semantic refusal, task 5048
+
+[5048 current-menu activation and limits](fifa98-current-menu-options-persistence-fix-20261213.md)
+retires the inherited three-second ordinary-navigation gate across exported
+helpers. Each balanced 650 ms activation reacquires semantic screen and current
+geometry and preserves renderer/runtime identity, cancellation, stopped-scope
+and deadline checks. Six finite exported-entry cases cover delayed stable and
+highlighted menus, changed screen/geometry/renderer and cancellation. A separate
+actual main/route/stage/kickoff/UI simulation invokes Options footer apply,
+reopen verification and final apply; it does not prove guest persistence.
+
+The one published original closes before its first guest-menu DOWN because the
+new semantic check refuses. Retained later Main Menu still shows highlighted
+Match Select: the inherited RGB classifier rejects its white-to-yellow text
+change despite an exact heading match. This reproducible false refusal is the
+likely cause; the exact rejected capture was not retained. A post-run glyph
+shape correction passes the retained highlighted exported-entry case and keeps
+changed-screen refusal, but has no new original validation. Options persistence,
+selection/team and control remain untested. No emulator RED, production fix,
+second original or stale contact follows. Normal Stop memory ACK/keys-up,
+Chrome exit 0 and recorded process absence pass; native/outer exit 1 records
+the helper assertion. CI remains unverified. Evidence:
+`scratch/runs/fifa98-current-menu-options-persistence-fix-20261213T5048/`.
