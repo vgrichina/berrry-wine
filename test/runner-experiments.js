@@ -173,6 +173,13 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // killed, fails reset, recompiled around the slot's new target) up to N
   // times before it is refused (07d $uop_icg_respec, default 0; §46).
   const UOP_ICG_RESPEC = getArg('uop-icg-respec', null);
+  // --uop-evict-strikes=N[:BLOCKS[:REGIME]]: once an arena has evicted REGIME
+  // programs since its last flush-all (default 2048), a program the eviction
+  // cursor takes before it ran BLOCKS blocks (default 4096) is a strike on its
+  // head; at N strikes the head stays threaded (07d $uop_strike, default 2;
+  // 0 = off; uop-tier-design section 50).
+  const UOP_EVICT_STRIKES = getArg('uop-evict-strikes', null);
+  const strikeArgs = () => String(UOP_EVICT_STRIKES).split(':').map(Number);
   // --no-uop-retry-ladder / --uop-retry-ladder=N: what 07e $uc_lower_head
   // tries after a failed calls-followed attempt (a mask: 1 cut only the
   // icall sites, 2 halve the span first, 4 keep a call head's own call in
@@ -486,6 +493,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_DESK_BUMP) inheritWasm('set_uop_desk_bump', 1);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
     if (UOP_ICG_RESPEC !== null) inheritWasm('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
+    if (UOP_EVICT_STRIKES !== null) {
+      inheritWasm('set_uop_evict_strikes', strikeArgs()[0] | 0);
+      if (strikeArgs()[1]) inheritWasm('set_uop_strike_blocks', strikeArgs()[1] | 0);
+      if (strikeArgs()[2] >= 0) inheritWasm('set_uop_strike_regime', strikeArgs()[2] | 0);
+    }
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
     if (uopOptWanted()) inheritWasm('set_uop_opt', UOP_OPT);
     if (UOP_REGUARD_SPAN !== null) inheritWasm('set_uop_reguard_span', Number(UOP_REGUARD_SPAN) | 0);
@@ -536,6 +548,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_ICG_RESPEC !== null && available('set_uop_icg_respec')) set('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
+      if (UOP_EVICT_STRIKES !== null && available('set_uop_evict_strikes')) {
+        set('set_uop_evict_strikes', strikeArgs()[0] | 0);
+        if (strikeArgs()[1]) set('set_uop_strike_blocks', strikeArgs()[1] | 0);
+        if (strikeArgs()[2] >= 0 && available('set_uop_strike_regime')) set('set_uop_strike_regime', strikeArgs()[2] | 0);
+      }
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
       if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
@@ -706,7 +723,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       const why = UOP_REASONS.map((name, k) => [name, k && x.uop_decline_count(k) >>> 0])
         .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k}=${n}`).join(' ');
       log(`uop: installs=${st(2)} kills=${st(3)} retired-poor=${st(7)} enters=${st(4)} ` +
-        `blocks=${st(5)} head-exits=${st(6)} evicted=${st(23)} reguards=${st(1)} rg-pages=${st(14)} rg-nonadj=${st(15)} ${UOP_REGUARD_LAZY && x.uop_rg_lazy_one ? `rg-lazy-one=${x.uop_rg_lazy_one() >>> 0} ` : ''}win-kept=${st(9)} win-reset=${st(10)} gen=${st(8)} | compiled=${cs(0)} declined=${cs(1)} ` +
+        `blocks=${st(5)} head-exits=${st(6)} evicted=${st(23)} ${x.uop_strike_dead ? `struck=${x.uop_strike_dead() >>> 0} ` : ''}reguards=${st(1)} rg-pages=${st(14)} rg-nonadj=${st(15)} ${UOP_REGUARD_LAZY && x.uop_rg_lazy_one ? `rg-lazy-one=${x.uop_rg_lazy_one() >>> 0} ` : ''}win-kept=${st(9)} win-reset=${st(10)} gen=${st(8)} | compiled=${cs(0)} declined=${cs(1)} ` +
         `insns=${cs(2)} uops=${cs(3)} flushes=${cs(4)}` + (x.uop_mx_svcs ? ` mx-svc=${x.uop_mx_svcs() >>> 0}` : '') + (traceWanted() ? ` traces=${cs(26)}` : '') + (why ? `\n  declines: ${why}` : ''));
       // $uop_cstat 32..36: the retry ladder (07e $uc_lower_head, section 24)
       if (x.get_uop_retry_ladder) log(`uop ladder: mask=${x.get_uop_retry_ladder()} retried=${cs(32)} ok-halved=${cs(33)} ` +
@@ -823,6 +840,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         // tools/uop-census.js --thread takes either it or this handle.
         log(`uop[thread 0x${(handle >>> 0).toString(16)}]: tid=${thread.tid | 0} ${where} ` +
           `installs=${c[0]} kills=${c[1]} enters=${c[2]} blocks=${c[3]}` +
+          (tx && tx.uop_strike_dead ? ` code=${tx.uop_stats(26) >>> 0}/${tx.uop_layout(1) >>> 0} evicted=${tx.uop_stats(23) >>> 0} struck=${tx.uop_strike_dead() >>> 0}` : '') +
           (tx && tx.uop_mx_svcs ? ` mx-svc=${tx.uop_mx_svcs() >>> 0}` : '') +
           (tx && tx.uop_decline_count ? ' declines: ' + UOP_REASONS.map((name, k) => [name, k && tx.uop_decline_count(k) >>> 0])
             .filter(([, n]) => n).map(([k, n]) => `${k}=${n}`).join(' ') : ''));

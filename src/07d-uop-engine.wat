@@ -281,7 +281,8 @@
   ;; +20 blocks +24 head exits +28 window epoch +32 work (a trace's x86
   ;; instructions retired, summed over its exits' WORK ops; 0 for a loop)
   ;; +36..+47 census only; +48 tile extent, +52 chained-into mark, +56 enters
-  ;; at the eviction cursor's last pass (see $uop_place).
+  ;; at the eviction cursor's last pass (see $uop_place), +60 strikes its
+  ;; head had when it was installed (see $uop_strike).
   (global $UOP_HDR        i32 (i32.const 64))
   ;; Set by 84 WORK on the way out of a trace program, read and cleared by
   ;; the enter op.
@@ -823,7 +824,7 @@
       (if (i32.eq (local.get $pc) (i32.const 1))
         (then (call $uop_census_ev (i32.const 7) (i32.load (local.get $s))
                 (i32.const 0) (i32.const 0) (i32.const 0))))
-      (if (i32.gt_u (local.get $pc) (i32.const 1))
+      (if (i32.gt_u (local.get $pc) (i32.const 15))
         (then (if (call $uop_live (local.get $pc))
           (then (call $uop_census_ev (i32.const 6) (i32.load offset=4 (local.get $pc))
                   (i32.load offset=16 (local.get $pc)) (i32.load offset=20 (local.get $pc))
@@ -5008,6 +5009,7 @@
   ;;   +48 tile extent: the arena bytes this placement owns, header included
   ;;   +52 set when a RET/CALL chain ran it; +56 +16 at the cursor's last pass
   ;;       (both $uop_place's heat test)
+  ;;   +60 strikes on its head before this install ($uop_strike)
   ;; ===================================================================
 
   ;; The verdict map is 1024 sets of four {eip, pc} ways (32 bytes a set, the
@@ -5073,14 +5075,16 @@
   (func $uop_way_live (param $w i32) (result i32)
     (local $pc i32)
     (local.set $pc (i32.load offset=4 (local.get $w)))
-    (if (i32.le_u (local.get $pc) (i32.const 1)) (then (return (i32.const 0))))
+    ;; below 16: none, the dead marker (1) or a strike count ($uop_strike)
+    (if (i32.lt_u (local.get $pc) (i32.const 16)) (then (return (i32.const 0))))
     (call $uop_live (local.get $pc)))
 
   ;; The way to write $eip's verdict into without evicting a live program:
-  ;; its own way, else an empty or stale one, else a marker's (first in way
-  ;; order each time); 0 when all four ways hold live programs.
+  ;; its own way, else an empty or stale one, else one keeping strikes
+  ;; ($uop_strike), else a marker's (first in way order each time); 0 when
+  ;; all four ways hold live programs.
   (func $uop_map_free_way (param $eip i32) (result i32)
-    (local $s i32) (local $w i32) (local $m i32)
+    (local $s i32) (local $w i32) (local $m i32) (local $k i32) (local $pc i32)
     (local.set $s (call $uop_map_slot (local.get $eip)))
     (if (local.get $s) (then (return (local.get $s))))
     (local.set $s (call $uop_map_set (local.get $eip)))
@@ -5088,12 +5092,15 @@
     (block $d (loop $l
       (if (i32.eqz (call $uop_way_live (local.get $w)))
         (then
-          (if (i32.ne (i32.load offset=4 (local.get $w)) (i32.const 1))
+          (local.set $pc (i32.load offset=4 (local.get $w)))
+          (if (i32.or (i32.eqz (local.get $pc)) (i32.ge_u (local.get $pc) (i32.const 16)))
             (then (return (local.get $w))))
-          (if (i32.eqz (local.get $m)) (then (local.set $m (local.get $w))))))
+          (if (i32.eq (local.get $pc) (i32.const 1))
+            (then (if (i32.eqz (local.get $m)) (then (local.set $m (local.get $w)))))
+            (else (if (i32.eqz (local.get $k)) (then (local.set $k (local.get $w))))))))
       (local.set $w (i32.add (local.get $w) (i32.const 8)))
       (br_if $l (i32.lt_u (local.get $w) (i32.add (local.get $s) (i32.const 32))))))
-    (local.get $m))
+    (select (local.get $k) (local.get $m) (i32.ne (local.get $k) (i32.const 0))))
 
   ;; The program to enter at $eip, or 0. Asked once per decoded block by
   ;; $decode_block when the tier is on.
@@ -5102,8 +5109,9 @@
     (local.set $s (call $uop_map_slot (local.get $eip)))
     (if (i32.eqz (local.get $s)) (then (return (i32.const 0))))
     (local.set $pc (i32.load offset=4 (local.get $s)))
-    ;; 0 = nothing here, 1 = retired as poor (see $uop_retire_poor).
-    (if (i32.le_u (local.get $pc) (i32.const 1)) (then (return (i32.const 0))))
+    ;; 0 = nothing here, 1 = retired as poor (see $uop_retire_poor), 2..15
+    ;; an evicted head's strikes ($uop_strike).
+    (if (i32.lt_u (local.get $pc) (i32.const 16)) (then (return (i32.const 0))))
     (if (i32.eqz (call $uop_live (local.get $pc))) (then (return (i32.const 0))))
     (local.get $pc))
 
@@ -5124,6 +5132,14 @@
   ;; hot-alias asks it per head).
   (func (export "uop_head_live") (param $eip i32) (result i32)
     (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)))
+  ;; Tests: the verdict word under 16 a way keeps for $eip (0 none, 1 the
+  ;; dead marker, 2.. strikes + 2), or 16 for a program address / no way.
+  (func (export "uop_head_marker") (param $eip i32) (result i32)
+    (local $s i32) (local $pc i32)
+    (local.set $s (call $uop_map_slot (local.get $eip)))
+    (if (i32.eqz (local.get $s)) (then (return (i32.const 16))))
+    (local.set $pc (i32.load offset=4 (local.get $s)))
+    (select (local.get $pc) (i32.const 16) (i32.lt_u (local.get $pc) (i32.const 16))))
   (func $uop_try (param $eip i32) (result i32)
     (local $pc i32)
     (if (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)) (then (return (i32.const 0))))
@@ -5172,6 +5188,16 @@
     (local $s i32) (local $b i32) (local $w i32) (local $n i32) (local $best i32)
     (i32.store (local.get $pc) (global.get $uop_gen))
     (i32.store offset=4 (local.get $pc) (local.get $eip))
+    ;; the strikes its head's way kept from an earlier program ($uop_strike)
+    (local.set $s (call $uop_map_slot (local.get $eip)))
+    (local.set $n (i32.const 0))
+    (if (local.get $s)
+      (then (local.set $w (i32.load offset=4 (local.get $s)))
+            (if (i32.and (i32.ge_u (local.get $w) (i32.const 2)) (i32.lt_u (local.get $w) (i32.const 16)))
+              (then (local.set $n (i32.sub (local.get $w) (i32.const 2)))))))
+    (i32.store offset=60 (local.get $pc) (local.get $n))
+    (local.set $n (i32.const 0))
+    (local.set $w (i32.const 0))
     ;; A program starts here ($uop_live). $pc is always a placement of this
     ;; arena's; one that is not has no bit and is simply never entered.
     (local.set $b (call $uop_start_byte (local.get $pc)))
@@ -5508,7 +5534,8 @@
                  (i32.const 0) (i32.const 1024))
     (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x2E00))
                  (i32.const 0) (i32.const 256))
-    (global.set $uop_icg_retire (i32.const 0)))
+    (global.set $uop_icg_retire (i32.const 0))
+    (global.set $uop_strike_ev (i32.const 0)))
 
   ;; ---- ring eviction (--uop-evict=N) ------------------------------------
   ;; With the arena full, $uop_flush drops every program, and on UT2003 98.7%
@@ -5576,6 +5603,49 @@
           (br $l)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l))))
+  ;; Strikes: a program the cursor evicts before it has run
+  ;; $uop_strike_blocks blocks did not pay for its compile. Its head's map
+  ;; way keeps the count as a small pc value (2 + strikes; $uop_map_get and
+  ;; $uop_way_live read anything below 16 as "no program", and $uop_install
+  ;; carries it into the next program's header +60). At $uop_strike_max
+  ;; strikes the way gets the dead marker (1) instead, so the head stays
+  ;; threaded until a flush-all: an arena too small for the working set
+  ;; (Spelunky's audio thread, 120KB of worker code area for ~470KB of
+  ;; vorbis decoder programs) keeps what it holds instead of compiling every
+  ;; head again on every lap. A program that served its blocks is evicted
+  ;; with no strike. 0 = off: the way is cleared, as before.
+  ;; Regime gate: an arena strikes only once its cursor has evicted
+  ;; $uop_strike_regime programs since its last flush-all. A churning arena
+  ;; (Spelunky's audio thread: 578K evictions in a boot) crosses it within
+  ;; seconds; an arena that only turns over now and then (StarCraft's Storm
+  ;; worker: 342 evictions in a boot) never does, so its heads recompile as
+  ;; before instead of staying threaded for good.
+  (global $uop_strike_max (mut i32) (i32.const 2))
+  (global $uop_strike_blocks (mut i32) (i32.const 4096))
+  (global $uop_strike_dead (mut i32) (i32.const 0))
+  (global $uop_strike_regime (mut i32) (i32.const 2048))
+  (global $uop_strike_ev (mut i32) (i32.const 0))
+  (func (export "set_uop_strike_regime") (param $n i32)
+    (global.set $uop_strike_regime (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0)))))
+  (func (export "set_uop_evict_strikes") (param $n i32)
+    (global.set $uop_strike_max (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0)))))
+  (func (export "set_uop_strike_blocks") (param $n i32)
+    (global.set $uop_strike_blocks (select (local.get $n) (i32.const 1) (i32.gt_s (local.get $n) (i32.const 0)))))
+  (func (export "get_uop_evict_strikes") (result i32) (global.get $uop_strike_max))
+  (func (export "uop_strike_dead") (result i32) (global.get $uop_strike_dead))
+  ;; The map-way value an evicted program $p leaves for its head.
+  (func $uop_strike (param $p i32) (result i32)
+    (local $k i32)
+    (global.set $uop_strike_ev (i32.add (global.get $uop_strike_ev) (i32.const 1)))
+    (if (i32.or (i32.or (i32.eqz (global.get $uop_strike_max))
+                        (i32.lt_u (global.get $uop_strike_ev) (global.get $uop_strike_regime)))
+                (i32.ge_u (i32.load offset=20 (local.get $p)) (global.get $uop_strike_blocks)))
+      (then (return (i32.const 0))))
+    (local.set $k (i32.add (i32.load offset=60 (local.get $p)) (i32.const 1)))
+    (if (i32.ge_u (local.get $k) (global.get $uop_strike_max))
+      (then (global.set $uop_strike_dead (i32.add (global.get $uop_strike_dead) (i32.const 1)))
+            (return (i32.const 1))))
+    (i32.add (select (local.get $k) (i32.const 13) (i32.lt_u (local.get $k) (i32.const 13))) (i32.const 2)))
   ;; Evict every tile in arena offsets [lo, hi) (tile boundaries).
   (func $uop_reclaim (param $lo i32) (param $hi i32)
     (local $o i32) (local $p i32) (local $s i32) (local $b i32)
@@ -5592,7 +5662,7 @@
           (local.set $s (call $uop_map_slot (i32.load offset=4 (local.get $p))))
           (if (i32.ne (local.get $s) (i32.const 0))
             (then (if (i32.eq (i32.load offset=4 (local.get $s)) (local.get $p))
-              (then (i32.store offset=4 (local.get $s) (i32.const 0))))))))
+              (then (i32.store offset=4 (local.get $s) (call $uop_strike (local.get $p)))))))))
       (i32.store (local.get $p) (i32.const 0))
       (local.set $b (call $uop_start_byte (local.get $p)))
       (if (local.get $b)
@@ -6280,6 +6350,9 @@
     (if (i32.eq (local.get $which) (i32.const 23)) (then (return (global.get $uop_evicted))))
     (if (i32.eq (local.get $which) (i32.const 24)) (then (return (global.get $uop_evict_skips))))
     (if (i32.eq (local.get $which) (i32.const 25)) (then (return (global.get $uop_evict_runs))))
+    ;; 26 the arena bytes programs have tiled ($uop_top; its code area is
+    ;; uop_layout 1)
+    (if (i32.eq (local.get $which) (i32.const 26)) (then (return (global.get $uop_top))))
     (i32.const 0))
   ;; Where the lowering may write: 0 code base, 1 code bytes, 2 temps base,
   ;; 3 windows base.
@@ -6307,7 +6380,7 @@
   ;; host reads them here before the restore and writes them back after it
   ;; (lib/snapshot/session.js), then calls xlat_reset. The list is every
   ;; global those flags' setters write, nothing derived.
-  (func (export "xlat_policy_count") (result i32) (i32.const 44))
+  (func (export "xlat_policy_count") (result i32) (i32.const 47))
   (func (export "xlat_policy_get") (param $k i32) (result i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (return (global.get $uop_enabled))))
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_census))))
@@ -6353,6 +6426,9 @@
     (if (i32.eq (local.get $k) (i32.const 41)) (then (return (global.get $bx_walk_hot_k))))
     (if (i32.eq (local.get $k) (i32.const 42)) (then (return (global.get $uc_icall_retry))))
     (if (i32.eq (local.get $k) (i32.const 43)) (then (return (global.get $uop_icg_respec))))
+    (if (i32.eq (local.get $k) (i32.const 44)) (then (return (global.get $uop_strike_max))))
+    (if (i32.eq (local.get $k) (i32.const 45)) (then (return (global.get $uop_strike_blocks))))
+    (if (i32.eq (local.get $k) (i32.const 46)) (then (return (global.get $uop_strike_regime))))
     (i32.const 0))
   (func (export "xlat_policy_set") (param $k i32) (param $v i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (global.set $uop_enabled (local.get $v)) (return)))
@@ -6398,7 +6474,10 @@
     (if (i32.eq (local.get $k) (i32.const 40)) (then (global.set $bx_hot_age (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 41)) (then (global.set $bx_walk_hot_k (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 42)) (then (global.set $uc_icall_retry (local.get $v)) (return)))
-    (if (i32.eq (local.get $k) (i32.const 43)) (then (global.set $uop_icg_respec (local.get $v)) (return))))
+    (if (i32.eq (local.get $k) (i32.const 43)) (then (global.set $uop_icg_respec (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 44)) (then (global.set $uop_strike_max (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 45)) (then (global.set $uop_strike_blocks (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 46)) (then (global.set $uop_strike_regime (local.get $v)) (return))))
   ;; Everything translated under the saved run's policy goes, so the loaded
   ;; run builds it again under its own: every program and verdict
   ;; ($uop_flush_all), the shared hot table, the A1 arena choice and the fold

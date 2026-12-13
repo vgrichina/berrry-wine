@@ -5008,6 +5008,7 @@ of the µop stack still had to be landed default-on.
 | SSE kind 34 + native ops, ladder bit 8 | **on** since 2026-12-12; `--no-uop-sse`, `--no-uop-sse-native`, `--uop-retry-ladder=7` | §25, §43 |
 | `--uop-icall`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
 | mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
+| eviction strike rule `--uop-evict-strikes=2:4096:2048` (unpaid evictions keep a head threaded, per instance) | **on** since 2026-12-13; `--uop-evict-strikes=0` | §50 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
 | MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
 
@@ -8605,3 +8606,113 @@ opt-in (`--x87-double`, `x87Double: true`, which the browser host also
 honors) and not enabled for any app: it buys a further 0.0-0.4% over Mode
 A on these workloads, which does not pay for giving up exactness. Games
 whose frames were identical under it: UT2003, Unreal SE (flyby), Deus Ex, StarCraft and Half-Life Uplink (menu); Spelunky (GameMaker 8) and GTA III ran the same work (their headless D3D frames have no pixels).
+
+## 50. Worker-arena churn: Spelunky's audio thread, and the eviction strike rule (2026-12-13)
+
+On main, Spelunky Classic's thread 2 ended a run with 664-742 K µop
+installs (re-notes, §46 "open"). Evidence:
+`scratch/runs/20261213T2010Z-spel-churn/`.
+
+### 50.1 What churns
+
+- Thread 2 is the supersound.dll Ogg Vorbis decoder thread. Every guest
+  thread has its own instance and arena; a worker gets a 256 KB slot of
+  `$UOP_THREAD_ARENAS`, 120 KB of which is code area.
+- Its working set is about 296 KB of programs (`code=` with a 512 KB slot:
+  295744 bytes in use). The CLOCK ring (07d ring eviction, `--uop-evict=1`, on by default)
+  cannot hold it, so every lap evicts what the next lap needs.
+- Census from boot to batch 28700: 578530 thread-2 installs, 96.4% of them
+  heads compiled before, every one with cause "evicted". Heads 0x86be60 and
+  0x87256c are just the two the window happened to show.
+- A snapshot hides this. After a load with `--snapshot-retranslate` the
+  workers are refrozen, so a window A/B shows identical worker counters.
+  Worker churn has to be measured from boot.
+- Other workers evict too. StarCraft's Storm worker evicts 342 programs over
+  its whole boot, which is ordinary turnover. GTA III's thread 2 installs
+  5114 programs by batch 214000, a milder churn of the same kind.
+
+### 50.2 The rule
+
+`--uop-evict-strikes=N[:BLOCKS[:REGIME]]`, default `2:4096:2048`, 0 = off
+(07d `$uop_strike`, policy slots 44-46; per instance and inherited by every
+worker).
+- **A strike.** When the cursor evicts a program that ran fewer than BLOCKS
+  blocks (header +20), the program did not pay for its compile. Its head's
+  map way keeps the strike count as a small pc value, 2 + strikes.
+  `$uop_map_get` and `$uop_way_live` read any pc below 16 as "no program",
+  and `$uop_install` carries the count into the next program's header +60.
+- **Dead.** At N strikes the way gets the dead marker (pc 1), the same one a
+  retired program leaves, so `$uop_try` stops compiling the head until a
+  flush-all. The arena keeps what it holds instead of recompiling the whole
+  working set on every lap.
+- **Regime gate.** An arena strikes only after its cursor has evicted
+  REGIME programs since its last flush-all. Without it, StarCraft's
+  boot struck 17 Storm heads that then ran threaded for good: +0.9%
+  instructions:u from boot. With it, StarCraft never crosses the bar (its
+  counters equal the off arm), GTA III's thread 2 crosses it and gains
+  0.6%, and Spelunky's thread 2 crosses it within its first seconds.
+- **Why evictions, not invalidations.** Invalidation deaths (code writes,
+  failed guards) already end on the kill and retire markers. The waste here
+  is capacity: an arena that cannot hold its working set. Only evictions
+  show it, and the regime gate is what tells capacity churn from ordinary
+  turnover.
+- **Map pressure.** `$uop_map_free_way` reuses ways in this order: its own,
+  an empty or stale-program way, a strike way, a marker way. A strike count
+  can be lost to set pressure. That only costs a compile.
+- **Self-modifying code.** A guest code write that flushes everything
+  (`$uop_flush_all`) clears the markers, the counts and the regime counter,
+  so Diablo's self-patching heads compile again as before.
+
+### 50.3 Measured
+
+Boat box, `perf stat -e instructions:u` over the whole `node --predictable`
+process, 3 reps interleaved on / off (`--uop-evict-strikes=0`) / on2 (a
+second on arm, the null). Tree: origin/main dc8f72204 plus this change.
+Every arm of a game gave the same PNG.
+
+| workload (route) | on (median) | off | on2 (null) | on vs off | thread counters |
+|---|---|---|---|---|---|
+| Spelunky Classic, boot to 28700 | 3021.69 G | 6859.80 G | 3021.66 G | **-55.95%** | T2 installs 2333 vs 589390, struck 36 |
+| GTA III, boot to 214000 | 1023.47 G | 1029.57 G | 1024.69 G | -0.59% (null 0.12%) | T2 installs 2479 vs 5114, struck 67 |
+| StarCraft, boot to 4550 | 1715.22 G | 1715.37 G | 1714.36 G | -0.01% (null) | identical: T2 385 installs, struck 0 |
+| Diablo, boot route to 4100 | 7652.73 G | 7652.88 G | 7652.19 G | 0.00% (null) | identical: 633 installs, 0 evicted |
+| Spelunky HD, snapshot window | 64.734 G | 64.720 G | 64.666 G | +0.02% (null 0.10%) | identical window counters |
+| UT2003, snapshot window * | 180.17 G | 180.06 G | 179.88 G | +0.06% (null 0.16%) | identical window counters |
+| Deus Ex, snapshot window * | 290.36 G | 290.34 G | 290.10 G | +0.01% (null 0.09%) | identical window counters |
+
+\* Run on the regime-less first version (every eviction counted). That
+version strikes a superset of what the gated rule strikes, and the window
+counters were already identical across arms, so the gated rule cannot
+differ there. Snapshot windows refreeze the workers (50.1), which is why
+the boot routes carry the evidence.
+
+
+- **Spelunky Classic, thread 2.** Installs fall from 589390 to 2333 and 36 heads end struck. Rep 0 of each arm saw a different thread interleaving (on: 2289 installs, 3134.7 G; off: 578530, 6701.2 G), so the medians are taken over the three reps. The first, regime-less version measured -53.0% on an older main.
+- **A bigger worker arena does it too.** A 512 KB worker slot (1 MB is the
+  same) holds the 296 KB working set: 78 installs, 2.576 T, -61.6% against
+  base. That costs 3.75 MB more `$UOP_THREAD_ARENAS` for 15 slots, or a
+  runtime-mapped arena per worker as §47's `set_uop_arena_mb` does for main
+  (which refuses workers). The strike rule needs no memory, so it lands
+  first; growing the one churning worker's arena is the follow-up.
+- **wasm2c replay.** Spelunky 28600..28650, `wasm-replay gen-c`, clang -O2,
+  each build replaying its own recording (hash ok): 44.71 G → 24.20 G
+  instructions (-45.9%), pureMs about 2058 → 943. The compiler functions
+  (`$uc_attempt1` 19.95%, `$d_first` 5.18%, `$uc_decode1` 4.54%, `$dfold_at`
+  4.23%, `$uc_modrm` 1.53%, `$uc_hm_put` 1.44%; about 37% together) each
+  fall below 0.31%. This recording predates the regime gate, which changes
+  nothing here: thread 2 crossed the bar at boot.
+
+### 50.4 Native code
+
+jsvu V8 16.1.152 and SpiderMonkey on x86-64 (Boat box) and arm64 (laptop),
+base dc8f72204 against this change:
+- The hot path is unchanged. `$uop_map_get`, `$uop_way_live` and
+  `$uop_try` are instruction-identical on V8 and SM x86-64. The only
+  difference is the compare immediate for "no program" (0x10). Sizes:
+  map_get 320 / 135 bytes (V8 / SM), way_live 192 / 84, on both builds.
+- The eviction path grows. `$uop_reclaim` 1792 → 1920 / 424 → 442;
+  `$uop_map_free_way` 512 → 576 / 218 → 275; the new `$uop_strike` is
+  192 / 154 on x86-64 and 192 / 184 on arm64. All of them run once per
+  eviction.
+- `$uop_install` 1216 → 2944 on V8 x86-64: V8 now inlines its callees
+  (no calls left, 4 before). SM 310 → 390. It runs once per compile.
