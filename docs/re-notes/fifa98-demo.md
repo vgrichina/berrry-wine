@@ -874,3 +874,15 @@ zero original Digit1 or directional inputs. One earlier misidentified circle
 click and the corrected documented team-confirmation click are retained.
 No production fault/repair or player-control qualification was established;
 outer-wrapper SIGTERM and review-latency limitations remain explicit.
+
+## 2026-12-13 prompt assignment attempt stopped at Main Menu
+
+[The 4808 prompt assignment attempt](fifa98-prompt-keyboard-assignment-20261213.md)
+used current published source/module and prepared a blank-Controller-Select
+Digit1 stage without a Config. 1 precondition. Its single original reached
+Main Menu, but the known Match Select click did not yield a classified Match
+Select page within the bounded wait. Actual owner DOWN/UP returns and Main
+Menu header comparisons are retained; the transition cause remains unknown.
+Controller assignment and player response were untested. The failed scope
+closed with memory release, Chrome exit 0 and recorded PID absence; no
+production fix or second original followed.
