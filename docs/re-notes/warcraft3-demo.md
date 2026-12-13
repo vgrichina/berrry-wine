@@ -3561,3 +3561,22 @@ Normal Stop retires runtime/render/memory/audio; native0/no leaks. No second
 original, emulator cause/regression/fix or postfix run. The repeated5004/5052
 stall remains UNKNOWN; this success establishes no scheduling or observer cause.
 See [deferred gate, actual route and nonreproduction boundaries](warcraft3-deferred-saving-stall-nonreproduction-20261213.md).
+
+## river5072 restored; beyond-waterfall sleeping ogre defeated (5084)
+
+The exact retained5072 three-file export passes host/in-page hashes and ordinary
+Load Game in a fresh private VFS. Four-unit group1, Thrall Level2/550HP330mana,
+Potion of Mana tooltip and pickup narration match: river5072 is now
+restore-verified. The group follows the revealed upriver/banner road beyond
+the known waterfall, reaches a new Prophet circle/nightfall narration, then
+the sleeping-ogre tutorial. One ordinary group attack-move defeats the ogre;
+bones and all four surviving friendlies are visible. Thrall remains550HP330mana,
+potion retained; F9 still has the original objectives, no mission completion.
+
+Only afterward does new `ogre5084` Save start255seconds before deadline. It
+stays visibly Saving through161samples to its guard:2,209,256byte metadata is
+not a completed export; no new output or restore claim. Sender timeout retained,
+104commands accepted once/103replies/no replay. Normal Stop releases runtime/
+render/memory/audio; native1 reflects the Save guard,23recorded owned PIDs absent.
+No execution diagnostics, emulator cause/fix, second original or stale contact.
+Historical stalls remain UNKNOWN. See [route, encounter, Save and closure limits](warcraft3-river-restore-beyond-waterfall-ogre-20261213.md).
