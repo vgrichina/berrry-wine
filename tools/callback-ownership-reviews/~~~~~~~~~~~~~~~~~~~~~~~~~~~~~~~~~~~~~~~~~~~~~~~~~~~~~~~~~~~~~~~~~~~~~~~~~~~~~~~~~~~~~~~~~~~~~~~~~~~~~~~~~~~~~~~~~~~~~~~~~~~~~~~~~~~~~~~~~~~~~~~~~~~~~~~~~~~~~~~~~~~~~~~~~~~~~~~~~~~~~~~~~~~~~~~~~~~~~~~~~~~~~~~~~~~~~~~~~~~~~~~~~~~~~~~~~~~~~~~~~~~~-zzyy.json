@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "40993e7f27d0e1430101dd7936dab4a35ec57fbdb36cd5a425572ee4f472e959",
+      "sha256": "f33af5ffed2ee21cdbedac32b13e5fb40af652402090164c15fce3be273ec6f9",
+      "reason": "Snapshot retranslate with Workers: new xlatProbe command (fresh Worker, before memory restore; applies inherited setters and returns xlat_policy values, no guest code, no callback) and an optional xlat array on snapshotAdopt (xlat_policy_set + xlat_reset on the adopting instance). Adopt skips configure_terminal_transfer when the SNAP had terminal diagnostics off. ThreadManager no longer saves a record's uop counters. No callback, invocation or ownership path changes."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "b11e453c257caaf9ec891925edec7ae0c83d44ba2ce813cba4535bb0a1fdcee9",
+      "sha256": "7e9676bf59687aa412a2301bef52b3ff7bff4bc31e0541be0ec1ab7a1cf87115",
+      "reason": "Snapshot retranslate with Workers: new xlatProbe command (fresh Worker, before memory restore; applies inherited setters and returns xlat_policy values, no guest code, no callback) and an optional xlat array on snapshotAdopt (xlat_policy_set + xlat_reset on the adopting instance). Adopt skips configure_terminal_transfer when the SNAP had terminal diagnostics off. ThreadManager no longer saves a record's uop counters. No callback, invocation or ownership path changes."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "da56a857247998c2cbb049c0db97fed4496e9b97b3cdb78aab21ff072d836023",
+      "sha256": "543f60fcb24a033a265c09f2e7aafa6589e599cdf9915a77d1604cc9153a8c61",
+      "reason": "Snapshot retranslate with Workers: new xlatProbe command (fresh Worker, before memory restore; applies inherited setters and returns xlat_policy values, no guest code, no callback) and an optional xlat array on snapshotAdopt (xlat_policy_set + xlat_reset on the adopting instance). Adopt skips configure_terminal_transfer when the SNAP had terminal diagnostics off. ThreadManager no longer saves a record's uop counters. No callback, invocation or ownership path changes."
+    }
+  ]
+}

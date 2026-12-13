@@ -88,7 +88,7 @@ use snapshots and what they cover today.
 | `--snapshot-info=PATH` | print the chunk table and META, then exit |
 | `--snapshot-census=FILE` | one line per loop top: the refusal (or `-`) and the live host state the parts would save as data; `tools/snapshot-census.js` runs it per app and summarizes first/last batch per state |
 | `--snapshot-control` | arm a session with no path, for the `--control`/`--control-stdin` commands `snapshot-save`, `snapshot-load` and `snapshot-status` ([cli-run.md](cli-run.md)) |
-| `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, so two boots match byte for byte |
+| `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, and every thread's COM identity stream (`lib/com-ids.js` `seedFromEntropy`: the desktop authority's OXIDs, each process's and Worker's IPIDs and tickets) from the seed and the thread's role, so two boots match byte for byte |
 
 A load must use the same app, the same execution flags and the same wasm.
 The fingerprint in META covers these. Flags that do not change execution may
@@ -132,8 +132,25 @@ does not retranslate (it keeps the saved, warm translations and stays
 byte-exact for VERIFY); pass `--snapshot-retranslate` to every arm when
 they must all start cold. Tier counters (`uop: compiled=...`) are
 cumulative from boot, so compare their difference over the window.
-A save with guest-thread Workers (`--threads`) refuses a retranslating
-load: their globals live in the Workers.
+A save with guest-thread Workers (`--threads`) retranslates them too.
+Their policy globals live in each Worker's instance, so the load works out
+the policy a spawn under this run would give a Worker: the module's boot
+values plus the setter table it inherits (`lib/worker-imports.js`
+`INHERITED_WASM_GLOBALS`, read from the main instance before the
+restore). Each fresh Worker applies that table and reports its
+`xlat_policy_get` values (`xlatProbe`, before memory is restored, so a
+setter's write to shared memory is overwritten). After it adopts its SNAP
+the Worker writes them back and calls `xlat_reset`, as the main instance
+does. The log line then ends `(main + N guest-thread Worker(s))`.
+
+A VERIFY report carries `xlatPolicy` (every instance's and every Worker's
+policy values) and, in `.parts.json`, the globals part `workers` digests.
+After a retranslating load a Worker's translation globals differ from a
+fresh boot's as the main instance's translation regions do:
+`TRANSLATION_GLOBALS` in `lib/snapshot/session.js` names them (decoder
+scratch, threaded-code cursor, decode cache, page index, chains, block-exec
+and µop state and their counters). A thread record's `uop` (the Worker's
+µop counters for the exit report) is not saved in part `threads`.
 
 Exactness needs `--branch-clock`: under the block clock a tier config moves
 the block count, which is the guest clock, so two fresh boots under different
@@ -143,8 +160,13 @@ tier flags already differ ([uop-tier-design.md](uop-tier-design.md)).
 off, census, hot gate (age 512, k 64), tier off and same flags, a fresh boot
 under those flags and a load of that one snapshot agree at batch 300 on
 `guestHash`, every part digest, crossing count and digest, API call count
-and frame. `--uop-census` from a snapshot logs every compile after the load
-(`tools/uop-census.js` reads it as usual).
+and frame, and each instance's `xlatPolicy`. With `--app=winamp_mod
+--save=60 --at=140 --args="--threads --threads-serial"` it proves the same
+with two guest-thread Workers live at the save, comparing part `workers`
+without `TRANSLATION_GLOBALS` (names from `build/watx-facts.json`) when the
+load retranslated. Part digests are compared unmasked: the COM session OXID
+is drawn from the entropy seed. `--uop-census` from a snapshot logs every
+compile after the load (`tools/uop-census.js` reads it as usual).
 
 `B:uop-gate:AGE[:K]` ([uop-tier-design.md §42](uop-tier-design.md)) still
 switches the gate mid-window without dropping anything translated before it.
@@ -373,8 +395,10 @@ check is Linux-only: on other hosts it fails fast with ECLOCKSCOPE, as
 before.)
 
 **Cross-process COM** is data. Its identities (OXIDs, OIDs, IPIDs, call
-tickets, lease tokens, object keys) are random only until a snapshot asks
-for them: `lib/com-ids.js` then switches that thread to a counter stream
+tickets, lease tokens, object keys) are drawn from a counter stream over the
+entropy seed and the thread's role under `--entropy-seed`
+(`seedFromEntropy`; a random draw before the seed throws). Without a seed
+they are random only until a snapshot asks for them: `lib/com-ids.js` then switches that thread to a counter stream
 and saves its position, so every identity drawn after the save point is the
 same in the run that continues and in a restored tree; those drawn before
 it are saved as data with everything else. Two halves, naming the same
