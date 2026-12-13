@@ -441,7 +441,7 @@
 
   ;; Point visibility for glyph rasterization: identical answers to
   ;; $gdi_raster_clip_visible, resolved once per row instead of once per pixel.
-  (func $gdi_raster_clip_visible_row (export "gdi_raster_clip_visible_row")
+  (func $gdi_raster_clip_visible_row_impl
         (param $hdc i32) (param $desc i32) (param $x i32) (param $y i32) (result i32)
     (if (i32.eqz (call $gdi_clip_row_keyed
           (local.get $hdc) (local.get $desc) (local.get $y)))
@@ -4604,12 +4604,14 @@
               (i32.shr_u (local.get $color) (i32.const 8)) (local.get $g_mask))
             (call $gdi_raster_pack_channel
               (local.get $color) (local.get $b_mask)))))
+        (if (global.get $render_obs_generation) (then (call $render_observe_gdi_store (local.get $desc) (local.get $color) (local.get $x) (local.get $y))))
         (return (i32.const 1))))
     (i32.store8 (local.get $p) (local.get $color))
     (i32.store8 offset=1 (local.get $p) (i32.shr_u (local.get $color) (i32.const 8)))
     (i32.store8 offset=2 (local.get $p) (i32.shr_u (local.get $color) (i32.const 16)))
     (if (i32.eq (i32.load offset=16 (local.get $desc)) (i32.const 32))
       (then (i32.store8 offset=3 (local.get $p) (i32.const 0))))
+    (if (global.get $render_obs_generation) (then (call $render_observe_gdi_store (local.get $desc) (local.get $color) (local.get $x) (local.get $y))))
     (i32.const 1))
 
   (func $gdi_raster_get_pixel (param $desc i32) (param $x i32) (param $y i32) (result i32)
@@ -5075,6 +5077,12 @@
         (if (i32.lt_s (local.get $limit) (local.get $x1)) (then (local.set $x1 (local.get $limit))))
         (local.set $limit (i32.sub (i32.load offset=8 (local.get $src)) (local.get $sy)))
         (if (i32.lt_s (local.get $limit) (local.get $y1)) (then (local.set $y1 (local.get $limit))))))
+    (if (global.get $render_obs_generation) (then
+      (global.set $render_obs_fast_left (i32.add (local.get $dx) (local.get $x0)))
+      (global.set $render_obs_fast_top (i32.add (local.get $dy) (local.get $y0)))
+      (global.set $render_obs_fast_right (i32.add (local.get $dx) (local.get $x1)))
+      (global.set $render_obs_fast_bottom (i32.add (local.get $dy) (local.get $y1)))
+    ))
     (if (i32.or (i32.ge_s (local.get $x0) (local.get $x1))
           (i32.ge_s (local.get $y0) (local.get $y1)))
       (then (return (i32.const 1))))
@@ -5206,6 +5214,9 @@
         (if (i32.eq (local.get $rop3) (i32.const 0xEE))
           (then (local.set $value (i32.or (local.get $s) (local.get $d)))))
         (i32.store (local.get $dp) (local.get $value))
+        (if (global.get $render_obs_generation) (then
+          (call $render_observe_gdi_store (local.get $dst) (local.get $value)
+            (i32.add (local.get $dx) (local.get $x)) (i32.add (local.get $dy) (local.get $y)))))
         (local.set $dp (i32.add (local.get $dp) (i32.const 4)))
         (if (local.get $source_mode)
           (then (local.set $sp (i32.add (local.get $sp) (local.get $src_step)))))
@@ -5369,6 +5380,12 @@
       (local.get $system_clip) (local.get $dst) (i32.const 3) (i32.const 1073741823)))
     (local.set $limit (i32.sub (local.get $bound) (local.get $dy)))
     (if (i32.lt_s (local.get $limit) (local.get $y1)) (then (local.set $y1 (local.get $limit))))
+    (if (global.get $render_obs_generation) (then
+      (global.set $render_obs_fast_left (i32.add (local.get $dx) (local.get $x0)))
+      (global.set $render_obs_fast_top (i32.add (local.get $dy) (local.get $y0)))
+      (global.set $render_obs_fast_right (i32.add (local.get $dx) (local.get $x1)))
+      (global.set $render_obs_fast_bottom (i32.add (local.get $dy) (local.get $y1)))
+    ))
     (if (i32.or (i32.ge_s (local.get $x0) (local.get $x1))
           (i32.ge_s (local.get $y0) (local.get $y1)))
       (then (return (i32.const 1))))
@@ -5409,7 +5426,10 @@
                 (br $words))))
             (else
               (memory.copy (local.get $dp) (local.get $sp)
-                (i32.mul (i32.sub (local.get $x1) (local.get $x0)) (local.get $bpb))))))
+                (i32.mul (i32.sub (local.get $x1) (local.get $x0)) (local.get $bpb)))
+              (if (global.get $render_obs_generation) (then
+                (global.set $render_obs_bulk_bytes (i32.add (global.get $render_obs_bulk_bytes)
+                  (i32.mul (i32.sub (local.get $x1) (local.get $x0)) (local.get $bpb)))))))))
         (else
           (local.set $x (local.get $x0))
           (block $cols_done (loop $cols
@@ -5461,6 +5481,7 @@
     (local $x_step_int i32) (local $x_step_rem i32) (local $x_acc i32) (local $sx_idx i32)
     (local $x0 i32) (local $x1 i32) (local $y0 i32) (local $y1 i32)
     (local $lo i64) (local $hi i64) (local $origin i64) (local $scaled i64)
+    (if (global.get $render_obs_generation) (then (call $render_observe_blit (local.get $dst) (local.get $src))))
     (if (i32.or (i32.eqz (call $gdi_raster_surface_valid (local.get $dst)))
           (i32.or (i32.eqz (local.get $dw)) (i32.eqz (local.get $dh))))
       (then (return (i32.const 0))))
@@ -5877,6 +5898,7 @@
     (local $copy32 i32) (local $copy_index i32) (local $dp i32) (local $sp i32)
     (local $x0 i32) (local $y0 i32) (local $x1 i32) (local $y1 i32)
     (local $lo i64) (local $hi i64) (local $origin i64)
+    (if (global.get $render_obs_generation) (then (call $render_observe_blit (local.get $dst) (local.get $src))))
     (if (i32.or (i32.eqz (call $gdi_raster_surface_valid (local.get $dst)))
           (i32.or (i32.le_s (local.get $w) (i32.const 0)) (i32.le_s (local.get $h) (i32.const 0))))
       (then (return (i32.const 0))))
@@ -8167,3 +8189,46 @@
         (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
+
+  (func $gdi_raster_clip_visible_row (export "gdi_raster_clip_visible_row")
+      (param $hdc i32) (param $desc i32) (param $x i32) (param $y i32) (result i32)
+    (local $visible i32)
+    (local.set $visible (call $gdi_raster_clip_visible_row_impl
+      (local.get $hdc) (local.get $desc) (local.get $x) (local.get $y)))
+    (if (global.get $render_obs_generation) (then
+      (if (local.get $visible) (then (global.set $render_obs_clip_pass (i32.add (global.get $render_obs_clip_pass) (i32.const 1)))) (else (global.set $render_obs_clip_reject (i32.add (global.get $render_obs_clip_reject) (i32.const 1)))))))
+    (local.get $visible))
+  ;; Resolved descriptors from the normal blit path, never a pixel readback.
+  (func $render_observe_blit (param $dst i32) (param $src i32)
+    (global.set $render_obs_blits (i32.add (global.get $render_obs_blits) (i32.const 1)))
+    (global.set $render_obs_gdi_stores (i32.const 0))
+    (global.set $render_obs_gdi_nonblack (i32.const 0))
+    (global.set $render_obs_gdi_hash (i32.const 0))
+    (global.set $render_obs_clip_reject (i32.const 0))
+    (global.set $render_obs_clip_pass (i32.const 0))
+    (global.set $render_obs_fast_left (i32.const 0))
+    (global.set $render_obs_fast_top (i32.const 0))
+    (global.set $render_obs_fast_right (i32.const 0))
+    (global.set $render_obs_fast_bottom (i32.const 0))
+    (global.set $render_obs_bulk_bytes (i32.const 0))
+    (global.set $render_obs_gdi_roi_stores (i32.const 0))
+    (global.set $render_obs_gdi_roi_nonblack (i32.const 0))
+    (global.set $render_obs_dst_bits (if (result i32) (local.get $dst) (then (i32.load offset=0 (local.get $dst))) (else (i32.const 0))))
+    (global.set $render_obs_dst_id (if (result i32) (local.get $dst) (then (i32.load offset=68 (local.get $dst))) (else (i32.const 0))))
+    (global.set $render_obs_src_bits (if (result i32) (local.get $src) (then (i32.load offset=0 (local.get $src))) (else (i32.const 0))))
+    (global.set $render_obs_src_id (if (result i32) (local.get $src) (then (i32.load offset=68 (local.get $src))) (else (i32.const 0))))
+  )
+  (func $render_observe_gdi_store (param $desc i32) (param $color i32) (param $x i32) (param $y i32)
+    (if (i32.ge_u (global.get $render_obs_gdi_stores) (i32.const 16777216)) (then (return)))
+    (global.set $render_obs_gdi_stores (i32.add (global.get $render_obs_gdi_stores) (i32.const 1)))
+    (global.set $render_obs_gdi_nonblack (i32.add (global.get $render_obs_gdi_nonblack) (i32.ne (i32.and (local.get $color) (i32.const 0xffffff)) (i32.const 0))))
+    (global.set $render_obs_gdi_hash (i32.mul (i32.xor (global.get $render_obs_gdi_hash) (local.get $color)) (i32.const 16777619)))
+    (if (i32.and (i32.and (i32.ge_s (local.get $x) (global.get $render_obs_roi_left))
+        (i32.lt_s (local.get $x) (global.get $render_obs_roi_right)))
+      (i32.and (i32.ge_s (local.get $y) (global.get $render_obs_roi_top))
+        (i32.lt_s (local.get $y) (global.get $render_obs_roi_bottom)))) (then
+      (global.set $render_obs_gdi_roi_stores (i32.add (global.get $render_obs_gdi_roi_stores) (i32.const 1)))
+      (global.set $render_obs_gdi_roi_nonblack (i32.add (global.get $render_obs_gdi_roi_nonblack)
+        (i32.ne (i32.and (local.get $color) (i32.const 0xffffff)) (i32.const 0))))))
+    (global.set $render_obs_gdi_bits (i32.load (local.get $desc)))
+    (global.set $render_obs_gdi_value (local.get $color)))
