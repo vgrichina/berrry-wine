@@ -1082,7 +1082,7 @@
     (global.set $blocks_running_outer (local.get $saved_running_outer))
     (global.set $api_handler_depth (local.get $saved_api_depth))
     (global.set $block_budget (local.get $saved_budget))
-    ;; Lazy x87 image (06 $phys80_stale): the host sees the eager bytes.
+    ;; Derived x87 images (06 $fpu_ext clear): the host sees the 80-bit bytes.
     (call $phys80_sync)
     (global.set $pending_active (i32.const 0)))
 
@@ -2610,6 +2610,7 @@
       (i32.mul (local.get $tid) (global.get $FPU_IMAGE_META_STRIDE))))
     (memory.fill (global.get $fpu_image_base) (i32.const 0) (global.get $FPU_IMAGE_META_STRIDE))
     (memory.fill (global.get $fpu_base) (i32.const 0) (global.get $FPU_FILE_STRIDE))
+    (global.set $fpu_ext (i32.const 0))   ;; zero slots derive from their f64
     (call $fpu_reset (i32.const 0x037F))
     ;; A reused tid slot must not hand a new thread its predecessor's XMM.
     (global.set $xmm_base (i32.add (global.get $XMM_FILE)
@@ -3931,12 +3932,13 @@
   (func (export "get_fpu_sw") (result i32) (global.get $fpu_sw))
   (func (export "get_fpu_tags") (result i32) (global.get $fpu_tag))
   ;; The rest of the x87 state a test compares whole (test-x87-native.js):
-  ;; the control word, the exact-integer shadow tags, and where the current
-  ;; thread's FPU file (f64 slots, shadows at +64), 80-bit image metadata
-  ;; (sign/exponent per slot, valid mask at +16) and MMX file (the image
-  ;; mantissas) are.
+  ;; the control word, the "needs 80" bits ($fpu_ext), and where the current
+  ;; thread's FPU file (f64 slots; +64 unused), 80-bit image metadata
+  ;; (sign/exponent per slot) and MMX file (the image mantissas) are.
   (func (export "get_fpu_cw") (result i32) (global.get $fpu_cw))
-  (func (export "get_fpu_raw_tags") (result i32) (global.get $fpu_raw_tag))
+  (func (export "get_fpu_ext") (result i32) (global.get $fpu_ext))
+  (func (export "set_x87_double") (param $on i32) (global.set $x87_double (i32.ne (local.get $on) (i32.const 0))))
+  (func (export "get_x87_double") (result i32) (global.get $x87_double))
   (func (export "get_fpu_file_addr") (result i32) (global.get $fpu_base))
   (func (export "get_fpu_image_addr") (result i32) (global.get $fpu_image_base))
   (func (export "get_mmx_file_addr") (result i32) (global.get $mmx_base))

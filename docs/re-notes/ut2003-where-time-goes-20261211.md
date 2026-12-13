@@ -525,3 +525,14 @@ What is left in the service exits:
 - BCC, 1.56 M
 
 Evidence: `scratch/runs/20261213T2004Z-ut-sse/`.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Botmatch benchmark window 1500..1800 (snapshot 1300, `--d3d9-gps=null`).
+instructions:u, 3 reps, base 180.353G: Mode A **-2.97%**, Mode B -3.32%,
+null -0.05%. Same 240M blocks, API calls and draws (3109) in every arm.
+Cycles on the shared VM swung 20-35% between reps whenever another
+process ran (a profile of m against a was running alongside reps 0-1);
+the quiet rep 2 has A at -4% cycles, and `perf record -e cycles:u` puts
+the same functions on top in both builds. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.

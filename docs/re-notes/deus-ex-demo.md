@@ -2152,3 +2152,14 @@ The top 4 µop programs (80% of the window's 1.1G µops) are the SoftDrv span/te
 240-4500 iterations per enter, with 2% stack traffic. Only 47.8% of window µops are translatable without MMX, so an AOT
 region JIT that deopts on MMX was neutral (median instructions +0.5%, 3 reps; cycles within noise). Any JIT/superinstruction win here needs MMX translated
 inline first. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Window 1600..1990 (snapshot 1350, the §16.4 flags, menu, new game, walk).
+instructions:u, 3 reps, base 278.708G: Mode A **-1.86%**, Mode B -2.00%,
+null -0.00%. Same blocks (311.8M), API calls and SoftDrv end frame (sha
+571c3ce7801f) in every arm, Mode B included, before and after Mode B's
+FILD m64 fix. A snapshot saved before `test/binaries/dlls` was linked on a
+box refuses to load later (`clean file c:\windows\system\comctl32.dll
+boot bytes differ`): link the DLLs before the boot. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.

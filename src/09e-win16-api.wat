@@ -633,13 +633,13 @@
     (i32.store offset=204 (local.get $frame) (global.get $WIN16_THUNK_SEL))
     (i32.store offset=208 (local.get $frame) (global.get $win16_thunk_index))
     ;; Save the eager x87 state: pay pending MMX writes' x87 side (06c) before
-    ;; the raw-tag word and the files below are copied.
+    ;; the $fpu_ext word and the files below are copied.
     (if (global.get $mmx_pend) (then (call $mmx_flush)))
     (i32.store offset=212 (local.get $frame) (global.get $fpu_top))
     (i32.store offset=216 (local.get $frame) (global.get $fpu_cw))
     (i32.store offset=220 (local.get $frame) (global.get $fpu_sw))
     (i32.store offset=224 (local.get $frame) (global.get $fpu_tag))
-    (i32.store offset=228 (local.get $frame) (global.get $fpu_raw_tag))
+    (i32.store offset=228 (local.get $frame) (global.get $fpu_ext))
     (i32.store offset=232 (local.get $frame) (global.get $d_seg))
     (i32.store offset=236 (local.get $frame) (global.get $d_addr16))
     (i32.store offset=240 (local.get $frame) (global.get $ea_temp))
@@ -815,7 +815,7 @@
     (global.set $fpu_cw (i32.load offset=216 (local.get $frame)))
     (global.set $fpu_sw (i32.load offset=220 (local.get $frame)))
     (global.set $fpu_tag (i32.load offset=224 (local.get $frame)))
-    (global.set $fpu_raw_tag (i32.load offset=228 (local.get $frame)))
+    (global.set $fpu_ext (i32.load offset=228 (local.get $frame)))
     (global.set $d_seg (i32.load offset=232 (local.get $frame)))
     (global.set $d_addr16 (i32.load offset=236 (local.get $frame)))
     (global.set $ea_temp (i32.load offset=240 (local.get $frame)))

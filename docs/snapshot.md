@@ -112,7 +112,9 @@ any of them: `--uop-sse`/`--no-uop-sse`, `--no-uop-sse-native`,
 and the censuses `--uop-census`, `--uop-win-census`, `--uop-x87-census`.
 `TRANSLATION_ONLY` in `lib/snapshot/session.js` is the list; a flag goes
 there only if every global it sets is in 07d's `xlat_policy_*` table.
-`--aggressive-stack` (it elides stack stores) and `--branch-clock` stay
+`--aggressive-stack` (it elides stack stores), `--branch-clock` and
+`--x87-double` (app policy `x87Double`; FLD m80 and x87 register moves drop
+extended precision, inexact by design, uop-tier-design.md §49) stay
 fingerprinted.
 
 META keeps them as `translation`. A load whose list differs (or any load

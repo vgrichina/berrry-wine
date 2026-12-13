@@ -3085,3 +3085,13 @@ No original game was launched: the conditional diagnostic startup/Stop allowance
 was unnecessary and remains unused. No candidate original, gameplay, viewport
 change, guest inspection, media change or Boat box was involved. The prior 4216
 first-movement result and its historical exception record remain unchanged.
+
+## Unreal SE: x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Route `u2`: a fresh profile stops at the "Initial Configuration" FirstRun
+dialog, so Enter goes in at batch 1000; snapshot 2400, then window
+2460..3300 covers the castle flyby. (The older `un` route never dismisses
+that dialog, so its window measures the dialog.) instructions:u, 3 reps,
+base 953.403G: Mode A **-2.70%**, Mode B (`--x87-double`) -2.81%, null
++0.00%. Same 665M blocks, API calls and end frame in every arm. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.

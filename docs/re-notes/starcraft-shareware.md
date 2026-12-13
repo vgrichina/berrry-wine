@@ -1588,3 +1588,12 @@ AOT wasm-function-per-program ceiling (regs, flags and window in locals) cut the
   - `--uop-hot-age=524288` +18.5% instructions;
   - `--uop-hot-age=0` +83%;
   - `--block-exec-walk-k=64` −0.2%.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Guard workload (snapshot 4550, mission window 4800..5300, `--no-threads`).
+instructions:u, 3 reps, base 76.909G: Mode A -0.03%, Mode B -0.03%, null
+0.00%: StarCraft barely touches x87, and nothing regressed. End frames
+identical in all arms. The route mounts `starcraft-demo-official`, not
+`starcraft-shareware`: a bench box needs that directory uploaded too.
+Evidence: `scratch/runs/20261213T2040Z-x87-compact/`.

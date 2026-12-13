@@ -57,7 +57,7 @@ async function main(){
    exec([217,37,...le(env)]);dv.setUint32(meta+16,255&~(v?.[0]==='invalid-image'?(1<<((top+badIndex)&7)):0),true);
    const [cf,zf,pf,table]=truth[ti],cpuSeed=0xe92|(cf?1:0)|(zf?0x40:0)|(pf?4:0);exec([104,...le(cpuSeed),157]);const before=state(),q=(top+rm)&7,taken=!!table[ci];
    const want=structuredClone(before.images),wantFP=Buffer.from(before.fp,'hex'),wantMeta=Buffer.from(before.meta,'hex');
-   if(taken){want[top]=[...want[q]];for(const off of [0,64])wantFP.set(Buffer.from(wantFP.subarray(off+q*8,off+q*8+8)),off+top*8);wantMeta.writeUInt16LE(want[q][1],top*2);}
+   if(taken){want[top]=[...want[q]];/* §49: no shadow at FPU_FILE+64; only the f64 moves */for(const off of [0])wantFP.set(Buffer.from(wantFP.subarray(off+q*8,off+q*8+8)),off+top*8);wantMeta.writeUInt16LE(want[q][1],top*2);}
    const hits=e.get_page_hits(),stores=e.get_cache_stores();let trap=null;try{exec(null,at);}catch(err){trap={name:err.name,message:err.message};}
    const cache={hits:e.get_page_hits()-hits,stores:e.get_cache_stores()-stores},after=state();
    exec([221,61,...le(env+64)]);const sw=dv.getUint16(g(env+64),true);exec([217,53,...le(env+96)]);const gotCW=dv.getUint16(g(env+96),true);exec([156,143,5,...le(flags)]);const cpuFlags=dv.getUint32(g(flags),true);

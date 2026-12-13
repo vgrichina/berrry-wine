@@ -16,11 +16,10 @@ const extra = `
    (global.set $fpu_sw (local.get $sw))
    (global.set $fpu_top (local.get $top))
    (global.set $fpu_tag (i32.const 255))
-   ;; Every raw-tag setter publishes stale 80-bit images first (06-fpu.wat,
-   ;; lazy image since 8378b816d): a stale slot's raw bit is always clear,
-   ;; so its image is derived from the f64, never from the raw shadow.
+   ;; Images current first (06-fpu.wat $phys80_sync), so setting every
+   ;; "needs 80" bit keeps each slot's 80-bit value (uop-tier-design 49).
    (call $phys80_sync)
-   (global.set $fpu_raw_tag (i32.const 255))
+   (global.set $fpu_ext (i32.const 255))
    (i32.store offset=0 (global.get $reg_base) (i32.const 0x12345678))
    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000)))
  (func (export "reset")
@@ -33,7 +32,7 @@ const extra = `
    (call $fpu_exec_mem (i32.const 5) (i32.const 6) (local.get $addr)))
  (func (export "env") (param $addr i32) (call $fpu_store_env (local.get $addr)))
  (func (export "cw") (result i32) (global.get $fpu_cw))
- (func (export "raw_tags") (result i32) (global.get $fpu_raw_tag))
+ (func (export "raw_tags") (result i32) (global.get $fpu_ext))
  (func (export "bank") (result i32) (global.get $fpu_base))
  (func (export "round") (param $v f64) (result f64) (call $fpu_round (local.get $v)))
 `;
@@ -68,7 +67,8 @@ const beforeB = state(b);
 for (const [cw,sw,top] of [[0x1c00,0xffff,7],[0,0x80ff,3],[0x137f,0x4700,1]]) {
   a.dirty(cw,sw,top);
   a.reset();
-  assert.deepEqual(state(a),[0x027f,0,0,0,0], 'CRT reset clears exceptions, conditions, TOP, stack and raw validity');
+  // The "needs 80" bits are not architectural: FNINIT leaves them (255).
+  assert.deepEqual(state(a),[0x027f,0,0,0,255], 'CRT reset clears exceptions, conditions, TOP and stack');
   assert.equal(a.get_esp(),0x00300004,'cdecl consumes only return address');
   assert.equal(a.get_eax(),0x12345678,'void reset does not invent an EAX result');
   assert.deepEqual(bank(a),bankA,'logical reset preserves physical data and exact payloads');
@@ -86,7 +86,7 @@ for (const [cw,sw,top] of [[0x1c00,0xffff,7],[0,0x80ff,3],[0x137f,0x4700,1]]) {
 for (const action of ['fninit','save']) {
   a.dirty(0x1c00,0xffff,7);
   a[action](0x404100);
-  assert.deepEqual(state(a),[0x037f,0,0,0,0],action+' retains hardware 64-bit default rather than CRT53');
+  assert.deepEqual(state(a),[0x037f,0,0,0,255],action+' retains hardware 64-bit default rather than CRT53');
   assert.deepEqual(bank(a),bankA,action+' preserves physical payloads');
   assert.deepEqual(state(b),beforeB,action+' remains thread scoped');
   if (action === 'save') {

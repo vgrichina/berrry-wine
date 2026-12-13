@@ -51,9 +51,10 @@
 
   ;; --- Register file and tag-word helpers ---
   ;; The physical registers live in this thread's $FPU_FILE slice ($fpu_base):
-  ;; value p at +p*8, exact-integer shadow p at +64+p*8. The tag words are
-  ;; one bit per physical register, 1 = valid. These helpers are the only
-  ;; code that knows the layout, and they are written without nested calls:
+  ;; value p at +p*8. The tag word is one bit per physical register, 1 =
+  ;; valid, and $fpu_ext one "needs 80" bit per register (01-header.wat,
+  ;; $phys80_write below). These helpers are the only code that knows the
+  ;; layout, and they are written without nested calls:
   ;; V8 inlines none of them into $fpu_exec_mem/reg, so every call here used
   ;; to cost a full call -- `$fpu_tag_phys`, whose whole body is `i & 7`, was
   ;; 157 ms of self time on the MCM race (box, 2026-09-19) -- and the values
@@ -69,43 +70,37 @@
     (local.set $m (i32.xor (i32.const 0xFF)
       (i32.shl (i32.const 1)
         (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (local.get $m)))
     (global.set $fpu_tag (i32.and (global.get $fpu_tag) (local.get $m))))
   (func $fpu_is_valid (param $i i32) (result i32)
     (i32.and (i32.shr_u (global.get $fpu_tag)
       (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
       (i32.const 1)))
 
-  (func $fpu_raw_clear (param $i i32)
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-      (i32.xor (i32.const 0xFF)
-        (i32.shl (i32.const 1)
-          (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))))))
-
-  (func $fpu_raw_valid (param $i i32) (result i32)
-    (i32.and (i32.shr_u (global.get $fpu_raw_tag)
-      (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
-      (i32.const 1)))
-
-  (func $fpu_raw_get_phys (param $p i32) (result i64)
-    (i64.load offset=64 (i32.add (global.get $fpu_base)
-      (i32.shl (i32.and (local.get $p) (i32.const 7)) (i32.const 3)))))
-
-  (func $fpu_raw_get (param $i i32) (result i64)
-    (i64.load offset=64 (i32.add (global.get $fpu_base)
-      (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7))
-               (i32.const 3)))))
-
-  (func $fpu_raw_set (param $i i32) (param $v i64)
-    (local $p i32)
+  ;; FILD m64 into ST(0) (the caller pushed the rounded f64): the integer's
+  ;; exact 80-bit image through $phys80_write, which keeps the f64 when the
+  ;; integer has at most 53 significant bits and sets $fpu_ext beyond that
+  ;; (Delphi/VCL's FILD/FISTP qword memcpy keeps all 64 bits).
+  (func $phys80_write_i64 (param $v i64)
+    (local $mag i64) (local $se i32) (local $shift i64)
     (if (global.get $eip_redirected) (then (return)))
-    (local.set $p (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
-    (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))
-      (local.get $v))
-    (global.set $fpu_raw_tag
-      (i32.or (global.get $fpu_raw_tag) (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_invalidate (local.get $p))
-    (call $phys80_materialize (local.get $p)))
+    (local.set $mag (local.get $v))
+    (if (i64.lt_s (local.get $v) (i64.const 0))
+      (then (local.set $se (i32.const 32768))
+        (local.set $mag (i64.sub (i64.const 0) (local.get $v)))))
+    (if (i64.ne (local.get $mag) (i64.const 0))
+      (then
+        (local.set $shift (i64.clz (local.get $mag)))
+        (local.set $mag (i64.shl (local.get $mag) (local.get $shift)))
+        (local.set $se (i32.or (local.get $se)
+          (i32.sub (i32.const 16446) (i32.wrap_i64 (local.get $shift)))))))
+    (call $phys80_write (global.get $fpu_top) (local.get $mag) (local.get $se))
+    ;; Mode B too keeps a 64-bit integer exact: Delphi's System.Move copies 8
+    ;; bytes as FILD/FISTP m64 (pointers, record fields), and a rounded copy
+    ;; called through NULL in the GameMaker 8 runner (Spelunky) at batch 40.
+    (if (i32.and (global.get $x87_double)
+                 (i32.eqz (call $phys80_derived (local.get $mag) (local.get $se))))
+      (then (global.set $fpu_ext (i32.or (global.get $fpu_ext)
+        (i32.shl (i32.const 1) (global.get $fpu_top)))))))
 
   ;; Set status-word exception flags. Bits: IE=1, DE=2, ZE=4, OE=8, UE=16, PE=32,
   ;; SF=64 (stack fault, paired with IE), ES=128 (error summary).
@@ -134,17 +129,17 @@
   (func (export "set_fpu_trace") (param $on i32) (global.set $fpu_trace (local.get $on)))
 
   ;; Reset the current thread's logical x87 environment, retaining register
-  ;; payload bytes as FNINIT does. Hardware uses 037F; the x86 CRT uses 027F.
-  ;; raw_tag is validity metadata too: stale exact-integer shadows must not
-  ;; survive an empty stack. No sibling thread's FPU_FILE slice is touched.
+  ;; payload bytes as FNINIT does (so $fpu_ext, which says what those values
+  ;; are, stays). Hardware uses 037F; the x86 CRT uses 027F. No sibling
+  ;; thread's FPU_FILE slice is touched.
   (func $fpu_reset (param $cw i32)
     (global.set $fpu_top (i32.const 0))
     (global.set $fpu_cw (local.get $cw))
     (global.set $fpu_sw (i32.const 0))
-    (global.set $fpu_tag (i32.const 0))
-    (global.set $fpu_raw_tag (i32.const 0)))
+    (global.set $fpu_tag (i32.const 0)))
 
-  ;; Physical access does not change TOP, tags, or the exact integer shadow.
+  ;; Physical access does not change TOP or tags; a write makes the slot's
+  ;; 80-bit value the f64's derivation ($fpu_ext bit cleared).
   (func $fpu_get_phys (param $p i32) (result f64)
     (f64.load (i32.add (global.get $fpu_base)
       (i32.shl (i32.and (local.get $p) (i32.const 7)) (i32.const 3)))))
@@ -154,28 +149,26 @@
     (f64.store (i32.add (global.get $fpu_base)
       (i32.shl (i32.and (local.get $p) (i32.const 7)) (i32.const 3)))
       (local.get $v))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-      (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p)))))
-    (call $phys80_stale (i32.and (local.get $p) (i32.const 7))))
+    (global.set $fpu_ext (i32.and (global.get $fpu_ext)
+      (i32.xor (i32.const 255) (i32.shl (i32.const 1) (i32.and (local.get $p) (i32.const 7)))))))
 
   (func $fpu_get (param $i i32) (result f64)
     (f64.load (i32.add (global.get $fpu_base)
       (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7))
                (i32.const 3)))))
 
-  ;; Write ST(i): drop its exact-integer shadow and tag it valid. The 80-bit
-  ;; image goes stale ($phys80_stale), derived only when something reads it.
+  ;; Write ST(i): the f64, tagged valid, its 80-bit value the f64's
+  ;; derivation ($fpu_ext bit cleared), derived only when something reads it.
   (func $fpu_set (param $i i32) (param $v f64)
     (local $p i32)
     (if (global.get $eip_redirected) (then (return)))
     (local.set $p (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
     (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))
       (local.get $v))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+    (global.set $fpu_ext (i32.and (global.get $fpu_ext)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
-      (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_stale (local.get $p)))
+      (i32.shl (i32.const 1) (local.get $p)))))
 
   (func $fpu_push (param $v f64)
     (local $p i32)
@@ -190,11 +183,10 @@
       (then (call $fpu_set_exc (i32.const 0x41))))   ;; IE | SF
     (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))
       (local.get $v))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+    (global.set $fpu_ext (i32.and (global.get $fpu_ext)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
-      (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_stale (local.get $p)))
+      (i32.shl (i32.const 1) (local.get $p)))))
 
   (func $fpu_pop (result f64)
     (local $p i32) (local $m i32)
@@ -203,7 +195,6 @@
     (if (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $p)) (i32.const 1)))
       (then (call $fpu_set_exc (i32.const 0x41))))   ;; IE | SF
     (local.set $m (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p))))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (local.get $m)))
     (global.set $fpu_tag (i32.and (global.get $fpu_tag) (local.get $m)))
     (global.set $fpu_top (i32.and (i32.add (local.get $p) (i32.const 1)) (i32.const 7)))
     (f64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))))
@@ -813,7 +804,6 @@
     (local.set $sw (i32.and (call $gl32_native (i32.add (local.get $addr) (i32.const 4))) (i32.const 0xFFFF)))
     (global.set $fpu_top (i32.and (i32.shr_u (local.get $sw) (i32.const 11)) (i32.const 7)))
     (global.set $fpu_sw (i32.and (local.get $sw) (i32.const 0xC7FF)))
-    (global.set $fpu_raw_tag (i32.const 0))
     (call $fpu_unpack_tag_word
       (i32.and (call $gl32_native (i32.add (local.get $addr) (i32.const 8))) (i32.const 0xFFFF))))
 
@@ -942,7 +932,6 @@
         (if (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $p)) (i32.const 1)))
           (then (call $fpu_set_exc (i32.const 0x41))))
         (local.set $m (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p))))
-        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (local.get $m)))
         (global.set $fpu_tag (i32.and (global.get $fpu_tag) (local.get $m)))
         (global.set $fpu_top (i32.and (i32.add (local.get $p) (i32.const 1)) (i32.const 7))))))
   ;; --fpu-direct: the forms above. The test lives in this small entry, not
@@ -1081,7 +1070,7 @@
           (then
             (local.set $raw (call $gl64 (local.get $addr)))
             (call $fpu_push (f64.convert_i64_s (local.get $raw)))
-            (call $fpu_raw_set (i32.const 0) (local.get $raw))
+            (call $phys80_write_i64 (local.get $raw))
             (return)))
         (if (i32.eq (local.get $reg) (i32.const 6))
           (then (call $fpu_bstp (local.get $addr)) (return)))
@@ -1416,24 +1405,31 @@
   ;; ux-npush-bad, ux-npop-bad, ux-pc24-bad), restated for 06.
   ;;
   ;; A write to physical slot P, as $fpu_set / $fpu_push leave it: the f64,
-  ;; P's exact-integer shadow bit dropped, P tagged valid, P's 80-bit image
-  ;; stale ($phys80_stale).
+  ;; P tagged valid, P's "needs 80" bit cleared (its 80-bit value is the
+  ;; f64's derivation).
   (defmacro (fx-wr $P $V)
     (f64.store (i32.add (global.get $fpu_base) (i32.shl $P (i32.const 3))) $V)
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+    (global.set $fpu_ext (i32.and (global.get $fpu_ext)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) $P))))
-    (global.set $fpu_tag (i32.or (global.get $fpu_tag) (i32.shl (i32.const 1) $P)))
-    (fx-stale $P))
-  (defmacro (fx-stale $P)
-    (i32.store offset=16 (global.get $fpu_image_base)
-      (i32.or (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                       (i32.xor (i32.const -1) (i32.shl (i32.const 1) $P)))
-              (i32.shl (i32.const 256) $P))))
+    (global.set $fpu_tag (i32.or (global.get $fpu_tag) (i32.shl (i32.const 1) $P))))
+  ;; A register move's cheap form may not run from physical slot S: its
+  ;; "needs 80" bit is set (the image must travel) or its f64 is a NaN with
+  ;; a payload (whose derivation $phys80_copy carries in an image, the f64
+  ;; side canonical: $phys80_decode answers +-0x7FF8..). One compare: the
+  ;; f64 shifted left (sign gone) xor 0xFFF0.. is 0 for the default QNaN,
+  ;; 0x0010.. for an infinity and in (0, 0x001F..] for every other NaN; an
+  ;; infinity also goes the general way (conservative: its image has the
+  ;; bit set there). Mode B ($x87_double) has no test: inexact by design.
+  (defmacro (fx-mv-bad $S)
+    (i32.and (i32.eqz (global.get $x87_double))
+      (i32.or (i32.and (i32.shr_u (global.get $fpu_ext) $S) (i32.const 1))
+              (i64.lt_u (i64.sub (i64.xor (i64.shl (i64.load (i32.add (global.get $fpu_base) (i32.shl $S (i32.const 3)))) (i64.const 1))
+                                          (i64.const 0xFFF0000000000000))
+                                 (i64.const 1))
+                        (i64.const 0x001FFFFFFFFFFFFF)))))
   ;; $fpu_pop's state change on physical slot $t, the current TOP, whose tag
   ;; the caller has checked (an empty one is IE|SF, the 06 body's)
   (defmacro (fx-pop)
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-      (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $t)))))
     (global.set $fpu_tag (i32.and (global.get $fpu_tag)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $t)))))
     (global.set $fpu_top (i32.and (i32.add (local.get $t) (i32.const 1)) (i32.const 7))))
@@ -1451,39 +1447,19 @@
           (then (local.set $a (f64.promote_f32 (f32.reinterpret_i32 (local.get $f)))))
           (else (local.set $a (call $fpu_pc24 (local.get $a))))))))
 
-  ;; May a register move (FLD ST(i), FXCH, FST(P) ST(i)) from physical slot
-  ;; S move the f64 itself? The $phys80_copy family materializes S and then
-  ;; writes the destination from that image through $phys80_decode. That is
-  ;; the f64, bit for bit, when S has no live exact-integer shadow, holds a
-  ;; zero or a normal f64 (no NaN, whose payload decode canonicalizes, no
-  ;; infinity, no denormal), and has an image that is stale (derived from
-  ;; the f64) or valid and equal to the f64's own derivation (an FLD m80
-  ;; image can carry more precision than its f64: that one is not). The
-  ;; destination's image is then left stale, which derives the same bytes
-  ;; the copy would have published. 07d's ux-mv-bad.
+  ;; Is slot S's 80-bit value exactly its f64, and that f64 a zero or a
+  ;; normal (no NaN, infinity or denormal, which 06's bodies classify
+  ;; themselves)? Then FCOM, FIST and FRNDINT may work on the f64: the
+  ;; "needs 80" bit clear and the class test. 07d's ux-img-get / ux-fist.
   (func $fpu_mv_exact (param $s i32) (result i32)
-    (local $x i64) (local $e i32) (local $m i32) (local $u i64) (local $se i32)
+    (local $x i64) (local $e i32)
+    (if (i32.and (i32.shr_u (global.get $fpu_ext) (local.get $s)) (i32.const 1))
+      (then (return (i32.const 0))))
     (local.set $x (i64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $s) (i32.const 3)))))
     (local.set $e (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 52))) (i32.const 2047)))
-    (if (i32.and (i32.shr_u (global.get $fpu_raw_tag) (local.get $s)) (i32.const 1))
-      (then (return (i32.const 0))))
-    (if (i32.eqz (local.get $e))
-      (then (if (i64.ne (i64.shl (local.get $x) (i64.const 1)) (i64.const 0))
-              (then (return (i32.const 0)))))
-      (else (if (i32.eq (local.get $e) (i32.const 2047))
-              (then (return (i32.const 0))))))
-    (local.set $m (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base)) (local.get $s)))
-    (if (i32.eqz (i32.and (local.get $m) (i32.const 1)))
-      (then (return (i32.ne (i32.and (local.get $m) (i32.const 0x100)) (i32.const 0)))))
-    (local.set $se (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 48))) (i32.const 0x8000)))
-    (if (local.get $e)
-      (then
-        (local.set $u (i64.or (i64.const 0x8000000000000000) (i64.shl (local.get $x) (i64.const 11))))
-        (local.set $se (i32.or (local.get $se) (i32.add (local.get $e) (i32.const 15360))))))
-    (i32.and
-      (i64.eq (local.get $u) (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $s) (i32.const 3)))))
-      (i32.eq (local.get $se) (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl (local.get $s) (i32.const 1)))))))
-
+    (if (result i32) (i32.eqz (local.get $e))
+      (then (i64.eqz (i64.shl (local.get $x) (i64.const 1))))
+      (else (i32.ne (local.get $e) (i32.const 2047)))))
   ;; 189: FPU register op — op=(group<<8)|(reg<<4)|rm
   ;; Fast arms: D8 FADD/FMUL/FSUB/FSUBR ST,ST(i); DC and DE (pop) the same
   ;; into ST(i); D9 FLD ST(i), FXCH and FRNDINT; DD FST/FSTP ST(i); DF
@@ -1539,30 +1515,29 @@
         (fx-wr (local.get $p) (local.get $a))
         (if (i32.eq (local.get $g) (i32.const 6)) (then (fx-pop)))
         (dispatch-next))
-        ;; ---- D9 C0+i FLD ST(i): $phys80_push_copy, an exact move, no overflow
-        (br_if $slow (i32.eqz (call $fpu_mv_exact (local.get $k))))
+        ;; ---- D9 C0+i FLD ST(i): $phys80_push_copy when the move is cheap
+        ;; (fx-mv-bad) and nothing overflows: the f64, tagged, bit clear
+        (br_if $slow (fx-mv-bad (local.get $k)))
         (local.set $p (i32.and (i32.sub (local.get $t) (i32.const 1)) (i32.const 7)))
         (br_if $slow (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $p)) (i32.const 1)))
         (local.set $a (f64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $k) (i32.const 3)))))
         (global.set $fpu_top (local.get $p))
         (fx-wr (local.get $p) (local.get $a))
         (dispatch-next))
-        ;; ---- D9 C8+i FXCH ST(i): $phys80_exchange. The values and the shadow
-        ;; words swap (both shadow bits are clear), tags stay, both images go
-        ;; stale, C1 is cleared.
-        (br_if $slow (i32.eqz (call $fpu_mv_exact (local.get $t))))
-        (br_if $slow (i32.eqz (call $fpu_mv_exact (local.get $k))))
-        (local.set $t (i32.add (global.get $fpu_base) (i32.shl (local.get $t) (i32.const 3))))
+        ;; ---- D9 C8+i FXCH ST(i): $phys80_exchange. Both moves cheap
+        ;; (fx-mv-bad): the f64s swap, tags stay, both bits stay clear (Mode B
+        ;; clears them: a swapped-in f64 is the slot's value there), C1 cleared.
+        (br_if $slow (fx-mv-bad (local.get $t)))
+        (br_if $slow (fx-mv-bad (local.get $k)))
         (local.set $p (i32.add (global.get $fpu_base) (i32.shl (local.get $k) (i32.const 3))))
-        (local.set $a (f64.load (local.get $t)))
-        (f64.store (local.get $t) (f64.load (local.get $p)))
-        (f64.store (local.get $p) (local.get $a))
-        (local.set $x (i64.load offset=64 (local.get $t)))
-        (i64.store offset=64 (local.get $t) (i64.load offset=64 (local.get $p)))
-        (i64.store offset=64 (local.get $p) (local.get $x))
-        (local.set $t (global.get $fpu_top))
-        (fx-stale (local.get $t))
-        (fx-stale (local.get $k))
+        (local.set $f (i32.add (global.get $fpu_base) (i32.shl (local.get $t) (i32.const 3))))
+        (local.set $x (i64.load (local.get $f)))
+        (i64.store (local.get $f) (i64.load (local.get $p)))
+        (i64.store (local.get $p) (local.get $x))
+        (if (global.get $x87_double)
+          (then (global.set $fpu_ext (i32.and (global.get $fpu_ext)
+                  (i32.xor (i32.const 0xFF) (i32.or (i32.shl (i32.const 1) (local.get $t))
+                                                    (i32.shl (i32.const 1) (local.get $k))))))))
         (global.set $fpu_sw (i32.and (global.get $fpu_sw) (i32.const 0xFDFF)))
         (dispatch-next))
         ;; ---- D9 FC FRNDINT: $phys80_frndint on an image that is exactly the
@@ -1586,7 +1561,6 @@
         (if (f64.ne (local.get $b) (local.get $a))
           (then
             (f64.store (local.get $p) (local.get $b))
-            (fx-stale (local.get $t))
             (call $fpu_set_exc (i32.const 32))
             (if (f64.gt (f64.abs (local.get $b)) (f64.abs (local.get $a)))
               (then (global.set $fpu_sw (i32.or (global.get $fpu_sw) (i32.const 0x0200)))))))
@@ -1598,14 +1572,13 @@
         (i32.store16 (global.get $reg_base) (global.get $fpu_sw))
         (dispatch-next))
       ;; ---- DD D0+i FST / D8+i FSTP ST(i): $phys80_copy_logical, then (FSTP)
-      ;; $fpu_pop. ST(i) gets ST(0)'s f64, tag and (dead) shadow word.
-      (br_if $slow (i32.eqz (call $fpu_mv_exact (local.get $t))))
+      ;; $fpu_pop, when the move is cheap (fx-mv-bad). ST(i) gets ST(0)'s
+      ;; f64, tagged, bit clear.
+      (br_if $slow (fx-mv-bad (local.get $t)))
       (if (i32.eq (local.get $r) (i32.const 3))
         (then (br_if $slow (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $t)) (i32.const 1))))))
       (local.set $a (f64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $t) (i32.const 3)))))
       (fx-wr (local.get $k) (local.get $a))
-      (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $k) (i32.const 3)))
-        (i64.load offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $t) (i32.const 3)))))
       (if (i32.eq (local.get $r) (i32.const 3)) (then (fx-pop)))
       (dispatch-next))
     (call $fpu_exec_reg
@@ -1830,98 +1803,89 @@
   (global.set $fpu_top (i32.const 0))
   (global.set $fpu_tag (i32.const 0)) (dispatch-next))
 
-  ;; Physical image: canonical low64 in MMX_FILE, SE/valid in allocated metadata.
-  ;; Occupancy and signed FILD shadow validity are independent of image validity.
+  ;; ---- the 80-bit side of a physical slot (uop-tier-design §49) ----
+  ;; A slot is its f64 (FPU_FILE), its tag ($fpu_tag) and one "needs 80" bit
+  ;; ($fpu_ext). Its 80-bit value is:
+  ;;   * bit clear: the DERIVATION of the f64 (what $phys80_materialize
+  ;;     writes: the f64's exact extended encoding; a NaN keeps its payload);
+  ;;   * bit set: the IMAGE -- the mantissa in this thread's MMX_FILE cell,
+  ;;     sign/exponent at $fpu_image_base+2p -- and the f64 is
+  ;;     $phys80_decode of the image (MMX's $phys80_own keeps a NaN's
+  ;;     payload in the f64, which decode would canonicalize).
+  ;; f64 writers ($fpu_set, $fpu_push, $fpu_set_phys, 06's fx-wr, 07d's
+  ;; ux-wr) clear the bit and touch nothing else of the image. $phys80_write
+  ;; sets it only when the image is not the derivation of its own decode, so
+  ;; f64-exact FLD m80 / FILD m64 / FRSTOR values stay on the f64 side.
+  ;; A register move copies the f64, the tag and the bit, and the image
+  ;; bytes only when the bit is set; with the bit clear and the f64 not a
+  ;; NaN with a payload, that is the whole move ($fpu_mv_ok). The image
+  ;; bytes of a clear slot are scratch: readers that need 80 bits
+  ;; materialize first, and every return to the host ($phys80_sync) writes
+  ;; every clear slot's derivation, so memory between run() calls holds the
+  ;; architectural bytes (tests, snapshots, the win16 bridge).
+  ;; --x87-double ($x87_double, Mode B) never sets the bit in $phys80_write:
+  ;; FLD m80, FRSTOR and the exact FSQRT roots round to f64. Integers keep it
+  ;; in both modes: FILD m64 ($phys80_write_i64, 07d op 93; Delphi's Move
+  ;; copies 8 bytes through FILD/FISTP) and MMX registers ($mmx_flush,
+  ;; $phys80_own).
   (func $phys80_mant_addr (param $p i32) (result i32)
     (i32.add (global.get $mmx_base) (i32.shl (local.get $p) (i32.const 3))))
   (func $phys80_se_addr (param $p i32) (result i32)
     (i32.add (global.get $fpu_image_base) (i32.shl (local.get $p) (i32.const 1))))
-  (func $phys80_invalidate (param $p i32)
-    (i32.store offset=16 (global.get $fpu_image_base)
-      (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-        (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))))
-  ;; ---- lazy image ----
-  ;; The valid mask's low byte says which slots' images are current; the
-  ;; byte above it (bits 8-15) marks images an f64 write left STALE: the
-  ;; f64 writers ($fpu_set, $fpu_push, $fpu_set_phys) store the value and
-  ;; call $phys80_stale instead of re-deriving the 80-bit image on every
-  ;; write ($phys80_materialize, 93 instructions and a second RMW of the
-  ;; mask). A slot's image "exists" -- what the eager writers' valid bit
-  ;; used to mean -- iff valid|stale, and a stale image is exactly what
-  ;; $phys80_materialize derives from the f64 (a stale slot's raw shadow
-  ;; bit is always clear: every raw_tag setter publishes first). So:
-  ;;   * a reader that needs the bytes materializes first (they all did);
-  ;;   * a reader that tests the valid bit asks $phys80_ready, which is
-  ;;     the old test answered exactly and materializes on yes;
-  ;;   * every return to the host ($run's epilogue) runs $phys80_sync,
-  ;;     which materializes the stale slots and clears the stale byte, so
-  ;;     linear memory between run() calls -- what tests, snapshots, the
-  ;;     win16 bridge copies and any host reader see -- holds exactly the
-  ;;     bytes the eager writers left. 07d's X87N arms still publish on
-  ;;     write and read the valid bit alone (a stale image sends them to
-  ;;     $svc, i.e. 06, which materializes).
-  (func $phys80_stale (param $p i32)
-    (i32.store offset=16 (global.get $fpu_image_base)
-      (i32.or
-        (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))
-        (i32.shl (i32.const 256) (local.get $p)))))
-  ;; Does slot p have an image (valid or stale)? Materializes a stale one.
+  ;; The image bytes of slot p are current (materialized); always 1. Kept as
+  ;; the guard name the exact paths below test.
   (func $phys80_ready (param $p i32) (result i32)
-    (local $m i32)
-    (local.set $m (i32.load offset=16 (global.get $fpu_image_base)))
-    (if (i32.and (local.get $m) (i32.shl (i32.const 1) (local.get $p)))
-      (then (return (i32.const 1))))
-    (if (i32.eqz (i32.and (local.get $m) (i32.shl (i32.const 256) (local.get $p))))
-      (then (return (i32.const 0))))
     (call $phys80_materialize (local.get $p))
     (i32.const 1))
-  ;; Publish every stale image of this instance's thread; clear the stale byte.
+  ;; Write every clear slot's derivation into the image bytes, so the host
+  ;; sees architectural bytes between run() calls. Pays pending MMX first.
   (func $phys80_sync
-    (local $m i32)
+    (local $p i32)
     (call $mmx_flush)
-    (local.set $m (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base))
-                                      (i32.const 8)) (i32.const 255)))
-    (if (i32.eqz (local.get $m)) (then (return)))
     (loop $each
-      (call $phys80_materialize (i32.ctz (local.get $m)))
-      (local.set $m (i32.and (local.get $m) (i32.sub (local.get $m) (i32.const 1))))
-      (br_if $each (local.get $m)))
-    (i32.store offset=16 (global.get $fpu_image_base)
-      (i32.and (i32.load offset=16 (global.get $fpu_image_base)) (i32.const 255))))
+      (call $phys80_materialize (local.get $p))
+      (local.set $p (i32.add (local.get $p) (i32.const 1)))
+      (br_if $each (i32.lt_u (local.get $p) (i32.const 8)))))
   (func (export "fpu_sync_images") (call $phys80_sync))
+  ;; Is (mant, se) the derivation of its own $phys80_decode? A zero with a
+  ;; zero exponent, or a normal with J set, an exponent an f64 normal holds
+  ;; and no mantissa bit below the f64's 52. Anything else (denormals,
+  ;; unnormals, infinities, NaNs, the wider range, a 64-bit mantissa) is
+  ;; answered 0: conservative, so the bit may be set for an image that
+  ;; would have derived -- never the reverse.
+  (func $phys80_derived (param $mant i64) (param $se i32) (result i32)
+    (if (result i32) (i64.eqz (local.get $mant))
+      (then (i32.eqz (i32.and (local.get $se) (i32.const 32767))))
+      (else
+        (i32.and
+          (i32.and (i64.lt_s (local.get $mant) (i64.const 0))
+                   (i64.eqz (i64.and (local.get $mant) (i64.const 0x7FF))))
+          (i32.le_u (i32.sub (i32.and (local.get $se) (i32.const 32767)) (i32.const 15361))
+                    (i32.const 2045))))))
+  ;; Image bytes into slot p, the bit set (an MMX register's 80-bit value).
   (func $phys80_publish (param $p i32) (param $mant i64) (param $se i32)
     (i64.store (call $phys80_mant_addr (local.get $p)) (local.get $mant))
     (i32.store16 (call $phys80_se_addr (local.get $p)) (local.get $se))
-    (i32.store offset=16 (global.get $fpu_image_base)
-      (i32.or (i32.load offset=16 (global.get $fpu_image_base))
-        (i32.shl (i32.const 1) (local.get $p)))))
+    (global.set $fpu_ext (i32.or (global.get $fpu_ext) (i32.shl (i32.const 1) (local.get $p)))))
+  ;; Slot p's 80-bit value becomes (mant, se): the f64 its decode, the bytes
+  ;; stored, the bit set unless the image is the f64's derivation (or Mode B).
   (func $phys80_write (param $p i32) (param $mant i64) (param $se i32)
+    (local $b i32)
     (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))
       (call $phys80_decode (local.get $mant) (local.get $se)))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-      (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p)))))
-    (call $phys80_publish (local.get $p) (local.get $mant) (local.get $se)))
+    (i64.store (call $phys80_mant_addr (local.get $p)) (local.get $mant))
+    (i32.store16 (call $phys80_se_addr (local.get $p)) (local.get $se))
+    (local.set $b (i32.shl (i32.const 1) (local.get $p)))
+    (global.set $fpu_ext
+      (if (result i32) (i32.or (global.get $x87_double) (call $phys80_derived (local.get $mant) (local.get $se)))
+        (then (i32.and (global.get $fpu_ext) (i32.xor (local.get $b) (i32.const 255))))
+        (else (i32.or (global.get $fpu_ext) (local.get $b))))))
+  ;; Make slot p's image bytes current: a clear slot's derivation of its f64.
+  ;; No state changes (the bit stays clear).
   (func $phys80_materialize (param $p i32)
-    (local $bits i64) (local $mant i64) (local $mag i64)
+    (local $bits i64) (local $mant i64)
     (local $exp i32) (local $se i32) (local $shift i64)
-    (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p))) (then (return)))
-    (if (i32.and (global.get $fpu_raw_tag) (i32.shl (i32.const 1) (local.get $p)))
-      (then
-        (local.set $bits (call $fpu_raw_get_phys (local.get $p)))
-        (local.set $mag (local.get $bits))
-        (if (i64.lt_s (local.get $bits) (i64.const 0))
-          (then (local.set $se (i32.const 32768))
-            (local.set $mag (i64.sub (i64.const 0) (local.get $bits)))))
-        (if (i64.ne (local.get $mag) (i64.const 0))
-          (then
-            (local.set $shift (i64.clz (local.get $mag)))
-            (local.set $mant (i64.shl (local.get $mag) (local.get $shift)))
-            (local.set $se (i32.or (local.get $se)
-              (i32.sub (i32.const 16446) (i32.wrap_i64 (local.get $shift)))))))
-        (call $phys80_publish (local.get $p) (local.get $mant) (local.get $se))
-        (return)))
+    (if (i32.and (global.get $fpu_ext) (i32.shl (i32.const 1) (local.get $p))) (then (return)))
     (local.set $bits (i64.reinterpret_f64 (call $fpu_get_phys (local.get $p))))
     (local.set $se (i32.and (i32.wrap_i64 (i64.shr_u (local.get $bits) (i64.const 48))) (i32.const 32768)))
     (local.set $exp (i32.and (i32.wrap_i64 (i64.shr_u (local.get $bits) (i64.const 52))) (i32.const 2047)))
@@ -1940,7 +1904,17 @@
         (local.set $se (i32.or (local.get $se)
           (select (i32.const 32767) (i32.add (local.get $exp) (i32.const 15360))
             (i32.eq (local.get $exp) (i32.const 2047)))))))
-    (call $phys80_publish (local.get $p) (local.get $mant) (local.get $se)))
+    (i64.store (call $phys80_mant_addr (local.get $p)) (local.get $mant))
+    (i32.store16 (call $phys80_se_addr (local.get $p)) (local.get $se)))
+  ;; An MMX read of an x87-written register (06c $mmx_get, 07d's MX service):
+  ;; the derivation becomes the image, bit set, the f64 untouched. The f64
+  ;; is then decode(image) except for a NaN's payload, which decode
+  ;; canonicalizes: a move from the slot takes the image path and leaves the
+  ;; canonical NaN, as the old valid image did; f64 readers see the payload.
+  (func $phys80_own (param $p i32)
+    (if (i32.and (global.get $fpu_ext) (i32.shl (i32.const 1) (local.get $p))) (then (return)))
+    (call $phys80_materialize (local.get $p))
+    (global.set $fpu_ext (i32.or (global.get $fpu_ext) (i32.shl (i32.const 1) (local.get $p)))))
   (func $phys80_store (param $addr i32) (param $p i32)
     (call $phys80_materialize (local.get $p))
     (call $fpu_store_m80_bits (local.get $addr)
@@ -1951,27 +1925,23 @@
     (local.set $mant (call $gl64 (local.get $addr)))
     (local.set $se (call $gl16 (i32.add (local.get $addr) (i32.const 8))))
     (if (i32.eqz (global.get $eip_redirected))
-      (then (call $phys80_write (local.get $p) (local.get $mant) (local.get $se))
-        (call $phys80_integer_shadow (local.get $p) (local.get $mant) (local.get $se)))))
+      (then (call $phys80_write (local.get $p) (local.get $mant) (local.get $se)))))
   (func $phys80_push_mem (param $addr i32)
     (local $mant i64) (local $se i32)
     (local.set $mant (call $gl64 (local.get $addr)))
     (local.set $se (call $gl16 (i32.add (local.get $addr) (i32.const 8))))
     (if (global.get $eip_redirected) (then (return)))
     (call $fpu_push (call $phys80_decode (local.get $mant) (local.get $se)))
-    (call $phys80_write (global.get $fpu_top) (local.get $mant) (local.get $se))
-    (call $phys80_integer_shadow (global.get $fpu_top) (local.get $mant) (local.get $se)))
+    (call $phys80_write (global.get $fpu_top) (local.get $mant) (local.get $se)))
+  ;; The general move: dst's 80-bit value becomes src's (src materialized,
+  ;; written through $phys80_write: a NaN payload or extended value keeps
+  ;; the bit, anything derived stays on the f64 side). The cheap moves
+  ;; ($fpu_mv_ok) leave exactly this state.
   (func $phys80_copy (param $dst i32) (param $src i32)
-    (local $raw i64) (local $valid i32)
     (call $phys80_materialize (local.get $src))
-    (local.set $valid (i32.and (i32.shr_u (global.get $fpu_raw_tag) (local.get $src)) (i32.const 1)))
-    (local.set $raw (call $fpu_raw_get_phys (local.get $src)))
     (call $phys80_write (local.get $dst)
       (i64.load (call $phys80_mant_addr (local.get $src)))
-      (i32.load16_u (call $phys80_se_addr (local.get $src))))
-    (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $dst) (i32.const 3))) (local.get $raw))
-    (global.set $fpu_raw_tag (i32.or (global.get $fpu_raw_tag)
-      (i32.shl (local.get $valid) (local.get $dst)))))
+      (i32.load16_u (call $phys80_se_addr (local.get $src)))))
   ;; Bounded parity moves: masked, occupied canonical images only.
   (func $phys80_fcmov_parity (param $src i32) (param $invert i32) (result i32)
     (local $n i32) (local $i i32) (local $p i32) (local $exp i32) (local $mant i64)
@@ -2006,67 +1976,31 @@
       (i32.and (i32.add (global.get $fpu_top) (local.get $src)) (i32.const 7)))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag) (i32.shl (i32.const 1) (local.get $dst)))))
   (func $phys80_push_copy (param $i i32)
-    (local $src i32) (local $mant i64) (local $se i32) (local $raw i64) (local $valid i32)
+    (local $src i32) (local $mant i64) (local $se i32)
     (local.set $src (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
     (call $phys80_materialize (local.get $src))
     (local.set $mant (i64.load (call $phys80_mant_addr (local.get $src))))
     (local.set $se (i32.load16_u (call $phys80_se_addr (local.get $src))))
-    (local.set $raw (call $fpu_raw_get_phys (local.get $src)))
-    (local.set $valid (i32.and (i32.shr_u (global.get $fpu_raw_tag) (local.get $src)) (i32.const 1)))
     (call $fpu_push (call $fpu_get_phys (local.get $src)))
-    (call $phys80_write (global.get $fpu_top) (local.get $mant) (local.get $se))
-    (if (local.get $valid) (then (call $fpu_raw_set (i32.const 0) (local.get $raw)))))
+    (call $phys80_write (global.get $fpu_top) (local.get $mant) (local.get $se)))
   (func $phys80_exchange (param $i i32)
-    (local $src i32) (local $p i32) (local $mant i64) (local $se i32) (local $raw i64) (local $valid i32)
+    (local $src i32) (local $p i32) (local $mant i64) (local $se i32)
     (local.set $p (global.get $fpu_top))
     (local.set $src (i32.and (i32.add (local.get $p) (local.get $i)) (i32.const 7)))
     (call $phys80_materialize (local.get $p))
     (local.set $mant (i64.load (call $phys80_mant_addr (local.get $p))))
     (local.set $se (i32.load16_u (call $phys80_se_addr (local.get $p))))
-    (local.set $raw (call $fpu_raw_get_phys (local.get $p)))
-    (local.set $valid (i32.and (i32.shr_u (global.get $fpu_raw_tag) (local.get $p)) (i32.const 1)))
     (call $phys80_copy (local.get $p) (local.get $src))
-    (call $phys80_write (local.get $src) (local.get $mant) (local.get $se))
-    (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $src) (i32.const 3))) (local.get $raw))
-    (global.set $fpu_raw_tag (i32.or (global.get $fpu_raw_tag) (i32.shl (local.get $valid) (local.get $src)))))
+    (call $phys80_write (local.get $src) (local.get $mant) (local.get $se)))
+  ;; FCHS (abs 0) / FABS (abs 1) on ST(0)'s 80-bit value.
   (func $phys80_sign (param $abs i32)
-    (local $p i32) (local $se i32) (local $raw i64) (local $valid i32)
+    (local $p i32) (local $se i32)
     (local.set $p (global.get $fpu_top))
-    (local.set $valid (call $fpu_raw_valid (i32.const 0)))
-    (local.set $raw (call $fpu_raw_get (i32.const 0)))
     (call $phys80_materialize (local.get $p))
     (local.set $se (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (call $phys80_write (local.get $p) (i64.load (call $phys80_mant_addr (local.get $p)))
       (select (i32.and (local.get $se) (i32.const 32767))
-        (i32.xor (local.get $se) (i32.const 32768)) (local.get $abs)))
-    (if (i32.or (i32.eqz (local.get $abs)) (i64.lt_s (local.get $raw) (i64.const 0)))
-      (then
-        (if (i64.eq (local.get $raw) (i64.const 0x8000000000000000))
-          (then (local.set $valid (i32.const 0))))
-        (local.set $raw (i64.sub (i64.const 0) (local.get $raw)))))
-    (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3))) (local.get $raw))
-    (global.set $fpu_raw_tag (i32.or (global.get $fpu_raw_tag) (i32.shl (local.get $valid) (local.get $p)))))
-
-  ;; Reconstruct only an exactly integral, in-range signed64 image after m80
-  ;; load/restore. This is not a general 80-bit arithmetic/conversion engine.
-  (func $phys80_integer_shadow (param $p i32) (param $mant i64) (param $se i32)
-    (local $exp i32) (local $shift i64) (local $mag i64)
-    (local.set $exp (i32.sub (i32.and (local.get $se) (i32.const 32767)) (i32.const 16383)))
-    (if (i64.eqz (local.get $mant))
-      (then
-        (if (i32.ne (i32.and (local.get $se) (i32.const 32767)) (i32.const 0)) (then (return))))
-      (else
-        (if (i32.gt_u (local.get $exp) (i32.const 63)) (then (return)))
-        (local.set $shift (i64.extend_i32_u (i32.sub (i32.const 63) (local.get $exp))))
-        (local.set $mag (i64.shr_u (local.get $mant) (local.get $shift)))
-        (if (i64.ne (i64.shl (local.get $mag) (local.get $shift)) (local.get $mant)) (then (return)))
-        (if (i32.and (local.get $se) (i32.const 32768))
-          (then
-            (if (i64.gt_u (local.get $mag) (i64.const 0x8000000000000000)) (then (return)))
-            (local.set $mag (i64.sub (i64.const 0) (local.get $mag))))
-          (else (if (i64.lt_s (local.get $mag) (i64.const 0)) (then (return)))))))
-    (i64.store offset=64 (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3))) (local.get $mag))
-    (global.set $fpu_raw_tag (i32.or (global.get $fpu_raw_tag) (i32.shl (i32.const 1) (local.get $p)))))
+        (i32.xor (local.get $se) (i32.const 32768)) (local.get $abs))))
 
   ;; FIST must round the retained source image, before any f64 approximation.
   ;; This conversion does not provide extended-precision arithmetic or #MF delivery.
