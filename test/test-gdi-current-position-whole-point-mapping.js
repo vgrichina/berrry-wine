@@ -1,0 +1,397 @@
+'use strict';
+// Authored public PE: emulated guest GDI current positions and caller POINT storage.
+// No real input, original game, fabricated allocator records or private state.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const { MiniPe } = require('./helpers/mini-pe');
+const { bootRenderHarness } = require('./render-helper');
+const { createHostImports } = require('../lib/host-imports');
+const { checkLoadPeEntry } = require('../lib/process-boot');
+const { systemOperation } = require('../lib/shared-heap');
+const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+const word = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24];
+const option = name => process.argv.find(s => s.startsWith('--' + name + '='))?.split('=')[1];
+const stats = { cases: 0, checks: 0, tids: [], closed: false };
+function eq(a, b, label) { stats.checks++; assert.deepEqual(a, b, label + ' ' + JSON.stringify(stats.current)); }
+const pe = new MiniPe({ imports: {
+  'GDI32.dll': ['GetCurrentPositionEx', 'CreateCompatibleDC', 'DeleteDC', 'SetWindowOrgEx', 'SetViewportOrgEx', 'MoveToEx', 'LineTo'],
+  'USER32.dll': ['RegisterClassA', 'UnregisterClassA', 'CreateWindowExA', 'DestroyWindow',
+    'DefWindowProcA', 'GetDC', 'GetWindowDC', 'ReleaseDC', 'MoveWindow'],
+  'KERNEL32.dll': ['GetCurrentThreadId', 'GetCurrentProcessId', 'SetLastError', 'GetLastError',
+    'HeapCreate', 'HeapAlloc', 'HeapFree', 'HeapDestroy', 'HeapSize', 'HeapValidate',
+    'VirtualAlloc', 'VirtualFree', 'VirtualProtect', 'IsBadReadPtr', 'IsBadWritePtr'],
+} });
+pe.label('wndproc'); pe.jmpImport('DefWindowProcA'); pe.label('entry'); pe.ret(); const image = pe.build('entry');
+
+async function actor(module, pid) {
+  const trace = [], contexts = [], allocations = [], blocks = [], maps = [];
+  function instrument(ctx, host) {
+    contexts.push(ctx);
+    const original = host.shared_heap;
+    host.shared_heap = (...args) => { trace.push(args.map(v => v >>> 0)); return original(...args); };
+  }
+  const f = await bootRenderHarness({ fonts: 'none', prebuiltModule: module,
+    beforeInstantiate(ctx, host) { ctx.sharedHeapOperation = systemOperation; instrument(ctx, host); } });
+  const { memory, exports: e, hostCtx, renderer } = f;
+  Object.assign(hostCtx, { instance: f.instance, wasmMemory: memory, processId: pid });
+  const mem = new Uint8Array(memory.buffer);
+  mem.set(image, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(image.length)));
+  e.set_api_log(0); e.set_process_id(pid);
+  let terminal = false, heap, shared, hwnd, cls, memoryDC, clientDC, windowDC;
+  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
+  const put = (t, p, b) => b.forEach((v, i) => t.guest_write8(p + i, v));
+  const read = (t, p, n) => Buffer.from(Array.from({ length: n }, (_, i) => t.guest_read8(p + i)));
+  const authorityRead = (p, n) => Buffer.from(Array.from({ length: n }, (_, i) => systemOperation(10, p + i, 1, 0, 0).value));
+  const direct = alloc(128), frames = new Map();
+  function api(t, name, args = [], expectedError = false) {
+    assert(!terminal, 'terminal scopes are never recontacted');
+    if (!frames.has(t)) frames.set(t, [alloc(128), alloc(2048)]);
+    const [pc, stack] = frames.get(t), body = [];
+    for (const arg of [...args].reverse()) body.push(0x68, ...word(arg));
+    body.push(0xff, 0x15, ...word(pe.iat.get(name)), 0xc3);
+    const code = Buffer.alloc(128, 0xcc); Buffer.from(body).copy(code); put(t, pc, code); t.invalidate_code_range(pc, 128);
+    const frame = Buffer.alloc(2048, 0x6d); frame.writeUInt32LE(0, 1536); put(t, stack, frame);
+    args.forEach((v, i) => frame.writeUInt32LE(v >>> 0, 1536 - args.length * 4 + i * 4));
+    frame.writeUInt32LE(pc + body.length - 1, 1532 - args.length * 4);
+    const saved = { ebx: 0x12345678, ebp: 0x3456789a, esi: 0x456789ab, edi: 0x56789abc };
+    for (const [r, value] of Object.entries(saved)) t['set_' + r](value);
+    t.clear_yield(); t.set_eax(0x81234567); t.set_esp(stack + 1536); t.set_eip(pc);
+    let error;
+    try { for (let n = 0; n < 128 && t.get_eip() && !t.get_yield_reason(); n++) t.run(256); }
+    catch (err) { terminal = true; stats.terminal = true; error = err; }
+    if (error || expectedError) {
+      // Capture raw memory only, without invoking any terminal receiver export.
+      terminal = true;
+      eq(Buffer.from(mem.slice(eCode(pc), eCode(pc) + 128)), code, 'terminal code intact');
+      eq(Buffer.from(mem.slice(eCode(stack), eCode(stack) + 2048)), frame, 'terminal frame intact');
+      if (!expectedError) throw error;
+      assert(error, 'expected existing terminal authority fault');
+      eq(error.code, 'ESHAREDHEAP_ACCESS', 'shared authority fault'); return null;
+    }
+    eq(read(t, pc, 128), code, 'whole code unchanged');
+    if (name === 'GetCurrentPositionEx') eq(read(t, stack, 2048), frame, 'whole POINT call stack');
+    for (const [r, value] of Object.entries(saved)) eq(t['get_' + r]() >>> 0, value, 'nonvolatile ' + r);
+    eq(t.get_eip(), 0, 'bounded guest RET'); eq(t.get_yield_reason(), 0, 'synchronous return');
+    eq(t.get_esp() >>> 0, stack + 1540, 'exact stdcall cleanup');
+    eq(t.guest_span_cursor_bytes(), 0, 'no pending spans');
+    return t.get_eax() >>> 0;
+  }
+  // Physical addresses are captured before an API can close its receiver.
+  const physical = new Map();
+  function eCode(p) { assert(physical.has(p)); return physical.get(p); }
+  function init(t, tid) {
+    t.init_thread(tid - 1, e.get_image_base(), e.get_code_start(), e.get_code_end(),
+      e.get_thunk_base(), e.get_thunk_end(), e.get_num_thunks(), e.get_rsrc_rva()); t.set_api_log(0);
+  }
+  function thread(tid, fresh = false) {
+    if (tid === 1 && !fresh) return e;
+    const ctx = { getMemory: () => memory.buffer, renderer, processId: pid, wasmMemory: memory, sharedHeapOperation: systemOperation };
+    const imports = createHostImports(ctx); imports.host.memory = memory; instrument(ctx, imports.host);
+    const instance = new WebAssembly.Instance(module, imports), t = instance.exports;
+    Object.assign(ctx, { exports: t, instance }); init(t, tid); return t;
+  }
+  function prepare(t) {
+    api(t, 'GetCurrentThreadId');
+    for (const p of frames.get(t)) physical.set(p, e.guest_to_wasm(p) >>> 0);
+  }
+  const str = text => { const p = alloc(text.length + 1); put(e, p, Buffer.from(text + '\0')); return p; };
+  function setup() {
+    cls = str('CurrentPoint4936_' + pid); const wc = alloc(40), proc = alloc(6);
+    put(e, proc, [0xff, 0x25, ...word(pe.iat.get('DefWindowProcA'))]);
+    put(e, wc, Buffer.alloc(40)); e.guest_write32(wc + 4, proc);
+    e.guest_write32(wc + 16, e.get_image_base()); e.guest_write32(wc + 36, cls);
+    assert(api(e, 'RegisterClassA', [wc]));
+    hwnd = api(e, 'CreateWindowExA', [0, cls, str('Guest current position'), 0x00cf0000, 317, 149, 237, 139, 0, 0, e.get_image_base(), 0]); assert(hwnd);
+    memoryDC = api(e, 'CreateCompatibleDC', [0]); clientDC = api(e, 'GetDC', [hwnd]); windowDC = api(e, 'GetWindowDC', [hwnd]);
+    assert(memoryDC && clientDC && windowDC);
+    for (const dc of [memoryDC, clientDC, windowDC]) {
+      put(e, direct, Buffer.alloc(16, 0x6d));
+      eq(api(e, 'GetCurrentPositionEx', [dc, direct + 4]), 1, 'fresh DC getter admission/adoption');
+      eq(read(e, direct, 16), Buffer.from('6d6d6d6d00000000000000006d6d6d6d', 'hex'), 'fresh logical position with guards');
+    }
+    // Mapping origins are independent of logical current position.
+    eq(api(e, 'SetWindowOrgEx', [memoryDC, -31, 83, 0]), 1, 'author memory mapping origin');
+    eq(api(e, 'SetViewportOrgEx', [memoryDC, 127, -53, 0]), 1, 'author memory viewport origin');
+    heap = api(e, 'HeapCreate', [0x04000000, 4096, 0]); assert(heap);
+    shared = sa(64); eq(sa(64), shared + 64, 'independently live adjacent allocations');
+    for (const p of blocks) {
+      eq(api(e, 'HeapValidate', [heap, 0, p]), 1, 'real allocation live');
+      eq(api(e, 'HeapSize', [heap, 0, p]), 64, 'real allocation size');
+    }
+    prepare(e);
+  }
+  function sa(n) { const p = api(e, 'HeapAlloc', [heap, 8, n]); assert(p); blocks.push(p); return p; }
+  const outputs = () => [direct + 31, shared + 16, ...Array.from({ length: 7 }, (_, i) => shared + 63 - i)];
+  function query(t, p, xy, storage) {
+    stats.current = { pid, tid: t.get_current_thread_id(), p, xy }; stats.cases++;
+    const provider = storage?.provider || option('provider') || 'window';
+    xy = origin(t, xy, provider); const dc = provider === 'memory' ? memoryDC : provider === 'client' ? clientDC : windowDC;
+    const isShared = p >= 0x80000000 && p < 0x81000000;
+    const base = storage?.base ?? (isShared ? shared : direct), size = storage?.size ?? 128;
+    const seed = Buffer.from(Array.from({ length: size }, (_, i) => (97 + i * 31) & 255));
+    put(t, base, seed); eq(read(t, base, size), seed, 'positive per-byte RW including all eight POINT bytes');
+    const expected = Buffer.from(seed); xy.forEach((v, i) => expected.writeInt32LE(v, p - base + i * 4));
+    const watched = p >= 0x30000000 && p < 0x31000000 ? maps.map(guest => {
+      const physical = e.guest_to_wasm(guest) >>> 0;
+      return {guest, physical, before: Buffer.from(mem.slice(physical, physical + 65536))};
+    }) : [];
+    const backingExpected = watched.map(s => Buffer.from(s.before));
+    for (let i = 0; i < 8 && watched.length; i++) {
+      const physical = e.guest_to_wasm(p + i) >>> 0;
+      const j = watched.findIndex(s => physical >= s.physical && physical < s.physical + 65536);
+      assert(j >= 0, 'every valid guest byte belongs to a watched mapping');
+      backingExpected[j][physical - watched[j].physical] = expected[p - base + i];
+    }
+    api(t, 'SetLastError', [0x76543210]); trace.length = 0;
+    // Keep external shared sentinels observable even if this receiver faults.
+    try { eq(api(t, 'GetCurrentPositionEx', [dc, p]), 1, 'exact BOOL'); }
+    catch (error) {
+      if (isShared) stats.sharedFaultEvidence = { before: seed.toString('hex'),
+        after: authorityRead(base, size).toString('hex'), authority: trace.map(r => r.slice(0, 3)) };
+      throw error;
+    }
+    const effects = trace.slice();
+    if (watched.length) {
+      stats.backingEffects = watched.map((s, j) => {
+        const after = Buffer.from(mem.slice(s.physical, s.physical + 65536));
+        const changes = [];
+        for (let i = 0; i < after.length; i++) if (after[i] !== s.before[i]) changes.push([i, s.before[i], after[i]]);
+        return {guest: s.guest, changes, expectedSHA256: sha(backingExpected[j]), actualSHA256: sha(after)};
+      });
+    }
+    eq(api(t, 'GetLastError'), 0x76543210, 'LastError preserved');
+    eq(read(t, base, size), expected, 'both signed LONGs and all guard bytes');
+    stats.backingEffects?.forEach(s => eq(s.actualSHA256, s.expectedSHA256, 'entire sparse backing including physical decoy'));
+    if (isShared) {
+      const actual = effects.map(r => r.slice(0, 3));
+      // Positive admission of each scalar precedes its stores.
+      if (JSON.stringify(actual) !== JSON.stringify([[11, p, 4], [11, p + 4, 4]]))
+        eq(actual, [0, 1].flatMap(j => [10, 11].flatMap(op =>
+          Array.from({ length: 4 }, (_, i) => [op, p + j * 4 + i, 1]))), 'admit whole X then store X; admit whole Y then store Y');
+    }
+  }
+  function origin(t, xy = [317, 149], provider = 'window') {
+    const dc = provider === 'memory' ? memoryDC : provider === 'client' ? clientDC : windowDC;
+    eq(api(t, 'MoveToEx', [dc, ...xy, 0]), 1, 'author literal signed logical current position');
+    return xy;
+  }
+  function nullQuery(t, p) {
+    origin(t); const sink = e.guest_to_wasm(0), before = Buffer.from(mem.slice(0, 256));
+    const expected = Buffer.from(before); if (p) expected.writeInt32LE(149, sink);
+    api(t, 'SetLastError', [0x76543210]);
+    eq(api(t, 'GetCurrentPositionEx', [windowDC, p]), p ? 1 : 0, 'NULL admission or ordinary scalar sink BOOL');
+    const actual = Buffer.from(mem.slice(0, 256));
+    stats.sinks ||= []; stats.sinks.push({p, before:before.toString('hex'), after:actual.toString('hex')});
+    if (!option('observe')) eq(actual, expected, 'NULL no-write or per-scalar unmapped sink guards');
+    eq(api(t, 'GetLastError'), 0x76543210, 'NULL/sink LastError preserved');
+  }
+  function admission() {
+    const retired = api(e, 'CreateCompatibleDC', [0]); eq(api(e, 'DeleteDC', [retired]), 1, 'retire actual memory DC');
+    function check(dc, p, expected) {
+      const seed=Buffer.alloc(128,0xa7); put(e, shared, seed);
+      api(e,'SetLastError',[0x76543210]); trace.length=0;
+      const sinkBefore = Buffer.from(mem.slice(0,256));
+      eq(api(e,'GetCurrentPositionEx',[dc,p]),expected,'DC/window/NULL admission');
+      eq(trace,[],'no output authority contacted before admission');
+      eq(Buffer.from(mem.slice(0,256)),sinkBefore,'admission preserves NULL sink and external guards');
+      eq(authorityRead(shared,128),seed,'all external sentinels unchanged');
+      eq(api(e,'GetLastError'),0x76543210,'admission LastError preserved'); stats.cases++;
+    }
+    for (const dc of [0, 0x7fffffff, 0xffffffff, retired]) for (const p of [0,shared+61,shared+128]) check(dc,p,0);
+    for (const dc of [memoryDC,clientDC,windowDC]) check(dc,0,0);
+    eq(api(e,'DestroyWindow',[hwnd]),1,'retire bound window'); hwnd=0;
+    // Window lifetime policy is covered by existing DC tests; no new rule here.
+  }
+  function storageControl(kind) {
+    origin(e);
+    const p = 0x30400000;
+    eq(api(e, 'VirtualAlloc', [p, 4096, 0x3000, 4]), p, 'owned sparse mapping'); maps.push(p);
+    put(e, p, Buffer.alloc(4096, 0xa7)); const backing = e.guest_to_wasm(p) >>> 0;
+    if (kind === 'readonly') {
+      eq(api(e, 'VirtualProtect', [p, 4096, 2, direct]), 1, 'actual PAGE_READONLY metadata');
+      eq(api(e, 'IsBadReadPtr', [p + 31, 8]), 0, 'readable');
+      eq(api(e, 'IsBadWritePtr', [p + 31, 8]), 1, 'no write authority');
+    } else {
+      eq(api(e, 'VirtualFree', [p, 0, 0x8000]), 1, 'unowned mapping'); maps.pop();
+      eq(api(e, 'IsBadReadPtr', [p + 31, 8]), 1, 'unowned unreadable');
+      eq(api(e, 'IsBadWritePtr', [p + 31, 8]), 1, 'unowned unwritable');
+    }
+    const expected = Buffer.from(mem.slice(backing, backing + 4096));
+    if (kind === 'readonly') { expected.writeInt32LE(317, 31); expected.writeInt32LE(149, 35); }
+    eq(api(e, 'GetCurrentPositionEx', [windowDC, p + 31]), 1, 'existing ordinary scalar policy'); terminal = true;
+    eq(Buffer.from(mem.slice(backing, backing + 4096)), expected, 'existing invalid-storage backing effects');
+    stats.storageControl = { kind, positiveWriteAuthority: false, windowsParityClaim: false };
+  }
+  function sparseControl() {
+    for (const p of [0x30000000, 0x30800000, 0x30010000]) {
+      eq(api(e, 'VirtualAlloc', [p, 65536, 0x3000, 4]), p, 'real sparse allocation'); maps.push(p);
+    }
+    assert.notEqual(e.guest_to_wasm(0x30010000), e.guest_to_wasm(0x30000000) + 65536, 'discontinuous backing');
+    for (const offset of option('cut') ? [+option('cut')] : [1,2,3,4,5,6,7]) query(e, 0x30010000 - offset,
+      [-305419896, 16909060], { base: 0x3000fff0, size: 32 });
+  }
+  function sparseTail(cut) {
+    const first = 0x30000000, decoy = 0x30800000, limit = first + 65536, p = limit - cut;
+    for (const address of [first, decoy]) {
+      eq(api(e, 'VirtualAlloc', [address, 65536, 0x3000, 4]), address, 'actual owned mapping'); maps.push(address);
+    }
+    const physical = e.guest_to_wasm(first), decoyPhysical = e.guest_to_wasm(decoy);
+    eq(decoyPhysical, physical + 65536, 'physically adjacent but guest-unrelated allocation');
+    const before = Buffer.alloc(65536, 0xa7); put(e, decoy, before);
+    put(e, limit - 16, Buffer.alloc(16, 0x6d)); origin(e);
+    eq(api(e, 'IsBadWritePtr', [p, 8]), 1, 'genuinely missing suffix has no caller write authority');
+    eq(api(e, 'IsBadWritePtr', [decoy, 8]), 0, 'decoy is owned only at unrelated guest address');
+    const sink = e.guest_to_wasm(0), sinkBefore = Buffer.from(mem.slice(0, 256));
+    eq(api(e, 'GetCurrentPositionEx', [windowDC, p]), 1, 'ordinary scalar invalid-storage policy');
+    // Read captured physical memory only, without translating the missing guest bytes.
+    const after = Buffer.from(mem.slice(decoyPhysical, decoyPhysical + 65536));
+    stats.sparseTail = {cut, beforePrefix: before.subarray(0, 16).toString('hex'), afterPrefix: after.subarray(0, 16).toString('hex'),
+      sink, sinkBefore: sinkBefore.toString('hex'), sinkAfter: Buffer.from(mem.slice(0, 256)).toString('hex'), windowsParityClaim: false};
+    const prefix = Buffer.alloc(16, 0x6d), point = Buffer.from([...word(317), ...word(149)]);
+    point.copy(prefix, 16 - cut, 0, cut);
+    eq(Buffer.from(mem.slice(physical + 65520, physical + 65536)), prefix, 'authorized prefix effects and guards');
+    if (!option('observe')) eq(sha(after), sha(before), 'missing guest suffix cannot overwrite physical decoy');
+  }
+  function fault(t, field, cut, kind) {
+    const end = shared + 128, extent = kind === 'pool' ? 0x81000000 - end : 64;
+    const tail = sa(extent); eq(tail, end, 'actual allocation at next authority address');
+    const limit = tail + extent, p = limit - field * 4 - cut;
+    const start = p - 8, n = limit - start, before = Buffer.alloc(n, 0xa7);
+    put(e, start, before); eq(authorityRead(start, n), before, 'authorized prefix');
+    assert.throws(() => systemOperation(10, limit, 1, 0, 0), { code: 'ESHAREDHEAP_ACCESS' }, 'first unavailable byte');
+    origin(t);
+    api(t, 'SetLastError', [0x76543210]); prepare(t); trace.length = 0;
+    const sinkBefore = Buffer.from(mem.slice(0, 256));
+    api(t, 'GetCurrentPositionEx', [windowDC, p], true);
+    eq(Buffer.from(mem.slice(0, 256)), sinkBefore, 'terminal fault preserves ordinary sink and guards');
+    const expected = Buffer.from(before); if (field) expected.writeInt32LE(317, 8);
+    stats.faultEvidence = {before:before.toString('hex'), after:authorityRead(start,n).toString('hex'),
+      authority:trace.map(r => r.slice(0,3)), kind, field, cut};
+    if (option('observe')) return;
+    eq(authorityRead(start, n), expected, 'per-DWORD atomicity and completed X before Y fault');
+    const scalar = [...Array.from({ length: field }, (_, j) => [11, p + j * 4, 4]), [11, p + field * 4, 4]];
+    const bytewise = [
+      ...Array.from({ length: field }, (_, j) => [10, 11].flatMap(op => Array.from({ length: 4 }, (_, i) => [op, p + j * 4 + i, 1]))).flat(),
+      ...Array.from({ length: cut + 1 }, (_, i) => [10, p + field * 4 + i, 1]),
+    ];
+    const actual = trace.map(r => r.slice(0, 3));
+    eq(actual, JSON.stringify(actual) === JSON.stringify(scalar) ? scalar : bytewise,
+      'same source authority through first missing byte; no partial scalar write');
+    stats.fault = { kind, field, cut };
+  }
+  function poolControl(kind) {
+    origin(e);
+    const tail = sa(0x81000000 - shared - 128);
+    eq(tail, shared + 128, 'actual allocation through final pool byte');
+    const p = 0x81000000 - (kind === 'pool-valid' ? 8 : 4);
+    if (kind === 'pool-valid') query(e, p, [317, 149], { base: p - 8, size: 16 });
+    else {
+      put(e, p, Buffer.alloc(4, 0xa7));
+      eq(authorityRead(p, 4), Buffer.alloc(4, 0xa7), 'positive final shared X bytes');
+      const sink = e.guest_to_wasm(0), expected = Buffer.from(mem.slice(0, 256));
+      expected.writeInt32LE(149, sink);
+      eq(api(e, 'GetCurrentPositionEx', [windowDC, p]), 1, 'Y starts outside pool: existing ordinary scalar sink');
+      eq(authorityRead(p, 4), Buffer.from(word(317)), 'completed final shared X');
+      eq(Buffer.from(mem.slice(0, 256)), expected, 'authority selected separately for Y');
+    }
+    stats.poolControl = kind;
+  }
+  function cleanup(abandon = false) {
+    if (!terminal && !abandon) {
+      if (hwnd) {
+        eq(api(e,'ReleaseDC',[hwnd,clientDC]),1,'release client DC');
+        eq(api(e,'ReleaseDC',[hwnd,windowDC]),1,'release window DC');
+        eq(api(e,'DestroyWindow',[hwnd]),1,'destroy authored window');
+      }
+      eq(api(e,'DeleteDC',[memoryDC]),1,'delete memory DC');
+      eq(api(e,'UnregisterClassA',[cls,e.get_image_base()]),1,'unregister class');
+      for (const p of maps.reverse()) eq(api(e, 'VirtualFree', [p, 0, 0x8000]), 1, 'release mapping');
+      for (const p of blocks.reverse()) eq(api(e, 'HeapFree', [heap, 0, p]), 1, 'free shared allocation');
+      if (heap) eq(api(e, 'HeapDestroy', [heap]), 1, 'heap closure');
+      for (const p of allocations.reverse()) eq(e.guest_free(p), 1, 'free fixture memory');
+    }
+    contexts.forEach(ctx => { ctx.stopAudio?.(); ctx.vfs?.closeAllDiskHandles(); });
+  }
+  return { e, memory, renderer, setup, api, thread, prepare, query, outputs, nullQuery, fault, poolControl, cleanup, storageControl, sparseControl, sparseTail, admission, origin, dc: () => windowDC,
+    shared: () => shared, put, authorityRead, terminal: () => terminal };
+}
+async function main() {
+  const file = process.argv.slice(2).find(a => !a.startsWith('--')) || process.env.WINE_TEST_WASM || 'build/wine-assembly.wasm';
+  const bytes = fs.readFileSync(file), module = new WebAssembly.Module(bytes);
+  Object.assign(stats, { moduleSHA256: sha(bytes), fixtureSHA256: sha(image), testSHA256: sha(fs.readFileSync(__filename)) });
+  const a = await actor(module, 4936); let b, failed = true;
+  try {
+    if (option('case') === undefined && !option('kind')) b = await actor(module, 4937);
+    eq(a.memory.buffer.byteLength, 512 * 1024 * 1024, 'A 512MiB');
+    if (b) { eq(b.memory.buffer.byteLength, 512 * 1024 * 1024, 'B 512MiB'); assert.notEqual(a.memory.buffer, b.memory.buffer); }
+    stats.processMemories = b ? 2 : 1;
+    a.setup(); b?.setup();
+
+    if (option('case') !== undefined) { a.query(a.e, a.outputs()[+option('case')], option('state') === 'signed' ? [-305419896, 16909060] : [317, 149]); failed = false; return; }
+    if (option('kind') === 'admission') { a.admission(); failed=false; return; }
+    if (option('kind') === 'sinks') {
+      for (const p of [0, 0x81000000, 0x7bad1234, 0xfffffffd, 0xffffffff]) a.nullQuery(a.e, p);
+      failed = false; return;
+    }
+    if (option('kind') === 'sparse') { a.sparseControl(); failed = false; return; }
+    if (option('kind') === 'sparse-tail') { a.sparseTail(+option('cut')); failed = false; return; }
+    if (option('kind') === 'pool-valid' || option('kind') === 'pool-boundary') {
+      b?.cleanup(); b = null; a.poolControl(option('kind')); failed = false; return;
+    }
+    if (option('kind') === 'tail' || option('kind') === 'pool') {
+      // Allocate the terminal extent after both actors' positive allocations.
+      b?.cleanup(); b = null;
+      const t = a.thread(16); eq(a.api(t, 'GetCurrentThreadId'), 16, 'fault actual TID');
+      a.fault(t, +option('field'), +option('cut'), option('kind')); failed = false; return;
+    }
+    if (option('kind')) { a.storageControl(option('kind')); failed = false; return; }
+    for (const c of [a, b].filter(Boolean)) {
+      for (let tid = 1; tid <= 16; tid++) {
+        const t = c.thread(tid); c.prepare(t);
+        eq(c.api(t, 'GetCurrentThreadId'), tid, 'actual TID'); eq(c.api(t, 'GetCurrentProcessId'), c.e.get_process_id(), 'actual PID');
+        stats.tids.push([c.e.get_process_id(), tid]);
+        c.query(t, c.outputs()[tid % 9], [317, 149]);
+        if (tid === 16) { const rejoined = c.thread(16, true); c.prepare(rejoined); c.query(rejoined, c.outputs()[2], [317, 149]); stats.rejoins = (stats.rejoins || 0) + 1; }
+      }
+      for (const provider of ['memory','client','window']) for (const p of c.outputs()) c.query(c.e, p, [317,149], {provider});
+      // Real sparse mappings with deliberately nonadjacent backing. Each
+      // POINT byte is positively RW before GetCurrentPositionEx crosses the seam.
+      // Signed logical position is authored with public MoveToEx.
+      for (const xy of [[0, 0], [1, -1], [-317, 149],
+        [83, -271], [-305419896, 16909060], [19088743, -16909060], [-2147483648, 2147483647]])
+        for (const p of c.outputs().slice(2)) c.query(c.e, p, xy);
+      for (const p of [0, 0x81000000, 0x7bad1234, 0xfffffffd, 0xffffffff]) c.nullQuery(c.e, p);
+    }
+    // Process B writes A's independent shared allocations, with no private
+    // process-memory mirror. A fresh B receiver rejoins the same authority.
+    const t = b.thread(16, true); b.prepare(t);
+    const ownerMemory = sha(new Uint8Array(a.memory.buffer));
+    b.origin(t,[83,-271]);
+    for (const p of a.outputs().slice(2)) {
+      const before = Buffer.alloc(128, 0x6d); a.put(a.e, a.shared(), before);
+      const expected = Buffer.from(before); expected.writeInt32LE(83, p - a.shared()); expected.writeInt32LE(-271, p - a.shared() + 4);
+      eq(b.api(t, 'GetCurrentPositionEx', [b.dc(),p]), 1, 'cross-process shared POINT');
+      eq(a.authorityRead(a.shared(), 128), expected, 'shared authority rejoin and all guards'); stats.cases++;
+    }
+    eq(sha(new Uint8Array(a.memory.buffer)), ownerMemory, 'cross-process shared output preserves owner linear memory');
+    stats.crossProcess = 7; failed = false;
+  } finally { b?.cleanup(failed || a.terminal()); a.cleanup(failed); stats.closed = true; }
+}
+async function suite() {
+  if (process.argv.some(s => s === '--whole' || s.startsWith('--case=') || s.startsWith('--kind='))) return main();
+  const { spawnSync } = require('node:child_process');
+  const file = process.argv.slice(2).find(a => !a.startsWith('--')) || process.env.WINE_TEST_WASM || 'build/wine-assembly.wasm';
+  const modes = [['--whole'], ...['tail', 'pool'].flatMap(kind => [0, 1].flatMap(field => [1, 2, 3].map(cut =>
+    [`--kind=${kind}`, `--field=${field}`, `--cut=${cut}`]))),
+    ...[1, 2, 3, 4, 5, 6, 7].map(cut => ['--kind=sparse-tail', '--cut=' + cut]),
+    ...['admission','sparse','sinks','readonly', 'unowned', 'pool-valid', 'pool-boundary'].map(kind => ['--kind=' + kind])];
+  for (const args of modes) {
+    const c = spawnSync(process.execPath, [__filename, file, ...args], { stdio: 'inherit', timeout: 90000 });
+    eq(c.error, undefined, 'finite fresh process'); eq(c.signal, null, 'normal process closure'); eq(c.status, 0, args.join(' '));
+  }
+  stats.freshProcesses = modes.length; stats.closed = true;
+}
+if (require.main === module) suite().then(() => console.log(JSON.stringify(stats))).catch(error => {
+  console.error(error.code || '', error.stack || error); console.log(JSON.stringify(stats)); process.exitCode = 1;
+});
