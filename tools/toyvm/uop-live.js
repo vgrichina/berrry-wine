@@ -34,6 +34,29 @@ const { SPIN, PSPIN } = require('./emit');
 // a renumbered handler table cannot make this go quietly stale.
 const SPIN_TWINS = new Set([...SPIN.values(), ...PSPIN.values()].map((s) => s.twin));
 const { rankSamples } = require('./trace-jit');
+// Heads by `key:ip`, their ips counted on the side. at() runs at every slice
+// and almost no slice stands at a head: it asks the ip (a number) first and
+// builds the string key only at an ip some head has. Building `${key}:${ip}`
+// for every slice was most of at()'s cost (DOOM: 420k slices in the window,
+// number-to-string, concat and hash each time).
+class HeadMap extends Map {
+  constructor() { super(); this.ips = new Map(); this.gen = 0; }
+  set(k, h) {
+    this.gen++;
+    if (!this.has(k)) this.ips.set(h.ip, (this.ips.get(h.ip) || 0) + 1);
+    return super.set(k, h);
+  }
+  delete(k) {
+    this.gen++;
+    const h = this.get(k);
+    if (h !== undefined) {
+      const n = this.ips.get(h.ip) - 1;
+      if (n) this.ips.set(h.ip, n); else this.ips.delete(h.ip);
+    }
+    return super.delete(k);
+  }
+  clear() { this.gen++; this.ips.clear(); super.clear(); }
+}
 function envFromKey(key, mask) {
   const d32 = typeof key === 'string' && key.endsWith('d');
   const ip32 = d32 || (typeof key === 'string' && key.endsWith('w'));
@@ -80,7 +103,8 @@ class UopLive {
     this.ranUop = false;
     this.windows = 0;
     this.phase = 'wait';
-    this.heads = new Map();        // `key:ip` -> head record
+    this.heads = new HeadMap();    // `key:ip` -> head record
+    this.holdGen = 0;              // bumped when any head's holds change (keepList)
     this.refused = new Set();      // heads a build declined: not retried
     this.run = null;
     this.stats = { installs: 0, buildMs: 0, declined: [], entries: 0, steps: 0, rebuilds: 0, gaveUp: 0, bails: 0, demoted: [], windowLog: [], refusedHeads: [], demotedHeads: [] };
@@ -256,10 +280,16 @@ class UopLive {
         h.enter = null;
         // The lowering now, for shapeOf; enterOver redoes it when it lands.
         Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map(), sideAt: new Map() });
-        const p = W.makeEnter(vm, prog, this.engine, st, { run: this.run });
+        // With planar mode on, at() builds the head again on its first entry
+        // (builtAtHead, below) and drops whatever this build compiled, landed
+        // or not: compiling it is wasted work (DOOM: every head, a third of
+        // the tier's build time). h.deferred makes that first-entry build
+        // happen even if planar mode is off by then.
+        h.deferred = !h.builtAtHead && this.planarOn();
+        const p = h.deferred ? null : W.makeEnter(vm, prog, this.engine, st, { run: this.run });
         h.pending = p;
-        this.pending++;
-        p.then((e) => { if (h.pending === p) { h.enter = e; h.pending = null; } this.pending--; this.stats.landed = (this.stats.landed || 0) + 1; },
+        if (p) this.pending++;
+        if (p) p.then((e) => { if (h.pending === p) { h.enter = e; h.pending = null; } this.pending--; this.stats.landed = (this.stats.landed || 0) + 1; },
           (err) => { if (h.pending === p) { h.why = `straight compile: ${err.message}`; h.pending = null; } this.pending--; (this.stats.compileErrors = this.stats.compileErrors || []).push(err.message); });
       } else h.enter = W.e1Enter(vm, prog, this.run, st);
       h.st = st;
@@ -439,6 +469,7 @@ class UopLive {
       h.holds.push(rec);
     }
     if (drop.size) cache.dropProgs(drop);
+    this.holdGen++;
   }
 
   patch(rec, ip, arena) {
@@ -466,21 +497,36 @@ class UopLive {
   // every program that ever installs anything -- including the ones whose
   // heads the guest hardly ever stands at. The toy VM's memory is created with
   // initial === maximum and never grows, so the view cannot go stale.
+  // (A view of a buffer that was detached has length 0: asking `.buffer`
+  // instead is a runtime call, once per slice.)
   get arena() {
-    if (!this._arena || this._arena.buffer !== this.vm.mem.buffer) this._arena = new Int32Array(this.vm.mem.buffer);
+    if (!this._arena || this._arena.length === 0) this._arena = new Int32Array(this.vm.mem.buffer);
     return this._arena;
   }
 
+  // Every held block of every head, flat: [word index, head ip] pairs and the
+  // records beside them, made again only when a head or a hold comes or goes
+  // (HeadMap.gen, holdGen). keep() runs at every slice; walking the heads'
+  // Map and hold arrays there was a measurable share of DOOM's tier cost.
+  keepList() {
+    if (this._keep && this._keep.gen === this.heads.gen && this._keep.hold === this.holdGen) return this._keep;
+    const recs = [], words = [];
+    for (const h of this.heads.values()) for (const rec of h.holds || []) { recs.push(rec); words.push(rec.addr >> 2, h.ip); }
+    this._keep = { gen: this.heads.gen, hold: this.holdGen, recs, words: Int32Array.from(words) };
+    return this._keep;
+  }
+
   keep() {
-    let arena = null;
-    for (const h of this.heads.values()) {
-      if (!h.holds) continue;
-      for (const rec of h.holds) {
-        if (!this.held(rec)) continue;
-        arena = arena || this.arena;
-        const at = rec.addr >> 2;
-        if (arena[at] !== H.jmp_syn || arena[at + 1] !== 0 || arena[at + 2] !== h.ip) this.patch(rec, h.ip, arena);
-      }
+    const { recs, words } = this.keepList();
+    if (!recs.length) return;
+    const arena = this.arena, syn = H.jmp_syn;
+    for (let i = 0, j = 0; i < recs.length; i++, j += 2) {
+      // The words first: they are almost always still the patch, and then
+      // patching is a no-op whether or not the block is held. held() (a map
+      // lookup and an array scan) is asked only of a block that changed.
+      const at = words[j], ip = words[j + 1];
+      if (arena[at] === syn && arena[at + 1] === 0 && arena[at + 2] === ip) continue;
+      if (this.held(recs[i])) this.patch(recs[i], ip, arena);
     }
   }
 
@@ -497,6 +543,7 @@ class UopLive {
         && cache.jtab[rec.jslot + 2] === 0) cache.jtab[rec.jslot + 2] = addr;
     }
     h.holds = null;
+    this.holdGen++;
   }
 
   // The arena address to resume at, standing at `ip` right after a µop
@@ -527,11 +574,14 @@ class UopLive {
     return 0;
   }
 
+  planarOn() { return this.arena[isa.VGA_CTL_KEY >> 2] !== 0; }
+
   // The program to run standing at (codeBase, ip), or null.
   at(ip, codeBase, mask, d32, ip32) {
     if (this.vm.exports.get_cr0() < 0) { this.exit = null; return null; }
     if (!this.heads.size) return null;
     this.keep();
+    if (!this.heads.ips.has(ip)) return null;
     const key = d32 ? `${codeBase}d` : (ip32 ? `${codeBase}w` : codeBase);
     const h = this.heads.get(`${key}:${ip}`);
     if (!h) return null;
@@ -541,7 +591,7 @@ class UopLive {
     // land in planar memory, so with planar mode on, the program is built
     // once more on its first entry, standing at the head with the loop's own
     // registers (DOOM's 0x171e0f store loop deopted on every iteration).
-    const atHead = !h.builtAtHead && new DataView(this.vm.mem.buffer).getInt32(isa.VGA_CTL_KEY, true) !== 0;
+    const atHead = !h.builtAtHead && (h.deferred || this.planarOn());
     h.builtAtHead = true;
     if (atHead) this.stats.headBuilds = (this.stats.headBuilds || 0) + 1;
     if (atHead || !this.current(h)) {

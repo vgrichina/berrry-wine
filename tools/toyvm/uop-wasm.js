@@ -1765,29 +1765,39 @@ function vregUse(o) {
 // Live vregs at the start of every block of the WHOLE lowered program: the
 // side exits store exactly what the block they enter can read. A bail block
 // (no native form: the reference interpreter reads the vreg file) needs all.
+// Bit sets (one Uint32Array per block): this runs at every loopfn build, and
+// with Sets it was a measurable share of DOOM's build cost.
 function liveIn(low) {
-  const all = new Set();
-  for (const [, b] of low.blocks) for (const o of b.ops) for (const a of o.args) if (a.v !== undefined) all.add(a.v);
-  const live = new Map([...low.blocks.keys()].map((id) => [id, new Set()]));
-  const per = new Map([...low.blocks].map(([id, b]) => [id, b.native ? b.ops.map(vregUse) : null]));
+  const W = (low.nvTotal + 31) >>> 5;
+  const all = new Uint32Array(W);
+  for (const [, b] of low.blocks) for (const o of b.ops) for (const a of o.args) if (a.v !== undefined) all[a.v >>> 5] |= 1 << (a.v & 31);
+  const ids = [...low.blocks.keys()];
+  const bits = new Map(ids.map((id) => [id, new Uint32Array(W)]));
+  const per = new Map(ids.map((id) => [id, low.blocks.get(id).native ? low.blocks.get(id).ops.map(vregUse) : null]));
+  const cur = new Uint32Array(W);
   for (let changed = true; changed;) {
     changed = false;
-    for (const id of [...low.blocks.keys()].reverse()) {
-      const ops = per.get(id);
-      let cur;
-      if (!ops) cur = new Set(all);
+    for (let k = ids.length - 1; k >= 0; k--) {
+      const ops = per.get(ids[k]);
+      if (!ops) cur.set(all);
       else {
-        cur = new Set();
+        cur.fill(0);
         for (let i = ops.length - 1; i >= 0; i--) {
           const { r, s, t } = ops[i];
-          for (const v of s) cur.delete(v);
-          for (const v of r) cur.add(v);
-          for (const x of t) for (const v of live.get(x) || all) cur.add(v);
+          for (const v of s) cur[v >>> 5] &= ~(1 << (v & 31));
+          for (const v of r) cur[v >>> 5] |= 1 << (v & 31);
+          for (const x of t) { const lx = bits.get(x) || all; for (let w = 0; w < W; w++) cur[w] |= lx[w]; }
         }
       }
-      const old = live.get(id);
-      if (cur.size !== old.size || [...cur].some((v) => !old.has(v))) { live.set(id, cur); changed = true; }
+      const old = bits.get(ids[k]);
+      for (let w = 0; w < W; w++) if (old[w] !== cur[w]) { old.set(cur); changed = true; break; }
     }
+  }
+  const live = new Map();
+  for (const id of ids) {
+    const b = bits.get(id), set = new Set();
+    for (let w = 0; w < W; w++) for (let x = b[w]; x; x &= x - 1) set.add((w << 5) + 31 - Math.clz32(x & -x));
+    live.set(id, set);
   }
   return live;
 }
@@ -1803,43 +1813,49 @@ function loopfnWat(low, p) {
   const constOf = new Map([...low.consts].map(([x, v]) => [v, x]));
   const live = liveIn(low);
 
-  // Structure: stubs leave (no member successor but later stubs); the loop is
-  // what can reach a header and be reached from it.
+  // Structure (Ramsey, "Beyond Relooper", 2022): reverse postorder, the
+  // dominator tree, back edges (to an earlier RPO number) and merge nodes
+  // (reached by two or more forward GOTOs). When every back edge goes to a
+  // block that dominates its source the fast half is reducible and is emitted
+  // as nested wasm `loop`/`block`s with no $pc: a back edge is a `br` to its
+  // header's loop, a forward edge into a merge node a `br` out of the block
+  // that node follows, and any other forward edge has the target's code
+  // inline. Nested loops (DOOM's column loop inside its per-column loop,
+  // Tyrian's blits) come out as wasm loops, so the engines' register
+  // allocators see real loops instead of one br_table merge where every local
+  // is live. An irreducible fast half keeps the br_table.
   const msucc = (id) => succ(id).filter((t) => mem.has(t));
-  const stubs = [...mem].filter((id) => id !== low.entry && msucc(id).every((t) => t !== low.entry && !msucc(t).length && t !== id))
-    .sort((a, b) => msucc(b).length - msucc(a).length);
-  const stubSet = new Set(stubs);
-  const core = [...mem].filter((id) => id !== low.entry && !stubSet.has(id));
-  const headers = new Set();
+  const rpo = [];
   {
-    const state = new Map();
-    const dfs = (id) => {
-      state.set(id, 1);
-      for (const t of msucc(id)) {
-        if (state.get(t) === 1) headers.add(t);
-        else if (!state.get(t)) dfs(t);
-      }
-      state.set(id, 2);
-    };
+    const seen = new Set();
+    const dfs = (id) => { seen.add(id); for (const t of msucc(id)) if (!seen.has(t)) dfs(t); rpo.unshift(id); };
     dfs(low.entry);
   }
-  let shape = null;
-  if (headers.size === 1 && !headers.has(low.entry) && msucc(low.entry).every((t) => headers.has(t) || stubSet.has(t))) {
-    const H = [...headers][0];
-    // the body in topological order (back edges to H dropped), H first
-    const order = [], seen = new Set();
-    const visit = (id) => {
-      if (seen.has(id) || !core.includes(id)) return;
-      seen.add(id);
-      for (const t of msucc(id)) if (t !== H) visit(t);
-      order.unshift(id);
-    };
-    visit(H);
-    const pos = new Map(order.map((id, i) => [id, i]));
-    const ok = order.length === core.length && order[0] === H
-      && order.every((id) => msucc(id).every((t) => t === H || stubSet.has(t) || pos.get(t) > pos.get(id)));
-    if (ok) shape = { H, order };
+  const rnum = new Map(rpo.map((id, i) => [id, i]));
+  const preds = new Map(rpo.map((id) => [id, []]));
+  for (const id of rpo) for (const t of msucc(id)) preds.get(t).push(id);
+  // Cooper, Harvey and Kennedy's iterative dominators over the RPO.
+  const idom = new Map([[low.entry, low.entry]]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const id of rpo.slice(1)) {
+      let d = null;
+      for (const q of preds.get(id)) {
+        if (!idom.has(q)) continue;
+        if (d === null) { d = q; continue; }
+        let a = q, b = d;
+        while (a !== b) { while (rnum.get(a) > rnum.get(b)) a = idom.get(a); while (rnum.get(b) > rnum.get(a)) b = idom.get(b); }
+        d = a;
+      }
+      if (idom.get(id) !== d) { idom.set(id, d); changed = true; }
+    }
   }
+  const dominates = (a, b) => { for (let x = b; ; x = idom.get(x)) { if (x === a) return true; if (x === low.entry) return false; } };
+  const back = (x, y) => rnum.get(y) <= rnum.get(x);
+  let shape = 'tree';
+  for (const x of rpo) for (const y of msucc(x)) if (back(x, y) && !dominates(y, x)) shape = null;
+  const headerSet = new Set();
+  for (const x of rpo) for (const y of msucc(x)) if (back(x, y)) headerSet.add(y);
 
   const locals = new Set();
   for (const id of mem) for (const o of low.blocks.get(id).ops) for (const a of o.args) if (a.v !== undefined && !constOf.has(a.v)) locals.add(a.v);
@@ -1871,20 +1887,23 @@ function loopfnWat(low, p) {
   };
   let body;
   if (shape) {
-    const { H, order } = shape;
-    const sl = (t) => `$s${stubs.indexOf(t)}`;
-    const toStub = (t) => `(br ${sl(t)})`;
-    const inLoop = (t) => (t === H ? '(br $hdr)' : stubSet.has(t) ? toStub(t) : `(br $b${order.indexOf(t)})`);
-    let main = `(block $toH\n${emitBlock(low.entry, (t) => (t === H ? '(br $toH)' : toStub(t)))})\n(loop $hdr\n`;
-    let inner = emitBlock(H, inLoop);
-    for (let i = 1; i < order.length; i++) inner = `(block $b${i}\n${inner})\n${emitBlock(order[i], inLoop)}`;
-    main += `${inner}\n(unreachable))\n`;
-    // stubs in topological order among themselves, each after its block
-    let txt = main;
-    stubs.forEach((id, i) => { txt = `(block $s${i}\n${txt})\n${emitBlock(id, (t) => `(br $s${stubs.indexOf(t)})`)}`; });
-    body = `${txt}\n(unreachable)`;
-    // a stub may only jump to a LATER stub (the label must be in scope)
-    for (const id of stubs) for (const t of msucc(id)) if (stubs.indexOf(t) <= stubs.indexOf(id)) { shape = null; break; }
+    // Forward GOTOs per target, counted in the text each block emits (an op
+    // may name one target twice, as bccx's budget arm does): a target named
+    // once is inlined at that GOTO, more than once it is a merge node.
+    const fwd = new Map(rpo.map((id) => [id, 0]));
+    for (const x of rpo) emitBlock(x, (t) => { if (!back(x, t)) fwd.set(t, fwd.get(t) + 1); return ''; });
+    const kids = new Map(rpo.map((id) => [id, []]));
+    for (const id of rpo.slice(1)) kids.get(idom.get(id)).push(id);
+    const doTree = (x) => {
+      // merge children, the latest (highest RPO) outermost: its code follows
+      // the outermost block, so every branch to it is a br out of a block.
+      const ys = kids.get(x).filter((y) => fwd.get(y) > 1).sort((a, b) => rnum.get(b) - rnum.get(a));
+      const within = (i) => (i === ys.length
+        ? emitBlock(x, (t) => (back(x, t) ? `(br $L${t})` : fwd.get(t) > 1 ? `(br $M${t})` : doTree(t)))
+        : `(block $M${ys[i]}\n${within(i + 1)})\n${doTree(ys[i])}`);
+      return headerSet.has(x) ? `(loop $L${x}\n${within(0)})` : within(0);
+    };
+    body = `${doTree(low.entry)}\n(unreachable)`;
   }
   if (!shape) {
     const ids = [...mem];
@@ -1911,7 +1930,7 @@ ${init}
 ${body}
 )
 )`;
-  return { wat, info: { shape: shape ? 'loop' : 'table', blocks: mem.size, locals: locals.size, loads: need.size, watBytes: 0 } };
+  return { wat, info: { shape: shape || 'table', blocks: mem.size, locals: locals.size, loads: need.size, watBytes: 0 } };
 }
 
 // The engines' imports: the vm's memory, and L1's port read for PIN (a vm
