@@ -961,6 +961,10 @@ class CodeCache {
 
   volatileResident(cs, ip, codeBase, mask, d32, ip32, st, base) {
     const vm = this.vm;
+    // A µop program's head stays a handback: a compile AT it, found by
+    // $vguard on a jump-table miss, would run L1 there in wasm and the host
+    // would never see the guest stand at the head (uop-live.js at()).
+    if (this.uopHeads.size && this.uopHeads.has(`${keyFor(codeBase, d32, ip32)}:${ip}`)) return 0;
     this.volatileCompiles++;
     const hit = vm.exports.vguard(ip | 0);
     if (hit) {
@@ -980,6 +984,7 @@ class CodeCache {
         regSpec: this.regSpec,
         volatile: (gip) => this.volPara[((codeBase + gip) & mask) >>> 4] === 1,
         volatileOnly: true,
+        handbackAt: this.uopHeads,
       });
       let n = 0;
       for (const [from, to] of prog.covered) n += to - from;
@@ -2474,7 +2479,13 @@ class DosSession {
     const resumed = !paging && !uopEnter && !stepping && this.uop ? this.uop.resume(ip, codeBase, d32, ip32) : 0;
     // Resident volatile compiles answer in wasm only where nothing observes
     // the per-entry handback they remove; see CodeCache.volatileResident.
-    this.cache.volResOn = !paging && !stepping && this.edgeLookup && !this.uop && this.cache.volResAllowed();
+    // A µop tier does not turn them off: a resident compile never runs past a
+    // µop head (it is compiled with the heads as handbacks, is never made AT
+    // one, and uop-live empties the table when a head installs). Turning them
+    // off made every entry into Build's patched span loops a handback again:
+    // Duke 3D took 8x the handbacks and +517% host CPU with the tier attached
+    // and no head installed (docs/toyvm-jit-levers.md).
+    this.cache.volResOn = !paging && !stepping && this.edgeLookup && this.cache.volResAllowed();
     if (!paging) this.setSpace(0);
     const entry = paging ? this.pagedEntry(cs, ip, codeBase, d32, ip32, stepping)
       : uopEnter ? 0 : resumed ? resumed : stepping

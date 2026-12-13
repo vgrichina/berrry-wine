@@ -5,7 +5,7 @@
 //   node tools/toyvm/dos-app-run.js --app=dos_doom --guest-seconds=N --input=... \
 //     --hook=tools/toyvm/uop-lever-hook.js [--lever-config=all] [--lever-chain] \
 //     [--lever-top=8] [--lever-after=2m] [--lever-window=2m] [--lever-every=0] \
-//     [--lever-from=S] --json=OUT.json
+//     [--lever-from=S] [--lever-perf-ctl=FIFO] --json=OUT.json
 //
 // --lever-config names an ablation config (uop-opt.js ablationConfigs: 'all',
 // 'allRP', '-PASS' = all but one pass, ...), so each lever's arm is the tier
@@ -17,6 +17,7 @@
 // handbacks) that must match across arms for the run to be exact.
 
 const H = require('./uop-harness');
+const fs = require('fs');
 const OPT = require('./uop-opt');
 
 function attach({ run, s, now, arg }) {
@@ -24,6 +25,7 @@ function attach({ run, s, now, arg }) {
   const cfg = arg('lever-config', 'all');
   const count = (v, d) => { if (v === undefined) return d; const m = /^([\d.]+)([km]?)$/i.exec(String(v)); return Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1); };
   const from = Number(arg('lever-from', 0));
+  const perfCtl = arg('lever-perf-ctl', null);
   let uop = null, ready = null, buildNs = 0n, cpuFrom = null, dispFrom = 0;
   if (cfg !== 'off') {
     const hit = OPT.ablationConfigs().find(([n]) => n === cfg);
@@ -38,7 +40,12 @@ function attach({ run, s, now, arg }) {
   let first = true;
   const step = async () => {
     if (first) { first = false; if (uop) ready = await uop.init(); }
-    if (cpuFrom === null && now() >= from) { cpuFrom = cpu(); dispFrom = s.dispatched; }
+    if (cpuFrom === null && now() >= from) {
+      cpuFrom = cpu(); dispFrom = s.dispatched;
+      // perf stat --control fifo:PATH -D -1: count user instructions from the
+      // window start only, the same span as cpuMsFrom.
+      if (perfCtl) { const fd = fs.openSync(perfCtl, 'w'); fs.writeSync(fd, 'enable\n'); fs.closeSync(fd); }
+    }
     if (!ready) return;
     // A straight program compiles in the background (uop-live.js build):
     // give the event loop a turn so it can land. Same guest work either way.
@@ -53,6 +60,7 @@ function attach({ run, s, now, arg }) {
     cpuMsFrom: cpuFrom === null ? null : Math.round(cpu() - cpuFrom), from,
     dispatchedFrom: s.dispatched - dispFrom, dispatched: s.dispatched, handbacks: s.handbacks,
     optimizerMs: Number(buildNs / 1000000n), memHash: H.memHash(vm),
+    volResident: s.stats().volResident,
     uop: uop ? uop.report() : null,
   });
   return { step, report };

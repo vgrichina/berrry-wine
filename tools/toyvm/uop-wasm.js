@@ -1720,6 +1720,197 @@ ${text}
 )`, index: idx };
 }
 
+// ---------------------------------------------------------------------------
+// engine 'loopfn': ONE SMALL WASM FUNCTION PER HOT LOOP, its vregs in locals.
+// ---------------------------------------------------------------------------
+// `straight` (above) puts the whole program in one function: the slow half,
+// every deopt arm, every vreg a local, blocks behind one br_table. DOOM's
+// 15-instruction column loop came out at 6.5K native instructions with a
+// quarter of them spills (docs/toyvm-jit-levers.md). This is the shape that
+// was asked for instead: only the FAST half -- the entry that loads the
+// registers (fenter), the loop body, and the stubs that store them back
+// (fexit, deopt) -- with a local for each vreg those blocks name. Locals are
+// loaded once at entry (only those live in), the loop runs on them, and
+// they are stored only where control leaves the function:
+//
+//   exit     code 0, the program's own exit (fexit already wrote the guest
+//            registers with putr; the vreg file is dead after it)
+//   side     code 2, a jump into a block outside the function (the slow
+//            half a deopt stub continues in): the vregs live into that
+//            block are stored to the vreg file, and E1 runs on from there
+//   bail     code 1 (ldf/stf inside the function): every vreg the function
+//            wrote, for the reference interpreter
+//
+// The guards the program already hoists (segment windows, SP mask, the
+// budget/SMC check at the head) stay where uop-opt put them: at fenter or
+// once per iteration. Control flow is STRUCTURED when the fast half is one
+// natural loop -- fenter, a header, a body that is a DAG apart from its back
+// edges, stubs that only leave -- which is every DOOM and Duke3D drawer
+// reviewed: the back edge is a `br` to a wasm `loop`, a forward edge a `br`
+// out of a nested `block`, and no $pc exists. Anything else (Tyrian's nested
+// loops with several entries) is a br_table over the fast blocks only.
+//
+// Resident programs (allR*) are refused: their guest vregs ARE L1's register
+// file, which host calls (uop_rep) read and write behind the locals' back.
+function vregUse(o) {
+  const u = useOf(o.name), r = [], s = [];
+  for (const k of u.reads) if (o.args[k] && o.args[k].v !== undefined) r.push(o.args[k].v);
+  for (const k of u.sets) if (o.args[k] && o.args[k].v !== undefined) s.push(o.args[k].v);
+  return { r, s, t: o.args.filter((a) => a.t !== undefined).map((a) => a.t) };
+}
+
+// Live vregs at the start of every block of the WHOLE lowered program: the
+// side exits store exactly what the block they enter can read. A bail block
+// (no native form: the reference interpreter reads the vreg file) needs all.
+function liveIn(low) {
+  const all = new Set();
+  for (const [, b] of low.blocks) for (const o of b.ops) for (const a of o.args) if (a.v !== undefined) all.add(a.v);
+  const live = new Map([...low.blocks.keys()].map((id) => [id, new Set()]));
+  const per = new Map([...low.blocks].map(([id, b]) => [id, b.native ? b.ops.map(vregUse) : null]));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const id of [...low.blocks.keys()].reverse()) {
+      const ops = per.get(id);
+      let cur;
+      if (!ops) cur = new Set(all);
+      else {
+        cur = new Set();
+        for (let i = ops.length - 1; i >= 0; i--) {
+          const { r, s, t } = ops[i];
+          for (const v of s) cur.delete(v);
+          for (const v of r) cur.add(v);
+          for (const x of t) for (const v of live.get(x) || all) cur.add(v);
+        }
+      }
+      const old = live.get(id);
+      if (cur.size !== old.size || [...cur].some((v) => !old.has(v))) { live.set(id, cur); changed = true; }
+    }
+  }
+  return live;
+}
+
+function loopfnWat(low, p) {
+  if (low.resident) throw new Unsupported('loopfn: resident program');
+  const fastOf = (id) => p.blocks[id] && p.blocks[id].fast && low.blocks.get(id) && low.blocks.get(id).native;
+  if (!fastOf(low.entry)) throw new Unsupported('loopfn: entry is not fast');
+  const succ = (id) => [...new Set(low.blocks.get(id).ops.flatMap((o) => o.args.filter((a) => a.t !== undefined).map((a) => a.t)))];
+  // The fast blocks reachable from the entry through fast blocks.
+  const mem = new Set([low.entry]);
+  for (const st = [low.entry]; st.length;) for (const t of succ(st.pop())) if (fastOf(t) && !mem.has(t)) { mem.add(t); st.push(t); }
+  const constOf = new Map([...low.consts].map(([x, v]) => [v, x]));
+  const live = liveIn(low);
+
+  // Structure: stubs leave (no member successor but later stubs); the loop is
+  // what can reach a header and be reached from it.
+  const msucc = (id) => succ(id).filter((t) => mem.has(t));
+  const stubs = [...mem].filter((id) => id !== low.entry && msucc(id).every((t) => t !== low.entry && !msucc(t).length && t !== id))
+    .sort((a, b) => msucc(b).length - msucc(a).length);
+  const stubSet = new Set(stubs);
+  const core = [...mem].filter((id) => id !== low.entry && !stubSet.has(id));
+  const headers = new Set();
+  {
+    const state = new Map();
+    const dfs = (id) => {
+      state.set(id, 1);
+      for (const t of msucc(id)) {
+        if (state.get(t) === 1) headers.add(t);
+        else if (!state.get(t)) dfs(t);
+      }
+      state.set(id, 2);
+    };
+    dfs(low.entry);
+  }
+  let shape = null;
+  if (headers.size === 1 && !headers.has(low.entry) && msucc(low.entry).every((t) => headers.has(t) || stubSet.has(t))) {
+    const H = [...headers][0];
+    // the body in topological order (back edges to H dropped), H first
+    const order = [], seen = new Set();
+    const visit = (id) => {
+      if (seen.has(id) || !core.includes(id)) return;
+      seen.add(id);
+      for (const t of msucc(id)) if (t !== H) visit(t);
+      order.unshift(id);
+    };
+    visit(H);
+    const pos = new Map(order.map((id, i) => [id, i]));
+    const ok = order.length === core.length && order[0] === H
+      && order.every((id) => msucc(id).every((t) => t === H || stubSet.has(t) || pos.get(t) > pos.get(id)));
+    if (ok) shape = { H, order };
+  }
+
+  const locals = new Set();
+  for (const id of mem) for (const o of low.blocks.get(id).ops) for (const a of o.args) if (a.v !== undefined && !constOf.has(a.v)) locals.add(a.v);
+  const written = new Set();
+  for (const id of mem) for (const o of low.blocks.get(id).ops) for (const v of vregUse(o).s) if (!constOf.has(v)) written.add(v);
+  const store = (vs) => [...vs].filter((v) => locals.has(v) && written.has(v))
+    .map((v) => `(i32.store (i32.const ${low.vbase + 4 * v}) (local.get $v${v}))`).join(' ');
+  const side = (t) => `${store(live.get(t))} (i32.store (i32.const ${OUT + 8}) (i32.const ${t}))`
+    + ` (i32.store (i32.const ${OUT}) (local.get $steps)) (i32.store (i32.const ${OUT + 4}) (local.get $F))`
+    + ' (return (i32.const 2))';
+  const V = (a) => (constOf.has(a.v) ? `(i32.const ${constOf.get(a.v)})` : `(local.get $v${a.v})`);
+  const emitBlock = (id, goto) => {
+    let text = `;; B${id}\n`;
+    for (const o of low.blocks.get(id).ops) {
+      const e = EOP.get(o.name);
+      const A = {
+        V: (k) => V(o.args[k]),
+        I: (k) => `(i32.const ${o.args[k].i})`,
+        SET: (k, x) => {
+          const L = `$v${o.args[k].v}`;
+          if (k !== 0 || !e.dw) return `(local.set ${L} ${x})`;
+          return `(local.set ${L} (i32.or (i32.and (local.get ${L}) (i32.const ${DWKEEP[e.dw]})) ${dwPut(e.dw, x)}))`;
+        },
+        GOTO: (k) => { const t = o.args[k].t; return mem.has(t) ? goto(t) : side(t); },
+      };
+      text += e.body(A) + '\n';
+    }
+    return text;
+  };
+  let body;
+  if (shape) {
+    const { H, order } = shape;
+    const sl = (t) => `$s${stubs.indexOf(t)}`;
+    const toStub = (t) => `(br ${sl(t)})`;
+    const inLoop = (t) => (t === H ? '(br $hdr)' : stubSet.has(t) ? toStub(t) : `(br $b${order.indexOf(t)})`);
+    let main = `(block $toH\n${emitBlock(low.entry, (t) => (t === H ? '(br $toH)' : toStub(t)))})\n(loop $hdr\n`;
+    let inner = emitBlock(H, inLoop);
+    for (let i = 1; i < order.length; i++) inner = `(block $b${i}\n${inner})\n${emitBlock(order[i], inLoop)}`;
+    main += `${inner}\n(unreachable))\n`;
+    // stubs in topological order among themselves, each after its block
+    let txt = main;
+    stubs.forEach((id, i) => { txt = `(block $s${i}\n${txt})\n${emitBlock(id, (t) => `(br $s${stubs.indexOf(t)})`)}`; });
+    body = `${txt}\n(unreachable)`;
+    // a stub may only jump to a LATER stub (the label must be in scope)
+    for (const id of stubs) for (const t of msucc(id)) if (stubs.indexOf(t) <= stubs.indexOf(id)) { shape = null; break; }
+  }
+  if (!shape) {
+    const ids = [...mem];
+    const idx = new Map(ids.map((id, i) => [id, i]));
+    const goto = (t) => `(local.set $pc (i32.const ${idx.get(t)})) (br $L)`;
+    body = `(local.set $pc (i32.const ${idx.get(low.entry)}))\n(loop $L\n${ids.map((_, i) => `(block $c${ids.length - 1 - i}`).join('')}\n`
+      + `(br_table ${ids.map((_, i) => `$c${i}`).join(' ')} (local.get $pc))`;
+    for (const id of ids) body += `)\n${emitBlock(id, goto)}`;
+    body += ')\n(unreachable)';
+  }
+  body = body.replace(/\(return \(i32\.const 1\)\)/g, `(block ${store(written)}) (return (i32.const 1))`);
+  // Loaded at entry: what is live into the entry block, plus -- for a bail,
+  // which stores every written vreg -- anything written somewhere in the
+  // function that a path may reach a bail without writing.
+  const need = new Set(live.get(low.entry));
+  if (/\(return \(i32\.const 1\)\)/.test(body)) for (const v of written) need.add(v);
+  const init = [...need].filter((v) => locals.has(v))
+    .map((v) => `(local.set $v${v} (i32.load (i32.const ${low.vbase + 4 * v})))`).join('\n');
+  const wat = `(module
+(import "host" "memory" (memory ${isa.MEM_PAGES} ${isa.MEM_PAGES}))
+${IO_IMPORT}
+(func $run (export "run") ${PARAMS} ${LOCALS} ${[...locals].map((v) => `(local $v${v} i32)`).join(' ')}
+${init}
+${body}
+)
+)`;
+  return { wat, info: { shape: shape ? 'loop' : 'table', blocks: mem.size, locals: locals.size, loads: need.size, watBytes: 0 } };
+}
+
 // The engines' imports: the vm's memory, and L1's port read for PIN (a vm
 // built without it -- a unit harness -- fails the first PIN, never silently).
 const IO_IMPORT = '(import "host" "io_in" (func $io_in (param i32 i32 i32) (result i32)))'
@@ -1914,6 +2105,7 @@ const resident = new WeakMap();
 // program p with the chosen engine, handing BAIL blocks to the reference
 // interpreter.
 async function makeEnter(vm, p, kind = 'e1', stats = null, o = {}) {
+  if (kind === 'loopfn') return loopfnEnter(vm, p, o.run || await e1Runner(vm), stats);
   const low = lowerProgram(p);
   let run, target, install;
   // 'e2' / 'e3' take 8 slots; 'e2k4' names the slot count
@@ -1957,7 +2149,34 @@ function e1Enter(vm, p, run, stats = null) {
   return enterOver(vm, p, low, { run, target: (bid) => addr.get(bid), install }, stats);
 }
 
-function enterOver(vm, p, low, { run, target, install }, stats) {
+// engine 'loopfn' (see loopfnWat): the loop's own function for entries at the
+// program's entry, E1 (shared, as e1Enter) for everything a side exit leaves
+// to. Compiled in the background, like 'straight'.
+async function loopfnEnter(vm, p, run, stats = null) {
+  const lowF = lowerProgram(p);
+  let wat, info;
+  try { ({ wat, info } = loopfnWat(lowF, p)); } catch (e) {
+    // No fast half to make a function of: the program runs on E1 alone.
+    if (!(e instanceof Unsupported)) throw e;
+    if (stats) stats.info = { fallback: e.message };
+    return e1Enter(vm, p, run, stats);
+  }
+  const inst = await WebAssembly.instantiate(await engineModule('uop-loopfn', wat), { host: hostOf(vm) });
+  const low = lowerProgram(p, { fallthrough: true });
+  if (low.nvTotal !== lowF.nvTotal || low.vbase !== lowF.vbase) throw new Error('uop-wasm: loopfn lowering differs from E1\'s');
+  const homes = homeWords(low, localize(low, e1Avail));
+  const { words, addr } = encodeE1(low);
+  const install = () => {
+    new Int32Array(vm.memory.buffer, CODE, words.length).set(words);
+    new Int32Array(vm.memory.buffer, SLOTHOME, KMAX).set(homes);
+    const vf = new Int32Array(vm.memory.buffer, low.vbase, low.nvTotal);
+    for (const [x, v] of low.consts) vf[v] = x;
+  };
+  if (stats) stats.info = { ...info, watBytes: wat.length };
+  return enterOver(vm, p, low, { run, target: (bid) => addr.get(bid), install, fn: inst.exports.run }, stats);
+}
+
+function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
   const native = new Set([...low.blocks].filter(([, b]) => b.native).map(([id]) => id));
   const token = {};
   let seen = scribbles();
@@ -1987,8 +2206,14 @@ function enterOver(vm, p, low, { run, target, install }, stats) {
         // The key is read at every entry, not once: a port write in the part
         // of the run just done (by E1 or by a bail's reference run) can have
         // turned planar mode on, and a stale key makes VGA plain memory.
-        const code = run(target(bid), steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0);
+        const inFn = fn && bid === low.entry, s0 = steps;
+        const code = inFn
+          ? fn(0, steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0)
+          : run(target(bid), steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0);
         steps = outv[0]; F = outv[1] >>> 0;
+        // How much of the run the loop function did itself (the rest is E1
+        // after a side exit): uop-live reports it per head.
+        if (inFn && stats) stats.fnSteps = (stats.fnSteps || 0) + s0 - steps;
         if (code === 0) {
           ex.set_steps(steps);
           ex.set_flags(F);
@@ -1996,6 +2221,8 @@ function enterOver(vm, p, low, { run, target, install }, stats) {
           return steps;
         }
         bid = outv[2];
+        // A loop function's side exit: E1 goes on from that block.
+        if (code === 2) { if (stats) stats.sides = (stats.sides || 0) + 1; continue; }
       }
       if (stats) { stats.bails++; if (stats.bailAt) stats.bailAt.set(bid, (stats.bailAt.get(bid) || 0) + 1); }
       const r = runRef(vm2, p, { start: bid, v: vfile, steps, flags: F, stopAt: native });
@@ -2285,4 +2512,4 @@ class E1Arena {
 }
 
 
-module.exports = { e1Keys, e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };
+module.exports = { loopfnWat, loopfnEnter, e1Keys, e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };

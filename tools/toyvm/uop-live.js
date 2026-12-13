@@ -58,7 +58,8 @@ class UopLive {
     // its registers resident, and a static exit onto another installed head
     // goes straight on into that program inside the engine.
     this.chain = chain;
-    // 'e1' (the universal loop, vregs in memory) or 'straight' (see build).
+    // 'e1' (the universal loop, vregs in memory), 'straight' or 'loopfn'
+    // (uop-wasm.js: one wasm function per program; per loop, fast half only).
     this.engine = engine;
     this.pending = 0;
     this.arenaE = null;
@@ -132,7 +133,15 @@ class UopLive {
       if (this.heads.has(hk) || this.refused.has(hk)) continue;
       const env = envFromKey(b.cs, mask);
       const h = { hk, key: b.cs, ip: b.bip, env, share: b.samples / total, prog: null, enter: null, rebuilds: 0 };
-      if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; }
+      // A paged program's key names its space (dos-loop.js entryFor, fix 30).
+      // The tier never enters paged code (at/resume decline under CR0.PG),
+      // and a held paged block is worse than idle: hold's jump-table check
+      // compares the bare cs against a jcs that carries the space, so the slot
+      // keeps the patched block's address, and its `jmp_syn` finds itself
+      // there and loops in wasm with the step refunded (Jazz hung at 8 guest
+      // seconds).
+      if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; }
+      else if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; }
       else if (!this.build(h)) { /* h.why set by build */ }
       if (h.why) {
         this.refused.add(hk);
@@ -148,6 +157,11 @@ class UopLive {
       // that holds it is made to hand back there (hold), and the next
       // compile leaves it a handback on its own.
       this.hold(h);
+      // ...and no resident volatile compile made before the install (dos-loop
+      // volatileResident) may either: they are not in byPara, so hold cannot
+      // see them. Emptying the table drops them all; the next jump-table miss
+      // rebuilds whatever is still wanted, with the head left a handback.
+      if (this.cache.volReset && this.cache.volResHeap !== isa.VOL_HEAP) this.cache.volReset();
       this.stats.installs++;
       this.log(`uop: window ${this.windows}: head ${hk} (${(h.share * 100).toFixed(1)}% of samples) installed`
         + ` [${h.shape.insns} insns, ${h.shape.per.toFixed(2)} uop/insn, ${h.shape.bail} bail block(s)]`);
@@ -230,14 +244,14 @@ class UopLive {
         rec.h = h;
         h.rec = rec;
         h.enter = (vm2, left) => this.arenaE.enter(rec, left);
-      } else if (this.engine === 'straight') {
+      } else if (this.engine === 'straight' || this.engine === 'loopfn') {
         // engine 'straight' (jit-lever-bench lever 1): the program as its own
         // wasm function, every vreg a wasm local (uop-wasm.js straightWat).
         // Compiled in the background: the head stays L1's until it lands.
         h.enter = null;
         // The lowering now, for shapeOf; enterOver redoes it when it lands.
         Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map() });
-        const p = W.makeEnter(vm, prog, 'straight', st);
+        const p = W.makeEnter(vm, prog, this.engine, st, { run: this.run });
         h.pending = p;
         this.pending++;
         p.then((e) => { if (h.pending === p) { h.enter = e; h.pending = null; } this.pending--; this.stats.landed = (this.stats.landed || 0) + 1; },
@@ -515,7 +529,7 @@ class UopLive {
       self.stats.entries++;
       h.entries = (h.entries || 0) + 1;
       self.ranUop = true;
-      const b0 = h.st.bails;
+      const b0 = h.st.bails, f0 = h.st.fnSteps || 0, x0 = h.st.sides || 0;
       const added = reach ? self.guardAll(reach) : self.guard(h);
       const out = h.enter(vm, left);
       if (added.length) self.unguard(added);
@@ -524,6 +538,9 @@ class UopLive {
       self.stats.bails += h.st.bails - b0;
       h.steps = (h.steps || 0) + left - out;
       h.bails = (h.bails || 0) + h.st.bails - b0;
+      // loopfn only: steps inside the loop function, and side exits into E1.
+      h.fnSteps = (h.fnSteps || 0) + (h.st.fnSteps || 0) - f0;
+      h.sides = (h.sides || 0) + (h.st.sides || 0) - x0;
       // Judged every judgeAfter entries. A loop that leaves after a few
       // iterations every time buys less than the round trip each entry costs,
       // and one that keeps bailing to the reference interpreter (a VGA
@@ -663,7 +680,7 @@ class UopLive {
     const log = this.stats.windowLog;
     return { phase: this.phase, outcome: this.outcome(), windows: this.windows, engine: this.engine, landed: this.stats.landed || 0, compileErrors: (this.stats.compileErrors || []).slice(0, 3),
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
-      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, shape: h.shape,
+      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
       bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`) })),
       chains: this.arenaE ? this.arenaE.chains : 0, exitsAt: this.arenaE ? this.exitCensus() : [], arenaBytes: this.arenaE ? this.arenaE.at - this.arenaE.progs[0]?.codeFrom || 0 : 0,

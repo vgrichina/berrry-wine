@@ -1189,6 +1189,9 @@ async function runDosInner(o) {
     // Same seam, same reason: `pump` builds a module and moves the guest onto
     // it, which cannot happen while a slice is in wasm.
     if (folder) { folder.tick(session.dispatched); if (folder.needsInstall()) await folder.pump(); }
+    // The µop tier's 'straight' and 'loopfn' engines compile in the
+    // background (uop-live.js install): one event-loop turn lets them land.
+    if (uopLive && uopLive.pending) await new Promise(setImmediate);
     // Every trip. Sampling this every 64th was a real overrun and not a small
     // one: a step is a whole slice, and a program whose loops the compiler
     // cannot resolve spends most of its wall clock in JS compiling them, so 64
