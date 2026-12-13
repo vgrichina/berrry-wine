@@ -451,7 +451,7 @@
   ;; the canonical DC record: positive hwnd for client DCs, sign-bit hwnd for
   ;; whole-window DCs.
   (func $handle_GetDCOrgEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $dc i32) (local $binding i32) (local $hwnd i32)
+    (local $dc i32) (local $binding i32) (local $hwnd i32)
     (local $x i32) (local $y i32)
     (local.set $dc (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0)))
     (if (i32.or (i32.eqz (local.get $dc)) (i32.eqz (local.get $arg1)))
@@ -475,9 +475,9 @@
           (else
             (local.set $x (call $wnd_client_screen_x (local.get $hwnd)))
             (local.set $y (call $wnd_client_screen_y (local.get $hwnd)))))))
-    (local.set $wa (call $g2w (local.get $arg1)))
-    (store.field Point x (local.get $wa) (local.get $x))
-    (store.field Point y (local.get $wa) (local.get $y))
+    ;; Admit each caller LONG independently; X completes before Y is checked.
+    (call $getcursorpos_store_long (local.get $arg1) (local.get $x))
+    (call $getcursorpos_store_long (i32.add (local.get $arg1) (i32.const 4)) (local.get $y))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
