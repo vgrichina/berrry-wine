@@ -1482,9 +1482,9 @@
   (func $handle_SetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3)
       (then
-        (call $gs32 (local.get $arg3)
+        (call $getcursorpos_store_long (local.get $arg3)
           (call $gdi_dc_get_field (local.get $arg0) (i32.const 48) (i32.const 1)))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+        (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4))
           (call $gdi_dc_get_field (local.get $arg0) (i32.const 52) (i32.const 1)))))
     ;; Both extents have to be non-zero, and each is tested on its own: a raw
     ;; `i32.and` of the two is a bit mask, so SetWindowExtEx(hdc, 1, 2) — or any
@@ -3005,9 +3005,9 @@
   (func $handle_SetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3)
       (then
-        (call $gs32 (local.get $arg3)
+        (call $getcursorpos_store_long (local.get $arg3)
           (call $gdi_dc_get_field (local.get $arg0) (i32.const 64) (i32.const 1)))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+        (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4))
           (call $gdi_dc_get_field (local.get $arg0) (i32.const 68) (i32.const 1)))))
     ;; Each extent is tested on its own — see $handle_SetWindowExtEx. A raw
     ;; `i32.and` here is a bit mask, and rejected (1, 2) as if it were zero.
