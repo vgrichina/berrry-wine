@@ -852,3 +852,14 @@ classifier stopped the post-window early, 395.975 ms after UP; its false
 transition flag and offline correction are retained. No team/controller page,
 API repair or further original attempt is claimed; target 4000 stays unresolved.
 Evidence: `scratch/runs/fifa98-friendly-menu-consumer-20261213T4780/`.
+
+## Full Friendly observation reaches Team Select, 2026-12-13
+
+[The 4792 follow-up](fifa98-friendly-settled-consumer-20261213.md) corrects the
+white/yellow same-page classifier and retains the complete released window.
+One 88.420 ms Friendly click reached the independently reviewed England/Italy
+Team Select page; the final sample was 5,082.625 ms after UP. Owner 2 returned
+EAX 0 for both button dispatches. Seven uncapped endpoints counted no selected
+Win32 mouse queries or DI calls during the bounded interval. No team choices,
+gameplay or production repair followed; the broader 4000 target remains open.
+Evidence: `scratch/runs/fifa98-friendly-settled-consumer-20261213T4792/`.
