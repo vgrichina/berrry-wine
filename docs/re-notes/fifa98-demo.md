@@ -840,3 +840,15 @@ valid held/UP scalar and actual callback returns. The reviewed after-image
 shows Match Select and Friendly. Retired endpoint 7 was skipped and replacement
 9 separately armed. No Friendly click, gameplay or production patch followed.
 Evidence: `scratch/runs/fifa98-live-worker-menu-consumer-20261213T4776/`.
+
+## One Friendly consumer diagnostic, 2026-12-13
+
+[The 4780 follow-up](fifa98-friendly-menu-consumer-20261213.md) made one
+88.085 ms Friendly click 728 ms after stable Match Select. Real owner TID 2
+returned from DOWN and UP with EAX 0 and matching PC/ESP; held/released scalar
+receipts passed and seven uncapped observers counted no DI calls. The final
+image remains Match Select with Friendly highlighted. A highlight-sensitive
+classifier stopped the post-window early, 395.975 ms after UP; its false
+transition flag and offline correction are retained. No team/controller page,
+API repair or further original attempt is claimed; target 4000 stays unresolved.
+Evidence: `scratch/runs/fifa98-friendly-menu-consumer-20261213T4780/`.
