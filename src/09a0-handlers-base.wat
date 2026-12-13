@@ -1397,6 +1397,40 @@
     (select (local.get $bytes) (i32.shr_u (local.get $bytes) (i32.const 1))
       (i32.eqz (local.get $wide))))
 
+  ;; GetLocaleInfo output units may cross adjacent live shared allocations.
+  ;; Admit every byte of a WCHAR/DWORD before writing any of that unit, as
+  ;; gs16/gs32 do for a failing unit. Keep ordinary mapping/fault behavior.
+  ;; The legacy locale_put_ascii callers retain their original writer.
+  (func $locale_info_store_unit (param $at i32) (param $value i32) (param $width i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $at))
+      (then
+        (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+          (then (drop (call $writer_check))))
+        (loop $admit
+          (drop (call $host_shared_heap (i32.const 10)
+            (i32.add (local.get $at) (local.get $i)) (i32.const 1) (i32.const 0) (i32.const 0)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $admit (i32.lt_u (local.get $i) (local.get $width))))
+        (local.set $i (i32.const 0))
+        (loop $scatter
+          (call $gs8 (i32.add (local.get $at) (local.get $i))
+            (i32.shr_u (local.get $value) (i32.shl (local.get $i) (i32.const 3))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $scatter (i32.lt_u (local.get $i) (local.get $width)))))
+      (else
+        (if (i32.eq (local.get $width) (i32.const 4))
+          (then (call $gs32 (local.get $at) (local.get $value)))
+          (else (call $gs16 (local.get $at) (local.get $value)))))))
+
+  (func $locale_info_put_ascii (param $out_g i32) (param $index i32)
+      (param $ch i32) (param $wide i32)
+    (if (local.get $wide)
+      (then (call $locale_info_store_unit
+        (i32.add (local.get $out_g) (i32.mul (local.get $index) (i32.const 2)))
+        (local.get $ch) (i32.const 2)))
+      (else (call $gs8 (i32.add (local.get $out_g) (local.get $index)) (local.get $ch)))))
+
   ;; Write the Win98 en-US English country name. Baldur's Gate Chapters I & II
   ;; uses this standard locale query as its North-American release gate.
   (func $locale_write_us_country (param $out_g i32) (param $cch i32)
@@ -1406,20 +1440,20 @@
       (then
         (global.set $last_error (i32.const 122)) ;; ERROR_INSUFFICIENT_BUFFER
         (return (i32.const 0))))
-    (call $locale_put_ascii (local.get $out_g) (i32.const 0) (i32.const 0x55) (local.get $wide)) ;; U
-    (call $locale_put_ascii (local.get $out_g) (i32.const 1) (i32.const 0x6E) (local.get $wide)) ;; n
-    (call $locale_put_ascii (local.get $out_g) (i32.const 2) (i32.const 0x69) (local.get $wide)) ;; i
-    (call $locale_put_ascii (local.get $out_g) (i32.const 3) (i32.const 0x74) (local.get $wide)) ;; t
-    (call $locale_put_ascii (local.get $out_g) (i32.const 4) (i32.const 0x65) (local.get $wide)) ;; e
-    (call $locale_put_ascii (local.get $out_g) (i32.const 5) (i32.const 0x64) (local.get $wide)) ;; d
-    (call $locale_put_ascii (local.get $out_g) (i32.const 6) (i32.const 0x20) (local.get $wide)) ;; space
-    (call $locale_put_ascii (local.get $out_g) (i32.const 7) (i32.const 0x53) (local.get $wide)) ;; S
-    (call $locale_put_ascii (local.get $out_g) (i32.const 8) (i32.const 0x74) (local.get $wide)) ;; t
-    (call $locale_put_ascii (local.get $out_g) (i32.const 9) (i32.const 0x61) (local.get $wide)) ;; a
-    (call $locale_put_ascii (local.get $out_g) (i32.const 10) (i32.const 0x74) (local.get $wide)) ;; t
-    (call $locale_put_ascii (local.get $out_g) (i32.const 11) (i32.const 0x65) (local.get $wide)) ;; e
-    (call $locale_put_ascii (local.get $out_g) (i32.const 12) (i32.const 0x73) (local.get $wide)) ;; s
-    (call $locale_put_ascii (local.get $out_g) (i32.const 13) (i32.const 0) (local.get $wide))
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 0) (i32.const 0x55) (local.get $wide)) ;; U
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 1) (i32.const 0x6E) (local.get $wide)) ;; n
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 2) (i32.const 0x69) (local.get $wide)) ;; i
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 3) (i32.const 0x74) (local.get $wide)) ;; t
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 4) (i32.const 0x65) (local.get $wide)) ;; e
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 5) (i32.const 0x64) (local.get $wide)) ;; d
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 6) (i32.const 0x20) (local.get $wide)) ;; space
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 7) (i32.const 0x53) (local.get $wide)) ;; S
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 8) (i32.const 0x74) (local.get $wide)) ;; t
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 9) (i32.const 0x61) (local.get $wide)) ;; a
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 10) (i32.const 0x74) (local.get $wide)) ;; t
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 11) (i32.const 0x65) (local.get $wide)) ;; e
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 12) (i32.const 0x73) (local.get $wide)) ;; s
+    (call $locale_info_put_ascii (local.get $out_g) (i32.const 13) (i32.const 0) (local.get $wide))
     (i32.const 14))
 
   ;; The calendar half of the en-US locale: separators, the three picture
@@ -1489,8 +1523,8 @@
           (then
             (global.set $last_error (i32.const 122)) ;; ERROR_INSUFFICIENT_BUFFER
             (return (i32.const 0))))
-        (call $gs32 (local.get $out_g)
-          (i32.sub (i32.load8_u (local.get $text)) (i32.const 0x30)))
+        (call $locale_info_store_unit (local.get $out_g)
+          (i32.sub (i32.load8_u (local.get $text)) (i32.const 0x30)) (i32.const 4))
         (return (local.get $need))))
     (local.set $len (i32.add (call $strlen_a (local.get $text)) (i32.const 1)))
     (if (i32.eqz (local.get $cch)) (then (return (local.get $len))))
@@ -1500,7 +1534,7 @@
         (return (i32.const 0))))
     (block $done (loop $copy
       (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-      (call $locale_put_ascii (local.get $out_g) (local.get $i)
+      (call $locale_info_put_ascii (local.get $out_g) (local.get $i)
         (i32.load8_u (i32.add (local.get $text) (local.get $i))) (local.get $wide))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $copy)))
@@ -1572,8 +1606,8 @@
         (return (i32.const 0))))
     (if (local.get $wide)
       (then
-        (call $gs16 (local.get $out_g) (local.get $ch))
-        (call $gs16 (i32.add (local.get $out_g) (i32.const 2)) (i32.const 0)))
+        (call $locale_info_store_unit (local.get $out_g) (local.get $ch) (i32.const 2))
+        (call $locale_info_store_unit (i32.add (local.get $out_g) (i32.const 2)) (i32.const 0) (i32.const 2)))
       (else
         (call $gs8 (local.get $out_g) (local.get $ch))
         (call $gs8 (i32.add (local.get $out_g) (i32.const 1)) (i32.const 0))))
