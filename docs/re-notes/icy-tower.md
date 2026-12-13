@@ -107,3 +107,48 @@ release and LoadPE caller checks passed.
 
 Evidence, source/module/original pins, input checks, failures and closure:
 `scratch/runs/icy-tower-browser-first-control-runtime-fix-20261212T4028/`.
+
+## First ordinary browser jump and platform landing (2026-12-13, IcyPlatform5344)
+
+One default-browser `icy_tower` run established a jump and a released landing
+on the first platform above the starting floor. The installed original readme
+documents Space for title selection/jump and Left/Right for movement. After
+ordinary title activation, one balanced Space pulse selected Start Game; the
+tower was observed with Harold neutral on the starting floor. One Right hold
+lasted 304.55 ms in trusted DOM events, followed by one Space pulse of 182.22 ms.
+No second gameplay jump or direction hold was used.
+
+The jump-release capture shows Harold airborne, with his feet just above the
+first platform. Two subsequent released captures show his standing pose on
+that platform, about 75 screen pixels above the starting floor, with floor 1
+and score 10 displayed. A 170x260 wall/platform region is RGB-identical across
+the neutral, movement, airborne and settle captures; Harold's 45x62 crop is
+RGB-identical in the two released settle captures. Stop followed the first
+reviewed landing, with no further gameplay input. These sparse captures do not
+measure the apex, continuous trajectory or physics fidelity. The dark/gray
+presentation and duplicate HUD bands are retained; rendering fidelity, audio
+fidelity, full playability and performance are not established.
+
+Tested source was the read-only published Git view
+`b91994b2ae27f2f1019be7db28933bfd396ac23a`, with canonical module SHA-256
+`e81ee2e810c060880512b137a1c30b3d496b0c130eb16652465c5b9214936190`.
+All 160 compiler inputs and 278 served responses were checked. Foreign/frozen
+worktree changes were excluded without rewriting shared source. The registered
+Worker used 512 MiB, the default deadline clock, audio/rendering/optimizers and
+`defaultViewport:null`; writes remained in private VFS/profile state. All 31
+retained packaged/common-CRT file pins, the manifest and both executable pins
+matched before/after. The archive itself is absent now; its SHA-1 validation
+belongs to run4028. No download, extraction, installer or historical frozen CLI
+candidate continuation was used.
+
+The single primary scope closed in approximately 103.4 seconds within its fixed
+720-second primary plus 30-second cleanup bound. Stop released memory without
+pinning; native, Chrome, actual outer terminal and lock waits returned zero,
+Chrome output pipes reached EOF, server/profile closed, and all 44 recorded
+process identities were absent. Slot 1 was released. The initially incorrect
+offline compiler-input verifier omitted `src/`; it was corrected and all inputs
+passed without another runtime. An early observation was locally refused before
+readiness and sent no command. No emulator RED or code repair is claimed.
+LoadPE caller checking passed; this notes-only change needed no full build.
+
+Evidence: `scratch/runs/icy-tower-browser-first-platform-20261213T5344/`.
