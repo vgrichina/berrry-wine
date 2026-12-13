@@ -33,8 +33,10 @@ Four actual controller/Chromium/Worker controls passed on the published module:
 | `slow-ready-v2` | Genuine pending DLL lookup with live memory/Worker and `running=false`, followed by actual `run`, readiness and normal exit 0. |
 
 The negative controls intentionally report controller exit 1, with no native
-signal or deadline termination. All four have Stop memory ACK and controller
-native terminal/both EOFs before Chrome exit 0/both EOFs. The retained 7253
+signal or deadline termination. All four have Stop receipts and controller
+native terminal/both EOFs before Chrome exit 0/both EOFs. Three allocated hosts
+have memory-release ACK; the missing-host control allocates no host or memory.
+The retained 7253
 deadline eighteen-path/sixteen-TID/default-off qualification, compact ledger,
 custody and 4724 fatal/pending/reversion controls were verified by their seals;
 the earlier large suites were not repeated.
@@ -90,8 +92,10 @@ pointer work were untouched.
 Node 24.18.1 syntax and checked-load-PE gate pass. There is no production code
 commit; the published byte-identical module's full build is reused, not claimed
 as a new build here. All ten native receipts are finished with `leaked=false`;
-all 100 recorded native/browser PIDs are absent. Five scopes retain memory ACK,
-server closure and controller EOFs before Chrome 0/both EOFs. No primary signal
+all 100 recorded native/browser PIDs are absent. All five scopes retain Stop
+receipts, server closure and controller EOFs before Chrome 0/both EOFs. Four
+allocated hosts have memory-release ACK; the missing-host scope has nothing to
+release. No primary signal
 occurred. An auxiliary board watcher ended 143 with sender/PID unknown;
 individual render/audio ACKs remain null. No Boat box was created: ID, state,
 expiry, create/delete time and stop receipt are all null.
