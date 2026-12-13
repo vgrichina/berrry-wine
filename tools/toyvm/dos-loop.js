@@ -123,6 +123,11 @@ const PAGED_INT = process.env.TOYVM_PAGED_INT !== '0';
 // Compiled REP iterations checkpoint only when the journal is a quarter full
 // (paging.js $pg_rep_mark). TOYVM_PAGED_REP_SPARSE=0: one per iteration.
 const PAGED_REP_SPARSE = process.env.TOYVM_PAGED_REP_SPARSE !== '0';
+// Fix 32: an INT n / IRET in the module that changes the CPL class or V86
+// moves to that class's space and runs on (emit.js $pg_classed); 0 stops the
+// slice there as fix 31 did. CLTS compiles (emit.js pg_clts); 0 refuses it.
+const PAGED_SPACESW = process.env.TOYVM_PAGED_SPACESW !== '0';
+const PAGED_CLTS = process.env.TOYVM_PAGED_CLTS !== '0';
 let PAGED_OPS = null;
 function pagedOps() {
   if (PAGED_OPS) return PAGED_OPS;
@@ -422,14 +427,19 @@ class CodeCache {
   }
 
   // The id of the paged address space this slice runs in (see this.spaces).
-  spaceId(key) {
-    let id = this.spaces.get(key);
-    if (id === undefined) {
-      if (this.spaces.size >= 0xFFFE) { this.flush(); this.spaces.clear(); }
-      id = this.spaces.size + 1;
-      this.spaces.set(key, id);
+  // `key` names CR3 and the CR0 bits a decode depends on; `variant` is the
+  // fetch class: 0 supervisor, 1 user (CPL 3), 3 V86. The id is the key's
+  // group times 4 plus the variant, so the module can move between the
+  // classes of one group by itself ($pg_respace: an INT n or IRET that
+  // changes the CPL class or V86 keeps running in wasm).
+  spaceId(key, variant) {
+    let g = this.spaces.get(key);
+    if (g === undefined) {
+      if (this.spaces.size >= 0x3FFE) { this.flush(); this.spaces.clear(); }
+      g = this.spaces.size + 1;
+      this.spaces.set(key, g);
     }
-    return id;
+    return g * 4 + variant;
   }
 
   // The same answer, restricted to the linear bytes the slice actually wrote.
@@ -1711,9 +1721,11 @@ class CodeCache {
     const judge = (d, ip) => {
       const op = d.words[0];
       if (gap) { gap = false; return 'refuse'; }
-      if (pagingExec.alone.has(op) || (d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10)) return 'refuse';
+      const clts = PAGED_CLTS && op === H.clts;
+      if ((pagingExec.alone.has(op) && !clts) || (d.x87 && (cr0 & 12)) || (d.wait && (cr0 & 10) === 10)) return 'refuse';
       const port = PORT.has(op);
-      const mark = port || prevPort || REP.has(op);
+      // CLTS's own mark: a #GP it posts replays from exactly there.
+      const mark = port || prevPort || clts || REP.has(op);
       prevPort = port;
       return mark ? 'mark' : null;
     };
@@ -2275,7 +2287,7 @@ class DosSession {
     if (stepping || this.pagedCompile === false) return 0;
     const e = this.vm.exports;
     const user = e.get_vm86() || (cs & 3) === 3 ? 1 : 0;
-    const space = this.cache.spaceId(`${e.mget_cr3() >>> 0}:${e.get_vm86()}:${e.get_cr0() & 0x1000e}:${user}`);
+    const space = this.cache.spaceId(`${e.mget_cr3() >>> 0}:${e.get_cr0() & 0x1000e}`, e.get_vm86() ? 3 : user);
     this.setSpace(space);
     return this.cache.entryFor(cs, ip, codeBase, e.get_linmask(), d32, ip32, { space, user });
   }
@@ -2346,8 +2358,12 @@ class DosSession {
     // this.pagedInt, when set, decides (the differential test forces it on).
     e.set_pg_rep_sparse(PAGED_REP_SPARSE ? 1 : 0);
     e.set_pg_inwasm((this.pagedInt ?? (PAGED_INT && !require('./paging-exec').hooks.exception)) ? 1 : 0);
+    e.set_pg_spacesw((this.pagedSpaceSwitch ?? PAGED_SPACESW) ? 1 : 0);
     e.pg_authorize(1);
-    try { e.run(entry, budget); } catch (err) { trapped = err; } finally { e.pg_authorize(0); e.set_pg_rep_sparse(0); }
+    try { e.run(entry, budget); } catch (err) { trapped = err; } finally { e.pg_authorize(0); e.set_pg_rep_sparse(0); e.set_pg_spacesw(0); }
+    // The module may have moved to another class's space ($pg_classed); the
+    // next setSpace compares against where it really ended.
+    this.lastSpace = e.get_jspace();
     let replay = false;
     // Unmarked block heads passed since the mark rolled back to: the replay
     // runs that many blocks more, to get past the one that posted.
@@ -3422,5 +3438,5 @@ class DosSession {
 }
 
 module.exports = {
-  DosSession, CodeCache, TICK_SECONDS, guestSeconds, dispatchesForGuestSeconds,
+  DosSession, CodeCache, TICK_SECONDS, guestSeconds, dispatchesForGuestSeconds, exitKindName,
 };

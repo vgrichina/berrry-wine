@@ -326,15 +326,19 @@ function genTerminators() {
       (global.set $errc (i32.const 0))
       ;; Paged: the module delivers the #GP itself when it can (fix 31) --
       ;; DPMI hosts' HLT callback pages (Jazz Jackrabbit: ~11K a guest second).
+      ;; No (return) on the delivered arm: in the tail-call dispatch a return
+      ;; ends the whole slice, so a delivery the lookup resolved still handed
+      ;; back (fix 32: ~10K a guest second in Jazz's DE0C path).
+      (local.set $t2 (i32.const 0))
       (if (call $pg_on) (then
-        (local.set $t2 (call $pg_deliver (i32.const 13) (local.get $t0) (i32.const 0)))
-        (if (local.get $t2) (then
+        (local.set $t2 (call $pg_deliver (i32.const 13) (local.get $t0) (i32.const 0)))))
+      (if (local.get $t2)
+        (then
           (global.set $exitwhy (i32.const ${EXIT_WHY.int}))
-          (if (i32.eq (local.get $t2) (i32.const 2)) (then
-            (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)) (return)))
-          ${GO_LOOKUP('int')}
-          (return)))))
-      (call $fault (i32.const 13) (local.get $t0)))
+          (if (i32.eq (local.get $t2) (i32.const 2))
+            (then (global.set $left (global.get $steps)) (global.set $halt (i32.const 1)))
+            (else ${GO_LOOKUP('int')})))
+        (else (call $fault (i32.const 13) (local.get $t0)))))
     (else
       (global.set $gip (local.get $t1))
       (global.set $exitwhy (i32.const ${EXIT_WHY.end})) (global.set $left (global.get $steps)) (global.set $halt (i32.const 1))))
@@ -3079,10 +3083,19 @@ function gen386() {
 `);
   // CR2 and CR3 are architectural registers even while PG is clear. Keeping
   // them is a prerequisite for paging, not an implementation of translation.
+  // Paged (fix 32: compiled since a DPMI host on VCPI runs one per mode
+  // switch, Jazz Jackrabbit ~10K a guest second): CPL > 0 or V86 posts #GP for
+  // the host's rollback, and paging-exec.js, which runs CLTS alone, replays
+  // it from the CLTS's own mark (dos-loop.js pagedFetch) and delivers
+  // #GP(0). CR0 is a cold global, so the write is journaled ($pg_cset_cr0).
+  // TS feeds the address-space key, but clearing it only makes x87 legal:
+  // the rest of a slice compiled under TS=1 refused its x87 and stays right.
   h('clts', 0, `
   (if (i32.and (global.get $cr0) (i32.const 1)) (then
     (if (i32.or (global.get $vm86) (i32.and (call $sget (i32.const 1)) (i32.const 3)))
-      (then (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (i32.const 0))) (return)))))
+      (then
+        (if (call $pg_on) (then (call $fault (i32.const 13) (i32.const 0)) (return)))
+        (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (i32.const 0))) (return)))))
   (global.set $cr0 (i32.and (global.get $cr0) (i32.const -9)))
 `);
   // INVLPG m: [ea][disp]. Privileged like CLTS. The operand only names a
@@ -6346,8 +6359,35 @@ ${memAccessors()}
   (if (local.get $soft)
     (then (global.set $pg_wint (i32.add (global.get $pg_wint) (i32.const 1))))
     (else (global.set $pg_wexc (i32.add (global.get $pg_wexc) (i32.const 1)))))
-  (select (i32.const 2) (i32.const 1)
+  (call $pg_classed
     (i32.or (local.get $v86) (i32.ne (i32.eq (local.get $old) (i32.const 3)) (i32.eq (local.get $level) (i32.const 3))))))
+
+;; A delivery or IRET that changed the CPL class or V86 ($changed): the code
+;; after it is in another address space (dos-loop.js CodeCache.spaceId). With
+;; $pg_spacesw on, the module moves $jspace to that class's space of the same
+;; group -- CR3 and CR0 are what the group names, and neither moved -- and the
+;; slice runs on (1); the shadow return stack empties, as the host's setSpace
+;; does. Off, or outside a paged slice's space, the slice stops (2) and the
+;; host picks the space. Jazz Jackrabbit's DPMI host bounces ring 0 <-> 3 four
+;; times per reflected INT 21h, ~10K times a guest second.
+(global $pg_spacesw (mut i32) (i32.const 0))
+(func (export "set_pg_spacesw") (param $v i32) (global.set $pg_spacesw (local.get $v)))
+(func (export "get_jspace") (result i32) (global.get $jspace))
+(global $pg_wspace (mut i32) (i32.const 0))
+(func (export "pg_wspace") (result i32) (global.get $pg_wspace))
+(func $pg_classed (param $changed i32) (result i32)
+  (if (i32.eqz (local.get $changed)) (then (return (i32.const 1))))
+  (if (i32.and (i32.ne (global.get $pg_spacesw) (i32.const 0))
+               (i32.ge_u (global.get $jspace) (i32.const 4)))
+    (then
+      (global.set $pg_wspace (i32.add (global.get $pg_wspace) (i32.const 1)))
+      (global.set $jspace (i32.or (i32.and (global.get $jspace) (i32.const -4))
+        (select (i32.const 3)
+                (i32.eq (i32.and (call $sget (i32.const 1)) (i32.const 3)) (i32.const 3))
+                (global.get $vm86))))
+      (global.set $rtop (i32.const 0))
+      (return (i32.const 1))))
+  (i32.const 2))
 
 ;; paging-exec.js iret() for width $w (2 or 4). 0 for the host (NT, IRET's
 ;; V86 IOPL test, any check iret() throws on), else 1 or 2 as $pg_int. 2 also
@@ -6490,7 +6530,7 @@ ${memAccessors()}
   (if (i32.and (i32.ne (i32.or (global.get $irqwant) (global.get $irqpend)) (i32.const 0))
                (i32.ne (i32.and (call $flags_word) (i32.const 0x200)) (i32.const 0)))
     (then (return (i32.const 2))))
-  (local.get $r))
+  (call $pg_classed (i32.eq (local.get $r) (i32.const 2))))
 
 ;; $faultsw's answer from $pg_int for int_imm: 0 posted, 1 delivered in this
 ;; space, 2 delivered, the slice stops.
@@ -6649,6 +6689,20 @@ ${memAccessors()}
 ;; ($jspace, dos-loop.js CodeCache.spaceId; 0 unpaged): a linear address names
 ;; different bytes under two CR3s.
 (global $jspace (mut i32) (i32.const 0))
+;; dos.js emsSync: whether [a, a+len) and [b, b+len) hold the same bytes (len
+;; a multiple of 8). A VCPI client switches modes ~20K times a guest second
+;; (Jazz Jackrabbit), each syncing the EMS frame with its homes, and almost
+;; never has either side changed; this answers that at memory speed.
+(func $mem_same (export "mem_same") (param $a i32) (param $b i32) (param $len i32) (result i32)
+  (local $i i32)
+  (block $out (loop $l
+    (br_if $out (i32.ge_u (local.get $i) (local.get $len)))
+    (if (i64.ne (i64.load (i32.add (local.get $a) (local.get $i)))
+                (i64.load (i32.add (local.get $b) (local.get $i))))
+      (then (return (i32.const 0))))
+    (local.set $i (i32.add (local.get $i) (i32.const 8)))
+    (br $l)))
+  (i32.const 1))
 (func (export "set_jspace") (param $v i32) (global.set $jspace (local.get $v)))
 (func $jlook (param $ip i32) (result i32)
   (local $k i32) (local $a i32)
