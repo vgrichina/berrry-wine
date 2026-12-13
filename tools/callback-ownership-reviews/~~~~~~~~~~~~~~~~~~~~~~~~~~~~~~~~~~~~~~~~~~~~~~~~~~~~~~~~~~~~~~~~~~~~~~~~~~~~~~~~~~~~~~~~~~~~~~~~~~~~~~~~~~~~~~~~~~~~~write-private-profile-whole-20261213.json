@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "260609201596061d62c573780225869d82f9c81c5d9488c0bca978e3f05d13a8",
+      "sha256": "062915d3fc0dd851e24e9e45265129ee8f5e9b61ac2d2d32e4e74b07e1e58541",
+      "reason": "Run write-private-profile-whole-api-mapping-fix-20261213T4608: two private setter handlers retain guest pointers via modes 2/3. Only ini_write_string selects the existing synchronous bounded byte-authority reader; original filename/app/resolve/key/value consumption order and conditional deletion reads remain. No callback, retained invocation/context, asynchronous flight, readiness, provider, parser, persistence, cache or retirement changes. General invocation ownership remains pending."
+    }
+  ]
+}
