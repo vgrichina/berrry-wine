@@ -2146,3 +2146,22 @@ Root cause and historical5116 source map/overwrite coverage remain UNKNOWN;
 5116's outer SIGTERM after native0, senderUNKNOWN, remains recorded. The4788
 fix and all frozen actions are unchanged. Evidence:
 `scratch/runs/simgolf-partial-cache-copy-coordinate-cause-20261213T5128/`.
+
+### 2026-12-13 — public startup fault ownership boundary (5136)
+
+[Startup fault investigation](simgolf-public-startup-fault-root-cause-20261213.md):
+the single qualified diagnostic original on published7344000/module82dc4630
+reproduces unmapped7ef60000/eipc1d04a before GL/course activity. Public loader
+metadata locates sound.dll; real TID2's1MiB stack ends at that address.
+The callback sees a separate4KiB noaccess reservation with a present read-only
+PTE there. This post-mapper/SEH, unsynchronized state cannot identify the
+initial miss, operation or API/handler sequence. Authored public-PE controls
+show a handler commit plus CONTINUE_SEARCH can produce that combination;
+CONTINUE_EXECUTION avoids the diagnostic. No causal emulator RED/fix,
+allocator rollback, extra original, postfix or gameplay input. Node24 locked
+full build,160source/9compiler/1763media pins, actual Worker default-off
+equivalence/finite probe/real initialized TIDs1..16 and LoadPE checks pass.
+Native1outer1/nullsignals/Chrome0/StopmemoryACK; prior5116 outerSIGTERM after
+native0/senderUNKNOWN remains recorded. All frozen actions and4788/8274
+remain unchanged. Evidence:
+`scratch/runs/simgolf-public-startup-fault-root-cause-20261213T5136/`.
