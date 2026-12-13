@@ -1265,6 +1265,11 @@ class WineAssembly {
     // Imports capture it during init, before the shell's beforeRun callback.
     this._processObject = processObject || { wine: this, exited: false, exitCode: 259 };
     this._processObject.pid = this.processId;
+    // Discovery belongs to this authored guest tree, not the page/renderer or
+    // a synchronization namespace. Each caller still owns its typed handles.
+    this._processDirectory = processObject?.directory || new Map();
+    this._processObject.directory = this._processDirectory;
+    this._processDirectory.set(this.processId, this._processObject);
     this._processAliases = new Map();
     this._nextProcessAlias = 1;
     this.instance = null;
@@ -2641,10 +2646,10 @@ class WineAssembly {
       WineAssembly._nextProcessId = pid + 4;
       // Publish the process object with hProcess, before asynchronous boot.
       // Aliases must keep this same identity through attachment and failure.
-      const rec = { object: { pid, processReferences: 1, wine: null, pending: true, exited: false, exitCode: 259 },
+      const rec = { object: { pid, directory: self._processDirectory, processReferences: 1, wine: null, pending: true, exited: false, exitCode: 259 },
         exited: false, exitCode: 259, ip };
       self._children.set(pid, rec);
-      (self._childProcessObjects ||= new Map()).set(pid, rec.object);
+      self._processDirectory.set(pid, rec.object);
       // PROCESS_INFORMATION's E5 handle names the child's primary thread,
       // independently of the E4 process handle. Retain the same record through
       // attachment and memory release, including after E4 is closed.
@@ -2713,6 +2718,7 @@ class WineAssembly {
           object.mainThread.exitCode = object.exitCode;
         }
         rec.exitCode = object.exitCode;
+        self._retireProcessObject(object);
         // EOF for the parent's ends of the child's pipes.
         if (pipes && self.vlanWire && self.vlanWire.peerGone) self.vlanWire.peerGone(ip);
       };
@@ -2727,10 +2733,9 @@ class WineAssembly {
       } catch (error) {
         onExit(null);
         self._closeProcessHandle(0x00E40000 | pid);
-        self._childProcessObjects.delete(pid);
         throw error;
       }
-      if (!ok) { onExit(null); self._closeProcessHandle(0x00E40000 | pid); self._childProcessObjects.delete(pid); return 0; }
+      if (!ok) { onExit(null); self._closeProcessHandle(0x00E40000 | pid); return 0; }
       console.log(`[process_spawn] CreateProcess "${cmd}" -> ${file} at ${ipText}, pid ${pid}`);
       return pid;
     };
@@ -3447,7 +3452,12 @@ class WineAssembly {
       this._processObject.pending = false;
     }
     if (this._processObject.exited) {
-      this._processObject = { wine: this, exited: false, exitCode: 259 };
+      // Reinitialization is a fresh tree incarnation. Old retained references
+      // must never become references to this replacement process.
+      this._processDirectory = new Map();
+      this._processObject = { pid: this.processId, directory: this._processDirectory,
+        wine: this, exited: false, exitCode: 259 };
+      this._processDirectory.set(this.processId, this._processObject);
       delete this._exitCode;
     }
     const compileEl = typeof document !== 'undefined' && document.getElementById('compile-status');
@@ -5837,12 +5847,12 @@ class WineAssembly {
   _openProcess(pid, access, inherit) {
     pid >>>= 0; // full guest PID
     access >>>= 0;
-    const object = pid === this.processId ? this._processObject : this._childProcessObjects?.get(pid);
+    const object = this._processDirectory.get(pid);
     if (!pid || !object) return -87;
     // A completed object may be reopened while a real process reference still
     // retains it, including a reference duplicated into another guest owner.
     if (object !== this._processObject && object.exited && !object.processReferences) {
-      this._childProcessObjects.delete(pid);
+      this._retireProcessObject(object);
       return -87;
     }
     // Only rights already consumed by this process machinery are supported.
@@ -5858,7 +5868,17 @@ class WineAssembly {
     if ((handle & 0xFFFF0000) === 0x00E40000) this._children.delete(handle & 0xFFFF);
     else this._processAliases.delete(handle >>> 0);
     entry.object.processReferences = Math.max(0, (entry.object.processReferences || 0) - 1);
+    this._retireProcessObject(entry.object);
     return 1;
+  }
+
+  _retireProcessObject(object) {
+    // A live object is discoverable without a handle. Completion and DWORD
+    // 259 are independent; only completion plus the final close removes it.
+    // Check identity so an old incarnation cannot delete another object.
+    if (object.exited && !object.processReferences &&
+        object.directory?.get(object.pid) === object)
+      object.directory.delete(object.pid);
   }
 
   _processHandleEntry(handle) {
@@ -5939,7 +5959,7 @@ class WineAssembly {
     }
     for (const handle of this._processAliases.keys()) this._closeProcessHandle(handle);
     for (const pid of this._children?.keys() || []) this._closeProcessHandle(0x00E40000 | pid);
-    this._childProcessObjects?.clear();
+    this._retireProcessObject(this._processObject);
     this._issuedPrimaryThreadHandles?.clear();
     if (this._processSendEndpoint && this.renderer?._processSendBroker) {
       this.renderer._processSendBroker.retire(this._processSendEndpoint);

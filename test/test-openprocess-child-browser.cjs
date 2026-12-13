@@ -21,7 +21,7 @@ if (variant) {
   'truncate-pid':['pid >>>= 0; // full guest PID','pid = pid & 0xFFFF; // mutant'],
   'all-access':['{ object, access, inherit: !!inherit }','{ object, access: 0x1FFFFF, inherit: !!inherit }'],
   'same-reference':['const handle = 0x00E60000 | this._nextProcessAlias++;','const handle = 0x00E60001;'],
-  'drop-table':['this._childProcessObjects?.get(pid)','undefined'],
+  'drop-table':['this._processDirectory.get(pid)','undefined'],
   'close-all':['else this._processAliases.delete(handle >>> 0);','else this._processAliases.clear();'],
  };
  if(variant==='revert-open') {

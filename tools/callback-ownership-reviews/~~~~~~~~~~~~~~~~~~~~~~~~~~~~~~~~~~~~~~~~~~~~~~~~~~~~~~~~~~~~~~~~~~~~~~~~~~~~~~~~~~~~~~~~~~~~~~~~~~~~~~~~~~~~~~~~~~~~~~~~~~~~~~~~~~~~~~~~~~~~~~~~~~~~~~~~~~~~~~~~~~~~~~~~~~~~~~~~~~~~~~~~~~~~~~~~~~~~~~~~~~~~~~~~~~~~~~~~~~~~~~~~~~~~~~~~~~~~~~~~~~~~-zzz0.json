@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "8949387348f3af619cfbe8758478829208666febf45f8bddaeed712ad4f89a38",
+      "sha256": "5c868dbb9cd9c97593a5c9c3a8b536666e09213b37b5cbad7b43502ff6b45763",
+      "reason": "TreeProcessRefs5360: constructor and CreateProcess birth register guest objects in a private lineage directory. No guest invocation or callback context restoration is introduced. Existing spawn attachment/completion, Stop retirement and memory ordering are unchanged. Object completion plus final process-reference close removes only the identical directory entry; independent owner aliases retain scalar query/wait state after target memory release. Reinit keeps old object identity separate. Authored PE parent/sibling/ancestor/descendant and natural exit controls, root isolation, independent handle lifetime and regression tests qualify this bounded reference-discovery change. Broader callback ownership remains pending."
+    }
+  ]
+}

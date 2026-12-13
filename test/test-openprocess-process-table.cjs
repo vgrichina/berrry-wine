@@ -13,7 +13,7 @@ function frame(host,source,target,access=0,inherit=0,options=2){
 for(const code of [0,37,259,0xfedcba98]){
  const p=make(),other=make(),pid=0x4004;
  const child={pid,processReferences:1,wine:null,pending:true,exited:false,exitCode:259,mainThread:{state:'active'}};
- p._children=new Map([[pid,{object:child}]]);p._childProcessObjects=new Map([[pid,child]]);
+ p._children=new Map([[pid,{object:child}]]);child.directory=p._processDirectory;p._processDirectory.set(pid,child);
  assert.equal(other._openProcess(pid,0x100400,false),-87,'another root cannot discover this child');
  assert.equal(p._openProcess(pid+0x10000,0x400,false),-87,'full PID comparison');
  const a=p._openProcess(pid,0x100400,false),b=p._openProcess(pid,0x400,7),c=p._openProcess(pid,0x100000,false);
@@ -41,7 +41,7 @@ for(const code of [0,37,259,0xfedcba98]){
  // A target-owned reference remains valid after its source reference closes.
  const p=make(),target=make(),pid=0x4010;
  const obj=target._processObject;obj.processReferences=1;
- p._children=new Map([[pid,{object:obj}]]);p._childProcessObjects=new Map([[pid,obj]]);
+ p._children=new Map([[pid,{object:obj}]]);p._processDirectory.set(pid,obj);
  const a=p._openProcess(p.processId,0x400,false),b=frame(p,a,0xe40000|pid);
  assert(b>0);assert.equal(p._closeProcessHandle(a),1);assert.equal(target._processHandleEntry(b).object,p._processObject);
  p._processObject.exited=true;p._processObject.exitCode=259;p._processObject.wine=null;
@@ -49,7 +49,7 @@ for(const code of [0,37,259,0xfedcba98]){
 }
 {
  const p=make(),pid=0x4020,object={pid,processReferences:1,pending:false,exited:false,exitCode:259};
- p._children=new Map([[pid,{object}]]);p._childProcessObjects=new Map([[pid,object]]);
+ p._children=new Map([[pid,{object}]]);object.directory=p._processDirectory;p._processDirectory.set(pid,object);
  assert.equal(p._closeProcessHandle(0xe40000|pid),1);assert.equal(object.processReferences,0);
  const a=p._openProcess(pid,0x400,false);assert(a>0,'live PID remains discoverable without an existing handle');
  assert.equal(p._closeProcessHandle(a),1);
