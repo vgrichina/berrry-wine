@@ -2132,3 +2132,17 @@ selector/dependency/readiness, Node24 locked full build, focused provenance,
 memory release are recorded; the outer wrapper separately reports SIGTERM with
 unknown sender after the native receipt. Four browser scopes closed and 138
 recorded runtime PIDs are absent. Pending4614 and all frozen actions unchanged.
+
+### 2026-12-13 — partial-copy coordinates and authored GDI controls (5128)
+
+[Copy-coordinate boundary](simgolf-partial-cache-copy-coordinate-boundary-20261213.md)
+records eleven exact public-GDI RGB555 offset/overlap/clip/scale/ROP controls and
+published default-off copy-argument support in `8274e78b8`. Actual Worker
+observer-off/on public pixels match for green-cache/lateblack/nonzero partial
+restore/full-save controls, with zero original fetches. No renderer defect was
+reproduced. The sole pinned original closed on an unmapped-access startup fault
+before GL/course/cache-boundary observation; no input, restart or placement.
+Root cause and historical5116 source map/overwrite coverage remain UNKNOWN;
+5116's outer SIGTERM after native0, senderUNKNOWN, remains recorded. The4788
+fix and all frozen actions are unchanged. Evidence:
+`scratch/runs/simgolf-partial-cache-copy-coordinate-cause-20261213T5128/`.
