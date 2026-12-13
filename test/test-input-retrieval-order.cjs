@@ -17,14 +17,27 @@ const MSG=1024, REGS=512, WINDOWS=12288, OWNERS=13000, Q=16384, STRIDE=1040, FLA
 const A=0x10001, B=0x10002, CHILD=0x10003, POPUP=0x10004, FOREIGN=0x10005;
 const groups = {
   'src/09a5-handlers-window.wat': ['handle_GetMessageA_fetch','input_route_to_owner',
-    'keyboard_hook_begin','keyboard_hook_from_queue','input_confirm_return'],
+    'keyboard_hook_begin','keyboard_hook_from_queue','input_confirm_return','native_user_event',
+    'user_posted_quit_row','user_quit_flag','user_quit_message'],
   'src/09a-handlers.wat': ['shared_post_queue_read','shared_post_queue_peek','shared_post_queue_peek_tid',
     'shared_post_queue_peek_tid_raw','shared_input_queue_peek','shared_post_queue_peek_tid_select','shared_post_queue_peek_tid_token','shared_post_queue_enqueue',
-    'shared_post_queue_enqueue_flags','thread_msg_queue_addr','thread_msg_input_flags_addr',
+    'shared_post_queue_enqueue_flags','shared_post_queue_enqueue_observed','shared_post_queue_enqueue_metadata',
+    'shared_input_refresh_capture','shared_queue_slot_at',
+    'thread_msg_queue_addr','thread_msg_input_flags_addr','thread_msg_extra_info_addr',
+    'shared_post_queue_total_count','shared_post_queue_total_count_tid',
     'shared_post_queue_matches','message_hwnd_matches','menu_post_target_disabled'],
   'src/09c0-window-table.wat': ['wnd_table_get','wnd_table_find','wnd_get_thread','wnd_get_style',
-    'wnd_get_parent','wnd_record_addr','wnd_thread_addr','wnd_is_child'],
-  'src/10-helpers.wat': ['post_queue_push_flags','msg_store_input_tail'],
+    'wnd_get_parent','wnd_record_addr','wnd_thread_addr','wnd_is_child','wnd_lookup_generation'],
+  'src/09a4-handlers-gdi.wat': ['capture_publication_word','capture_word_addr'],
+  'src/09c3-controls.wat': ['ctrl_style_disabled'],
+  'src/10-helpers.wat': ['post_queue_push_flags','post_queue_push_flags_observed','user_queue_retain_input',
+    'post_queue_base','post_queue_remove_at','post_queue_total_count','msg_store_input_tail'],
+  'src/09a5b-handlers-window-late.wat': ['user_queue_newness','user_queue_arrived',
+    'user_queue_post_arrived','user_queue_input_arrived','user_queue_observe_posts',
+    'user_queue_observe','user_queue_check_new','user_queue_nc_pending','user_queue_input_class',
+    'user_queue_value_new','user_queue_timer_new'],
+  'src/09a1-comctl-handlers.wat': ['user_queue_status_row','user_queue_status_class',
+    'user_queue_status_arrived','user_queue_status_observe_posts','user_queue_status_observe','user_queue_status'],
   'src/09a7d-handlers-shell-file.wat': ['hotkey_match','hotkey_current_modifiers','hotkey_store_message'],
   'src/09a-handlers3-sync.wat': ['input_sync_note','input_sync_keyboard_note',
     'input_sync_key_word','input_sync_key_set','input_sync_key_down'],
@@ -44,28 +57,58 @@ function closure(overrides={}, {peek=false}={}) {
     WND_RECORDS:WINDOWS,WND_THREAD_TABLE:OWNERS,MAX_WINDOWS:8,wnd_find_hint0:-1,wnd_find_hint1:-1,
     THREAD_MSG_QUEUES:Q,THREAD_MSG_QUEUES_HIGH:Q+8*STRIDE,THREAD_MSG_QUEUE_STRIDE:STRIDE,
     THREAD_MSG_QUEUE_MAX:64,THREAD_MSG_INPUT_FLAGS:FLAGS,USER_QUEUE_FLAG_INPUT:1,USER_QUEUE_FLAG_MENU:2,
+    USER_QUEUE_NEWNESS:70000,LOCAL_POST_QUEUES:52000,
     last_msg_pos_x:23,last_msg_pos_y:45,font_enum_ret_thunk:0xcaca0011};
   const layout=sources['src/09c0-window-table.wat'].match(/\(layout WndRecord[\s\S]*?\(field state_ptr i32\)\)/)[0];
   const exports={get:['func','handle_GetMessageA_fetch'],enqueue:['func','shared_post_queue_enqueue'],
     enqueueFlags:['func','shared_post_queue_enqueue_flags'],
+    enqueueObserved:['func','shared_post_queue_enqueue_observed'],
+    enqueueMetadata:['func','shared_post_queue_enqueue_metadata'],
+    statusRow:['func','user_queue_status_row'],newness:['func','user_queue_newness'],
+    owner:['func','wnd_get_thread'],matches:['func','message_hwnd_matches'],
     keyDown:['func','input_sync_key_down'],
     confirm:['func','input_confirm_return']};
   if(peek) exports.peek=['func','handle_PeekMessageA_fetch'];
+  // Fixed fixture regions are disjoint from registers, windows, queues, flags,
+  // hotkeys and the deterministic heap. Production region expressions remain
+  // verbatim, including process-epoch validation of queue-status pointers.
   const wat=`(memory 2 2 shared) (export "memory" (memory 0))\n${imports}\n${layout}\n`+
+    `(region.declare-fixed $USER_QUEUE_STATUS (base 90000) (size 80) (align 8))
+     (region.declare-fixed $CALLBACK_OWNERSHIP (base 90112) (size 16) (align 8))
+     (region.declare-fixed $WND_LOOKUP_GENERATIONS (base 90240) (size 136) (align 8))\n`+
     globals.map(n=>{const type=/^input_sync_keys[0-3]$/.test(n)?'i64':'i32';
-      return `(global $${n} (mut ${type}) (${type}.const ${values[n]??0}))\n(export "${n}" (global $${n}))`;}).join('\n')+
-    '\n'+functions+'\n'+Object.entries(exports).map(([n,[kind,target]])=>`(export "${n}" (${kind} $${target}))`).join('\n');
+      const init=n==='USER_QUEUE_STATUS'?'(region.addr $USER_QUEUE_STATUS 0)':`(${type}.const ${values[n]??0})`;
+      return `(global $${n} (mut ${type}) ${init})\n(export "${n}" (global $${n}))`;}).join('\n')+
+    '\n'+functions+`
+    ;; Authored registry publication seam, using the actual layout/accessors.
+    (func (export "publish") (param $slot i32) (param $hwnd i32)
+      (param $parent i32) (param $style i32) (param $tid i32)
+      (local $p i32)
+      (local.set $p (call $wnd_record_addr (local.get $slot)))
+      (store.field WndRecord wndproc (local.get $p) (i32.const 0x5555))
+      (store.field WndRecord parent (local.get $p) (local.get $parent))
+      (store.field WndRecord userdata (local.get $p) (i32.const 0))
+      (store.field WndRecord style (local.get $p) (local.get $style))
+      (store.field WndRecord state_ptr (local.get $p) (i32.const 0))
+      (i32.store (call $wnd_thread_addr (local.get $slot)) (local.get $tid))
+      (i64.atomic.store
+        (i32.add (region.addr $WND_LOOKUP_GENERATIONS 8) (i32.shl (local.get $slot) (i32.const 3)))
+        (i64.extend_i32_u (local.get $hwnd)))
+      (i32.atomic.store (local.get $p) (local.get $hwnd)))
+    `+Object.entries(exports).map(([n,[kind,target]])=>`(export "${n}" (${kind} $${target}))`).join('\n');
   return {wat,bytes:compileFixture(wat)};
 }
-function fixture(module) {
-  let e,depth=0,heap=60000,current={},failAlloc=false,consoleTarget=0;
+function fixture(module, {observe=false}={}) {
+  let e,depth=0,heap=100000,current={},failAlloc=false,consoleTarget=0;
   const fifo=[],calls=[],acks=[],cancelled=new Set();
   const read=p=>new DataView(e.memory.buffer).getUint32(p,true);
   const write=(p,v)=>new DataView(e.memory.buffer).setUint32(p,v,true);
-  const disabled=new Set(['vsock_pump','tme_poll','native_user_event','input_retarget_stale_capture',
+  // No sockets, tracking, paint or timers are registered; idle-spin scheduling
+  // is replaced by explicit test re-entry. Other imports fail closed below.
+  const disabled=new Set(['vsock_pump','tme_poll',
     'paint_drain_native_control_paints','paint_select_next_dirty','mm_timer_thread_owned',
-    'mm_timer_due_slot','timer_check_due','timer_check_due_filtered','ctrl_style_disabled','host_input_pump_idle',
-    'peek_spin_step','peek_spin_arm','shared_post_queue_total_count']);
+    'mm_timer_due_slot','timer_check_due','timer_check_due_filtered','host_input_pump_idle',
+    'peek_spin_step','peek_spin_arm','paint_flag_any','nc_flags_bits_pending']);
   const impl={gs32:write,gl32:read,g2w:p=>p,
     memcpy:(d,s,n)=>new Uint8Array(e.memory.buffer).copyWithin(d,s,s+n),
     heap_alloc:n=>{if(failAlloc)return 0;const p=heap;heap+=(n+7)&~7;assert.ok(heap<131072);return p;},heap_free:()=>{},
@@ -73,17 +116,22 @@ function fixture(module) {
     host_get_ticks:()=>{assert.equal(depth,0);return 1150;},host_foreground_window:()=>A,
     host_check_input:()=>{current=fifo.shift()??{};return current.packed??0;},
     host_check_input_token:()=>current.token??0,host_check_input_hwnd:()=>current.hwnd??A,
-    host_check_input_lparam:()=>current.lp??0,host_input_validate:t=>!cancelled.has(t),
+    host_check_input_lparam:()=>current.lp??0,
+    host_check_input_wparam:()=>current.wp??((current.packed??0)>>>16),
+    host_check_input_extra_info:()=>current.extra??0,host_input_validate:t=>!cancelled.has(t),
+    host_real_time_ms:()=>{assert.equal(depth,0);assert.equal(e.nuc_armed.value,1);return 12345;},
+    input_retarget_stale_capture:packed=>assert.ok((packed&0xffff)<0x200,'authored keyboard capture seam'),
     console_input_target:h=>consoleTarget||h,host_get_key_down_state:()=>0,
-    input_sync_note:()=>{},input_sync_keyboard_note:()=>{},hook_dispatch_enter:()=>0x777777,
+    hook_dispatch_enter:()=>0x777777,
     host_input_consumed:(...args)=>{acks.push(args);return 1;}};
   const seam=Object.fromEntries(WebAssembly.Module.imports(module).map(({name})=>[name,(...args)=>{
     calls.push([name,...args]);if(impl[name])return impl[name](...args);
     assert.ok(disabled.has(name),'unexpected seam '+name);return 0;
   }]));
   e=new WebAssembly.Instance(module,{seam}).exports;
-  const publish=(slot,h,parent=0,style=0,tid=1)=>{
-    [h,0,parent,0,style,0].forEach((v,i)=>write(WINDOWS+slot*24+i*4,v));write(OWNERS+slot*4,tid);};
+  assert.equal(e.nuc_armed.value,0,'native observation defaults off');
+  e.nuc_armed.value=Number(observe);
+  const publish=(slot,h,parent=0,style=0,tid=1)=>e.publish(slot,h,parent,style,tid);
   publish(0,A);publish(1,B);publish(2,CHILD,A,0x40000000);publish(3,POPUP,A,0x80000000);publish(4,FOREIGN,0,0,2);
   return {e,read,write,calls,acks,publish,fifo,cancelled,
     input:(hwnd=A,msg=0x100,wp=65,token=0,lp=0x12340001)=>fifo.push({hwnd,packed:(wp<<16)|msg,token,lp}),
@@ -99,6 +147,7 @@ function fixture(module) {
       new Uint8Array(e.memory.buffer,MSG,28).fill(0xa5);
       e.peek(MSG,hwnd,min,max,remove,0);assert.equal(depth,0);
       assert.equal(read(REGS+16),4120,'peek stdcall frame');
+      e.confirm(e.input_return_token.value,MSG,4096,24,2,remove);
       return read(REGS);
     },
     get:(hwnd=0,min=0,max=0)=>{
@@ -115,6 +164,32 @@ function fixture(module) {
   };
 }
 
+// Small producer oracle independent of Get/Peek: success must publish the
+// payload, flags and extra-information plane to the HWND creator's FIFO.
+// "observed" is queue-newness metadata, unrelated to native diagnostics.
+function producerCase(module, observed, prefix=0) {
+  const f=fixture(module),tid=2;
+  for(let i=0;i<prefix;i++)f.post(FOREIGN,0x400,i);
+  const epoch=f.e.newness(tid),row=f.e.statusRow(tid);
+  const u64=p=>new DataView(f.e.memory.buffer).getBigUint64(p,true);
+  const before=u64(epoch),seen=u64(epoch+8),category=u64(row);
+  assert.equal(f.e.enqueueObserved(FOREIGN,0x100,40,0x01500001,1,observed),1);
+  assert.equal(f.count(tid),Math.min(prefix+1,64),'observed wrapper publishes to creator ring');
+  assert.equal(f.count(1),0,'foreign producer cannot publish to caller queue');
+  assert.equal(u64(epoch),before+1n,'producer publishes one newness epoch');
+  assert.equal(u64(epoch+8),observed&&seen===before?before+1n:seen,'observed transfer preserves unread predecessor');
+  assert.equal(u64(row),category+BigInt(!observed),'observed transfer is not a new KEY category');
+  f.e.current_thread_id.value=tid;
+  assert.equal(f.peek(FOREIGN,0x100,0x100),1);
+  assert.deepEqual(f.message().slice(0,4),[FOREIGN,0x100,40,0x01500001]);
+  assert.equal(f.e.user_queue_raw_flags.value,1,'producer preserves hardware flags');
+  assert.equal(f.e.enqueueMetadata(FOREIGN,0x101,40,0xc1500001,1,0,0xdeadbeef),1);
+  assert.equal(f.peek(FOREIGN,0x101,0x101),1);
+  assert.equal(f.e.retrieved_extra_info.value>>>0,0xdeadbeef,'ring/overflow extra-information survives retrieval');
+  for(let i=0;i<prefix;i++){assert.equal(f.peek(),1);assert.equal(f.message()[2],i);}
+  assert.equal(f.count(tid),0);
+}
+
 function run(overrides={}) {
   const module = new WebAssembly.Module(closure(overrides, {peek:true}).bytes);
   let checks=0;
@@ -126,12 +201,75 @@ function run(overrides={}) {
   const oldPath=queueSource.replace(sourceFunction(queueSource,'shared_input_queue_peek'),
     '(func $shared_input_queue_peek (param i32 i32 i32 i32 i32) (result i32) (i32.const 0))');
   const control=new WebAssembly.Module(closure({...overrides,[queueFile]:oldPath},{peek:true}).bytes);
+  for(const observed of [0,1])for(const prefix of [0,64]){producerCase(module,observed,prefix);checks++;}
+  // Mutation controls use source overrides only, never edit production. A
+  // lying success result and a lost observed bit must fail the payload/epoch
+  // oracle, independently of whether the module compiles.
+  const wrapper=sourceFunction(queueSource,'shared_post_queue_enqueue_observed');
+  for(const [label,replacement,pattern] of [
+    ['lying producer','(func $shared_post_queue_enqueue_observed (param i32 i32 i32 i32 i32 i32) (result i32) (i32.const 1))',/observed wrapper publishes/],
+    ['lost observed bit',wrapper.replace('(local.get $observed) (i32.const 0)','(i32.const 0) (i32.const 0)'),/observed transfer/],
+  ]) {
+    assert.notEqual(replacement,wrapper,label+' mutation applied');
+    const mutant=new WebAssembly.Module(closure({...overrides,[queueFile]:queueSource.replace(wrapper,replacement)},{peek:true}).bytes);
+    assert.throws(()=>producerCase(mutant,1),pattern,label+' stays RED');checks++;
+  }
   for(const [m,expected,state] of [[control,[0x101,0x100],0x8000],[module,[0x100,0x101],0]]) {
     const f=fixture(m), seen=[];
     assert.equal(f.e.enqueueFlags(A,0x100,40,0x01500001,1),1);
     f.input(A,0x101,40,0,0xc1500001);
     for(let i=0;i<2;i++){assert.equal(f.peek(0,0x100,0x108,1),1);seen.push(f.message()[1]);}
     assert.deepEqual(seen,expected);assert.equal(f.e.keyDown(40),state);checks++;
+  }
+  {
+    const f=fixture(control),seen=[];
+    assert.equal(f.e.enqueueFlags(A,0x100,40,0x01500001,1),1);
+    f.input(A,0x101,40,0,0xc1500001);
+    for(let i=0;i<2;i++){assert.equal(f.peek(0,0x100,0x108),1);seen.push(f.message()[1]);}
+    assert.throws(()=>assert.deepEqual(seen,[0x100,0x101],'FIFO ordering mutant'),/FIFO ordering mutant/);
+    assert.equal(f.e.keyDown(40),0x8000,'ordering mutant reproduces stuck retrieved key');checks++;
+  }
+  // Native trace output never supplies an input-consumption receipt. Run the
+  // exact queue route twice and compare MSGs, FIFO bytes, API returns, receipts
+  // and non-diagnostic imports. Each fixture starts explicitly disarmed.
+  for(const method of ['get','peek']) {
+    const outcomes=[];
+    for(const observe of [false,true]) {
+      const f=fixture(module,{observe}),messages=[];
+      f.input(A,0x100,40,19,0x01500001);
+      assert.equal(f.peek(0,0x100,0x108,0),1);messages.push(f.message());
+      assert.equal(f.e.keyDown(40),0,'inspection cannot change retrieved key state');
+      f.input(A,0x101,40,20,0xc1500001);
+      for(let i=0;i<2;i++){assert.equal(f[method](0,0x100,0x108),1);messages.push(f.message());}
+      assert.equal(f.e.keyDown(40),0);assert.equal(f.count(),0);
+      assert.deepEqual(f.acks,[[19,1,MSG,2,0],[19,1,MSG,method==='get'?1:2,1],[20,1,MSG,method==='get'?1:2,1]]);
+      assert.equal(f.e.nuc_count.value>0,observe,'actual native hook obeys explicit armed state');
+      assert.equal(f.e.nuc_overflow.value,0);
+      outcomes.push({messages,acks:f.acks,queue:Array.from(new Uint8Array(f.e.memory.buffer,Q,16*STRIDE)),
+        calls:f.calls.filter(([name])=>name!=='host_real_time_ms')});
+    }
+    assert.deepEqual(outcomes[0],outcomes[1],'observer on/off preserves queue results and receipts');checks++;
+  }
+  // Registry/ancestry and hotkey translation stay real production decisions.
+  {
+    const f=fixture(module);
+    assert.equal(f.e.owner(A),1);assert.equal(f.e.owner(FOREIGN),2);
+    assert.equal(f.e.wnd_lookup_generation(A),BigInt(A),'live authored registry lifetime');
+    assert.equal(f.e.owner(0x99999),0);
+    assert.equal(f.e.matches(CHILD,A),1);assert.equal(f.e.matches(POPUP,A),0);
+    assert.equal(f.e.matches(A,CHILD),0);assert.equal(f.e.matches(0,-1),1);
+    assert.equal(f.e.matches(A,-1),0);
+    f.hotkey();f.input(A,0x100,65,19);
+    assert.equal(f.get(0,0x312,0x312),1);
+    assert.deepEqual(f.message().slice(0,4),[0,0x312,9,65<<16]);
+    assert.deepEqual(f.acks,[[19,1,MSG,1,1]]);checks++;
+  }
+  // Confirmation rejects incomplete, parked and unsuccessful calls. Native
+  // diagnostics cannot override these guards or acknowledge callback entry.
+  for(const [token,yielded,sp,result] of [[0,0,4116,1],[19,1,4116,1],[19,0,4096,1],[19,0,4116,0]]) {
+    const f=fixture(module,{observe:true});
+    f.e.yield_flag.value=yielded;f.write(REGS+16,sp);f.write(REGS,result);
+    f.e.confirm(token,MSG,4096,20,1,1);assert.equal(f.acks.length,0);checks++;
   }
   for(const method of ['get','peek']) for(const origin of ['foreign poller','excluded filter']) {
     const f=fixture(module), delivered=[];
