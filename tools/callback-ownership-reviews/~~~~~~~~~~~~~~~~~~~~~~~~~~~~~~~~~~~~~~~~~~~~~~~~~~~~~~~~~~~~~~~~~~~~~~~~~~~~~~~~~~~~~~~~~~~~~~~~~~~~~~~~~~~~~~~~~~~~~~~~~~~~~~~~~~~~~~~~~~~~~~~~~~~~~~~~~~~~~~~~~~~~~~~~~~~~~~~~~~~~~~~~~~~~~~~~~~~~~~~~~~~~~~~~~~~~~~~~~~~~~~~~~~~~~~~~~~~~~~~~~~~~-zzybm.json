@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "55d2d26d8527c0863e6fca04bd10b074c02b84d242f50d867f35f35164f3e82f",
+      "sha256": "5b6d3117b60afff25cc5da0761c7af568bc535a57758f2877bcbb970746e8b08",
+      "reason": "Review 20261213 uop-mmxfuse (§44): $uop_run's window-miss re-guard size list adds 117 PUSH32 / 118 POP32 (4 bytes), the fused push/pop µops, and its SSE memory-miss service takes 119 XPMEM as it takes 134-141; $uop_fast and $uop_fast_hist gain the 117-119 arms and a wider 133 arm (packed SSE1), all call-free. No callback, timer, guest entry or lifetime change."
+    }
+  ]
+}

@@ -4997,7 +4997,7 @@ of the µop stack still had to be landed default-on.
 |---|---|---|
 | µop tier (07d engine, 07e compiler) | **on** since 2026-09-28 (CLI and browser); `--no-uop`, `uop:false`, `?no-uop` | §8, `runner-experiments.js`, `host.js` |
 | trace heads, retry ladder (mask 7; mask 15 since 2026-12-12, §43), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
-| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
+| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39), `0x266ffdb7` (+ PPF push/pop) since 2026-12-13 (§44); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
 | GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
@@ -7241,3 +7241,219 @@ Same tree, d = new defaults, o = `--no-uop-sse --no-uop-sse-native
   - A second SSE-heavy title: crimsonland and BW2 were not run.
   - Cycles on Boat boxes need longer windows or a quieter host to resolve
     effects under 5%.
+
+## 44. Fused push/pop, native packed SSE1, and what x87/MMX cost in the tier (2026-12-13)
+
+Three levers from §41's ranking: MMX/x87 inside the tier, fused push/pop
+µops, and UT2003's SSE "window misses" (§43.6). Evidence:
+`scratch/runs/20261213T0400Z-uop-mmxfuse/` (`ab/*.tsv`, `xcost-*.tsv`,
+`native/`, `tests/`, `dumps/utd.json`).
+
+Result, instructions:u on fixed work vs the old defaults: UT2003 **−8.6%**
+(native packed SSE −6.7%, PPF the rest), Spelunky Classic **−2.8%**,
+StarCraft **−0.9%**, Deus Ex −0.4% (noise level). PPF and the new SSE
+natives are on by default. Lever 1 (x87/MMX) found the cost, but its one
+change measured negative, so nothing from it landed.
+
+### 44.1 Method
+
+- One Boat box (4 vCPU, Node 24), two lanes. Workloads from boot with
+  `--branch-clock` (`scripts/wl.sh`: UT2003 benchmark, StarCraft Terran 1,
+  Spelunky Classic, Deus Ex). `perf stat instructions:u` over the batch
+  window only. Arms interleaved and rotated, 2-3 reps.
+- Arms are trees on one host: `m` = base 4a36ea164, `b` = the PPF tree with
+  PPF off (the null arm: same mask, the wasm adds the unused arms), `p` =
+  PPF on; round 2 `s` = final tree with PPF off (native packed SSE only),
+  `f` = final tree with its defaults (everything).
+- Every arm of a workload ran the same guest work: identical block and
+  API-call counts in the window.
+- Per-op host cost: `scripts/xop-cost.js` (box, V8 x86-64, `--no-liftoff`).
+  A loop of 16 copies of one form, each copy reading its own `[esi+4k]` so
+  nothing folds; `(insns(401000 iters) - insns(1000 iters)) / 6.4M`, so
+  both runs compile the same functions. A form's cost is its line minus its
+  base line (`fadd m32` for x87, `add r,m32` for integer).
+
+### 44.2 Lever 1: x87 and MMX in the tier
+
+Step 0, what happens to those µops today. §41's dumps
+(`20261212T1600Z-uop-jit-bench/dumps`) and the static census
+(`tools/uop-cost-census.js --with-head --hist=`):
+
+- They are not refused, not services, and do not exit. UT2003: x87 is
+  13.6% of µops, the generic X87R service 0.25%. GTA III: x87 23.9%, X87R
+  0.73%. Deus Ex: MMX 49.2% (MXOP 28.7%, LDX64 11.3%), all native arms of
+  `$uop_fast`. The "deopt" in §41 was the JIT generator falling back to
+  `$uop_fast`, not the tier.
+- What they cost is the native arms themselves. Weighted by each game's mix,
+  x87 arms are 34% of `$uop_fast`'s static wasm instructions on UT2003 and
+  50% on GTA III. MMX arms are 68% on Deus Ex.
+
+Measured per-op host instructions, V8 x86-64 (`xcost-ppf-tree.tsv`):
+
+| form | host insns over its base | for scale |
+|---|---|---|
+| `add eax,[esi+d]` (LDX32 + ADD) | 58 per copy | integer µop ≈ 29 |
+| FXCH ST(1) (103) | +145 | |
+| FLD ST(1) + FSTP ST(2) (102 + 104) | +228 | |
+| FST ST(2) (104) | +108 | |
+| FADD ST,ST(1) (105) | +108 | |
+| FMUL m32 (98) | +129 | |
+| FLD m32 + FSTP m32 (91 + 94) | +155 | |
+| FNSTSW AX (107) | +19 | |
+
+The register moves are 4-5× an integer µop. Each must prove the 80-bit
+image is derivable from the f64 (`ux-mv-bad`: slot load, exponent class,
+raw-shadow bit, image-mask bit, and for a valid image a re-derivation and
+compare), swap or copy f64 and shadow words, and mark images stale with a
+read-modify-write of the mask word. That mirrors 06's
+`$phys80_exchange` / `$phys80_copy`, which move values through the 80-bit
+image and re-derive the f64. No helper call and no exit is involved.
+
+Tried: read `$fpu_base`, `$fpu_image_base` and `$mmx_base` once into
+locals at `$uop_fast`'s entry (FXCH made ten and six global reads). That
+made every x87 form 3-10 instructions dearer (FXCH 277.7 → 286.4, FMUL m32
+262 → 273, `xcost-fb-tree.tsv`). Three more loop-carried locals cost spills
+in a function this size. V8 reads a non-imported mutable global with one
+load off the instance. Dropped.
+
+Not done, the open lever: cheaper register moves need a different image
+contract. One option is a move that carries the image bits with the value
+(swap image mantissa, SE and valid/stale bits) so that no guard is needed,
+together with 06 doing the same so both tiers leave the same mask. That
+changes 06's exactness argument (§10.11, §28), so it needs its own pass.
+
+### 44.3 Lever 2: PUSH32 / POP32 (`--uop-opt 0x20000000`, on by default)
+
+07e `$uc_esp_step` replaces the ESP step of every PUSH (kind 21, both call
+pushes) and POP (kind 22). When the item just emitted is the matching
+STX32 `[ESP-4]` (or LDX32 `[ESP]` whose destination is not ESP), it turns
+that item into 117 PUSH32 (118 POP32) instead of emitting `ADDI ESP,∓4`.
+The arm is the STX32/LDX32 arm with ESP's update folded in: the address
+from ESP, the window check, the access, ESP written. A miss goes to
+`$miss` before any write, so `$uop_run` re-guards 4 bytes (117/118 joined
+the 4-byte list) and re-runs the op, or deopts to the same stub. `uop opt
+ledger` prints `ppf-fused=` (`uop_opt_stat(28)`).
+
+Measured: a PUSH+POP pair costs 107 host instructions unfused and 59 fused
+(`xcost`, 2 reps each).
+
+| workload | m | b (null) | p (PPF) | p vs b |
+|---|---|---|---|---|
+| UT2003 | 193.08G / 193.05G / 193.08G | 193.32G / 193.12G / 193.19G | 189.26G / 189.41G / 189.40G | **−2.0%** |
+| StarCraft | 58.37G / 58.35G (r0 128.6G, see below) | 58.36G / 58.32G / 58.32G | 57.83G / 57.83G / 57.82G | **−0.9%** |
+
+Each window ran the same blocks and API calls in every arm: UT2003 240M blocks
+and 7,935,847 calls, StarCraft 141,127,164 and 4,272,969. StarCraft's first
+`m` run counted 128.6G for those same blocks and calls. It was the box's
+first run of that tree after a build (compiling cold, the page cache), and
+its later reps agree within 0.04%, so it is left out. The null arm `b`
+(PPF's wasm, PPF off) is within +0.1% of `m`.
+
+Spelunky Classic and Deus Ex, base vs the final tree (2 interleaved reps,
+`ab/sp2.tsv`, `ab/dx2.tsv`). Neither runs SSE (`uop sse: sites=0`), so
+the delta is PPF:
+
+| workload | m | f | delta |
+|---|---|---|---|
+| Spelunky Classic (155.2M blocks) | 390.20G / 390.21G | 379.16G / 379.15G | **−2.8%** |
+| Deus Ex (311.8M blocks) | 282.04G / 281.56G | 280.45G / 281.08G | −0.4% (reps spread ±0.2%) |
+
+Exactness: new `test/test-uop-pushpop-fuzz.js` (120 random loops of PUSH
+r/ESP/imm8/imm32/m32, POP r, `[esp+d]` reads and writes inside the live
+depth, half of them with the slots across the stack's page seam; threaded vs
+hot vs pre-compiled, PPF off and on, both clocks: registers, flags, buffer,
+stack pages, batch stops; PPF on must fuse). Three seeds pass, about 8.6k
+fused pairs each. An injected POP32 bug (the slot at a page end read as 0)
+fails 8 cases. POP m32 (`8F /0`) ends the tier's scan, so the fuzz pops into
+a register and stores that.
+
+### 44.4 Lever 3: UT2003's SSE "window misses" were service ops
+
+`uop sse: ... miss-services=` counts every call of `$uop_sse_svc`. In
+`$uop_fast`, 109 SSEM / 110 SSEMS always leave for `$svc`: they are
+service ops whose handler runs through `call_indirect` from `$uop_run`, hit
+or miss. So the 36-50M per run was every execution of a non-native SSE
+memory form, not failed guards. 108 SSER (register forms, `$uop_cold_arm`)
+is the same trip and is not counted at all.
+
+UT2003's census window (batches 1600-1700, `dumps/utd.json`,
+`scripts/ssesub.js`). Non-native SSE executions by subop:
+
+| form | share | sites |
+|---|---|---|
+| SHUFPS xmm,xmm (108) | 26.8% | 120 |
+| ADDPS / MULPS / SUBPS xmm,xmm (108) | 12.2 / 9.7 / 6.3% | 179 |
+| MOVHPS / MOVLPS xmm,m64 (109) | 12.1 / 12.1% | 101 |
+| MULPS xmm,m128 (109) | 8.3% | 25 |
+| CMPPS + MOVMSKPS (108) | 5.6 + 5.6% | 40 |
+
+Native now (`--uop-sse-native`):
+
+- **133**, the packed register op that took XORPS/ANDPS/ANDNPS/ORPS, also
+  takes ADDPS 8, MULPS 9, DIVPS 15 and SUBPS 16 (06c's `f32x4` op) and
+  SHUFPS 7. The imm8 rides in k's bits 8-15, and the arm makes 06c
+  `$sse_shufps`'s four dword picks, all reads before the write.
+- **119 XPMEM** (109's layout, a miss is 109's service op): MOVLPS 30 /
+  MOVHPS 4 `xmm, m64` loads (raw qword into lanes 0-1 / 2-3) and
+  ADD/MUL/DIV/SUBPS `xmm, m128` (no alignment check, as 06c's
+  `$th_sse_rm`).
+- Left non-native: CMPPS (predicate semantics, `$sse_cmp_lane`), MOVMSKPS,
+  SHUFPS m128 (0.7%).
+
+Exactness: `test-uop-sse-fuzz.js` never generated SHUFPS or CMPPS. Its
+discovery skipped every no-prefix opcode ≥ 0x60 as MMX, and 0F C2 / 0F C6
+are SSE. With that fixed it finds 182 forms (90 memory, 14 imm8). Three
+seeds × 500 loops pass. Injected bugs: ADDPS as SUBPS fails 2 cases, MOVHPS
+writing the low qword fails 6, and SHUFPS lane 3 from the wrong register
+fails 5. Before the discovery fix that last one passed 1000 loops.
+
+Measured: UT2003, 3 interleaved reps (`ab/ut2.tsv`), same 240M blocks
+and 7,935,847 API calls in every arm:
+
+| arm | instructions:u | vs m |
+|---|---|---|
+| m (base) | 193.06G / 193.07G / 193.08G | |
+| s (final, PPF off: native packed SSE only) | 180.12G / 180.27G / 180.13G | **−6.7%** |
+| f (final defaults: + PPF) | 176.54G / 176.55G / 176.39G | **−8.6%** |
+
+`uop sse:` in the same windows, m → s: sites 1871 → 2026, native 925 →
+1802, `$uop_sse_svc` calls 49.95M → 6.42M. Why the site count rises
+(more or longer programs compiled) was not looked into. The §43.6 open
+item is closed: there were no window misses to fix, only service ops.
+
+### 44.5 Native code
+
+`tools/wasm-native.js` (`native/`, `scripts/natsum.sh`), bytes and call
+instructions, base → final:
+
+| function | arm64 SM Ion | arm64 V8 TurboFan | x86-64 SM Ion | x86-64 V8 TurboFan |
+|---|---|---|---|---|
+| `$uop_fast` | 22872 → 23584 B, 0 calls | 18976 → 19616 B, 6 | 24678 → 25438 B, 0 | 23808 → 24576 B, 6 |
+| `$uop_fast_hist` | 25712 → 26432, 7 | 25600 → 26272, 114 | 25075 → 25803, 10 → 7 | 31680 → 32448, 113 → 114 |
+| `$uop_run` | 2512 → 2572, 30 | 14336 → 14368, 171 | 2207 → 2235, 30 | 15296 → 15296, 170 |
+| `$th_uop_enter` | 1600, 12 | 7104, 65 | 1301, 13 | 6784, 64 |
+
+`$uop_fast` grows 3.0-3.4% for 3 new arms and the widened 133. The call
+counts do not change, apart from x86-64 SM `$uop_fast_hist` (10 → 7) and
+V8's (113 → 114), which come from out-of-line paths in the histogram copy.
+
+`$uop_fast` stays call-free under SpiderMonkey on both architectures.
+V8's 6 are its out-of-line stubs, as in §43.5.
+
+### 44.6 Tests
+
+PASS on the final tree: `test-uop-compiler`, `test-uop-opt`,
+`test-uop-opt-identity`, `test-uop-fast-callfree`, `test-uop-evict`,
+`test-mmx-x87-lazy-fuzz`, `test-uop-mmx-image`, `test-uop-sse-fuzz` (3
+seeds × 500), `test-uop-sse-scalar-nan`, `test-sse-fast-handlers`,
+`test-uop-context-flags`, new `test-uop-pushpop-fuzz`.
+
+### 44.7 Left
+
+- x87 register moves (FXCH, FLD/FST(P) ST(i)) at 108-145 host
+  instructions: the image contract (44.2).
+- MMX: Deus Ex's MXOP/LDX64 arms are 68% of its weighted static cost.
+  Per-op dynamic cost was not measured here (xop-cost.js has no MMX
+  shapes yet).
+- CMPPS / MOVMSKPS native (11% of UT2003's remaining non-native SSE).
+- GTA III was not run (snapshot route not set up on this box).

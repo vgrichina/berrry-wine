@@ -77,8 +77,9 @@ function discover(inst, a) {
   e.set_uop(1); e.set_uop_sse(1); e.set_uop_sse_native(1);
   for (let pi = 0; pi < PFX.length; pi++) {
     for (const op of OPS) {
-      // no prefix + 60-7F / C4 / C5 / D0-FF are MMX (kind 27), not SSE
-      if (pi === 0 && (op >= 0x60 || op === 0xC4 || op === 0xC5)) continue;
+      // no prefix + 60-7F / C4 / C5 / D0-FF are MMX (kind 27), not SSE;
+      // C2 CMPPS and C6 SHUFPS are SSE (this skipped them until §44)
+      if (pi === 0 && op >= 0x60 && op !== 0xC2 && op !== 0xC6) continue;
       for (const regs of [0, 2, 4, 6]) {           // the group opcodes (66 0F 71-73) read the reg field as a subop
         for (const memForm of [false, true]) {
           const modrm = memForm ? [0x46 | (regs << 3), 0x10] : [0xC0 | (regs << 3) | 3];
