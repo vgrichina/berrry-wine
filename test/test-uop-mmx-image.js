@@ -80,10 +80,8 @@ async function run(file = process.env.WINE_ASSEMBLY_WASM || 'build/wine-assembly
   function state() {
     return {
       eip: e.get_eip() >>> 0, regs: ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi'].map((r) => e['get_' + r]() >>> 0),
-      fpu: [e.get_fpu_top(), e.get_fpu_tags(), e.get_fpu_sw(), e.get_fpu_cw(), e.get_fpu_raw_tags()].join(','),
-      // a shadow whose raw-tag bit is clear is unreadable: x87N's FLD1
-      // leaves a 1 there that threaded code does not (pre-existing, no MMX)
-      file: hex(fp, 64) + [0, 1, 2, 3, 4, 5, 6, 7].map((p) => ((e.get_fpu_raw_tags() >> p) & 1 ? hex(fp + 64 + 8 * p, 8) : '-')).join(''),
+      fpu: [e.get_fpu_top(), e.get_fpu_tags(), e.get_fpu_sw(), e.get_fpu_cw(), e.get_fpu_ext()].join(','),
+      file: hex(fp, 64),
       meta: hex(meta, 32), mmx: hex(mmx, 64),
       out: crypto.createHash('sha1').update(mem.subarray(g(out) - 64, g(out) + 0x400)).digest('hex'),
     };

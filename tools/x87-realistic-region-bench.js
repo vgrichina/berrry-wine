@@ -414,7 +414,7 @@ async function productionBench(rounds) {
       (call $fpu_set (i32.const 6) (f64.const 0))
       (call $fpu_set (i32.const 7) (f64.const 0))
       (global.set $fpu_tag (i32.const 0))
-      (global.set $fpu_raw_tag (i32.const 0)))
+      (global.set $fpu_ext (i32.const 0)))
     (func (export "x87_bench_meta") (result i32)
       (i32.xor (global.get $fpu_tag) (i32.xor (i32.shl (global.get $fpu_top) (i32.const 8)) (i32.shl (global.get $fpu_sw) (i32.const 16)))))`;
   const h = await bootRenderHarness({ extraWat, fonts: 'none' }), e = h.exports;

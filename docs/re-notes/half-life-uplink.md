@@ -3655,3 +3655,11 @@ Evidence: `scratch/runs/uplink-current-startup-runtime-blocker-fix-20261212T3820
 Selected before/released/persistent PNGs, trusted input events, original
 pins, owner/renderer observations and finite supervision receipts are kept
 there; historical saved-route artifacts were not reused.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Boot-to-menu window 1500..4000 (`hl` route, from boot, no snapshot).
+instructions:u, 3 reps, base 222.743G: Mode A +0.01%, Mode B +0.02%, null
++0.02%, all inside the null band: this window is menu and startup, not
+x87 gameplay. Same blocks, API calls and end frame (the Uplink menu) in
+every arm. Evidence: `scratch/runs/20261213T2040Z-x87-compact/`.

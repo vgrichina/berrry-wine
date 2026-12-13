@@ -1239,3 +1239,13 @@ The profile is flat (top 10 programs = 33% of window µops) with short programs 
   2.3K → 17.7K, with 65% of them recompiles after eviction, and window
   instructions rise +33%.
 - `--uop-hot-age=0` costs +320%.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Window: snapshot at 214000 (the `g3` route: Enter, Enter, drive), replay
+S+1000..S+11000 at cpu-rate 11M with Up held. instructions:u, 3 reps, base
+69.455G: Mode A **-1.78%**, Mode B (`--x87-double`) -1.89%, null +0.00%.
+Same blocks (40424146) and API calls in every arm. The headless frame is
+the `--d3d9-gps=null` one (no pixels), so Mode B's evidence here is the
+identical work, not a picture. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.

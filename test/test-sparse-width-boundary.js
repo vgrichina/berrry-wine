@@ -25,7 +25,7 @@ const extraWat = String.raw`
     (global.set $fpu_tag (i32.const 0))
     (global.set $fpu_cw (i32.const 0x37f))
     (global.set $fpu_sw (i32.const 0))
-    (global.set $fpu_raw_tag (i32.const 0))
+    (global.set $fpu_ext (i32.const 0))
     (loop $regs
       (call $fpu_set_phys (local.get $i) (f64.convert_i32_s (local.get $i)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -36,7 +36,7 @@ const extraWat = String.raw`
     (global.set $fpu_top (i32.const 0))
     (global.set $fpu_tag (i32.const 0))
     (call $fpu_push (f64.convert_i64_s (local.get $value)))
-    (call $fpu_raw_set (i32.const 0) (local.get $value))
+    (call $phys80_write_i64 (local.get $value))
     (call $fpu_exec_mem (i32.const 7) (i32.const 7) (local.get $guest)))
   (func (export "test_mmx_store") (param $guest i32) (param $value i64)
     (call $mmx_store64 (local.get $guest) (local.get $value)))

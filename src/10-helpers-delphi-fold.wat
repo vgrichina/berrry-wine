@@ -1883,8 +1883,6 @@
       (then
         (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
         (call $fpu_set_phys (local.get $p) (local.get $lastx))
-        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-          (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
         (global.set $fpu_sw (i32.or (i32.and (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xB8FF)) (local.get $fcc))
                                              (i32.const 0xC7FF))
                                     (i32.shl (global.get $fpu_top) (i32.const 11))))))

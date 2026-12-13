@@ -1837,7 +1837,7 @@ function fpuHash(e, mem) {
   span(e.get_fpu_file_addr() >>> 0, 128);
   span(e.get_fpu_image_addr() >>> 0, 20);
   span(e.get_mmx_file_addr() >>> 0, 64);
-  return [e.get_fpu_cw(), e.get_fpu_raw_tags(), (h >>> 0).toString(16)].join(',');
+  return [e.get_fpu_cw(), e.get_fpu_ext(), (h >>> 0).toString(16)].join(',');
 }
 
 function runCase(inst, c, a, codeAddr, mode) {

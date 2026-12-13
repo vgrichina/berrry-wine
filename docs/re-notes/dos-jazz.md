@@ -197,7 +197,10 @@ Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
   scroller is vsync-paced but CPU-starved at 8 MIPS. Aligning frame logs,
   8 vs 14 MIPS drifts to 3.8 s behind by guest s 40, 14 vs 25 drifts 1.2 s:
   at 8 MIPS the intro plays slower than real time and needs ~25 to reach
-  70 fps. 8 stays (browser headroom); with the host cost now 35% lower a
-  browser re-measure at 12-15 is the next step.
+  70 fps. M1 Chrome after fix 33 (intro window s4-22, host ms on the guest
+  per wall s, spare): 8 MIPS 412 (56%), 12: 627 (35%), 15: 763 (22%,
+  worst second 913), 25: falls behind (16.8 achieved, 6%). No setting is
+  both real time (~25 needed) and 20% spare, so 8 stays; 12 is the
+  candidate if a slower-than-real intro at more speed is wanted.
 
 Evidence: `scratch/runs/20261213-dos-vcpi/` (box/out, pace/).

@@ -1363,6 +1363,9 @@ class WineAssembly {
     // CPUID SSE advertisement is opt-in until each app's reachable SIMD path
     // has passed an authentic run against the decoder.
     this.cpuSSE = false;
+    // x87 Mode B (docs/uop-tier-design.md §49): f64-only x87, inexact by
+    // design; opt-in per app (lib/apps.js `x87Double: true`).
+    this.x87Double = false;
     // Explicit frame ends (Flip, D3D Present, SwapBuffers, a full blit to the
     // primary) are paced to at most this many per second; 0 = unpaced. A rate
     // cap, not vsync: see $present_pace. lib/browser-shell.js sets it.
@@ -3695,6 +3698,8 @@ class WineAssembly {
     if (this.instance.exports.set_uop_trace_heads) this.instance.exports.set_uop_trace_heads(uopTraceHeads);
     const cpuSSE = this.cpuSSE === true ? 1 : 0;
     if (this.instance.exports.set_cpu_sse) this.instance.exports.set_cpu_sse(cpuSSE);
+    const x87Double = this.x87Double === true ? 1 : 0;
+    if (this.instance.exports.set_x87_double) this.instance.exports.set_x87_double(x87Double);
     const presentCap = Math.max(0, this.presentCap | 0);
     if (this.instance.exports.set_present_cap) this.instance.exports.set_present_cap(presentCap);
     const spinParkK = Number.isInteger(this.spinParkK) ? this.spinParkK : null;
@@ -3790,6 +3795,9 @@ class WineAssembly {
       }
       if (this.instance.exports.set_cpu_sse) {
         await this.guestWorker.callExport('set_cpu_sse', cpuSSE);
+      }
+      if (this.instance.exports.set_x87_double) {
+        await this.guestWorker.callExport('set_x87_double', x87Double);
       }
       if (this.instance.exports.set_present_cap) {
         await this.guestWorker.callExport('set_present_cap', presentCap);
@@ -3983,6 +3991,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_delphi_fold', delphiFold);
     this.threadManager.recordInheritedWasmGlobal('set_uop_trace_heads', uopTraceHeads);
     this.threadManager.recordInheritedWasmGlobal('set_cpu_sse', cpuSSE);
+    this.threadManager.recordInheritedWasmGlobal('set_x87_double', x87Double);
     this.threadManager.recordInheritedWasmGlobal('set_present_cap', presentCap);
     if (spinParkK !== null) this.threadManager.recordInheritedWasmGlobal('set_spin_park_k', spinParkK);
     this.threadManager.recordInheritedWasmGlobal('set_present_pace_mode',

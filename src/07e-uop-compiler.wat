@@ -5404,6 +5404,11 @@
     (local.set $code (i32.load offset=12 (local.get $R)))
     (if (global.get $uc_x87_native)
       (then (local.set $nat (call $uc_x87_native_op (local.get $code) (i32.ne (local.get $form) (i32.const 0))))))
+    ;; Mode B (--x87-double): the register moves 102-104 compile without
+    ;; their exactness test (07d ux-mv-bad; uop-tier-design 49)
+    (if (i32.and (global.get $x87_double)
+                 (i32.lt_u (i32.sub (local.get $nat) (i32.const 102)) (i32.const 3)))
+      (then (local.set $nat (i32.or (local.get $nat) (i32.const 0x20000)))))
     (if (local.get $nat)
       (then (local.set $code (i32.or (i32.and (local.get $code) (i32.const 0xFFFF))
                                      (i32.and (local.get $nat) (i32.const 0xFFFF0000))))))
@@ -8547,7 +8552,14 @@
     (call $uop_flush))
   (func (export "get_uop_rep") (result i32) (global.get $uc_rep))
   ;; MMn of this instance's file, for tests.
-  (func (export "get_mmx") (param $i i32) (result i64) (call $mmx_get (local.get $i)))
+  ;; The register's 64-bit value without an MMX read's state change (no
+  ;; $phys80_own): a clear slot's derived mantissa
+  (func (export "get_mmx") (param $i i32) (result i64)
+    (local.set $i (i32.and (local.get $i) (i32.const 7)))
+    (if (i32.eqz (i32.and (i32.or (global.get $mmx_pend) (global.get $fpu_ext))
+                          (i32.shl (i32.const 1) (local.get $i))))
+      (then (call $phys80_materialize (local.get $i))))
+    (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3)))))
   (func (export "set_mmx") (param $i i32) (param $v i64)
     (call $mmx_set (local.get $i) (local.get $v)) (call $mmx_flush))   ;; the host sees eager bytes
   (func (export "uop_decline_count") (param $why i32) (result i32)

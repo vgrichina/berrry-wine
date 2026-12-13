@@ -763,7 +763,24 @@ All of these are pinned by tests. None is specific to a game.
    - `dos-app-run.js --frame-log=FILE` writes "guest-s hash" per changed
      70 Hz sample, for pace comparisons across MIPS (BASS, Jazz, C&C,
      Descent; see their re-notes).
-   - Result: see the box table in `docs/re-notes/dos-jazz.md` (fix 33).
+   - Result, box, host CPU ms per guest s, 3 reps interleaved (medians;
+     run `20261213-dos-vcpi`, `box/out*/table.txt`). Base 823961563 vs
+     VCPI/lseek/xms: Jazz intro 498 -> 352 (-29%, every rep below every
+     base rep), Jazz gameplay 170 -> 184, Quake 409 -> 388, BASS 263 ->
+     268, C&C 299 -> 299 (all four inside each other's rep range).
+     VCPI/lseek vs + TLB change: Jazz intro 380 -> 303, gameplay 175 ->
+     165, Quake 455 -> 461, BASS 293 -> 325, C&C 312 -> 322 (ranges
+     overlap); Daggerfall is bimodal run to run on both sides (887-2200
+     vs 966-3225), so no verdict there. Guards, `perf stat
+     instructions:u`, whole process, 2 reps: DOOM 105.6G -> 107.2G
+     (+1.4%), Duke3D 439.2G -> 443.4G (+1.0%), Tyrian 94.4G -> 95.2G
+     (+0.8%), none of them VCPI titles; the cost is not attributed yet
+     (candidates: the `$vcpi_int` check at every INT imm, the longer
+     `$jlook` miss, compiling a larger module). x86-64 and arm64 native
+     (V8, SpiderMonkey): run dir `box/native*`, `native-arm64/`; the
+     `$jlook` hit path is unchanged, the new code sits after its miss
+     branch. M1 Chrome, Jazz intro at 8 MIPS: 565 -> 412 ms per s (56%
+     spare).
    Tests: `test/test-toyvm-vcpi.js` runs 300 PM->V86->PM INT 21h round
    trips (lseek on a real file plus a write) fast and host-only on both
    backends: same memory, checksum and INT 67h count, fast handbacks

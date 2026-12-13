@@ -95,7 +95,7 @@ function fpuState(fx) {
     file: Buffer.from(mem.slice(fb, fb + 128)).toString('hex'),
     images: Buffer.from(mem.slice(ib, ib + 20)).toString('hex'),
     mmx: Buffer.from(mem.slice(mb, mb + 64)).toString('hex'),
-    top: e.get_fpu_top(), tag: e.get_fpu_tags(), raw: e.get_fpu_raw_tags(),
+    top: e.get_fpu_top(), tag: e.get_fpu_tags(), raw: e.get_fpu_ext(),
     sw: e.get_fpu_sw(), cw: e.get_fpu_cw(),
   };
 }

@@ -16,8 +16,8 @@
   ;; cheaper than masking and cannot introduce lane-crossing errors.
   ;;
   ;; Ordinary MMX enters TOP=0/all tags valid on successful execution.
-  ;; MMX_FILE holds the canonical physical mantissa. Image metadata retains SE
-  ;; separately from x87 occupancy and signed-integer shadow validity.
+  ;; MMX_FILE holds the physical mantissa; an MMX register is a slot whose
+  ;; "needs 80" bit ($fpu_ext, 06 $phys80_*) is set, its image the value.
 
   (func $mmx_enter
     (global.set $fpu_top (i32.const 0))
@@ -40,7 +40,7 @@
   ;; ---- lazy x87 side of an MMX write ($mmx_pend) ----
   ;; MMn IS physical x87 slot n: an MMX write leaves the mantissa n in
   ;; $MMX_FILE, SE 0xFFFF, the f64 approximation $phys80_decode gives for
-  ;; it, the slot's signed-integer shadow dropped and its image valid. Only
+  ;; it, the slot's "needs 80" bit set ($fpu_ext). Only
   ;; the mantissa is stored here; bit n of $mmx_pend records that the rest
   ;; is owed, and $mmx_flush writes it -- exactly the bytes the eager write
   ;; left, computed from the latest mantissa. Nothing but MMX code can run
@@ -58,12 +58,11 @@
 
   (func $mmx_get (param $i i32) (result i64)
     (local.set $i (i32.and (local.get $i) (i32.const 7)))
-    ;; MMX code reads what MMX wrote (pending), or a current image; anything
-    ;; else (an x87-written register) is derived by the generic path.
-    (if (i32.eqz (i32.and (i32.or (global.get $mmx_pend)
-                                  (i32.load offset=16 (global.get $fpu_image_base)))
+    ;; MMX code reads what MMX wrote (pending), or an image ($fpu_ext set);
+    ;; an x87-written register's derivation becomes its image ($phys80_own).
+    (if (i32.eqz (i32.and (i32.or (global.get $mmx_pend) (global.get $fpu_ext))
           (i32.shl (i32.const 1) (local.get $i))))
-      (then (call $phys80_materialize (local.get $i))))
+      (then (call $phys80_own (local.get $i))))
     (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3)))))
 
   (func $mmx_set (param $i i32) (param $v i64)
@@ -93,8 +92,6 @@
             (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
               (i64.eqz (i64.and (local.get $v) (i64.const 0x7FFFFFFFFFFFFFFF))))
             (i64.eqz (local.get $v)))))
-      (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-        (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $i)))))
       (call $phys80_publish (local.get $i) (local.get $v) (i32.const 65535))
       (local.set $m (i32.and (local.get $m) (i32.sub (local.get $m) (i32.const 1))))
       (br_if $each (local.get $m))))

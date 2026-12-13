@@ -219,6 +219,12 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const UOP_REGUARD_LAZY = getArg('uop-reguard-lazy', null) === 'sparse' ? 2 : hasFlag('uop-reguard-lazy') ? 1 : 0;
   // --no-fpu-direct: 06 $fpu_exec_mem's direct-f64 memory forms off (A/B)
   const NO_FPU_DIRECT = hasFlag('no-fpu-direct');
+  // --x87-double (or `x87Double: true` on the app): Mode B, INEXACT by design,
+  // opt-in only. FLD m80 / FILD m64 / FRSTOR round to f64 and x87 register
+  // moves copy the f64 without the exactness test (06 $fpu_ext never set by
+  // x87 code). Guest-visible, so it stays in the snapshot fingerprint
+  // (docs/uop-tier-design.md §49).
+  const x87DoubleWanted = () => hasFlag('x87-double') || (appPolicy() || {}).x87Double === true;
   // --uop-r2-window=LO:HI: R2 (0x800) keeps contexts only in the LO..HI-1th
   // program that would keep them, in compile order -- to bisect a diff.
   const UOP_R2_WINDOW = getArg('uop-r2-window', null);
@@ -485,6 +491,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_REGUARD_SPAN !== null) inheritWasm('set_uop_reguard_span', Number(UOP_REGUARD_SPAN) | 0);
     if (UOP_REGUARD_LAZY) inheritWasm('set_uop_reguard_lazy', UOP_REGUARD_LAZY);
     if (NO_FPU_DIRECT) inheritWasm('set_fpu_direct', 0);
+    if (x87DoubleWanted()) inheritWasm('set_x87_double', 1);
     if (TREE_FOLD || TRACE_TREE_FOLD) inheritWasm('set_tree_fold', 1);
     if (TRACE_TREE_FOLD) inheritWasm('set_tree_trace', 1);
     // The thresholds too: a guest thread decodes in its own instance, so a cap
@@ -503,6 +510,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (sseFastWanted() && available('set_sse_fast')) set('set_sse_fast', 1);
     if (NO_DELPHI_FOLD && available('set_delphi_fold')) set('set_delphi_fold', 0);
     if (NO_FPU_DIRECT && available('set_fpu_direct')) set('set_fpu_direct', 0);
+    if (x87DoubleWanted() && available('set_x87_double')) set('set_x87_double', 1);
     if (GM_FOLD !== null && available('set_gm_fold')) set('set_gm_fold', Number(GM_FOLD) | 0);
     if (GML_DIFF && available('set_gml_diff')) set('set_gml_diff', 1);
     if (NO_UOP_NOBUMP && available('set_uop_nobump')) set('set_uop_nobump', 0);

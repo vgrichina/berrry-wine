@@ -17,7 +17,7 @@ const extra = `
   (func $q_seed_materialized (export "q_seed_materialized")
     (global.set $eip_redirected (i32.const 0))
     (global.set $fpu_top (i32.const 0)) (global.set $fpu_tag (i32.const 255))
-    (global.set $fpu_raw_tag (i32.const 0))
+    (global.set $fpu_ext (i32.const 0))
     (call $fpu_set_phys (i32.const 0) (f64.const 42))
     ;; Start with coherent physical images, so the context continuation's
     ;; ordinary materialization is not mistaken for a destination update.
@@ -84,26 +84,21 @@ async function main() {
   put(filter, [0xb8, ...le(1), 0xc3]);
   put(body, [0xc7, 5, ...le(marker), ...le(1), 0xbc, ...le(sp), 0xc3]);
   const state = () => [e.q_top(), e.q_tag(), e.q_value(), e.get_fpu_cw(),
-    e.get_fpu_sw(), e.get_fpu_raw_tags(), ...[
+    e.get_fpu_sw(), e.get_fpu_ext(), ...[
       [e.get_fpu_file_addr(), 128], [e.get_fpu_image_addr(), 20], [e.get_mmx_file_addr(), 64],
     ].map(([p, n]) => Buffer.from(memory.buffer, p >>> 0, n).toString('hex'))];
-  // Prove the fixture failure: materialization publishes the bytes but leaves
-  // stale bits until sync (also performed by run's epilogue). Only that mask
-  // changes; a baseline taken before sync would falsely blame the guest FLD.
+  // The baseline is the host-visible sync boundary (run's epilogue). With the
+  // compact state (uop-tier-design §49) materializing every slot IS that
+  // boundary: no mask word is left for sync to change, so a baseline taken
+  // after materialization cannot falsely blame the guest FLD.
   e.q_seed_materialized();
   const materialized = state();
-  const metadata = new DataView(memory.buffer, e.get_fpu_image_addr() >>> 0, 20);
-  const staleMask = metadata.getUint32(16, true);
-  assert(staleMask & 0x100, 'seeded slot remains marked stale after materialization');
   e.fpu_sync_images();
-  assert.equal(metadata.getUint32(16, true), staleMask & 255);
   const synced = state();
-  assert.deepEqual(synced.slice(0, 7), materialized.slice(0, 7));
-  assert.equal(synced[7].slice(0, 32), materialized[7].slice(0, 32));
-  assert.equal(synced[8], materialized[8]);
+  assert.deepEqual(synced, materialized, 'sync after materialization changes nothing');
   e.q_seed();
   assert.deepEqual(state(), synced, 'corrected seed starts at the host-visible sync boundary');
-  console.log('PASS fixture cause: materialize retains stale metadata; sync clears only stale mask');
+  console.log('PASS fixture cause: materialized slots are already the sync boundary');
   const observe = process.argv.includes('--observe');
   let cases = 0;
   function arm(address, raw) {

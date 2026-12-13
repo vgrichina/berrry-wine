@@ -8400,3 +8400,208 @@ Ion, on x86-64 (box, jsvu, final rebased build against its base
 The window misses are the next lever. They are the same re-guard question
 as the integer LDX/STX misses (§47's arena and §42's TLB), so they belong
 with that work.
+
+## 49. x87 compact side state: one "needs 80" bit per slot; Mode B `--x87-double` (2026-12-13)
+
+§45 kept the old per-slot side state and added a global flag on top of it;
+the flag was exact but cost +1.3-1.4% on UT2003 and Deus Ex, because it was
+live most of the time and every state touch still paid for the old layout.
+This section removes the old layout instead. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.
+
+### 49.1 The layout
+
+Before, a physical slot p carried an f64, an optional exact-integer shadow
+(`$fpu_base+64+8p`, bit p of `$fpu_raw_tag`), an optional 80-bit image
+(mantissa in the MMX file, SE word) and two mask bits (valid p, stale 8+p,
+at `$fpu_image_base+16`). Every f64 write cleared the shadow bit and did a
+read-modify-write of the mask word; every move had to prove, per slot, that
+the image could be derived (`$fpu_mv_exact`, `ux-mv-bad`: ~20 loads/compares).
+
+Now a slot is its f64, its tag, and **one bit of `$fpu_ext`**:
+
+- **clear**: the 80-bit value is the *derivation* of the f64
+  (`$phys80_materialize`: the f64's exact extended encoding, a NaN keeps its
+  payload). The image bytes in memory are scratch.
+- **set**: the image (MMX-file mantissa + SE word) is the value, and the f64
+  is its `$phys80_decode` (an MMX read keeps a NaN payload in the f64, see
+  below).
+
+`$phys80_write(p, mant, se)` stores the f64 = decode, the bytes, and sets the
+bit only when the image is not the derivation of its own decode
+(`$phys80_derived`: a zero, or a normal with J set, an f64 exponent and the
+low 11 mantissa bits clear). So FLD m80 of an f64-exact value, FRSTOR of
+ordinary values and FILD m64 up to 53 significant bits (`$phys80_write_i64`)
+stay on the f64 side; the shadow is gone (its only reader was materialize,
+and it always coexisted with an image that had the same value).
+
+f64 writers (`$fpu_set`, `$fpu_push`, `$fpu_set_phys`, 06 `fx-wr`, 07d
+`ux-wr`) clear the bit: one `global.set` instead of the shadow clear plus the
+mask RMW. FNINIT, FLDENV and pops do not touch it (a bit on an empty slot is
+harmless: it still describes the slot's bytes, and the next value write
+clears or sets it).
+
+**Moves.** A move from slot S is cheap when its bit is clear and its f64 is
+not a NaN other than the default QNaN (`$phys80_decode` canonicalizes NaNs to
+±0x7FF8.., and the general path writes the destination through decode, so a
+payload must take it). One compare does the NaN half:
+`((f64bits << 1) ^ 0xFFF0..) - 1 <u 0x001F..F` is true for every NaN except
+the default QNaN, and for infinities (conservative). The cheap move copies the
+f64 bits, sets the tag, clears the destination bit (FLD ST(i), FST/FSTP
+ST(i)); FXCH swaps the f64s and leaves both bits clear. Anything else goes to
+`$phys80_copy` / `$phys80_exchange` / `$phys80_push_copy`, which materialize
+the source and `$phys80_write` the destination. Same macros in 06
+(`fx-mv-bad`) and 07d (`ux-mv-bad`).
+
+**MMX.** An MMX register is a slot with the bit set. `$mmx_flush` publishes
+with the bit set; an MMX read of an x87-written register (`$mmx_get`, 07d's
+`$uop_mx_ready`) calls `$phys80_own`: materialize, set the bit, keep the f64
+(so a payload NaN's f64 is untouched, as the old valid image left it; a move
+from it then canonicalizes exactly as before). The tier's MX ops test
+`($mmx_pend | $fpu_ext)` instead of loading the mask word.
+
+**Host returns.** `$phys80_sync` (run() epilogue) flushes MMX and writes
+every clear slot's derivation into the image bytes, so between run() calls
+memory holds the architectural bytes for tests, snapshots, the win16 bridge
+and the host (the old sync did the same for stale slots). The `get_mmx`
+export reads without `$phys80_own`'s state change.
+
+### 49.2 Mode A is exact
+
+`test/test-x87-compact-fuzz.js` runs random x87/MMX sequences on the new build
+and on a build of the old layout (`X87_COMPACT_REF=`) and compares every
+guest-visible byte: output area, FNSAVE areas, the f64 file, the image bytes
+in memory after run() (SE words and mantissas, read before any export
+materializes), MMX values, TOP/tags/SW/EAX, and every register as m80 via
+FNSAVE at the end. Arms: one block run, one run() per instruction, and
+installed µop loops (threaded pre, tier body x3, threaded tail) with native
+x87 µops on and off. Generators cover FLD m80 with full mantissas,
+denormals, NaN payloads, beyond-f64 exponents, FILD m64 beyond 2^53, FLDPI /
+FLDL2T, FLDCW over PC 24/53/64 and all four RC, FNSAVE/FRSTOR/FNSTENV/FLDENV
+(random tag words), FSTP m80, FBSTP, FIST(P) m16/m32/m64, FXAM, FCOMI,
+FCMOV, FCHS/FABS, FSQRT/FRNDINT, MMX writes, MOVQ m64,mm reads of
+x87-written registers and PADDQ. FXSAVE/FXRSTOR are not implemented (the
+decoder stays loud), so they are not in it.
+
+400 cases, 0 failures; 339 of them reach a slot with the bit set, 86 tier
+loops, all entered. Sabotage, 200 cases each against the same reference:
+
+| sabotage | caught |
+|---|---|
+| 06 move test without the NaN half (`fx-mv-bad`) | 6 |
+| tier move test without the bit (`ux-mv-bad`) | 16 |
+| `$phys80_derived` accepts low mantissa bits | 114 |
+| tier FILD m64 never publishes its image | 1 |
+| `$phys80_sync` skips the materialize | 221 |
+| `$mmx_get` skips `$phys80_own` | 23 |
+
+The x87 tests that read the old mask word or the shadow directly now check
+`get_fpu_ext()` or an unchanged (zero) word: extract-{image,special,
+subnormal,zero}, fcmov-images (the taken move copies the f64 only),
+fxam-subnormal (bit set for every 80-bit denormal, clear for zero),
+crt-fpreset (FNINIT leaves the bits, which are not architectural),
+gl64-fault-sequencing (materializing is already the sync boundary). The
+sqrt-* image tests need a Linux /home and pass on the bench box.
+fprem1-rounding and sqrt-isqrt fail the same way on the base build.
+
+### 49.3 Mode B: `--x87-double`
+
+`--x87-double` (CLI) or `x87Double: true` (lib/apps.js) calls
+`set_x87_double(1)` before the first block, in the main instance and every
+thread instance. Under it:
+
+- `$phys80_write` never sets the bit: FLD m80, FRSTOR, FLDENV images and
+  the exact FSQRT roots round to f64 (decode).
+- The moves skip the test: 06 `fx-mv-bad` is ANDed with `!$x87_double`;
+  the tier compiles FXCH / FLD ST(i) / FST(P) ST(i) with code bit 17
+  (`$uc_x87_insn`), so `ux-mv-bad` is not emitted and FXCH clears both bits.
+- Integers stay exact: FILD m64 sets the bit when the value needs more than
+  53 bits (`$phys80_write_i64`, tier op 93), and MMX registers own their
+  slots as in Mode A. The first Mode B build rounded FILD m64 too, and the
+  GameMaker 8 runner (Spelunky) called through NULL at batch 40: Delphi's
+  System.Move copies 8-byte fields through FILD/FISTP m64, and a rounded
+  pointer pair is a wild pointer.
+
+Not exact by design: FSTP m80 of an FLD m80 value with more than 53
+significant bits returns the rounded value, and an 80-bit-only value (beyond
+f64 range, a denormal) is an f64 infinity or zero. It is in the snapshot
+fingerprint (docs/snapshot.md), so a save from one mode refuses to load in
+the other.
+
+Verified under it (Boat A/B of 49.4, same blocks, API calls and end frame
+sha as Mode A): UT2003, Unreal SE (flyby), Deus Ex, StarCraft and Half-Life Uplink (menu); Spelunky (GameMaker 8) and GTA III ran the same work (their headless D3D frames have no pixels).
+
+### 49.4 Cost
+
+**Method.** Two Boat boxes (4 vCPU x86-64, node v24), base ba47184ce.
+Trees: `m` = base, `a` = base + this change, `b` = `a` with the FILD m64
+fix of 49.3 and `--x87-double` (Mode A code is identical in both). Each
+tree boots the same route and saves its own snapshot (a module hash or the
+`--x87-double` fingerprint refuses another tree's save), then each arm
+replays the same batch window under `node --predictable`, loaded with
+`--snapshot-retranslate`, `perf stat -e instructions:u` over the window
+only (perf-window-preload). Three reps, arm order rotated per rep; arm
+`n` is `m` again (null). Half-Life runs its window from boot. Medians, %
+vs `m`:
+
+| workload, window | m (G insns) | null n | A | B | work, frames |
+|---|---|---|---|---|---|
+| UT2003 botmatch, 1500..1800 | 180.353 | -0.05% | **-2.97%** | -3.32% | 240M blocks, frame identical |
+| Unreal SE flyby (u2), 2460..3300 | 953.403 | +0.00% | **-2.70%** | -2.81% | 665M blocks, frame identical |
+| Spelunky (GM8), 28500..29400 | 504.900 | +0.36% | **-3.99%** | -3.99% | 358M blocks, same work |
+| Deus Ex, 1600..1990 | 278.708 | -0.00% | **-1.86%** | -2.00% | 312M blocks, frame identical |
+| GTA III, S+1000..S+11000 | 69.455 | +0.00% | **-1.78%** | -1.89% | 40M blocks, same work |
+| StarCraft guard, 4800..5300 | 76.909 | +0.00% | -0.03% | -0.03% | 141M blocks, frame identical |
+| Half-Life Uplink boot, 1500..4000 | 222.743 | +0.02% | +0.01% | +0.02% | menu, frame identical |
+
+Every arm of every workload ran the same blocks and API calls, and its end
+frame has the same sha256, Mode B included. Cycles on these VMs are not
+usable for a ~2% effect: the same arm varies 20-35% between reps when
+another process shares the box (UT2003 a 64.9-93.0 G cycles); the quiet
+rep (UT2003 rep 2) has A at -4% cycles. A `perf record -e cycles:u` of m
+against a on UT2003 has the same top functions in the same proportions.
+
+**Per form.** `xop-cost.js` (16 copies of a shape in one tier loop, host
+instructions:u per copy, TurboFan, mean of two reps; a shape's own cost is
+its line minus `xbase`, one FADD m32):
+
+| shape | m | A | B |
+|---|---|---|---|
+| `xbase` (FADD m32) | 131.7 | 118.6 | 119.0 |
+| + FXCH ST1 | +145.6 | +71.0 | +44.6 |
+| + FLD ST1, FSTP ST2 | +228.7 | +142.0 | +104.1 |
+| + FST ST2 | +108.5 | +62.5 | +42.2 |
+| + FLD m32, FSTP m32 | +155.6 | +139.7 | +139.7 |
+| + FADD ST,ST1 | +109.6 | +96.1 | +94.0 |
+| + FNSTSW AX | +20.6 | +19.1 | +19.5 |
+| integer `ibase` (ADD r,m32) | 58.6 | 58.0 | 58.5 |
+
+**Native code.** jsvu V8 and SpiderMonkey, whole-function captures of
+`$uop_fast` and `$th_fpu_reg` (bytes / calls / instructions):
+
+| | x86-64 m | x86-64 A | arm64 m | arm64 A |
+|---|---|---|---|---|
+| V8 `$uop_fast` | 24576 / 6 / 6294 | 22720 / 7 / 5913 | 19616 / 6 / 4906 | 17952 / 6 / 4486 |
+| SM `$uop_fast` | 25438 / 0 / 6412 | 23918 / 0 / 6196 | 23584 / 0 / 5900 | 22368 / 0 / 5596 |
+| V8 `$th_fpu_reg` | 16448 / 102 / 3744 | 21312 / 279 / 4856 | 16160 / 103 / 4040 | 21088 / 281 / 5276 |
+| SM `$th_fpu_reg` | 5038 / 22 / 1228 | 4998 / 18 / 1333 | 5780 / 15 / 1449 | 5548 / 11 / 1391 |
+
+`$uop_fast` shrinks 6-8% on both engines and both architectures. The
+tier's FST/FSTP ST(i) arm (x86-64 V8, `native-x64/x64/a-v8-uop_fast-fst-sti-arm.txt`)
+is one bit-17 test, one shift of `$fpu_ext`, one f64 load, the
+xor/sub/compare NaN test, the f64 store and the ext/tag updates: about 45
+instructions where §44.2 counted 108-228 for the per-slot proof. V8's
+`$th_fpu_reg` grows because `$fpu_exec_reg` (the threaded arithmetic
+forms) is now small enough to inline into it: the wasm has fewer calls
+(the five `$fpu_mv_exact` calls are gone), and the 279 native calls are
+`$fpu_exec_reg`'s own helper calls, now inside its caller. The game windows
+show no cost from it.
+
+### 49.5 Verdict
+
+Mode A is landed as the default: exact (49.2) and fewer host instructions
+on every measured workload, flat on the StarCraft guard. Mode B is landed
+opt-in (`--x87-double`, `x87Double: true`, which the browser host also
+honors) and not enabled for any app: it buys a further 0.0-0.4% over Mode
+A on these workloads, which does not pay for giving up exactness. Games
+whose frames were identical under it: UT2003, Unreal SE (flyby), Deus Ex, StarCraft and Half-Life Uplink (menu); Spelunky (GameMaker 8) and GTA III ran the same work (their headless D3D frames have no pixels).

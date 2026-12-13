@@ -2193,3 +2193,22 @@ ret/indirect targets are 82% stable. This makes it the best candidate for stack 
     cause.
   - The churn repeats around head 0x86be60, which is retried at a halved
     span, and 0x87256c, which is evicted.
+
+## x87 compact state, Mode A / Mode B (2026-12-13, uop-tier-design §49)
+
+Gameplay window 28500..29400 (snapshot 28300, the `sp` spin route).
+instructions:u, 3 reps, base 504.900G: Mode A **-3.99%**, Mode B -3.99%,
+null +0.36% (median; the null arm's reps span 0.47%, the audio thread).
+Same blocks and API calls in every arm; the headless end frame is the
+black D3D window in all of them, so it proves nothing beyond that.
+
+Mode B finding: the first `--x87-double` build also rounded FILD m64 to
+f64, and the GameMaker 8 runner called through NULL at batch 40 (prev EIP
+0x0042288c), dying with 2792 API calls where the exact build makes ~18K by
+batch 600. Delphi's System.Move copies 8-byte chunks with FILD/FISTP
+qword; two pointers read as an int64 exceed 2^53, and the rounded copy is
+a wild pointer. Mode B now keeps FILD m64 exact (it sets the slot's
+needs-80 bit like Mode A); after that the GM8 runner boots and plays the
+window with the same blocks and API calls as Mode A. Any Delphi program (and the Delphi
+fold's Move-FILD fallback) depends on this. Evidence:
+`scratch/runs/20261213T2040Z-x87-compact/`.

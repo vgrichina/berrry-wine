@@ -13,7 +13,7 @@ const {createHostImports} = require(path.join(root,'lib/host-imports'));
 const extra = `
 (func (export "ti_seed") (param $top i32)
  (global.set $fpu_top (local.get $top))
- (global.set $fpu_tag (i32.const 0)) (global.set $fpu_raw_tag (i32.const 0))
+ (global.set $fpu_tag (i32.const 0)) (global.set $fpu_ext (i32.const 0))
  (global.set $fpu_sw (i32.const 0)) (call $fpu_push (f64.const 9.25)))
 (func (export "ti_st") (param $i i32) (result f64) (call $fpu_get (local.get $i)))
 (func (export "ti_cw") (result i32) (global.get $fpu_cw))

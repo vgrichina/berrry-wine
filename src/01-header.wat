@@ -4540,11 +4540,19 @@
   ;; only distinguish valid/empty since we can't represent the other states without
   ;; tracking each value's class. Used for stack overflow/underflow detection.
   (global $fpu_tag (mut i32) (i32.const 0))
-  ;; Exact raw payload shadow for FILD m64 values. Delphi/VCL uses
-  ;; FILD/FISTP qword pairs as a memcpy fast path; f64 cannot preserve all
-  ;; 64 integer bits, so unchanged FILD m64 entries keep their original bytes.
-  ;; The payloads are in $FPU_FILE at $fpu_base+64.
-  (global $fpu_raw_tag (mut i32) (i32.const 0)) ;; bit i = physical ST(i) has raw_i64
+  ;; The "needs 80" bit per physical slot (06 $phys80_write, uop-tier-design
+  ;; §49). Clear: the slot's 80-bit value is the derivation of its f64 (an f64
+  ;; write clears it). Set: the 80-bit image ($mmx_base mantissa,
+  ;; $fpu_image_base sign/exponent) is the value and the f64 is its
+  ;; $phys80_decode -- an FLD m80 of a full mantissa, a FILD m64 beyond 2^53
+  ;; (Delphi/VCL's FILD/FISTP qword memcpy), an exact FSQRT root, an MMX
+  ;; register. Moves copy the f64, the tag and this bit (and the image only
+  ;; when the bit is set).
+  (global $fpu_ext (mut i32) (i32.const 0))
+  ;; --x87-double / app policy x87Double (Mode B, inexact by design): loads
+  ;; and results never set $fpu_ext (80-bit values round to f64), and the
+  ;; register moves copy f64s with no bit test.
+  (global $x87_double (mut i32) (i32.const 0))
 
   ;; MMX_FILE stores the canonical physical low64 mantissas shared with x87.
   ;; FPU_FILE retains f64 arithmetic approximations and signed-integer shadows.

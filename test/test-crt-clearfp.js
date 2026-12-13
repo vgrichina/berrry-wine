@@ -14,11 +14,11 @@ const extra = `
 (func (export "test_seed") (param $cw i32) (param $sw i32) (param $top i32)
  (global.set $fpu_cw (local.get $cw)) (global.set $fpu_sw (local.get $sw))
  (global.set $fpu_top (local.get $top))
- (global.set $fpu_tag (i32.const 255)) (global.set $fpu_raw_tag (i32.const 255)))
+ (global.set $fpu_tag (i32.const 255)) (global.set $fpu_ext (i32.const 255)))
 (func (export "test_phys") (param $i i32) (param $v f64)
  (call $fpu_set_phys (local.get $i) (local.get $v)))
 (func (export "test_cw") (result i32) (global.get $fpu_cw))
-(func (export "test_raw") (result i32) (global.get $fpu_raw_tag))
+(func (export "test_raw") (result i32) (global.get $fpu_ext))
 (func (export "test_bank") (result i32) (global.get $fpu_base))
 `;
 function makePe() {
