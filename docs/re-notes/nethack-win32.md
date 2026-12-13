@@ -265,3 +265,17 @@ The qualified Git identity above is distinct from the final notes publication;
 final publication, helper/media pins, selected captures, custody receipts and
 artifact seal are recorded there, with `result.json` written last. This scope
 is closed; no further original was run.
+
+## 2026-12-13: authentic ordinary save and fresh restore
+
+[Save/restore scope 5424](nethack-authentic-save-restore-5424-20261213.md)
+proves capital S, reviewed ordinary confirmation, natural guest exit 0 and
+clean memory release, followed by exact game-written save/profile export and
+a gated fresh-profile restore. A new Codex, lawful male human Samurai, moved
+T:1 → T:2 before saving; the second scope restored the same Hatamoto at T:2,
+HP:15(15), matching status, map and visible carried items, then made one
+clear-floor move to T:3 and stopped. No new character was created in restore.
+The 18,588-byte original save was neither edited nor manufactured; no lock
+remained after Save. Both scopes closed cleanly within fixed 720+30-second
+bounds. See the focused note for hashes, selected pixel comparisons and custody
+limits. Evidence: `scratch/runs/nethack-authentic-save-restore-20261213T5424/`.
