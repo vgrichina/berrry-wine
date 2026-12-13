@@ -453,7 +453,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
     inheritWasm('set_uop_sse', sseWanted() ? 1 : 0);
-    inheritWasm('set_uop_sse_native', sseNativeWanted() ? 1 : 0);
+    inheritWasm('set_uop_sse_native', sseNativeWanted() ? (hasFlag('no-uop-sse-packed') ? 2 : 1) : 0);
     if (traceWanted()) {
       if (TRACE_LIMITS.some(Boolean)) inheritWasm('set_uop_trace_limits', ...TRACE_LIMITS);
     }
@@ -521,7 +521,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
       if (available('set_uop_sse')) set('set_uop_sse', sseWanted() ? 1 : 0);
-      if (available('set_uop_sse_native')) set('set_uop_sse_native', sseNativeWanted() ? 1 : 0);
+      if (available('set_uop_sse_native')) set('set_uop_sse_native', sseNativeWanted() ? (hasFlag('no-uop-sse-packed') ? 2 : 1) : 0);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
       if (available('set_uop_mmx')) set('set_uop_mmx', mmxMode());
       if (available('set_uop_rep')) set('set_uop_rep', repWanted() ? 1 : 0);
