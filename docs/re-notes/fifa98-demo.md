@@ -909,3 +909,16 @@ not follow within eight seconds and the final raw image remains Team Select.
 No Digit1 or later input runs. The older 4800 continuation includes other
 actions and an extra center-position release; its success does not isolate
 this click. Cause remains unknown, with no production defect or retry.
+
+## 2026-12-13 TeamSelect confirmation point hits a passive footer
+
+[The 4840 consumer diagnosis](fifa98-team-confirm-consumer-20261213.md)
+proves main input reads the down/up coordinates `(608,426)`. Actual hit-test
+RET PC/ESP pairs return AL 0 for the rightmost footer button, whose Y range is
+370–418, and AL 1 for a passive footer object with callback 0. The specified
+point misses every retained callback-bearing target. Its one original retains
+all 32 bounded post frames as Team Select; no Controller Select or keyboard
+input follows. The global trace cap loses later detailed acceptance records,
+so closing counters/caches are not substituted for exact acceptance tuples.
+No emulator defect, production fix, corrected-target run or gameplay success
+is claimed.
