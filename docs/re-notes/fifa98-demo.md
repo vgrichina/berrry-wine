@@ -1207,3 +1207,27 @@ empty queue, pointer lock false, native/outer/Chrome exit 0, postflight pins and
 recorded PID absence pass. No second direction, emulator RED/fix, second original,
 Boat/WARP/perf or CI claim. Individual runtime/render/audio ACK remains null.
 Evidence: `scratch/runs/fifa98-resume-match-live-direction-20261213T5012/`.
+
+## 2026-12-13 visible settings and one opposed comparison remain inconclusive
+
+[The 5020 assignment/control investigation](fifa98-keyboard-assignment-opposed-direction-control-20261213.md)
+inspects ordinary in-match Controller Select and Match Options. Controller
+device rows remain blank; Options exposes Visual Indicators Off and Player
+Numbers Off, without keyboard/team assignment. No options are changed. One
+prepared neutral/Left/release/Right/settled sequence follows Resume Match, with
+375 ms requested holds and trusted durations 382.290/378.530 ms; both held
+captures complete inside their key intervals on the same composited page.
+
+The apparent England number 4 reverses screen direction, but correcting against
+the moving halfway line removes that reversal. Assignment and causal control
+remain unproved. Post-review also finds a concrete inherited helper false
+positive: both pre-input clock frames read 04:52, while raw background pixel
+changes pass the clock gate. A post-run glyph-mask candidate rejects this pair,
+accepts 5012's actual digit change and passes a focused exported resume replay;
+it has no new original validation. The executed helpers remain preserved.
+
+One original only; no emulator RED/fix/postfix original or further gameplay
+sequence. Normal Stop memory ACK, keys up, empty queue, pointer lock false,
+native/outer/Chrome exit 0, postflight pins and recorded PID absence pass.
+CI and individual runtime/render/audio ACK remain unverified. Evidence:
+`scratch/runs/fifa98-keyboard-assignment-opposed-direction-control-20261213T5020/`.
