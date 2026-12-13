@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Randomized exactness test for SSE in the uop tier (07e kind 34, --uop-sse;
-// 07d native ops 120-142, --uop-sse-native). docs/uop-tier-design.md §41.
+// 07d native ops 119-142, --uop-sse-native). docs/uop-tier-design.md §41,
+// §44, §48 (native CMPPS/CMPSS/MOVMSKPS/min/max/unpack/sqrt forms).
 //
 // 1. Form discovery: every (mandatory prefix, 0F opcode) in the SSE opcode
 //    space is compiled alone in a one-instruction loop, register and memory
@@ -87,12 +88,12 @@ function discover(inst, a) {
           const code = [...insn, 0x90, 0x49, 0x75, (-(insn.length + 4)) & 0xFF, 0xC3];
           const at = a.code + 0x100 * slot++;
           mem.set(code, g2w(at));
-          const s0 = e.uop_cstat(37), i0 = e.uop_cstat(2);
+          const s0 = e.uop_cstat(37), i0 = e.uop_cstat(2), n0 = e.uop_cstat(38);
           const pc = e.uop_compile(at);
           if (!pc) continue;
           if (e.uop_cstat(37) - s0 !== 1) continue;
           const n = e.uop_cstat(2) - i0;
-          forms.push({ pfx: PFX[pi], op, reg: regs, mem: memForm, imm: n === 3, group: false });
+          forms.push({ pfx: PFX[pi], op, reg: regs, mem: memForm, imm: n === 3, group: false, native: e.uop_cstat(38) - n0 === 1 });
         }
       }
     }
@@ -249,6 +250,16 @@ function mxcsrCase(inst, a, nextCode) {
   return errs;
 }
 
+// Forms uop-tier-design 48 lowers to native 133 / 119 (with section 44's):
+// "pfx:op:r|m". A form that silently drops back to the handler-calling
+// 108/109 still passes the fuzz, so name them.
+const MUST_NATIVE = [
+  ':14:r', ':14:m', ':12:r', ':16:r', ':50:r', ':51:r', ':51:m', ':52:r', ':52:m', ':53:r', ':53:m',
+  ':5d:r', ':5d:m', ':5f:r', ':5f:m', ':c2:r', ':c2:m', ':c6:r', ':c6:m', ':54:m', ':55:m', ':56:m', ':57:m',
+  'f3:51:r', 'f3:52:r', 'f3:53:r', 'f3:5d:r', 'f3:5f:r', 'f3:c2:r',
+  ':58:r', ':58:m', ':59:r', ':59:m', ':5c:r', ':5c:m', ':5e:r', ':5e:m', ':12:m', ':16:m'];
+const formKey = (f) => `${f.pfx.map((b) => b.toString(16)).join('.')}:${f.op.toString(16)}:${f.mem ? 'm' : 'r'}`;
+
 async function main() {
   bench.ensureBuilt();
   const inst = await bench.newInstance();
@@ -258,6 +269,10 @@ async function main() {
   const nMem = forms.filter((f) => f.mem).length;
   console.log(`forms: ${forms.length} kind-34 forms (${nMem} memory, ${forms.filter((f) => f.imm).length} with imm8, ${forms.filter((f) => f.group).length} group)`);
   if (forms.length < 60) { console.log('FAIL: form discovery found too few forms'); process.exit(1); }
+  const nat = new Set(forms.filter((f) => f.native).map(formKey));
+  const missing = MUST_NATIVE.filter((k) => !nat.has(k));
+  console.log(`native forms: ${nat.size}${missing.length ? ' MISSING ' + missing.join(' ') : ''}`);
+  if (missing.length) { console.log('FAIL: forms not lowered native'); process.exit(1); }
   // code pages are a ring inside the arena below the stack (3584 pages): a
   // reused page is written, then invalidated as a guest code write would be
   let slot = 64;

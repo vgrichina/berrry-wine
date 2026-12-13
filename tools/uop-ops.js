@@ -34,7 +34,7 @@ const OPS = {
   41: K('ORI', 'dai'), 42: K('XORI', 'dai'), 43: K('SHL', 'daa'), 44: K('SHR', 'daa'), 45: K('SAR', 'daa'),
   46: K('MUL', 'daa'), 47: K('SEXT8', 'da'), 48: K('SEXT16', 'da'), 49: K('MERGE16L', 'daa'), 50: K('MERGE8H', 'daa'),
   51: K('BEQ', 'aat', { br: 1 }), 52: K('BLT', 'aat', { br: 1 }), 53: K('BGE', 'aat', { br: 1 }), 54: K('SLTU', 'daa'),
-  55: K('GETCF', 'd', { svc: 1 }), 56: K('RECF', 'iaaaia', { rec: 1 }), 57: K('BCC', 'it', { br: 1, svc: 1 }),
+  55: K('GETCF', 'd', {}), 56: K('RECF', 'iaaaia', { rec: 1 }), 57: K('BCC', 'it', { br: 1, svc: 1 }),
   58: K('CHK', 'x'), 59: K('MULOF', 'daa'), 60: K('EXTH', 'da'), 61: K('SLT', 'daa'), 62: K('GOTO', 't', { jmp: 1 }),
   63: K('EXITB', 'e', { exit: 1 }), 64: K('BNZL', 'at'), 65: K('SETSS', 'i', { rec: 1 }), 66: K('GETCC', 'di', { svc: 1 }),
   67: K('SPILL', 'aai', { svc: 1 }), 68: K('MULW', 'ddaai'), 69: K('SETMULF', 'iaa', { rec: 1 }), 70: K('DIVW', 'ddaaaix'),

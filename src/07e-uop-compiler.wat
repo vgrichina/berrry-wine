@@ -5499,6 +5499,32 @@
   ;;   119 MOVLPS 30 / MOVHPS 4 m64 load, ADD/MUL/DIV/SUBPS m128 8 9 15 16
   ;; and 133 takes ADD/MUL/DIV/SUBPS 8 9 15 16 and SHUFPS 7 between
   ;; registers (uop-tier-design 44)
+  ;; Subops 07d's ux-ps-op runs beyond section 44's set (133 between
+  ;; registers, 119 from m128; uop-tier-design 48): UNPCKLPS 3, SQRT/
+  ;; RSQRT/RCPPS 19-21, MAXPS 25, MINPS 26, CMPPS 31, and XORPS 1 / ANDPS /
+  ;; ANDNPS / ORPS 22-24 from m128 too; register only (lane
+  ;; 0, or a register-only opcode): MOVLHPS 4, SQRTSS 27 RSQRTSS 28 RCPSS
+  ;; 29, MOVMSKPS 32 (a general destination), MINSS 46 MAXSS 47 CMPSS 48,
+  ;; UNPCKHPS 49, MOVHLPS 50. UNPCKHPS m128 stays threaded (06c checks its
+  ;; alignment); SHUFPS m128 joins 119 too, and SHUFPS 7 between
+  ;; registers with an imm8 of 0. Off under --no-uop-sse-packed and under
+  ;; --uop-opt without 0x40000000 (S48).
+  (func $uc_sse48 (result i32)
+    (i32.and (i32.eq (global.get $uc_sse_native) (i32.const 1))
+             (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x40000000)) (i32.const 0))))
+  (func $uc_ssen_ps (param $sub i32) (param $mem i32) (result i32)
+    (if (i32.eqz (call $uc_sse48)) (then (return (i32.const 0))))
+    (if (i32.or (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 3)) (i32.eq (local.get $sub) (i32.const 7)))
+                        (i32.eq (local.get $sub) (i32.const 31)))
+                (i32.or (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 19)) (i32.const 6))
+                                (i32.eq (local.get $sub) (i32.const 1)))
+                        (i32.lt_u (i32.sub (local.get $sub) (i32.const 25)) (i32.const 2))))
+      (then (return (i32.const 1))))
+    (if (local.get $mem) (then (return (i32.const 0))))
+    (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 4)) (i32.eq (local.get $sub) (i32.const 32)))
+            (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 27)) (i32.const 3))
+                    (i32.lt_u (i32.sub (local.get $sub) (i32.const 46)) (i32.const 5)))))
+
   (func $uc_ssen_op (param $R i32) (result i32)
     (local $sub i32) (local $form i32)
     (if (i32.eqz (global.get $uc_sse_native)) (then (return (i32.const 0))))
@@ -5507,9 +5533,17 @@
     ;; an imm8 form keeps the handler, but for SHUFPS between registers
     ;; (133, the imm8 in its k word)
     (if (i32.ne (i32.and (i32.load offset=12 (local.get $R)) (i32.const 0xFF0000)) (i32.const 0))
-      (then (return (select (i32.const 133) (i32.const 0)
-                            (i32.and (i32.and (i32.eqz (local.get $form)) (i32.eq (local.get $sub) (i32.const 7)))
-                                     (i32.ne (global.get $uc_sse_native) (i32.const 2)))))))
+      (then
+        (if (i32.and (i32.eqz (local.get $form)) (i32.eq (local.get $sub) (i32.const 7)))
+          (then (return (select (i32.const 133) (i32.const 0) (i32.ne (global.get $uc_sse_native) (i32.const 2))))))
+        ;; SHUFPS m128, CMPPS, CMPSS (S48): the predicate / imm8 rides along
+        (if (i32.or (i32.eqz (call $uc_sse48))
+                    (i32.eqz (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 7)) (i32.eq (local.get $sub) (i32.const 31)))
+                                     (i32.eq (local.get $sub) (i32.const 48)))))
+          (then (return (i32.const 0))))))
+    (if (call $uc_ssen_ps (local.get $sub) (i32.ne (local.get $form) (i32.const 0)))
+      (then (return (select (i32.const 133) (select (i32.const 0) (i32.const 119) (i32.eq (local.get $form) (i32.const 2)))
+                            (i32.eqz (local.get $form))))))
     (if (i32.eqz (local.get $form))
       (then
         (if (i32.eqz (local.get $sub)) (then (return (i32.const 120))))
@@ -5576,7 +5610,9 @@
         (local.set $w (i32.load offset=12 (local.get $R)))
         (local.set $a (call $uc_aN (i32.and (local.get $w) (i32.const 0x70))))
         (local.set $b (call $uc_aN (i32.shl (i32.and (local.get $w) (i32.const 7)) (i32.const 4))))
-        (if (i32.eq (local.get $nat) (i32.const 132))
+        ;; CVTTSS2SI 132, MOVMSKPS (133 sub 32): a general destination
+        (if (i32.or (i32.eq (local.get $nat) (i32.const 132))
+                    (i32.and (i32.eq (local.get $nat) (i32.const 133)) (i32.eq (local.get $sub) (i32.const 32))))
           (then (local.set $a (call $uc_aR (i32.and (i32.shr_u (local.get $w) (i32.const 4)) (i32.const 7))))))
         (if (i32.or (i32.eq (local.get $nat) (i32.const 130)) (i32.eq (local.get $nat) (i32.const 131)))
           (then (local.set $b (call $uc_aR (i32.and (local.get $w) (i32.const 7))))))

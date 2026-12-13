@@ -507,3 +507,21 @@ it compiles 181K programs (96% recompiles of evicted heads).
 
 engine.dll+0x10424ac0 (9.9% of no-verdict work) is entered 1710 times per
 epoch from the desk and never bumped.
+
+## The last slow SSE and GETCF, in the tier (2026-12-13, ut-sse)
+
+[uop-tier-design.md §48](../uop-tier-design.md) has the detail. Census of window 1600..1700:
+- **What still went through a handler:** 5.1 M kind-34 executions. SHUFPS between registers with imm8 0 was 53%: §44's rule let only a nonzero imm8 run native. CMPPS and MOVMSKPS were 21% each.
+- **GETCF:** 6.74 M per 100 batches, 57% of them in qsort's copy loop (`msvcr70+0x7c00306a`'s program). Each one left `$uop_fast` for `$get_cf`.
+
+All of it now runs native behind `--uop-opt` 0x40000000 (S48), which is on by default:
+- **SSE sites:** 3117 of 3117 kind-34 sites are native (2980 before).
+- **Service calls:** 296.1 M → 268.7 M.
+- **instructions:u:** 180.78 G → 173.72 G over 1500..1800 (**−3.90%**). The null arm differs by −0.04%, and the frames are identical.
+
+What is left in the service exits:
+- 4.74 M window misses of the native SSE memory ops
+- ICHK and EXITI, 2.44 M each
+- BCC, 1.56 M
+
+Evidence: `scratch/runs/20261213T2004Z-ut-sse/`.
