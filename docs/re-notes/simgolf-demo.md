@@ -2206,3 +2206,22 @@ renderer root fix, second original, cross-course A/B or placement is claimed.
 Node24 locked full build, eleven focused checks, native PE/TIDs1..16 and LoadPE
 pass. Original native/outer/Chrome0, null signals, memory ACK/no pin; individual
 render/audio ACKs null. EA/local-only and every frozen action remain unchanged.
+
+### 2026-12-13 — first tee blocked by black Ravenwood Farms terrain (5176)
+
+[Bounded first-tee attempt](simgolf-visible-course-first-tee-5176-20261213.md):
+the actual 5164 guard and finite 59d4/8274 observers were reused, with one
+authored control proving the actual command entry, composed-frame geometry,
+balanced mouse/Enter consumption and no post-Stop guarded contact. The sole
+fresh published06d999b1/c84661a8 original naturally reached Ravenwood Farms MC,
+120,000 cash, with black terrain in successive neutral captures. Zero guest
+inputs, Build/Tees selections or tee attempts; no clear plot could be selected.
+Initial 278,454 nonblack GL stores and 292,550 nonblack full-window stores precede
+declining output and retained partial-copy coordinates, but no wrong operation,
+causal renderer RED, semantic fix or cross-course A/B is established. Cause
+UNKNOWN. Historical startup faults did not reproduce. Native0/Chrome0 and Stop
+memory release are recorded; the outer wrapper separately reports SIGTERM just
+after native0, sender UNKNOWN, without reinterpreting historical5116. Three
+native scopes closed/no recorded leak/83 recorded PIDs absent. 160 source,
+nine compiler and 1,763 media pins passed; no fresh full-build claim. EA/local-only
+and every frozen action remain unchanged.
