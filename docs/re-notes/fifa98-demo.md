@@ -1094,3 +1094,23 @@ Zero S/direction runs; first controlled-player response and assignment remain
 unverified. No emulator RED, production fix or postfix original follows.
 Normal native/Chrome exit 0, Stop memory ACK and recorded runtime PID absence
 pass; a separate outer-flock SIGTERM has unknown cause. CI remains unverified.
+
+## 2026-12-13 live-direction path prepared; original stops at Team Select
+
+[Live-direction preparation and Team Select limitation](fifa98-live-first-player-direction-20261213.md).
+The actual exported next-input path now permits a fresh live England-player
+review to authorize one balanced direction directly, without stationary kickoff
+or a selected ring. Four full entry/route/stage virtual-time replays pass,
+including introduction → live direction and stationary S → direction.
+These are simulation receipts, not control proof.
+
+The sole original reaches England/Italy but its one 87.550-ms confirmation
+does not advance Team Select in 129 current observations over 30.465 seconds.
+Both ordinary click edges reach the guest WndProc at (609,393); retained main
+game mouse-reader samples remain released and no target acceptance follows.
+Exact cause/emulator defect remains unproved. No arrow, Play, S or direction
+runs; no repair, restart or postfix original. Requested player response remains
+unachieved. Stop releases memory; Chrome exits 0; native/outer exit 1 for the
+run-only route assertion with null signals/cancellation cause, no tracked leak,
+and all 41 recorded runtime PIDs absent. Evidence:
+`scratch/runs/fifa98-live-first-player-direction-20261213T4976/`.
