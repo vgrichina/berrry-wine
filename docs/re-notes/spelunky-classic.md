@@ -2157,3 +2157,9 @@ same time, alternating which started first.
   `--gml-diff` is the differential test.
 - PNG frames on the null executor are blank, so pixel identity is not shown
   here.
+
+## µop hot loops and JIT ceiling (2026-12-12, uop-jit-bench)
+
+The GameMaker runner's hot code is interpreter-shaped: in the top 10 programs (39% of window µops), 65% of memory µops hit the stack,
+and there are 32 call/ret exits per 1000 µops (the highest in the set). Stack-slot µops are 18.2% of all µops, and
+ret/indirect targets are 82% stable. This makes it the best candidate for stack promotion and return-address-guarded inlining. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.

@@ -1570,3 +1570,11 @@ and board watcher closed. Native supervision and the enclosing tool both
 exited 0, with no tracked leaks and all tracked PIDs absent. No Boat box was
 created: box ID/state/expiry/stop receipt are all null. This is bounded
 compatibility evidence, not a performance result.
+
+## µop hot loops and JIT ceiling (2026-12-12, uop-jit-bench)
+
+In the census window (batches 4900-5000), the top 10 µop programs cover 56% of executed µops, and the top 50 cover 87%. #1 (18.5%) is a byte-stream
+decoder at 0x7c0063. It keeps its loop state in stack slots [esp+0x24]/[esp+0x18]/[esp+0x38], read-modify-written every
+iteration. EBP is the output pointer, not a frame. The loops run 1.5K-6K iterations per enter, there is no x87, and 99.3% of µops are
+natively translatable. Guards: constant ESP at exits 99.97%, ret/indirect target stable 91.8%, JTBL index stable 98.9%. An
+AOT wasm-function-per-program ceiling (regs, flags and window in locals) cut the window's instructions by 3.6% (3 reps, exact logs); cycles were within noise (median -0.6%). Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.

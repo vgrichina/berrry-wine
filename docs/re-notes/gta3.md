@@ -1226,3 +1226,8 @@ Superseded: `gta3` is registered (portable-1.0 section) and its
 The bridge intro after New Game is mission script, not CCutsceneMgr, so no
 key skips it ("Input and the intro scene" above). See
 [docs/skip-intro.md](../skip-intro.md).
+
+## µop hot loops (2026-12-12, uop-jit-bench)
+
+The profile is flat (top 10 programs = 33% of window µops) with short programs (138 µops per enter) and heavy call/ret traffic (16.6 exits per
+1000 µops). 23% of µops are x87, so a JIT that does not translate x87 reaches only 75.5% of the work. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.

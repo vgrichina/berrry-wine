@@ -46,6 +46,8 @@
 (include "07c-block-exec.wat")
 (include "07d-uop-engine.wat")
 (include "07e-uop-compiler.wat")
+(include "07j-uop-jit.wat")
+(include "07k-uop-jit-gen.wat")
 (include "08-pe-loader.wat")
 (include "08b-dll-loader.wat")
 (include "08c-ne-loader.wat")

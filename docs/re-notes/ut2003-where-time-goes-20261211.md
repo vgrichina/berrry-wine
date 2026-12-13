@@ -478,3 +478,9 @@ Threaded x86 instructions by verdict:
     (5 instructions, 6.5% of entries, entered from the desk).
   - The SSE block at 26%.
   - Short poor traces.
+
+## µop hot loops and JIT ceiling (2026-12-12, uop-jit-bench)
+
+The profile is flat (top 10 = 33%, top 50 = 62% of window µops). Programs are short (102 µops per enter) and x87 is 13.4% of µops. Guards:
+ret/indirect target stable only 65.9%, JTBL index stable 31.7%, and 14% of non-stack accesses land in the stack window. That is the
+weakest case for speculation in the set. Evidence: `scratch/runs/20261212T1600Z-uop-jit-bench/`; design write-up in docs/uop-tier-design.md §41.
