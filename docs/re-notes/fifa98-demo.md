@@ -1064,3 +1064,18 @@ wait and raw closing image. No Friendly/arrow/Play/S/direction runs; no emulator
 RED, production fix, postfix original or retry is justified. Stop memory ACK,
 Chrome0/native1/outer1 and recorded PID absence pass. Handoff is replay-tested;
 live kickoff, assignment and player response remain unverified. CI unverified.
+
+## 2026-12-13 reviewed activation route reaches pitch introduction
+
+[The 4952 reviewed activation run](fifa98-reviewed-menu-activation-kickoff-20261213.md)
+adds a narrowly reviewed optional second Main Menu activation, with finite
+advance/stays/missing-review/changed-image checks. Its sole admitted current
+published original advances after the first click, so no second is needed.
+Friendly, England/Italy confirmation, one first-row left arrow and the repaired
+live Stadium handoff lead to one Play and the pitch introduction. The inherited
+30-second kickoff review expires while players are still running into position,
+before verified centre kickoff; no S or direction runs. This is a run-only
+review-window limit, with no emulator RED, production fix or postfix original.
+Kickoff, assignment and first-player response remain unverified. Normal Stop,
+memory release, Chrome/native/outer exit 0 and recorded PID absence pass;
+CI remains unverified.
