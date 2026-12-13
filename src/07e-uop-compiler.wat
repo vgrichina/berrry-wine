@@ -232,14 +232,15 @@
   (global $uc_intx     (mut i32) (i32.const 1))
   (global $uc_icall    (mut i32) (i32.const 0))
   (global $uc_iat      (mut i32) (i32.const 0))
-  ;; --uop-sse: the XMM forms 06c runs (kind 34, $uc_sse_decode). Off by
-  ;; default; uop_cstat 37 counts the sites installed programs kept.
-  (global $uc_sse      (mut i32) (i32.const 0))
+  ;; The XMM forms 06c runs (kind 34, $uc_sse_decode). On by default since
+  ;; 2026-12-12 (--no-uop-sse turns it off; docs/uop-tier-design.md §43);
+  ;; uop_cstat 37 counts the sites installed programs kept.
+  (global $uc_sse      (mut i32) (i32.const 1))
   (global $uc_n_sse    (mut i32) (i32.const 0))
-  ;; --uop-sse-native (with --uop-sse): the hot forms as native 07d ops
-  ;; 120-141 ($uc_ssen_op) instead of 108-110's handler call. Off by
-  ;; default; uop_cstat 38 counts the native sites installed programs kept.
-  (global $uc_sse_native (mut i32) (i32.const 0))
+  ;; With $uc_sse: the hot forms as native 07d ops 120-142 ($uc_ssen_op)
+  ;; instead of 108-110's handler call. On by default since 2026-12-12
+  ;; (--no-uop-sse-native); uop_cstat 38 counts the native sites kept.
+  (global $uc_sse_native (mut i32) (i32.const 1))
   (global $uc_n_ssen   (mut i32) (i32.const 0))
   ;; --no-uop-mmx turns kind 27 (MMX) off: on by default.
   (global $uc_mmx      (mut i32) (i32.const 1))
@@ -676,6 +677,16 @@
             (if (i32.eq (local.get $v) (i32.const 16)) (then (local.set $pfx (i32.const 1))))))))
     (if (i32.ne (call $uc_rd8 (local.get $q)) (i32.const 0x0F)) (then (return (i32.const 0))))
     (local.set $op (call $uc_rd8 (i32.add (local.get $q) (i32.const 1))))
+    ;; no prefix: $uc_sse_desc takes only 10-17, 28-2F, 50-5F, C2 and C6, so
+    ;; the common 0F forms (Jcc rel32, SETcc, MOVZX, IMUL...) leave here
+    (if (i32.eqz (local.get $pfx))
+      (then
+        (if (i32.or (i32.or (i32.lt_u (local.get $op) (i32.const 0x10))
+                            (i32.and (i32.ge_u (local.get $op) (i32.const 0x18)) (i32.lt_u (local.get $op) (i32.const 0x28))))
+                    (i32.or (i32.and (i32.ge_u (local.get $op) (i32.const 0x30)) (i32.lt_u (local.get $op) (i32.const 0x50)))
+                            (i32.and (i32.ge_u (local.get $op) (i32.const 0x60))
+                                     (i32.and (i32.ne (local.get $op) (i32.const 0xC2)) (i32.ne (local.get $op) (i32.const 0xC6))))))
+          (then (return (i32.const 0))))))
     (local.set $m (call $uc_rd8 (i32.add (local.get $q) (i32.const 2))))
     (local.set $mem (i32.ne (i32.shr_u (local.get $m) (i32.const 6)) (i32.const 3)))
     (local.set $reg (i32.and (i32.shr_u (local.get $m) (i32.const 3)) (i32.const 7)))
@@ -911,8 +922,12 @@
       (local.set $b (call $uc_rd8 (local.get $p)))
       (br $pl)))
     ;; 34 SSE: a mandatory 66 / F3 / F2 (or none) and 0F, before the REP
-    ;; and F2 refusals below
-    (if (global.get $uc_sse)
+    ;; and F2 refusals below. Only a 0F or F2 byte can start one ($uc_sse_decode
+    ;; answers 0 for anything else): testing it here keeps the call off every
+    ;; other scanned instruction, which an app recompiling all the time
+    ;; (Spelunky Classic's GM8 thread) paid for in every window (§43.3).
+    (if (i32.and (global.get $uc_sse)
+                 (i32.or (i32.eq (local.get $b) (i32.const 0x0F)) (i32.eq (local.get $b) (i32.const 0xF2))))
       (then
         (if (call $uc_sse_decode (local.get $R) (local.get $p) (local.get $b) (local.get $rep) (local.get $v))
           (then (return)))))
@@ -7686,13 +7701,18 @@
   ;;   4  the nocall retry keeps the head's own call (mode 2), so a head that
   ;;      IS a call compiles, its callee followed and every other call cut,
   ;;      instead of declining head-unsupported
-  ;;   8  (opt-in, --uop-retry-ladder=15) halve on loop-too-big too: a hot
+  ;;   8  (default since 2026-12-12, §43) halve on loop-too-big too: a hot
   ;;      inner loop nested in an outer one whose region passes MAX_LOOP
   ;;      (Spelunky HD's mixer, 0x493830 inside 0x4933e0's channel loop)
-  ;;      compiles once the outer back edge is past the span, a side exit
+  ;;      compiles once the outer back edge is past the span, a side exit.
+  ;;      Only where calls are not followed (no call met, or the nocall
+  ;;      rungs): halving a calls-followed region on loop-too-big replaced
+  ;;      full-span nocall programs with half-span ones, +0.24% instructions
+  ;;      on StarCraft (§43.3), while the nocall rungs still rescue the heads
+  ;;      that would otherwise decline.
   ;; 0 is the pre-section-24 order exactly: calls followed, then every call
   ;; cut, at each span, halving on scan-limit only.
-  (global $uc_ladder (mut i32) (i32.const 7))
+  (global $uc_ladder (mut i32) (i32.const 15))
   (global $uc_ladder_n (mut i32) (i32.const 0))   ;; compiles whose calls-followed attempt failed
   (global $uc_ladder_ok0 (mut i32) (i32.const 0)) ;; ... then succeeded with calls followed (halved)
   (global $uc_ladder_ok1 (mut i32) (i32.const 0)) ;; ... with only the icall sites cut
@@ -7709,11 +7729,15 @@
     (if (global.get $uop_census)
       (then (call $uop_census_ev (i32.const 18) (local.get $eip) (local.get $mode) (local.get $err) (global.get $uc_span)))))
   (func $uc_halve_on (param $err i32) (result i32)
-    (i32.or (i32.or (i32.eq (local.get $err) (i32.const 1))
-                    (i32.and (i32.eq (local.get $err) (i32.const 8))
-                             (i32.ne (i32.and (global.get $uc_ladder) (i32.const 2)) (i32.const 0))))
+    (i32.or (call $uc_halve_on_calls (local.get $err))
             (i32.and (i32.eq (local.get $err) (i32.const 5))
                      (i32.ne (i32.and (global.get $uc_ladder) (i32.const 8)) (i32.const 0)))))
+  ;; rungs 1-2 (calls followed): scan-limit, and unreached-block under bit 2;
+  ;; never loop-too-big, which the nocall rungs handle at the full span first
+  (func $uc_halve_on_calls (param $err i32) (result i32)
+    (i32.or (i32.eq (local.get $err) (i32.const 1))
+            (i32.and (i32.eq (local.get $err) (i32.const 8))
+                     (i32.ne (i32.and (global.get $uc_ladder) (i32.const 2)) (i32.const 0)))))
 
   ;; formLoop + lower for the head at eip: 0, or a decline reason.
   (func $uc_lower_head (param $eip i32) (result i32)
@@ -7785,7 +7809,7 @@
             (if (i32.eqz (local.get $e1))
               (then (local.set $mode (i32.const 1)) (local.set $err (i32.const 0)) (br $done)))))
         (br_if $ad (i32.eqz (i32.and (global.get $uc_ladder) (i32.const 2))))
-        (br_if $ad (i32.eqz (i32.or (call $uc_halve_on (local.get $err)) (call $uc_halve_on (local.get $e1)))))
+        (br_if $ad (i32.eqz (i32.or (call $uc_halve_on_calls (local.get $err)) (call $uc_halve_on_calls (local.get $e1)))))
         (br_if $ad (i32.le_u (global.get $uc_span) (global.get $UC_SPAN_MIN)))
         (global.set $uc_span (i32.shr_u (global.get $uc_span) (i32.const 1)))
         (local.set $err (call $uc_attempt (local.get $eip) (i32.const 0)))

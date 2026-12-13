@@ -87,15 +87,16 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   //                 the thunk zone stays an exit.
   const icallWanted = () => uopWanted() && (hasFlag('uop-icall') || (appPolicy() || {}).uopIcall === true);
   const iatWanted = () => uopWanted() && (hasFlag('uop-iat') || (appPolicy() || {}).uopIat === true);
-  //   --uop-sse     the XMM forms (07e kind 34): each instruction one 07d op
-  //                 calling the 06c handler the threaded decoder picks, a
-  //                 memory form proved in a window first.
-  const sseWanted = () => uopWanted() && (hasFlag('uop-sse') || (appPolicy() || {}).uopSse === true);
-  //   --uop-sse-native (with --uop-sse) the hot XMM forms as 07d ops of
-  //                 their own (120-142), the 06c arm inline, no handler call
-  const sseNativeWanted = () => sseWanted() && (hasFlag('uop-sse-native') || (appPolicy() || {}).uopSseNative === true);
-  const WIDEN = [['set_uop_icall', icallWanted], ['set_uop_iat', iatWanted],
-    ['set_uop_sse', sseWanted], ['set_uop_sse_native', sseNativeWanted]];
+  // SSE (07e kind 34), on by default since 2026-12-12 (docs/uop-tier-design.md
+  // §43): each XMM instruction one 07d op calling the 06c handler the
+  // threaded decoder picks, a memory form proved in a window first.
+  // --no-uop-sse (or `uopSse: false` on the app) turns it off; --uop-sse is
+  // accepted and changes nothing. The hot forms are 07d ops of their own
+  // (120-142, the 06c arm inline, no handler call) unless --no-uop-sse-native
+  // (`uopSseNative: false`). Compile-time per instance, so inherited.
+  const sseWanted = () => uopWanted() && !hasFlag('no-uop-sse') && (appPolicy() || {}).uopSse !== false;
+  const sseNativeWanted = () => sseWanted() && !hasFlag('no-uop-sse-native') && (appPolicy() || {}).uopSseNative !== false;
+  const WIDEN = [['set_uop_icall', icallWanted], ['set_uop_iat', iatWanted]];
   // MMX (07e kind 27, on by default; --no-uop-mmx or `uopMmx: false` on the
   // app turns it off): MMX instructions lowered into the program over the
   // per-thread $MMX_FILE instead of declining the head. --uop-mmx=decline
@@ -164,7 +165,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --no-uop-retry-ladder / --uop-retry-ladder=N: what 07e $uc_lower_head
   // tries after a failed calls-followed attempt (a mask: 1 cut only the
   // icall sites, 2 halve the span first, 4 keep a call head's own call in
-  // the nocall retry; 0 the pre-section-24 order). docs/uop-tier-design.md §24.
+  // the nocall retry, 8 halve on loop-too-big too; 0 the pre-section-24
+  // order). The wasm default is 15 since 2026-12-12 (§43); a bare
+  // --uop-retry-ladder means 15. docs/uop-tier-design.md §24.
   // --uop-opt=MASK: the stacked optimizer passes (07d $uop_opt; bits in
   // docs/design/uop-optimizer-pipeline.md §10.1), each its own bit, default 0.
   // High bits: 0x10000 V2c, 0x20000/0x40000 C3r/C3e, 0x80000 X87N, 0x100000
@@ -181,7 +184,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const UOP_XRANGE = (() => { const v = getArg('uop-xrange', null); if (!v || v === 'true') return null;
     const [lo, hi] = v.split(':').map(t => Number(t) >>> 0); return [lo, hi]; })();
   const UOP_RETRY_LADDER = hasFlag('no-uop-retry-ladder') ? 0
-    : (() => { const v = getArg('uop-retry-ladder', null); return v === null ? null : v === 'true' ? 7 : Number(v) | 0; })();
+    : (() => { const v = getArg('uop-retry-ladder', null); return v === null ? null : v === 'true' ? 15 : Number(v) | 0; })();
   // --uop-census: log every head's verdict (installed / declined + reason),
   // every poor retirement and code-write kill with the program's counts, every
   // flush, and the live programs at exit. The records go through log_i32, so
@@ -449,6 +452,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_muldiv', muldivMask());
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
+    inheritWasm('set_uop_sse', sseWanted() ? 1 : 0);
+    inheritWasm('set_uop_sse_native', sseNativeWanted() ? 1 : 0);
     if (traceWanted()) {
       if (TRACE_LIMITS.some(Boolean)) inheritWasm('set_uop_trace_limits', ...TRACE_LIMITS);
     }
@@ -515,6 +520,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_HEADS && available('set_uop_heads')) set('set_uop_heads', UOP_HEADS[0], UOP_HEADS[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
+      if (available('set_uop_sse')) set('set_uop_sse', sseWanted() ? 1 : 0);
+      if (available('set_uop_sse_native')) set('set_uop_sse_native', sseNativeWanted() ? 1 : 0);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
       if (available('set_uop_mmx')) set('set_uop_mmx', mmxMode());
       if (available('set_uop_rep')) set('set_uop_rep', repWanted() ? 1 : 0);

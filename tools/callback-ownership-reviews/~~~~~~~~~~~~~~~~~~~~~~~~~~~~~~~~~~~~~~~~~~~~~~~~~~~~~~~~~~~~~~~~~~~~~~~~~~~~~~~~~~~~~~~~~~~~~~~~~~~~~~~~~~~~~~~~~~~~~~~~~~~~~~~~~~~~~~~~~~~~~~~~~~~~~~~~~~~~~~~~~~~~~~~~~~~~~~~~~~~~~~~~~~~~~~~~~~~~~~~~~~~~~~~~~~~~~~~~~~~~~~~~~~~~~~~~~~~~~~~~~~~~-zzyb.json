@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "109a2417c0c45921053fbf3e37195eb03166ca901b242b9cde5289896bc1199f",
+      "sha256": "15c0ae2eade84552bd4b622acbec7e0dc632700ff87f67f2ceeff2dae399cc98",
+      "reason": "Review 20261212 uop-sse: launch-time uop policy only. set_uop_sse / set_uop_sse_native are now called with their effective value (default 1, ?no-uop-sse / ?no-uop-sse-native give 0) on the main instance and the guest Worker; set_uop_opt is called only for an explicit ?uop-opt, and spawned threads inherit the module's effective mask (get_uop_opt) instead of 0. Same setters, same order, before the first batch; no callback, frame, scheduling or lifetime change."
+    }
+  ]
+}

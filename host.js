@@ -3538,22 +3538,28 @@ class WineAssembly {
     const aggressiveStack = (uop && (this.aggressiveStack === true ||
       (window.WineSuperops && window.WineSuperops.aggressiveStack === true))) ? 1 : 0;
     if (this.instance.exports.set_aggressive_stack) this.instance.exports.set_aggressive_stack(aggressiveStack);
-    // ?uop-sse: kind 34, the XMM forms in the tier (opt-in, compile-time).
-    const uopSse = (uop && window.WineSuperops && window.WineSuperops.uopSse === true) ? 1 : 0;
-    if (uopSse && this.instance.exports.set_uop_sse) this.instance.exports.set_uop_sse(1);
+    // Kind 34, the XMM forms in the tier (compile-time; on by default since
+    // 2026-12-12, ?no-uop-sse turns it off: docs/uop-tier-design.md §43).
+    const uopSse = (uop && !(window.WineSuperops && window.WineSuperops.uopSse === false)) ? 1 : 0;
+    if (this.instance.exports.set_uop_sse) this.instance.exports.set_uop_sse(uopSse);
     // ?uop-mmx=decline (2) / ?no-uop-mmx (0): kind 27, MMX in the tier
     // (compile-time, default 1 = lowered).
     const uopMmxArg = window.WineSuperops && window.WineSuperops.uopMmx;
     const uopMmx = (uop && (uopMmxArg === 0 || uopMmxArg === 2)) ? uopMmxArg : 1;
     if (uopMmx !== 1 && this.instance.exports.set_uop_mmx) this.instance.exports.set_uop_mmx(uopMmx);
-    // ?uop-opt=MASK: the stacked optimizer passes (07d $uop_opt; opt-in,
-    // compile-time, default 0).
-    const uopOpt = (uop && window.WineSuperops && Number.isFinite(window.WineSuperops.uopOpt))
-      ? (window.WineSuperops.uopOpt >>> 0) : 0;
-    if (uopOpt && this.instance.exports.set_uop_opt) this.instance.exports.set_uop_opt(uopOpt);
-    // ?uop-sse-native (with ?uop-sse): the hot XMM forms as native 07d ops.
-    const uopSseNative = (uopSse && window.WineSuperops.uopSseNative === true) ? 1 : 0;
-    if (uopSseNative && this.instance.exports.set_uop_sse_native) this.instance.exports.set_uop_sse_native(1);
+    // ?uop-opt=MASK: the stacked optimizer passes (07d $uop_opt, compile-time).
+    // Without it the module's default mask stands, and that mask (not 0) is
+    // what spawned threads inherit below: recording 0 ran every guest thread
+    // with the optimizer off.
+    const uopOptArg = (uop && window.WineSuperops && Number.isFinite(window.WineSuperops.uopOpt))
+      ? (window.WineSuperops.uopOpt >>> 0) : null;
+    if (uopOptArg !== null && this.instance.exports.set_uop_opt) this.instance.exports.set_uop_opt(uopOptArg);
+    const uopOpt = uopOptArg !== null ? uopOptArg
+      : (this.instance.exports.get_uop_opt ? (this.instance.exports.get_uop_opt() >>> 0) : 0);
+    // The hot XMM forms as native 07d ops (with kind 34; on by default,
+    // ?no-uop-sse-native turns it off).
+    const uopSseNative = (uopSse && !(window.WineSuperops && window.WineSuperops.uopSseNative === false)) ? 1 : 0;
+    if (this.instance.exports.set_uop_sse_native) this.instance.exports.set_uop_sse_native(uopSseNative);
     // The budget clock (05-alu $branch_clock): one block of budget per executed
     // x86 branch instead of per decoded block end. See index.html for why the
     // browser wants it; ?block-clock is the A/B arm.
@@ -3642,16 +3648,16 @@ class WineAssembly {
       if (this.instance.exports.set_aggressive_stack) {
         await this.guestWorker.callExport('set_aggressive_stack', aggressiveStack);
       }
-      if (uopSse && this.instance.exports.set_uop_sse) {
+      if (this.instance.exports.set_uop_sse) {
         await this.guestWorker.callExport('set_uop_sse', uopSse);
       }
       if (uopMmx !== 1 && this.instance.exports.set_uop_mmx) {
         await this.guestWorker.callExport('set_uop_mmx', uopMmx);
       }
-      if (uopOpt && this.instance.exports.set_uop_opt) {
+      if (uopOptArg !== null && this.instance.exports.set_uop_opt) {
         await this.guestWorker.callExport('set_uop_opt', uopOpt);
       }
-      if (uopSseNative && this.instance.exports.set_uop_sse_native) {
+      if (this.instance.exports.set_uop_sse_native) {
         await this.guestWorker.callExport('set_uop_sse_native', uopSseNative);
       }
       if (this.instance.exports.set_branch_clock) {

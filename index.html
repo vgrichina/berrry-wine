@@ -2700,9 +2700,9 @@ Resource-aware Win98 emulator
     // ?aggressive-stack: the uop tier also elides push/pop pairs nothing can
     // observe (opt-in, compile-time; read at launch, host.js).
     if (new URLSearchParams(location.search).has('aggressive-stack')) window.WineSuperops.aggressiveStack = true;
-    // ?uop-sse: the uop tier also takes the XMM forms (07e kind 34; opt-in,
-    // compile-time; read at launch, host.js).
-    if (new URLSearchParams(location.search).has('uop-sse')) window.WineSuperops.uopSse = true;
+    // ?no-uop-sse: the uop tier leaves the XMM forms to threaded code (07e
+    // kind 34 is on by default since 2026-12-12; read at launch, host.js).
+    if (new URLSearchParams(location.search).has('no-uop-sse')) window.WineSuperops.uopSse = false;
     // ?uop-mmx=decline / ?no-uop-mmx: MMX in the uop tier (07e kind 27, on by
     // default). decline refuses every MMX instruction (reason 28, the CLI's
     // --uop-mmx=decline A/B control); no-uop-mmx turns kind 27 off. Read at
@@ -2715,8 +2715,9 @@ Resource-aware Win98 emulator
       const uopOptArg = Number(new URLSearchParams(location.search).get('uop-opt'));
       if (Number.isFinite(uopOptArg)) window.WineSuperops.uopOpt = uopOptArg >>> 0;
     }
-    // ?uop-sse-native (with ?uop-sse): the hot XMM forms as native 07d ops.
-    if (new URLSearchParams(location.search).has('uop-sse-native')) window.WineSuperops.uopSseNative = true;
+    // ?no-uop-sse-native: the XMM forms call their 06c handlers instead of the
+    // native 07d ops (on by default).
+    if (new URLSearchParams(location.search).has('no-uop-sse-native')) window.WineSuperops.uopSseNative = false;
     // ?branch-clock / ?block-clock: which budget clock the guest runs on
     // (05-alu $branch_clock; read at launch, host.js). Opt-in: ?uop-opt's
     // trace cut exits, RET exit and seam accounting compile only under it
