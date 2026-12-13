@@ -454,6 +454,9 @@ async function main() {
     // paging-exec.js, slices it ran, and faults the compiled path replayed.
     console.log(`  paged (whole run): compiles ${s.cache.pagedCompiles}, refused ${s.cache.pagedRefusals}, `
       + `paging-exec slices ${s.pagedOracle}, replays ${s.pagedReplays}, spaces ${s.cache.spaces.size}, volatile pages ${s.cache.pagedVolatilePages}`);
+    console.log(`  paging-exec slice sites: ${[...(s.pagedOracleSites || new Map())].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} x${n}`).join(', ')}`);
+    console.log(`  paged replays by kind: ${Object.entries(s.pagedReplayKinds || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}; `
+      + `in the module (fix 31): INT n ${s.vm.exports.pg_wint()}, IRET ${s.vm.exports.pg_wiret()}`);
     // Why a store into cached code was not repaired in place (an "smc2
     // flush"): CodeCache.decline's reasons, keyed with the written range.
     const why = [...(s.stats().repairWhy || [])].sort((a, b) => b[1] - a[1]).slice(0, 6);

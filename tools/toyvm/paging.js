@@ -142,6 +142,8 @@ function savedGlobals(isa, state, fpu) {
     && !['esb', 'csb', 'ssb', 'dsb', 'fsb', 'gsb'].includes(x));
   return regs.map(x => [x, 'i32']).concat(fpu.map(x => [x, 'f64']));
 }
+// Paged block heads between restart marks ($pg_head): TOYVM_PAGED_HEAD_EVERY.
+const PAGED_HEAD_EVERY = Math.max(1, Number(process.env.TOYVM_PAGED_HEAD_EVERY || 8));
 const isHot = ([x, t]) => t === 'f64' || HOT.has(x);
 // The VGA control block's live bytes: everything up to the last graphics
 // controller register (isa.js VGA_CTL_GC, nine words). The checkpoint copies
@@ -273,8 +275,40 @@ ${saved.map(([x,t]) => `(global $pg_save_${x} (mut ${t}) (${t}.const 0))`).join(
 (global $pg_insn_ip (mut i32) (i32.const 0))
 (func $pg_mark_insn (param $ip i32)
   (global.set $pg_insn_ip (local.get $ip))
+  (global.set $pg_heads (i32.const 0))
   (call $pg_checkpoint_hot))
 (func (export "pg_insn_ip") (result i32) (global.get $pg_insn_ip))
+;; The slice's own entry checkpoint (dos-loop.js runPaged) names its ip too: a
+;; rollback before the first mark must not resume at the last slice's.
+(func (export "pg_set_insn_ip") (param $ip i32)
+  (global.set $pg_insn_ip (local.get $ip)) (global.set $pg_heads (i32.const 0)))
+;; A block head other than a program's entry (compile.js, emit.js pg_head)
+;; marks only every ${PAGED_HEAD_EVERY}th time one is passed, or once the journal holds a
+;; quarter of its room: a fault rolls back to the last mark taken, up to that
+;; many blocks earlier, and the host replays from there (Quake: the hot
+;; checkpoint was 10-15% of its CPU at every head).
+(global $pg_heads (mut i32) (i32.const 0))
+(func (export "pg_heads") (result i32) (global.get $pg_heads))
+(func $pg_head_mark (param $ip i32)
+  (if (i32.or (i32.ge_u (global.get $pg_heads) (i32.const ${PAGED_HEAD_EVERY - 1}))
+              (i32.ge_u (global.get $pg_undo_n) (i32.const ${isa.PAGE_UNDO_SIZE >> 2})))
+    (then (call $pg_mark_insn (local.get $ip)))
+    (else (global.set $pg_heads (i32.add (global.get $pg_heads) (i32.const 1))))))
+;; Between REP iterations (emit.js). The REP's own mark (compile.js puts one
+;; in front of every REP, a block head included) names its ip, and every
+;; iteration boundary is a state an interrupt could see, so a rollback may
+;; land several iterations back: the journal undoes their stores and the host
+;; replays them. A checkpoint per iteration was Daggerfall's top wasm
+;; function; in a compiled slice ($pg_rep_sparse, dos-loop.js runPaged) one
+;; comes when the journal is a quarter full. paging-exec.js clears it: the
+;; oracle commits every finished iteration, so a fault's frame shows them
+;; done (CX/SI/DI counted down) as a 386 does.
+(global $pg_rep_sparse (mut i32) (i32.const 0))
+(func (export "set_pg_rep_sparse") (param $v i32) (global.set $pg_rep_sparse (local.get $v)))
+(func $pg_rep_mark
+  (if (i32.or (i32.eqz (global.get $pg_rep_sparse))
+        (i32.ge_u (global.get $pg_undo_n) (i32.const ${isa.PAGE_UNDO_SIZE >> 2})))
+    (then (call $pg_checkpoint_hot))))
 ;; The physical span of the running paged block's code. A paged block may
 ;; branch back to its own head without handing back (paging-exec.js), so a
 ;; store into that span has to stop it: pg_write raises $smc exactly as a store

@@ -116,6 +116,8 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
   // last mark, and a straight line of unrolled stores (Daggerfall's) overran
   // it from one block head.
   const paged = opts.paged || null, PAGED_MARK_EVERY = 32;
+  // TOYVM_PAGED_HEADS=0: every block head a full mark again (the A/B partner).
+  const PAGED_HEADS = process.env.TOYVM_PAGED_HEADS !== '0';
   let pagedRefused = -1, sinceMark = 0;
   const wd = paged ? null : (opts.wasmDecoder || null);
   const entry = ip32 ? (entryIp >>> 0) : (entryIp & 0xFFFF);
@@ -467,7 +469,9 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
     blockStarts.push(blockStart);
     blocks.set(blockIp, arenaBase + words.length * 4);
     markHead(blockIp);
-    if (paged) { words.push(H.pg_mark, blockIp); sinceMark = 0; }
+    // The entry always marks (dos-loop.js refusal test reads it); the other
+    // heads mark conditionally (paging.js $pg_head).
+    if (paged) { words.push(blockIp === entry || !PAGED_HEADS ? H.pg_mark : H.pg_head, blockIp); sinceMark = 0; }
 
     // A JIT-compiled loop region replaces the whole block: one word, the
     // region handler's index, and nothing else. The region carries its own
@@ -729,6 +733,15 @@ function compileProgram(readByte, cs, entryIp, opts = {}) {
           refusedAt = cur;
           if (cur === entry) pagedRefused = cur;
           break;
+        }
+        // A block's first instruction is marked by the head. A conditional
+        // head (pg_head) does not do for one that needs its own mark: a REP
+        // (its per-iteration checkpoints keep the REP's ip as the restart
+        // point only if a mark named it) or a port access. That head is a
+        // full mark then. (Without it a fault after a REP's checkpoint
+        // replayed the REP's mid-state from an older mark's ip: BASS.)
+        if (v === 'mark' && words.length === blockStart + 2 && words[blockStart] === H.pg_head) {
+          words[blockStart] = H.pg_mark;
         }
         if ((v === 'mark' || sinceMark >= PAGED_MARK_EVERY) && words.length !== blockStart + 2) {
           words.push(H.pg_mark, cur);

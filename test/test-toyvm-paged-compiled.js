@@ -30,6 +30,14 @@ const VARIANTS = arg('variant', 'tailcall,switch').split(',');
 
 const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
 const CODE = 0x10000, PF_HANDLER = 0x6000, INT_HANDLER = 0x6100, LOG = 0x7000;
+// Ring 3 (fix 31: INT n / IRET in the module). HELPER, called from ring 0,
+// IRETDs out to USTUB at CPL 3 on USTACK; USTUB raises #GP (INT 30h, a DPL 0
+// gate), INT 31h (DPL 3: in through the TSS's ring-0 stack, out through an
+// outer IRETD that nulls DS/ES) and INT 32h, whose handler drops the frame
+// and returns to the caller. NP_HANDLER and GP_HANDLER skip the faulting
+// 2-byte INT. TSS holds ESP0/SS0.
+const USTUB = 0x6200, H31 = 0x6300, H32 = 0x6380, HELPER = 0x6400, NP_HANDLER = 0x6500, GP_HANDLER = 0x6580;
+const TSS = 0x6800, STACK0 = 0x6ff0, USTACK = 0x5f00;
 const PD = 0x20000, PT0 = 0x21000, PT1 = 0x22000, POOL = 0x30000, DATA = 0x400000, ALIAS = 0x410000;
 const STACK = 0x80000;
 // The program's own page is not identity-mapped: linear CODE runs from frame
@@ -56,7 +64,8 @@ function program(seed) {
   const n = 60 + r() % 60;
   for (let i = 0; i < n; i++) {
     const reg = pick(FREE), reg2 = pick(FREE);
-    switch (r() % 21) {
+    switch (r() % 22) {
+      case 21:
       case 20:
         // mov ax,sel / mov es,ax / mov [data],eax: a descriptor-cache write
         // (a global the restart mark saves only when one changed) and then a
@@ -90,7 +99,10 @@ function program(seed) {
       case 4: out.push({ bytes: [0x66, 0x89, 0x05 | reg << 3, ...u32(data())] }); break;
       case 5: out.push({ bytes: [0x88, 0x05 | (reg & 3) << 3, ...u32(data())] }); break;
       case 6: out.push({ bytes: [0x50 + reg, 0x01, 0xc0 | reg << 3 | reg2, 0x58 + reg2] }); break;
-      case 7: out.push({ bytes: [0xbe, ...u32(data()), 0xbf, ...u32(data()), 0xb9, ...u32(1 + r() % 40), 0xf3, 0xa5] }); break;
+      // REP MOVSD, half of them first in their block (jmp $+2 before it):
+      // a head that marks only now and then has to mark for a REP (fix 31).
+      case 7: out.push({ bytes: [0xbe, ...u32(data()), 0xbf, ...u32(data()), 0xb9, ...u32(1 + r() % 40),
+        ...(r() & 1 ? [0xeb, 0x00] : []), 0xf3, 0xa5] }); break;
       case 8: out.push({ bytes: [0xbf, ...u32(data()), 0xb9, ...u32(1 + r() % 200), 0xf3, 0xaa] }); break;
       case 9: {
         // Remap (or unmap) a data page under whatever the TLB holds.
@@ -111,7 +123,8 @@ function program(seed) {
         out.push({ bytes: [0xb9, ...u32(1 + r() % 30), ...body, 0x75, (-(body.length + 2)) & 255] });
         break;
       }
-      case 13: out.push({ bytes: [0xcd, 0x30] }); break;
+      case 13: out.push({ bytes: [0xcd, pick([0x30, 0x30, 0x33])] }); break;   // INT 33h: #NP(19Ah)
+      case 15: out.push({ ring3: true, bytes: null }); break;
       case 14: out.push({ bytes: [0x0f, 0x20, 0xd8, 0x0f, 0x22, 0xd8] }); break;   // mov eax,cr3 / mov cr3,eax
       default: out.push({ bytes: [0xeb, 0x00] }); break;                            // a block boundary
     }
@@ -128,11 +141,12 @@ function program(seed) {
   // then `jmp $+2`.
   const at = [];
   let p = CODE;
-  for (const x of out) { at.push(p); p += x.bytes ? x.bytes.length : x.call ? 5 : x.selfPatch ? 27 : 12; }
+  for (const x of out) { at.push(p); p += x.bytes ? x.bytes.length : x.call || x.ring3 ? 5 : x.selfPatch ? 27 : 12; }
   const bytes = [];
   out.forEach((x, i) => {
     if (x.bytes) { bytes.push(...x.bytes); return; }
     if (x.call) { bytes.push(0xe8, ...u32(FUNC - (at[i] + 5))); return; }
+    if (x.ring3) { bytes.push(0xe8, ...u32(HELPER - (at[i] + 5))); return; }
     if (x.selfPatch) {
       bytes.push(0xb9, ...u32(x.k), 0x05, ...u32(x.step), 0x89, 0x05, ...u32(ALIAS + at[i] + 20 - CODE),
         0xeb, 0x00, 0x81, 0xc3, ...u32(0), 0x49, 0x75, 0xea);
@@ -144,7 +158,7 @@ function program(seed) {
   const end = CODE + bytes.length;
   bytes.push(0xeb, 0xfe);                  // jmp $: the end
   assert(bytes.length < 0xf00, 'program fits its page, below the stores into its tail');
-  return { bytes, end };
+  return { bytes, end, trapGate: r() & 1 };
 }
 
 async function machine(variant, prog) {
@@ -155,9 +169,34 @@ async function machine(variant, prog) {
   const descriptor = (p, access) => { put(p, 0xffff); put(p + 4, 0x00cf0000 | access << 8); };
   descriptor(0x19008, 0x9a); descriptor(0x19010, 0x92);
   put(0x19018, 0xffff); put(0x1901c, 0x00c09200);     // data, 256 MB limit (0x10 has 4 GB)
-  e.mset_gdtb(0x19000); e.mset_gdtl(0x1f); e.mset_idtb(0x1a000); e.mset_idtl(0x7ff);
-  const gate = (vec, at) => { put(0x1a000 + vec * 8, 0x00080000 | at & 0xffff); put(0x1a004 + vec * 8, (at & 0xffff0000) | 0x8e00); };
-  gate(14, PF_HANDLER); gate(0x30, INT_HANDLER);
+  descriptor(0x19020, 0xfa); descriptor(0x19028, 0xf2);            // ring 3 code 23h, data 2Bh
+  put(0x19030, (TSS << 16) | 0x67); put(0x19034, 0x8900 | (TSS >>> 16) & 0xff);   // 32-bit TSS 30h
+  put(TSS + 4, STACK0); put(TSS + 8, 0x10);
+  e.mset_gdtb(0x19000); e.mset_gdtl(0x37); e.mset_idtb(0x1a000); e.mset_idtl(0x7ff);
+  const gate = (vec, at, type = 0x8e00) => { put(0x1a000 + vec * 8, 0x00080000 | at & 0xffff); put(0x1a004 + vec * 8, (at & 0xffff0000) | type); };
+  gate(14, PF_HANDLER); gate(0x30, INT_HANDLER, prog.trapGate ? 0x8f00 : 0x8e00);
+  gate(0x31, H31, 0xee00); gate(0x32, H32, 0xee00); gate(0x33, INT_HANDLER, 0x6e00);   // 33h: not present
+  gate(11, NP_HANDLER); gate(13, GP_HANDLER);
+  // Every handler counts through SS (DS is null after an outer IRET).
+  const count = k => [0x36, 0xff, 0x05, ...u32(LOG + k)];
+  // add [esp+4],2 / pop dword ss:[LOG+k+4] (the error code) / push eax /
+  // mov eax,[esp+12] (the saved EFLAGS, RF included) / add ss:[LOG+k+8],eax /
+  // mov eax,ss:[LOG+k+4] / add ss:[LOG+k+8],eax / rol dword ss:[LOG+k+8],5 / pop eax / iretd:
+  // a running hash of every error code and flags image, which memory compares.
+  const skip = k => [0x83, 0x44, 0x24, 0x04, 0x02, 0x36, 0x8f, 0x05, ...u32(LOG + k + 4), 0x50,
+    0x8b, 0x44, 0x24, 0x0c, 0x36, 0x01, 0x05, ...u32(LOG + k + 8), 0x36, 0xa1, ...u32(LOG + k + 4),
+    0x36, 0x01, 0x05, ...u32(LOG + k + 8), 0x36, 0xc1, 0x05, ...u32(LOG + k + 8), 0x05, 0x58, 0xcf];
+  // add eax,k / push eax / mov eax,ds / push eax / hlt (#GP(0), skipped with the nop) / nop / int 30h / int 31h /
+  // mov eax,ds / push eax / push ebx / int 32h. HLT comes first: the IRETD back from a fault's handler
+  // sets RF, and an instruction run under RF is paging-exec.js's.
+  // DS as each IRETD outward left it goes onto the user stack, where memory compares it.
+  vm.mem.set([0x05, ...u32(0x01020304), 0x50, 0x8c, 0xd8, 0x50, 0xf4, 0x90, 0xcd, 0x30, 0xcd, 0x31, 0x8c, 0xd8, 0x50, 0x53, 0xcd, 0x32, 0xeb, 0xfe], USTUB);
+  vm.mem.set([...count(8), 0xcf], H31);
+  vm.mem.set([...count(12), 0x36, 0x8b, 0x25, ...u32(LOG + 16), 0x66, 0xb8, 0x10, 0, 0x8e, 0xd8, 0x8e, 0xc0, 0xc3], H32);
+  vm.mem.set([0x36, 0x89, 0x25, ...u32(LOG + 16), 0x6a, 0x2b, 0x68, ...u32(USTACK), 0x9c, 0x6a, 0x23,
+    0x68, ...u32(USTUB), 0xcf], HELPER);
+  vm.mem.set([...count(20), ...skip(20)], NP_HANDLER);
+  vm.mem.set([...count(40), ...skip(40)], GP_HANDLER);
   e.mset_cr0(1); e.mset_linmask(isa.LIN_MASK_FLAT);
   vm.setAll({ cs: 8, ds: 16, es: 16, ss: 16, sp: STACK, ip: 0x8000, flags: 2 });
   put(PD, PT0 | 7); put(PD + 4, PT1 | 7);
@@ -176,19 +215,24 @@ async function machine(variant, prog) {
   vm.mem.set([0xff, 0x05, ...u32(LOG + 4), 0xcf], INT_HANDLER);
   // Boot: real CR3 and CR0 loads, then a near jump into the program (CS is
   // already the flat 32-bit selector).
-  const boot = [0xb8, ...u32(PD), 0x0f, 0x22, 0xd8, 0xb8, ...u32(0x80000011), 0x0f, 0x22, 0xc0,
-    0xe9, ...u32(CODE - (0x8000 + 21))];
+  const boot = [0x66, 0xb8, 0x30, 0, 0x0f, 0x00, 0xd8, 0xb8, ...u32(PD), 0x0f, 0x22, 0xd8, 0xb8, ...u32(0x80000011), 0x0f, 0x22, 0xc0,
+    0xe9, ...u32(CODE - (0x8000 + 28))];
   vm.mem.set(boot, 0x8000);
   vm.mem.set(prog.bytes, CODE_FRAME);
-  for (let i = 0; i < 4; i++) assert(vm.stepOne());
+  for (let i = 0; i < 6; i++) assert(vm.stepOne());
   assert.equal(e.get_cr0() >>> 0, 0x80000011);
   assert(vm.stepOne());
   assert.equal(vm.get('gip'), CODE);
   return vm;
 }
 
+// Software INT n and #GP are left out: the compiled path delivers most INTs
+// and HLT's #GP(0) in the module (fix 31), where no hook sees them. Their
+// handlers' counters and stored error codes in memory, and the registers,
+// still have to agree.
 function watchExceptions(log) {
-  pagingExec.hooks.exception = (vm, vector, error, ip) => {
+  pagingExec.hooks.exception = (vm, vector, error, ip, software) => {
+    if (software || vector === 13) return;
     log.push([vector, error >>> 0, ip >>> 0, vm.exports.get_cr2() >>> 0].join(':'));
   };
 }
@@ -201,7 +245,7 @@ function state(vm) {
   for (const g of ['es', 'ds', 'ss']) for (const k of ['access', 'limit', 'mask', 'valid']) {
     const get = vm.exports[`mget_pm_${g}_${k}`]; if (get) regs[`pm_${g}_${k}`] = get() >>> 0;
   }
-  regs.es = vm.raw('es') & 0xffff;
+  for (const g of ['es', 'cs', 'ss', 'ds']) regs[g] = vm.get(g) & 0xffff;
   return { regs, mem: Buffer.from(vm.mem.subarray(0, 0x80000)) };
 }
 
@@ -219,7 +263,7 @@ async function compiled(variant, prog, seed) {
   const vm = await machine(variant, prog);
   const log = []; watchExceptions(log);
   const s = Object.create(DosSession.prototype);
-  Object.assign(s, { vm, cache: new CodeCache(vm, {}), pagedReplays: 0, pagedOracle: 0, lastSpace: 0 });
+  Object.assign(s, { vm, cache: new CodeCache(vm, {}), pagedReplays: 0, pagedOracle: 0, lastSpace: 0, pagedInt: true });
   const r = rng(seed + 99);
   const e = vm.exports;
   for (let i = 0; i < 40000 && vm.get('gip') !== prog.end; i++) {
@@ -235,11 +279,13 @@ async function compiled(variant, prog, seed) {
     }
   }
   assert.equal(vm.get('gip'), prog.end, 'compiled reaches the end');
-  return { ...state(vm), log, stats: { replays: s.pagedReplays, oracle: s.pagedOracle, compiles: s.cache.pagedCompiles, repairs: s.cache.patched } };
+  return { ...state(vm), log, stats: { replays: s.pagedReplays, oracle: s.pagedOracle, compiles: s.cache.pagedCompiles, repairs: s.cache.patched,
+    wint: e.pg_wint(), wiret: e.pg_wiret(), wexc: e.pg_wexc() } };
 }
 
 (async () => {
-  const totals = { faults: 0, replays: 0, oracle: 0, compiles: 0, repairs: 0 };
+  const vectors = {}, counts = { 8: 0, 12: 0, 20: 0, 40: 0 };
+  const totals = { faults: 0, replays: 0, oracle: 0, compiles: 0, repairs: 0, wint: 0, wiret: 0, wexc: 0 };
   for (const variant of VARIANTS) {
     for (let seed = 1; seed <= SEEDS; seed++) {
       const prog = program(seed);
@@ -256,7 +302,9 @@ async function compiled(variant, prog, seed) {
         assert.fail(`${where}: memory differs at ${diff.join(', ')}`);
       }
       totals.faults += a.log.length;
-      for (const k of ['replays', 'oracle', 'compiles', 'repairs']) totals[k] += b.stats[k];
+      for (const x of a.log) { const v = x.split(':')[0]; vectors[v] = (vectors[v] || 0) + 1; }
+      for (const k of [8, 12, 20, 40]) counts[k] += new DataView(a.mem.buffer, a.mem.byteOffset).getUint32(LOG + k, true);
+      for (const k of ['replays', 'oracle', 'compiles', 'repairs', 'wint', 'wiret', 'wexc']) totals[k] += b.stats[k];
     }
   }
   // INVLPG (486): decoded and compiled, and each one starts a new TLB
@@ -284,7 +332,15 @@ async function compiled(variant, prog, seed) {
     assert.equal(vm.get('gip'), end, 'invlpg loop ends');
     assert(flushes >= 50, `50 invlpg, ${flushes} TLB generations`);
   }
+  // Every kind of delivery the programs were built to raise did happen.
+  // #NP and #GP escalate from a software INT, which the hook reports once,
+  // as the INT: their handlers' counters and stored error codes in memory
+  // are what both paths must agree on.
+  assert(vectors[14] && counts[20] && counts[40] >= 2 * counts[8] && counts[8] && counts[8] === counts[12],
+    `#PF, #NP, #GP and ring-3 excursions all happened: ${JSON.stringify({ vectors, counts })}`);
+  assert(totals.wint && totals.wiret && totals.wexc, 'INT n, IRET and HLT #GP delivered in the module');
   setCpuLevel(386);
+  console.log(`ring-3 excursions ${counts[8]}, #NP ${counts[20]}, #GP ${counts[40]}, logged exceptions by vector ${JSON.stringify(vectors)}`);
   console.log(`PASS paged compiled path = paging-exec.js on ${SEEDS} random programs x ${VARIANTS.join('/')}: `
-    + `${totals.faults} exceptions, ${totals.replays} replays, ${totals.oracle} refused blocks, ${totals.compiles} paged compiles, ${totals.repairs} operand repairs`);
+    + `${totals.faults} exceptions, ${totals.replays} replays, ${totals.oracle} refused blocks, ${totals.compiles} paged compiles, ${totals.repairs} operand repairs, ${totals.wint} INT n, ${totals.wiret} IRET and ${totals.wexc} faults in the module`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "c0dda7b29a8c483e89937ef7f4ed6948c569863800cf73e1766f6d43ff9727d6",
+      "sha256": "2762551e547f989f3b35deaa9b6b38a032fa698eacfc22bdb4556c8127c6a609",
+      "reason": "dos_jazz and dos_cc_demo dos: options get new mips values (5 and 25) and comments; data only, no callback, lifetime or host-file ownership change"
+    }
+  ]
+}

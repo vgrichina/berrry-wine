@@ -28,6 +28,8 @@ const REGS = [...isa.REG16, ...isa.SEG, 'gip', 'flags'];
 // would hand the A/B whichever module was compiled first and report a 0%.
 async function buildModule(variant, opts = {}) {
   const wat = emit(variant, opts);
+  // tools/toyvm/prof-names.js reads this to name a profile's wasm frames.
+  if (process.env.TOYVM_WAT_DUMP) require('fs').writeFileSync(path.join(process.env.TOYVM_WAT_DUMP, `toyvm-${process.pid}-${crypto.createHash('sha256').update(wat).digest('hex').slice(0, 8)}.wat`), wat);
   // A JIT region is program-specific, so its module must never be handed to
   // another program: the key carries a hash of the region bodies themselves.
   // compileWat memoizes on cacheKey and would otherwise return the previous
