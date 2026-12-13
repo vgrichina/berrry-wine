@@ -1338,3 +1338,26 @@ reopen/persistence and marked-player control are not reached; no emulator RED,
 production fix or second original follows. Stop memory ACK, keys-up, Chrome0,
 postflight and sampled PID absence pass; native/outer1 records the helper stop.
 Evidence: `scratch/runs/fifa98-settled-options-apply-reopen-control-20261213T5068/`.
+
+## Optional Numbers continuation prepared; Friendly review boundary, task 5080
+
+[5080 helper behavior and failed original](fifa98-optional-numbers-apply-boundary-20261213.md)
+changes the actual exported run-only Options helper so one optional Player
+Numbers no-effect records status and continues to footer Apply/reopen/final
+Apply while Visual Indicators On remains required. Six compact exported
+Options cases pass, including Numbers Off persisting through the cycle,
+required persistence failure and cancellation/release; uncertain current visual
+review passes separately. Prior navigation/transition/clock/release checks are
+reused with unchanged helper hashes.
+
+The sole published original advances from Main Menu to Match Select. The
+highlighted Friendly label triggers the advisory classifier fallback. Fresh
+visual authorizations confirm the target, but whole-page equality changes with
+the animated EA tile/debug area. The later exact current frame shows Connection
+Terminated; human review declines and closes the original before Friendly DOWN.
+Options application, persistence and marked-player control remain untested;
+there are zero Numbers/gameplay activations. No emulator RED, production fix,
+second original or stale contact follows. Normal Stop memory ACK, keys-up,
+Chrome0, postflight and sampled PID absence pass; native/outer1 records the
+review decline. Evidence:
+`scratch/runs/fifa98-applied-visual-indicators-first-control-20261213T5080/`.
