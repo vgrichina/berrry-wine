@@ -2189,3 +2189,20 @@ Native1/outer1/nullsignals/Chrome0/StopmemoryACK; render/audio ACKs null. See
 [simgolf-initial-miss-seh-result-20261213.md](simgolf-initial-miss-seh-result-20261213.md)
 and `scratch/runs/simgolf-initial-miss-seh-result-cause-20261213T5148/`.
 All frozen actions and 4788/8274 fixes/diagnostics remain unchanged.
+
+### 2026-12-13 — actual diagnostic/terminal guard and bounded startup (5164)
+
+[Guard and startup investigation](simgolf-diagnostic-versus-terminal-guard-20261213.md):
+the actual exported run-only browser harness now retains reserved/first-chance
+diagnostics while continuing bounded public progress/terminal observation.
+Actual authored Worker RED/GREEN proves diagnostic then ExitProcess(0), plus
+nonzero exit, real Wasm trap, pageerror, cancellation, deadline, endpoint failure,
+finite cap and rejection of post-Stop contact. No production semantic change.
+The one pinned current-published original naturally reaches colored **Dolphin
+Coast MC**, with initial GL/cache/copy coordinates retained and zero input;
+normal Stop after 100.289 seconds releases memory. No diagnostic reproduced,
+so historical TID2/TID3 faults and black-copy causality remain unknown. No
+renderer root fix, second original, cross-course A/B or placement is claimed.
+Node24 locked full build, eleven focused checks, native PE/TIDs1..16 and LoadPE
+pass. Original native/outer/Chrome0, null signals, memory ACK/no pin; individual
+render/audio ACKs null. EA/local-only and every frozen action remain unchanged.
