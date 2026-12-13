@@ -3050,6 +3050,17 @@ class WineAssembly {
       return inputEventHwnd(evt, routingExports, null, keyboardFallback);
     };
 
+    // Event references are process-owned even when their state is shared by
+    // name with descendants. Preserve the existing file duplicate/close path.
+    const duplicateFileHandle = h.fs_duplicate_handle;
+    h.fs_duplicate_handle = (handle, access, inherit, options, sameProcess) => {
+      const result = self.threadManager?.duplicateTreeEvent(handle, options, !!sameProcess);
+      return result || duplicateFileHandle(handle, access, inherit, options, sameProcess);
+    };
+    const closeFileHandle = h.fs_close_handle;
+    h.fs_close_handle = handle => self.threadManager?._issuedTreeEvents?.has(handle >>> 0)
+      ? +self.threadManager.closeSyncHandle(handle) : closeFileHandle(handle);
+
     // Wire thread/event imports to ThreadManager
     h.create_thread = (s, p, sz, flags, threadIdWa, creatorTid) => self.threadManager
       ? self.threadManager.createThread(s, p, sz, flags, threadIdWa, creatorTid) : 0;
@@ -3876,6 +3887,8 @@ class WineAssembly {
         }
       },
     });
+    this.threadManager.bindEventTree(this._eventTreeNamespace);
+    this._eventTreeNamespace = null;
     if (this._processObject.mainThread) {
       // Suspend/Resume may already have used the parent's primary handle.
       const suspendCount = this._processObject.mainThread.suspendCount || 0;
@@ -6308,6 +6321,9 @@ class WineAssembly {
     // closure in here scopes the guest memory: wineShell.selectedRunSlice ->
     // wine._mainImports.gdi.getClientOrigin -> _dxMemoryBuffer -> Memory.
     this._mainImports = null;
+    // All guest and render owners have retired above; their final public
+    // event handles can now release this process's named references.
+    this.threadManager?.retireEventTree?.();
     // Holds the same memory and instance plus one per worker thread.
     this.threadManager = null;
     this.guestWorker = null;

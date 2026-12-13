@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "2e5e487c3c4a94bc416138c0f51bf95155e55c5cd9b4ccab9e1143c2885b684d",
+      "sha256": "ac3ae962115f10c2fa3eb08681f7cf5484acf1a497f3d9e5c2b967a114ca5602",
+      "reason": "CrossProcessNamedEvents5284 authored guest synchronization compatibility. Browser descendants share a page-broker event namespace while every create/open/duplicate issues a process-owned reference. Type 5 is never a Worker-local mirrored event word; public waits consume state once on the existing broker. Name reservations preserve event/type collisions without changing mutex/semaphore operations. Final reference removes the name; process retirement releases its references only after existing guest/runtime/render fences. Independent roots and unnamed events remain separate. Existing Node authority clocks, reservations, cancellation, callback ownership and worker/instance retirement are unchanged; broader callback ownership remains pending."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "b34ec49d871a535451f5eb1e5f821ba67d16cbc65e3512de38195d92335b7a91",
+      "sha256": "2fff97c0cfd107527d2b81cb971a1079794576997e3cca290a7278750114d77c",
+      "reason": "CrossProcessNamedEvents5284 authored guest synchronization compatibility. Browser descendants share a page-broker event namespace while every create/open/duplicate issues a process-owned reference. Type 5 is never a Worker-local mirrored event word; public waits consume state once on the existing broker. Name reservations preserve event/type collisions without changing mutex/semaphore operations. Final reference removes the name; process retirement releases its references only after existing guest/runtime/render fences. Independent roots and unnamed events remain separate. Existing Node authority clocks, reservations, cancellation, callback ownership and worker/instance retirement are unchanged; broader callback ownership remains pending."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f28cddf6c62943c2243ab074aeae96500a2ebaabc5e51c0c93e2538595462f75",
+      "sha256": "e948d8895323e5d5ffbef03b7bf1e66815e5691fcbdff379c0d6b83493529266",
+      "reason": "CrossProcessNamedEvents5284 authored guest synchronization compatibility. Browser descendants share a page-broker event namespace while every create/open/duplicate issues a process-owned reference. Type 5 is never a Worker-local mirrored event word; public waits consume state once on the existing broker. Name reservations preserve event/type collisions without changing mutex/semaphore operations. Final reference removes the name; process retirement releases its references only after existing guest/runtime/render fences. Independent roots and unnamed events remain separate. Existing Node authority clocks, reservations, cancellation, callback ownership and worker/instance retirement are unchanged; broader callback ownership remains pending. Host binds after manager creation, forwards event duplicate/close through existing imports, and releases only after the existing runtime/render fences."
+    }
+  ]
+}

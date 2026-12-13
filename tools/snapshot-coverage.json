@@ -473,6 +473,8 @@
   "lib/thread-manager.js#WIRING": "threads",
   "lib/thread-manager.js#_audioThreadHotUntil": "threads",
   "lib/thread-manager.js#_authorityEvents": "threads",
+  "lib/thread-manager.js#_treeEvents": "threads",
+  "lib/thread-manager.js#_issuedTreeEvents": "threads",
   "lib/thread-manager.js#_cooperativeWakeTargets": "threads",
   "lib/thread-manager.js#_idleWaitWakes": "transient",
   "lib/thread-manager.js#_espAuditSeen": "threads",

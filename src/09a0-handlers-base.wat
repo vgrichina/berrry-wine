@@ -5697,6 +5697,15 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
+  ;; OpenEventW uses the existing bounded UTF-16 named-object decoder.
+  (func $handle_OpenEventW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base) (call $sync_opened_handle
+      (if (result i32) (local.get $arg2)
+        (then (call $host_open_event (call $g2w (local.get $arg2)) (i32.const 1)))
+        (else (i32.const 0)))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+  )
+
   ;; 28: CreateThread(lpAttr, dwStackSize, lpStartAddr, lpParam, dwFlags, lpThreadId) — 6 args stdcall
   (func $handle_CreateThread (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $lpThreadId i32)
@@ -5732,6 +5741,8 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     (local.set $result (call $host_wait_single (local.get $arg0) (local.get $arg1)))
+    (if (i32.eq (local.get $result) (i32.const -1))
+      (then (global.set $last_error (i32.const 6))))
     (if (i32.and (i32.eq (local.get $result) (i32.const -1))
           (i32.or
             (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E40000))
@@ -5770,6 +5781,8 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
     (local.set $result (call $host_wait_single (local.get $arg0) (local.get $arg1)))
+    (if (i32.eq (local.get $result) (i32.const -1))
+      (then (global.set $last_error (i32.const 6))))
     (if (i32.and (i32.eq (local.get $result) (i32.const -1))
           (i32.or
             (i32.eq (i32.and (local.get $arg0) (i32.const 0xFFFF0000)) (i32.const 0x00E40000))
@@ -5795,12 +5808,16 @@
   ;; 30: ResetEvent(hEvent) — 1 arg stdcall
   (func $handle_ResetEvent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $host_reset_event (local.get $arg0)))
+    (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
+      (then (global.set $last_error (i32.const 6))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
   ;; 31: SetEvent(hEvent) — 1 arg stdcall
   (func $handle_SetEvent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $host_set_event (local.get $arg0)))
+    (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
+      (then (global.set $last_error (i32.const 6))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
     ;; A kernel transition that wakes another thread is a natural scheduler
     ;; preemption point.  Cooperative execution otherwise lets the signaler
