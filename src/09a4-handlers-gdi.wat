@@ -4665,8 +4665,8 @@
     (local.set $lp_size (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (if (local.get $lp_size)
       (then
-        (call $gs32 (local.get $lp_size) (local.get $old_x))
-        (call $gs32 (i32.add (local.get $lp_size) (i32.const 4)) (local.get $old_y))))
+        (call $getcursorpos_store_long (local.get $lp_size) (local.get $old_x))
+        (call $getcursorpos_store_long (i32.add (local.get $lp_size) (i32.const 4)) (local.get $old_y))))
     ;; Each denominator is tested on its own: a raw `i32.and` of the two is a
     ;; bit mask, and would take (2, 4) for zero.
     (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
@@ -4715,8 +4715,8 @@
     (local.set $lp_size (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (if (local.get $lp_size)
       (then
-        (call $gs32 (local.get $lp_size) (local.get $old_x))
-        (call $gs32 (i32.add (local.get $lp_size) (i32.const 4)) (local.get $old_y))))
+        (call $getcursorpos_store_long (local.get $lp_size) (local.get $old_x))
+        (call $getcursorpos_store_long (i32.add (local.get $lp_size) (i32.const 4)) (local.get $old_y))))
     ;; Same two rules as $handle_ScaleWindowExtEx: test each denominator on its
     ;; own, and refuse a scale that would truncate an extent to zero.
     (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
