@@ -4487,20 +4487,95 @@ async function main() {
   const pipeChildren = [];
   const pipeChildClosures = [];
   const pipeChildByPid = new Map();
+  // Discovery belongs to this parent. Closing E4 drops one reference, not the
+  // native child or another E6 reference. No OS PID is a lookup key here.
+  const nativeProcessObjects = new Map();
+  const nativeProcessAliases = new Map();
   const livePipeChildren = new Set();
   onFailure(async () => {
     for (const rec of livePipeChildren) { rec.terminationCode = 1; rec.child.kill(); }
     await Promise.all(pipeChildClosures);
   });
-  // Browser aliases require a target-owned table; CLI IPC is unsupported.
-  // E4 validity and lifetime are independent of every possible DWORD exit code.
+  // Keep the default per-memory E6 allocator for self and native child aliases.
+  // The child overlay supplies object state; default entries retain requested
+  // access/inheritance metadata and participate in the existing snapshot part.
   const singleProcessCtl = h.process_ctl;
+  const nativeRetained = (pid) => pipeChildByPid.has(pid) ||
+    [...nativeProcessAliases.values()].some(entry => entry.pid === pid);
+  const nativeProcessEntry = (handle) => {
+    handle >>>= 0;
+    const alias = nativeProcessAliases.get(handle);
+    if (alias) return { ...alias, object: nativeProcessObjects.get(alias.pid) };
+    if ((handle & 0xFFFF0000) === 0x00E40000) {
+      const object = pipeChildByPid.get(handle & 0xFFFF);
+      if (object) return { object, pid: handle & 0xFFFF, access: 0x1FFFFF };
+    }
+    return null;
+  };
+  const allocateNativeReference = (pid, access, inherit) => {
+    // OpenProcess validates its explicit mask before reaching here. A duplicate
+    // of an existing E4 reference can preserve its legacy full access value;
+    // the overlay is authoritative for that child's rights and snapshot data.
+    const handle = singleProcessCtl(inherit ? 16 : 15, instance.exports.get_process_id(), access & 0x100641);
+    if (handle > 0) nativeProcessAliases.set(handle, { pid, access: access >>> 0, inherit: !!inherit });
+    return handle;
+  };
+  const closeNativeReference = (handle, entry) => {
+    if ((handle & 0xFFFF0000) === 0x00E40000) pipeChildByPid.delete(entry.pid);
+    else { nativeProcessAliases.delete(handle >>> 0); singleProcessCtl(7, handle, 0); }
+    return 1;
+  };
+  const duplicateNativeReference = (stackWa) => {
+    const frame = new DataView(memory.buffer, stackWa >>> 0, 32);
+    const sourceProcess = frame.getUint32(4, true), sourceHandle = frame.getUint32(8, true);
+    const targetProcess = frame.getUint32(12, true), options = frame.getUint32(28, true);
+    const source = nativeProcessEntry(sourceHandle);
+    const self = value => value === 0xFFFFFFFF || singleProcessCtl(17, value, 0) === 1 && !nativeProcessAliases.has(value);
+    const access = (value, mask) => value === 0xFFFFFFFF ? 1 : singleProcessCtl(6, value, mask);
+    const closeSource = () => {
+      if (!(options & 1) || !self(sourceProcess)) return;
+      if (source) closeNativeReference(sourceHandle, source);
+      else singleProcessCtl(7, sourceHandle, 0);
+    };
+    try {
+      // Transporting a handle into another native guest's table is outside
+      // this local reference bridge. Never mistake its handle for self.
+      if (!self(sourceProcess)) return nativeProcessEntry(sourceProcess) ? -50 : -6;
+      if (!source && !self(sourceHandle)) return -6;
+      if (access(sourceProcess, 0x40) !== 1) return -5;
+      if (options & ~3) return -87;
+      if (!targetProcess && (options & 1)) return 1;
+      if (!self(targetProcess)) return nativeProcessEntry(targetProcess) ? -50 : -6;
+      if (access(targetProcess, 0x40) !== 1) return -5;
+      let rights = source?.access;
+      if (rights == null) {
+        rights = sourceHandle === 0xFFFFFFFF ? 0x1FFFFF : 0;
+        if (!rights) for (const bit of [1, 0x40, 0x200, 0x400, 0x100000])
+          if (access(sourceHandle, bit) === 1) rights |= bit;
+      }
+      const requested = options & 2 ? rights : frame.getUint32(20, true);
+      if ((requested & rights) !== requested) return -5;
+      if (source) return allocateNativeReference(source.pid, requested, frame.getUint32(24, true));
+      // The default self issuer supports exactly the same explicit mask.
+      if (!(options & 2) && (requested & ~0x100641)) return -50;
+      return singleProcessCtl(frame.getUint32(24, true) ? 16 : 15,
+        instance.exports.get_process_id(), options & 2 ? requested & 0x100641 : requested);
+    } finally { closeSource(); }
+  };
   const processCtl = (op, pid, arg) => {
-    // Preserve current-process references through the default per-memory table.
-    // Opening native IPC children requires a different ownership/transfer model.
-    if (op === 15 || op === 16) return (pid >>> 0) === instance.exports.get_process_id() >>> 0
-      ? singleProcessCtl(op, pid, arg) : -50;
-    if (op === 17 || ((pid >>> 0) & 0xFFFF0000) === 0x00E60000)
+    pid >>>= 0;
+    if (op === 15 || op === 16) {
+      if (pid === instance.exports.get_process_id() >>> 0) return singleProcessCtl(op, pid, arg);
+      const object = nativeProcessObjects.get(pid);
+      if (!pid || !object) return -87;
+      if (object.exited && !nativeRetained(pid)) { nativeProcessObjects.delete(pid); return -87; }
+      if ((arg >>> 0) & ~0x100641) return -50;
+      return allocateNativeReference(pid, arg, op === 16);
+    }
+    if (op === 3) return duplicateNativeReference(pid);
+    const reference = nativeProcessEntry(pid);
+    if (op === 17) return reference ? -6 : singleProcessCtl(op, pid, arg);
+    if (!reference && (pid & 0xFFFF0000) === 0x00E60000)
       return singleProcessCtl(op, pid, arg);
     if (op === 13 || op === 14) {
       const query = threadManager?.queryExitCodeThread(pid, arg);
@@ -4517,18 +4592,17 @@ async function main() {
       }
       return 1;
     }
-    if (op === 3) return -50;
     const kind = (pid >>> 0) & 0xFFFF0000;
-    if (op >= 4 && op <= 8 && kind !== 0x00E40000) return op === 8 ? -1 : -6;
-    const rec = pipeChildByPid.get(pid & 0xFFFF);
+    if (op >= 4 && op <= 8 && kind !== 0x00E40000 && kind !== 0x00E60000) return op === 8 ? -1 : -6;
+    const rec = reference?.object || (op < 4 ? pipeChildByPid.get(pid) : null);
     if (!rec) return op >= 4 && op <= 7 ? -6 : -1;
     if (op === 2) return 1;
-    if (op === 0 || op === 4) return rec.exitCode >>> 0;
-    if (op === 6) return (0x1FFFFF & arg) === arg ? 1 : -5;
-    if (op === 7) { pipeChildByPid.delete(pid & 0xFFFF); return 1; }
-    if (op === 8) return rec.exited ? 0 : 0x102;
+    if (op === 0 || op === 4) return rec.exited ? rec.exitCode >>> 0 : 259;
+    if (op === 6) return (reference.access & arg) === arg ? 1 : -5;
+    if (op === 7) return closeNativeReference(pid, reference);
+    if (op === 8) return !(reference.access & 0x100000) ? -1 : rec.exited ? 0 : 0x102;
     if (op === 1 || op === 5) {
-      if (rec.exited) return -5;
+      if (rec.exited || (op === 5 && !(reference.access & 1))) return -5;
       // A signal request is not process completion. Keep STILL_ACTIVE and
       // the wait unsignaled until the native child has closed both pipes.
       if (!rec.child.kill()) return -5;
@@ -4539,7 +4613,11 @@ async function main() {
   };
   h.process_ctl = processCtl;
   ctx.processCtl = processCtl;
-  const nextChildPid = () => (0x4000 + (pipeChildren.length + 1) * 4) & 0xFFFF;
+  const nextChildPid = claim => {
+    const pid = 996 + claim * 4; // existing desktop authority's virtual identity
+    if (!Number.isInteger(claim) || claim < 1 || pid > 0xFFFF) throw new Error('Native child process identity exhausted');
+    return pid;
+  };
   ctx.hasLiveChildren = () => livePipeChildren.size > 0;
   const relayChild = (child, tag) => {
     for (const stream of [child.stdout, child.stderr]) {
@@ -4696,8 +4774,10 @@ async function main() {
     const vfs = ctx.vfs, storage = require('../lib/storage');
     const tree = snap.active ? snap.tree : null;
     const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
-    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
-    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
+    const claim = resume ? resume.desc.claim : processDesktop.reserve();
+    const pid = resume ? resume.desc.pid : nextChildPid(claim);
+    env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
+    if (tree) processDesktop.lockstep = true;
     {
       const { fork } = require('child_process');
       const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
@@ -4709,12 +4789,12 @@ async function main() {
         memoryChild.send(child, token, 'launch', { snapshot, image: memoryImage, guestExe, cwd, command: cmd })
           .catch(error => { memorySendError = error; child.kill(); });
       }
-      const pid = resume ? resume.desc.pid : nextChildPid();
       childObservation.forked(child,observation,pid);
       relayChild(child, `[child ${pid.toString(16)} ${path.win32.basename(guestExe)}]`);
       pipeChildren.push(child);
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
       const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259 };
+      nativeProcessObjects.set(pid, rec);
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
       const waitDirectory = process.env.WINE_COM_PROTOCOL_DIR;
@@ -4844,8 +4924,10 @@ async function main() {
   const forkPipeChild = (args, ip, ipText, hostExe, resume) => {
     const tree = snap.active ? snap.tree : null;
     const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
-    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
-    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
+    const claim = resume ? resume.desc.claim : processDesktop.reserve();
+    const pid = resume ? resume.desc.pid : nextChildPid(claim);
+    env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
+    if (tree) processDesktop.lockstep = true;
     const { fork } = require('child_process');
     const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
       ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
@@ -4863,8 +4945,8 @@ async function main() {
     ctx.vlanWire.addChild(child, ip);
     pipeChildren.push(child);
     pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-    const pid = resume ? resume.desc.pid : (0x4000 + pipeChildren.length * 4) & 0xFFFF;
     const rec = { child, exited: false, exitCode: 259 };
+    nativeProcessObjects.set(pid, rec);
     livePipeChildren.add(rec);
     if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
     let guestCode = null;
@@ -4915,6 +4997,9 @@ async function main() {
     const codec = require('../lib/snapshot/codec');
     const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
       exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+      retained: [...nativeProcessObjects].filter(([pid, r]) => r.exited && nativeRetained(pid))
+        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+      aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
     ctx.snapshot.register({
@@ -4925,8 +5010,13 @@ async function main() {
         const s = codec.decode(json, blobs);
         for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
         for (const [pid, exitCode, ready] of s.exited) {
-          pipeChildByPid.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready });
+          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready };
+          pipeChildByPid.set(pid, rec); nativeProcessObjects.set(pid, rec);
         }
+        for (const [pid, exitCode, ready] of s.retained || []) if (!nativeProcessObjects.has(pid))
+          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready });
+        nativeProcessAliases.clear();
+        for (const [handle, entry] of s.aliases || []) nativeProcessAliases.set(handle, entry);
         startupNotified = s.startupNotified;
         if (s.hub) ensureParentHub();
         if (s.inbox) { ctx.vlanWire.inbox.length = 0; ctx.vlanWire.inbox.push(...s.inbox); }

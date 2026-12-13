@@ -572,6 +572,8 @@
   "test/run.js#liveOutstanding": "unclassified",
   "test/run.js#livePipeChildren": "unclassified",
   "test/run.js#nativeInputActor": "unclassified",
+  "test/run.js#nativeProcessAliases": "process-tree",
+  "test/run.js#nativeProcessObjects": "process-tree",
   "test/run.js#offerWaveCallback": "unclassified",
   "test/run.js#onGuestFrame": "unclassified",
   "test/run.js#pipeChildByPid": "unclassified",

@@ -1,0 +1,53 @@
+'use strict';
+// Supplemental metadata controls on the installed CLI bridge. Runtime verdicts
+// belong to test-native-ipc-openprocess.cjs, which forks actual authored guests.
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const { createHostImports } = require('../lib/host-imports');
+const memory = new WebAssembly.Memory({ initial: 1 });
+const ctx = { getMemory: () => memory.buffer, exports: { get_process_id: () => 1000 } };
+const imports = createHostImports(ctx), h = imports.host;
+const source = fs.readFileSync(require.resolve('./run.js'), 'utf8');
+const start = source.indexOf('  const pipeChildren = [];'), end = source.indexOf('  const relayChild =', start);
+assert(start >= 0 && end > start);
+const box = { h, ctx, memory, instance: { exports: ctx.exports }, DataView, onFailure() {},
+  threadManager: null, winexecReadiness: { control: () => -1 } };
+vm.runInNewContext(source.slice(start, end) + '\nthis.objects=nativeProcessObjects;this.aliases=nativeProcessAliases;this.originals=pipeChildByPid;this.nextPid=nextChildPid;', box);
+const ctl = h.process_ctl;
+const object = { exited: false, exitCode: 259, child: { kill: () => true } };
+box.objects.set(1004, object); box.originals.set(1004, object);
+const opened = ctl(16, 1004, 0x400);
+assert.equal(box.aliases.get(opened).access, 0x400); assert.equal(box.aliases.get(opened).inherit, true);
+assert.equal(ctl(17, opened, 0), -6, 'native child cannot be classified as current');
+assert.equal(ctl(6, opened, 0x400), 1); assert.equal(ctl(6, opened, 0x100000), -5);
+assert.equal(ctl(15, 0x10000 + 1004, 0x400), -87);
+assert.equal(ctl(15, 1004, 0x1fffff), -50);
+const frame = new DataView(memory.buffer, 256, 32);
+const duplicate = (from, target, handle, access, inherit, options) => {
+  [0, from, handle, target, 512, access, inherit, options].forEach((v, i) => frame.setUint32(i * 4, v >>> 0, true));
+  return ctl(3, 256, 0);
+};
+const copy = duplicate(0xffffffff, 0xffffffff, opened, 0, 0, 2);
+assert(copy > 0 && copy !== opened); assert.equal(box.aliases.get(copy).access, 0x400);
+assert.equal(box.aliases.get(copy).inherit, false);
+const originalCopy = duplicate(0xffffffff, 0xffffffff, 0x00e403ec, 0, 1, 2);
+assert(originalCopy > 0); assert.equal(box.aliases.get(originalCopy).access, 0x1fffff);
+assert.equal(ctl(8, originalCopy, 0), 258); assert.equal(ctl(7, originalCopy, 0), 1);
+assert.equal(duplicate(0xffffffff, 0xffffffff, opened, 0x100000, 1, 0), -5);
+assert.equal(duplicate(0xffffffff, 0x00e403ec, opened, 0x400, 0, 0), -50, 'no cross-native table transfer claim');
+assert.equal(ctl(7, 0x00e403ec, 0), 1); assert.equal(ctl(6, 0x00e403ec, 0), -6);
+object.exited = true; object.exitCode = 259;
+assert.equal(ctl(4, opened, 0), 259); assert.equal(ctl(8, opened, 0), -1);
+const sync = ctl(15, 1004, 0x100000); assert.equal(ctl(8, sync, 0), 0, 'completed 259 is signaled');
+assert.equal(duplicate(0xffffffff, 0, copy, 0, 0, 1), 1); assert.equal(ctl(6, copy, 0), -6);
+const saved = imports.gdi.processReferences.save();
+assert(saved.aliases.some(([handle, entry]) => handle === opened && entry.access === 0x400 && entry.inherit === true));
+imports.gdi.processReferences.restore(saved);
+assert.equal(ctl(7, opened, 0), 1); assert.equal(ctl(7, sync, 0), 1);
+assert.equal(ctl(15, 1004, 0x400), -87, 'last process reference releases completed discovery');
+assert.equal(box.nextPid(2), 1004); assert.throws(() => box.nextPid(20000), /exhausted/);
+const self = ctl(16, 1000, 0x100640); assert.equal(ctl(17, self, 0), 1);
+assert.equal(ctl(6, self, 0x40), 1);
+const selfCopy = duplicate(self, 0xffffffff, self, 0x400, 0, 0);
+assert(selfCopy > 0 && selfCopy !== self); assert.equal(ctl(6, selfCopy, 0x100000), -5);
+assert.equal(ctl(7, self, 0), 1); assert.equal(ctl(6, selfCopy, 0x400), 1); assert.equal(ctl(7, selfCopy, 0), 1);
+console.log('PASS CLI native process metadata/access/duplicate/boundary/default allocator snapshot controls');

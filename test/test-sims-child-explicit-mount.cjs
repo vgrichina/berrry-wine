@@ -56,9 +56,9 @@ function observe(mounts, { resident = false, deleted = false } = {}) {
     childDllSeedPath: () => { throw Error('unexpected DLL seed'); },
     WASM_PATH: '/unused/module.wasm', MAX_SECONDS: 12, PIPE_CHILD_ARGS: [],
     childCodePageArgs: () => [], startupShowArgs: () => [],
-    processDesktop: { environment: () => ({}) }, ThreadManager: { namedEventEnvironment: () => ({}) },
+    processDesktop: { environment: () => ({}), reserve: () => 2 }, ThreadManager: { namedEventEnvironment: () => ({}) },
     nextChildPid: () => 0x4004, relayChild() {}, pipeChildren: [], livePipeChildren: new Set(),
-    pipeChildByPid: new Map(), pipeChildClosures: [], armChildKill() {}, mergeChildState() {},
+    pipeChildByPid: new Map(), nativeProcessObjects: new Map(), pipeChildClosures: [], armChildKill() {}, mergeChildState() {},
   };
   try {
     vm.runInNewContext(closure + '\nspawnVfsChild("child.exe", "c:\\\\different-child-cwd");', sandbox);

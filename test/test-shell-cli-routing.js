@@ -82,7 +82,7 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
     childCodePageArgs: () => [],
     ThreadManager: { namedEventEnvironment: () => ({}) },
     processDesktop: { endpoint: { path: 'offline-desktop-fixture', token: 'offline-token' },
-      environment: ProcessDesktop.prototype.environment, publish() {} },
+      environment: ProcessDesktop.prototype.environment, publish() {}, reserve: () => (0x4004 - 996) / 4 },
     appAsset: p => p, __filename: sourcePath,
     console: { log: s => logs.push(s) },
     process: { env: {}, on: (event, fn) => hooks.push([event, fn]) },

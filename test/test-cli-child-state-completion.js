@@ -245,7 +245,7 @@ try {
         instance: { exports: { get_process_id: () => 1, get_current_thread_id: () => 1 } },
         h: {}, winexecReadiness: createWinExecReadiness(),
         ThreadManager: { namedEventEnvironment: () => ({}) },
-        processDesktop: { environment: ProcessDesktop.prototype.environment },
+        processDesktop: { environment: ProcessDesktop.prototype.environment, reserve: () => (0x4004 - 996) / 4 },
         onFailure: fn => failures.push(fn),
         process: { env: {}, on: (event, fn) => hooks.push([event, fn]) }, __filename: 'never-executed',
         require(name) {
