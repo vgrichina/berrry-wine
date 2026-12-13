@@ -200,8 +200,8 @@
     (local.set $old_x (call $gdi_dc_get_field (local.get $arg0) (i32.const 12) (i32.const 0)))
     (local.set $old_y (call $gdi_dc_get_field (local.get $arg0) (i32.const 16) (i32.const 0)))
     (if (local.get $arg3) (then
-      (call $gs32 (local.get $arg3) (local.get $old_x))
-      (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (local.get $old_y))
+      (call $getcursorpos_store_long (local.get $arg3) (local.get $old_x))
+      (call $getcursorpos_store_long (i32.add (local.get $arg3) (i32.const 4)) (local.get $old_y))
     ))
     (if (call $gdi_dc_path_is_open (local.get $arg0))
       (then (local.set $ok (call $gdi_dc_path_record_move
