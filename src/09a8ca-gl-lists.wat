@@ -492,6 +492,13 @@
         ;; deliberate capture implementation before it can enter a list.
         (if (i32.eqz (call $gl_list_immediate_command (local.get $op)))
           (then (call $gl_list_unsupported_command)))))))
+    ;; Server attribute commands are listable. Validate only at execution,
+    ;; after COMPILE has returned and COMPILE_AND_EXECUTE has recorded once.
+    ;; Stack limits/empty pops are checked by gl_bitmap_intercept before any
+    ;; of the existing per-context state observers change their frames.
+    (if (i32.le_u (i32.sub (local.get $op) (i32.const 76)) (i32.const 1)) (then
+      (if (i32.ge_s (global.get $gl_immediate_mode) (i32.const 0)) (then
+        (call $gl_list_error (local.get $ctx) (i32.const 0x502)) (return (i32.const 1))))))
     (if (i32.eq (local.get $op) (i32.const 127)) (then
       (call $gl_list_call (local.get $ctx) (local.get $id)) (return (i32.const 1))))
     (i32.const 0))
@@ -558,6 +565,9 @@
       (local.set $p (local.get $next)) (br $free))))
 
   (func $gl_list_scalar_command (param $op i32) (result i32)
+    ;; Existing public opcode IDs: glPushAttrib(mask), glPopAttrib(). Capture
+    ;; arguments, never a state snapshot; playback snapshots its caller state.
+    (if (i32.le_u (i32.sub (local.get $op) (i32.const 76)) (i32.const 1)) (then (return (i32.const 1))))
     (if (i32.le_u (i32.sub (local.get $op) (i32.const 0x10030)) (i32.const 2)) (then (return (i32.const 1))))
     (if (i32.le_u (i32.sub (local.get $op) (i32.const 0x10023)) (i32.const 4)) (then (return (i32.const 1))))
     (if (i32.eq (local.get $op) (i32.const 181)) (then (return (i32.const 1))))
