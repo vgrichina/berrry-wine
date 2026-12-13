@@ -14,6 +14,8 @@ The [2026-12-13 bounded transition diagnostic](nfs2se-bounded-throttle-transitio
 
 The [2026-12-13 stack-qualified chain](nfs2se-stack-qualified-throttle-chain-20261213.md) proves original DOWN/UP RET24, held-table 1 → reader/direct-store 255 → released 0 on separate actual creator/consumer threads. Its single 1120.635 ms Up still leaves gear 1 at 0 MPH; the command consumer works under diagnostic timing, while downstream throttle/physics remains unknown. No emulator fix was made.
 
+The [2026-12-13 downstream vehicle-consumer audit](nfs2se-vehicle-throttle-consumer-cause-20261213.md) statically follows the proven command byte through queue/selection, FF→248 car control, filtering, force and velocity stores. The qualified observer found no car-control entry during its sole original passive window, so it issued zero Up pulses; the downstream runtime cause remains unknown. No emulator code changed.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
