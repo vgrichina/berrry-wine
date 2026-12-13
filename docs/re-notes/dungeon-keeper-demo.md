@@ -491,3 +491,14 @@ creation, association and first acquire of dynamic semaphore generation 1, then
 stops on the second neutral image's credits transition with zero move/LEFT.
 The unmatched TID 1 interval is a candidate, not an OS owner or a proved leak.
 Original mouse callback/deadline/menu acceptance remains UNKNOWN; no kernel fix.
+
+## 2026-12-13: timely menu move and actual frame display RET (4748)
+
+[Timely consumer evidence](dungeon-keeper-timely-menu-consumer-20261213.md):
+one default original, Main Menu samples 275 ms apart and one trusted move
+389 ms after the first stable sample. Actual owner TID 2 returned raw zero from
+Wait5 and both callback RET16 frames; the hand changed to `(639,478)` from an
+initial zero reference. TID 1's dynamically validated frame display target and
+17 actual return pairs are retained. The depth-zero broker path emitted no
+nested deadline records; prior timeout cause and New Game acceptance remain
+unknown. Zero LEFT, normal Stop, no kernel fix or original retry.
