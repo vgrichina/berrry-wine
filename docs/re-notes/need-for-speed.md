@@ -16,6 +16,8 @@ The [2026-12-13 stack-qualified chain](nfs2se-stack-qualified-throttle-chain-202
 
 The [2026-12-13 downstream vehicle-consumer audit](nfs2se-vehicle-throttle-consumer-cause-20261213.md) statically follows the proven command byte through queue/selection, FF→248 car control, filtering, force and velocity stores. The qualified observer found no car-control entry during its sole original passive window, so it issued zero Up pulses; the downstream runtime cause remains unknown. No emulator code changed.
 
+The [2026-12-13 anchored execution discovery](nfs2se-anchored-vehicle-discovery-20261213.md) observes actual TID 1 car control, alternate force, velocity stores and physics RET, alongside TID 8 command/queue activity. Original scalar-read coverage was unqualified because its address is inside a block; independent warmed-code controls reproduce that observer limitation. The guard issued zero Up pulses. Acceleration and the earlier zero-entry cause remain unknown; no core change or retry was made.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:
