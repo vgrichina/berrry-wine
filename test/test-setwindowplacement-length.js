@@ -136,9 +136,9 @@ async function main() {
       check(label+' FALSE',()=>assert.equal(result,0));
       check(label+' no state/callback/activation/input changes',()=>assert.deepEqual(after,before));
       // HEAP_SHARED reads are synchronous authority imports, not window
-      // effects. Permit exactly the one DWORD length read, at this pointer.
+      // effects. Permit exactly the four byte reads of length, at this pointer.
       check(label+' only length read, no host window effects',()=>assert.deepEqual(observed,
-        f.label==='shared'?[['shared_heap',10,f.p|0,4,0,0]]:[]));
+        f.label==='shared'?Array.from({length:4},(_,i)=>['shared_heap',10,(f.p+i)|0,1,0,0]):[]));
       check(label+' const input/backing',()=>f.guards.forEach((g,i)=>assert.deepEqual(guardBytes(g),guards[i])));
       check(label+' unrelated canary',()=>assert.deepEqual(read(other,80),otherBefore));
       // Observed only: Microsoft does not specify a numeric Win98 error here.

@@ -1321,6 +1321,23 @@
       (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
+  ;; Gather only each consumed shared DWORD, in the handler's existing order.
+  ;; Ordinary pointer mapping and ignored WINDOWPLACEMENT fields stay unchanged.
+  (func $setwindowplacement_load_dword (param $src i32) (result i32)
+    (local $n i32) (local $value i32)
+    (if (i32.eqz (call $shared_heap_address (local.get $src)))
+      (then (return (call $gl32 (local.get $src)))))
+    ;; Keep authority even if a later byte lies past the shared pool end.
+    (local.set $value (call $host_shared_heap (i32.const 10) (local.get $src) (i32.const 1) (i32.const 0) (i32.const 0)))
+    (local.set $n (i32.const 1))
+    (loop $bytes
+      (local.set $value (i32.or (local.get $value)
+        (i32.shl (call $host_shared_heap (i32.const 10) (i32.add (local.get $src) (local.get $n)) (i32.const 1) (i32.const 0) (i32.const 0))
+          (i32.shl (local.get $n) (i32.const 3)))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $n) (i32.const 4))))
+    (local.get $value))
+
   ;; 618: SetWindowPlacement(hWnd, lpwndpl) — 2 args stdcall
   ;; WINDOWPLACEMENT: length(0), flags(4), showCmd(8), ptMin(12,16), ptMax(20,24), rcNormal(28: left,top,right,bottom)
   (func $handle_SetWindowPlacement (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -1328,7 +1345,7 @@
     (local $show i32)
     ;; Windows WINDOWPLACEMENT is 44 bytes. Reject before reading placement
     ;; fields or entering callbacks; no numeric Win98 error is specified.
-    (if (i32.ne (call $gl32 (local.get $arg1)) (i32.const 44))
+    (if (i32.ne (call $setwindowplacement_load_dword (local.get $arg1)) (i32.const 44))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
@@ -1336,11 +1353,11 @@
     ;; Snapshot every consumed WINDOWPLACEMENT field in this invocation's
     ;; Wasm locals BEFORE the position transaction enters guest code. The
     ;; caller may overwrite/free its structure or nest another placement.
-    (local.set $show (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
-    (local.set $left   (call $gl32 (i32.add (local.get $arg1) (i32.const 28))))
-    (local.set $top    (call $gl32 (i32.add (local.get $arg1) (i32.const 32))))
-    (local.set $right  (call $gl32 (i32.add (local.get $arg1) (i32.const 36))))
-    (local.set $bottom (call $gl32 (i32.add (local.get $arg1) (i32.const 40))))
+    (local.set $show (call $setwindowplacement_load_dword (i32.add (local.get $arg1) (i32.const 8))))
+    (local.set $left   (call $setwindowplacement_load_dword (i32.add (local.get $arg1) (i32.const 28))))
+    (local.set $top    (call $setwindowplacement_load_dword (i32.add (local.get $arg1) (i32.const 32))))
+    (local.set $right  (call $setwindowplacement_load_dword (i32.add (local.get $arg1) (i32.const 36))))
+    (local.set $bottom (call $setwindowplacement_load_dword (i32.add (local.get $arg1) (i32.const 40))))
     ;; Use USER's changing -> commit -> changed transaction. It retains the
     ;; CLIENT_RECT/host mirror repair and lets DefWindowProc derive WM_SIZE
     ;; from the committed client, including ordinary already-visible moves.
