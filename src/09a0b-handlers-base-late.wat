@@ -3671,9 +3671,35 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_GetWindowsDirectoryA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $get_fixed_windows_directory
-      (local.get $arg0) (local.get $arg1) (i32.const 0) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $windows_directory_output
+      (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
+  ;; Shared WCHARs may cross live allocation boundaries, including the NUL.
+  ;; Preflight both authority bytes before either store, preserving the failing
+  ;; unit's atomicity. Ordinary W and ANSI retain the fixed provider's policy.
+  (func $windows_directory_output (param $buf i32) (param $size i32) (param $wide i32) (result i32)
+    (local $i i32) (local $at i32) (local $c i32)
+    (if (i32.eqz (i32.and (local.get $wide) (call $shared_heap_address (local.get $buf))))
+      (then (return (call $get_fixed_windows_directory
+        (local.get $buf) (local.get $size) (local.get $wide) (i32.const 0)))))
+    (if (i32.lt_u (local.get $size) (i32.const 11))
+      (then (return (i32.const 11))))
+    (loop $copy
+      (local.set $at (i32.add (local.get $buf) (i32.shl (local.get $i) (i32.const 1))))
+      (local.set $c (if (result i32) (i32.lt_u (local.get $i) (i32.const 10))
+        (then (call $fixed_windows_path_char (local.get $i)))
+        (else (i32.const 0))))
+      ;; Match gs16's writer admission before any authority access.
+      (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION))
+        (then (drop (call $writer_check))))
+      (drop (call $host_shared_heap (i32.const 10) (local.get $at) (i32.const 1) (i32.const 0) (i32.const 0)))
+      (drop (call $host_shared_heap (i32.const 10) (i32.add (local.get $at) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)))
+      (call $gs8 (local.get $at) (local.get $c))
+      (call $gs8 (i32.add (local.get $at) (i32.const 1)) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $copy (i32.lt_u (local.get $i) (i32.const 11))))
+    (i32.const 10))
 
   ;; GetSystemWindowsDirectoryA was introduced for terminal-server-aware
   ;; callers. Win98 has one Windows directory, so it is the same path and
@@ -3686,8 +3712,8 @@
   ;; GetWindowsDirectoryW(lpBuffer, uSize) — UTF-16 counterpart with the
   ;; Win32 required-size contract used by Unicode setup runtimes.
   (func $handle_GetWindowsDirectoryW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $get_fixed_windows_directory
-      (local.get $arg0) (local.get $arg1) (i32.const 1) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $windows_directory_output
+      (local.get $arg0) (local.get $arg1) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; 546: GetVolumeInformationW — the same volume GetVolumeInformationA
