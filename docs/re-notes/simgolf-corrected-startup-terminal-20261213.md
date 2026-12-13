@@ -124,3 +124,9 @@ recorded runtime PIDs are absent. Separate native-descriptor EOF and individual
 render/audio ACKs remain null. The finite board watcher is separately closed.
 No Boat box was created: ID/state/expiry/create/delete/stop receipt are null.
 Evidence is sealed and `result.json` written last; CI remains unverified.
+
+Auxiliary limit: the watcher wrapper reported 143 without a child terminal
+receipt; both watcher PIDs are verified absent. The stopfile was requested,
+but signal sender and orderly watcher termination are unknown. This is separate
+from the original's clean exit0/Stop ACK, not primary cancellation. The initial
+final-audit missing-receipt failure is retained, and no clean receipt was invented.
