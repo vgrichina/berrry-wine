@@ -1083,3 +1083,71 @@ Node 24 locked full builds pass, as do the existing registered CPU, native
 hidden-window/pixel, fresh GPU depth (six executor runs), GL-error handling
 (78 checks) and LoadPe-caller checks. No new tracked test or runtime source
 change was made, and no benchmark box was created.
+
+### Browser owned-unit movement observation, custody UNKNOWN (2026-12-13, task 5244)
+
+Evidence: `scratch/runs/dark-reign2-browser-first-owned-unit-movement-20261213T5244/`.
+The sole original browser scope visibly responds to one player-issued ground
+order, but **does not qualify as a clean run**: its launcher returned 143 before
+the fixed 12-minute deadline, with no native-supervise receipt, recorded sender,
+Chrome EOF or Stop/render/audio acknowledgement. Those missing values remain
+null. The Stop control file was written before discovering the failed launcher;
+no endpoint was contacted after discovery. Verified surviving Chrome PID/start
+identities were terminated with a separate finite cleanup guard and are absent
+or terminal in `manual-cleanup.json`; the private profile was removed. Further
+original runs are parked. This does not explain the earlier DR2 or SimGolf
+unknown SIGTERM senders, and changes no global custody or watchdog policy.
+
+Before launch, all 28 installed original files matched members recovered from
+DarkReign2.zip byte for byte; the registered 27-file manifest was complete.
+`media.json` records every file hash, the manifest, original archive URL, size
+34,477,173 and SHA-1 `0e58ef5409e5ba006e072633083b2354b7e8e1a8`.
+The exact license identity was recorded under the existing authorization;
+there was no new installer, term acceptance, substitute media or game patch.
+All original media hashes matched again after the run. The browser served
+published source/compiler pins at `7369993885fb41ba9229c8e3dfe82823818d092e`,
+whose relevant runtime bytes matched prelaunch published `2bd3041d4`.
+Canonical module SHA-256 was
+`3929c59921b0a1820da220be89352d40ca3633a96f6686125df7a56233474553`.
+The physical shared build containing foreign frozen WIP was not used;
+`pins.json`, `published-prelaunch.json` and `foreign-relevant.diff` retain the
+distinction. This predates the later MainExitThread5232 publication.
+
+A compact authored PE first qualified actual Chromium trusted balanced mouse
+and M-key input, public guest message/key-state results, current composed
+geometry, consumed messages and an empty renderer queue, with actual TIDs
+1 through 16 and checked LoadPe entry. The first authored scope's receipt
+writer failed with a ReferenceError after collecting results; that failed
+scope closed separately. The corrected fresh `control-final` passes and exits
+zero with native custody and EOF. An initial original launch guard failed
+before launching any emulator; correcting its control-result path preceded
+the single original scope. These helper failures are retained, not hidden.
+
+The original used the registered defaults, fresh private VFS, 512 MiB Worker,
+`defaultViewport:null`, and unchanged clock/audio/renderer settings. Actual
+WebGL context creation failed and the default route logged **software executor
+fallback**; the requested `webgl` field is not evidence of GPU rendering.
+Ordinary public menu controls selected Demo Mission 1 / Normal and traversed
+loading and the cockpit/ground introduction to the tactical HUD and live
+units. A single Guardian acquired its selection bracket, cyan health bar and
+Guard/Explore commands. Neutral frames held its position before the order.
+One balanced ordinary ground click on visible empty floor produced consumed
+WM_LBUTTONDOWN/UP on owning TID 1. The released capture still had the mouse-up
+queued; the subsequent reply and settled/later neutral samples had queue,
+mask and buttons all zero.
+
+The selected Guardian's health-bar left edge moved from page x=423 to x=283
+(y=515 to 516), remained there in the later fresh composition, and left its
+previous floor location empty. Five static terrain patches each best matched
+at zero translation in a bounded ±3-pixel comparison, supporting a unit move
+rather than camera scrolling. `movement-analysis.json` records these public
+PNG scalars and composition times. Named idle, selected, destination, released,
+settled and later-neutral frames retain the visual evidence. No second ground
+order, additional selection, combat episode, construction or mission completion
+was attempted. This is a causal movement **observation with failed custody**,
+not full browser acceptance or a new emulator fix. No production code changed.
+
+The opening-art Windows reference 4374 remains pending. This task neither
+continued the 3568 geometry investigation nor established intended art, GL
+parity, audio fidelity, native Windows/CI parity or performance. No benchmark
+box was created (box identity/state/expiry/Stop receipt all null).
