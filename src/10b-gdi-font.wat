@@ -2007,6 +2007,7 @@
     (local $extent i32) (local $height i32)
     (local $out_string i32) (local $order i32) (local $dx i32)
     (local $caret i32) (local $class i32) (local $glyphs i32)
+    (local $glyph i32) (local $glyph_face i32)
     (local $strike i32) (local $packed i32) (local $justification i32)
     (local $extra i32) (local $share i32) (local $remainder i32)
     (if (i32.or (i32.eqz (local.get $results))
@@ -2079,9 +2080,23 @@
             (then (call $gs8
               (i32.add (local.get $class) (local.get $included)) (i32.const 1))))))
       (if (local.get $glyphs)
-        (then (call $computer_name_store
-          (i32.add (local.get $glyphs) (i32.shl (local.get $included) (i32.const 1)))
-          (local.get $character) (i32.const 2))))
+        (then
+          ;; Scalable strikes address the selected face's cmap, even without
+          ;; GCP_GLYPHSHAPE. Installed FNT strikes retain character addressing.
+          (local.set $glyph (local.get $character))
+          (local.set $strike (call $gdi_bitmap_font_selected (local.get $hdc)))
+          (if (local.get $strike)
+            (then
+              (if (i32.eq (i32.load (local.get $strike)) (i32.const 2))
+                (then
+                  (local.set $glyph_face (call $tt_gdi_index_face (local.get $hdc)))
+                  (if (local.get $glyph_face)
+                    (then (local.set $glyph (call $tt_face_wide_glyph
+                      (i32.sub (i32.and (local.get $glyph_face) (i32.const 65535)) (i32.const 1))
+                      (local.get $character)))))))))
+          (call $computer_name_store
+            (i32.add (local.get $glyphs) (i32.shl (local.get $included) (i32.const 1)))
+            (local.get $glyph) (i32.const 2))))
       (local.set $extent (i32.add (local.get $extent) (local.get $width)))
       (local.set $included (i32.add (local.get $included) (i32.const 1)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
