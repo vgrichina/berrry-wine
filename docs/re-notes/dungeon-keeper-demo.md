@@ -425,3 +425,14 @@ delta and are not suppressed. The original also has a secondary cursor
 rollback path and two WNDPROC return frames. Exact original ABI and independent
 hand/camera frame observation remain unqualified: zero original launches,
 no Imp interaction claim and no emulator fix.
+
+## 2026-12-13: cohesive cursor observer controls (4660)
+
+[Exact ABI, secondary rollback, independent GDI frames and numeric hook limits](dungeon-keeper-complete-cursor-observer-20261213.md)
+passed together on the pinned published module: twelve positive browser paths,
+ten targeted negatives, 156 actual RET16 frames and 42 display RET20 frames.
+The inferred extra width-threshold hypothesis was discarded by the coordinator;
+the actual audited inner-lock rollback is covered. One original reached only the
+normal menu, so no causal observer was armed, no dungeon/Imp action occurred and
+original execution remains unproven. Stop memory ACK passed; outer closure143
+has no native/browser/EOF receipt and remains unknown. No core change or retry.
