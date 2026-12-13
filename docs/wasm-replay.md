@@ -389,6 +389,128 @@ Each item gives its expected effect:
    - It is ~−10% on the wasm2c laptop build (`-nfr` 619 vs 692 ms) and
      makes no difference with gcc on the box (450 vs 444 ms).
 
+## Results, 2026-12-13 (four windows, tail-call and compat builds)
+
+The evidence is in `scratch/runs/20261213-w2c-bench/` (see its `result.json`;
+`box/bench{1,2}.md` are the full tables, `box/ev/` the recording metadata,
+build info and profiles, `scripts/` every driver).
+
+- **Build:** `e8e4bd206` (origin/main 2026-12-13), `wine-assembly.wasm`
+  sha256 `775dde39…`, compat `beb03595…`. The "before this week" tree is
+  `b4a1604a0` (2026-12-06, before SSE natives, the retry ladder, fused
+  PUSH/POP and packed SSE).
+- **Box:** Boat, AMD EPYC, 4 vCPU, replays pinned to CPU 3 with the
+  recorders moved to CPUs 0-2. d8 16.1.151, sm 163.0b3, wasm2c 1.0.42 plus
+  the local patch, gcc 13.3, clang 18.1.3. Arm order rotated per rep,
+  3 reps, medians.
+- **Windows** (all `--branch-clock`, all replay hash-exact on every arm):
+
+  | id | app, window | crossings | character |
+  |---|---|---|---|
+  | h2 | Heroes II demo, 2030:2130 ×20k | 101 k imports, 213 k exports | crossing-heavy; the 11-27 route now ends on the hero screen (Knowledge popup), on both trees |
+  | sc | StarCraft shareware, 4900:4950 ×100k | 14 k / 64 k | mixed |
+  | sp | Spelunky Classic, 28600:28650 ×100k | 0.9 k / 17 k | emulator only; µop compiles are a large share |
+  | ut | UT2003 demo benchmark, 1600:1630 ×200k | 9 k / 18 k | emulator only, SSE/x87 |
+
+- **Compat vs tail-call logs.** `--cross-build` cannot map the two builds
+  (export count 7202 vs 7204, global 6490 vs 6492), so compat arms replay
+  their own recording of the same window. The guest hash of the compat
+  recording equals the tail-call one on h2, sc and sp. On ut it differs
+  (the extra compat function shifts handler indices kept in guest memory);
+  the crossing counts are identical.
+
+### Box: pureMs medians, ratio to d8 on the same window and session
+
+| arm | h2 | sc | sp | ut |
+|---|---:|---:|---:|---:|
+| d8 (tail-call) | 394 | 950 | 3481 | 1921 |
+| d8, compat build | 1.13 | 0.92 | 1.01 | 1.00 |
+| sm (tail-call; bench 1) | 1.12 | 0.78 | 1.54 | 1.15 |
+| wasm2c clang -O2, compat | **0.52** | **0.53** | **0.81** | **0.68** |
+| wasm2c clang -O2, compat, bounds checks | 0.81 | 0.64 | 1.09 | 0.85 |
+| wasm2c clang -O3, compat | 0.48 | 0.45 | 0.77 | 0.70 |
+| wasm2c gcc -O2, compat | 0.51 | 0.49 | 0.89 | 0.77 |
+| wasm2c clang -O2, tail-call | 0.54 | 0.50 | 0.75 | 0.73 |
+| wasm2c gcc -O2, tail-call (bench 1) | 0.60 | 0.53 | 1.03 | 0.73 |
+| wasm2c gcc -O3, tail-call (bench 1) | 0.49 | 0.48 | 0.73 | 0.74 |
+
+pureMs is wall time inside `run` minus imports, on a pinned CPU with
+other work on the box, so single reps spread 5-15%; the ratios are taken
+within one session. `cycles:u`/`instructions:u` (perf stat, whole
+process including log reading and snapshot restore) are in the bench
+tables and agree in direction.
+
+### What the numbers say
+
+- **wasm2c is 0.45-0.55× d8 on crossing-heavy windows and 0.7-0.8× on
+  pure emulator windows.** The Nov h2 number (0.61×) sits between. The
+  AOT win is largest where V8 pays the wasm→JS→wasm round trip, and
+  smallest where the emulator itself runs (Spelunky: 0.75-0.89×).
+- **Bounds checks** (`WASM_RT_MEMCHECK_BOUNDS_CHECK`, the 32-bit Kindle /
+  iOS-without-guard-pages case) cost **+21% (sc) to +57% (h2) pure time,
+  +24% on UT, +35% on Spelunky**, and +55-64% instructions. With them,
+  wasm2c is still faster than d8 on three windows but 1.09× d8 on
+  Spelunky. The Nov Berrry table said 5-8%; laptop TUNNEL now measures
+  +25% (Berrry `docs/berrry-wine.md`).
+- **-O3 is 0-15% better than -O2 with clang; gcc -O2 trails clang -O2 on
+  emulator windows** (sp 0.89 vs 0.81, ut 0.77 vs 0.68), reversing Nov's
+  gcc-first result.
+- **Tail calls under wasm2c work now and cost nothing measurable.** 1.0.42
+  compiles the tail-call build (642 `instance_ptr_storage` fixes applied
+  by gen-c) and the trampolines (`wasm_tailcall_*`) are 5-11% of samples,
+  but tail-call clang -O2 is within ±0.06 of compat clang -O2 on every
+  window. The compat build is no penalty for AOT hosts either.
+- **SpiderMonkey** is 0.78× d8 on sc (fewer, cheaper crossings) but
+  1.54× on Spelunky.
+- **The gap did not move this week on the windows both trees run.**
+  `b4a1604a0` vs `e8e4bd206`, same session: h2 d8 354→370 ms, wasm2c
+  clang 195→201; sc d8 862→810, wasm2c gcc 452→428, clang 489→429. The
+  ratio stays 0.5-0.6× on both. The week's changes target UT and Spelunky,
+  and the old tree cannot run those routes (UT traps `unreachable` at
+  boot under `--d3d9-gps=null`; Spelunky crashes at batch 24212 on a
+  missing API), so there is no before/after for them.
+- **TUNNEL** could not be recorded on the box in time: its 60-batch heavy
+  recording ran over an hour (the GPS ring writer is scanned on every
+  kick). TUNNEL is covered by the Berrry runner on the laptop.
+
+### Where native time goes (perf, wasm2c tail-call clang -O2)
+
+Shares of all `cycles:u` samples in the replay process; `pump` (the
+log reader, snapshot memcpy and memory hash) is harness, not guest work:
+
+| window | top wasm functions |
+|---|---|
+| ut | `$uop_fast` 35%, trampolines (`branch_end_at` 6%, `th_fpu_mem_ro` 2%, `th_load32_rop` 2%), `$uop_run` 3%, `$next` 2%, `$gl32`/`$gs32`/`$g2w_slow`/`$guest_page_affine_span` ~6% |
+| sc | `$uop_fast` 37%, `branch_end_at` 5%, `$next`, `$bx_hot_bump`, `$uop_run` ~1% each |
+| h2 | `$uop_fast` 27%, `branch_end_at` 3%, `$clock_spin_step` 1.6% |
+| sp | µop compiler ~38% (`$uc_attempt1` 21%, `$d_first` 6%, `$dfold_at` 5%, `$uc_decode1` 5%, `$uc_modrm`, `$uc_hm_put`), `$uop_fast` 15%, FPU trampolines 4.5% |
+
+- `$uop_fast` under clang: one shared dispatch point (`dec; cmp $0x96;
+  add table; jmp *%rax`) takes ~23% of the function's samples. The memory
+  base stays in a register (`%r9`); there are no `FORCE_READ` reloads on
+  the hot path any more. The other visible cost is NaN canonicalisation
+  (`ucomiss`/`jp`) around float µops.
+- Spelunky's window spends more time compiling µops than running them.
+  That is emulator work on every engine, and it is where AOT gains least
+  (big branchy functions).
+
+### Recommendations (WAT and build)
+
+1. **Spelunky's µop compile share** (38% native) is the largest single
+   item: cut repeat compiles (the 12-13 census classifies them) before
+   any code-shape work. It helps every engine.
+2. **Keep the compat build for wasm2c hosts.** Tail calls give no gain
+   under 1.0.42, and 1.0.37 (Berrry's) cannot build them.
+3. **Replicate the `$uop_fast` dispatch** (a `br_table` per µop tail, or
+   a few hot pairs fused) only if a V8 A/B also wins: under clang the
+   single indirect jump is ~8% of UT's total.
+4. **Bounds-check hosts:** the +21-57% is a compare-and-branch on every
+   wasm load and store (+55-64% instructions; not profiled per site). Masking guest
+   addresses into a power-of-two window would let wasm2c drop them, but
+   needs a memory-layout change; until then 32-bit hosts pay ~1.25-1.5×.
+5. **gen-c:** builds now use `-std=gnu11` (glibc's strict c11 hides
+   `siginfo_t`/`sigaction`, which `wasm-rt-impl.c` needs).
+
 ## Replaying under another setting
 
 Record a gameplay window once, at default settings. Then replay that one log

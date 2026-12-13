@@ -277,7 +277,9 @@ function genCCommand() {
   // SIMD modules need SIMDe (https://github.com/simd-everywhere/simde): --simde=DIR
   const simde = arg('simde', process.env.SIMDE_DIR || '');
   const cflags = (arg('cflags', '') || '').split(' ').filter(Boolean);
-  const common = [opt, '-std=c11', '-w', `-I${out}`, `-I${rtDir}`, ...(simde ? [`-I${simde}`] : []), ...defs, ...cflags];
+  // gnu11, not c11: on glibc, strict c11 hides siginfo_t / sigaction /
+  // siglongjmp, which wasm-rt-impl.c's guard-page signal handler needs
+  const common = [opt, '-std=gnu11', '-w', `-I${out}`, `-I${rtDir}`, ...(simde ? [`-I${simde}`] : []), ...defs, ...cflags];
   const objs = [];
   const compile = (src, obj, extra = []) => {
     execFileSync(cc, [...common, ...extra, '-c', src, '-o', obj], { stdio: 'inherit' });
