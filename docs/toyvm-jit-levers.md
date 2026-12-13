@@ -369,10 +369,32 @@ So an exact µop entry under CR0.PG would work like this:
 That is a per-access call where the unpaged tier has an inline load, so it
 needs its own A/B before anyone expects a win.
 
-**Box A/B: pending.** It will be 6 games × off / all / all@loopfn /
-base:all@loopfn × 3 interleaved reps, with perf instructions:u. Until it is in,
-the tier and loopfn stay opt-in. Default L1 behaviour is unchanged by this
-round.
+**Box A/B: incomplete.** Box: x86-64 EPYC, perf instructions:u over the
+window, `ab2.js`. Only rep 0 of DOOM and Tyrian survived
+(`ab/rows-rep0-doom-tyrian.txt`). The rows were lost in the copy-back before
+the box was deleted.
+
+| arm vs L1 (instructions:u) | DOOM (L1 50.2 G) | Tyrian (L1 26.5 G) |
+|---|---|---|
+| `all` (E1) | +41.7% | -11.4% |
+| `all@loopfn` | +21.0% | **-34.1%** |
+
+- Both arms end bit-exact with L1 on both games.
+- DOOM still loses with both arms. Its rebuilds and deopts are gone (2
+  rebuilds; the loop function runs 99.95% of the tier's steps), so the
+  remaining cost is the programs themselves.
+- The `base:` arm gave no count: perf reported "Events disabled", because
+  the old tree's hook has no perf-ctl support.
+
+**Native x64** (box, `native/x64-{v8,sm}-doom-171e0f.txt`): DOOM's loop
+function is about 770 TurboFan and 830 Ion instructions, about 30% of them
+`rsp`/`rbp` frame traffic. On arm64 the same function has 2 (SpiderMonkey)
+and 80 (V8) frame accesses: x64's smaller register file spills where arm64
+does not.
+
+**Default decision:** nothing changes. The tier loses on DOOM and wins only
+on Tyrian, and the other four games were not measured. The tier and loopfn
+stay opt-in.
 
 ## Levers, ranked
 
