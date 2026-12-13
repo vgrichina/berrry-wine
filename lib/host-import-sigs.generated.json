@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 318,
+  "count": 319,
   "sigs": {
     "log": {
       "params": [
@@ -1469,6 +1469,15 @@
     },
     "get_window_client_size": {
       "params": [
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "getclientrect_foreign": {
+      "params": [
+        "i32",
         "i32"
       ],
       "results": [

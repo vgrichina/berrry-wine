@@ -2302,6 +2302,9 @@
   ;; and the WAT-internal fast path cannot disagree about what a client rect is.
   (func (export "get_client_rect_wh") (param $hwnd i32) (result i32)
     (call $client_rect_wh_packed (local.get $hwnd)))
+  ;; GetClientRect's foreign-owner boundary uses the same canonical policy as
+  ;; the local API, including native control sizes and generic-child refresh.
+  (export "getclientrect_size_packed" (func $wnd_get_client_size_packed))
   ;; Title storage — JS writes via set_window_title_wa; DefWindowProc reads during NCPAINT.
   (func (export "set_window_title_wa") (param $hwnd i32) (param $wa_ptr i32) (param $len i32)
     (call $title_table_set (local.get $hwnd) (local.get $wa_ptr) (local.get $len)))

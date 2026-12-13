@@ -427,6 +427,9 @@
   ;; ini_write_section(appNameWA, stringsWA, fileNameWA, isWide) -> Win32 error
 
   (import "host" "get_window_client_size" (func $host_get_window_client_size (param i32) (result i32)))
+  ;; GetClientRect only: field 0 is 0=fallback, 1=live, 2=retired;
+  ;; field 1 is the live owner's existing packed client size, including zero.
+  (import "host" "getclientrect_foreign" (func $host_getclientrect_foreign (param i32 i32) (result i32)))
   ;; get_window_client_size(hwnd) → (clientW | (clientH << 16))
 
   (import "host" "get_async_key_state" (func $host_get_async_key_state (param i32) (result i32)))
