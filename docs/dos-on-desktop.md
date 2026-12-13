@@ -774,9 +774,8 @@ All of these are pinned by tests. None is specific to a game.
      vs 966-3225), so no verdict there. Guards, `perf stat
      instructions:u`, whole process, 2 reps: DOOM 105.6G -> 107.2G
      (+1.4%), Duke3D 439.2G -> 443.4G (+1.0%), Tyrian 94.4G -> 95.2G
-     (+0.8%), none of them VCPI titles; the cost is not attributed yet
-     (candidates: the `$vcpi_int` check at every INT imm, the longer
-     `$jlook` miss, compiling a larger module). x86-64 and arm64 native
+     (+0.8%), none of them VCPI titles; see "Guard cost" below for the
+     cause and the fix. x86-64 and arm64 native
      (V8, SpiderMonkey): run dir `box/native*`, `native-arm64/`; the
      `$jlook` hit path is unchanged, the new code sits after its miss
      branch. M1 Chrome, Jazz intro at 8 MIPS: 565 -> 412 ms per s (56%
@@ -789,6 +788,44 @@ All of these are pinned by tests. None is specific to a game.
    and reads, same output, 9599 answered in wasm.
    `test/test-toyvm-xms-page-fit.js`: 20 seeds x 3000 random allocs/frees
    against the sorted oracle; a missing `xmsGen` bump fails it.
+   - Guard cost (2026-12-13, dos-guardcost; run `20261213-dos-guardcost`).
+     The +1.0..1.6% `instructions:u` in DOOM, Duke3D and Tyrian was host
+     JS that ran on every slice (every handback, ~2.7K-12K a guest
+     second), not wasm: `step()` armed the lseek path for every
+     program, so each slice ran `fastPrepare` (the file table, EMS frame
+     state and the paged-space keys, parsed from their strings, copied
+     into `VCPI_CTL`), three `vcpi_take` calls and a `get_cr0`, and it
+     called `require('./paging-exec')` to read a hook. Box arms, 5 reps
+     interleaved, median vs base 0fde80e0a^: main +1.09 / +0.98 /
+     +1.14% (DOOM / Duke3D / Tyrian); main with both fast paths disarmed
+     by environment +0.53 / +0.25 / +0.34%; main with only the wasm
+     changes below +1.03 / +0.66 / +1.10%. So the wasm side was never
+     the cost. The x86-64 and arm64 hit path of `$jlook` was already
+     identical to base; V8 inlines the miss path into it either way.
+     Fix: the lseek path is armed only for `SEEK_WARM` (64) slices after the
+     last INT 21h AH=42h (`machine.seeks`, which the host handler and
+     `fastCollect` both count), so programs that seek rarely do no
+     per-slice preparation. A VCPI client is armed as before. The
+     paging-exec hooks are required once (`pagingHooks()`). The spaces
+     rows are rewritten only when `CodeCache.spacesGen` changes, with a
+     stamp at `VCPI_CTL+52` so a restored checkpoint still rewrites them.
+     `fastCollect` makes one `vcpi_take(3)` call when nothing happened,
+     and `get_cr0` is read only when VCPI is armed. In wasm, `int_imm`
+     calls `$vcpi_int` only for vector 67h, and `$jlook`'s miss moved
+     to `$jlook_miss`. `$jlook` size, base / main / fix: x86-64 V8
+     256 / 640 / 512 B, SpiderMonkey 223 / 319 / 198 B; arm64 V8 256 /
+     608 / 512 B, SpiderMonkey 280 / 384 / 256 B (`native-x64/`,
+     `native/`).
+     Result, second interleaved set of 5 reps with `SEEK_WARM` 512: DOOM
+     -0.30%, Duke3D +0.31%, Tyrian +0.57% vs base, while main was +1.60 /
+     +1.25 / +1.34%. Base alone varies by up to 1.2% between reps, so
+     Tyrian got a third set. Pooled over 10 runs it is +0.23% with 512;
+     with 64 it is -0.07% (5 runs, 3rd set). Startup (1 guest second)
+     costs the same in every arm (~20.2G). Jazz keeps its win:
+     instructions -24.2% vs base in both main and the fix, and intro
+     host CPU per guest second (median of 3) is base 1090, main 606, fix
+     577 ms. Changing 512 to 64 leaves Jazz the same (364.18G vs 364.10G,
+     intro 530 vs 489 ms).
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook

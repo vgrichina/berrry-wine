@@ -1652,7 +1652,10 @@ function genExtras() {
   h('int_imm', 3, `
   ${ops(3)}
   ;; INT 67h DE0C into protected mode (fix 33): 1 runs on, 2 stops there.
-  (local.set $t3 (call $vcpi_int (local.get $t0) (local.get $t1)))
+  ;; Tested here, not in the callee: every other INT pays one compare.
+  (local.set $t3 (i32.const 0))
+  (if (i32.eq (local.get $t0) (i32.const 0x67))
+    (then (local.set $t3 (call $vcpi_int (local.get $t0) (local.get $t1)))))
   (if (local.get $t3) (then
     (global.set $exitwhy (i32.const ${EXIT_WHY.end}))
     (if (i32.eq (local.get $t3) (i32.const 2)) (then
@@ -6685,6 +6688,9 @@ ${memAccessors()}
   (if (i32.eqz (local.get $k)) (then (local.set $v (global.get $vcpi_npm)) (global.set $vcpi_npm (i32.const 0))))
   (if (i32.eq (local.get $k) (i32.const 1)) (then (local.set $v (global.get $vcpi_nv86)) (global.set $vcpi_nv86 (i32.const 0))))
   (if (i32.eq (local.get $k) (i32.const 2)) (then (local.set $v (global.get $lseekn)) (global.set $lseekn (i32.const 0))))
+  ;; 3: nonzero when any is, clearing none.
+  (if (i32.eq (local.get $k) (i32.const 3))
+    (then (local.set $v (i32.or (i32.or (global.get $vcpi_npm) (global.get $vcpi_nv86)) (global.get $lseekn)))))
   (local.get $v))
 
 ;; dos.js int21 AH=42h for a handle the host marked plain (VCPI_FILES): the
@@ -7179,6 +7185,10 @@ ${memAccessors()}
                                 (i32.or (call $sget (i32.const 1)) (i32.shl (global.get $jspace) (i32.const 16))))
                         (i32.eq (i32.load offset=12 (local.get $a)) (global.get $csb))))
     (then (return (i32.load offset=8 (local.get $a)))))
+  (call $jlook_miss (local.get $ip)))
+;; $jlook's miss, out of line so the hit path stays as small as it was before
+;; fix 33 (V8 inlines $jlook by size).
+(func $jlook_miss (param $ip i32) (result i32)
   ;; The host's stub for INT 21h, reached by a transfer (fix 33, $stub_fast):
   ;; never compiled, so always a miss, and a seek is answered right here.
   (if (i32.and (i32.eq (local.get $ip) (i32.const ${INT_STUB.off + 0x21}))

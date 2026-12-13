@@ -933,6 +933,9 @@ class Machine {
     // provides: the session reads as virtual-8086 mode to SMSW and INT 67h
     // AX=DExxh answers. Off unless the program's entry asks for it.
     this.vcpi = !!opts.vcpi;
+    // INT 21h AH=42h calls, host and module (fastCollect) alike: the session
+    // arms the module's lseek only while they keep coming (dos-loop.js step).
+    this.seeks = 0;
     this.vcpiPages = new Set();          // 4K pages DE04 handed out
     // Under a VCPI server an EMS page is real memory with a physical address
     // (DE06 reports it, a client's page tables point at it): each 16K page
@@ -6255,6 +6258,7 @@ class Machine {
         return true;
       }
       case 0x42: {                              // lseek
+        this.seeks++;
         const f = this.files.get(r.get('bx') & 0xFFFF);
         if (!f) { r.setResultCf(true); r.set('ax', 6); return true; }
         const off = (((r.get('cx') & 0xFFFF) << 16) | (r.get('dx') & 0xFFFF)) | 0;
@@ -6965,7 +6969,11 @@ class Machine {
   // The state the module's INT 21h AH=42h and VCPI DE0C answer from
   // (emit.js $lseek_fast / $vcpi_*, isa.js VCPI_CTL), written before a
   // slice. `spaces` is the session's CodeCache.spaces (CR3 key -> group).
-  fastPrepare(spaces) {
+  // `gen` is CodeCache.spacesGen: the spaces rows are rewritten only when the
+  // map or its generation changed. The module never writes them; the
+  // generation + 1 is stamped beside them (+52), so memory a checkpoint
+  // restored under the same map still gets them rewritten.
+  fastPrepare(spaces, gen) {
     const buf = this.mem.buffer;
     let ctl = this.fastCtl;
     if (!ctl || ctl.buffer !== buf) ctl = this.fastCtl = new Int32Array(buf, isa.VCPI_CTL, 0x1000 >> 2);
@@ -6982,16 +6990,19 @@ class Machine {
     ctl[8] = real ? 1 : 0;
     ctl[9] = real ? real.gdtb : 0; ctl[10] = real ? real.gdtl : 0;
     ctl[11] = real ? real.idtb : 0; ctl[12] = real ? real.idtl : 0;
-    ctl.fill(0, 16, 16 + isa.VCPI_SPACES * 3);
-    if (spaces && spaces.size) {
-      let k = 0, skip = Math.max(0, spaces.size - isa.VCPI_SPACES);
-      for (const [key, g] of spaces) {
-        if (skip-- > 0) continue;
-        const c = key.indexOf(':');
-        ctl[16 + k * 3] = Number(key.slice(0, c)) | 0;
-        ctl[17 + k * 3] = (Number(key.slice(c + 1)) | 0x80000000) | 0;
-        ctl[18 + k * 3] = g;
-        k++;
+    if (this.fastSpaces !== spaces || gen === undefined || ctl[13] !== ((gen + 1) | 0)) {
+      this.fastSpaces = spaces; ctl[13] = gen === undefined ? 0 : (gen + 1) | 0;
+      ctl.fill(0, 16, 16 + isa.VCPI_SPACES * 3);
+      if (spaces && spaces.size) {
+        let k = 0, skip = Math.max(0, spaces.size - isa.VCPI_SPACES);
+        for (const [key, g] of spaces) {
+          if (skip-- > 0) continue;
+          const c = key.indexOf(':');
+          ctl[16 + k * 3] = Number(key.slice(0, c)) | 0;
+          ctl[17 + k * 3] = (Number(key.slice(c + 1)) | 0x80000000) | 0;
+          ctl[18 + k * 3] = g;
+          k++;
+        }
       }
     }
     ctl.fill(0, 64, 64 + isa.VCPI_FILES * 4);
@@ -7008,7 +7019,8 @@ class Machine {
   // interrupt count (its seeks are in $intfastn with the other wasm answers).
   fastCollect() {
     const ex = this.vmExports, ctl = this.fastCtl;
-    if (!ctl) return 0;
+    // vcpi_take(3): any of the three counters, one call for the usual nothing.
+    if (!ctl || !ex.vcpi_take(3)) return 0;
     const seeks = ex.vcpi_take(2), toPm = ex.vcpi_take(0);
     ex.vcpi_take(1);
     if (seeks) {
@@ -7018,6 +7030,7 @@ class Machine {
       PSP_SAVED_REGS.forEach((n, i) => { regs[n] = ctl[258 + i] & 0xFFFF; });
       this.pspRegs.set(ctl[257] & 0xFFFF, regs);
       this.intCount.set(0x21, (this.intCount.get(0x21) || 0) + seeks);
+      this.seeks += seeks;
     }
     if (toPm) {
       this.intCount.set(0x67, (this.intCount.get(0x67) || 0) + toPm);

@@ -131,7 +131,19 @@ const PAGED_SPACESW = process.env.TOYVM_PAGED_SPACESW !== '0';
 // TOYVM_VCPI_FAST=0 / TOYVM_FAST_SEEK=0 put each back on the host (A/B).
 const VCPI_FAST = process.env.TOYVM_VCPI_FAST !== '0';
 const FAST_SEEK = process.env.TOYVM_FAST_SEEK !== '0';
+// The module's lseek stays armed this many slices past the last INT 21h
+// AH=42h either side answered. Arming costs the slice a fastPrepare (the file
+// table copied into VCPI_CTL), which DOOM, Duke3D and Tyrian paid on every
+// handback for a few hundred seeks in a run (+0.7..1.6% instructions).
+const SEEK_WARM = 64;
 const PAGED_CLTS = process.env.TOYVM_PAGED_CLTS !== '0';
+// paging-exec.js's hook table, required once: step() asks it every slice,
+// and a require() there resolves the path through Node's loader each time.
+// Lazy: paging-exec requires this file.
+let PAGING_HOOKS = null;
+function pagingHooks() {
+  return PAGING_HOOKS || (PAGING_HOOKS = require('./paging-exec').hooks);
+}
 let PAGED_OPS = null;
 function pagedOps() {
   if (PAGED_OPS) return PAGED_OPS;
@@ -332,6 +344,9 @@ class CodeCache {
     // Paged address spaces: "cr3:vm86:cr0 bits:user" -> id 1.., the high half
     // of jump-table word 1 ($jspace). Space 0 is unpaged (linear = physical).
     this.spaces = new Map();
+    // Bumped on every change to it, so dos.js fastPrepare rewrites its copy
+    // of the spaces only when there is something new.
+    this.spacesGen = 0;
     this.pagedCompiles = 0;
     this.pagedRefusals = 0;
     // Per physical page: how often a store dropped paged programs there that
@@ -442,6 +457,7 @@ class CodeCache {
       if (this.spaces.size >= 0x3FFE) { this.flush(); this.spaces.clear(); }
       g = this.spaces.size + 1;
       this.spaces.set(key, g);
+      this.spacesGen++;
     }
     return g * 4 + variant;
   }
@@ -1912,6 +1928,9 @@ class DosSession {
 
     this.dispatched = 0;
     this.handbacks = 0;
+    // SEEK_WARM: machine.seeks as last seen, and the slice the lseek disarms at.
+    this.seeksSeen = 0;
+    this.seekUntil = 0;
     this.pagedReplays = 0;   // fix 30: compiled paged slices replayed through paging-exec
     this.pagedOracle = 0;    // paged slices paging-exec ran itself
     this.pagedReplayKinds = Object.create(null);   // why: pf, v<n>, iret, task<n>
@@ -2841,14 +2860,16 @@ class DosSession {
     // the machine writes here and reads back after the slice. Not while
     // anything traces the host's calls or the oracle's deliveries.
     this.fastArmed = false;
-    let vcpiWrap = false;
+    let vcpiWrap = false, vcpiArmed = false, seek = false;
     if (vm.exports.set_vcpi_fast) {
       const quiet = !this.hooks.onInt && !(this.smcSites && this.cache.watch.length)
-        && !machine.logging && machine.mem.byteOffset === 0 && !require('./paging-exec').hooks.exception;
+        && !machine.logging && machine.mem.byteOffset === 0 && !pagingHooks().exception;
       const vcpi = quiet && VCPI_FAST && this.vcpiFast !== false && !!machine.vcpi;
-      const seek = FAST_SEEK && this.fastSeek !== false;
+      if (machine.seeks !== this.seeksSeen) { this.seeksSeen = machine.seeks; this.seekUntil = this.handbacks + SEEK_WARM; }
+      seek = FAST_SEEK && this.fastSeek !== false && this.handbacks < this.seekUntil;
       this.fastArmed = quiet && (vcpi || (this.intFast && seek));
-      if (this.fastArmed) machine.fastPrepare(this.cache.spaces);
+      vcpiArmed = vcpi;
+      if (this.fastArmed) machine.fastPrepare(this.cache.spaces, this.cache.spacesGen);
       // A real-mode slice of a VCPI client runs under runPaged's restart
       // mark too, so the DE0C into protected mode runs on into paged code.
       vcpiWrap = vcpi && !paging && !uopEnter && !stepping && !!entry;
@@ -2864,7 +2885,7 @@ class DosSession {
       vm.exports.set_mousex(m.x); vm.exports.set_mousey(m.y); vm.exports.set_mousebtn(m.buttons);
       vm.exports.set_intfast(on ? (1 | (m.buttons ? 0 : 2)
         | (machine.autoKey ? 0 : 4 | (machine.keys.length || machine.dosExtScan !== null ? 16 : 0))
-        | (m.dx === 0 && m.dy === 0 ? 8 : 0) | (this.fastArmed && FAST_SEEK && this.fastSeek !== false && !machine.picLine(0x21) ? 32 : 0)) : 0);
+        | (m.dx === 0 && m.dy === 0 ? 8 : 0) | (this.fastArmed && seek && !machine.picLine(0x21) ? 32 : 0)) : 0);
     }
     if (paging) {
       if (!this.pagedRun(entry, budget, stepping)) {
@@ -2924,7 +2945,7 @@ class DosSession {
     // outer ring, before anything below raises a vector.
     if (this.fastArmed) this.ints += machine.fastCollect();
     // The mode the slice ENDED in: the VCPI switch may have moved it.
-    const pagingEnd = vm.exports.get_cr0() < 0;
+    const pagingEnd = vcpiArmed ? vm.exports.get_cr0() < 0 : paging;
     if (!pagingEnd) this.pmService();
     // Did this handback reach the date the slice was cut to, or is it one the
     // guest caused on its way past -- an unresolved jump, a store into compiled
