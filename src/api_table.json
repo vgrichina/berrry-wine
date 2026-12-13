@@ -42728,5 +42728,27 @@
       }
     ],
     "ret": "BOOL"
+  },
+  {
+    "id": 5029,
+    "name": "WriteProfileStringW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2994698345,
+    "args": [
+      {
+        "name": "section",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "key",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "value",
+        "type": "LPCWSTR"
+      }
+    ],
+    "ret": "BOOL"
   }
 ]

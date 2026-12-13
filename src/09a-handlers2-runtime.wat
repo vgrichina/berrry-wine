@@ -1155,6 +1155,13 @@
       (then (call $io_block (i32.const 0)) (return (i32.const 1))))
     (i32.const 0))
 
+  ;; Default profile setters retain caller guest addresses and the existing
+  ;; host-owned filename constant, including its current wide decoding.
+  (func $ini_default_write_string (param $app i32) (param $key i32)
+      (param $value i32) (param $wide i32) (result i32)
+    (call $host_ini_write_string (local.get $app) (local.get $key) (local.get $value)
+      (global.get $win_ini_name_ptr) (i32.or (local.get $wide) (i32.const 4))))
+
   ;; Default integers retain caller guest pointers and the unmodified DWORD
   ;; default. The existing filename stays host-owned, including wide decoding.
   (func $ini_default_integer_result (param $app i32) (param $key i32)

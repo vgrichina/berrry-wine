@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "0e9e236a7d0b2be3e1f168aef4d867a0dc96a77422ba0138780ecc1fd35b016f",
+      "sha256": "c93bc8644b72d2aaae18cc3c9d13748a5b5c9883641624622397346874ee8122",
+      "reason": "Run default-profile-write-whole-api-mapping-fix-20261213T4668: default write modes 4/5 retain three caller guest pointers with existing byte authority and keep the existing host filename decoding. Eager nonshared translations and conditional host reads preserve NULL/sentinel/access order. No new callbacks, asynchronous completions, retained context or provider changes. Private modes 2/3 and read kinds 3..8 unchanged. General invocation ownership remains pending."
+    }
+  ]
+}
