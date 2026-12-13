@@ -830,3 +830,13 @@ returned a valid hover receipt, then a stale Worker evaluation stopped it
 before DOWN. The run-only lifetime selector was repaired and qualified in
 authored controls; the original stayed closed. Match Select acceptance and
 post-Escape original consumer results remain unknown; no production fix.
+
+## Qualified live Worker controller: Main Menu → Match Select
+
+[The 4776 follow-up](fifa98-live-worker-menu-consumer-20261213.md) completed one
+actual Match Select click with the corrected current-membership controller:
+89.945 ms trusted hold, 533 ms after stable Main Menu, real owner TID 2,
+valid held/UP scalar and actual callback returns. The reviewed after-image
+shows Match Select and Friendly. Retired endpoint 7 was skipped and replacement
+9 separately armed. No Friendly click, gameplay or production patch followed.
+Evidence: `scratch/runs/fifa98-live-worker-menu-consumer-20261213T4776/`.
