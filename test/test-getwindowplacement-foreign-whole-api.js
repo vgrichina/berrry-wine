@@ -68,8 +68,9 @@ async function actor(module, pid, renderer) {
     t.clear_yield(); t.set_eax(0x81234567); t.set_esp(stack + 1536); t.set_eip(pc);
     let error;
     try { for (let n = 0; n < 128 && t.get_eip() && !t.get_yield_reason(); n++) t.run(256); }
-    catch (err) { terminal = true; error = err; }
+    catch (err) { terminal = true; stats.terminal = true; error = err; }
     if(error) { if(!expectedError) throw error; eq(error.code,'ESHAREDHEAP_ACCESS','terminal authority error'); stats.terminal=true; return null; }
+    if(expectedError) {terminal=true;stats.terminal=true;assert.fail('expected terminal shared authority error; guest returned');}
     eq(read(t, pc, 256), code, 'whole caller code');
     // Create/Destroy callbacks legitimately use the caller's lower stack.
     if (['GetWindowPlacement'].includes(name) || expectedError) eq(read(t, stack, 2048), frame, 'whole query stack');
@@ -116,9 +117,9 @@ async function actor(module, pid, renderer) {
     shared=sa(96);eq(sa(96),shared+96,'adjacent independently live allocations');
     rounded=sa(1);for(let i=1;i<20;i++)eq(sa(1),rounded+i*8,'rounded independently live allocations');
   }
-  function cleanup() {
+  function cleanup(abandon = false) {
     delete hooks.call;
-    if(!terminal) {
+    if(!terminal && !abandon) {
       for(const h of [...live].reverse())if(e.wnd_lookup_live(h))destroy(h);
       for(const [p,wide] of registrations.reverse())eq(api(e,'UnregisterClass'+(wide?'W':'A'),[p,0x400000]),1,'unregister');
       for(const p of blocks.reverse())eq(api(e,'HeapFree',[heap,0,p]),1,'free shared block');
@@ -206,8 +207,48 @@ async function actor(module, pid, renderer) {
     eq(Buffer.from(mem.slice(backing,backing+4096)),expected,'retained invalid-storage backing effects');
     stats.storageControl={kind,writeAuthority:false,apiEnforcesReadonly:false};
   }
+  function inputBoundary(t,h,end,kind,cut,length,scalar) {
+    const limit=0x81000000;
+    const tail=api(e,'HeapAlloc',[heap,8,kind==='pool'?limit-end:64]);
+    eq(tail,end,'actual next shared allocation');blocks.push(tail);
+    const p=(kind==='pool'?limit:tail+64)-cut;
+    const bytes=Buffer.from(word(length)).subarray(0,cut);put(e,p,bytes);
+    eq(authorityRead(p,cut),bytes,'actual owned final bytes');
+    assert.throws(()=>systemOperation(10,p+cut,1,0,0),{code:'ESHAREDHEAP_ACCESS'},'first missing byte has no authority');
+    assert.throws(()=>systemOperation(10,p,4,0,0),{code:'ESHAREDHEAP_ACCESS'},'ordinary shared DWORD baseline refuses incomplete input');
+    // Outside the pool is an ordinary unmapped source, independently of
+    // the authority carried by a DWORD which STARTS in the shared pool.
+    eq(api(t,'GetWindowPlacement',[h,limit]),0,'ordinary pool-exterior sink length rejection');
+    eq(api(t,'GetWindowPlacement',[h,0]),0,'ordinary NULL sink length rejection');
+    for(const invalid of [0,0x7bad1234,0xffffffff]) {
+      trace.length=0;eq(api(t,'GetWindowPlacement',[invalid,p]),0,'invalid window before incomplete length');
+      eq(trace.filter(r=>r[0]==='shared_heap'),[],'invalid window never probes caller');
+    }
+    api(t,'SetLastError',[0x76543210]);
+    const state=()=>Object.entries(renderer.windows).map(([id,w])=>
+      [id,w.x,w.y,w.w,w.h,w.style,w.visible,w.minimized,w.maximized]);
+    const before=state(),physical=e.guest_to_wasm(callbackCount)>>>0;
+    const callbacks=Buffer.from(mem.slice(physical,physical+4));trace.length=0;
+    stats.inputBoundary={kind,cut,length,p,scalar};
+    if(scalar) {
+      // The public ordinary guest scalar reader uses gl32. End this fresh
+      // receiver at the observation, exactly as with a failing API call.
+      terminal=true;stats.terminal=true;
+      assert.throws(()=>t.guest_read32(p),{code:'ESHAREDHEAP_ACCESS'});
+      eq(trace.filter(r=>r[0]==='shared_heap').map(r=>[r[1],r[2]>>>0,r[3]]),[[10,p,4]],'actual gl32 baseline authority');
+    } else {
+      api(t,'GetWindowPlacement',[h,p],true);
+      eq(trace.filter(r=>r[0]==='shared_heap').map(r=>[r[1],r[2]>>>0,r[3]]),
+        Array.from({length:cut+1},(_,i)=>[10,p+i,1]),'shared authority retained through first unavailable byte');
+    }
+    // External authority, raw retained memory and renderer only after fault.
+    eq(authorityRead(p,cut),bytes,'incomplete length prefix unchanged');
+    eq(Buffer.from(mem.slice(physical,physical+4)),callbacks,'no callback');
+    eq(state(),before,'no window effects');
+    eq(trace.filter(r=>r[0]==='get_window_rect'),[],'input fault before geometry/output');
+  }
   return {e,memory,renderer,trace,hooks,api,thread,init,setup,query,fault,cleanup,create,destroy,
-    custom,framed,extended,text,put,read,authorityRead,direct,storageControl,hash:()=>sha(mem),
+    custom,framed,extended,text,put,read,authorityRead,direct,storageControl,inputBoundary,end:()=>rounded+160,hash:()=>sha(mem),
     splits:()=>['adjacent','rounded'].flatMap(kind=>Array.from({length:11},(_,field)=>
       Array.from({length:3},(_,i)=>({kind,field,cut:i+1,p:(kind==='adjacent'?shared+96:rounded+64)-field*4-i-1}))).flat()),
     shared:()=>shared};
@@ -235,10 +276,21 @@ async function main() {
     for(const caller of [a,b])for(const d of domains)caller.query(caller.e,d.h,d.fields);
     const desktop=a.api(a.e,'GetDesktopWindow');
     for(const caller of [a,b])caller.query(caller.e,desktop,fields(0,0,640,480));
+    // Shared inputs cannot wrap at 2^32: their fixed pool ends at 0x81000000.
+    // These are ordinary pointers and must retain gl32's sink/wrap policy.
+    for(const p of [0xfffffffd,0xfffffffe,0xffffffff]) {
+      a.trace.length=0;eq(a.api(a.e,'GetWindowPlacement',[desktop,p]),0,'ordinary wraparound source length rejection');
+      eq(a.trace.filter(r=>r[0]==='shared_heap'),[],'ordinary wraparound never borrows shared authority');
+    }
     stats.ordinaryBaseline=stats.cases;
     if(flags.has('--ordinary'))return;
     a.setup();b.setup();
     const foreign=domains.find(d=>d.owner===b&&d.label==='ordinary');
+    if(flags.has('--input-boundary')) {
+      const option=(name,fallback)=>process.argv.find(s=>s.startsWith('--'+name+'='))?.split('=')[1]??fallback;
+      const t=a.thread(16);eq(a.api(t,'GetCurrentThreadId'),16,'input authority actual TID');
+      a.inputBoundary(t,foreign.h,b.end(),option('kind','pool'),+option('cut',3),+option('length',44),flags.has('--scalar'));return;
+    }
     if(flags.has('--storage')) {
       a.storageControl(foreign.h,process.argv.find(s=>s.startsWith('--kind='))?.slice(7)||'readonly');return;
     }
@@ -266,6 +318,7 @@ async function main() {
         // Keep the loaded main instance as process owner. A fresh worker
         // receiver rejoins its real TID (16 for the main-caller case).
         const joined=caller.thread(tid===1?16:tid,true);
+        eq(caller.api(joined,'GetCurrentThreadId'),tid===1?16:tid,'actual rejoined TID');
         caller.query(joined,d.h,d.fields,split.p);
         stats.splitCases=(stats.splitCases||0)+2;
       }
@@ -310,10 +363,10 @@ async function main() {
     assert.notEqual(b.e.wnd_lookup_generation(h),generation);
     for(const caller of [a,b])caller.query(caller.e,h,fields(211,137,97,61));
     stats.retirement=true;
-  } finally {b?.cleanup();a.cleanup();stats.closed=true;}
+  } finally {b?.cleanup(stats.terminal);a.cleanup(stats.terminal);stats.closed=true;}
 }
 async function suite() {
-  if(['--whole','--ordinary','--split','--fault','--storage'].some(f=>flags.has(f)))return main();
+  if(['--whole','--ordinary','--split','--fault','--storage','--input-boundary'].some(f=>flags.has(f)))return main();
   const {spawnSync}=require('node:child_process');
   const file=process.argv.slice(2).find(a=>!a.startsWith('--'))||process.env.WINE_TEST_WASM||'build/wine-assembly.wasm';
   // Three cuts for the input length, then one missing-high-byte case at
@@ -321,11 +374,14 @@ async function suite() {
   const roles=['0-1-tail','0-2-tail','0-3-tail',
     ...Array.from({length:10},(_,i)=>(i+1)+'-3-tail'),'10-2-rounded'];
   for(const mode of [['--whole'],...roles.map(r=>['--fault','--role='+r]),
+    ...['pool','tail'].flatMap(kind=>[1,2,3].flatMap(cut=>[44,0,43].map(length=>
+      ['--input-boundary','--kind='+kind,'--cut='+cut,'--length='+length]))),
+    ['--input-boundary','--kind=pool','--scalar'],
     ['--storage','--kind=readonly'],['--storage','--kind=unowned']]) {
     const c=spawnSync(process.execPath,[__filename,file,...mode],{stdio:'inherit',timeout:90000});
     assert.equal(c.error,undefined);assert.equal(c.signal,null);assert.equal(c.status,0,mode.join(' '));
   }
-  stats.freshProcesses=roles.length+3;stats.closed=true;
+  stats.freshProcesses=roles.length+22;stats.closed=true;
 }
 if(require.main===module)suite().then(()=>{console.log(JSON.stringify(stats));assert.equal(stats.failures.length,0);})
   .catch(err=>{console.error(err.stack||err);console.log(JSON.stringify(stats));process.exitCode=1;});

@@ -450,12 +450,14 @@
   (func $getwindowplacement_load_length (param $src i32) (result i32)
     (if (result i32) (call $shared_heap_address (local.get $src))
       (then
+        ;; The starting byte selects shared authority for the whole input
+        ;; DWORD, including a later byte beyond the shared pool's end.
         (i32.or
-          (i32.or (call $gl8 (local.get $src))
-            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 1))) (i32.const 8)))
+          (i32.or (call $host_shared_heap (i32.const 10) (local.get $src) (i32.const 1) (i32.const 0) (i32.const 0))
+            (i32.shl (call $host_shared_heap (i32.const 10) (i32.add (local.get $src) (i32.const 1)) (i32.const 1) (i32.const 0) (i32.const 0)) (i32.const 8)))
           (i32.or
-            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 2))) (i32.const 16))
-            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 3))) (i32.const 24)))))
+            (i32.shl (call $host_shared_heap (i32.const 10) (i32.add (local.get $src) (i32.const 2)) (i32.const 1) (i32.const 0) (i32.const 0)) (i32.const 16))
+            (i32.shl (call $host_shared_heap (i32.const 10) (i32.add (local.get $src) (i32.const 3)) (i32.const 1) (i32.const 0) (i32.const 0)) (i32.const 24)))))
       (else (call $gl32 (local.get $src)))))
 
   ;; 608: GetWindowPlacement(hWnd, lpwndpl) — 2 args stdcall
