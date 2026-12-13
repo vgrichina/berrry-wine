@@ -980,3 +980,15 @@ The final page still has four blank rows and no visible Ready. Assignment,
 normal arrow semantics and player response remain unestablished; no emulator
 RED, production fix or second original follows. Stop and 34 recorded runtime
 PID absences pass; the outer wrapper's separate SIGTERM remains unexplained.
+
+## 2026-12-13 direct-arrow route, pre-confirmation hover guard stop
+
+[The 4904 visible-arrow attempt](fifa98-visible-controller-arrows-20261213.md)
+removes the mandatory Digit1 stage and timing assertion; its finite exported
+route simulation reaches the first-row arrow directly. The sole original
+stops earlier, at the reused 1800 ms Team Select ordered-hover guard, before
+confirmation. Ordinary input reaches guest `(609,393)`; closing evidence has
+a natural footer AL 1 return, but the required later mouse-reader tuple is
+absent. No controller arrow, Ready/Play, direction, emulator RED, production
+fix or second original follows. Assignment/player response remain untested.
+Stop and all 42 recorded runtime PID absences pass; CI remains unverified.
