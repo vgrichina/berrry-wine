@@ -24,7 +24,10 @@
 //           procUserMs, hash, counts}
 //   4. node tools/wasm-replay.js gen-c --wasm=build/X.gexp.unshared.wasm \
 //        --log-wasm=build/X.gexp.wasm --out=DIR --wasm2c=PATH --wasm2c-rt=DIR \
-//        --simde=DIR [--opt=-O2] [--reuse]   wasm2c + cc -> DIR/replay
+//        --simde=DIR [--opt=-O2] [--cflags='...'] [--reuse]   wasm2c + cc -> DIR/replay
+//        --cflags go to every compile and the link: memory-check modes
+//        (-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1, or -DWASM_RT_MEMCHECK_MASK=1 with
+//        tools/wasm-replay/wabt-1.0.42-memcheck-mask.patch), -m32, ...
 //   5. node tools/wasm-replay/bench.js --logs=.. --arms=name=engine[@wasm[@logwasm]],..
 //        interleaved matrix -> rows.jsonl + summary.json
 //   6. node tools/wasm-replay.js split --log=R.warp --wasm=M.gexp.wasm [--segment-mb=256] [--out=..]
@@ -292,10 +295,11 @@ function genCCommand() {
   compile(path.join(rtDir, 'wasm-rt-mem-impl.c'), path.join(out, 'wasm-rt-mem-impl.o'));
   if (fs.existsSync(path.join(rtDir, 'wasm-rt-exceptions-impl.c')))
     compile(path.join(rtDir, 'wasm-rt-exceptions-impl.c'), path.join(out, 'wasm-rt-exceptions-impl.o'));
-  execFileSync(cc, [opt, ...objs, '-lm', '-o', path.join(out, 'replay')], { stdio: 'inherit' });
+  // --cflags reach the link too, so a target flag (-m32) builds a whole 32-bit replay
+  execFileSync(cc, [opt, ...cflags, ...objs, '-lm', '-o', path.join(out, 'replay')], { stdio: 'inherit' });
   const t2 = Date.now();
   const info = { wasm, wasmBytes: bytes.length, shared, cc: execFileSync(cc, ['--version']).toString().split('\n')[0],
-    opt, wasm2c: execFileSync(wasm2c, ['--version']).toString().trim(), wasm2cMs: t1 - t0, ccMs: t2 - t1, tailCallFixes };
+    opt, cflags, wasm2c: execFileSync(wasm2c, ['--version']).toString().trim(), wasm2cMs: t1 - t0, ccMs: t2 - t1, tailCallFixes };
   fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(info, null, 1));
   console.log(JSON.stringify(info));
 }

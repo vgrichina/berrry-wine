@@ -459,11 +459,19 @@ int main(int argc, char** argv) {
     fprintf(stderr, "log was recorded with a different wasm module\n"); return 2;
   }
   wasm_rt_init();
+  uint32_t pages_max = LOG[3];
+#if WASM_RT_MEMCHECK_POW2_RESERVE
+  // MASK/NONE builds (tools/wasm-replay/wabt-1.0.42-memcheck-mask.patch) reserve
+  // pow2(max pages). The emulator never grows its memory (the hosts create it
+  // initial == maximum), so reserve the initial size: 512 MB rather than the
+  // module's 2 GB maximum, which a 32-bit process often cannot map in one piece.
+  pages_max = LOG[2];
+#endif
 #ifdef WARP_UNSHARED
-  wasm_rt_allocate_memory(&g_mem_plain, LOG[2], LOG[3], false, WASM_DEFAULT_PAGE_SIZE);
+  wasm_rt_allocate_memory(&g_mem_plain, LOG[2], pages_max, false, WASM_DEFAULT_PAGE_SIZE);
   g_mem_data = g_mem_plain.data; g_mem_size = g_mem_plain.size;
 #else
-  wasm_rt_allocate_memory_shared(&g_mem_shared, LOG[2], LOG[3], false, WASM_DEFAULT_PAGE_SIZE);
+  wasm_rt_allocate_memory_shared(&g_mem_shared, LOG[2], pages_max, false, WASM_DEFAULT_PAGE_SIZE);
   g_mem_data = (uint8_t*)g_mem_shared.data; g_mem_size = g_mem_shared.size;
 #endif
   double w0 = now_ms(CLOCK_MONOTONIC), c0 = now_ms(CLOCK_PROCESS_CPUTIME_ID);

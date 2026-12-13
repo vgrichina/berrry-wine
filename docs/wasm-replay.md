@@ -242,6 +242,13 @@ therefore partly measures warm-up.
   - The memory base is reloaded after every load, because of `FORCE_READ_INT`
     under guard pages. `-DWASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION=1`
     removes that reload (variant `-nfr` below).
+- **Memory-check modes** (`--cflags` reach every compile and the link):
+  guard pages (default, 64-bit only), `-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1`
+  (32-bit hosts today; it also turns on wasm2c's call-depth counter
+  unless `-DWASM_RT_NONCONFORMING_UNCHECKED_STACK_EXHAUSTION=1`), and
+  `-DWASM_RT_MEMCHECK_MASK=1` from `tools/wasm-replay/wabt-1.0.42-memcheck-mask.patch`
+  (apply after the local patch; works with `-m32` and armv7). See
+  "Results, 2026-12-13b".
 
 ## Results, 2026-11-27 (Heroes II demo)
 
@@ -503,13 +510,170 @@ log reader, snapshot memcpy and memory hash) is harness, not guest work:
    under 1.0.42, and 1.0.37 (Berrry's) cannot build them.
 3. **Replicate the `$uop_fast` dispatch** (a `br_table` per µop tail, or
    a few hot pairs fused) only if a V8 A/B also wins: under clang the
-   single indirect jump is ~8% of UT's total.
+   single indirect jump is ~8% of UT's total. *Measured below (12-13b):
+   V8 and SpiderMonkey lose; not landed.*
 4. **Bounds-check hosts:** the +21-57% is a compare-and-branch on every
-   wasm load and store (+55-64% instructions; not profiled per site). Masking guest
-   addresses into a power-of-two window would let wasm2c drop them, but
-   needs a memory-layout change; until then 32-bit hosts pay ~1.25-1.5×.
+   wasm load and store (+55-64% instructions; not profiled per site).
+   *Superseded (12-13b): masking needs no memory-layout change, see
+   below.*
 5. **gen-c:** builds now use `-std=gnu11` (glibc's strict c11 hides
    `siginfo_t`/`sigaction`, which `wasm-rt-impl.c` needs).
+
+## Results, 2026-12-13b (bounds-check hosts, `$uop_fast` dispatch)
+
+Evidence: `scratch/runs/20261213-w2c-bounds/` (`result.json`; `box/ev/`
+rows, summaries, recording metadata, build info; `objdump/` and
+`native/` the disassembly; `scripts/` every driver). Same four windows
+and routes as 12-13, re-recorded at `823961563` on a Boat box (AMD
+EPYC, 4 vCPU; d8 16.1.152, sm 163.0, clang 18.1.3, wasm2c 1.0.42 +
+local patch + the mask patch). Every replay is pinned to CPU 3, arm
+order rotated, 3 reps, medians. Every arm replays hash-exact (full
+memory hash) except as noted.
+
+### Masking needs no memory-layout change
+
+The emulator's memory is imported at a fixed size: 8192 pages (512 MB,
+a power of two) unless an app asks for more (Spelunky: 2 GB), and it
+never grows. A wasm2c host can therefore reserve a power-of-two window
+and mask every address into it; no emulator change is involved.
+
+`tools/wasm-replay/wabt-1.0.42-memcheck-mask.patch` (apply over the
+local patch; a port of minimal-phone's 1.0.37 `wabt-memcheck-mask.patch`,
+now 32-bit capable) adds `-DWASM_RT_MEMCHECK_MASK=1`:
+
+- Every scalar, SIMD and atomic `default32` access becomes
+  `base[(addr + offset) & mask]`. The runtime reserves
+  pow2(max pages) + 64 bytes (an access straddling the end lands in the
+  pad) and maps it all read-write. `replay-host.c` passes the initial
+  size as the maximum in these builds (the emulator never grows its
+  memory), so a 512 MB window reserves 512 MB, not the module's 2 GB.
+  The bench below ran before that change, with 2 GB windows everywhere.
+- The mask comes from a const global (default), the memory struct
+  (`WASM_RT_MEM_MASK_SOURCE=0`), or an immediate
+  (`=2 -DWASM_RT_MEM_MASK_CONST=0x1fffffff` for 512 MB; the runtime
+  aborts if the memory's mask differs, so one build serves one size). Bulk ops (`memory.copy/fill/init`) keep their
+  range checks. `FORCE_READ` reloads are dropped, as with
+  `ALLOW_OOB_READ_ELIMINATION`.
+- On 32-bit it turns on the mmap allocator (`WASM_RT_USE_MMAP`), which
+  1.0.42 otherwise disables there.
+- **Tradeoff:** an out-of-bounds wasm access no longer traps. It wraps
+  into the window (or reads the pad) and silently corrupts. The
+  emulator never relies on wasm OOB traps (guest faults go through its
+  own page tables; no host code catches `memory access out of bounds`),
+  so only an emulator bug changes behaviour: a trap becomes corruption.
+  The `-nd` arms also drop the call-depth guard (stack overflow is a
+  native crash).
+- The patch's unit test (`scripts/mt/` in the run) traps for bounds and
+  guard, and checks in-range values, the wrap at 0x20000, the pad
+  straddle and offset wrap under all three mask sources.
+
+### Box: `cycles:u` / `instructions:u` ratios, whole replay process
+
+Baselines: wasm2c arms against **guard pages** (x86-64), `d8r`/`smr`
+against `d8`/`sm` on the same window. `-nd` =
+`WASM_RT_NONCONFORMING_UNCHECKED_STACK_EXHAUSTION=1`.
+
+| arm | h2 | sc | sp | ut |
+|---|---:|---:|---:|---:|
+| guard pages, cycles / insns | 2.68G / 5.69G | 4.08G / 7.12G | 17.3G / 44.7G | 8.52G / 16.9G |
+| guard pages, no `FORCE_READ` | 0.92 / 0.96 | 0.94 / 0.96 | 1.01 / 0.96 | 1.04 / 0.97 |
+| bounds (stock: + depth counter) | 1.19 / 1.59 | 1.08 / 1.63 | 1.35 / 1.63 | 1.29 / 1.59 |
+| bounds -nd | 1.04 / 1.47 | 1.11 / 1.54 | 1.15 / 1.32 | 1.14 / 1.40 |
+| **mask -nd** (const global) | 0.98 / 1.25 | 0.95 / 1.29 | 1.11 / 1.17 | 1.07 / 1.22 |
+| mask -nd, immediate (0x7fffffff) | 1.04 / 1.23 | 0.91 / 1.26 | 1.06 / 1.13 | 1.05 / 1.18 |
+| i386 (`-m32`) bounds -nd | 1.60 / 2.66 | 1.49 / 2.95 | crash† | 1.66 / 2.43 |
+| **i386 mask -nd** | 1.03 / 1.34 | 0.93 / 1.40 | 1.30 / 1.40 | 1.16 / 1.38‡ |
+| clang tail-dup flags | 0.90 / 0.99 | 0.93 / 0.98 | 1.01 / 1.00 | 0.96 / 0.99 |
+| REP, wasm2c | 0.91 / 1.15 | 0.83 / 1.19 | 1.01 / 1.09 | 1.06 / 1.19 |
+| REP, d8 | 1.07 / 1.14 | 1.01 / 1.12 | 1.11 / 1.03 | 1.12 / 1.07 |
+| REP, sm | 1.21 / 1.03 | 1.13 / 1.05 | 1.09 / 1.01 | 1.05 / 1.03 |
+
+Cycles include node start, log reading and the snapshot/hash pump, so
+they dilute the emulator share on the crossing-heavy h2/sc. Two arms
+with the same code (tail-dup flags, below) still spread 0.90-1.04, so
+read cycle ratios to ±0.1 on h2/sc and ±0.05 on sp/ut; instruction
+ratios are exact. pureMs medians are in `box/ev/b-final.summary.json`.
+
+† i386 bounds uses 1.0.42's malloc allocator on 32-bit; Spelunky's 2 GB
+memory does not fit and the replay segfaults. The masked build
+reserves with mmap and runs it. ‡ One of three ut reps failed to start:
+`os_mmap failed: Cannot allocate memory`. A 2 GB + 64 B reservation
+fails in 3 of 30 starts of a 32-bit process (ASLR fragments the address
+space). With the 512 MB reservation (`replay-host.c` change above),
+30 of 30 start.
+
+Rerun with the 512 MB reservation (`box/ev/b-m32.*`, same rotation):
+
+| arm | h2 | sc | sp | ut |
+|---|---:|---:|---:|---:|
+| bounds -nd | 1.19 / 1.47 | 1.09 / 1.54 | 1.08 / 1.32 | 1.14 / 1.40 |
+| mask -nd | 0.99 / 1.25 | 0.95 / 1.29 | 1.04 / 1.17 | 1.02 / 1.22 |
+| i386 bounds -nd | 1.59 / 2.65 | 1.52 / 2.95 | crash† | 1.60 / 2.43 |
+| i386 mask -nd | 1.06 / 1.33 | 0.94 / 1.40 | 1.25 / 1.40 | 1.10 / 1.38 |
+
+### What the numbers say
+
+- **On i386, masking halves the instructions and cuts ~30-38% of the
+  cycles against bounds-nd** (mask/bounds: h2 0.64-0.67, sc 0.62, ut
+  0.69-0.70 cycles; 0.47-0.57 instructions). 32-bit codegen is the real reason:
+  the bounds check is a 64-bit compare on a 32-bit target. On armv7
+  (`--target=armv7a-linux-gnueabihf`, compile-only) `$uop_fast` drops
+  from 10628 to 7024 instructions: each access's
+  `adds/adc` + `subs/sbcs` + `bcc` (~5 instructions, ~900 sites) becomes
+  one `and`.
+- **On x86-64 masking costs ~+2-11% cycles over guard pages on the
+  emulator windows** (sp 1.04-1.11, ut 1.02-1.07; +17-22% instructions)
+  and saves ~5-15% against bounds-nd. The immediate mask is a little cheaper than the global.
+  x86-64 hosts keep guard pages.
+- **The stock bounds penalty is half call-depth counter** on the
+  emulator windows (sp 1.35 → 1.15, ut 1.29 → 1.14 with `-nd`). The 12-13
+  "bounds" arm measured both together.
+- **The `$uop_fast` objdump** (x86-64; `$uop_fast` is `w2c_wa_f1647` in
+  the compat gexp build): guard 3989 instructions, mask 5275 (~900 extra
+  `and`), bounds 6682 (~900 `cmp`+`ja`), i386 bounds 13287, i386 mask
+  6769. The dispatch load `(i32.load (local.get $pc))` is masked too.
+
+### `$uop_fast` dispatch replication (REP): not landed
+
+- **REP** (`scripts/rep.patch`, generated by `scripts/mkrep.js`) makes
+  each of the 117 arm ends `(br $L)` a `br_table` on the next op. Each
+  entry goes to the op's arm label when that label encloses the site,
+  else to `$L` (56% direct). `$uop_fast_hist` is unchanged. Guest state
+  is identical: the REP recordings hash equal to base on h2, sc and sp.
+  On ut, registers and crossing counts are equal, but the guest hash is
+  build-dependent, as it is for compat against tail-call.
+- **V8 loses 1-12% cycles** (pure time +6-30%), and SpiderMonkey loses
+  5-21%. Native code grows 7-8×: x86-64 V8 TurboFan 24.6 → 177 KB, Ion
+  25.4 → 192 KB; arm64 V8 19.6 → 98 KB, Ion 23.6 → 169 KB. That is 117
+  jump tables of 152 entries, plus one indirect branch each (2 → 118
+  `jmp *`). The icache cost outweighs the extra branch-target
+  history.
+- **wasm2c gains on h2/sc (0.83-0.91) and is neutral to worse on sp/ut**
+  (1.01/1.06), with +9-19% instructions (44% of tails dispatch twice).
+  Per the landing rule (V8 must not lose) it is not landed.
+- **No-WAT-change alternative:** clang 18 has no
+  `-tail-dup-pred-size`/`-tail-dup-succ-size` (LLVM 19+), and
+  `-tail-dup-indirect-size=64 -tail-dup-size=64` leaves the shared
+  dispatch alone (still 6 indirect jumps, instructions 0.98-1.00). A
+  clang ≥ 19 host could retry it.
+
+### Recommendations
+
+1. **32-bit wasm2c hosts (Kindle armv7, i386 kernel): build with
+   `-DWASM_RT_MEMCHECK_MASK=1 -DWASM_RT_NONCONFORMING_UNCHECKED_STACK_EXHAUSTION=1`**
+   (plus a native stack-limit check if the host has one) instead of
+   `WASM_RT_MEMCHECK_BOUNDS_CHECK`. Pass the memory's real size as
+   maximum so the reservation is 512 MB, not pow2(module max = 2 GB):
+   a 2 GB + 64 B contiguous reservation is a large share of a 32-bit
+   address space. Berrry carries 1.0.37; the 1.0.37 patch on
+   minimal-phone's `bench/wasm2c-compat` is 64-bit-only. Port this one's
+   32-bit changes (the `WASM_RT_USE_MMAP` default and the 32-bit mask
+   type) or move to 1.0.42.
+2. **x86-64/arm64 hosts keep guard pages**; add
+   `ALLOW_OOB_READ_ELIMINATION` (−3-4% instructions).
+3. **Do not replicate the `$uop_fast` dispatch in WAT.** Fusing a few hot
+   pairs is still untested, but any fused tail must stay small enough
+   not to repeat the 7× code growth.
 
 ## Replaying under another setting
 
