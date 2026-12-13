@@ -3396,3 +3396,16 @@ Normal Stop acknowledges runtime/render retirement, memory release and closed
 audio; native exit 0 and all 28 tracked PIDs absent. Separately outer tool
 session returns unexplained 143 after native closure; no restart or stale
 contact. See [route, identity and limits](warcraft3-prophet-objective-progress-20261213.md).
+
+### Scout, camp and ordinary save, 13 December 2026
+
+Fresh `warcraft3-first-prophet-objective-finish-20261213T4940` uses published
+`46df209830da`, canonical module `9adfde91…`, and reaches five circles, defeats
+the scout through automatic retaliation, and reveals the gnoll camp. F12 gives
+the actual camp/group-selection instructions. One targeted attack intent and
+one withdrawal leave Thrall alive at Level2/126of550 HP/330of330 mana. Final F9
+still retains both original objectives: the first quest update is unverified,
+with no emulator fault or production repair. A normal in-game save after the
+scout is exported from the private run VFS, without testing restore. Normal
+Stop acknowledges runtime/render/memory/audio retirement, native exit0 and all
+23 tracked runtime PIDs absent. See [route, save, identity and limits](warcraft3-first-prophet-objective-finish-20261213.md).
