@@ -8042,3 +8042,203 @@ architectures (`native/`).
 - **Re-specialization stays opt-in.** It is worth +0.14 percentage points on
   UT2003 only. The StarCraft and Deus Ex guard runs are partial (the box
   expired). Turn it on by default only after guards on more workloads.
+
+## 47. Arena size study, and MXCSR: what the guest code asks for (2026-12-13)
+
+Two questions from §42 and the SSE work.
+- **Arena.** §42 found that loosening the hot gate thrashes the 3 MB
+  `$UOP_ARENA_BIG`. How much bigger would the arena have to be, and what
+  would the space cost?
+- **MXCSR.** The tier refuses `LDMXCSR`/`STMXCSR`, and SSE math ignores
+  MXCSR. Which games set it, and to what?
+
+Evidence: `scratch/runs/20261213-uop-mxcsr-arena/`.
+
+### 47.1 Where more arena space could come from
+
+Read `node tools/region-layout.js` and [memory-map.md](memory-map.md):
+- **Growing the region costs guest memory.** `$UOP_ARENA_BIG` sits inside
+  `$DIRECT_WINDOW`, and the window is full. The regions just above it
+  end where `$GUEST_FIXED_POOL_B` begins. The fixed pools are guest
+  memory that a program may reserve at exactly those addresses
+  (Crusaders of Might and Magic). Every MB the arena grows is taken from
+  that guest range. 2x needs +3 MB, 4x +9 MB and 8x +21 MB. 8x is larger
+  than pool B.
+- **A carve from the pool's tail shrinks the pool.** The 288 MB sparse
+  pool would drop below what Black & White 2's HeapReAlloc series needs,
+  as the D3D arena's 32 MB carve did (`test-heap-arena-release`).
+- **A runtime mapping moves no region.** The prototype maps the arena
+  from the sparse pool at runtime, the way the software D3D arena maps
+  its slot: `$virtual_alloc_committed`, then `$mapped_view_register`,
+  so a guest `VirtualFree` refuses it. It costs only the
+  pool span it uses, and only in an instance that asks for one. That
+  span is still guest-visible: UT2003's API count moved by 573 of
+  7.93 M calls at 12 and 24 MB, because later guest allocations land
+  elsewhere. The frame was identical.
+
+### 47.2 The knob
+
+- **`set_uop_arena_mb(mb)`** maps an `mb` MB arena for the main instance
+  and answers its base, or 0. `mb = 0` restores the region arena and
+  unmaps. Workers keep their tid slots. Each switch flushes every program.
+- **`--input=B:uop-arena:MB`** calls it at batch B. That is a snapshot
+  arm, like `uop-gate`.
+- **The tail scales with the arena.** Past 6 MB, the map doubles its
+  sets once per doubling of the arena: `$uop_map_shift` is no longer the
+  constant 22. Ranges scale as size/384, and starts as size/128.
+  Without this, a 12 MB arena stops at 4096 live programs: the 1024x4
+  map, not the code area, is the limit.
+- **The default is unchanged.** The default layout is byte-identical:
+  `codeBytes` is 2940928 as before, and there are 8192 ranges.
+- **Native code.** The only hot-path change is `$uop_map_set`: one
+  global load plus a variable shift in place of the immediate 22.
+  `$uop_map_get` and `$uop_map_slot` are instruction-identical on V8
+  x86-64 and SM x86-64. In size:
+  - SM x64 map_set: 36 to 45 bytes;
+  - V8 x64 map_set: 64 bytes in both builds (`shr %cl`);
+  - SM arm64: 68 to 84 bytes;
+  - V8 arm64: 96 bytes in both builds.
+- **Tests.** `test-uop-evict` gains a 12 MB scenario: 6500 programs, 0
+  evictions, layout asserts, and the round trip back to the region
+  arena.
+
+### 47.3 The curve
+
+The measurement:
+- Box: Boat x86-64.
+- Counter: `instructions:u` over the window, under `node --predictable`.
+- Every arm loads one shared snapshot with `--snapshot-retranslate`
+  and `--branch-clock`.
+- The arm's inputs fire at S+1, so a mapped arm starts with a flush.
+  `m3` (a mapped 3 MB arena) is therefore the control for the mapped
+  arms; `b` is the region arena.
+- The gate arms are §42's: `k` = `uop-gate:32768:64`, `a` =
+  `uop-gate:524288`.
+- "evict" counts the evictions inside the window.
+- Blocks, API calls and the final frame matched across all arms, apart
+  from the UT2003 API note in 47.1.
+
+| arm | UT2003 | evict | Deus Ex | evict | Spelunky | evict |
+|---|---:|---:|---:|---:|---:|---:|
+| b (3 MB region) | 180.65 G | 0 | 290.15 G | 0 | 461.07 G | 0 |
+| m3 / m6 / m12 / m24 | −0.25 / −0.25 / −0.16 / −0.22% | 0 | −0.17 / −0.16 / −0.20 / −0.20% | 0 | −0.00% (all) | 0 |
+| k, 3 MB | +130.1% | 127 934 | −2.69% | 225 | −0.14% | 0 |
+| k, 6 / 12 / 24 MB | −5.06 / −4.97 / −5.04% | 68 / 0 / 0 | −2.78 / −2.78 / −2.78% | 0 | −0.14% | 0 |
+| a, 3 MB | +79.6% | 63 764 | −2.39% | 890 | −0.09% | 0 |
+| a, 6 / 12 / 24 MB | −5.80 / −5.94 / −5.97% | 635 / 0 / 0 | −3.16 / −3.20 / −3.19% | 0 | −0.09% | 0 |
+| b2 (null) | −0.03% | 0 | −0.02% | 0 | | |
+
+What the table shows:
+- **At the default gate, size is irrelevant.** No workload evicts
+  inside its window at 3 MB, and 6 to 24 MB changes nothing beyond the
+  flush that m3 also pays.
+- **The loosened gates need space, and then they pay.** UT2003's
+  working set does not fit in 3 MB: 130 K evictions, +130%. At 6 MB, 68
+  evictions are left; at 12 MB, none. At 12 MB, `a` is −5.9% on UT2003
+  and −3.2% on Deus Ex.
+- **The knee is 6 to 12 MB.** That is 2x to 4x. Past 12 MB nothing
+  changes.
+- **Unreal SE gives no signal.** On this box its window is idle: 0.25 G
+  instructions and 45 installs in every arm. It still lacks the system
+  DLLs, as in §46.7.
+- **Spelunky is flat in every arm.** §42 measured +75% at a512 in
+  another window; this window has no evictions at any size.
+
+Two more workloads were run with fewer arms and one rep each:
+- **GTA III**: a 3000-batch window after the 214000 save.
+- **StarCraft**: the 4800..5300 window.
+
+| arm vs b | GTA III | evict | StarCraft | evict |
+|---|---:|---:|---:|---:|
+| b | 20.52 G | 0 | 76.92 G | 0 |
+| m3 | +0.26% | 0 | +0.14% | 0 |
+| k, 3 MB | +143.3% | 7578 | +0.04% | 185 |
+| k, 12 MB | +3.66% | 0 | −0.75% | 0 |
+| a, 3 MB | +84.6% | 1787 | +7.19% | 1026 |
+| a, 12 MB | +24.4% | 0 | +1.51% | 0 |
+| b2 | +0.02% | 0 | +0.00% | 0 |
+
+**A 12 MB arena removes the thrash everywhere, but not the compile
+cost.** GTA III's flat code does not repay its compiles even with no
+evictions: +24% at `a`. StarCraft's `a` loses 1.5%, and its `k` wins
+0.75%. Only UT2003 and Deus Ex gain. So a bigger arena is necessary
+for a looser gate, but not sufficient. There is still no single
+default-on gate (§42 stands). A per-app gate plus a 12 MB arena would
+take UT2003 −5.9% and Deus Ex −3.2%.
+
+### 47.4 Default-size null, base vs patch
+
+A snapshot loads only into the build that saved it, so each build made
+its own save at the same batch. Deus Ex, 3 interleaved reps:
+- base (origin `087f8f162`): 290.072 / 290.093 / 290.136 G;
+- patched `b`: 290.088 / 290.098 / 290.087 G.
+
+The means differ by −0.003%, inside the ±0.02% spread. Installs (2142)
+and the frame are identical. The knob is neutral at the default size,
+so it lands, off by default.
+
+### 47.5 Not measured
+
+- Unreal SE (idle window, see above).
+- Repeat runs for GTA III and StarCraft. GTA III is bimodal between
+  runs (§38.4), so read its row as a direction, not a size.
+
+### 47.6 MXCSR
+
+**What the emulator models: nothing.**
+- In the threaded path, `0F AE /2` (LDMXCSR) and `/3` (STMXCSR) decode
+  to `$th_bad_opcode`, a fail-fast trap. Only `0F AE F8` (SFENCE) is
+  decoded.
+- The µop compiler refuses both forms.
+- SSE arithmetic always rounds to nearest-even. It has no DAZ, no FTZ
+  and no exception flags.
+
+**The census** comes from the new `tools/mxcsr-census.js`. It is a
+static sweep of every PE under `test/binaries`. It reports:
+- the load and store sites;
+- the MXCSR constants written within 40 bytes before each load;
+- the CPUID SSE/SSE2 tests nearby.
+
+The result:
+- 83 files carry the encoding, and 31 have paired save/restore sites.
+  Most are CRT `_controlfp` and DirectX runtime DLLs (`d3d8`, `d3d9`,
+  `d3dim700`), which load the reset value 0x1F80.
+- **GTA III** (`gta3.exe` 1.0 and 1.1) sets and clears FTZ, using the
+  masks `or 0x8000` and `and 0xFFFF7FFF`. This is RenderWare's SSE
+  path. It sits behind a flag, which a CPUID test at 0x5d7530 sets from
+  EDX bit 25 or 26.
+- **Black & White 2** and **The Movies** set the rounding control with
+  `and 0xFFFF9FFF | rc`.
+- Spelunky HD 1.1.7 runs the MSVC CRT `_controlfp`, behind
+  `__sse2_available`. UT2003 has no sites.
+
+**Conclusion.**
+- The default CPU personality is a Pentium II with MMX. It reports no
+  SSE, and `IsProcessorFeaturePresent` denies it.
+- Every site found is behind such a test, so no game in the corpus
+  reaches LDMXCSR or STMXCSR today. The trap has never fired.
+- Only `cpuSSE` apps (UT2003) advertise SSE, and UT2003 has no sites.
+  So there is no loop for the tier to enter. Building MXCSR modes into
+  both paths now would be untested code with no workload.
+- **The first real user** would be GTA III under `--sse`: FTZ around
+  RenderWare's SSE transforms.
+  - The probe confirms it (`g3sse/`). With `--sse`, the CPUID test
+    sets the flag, and the run reaches the STMXCSR at 0x5b78c0 in
+    batch 497 (EAX=1) and traps (`unreachable`).
+  - Without `--sse`, the test runs once and 0x5b78c0 is hit 0 times.
+  - GTA III's registry entry does not advertise SSE. If SSE is ever advertised to it:
+  1. Decode both forms into a real `$mxcsr`, whose reset value is
+     0x1F80.
+  2. Honour FTZ and DAZ in the SSE arithmetic handlers, and RC in
+     CVTSS2SI and CVTPS2PI.
+  3. Extend `test-uop-sse-fuzz` over the four RC modes, with FTZ and
+     DAZ on and off.
+
+### 47.7 What is left
+
+- **A per-app gate.** UT2003 and Deus Ex would use `a` with 12 MB;
+  GTA III, StarCraft and Spelunky keep the default.
+- **A default 12 MB arena with `a`.** This means 9 MB of pool span for
+  the main instance. Before it is turned on, B&W2's heap-growth series
+  (`test-heap-arena-release`) needs a guard, and so does the D3D arena's
+  32 MB slot, which comes from the same pool.

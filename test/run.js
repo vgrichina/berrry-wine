@@ -2231,6 +2231,14 @@ async function main() {
         if (!Number.isInteger(age) || age < 0) throw new Error(`uop-gate needs AGE >= 0, got ${parts[2]}`);
         if (!Number.isInteger(k) || k < 0 || k > 0xffff) throw new Error(`uop-gate K must be 1..65535 (0 or omitted = unchanged), got ${parts[3]}`);
         scheduledInput.push({ batch, action: 'uop-gate', age, k });
+      } else if (kind === 'uop-arena') {
+        // B:uop-arena:MB — from this batch on, the main thread's µop arena is
+        // MB megabytes mapped from the sparse backing pool (0 = back to the
+        // region arena). Flushes every program. Arena-size study,
+        // docs/uop-tier-design.md §47.
+        const mb = Number(parts[2]);
+        if (!Number.isInteger(mb) || mb < 0 || mb > 256) throw new Error(`uop-arena needs MB 0..256, got ${parts[2]}`);
+        scheduledInput.push({ batch, action: 'uop-arena', mb });
       } else if (kind === 'uop-icall-retry') {
         // B:uop-icall-retry:V — from this batch on, --uop-icall-retry is V
         // (0/1) on every guest thread. Setting it drops every program and
@@ -9783,6 +9791,11 @@ async function main() {
           threadManager.setWasmGlobalAll('set_block_exec_walk_k', ev.k);
         }
         logs.push(`[input] uop-gate age ${ev.age}${ev.k ? ` k ${ev.k}` : ''} at batch ${batch}`);
+      } else if (ev.action === 'uop-arena') {
+        if (!instance.exports.set_uop_arena_mb) throw new Error('uop-arena: this build has no set_uop_arena_mb');
+        const w = instance.exports.set_uop_arena_mb(ev.mb);
+        if (ev.mb && !w) throw new Error(`uop-arena: no contiguous ${ev.mb} MB span in the backing pool`);
+        logs.push(`[input] uop-arena ${ev.mb} MB at batch ${batch} (base 0x${(w >>> 0).toString(16)})`);
       } else if (ev.action === 'uop-icall-retry') {
         if (!instance.exports.set_uop_icall_retry) throw new Error('uop-icall-retry: this build has no set_uop_icall_retry');
         if (ev.respec !== null) {
