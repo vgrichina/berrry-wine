@@ -296,3 +296,17 @@ checkpoint is 18,719 bytes, SHA-256
 `e44ea0f09c29d90259d5cb1c95e642104ff2a11728eb8aebe95a4015105ef139`.
 One fresh scope used only FIRST5424's authentic Save; no second restore
 verification, new character, item action or production change.
+
+## 2026-12-13: clean5436 western door resists; no new room
+
+[5444's single open-west attempt](nethack-west-door-next-room-5444-20261213.md)
+restored clean5436 Codex, human Samurai Hatamoto HP15(15), confirmed the west
+closed door with one Look, then reviewed `o`'s direction prompt and sent west
+once. **The door resists!**, unchanged door/hero geometry and T15→T16 stopped
+the route. No movement, second attempt or Save; first new room remains unknown.
+Explicit Stop released memory; Chrome/native/lock closed0, while actual outer
+tool143 lacks its final wrapper receipt/EOFs. That custody limit is retained;
+no retry or second scope. Prior clean5436 remains the checkpoint; stopped-live
+exports are evidence only, never reusable level/locks. All 13 media/config,
+160 compiler inputs and 420 served pins match; qualified and final identities
+remain separate. Evidence: `scratch/runs/nethack-west-door-next-room-20261213T5444/`.
