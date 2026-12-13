@@ -178,3 +178,58 @@ image checker incorrectly assumed the textured inner border was static and
 used dark pixels contaminated by another cursor; its failure is retained.
 The final checker uses the outer outline and the red cursor's eight rim dots
 on the same original screenshots, without another runtime attempt.
+
+## Bounded local army-following check (2026-12-13, 5352)
+
+Army following remains **UNKNOWN** after one ordinary default-browser local
+Play route. No emulator fault or repair is established. Cursor movement was
+already earned in 4044 and is not new progress here. Evidence:
+`scratch/runs/liquid-war-browser-army-following-20261213T5352/`.
+
+Read the shipped `readme.txt`, `doc/html/rules.html`, `options.html` and
+`algorithm.html`: individual fighters seek the cursor through a distance
+gradient, can be blocked by other fighters, and the default waves are a visual
+effect. Kept the original teams, map, configuration, Worker backend, 512 MiB
+memory, deadline clock, audio, renderer and optimizers. Used a fresh private
+browser profile/VFS/registry, `defaultViewport:null`, ordinary Launch and one
+balanced trusted Enter for local Play; no network room/server/lobby or settings
+menu. All 52 payload/common-CRT pins and the existing manifest matched 4044
+before and after; no download, installation or candidate-state write.
+
+The current screenshot places the eight-dot red cursor near (127,354), inside
+the upper-left red army. After visual inspection, the bounded sequence captures
+two neutral observations 731 ms apart, two separate trusted ArrowUp holds of
+605.410 and 609.495 ms toward the open upper part of that chamber, and released
+observations, then immediately Stops. The released observation window was
+2,496 ms after the final hold's capture. The cursor moves to roughly (127,315)
+and remains there. These are approximate browser coordinates, not guest
+telemetry; the observation JSON precedes screenshot acquisition.
+
+The 1,740 pixels of the outer arena outline are identical across the six
+sequence screenshots. Interior wall/water textures animate and are not static
+references. During neutral observation the red boundary and yellow/green front
+already change. After input the red mass stays in its upper-left chamber while
+its edges and the yellow/green front continue changing. There is no clear
+fighter redistribution toward the newly raised cursor that can be separated
+from autonomous combat and waves. No army pixel threshold, conversion, score,
+victory, matched A/B, full-playability or performance claim is made.
+
+Tested published Git `4fc04efcc0a66553cca6d48d931beb78fd249d5f`, canonical module
+SHA-256 `e81ee2e810c060880512b137a1c30b3d496b0c130eb16652465c5b9214936190`.
+Node 24 locked canonical compilation, all 160 actual compiler inputs, compiler
+fingerprints and 235 served-response hashes were checked against that Git and
+the original media pins. The read-only Git server/compiler view excludes
+foreign/frozen WIP without rewriting shared source; this is not a clean
+physical-checkout claim. Notes only; no full build or code regression was needed.
+The offline verifier initially omitted the `binaries/` alias of the common CRT;
+its correction checks the same media pin, without runtime retry.
+
+Stop acknowledged released memory with no pin; Chromium exited zero with both
+pipe EOFs, the private server closed and the profile was removed. Native
+supervision and its outer helper reported zero, and 51 recorded process
+identities were absent afterward. **Full custody remains UNKNOWN:** actual
+terminal session 42934 returned 143 after the known native zero, and the
+admission/flock wait receipt is absent. PID absence does not replace that
+receipt. The roughly 95-second primary stayed within its fixed 720+30-second
+bound, but is not labelled healthy. The route is closed/parked; no stale
+endpoint contact, custody repair or further original run followed.
