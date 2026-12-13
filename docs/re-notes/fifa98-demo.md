@@ -934,3 +934,14 @@ guard required the updated hover pointer in the earlier hit-return row and
 stops before confirmation. Its correction passes offline retained-receipt
 replay and negative controls but has not run in an original game. No second
 original, Team Select click, Digit1, emulator fix or player response is claimed.
+
+## 2026-12-13 ordered-hover wiring, late Match Select transition
+
+[The 4860 ordered-hover attempt](fifa98-ordered-hover-first-player-20261213.md)
+wires the corrected helper before launch and passes a finite retained-receipt
+replay through the actual exported route. Its sole original stops before
+Friendly: the end-window image is Main Menu about 4.97 seconds after release,
+then the closing raw image shows Match Select about 5.74 seconds after release.
+The classifier agrees with both images; exact transition time/cause is unknown.
+No Team Select stage, Digit1 or player response runs, and no emulator fix or
+second original follows. Stop, memory release and 33 recorded PID absences pass.
