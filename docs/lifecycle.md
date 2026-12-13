@@ -482,3 +482,23 @@ pinned-memory surfacing (§5), the guest parked on a never-answered render
 request (§2, ownership rule) and synchronous pagehide release (§5). So is the
 ninth, the voice AudioWorklet reading guest memory with no `terminate()` to end
 it (§5, *The voice AudioWorklet*).
+
+## Native child input-idle transport
+
+The CLI reads the existing process-shared `INPUT_IDLE_STATE` at each child
+loop top before snapshot tree hello/done/save ordering, and before its guest
+exit message. `lib/native-inputidle.cjs` publishes changes on that child's
+existing fork channel. It never writes queue state. Each VFS/memory/pipe child
+listener is bound to its existing process object; payloads supply no lookup
+identity. Queue creation and WinExec readiness do not establish GUI idle.
+Only the guest first-idle bit satisfies native GUI op18. Console children
+retain immediate success from the actual PE subsystem. A GUI process without
+a first-idle publication stays pending while live; no native pre-queue
+immediacy or historical exit-before-idle parity is claimed.
+
+E4, independent OpenProcess and supported local duplicate references read the
+same retained scalar. The bit remains sticky through busy queues and normal
+exit; a message after native close cannot change it or resurrect discovery.
+Existing access, reference closure, exit query and retirement mechanisms remain
+responsible for the object. No process management, watchdog or scheduling
+protocol is added. See [the authored native transport qualification](re-notes/native-ipc-gui-inputidle-5364-20261213.md).

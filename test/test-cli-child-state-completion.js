@@ -237,6 +237,7 @@ try {
       const observation = new ChildObservation({ moduleBytes: Buffer.from('unused fixture module'),
         runner: __filename, executableBytes: Buffer.from('offline parent'), guestExe: 'c:\\parent.exe', port: null });
       const context = { fs, path, Buffer, console: { log() {} }, ...transport,
+        nativeInputIdle: require('../lib/native-inputidle.cjs'),
         ctx: { vfs }, SPAWN_PROCESSES_FLAG: true, APP_ENTRY: null, ASSET_ENTRY: null,
         EXE_GUEST_PATH: 'c:\\app.exe', DLL_SEED: [], PIPE_CHILD_ARGS: [], WASM_PATH: 'never-loaded', MAX_SECONDS: 1,
         parseShellLaunchCommand, appAsset: value => value, childCodePageArgs: () => [], startupShowArgs: () => [],

@@ -57,6 +57,7 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
   const storage = { exportStore: () => ({}), clearStore() {}, importStore: () => 0 };
   const h = {};
   const context = {
+    nativeInputIdle: require('../lib/native-inputidle.cjs'),
     h, ctx: { vfs, getMemory: () => memory.buffer }, logs, readStr: p => strings.get(p),
     CAPTURE_LAUNCH: capture, SPAWN_PROCESSES_FLAG: spawn,
     APP_ENTRY: appSpawn ? { spawnProcesses: true } : null,

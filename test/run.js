@@ -4388,8 +4388,14 @@ async function main() {
     };
   }
 
+  const nativeInputIdle = require('../lib/native-inputidle.cjs');
+  const publishNativeInputIdle = process.send ? nativeInputIdle.publisher(
+    () => memory.buffer, RegionMap.BASE.INPUT_IDLE_STATE,
+    message => { if (process.connected) process.send(message, () => {}); }) : () => {};
+
   // --- Override exit to also log ---
   h.exit = code => {
+    publishNativeInputIdle();
     memoryGuestExitCode = code >>> 0;
     childObservation.exit(code);
     recordNativeExit(code);
@@ -4502,9 +4508,9 @@ async function main() {
   // Discovery belongs to this parent. Closing E4 drops one reference, not the
   // native child or another E6 reference. No OS PID is a lookup key here.
   const nativeProcessObjects = new Map();
-  // Only console native children have an established immediate input-idle
-  // contract here. GUI queue waits are not carried by WinExec's readiness
-  // notification. Never treat that notification or a native fork as idle.
+  // Console immediacy comes from the actual PE subsystem. GUI first-idle
+  // comes only from the child's guest queue word over its existing IPC link,
+  // independently of WinExec readiness and native fork/child-ready messages.
   const nativeConsoleImage = image => {
     if (!image || image.byteLength < 64) return false;
     const view = new DataView(image.buffer, image.byteOffset, image.byteLength);
@@ -4601,7 +4607,7 @@ async function main() {
     if (op === 18) {
       if (!reference) return singleProcessCtl(op, pid, arg);
       if (!(reference.access & 0x100000)) return -5;
-      return reference.object?.inputIdleConsole ? 0 : -50;
+      return nativeInputIdle.status(reference.object);
     }
     if (op === 17) return reference ? -6 : singleProcessCtl(op, pid, arg);
     if (!reference && (pid & 0xFFFF0000) === 0x00E60000)
@@ -4823,7 +4829,8 @@ async function main() {
       pipeChildren.push(child);
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
       const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259,
-        inputIdleConsole: resume ? !!resume.desc.inputIdleConsole : nativeConsoleImage(vfs.files.get(guestExe)?.data) };
+        inputIdleConsole: resume ? !!resume.desc.inputIdleConsole : nativeConsoleImage(vfs.files.get(guestExe)?.data),
+        inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0 };
       nativeProcessObjects.set(pid, rec);
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
@@ -4854,6 +4861,7 @@ async function main() {
       if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
       let guestCode = null;
       child.on('message', msg => {
+        nativeInputIdle.receive(rec, msg);
         if (msg && msg.t === 'process-input-ready') rec.ready = true;
         if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
       });
@@ -4889,7 +4897,7 @@ async function main() {
       // registry under tmp, or a memory child's launch payload.
       if (tree) tree.adopt(child, pid.toString(16), () => ({
         desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
-          open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole,
+          open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState,
           before: before ? [...before] : null, claim },
         files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
       }), resume && resume.loadFile);
@@ -4977,12 +4985,14 @@ async function main() {
     pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
     const rec = { child, exited: false, exitCode: 259,
       inputIdleConsole: resume ? !!resume.desc.inputIdleConsole :
-        nativeConsoleImage(fs.readFileSync(args.find(a => a.startsWith('--exe=')).slice(6))) };
+        nativeConsoleImage(fs.readFileSync(args.find(a => a.startsWith('--exe=')).slice(6))),
+      inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0 };
     nativeProcessObjects.set(pid, rec);
     livePipeChildren.add(rec);
     if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
     let guestCode = null;
     child.on('message', msg => {
+      nativeInputIdle.receive(rec, msg);
       if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
     });
     // An emulator that ends without a guest ExitProcess (a crash, a
@@ -4995,7 +5005,7 @@ async function main() {
     });
     armChildKill();
     if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
-      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole } }),
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState } }),
       resume && resume.loadFile);
     return pid;
   };
@@ -5028,9 +5038,9 @@ async function main() {
     const { ParentHub } = require('../lib/vlan-wire');
     const codec = require('../lib/snapshot/codec');
     const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
-      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole]),
+      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0]),
       retained: [...nativeProcessObjects].filter(([pid, r]) => r.exited && nativeRetained(pid))
-        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole]),
+        .map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0]),
       aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
@@ -5041,12 +5051,12 @@ async function main() {
       restore: ({ json, blobs }) => {
         const s = codec.decode(json, blobs);
         for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
-        for (const [pid, exitCode, ready, inputIdleConsole] of s.exited) {
-          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole };
+        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState] of s.exited) {
+          const rec = { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0 };
           pipeChildByPid.set(pid, rec); nativeProcessObjects.set(pid, rec);
         }
-        for (const [pid, exitCode, ready, inputIdleConsole] of s.retained || []) if (!nativeProcessObjects.has(pid))
-          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole });
+        for (const [pid, exitCode, ready, inputIdleConsole, inputIdleState] of s.retained || []) if (!nativeProcessObjects.has(pid))
+          nativeProcessObjects.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready, inputIdleConsole: !!inputIdleConsole, inputIdleState: inputIdleState >>> 0 });
         nativeProcessAliases.clear();
         for (const [handle, entry] of s.aliases || []) nativeProcessAliases.set(handle, entry);
         startupNotified = s.startupNotified;
@@ -9363,6 +9373,9 @@ async function main() {
     instance.exports.set_gml_diff(1);
   }
   for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
+    // Publish the guest's committed sticky word before tree hello/done/save
+    // ordering. This reads all guest threads' shared state without setting it.
+    publishNativeInputIdle();
     const snapshotStop = snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
       BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,

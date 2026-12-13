@@ -935,3 +935,17 @@ hash equal to the recorded one.
   wait is a registration in that process. A wait on an event only this
   process holds goes through the authority only because the CLI routes every
   named event there; in a session it is a guest-clock wait (above).
+
+### Native child first-input-idle
+
+The existing `process-tree` inventory (`nativeProcessObjects` and aliases)
+now carries the guest queue/first-idle scalar in both live VFS/memory/pipe
+child descriptors and completed original/alias-only object rows. Missing
+fields normalize to zero in the decoder; a restored live child republishes
+its own saved guest word before tree hello/done ordering. The publisher's
+last-sent scalar is derived duplicate suppression and starts fresh on each
+fork. It is not an independent readiness authority or persistent guest state.
+The underlying queue word and wait retry frame already belong to memory and
+mutable-global capture. Qualification covers this revision's save/restore;
+cross-revision snapshot compatibility is not claimed. No refusal or
+non-hermetic-state exception is added.
