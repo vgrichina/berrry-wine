@@ -2170,3 +2170,26 @@ ret/indirect targets are 82% stable. This makes it the best candidate for stack 
   no-backedge.
 - Loosening the gate from the snapshot costs +75% to +217% instructions
   (`--input=S:uop-gate:AGE[:K]`).
+
+**exe+0x4a36e9 is not worth a program (2026-12-13, [uop-tier-design.md §46](../uop-tier-design.md)).**
+- GM8's D3D8 state code calls device-vtable slots one after another
+  through `mov eax,[0x58fbe4] / mov eax,[eax] / call [eax+N]`:
+  - `+0xfc` SetTextureStageState
+  - `+0xf4` SetTexture
+  - `+0x130` SetVertexShader
+  - `+0x120` DrawPrimitiveUP
+- Every target is a COM thunk, which means a host call. Each head is about
+  one instruction long and has no loop, so the µop tier has nothing to keep
+  in a register.
+- In the window it is about 0.69 M x86 instructions per 200 batches, about
+  0.01% of host instructions. The call-indirect retry tries the head 4
+  times and none of them compiles. A/B: 0.00%.
+- Separate finding, open: on main, thread 2 (the sound thread) reads
+  664-742 K installs and 15-30 kills at exit. Those counters are cumulative
+  since boot and come back with the snapshot. Thread 1 reads 1218.
+  - A census log of 28800..29000 is 490 MB of thread-2 compile records,
+    against 1.3 MB in §42's run on an older main.
+  - The base and retry arms are the same size, so this flag is not the
+    cause.
+  - The churn repeats around head 0x86be60, which is retried at a halved
+    span, and 0x87256c, which is evicted.

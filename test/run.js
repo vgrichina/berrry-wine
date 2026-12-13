@@ -2231,6 +2231,16 @@ async function main() {
         if (!Number.isInteger(age) || age < 0) throw new Error(`uop-gate needs AGE >= 0, got ${parts[2]}`);
         if (!Number.isInteger(k) || k < 0 || k > 0xffff) throw new Error(`uop-gate K must be 1..65535 (0 or omitted = unchanged), got ${parts[3]}`);
         scheduledInput.push({ batch, action: 'uop-gate', age, k });
+      } else if (kind === 'uop-icall-retry') {
+        // B:uop-icall-retry:V — from this batch on, --uop-icall-retry is V
+        // (0/1) on every guest thread. Setting it drops every program and
+        // verdict (both values), so a snapshot A/B judges every head again.
+        // An optional :R also sets --uop-icg-respec=R.
+        const v = Number(parts[2]);
+        const respec = parts[3] === undefined ? null : Number(parts[3]);
+        if (v !== 0 && v !== 1) throw new Error(`uop-icall-retry needs 0 or 1, got ${parts[2]}`);
+        if (respec !== null && !(Number.isInteger(respec) && respec >= 0)) throw new Error(`uop-icall-retry R must be >= 0, got ${parts[3]}`);
+        scheduledInput.push({ batch, action: 'uop-icall-retry', v, respec });
       } else if (kind === 'slot-count') {
         // B:slot-count[:LABEL] — log live WND_RECORDS slot count.
         scheduledInput.push({ batch, action: 'slot-count', label: parts[2] || '' });
@@ -9658,6 +9668,15 @@ async function main() {
           threadManager.setWasmGlobalAll('set_block_exec_walk_k', ev.k);
         }
         logs.push(`[input] uop-gate age ${ev.age}${ev.k ? ` k ${ev.k}` : ''} at batch ${batch}`);
+      } else if (ev.action === 'uop-icall-retry') {
+        if (!instance.exports.set_uop_icall_retry) throw new Error('uop-icall-retry: this build has no set_uop_icall_retry');
+        if (ev.respec !== null) {
+          instance.exports.set_uop_icg_respec(ev.respec);
+          threadManager.setWasmGlobalAll('set_uop_icg_respec', ev.respec);
+        }
+        instance.exports.set_uop_icall_retry(ev.v);
+        threadManager.setWasmGlobalAll('set_uop_icall_retry', ev.v);
+        logs.push(`[input] uop-icall-retry ${ev.v} at batch ${batch}`);
       } else if (ev.action === 'slot-count') {
         const we = instance.exports;
         const dlg = we.get_findreplace_dlg && we.get_findreplace_dlg();

@@ -801,8 +801,9 @@ const ICALL_VT = [CALL('s1'), ...CALLEE1, L('s1'), [0x89, 0xE5],       // mov eb
 const IAT_SLOT = (a) => a.spec + 0x800;
 CASES.push(
   { name: 'icall-vtable', regs: { ecx: N }, icall: true, hotOnly: true, head: 'l', want: { icPass: '>0', icFail: 0 }, code: ICALL_VT },
-  // the same loop with the flag off: FF /2 cuts it, and says so
-  { name: 'icall-off', regs: { ecx: N }, head: 'l', declines: true, code: ICALL_VT },
+  // the same loop with the flag and the call-indirect retry (§46) off: FF /2
+  // cuts it, and says so
+  { name: 'icall-off', regs: { ecx: N }, noRetry: true, head: 'l', declines: true, code: ICALL_VT },
   {
     // call reg, the register loaded once outside the loop (the add first:
     // the hot-count slot is eip>>2, and the head and the return landing
@@ -864,6 +865,45 @@ CASES.push(
            [0x8B, 0x10], [0xFF, 0x12], [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
            [0x83, 0xC4, 0x18], [0x31, 0xC0], [0x31, 0xD2], [0x31, 0xED], 0xC3],
   },
+);
+// --uop-icall-retry (§46): a head that declines call-indirect recompiles once
+// with the inline cache forced on for it, [esp+disp] included -- msvcrt
+// qsort's `push; push; call [esp+X]` comparator loop. The comparator's
+// address is the CALL's pushed return address, left at [esp] for the loop:
+// after its two argument pushes the slot is [esp+8].
+const QSORT_L = [L('l'), 0x57, 0x56, [0xFF, 0x54, 0x24, 0x08], [0x83, 0xC4, 0x08], [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l')];
+const QSORT = [CALL('s1'), ...CALLEE1, L('s1'), ...QSORT_L, 0x58, [0x31, 0xC0], 0xC3];
+CASES.push(
+  { name: 'icall-retry-esp', regs: { ecx: N }, icall_retry: true, hotOnly: true, head: 'l',
+    want: { icPass: '>0', icFail: 0, icRetry: '>0', icRetryOk: '>0' }, code: QSORT },
+  // without the retry, and with plain --uop-icall (ESP slots stay refused): declines
+  { name: 'icall-retry-off', regs: { ecx: N }, noRetry: true, head: 'l', declines: true, code: QSORT },
+  { name: 'icall-esp-no-retry', regs: { ecx: N }, icall: true, noRetry: true, head: 'l', declines: true, code: QSORT },
+  {
+    // the comparator changes every trip (a qsort called with another
+    // comparator): the guard fails before the push and the call runs threaded
+    name: 'icall-retry-esp-mismatch', regs: { ecx: N }, icall_retry: true, hotOnly: true, head: 'l', dynamicEntry: true,
+    want: { icFail: '>0', icRetryOk: '>0' },
+    code: [CALL('s1'), ...CALLEE1, L('s1'), 0x58, CALL('s2'), ...CALLEE2, L('s2'), 0x5A, 0x50,
+           L('l'), 0x92, [0x89, 0x04, 0x24], 0x57, 0x56, [0xFF, 0x54, 0x24, 0x08], [0x83, 0xC4, 0x08],
+           [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
+           0x58, [0x31, 0xC0], [0x31, 0xD2], 0xC3],
+  },
+);
+// --uop-icg-respec (§46): the comparator is switched once, halfway (a second
+// qsort with another comparator). At 4 fails the site reaches the
+// megamorphic bar; with one re-specialization left the program is killed,
+// the fails reset and the head recompiles around the new comparator, whose
+// guard then passes. Without it the site is refused.
+const QSORT_SWITCH = [CALL('s1'), ...CALLEE1, L('s1'), 0x58, CALL('s2'), ...CALLEE2, L('s2'), 0x5A, 0x50,
+  L('l'), [0x81, 0xF9, ...d32(N >> 1)], J(cc.NZ, 'k'), [0x89, 0x14, 0x24], L('k'),
+  0x57, 0x56, [0xFF, 0x54, 0x24, 0x08], [0x83, 0xC4, 0x08], [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
+  0x58, [0x31, 0xC0], [0x31, 0xD2], 0xC3];
+CASES.push(
+  { name: 'icall-respec', regs: { ecx: N }, icall_retry: true, icgMega: 4, icgRespec: 1, hotOnly: true, head: 'l',
+    dynamicEntry: true, want: { icPass: '>0', icFail: '>0', respecs: 1, megaRef: 0 }, code: QSORT_SWITCH },
+  { name: 'icall-respec-off', regs: { ecx: N }, icall_retry: true, icgMega: 4, hotOnly: true, head: 'l',
+    dynamicEntry: true, want: { icPass: '>0', icFail: '>0', respecs: 0, megaSites: '>0' }, code: QSORT_SWITCH },
 );
 // --uop-iat: call [abs], the import-table form
 CASES.push(
@@ -1830,11 +1870,13 @@ function runCase(inst, c, a, codeAddr, mode) {
   // A known flag state on entry: a sub that sets CF.
   e.set_uop(mode === 'off' ? 0 : 1);
   if (c.aggr) e.set_aggressive_stack(mode === 'off' ? 0 : 1);
-  const feats = ['muldiv', 'intx', 'icall', 'iat', 'sse', 'sse_native'].filter((f) => c[f]);
+  const feats = ['muldiv', 'intx', 'icall', 'iat', 'icall_retry', 'sse', 'sse_native'].filter((f) => c[f]);
   // the widenings that are on by default go back on after the case
   // (set_uop_muldiv is a mask: 3 = mul/imul and div/idiv)
   const FEAT_ON = { muldiv: 3 };
-  const FEAT_DEFAULT = { muldiv: 1, intx: 1, sse: 1, sse_native: 1 };
+  const FEAT_DEFAULT = { muldiv: 1, intx: 1, sse: 1, sse_native: 1, icall_retry: 1 };
+  // c.noRetry: the call-indirect retry (on by default since §46) off for the case
+  if (c.noRetry) e.set_uop_icall_retry(0);
   // c.sseFast: 06c's --sse-fast handlers in every mode (a decode-time choice)
   if (c.sseFast) e.set_sse_fast(1);
   for (const f of feats) e['set_uop_' + f](mode === 'off' ? 0 : FEAT_ON[f] || 1);
@@ -1845,6 +1887,9 @@ function runCase(inst, c, a, codeAddr, mode) {
   // c.icgMega: the megamorphic-site threshold for this case (07d
   // $uop_icg_mega), put back to the default after
   if (c.icgMega !== undefined) e.set_uop_icg_mega(c.icgMega);
+  // c.icgRespec: re-specializations before a site is refused (07d
+  // $uop_icg_respec, default 0)
+  if (c.icgRespec !== undefined) e.set_uop_icg_respec(c.icgRespec);
   // c.ladder: the retry-ladder mask (07e $uc_ladder, section 24), put back
   // to the default (15 since §43) after
   if (c.ladder !== undefined) e.set_uop_retry_ladder(c.ladder);
@@ -1852,6 +1897,8 @@ function runCase(inst, c, a, codeAddr, mode) {
     for (const f of feats) e['set_uop_' + f](FEAT_DEFAULT[f] || 0);
     if (c.sseFast) e.set_sse_fast(0);
     if (c.icgMega !== undefined) e.set_uop_icg_mega(32);
+    if (c.icgRespec !== undefined) e.set_uop_icg_respec(0);
+    if (c.noRetry) e.set_uop_icall_retry(1);
     if (c.ladder !== undefined) e.set_uop_retry_ladder(15);
     if (sseCall) e.set_uop_sse_native(1);
   };
@@ -1861,6 +1908,10 @@ function runCase(inst, c, a, codeAddr, mode) {
   const CTR = { divExits: 16, icPass: 17, icFail: 18, iatPass: 19, iatFail: 20, icSites: -28, iatSites: -29, icRej: -30,
                 megaSites: 21, megaKills: 22, megaRef: -31,
                 ladN: -32, ladHalved: -33, ladIcut: -34, ladHead: -35, ladNocall: -36,
+                // --uop-icall-retry: retries run, and the ones that compiled
+                icRetry: -44, icRetryOk: -45,
+                // --uop-icg-respec: sites re-specialized past the megamorphic bar
+                respecs: 700,
                 // --uop-sse: kind-34 sites kept
                 sseSites: -37,
                 // --uop-sse-native: of those, the native ones (07d 120-142)
@@ -1878,7 +1929,7 @@ function runCase(inst, c, a, codeAddr, mode) {
                 // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
                 ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
                 ccExitc: 606, ccExiti: 607 };
-  const ctrOf = (i) => (i >= 600 ? (e.uop_call_stat ? e.uop_call_stat(i - 600) >>> 0 : 0) : i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
+  const ctrOf = (i) => (i === 700 ? e.uop_icg_respecs() >>> 0 : i >= 600 ? (e.uop_call_stat ? e.uop_call_stat(i - 600) >>> 0 : 0) : i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
   const ctr0 = Object.fromEntries(Object.entries(CTR).map(([k, i]) => [k, ctrOf(i)]));

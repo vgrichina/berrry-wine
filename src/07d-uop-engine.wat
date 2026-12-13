@@ -622,26 +622,49 @@
           (i32.and (i32.xor (local.get $eip) (i32.shr_u (local.get $eip) (i32.const 8)))
                    (i32.const 255))
           (i32.const 3)))))
+  ;; --uop-icg-respec=N (docs/uop-tier-design.md §46, default 0 = off): a site that reaches
+  ;; the bar is first re-specialized up to N times -- its program killed and
+  ;; its fail count reset, so the head recompiles around the target the slot
+  ;; holds now -- and only then refused. A site monomorphic in phases (msvcrt
+  ;; qsort's comparator: one per qsort call) keeps a cache; one that flips
+  ;; every trip spends N more compiles. The slot's fail word keeps the fails
+  ;; in its low 16 bits and the re-specializations above them.
+  (global $uop_icg_respec (mut i32) (i32.const 0))
+  (global $uop_icg_respecs (mut i32) (i32.const 0))
   (func $uop_icg_count (param $eip i32)
-    (local $s i32) (local $n i32)
+    (local $s i32) (local $n i32) (local $w i32)
     (if (i32.eqz (global.get $uop_icg_mega)) (then (return)))
     (local.set $s (call $uop_icg_slot (local.get $eip)))
     (if (i32.ne (i32.load (local.get $s)) (local.get $eip))
       (then (i32.store (local.get $s) (local.get $eip))
             (i32.store offset=4 (local.get $s) (i32.const 0))))
-    (local.set $n (i32.add (i32.load offset=4 (local.get $s)) (i32.const 1)))
-    (i32.store offset=4 (local.get $s) (local.get $n))
+    (local.set $w (i32.load offset=4 (local.get $s)))
+    (local.set $n (i32.add (i32.and (local.get $w) (i32.const 0xFFFF)) (i32.const 1)))
+    (if (i32.and (i32.ge_u (local.get $n) (global.get $uop_icg_mega))
+                 (i32.lt_u (i32.shr_u (local.get $w) (i32.const 16)) (global.get $uop_icg_respec)))
+      (then
+        (global.set $uop_icg_respecs (i32.add (global.get $uop_icg_respecs) (i32.const 1)))
+        (i32.store offset=4 (local.get $s)
+          (i32.and (i32.add (local.get $w) (i32.const 0x10000)) (i32.const 0xFFFF0000)))
+        (global.set $uop_icg_retire (i32.const 1))
+        (return)))
+    (if (i32.gt_u (local.get $n) (i32.const 0xFFFF)) (then (local.set $n (i32.const 0xFFFF))))
+    (i32.store offset=4 (local.get $s) (i32.or (i32.and (local.get $w) (i32.const 0xFFFF0000)) (local.get $n)))
     (if (i32.eq (local.get $n) (global.get $uop_icg_mega))
       (then (global.set $uop_icg_megas (i32.add (global.get $uop_icg_megas) (i32.const 1)))))
     (if (i32.ge_u (local.get $n) (global.get $uop_icg_mega))
       (then (global.set $uop_icg_retire (i32.const 1)))))
+  (func (export "set_uop_icg_respec") (param $n i32)
+    (global.set $uop_icg_respec (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0)))))
+  (func (export "get_uop_icg_respec") (result i32) (global.get $uop_icg_respec))
+  (func (export "uop_icg_respecs") (result i32) (global.get $uop_icg_respecs))
   ;; 07e: may an FF /2 at eip still get an inline cache?
   (func $uop_icg_is_mega (param $eip i32) (result i32)
     (local $s i32)
     (if (i32.eqz (global.get $uop_icg_mega)) (then (return (i32.const 0))))
     (local.set $s (call $uop_icg_slot (local.get $eip)))
     (i32.and (i32.eq (i32.load (local.get $s)) (local.get $eip))
-             (i32.ge_u (i32.load offset=4 (local.get $s)) (global.get $uop_icg_mega))))
+             (i32.ge_u (i32.and (i32.load offset=4 (local.get $s)) (i32.const 0xFFFF)) (global.get $uop_icg_mega))))
   (func (export "set_uop_icg_mega") (param $n i32)
     (global.set $uop_icg_mega (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0)))))
   (func (export "get_uop_icg_mega") (result i32) (global.get $uop_icg_mega))
@@ -6147,7 +6170,7 @@
   ;; host reads them here before the restore and writes them back after it
   ;; (lib/snapshot/session.js), then calls xlat_reset. The list is every
   ;; global those flags' setters write, nothing derived.
-  (func (export "xlat_policy_count") (result i32) (i32.const 42))
+  (func (export "xlat_policy_count") (result i32) (i32.const 44))
   (func (export "xlat_policy_get") (param $k i32) (result i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (return (global.get $uop_enabled))))
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_census))))
@@ -6191,6 +6214,8 @@
     (if (i32.eq (local.get $k) (i32.const 39)) (then (return (global.get $bx_hot_sticky))))
     (if (i32.eq (local.get $k) (i32.const 40)) (then (return (global.get $bx_hot_age))))
     (if (i32.eq (local.get $k) (i32.const 41)) (then (return (global.get $bx_walk_hot_k))))
+    (if (i32.eq (local.get $k) (i32.const 42)) (then (return (global.get $uc_icall_retry))))
+    (if (i32.eq (local.get $k) (i32.const 43)) (then (return (global.get $uop_icg_respec))))
     (i32.const 0))
   (func (export "xlat_policy_set") (param $k i32) (param $v i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (global.set $uop_enabled (local.get $v)) (return)))
@@ -6234,7 +6259,9 @@
     (if (i32.eq (local.get $k) (i32.const 38)) (then (global.set $uop_desk_bump (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 39)) (then (global.set $bx_hot_sticky (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 40)) (then (global.set $bx_hot_age (local.get $v)) (return)))
-    (if (i32.eq (local.get $k) (i32.const 41)) (then (global.set $bx_walk_hot_k (local.get $v)) (return))))
+    (if (i32.eq (local.get $k) (i32.const 41)) (then (global.set $bx_walk_hot_k (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 42)) (then (global.set $uc_icall_retry (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 43)) (then (global.set $uop_icg_respec (local.get $v)) (return))))
   ;; Everything translated under the saved run's policy goes, so the loaded
   ;; run builds it again under its own: every program and verdict
   ;; ($uop_flush_all), the shared hot table, the A1 arena choice and the fold

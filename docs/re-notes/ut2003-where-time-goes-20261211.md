@@ -245,6 +245,12 @@ every program.
    fpu-direct path.
 3. **ESP-relative indirect calls** (qsort comparators, 2.0 M weight). These
    need the static ESP delta at decode, which the DFS scan does not track.
+   *Done 2026-12-13 (uop-refused, [uop-tier-design.md §46](../uop-tier-design.md)):*
+   no ESP delta is needed. The guard reads `[esp+disp]` at run time, before
+   the push. msvcr70 qsort's partition loops (`+0x7c00306a`, `+0x7c0030c6`,
+   `+0x7c0030ed`, `call [esp+0x128]`) and shortsort (`+0x7c003230`,
+   `call [esp+0x24]`) now compile through the call-indirect retry. The
+   window costs 2.4% fewer host instructions.
 4. **movaps / SSE packed forms in the tier** (`0f 28`, `0f c2`, `0f 57`,
    `0f 12`). They are declined today. `--uop-sse` covers part, but was
    neutral, so profile the SSE window miss-services (49.8 M) first.

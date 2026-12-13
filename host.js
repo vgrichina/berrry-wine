@@ -3627,6 +3627,10 @@ class WineAssembly {
     // ?no-uop-sse-native turns it off).
     const uopSseNative = (uopSse && !(window.WineSuperops && window.WineSuperops.uopSseNative === false)) ? 1 : 0;
     if (this.instance.exports.set_uop_sse_native) this.instance.exports.set_uop_sse_native(uopSseNative);
+    // The call-indirect retry (07e, on by default; ?no-uop-icall-retry turns
+    // it off: docs/uop-tier-design.md §46).
+    const uopIcallRetry = (uop && !(window.WineSuperops && window.WineSuperops.uopIcallRetry === false)) ? 1 : 0;
+    if (this.instance.exports.set_uop_icall_retry) this.instance.exports.set_uop_icall_retry(uopIcallRetry);
     // The budget clock (05-alu $branch_clock): one block of budget per executed
     // x86 branch instead of per decoded block end. See index.html for why the
     // browser wants it; ?block-clock is the A/B arm.
