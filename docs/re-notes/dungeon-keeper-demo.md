@@ -482,3 +482,12 @@ browser/Worker controls qualify slow DllMain pending and terminal handling;
 exact old-lease reversion fails. A later authored deadline-selector mistake
 ended in actual native SIGTERM, so runtime work was parked with zero original
 launches. Original menu/semaphore cause remains UNKNOWN; no kernel fix.
+
+## 2026-12-13: selector qualification and early original ledger (4736)
+
+[Four compact startup controls and one bounded original](dungeon-keeper-selector-menu-consumer-20261213.md)
+close the run-only selector gap on the published module. The original records
+creation, association and first acquire of dynamic semaphore generation 1, then
+stops on the second neutral image's credits transition with zero move/LEFT.
+The unmatched TID 1 interval is a candidate, not an OS owner or a proved leak.
+Original mouse callback/deadline/menu acceptance remains UNKNOWN; no kernel fix.
