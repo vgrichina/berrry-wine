@@ -7837,3 +7837,208 @@ What this rules out, and what is left:
   (Deus Ex 28%, Spelunky 4.5%, Delphi 0x1332) do not change the analysis.
 - `test-delphi-fold` fails on main as before ("set_gm_fold(0xFF) kept ff,
   want 7f"), with and without this patch.
+
+## 46. The two refused hot heads: an indirect-call retry for qsort, and why GM8's D3D call stays threaded (2026-12-13)
+
+§42 ranked what owns the no-verdict work. Two heads led their games and were
+declined by the compiler, not by the gate:
+
+- UT2003 `msvcr70+0x7c00306a`, `call [esp+0x128]`, declined call-indirect.
+  It held 9.9% of UT2003's no-verdict work.
+- Spelunky Classic (GM8) `exe+0x4a36e9`, `call [eax+0xfc]`, declined
+  no-backedge. It held 21.8% of Spelunky's no-verdict work.
+
+This section disassembles both, makes the first compile, and shows why the
+second is not worth a program. Evidence:
+`scratch/runs/20261213T0350Z-uop-refused/` (`ab/*.tsv`, `census/`,
+`native/`, `result.json`).
+
+### 46.1 What the two heads are
+
+**UT2003: msvcrt qsort.** The head is the first loop of qsort's
+partition step:
+
+```
+7c003062  sub esi,ebp            ; lo -= width
+          cmp esi,edi
+          jbe 7c003078
+          push edi
+          push esi
+          call [esp+0x128]       ; comp(lo, mid), the comparator argument
+          add esp,8
+          test eax,eax
+          jg 7c003062
+```
+
+- Its siblings are `+0x7c0030c6` and `+0x7c0030ed`, the other partition
+  loops, with the same `call [esp+0x128]`.
+- shortsort's max scan is at `+0x7c003230`, with `call [esp+0x24]`.
+- The comparator is qsort's own argument on the stack. It is the same for
+  the whole qsort call and changes between calls: UT sorts several kinds of
+  objects.
+
+`$uc_icall_class` never cached a call through ESP (§23.1), and the cache
+was off besides (`--uop-icall`, §23.5: cost on Rodent/StarCraft/H3 program
+shapes). callx (`--uop-opt 0x200000`) excludes ESP slots too. The loop
+therefore declined as reason 27.
+
+**Spelunky: GM8's D3D8 state calls.** `exe+0x4a36e9` is one of a run of
+device-vtable calls:
+
+```
+mov eax,[0x58fbe4]   ; IDirect3DDevice8*
+mov eax,[eax]        ; vtable
+call [eax+0xfc]      ; SetTextureStageState
+```
+
+- The same shape repeats for `+0xf4` SetTexture, `+0x130`
+  SetVertexShader and `+0x120` DrawPrimitiveUP.
+- Every target is a COM thunk, which means a host call.
+- The region from the head is about one instruction long, below
+  `trace_min` (8), so the head declines no-backedge.
+- There is nothing to keep in registers between two host calls.
+
+**Ceiling.**
+
+| head | x86 work in the window | host instructions in the window | verdict |
+|---|---|---|---|
+| UT2003 qsort | call-indirect heads hold 1.1% of x86 instructions; qsort is 9.9% of the 38.6% no-verdict share | 0.2-0.35% if lowered | attempt |
+| Spelunky 0x4a36e9 | about 0.69 M x86 instructions per 200 batches | about 0.01% of 1080 G | not worth a program |
+
+The UT row was the estimate. The measurement (46.4) came out much larger,
+because one compile also takes in the loop the call sits in.
+
+### 46.2 The retry (`$uc_icall_retry`, on by default)
+
+There is no new µop and no new guard. The design reuses §23's ICG
+(op 71), which checks the slot *before the push* and leaves with the entry
+flags on a mismatch.
+
+1. `$uc_compile_locked` compiles as before.
+2. If the head fails, and `$uc_why_icall` (the FF /2 scan split out of
+   `$uc_decline`) says the reason is call-indirect, the head gets one more
+   `$uc_lower_head` with `$uc_icall_force` set.
+3. Under force, `$uc_icall_class` accepts every FF /2 form except an ESP
+   *index*:
+   - `[esp+disp]` is accepted. The guard reads the slot at run time, so no
+     static ESP delta is needed. The ut2003 note's open item 3 assumed one
+     was.
+   - A target that is a thunk or unmapped falls through to callx's class-3
+     exit, not to `$uc_unsup`.
+4. Heads that compile without the retry keep exactly the program they had.
+
+The flag changes nothing else. It is a different thing from `--uop-icall`,
+which turns the cache on for every head.
+
+**Re-specialization (`--uop-icg-respec=N`, default 0 = off).** shortsort's
+`call [esp+0x24]` sees a new comparator on every qsort. Its guard fails,
+and at 32 fails §23's megamorphic rule refuses the site for good.
+
+- With the new rule, a site that reaches the bar instead has its program
+  killed and its fail count reset, up to N times. The head then recompiles
+  around the target the slot holds at that point.
+- The slot's fail word keeps the fails in its low 16 bits and the
+  re-specializations above them.
+- After N re-specializations the old rule applies.
+- In the UT window: rs4 makes 4 re-specializations and rs16 makes 16. Each
+  one costs a compile, about 1 M host instructions.
+
+**Reason accounting.** A head that is still declined after the retry
+reports the retry's reason, usually no-backedge, because its call is now
+lowered. In the UT census, call-indirect entries fall from 7.6% to 2.8% and
+no-backedge rises from 13.8% to 15.5%.
+
+### 46.3 Census (UT2003, window 1600..1700)
+
+| | base | retry |
+|---|---|---|
+| icall sites kept / guard pass / fail | 0 / 0 / 0 | 28 / 12.5 M / 40 |
+| retries / compiled | — | 36 / 18 |
+| megamorphic sites | 0 | 1 (shortsort, 32 fails) |
+| repeat compiles | 940 | 839 |
+| tier blocks in window | 56.3 M | 59.0 M |
+
+- `+0x7c0030c6` is now the largest live program: 72 instructions,
+  38.1 M blocks, 348.6 blocks per entry.
+- `+0x7c003234`, the code after shortsort's call, is the third largest at
+  23.1 M blocks.
+- Spelunky: the retry fires 4 times and compiles none of them, as 46.1
+  predicts.
+
+### 46.4 A/B
+
+Method:
+
+- Box x86-64: Boat, 4 vCPU, Node 24.
+- `--branch-clock`.
+- Fixed work: the same blocks and API calls in every arm.
+- `perf stat instructions:u,cycles:u` over the window.
+- Interleaved arms with the order rotated each rep, a null arm, and
+  3 reps.
+- UT2003, StarCraft and Deus Ex run from boot. Spelunky and GTA III run
+  from a snapshot, with the flag set by `--input=S+1:uop-icall-retry:V`.
+
+Instructions:u, mean of 3 reps, relative to base:
+
+| workload | retry | retry + respec 4 | retry + respec 16 | null | spread |
+|---|---|---|---|---|---|
+| UT2003 (tree 1) | **−2.44%** | | | +0.01% | ±0.02% |
+| UT2003 (tree 2) | **−2.44%** | **−2.58%** | **−2.58%** | −0.02% | ±0.05% |
+| StarCraft | −0.02% | 0.00% (1 rep, partial) | | +0.03% | ±0.03% |
+| Deus Ex | −0.17% | about −0.1% (2 reps, partial) | | +0.06% | ±0.4% |
+| Spelunky (snapshot) | +0.01% | | | +0.01% | ±0.02% |
+| GTA III (snapshot) | +0.05% (low mode) | | | | bimodal ±4%, as in §43 |
+
+- UT2003 cycles with respec 4: −3.5% (base 55.6 G, rs4 53.7 G, null
+  +0.5%).
+- The final frame's sha256 is the same in every UT arm (`e6b326925efb2b73`).
+- Tree 1 was the first patch on 4a36ea164. Tree 2 is this commit's code
+  on 9a59c8bcc.
+
+### 46.5 Native code
+
+The retry runs in the compiler, and §23's ICG op is unchanged. The engine
+hot loop is therefore the same: `$uop_fast` has an identical mnemonic
+stream before and after the change, on both engines and both
+architectures (`native/`).
+
+| function | SM arm64 | V8 arm64 | SM x64 | V8 x64 |
+|---|---|---|---|---|
+| `$uc_icall_class` | 192 → 284 B | 192 → 256 B | 160 → 248 B | 192 → 256 B |
+| `$uc_compile_locked` | 3220 → 3428 B | 17504 → 18336 B | 2636 → 2812 B | 19456 → 20160 B |
+| `$uc_decline` (scan moved out) | 376 → 160 B | 2592 → 384 B | 331 → 110 B | 2688 → 448 B |
+| `$uc_why_icall` (new) | 320 B | 1856 B | 294 B | 1920 B |
+| `$uop_icg_count` (fail path only) | 224 → 340 B | 192 → 288 B | 186 → 311 B | 192 → 320 B |
+| `$uop_fast` | 22872 B, same | 18976 B, same | 24678 B, same | 23808 B, same |
+
+### 46.6 Plumbing
+
+- **CLI.** `--no-uop-icall-retry`, `--uop-icg-respec=N` (default 0, the old
+  rule), and the app policy `uopIcallRetry: false`. `--uop-icall-retry` is
+  accepted and changes nothing.
+- **Mid-run.** `--input=B:uop-icall-retry:V[:R]` drops every program and
+  verdict.
+- **Browser.** `?no-uop-icall-retry`.
+- **Snapshots.** Both globals are translation-only (xlat_policy 42/43,
+  `TRANSLATION_ONLY`), so one snapshot serves every arm.
+- **Counters.** `uop_cstat` 44/45 count retries and compiled retries;
+  `uop_icg_respecs()` counts re-specializations. All three are on the
+  runner's `uop widen` line.
+- **Tests.** test-uop-compiler cases `icall-retry-*` and `icall-respec*`
+  (exact against the threaded run, including a comparator that changes
+  every trip and one that changes once). `icall-off` now turns the retry
+  off too.
+
+### 46.7 What is left
+
+- **Spelunky's GM8 D3D calls.** These need no tier work. A cheaper COM
+  thunk path is the only lever, and it is worth about 0.01%.
+- **Spelunky thread 2.** On main, thread 2 shows a compile churn of
+  664-742 K installs, cumulative since boot. It is not caused by this
+  change, and is noted in `re-notes/spelunky-classic.md`.
+- **Unreal SE.** It had the largest call-indirect share in §42 (2.8% of
+  x86 instructions). It was not measured: on the bench box it needs system
+  DLLs the box did not have.
+- **Re-specialization stays opt-in.** It is worth +0.14 percentage points on
+  UT2003 only. The StarCraft and Deus Ex guard runs are partial (the box
+  expired). Turn it on by default only after guards on more workloads.

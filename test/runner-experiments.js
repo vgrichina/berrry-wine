@@ -97,6 +97,13 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const sseWanted = () => uopWanted() && !hasFlag('no-uop-sse') && (appPolicy() || {}).uopSse !== false;
   const sseNativeWanted = () => sseWanted() && !hasFlag('no-uop-sse-native') && (appPolicy() || {}).uopSseNative !== false;
   const WIDEN = [['set_uop_icall', icallWanted], ['set_uop_iat', iatWanted]];
+  // Call-indirect retry (docs/uop-tier-design.md §46, on by default since
+  // 2026-12-13): a head that would decline call-indirect recompiles once with
+  // the inline cache forced on for it, [esp+disp] slots included.
+  // --no-uop-icall-retry or `uopIcallRetry: false` on the app turns it off;
+  // --uop-icall-retry is accepted and changes nothing.
+  const icallRetryWanted = () => uopWanted() && !hasFlag('no-uop-icall-retry') &&
+    (appPolicy() || {}).uopIcallRetry !== false;
   // MMX (07e kind 27, on by default; --no-uop-mmx or `uopMmx: false` on the
   // app turns it off): MMX instructions lowered into the program over the
   // per-thread $MMX_FILE instead of declining the head. --uop-mmx=decline
@@ -162,6 +169,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // times is megamorphic: programs failing there are killed and recompiled
   // without its inline cache (07d $uop_icg_mega, default 32; 0 = never; §23).
   const UOP_ICG_MEGA = getArg('uop-icg-mega', null);
+  // --uop-icg-respec=N: a site past that bar is re-specialized (program
+  // killed, fails reset, recompiled around the slot's new target) up to N
+  // times before it is refused (07d $uop_icg_respec, default 0; §46).
+  const UOP_ICG_RESPEC = getArg('uop-icg-respec', null);
   // --no-uop-retry-ladder / --uop-retry-ladder=N: what 07e $uc_lower_head
   // tries after a failed calls-followed attempt (a mask: 1 cut only the
   // icall sites, 2 halve the span first, 4 keep a call head's own call in
@@ -452,6 +463,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_muldiv', muldivMask());
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
+    inheritWasm('set_uop_icall_retry', icallRetryWanted() ? 1 : 0);
     inheritWasm('set_uop_sse', sseWanted() ? 1 : 0);
     inheritWasm('set_uop_sse_native', sseNativeWanted() ? (hasFlag('no-uop-sse-packed') ? 2 : 1) : 0);
     if (traceWanted()) {
@@ -467,6 +479,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_EVICT !== null) inheritWasm('set_uop_evict', Number(UOP_EVICT) | 0);
     if (UOP_DESK_BUMP) inheritWasm('set_uop_desk_bump', 1);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
+    if (UOP_ICG_RESPEC !== null) inheritWasm('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
     if (uopOptWanted()) inheritWasm('set_uop_opt', UOP_OPT);
     if (UOP_REGUARD_SPAN !== null) inheritWasm('set_uop_reguard_span', Number(UOP_REGUARD_SPAN) | 0);
@@ -514,12 +527,14 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_EVICT !== null && available('set_uop_evict')) set('set_uop_evict', Number(UOP_EVICT) | 0);
       if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
+      if (UOP_ICG_RESPEC !== null && available('set_uop_icg_respec')) set('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
       if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
       if (UOP_HEADS && available('set_uop_heads')) set('set_uop_heads', UOP_HEADS[0], UOP_HEADS[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
+      if (available('set_uop_icall_retry')) set('set_uop_icall_retry', icallRetryWanted() ? 1 : 0);
       if (available('set_uop_sse')) set('set_uop_sse', sseWanted() ? 1 : 0);
       if (available('set_uop_sse_native')) set('set_uop_sse_native', sseNativeWanted() ? (hasFlag('no-uop-sse-packed') ? 2 : 1) : 0);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
@@ -701,7 +716,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           .filter(([, n]) => n).map(([a, n]) => `0x${a.toString(16)}=${n}`).join(' ');
         log(`uop widen: muldiv-insns=${cs(27)} div-exits=${st(16)} | icall-sites=${cs(28)} pass=${st(17)} fail=${st(18)} | ` +
           `iat-sites=${cs(29)} pass=${st(19)} fail=${st(20)} | rejected=${cs(30)} | ` +
-          `mega-sites=${st(21)} mega-kills=${st(22)} mega-refused=${cs(31)}` + (sites ? `\n  guard-fail sites: ${sites}` : ''));
+          `mega-sites=${st(21)} mega-kills=${st(22)} mega-refused=${cs(31)}` +
+          (x.get_uop_icall_retry ? ` | icall-retry=${x.get_uop_icall_retry()} retried=${cs(44)} ok=${cs(45)}` : '') +
+          (x.uop_icg_respecs ? ` respec=${x.get_uop_icg_respec()} respecs=${x.uop_icg_respecs() >>> 0}` : '') +
+          (sites ? `\n  guard-fail sites: ${sites}` : ''));
       }
       // $uop_cstat 37: kind-34 sites kept; uop_sse_svcs: window-miss services
       if (sseWanted() && x.uop_sse_svcs) log(`uop sse: sites=${cs(37)} native=${cs(38)} miss-services=${x.uop_sse_svcs() >>> 0}`);

@@ -2718,6 +2718,10 @@ Resource-aware Win98 emulator
     // ?no-uop-sse-native: the XMM forms call their 06c handlers instead of the
     // native 07d ops (on by default).
     if (new URLSearchParams(location.search).has('no-uop-sse-native')) window.WineSuperops.uopSseNative = false;
+    // ?no-uop-icall-retry: a head declining call-indirect stays declined (07e
+    // retry with the FF /2 inline cache is on by default since 2026-12-13,
+    // docs/uop-tier-design.md §46; read at launch, host.js).
+    if (new URLSearchParams(location.search).has('no-uop-icall-retry')) window.WineSuperops.uopIcallRetry = false;
     // ?branch-clock / ?block-clock: which budget clock the guest runs on
     // (05-alu $branch_clock; read at launch, host.js). Opt-in: ?uop-opt's
     // trace cut exits, RET exit and seam accounting compile only under it

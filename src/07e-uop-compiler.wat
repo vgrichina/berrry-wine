@@ -236,6 +236,17 @@
   (global $uc_intx     (mut i32) (i32.const 1))
   (global $uc_icall    (mut i32) (i32.const 0))
   (global $uc_iat      (mut i32) (i32.const 0))
+  ;; Call-indirect retry (docs/uop-tier-design.md §46; on by default,
+  ;; --no-uop-icall-retry turns it off): a head that would
+  ;; decline call-indirect -- its region met an FF /2 nothing lowered --
+  ;; compiles once more with the inline cache forced on for that head
+  ;; ($uc_icall_force), ESP-based slots included (qsort's `call [esp+X]`
+  ;; comparator). Heads that compile without it keep the program they had.
+  ;; uop_cstat 44 retries, 45 retries that compiled.
+  (global $uc_icall_retry (mut i32) (i32.const 1))
+  (global $uc_icall_force (mut i32) (i32.const 0))
+  (global $uc_n_icretry (mut i32) (i32.const 0))
+  (global $uc_n_icretry_ok (mut i32) (i32.const 0))
   ;; The XMM forms 06c runs (kind 34, $uc_sse_decode). On by default since
   ;; 2026-12-12 (--no-uop-sse turns it off; docs/uop-tier-design.md §43);
   ;; uop_cstat 37 counts the sites installed programs kept.
@@ -1319,9 +1330,15 @@
             (if (local.get $n)
               (then
                 (local.set $w (call $uc_icall_target (local.get $O0)))
-                (if (i32.eqz (local.get $w))
+                ;; (the forced retry falls back to the class-3 edge below,
+                ;; which the site had without it)
+                (if (i32.and (i32.eqz (local.get $w)) (global.get $uc_icall_force))
+                  (then (local.set $n (i32.const 0))))
+                (if (i32.and (i32.eqz (local.get $w)) (i32.ne (local.get $n) (i32.const 0)))
                   (then (global.set $uc_n_icrej (i32.add (global.get $uc_n_icrej) (i32.const 1)))
-                        (call $uc_unsup (local.get $R)) (return)))
+                        (call $uc_unsup (local.get $R)) (return)))))
+            (if (local.get $n)
+              (then
                 (i32.store offset=12 (local.get $R) (local.get $n))
                 (i32.store offset=24 (local.get $R) (local.get $w))
                 (call $uc_opi (local.get $O0) (local.get $e))
@@ -1732,13 +1749,22 @@
   ;; --uop-icall), 2 call [abs] through an import slot (with --uop-iat), 0 left
   ;; to the threaded code (the flag is off, or ESP is involved: the push moves
   ;; it, and a call through a stack slot is not a vtable).
+  ;; Under $uc_icall_force (the call-indirect retry) a [esp+disp] slot is
+  ;; class 1 too: the guard reads it before the call's push, from the ESP
+  ;; the program holds at the call, exactly where x86 reads it.
   (func $uc_icall_class (param $o i32) (result i32)
     (if (i32.eq (i32.load (local.get $o)) (i32.const 1))
-      (then (return (select (global.get $uc_icall) (i32.const 0)
+      (then (return (select (i32.or (global.get $uc_icall) (global.get $uc_icall_force)) (i32.const 0)
                             (i32.ne (i32.load offset=4 (local.get $o)) (i32.const 4))))))
-    (if (i32.or (i32.eq (i32.load offset=4 (local.get $o)) (i32.const 4))
+    (if (i32.or (i32.and (i32.eq (i32.load offset=4 (local.get $o)) (i32.const 4))
+                         (i32.eqz (global.get $uc_icall_force)))
                 (i32.eq (i32.load offset=8 (local.get $o)) (i32.const 4)))
       (then (return (i32.const 0))))
+    (if (global.get $uc_icall_force)
+      (then (if (i32.and (i32.lt_s (i32.load offset=4 (local.get $o)) (i32.const 0))
+                         (i32.lt_s (i32.load offset=8 (local.get $o)) (i32.const 0)))
+              (then (return (i32.const 2))))
+            (return (i32.const 1))))
     (if (i32.and (i32.lt_s (i32.load offset=4 (local.get $o)) (i32.const 0))
                  (i32.lt_s (i32.load offset=8 (local.get $o)) (i32.const 0)))
       (then (return (select (i32.const 2) (i32.const 0) (global.get $uc_iat)))))
@@ -7904,10 +7930,10 @@
     (global.set $uc_span (global.get $UC_SPAN))
     (local.get $err))
 
-  (func $uc_decline (param $why i32) (result i32)
-    (local $p i32) (local $k i32) (local $R i32) (local $s i32)
-    ;; 27 call-indirect: a scan-limit / head-unsupported / no-backedge whose
-    ;; scan met an FF /2 it left unlowered (the head's own, for 3)
+  ;; 27 call-indirect: a scan-limit / head-unsupported / no-backedge whose
+  ;; scan met an FF /2 it left unlowered (the head's own, for 3)
+  (func $uc_why_icall (param $why i32) (result i32)
+    (local $k i32) (local $R i32) (local $s i32)
     (if (i32.or (i32.eq (local.get $why) (i32.const 3))
                 (i32.or (i32.eq (local.get $why) (i32.const 4)) (i32.eq (local.get $why) (i32.const 1))))
       (then
@@ -7919,10 +7945,14 @@
               (local.set $s (call $uc_sig (i32.load (local.get $R))))
               (if (i32.and (i32.eq (i32.and (local.get $s) (i32.const 0xFFFF)) (i32.const 0xFF))
                            (i32.eq (i32.and (i32.shr_u (local.get $s) (i32.const 16)) (i32.const 7)) (i32.const 2)))
-                (then (local.set $why (i32.const 27)) (br $d)))))
+                (then (return (i32.const 27))))))
           (br_if $d (i32.eq (local.get $why) (i32.const 3)))
           (local.set $k (i32.add (local.get $k) (i32.const 1)))
           (br $l)))))
+    (local.get $why))
+  (func $uc_decline (param $why i32) (result i32)
+    (local $p i32)
+    (local.set $why (call $uc_why_icall (local.get $why)))
     (global.set $uc_last_why (local.get $why))
     (global.set $uc_declined (i32.add (global.get $uc_declined) (i32.const 1)))
     (local.set $p (i32.add (i32.add (global.get $UC_MISC) (i32.const 0xC00))
@@ -8108,6 +8138,20 @@
     ;; the fold epoch before any folded dword is read (07d $UOP_FOLD_EPOCH)
     (local.set $fep (i32.atomic.load (global.get $UOP_FOLD_EPOCH)))
     (local.set $err (call $uc_lower_head (local.get $eip)))
+    ;; --uop-icall-retry: a call-indirect decline gets one more ladder with
+    ;; the inline cache forced on for this head (§46)
+    (if (i32.and (i32.ne (local.get $err) (i32.const 0))
+                 (i32.and (i32.ne (global.get $uc_icall_retry) (i32.const 0))
+                          (i32.eqz (global.get $uc_icall))))
+      (then
+        (if (i32.eq (call $uc_why_icall (local.get $err)) (i32.const 27))
+          (then
+            (global.set $uc_n_icretry (i32.add (global.get $uc_n_icretry) (i32.const 1)))
+            (global.set $uc_icall_force (i32.const 1))
+            (local.set $err (call $uc_lower_head (local.get $eip)))
+            (global.set $uc_icall_force (i32.const 0))
+            (if (i32.eqz (local.get $err))
+              (then (global.set $uc_n_icretry_ok (i32.add (global.get $uc_n_icretry_ok) (i32.const 1)))))))))
     (if (local.get $err) (then (return (call $uc_decline (local.get $err)))))
     ;; header, code, then (16-aligned) the program's own window slots, so its
     ;; windows survive other programs' runs (07d, top of file)
@@ -8338,6 +8382,9 @@
     (if (i32.eq (local.get $which) (i32.const 41)) (then (return (global.get $uc_f_insns))))
     (if (i32.eq (local.get $which) (i32.const 42)) (then (return (global.get $uc_f_fails))))
     (if (i32.eq (local.get $which) (i32.const 43)) (then (return (global.get $uc_f_busy))))
+    ;; 44/45: --uop-icall-retry ladders run, and the ones that compiled
+    (if (i32.eq (local.get $which) (i32.const 44)) (then (return (global.get $uc_n_icretry))))
+    (if (i32.eq (local.get $which) (i32.const 45)) (then (return (global.get $uc_n_icretry_ok))))
     (i32.const 0))
   ;; --no-uop-retry-ladder (0) / --uop-retry-ladder=N: $uc_lower_head's retry
   ;; order after a failed calls-followed attempt (mask, $uc_ladder). Takes
@@ -8388,6 +8435,12 @@
     (global.set $uc_iat (i32.ne (local.get $flag) (i32.const 0)))
     (call $uop_flush))
   (func (export "get_uop_iat") (result i32) (global.get $uc_iat))
+  ;; --uop-icall-retry / --no-uop-icall-retry: from now on (drops the rest,
+  ;; and every verdict, so declined heads are judged again)
+  (func (export "set_uop_icall_retry") (param $flag i32)
+    (global.set $uc_icall_retry (i32.ne (local.get $flag) (i32.const 0)))
+    (call $uop_flush_all))
+  (func (export "get_uop_icall_retry") (result i32) (global.get $uc_icall_retry))
   ;; --uop-sse: kind 34 for programs compiled from now on (drops the rest).
   (func (export "set_uop_sse") (param $flag i32)
     (global.set $uc_sse (i32.ne (local.get $flag) (i32.const 0)))

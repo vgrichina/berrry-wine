@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "d7b36c9c2bb502d34d7de54fb1d54a55520ae27077bf8fb5c3ea4944c75f15ae",
+      "sha256": "0922a9dccb88bf68e72c90d0053628aee4d405469cf85959ae00c716e45a06d0",
+      "reason": "Review 20261213 uop-refused: two more inherited setters in the per-instance list: set_uop_icall_retry (--uop-icall-retry, compile-time, read with get_uop_icall_retry) and set_uop_icg_respec (--uop-icg-respec, default 0, runtime inline-cache policy next to set_uop_icg_mega). Both are copied to each spawned thread like set_uop_icall. No callback, frame, scheduling or lifetime change."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "4d87e8988f21a44a58be468d8f8af098435ff0c3bb95b28f4426f400b5342508",
+      "sha256": "5890b7df0ac3fa9ebdd3e753f1937e3ee8a933882d964a5b88d2eca018c96f8b",
+      "reason": "Review 20261213 uop-refused: one more launch-time export call next to set_uop_sse_native (set_uop_icall_retry, ?no-uop-icall-retry). Synchronous, before the first decode; no callback, frame, scheduling or lifetime change."
+    }
+  ]
+}
