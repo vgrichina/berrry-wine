@@ -3185,6 +3185,39 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (global.get $is_win16)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; A WCHAR may straddle two live HEAP_SHARED allocations. Validate both
+  ;; bytes before either store so an invalid unit keeps the existing atomic
+  ;; failure policy. Ordinary/sparse output retains the normal scalar store.
+  (func $class_name_store_wchar (param $dst i32) (param $value i32)
+    (if (call $shared_heap_address (local.get $dst))
+      (then
+        (drop (call $gl8 (local.get $dst)))
+        (drop (call $gl8 (i32.add (local.get $dst) (i32.const 1))))
+        (call $gs8 (local.get $dst) (local.get $value))
+        (call $gs8 (i32.add (local.get $dst) (i32.const 1))
+          (i32.shr_u (local.get $value) (i32.const 8))))
+      (else (call $gs16 (local.get $dst) (local.get $value)))))
+
+  ;; Keep the established ACP decoding/counting, with API-private output
+  ;; stores that also admit adjacent shared allocation extents.
+  (func $class_name_to_wide (param $src i32) (param $dst i32) (param $max i32)
+    (local $cp i32) (local $i i32) (local $n i32) (local $dec i32)
+    (local.set $cp (call $resolve_code_page (i32.const 0)))
+    (block $done (loop $copy
+      (br_if $done (i32.ge_u (local.get $n) (i32.sub (local.get $max) (i32.const 1))))
+      (br_if $done (i32.eqz (call $gl8 (i32.add (local.get $src) (local.get $i)))))
+      (local.set $dec (call $ansi_char_decode (local.get $cp)
+        (i32.add (local.get $src) (local.get $i)) (i32.const 0x7FFFFFFF)))
+      (call $class_name_store_wchar
+        (i32.add (local.get $dst) (i32.shl (local.get $n) (i32.const 1)))
+        (i32.and (local.get $dec) (i32.const 0xFFFF)))
+      (local.set $i (i32.add (local.get $i)
+        (i32.shr_u (i32.and (local.get $dec) (i32.const 0xFF0000)) (i32.const 16))))
+      (local.set $n (i32.add (local.get $n) (i32.const 1)))
+      (br $copy)))
+    (call $class_name_store_wchar
+      (i32.add (local.get $dst) (i32.shl (local.get $n) (i32.const 1))) (i32.const 0)))
+
   ;; 665: GetClassNameW(hwnd, lpClassName, nMaxCount) → chars copied.
   ;; The class name comes from the same place GetClassNameA reads it; only
   ;; the encoding handed back differs. A window class named in wide characters
@@ -3199,7 +3232,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
     ;; or consulting a renderer publication that has not yet been removed.
     (if (call $wnd_lookup_retired (local.get $arg0))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
-    (call $gs16 (local.get $arg1) (i32.const 0))
+    (call $class_name_store_wchar (local.get $arg1) (i32.const 0))
     (local.set $tmp (call $heap_alloc (local.get $arg2)))
     (if (i32.eqz (local.get $tmp))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
@@ -3211,7 +3244,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
       (else
         (local.set $len (call $host_class_name_to_guest
           (local.get $arg0) (local.get $tmp) (local.get $arg2)))))
-    (drop (call $ansi_to_wide (local.get $tmp) (local.get $arg1) (local.get $arg2)))
+    (call $class_name_to_wide (local.get $tmp) (local.get $arg1) (local.get $arg2))
     (call $heap_free (local.get $tmp))
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
   )
