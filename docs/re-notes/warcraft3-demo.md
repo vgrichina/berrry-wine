@@ -3464,3 +3464,27 @@ requested two-minute lead. No saving defect is established. One published
 original, defaults/Worker512MiB/SwiftShader, native0, normal Stop acknowledges
 runtime/render/memory/audio retirement,25tracked runtime PIDs absent. No emulator
 repair. [Route, evidence and limits](warcraft3-treasure-next-checkpoint-save-20261213.md).
+
+## Save/export/Stop helper repair, 13 December 2026 (5004)
+
+The actual run-only receiver now sequences ordinary new Save → visible Saving
+completion and stable selected-file metadata → live unchanged export → host
+length/SHA verification → Stop/resume. Six finite controls and the actual
+live-helper integration simulation pass, including held Saving, cancellation,
+export failure and normal Stop ordering. No later manual/model review is
+needed before export. Successful live export remains unproved in this run.
+
+One published original restores the three unchanged4940 files, rallies all four
+directly at the revealed scout road, resolves the camp through automatic group
+combat and learns Chain Lightning; all four survive, Thrall550HP330mana.
+New `camp5004` Save starts527seconds before deadline, but stays visibly Saving
+until the finite guard. A1,880,005byte VFS entry is metadata only: **no completed
+new export/restore and no upriver advancement**. Only4940 remains a verified
+retained restore input. No emulator cause/fix is established;4988's completed
+save is not recast as a stall.
+
+Native1 records the helper deadline; normal Stop still acknowledges
+runtime/render/memory/audio retirement,24runtime PIDs absent. A separate
+command-waiter143 of unknown cause is retained; the detached original continues
+its already-issued sequence without retry. No second original or stale contact.
+[Helper tests, original failure, identity and closure](warcraft3-banner-checkpoint-save-export-order-20261213.md).
