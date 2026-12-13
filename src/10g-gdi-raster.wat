@@ -4114,7 +4114,7 @@
           (i32.ge_u (i32.load offset=68 (local.get $desc)) (i32.const 0x00200000))
           (i32.lt_u (i32.load offset=68 (local.get $desc)) (i32.const 0x00300000)))
       (then
-        (local.set $palette (call $dx_present_pal_get))
+        (local.set $palette (call $gdi_dx_surface_palette (i32.load offset=68 (local.get $desc))))
         (if (i32.and (i32.ne (local.get $palette) (i32.const 0))
               (i32.lt_u (local.get $index) (i32.const 256)))
           (then
@@ -4156,7 +4156,7 @@
 
   ;; Palette table backing a descriptor, resolved once instead of per entry.
   ;;
-  ;; $gdi_raster_palette_color walks the same three sources (DirectDraw primary
+  ;; $gdi_raster_palette_color walks the same three sources (DirectDraw surface
   ;; PALETTEENTRY table, bitmap-record RGBQUADs, transient BITMAPINFO RGBQUADs)
   ;; on every single call. That is fine for one pixel and ruinous inside
   ;; $gdi_raster_nearest_index, which calls it once per palette entry per
@@ -4178,7 +4178,7 @@
           (i32.ge_u (i32.load offset=68 (local.get $desc)) (i32.const 0x00200000))
           (i32.lt_u (i32.load offset=68 (local.get $desc)) (i32.const 0x00300000)))
       (then
-        (local.set $palette (call $dx_present_pal_get))
+        (local.set $palette (call $gdi_dx_surface_palette (i32.load offset=68 (local.get $desc))))
         (if (local.get $palette)
           (then
             (global.set $gdi_pal_count (i32.const 256))

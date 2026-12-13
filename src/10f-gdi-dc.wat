@@ -1687,6 +1687,19 @@
       (select (i32.const 0xF800) (i32.const 0x07E0) (i32.eqz (local.get $channel)))
       (i32.eq (local.get $channel) (i32.const 2))))
 
+  ;; A DirectDraw DC addresses one surface, not necessarily the display's
+  ;; primary. Resolve its current attachment at use time: SetEntries, rebinds
+  ;; and COM views share the surface-owned palette, without a cached pointer
+  ;; or another reference lifetime. Unattached surfaces keep the display
+  ;; fallback (including its indexed-desktop realization mapping).
+  (func $gdi_dx_surface_palette (param $hdc i32) (result i32)
+    (local $entry i32)
+    (local.set $entry (call $gdi_dx_surface_entry (local.get $hdc)))
+    (if (local.get $entry) (then
+      (if (call $dx_surf_pal_object (local.get $entry))
+        (then (return (call $dx_surf_pal_get (local.get $entry)))))))
+    (call $dx_present_pal_get))
+
   (func $gdi_dx_dc_bind (param $hdc i32) (result i32)
     (local $entry i32) (local $bpp i32) (local $palette i32) (local $count i32)
     (local $is16 i32)
@@ -1697,7 +1710,7 @@
     (local.set $bpp (i32.load16_u offset=16 (local.get $entry)))
     (if (i32.le_u (local.get $bpp) (i32.const 8))
       (then
-        (local.set $palette (call $dx_present_pal_get))
+        (local.set $palette (call $gdi_dx_surface_palette (local.get $hdc)))
         (if (local.get $palette) (then (local.set $count (i32.const 256))))))
     (local.set $is16 (i32.eq (local.get $bpp) (i32.const 16)))
     (call $host_gdi_surface_create
