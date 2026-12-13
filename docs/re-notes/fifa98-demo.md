@@ -1254,3 +1254,18 @@ release/cancel. No emulator RED, production fix, second original or assignment
 claim. Normal exit/Stop memory ACK and sampled PID absence passed; CI remains
 unverified. Evidence run:
 `fifa98-visible-indicators-first-controlled-player-20261213T5032`.
+
+## Options apply helper preparation, task 5040 (2026-12-13)
+
+[The 5040 follow-up](fifa98-applied-indicators-controlled-player-20261213.md)
+prepared and tested the actual exported Options helper for balanced footer
+apply, normal Pause Menu transition, reopen verification of both On values
+and normal final apply. Three finite helper simulations include failed
+persistence and cancellation release. The single published original stopped
+before its first guest-menu click: owner/observer capture work exceeded the
+route's three-second pre-DOWN freshness guard. It closed normally through
+Stop with memory released, but native/outer exit 1 records the helper failure.
+Options application, persistence and marked-player control remain untested;
+5032's visible toggles followed by Escape still do not prove application.
+No emulator defect, production fix or second original was established/run.
+Evidence: `scratch/runs/fifa98-applied-indicators-controlled-player-20261213T5040/`.
