@@ -993,8 +993,10 @@ async function main() {
     else console.log(`${'set_gm_fold(0x1F) leaves the event pass alone'.padEnd(43)} ok`);
     const dflt = await delphiInstance(img, true, true);
     if (dflt.e.get_gm_fold() !== 0x7F) fail(`default gm_fold ${dflt.e.get_gm_fold().toString(16)}, want 7f`);
-    dflt.e.set_gm_fold(0xFF);
-    if (dflt.e.get_gm_fold() !== 0x7F) fail(`set_gm_fold(0xFF) kept ${dflt.e.get_gm_fold().toString(16)}, want 7f`);
+    // eight bits since the GML evaluator (bit 7, 5037fad9d, off by default):
+    // a ninth is dropped, bit 7 is kept
+    dflt.e.set_gm_fold(0x1FF);
+    if (dflt.e.get_gm_fold() !== 0xFF) fail(`set_gm_fold(0x1FF) kept ${dflt.e.get_gm_fold().toString(16)}, want ff`);
   }
   // x87: one register in use (the scans push into the next, ST0 must
   // survive); a full stack (the first trip's push overflows, IE|SF: that
