@@ -403,3 +403,15 @@ were removed and native receipts report no tracked leak. Guest memory/Worker
 retirement ACK is inapplicable to this no-PE renderer fixture; the original
 4288 scope's separate retirement-ACK unknown is unchanged. No Boat box was
 created (ID/state/expiry/create/delete/stop receipt all null).
+
+## 2026-12-13: executed software-cursor consumer controls (4640)
+
+[Ordered guest callback/RET, recenter and semaphore controls](dungeon-keeper-software-cursor-consumer-cause-20261213.md)
+qualify an independently authored PE through the production browser path.
+DispatchMessageA API-exit precedes actual WNDPROC entry; it does not prove a
+guest return. Recenter/no-recenter controls distinguish physical up 7 px from
+calculated +194/-7 virtual Y, and timeout/explicit-center controls distinguish
+consumption from hand updates. The original recenters before its semaphore
+wait, unlike this model. Original-specific consumer/hand/camera observation
+remains unqualified: zero original runs, no Imp interaction claim and no core
+fix. Sealed 4288/4292 evidence is unchanged.
