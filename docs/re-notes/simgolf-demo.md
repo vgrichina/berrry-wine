@@ -2039,3 +2039,17 @@ nondisplay flags fix it with RED/GREEN/exact-reversion proof. The one postfix
 original still has a black course with no DX overlay, so this is not a claimed
 SimGolf terrain repair. One visible-welcome Enter, zero mouse clicks, no tee;
 colored writes versus late cache selection/clipping remain unresolved.
+
+### 2026-12-13 — computed fragment/cache boundary (4804)
+
+[Computed fragment/cache note](simgolf-fragment-cache-boundary-20261213.md):
+`65d2407fe` adds default-off bounded store/selection/clip diagnostics, preserving
+`6a19412c`. Authored literal triangle and actual browser/controller controls,
+Node24 locked build and 11 focused checks pass. The sole original diagnostic
+shows terrain: late 22,984 nonblack GL stores, full cache restore and transfer,
+then 148,026 nonblack final GDI conversion stores to the published window/no DX
+layer. This does **not** repair or reproduce prior black Cinnabar Pines.
+The remaining unknown is that black branch's terrain generation/cache contents
+at the full-image restore. One visible-welcome Enter, zero mouse/placement
+clicks; no second original or speculative core fix. Local EA assets remain
+local-only. Evidence: `scratch/runs/simgolf-fragment-cache-boundary-20261213T4804/`.
