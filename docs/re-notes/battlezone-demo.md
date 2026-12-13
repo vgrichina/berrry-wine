@@ -1487,3 +1487,67 @@ the ordered `0x201/0x202` pairs and the final known queue is empty. Neither is
 presented as an emulator RED. The black advertisement area remains a
 nonblocking unexplained visual. No second original or repair follows.
 Boat box ID/state/expiry/create/delete/stop receipt are all **null**.
+
+## 2026-12-13: native vehicle information consulted; entry remains unknown (5308)
+
+Run `scratch/runs/battlezone-native-information-vehicle-entry-20261213T5308/`
+adds a reviewed **native information-display outcome**, with vehicle entry and
+causal vehicle driving still **UNKNOWN**. One fresh ordinary registered
+Single Player → Stars and Stripes → Launch route earns the Luna Outpost 3
+pilot HUD. The briefing explicitly says to get additional vehicle information
+by pointing the smart reticle at a vehicle and pressing I. With the reticle
+already identifying **“Space No Action Light Tank,”** one trusted balanced
+KeyI opens **“BOBCAT -- LIGHT TANK.”** The native overlay describes the vehicle
+and lists cost **6**, durability **2000**, ammunition **1500**, and builder
+**Mobile Unit Factory**. Its exact rendered text is retained in
+`original/10-native-information.png`; the fresh briefing is
+`original/05-briefing.png`.
+
+The information contains **no vehicle-entry procedure** and does not establish
+that this particular tank is friendly, unoccupied, enterable or close enough.
+The shipped plain-text `Gamekey.map` documents `TOGGLE_INFO_DISPLAY I`, so a
+second balanced I closes that overlay. The original DOM key intervals are
+**98.465 ms** to open and **88.180 ms** to close; both pairs are trusted.
+Production input logs retain ordered `0x100/0x102/0x101` I callbacks for each
+pair. The later neutral frame still shows **Plasma Rifle/Sniper Rifle** and
+**“Space No Action Light Tank.”** The final known queue is empty, with I's
+physical/async state released. There are **zero approach holds, zero enter/use
+presses and zero vehicle-drive holds**. No cockpit transition, vehicle
+translation or emulator defect is claimed. No second original or repair ran.
+
+Before the original, the existing authored public Win32 fixture qualifies
+this same helper's trusted I/Q/pointer path: callbacks publish **DCU → DCUDCU
+→ DCUDCUMN**, with drained queues, released sampled keys and clean Stop.
+All **151 original manifest members**, the manifest, shared dependency pins,
+and **241 served-response hashes** verify before/after. All 151 paths are
+mounted in the sole app's private VFS, shared with its host context; cwd is
+`c:\\data\\`, with zero restored saves. No game, package, configuration,
+input-map or registration change was made.
+
+The exact retained 5300 canonical module is reused: **2,813,653 bytes**, SHA-256
+`3382003c7ca16ebcfa27f8bfa331642c4d018f45b516a963197f13c0558de140`,
+independently observed by this browser. All **160 source-input hashes** are
+rechecked against published Git **`9cb3f1de05c6747121a25aff656d8dc1435e79a4`**,
+with independent compiler/build fingerprints. The server uses those published
+bytes where the physical checkout differs, including later commits and frozen
+foreign WIP. This is the explicitly pinned 5300 build view, not a claim about
+the current dirty shared checkout or a new full-build qualification.
+Node is **24.18.1**; browser is **Chrome/151.0.7922.108**;
+`defaultViewport:null`, viewport **937×773**, DPR 1. The default **512 MiB**
+guest Worker, clock, audio and renderer selections remain in place. Active
+audio does not prove fidelity; selected WebGL does not establish backend/GPU.
+
+The original's fixed **12-minute runtime plus 30-second Stop** cap is unchanged;
+it closes early after **227.335 seconds**. Both authored/original native scopes
+exit **0**, `leaked=false`; both Chrome processes exit **0**, signal **null**,
+with both streams at EOF, released unpinned memory, and server/profile cleanup.
+Actual outer OS and emulock wait receipts and terminal-session completion are
+retained. All **62 recorded PID checks** find their processes absent. Original
+admission has **4,999,652 KiB** available RAM; sampled minimum home free space is
+**4,840,579,072 bytes**; nonblocking emulock **1** is released. The historical
+3832 detached outer wait remains **null**. A local fixture sender refused once
+before readiness and before publishing a command; its ACK is null, without an
+endpoint request or runtime failure. The known menu DOM-UP observer limitation
+and nonblocking black ad remain unchanged. No native Windows CI, performance,
+combat or mission-completion claim is made. Boat ID/state/expiry/create/delete/
+stop receipt are all **null**.
