@@ -100,9 +100,13 @@
   (func $gdi_bitmap_write_object (param $record i32) (param $buffer i32)
         (param $buffer_size i32) (result i32)
     (local $bits i32)
-    (if (i32.or (i32.eqz (call $gdi_bitmap_record_valid (local.get $record)))
-          (i32.or (i32.eqz (local.get $buffer))
-            (i32.lt_u (local.get $buffer_size) (i32.const 24))))
+    (if (i32.eqz (call $gdi_bitmap_record_valid (local.get $record)))
+      (then (return (i32.const 0))))
+    ;; NULL asks for the BITMAP size, regardless of the supplied capacity.
+    ;; Validate the object first so a retired handle still fails the query.
+    (if (i32.eqz (local.get $buffer))
+      (then (return (i32.const 24))))
+    (if (i32.lt_u (local.get $buffer_size) (i32.const 24))
       (then (return (i32.const 0))))
     (memory.fill (local.get $buffer) (i32.const 0) (i32.const 24))
     (i32.store offset=4 (local.get $buffer) (i32.load offset=8 (local.get $record)))

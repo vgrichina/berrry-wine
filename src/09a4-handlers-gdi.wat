@@ -684,6 +684,35 @@
         (local.set $len (select (local.get $arg1) (i32.const 256)
           (i32.lt_u (local.get $arg1) (i32.const 256))))
         (local.set $dest (call $guest_span_in (local.get $arg2) (local.get $len)))))
+    ;; A zero-length gather is NULL; it is not the caller's NULL sizing form.
+    (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
+          (i32.eqz (local.get $arg1)))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
+    ;; A memory DC's initial monochrome bitmap is a stock handle without
+    ;; an allocated record. It still has the ordinary BITMAP contract.
+    (if (i32.and (i32.eq (local.get $type) (i32.const 3))
+          (i32.eqz (local.get $record)))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 24))
+        (if (local.get $arg2)
+          (then
+            (if (i32.lt_u (local.get $arg1) (i32.const 24))
+              (then (i32.store (global.get $reg_base) (i32.const 0)))
+              (else
+                (memory.fill (local.get $dest) (i32.const 0) (i32.const 24))
+                (i32.store offset=4 (local.get $dest) (i32.const 1))
+                (i32.store offset=8 (local.get $dest) (i32.const 1))
+                (i32.store offset=12 (local.get $dest) (i32.const 2))
+                (i32.store16 offset=16 (local.get $dest) (i32.const 1))
+                (i32.store16 offset=18 (local.get $dest) (i32.const 1))))))
+        (call $guest_span_writeback (local.get $arg2) (local.get $dest) (local.get $len))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     ;; A palette's object is one WORD, its entry count: MFC's
     ;; CPalette::GetEntryCount is GetObject(hpal, sizeof(WORD), &n).
     (if (i32.or (i32.eq (local.get $arg0) (i32.const 0x3001F))
@@ -3330,6 +3359,13 @@
             (local.set $len (select (local.get $arg1) (i32.const 256)
               (i32.lt_u (local.get $arg1) (i32.const 256))))
             (local.set $dest (call $guest_span_in (local.get $arg2) (local.get $len)))))
+        (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
+              (i32.eqz (local.get $arg1)))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+            (return)))
         (i32.store offset=0 (global.get $reg_base) (call $gdi_font_write_logfont (local.get $arg0)
           (local.get $dest)
           (local.get $arg1) (i32.const 1)))
