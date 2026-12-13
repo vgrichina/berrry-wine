@@ -91,7 +91,7 @@ const {serviceMainTimingWait} = require('./main-timing-waits');
 const {serviceMainIoWait} = require('../lib/main-io-wait');
 const { callDllMain, detectRequiredDlls, shouldReportNtForDlls, loadWin16Dlls } = require('../lib/dll-loader');
 const { inputEventHwnd } = require('../lib/host-window');
-const { SYSTEM_DATA_FILES, resolveDllGraph, mountLoadedDllFiles, mountSystemDataFiles,
+const { SYSTEM_DATA_FILES, resolveDllGraph, mountSystemDataFiles,
   startupShowCommand, startupShowArgs,
   stageAndLoadPeOwned, configureExeOwned, exeDriveForPath,
   setEnvironmentVariableOwned, handleLoadLibraryYield, serviceLoadLibraryYieldSync,
@@ -337,6 +337,14 @@ const MAX_BATCHES = getArg('max-batches', null) !== null
 // instead and read the batch count as the throughput: same wall clock on both
 // sides of an A/B, and the faster build is simply the one that got further.
 const MAX_SECONDS = parseFloat(getArg('max-seconds', '0')) || 0;
+// Installed before any other IPC consumer: an early public ResumeThread may
+// arrive while this authored child host is still bootstrapping its memory.
+const nativePrimary = require('../lib/native-primary-thread.cjs').childPrimary({
+  id: process.env.WINE_NATIVE_PROCESS_OBJECT,
+  initial: Number(process.env.WINE_NATIVE_PRIMARY_COUNT || 0),
+  send: message => { if (process.connected) process.send(message, () => {}); },
+});
+if (process.env.WINE_NATIVE_PROCESS_OBJECT) process.on('message', message => nativePrimary.receive(message));
 // --memory-mb=N: size of the shared linear memory, from 512 (the default every
 // host has always used) to 2048. The module imports (memory 8192 32768
 // shared), so all of them satisfy it, and everything above 0x20000000 is the
@@ -4407,6 +4415,7 @@ async function main() {
 
   // --- Override exit to also log ---
   h.exit = code => {
+    nativePrimary.complete(code);
     publishNativeInputIdle();
     memoryGuestExitCode = code >>> 0;
     if (nativeTree) {
@@ -4524,6 +4533,8 @@ async function main() {
   const pipeChildren = [];
   const pipeChildClosures = [];
   const pipeChildByPid = new Map();
+  const nativePrimaries = new (require('../lib/native-primary-thread.cjs').NativePrimaryReferences)();
+  let nativeLoadedDlls = [];
   // Discovery belongs to this parent. Closing E4 drops one reference, not the
   // native child or another E6 reference. No OS PID is a lookup key here.
   const nativeProcessObjects = new Map();
@@ -4674,6 +4685,15 @@ async function main() {
   };
   const processCtl = (op, pid, arg) => {
     pid >>>= 0;
+    if (op === 23) return pipeChildByPid.has(pid) ? 1 : -6;
+    // OpenProcess and cancellation consume a PID, never a typed reference.
+    if (nativePrimaries.owns(pid) && ![15, 16, 22].includes(op)) {
+      if (op === 20 || op === 21) return nativePrimaries.information(op, pid, arg);
+      if (op === 13 || op === 14) {
+        const query = nativePrimaries.query(pid); return op === 13 ? query.status : query.code;
+      }
+      return op === 8 ? nativePrimaries.wait(pid, 0) : -6;
+    }
     if (op === 22) {
       const caller = instance.exports.get_current_thread_id() >>> 0;
       for (const [key, pending] of nativeTreeOpens) if (key.startsWith(caller + ':') && pending.pid === pid) {
@@ -4807,7 +4827,7 @@ async function main() {
   // registry it left are merged back here, and only then does its exit code
   // stop reading STILL_ACTIVE, so a parent's WaitForSingleObject +
   // GetExitCodeProcess sees the child's work done.
-  const spawnVfsChild = (cmd, dirArg, forceSpawn = false, showCmd) => {
+  const spawnVfsChild = (cmd, dirArg, forceSpawn = false, showCmd, creationFlags = 0) => {
     const vfs = ctx.vfs;
     if (!vfs || !(forceSpawn || SPAWN_PROCESSES_FLAG || (APP_ENTRY && APP_ENTRY.spawnProcesses))) return 0;
     const parsed = parseShellLaunchCommand(cmd, '', 'open');
@@ -4926,7 +4946,7 @@ async function main() {
         for(let i=args.length-1;i>=0;i--)if(args[i].startsWith('--native-child-envelope='))args.splice(i,1);
         args.push('--native-child-envelope='+JSON.stringify(observation));
       }
-      return forkVfsChild({ args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase,
+      return forkVfsChild({ args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase, creationFlags,
         before, outDir, regOut, completion, tmp, removeTemporary, observation }, null);
     } catch (e) {
       removeTemporary();
@@ -4949,6 +4969,7 @@ async function main() {
     const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
+    env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (s.creationFlags & 4 ? 1 : 0));
     nativeTree.request({ op: 'birth', pid, id: objectId, owner: nativeTree.id, lease: originalLease });
     if (tree) processDesktop.lockstep = true;
     {
@@ -4977,6 +4998,7 @@ async function main() {
         inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0,
         inherit: !!resume?.desc.inherit, protectFromClose: !!resume?.desc.protectFromClose };
       rec.objectId = objectId; rec.originalLease = originalLease;
+      const primary = nativePrimaries.bind(objectId, pid, child, s.creationFlags, !!resume);
       nativeProcessIdentities.set(objectId, rec);
       nativeTree.adopt(child);
       nativeTree.request({ op: 'state', id: rec.objectId, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose });
@@ -5010,6 +5032,7 @@ async function main() {
       if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
       let guestCode = null;
       child.on('message', msg => {
+        nativePrimaries.receive(primary, msg);
         nativeInputIdle.receive(rec, msg);
         if (msg && msg.t === 'process-input-ready') rec.ready = true;
         if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
@@ -5039,6 +5062,7 @@ async function main() {
         rec.exitCode = (rec.terminationCode != null ? rec.terminationCode :
           (guestCode != null ? guestCode : (code == null ? 1 : code))) >>> 0;
         rec.exited = true;
+        nativePrimaries.closed(primary, rec.terminationCode);
         nativeTree.request({ op: 'state', id: rec.objectId, exited: true, exitCode: rec.exitCode });
       nativeTree.request({ op: 'owner-exit', owner: rec.objectId });
       livePipeChildren.delete(rec);
@@ -5050,18 +5074,18 @@ async function main() {
       if (tree) tree.adopt(child, pid.toString(16), () => ({
         desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
           open: pipeChildByPid.has(pid), ready: rec.ready, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose,
-          before: before ? [...before] : null, claim, objectId, originalLease },
+          before: before ? [...before] : null, claim, objectId, originalLease, primaryCount: primary.count },
         files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
       }), resume && resume.loadFile);
       if (!resume) console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
       return pid;
     }
   };
-  h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd) => {
+  h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd, creationFlags) => {
     threadSnapshotSystemIncomplete = true;
     const cmd = cmdWa ? readStr(cmdWa) : '';
     if (!cmd) return 0;
-    if (!count) return spawnVfsChild(cmd, dirWa ? readStr(dirWa) : '', !!forceSpawn, showCmd);
+    if (!count) return spawnVfsChild(cmd, dirWa ? readStr(dirWa) : '', !!forceSpawn || !!(creationFlags & 4), showCmd, creationFlags);
     if (CHILD_TRANSPORT === 'memory') throw new Error('memory VFS handoff does not support redirected pipe children');
     if (!EXE_PATH) return 0;
     const { ParentHub } = require('../lib/vlan-wire');
@@ -5103,7 +5127,7 @@ async function main() {
       ...PIPE_CHILD_ARGS,
       ...startupShowArgs(showCmd),
     ];
-    const pid = forkPipeChild(args, ip, ipText, hostExe, null);
+    const pid = forkPipeChild(args, ip, ipText, hostExe, null, creationFlags);
     console.log(`[pipe] CreateProcess "${cmd}" -> ${hostExe} at ${ipText}, std ${spec.join(' ')}`);
     return pid;
   };
@@ -5111,7 +5135,7 @@ async function main() {
   // load re-forking a saved one (resume = { desc, loadFile }). In a snapshot
   // session the child is a tree child (lib/snapshot/process-tree.js): it runs
   // in lockstep with this process and is saved and restored with it.
-  const forkPipeChild = (args, ip, ipText, hostExe, resume) => {
+  const forkPipeChild = (args, ip, ipText, hostExe, resume, creationFlags = 0) => {
     const tree = snap.active ? snap.tree : null;
     const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
@@ -5120,6 +5144,7 @@ async function main() {
     const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
+    env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (creationFlags & 4 ? 1 : 0));
     nativeTree.request({ op: 'birth', pid, id: objectId, owner: nativeTree.id, lease: originalLease });
     if (tree) processDesktop.lockstep = true;
     const { fork } = require('child_process');
@@ -5151,6 +5176,7 @@ async function main() {
       inputIdleState: resume ? resume.desc.inputIdleState >>> 0 : 0,
         inherit: !!resume?.desc.inherit, protectFromClose: !!resume?.desc.protectFromClose };
     rec.objectId = objectId; rec.originalLease = originalLease;
+    const primary = nativePrimaries.bind(objectId, pid, child, creationFlags, !!resume);
     nativeProcessIdentities.set(objectId, rec);
     nativeTree.adopt(child);
     nativeTree.request({ op: 'state', id: rec.objectId, inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose });
@@ -5159,6 +5185,7 @@ async function main() {
     if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
     let guestCode = null;
     child.on('message', msg => {
+      nativePrimaries.receive(primary, msg);
       nativeInputIdle.receive(rec, msg);
       if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
     });
@@ -5168,6 +5195,7 @@ async function main() {
       rec.exitCode = (rec.terminationCode != null ? rec.terminationCode :
         (guestCode != null ? guestCode : (code == null ? 1 : code))) >>> 0;
       rec.exited = true;
+      nativePrimaries.closed(primary, rec.terminationCode);
       nativeTree.request({ op: 'state', id: rec.objectId, exited: true, exitCode: rec.exitCode });
       nativeTree.request({ op: 'owner-exit', owner: rec.objectId });
       livePipeChildren.delete(rec);
@@ -5175,7 +5203,7 @@ async function main() {
     });
     armChildKill();
     if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
-      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, objectId, originalLease, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose } }),
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, objectId, originalLease, primaryCount: primary.count, open: pipeChildByPid.has(pid), inputIdleConsole: rec.inputIdleConsole, inputIdleState: rec.inputIdleState, inherit: !!rec.inherit, protectFromClose: !!rec.protectFromClose } }),
       resume && resume.loadFile);
     return pid;
   };
@@ -5208,6 +5236,7 @@ async function main() {
     const { ParentHub } = require('../lib/vlan-wire');
     const codec = require('../lib/snapshot/codec');
     const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
+      primaries: nativePrimaries.save(), primary: { ...nativePrimary.state }, nativeLoadedDlls,
       nativeTree: nativeTree.save(), closes: [...nativeTreeCloses], duplicates: [...nativeTreeDuplicates], opens: [...nativeTreeOpens], identities: [...nativeProcessIdentities].map(([id, r]) => [id, { objectId: id, exited: r.exited, exitCode: r.exitCode >>> 0, inputIdleConsole: !!r.inputIdleConsole, inputIdleState: r.inputIdleState >>> 0 }]),
       exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0, !!r.inputIdleConsole, r.inputIdleState >>> 0, { objectId: r.objectId, originalLease: r.originalLease, inherit: !!r.inherit, protectFromClose: !!r.protectFromClose }]),
       retained: [...nativeProcessObjects].filter(([pid, r]) => r.exited && nativeRetained(pid))
@@ -5221,6 +5250,14 @@ async function main() {
       digest: () => codec.digest(state()),
       restore: ({ json, blobs }) => {
         const s = codec.decode(json, blobs);
+        if (s.primaries) nativePrimaries.restore(s.primaries);
+        if (s.primary) nativePrimary.restore(s.primary);
+        if (s.nativeLoadedDlls) {
+          nativeLoadedDlls = s.nativeLoadedDlls;
+          threadManager.setLoadedDlls(nativeLoadedDlls, (ex, base, entry, log, options) =>
+            callDllMain(ex, base, entry, log, { advanceGuestTime: ctx.advanceGuestTime, ...options, onLoadLibraryYield }));
+          for (const r of nativeLoadedDlls) moduleBases[r.name.toLowerCase().replace(/\.[^.]+$/, '')] = {loadAddr:r.loadAddr,origBase:r.origBase};
+        }
         if (s.nativeTree) nativeTree.restore(s.nativeTree);
         nativeTreeCloses.clear(); nativeTreeDuplicates.clear();
         for (const [handle, pending] of s.closes || []) {
@@ -5760,8 +5797,30 @@ async function main() {
   h.create_thread = (startAddr, param, stackSize, creationFlags, threadIdWa, creatorTid) =>
     threadManager.createThread(startAddr, param, stackSize, creationFlags, threadIdWa, creatorTid);
   h.duplicate_current_thread = (tid) => threadManager.duplicateCurrentThread(tid);
-  h.suspend_thread = (handle) => threadManager.suspendThread(handle);
-  h.resume_thread = (handle) => threadManager.resumeThread(handle);
+  h.suspend_thread = handle => {
+    if (!nativePrimaries.owns(handle)) return threadManager.suspendThread(handle);
+    // A synchronous guest callback cannot retain an asynchronous API frame.
+    if (instance.exports.get_sync_msg_depth?.() && nativePrimaries.entry(handle)?.object.count === 0) return 0xffffffff;
+    return nativePrimaries.change(handle, 1, threadManager._runningThreadHandle || 1);
+  };
+  h.resume_thread = (handle) => nativePrimaries.owns(handle) ? nativePrimaries.change(handle, -1) : threadManager.resumeThread(handle);
+  h.duplicate_primary_thread = stackWa => {
+    const frame = new DataView(memory.buffer, stackWa >>> 0, 32);
+    const handle = frame.getUint32(8, true);
+    if (!nativePrimaries.owns(handle)) return 0;
+    if (!nativePrimaries.entry(handle)) return -6;
+    const self = value => value === 0xffffffff || singleProcessCtl(17, value, 0) === 1 && !nativeProcessAliases.has(value);
+    const source = frame.getUint32(4, true), target = frame.getUint32(12, true), options = frame.getUint32(28, true);
+    if (!self(source)) return nativeProcessEntry(source) ? -50 : -6;
+    try {
+      if (source !== 0xffffffff && singleProcessCtl(6, source, 0x40) !== 1) return -5;
+      if (options & ~3) return -87;
+      if (!target && options & 1) return 1;
+      if (!self(target)) return nativeProcessEntry(target) ? -50 : -6;
+      if (target !== 0xffffffff && singleProcessCtl(6, target, 0x40) !== 1) return -5;
+      return nativePrimaries.duplicate(handle, frame.getUint32(24, true), options & ~1, true);
+    } finally { if (options & 1) nativePrimaries.close(handle); }
+  };
   h.thread_apc_target = (handle, tid) => threadManager.threadApcTarget(handle, tid);
   h.thread_alert = (tid) => threadManager.alertThread(tid);
   h.get_thread_priority = (handle, tid) => threadManager.getThreadPriority(handle, tid);
@@ -6881,7 +6940,14 @@ async function main() {
   threadManager.registerSnapshot(ctx.snapshot);
   if (snap.active) threadManager.snapshotTree = snap.tree;
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
-  ctx.closeSyncHandle = handle => threadManager.closeSyncHandle(handle);
+  const localWaitSingle = threadManager.waitSingle.bind(threadManager);
+  threadManager.waitSingle = (handle, timeout, ...args) => nativePrimaries.owns(handle)
+    ? nativePrimaries.wait(handle, timeout) : localWaitSingle(handle, timeout, ...args);
+  const localNativeProcessWait = threadManager._nativeProcessWait.bind(threadManager);
+  threadManager._nativeProcessWait = (handle, pointer, bytes) => !pointer && bytes !== 24 && nativePrimaries.owns(handle)
+    || localNativeProcessWait(handle, pointer, bytes);
+  ctx.closeSyncHandle = handle => nativePrimaries.owns(handle)
+    ? nativePrimaries.close(handle) : threadManager.closeSyncHandle(handle);
   ctx.kernelHandleInformation = (op, handle, packed) => threadManager.handleInformation(op, handle, packed);
   ctx.duplicateSyncHandle = (handle, inherit, options, sameProcess) =>
     threadManager.duplicateKernelReference(handle, inherit, options, sameProcess);
@@ -7696,10 +7762,18 @@ async function main() {
       },
     });
   }
+  const initializeNativeGuest = async () => {
   if (dlls.length > 0) {
     // Installed modules retain their real guest identity. The legacy mount
     // supplies root/system aliases only for host inputs with no guest path.
-    mountLoadedDllFiles(ctx.vfs, dlls.filter(dll => !dll.path));
+    // Deferred startup may follow VFS reads of these same DLLs. Preserve
+    // those entry identities (including closed loader handles) for snapshot.
+    if (ctx.vfs) for (const dll of dlls.filter(dll => !dll.path)) {
+      const name = dll.name.split(/[\\/]/).pop().toLowerCase();
+      const paths = ['c:\\' + name, 'c:\\windows\\system\\' + name];
+      const entry = ctx.vfs.files.get(paths[0]) || { data: dll.bytes, attrs: 0x20 };
+      for (const p of paths) if (!ctx.vfs.files.has(p)) ctx.vfs.files.set(p, entry);
+    }
     if (ctx.vfs) for (const dll of dlls.filter(dll => dll.path)) {
       const guest = ctx.vfs._resolvePath(dll.path);
       if (!ctx.vfs.files.has(guest)) {
@@ -7728,6 +7802,7 @@ async function main() {
       },
     });
     if (dllResults) {
+      nativeLoadedDlls = dllResults;
       threadManager.setLoadedDlls(dllResults, (ex, base, entry, log, options) =>
         callDllMain(ex, base, entry, log, { advanceGuestTime: ctx.advanceGuestTime, ...options, onLoadLibraryYield }));
       for (const r of dllResults) {
@@ -7738,6 +7813,12 @@ async function main() {
     stopped = false;
     hostExitRequested = false;
   }
+  nativePrimary.state.initialized = true;
+  };
+  // An initially suspended child reaches the ordinary snapshot/IPC loop with
+  // mapped PE bytes but no guest initializer or entry execution. Restore can
+  // therefore replace this scalar and the mapped memory before admission.
+  if (!nativePrimary.state.count && !(snap.loading && process.env.WINE_NATIVE_PROCESS_OBJECT)) await initializeNativeGuest();
 
   // Resolve any module-relative address specs now that all module bases are known.
   deferredResolveAddrs();
@@ -8313,6 +8394,7 @@ async function main() {
   const mainExecutionSuspended = async (path = 'probe') => {
     const observation = mainSchedulerObserver?.begin(path, tickState.batch);
     const finish = (value, reason) => observation ? observation.finish(value, reason) : value;
+    if (!nativePrimary.state.initialized || nativePrimary.state.count || nativePrimary.state.exited || threadManager._mainThreadState._exitRequested) return finish(true, 'native-primary');
     const ex = instance.exports;
     if (threadManager.isMainNamedEventWaiting()) return finish(true, 'named-event');
     let yieldReason = await mainOwner.call('get_yield_reason');
@@ -8370,6 +8452,7 @@ async function main() {
   // the --d3dim-render-owner run wrapper) or --trace-main-scheduler wraps it.
   const syncMain = mainOwner.kind === 'local' && !mainSchedulerObserver && !d3dimExecutionOwner;
   const mainExecutionSuspendedSync = () => {
+    if (!nativePrimary.state.initialized || nativePrimary.state.count || nativePrimary.state.exited || threadManager._mainThreadState._exitRequested) return true;
     const ex = instance.exports;
     if (threadManager.isMainNamedEventWaiting()) return true;
     let yieldReason = mainOwner.call('get_yield_reason');
@@ -9576,11 +9659,17 @@ async function main() {
     // Publish the guest's committed sticky word before tree hello/done/save
     // ordering. This reads all guest threads' shared state without setting it.
     publishNativeInputIdle();
+    nativePrimaries.pruneCallers(caller => caller === 1 || threadManager.threads.get(caller)?.state === 'active');
     const snapshotStop = snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
       BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
       prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
     }) === 'stop';
+    if (!snapshotStop && !stopped && !nativePrimary.state.count && !nativePrimary.state.initialized)
+      await initializeNativeGuest();
+    // Let the existing child IPC, deadline and cancellation paths run even
+    // when the guest has never been admitted or its main has already exited.
+    if (nativePrimary.state.count || nativePrimary.state.exited) await new Promise(resolve => setTimeout(resolve, 4));
     if (perfProduction) perfProduction.top(batch);
     // All-instance counters share WARP's loop-top boundaries, before desktop,
     // callback or message servicing can execute any guest work for this batch.
@@ -12919,6 +13008,17 @@ async function main() {
       });
     }
 
+    // ExitThread's public import records intent. Only the completed owning
+    // slice (after its DLL notification) can publish the primary's completion.
+    if (!nativePrimary.state.exited && threadManager._mainThreadState._exitRequested &&
+        (await mainOwner.call('get_eip')) === 0 && (await mainOwner.call('get_yield_reason')) === 2) {
+      // CLI main is locally owned: finish its loader teardown before publishing.
+      await require('../lib/dll-loader').notifyDllThreadAsync({ exports: instance.exports, memoryBuffer: memory.buffer,
+        callDllMain: threadManager._callDllMain, advanceGuestTime: ctx.advanceGuestTime,
+        onLoadLibraryYield, log: QUIET_API ? null : console.log }, 3, threadManager._loadedDlls);
+      threadManager.completeMainThreadExit(null);
+      nativePrimary.complete(threadManager._mainThreadState.exitCode);
+    }
     // Thread management: spawn pending threads, run worker slices
     if (threadManager._pendingThreads.length) {
       await threadManager.spawnPending();
@@ -13108,6 +13208,8 @@ async function main() {
         await new Promise(resolve => setImmediate(resolve));
       }
     }
+    const lastGuestThreadCode = threadManager.processThreadExitCode();
+    if (lastGuestThreadCode !== null && !hostExitRequested) h.exit(lastGuestThreadCode);
     // A parked socket call is not the only way to be waiting on the wire. An
     // app using WSAAsyncSelect never blocks in winsock at all: it sits in its
     // message pump expecting to be told, so nothing above would ever yield and
@@ -13255,7 +13357,7 @@ if (VERBOSE) {
       // reach the end with nothing but a zero in a status sample. Report it
       // once, here, whatever the mode, and do not end the run: the harness may
       // still want screenshots of whatever is left on screen.
-      if (eip === 0 && !hostExitRequested && !eipZeroReported) {
+      if (eip === 0 && !hostExitRequested && !nativePrimary.state.exited && !eipZeroReported) {
         eipZeroReported = true;
         console.log(`[eip-zero] guest called through NULL at batch ${batch}`);
         if (instance.exports.get_dbg_prev_eip) {

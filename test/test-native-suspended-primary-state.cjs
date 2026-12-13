@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {NativePrimaryReferences,childPrimary}=require('../lib/native-primary-thread.cjs');
+const codec=require('../lib/snapshot/codec');
+const refs=new NativePrimaryReferences(),messages=[],child={connected:true,send:m=>messages.push(m)};
+const primary=refs.bind('old',1004,child,4),handle=0xe503ec;
+assert.equal(refs.query(handle).code,259);assert.equal(refs.wait(handle,0),258);
+const alias=refs.duplicate(handle,true,2,true);assert.notEqual(alias,handle);
+assert.equal(refs.information(21,handle,12|2),2);assert.equal(refs.close(handle),false);
+assert.equal(refs.information(20,alias,0),1,'duplicate flags independent');
+assert.equal(refs.information(21,handle,8),0);assert(refs.close(handle));
+assert.equal(refs.change(handle,-1),0xffffffff);assert.equal(refs.query(handle).status,-6);assert.equal(refs.wait(handle,0),0xffffffff);
+assert.equal(refs.change(alias,1),1);assert.equal(refs.change(alias,-1),2);assert.equal(refs.change(alias,-1),1);assert.equal(refs.change(alias,-1),0);
+const sent=[],self=childPrimary({id:'old',initial:1,send:m=>sent.push(m)});
+for(const m of messages)self.receive(m);assert.equal(self.state.count,0);
+self.receive(messages[0]);assert.equal(self.state.count,0,'old sequence cannot repark');
+self.receive({t:'primary-count',id:'other',sequence:99,count:99});assert.equal(self.state.count,0);
+const restored=new NativePrimaryReferences();restored.restore(codec.decode(...Object.values(codec.encode(refs.save()))));
+restored.bind('old',1004,child,0,true);assert.equal(restored.query(alias).code,259);
+self.complete(0xfedcba98);self.complete(37);assert.equal(sent.filter(m=>m.t==='primary-exit').length,1);
+restored.receive(restored.objects.get('old'),sent.find(m=>m.t==='primary-exit'));assert.equal(restored.wait(alias,0),0);assert.equal(restored.query(alias).code,0xfedcba98);
+restored.receive(restored.objects.get('old'),{t:'primary-exit',id:'old',code:1});assert.equal(restored.query(alias).code,0xfedcba98);
+restored.closed(restored.objects.get('old'));assert.equal(restored.query(alias).code,0xfedcba98,'native closure cannot replace actual primary code');
+const newObject=restored.bind('new',1004,child,4);assert.equal(restored.query(alias).code,0xfedcba98,'PID reuse does not retarget alias');
+restored.receive(newObject,sent.find(m=>m.t==='primary-exit'));assert.equal(restored.wait(0xe503ec,0),258,'late old-incarnation IPC ignored');
+assert(restored.close(alias));assert(!restored.objects.has('old'),'last reference naturally retires closed record');
+newObject.count=127;assert.equal(restored.change(0xe503ec,1),0xffffffff);
+for(const state of [{count:1,exited:false,code:259},{count:0,exited:false,code:259},{count:0,exited:true,code:259}]) {
+  self.restore({...self.state,...state});const copy=childPrimary({id:'old',send:()=>{}});copy.restore(codec.decode(...Object.values(codec.encode(self.state))));assert.deepEqual(copy.state,self.state);
+}
+const parking=new NativePrimaryReferences(),parkMessages=[];const parked=parking.bind('park',1012,{connected:true,send:m=>parkMessages.push(m)},0);
+assert.equal(parking.change(0xe503f4,1,1),-997);const savedParking=parking.save();
+parking.receive(parked,{t:'primary-count-ack',id:'park',sequence:1,count:1});assert.equal(parking.change(0xe503f4,1,1),0);assert.equal(parked.count,1);
+const replay=new NativePrimaryReferences();replay.restore(codec.decode(...Object.values(codec.encode(savedParking))));replay.bind('park',1012,{connected:true,send:m=>parkMessages.push(m)},0,true);assert.equal(replay.change(0xe503f4,1,1),-997);replay.receive(replay.objects.get('park'),{t:'primary-count-ack',id:'park',sequence:1,count:1});assert.equal(replay.change(0xe503f4,1,1),0);
+assert.equal(parking.change(0xe503f4,-1),1);assert.equal(parking.change(0xe503f4,1,9),-997);parking.pruneCallers(caller=>caller!==9);assert.equal(parking.pending.size,0);
+const forced=refs.bind('forced',1008,child,4);refs.closed(forced,0xfedcba98);assert.equal(refs.query(0xe503f0).code,0xfedcba98);assert.equal(refs.wait(0xe503f0,0),0);assert(refs.close(0xe503f0));assert(!refs.objects.has('forced'));
+console.log('PASS native primary count/reference/incarnation/late-IPC/snapshot state');

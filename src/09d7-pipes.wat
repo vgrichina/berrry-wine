@@ -632,7 +632,12 @@
         (call $gs32 (i32.add (local.get $pi) (i32.const 4))
           (i32.or (i32.const 0x00E50000) (i32.and (local.get $pid) (i32.const 0xFFFF))))
         (call $gs32 (i32.add (local.get $pi) (i32.const 8)) (local.get $pid))
-        (call $gs32 (i32.add (local.get $pi) (i32.const 12)) (i32.add (local.get $pid) (i32.const 1)))))
+        ;; Native children execute their primary at guest TID 1. Browser
+        ;; transports keep their existing identity when this query is absent.
+        (local.set $e (call $host_process_ctl (i32.const 23) (local.get $pid) (i32.const 0)))
+        (call $gs32 (i32.add (local.get $pi) (i32.const 12))
+          (select (local.get $e) (i32.add (local.get $pid) (i32.const 1))
+            (i32.gt_s (local.get $e) (i32.const 0))))))
     (i32.const 1))
 
   ;; Child side: a second std slot naming an end already attached (hStdError

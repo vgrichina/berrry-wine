@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "f621f423a91b5ead2ffbf2b8ff19bb9defa8fe53c001a67205499ff11956b081",
+      "sha256": "baae561720a5683f32a65598959019588bf0a1c06e0c8099b5febd8281a7d5c5",
+      "reason": "NativeSuspended5400: serviceIdleDelay excludes only an exited primary from the minimum guest-clock deadline; its retained yield-2 sentinel otherwise prevents sleeping live guest siblings from advancing. This read-only scheduler-clock calculation introduces no callback, saved context, wait-set continuation, admission, endpoint, ownership or retirement change. Existing sibling scheduling, ExitThread publication, Stop budgets and reference protection remain intact. Authored native primary-vs-process public single waits and snapshot exited-primary/live-sibling restore qualify the bounded repair. Broader retained invocation ownership remains pending; foreign presenter/frozen WIP remains unqualified."
+    }
+  ]
+}

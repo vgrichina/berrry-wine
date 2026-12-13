@@ -3548,6 +3548,9 @@
   (func $handle_SuspendThread (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
     (local.set $result (call $host_suspend_thread (local.get $arg0)))
+    ;; Native primary park acknowledgment retries this exact public frame.
+    (if (i32.eq (local.get $result) (i32.const -997))
+      (then (call $spin_park (i32.const 14)) (return)))
     ;; The host privately tags a successful self-suspend in bit 31. Hide that
     ;; bit from the Win32 caller and stop this guest slice immediately; Windows
     ;; would not let the suspended thread execute its next instruction until a
