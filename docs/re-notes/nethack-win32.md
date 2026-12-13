@@ -200,3 +200,68 @@ memory-release acknowledgments are **N/A because no guest was created**, not
 missing acknowledgments from an active guest. The fixed 720-second runtime
 and 30-second cleanup bounds were not extended. There is no carried-item list,
 description, dungeon return, released game-key, or unchanged-turn claim.
+
+## 2026-12-13: ordinary scrolled-catalog inventory list and dungeon return
+
+Fresh scope 5416 proves one inventory list and return on published Git
+`b9ed1339bf02f6e294994245572cb0db2915a97a`, including 5408's catalog-scroll CSS.
+It does not retry the earlier unknown outer custody or use that scope's endpoint.
+The original 13 files and manifest match 4032 before and after, including
+`NetHackW.exe`, `nhdat`, the supplied Guidebook and unchanged `defaults.nh`.
+The exact registered app remains `nethack_win32` with `HACKDIR=C:\\`.
+
+The ordinary `/index.html?candidates` desktop first showed Read Me. Its visible
+titlebar X was closed before a trusted wheel gesture scrolled the actual catalog
+650 pixels. NetHack then occupied `(12,330,80,84)` in the unchanged 937×773
+viewport; the retained capture and center hit test show it fully visible and
+uncovered. The unchanged launcher helper was called once and sent its ordinary
+two clicks. No forced DOM scrolling, resize, zoom, direct-launch URL, hidden
+control or runtime override was used. Every browser connection used
+`defaultViewport:null`; the fresh private profile was cross-origin isolated.
+
+Ordinary Welcome, typed `Codex`, name OK, all-random Play and story OK reached
+Dlvl:1, T:1 as a chaotic male elven Ranger. One trusted `i` down/up opened a
+clearly drawn carried-item list. Its visible portion shows a blessed +1 elven
+dagger in hand, +1 elven bow, two arrow stacks, and an uncursed +2 elven cloak
+being worn. Only OK and Cancel were offered; no explicit read-only description
+action was visible, so no entry was selected and no description is claimed.
+The list scrollbar was not traversed; this proves the visible list, not a census
+of everything carried.
+
+One Escape down/up closed the list and restored the dungeon and status. Both
+the immediate and settled released captures visibly retain **T:1**, matching the
+pre-inventory capture. This is a counter comparison for this run, not a general
+zero-turn guarantee inferred from the manual. The trusted key records are
+balanced; the final renderer physical map marks `i`, Escape and every sampled
+name key released, and the input queue is empty. No movement, item action,
+save, bones, restart or second inventory command followed.
+
+The exact published source was served without rewriting physical foreign or
+frozen WIP. All 160 compiler inputs and compiler/build fingerprints match Git;
+the separately compiled, served and browser-observed module is
+`79db3f7375f5feb719563ef51dbf98061773fabcd5ac5263756371d4e95eeeb9`.
+All 420 successful response hashes match the qualified Git view, original
+manifest/media, or that module. Optional catalog/common-type-library/bundle
+404s did not prevent the observed route. Actual defaults include a 512 MiB
+guest, Worker backend and deadline clock; the observed AudioContext was running,
+without an audio-fidelity claim. No production code, helper or tracked test
+changed; this notes-only result needs no full build or new regression test.
+
+The single original scope lasted 135.399 seconds inside its fixed 720-second
+primary and 30-second cleanup bounds. Stop acknowledged stopped state and memory
+release without pinning. Chromium exited 0 with both pipe EOFs; native supervision,
+actual supervisor/lock waits, the outer wrapper and actual tool terminal all
+returned 0. Server and task-private profile closed. All 163 recorded PID checks
+are absent. Process discovery was sampled; the outer JavaScript wrapper's
+historical start token and some compiler descendant tokens were not serialized,
+so those entries prove literal PID absence only. Nested renderer/audio ACKs are
+not independently qualified. The document listener did not retain guest-phase
+mouseups; physical-key release evidence is complete. An initial static verifier
+had a CommonJS variable-name syntax error, corrected without another original.
+There was no remote box, worker, subagent, deployment or Windows/Wine oracle.
+
+Evidence: `scratch/runs/nethack-scrolled-catalog-inventory-20261213T5416/`.
+The qualified Git identity above is distinct from the final notes publication;
+final publication, helper/media pins, selected captures, custody receipts and
+artifact seal are recorded there, with `result.json` written last. This scope
+is closed; no further original was run.
