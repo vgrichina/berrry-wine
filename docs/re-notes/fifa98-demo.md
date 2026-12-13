@@ -1051,3 +1051,16 @@ Stadium handoff, so no Play, kickoff S or direction runs. This is a driver gap,
 not an emulator RED; no production fix or postfix original follows. Native/
 outer/Chrome exit 0, Stop memory ACK and recorded PID absence pass. Actual
 kickoff, assignment and first-player response remain untested; CI unverified.
+
+## 2026-12-13 live Stadium handoff repaired; original stops before Friendly
+
+[The 4944 handoff repair](fifa98-live-stadium-handoff-kickoff-20261213.md)
+reacquires a current frame on every after-arrow observation and hands recognized
+Stadium directly to Play. Actual exported entry/route/stage replay passes four
+delays, transient/stale decision, no-transition and primary cancellation with
+retained rows/latest images. The one admitted published original stops earlier:
+one balanced Match Select click leaves Main Menu across its finite 30-second
+wait and raw closing image. No Friendly/arrow/Play/S/direction runs; no emulator
+RED, production fix, postfix original or retry is justified. Stop memory ACK,
+Chrome0/native1/outer1 and recorded PID absence pass. Handoff is replay-tested;
+live kickoff, assignment and player response remain unverified. CI unverified.
