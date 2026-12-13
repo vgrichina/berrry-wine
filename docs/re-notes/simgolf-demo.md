@@ -2165,3 +2165,27 @@ Native1outer1/nullsignals/Chrome0/StopmemoryACK; prior5116 outerSIGTERM after
 native0/senderUNKNOWN remains recorded. All frozen actions and4788/8274
 remain unchanged. Evidence:
 `scratch/runs/simgolf-public-startup-fault-root-cause-20261213T5136/`.
+
+### 2026-12-13 — initial miss / synchronous SEH diagnostic (5148)
+
+Published default-off finite metadata support `59d4a9d78` records the actual
+failed lookup PTE, pre-handler miss, existing SEH admission/raw disposition/
+result and retranslation-or-sentinel outcome, plus only targeted public
+allocation/protection scalars. Authored PE controls, actual TIDs 1..16,
+canonical Worker off/on whole-public-PNG equivalence/zero-original-fetch,
+Node24 locked full build and ten focused gates pass. This is diagnostic
+support, not a game fix or causal emulator RED.
+
+The sole current-published canonical original closed at an earlier different
+`7ee60000`/`bf7dbe` diagnostic, actual PID1000/TID3/endpoint3/slot2. Its captured
+lookup PTE was absent, API depth1 excluded synchronous SEH, and the existing
+path returned the sentinel. A readonly PTE/three-page reservation appeared by
+outcome; no observed public API packet attributes that transition. The final
+pre-Stop host remained running with no terminal event: the existing harness
+fault guard ended the scope, not a proved guest unhandled exception. The
+historical TID2 `7ef60000`/`c1d04a` outcome remains unresolved; no restart,
+allocator change, guest override, postfix or GL/course qualification occurred.
+Native1/outer1/nullsignals/Chrome0/StopmemoryACK; render/audio ACKs null. See
+[simgolf-initial-miss-seh-result-20261213.md](simgolf-initial-miss-seh-result-20261213.md)
+and `scratch/runs/simgolf-initial-miss-seh-result-cause-20261213T5148/`.
+All frozen actions and 4788/8274 fixes/diagnostics remain unchanged.
