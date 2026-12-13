@@ -1551,3 +1551,73 @@ endpoint request or runtime failure. The known menu DOM-UP observer limitation
 and nonblocking black ad remain unchanged. No native Windows CI, performance,
 combat or mission-completion claim is made. Boat ID/state/expiry/create/delete/
 stop receipt are all **null**.
+
+## 2026-12-13: friendly selection / Pick Me Up boundary (5316)
+
+Run `scratch/runs/battlezone-native-pick-me-up-command-20261213T5316/`
+remains **UNKNOWN for friendly selection, Pick Me Up, entry and driving**.
+Rebellion's later Battlezone 98 Redux manual, “Switching Vehicles,” printed
+page 68, suggests selecting a friendly unit and issuing Pick Me Up so its
+pilot relinquishes the vehicle. The retained publisher PDF/text/source hash
+at `scratch/runs/coordinator-refill-20261213T5316/` is a hypothesis source,
+not an exact 1998-demo oracle; its W movement binding was not imported.
+
+One fresh ordinary Single Player → Stars and Stripes → Luna Outpost 3 route
+reaches the pilot's Plasma Rifle/Sniper Rifle HUD. The visible **1 Offense**
+choice opens a native **Offense** roster listing **Tank, Scout, Bomber,
+Light Tank**. The shipped plain-text `Input.map` documents “PRESS THE Nth
+BUTTON,” including `mode_select_4` / `Four`. One balanced 4 attempts the
+fourth displayed row, Light Tank. The roster itself shows no numeric glyphs
+beside these four unit rows; this ordinal interpretation is recorded rather
+than presented as an explicitly numbered native selection confirmation.
+
+After 4 and a later neutral observation, the **same Offense roster persists**:
+the 145×75 roster region has zero changed pixels. No selected-unit order menu,
+friendly ownership confirmation or **Pick Me Up** offer appears. Exact views
+are `original/09-offense-roster.png`, `10-roster-settled.png`,
+`11-selected-unit-orders.png` (an attempted selection, not a successful one),
+and `final-native-ui.png`. The native prompts remain **Space No Action Light
+Tank**, **Alt No Action Scrap Field**, and **Tab Cancel**. The tank label alone
+does not establish friendliness or enterability. There is no Space retry,
+unit order, second selection, approach, enter/use press, vehicle drive, firing,
+construction or mission completion. No wrong emulator operation is demonstrated.
+
+The trusted 1 and 4 intervals are **75.710 ms** and **86.810 ms**. Production
+input logs retain ordered `0x100/0x102/0x101` callbacks for both; final sampled
+physical/async key states are released and the known queue is empty. Callback
+consumption does not establish how the original interpreted the selection.
+Before the original, the retained authored public Win32 fixture qualifies
+balanced 1–4/Q and a client click through Peek/Get/Translate/DispatchMessage
+and SetWindowText: five successive **DCU** groups followed by **MN**, with
+empty queues, released keys, reviewed geometry and clean Stop/custody.
+
+All **151 original manifest members**, shared dependencies, private-VFS mounts
+and **241 served-response hashes** verify before/after. There are zero restored
+saves or game/configuration/map/media/registration patches. Node **24.18.1**
+compiles a fresh canonical module from published **`a2d9f561b4816556a86f75969cd9eeda8e2e4b47`**
+using the reused read-only Git view; all **160 compiler inputs** and independent
+compiler/build fingerprints match. The browser independently observes
+**2,813,659 bytes**, SHA-256
+`d599655eb5a1357babe31878eb29fa256ebb102915201e290faadb11a459e08b`.
+Foreign/frozen shared-tree WIP is excluded without rewriting it; this is not
+a clean physical-tree or full-build qualification. Chrome **151.0.7922.108**
+uses `defaultViewport:null`, 937×773, DPR 1, the default 512 MiB guest Worker,
+clock/audio/renderer settings and ordinary app registration. Selected WebGL
+does not establish backend/GPU execution; audio activity does not prove fidelity.
+
+The original has the unchanged fixed **12-minute runtime plus 30-second Stop**
+cap and closes early after **234.815 s**. Its native scope and Chrome report
+**0**, signal **null**, `leaked=false`, both EOFs, released unpinned memory,
+and server/profile cleanup. The inner supervisor's actual wait receipt is 0.
+However, **real terminal session 93052 returns 143 and the original emulock-wait
+receipt is missing**. The outer primary signal/cause and lock-wait ACK remain
+**null/UNKNOWN**; native/browser success does not repair that custody gap.
+The route is parked immediately, with no retry or further endpoint contact.
+Compilation and authored controls have collected successful terminal completions.
+All **66 recorded native/receiver PID checks** find processes absent; recorded
+launcher/flock PIDs are also absent, and a separate nonblocking slot-3 query
+succeeds without being substituted for the missing original wait. Original
+admission has **4,634,132 KiB** available RAM; sampled minimum home free space
+is **4,762,587,136 bytes**. Historical 3832 outer wait remains null. No emulator
+fix, new original, native Windows CI or performance claim follows. Boat
+ID/state/expiry/create/delete/stop receipt are all **null**.
