@@ -205,6 +205,9 @@ async function main() {
   // counted from --exits-from on (whole run without it).
   const census = arg('compile-census') ? new (require('./compile-census').CompileCensus)() : null;
   if (census) { s.cache.census = census; census.on = arg('exits-from') === undefined; }
+  // --hook=FILE.js: a census module watching the run (hot-loop-review.js):
+  // attach() once here, step() before every session step, report() into --json.
+  const hook = arg('hook') ? require(path.resolve(arg('hook'))).attach({ run, s, m, now: () => stamp(), arg }) : null;
   // What the CRTC says at a screenshot (start, stride, split row...): the
   // first thing to read when a picture is offset, torn or tiled.
   if (argv.some(a => a === '--trace-io' || a.startsWith('--trace-io='))) {
@@ -361,6 +364,7 @@ async function main() {
       stop = `stopped: ${s.stuckAt !== null ? 'stuck' : s.protectedTransferStop !== undefined ? 'protected transfer' : 'session done'}`;
       break;
     }
+    if (hook) await hook.step();
     s.step();
     if (m.audio && m.audio.rate) { /* rendered inside step via the sink */ }
     while (now() >= nextFrame) {
@@ -417,6 +421,7 @@ async function main() {
       crossLinks: s.stats().crossLinks - exitsAt.crossLinks, unlinks: s.stats().unlinks - exitsAt.unlinks,
     },
   };
+  if (hook) result.hook = hook.report();
   if (wav) fs.writeFileSync(wav, wavBytes(chunks, rate));
   // --save-files=DIR: what the program wrote (configuration, saves). They
   // live in memory only; the install on disk is never written.

@@ -279,6 +279,11 @@ Scorch's 18% headroom was that: its menus and turns poll through a rewritten
 path, not a tier (fix 17: 60M dispatches, same frame, 720,211 -> 413,599
 handbacks, 3.72 -> 2.67 s of CPU, median of three on the box).
 
+Which µop JIT levers (registers in locals, stack slots, flags, accessors,
+bigger regions, speculation) would help these games, with the hot loops
+reviewed and each guard's success rate measured, is in
+[toyvm-jit-levers.md](toyvm-jit-levers.md).
+
 Any `mips` change is also a host-capacity question: a page that cannot run
 the guest at its speed slows the guest clock, and the sound with it.
 
