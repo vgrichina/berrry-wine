@@ -376,15 +376,21 @@
   ;;   0x20000000 PPF: PUSH / POP as one op each, 117 PUSH32 / 118 POP32,
   ;;         the store or load and the ESP step together (07e
   ;;         $uc_esp_step; uop-tier-design section 44)
+  ;;   0x40000000 S48: 55 GETCF reads the lazy CF in $uop_fast (ux-cf)
+  ;;         instead of leaving for $uop_run's $get_cf, and the packed /
+  ;;         scalar SSE1 forms past section 44's set run native (CMPPS/
+  ;;         CMPSS, MOVMSKPS, SHUFPS imm 0 and m128, MIN/MAX, UNPCK, MOVHLPS/
+  ;;         MOVLHPS, SQRT/RSQRT/RCP; 07e $uc_ssen_ps; section 48). The last
+  ;;         free bit: set_uop_opt clears the sign bit.
   ;; The default mask (2026-11-30 merge-stack sweep, 12 apps, two quiet
   ;; boxes, n=6 paired; scratch/runs/20261130-merge-stack): 0x26ffdb7 =
   ;; 0xffdb7 + the call pair 0x600000 + TLB 0x2000000. M2 (0x1000000) stays
   ;; off. 2026-12-12 adds the SEH push 0x4000000 (Spelunky -1.0% instructions,
   ;; uop-tier-design section 39): 0x66ffdb7. 2026-12-13 adds PPF 0x20000000
   ;; (UT2003 -2.0%, StarCraft -0.9%, Spelunky Classic -2.8% instructions,
-  ;; section 44): 0x266ffdb7. --uop-opt=0 / ?uop-opt=0 is still the tier as
-  ;; it was.
-  (global $uop_opt (mut i32) (i32.const 0x266ffdb7))
+  ;; section 44): 0x266ffdb7. 2026-12-13 adds S48 0x40000000 (section 48):
+  ;; 0x666ffdb7. --uop-opt=0 / ?uop-opt=0 is still the tier as it was.
+  (global $uop_opt (mut i32) (i32.const 0x666ffdb7))
   ;; The ledger (run.js prints it, $uop_opt_stat): enters falling through on
   ;; a stale stamp, seams stepped over, service exits taken, declines the
   ;; table answered.
@@ -1316,7 +1322,7 @@
   ;; (tools/wasm-native.js --func='$uop_run': a store after every op and a
   ;; reload at the top of the next, on the pc chain every op depends on). So
   ;; $uop_fast runs until an op needs a call -- a window miss, GUARD, SAVECF,
-  ;; GETCF, BCC -- and hands it back here with the op still at $pc; this loop
+  ;; BCC (GETCF inline since uop-tier-design 48) -- and hands it back here with the op still at $pc; this loop
   ;; does the call and re-enters. A miss that re-guards re-runs its op, which
   ;; changed nothing before it looked at its window.
   ;; COPY / FILL's slow half ($uop_fast took nothing). Re-guard both windows
@@ -1920,6 +1926,101 @@
         (else (if (result v128) (i32.eq (local.get $p) (i32.const 16)) (then (f32x4.sub $D $S))
           (else (if (result v128) (i32.eq (local.get $p) (i32.const 15)) (then (f32x4.div $D $S))
             (else (v128.xor $D $S)))))))))))
+  ;; CMPPS's four lanes, predicate P & 7 (06c $sse_cmp_lane): all ones
+  ;; where true. Wasm's ordered eq/lt/le are false on NaN as x86's EQ/LT/LE;
+  ;; f32x4.ne and the negations are true on NaN as NEQ/NLT/NLE; UNORD/ORD
+  ;; test each operand against itself. Uses $p.
+  (defmacro (ux-cmpps $P $D $S)
+    (block (result v128)
+    (local.set $p (i32.and $P (i32.const 7)))
+    (if (result v128) (i32.lt_u (local.get $p) (i32.const 3))
+      (then
+        (if (result v128) (i32.eqz (local.get $p)) (then (f32x4.eq $D $S))
+          (else (if (result v128) (i32.eq (local.get $p) (i32.const 1)) (then (f32x4.lt $D $S))
+            (else (f32x4.le $D $S))))))
+      (else
+        (if (result v128) (i32.eq (local.get $p) (i32.const 4)) (then (f32x4.ne $D $S))
+          (else (if (result v128) (i32.eq (local.get $p) (i32.const 5)) (then (v128.not (f32x4.lt $D $S)))
+            (else (if (result v128) (i32.eq (local.get $p) (i32.const 6)) (then (v128.not (f32x4.le $D $S)))
+              (else (if (result v128) (i32.eq (local.get $p) (i32.const 7))
+                (then (v128.and (f32x4.eq $D $D) (f32x4.eq $S $S)))
+                (else (v128.not (v128.and (f32x4.eq $D $D) (f32x4.eq $S $S)))))))))))))))
+  ;; The packed SSE1 op K of D and S that 133 / 119 run natively, 06c's arm
+  ;; for that subop (th_sse_rr / th_sse_rm), as a v128: arithmetic 8 9 15
+  ;; 16, logic 1 22 23 24, SHUFPS 7 / CMPPS 31 / CMPSS 48 (imm8 I), the
+  ;; reshapes UNPCKLPS 3, UNPCKHPS 49, MOVLHPS 4 (register), MOVHLPS 50,
+  ;; MAXPS 25 / MINPS 26 / MINSS 46 / MAXSS 47 (x86's pseudo-min/max: the
+  ;; source on NaN or equal), SQRTPS 19 RSQRTPS 20 RCPPS 21 and the scalar
+  ;; SQRTSS 27 RSQRTSS 28 RCPSS 29 (lane 0, upper lanes of D kept). DA and SA
+  ;; are the operands' addresses, side-effect free (each may be read twice);
+  ;; uses $p, and $c holds K.
+  (defmacro (ux-ps-op $K $I $DA $SA)
+    (block (result v128)
+    (local.set $c $K)
+    (if (result v128) (i32.lt_u (local.get $c) (i32.const 17))
+      (then (if (result v128) (i32.eq (local.get $c) (i32.const 7))
+          (then (local.set $p $I) (i32x4.replace_lane 3
+              (i32x4.replace_lane 2
+                (i32x4.replace_lane 1
+                  (i32x4.splat (i32.load (i32.add $DA (i32.shl (i32.and (local.get $p) (i32.const 3)) (i32.const 2)))))
+                  (i32.load (i32.add $DA (i32.and (local.get $p) (i32.const 12)))))
+                (i32.load (i32.add $SA (i32.and (i32.shr_u (local.get $p) (i32.const 2)) (i32.const 12)))))
+              (i32.load (i32.add $SA (i32.and (i32.shr_u (local.get $p) (i32.const 4)) (i32.const 12))))))
+          (else (if (result v128) (i32.eq (local.get $c) (i32.const 3))
+            (then (i8x16.shuffle 0 1 2 3 16 17 18 19 4 5 6 7 20 21 22 23 (v128.load $DA) (v128.load $SA)))
+            (else (if (result v128) (i32.eq (local.get $c) (i32.const 4))
+              (then (i8x16.shuffle 0 1 2 3 4 5 6 7 16 17 18 19 20 21 22 23 (v128.load $DA) (v128.load $SA)))
+              (else (ux-ps-arith (local.get $c) (v128.load $DA) (v128.load $SA)))))))))
+      (else (if (result v128) (i32.lt_u (local.get $c) (i32.const 25))
+        (then (if (result v128) (i32.eq (local.get $c) (i32.const 22))
+            (then (v128.and (v128.load $DA) (v128.load $SA)))
+            (else (if (result v128) (i32.eq (local.get $c) (i32.const 23))
+              (then (v128.andnot (v128.load $SA) (v128.load $DA)))
+              (else (if (result v128) (i32.eq (local.get $c) (i32.const 24))
+                (then (v128.or (v128.load $DA) (v128.load $SA)))
+                (else (if (result v128) (i32.eq (local.get $c) (i32.const 19))
+                  (then (f32x4.sqrt (v128.load $SA)))
+                  (else (if (result v128) (i32.eq (local.get $c) (i32.const 20))
+                    (then (f32x4.div (f32x4.splat (f32.const 1)) (f32x4.sqrt (v128.load $SA))))
+                    (else (f32x4.div (f32x4.splat (f32.const 1)) (v128.load $SA)))))))))))))
+        (else (if (result v128) (i32.eq (local.get $c) (i32.const 31))
+            (then (ux-cmpps $I (v128.load $DA) (v128.load $SA)))
+            (else (if (result v128) (i32.eq (local.get $c) (i32.const 48))
+              (then (i32x4.replace_lane 0 (v128.load $DA) (i32x4.extract_lane 0 (ux-cmpps $I (v128.load $DA) (v128.load $SA)))))
+              (else (if (result v128) (i32.eq (local.get $c) (i32.const 25))
+                (then (f32x4.pmax (v128.load $SA) (v128.load $DA)))
+                (else (if (result v128) (i32.eq (local.get $c) (i32.const 26))
+                  (then (f32x4.pmin (v128.load $SA) (v128.load $DA)))
+                  (else (if (result v128) (i32.eq (local.get $c) (i32.const 49))
+                    (then (i8x16.shuffle 8 9 10 11 24 25 26 27 12 13 14 15 28 29 30 31 (v128.load $DA) (v128.load $SA)))
+                    (else (if (result v128) (i32.eq (local.get $c) (i32.const 50))
+                      (then (i8x16.shuffle 24 25 26 27 28 29 30 31 8 9 10 11 12 13 14 15 (v128.load $DA) (v128.load $SA)))
+                      (else (if (result v128) (i32.eq (local.get $c) (i32.const 46))
+                        (then (i32x4.replace_lane 0 (v128.load $DA) (i32x4.extract_lane 0 (f32x4.pmin (v128.load $SA) (v128.load $DA)))))
+                        (else (if (result v128) (i32.eq (local.get $c) (i32.const 47))
+                          (then (i32x4.replace_lane 0 (v128.load $DA) (i32x4.extract_lane 0 (f32x4.pmax (v128.load $SA) (v128.load $DA)))))
+                          (else (if (result v128) (i32.eq (local.get $c) (i32.const 27))
+                            (then (f32x4.replace_lane 0 (v128.load $DA) (f32.sqrt (f32x4.extract_lane 0 (v128.load $SA)))))
+                            (else (if (result v128) (i32.eq (local.get $c) (i32.const 28))
+                              (then (f32x4.replace_lane 0 (v128.load $DA) (f32.div (f32.const 1) (f32.sqrt (f32x4.extract_lane 0 (v128.load $SA))))))
+                              (else (f32x4.replace_lane 0 (v128.load $DA) (f32.div (f32.const 1) (f32x4.extract_lane 0 (v128.load $SA))))))))))))))))))))))))))))))
+  ;; 55 GETCF's value: $get_cf (03-registers) spelled out, so the fast loop
+  ;; reads the lazy CF without leaving for $uop_run (uop-tier-design 48).
+  ;; Keep the two in step: same flag_op cases, same order.
+  (defmacro (ux-cf)
+    (if (result i32) (i32.eq (global.get $flag_op) (i32.const 1))
+      (then (i32.lt_u (global.get $flag_res) (global.get $flag_a)))
+    (else (if (result i32) (i32.eq (global.get $flag_op) (i32.const 2))
+      (then (i32.lt_u (global.get $flag_a) (global.get $flag_b)))
+    (else (if (result i32) (i32.lt_u (i32.sub (global.get $flag_op) (i32.const 4)) (i32.const 2))
+      (then (global.get $saved_cf))
+    (else (if (result i32) (i32.lt_u (i32.sub (global.get $flag_op) (i32.const 6)) (i32.const 2))
+      (then (global.get $flag_b))
+    (else (if (result i32) (i32.eq (global.get $flag_op) (i32.const 8))
+      (then (global.get $flag_a))
+    (else (if (result i32) (i32.eq (global.get $flag_op) (i32.const 9))
+      (then (i32.and (global.get $flag_a) (i32.const 1)))
+    (else (i32.const 0))))))))))))))
   (defmacro (ux-ss-arith $K $B)
     (local.set $k $K)
     (local.set $xr (i32.reinterpret_f32 $B))
@@ -3743,8 +3844,11 @@
           (i32.lt_u (i32.load (i32.load offset=8 (local.get $pc)))
                     (i32.load (i32.load offset=12 (local.get $pc)))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
-        ;; 55 GETCF d -- calls $get_cf: $uop_run does it
-        (br $svc))
+        ;; 55 GETCF d -- the lazy CF, ux-cf ($get_cf's body); $uop_run's
+        ;; $get_cf call under --uop-opt without 0x40000000
+        (br_if $svc (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x40000000))))
+        (i32.store (i32.load offset=4 (local.get $pc)) (ux-cf))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
         ;; 56 RECF op a b res shift scf
         (global.set $flag_op (i32.load offset=4 (local.get $pc)))
         (global.set $flag_a (i32.load (i32.load offset=8 (local.get $pc))))
@@ -4599,19 +4703,24 @@
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 119 XPMEM code base idx sc|h<<8 disp w x (109's layout, a miss is
         ;; 109's service op): the packed SSE1 memory forms, subop in code
-        ;; bits 8-15, bytes in bits 24-31 -- 30 MOVLPS / 4 MOVHPS xmm, m64
-        ;; (the low / high qword), 8 ADDPS 9 MULPS 15 DIVPS 16 SUBPS xmm,
-        ;; m128 (no alignment check, as 06c's $th_sse_rm). 06c's arms: the
-        ;; m64 forms move raw dwords, the arithmetic is the same f32x4 op.
+        ;; bits 8-15, imm8 in bits 16-23, bytes in bits 24-31 -- 30 MOVLPS /
+        ;; 4 MOVHPS xmm, m64 (the low / high qword), and the m128 sources of
+        ;; ux-ps-op (no alignment check, as 06c's $th_sse_rm): ADD/MUL/DIV/
+        ;; SUBPS, AND/ANDN/OR/XORPS, SHUFPS, CMPPS, MIN/MAXPS, UNPCKLPS,
+        ;; SQRT/RSQRT/RCPPS.
         (br_if $svc (ux-ea-miss (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 24)) $WREF $WLO $WSPAN))
-        (local.set $c (i32.and (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 8)) (i32.const 0xFF)))
+        (local.set $k (i32.load offset=4 (local.get $pc)))
         (local.set $n (ux-xm))
+        (local.set $c (i32.and (i32.shr_u (local.get $k) (i32.const 8)) (i32.const 0xFF)))
         (if (i32.eq (local.get $c) (i32.const 30))
           (then (i64.store (local.get $n) (i64.load (ux-wa $WDL))))
           (else (if (i32.eq (local.get $c) (i32.const 4))
             (then (i64.store offset=8 (local.get $n) (i64.load (ux-wa $WDL))))
-            (else (v128.store (local.get $n)
-              (ux-ps-arith (local.get $c) (v128.load (local.get $n)) (v128.load (ux-wa $WDL))))))))
+            (else
+              (local.set $t (ux-wa $WDL))
+              (v128.store (local.get $n)
+                (ux-ps-op (local.get $c) (i32.and (i32.shr_u (local.get $k) (i32.const 16)) (i32.const 0xFF))
+                          (local.get $n) (local.get $t)))))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; ---- native SSE (07e $uc_ssen_op, --uop-sse-native) ----
         ;; Each arm is the 06c handler's arm for that subop on the XMM file,
@@ -4635,31 +4744,19 @@
         ;; 131 XCVTSI2SD d r: the low qword
         (f64.store (ux-xd) (f64.convert_i32_s (i32.load (i32.load offset=8 (local.get $pc)))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 133 XLOGIC d s k: the packed SSE1 register forms -- XORPS 1 /
-        ;; ANDPS 22 / ANDNPS 23 / ORPS 24, ADDPS 8 / MULPS 9 / DIVPS 15 /
-        ;; SUBPS 16 (06c's f32x4 op), SHUFPS 7 (imm8 in k bits 8-15: 06c
-        ;; $sse_shufps's four dword picks, every read before the write)
+        ;; 133 XLOGIC d s k: the packed SSE1 register forms, subop in k bits
+        ;; 0-7, an imm8 (SHUFPS, CMPPS / CMPSS predicate) in bits 8-15:
+        ;; ux-ps-op, every read before the write. MOVMSKPS 32's d is the
+        ;; general register's slot, not an XMM offset.
         (local.set $k (i32.load offset=12 (local.get $pc)))
-        (local.set $c (i32.and (local.get $k) (i32.const 0xFF)))
-        (local.set $n (ux-xd))
-        (local.set $t (ux-xs))
-        (v128.store (local.get $n)
-          (if (result v128) (i32.eq (local.get $c) (i32.const 7))
-            (then
-              (i32x4.replace_lane 3
-                (i32x4.replace_lane 2
-                  (i32x4.replace_lane 1
-                    (i32x4.splat (i32.load (i32.add (local.get $n) (i32.and (i32.shr_u (local.get $k) (i32.const 6)) (i32.const 12)))))
-                    (i32.load (i32.add (local.get $n) (i32.and (i32.shr_u (local.get $k) (i32.const 8)) (i32.const 12)))))
-                  (i32.load (i32.add (local.get $t) (i32.and (i32.shr_u (local.get $k) (i32.const 10)) (i32.const 12)))))
-                (i32.load (i32.add (local.get $t) (i32.and (i32.shr_u (local.get $k) (i32.const 12)) (i32.const 12))))))
-            (else (if (result v128) (i32.lt_u (local.get $c) (i32.const 17))
-              (then (ux-ps-arith (local.get $c) (v128.load (local.get $n)) (v128.load (local.get $t))))
-              (else (if (result v128) (i32.eq (local.get $c) (i32.const 22))
-                (then (v128.and (v128.load (local.get $n)) (v128.load (local.get $t))))
-                (else (if (result v128) (i32.eq (local.get $c) (i32.const 23))
-                  (then (v128.andnot (v128.load (local.get $t)) (v128.load (local.get $n))))
-                  (else (v128.or (v128.load (local.get $n)) (v128.load (local.get $t))))))))))))
+        (if (i32.eq (i32.and (local.get $k) (i32.const 0xFF)) (i32.const 32))
+          (then (i32.store (i32.load offset=4 (local.get $pc)) (i32x4.bitmask (v128.load (ux-xs)))))
+          (else
+            (local.set $n (ux-xd))
+            (local.set $t (ux-xs))
+            (v128.store (local.get $n)
+              (ux-ps-op (i32.and (local.get $k) (i32.const 0xFF)) (i32.shr_u (local.get $k) (i32.const 8))
+                        (local.get $n) (local.get $t)))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
         ;; Memory forms, 109's layout (code base idx sc|h<<8 disp w x; the
         ;; XMM register in code bits 4-6): proved in the window, else 109's

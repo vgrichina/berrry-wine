@@ -4997,7 +4997,7 @@ of the µop stack still had to be landed default-on.
 |---|---|---|
 | µop tier (07d engine, 07e compiler) | **on** since 2026-09-28 (CLI and browser); `--no-uop`, `uop:false`, `?no-uop` | §8, `runner-experiments.js`, `host.js` |
 | trace heads, retry ladder (mask 7; mask 15 since 2026-12-12, §43), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
-| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39), `0x266ffdb7` (+ PPF push/pop) since 2026-12-13 (§44); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
+| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39), `0x266ffdb7` (+ PPF push/pop) since 2026-12-13 (§44), `0x666ffdb7` (+ S48 0x40000000: native CMPPS/MOVMSKPS/SHUFPS/MIN/MAX/UNPCK/SQRT/RCP forms and GETCF in the fast loop) since 2026-12-13 (§48); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
 | GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
@@ -8242,3 +8242,161 @@ The result:
   the main instance. Before it is turned on, B&W2's heap-growth series
   (`test-heap-arena-release`) needs a guard, and so does the D3D arena's
   32 MB slot, which comes from the same pool.
+
+## 48. The rest of UT2003's slow SSE, and GETCF inside the fast loop (2026-12-13)
+
+After §44, UT2003 still ran about 5.1 M kind-34 SSE instructions per 100
+batches through a handler call (108 SSER, 109 SSEM). §46's qsort compile
+added a second cost: 55 GETCF, which leaves `$uop_fast` for `$uop_run`'s
+`$get_cf` on every trip of the partition loop's DEC. Both are fixed here,
+behind one `--uop-opt` bit, 0x40000000 (S48), which is on by default
+(mask `0x666ffdb7`). Evidence: `scratch/runs/20261213T2004Z-ut-sse/`
+(`census/`, `tests/`, `disasm/`, `result.json`).
+
+### 48.1 What the slow SSE was
+
+The census is over batches 1600..1700 of the UT2003 botmatch snapshot, at
+ba47184ce. It counts kind-34 records that did not lower to a native op:
+
+| form | executions | share | sites |
+|---|---:|---:|---:|
+| SHUFPS xmm, xmm, imm8 = 0 | 2,733,798 | 53.1% | 59 |
+| CMPPS xmm, xmm, pred | 1,080,920 | 21.0% | |
+| MOVMSKPS r32, xmm | 1,080,920 | 21.0% | |
+| SHUFPS xmm, m128 | 144,736 | 2.8% | |
+| MOVHLPS, MOVLHPS | 51,777 each | 1.0% each | |
+
+The biggest row was a rule gap, not a missing op. §44 sent SHUFPS to 133
+only when the imm8 was nonzero ("an imm8 form keeps the handler"). An imm8
+of 0 (broadcast lane 0) therefore fell through to the generic path.
+
+### 48.2 What runs native now
+
+07d's new macro `ux-ps-op K I DA SA` (07d, next to `ux-ps-arith`) takes the
+two operand addresses, so the memory form (119) and the register form (133)
+share one body. It reads every operand before it writes, and it never
+calls, so `$uop_fast` stays call-free.
+
+- **CMPPS / CMPSS**: `ux-cmpps`, predicate `& 7`.
+  - EQ, LT and LE are false on NaN; NEQ, NLT and NLE are true.
+  - UNORD and ORD come from the self-compares.
+  - CMPSS replaces lane 0 only.
+- **MOVMSKPS**: `i32x4.bitmask` into the general register's slot. The
+  compiler gives 133's `d` the GPR slot for subop 32, as it does for
+  CVTTSS2SI.
+- **Lane ops**: SHUFPS (any imm8, register or m128), UNPCKLPS, UNPCKHPS
+  (register only, because 06c checks the m128 form's alignment), MOVLHPS,
+  and MOVHLPS.
+- **Arithmetic**: MAXPS and MINPS as `pmax`/`pmin(s, d)`, which matches
+  x86's "second operand on NaN or equal" rule. MINSS and MAXSS use lane 0
+  of the same. Also SQRT, RSQRT (1/sqrt) and RCP (1/x), each as PS and as
+  SS.
+- **Logic**: XORPS, ANDPS, ANDNPS and ORPS from m128, as well as between
+  registers.
+
+The selection is `$uc_ssen_ps` in 07e. It is off under
+`--no-uop-sse-packed` and when the S48 bit is clear.
+
+After the change, all 3117 of UT2003's kind-34 sites are native (2980
+before). SSER drops from 5.0 M executions to 0, and SSEM from 145 K to 0.
+
+### 48.3 GETCF in the fast loop
+
+`ux-cf` is `$get_cf`'s body spelled out: the same `flag_op` cases, in the
+same order, all of them global loads. Op 55 now stores it and moves on.
+Without the S48 bit, the arm still `br $svc`s.
+
+- In UT2003, 6.74 M GETCFs per 100 batches. 57% of them are in qsort's
+  copy loop (`msvcr70+0x7c00306a`'s program): ADDI, GETCF, RECF DEC.
+- Before this change, each one was a full exit from `$uop_fast` and a
+  re-entry.
+
+PPUSH and PPOP (ops 79 and 80) were the other big service ops in the
+census. They are already stepped over inside `$uop_fast`'s `$svc` block,
+by `--uop-opt` 0x004, while neither observer is armed. Giving them their
+own arms would save only a few compares.
+
+### 48.4 Exactness
+
+- **test-uop-sse-fuzz** now records which forms went native. A
+  MUST_NATIVE list fails the test if any form falls back. 108 of 182
+  kind-34 forms are native, up from 96.
+  - Seeds 1-3 at 500 cases each pass.
+  - 12 injected bugs, applied one at a time, are all caught
+    (`tests/sabotage.tsv`): NLT as GE, UNORD as ORD, an unmasked
+    predicate, MOVMSKPS reading the destination, MAXPS operands swapped,
+    CMPSS writing all lanes, MOVHLPS wrong half, UNPCKLPS swapped, MINSS
+    swapped, SQRTSS upper lanes taken from the source, RCPPS computed as
+    RSQRTPS, and SHUFPS m128 lane 3 taken from the destination.
+- **GETCF**: 4 injected bugs, all caught by test-uop-compiler
+  (`tests/sabotage-cf.tsv`): INC/DEC CF read from `flag_b`, ADD carry as
+  `<=`, SUB borrow with operands swapped, and raw packed CF unmasked.
+  test-uop-context-flags alone missed all four.
+- **Bit gating**: test-uop-opt-identity checks that an unset mask equals
+  the default mask set explicitly. This caught that `set_uop_opt` clears
+  bit 31, so S48 is bit 30, the last free bit.
+
+### 48.5 Measured
+
+**Setup.**
+- **Build**: one build, ba47184ce plus this change. Each game was
+  snapshotted on it, and `--snapshot-retranslate --branch-clock` was used
+  on every arm.
+- **Arms**: b = `--uop-opt=0x266ffdb7` (S48 off), n = the default, and
+  z = the default again (the null arm).
+- **Runs**: 3 interleaved reps under `node --predictable`, on Boat boxes,
+  measuring perf `instructions:u` over the window only.
+- **Frames**: every arm's PNG is identical within each game.
+
+| game (window) | b | n | n vs b | paired per rep | null z vs n |
+|---|---:|---:|---:|---:|---:|
+| UT2003 botmatch (1500..1800) | 180.777 G | 173.720 G | **−3.90%** | −4.07..−3.81% | −0.04% |
+| StarCraft (4800..5300) | 76.923 G | 75.933 G | **−1.29%** | −1.29..−1.29% | +0.01% |
+| Deus Ex (1600..1990) | 278.736 G | 278.741 G | +0.00% | −0.03..+0.04% | −0.01% |
+| Unreal SE castle flyby (2460..3300) | 1186.598 G | 1186.533 G | −0.01% | −0.01..−0.00% | 0.00% |
+| Spelunky Classic HD (213550..221550) | 112.671 G | 112.665 G | −0.01% | −0.05..+0.06% | −0.04% |
+| GTA III (215000..225000) | 69.455 G | 69.420 G | −0.05% | −0.06..−0.04% | +0.24% |
+
+- **Two games gain.** UT2003 gains the most. StarCraft also gains, and
+  its −1.29% is the same in every rep.
+- **The other four are flat.** Each sits inside its own null arm.
+- **GTA III is noisier.** It is the known bimodal one: its null arm moves
+  0.24% even under `--predictable`.
+- **The Unreal SE route matters.** The `un` route with the Nyleve args
+  sits on the FirstRun dialog for the whole window (1480 blocks).
+  `un2` dismisses the dialog with Enter at batch 1000, saves at 2400, and
+  measures the flyby.
+
+S48 is on by default.
+
+### 48.6 Native code
+
+`tools/wasm-native.js --func='$uop_fast'`, V8 TurboFan and SpiderMonkey
+Ion, on x86-64 (box, jsvu, final rebased build against its base
+70cb97221) and arm64 (laptop). The files are in `disasm/`.
+
+- **Dispatch**: the loop head is the same instructions before and after
+  on all four. That is the op load, the `cmp $0x98`, and the indirect
+  `jmp` through the table. SM keeps `$pc` in the same frame slot as
+  before (`-0x4(%rbp)`, pre-existing).
+- **Calls**: none added. test-uop-fast-callfree still finds no wasm call
+  in `$uop_fast` (9020 wasm instructions).
+- **Spills**: SM arm64 has no stack accesses outside the prologue and
+  epilogue, before and after.
+- **Size**:
+
+| | x64 before | x64 after | arm64 before | arm64 after |
+|---|---:|---:|---:|---:|
+| SM Ion | 25,438 B | 28,126 B | 23,584 B | 25,848 B |
+| V8 TurboFan | 24,576 B | 27,328 B | 19,616 B | 21,696 B |
+
+### 48.7 What is left in UT2003's service exits
+
+- **Window misses** of the native SSE memory ops: 4.74 M per 100 batches,
+  which go through `$uop_sse_svc`.
+- **ICHK and EXITI**: 2.44 M each.
+- **BCC**: 1.56 M, which needs `$eval_cc`'s OF/SF paths.
+
+The window misses are the next lever. They are the same re-guard question
+as the integer LDX/STX misses (§47's arena and §42's TLB), so they belong
+with that work.
