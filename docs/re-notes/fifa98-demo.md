@@ -1079,3 +1079,18 @@ review-window limit, with no emulator RED, production fix or postfix original.
 Kickoff, assignment and first-player response remain unverified. Normal Stop,
 memory release, Chrome/native/outer exit 0 and recorded PID absence pass;
 CI remains unverified.
+
+## 2026-12-13 primary-bounded introduction wait reaches natural live play
+
+[The 4964 introduction wait](fifa98-introduction-to-kickoff-first-player-20261213.md)
+passes the unchanged primary deadline through the actual exported route/stage/
+kickoff helper, retiring ROOT's independent 30-second introduction expiry.
+Four retained-frame integration cases pass (delayed kickoff, never-ready,
+transient ready and primary cancellation). Its sole current-published original
+reuses the proven route and retains 61.282 seconds of current kickoff-wait
+frames. Centre kickoff at 00:00 is observed, then the next reviewed image is
+natural live play at 00:22 before stationary-review authorization completes.
+Zero S/direction runs; first controlled-player response and assignment remain
+unverified. No emulator RED, production fix or postfix original follows.
+Normal native/Chrome exit 0, Stop memory ACK and recorded runtime PID absence
+pass; a separate outer-flock SIGTERM has unknown cause. CI remains unverified.
