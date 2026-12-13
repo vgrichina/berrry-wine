@@ -1006,3 +1006,19 @@ the bounded observation, so no direction runs. Assignment and first player
 response remain unverified; no emulator RED, production fix or second original
 is claimed. Arrow hold overshoot to 164.375 ms releases normally. Stop and all
 31 recorded runtime PID absences pass; CI remains unverified.
+
+## 2026-12-13 authorized kickoff S action: controller bootstrap failure
+
+[The 4920 kickoff attempt](fifa98-kickoff-first-player-20261213.md) prepares
+4908's ordinary route and one newly authorized 90 ms S pulse without a
+selected-ring prerequisite. Its exported-route replay reaches simulated S,
+but the sole supervised original controller fails before Chrome/FIFA starts:
+its copied run lacks the top-level `controller-state.cjs` dependency. The
+replay never loads that complete bootstrap and does not catch the omission.
+No game input, kickoff response, emulator RED, production fix or second
+supervised attempt occurs. Two earlier slot-3 lock expirations precede any
+runtime; slot 1 is used for the failed attempt, respecting Warcraft's slot 3.
+Native/outer exit 1, null signals, no tracked leak; owned PID absence is
+verified. Raw frames, closing observers and Stop ACKs are unavailable because
+no browser/host exists. Assignment and first player response remain untested;
+CI remains unverified.
