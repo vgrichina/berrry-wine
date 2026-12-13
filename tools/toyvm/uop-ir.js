@@ -312,7 +312,12 @@ function lower(region, opts = {}) {
     const n = nodes.get(k);
     if (n.d.kind === 'jmp') for (const e of n.succ) jmpTargets.add(e.k);
   }
-  const heads = new Set([headKey, ...(synTest ? jmpTargets : [])]);
+  // region.fallIn (uop-live.js, with dos-loop.js uopChain on): L1 code that
+  // falls into the held head no longer stops there -- the slice goes on into
+  // the program -- so the head is a test point only where a transfer reaches
+  // it, like any other block head.
+  const fallFree = !!region.fallIn && !synTest;
+  const heads = new Set([...(fallFree ? [] : [headKey]), ...(synTest ? jmpTargets : [])]);
   // uop-opt.js reads l1Heads for its deopt stubs: "the fast half only ever
   // stands at an L1 head right after a transfer, and L1 tests there". Under J
   // that still holds for a JMP target reached ONLY by transfers (the jmp tests
@@ -327,7 +332,7 @@ function lower(region, opts = {}) {
       const n = nodes.get(k);
       if (!successors(n.d) && n.succ[0]) fallIn.add(n.succ[0].k);
     }
-    l1Heads = new Set([headKey]);
+    l1Heads = new Set(fallFree ? [] : [headKey]);
     for (const k of jmpTargets) if (!fallIn.has(k)) l1Heads.add(k);
   }
   p.l1Heads = l1Heads;
@@ -503,10 +508,21 @@ class Lowerer {
   }
   // Read an operand (register, memory, immediate) at width w, zero-extended.
   read(x, eaCache) {
-    if (x.t === 'i') return this.movi(x.v);
+    if (x.t === 'i') return x.load ? this.immLoad(x) : this.movi(x.v);
     if (x.t === 'r') return this.getReg(x.r, x.w);
     const e = eaCache || this.ea(x);
     return this.load(x.w, e);
+  }
+  // A patched immediate (uop-live.js loadImm): read from its own bytes at a
+  // flat linear address, so a rewrite between entries needs no rebuild. A
+  // store into those bytes during a run is a store onto guarded code and
+  // leaves the program first, so within a run the value cannot change.
+  immLoad(x) {
+    const lw = x.size * 8;
+    let v = this.load(lw, { s: this.movi(0), off: this.movi(x.lin) });
+    if (x.sx) v = this.un('sx8', v);
+    if (x.w < 32 && (x.sx || lw > x.w)) v = this.imm('andi', v, MASK[x.w]);
+    return v;
   }
   write(x, v, eaCache) {
     if (x.t === 'r') return this.putReg(x.r, x.w, v);
@@ -683,7 +699,7 @@ class Lowerer {
       }
       case 'imul2': case 'imul3': {
         const a = L.read(d.kind === 'imul2' ? d.dst : d.src);
-        const b = d.kind === 'imul2' ? L.read(d.src) : L.movi(d.imm.v);
+        const b = d.kind === 'imul2' ? L.read(d.src) : L.read(d.imm);
         const w = d.w;
         const sa = w === 16 ? L.un('sx16', a) : a;
         const sb = w === 16 ? L.un('sx16', b) : b;

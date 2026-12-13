@@ -303,12 +303,16 @@ const IPHIST_SIZE = THREAD_SIZE;
 // (uop-ir.js NREG / SEGV) in the same order, so a resident µop program's vreg
 // file starts at REGFILE_BASE and its guest vregs ARE these registers
 // (uop-wasm.js VFILE) -- no reload on entry, no write-back at an exit.
-const REGFILE_SEL = IPHIST_BASE + IPHIST_SIZE;
-const REGFILE_BASE = REGFILE_SEL + 32;
-const REGFILE_SEGB = REGFILE_BASE + 32;
+//
+// It is the LAST emulator region, at DEC_END, the first thing in the µop
+// tail: a resident µop program's temporaries run on from REGFILE_BASE, and
+// the engine's other vreg file, out slots and code page follow them
+// (uop-wasm.js VBASE / CODE). A region added between the register file and
+// the tail is overwritten by every µop program (the paging journal and the
+// volatile-code tables once were: Tyrian's sprite loop ran on zeroed vregs).
 const REGFILE_SIZE = 128;                  // from REGFILE_SEL
 // Restart journal belongs to the emulator, beyond all guest physical RAM.
-const PAGE_UNDO_BASE = REGFILE_SEL + REGFILE_SIZE;
+const PAGE_UNDO_BASE = IPHIST_BASE + IPHIST_SIZE;
 // 12-byte entries, one per stored byte (four for a planar VGA byte), since
 // the last restart mark; a paged compile marks at least every 32 instructions.
 const PAGE_UNDO_SIZE = 16384;
@@ -360,6 +364,9 @@ function vhash(cs, ip) {
   return (Math.imul((ip ^ ((cs & 0xFFFF) << 16)) | 0, JTAB_HASH_MUL) >>> 16) & (VOL_SITES - 1);
 }
 const DEC_END = VOL_HEAP + VOL_HEAP_SIZE;
+const REGFILE_SEL = DEC_END;
+const REGFILE_BASE = REGFILE_SEL + 32;
+const REGFILE_SEGB = REGFILE_BASE + 32;
 
 // The µop engines' tail (uop-wasm.js): vreg files, out slots, the one-program
 // code page and the arena where a live run keeps many chained programs at

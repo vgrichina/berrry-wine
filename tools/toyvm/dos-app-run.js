@@ -350,6 +350,12 @@ async function main() {
   while (now() < guestLimit) {
     if (Date.now() - t0 > wallLimit) { stop = 'wall-seconds'; break; }
     while (ev < script.length && script[ev].at <= now()) fire(script[ev++]);
+    // The next event and the end of the run as dates on the dispatch clock, so
+    // the session ends a slice there (dos-loop.js inputAt / endAt) and not at
+    // whichever handback an arm happens to take first.
+    const dateOf = (t) => Math.max(1, Math.ceil((t - virtualOffset) * speed));
+    s.inputAt = ev < script.length ? dateOf(script[ev].at) : 0;
+    s.endAt = dateOf(guestLimit);
     if (s.done) {
       if (m.exited) { stop = 'exited'; break; }
       if (m.blockedOnKey) {

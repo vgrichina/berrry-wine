@@ -698,7 +698,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       const why = UOP_REASONS.map((name, k) => [name, k && x.uop_decline_count(k) >>> 0])
         .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k}=${n}`).join(' ');
       log(`uop: installs=${st(2)} kills=${st(3)} retired-poor=${st(7)} enters=${st(4)} ` +
-        `blocks=${st(5)} head-exits=${st(6)} reguards=${st(1)} rg-pages=${st(14)} rg-nonadj=${st(15)} ${UOP_REGUARD_LAZY && x.uop_rg_lazy_one ? `rg-lazy-one=${x.uop_rg_lazy_one() >>> 0} ` : ''}win-kept=${st(9)} win-reset=${st(10)} gen=${st(8)} | compiled=${cs(0)} declined=${cs(1)} ` +
+        `blocks=${st(5)} head-exits=${st(6)} evicted=${st(23)} reguards=${st(1)} rg-pages=${st(14)} rg-nonadj=${st(15)} ${UOP_REGUARD_LAZY && x.uop_rg_lazy_one ? `rg-lazy-one=${x.uop_rg_lazy_one() >>> 0} ` : ''}win-kept=${st(9)} win-reset=${st(10)} gen=${st(8)} | compiled=${cs(0)} declined=${cs(1)} ` +
         `insns=${cs(2)} uops=${cs(3)} flushes=${cs(4)}` + (x.uop_mx_svcs ? ` mx-svc=${x.uop_mx_svcs() >>> 0}` : '') + (traceWanted() ? ` traces=${cs(26)}` : '') + (why ? `\n  declines: ${why}` : ''));
       // $uop_cstat 32..36: the retry ladder (07e $uc_lower_head, section 24)
       if (x.get_uop_retry_ladder) log(`uop ladder: mask=${x.get_uop_retry_ladder()} retried=${cs(32)} ok-halved=${cs(33)} ` +

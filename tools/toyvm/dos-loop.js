@@ -1877,6 +1877,8 @@ class DosSession {
     this.irqSchedule = irqSchedule;
     this.intFast = intFast;
     this.edgeLookup = edgeLookup;
+    // uopChain: a µop tier's slices stop where L1's do (TOYVM_UOP_ALIGN=0: off).
+    this.uopAlign = VOL_ENV.TOYVM_UOP_ALIGN !== '0';
     this.mouse = mouse;
     this.irqEvery = irqEvery;
     this.dispatchesPerTick = dispatchesPerTick;
@@ -2387,6 +2389,50 @@ class DosSession {
     return require('./paging-exec').step(vm, Math.max(1, e.get_steps() | 0), false, 1 + heads);
   }
 
+  // THE µOP TIER STOPS WHERE L1 STOPS. L1 tests the budget at real transfers
+  // only: a straight line that runs into a block it already holds ends in a
+  // jmp_syn, which tests nothing (emit.js fix J), and the slice goes on to the
+  // next transfer. A µop head breaks that in two places. L1 code that falls
+  // into a held head hands back there (the head is not in the jump table), and
+  // a µop program that leaves through a straight line (`exitl`) hands back
+  // in the middle of an L1 block. With the budget spent, both handbacks were
+  // read as the slice's stop, and the timer IRQ went in at an instruction L1
+  // alone never stops at (Tyrian: 22f:3f18, the head, one dispatch before L1's
+  // 3f1f). So neither is a stop: the slice goes on, in the same wasm turn's
+  // budget, into the program or back into L1, until a real test point ends it.
+  // The program starts in its slow half when it is entered with the budget
+  // already spent (uop-wasm.js enterOver), which tests exactly where L1 does.
+  // TOYVM_UOP_ALIGN=0 restores the old stops.
+  uopChain(fromUop, cs, codeBase, mask, d32, ip32) {
+    const { vm } = this, u = this.uop, ex = vm.exports;
+    for (let n = 0; n < 1024; n++) {
+      if (ex.get_smc() || (ex.get_ifarm && vm.raw('ifarm')) || this.machine.sliceCut >= 0) return;
+      if (ex.mget_pm_xfer_stop && ex.mget_pm_xfer_stop()) return;
+      if (vm.get('cs') !== cs || ex.get_cr0() < 0) return;
+      const gip = vm.get('gip') >>> 0;
+      if (fromUop) {
+        // A program's exit at a straight line, budget spent: L1 would run on.
+        if (!u.lineExit || vm.raw('steps') >= 0) return;
+        const entry = u.resume(gip, codeBase, d32, ip32) || this.cache.entryFor(cs, gip, codeBase, mask, d32, ip32);
+        if (!entry) return;
+        this.uopChains = (this.uopChains || 0) + 1;
+        vm.set('exitwhy', 0);
+        ex.run_on(entry);
+        fromUop = false;
+      } else {
+        // L1 fell into a held head (GO_SYN's miss). With budget left this is
+        // an early handback either way; with it spent, L1 alone would not stop.
+        if (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') >= 0) return;
+        const enter = u.at(gip, codeBase, mask, d32, ip32);
+        if (!enter) return;
+        this.uopChains = (this.uopChains || 0) + 1;
+        vm.set('exitwhy', 0);
+        ex.set_steps(enter(vm, vm.raw('steps')));
+        fromUop = true;
+      }
+    }
+  }
+
   step() {
     const { vm, machine } = this;
     if (this.done) return 'done';
@@ -2722,6 +2768,13 @@ class DosSession {
     // at 44,075,091 and photographed a different frame with every interrupt
     // delivered to the same instruction in both arms.
     if (this.endAt) due(this.endAt);
+    // The driver's next scripted input (dos-app-run.js --input). Fired between
+    // steps, a key used to arrive at whichever handback came first past its
+    // time: an early exit in one arm and not in the other (Tyrian 46 s, a loop
+    // function that ran through L1's early handback at 1ff:620) and the
+    // keyboard IRQ went in 71k dispatches later. A date, so every arm hands
+    // back on the same transfer and sees the key there.
+    if (this.inputAt) due(this.inputAt);
     if (this.vgaPeriod) due((this.vgaFrame + 1) * this.vgaPeriod);
     // The BIOS tick word, and with it the PIT phase a `latch`/`in 40h` reads
     // back. This one is not an interrupt at all and is here for the same
@@ -2791,6 +2844,7 @@ class DosSession {
     }
     else if (uopEnter) vm.exports.set_steps(uopEnter(vm, budget));
     else vm.exports.run(entry, budget);
+    if (!paging && !stepping && this.uop && this.uopAlign) this.uopChain(!!uopEnter, cs, codeBase, mask, d32, ip32);
     // $left is -1 when the slice ran to exhaustion and holds the unspent budget
     // when a handler handed control back early. Billing the slice either way
     // makes a demo that bounces off an unresolved jump every few instructions
@@ -2931,7 +2985,7 @@ class DosSession {
     const armed = vm.exports.get_ifarm ? vm.raw('ifarm') : 0;
     if (armed) vm.set('ifarm', 0);
     const ifenExit = endWhy === EXIT_WHY.ifen || endWhy === EXIT_WHY.popf || endWhy === EXIT_WHY.iret
-      || (armed !== 0 && (endWhy === EXIT_WHY.edge || endWhy === EXIT_WHY.ret
+      || (armed !== 0 && (endWhy === EXIT_WHY.edge || endWhy === EXIT_WHY.syn || endWhy === EXIT_WHY.ret
         || endWhy === EXIT_WHY.indirect || endWhy === EXIT_WHY.far32));
     // An eligible delivery instant: an EARLY handback (budget left; a stop
     // keeps the stop's own rungs and clockAt) on such a boundary, IF=1 there,

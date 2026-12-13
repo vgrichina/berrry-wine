@@ -740,7 +740,13 @@ const SLICE_EXIT = '(call $slice_exit)';
 // alone, so it costs nothing on a linked edge and moves no dispatch count.
 // `ifen` is jmp_ifen's refusal: the boundary after STI's shadow, reached with
 // $ifarm up (see CONT and jmp_ifen).
-const EXIT_WHY = { edge: 1, indirect: 2, ret: 3, end: 4, iret: 5, popf: 6, far32: 7, int: 8, spin: 9, v86: 10, ifen: 11, protectedTransfer: 12, pmHost: 13 };
+// `syn` is GO_SYN's cold arm (a jmp_syn, or jmp_ifen's unarmed arm, whose
+// target the jump table does not hold): the compiler's own edge, which tests
+// no budget (fix J). It is `edge` everywhere except one place: a µop tier
+// (uop-live.js) reads it as "the guest fell into this head, no test was
+// made", so the slice goes on into the program instead of stopping where L1
+// alone would not (dos-loop.js uopChain).
+const EXIT_WHY = { edge: 1, indirect: 2, ret: 3, end: 4, iret: 5, popf: 6, far32: 7, int: 8, spin: 9, v86: 10, ifen: 11, protectedTransfer: 12, pmHost: 13, syn: 14 };
 // Where dos.js parks every vector (its STUB_SEG:STUB_OFF+v), repeated here
 // because emit.js does not load the machine; dos-loop.js refuses to start if
 // the two ever disagree.
@@ -857,7 +863,7 @@ const GO_SYN = (arena, guest) => `
   (global.set $gip ${guest})
   (if ${CONT_SYN(arena)}
     (then (global.set $ip ${arena}))
-    (else (if (i32.eqz (call $jlook_syn)) (then ${EXIT('edge')}))))`;
+    (else (if (i32.eqz (call $jlook_syn)) (then ${EXIT('syn')}))))`;
 // $jlook_edge's twin for GO_SYN: the same lookup and the same $edgelook A/B
 // switch, with the self-patch test and NOT the budget test. Named apart so the
 // flag analysis (it is event X, like $jlook_edge), handler-effects.js and
@@ -7839,6 +7845,17 @@ function runExport() {
   (global.set $ip (local.get $entry))
   (global.set $steps (local.get $budget))
   (global.set $slice_budget (local.get $budget))
+  (global.set $gs_site (i32.const 0))
+  (global.set $left (i32.const -1))
+  (global.set $halt (i32.const 0))
+  (call $next))
+;; The same slice, going on at another block: $steps and $slice_budget stay
+;; what they are (3DAh reads $slice_budget - $steps). A µop tier's exit in the
+;; middle of an L1 block (dos-loop.js uopChain) resumes L1 here.
+(func (export "run_on") (param $entry i32)
+  (if (i32.and (call $pg_on) (i32.eqz (global.get $pg_authorized)))
+    (then (global.set $halt (i32.const 1)) (return)))
+  (global.set $ip (local.get $entry))
   (global.set $gs_site (i32.const 0))
   (global.set $left (i32.const -1))
   (global.set $halt (i32.const 0))

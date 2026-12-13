@@ -51,6 +51,9 @@ const VFILE = isa.REGFILE_BASE;              // resident vreg file
 if (isa.REGFILE_SEGB !== VFILE + 4 * SEGV || SEGV !== NREG || FIRST_TEMP !== SEGV + 6) {
   throw new Error('uop-wasm: register file is not the guest-vreg prefix');
 }
+// The engine owns everything from the register file to the top of memory: no
+// emulator region may sit in between (isa.js REGFILE_SEL).
+if (isa.REGFILE_SEL < isa.DEC_END) throw new Error('uop-wasm: an emulator region lies past the register file');
 const VBASE = (VFILE + 4 * MAXV + 15) & ~15; // everyone else's
 const OUT = VBASE + 4 * MAXV;                // steps, flags, ip / block id
 const KMAX = 16;
@@ -2192,7 +2195,15 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
   // make cheap.
   const dv = new DataView(vm.memory.buffer);
   const ex = vm.exports;
+  // Entered with the budget already spent (dos-loop.js uopChain: L1 fell into
+  // the head past its date), the program starts at the head's SLOW block: it
+  // runs on to the next point L1 tests the budget and stops there. The fast
+  // entry would deopt at the head's own CHECK, and that stub tests the budget
+  // at the head, which a fall-in never does in L1.
+  const sb = p.nodeBlock && p.headKey !== undefined ? p.nodeBlock.get(p.headKey) : undefined;
+  const slowHead = sb !== undefined && p.blocks[sb] && p.blocks[sb].kind !== 'dead' && low.blocks.has(sb) ? sb : undefined;
   return (vm2, left) => {
+    if (stats) stats.lineExit = false;
     if (vm2.exports.get_cr0() < 0) return left;
     if (resident.get(vm.memory) !== token || (low.resident && scribbles() !== seen)) put();
     ex.set_steps(left);
@@ -2200,7 +2211,7 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
     let F = ex.get_flags() >>> 0;
     const lm = ex.mget_linmask() | 0;
     const spm = ex.mget_spm() | 0, shm = ex.mget_shmask() | 0;
-    let bid = low.entry;
+    let bid = steps < 0 && slowHead !== undefined ? slowHead : low.entry;
     for (;;) {
       if (native.has(bid)) {
         // The key is read at every entry, not once: a port write in the part
@@ -2215,6 +2226,7 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
         // after a side exit): uop-live reports it per head.
         if (inFn && stats) stats.fnSteps = (stats.fnSteps || 0) + s0 - steps;
         if (code === 0) {
+          if (stats) stats.lineExit = dv.getInt32(LINEX, true) === 1;
           ex.set_steps(steps);
           ex.set_flags(F);
           ex.set_gip(outv[2] >>> 0);
@@ -2222,11 +2234,14 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
         }
         bid = outv[2];
         // A loop function's side exit: E1 goes on from that block.
-        if (code === 2) { if (stats) stats.sides = (stats.sides || 0) + 1; continue; }
+        if (code === 2) {
+          if (stats) { stats.sides = (stats.sides || 0) + 1; if (stats.sideAt) stats.sideAt.set(bid, (stats.sideAt.get(bid) || 0) + 1); }
+          continue;
+        }
       }
       if (stats) { stats.bails++; if (stats.bailAt) stats.bailAt.set(bid, (stats.bailAt.get(bid) || 0) + 1); }
       const r = runRef(vm2, p, { start: bid, v: vfile, steps, flags: F, stopAt: native });
-      if (r.exit === 'go') return r.steps;
+      if (r.exit === 'go') { if (stats) stats.lineExit = r.why === 'line'; return r.steps; }
       bid = r.bid; steps = r.steps; F = r.flags >>> 0;
     }
   };

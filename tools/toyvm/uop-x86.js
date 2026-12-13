@@ -94,6 +94,18 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   }
   const R = (r, w) => ({ t: 'r', r, w });
   const I = (v, w) => ({ t: 'i', v: wmask(v, w), w });
+  // An immediate read straight off the instruction's bytes, with where it
+  // came from: the lowering can then read it from memory instead of baking
+  // it in, for code that patches its own operands between entries (DOOM's
+  // span drawers rewrite `add ebp, imm32` per call; uop-live.js loadImm).
+  // `sx`: a one-byte field sign-extended to a wider operand.
+  const IS = (read, w) => {
+    const a = n, v = read();
+    const size = n - a, lin = (base + wip(ip + a)) & mask;
+    const o = I(v, w);
+    if (((base + wip(ip + a + size - 1)) & mask) === lin + size - 1) Object.assign(o, { lin, size, sx: size === 1 && w > 8 });
+    return o;
+  };
 
   const done = (o) => Object.assign(o, { ip, len: n, next: wip(ip + n), opsize, asize, rep });
   const rel = (d) => wip(ip + n + d);
@@ -165,7 +177,7 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
       return done({ kind: 'alu', alu, w, dst, src });
     }
     const w = form === 4 ? 8 : opsize;
-    return done({ kind: 'alu', alu, w, dst: R(0, w), src: I(imm(w), w) });
+    return done({ kind: 'alu', alu, w, dst: R(0, w), src: IS(() => imm(w), w) });
   }
   if (rep && !(op >= 0xA4 && op <= 0xAF)) {
     rep = null;   // ignored on non-string ops from the 386 on (decode.js)
@@ -175,12 +187,12 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   }
   if (op >= 0x50 && op <= 0x57) return done({ kind: 'push', w: opsize, src: R(op & 7, opsize) });
   if (op >= 0x58 && op <= 0x5F) return done({ kind: 'pop', w: opsize, dst: R(op & 7, opsize) });
-  if (op === 0x68) return done({ kind: 'push', w: opsize, src: I(imm(opsize), opsize) });
-  if (op === 0x6A) return done({ kind: 'push', w: opsize, src: I(s8(), opsize) });
+  if (op === 0x68) return done({ kind: 'push', w: opsize, src: IS(() => imm(opsize), opsize) });
+  if (op === 0x6A) return done({ kind: 'push', w: opsize, src: IS(s8, opsize) });
   if (op === 0x69 || op === 0x6B) {
     const m = modrm(opsize);
-    const v = op === 0x69 ? imm(opsize) : s8();
-    return done({ kind: 'imul3', w: opsize, dst: R(m.reg, opsize), src: m.rm, imm: I(v, opsize) });
+    const im = IS(op === 0x69 ? () => imm(opsize) : s8, opsize);
+    return done({ kind: 'imul3', w: opsize, dst: R(m.reg, opsize), src: m.rm, imm: im });
   }
   if (op >= 0x70 && op <= 0x7F) {
     const d = s8();
@@ -189,8 +201,8 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   if (op >= 0x80 && op <= 0x83) {
     const w = op === 0x81 || op === 0x83 ? opsize : 8;
     const m = modrm(w);
-    const v = op === 0x81 ? imm(w) : (op === 0x83 ? simm8(w) : u8());
-    return done({ kind: 'alu', alu: ALU[m.reg], w, dst: m.rm, src: I(v, w) });
+    const v = IS(op === 0x81 ? () => imm(w) : (op === 0x83 ? () => simm8(w) : u8), w);
+    return done({ kind: 'alu', alu: ALU[m.reg], w, dst: m.rm, src: v });
   }
   if (op === 0x84 || op === 0x85) {
     const m = modrm(w0);
@@ -231,16 +243,16 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   }
   if (op === 0xA8 || op === 0xA9) {
     const w = op === 0xA8 ? 8 : opsize;
-    return done({ kind: 'test', w, dst: R(0, w), src: I(imm(w), w) });
+    return done({ kind: 'test', w, dst: R(0, w), src: IS(() => imm(w), w) });
   }
   if (op === 0xA4 || op === 0xA5 || op === 0xAA || op === 0xAB || op === 0xAC || op === 0xAD) {
     const w = (op & 1) ? opsize : 8;
     const kind = op < 0xA8 ? 'movs' : (op < 0xAC ? 'stos' : 'lods');
     return done({ kind, w, seg: seg === null ? 3 : seg, a32: asize === 32 });
   }
-  if (op >= 0xB0 && op <= 0xB7) return done({ kind: 'mov', w: 8, dst: R(op & 7, 8), src: I(u8(), 8) });
+  if (op >= 0xB0 && op <= 0xB7) return done({ kind: 'mov', w: 8, dst: R(op & 7, 8), src: IS(u8, 8) });
   if (op >= 0xB8 && op <= 0xBF) {
-    return done({ kind: 'mov', w: opsize, dst: R(op & 7, opsize), src: I(imm(opsize), opsize) });
+    return done({ kind: 'mov', w: opsize, dst: R(op & 7, opsize), src: IS(() => imm(opsize), opsize) });
   }
   if (op === 0xC0 || op === 0xC1 || (op >= 0xD0 && op <= 0xD3)) {
     const w = (op & 1) ? opsize : 8;
@@ -260,7 +272,7 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   if (op === 0xC6 || op === 0xC7) {
     const m = modrm(w0);
     if (m.reg !== 0) return bad('c6/c7 reg');
-    return done({ kind: 'mov', w: w0, dst: m.rm, src: I(imm(w0), w0) });
+    return done({ kind: 'mov', w: w0, dst: m.rm, src: IS(() => imm(w0), w0) });
   }
   if (op === 0xE8) {
     const d = opsize === 32 ? i32() : (u16() << 16) >> 16;
@@ -301,7 +313,7 @@ function decodeInsn(rd, base, mask, ip, d32, ip32 = d32, benign = null) {
   }
   if (op === 0xF6 || op === 0xF7) {
     const m = modrm(w0);
-    if (m.reg === 0 || m.reg === 1) return done({ kind: 'test', w: w0, dst: m.rm, src: I(imm(w0), w0) });
+    if (m.reg === 0 || m.reg === 1) return done({ kind: 'test', w: w0, dst: m.rm, src: IS(() => imm(w0), w0) });
     if (m.reg === 2) return done({ kind: 'not', w: w0, dst: m.rm });
     if (m.reg === 3) return done({ kind: 'neg', w: w0, dst: m.rm });
     // One-operand MUL/IMUL (/4 /5) and DIV/IDIV (/6 /7): the accumulator pair

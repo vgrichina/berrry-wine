@@ -52,7 +52,7 @@ const EXIT_END = EXIT_WHY.end;
 // Not `int` (a vector to service), `popf` or an `iret` that opens an
 // interrupt window (an iret that only missed its lookup is clean: drive), or
 // anything stranger.
-const FB_ON = new Set([EXIT_WHY.end, EXIT_WHY.edge, EXIT_WHY.indirect, EXIT_WHY.ret]);
+const FB_ON = new Set([EXIT_WHY.end, EXIT_WHY.edge, EXIT_WHY.syn, EXIT_WHY.indirect, EXIT_WHY.ret]);
 
 class UopOnly {
   constructor({ session, vm, passes = 'allRP', linePasses = null, shape = 'loop', only = null, ref = false, stay = true, io = true, maxLine = 32, tier = null, log = () => {} }) {
@@ -276,7 +276,7 @@ class UopOnly {
       // missed (`edge` AT the boundary): that too is the middle of an L1
       // block, since jmp_ifen tests no budget in L1 -- so the same rule.
       const mid = s.rec ? this.A.lineExit : (!s.refused && (vm.raw('exitwhy') === EXIT_END
-        || (s.ifenTo !== undefined && vm.raw('exitwhy') === EXIT_WHY.edge
+        || (s.ifenTo !== undefined && (vm.raw('exitwhy') === EXIT_WHY.edge || vm.raw('exitwhy') === EXIT_WHY.syn)
           && (ex.get_gip() >>> 0) === s.ifenTo)));
       if (left <= 0 && !(this.stay && mid && !ex.get_smc() && !(machine && machine.sliceCut >= 0))) {
         st.why.budget++; return left;

@@ -232,7 +232,11 @@
   (global $uop_code_bytes (mut i32) (i32.const 0x000DE000))
   (global $uop_temps_off  (mut i32) (i32.const 0x000DE000)) ;; 4096 x 4 bytes
   (global $uop_wins_off   (mut i32) (i32.const 0x000E2000)) ;; 1024 x 16 bytes, unused by compiled programs (each owns its slots)
-  (global $uop_map_off    (mut i32) (i32.const 0x000E6000)) ;; 2048 sets x 2 ways x {eip, pc}
+  (global $uop_map_off    (mut i32) (i32.const 0x000E6000)) ;; 1024 sets x 4 ways x {eip, pc}
+  ;; The map's bytes and its set hash's shift: 0x8000 and 22 (1024 sets) up to
+  ;; the 3MB arena; a mapped arena (§47) doubles the sets per doubling past it.
+  (global $uop_map_bytes  (mut i32) (i32.const 0x8000))
+  (global $uop_map_shift  (mut i32) (i32.const 22))
   (global $uop_ranges_off (mut i32) (i32.const 0x000EE000)) ;; 4096 x {lo, hi, pc}
   (global $UOP_RANGES_MAX (mut i32) (i32.const 4096))
   ;; A1 (--uop-opt 0x8000): the main thread's big arena. A bigger arena
@@ -806,7 +810,7 @@
       (global.get $bx_hot_evicts_warm) (global.get $bx_walk_hot_probes) (i32.const 0))
     (call $uop_census_arena (i32.const 11))
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $i) (i32.const 4096)))
+      (br_if $d (i32.ge_u (local.get $i) (i32.shr_u (global.get $uop_map_bytes) (i32.const 3))))
       (local.set $s (i32.add (i32.add (global.get $uop_arena) (global.get $uop_map_off))
                              (i32.shl (local.get $i) (i32.const 3))))
       (local.set $pc (i32.load offset=4 (local.get $s)))
@@ -4958,7 +4962,7 @@
   ;; so neighbouring heads of one function spread over sets.
   (func $uop_map_set (param $eip i32) (result i32)
     (i32.add (i32.add (global.get $uop_arena) (global.get $uop_map_off))
-      (i32.shl (i32.shr_u (i32.mul (local.get $eip) (i32.const 0x9E3779B1)) (i32.const 22))
+      (i32.shl (i32.shr_u (i32.mul (local.get $eip) (i32.const 0x9E3779B1)) (global.get $uop_map_shift))
                (i32.const 5))))
 
   ;; The way naming $eip, or 0.
@@ -5434,7 +5438,7 @@
       (then (call $uop_census_ev (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))))
     (call $uop_flush)
     (memory.fill (i32.add (global.get $uop_arena) (global.get $uop_map_off))
-                 (i32.const 0) (i32.const 0x8000))
+                 (i32.const 0) (global.get $uop_map_bytes))
     (memory.fill (call $uop_cut_slot (i32.const 0)) (i32.const 0) (i32.const 1024))
     (memory.fill (call $uop_icg_slot (i32.const 0)) (i32.const 0) (i32.const 2048))
     (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x3C00))
@@ -5629,23 +5633,35 @@
   ;; carved out of memory that held another thread's threaded code, so the map
   ;; is garbage until this clears it.
   (func $uop_set_arena (param $base i32) (param $size i32)
-    (local $big i32)
+    (local $big i32) (local $sc i32)
     ;; Up to 1MB (the main arena, a worker's 256KB) the layout is the fixed
     ;; $UOP_TAIL one. Bigger (A1's $UOP_ARENA_BIG): 8192 ranges and a start
     ;; bitmap of size/128, so the tail grows with the code it describes.
     (local.set $big (i32.gt_u (local.get $size) (i32.const 0x00100000)))
-    (global.set $UOP_RANGES_MAX (select (i32.const 8192) (i32.const 4096) (local.get $big)))
+    ;; size/384: 8192 at 3MB, and in step with it past that (§47's mapped
+    ;; arenas), so the range table never binds before the code area does.
+    (global.set $UOP_RANGES_MAX (select (i32.div_u (local.get $size) (i32.const 384)) (i32.const 4096) (local.get $big)))
     (global.set $UOP_STARTS_BYTES
       (select (i32.shr_u (local.get $size) (i32.const 7)) (i32.const 0x2000) (local.get $big)))
     (global.set $uop_arena (local.get $base))
+    ;; map sets: 1024 up to 6MB, then one doubling per doubling of the arena
+    (global.set $uop_map_shift (i32.const 22))
+    (local.set $sc (i32.div_u (local.get $size) (i32.const 0x300000)))
+    (block $d (loop $l
+      (br_if $d (i32.lt_u (local.get $sc) (i32.const 2)))
+      (global.set $uop_map_shift (i32.sub (global.get $uop_map_shift) (i32.const 1)))
+      (local.set $sc (i32.shr_u (local.get $sc) (i32.const 1)))
+      (br $l)))
+    (global.set $uop_map_bytes (i32.shl (i32.const 0x8000) (i32.sub (i32.const 22) (global.get $uop_map_shift))))
     (global.set $uop_code_bytes
       (i32.sub (local.get $size)
-        (i32.add (i32.add (i32.const 0x14000) (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12)))
+        (i32.add (i32.add (i32.add (i32.const 0xC000) (global.get $uop_map_bytes))
+                          (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12)))
                  (global.get $UOP_STARTS_BYTES))))
     (global.set $uop_temps_off (global.get $uop_code_bytes))
     (global.set $uop_wins_off (i32.add (global.get $uop_code_bytes) (i32.const 0x4000)))
     (global.set $uop_map_off (i32.add (global.get $uop_code_bytes) (i32.const 0x8000)))
-    (global.set $uop_ranges_off (i32.add (global.get $uop_code_bytes) (i32.const 0x10000)))
+    (global.set $uop_ranges_off (i32.add (global.get $uop_map_off) (global.get $uop_map_bytes)))
     (global.set $uop_cwmap_off (i32.add (global.get $uop_ranges_off)
                                         (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12))))
     (global.set $uop_starts_off (i32.add (global.get $uop_cwmap_off) (global.get $UOP_CWMAP_BYTES)))
@@ -5665,6 +5681,64 @@
       (select (global.get $UOP_ARENA_BIG_SIZE) (global.get $UOP_ARENA_SIZE)
               (i32.eq (local.get $want) (global.get $UOP_ARENA_BIG))))
     (i32.const 1))
+
+  ;; Arena-size study (docs/uop-tier-design.md §47): the main instance's arena
+  ;; mapped at runtime from the sparse backing pool, $mb MB, the way the
+  ;; software D3D arena maps its slot ($dra_map). The regions do not move and
+  ;; nothing changes until this is called (--input=B:uop-arena:MB); 0 goes
+  ;; back to the region arena --uop-opt picks and gives the span back.
+  ;; Answers the arena's wasm base, or 0 when the pool has no contiguous span
+  ;; or this is not the main instance.
+  (global $uop_arena_mapped (mut i32) (i32.const 0))   ;; guest base, 0 = none
+  ;; the region arena (base, size) the first mapping replaced
+  (global $uop_arena_home (mut i32) (i32.const 0))
+  (global $uop_arena_home_size (mut i32) (i32.const 0))
+  (func (export "set_uop_arena_mb") (param $mb i32) (result i32)
+    (local $bytes i32) (local $guest i32) (local $w i32) (local $old i32)
+    ;; a worker's arena is its tid slot: neither region arena nor a mapping
+    (if (i32.and (i32.eqz (global.get $uop_arena_mapped))
+          (i32.and (i32.ne (global.get $uop_arena) (global.get $UOP_ARENA))
+                   (i32.ne (global.get $uop_arena) (global.get $UOP_ARENA_BIG))))
+      (then (return (i32.const 0))))
+    (local.set $old (global.get $uop_arena_mapped))
+    (if (i32.eqz (local.get $mb))
+      (then
+        (if (i32.eqz (local.get $old)) (then (return (global.get $uop_arena))))
+        (call $uop_set_arena (global.get $uop_arena_home) (global.get $uop_arena_home_size))
+        (call $uop_arena_unmap (local.get $old))
+        (return (global.get $uop_arena))))
+    (if (i32.eqz (local.get $old))
+      (then
+        (global.set $uop_arena_home (global.get $uop_arena))
+        (global.set $uop_arena_home_size
+          (select (global.get $UOP_ARENA_BIG_SIZE) (global.get $UOP_ARENA_SIZE)
+                  (i32.eq (global.get $uop_arena) (global.get $UOP_ARENA_BIG))))))
+    (local.set $bytes (i32.shl (local.get $mb) (i32.const 20)))
+    (if (i32.ge_u (i32.load (global.get $MAPPED_VIEW_TABLE)) (global.get $MAX_MAPPED_VIEWS))
+      (then (return (i32.const 0))))
+    (local.set $guest (call $virtual_alloc_committed (local.get $bytes)))
+    (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
+    (local.set $w (call $g2w (local.get $guest)))
+    (if (i32.ne (call $g2w (i32.add (local.get $guest) (i32.sub (local.get $bytes) (i32.const 1))))
+          (i32.add (local.get $w) (i32.sub (local.get $bytes) (i32.const 1))))
+      (then
+        (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+        (drop (call $virtual_map_release_locked (local.get $guest)))
+        (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+        (return (i32.const 0))))
+    (call $mapped_view_register (local.get $guest) (local.get $bytes))
+    (global.set $uop_arena_mapped (local.get $guest))
+    (call $uop_set_arena (local.get $w) (local.get $bytes))
+    (call $uop_arena_unmap (local.get $old))
+    (local.get $w))
+  (func $uop_arena_unmap (param $guest i32)
+    (if (i32.eqz (local.get $guest)) (then (return)))
+    (if (i32.eq (local.get $guest) (global.get $uop_arena_mapped))
+      (then (global.set $uop_arena_mapped (i32.const 0))))
+    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (if (call $virtual_map_release_locked (local.get $guest))
+      (then (call $mapped_view_unregister (local.get $guest))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP)))
 
   ;; The enter op, first in the head block's threaded code. Its operand is
   ;; the program header. Anything it cannot vouch for falls through into the

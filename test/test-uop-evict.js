@@ -14,7 +14,10 @@
 //   - a guest store into a surviving program's code kills that program and
 //     the next run sees the new code (its ranges outlived the evictions
 //     around it);
-//   - --uop-evict=0 still flushes (the control policy).
+//   - --uop-evict=0 still flushes (the control policy);
+//   - an arena mapped from the backing pool (set_uop_arena_mb, the §47
+//     size study) holds the same set without evicting, computes the same,
+//     and set_uop_arena_mb(0) goes back to the region arena.
 // --wasm=PATH runs a given module.
 const assert = require('assert');
 const fs = require('fs');
@@ -76,7 +79,7 @@ function expect(i, eax, iters, patchedK = -1, patched = 0) {
   return eax;
 }
 
-async function scenario(wasm, evict, count) {
+async function scenario(wasm, evict, count, arenaMb = 0) {
   const m = await boot(wasm), { e, memory, exits } = m;
   const bytes = new Uint8Array(memory.buffer), wa = a => e.guest_to_wasm(a) >>> 0;
   const put = (a, b) => bytes.set(b, wa(a));
@@ -90,6 +93,14 @@ async function scenario(wasm, evict, count) {
   e.set_uop(1);
   e.set_uop_evict(evict);
   assert.strictEqual(e.get_uop_evict(), evict, 'evict setter');
+  const regionArena = e.uop_layout(0) >>> 0;
+  if (arenaMb) {
+    const w = e.set_uop_arena_mb(arenaMb) >>> 0;
+    assert(w && w !== regionArena, 'a mapped arena');
+    assert.strictEqual(e.uop_layout(0) >>> 0, w, 'the arena moved');
+    assert(e.uop_layout(1) > (arenaMb - 1) * 0x100000, 'code bytes scale with the arena');
+    assert.strictEqual(e.uop_jit_layout(3), Math.floor(arenaMb * 0x100000 / 384), 'ranges scale with the arena');
+  }
   const run = (i, eax0) => {
     bytes.set(le32(0), wa(stack));
     e.set_eax(eax0); e.set_ecx(ITERS); e.set_esp(stack); e.set_eip(head(i));
@@ -143,6 +154,14 @@ async function scenario(wasm, evict, count) {
     check(hi, 'after code write', hk, patched);
     st.afterWrite = 'ok';
   }
+  if (arenaMb) {
+    assert.strictEqual(e.set_uop_arena_mb(0) >>> 0, regionArena, 'back to the region arena');
+    // (loop 0 carries the code write above)
+    for (let i = 1; i < HOT; i++) { compile(i); check(i, 'region arena again'); }
+    // the pool span went back: mapping it again succeeds
+    assert(e.set_uop_arena_mb(arenaMb), 'remapped');
+    for (let i = 1; i < HOT; i++) { compile(i); check(i, 'remapped'); }
+  }
   return st;
 }
 
@@ -162,6 +181,11 @@ async function main() {
   console.log('evict=0', JSON.stringify(off));
   assert(off.flushes > 0, 'the control policy flushes');
   assert.strictEqual(off.evicted, 0, 'the control policy evicts nothing');
+  const big = await scenario(wasm, 1, COUNT, 12);
+  console.log('evict=1 arena=12MB', JSON.stringify(big));
+  assert.strictEqual(big.evicted, 0, 'a 12 MB arena holds the whole set');
+  assert.strictEqual(big.flushes, 0, 'and never flushes');
+  assert.strictEqual(big.live, COUNT, 'every program stays live');
   console.log('PASS uop evict');
 }
 
