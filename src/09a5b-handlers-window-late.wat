@@ -444,6 +444,20 @@
       (i32.and (local.get $arg4) (i32.const 1)) (local.get $arg2) (local.get $arg3)
       (local.get $arg4) (local.get $name_ptr))))
 
+  ;; WINDOWPLACEMENT's input length can cross independently live shared
+  ;; allocations just like its output DWORDs. Ordinary pointers retain gl32's
+  ;; mapping, fault and NULL-sink policy; shared bytes use their own authority.
+  (func $getwindowplacement_load_length (param $src i32) (result i32)
+    (if (result i32) (call $shared_heap_address (local.get $src))
+      (then
+        (i32.or
+          (i32.or (call $gl8 (local.get $src))
+            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 1))) (i32.const 8)))
+          (i32.or
+            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 2))) (i32.const 16))
+            (i32.shl (call $gl8 (i32.add (local.get $src) (i32.const 3))) (i32.const 24)))))
+      (else (call $gl32 (local.get $src)))))
+
   ;; 608: GetWindowPlacement(hWnd, lpwndpl) — 2 args stdcall
   ;; WINDOWPLACEMENT's normal rect describes the requested window, not the
   ;; desktop. MFC uses this for child layout too (Font Viewer sizes its sample
@@ -471,7 +485,7 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     ;; Windows WINDOWPLACEMENT is 44 bytes; reject before any output effects.
-    (if (i32.ne (call $gl32 (local.get $arg1)) (i32.const 44))
+    (if (i32.ne (call $getwindowplacement_load_length (local.get $arg1)) (i32.const 44))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
@@ -486,11 +500,14 @@
       (then
         (local.set $minimized (call $host_get_window_info (local.get $arg0) (i32.const 7)))
         (local.set $maximized (call $host_get_window_info (local.get $arg0) (i32.const 8)))))
+    ;; Reuse the checked LONG store for every field: admit each complete
+    ;; shared DWORD before its first byte store, retaining completed prefixes
+    ;; on a later fault. Do not prevalidate the whole structure.
     ;; length = 44
-    (call $gs32 (local.get $arg1) (i32.const 44))
+    (call $getwindowrect_store_long (local.get $arg1) (i32.const 44))
     ;; flags: WPF_RESTORETOMAXIMIZED (0x0002) when this icon will come back
     ;; maximized. That is the one thing an app cannot work out from showCmd.
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 4))
       (select (i32.const 2) (i32.const 0)
         (i32.and (i32.ne (local.get $minimized) (i32.const 0))
                  (i32.ne (local.get $maximized) (i32.const 0)))))
@@ -498,16 +515,16 @@
     ;; It was the constant 1, so an app restoring its own window from its saved
     ;; placement — how Win9x apps persist "start maximized" — always came back
     ;; normal no matter what it had been.
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 8))
       (select (i32.const 2)
         (select (i32.const 3) (i32.const 1) (local.get $maximized))
         (local.get $minimized)))
     ;; ptMinPosition = (0,0)
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 12)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 16)) (i32.const 0))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 12)) (i32.const 0))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 16)) (i32.const 0))
     ;; ptMaxPosition = (-1,-1)
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (i32.const -1))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 24)) (i32.const -1))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 20)) (i32.const -1))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 24)) (i32.const -1))
     ;; Preserve the emulator's current-rectangle policy: parent-client for
     ;; children, screen for top-level windows. A foreign child has no local
     ;; parent/control row. Read its owner's packed USER geometry rather than
@@ -558,10 +575,10 @@
         (local.set $right (i32.load offset=8 (local.get $rect)))
         (local.set $bottom (i32.load offset=12 (local.get $rect)))
         (call $heap_free (local.get $rect_guest))))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 28)) (local.get $x))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 32)) (local.get $y))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 36)) (local.get $right))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 40)) (local.get $bottom))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 28)) (local.get $x))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 32)) (local.get $y))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 36)) (local.get $right))
+    (call $getwindowrect_store_long (i32.add (local.get $arg1) (i32.const 40)) (local.get $bottom))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )

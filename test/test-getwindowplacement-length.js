@@ -144,9 +144,9 @@ async function main() {
         if(!valid) {
           check(name+' state/allocation/callback atomicity',()=>assert.deepEqual(after,old));
           // Keep the existing renderer-only admission lookup. Shared buffers
-          // also require one read-only authority call for the length DWORD.
+          // also require four read-only byte calls for the length DWORD.
           const allowed = e.wnd_lookup_live(h)||h===0x10000?[]:[['get_window_info',h,4]];
-          if(out.label.startsWith('HEAP_SHARED'))allowed.push(['shared_heap',10,out.p|0,4,0,0]);
+          if(out.label.startsWith('HEAP_SHARED'))allowed.push(...Array.from({length:4},(_,i)=>['shared_heap',10,(out.p+i)|0,1,0,0]));
           check(name+' admission/length reads only; no host window effects',()=>assert.deepEqual(effects,allowed));
         }
       }

@@ -537,3 +537,10 @@ lifetime mutations are RED. Evidence:
 This generic API repair makes no claim about Lords2 System Test clipping or
 historical prompt geometry. Its dynamic layout still needs a real Windows 98
 VM reference; no original layout qualification was run for this repair.
+
+## GetWindowPlacement shared caller storage
+
+All eleven caller DWORDs, including the input length, support valid bytes
+crossing independent shared allocations while preserving per-DWORD fault
+atomicity and completed-field order. See the [cause, bounded public-PE matrix
+and retained invalid-pointer limits](re-notes/getwindowplacement-valid-shared-splits-20261213.md).
