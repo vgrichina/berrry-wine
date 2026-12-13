@@ -3357,3 +3357,17 @@ tracked live processes. No closed endpoint was reused. The subsequent detached
 `browser-02` scope completed normally with exit 0 and `leaked:false`; all 29
 tracked process identities were independently nonlive afterward. No benchmark
 box was created (box ID/state/expiry/stop receipt are null).
+
+### Bounded first-quest attempt, 13 December 2026
+
+Current published module `76018fbe…` reaches the second visible Prophet circle
+through three ordinary right-click orders, following visible movement and
+camera hints. Thrall remains at 500/500 HP and 285/285 mana. Before/after F9
+panels retain the same Find The Prophet quest and both objectives: no quest
+update/completion or combat is verified. No emulator blocker or production fix
+was established. The sole browser closes with native exit 1 because the
+task-local quit helper attempts an already-released mouse-up before Stop All;
+all 25 tracked PIDs are absent, but normal Stop/memory/render/audio ACKs are
+unavailable. No closed endpoint was reused. See the
+[route, source/media pins, captures and closure limits](warcraft3-prologue-first-quest-20261213.md)
+and `scratch/runs/warcraft3-prologue-first-quest-20261213T4884/`.
