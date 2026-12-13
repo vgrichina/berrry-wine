@@ -7455,9 +7455,277 @@ seeds × 500), `test-uop-sse-scalar-nan`, `test-sse-fast-handlers`,
 ### 44.7 Left
 
 - x87 register moves (FXCH, FLD/FST(P) ST(i)) at 108-145 host
-  instructions: the image contract (44.2).
+  instructions: the image contract (44.2). §45 tried a global
+  "extended may be live" flag: exact, but a loss. The cost is the state
+  each move updates, not the proof.
 - MMX: Deus Ex's MXOP/LDX64 arms are 68% of its weighted static cost.
   Per-op dynamic cost was not measured here (xop-cost.js has no MMX
   shapes yet).
 - CMPPS / MOVMSKPS native (11% of UT2003's remaining non-native SSE).
 - GTA III was not run (snapshot route not set up on this box).
+
+## 45. x87 register moves under an "extended may be live" flag (2026-12-13)
+
+§44.2 left the x87 register moves (FXCH, FLD ST(i), FST/FSTP ST(i)) at
+108-228 host instructions each, against about 29 for an integer µop. Each
+move had to prove, per slot, that the 80-bit image could be derived from
+the f64. This section replaces that per-slot proof with one global flag,
+in both the threaded 06 FPU and the µop tier. Evidence:
+`scratch/runs/20261213T0900Z-uop-x87img/`.
+
+### 45.1 The contract
+
+A physical slot p holds three things:
+
+- an f64;
+- an optional exact-integer shadow (`+64+p*8`, bit p of `$fpu_raw_tag`);
+- an optional 80-bit image (mantissa in the MMX file, SE word, and bits p
+  (valid) and 8+p (stale) of the mask at `$fpu_image_base+16`).
+
+A stale image is the *derivation* of the f64 (`$phys80_materialize`'s
+f64 branch). If a raw shadow is live, the derivation comes from the
+shadow instead.
+
+`$fpu_ext` = 0 promises, for every **tagged** slot p:
+
+1. a valid image is the derivation of the f64 (`$phys80_derived_eq`);
+2. a live shadow is an integer with |raw| ≤ 2^53 and
+   `f64(raw)` equal to the f64 bit for bit (so -0 never carries raw 0).
+
+Under that promise the slot's 80-bit value is a function of its f64 alone.
+A move can copy the f64 (and the shadow word and bit, which are then
+redundant but kept so that both tiers leave the same state), and leave the
+destination's image stale. The destination then derives the bytes the
+source would have shown, and `$phys80_copy` would have published those same
+bytes. The move does not need to look at the image. The cheap path
+(06's `x87-mv-cheap`, 07d's `ux-mv-cheap`) needs:
+
+- `$fpu_ext` = 0;
+- the source slot tagged;
+- the source f64 neither a denormal nor a NaN other than the default QNaN.
+
+The class test keeps the older proof's exclusions. The NaN half is needed:
+`$phys80_copy` writes the destination's f64 by decoding the image, and
+decoding canonicalizes a NaN payload, so the exact path changes the f64
+(s1 in 45.3 is caught). The denormal half is redundant, because the decode
+goes through `$host_math_pow2`, which is exact (s2 is not caught). It costs
+a few instructions. Anything else takes the pre-§45 path: `$fpu_mv_exact` /
+`ux-mv-bad`, then `$phys80_copy` / exchange.
+
+**Raised (set to 1)** by every write that could break 1 or 2:
+
+- `$phys80_publish` of an image that is not the derivation (FLD m80 of a
+  full mantissa, PC=64 results, FSQRT/FPREM/transcendental images,
+  constants with a 64-bit mantissa);
+- tier FILD m64 with |y| > 2^53;
+- `$fpu_raw_audit`, which runs after the shadow setters, `$phys80_sign`,
+  `$phys80_copy` and `$phys80_exchange`, and raises when a live shadow is
+  not exactly its f64;
+- every way a slot becomes tagged without a value write:
+  `$fpu_unpack_tag_word` (FLDENV/FRSTOR/FXRSTOR), `$mmx_enter` / `mx-enter`
+  and the 06c tag-255 forms;
+- the win16 bridge's image restore.
+
+**Cleared (set to 0)** in one place only: `$fpu_ext_rescan`, called from
+`$phys80_sync` at every host return. It walks the tagged slots and
+re-checks 1 and 2. It does not run while an MMX write is pending
+(`$mmx_pend`), because the image is then the MMX register, not a derivation.
+A new thread starts with 0: every slot is zero, which is its own derivation.
+
+Untagged slots are outside the contract. FFREE, EMMS and pops leave stale
+f64s, shadows and images behind, and a slot can only rejoin the contract
+by a value write (which publishes or derives) or through a tagging path
+that raises. Fuzz case 291 (45.3) was this gap: a shadow copied out of an
+empty slot by `$phys80_copy`. The audit after the copy closes it.
+
+**The precision control (PC) does not enter the contract.** 06 and the tier
+compute in f64 whatever PC says, and round to PC when they publish. A PC=64
+result whose image carries bits beyond the f64 is a non-derived publish,
+so it raises. A PC=53/24 result is derived. The flag therefore tracks
+*values*, not the control word. The owner's "PC=64 raises" is covered
+whenever PC=64 matters, and code that sets PC=64 but only moves f64-exact
+values (Delphi's 0x1332 default) stays on the cheap path. The census
+(45.4) still counts µops by PC for reference.
+
+### 45.2 B: `--x87-double` (opt-in, inexact by design)
+
+`--x87-double` (or app policy `x87Double: true` in `lib/apps.js`) sets
+`$x87_double`, which makes every register move take the cheap path
+whatever the flag says. A move of an extended value then drops the bits
+beyond the f64. It is guest-visible, so it stays in the snapshot
+fingerprint (snapshot.md, Translation-only). No app sets it.
+
+### 45.3 Exactness evidence
+
+The new `test/test-x87-image-fuzz.js` runs random sequences of:
+
+- FLD/FST(P)/FXCH ST(i), FLD m80 / FSTP m80 round trips (f64-exact, full
+  mantissa, m80 denormal, NaN payload, out of f64 range, f64-denormal
+  range, ±Inf, >2^53 integers), FILD m64, FCHS/FABS, arithmetic,
+  FLDZ/FLD1 constants;
+- FLDCW flips across 0x037f / 0x027f / 0x007f / 0x0f7f / 0x1332 (Delphi) /
+  0x0e7f, mid-sequence;
+- FNSAVE / FRSTOR of earlier saves, FNSTENV, FLDENV of an earlier save
+  with a random tag word, FFREE, EMMS, MOVQ to MMX.
+
+It compares the default build against `set_fpu_ext_pin(1)`, which holds
+the flag at 1 so every move takes the pre-§45 path, in three modes:
+block, single-stepped (06 alone), and tier loops (threaded pre → tier body
+×3 → threaded tail). The digest covers outputs, saves, MMX, the f64 file,
+the mask/SE/shadow metadata, TOP, tags, SW, EAX and all eight registers as
+m80 (FNSAVE). With `X87_IMAGE_REF=<base wasm>` it also compares against
+the pre-§45 build. It asserts that both flag states are reached and that
+the tier loops are entered.
+
+PASS: 600 cases (288 with the flag live at the end, 312 clear, 91 tier
+loops all entered), and 500 cases against the base build.
+
+Sabotages (one anchored edit each, `scripts/sabotage2.js`, logs in
+`sabotage/`):
+
+| sabotage | image fuzz (600) | lazy fuzz |
+|---|---|---|
+| s1 06 class test ignores NaN payloads | caught (8) | not caught |
+| s3 non-derived publish does not raise | caught (93) | caught |
+| s4 no shadow audit after `$phys80_sign` | caught (4) | caught |
+| s5 rescan skips the image check | caught (107) | caught |
+| s7 06 cheap move ignores the source tag | caught (153) | caught |
+| s8 rescan checks no slot's image | caught (107) | caught |
+| s9 no shadow audit after `$phys80_copy` | caught (1) | not caught |
+| s10 `$fpu_unpack_tag_word` does not raise | caught (17, needs the FLDENV generator) | not caught |
+| s2 07d class test ignores denormals | not caught: redundant (pow2 exact) | |
+| s6 tier FILD m64 > 2^53 does not raise | not caught: redundant (the shadow travels with the value and derives exactly) | |
+
+### 45.4 Step 0 census: how often is the flag clear?
+
+`tools/uop-prog-dump-preload.cjs` now records `hist.x87`: µops 88-107
+executed, bucketed by `$fpu_ext` and PC=64 (`uop_hist_stat` k=3..6).
+These are the tagged-slot builds' census windows (`wl.sh dump`; GTA III
+`g3dump.sh`, 100 batches after the snapshot + 2000), in
+`box/out/census-x87.txt`:
+
+| workload | x87 µops | flag clear, PC 53/24 | flag live | PC=64 (clear / live) | moves 102 / 103 / 104 |
+|---|---|---|---|---|---|
+| UT2003 | 89.2M | 5.95M (6.7%) | 83.3M (93.3%) | 0 / 0 | 5.96M / 3.43M / 4.14M |
+| GTA III | 0.49M | 0.45M (92.9%) | 34k (7.1%) | 0 / 0 | 23k / 3.7k / 43k |
+| Deus Ex | 30.1M | 9.38M (31.1%) | 12.2M (40.4%) | 2.74M / 5.83M | 1.64M / 2.48M / 0.26M |
+| Spelunky Classic | 1.51M | 0.20M (13.5%) | 1.24M (82.0%) | 15k / 53k | 17k / 0 / 0 |
+| StarCraft | 0 | | | | |
+
+The flag is live for most x87 work in UT2003, Deus Ex and Spelunky.
+`$fpu_ext_rescan` runs only at host returns, and one tagged slot whose
+value is extended (or whose shadow is not exactly its f64) keeps the flag
+live until that slot is popped or overwritten *and* a host return comes.
+The rule is per frame, not per move. The first, untagged build was worse
+(Deus Ex 69%, Spelunky 85% live): empty slots' leftovers held it up.
+
+### 45.5 Per-op cost
+
+`xop-cost.js`, V8 x86-64 `--no-liftoff`, host `instructions:u` per loop
+copy, 2 reps each, Boat box. Base is `bc7407218`, §45 is the final tree.
+The bench keeps the flag clear, so §45's moves run the cheap path:
+
+| shape | base | §45 (cheap first) | variant: old proof first, flag rescues |
+|---|---|---|---|
+| xbase (loop) | 133.3 | 131.8 | 132.4 |
+| FXCH ST(1) | 279.0 (+145.7) | 284.6 (+152.8) | 306.8 (+174.4) |
+| FLD ST(1) + FSTP ST(2) | 360.1 (+226.8) | 370.1 (+238.3) | 371.1 |
+| FST ST(2) | 241.5 (+108.2) | 247.8 (+116.0) | 245.8 |
+| FADD ST,ST(1) (untouched) | 242.0 | 241.4 | 241.9 |
+| FLD m32 + FSTP m32 (untouched) | 287.0 | 287.7 | |
+
+The moves got 6-11 instructions *dearer*. The guard is not where the cost
+is. Probes on the earlier build (`box/out/xcost-probe*.tsv`; the table
+above is `box/out/xcost2.tsv` and `xcost-y.tsv`), FXCH over xbase:
+
+- an empty arm: +13;
+- only the f64 swap: +25;
+- f64 swap and the shadow swap: +48;
+- f64 swap and the mask read-modify-write: +50;
+- guard and swap: +82;
+- the full arm: +138.
+
+Every piece of state the arm touches costs 20-30 instructions in
+`$uop_fast`. That function is large enough that V8 reloads `$fpu_base`,
+`$fpu_image_base` and the globals for each access, and spills around each
+`if` (§44.2 saw the same when it hoisted the bases). Replacing the per-slot
+proof (a slot load, a class test and two mask bits for a stale image) with
+a flag test, tag test and class test saved nothing. The extra code made the
+whole arm a few instructions dearer. The proof-first variant adds the
+rescue path behind the proof and is dearer still.
+
+### 45.6 Games (fixed work, `--branch-clock`, perf `instructions:u` over the window)
+
+Interleaved arms, order rotated per rep, 3 reps, one Boat box (x86-64,
+V8). `m` is base `bc7407218`, `n` is the same tree again (null arm), `x` is
+A (§45 default) and `xd` is A with `--x87-double` (B). The windows are
+`wl.sh`'s: UT2003 1500:1800, Deus Ex 1600:1990, and GTA III 215000:217000
+from per-arm snapshots at batch 214000. Medians are in G host
+instructions, and every arm of a workload ran the same guest blocks.
+`box/out/ab-*.tsv`:
+
+| workload | m | n (null) | x = A | xd = B | A vs m | B vs m |
+|---|---|---|---|---|---|---|
+| UT2003 | 176.39 | 176.39 | 178.85 | 176.68 | **+1.39%** | +0.17% |
+| Deus Ex | 274.55 | 274.44 | 278.11 | | **+1.30%** | |
+| GTA III | 10.57 | 10.47 | 10.46 | 10.77 | -0.6% (noise: m/n spread 1-5%) | +1.9% (own snapshot) |
+| Spelunky Classic (guard) | 379.14 | 379.14 | 379.95 | | +0.21% (1 rep) | |
+| StarCraft (guard) | | | | | not run: 0 x87 µops in the tier (45.4) | |
+
+UT2003 and Deus Ex are clean: the null arm is within 0.04%, and A is
+1.3-1.4% *more* work on every rep. The cause is the census in 45.4. The
+flag is live for 60-93% of their x87 work, so a move first fails the cheap
+test and then runs the old proof, which is strictly more work than base.
+Each host return with the flag live also runs `$fpu_ext_rescan` (eight
+slots, `$phys80_derived_eq` on each valid image) and usually fails.
+
+B, which skips every test and the rescan's effect on moves, is back at
+base (+0.17%) and so 1.2% under A. It is not under base, because the moves
+it frees were never the cost (45.5). GTA III's window is too short for its
+noise (11 G instructions, with m and n 1-5% apart across reps). Its B arm
+needed its own snapshot, booted with `--x87-double`, so its guest state
+differs, and it shows nothing measurable either way.
+
+### 45.7 Native code
+
+`tools/wasm-native.js`, bytes and call instructions, base → §45:
+
+| function | arm64 SM Ion | arm64 V8 TurboFan | x86-64 SM Ion | x86-64 V8 TurboFan |
+|---|---|---|---|---|
+| `$uop_fast` | 23584 → 24224 B, 0 → 0 | 19616 → 20384 B, 6 → 6 | 25438 → 26310 B, 1 → 0 | 24576 → 25280 B, 6 → 8 |
+| `$th_fpu_reg` | 5780 → 6404 B, 15 → 15 | 16160 → 16704 B, 103 → 103 | 5038 → 5798 B, 22 → 22 | 16448 → 17152 B, 102 → 102 |
+
+`$uop_fast` grows 2.7-3.9% for three cheap paths, and V8 x86-64 gains two
+out-of-line calls. 06's cheap paths are inline, but the old
+`$fpu_mv_exact` call stays behind them, so the call count does not move.
+
+### 45.8 Verdict
+
+**Not landed.** A is exact (45.3), but it is a loss: +1.3-1.4% host
+instructions on UT2003 and Deus Ex, and 6-11 more per move in the
+microbench. B is not a gain over base either. B is inexact by design, so
+it would need a win to justify it. The patch stays in the evidence run
+(`scripts/x87img.patch`, with `x87img-y.patch` the proof-first variant)
+together with the fuzz test, which needs the patch's
+`set_fpu_ext_pin` export.
+
+What this rules out, and what is left:
+
+- **A flag cannot make the moves cheap.** The per-move cost is the state
+  each move must update: the f64 swap or copy, the shadow word and bit,
+  the image-mask read-modify-write, and C1. That state costs 20-30
+  instructions apiece in `$uop_fast`'s register allocation. Even the
+  flag/tag/class guard for two slots measured +57 over the bare swap,
+  about what the per-slot proof it replaced had cost. An FXCH near an integer µop (~29) needs
+  the state itself to shrink: for example, one combined per-slot
+  "derived" bit in a register-resident word in place of three bookkeeping
+  words, or the shadow folded into the f64 when it is exact. That is a
+  representation change across 06, 06c and the tier, not a guard.
+- **The flag's coverage is per frame.** One extended or shadowed tagged
+  slot holds it for everything until a host return proves it again. A
+  per-slot version is exactly the old proof.
+- **PC is irrelevant to exactness here.** Both tiers compute in f64. What
+  matters is whether a *value* is extended, so the census's PC=64 buckets
+  (Deus Ex 28%, Spelunky 4.5%, Delphi 0x1332) do not change the analysis.
+- `test-delphi-fold` fails on main as before ("set_gm_fold(0xFF) kept ff,
+  want 7f"), with and without this patch.
