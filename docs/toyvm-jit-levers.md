@@ -396,6 +396,70 @@ does not.
 on Tyrian, and the other four games were not measured. The tier and loopfn
 stay opt-in.
 
+## Fourth round: structured loop functions, the tier's JS cost, full A/B
+
+December 13 (agent toyvm-regs). Evidence: `scratch/runs/20261213-toyvm-regs/`
+(`ab/` rows and summary, `prof/` perf profiles, `native/` x64 listings).
+
+**Structured nesting.** `loopfnWat` used to emit one `loop` around a
+`br_table` over the blocks whenever the body was more than one simple loop.
+That was DOOM's 0x171e0f store loop. It now follows Ramsey's "Beyond
+Relooper": RPO, dominators, back edges and merge nodes become nested wasm
+`loop`/`block`s, and only irreducible graphs keep the `br_table`. On x64
+(box, `native/t0` before and `native/t1` after), the DOOM loop shrinks:
+
+| engine | x64 instructions | frame accesses (`rsp`/`rbp`) |
+|---|---|---|
+| TurboFan | 779 -> 567 | 234 -> 145 |
+| Ion | 822 -> 667 | 249 -> 208 |
+
+The other two DOOM heads were already single loops, and their code is
+unchanged.
+
+**But spills were not DOOM's cost.** A `perf record` of the DOOM window
+(box, `prof/v0`) puts the loop functions at about 0.2% of samples: about 120M
+guest instructions that L1 had run in about 330 samples. The arm's +27% was
+all JavaScript and V8:
+- TurboFan/Maglev compiling the tier's own JS (the optimizer, the lowering,
+  WATX), mostly on the V8Worker thread: +950 samples.
+- Megamorphic ICs and `Map`/`Set` builtins: +680 samples.
+- The tier's per-slice `at()`/`keep()`: about 300 samples.
+
+Four changes cut it, all without changing behaviour. The loopfn wasm is
+byte-identical, and the A/B ends with the same RAM hash and dispatch count.
+1. `at()` asks a numeric ip index (`HeadMap.ips`) before it builds the
+   `cs:ip` string key. Almost no slice stands at a head.
+2. `keep()` walks a flat array of held blocks, rebuilt only when a head or a
+   hold changes, instead of the heads' `Map` and hold arrays at every slice.
+3. `liveIn` (the loop function's liveness) uses bit sets.
+4. With planar VGA on, `at()` builds a head again at its first entry, so the
+   install-time compile was always thrown away. It is no longer made
+   (`h.deferred`). DOOM's loopfn compiles went from 38 to 20.
+
+**Full A/B** (box, 4-core x86-64, `ab2.js`, 3 interleaved reps, median,
+window from `--lever-from`). `base:` is the tree before this round. Every
+arm is exact on all six games.
+
+| arm vs L1 (instructions:u / host CPU) | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| L1 (`off`), G insns | 51.9 | 26.6 | 25.1 | 27.5 | 92.8 | 34.3 |
+| `all` (E1) | +38.4% / +49.9% | -11.5% / -19.0% | +1.2% / -1.8% | +0.8% / -2.2% | +0.1% / +0.8% | +0.4% / +2.3% |
+| `all@loopfn`, before | +20.3% / +33.4% | -31.9% / -28.8% | +3.1% / +3.8% | +0.8% / -0.4% | +0.1% / +1.9% | +0.4% / +3.2% |
+| `all@loopfn`, now | **+13.6% / +21.1%** | **-33.6% / -37.0%** | -0.7% / -2.8% | +0.8% / -2.8% | +0.2% / +3.2% | +0.4% / +2.5% |
+
+- Scorch, Quake and Jazz install no head: Scorch's loops are L1 spins, and
+  the other two run paged code. Their deltas are the hook's own cost and
+  noise.
+- Duke3D goes from a loss to flat.
+
+**Default decision: loopfn stays opt-in.** It still loses on DOOM. The
+remaining +13.6% is not in the generated code. A second profile (`prof/v2`)
+still shows about +740 samples of V8 compiling the tier's JS and +440 of
+ICs, against a -370-sample gain in wasm. That is warm-up of a large JS
+optimizer, paid in every process and large in a 13-second window. Closing it
+needs a cheaper build (fewer passes before the first entry, or the optimizer
+in wasm), not better register allocation.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
