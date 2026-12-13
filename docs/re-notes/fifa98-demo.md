@@ -957,3 +957,15 @@ one Friendly click. The new Friendly wait uses a menu-only classifier lacking
 passes retained-image and finite exported-helper checks offline only. No
 Team Select confirmation, Digit1, player response, emulator RED or production
 fix follows; no second original runs. Stop and 32 recorded PID absences pass.
+
+## 2026-12-13 integrated confirmation reaches Controller Select and Digit1
+
+[The 4880 integrated-route run](fifa98-integrated-route-first-player-20261213.md)
+checks the actual exported route with retained real screens before launch. Its
+single original completes the corrected Team Select confirmation and one
+103.795 ms Digit1 pulse on verified Controller Select, with actual owner
+DOWN/UP returns. All four assignment rows remain blank and Ready is not
+visible. The finite review window ends without Ready/Play or directional
+input; keyboard assignment and player response remain unverified. No emulator
+RED, production fix or second original follows; Stop and 30 recorded PID
+absences pass.
