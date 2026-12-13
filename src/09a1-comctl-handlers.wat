@@ -1924,7 +1924,9 @@
                 (i32.eqz (local.get $arg1))))))
       (then (i32.store (global.get $reg_base) (i32.const 0)))
       (else
-        (if (i32.ge_u (call $gl32 (local.get $arg4)) (i32.const 36))
+        ;; Shared authority grants may meet inside cbSize, before the full
+        ;; header gather. Keep ordinary scalar/fault behavior unchanged.
+        (if (i32.ge_u (call $computer_name_load32 (local.get $arg4)) (i32.const 36))
           (then
             (if (local.get $arg2)
               (then
@@ -1944,7 +1946,7 @@
                           (br_if $copied (i32.ge_u (local.get $i) (local.get $arg2)))
                           (i32.store16 (i32.add (local.get $text)
                               (i32.shl (local.get $i) (i32.const 1)))
-                            (call $gl16 (i32.add (local.get $arg1)
+                            (call $system_filetime_read16 (i32.add (local.get $arg1)
                               (i32.shl (local.get $i) (i32.const 1)))))
                           (local.set $i (i32.add (local.get $i) (i32.const 1)))
                           (br $copy)))))))))
