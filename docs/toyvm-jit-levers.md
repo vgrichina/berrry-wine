@@ -460,6 +460,98 @@ optimizer, paid in every process and large in a 13-second window. Closing it
 needs a cheaper build (fewer passes before the first entry, or the optimizer
 in wasm), not better register allocation.
 
+## Fifth round: the build without WATX, fewer optimizer runs
+
+December 13 (agent toyvm-build). Evidence: `scratch/runs/20261213-toyvm-build/`
+(`ab-final/` rows and summary, `tests-t4/` the exactness set, `heads4`/`heads5`
+per-head census, `prof/` and `topt/` profiles).
+
+**Where DOOM's loss was.** A perf profile split by thread showed the loopfn
+arm with 13.6% of its samples on V8Worker, against 1.3% for `off`. By symbol
+group, the arm added:
+
+| what | samples |
+|---|---|
+| V8 compiler | +1049 |
+| builtins and ICs | +591 |
+| other native | +371 |
+| JS | +330 |
+| GC | +135 |
+| wasm TurboFan | -505 |
+
+`node --trace-opt` puts the JS compile time at 674 -> 1357 ms. The extra
+time went to the optimizer's passes and to WATX. WATX costs about 10 ms of
+CPU per loop function: 168 ms for DOOM's 20 functions.
+
+The tier's gain per step is about the same in every game: about 2 ns per
+step in DOOM and 3.3 ns in Tyrian. DOOM loses because its 13-second window
+cannot pay back a fixed cost of about 1 s.
+
+**Changes.** None of them changes behaviour. Every A/B arm ends with the same
+RAM hash and dispatch count.
+
+1. **`tools/toyvm/wasm-asm.js`.** This one-pass assembler turns the folded
+   text `loopfnWat` writes into module bytes, so the loop function no longer
+   goes through WATX.
+   - Its code section is byte-identical to WATX's:
+     - for every engine op (`test/test-toyvm-wasm-asm.js`, 850 ops);
+     - for all 37 DOOM and Duke3D loop modules dumped from real runs.
+   - It is 3-4x cheaper: 75 ms against 250 ms over those 37 modules.
+   - It throws on any form it does not know, `align=` included.
+2. **No optimizer run at install while planar mode is on.** Round four
+   stopped compiling those builds, but `OPT.build` and the lowering still ran
+   at install and were then thrown away. The window now only discovers the
+   loop and checks for self-patching. The rest runs once, at the head's first
+   entry. DOOM: 38 -> 20 optimizer runs.
+3. **`rewrite()` and the `getr`/`putr`/`gets` lowering set fields to
+   `undefined` instead of using `delete`.** A delete moves an op to dictionary
+   mode, so every later pass's loads of it were megamorphic.
+4. **The per-slice `uopChain` asks its deciding test first.** Before, each
+   slice made eight host calls. The tests only read state, so their order
+   changes nothing. `uop-lever-hook.js` also times slices with
+   `performance.now()` instead of two BigInts.
+
+**Full A/B** (box, 4-core x86-64, `ab2.js`, 3 interleaved reps, median).
+`base:` is main at 114121222, which already has dos-guardcost.
+
+| all@loopfn vs off (instructions:u / host CPU) | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| L1 (`off`), G insns | 50.4 | 26.5 | 24.9 | 26.9 | 91.8 | 34.4 |
+| `all` (E1) | +33.2% / +35.9% | -13.1% / -22.5% | +1.2% / +0.4% | +0.6% / +1.0% | +0.4% / +1.2% | 0% / -4.2% |
+| `base:all@loopfn` | +15.1% / +20.5% | -32.7% / -30.1% | +1.3% / +1.3% | +1.0% / -1.7% | +0.4% / +5.1% | +0.1% / +2.5% |
+| `all@loopfn`, now | **+11.0% / +13.1%** | **-34.8% / -36.3%** | +1.2% / -2.6% | +0.7% / -0.8% | +0.4% / +5.3% | +0.1% / +0.9% |
+
+- Every arm is exact on all six games.
+- Host CPU is the noisier column. The exactness tests ran on the box during
+  rep 0, and the three base and new `off` arms differ by up to 10% CPU with
+  the same instruction count.
+- **`off` vs `base:off`** (did dos-guardcost or this round move L1?):
+  - DOOM, Tyrian, Scorch, Quake and Jazz differ by 0.0-0.4% in instructions.
+  - Duke3D reads +2.3%, but its `off` arm has two modes, about 24.35G and
+    about 24.92G, and both trees hit both. This is one of them: base
+    rep 2 is 24.92G, and new rep 0 is 24.51G.
+  - So Duke3D's run-to-run spread is about 2.3% in instructions.
+    dos-guardcost's Duke3D +0.31% was measured at window 512 and never
+    rerun at 64. That spread is too wide for 3 reps to confirm or refute it.
+- Exactness set on the box, final tree: `wasm-asm`, `uop-irq`, `uop-live`,
+  `uop-only`, `uop`, `uop-locals` and `paged-compiled` all return rc=0.
+
+**Default decision: loopfn stays opt-in.** DOOM fell from +15.1% to +11.0%
+in instructions, against the same session's base, but that is still a
+loss. What remains is still warm-up of the optimizer's JS:
+- DOOM's 20 optimizer runs cost 240-340 ms;
+- `constprop` and `forwardFlags` take about 60% of that;
+- V8 compiles those passes in every process.
+
+A head that pays back in a 13-second window needs one of:
+- the optimizer itself in wasm;
+- a cheap first build (promote plus straight lowering) with the full passes
+  only for heads that stay hot;
+- a minimum-value gate. 7 of DOOM's 15 heads run under 1M steps in the
+  window.
+
+None of these is built.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
