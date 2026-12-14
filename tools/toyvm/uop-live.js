@@ -74,7 +74,8 @@ function envFromKey(key, mask) {
 class UopLive {
   constructor({ session, vm, sampleAfter = 0, profileFor = 2e6, top = 4, minShare = 0.03,
     maxRebuilds = 16, every = 0, maxHeads = 16, judgeAfter = 256, minPerEntry = 200, bailEvery = 64,
-    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', coldSteps = null, maxCold = 64, log = () => {} }) {
+    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', coldSteps = null, maxCold = 64,
+    ctlLimits = {}, log = () => {} }) {
     this.session = session;
     this.vm = vm;
     this.cache = session.cache;
@@ -141,27 +142,53 @@ class UopLive {
     // Heads' images (writeImg), bump-allocated, compacted when full.
     this.imgAt = isa.UOP_IMG;
     this.imaged = new Set();
+    // THE CONTROL PAGE'S LIMITS. Every table there has a fixed size, and a
+    // game must never stop on one: a head past the head table is not
+    // promoted, a head whose held blocks would overflow the held-block table
+    // is passed over (and tried again in a later window, when demotions may
+    // have made room), and the window's sample list is drained into JS
+    // whenever it reaches its length. All three leave the guest on L1,
+    // which is exact. `ctlLimits` ({ heads, keep, samples }) lowers them, so
+    // a test can reach each one (test-toyvm-uop-limits.js); `evictOnly`
+    // skips the checks before an install, so the table writes themselves
+    // meet the limit and evict the newest head instead (syncCtl).
+    const lim = (v, max, min) => Math.max(min, Math.min(max, v === undefined ? max : v | 0));
+    this.ctlHeads = lim(ctlLimits.heads, isa.UOP_HEADS_MAX, 0);
+    this.ctlKeep = lim(ctlLimits.keep, isa.UOP_KEEP_MAX, 0);
+    this.ctlSamples = lim(ctlLimits.samples, isa.UOP_SLIST_MAX, 1);
+    this.ctlPrecheck = !ctlLimits.evictOnly;
+    this.stats.ctlFull = { heads: 0, keep: 0, drains: 0, evicted: 0 };
     const w = this.arena;
     w[(isa.UOP_CTL) >> 2] = 0; w[(isa.UOP_CTL + 4) >> 2] = 0;
     w[(isa.UOP_CTL + 8) >> 2] = 0; w[(isa.UOP_CTL + 12) >> 2] = 0;
     w[(isa.UOP_CTL + 16) >> 2] = H.jmp_syn;
+    w[(isa.UOP_CTL + 24) >> 2] = this.ctlSamples;
     w.fill(0, isa.UOP_SAMP >> 2, (isa.UOP_SAMP >> 2) + 2 * isa.UOP_SAMP_SLOTS);
   }
 
   // Write the heads and their held blocks into the module's tables, in the
   // heads' order (at() maps a slot back through headArr). Run whenever a head
   // or a hold comes or goes.
+  // Past a table's limit (install checks first, so only with evictOnly or a
+  // path that skipped the check) the newest head is demoted -- the one whose
+  // install or holds made the overflow -- and its demotion writes the tables
+  // again: a demotion is an ordinary, exact way for a head to go.
   syncCtl() {
     const w = this.arena;
     const hs = [...this.heads.values()];
-    if (hs.length > isa.UOP_HEADS_MAX) throw new Error(`uop-live: ${hs.length} heads, the module's table holds ${isa.UOP_HEADS_MAX}`);
+    const { recs, words } = this.keepList();
+    if (hs.length > this.ctlHeads || recs.length > this.ctlKeep) {
+      let x = hs[hs.length - 1];
+      if (hs.length <= this.ctlHeads) for (let i = hs.length - 1; i >= 0; i--) if (hs[i].holds && hs[i].holds.length) { x = hs[i]; break; }
+      this.stats.ctlFull.evicted++;
+      this.demote(x, hs.length > this.ctlHeads ? 'head table full' : 'held-block table full');
+      return;
+    }
     for (let i = 0; i < hs.length; i++) {
       const h = hs[i], o = (isa.UOP_HEADS >> 2) + 4 * i;
       w[o] = h.ip | 0; w[o + 1] = h.env.codeBase | 0; w[o + 2] = KIND(h.key); w[o + 3] = h.env.mask | 0;
     }
     this.headArr = hs;
-    const { recs, words } = this.keepList();
-    if (recs.length > isa.UOP_KEEP_MAX) throw new Error(`uop-live: ${recs.length} held blocks, the module's table holds ${isa.UOP_KEEP_MAX}`);
     w.set(words, isa.UOP_KEEP >> 2);
     this.keepRecs = recs;
     w[(isa.UOP_CTL + 4) >> 2] = recs.length;
@@ -188,7 +215,7 @@ class UopLive {
     }
     // Counted in the module (emit.js uop_sample); the list comes back here
     // when it fills and when the window closes, in first-seen order.
-    if (this.vm.exports.uop_sample(left === undefined ? this.vm.raw('left') : left, uopSlice ? 1 : 0)) this.drain();
+    if (this.vm.exports.uop_sample(left === undefined ? this.vm.raw('left') : left, uopSlice ? 1 : 0)) { this.stats.ctlFull.drains++; this.drain(); }
     if (dispatched >= this.windowEnd) {
       this.drain();
       // The dispatches this window speaks for: since the last one closed
@@ -259,14 +286,24 @@ class UopLive {
       // seconds).
       if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; }
       else if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; }
+      else if (this.ctlPrecheck && this.heads.size >= this.ctlHeads) { this.stats.ctlFull.heads++; break; }
+      else if (this.ctlPrecheck && this.keepRecs.length + this.holdCount(h) > this.ctlKeep) {
+        // Not refused: a later window may find room.
+        this.stats.ctlFull.keep++;
+        continue;
+      }
       else if (!this.build(h)) { /* h.why set by build */ }
       if (h.why) { this.refuse(h); continue; }
       this.heads.set(hk, h);
+      // Evicted at once (syncCtl, evictOnly): nothing was held yet.
+      if (this.heads.get(hk) !== h) continue;
       this.cache.uopHeads.add(hk);
       // No linked edge may carry the guest past the head: the compiled code
       // that holds it is made to hand back there (hold), and the next
       // compile leaves it a handback on its own.
       this.hold(h);
+      // Evicted by its holds (syncCtl, evictOnly): demote put them back.
+      if (this.heads.get(hk) !== h) continue;
       // ...and no resident volatile compile made before the install (dos-loop
       // volatileResident) may either: they are not in byPara, so hold cannot
       // see them. Emptying the table drops them all; the next jump-table miss
@@ -566,7 +603,10 @@ class UopLive {
     let nb = 0;
     for (const [from, to] of covered) nb += to - from;
     const size = (8 + 8 * covered.length + 2 * nb + 3) & ~3;
-    if (size > isa.UOP_IMG_END - isa.UOP_IMG) { h.img = -1; return; }
+    // uop_guard lists every bit it sets in UOP_ADDED: an image with more
+    // bytes than that list holds would trap there, so such a head keeps the
+    // JS guard (guardAll).
+    if (size > isa.UOP_IMG_END - isa.UOP_IMG || nb > isa.UOP_ADDED_MAX) { h.img = -1; return; }
     if (this.imgAt + size > isa.UOP_IMG_END) {
       if (!compact) { h.img = -1; return; }
       // Full: every live head's image again from the start, then this one.
@@ -696,6 +736,25 @@ class UopLive {
     if (drop.size) cache.dropProgs(drop);
     this.holdGen++;
     this.syncCtl();
+  }
+
+  // How many blocks hold(h) would patch, with nothing changed: hold's own
+  // tests, read only.
+  holdCount(h) {
+    const cache = this.cache;
+    const lin = (h.env.codeBase + h.ip) & h.env.mask;
+    let n = 0;
+    for (const prog of (cache.byPara.get(lin >>> 4) || [])) {
+      if (!prog.live || !prog.covered.some(([a, b]) => lin >= a && lin < b)) continue;
+      if (prog.key !== h.key) continue;
+      const addr = prog.blocks.get(h.ip);
+      if (addr === undefined) continue;
+      const q = (addr - prog.arenaBase) >> 2;
+      let end = prog.words.length;
+      for (const a of prog.blocks.values()) if (a > addr) end = Math.min(end, (a - prog.arenaBase) >> 2);
+      if (end - q >= 3) n++;
+    }
+    return n;
   }
 
   patch(rec, ip, arena) {

@@ -401,6 +401,8 @@ const MEM_PAGES = ((DEC_END + UOP_TAIL_SIZE + 0xFFFF) & ~0xFFFF) >> 16;
 //   +0   head count       +4  held-word pairs     +8  window list length
 //   +12  window slices    +16 jmp_syn's handler index
 //   +20  guard list length (UOP_ADDED)
+//   +24  the window list length at which uop_sample asks for a drain
+//        (UOP_SLIST_MAX, or less: uop-live.js ctlLimits.samples)
 //   HEADS  64 x [ip, codeBase, kind (0, 1 'w', 2 'd'), mask]
 //   KEEP   held blocks, [arena word index (-1: gone), head ip]
 //   SAMP   the window's ip samples, open addressing [ip + 1, count]

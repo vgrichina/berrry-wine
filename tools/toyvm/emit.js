@@ -7743,7 +7743,7 @@ const UOP_CTL_FUNCS = `
         (br $done)))
     (local.set $h (i32.and (i32.add (local.get $h) (i32.const 1)) (i32.const ${isa.UOP_SAMP_SLOTS - 1})))
     (br $probe)))
-  (i32.ge_u (local.get $n) (i32.const ${isa.UOP_SLIST_MAX})))
+  (i32.ge_u (local.get $n) (i32.load (i32.const ${isa.UOP_CTL + 24}))))
 ;; THE PER-ENTRY QUESTIONS (uop-live.js at() and its entry), over a head's
 ;; image (isa.UOP_IMG: its ranges, the bytes it was built from, and which of
 ;; them count).
