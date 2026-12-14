@@ -3161,7 +3161,7 @@
   (global $gl_sw_r_dx (mut i32) (i32.const 0))
   (global $gl_sw_r_dy (mut i32) (i32.const 0))
   ;; Unit 0's bound 2D slot and its sampling flags as resolved, before
-  ;; the nonmip compatibility filter is selected: the GPU stream (09a8gt
+  ;; per-fragment filter selection: the GPU stream (09a8gt
   ;; $glg_t0_chain) draws the whole chain. Slot 0 for white or a 1D texture.
   (global $gl_sw_r_slot0 (mut i32) (i32.const 0))
   (global $gl_sw_r_flags0 (mut i32) (i32.const 0))
@@ -3418,45 +3418,6 @@
     (global.set $rast_t1_vc (global.get $rast_pc))
     (global.set $rast_t1_on (i32.const 1)))
 
-  ;; Preserve the old nonmip MIN/MAG selection byte-for-byte. This area
-  ;; heuristic is retained compatibility policy, NOT the GL1.1 footprint.
-  (func $gl_sw_nonmip_filter
-    (local $s i32) (local $slot i32) (local $flags i32) (local $entry i32)
-    (local $r0 i32) (local $r1 i32) (local $r2 i32)
-    (local $px f32) (local $tx f32) (local $ratio f32) (local $step f32)
-    (local $level i32) (local $want i32) (local $obj i32)
-    (if (i32.eq (global.get $gl_sw_r_tex) (global.get $gl_sw_white)) (then (return)))
-    (local.set $s (global.get $gl_sw_st))
-    (local.set $slot (call $gl_sw_bound_slot (i32.const 0)))
-    (if (i32.eqz (local.get $slot)) (then (return)))
-    (local.set $flags (global.get $gl_sw_r_flags))
-    (if (i32.and (local.get $flags) (i32.const 32)) (then (return)))
-    (local.set $entry (global.get $gl_sw_r_tex))
-    (local.set $r0 (call $gl_sw_screen_at (i32.const 0)))
-    (local.set $r1 (call $gl_sw_screen_at (i32.const 1)))
-    (local.set $r2 (call $gl_sw_screen_at (i32.const 2)))
-    (local.set $px (f32.abs (f32.convert_i32_s (i32.sub
-      (i32.mul (i32.sub (i32.load (local.get $r1)) (i32.load (local.get $r0)))
-               (i32.sub (i32.load offset=4 (local.get $r2)) (i32.load offset=4 (local.get $r0))))
-      (i32.mul (i32.sub (i32.load (local.get $r2)) (i32.load (local.get $r0)))
-               (i32.sub (i32.load offset=4 (local.get $r1)) (i32.load offset=4 (local.get $r0))))))))
-    (local.set $tx (f32.mul
-      (f32.abs (f32.sub
-        (f32.mul (f32.sub (f32.load offset=16 (local.get $r1)) (f32.load offset=16 (local.get $r0)))
-                 (f32.sub (f32.load offset=20 (local.get $r2)) (f32.load offset=20 (local.get $r0))))
-        (f32.mul (f32.sub (f32.load offset=16 (local.get $r2)) (f32.load offset=16 (local.get $r0)))
-                 (f32.sub (f32.load offset=20 (local.get $r1)) (f32.load offset=20 (local.get $r0))))))
-      (f32.convert_i32_u (i32.mul (load.field DxObject width (local.get $entry))
-                                  (load.field DxObject height (local.get $entry))))))
-    ;; A degenerate face has no pixels to minify into; leave it on level 0.
-    (if (f32.le (local.get $px) (f32.const 0)) (then (return)))
-    (local.set $ratio (f32.div (local.get $tx) (local.get $px)))
-    (if (f32.le (local.get $ratio) (f32.const 1)) (then (return)))
-    ;; Minified: MIN_FILTER's within-level filter replaces MAG_FILTER's.
-    (global.set $gl_sw_r_flags (i32.or (i32.and (local.get $flags) (i32.const -2))
-      (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0))))
-  )
-
   ;; GL1.1 3.8.1 equation 3.11: texel-space column lengths, never area.
   ;; Transient triangle planes are rebuilt in the executing renderer, scoped
   ;; around software spans, and never enter a queued packet or context state.
@@ -3483,7 +3444,12 @@
   (func $gl_sw_lod_needed (param $unit i32) (result i32)
     (local $flags i32)
     (local.set $flags (call $gl_sw_draw_flags (call $gl_sw_bound_slot (local.get $unit)) (local.get $unit)))
-    (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0)))
+    ;; Mip filters need level selection. Ordinary NEAREST/LINEAR need the
+    ;; SAME GL1.1 footprint only when MIN and MAG differ (3.8.2: c=0).
+    ;; Keep equal ordinary filters on their existing sampling path.
+    (i32.or (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
+      (i32.ne (i32.and (local.get $flags) (i32.const 1))
+        (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0)))))
 
   (func $gl_sw_lod_plane (param $a i32) (param $b i32) (param $c i32) (param $offset i32) (result v128)
     (call $gl_sw_center_plane
@@ -3853,7 +3819,6 @@
         (call $gl_sw_screen_at (i32.const 1)) (call $gl_sw_screen_at (i32.const 2)))))
     (call $gl_1d_planes (i32.const 3) (local.get $c0) (local.get $c1) (local.get $c2))
     (call $gl_sw_t1_setup (local.get $c0) (local.get $c1) (local.get $c2))
-    (if (i32.eqz (call $gl_1d_selected (i32.const 0))) (then (call $gl_sw_nonmip_filter)))
     ;; Unit0's numerator remains S/w,T/w in the shared rasterizer. Its
     ;; denominator is the independent texture Q/w plane, never vertex w.
     (if (i32.or (i32.ne (global.get $gl_sw_texmtx) (i32.const 0))

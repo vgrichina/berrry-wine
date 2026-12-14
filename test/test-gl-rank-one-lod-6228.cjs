@@ -315,9 +315,10 @@ async function main() {
       }).flat());
       capture(want,'linear MAG/nearest MIN c=.5 rho '+rho);
     }
-    // Explicit scope preservation: old unit0 nonmip area/filter policy and
-    // old unit1 MAG-only path. These are compatibility controls, not ideal-rho
-    // GL1.1 conformance expectations. Literal scalar math precedes hashes.
+    // 6240 deliberate GL1.1 correction: ordinary MIN uses c=0 on BOTH units.
+    // Historical6228 evidence preserved the old unit0 area/unit1 MAG policies;
+    // those were scope checks, not conformance oracles. Four frame expectations
+    // below now use literal NEAREST for rho>1. No mip expectations change.
     api('glTexParameteri',0xde1,0x2801,0x2600);
     const legacyLinear=rho=>Buffer.from(Array.from({length:32},(_,i)=>{
       const t=rho*((i%8)+.5),k=Math.floor(t),a=k%2?odd:even,b=k%2?even:odd;
@@ -325,13 +326,13 @@ async function main() {
     }).flat());
     const legacyNearest=rho=>Buffer.from(Array.from({length:32},(_,i)=>Math.floor(rho*((i%8)+.5)+.5)%2?odd:even).flat());
     for(const rho of [.5,1.25,2.25]) {
-      clear();polygon((x,y)=>[(rho*x+.5)/16,0,0,1]);capture(legacyLinear(rho),'nonmip legacy rankone rho '+rho);
+      clear();polygon((x,y)=>[(rho*x+.5)/16,0,0,1]);capture(rho>1?legacyNearest(rho):legacyLinear(rho),'nonmip spec corrected rankone rho '+rho);
       clear();polygon((x,y)=>[(rho*x+.5)/16,rho*y/4,0,1]);capture(rho>1?legacyNearest(rho):legacyLinear(rho),'nonmip legacy fullrank rho '+rho);
     }
     unit(0);api('glDisable',0xde1);chain(1,16);
     api('glTexParameteri',0xde1,0x2800,0x2601);api('glTexParameteri',0xde1,0x2801,0x2600);
     api('glTexSubImage2D',0xde1,0,0,0,16,4,0x1908,0x1401,input(Buffer.from(Array.from({length:64},(_,i)=>i%2?odd:even).flat())));
-    for(const full of [false,true]){clear();polygon(affine(0,0),(x,y)=>[(1.25*x+.5)/16,full?1.25*y/4:0,0,1]);capture(legacyLinear(1.25),'unit1 nonmip legacy MAG '+full);}
+    for(const full of [false,true]){clear();polygon(affine(0,0),(x,y)=>[(1.25*x+.5)/16,full?1.25*y/4:0,0,1]);capture(legacyNearest(1.25),'unit1 nonmip spec corrected MIN '+full);}
     unit(1);api('glDisable',0xde1);
     chain(0,16);
     clear();polygon(affine(.5,0));
