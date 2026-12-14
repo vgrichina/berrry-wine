@@ -79,3 +79,11 @@ Git, relevant working diffs, source hashes and final pins. Other owners' handle
 flags and frozen WIP were present during qualification. There is no claim of a
 clean published-module identity. The final result and artifact seal record
 completed regressions, negative controls, publication and closure receipts.
+
+Follow-up (2026-12-13, test-fix): the root's random UUID made part
+`process-tree` differ between two seeded boots, so
+test-snapshot-translation-flags failed 0/7 arms from this commit on. Object
+ids need only be unique within their tree: a root id is now derived from
+`--entropy-seed` and its guest PID when a seed is given (random otherwise,
+as lib/com-ids.js), and a child object id is `childId()`, the parent's id
+plus its saved serial, so a load continues the same sequence.

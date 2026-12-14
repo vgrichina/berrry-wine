@@ -96,7 +96,7 @@ function install(w) {
     }
     out.sort((x, y) => y.uops - x.uops);
     const hist = { total: Number(ex.uop_hist_stat(0)), blocks: Number(ex.uop_hist_stat(1)), enters: Number(ex.uop_hist_stat(2)), ops: {} };
-    for (let i = 0; i < 152; i++) { const c = Number(ex.uop_hist_count(i)); if (c) hist.ops[i] = c; }
+    for (let i = 0; i < 162; i++) { const c = Number(ex.uop_hist_count(i)); if (c) hist.ops[i] = c; }
     fs.writeFileSync(w.out, JSON.stringify({ fromRun: main.fromRun, toRun: main.runs, armed: main.armed, layout: L, hist, pccTotal, pccDrops: ex.uop_pcc_drops(), spec,
       claimed, orphan: pccTotal - claimed, progs: out }));
     process.stderr.write(`[uop-prog-dump] ${out.length} programs, ${pccTotal} counted uops, ${claimed} in live programs -> ${w.out}\n`);

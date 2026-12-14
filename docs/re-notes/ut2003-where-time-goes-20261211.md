@@ -546,3 +546,35 @@ re-guards −31%). `ut2003_demo` now carries `uopGate: { age: 524288,
 arenaMb: 12 }`: −7.13% on that window from a snapshot, −5.16% from boot,
 frames identical. Details: docs/uop-tier-design.md §51. Evidence:
 `scratch/runs/20261213T2245Z-uop-combo/`.
+
+## qsort as WAT, the comparator as its µop program (2026-12-13, ut-qsort)
+
+[uop-tier-design.md §54](../uop-tier-design.md) has the detail.
+
+**The workload.** msvcr70's qsort, found by its code bytes (FNV-1a over the
+main piece and the BBT stubs). In UT2003 it is loaded at 0x1149a000. Over
+batches 1300..1800:
+- 11221 calls, all from the same caller (`0x10de08b5`);
+- 853 K elements, average 76, largest 780, 16-byte elements;
+- 8.9 M compares and 1.9 M swaps. That is 10.4 compares and 2.2 swaps per
+  element, so the lists arrive in near-random order, not nearly sorted.
+
+**What changed.** Handler 396 runs qsort's own instructions over the guest
+state. Swaps are native and width-aware, and the game's comparator runs as
+its µop program in place.
+
+**Results, window 1500..1800, 3 reps plus null:**
+- Branch clock: instructions:u 173.05 G → 166.54 G (**−3.76%**). The null
+  arm was −0.12%. Frames, blocks and API calls are identical.
+- Production block clock: −5.4%. On that clock the comparators had no
+  program, and the handler still wins.
+- Guest memory is identical: only emulator-private pages differ. One of
+  them is UOP_HOT, which `guest-hash` does not exclude.
+
+**Landed on by default.** `--no-uop-qsort` turns it off. Deus Ex, Unreal
+SE, GTA III, StarCraft, Spelunky Classic and HD show no regression.
+
+**Next.** V8 keeps a third of the handler's instructions on the stack
+frame (§54.4).
+
+Evidence: `scratch/runs/20261213T2315Z-ut-qsort/`.

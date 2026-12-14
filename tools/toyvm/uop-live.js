@@ -66,7 +66,7 @@ function envFromKey(key, mask) {
 class UopLive {
   constructor({ session, vm, sampleAfter = 0, profileFor = 2e6, top = 4, minShare = 0.03,
     maxRebuilds = 16, every = 0, maxHeads = 16, judgeAfter = 256, minPerEntry = 200, bailEvery = 64,
-    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', log = () => {} }) {
+    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', coldSteps = null, maxCold = 64, log = () => {} }) {
     this.session = session;
     this.vm = vm;
     this.cache = session.cache;
@@ -97,6 +97,23 @@ class UopLive {
     this.minPerEntry = minPerEntry;
     this.bailEvery = bailEvery;
     this.minBailSteps = minBailSteps;
+    // COLD HEADS (straight/loopfn only; 0: off, default 30000). A head a window picks is
+    // only DISCOVERED: nothing is held, built or compiled, and L1 runs it as
+    // if no tier were attached. Every window credits it with the dispatches
+    // its block was sampled for (credit()), and once those reach
+    // `coldSteps` per body instruction it installs as before, in the same
+    // window if that one alone is enough. A build costs about the same per
+    // body instruction (DOOM, Duke3D, Tyrian: 0.3-0.5 ms) and pays back per
+    // step run in the program (2-3 ns): a head that stays cold never pays for
+    // one (DOOM: 7 of 15 built heads ran under 1M steps).
+    // 30k: DOOM +10.4% -> +5.7% instructions, Tyrian -34.9% -> -37.4% (box,
+    // docs/toyvm-jit-levers.md sixth round); 100k and 300k start losing
+    // Tyrian's heads to the delay.
+    this.coldSteps = coldSteps !== null ? coldSteps : (engine === 'straight' || engine === 'loopfn') ? 30000 : 0;
+    this.maxCold = maxCold;
+    this.cold = new Map();         // `key:ip` -> { key, ip, env, insns, est, window }
+    this.winSlices = 0;            // slices that ran out of budget in this window, programs' too
+    this.lastClose = 0;
     this.nextAt = sampleAfter;
     this.windowEnd = 0;
     this.samples = null;
@@ -129,12 +146,18 @@ class UopLive {
       this.windowEnd = dispatched + this.profileFor;
       if (this.phase === 'wait') this.phase = 'profile';
     }
+    if (left < 0) this.winSlices++;
     if (left < 0 && !uopSlice) {
       const at = this.vm.raw('ip');
       this.samples.set(at, (this.samples.get(at) || 0) + 1);
     }
     if (dispatched >= this.windowEnd) {
+      // The dispatches this window speaks for: since the last one closed
+      // (the share is assumed to hold in between), or its own on the first.
+      this.span = this.lastClose ? dispatched - this.lastClose : this.profileFor;
+      this.lastClose = dispatched;
       this.install();
+      this.winSlices = 0;
       this.samples = null;
       this.nextAt = dispatched + this.every;
     }
@@ -152,13 +175,26 @@ class UopLive {
     this.stats.windowLog.push({ samples: sampled, best: rank.ranked.length ? rank.ranked[0].samples / total : 0,
       over: rank.ranked.slice(0, this.top).filter((b) => b.samples / total >= this.minShare).length });
     const mask = this.vm.exports.get_linmask() >>> 0;
-    for (const b of rank.ranked.slice(0, this.top)) {
+    const gate = this.coldSteps && (this.engine === 'straight' || this.engine === 'loopfn') && !this.chain;
+    const warm = gate ? this.warm(rank, mask) : [];   // before this window's picks join the cold set
+    const picks = [...warm, ...rank.ranked.slice(0, this.top).filter((b) => b.samples / total >= this.minShare)];
+    for (let b of picks) {
       if (this.heads.size >= this.maxHeads) break;
-      if (b.samples / total < this.minShare) break;
       const hk = `${b.cs}:${b.bip}`;
       if (this.heads.has(hk) || this.refused.has(hk)) continue;
       const env = envFromKey(b.cs, mask);
-      const h = { hk, key: b.cs, ip: b.bip, env, share: b.samples / total, prog: null, enter: null, rebuilds: 0 };
+      const h = { hk, key: b.cs, ip: b.bip, env, share: b.share !== undefined ? b.share : b.samples / total, prog: null, enter: null, rebuilds: 0 };
+      if (gate && !b.warm) {
+        // A new pick: discovered and credited now; it installs at once if
+        // this window alone pays for its build.
+        if (this.cold.has(hk)) continue;
+        if (!this.coldPick(h, b, rank)) { this.refuse(h); continue; }
+        const c = this.cold.get(hk);
+        if (!c || !this.hot(c)) continue;
+        this.cold.delete(hk);
+        b = { ...b, warm: true, est: c.est, window: c.window };
+      }
+      if (b.warm) { h.coldEst = b.est; h.coldWindow = b.window; this.stats.coldPromoted = (this.stats.coldPromoted || 0) + 1; }
       // A paged program's key names its space (dos-loop.js entryFor, fix 30).
       // The tier never enters paged code (at/resume decline under CR0.PG),
       // and a held paged block is worse than idle: hold's jump-table check
@@ -169,14 +205,7 @@ class UopLive {
       if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; }
       else if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; }
       else if (!this.build(h)) { /* h.why set by build */ }
-      if (h.why) {
-        this.refused.add(hk);
-        this.stats.declined.push(`${hk} ${h.why}`);
-        // With its share of the window's samples, so a census can weigh a
-        // refusal by the time it leaves on the table (uop-coverage.js).
-        this.stats.refusedHeads.push({ head: hk, share: h.share, window: this.windows, why: h.why });
-        continue;
-      }
+      if (h.why) { this.refuse(h); continue; }
       this.heads.set(hk, h);
       this.cache.uopHeads.add(hk);
       // No linked edge may carry the guest past the head: the compiled code
@@ -192,6 +221,78 @@ class UopLive {
       this.log(`uop: window ${this.windows}: head ${hk} (${(h.share * 100).toFixed(1)}% of samples) installed`
         + ` [${h.shape.insns} insns, ${h.shape.per.toFixed(2)} uop/insn, ${h.shape.bail} bail block(s)]`);
     }
+  }
+
+  refuse(h) {
+    this.refused.add(h.hk);
+    this.cold.delete(h.hk);
+    this.stats.declined.push(`${h.hk} ${h.why}`);
+    // With its share of the window's samples, so a census can weigh a
+    // refusal by the time it leaves on the table (uop-coverage.js).
+    this.stats.refusedHeads.push({ head: h.hk, share: h.share, window: this.windows, why: h.why });
+  }
+
+  // A window's new pick under the cold gate: the gates the bytes alone can
+  // answer (paged, spin, not a loop, self-patching), and what warm() needs
+  // to credit it -- the body's byte ranges and its size. False with h.why.
+  coldPick(h, b, rank) {
+    if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; return false; }
+    if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; return false; }
+    let reg;
+    try { reg = IR.discover((lin) => this.vm.mem[lin], h.env, h.ip, { benign: this.cache.benign }); }
+    catch (e) { h.why = String(e && e.message || e).slice(0, 80); return false; }
+    if (!reg.body.size) { h.why = `head unsupported: ${reg.nodes.get(reg.headKey).unsupported}`; return false; }
+    if (!reg.cyclic) { h.why = `not a loop: ${this.cutOf(reg)}`; return false; }
+    const covered = [];
+    for (const k of reg.body) {
+      const n = reg.nodes.get(k);
+      const lin = (h.env.codeBase + n.ip) & h.env.mask;
+      covered.push([lin, lin + n.d.len]);
+    }
+    const selfStore = this.patchesItself(reg, covered);
+    if (selfStore) { h.why = `patches its own code at ${selfStore}`; return false; }
+    const c = { key: b.cs, ip: b.bip, env: h.env, insns: reg.body.size, est: 0, window: this.windows, hk: h.hk };
+    this.credit(c, rank);
+    this.cold.set(h.hk, c);
+    this.stats.coldPicks = (this.stats.coldPicks || 0) + 1;
+    // Bounded: the coldest goes.
+    if (this.cold.size > this.maxCold) {
+      let low = null;
+      for (const x of this.cold.values()) if (!low || x.est < low.est) low = x;
+      this.cold.delete(low.hk);
+    }
+    return true;
+  }
+
+  // The dispatches a cold head is credited with for this window: its own
+  // block's samples over every slice that ran out of budget (the programs'
+  // too), times the span since the last window closed. Samples are slice
+  // ends taken on the budget, spread evenly over dispatches.
+  //
+  // The head's block, not the loop's: a large region's blocks are sampled
+  // for code the guest runs without going round this loop (DOOM's 0x18eb9b:
+  // 154 instructions, every one on a cycle through the head, its blocks
+  // sampled for 18M dispatches; built, 3 entries and 206 steps).
+  credit(c, rank) {
+    let n = 0;
+    for (const b of rank.ranked) if (b.bip === c.ip && `${b.cs}` === `${c.key}`) n += b.samples;
+    c.est += n / Math.max(1, this.winSlices) * this.span;
+    return n;
+  }
+
+  hot(c) { return c.est >= this.coldSteps * c.insns; }
+
+  // Every older cold head credited with this window; those now worth their
+  // build come back as picks (ahead of the window's own), the warmest first.
+  warm(rank, mask) {
+    const out = [];
+    for (const c of this.cold.values()) {
+      this.credit(c, rank);
+      if (c.env.mask !== mask || !this.hot(c)) continue;
+      this.cold.delete(c.hk);
+      out.push({ cs: c.key, bip: c.ip, warm: true, est: c.est, window: c.window, share: 0 });
+    }
+    return out.sort((x, y) => y.est - x.est);
   }
 
   // L1 ALREADY RUNS THIS LOOP IN ONE DISPATCH, so a micro-op program at the
@@ -819,7 +920,8 @@ class UopLive {
     const log = this.stats.windowLog;
     return { phase: this.phase, outcome: this.outcome(), windows: this.windows, engine: this.engine, landed: this.stats.landed || 0, compileErrors: (this.stats.compileErrors || []).slice(0, 3),
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
-      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, window: h.window, builds: h.builds || 0, buildMs: Math.round(h.buildMs || 0), rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
+      coldSteps: this.coldSteps, coldLeft: [...this.cold.values()].map((c) => ({ head: c.hk, insns: c.insns, est: Math.round(c.est), window: c.window })),
+      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, window: h.window, coldEst: h.coldEst !== undefined ? Math.round(h.coldEst) : undefined, coldWindow: h.coldWindow, builds: h.builds || 0, buildMs: Math.round(h.buildMs || 0), rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
       bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`),
       // loopfn: the blocks its side exits continue at in E1 (kind@ip).

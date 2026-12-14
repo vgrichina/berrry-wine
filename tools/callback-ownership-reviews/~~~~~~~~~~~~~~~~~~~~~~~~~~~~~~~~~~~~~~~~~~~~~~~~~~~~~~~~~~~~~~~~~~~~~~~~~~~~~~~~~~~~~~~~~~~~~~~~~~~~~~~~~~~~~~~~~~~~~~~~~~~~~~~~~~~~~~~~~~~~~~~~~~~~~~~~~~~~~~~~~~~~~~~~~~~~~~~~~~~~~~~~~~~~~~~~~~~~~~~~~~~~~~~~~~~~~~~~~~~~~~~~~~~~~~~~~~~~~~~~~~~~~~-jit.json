@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "ae83dc790b8dced7afbb0f9c9f9bf128b11e1c403867e98770f3097bba4d883a",
+      "sha256": "8277e01094e36a66772645c70a970a94a265abbc6ae4445bd261bf1c32671e11",
+      "reason": "uop_jit_call: the runtime µop JIT's call into a generated function (docs/uop-tier-design.md §53); default throws, bound only by tools/uop-jit-rt-preload.cjs"
+    }
+  ]
+}

@@ -552,6 +552,101 @@ A head that pays back in a 13-second window needs one of:
 
 None of these is built.
 
+## Sixth round: cold heads
+
+December 13 (agent toyvm-cold). Evidence: `scratch/runs/20261213-toyvm-cold/`
+(`sweep1-3.jsonl` the gate and pass sweeps, `prof/` profiles, `irqbug/` the
+IRQ repro, `ab-final/` the full A/B, `tests-*/` the exactness set).
+
+**The gate** (`uop-live.js` `coldSteps`, `--lever-cold=N`, default 30000
+for the straight and loopfn engines, 0 elsewhere; 0 turns it off). A head
+the profile picks is not built at once. It is discovered (loop, no
+self-patching), its body size is noted, and it goes on a cold list (at most
+64 heads). Each window adds the head's estimated dispatches: the window's
+samples **at the head block** over the window's sampled slices, times the
+span between window closes. The head is built once that estimate reaches
+`coldSteps` times its body's instruction count. A head hot enough on its
+first window is promoted in that same window.
+
+- Crediting the whole loop body's samples was tried first and overcredits
+  large regions: DOOM 0x18eb9b (154 instructions) was credited 18M
+  dispatches and then ran 206 steps once built. The head block alone
+  undercredits some heads (DOOM 0x171e07: estimate 460k, 13M real steps),
+  which costs them a window at most.
+- Counting real L1 runs at held heads ("probation") was tried and dropped. A
+  held head is not in the jump table, so L1 hands back at it: 3.3M handbacks
+  in DOOM. Republishing the head instead lets entries bypass it.
+
+**Sweep** (box, instructions:u vs `off`, one rep, all exact):
+
+| `all@loopfn` | DOOM | Tyrian | Duke3D |
+|---|---|---|---|
+| ungated | +10.4% (20 builds, 470 ms) | -34.9% | -0.5% |
+| `+c30k` | +5.9% (16, 202 ms) | -37.7% | -0.6% |
+| `+c100k` | +3.6% (11, 130 ms) | -32.5% | +1.9% |
+| `+c300k` | +4.3% | -25.3% | +6.2% |
+
+30k keeps Tyrian's gain and halves DOOM's build time. Higher thresholds
+start delaying Tyrian's and Duke3D's real heads.
+
+**Goals two and three cannot fix DOOM.** The pass ablation under `+c30k`
+moves DOOM by less than a point. Even `none`, no optimizer passes at all,
+which halves the build to 101 ms, is +5.4% against `all`'s +5.2%. Tyrian
+needs the full passes (`none` -25.3% against `all` -37.1%). So a cheap
+first build, or the optimizer in wasm, would remove time that no longer
+decides DOOM.
+
+- `nohead` (the hook and its profile windows, no builds) is +1.2%.
+- `+c1000000` is +6.8%. Only three heads are built, and one of them
+  (0x171e0f, built at window 4) side-exits at B14 on every entry and runs
+  its 30.8M steps in E1.
+- A perf profile of `+c30k` against `nohead` has about the same total
+  samples. It shifts samples from wasm TurboFan (-1425) to the V8 compiler
+  (+590), ICs (+274) and other native (+334). V8Worker is 3.9% of samples
+  against 1.3%. What is left is V8's fixed warm-up of the tier's JS and the
+  function compiles, not the passes.
+
+**A bug the gate exposed** (`dos-loop.js` `uopChain`, fixed, all engines).
+L1 stops a slice only at a test that finds `steps < 0`. `uopChain` read a
+handback with `steps === 0` as the slice's end, so the session put the IRQ
+in right there. `test-toyvm-uop-irq` with only two heads installed (the
+gate's install order, or `maxHeads: 2` ungated, E1 too) fell from L1 into
+held head 0x13f with exactly 0 left, and logged IRQ 660 at 0x13f instead of
+L1's 0x136. Now 0 counts as budget left, as it does in L1.
+
+**Head republication** (`TOYVM_UOP_HEADPUB=0`, opt-in, not measured on the
+box). A compile made at a held head publishes the head in the jump table,
+so L1 edges resolved later go past the program. Unpublishing it puts DOOM
+loopfn at 180M program steps instead of 120M, but handbacks rise from 419k
+to 1.05M.
+
+**Full A/B** (box, 4-core x86-64, `ab2.js`, 3 interleaved reps, median;
+Duke3D 6 reps for `off` and both loopfn arms). `all@loopfn` is the gate at
+its default; `+c0` is the ungated round-five tier.
+
+| vs off (instructions:u / host CPU) | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| L1 (`off`), G insns | 50.4 | 26.5 | 24.45 | 26.9 | 91.8 | 34.4 |
+| `all` (E1) | +35.4% / +46.6% | -12.3% / -0.8% | +2.2% / -0.3% | +1.1% / +5.7% | +0.5% / +4.2% | 0% / +3.4% |
+| `all@loopfn+c0` | +10.1% / +19.8% | -34.2% / -31.2% | +2.1% / +1.9% | +1.2% / -1.2% | +0.3% / +6.0% | 0% / -1.9% |
+| `all@loopfn` (gate) | **+5.8% / +11.9%** | **-39.2% / -33.2%** | +2.9% / +2.6% | +1.2% / -4.2% | +0.4% / +0.6% | 0% / -2.9% |
+
+- Every arm is exact on all six games (memHash and dispatch count equal
+  to `off`). The exactness set (`wasm-asm`, `uop-irq`, `uop-live` with the
+  new gated pass, `uop-only`, `uop`, `uop-locals`, `paged-compiled`)
+  passes on the box on the final tree.
+- Duke3D's `off` reps span 24.33-25.14G and the loopfn reps 24.58-25.23G.
+  The 2.1% vs 2.9% gap between the two loopfn arms is inside that spread.
+- Scorch, Quake and Jazz install no heads in their windows. Their deltas
+  are the hook's cost.
+
+**Default decision: loopfn stays opt-in; the gate is loopfn's default.**
+The gate halves DOOM's loss and adds 5 points to Tyrian. DOOM still loses
+5.8%, and the pass and `nohead` arms show that what is left is the tier's
+fixed JS and compile warm-up in a 13-second window, which neither a cheaper
+first build nor a wasm optimizer removes. Paying it back needs a longer
+window or a tier whose install costs no JS warm-up at all.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
@@ -573,6 +668,7 @@ is worse.
 | 7 | resident registers across one arena (`allRP@chain`, lever 5) | instead of `all` | +14.3% | -3.9% | +11.6% | - | - | exact | no |
 | 8 | every vreg a wasm local, one function per program (`straight`) | instead of `all` | **+134%** | -1.7% | -4.8% | - | background compile, 48 modules | exact | no: large functions spill |
 | 9 | every vreg a wasm local, one small function per loop (`loopfn`, round 2) | instructions vs L1, `all` beside it | +15.1% (`all` +13.5%) | +1.7% (+4.3%) | **-39.0%** (-18.0%) | no heads | background compile | same as `all` | opt-in: wins only on Tyrian |
+| 10 | cold-head gate on loopfn (`coldSteps` 30k, round 6) | instructions vs L1, ungated beside it | +5.8% (+10.1%) | +2.9% (+2.1%, in noise) | **-39.2%** (-34.2%) | no heads | 12 builds instead of 15 (DOOM) | exact | loopfn's default; loopfn itself stays opt-in |
 
 Native code says why lever 8 loses (`native/native-summary.txt`; arm64,
 laptop, V8 and SpiderMonkey). The straight function for DOOM's 15-instruction

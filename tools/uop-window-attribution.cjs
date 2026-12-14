@@ -3,7 +3,8 @@
 // A dispatch visit includes exits and failed fast arms; a service continuation
 // is not another visit, while retrying the same memory op is. Never infer CPU.
 const UNIT = 'uop-dispatch-visits';
-const OPS = 151;
+// ops 0..160; uop_hist_count(161) is the bucket for an op word past them
+const OPS = 161;
 const safe = value => typeof value === 'bigint' && value >= 0n && value <= BigInt(Number.MAX_SAFE_INTEGER);
 function readUopAttribution(e) {
   if (!e.uop_hist_count || !e.uop_hist_stat) return null;
