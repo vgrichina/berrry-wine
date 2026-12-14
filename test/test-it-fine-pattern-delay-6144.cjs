@@ -107,7 +107,7 @@ if(require.main===module){const n=transport();suite();const umd=browser();suite(
  ];
  for(const [name,from,to]of mutations){const src=fs.readFileSync(require.resolve('../lib/it-sequencer'),'utf8');assert(src.includes(from),name+' anchor');const c={};require('vm').runInNewContext(src.replace(from,to),c);assert.throws(()=>transport(c.ITSequencer,false),undefined,name+' must be RED');}
  for(const [part,from,to]of [
- ['it-voice-effects','[6, 11, 14].includes(e.parameter >> 4)','[11, 14].includes(e.parameter >> 4)'],
+ ['it-voice-effects','[6, 11, 13, 14].includes(e.parameter >> 4)','[11, 13, 14].includes(e.parameter >> 4)'],
  ['it-voice-effects',"integer(t.tick, 0, 1214, 'tick');","integer(t.tick, 0, 254, 'tick');"],
  ['it-voice-state',"k === 'tick' ? 1214 : 255","k === 'tick' ? 254 : 255"]
  ]){const b=browser({[part]:[from,to]});assert.throws(()=>suite(b.renderer,b.voice),undefined,part+' admission/ordinal mutant RED');}
