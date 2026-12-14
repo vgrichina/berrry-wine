@@ -331,7 +331,7 @@ async function main() {
     } finally {if(mappedGuard)inputs.splice(inputs.indexOf(mappedGuard),1);for(const at of mapped.reverse())assert.equal(api('VirtualFree',at,0,0x8000),1);}
     // Errors precede any guest pointer access or release/mutation.
     image(old);packState();
-    for(const [type,format,err] of [[0x8363,0x1907,0x500],[0x8364,0x1907,0x500],[0x8365,0x1908,0x500],[0x8366,0x1908,0x500],[0x8367,0x1908,0x500],[0x8368,0x1908,0x500],...types.flatMap(d=>[0x1903,0x1904,0x1905,0x1906,0x1909,0x190a,0x80e0,0x80e1,d.f===0x1907?0x1908:0x1907].map(format=>[d.t,format,0x502]))]) {
+    for(const [type,format,err] of [[0x8363,0x1907,0x500],[0x8364,0x1907,0x500],[0x8365,0x1908,0x500],[0x8366,0x1908,0x500],[0x8367,0x1908,0x500],[0x8368,0x1908,0x500],...types.flatMap(d=>[0x1903,0x1904,0x1905,0x1906,0x1909,0x190a,d.f===0x1907?0x80e1:0x80e0,d.f===0x1907?0x1908:0x1907].map(format=>[d.t,format,0x502]))]) {
       for(const [name,args] of [['glTexImage2D',[0xde1,0,4,2,2,0,format,type,0xffffffff]],['glTexSubImage2D',[0xde1,0,0,0,2,2,format,type,0xffffffff]],['glTexImage1D',[0xde0,0,4,2,0,format,type,0xffffffff]],['glTexSubImage1D',[0xde0,0,0,2,format,type,0xffffffff]],['glGetTexImage',[0xde1,0,format,type,0xffffffff]],['glReadPixels',[0,0,2,2,format,type,0xffffffff]],['glDrawPixels',[2,2,format,type,0xffffffff]]]) {
         api(name,...args);assert.equal(api('glGetError'),err,name+' atomic unsupported or mismatch');error();stored(old,'error atomic texture');
       }

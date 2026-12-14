@@ -844,7 +844,7 @@
   ;; only when it finds this extension; without it, it issues one
   ;; glArrayElement call per index between glBegin/glEnd strips.
   ;; 0xA0..0x100 is the space left in this region: 96 bytes.
-  (data (region.addr $TT_FONT_STRING_STORAGE 0xA0) "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_packed_pixels \00")
+  (data (region.addr $TT_FONT_STRING_STORAGE 0xA0) "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_packed_pixels GL_EXT_bgra \00")
   ;; WinSock 1.1 ordinal imports used by Win9x DLLs. The DLL loader maps
   ;; supported ordinals to these normal API-table names.
   ;; Every `"text"` literal in this tree interns into one compiler-managed pool.

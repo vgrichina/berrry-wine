@@ -2871,7 +2871,15 @@
       (param $swap i32) (param $out i32)
     (local $r f32) (local $g f32) (local $b f32) (local $a f32) (local $n i32)
     (if (call $gl_packed_bytes (local.get $type)) (then
-      (call $gl_packed_expand (local.get $p) (local.get $type) (local.get $swap) (local.get $out)) (return)))
+      (call $gl_packed_expand (local.get $p) (local.get $type) (local.get $swap) (local.get $out))
+      ;; EXT_bgra: fields are B,G,R[,A]. Normalize each original packed field
+      ;; before permutation; alpha and per-word byte swapping stay unchanged.
+      (if (i32.or (i32.eq (local.get $format) (i32.const 0x80e0))
+                  (i32.eq (local.get $format) (i32.const 0x80e1))) (then
+        (local.set $r (f32.load (local.get $out)))
+        (f32.store (local.get $out) (f32.load offset=8 (local.get $out)))
+        (f32.store offset=8 (local.get $out) (local.get $r))))
+      (return)))
     (local.set $a (f32.const 1))
     (local.set $n (call $gl_1d_type_bytes (local.get $type)))
     (if (i32.eq (local.get $format) (i32.const 0x1900)) (then

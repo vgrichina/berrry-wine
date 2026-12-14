@@ -11,12 +11,14 @@
     (i32.or (call $gl_packed_bytes (local.get $type)) (call $gl_1d_type_bytes (local.get $type))))
   (func $gl_packed_pair_error (param $format i32) (param $type i32) (result i32)
     ;; ABGR/CMYK depend on unimplemented extensions and are not legal formats.
+    ;; EXT_bgra adds BGR/BGRA (3/4 components). Original packed EXT Errors
+    ;; tests component count, not the pre-bgra illustrative format list.
     ;; Unknown formats keep their INVALID_ENUM from the API validator.
     (if (i32.eqz (i32.or (i32.le_u (i32.sub (local.get $format) (i32.const 0x1900)) (i32.const 10))
         (i32.le_u (i32.sub (local.get $format) (i32.const 0x80e0)) (i32.const 1))))
       (then (return (i32.const 0))))
     (if (i32.and (i32.ne (call $gl_packed_bytes (local.get $type)) (i32.const 0))
-        (i32.ne (local.get $format) (select (i32.const 0x1907) (i32.const 0x1908)
+        (i32.ne (call $gl_1d_components (local.get $format)) (select (i32.const 3) (i32.const 4)
           (i32.eq (local.get $type) (i32.const 0x8032)))))
       (then (return (i32.const 0x502))))
     (i32.const 0))
