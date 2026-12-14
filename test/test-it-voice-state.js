@@ -159,6 +159,7 @@ function suite(d) {
   for(const [k,value] of [['randomVolume',1],['pitchPanSeparation',1]]) {
     f=fixture(); f.header.instruments[0][k]=value;
     if(k==='pitchPanSeparation') f.header.instruments[0].randomVolume=1;
+    f.header.instruments[0].dct=1; f.header.instruments[0].nna=1; // DCT+swing remains unsupported.
     s=make(f);
     assert.throws(()=>step(s,[cell(60,1)]),e=>e.code==='UNSUPPORTED'&&e.context.channel===0&&e.context.note===60);
   }
