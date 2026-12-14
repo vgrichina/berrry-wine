@@ -392,8 +392,14 @@ const REGFILE_SEGB = REGFILE_BASE + 32;
 // code page and the arena where a live run keeps many chained programs at
 // once. Reserved here so the memory's size is one number every module agrees
 // on; nothing in L1 reads it.
-const UOP_TAIL_SIZE = 0x400000;
+// The optimizer's tables (uop-opt-wasm.js: a program's fast half while the
+// module's opt_* functions run a pass over it) are the last UOP_OPT_SIZE of
+// the tail, above the control page. A program too large for them runs that
+// pass in JS.
+const UOP_OPT_SIZE = 0x400000;
+const UOP_TAIL_SIZE = 0x400000 + UOP_OPT_SIZE;
 const MEM_PAGES = ((DEC_END + UOP_TAIL_SIZE + 0xFFFF) & ~0xFFFF) >> 16;
+const UOP_OPT = (MEM_PAGES << 16) - UOP_OPT_SIZE;
 // The µop tier's control page, the last 1M of that tail (the arena ends
 // where it starts): what uop-live.js asks at every slice and every entry,
 // kept where the module's own uop_* functions answer it (emit.js
@@ -411,7 +417,7 @@ const MEM_PAGES = ((DEC_END + UOP_TAIL_SIZE + 0xFFFF) & ~0xFFFF) >> 16;
 //   IMG    each head's bytes as built: [ranges, bytes, (from, to) x ranges,
 //          snapshot bytes, compare bytes (0: an immediate read as a load)]
 const UOP_CTL_SIZE = 0x100000;
-const UOP_CTL = (MEM_PAGES << 16) - UOP_CTL_SIZE;
+const UOP_CTL = UOP_OPT - UOP_CTL_SIZE;
 const UOP_HEADS = UOP_CTL + 0x40;
 const UOP_HEADS_MAX = 64;
 const UOP_KEEP = UOP_HEADS + UOP_HEADS_MAX * 16;
@@ -453,6 +459,7 @@ module.exports = {
   GUEST_RAM, GUEST_RAM_SIZE, THREAD_BASE, THREAD_SIZE, MEM_PAGES, UOP_TAIL_SIZE,
   UOP_CTL, UOP_CTL_SIZE, UOP_HEADS, UOP_HEADS_MAX, UOP_KEEP, UOP_KEEP_MAX,
   UOP_SAMP, UOP_SAMP_SLOTS, UOP_SLIST, UOP_SLIST_MAX, UOP_ADDED, UOP_ADDED_MAX, UOP_IMG, UOP_IMG_END,
+  UOP_OPT, UOP_OPT_SIZE,
   HIST_BASE, HIST_PAIRS, HIST_SLOTS, HIST_SIZE,
   XMS_BASE, XMS_SIZE, LIN_MASK_REAL, LIN_MASK_FLAT,
   RSTACK_BASE, RSTACK_ENTRIES, RSTACK_SIZE,

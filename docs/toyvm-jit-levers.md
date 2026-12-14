@@ -788,6 +788,137 @@ V8 TurboFan and SpiderMonkey Ion):
   That would also make an entry from L1's jump table possible, which is
   "entering a loop function directly from L1" under Not done.
 
+## Eighth round: fail-safe control page, the optimizer's constprop in wasm
+
+December 14 (agent toyvm-wasm2). Evidence: `scratch/runs/20261214-toyvm-wasm2/`:
+- `s3/`: the A/B rows, summaries and per-pass build times;
+- `s3/diff-s3.jsonl`: the corpus differential;
+- `s3/tests-s3/`: the exactness set;
+- `native/`: x64 and arm64 listings of the new functions.
+
+**1. Control-page limits fail safe.** The control page's tables have fixed
+sizes: 64 heads, 1024 held-block pairs, and a 16k-slot sample table with an
+8192-entry window list. Running out used to throw in `syncCtl`. Now:
+- **Heads.** `install()` stops promoting when the head table is full.
+- **Held blocks.** `install()` skips a head whose holds would not fit. If
+  the tables still overflow, `syncCtl` demotes the newest head, so the
+  tables always match the JS state.
+- **Samples.** `uop_sample` asks for a drain at a threshold it reads from
+  the control page (`+24`). A smaller table only drains more often.
+- **Images.** A head whose image or guard list does not fit keeps the JS
+  loops (`img` -1) instead of trapping in `uop_guard`.
+
+`UopLive`'s `ctlLimits` forces each limit. `test-toyvm-uop-limits.js` runs a
+three-loop program under each limit, on E1 and loopfn, through both the
+install-time check and the eviction path. In every arm the RAM hash,
+dispatch count and registers equal L1's, and nothing throws.
+
+**2. constprop and the build's last dce run in the L1 module**
+(`uop-opt-wasm.js`, exports `opt_constprop` and `opt_dce`). constprop is the
+optimizer pass that runs most often: up to six times per build. The port
+covers all of it: simplifyBlocks with its algebra, coalescing and branch
+folding, then dce and the vreg liveness dce reads.
+- **Tables.** They live in a 4 MB region at the top of memory
+  (`isa.UOP_OPT`, above the control page). That costs 64 more pages.
+- **What JS still does.** `encode()` writes the program's fast half into
+  the tables and `decode()` writes back what changed. Both are bookkeeping,
+  with no optimizer decisions.
+- **Fallback.** A program the tables cannot hold, or a value the encoding
+  has no form for, runs the JS pass instead. This is exact too, because the
+  JS objects are untouched until the module finishes without a bail. In
+  practice no build bailed.
+- **Switches.** `TOYVM_OPT_WASM=0` runs the JS passes. `TOYVM_OPT_DIFF=1`
+  runs both and throws at the first difference in any op, terminator, vreg
+  count, stat or return value.
+
+Exactness:
+- **Tests.** `test-toyvm-uop-opt-wasm.js` runs `uop-live`, `uop-limits`,
+  `uop-irq` and `uop-only` under the differential: 3614 passes run in the
+  module, all identical to JS, with 0 bails.
+- **Corpus.** DOOM, Tyrian and Duke3D (`all` and `all@loopfn`) were run
+  under the differential: 447 constprop passes, 0 differences, 0 bails.
+  These rows ran before the dce step reached the box, so `opt_dce`'s
+  differential covers the four test suites only. Its game runs are in the
+  A/B, exact. Scorch, Quake
+  and Jazz build no constprop program: Scorch's heads are naiveR, and Quake
+  and Jazz install nothing.
+- **Exactness set.** It returns rc=0 on the box and the laptop.
+  (`toyvm-live` and `dos-app-spec` fail on the box only because it has no
+  `index.html` or canvas. Both pass on the laptop.)
+
+**A/B** (box, 4-core x86-64, `ab2.js` with a third tree, 3 interleaved
+reps, median; Duke3D 6 reps for `off` and loopfn):
+- `new` is both steps;
+- `t1:` is step 1 alone;
+- `base:` is 00e7fb6f9.
+
+Every arm ends with the same RAM hash and dispatch count as `off`.
+
+| instructions:u (G), new / t1 / base | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| `off` | 50.45 / - / 50.46 | 26.55 / - / 26.54 | 24.98 / - / 24.43 | 26.94 / - / 26.94 | 91.89 / - / 91.91 | 43.81 / - / 43.82 |
+| `all` (E1) | **64.34** / 66.01 / 65.94 | 22.89 / 22.98 / 23.24 | 25.18 / 25.20 / 25.22 | 27.11 / 27.08 / 27.10 | 92.24 / 92.22 / 92.21 | 43.73 / 43.74 / 43.75 |
+| `all@loopfn` | 53.12 / 52.91 / 53.13 | 15.99 / 16.47 / 16.18 | 25.75 / 25.17 / 24.58 | 27.09 / 27.11 / 27.12 | 92.62 / 92.23 / 92.21 | 43.73 / 43.74 / 43.73 |
+
+- **Duke3D loopfn.** Its reps fall in the usual two modes:
+  - new: 25.20, 25.24, then 25.75-25.93;
+  - t1: 24.56-25.17, then 25.80-26.93.
+
+  Compared mode for mode they agree. The medians differ because the reps
+  split between the modes differently.
+- **Quake.** It builds nothing in any arm, so its loopfn spread (91.99-92.74
+  new, 92.21-92.59 base) is the box's noise.
+- **Step 1 alone** (`t1:` vs `base:`). It is inside each game's spread
+  everywhere. It changes nothing unless a table fills.
+
+**Build time** (median per run, `passMs` from the tier's report):
+
+| ms | DOOM all | DOOM loopfn | Tyrian all | Tyrian loopfn | Duke3D all | Duke3D loopfn |
+|---|---|---|---|---|---|---|
+| constprop, JS (t1) | 212 | 35 | 67 | 56 | 114 | 96 |
+| constprop, module (new) | **83** | **20** | **29** | **20** | **40** | **33** |
+| the tier's whole build, t1 -> new | 632 -> 496 | 146 -> 135 | 187 -> 181 | 178 -> 136 | 314 -> 270 | 348 -> 278 |
+
+The pass now takes 35-45% of its JS time, encoding and decoding included.
+That is per build, on top of exactness. DOOM's `all` arm ran 2.5% fewer
+instructions, because its 79 builds are where E1's DOOM time goes.
+
+**Native code** (`native/`, `tools/wasm-native.js --wasm=l1.wasm --index=N`,
+with indices from `scripts/toyvm-wasm-names.js`). The module has no name
+section, so the indices follow text order: `$oo_simplify` #77,
+`$oo_coalesce` #73, `$oo_algebra` #71, `$oo_bits` #62, `$oo_liveness` #87.
+Instruction counts, V8 TurboFan / SpiderMonkey Ion:
+
+| function | x64 | arm64 |
+|---|---|---|
+| `$oo_simplify` | 3034 / 1057 | 2582 / 1182 |
+| `$oo_coalesce` | 1427 / 495 | 1203 / 542 |
+| `$oo_algebra` | 1128 / 760 | 992 / 863 |
+| `$oo_bits` | 595 / 260 | 596 / 301 |
+| `$oo_liveness` | 446 / 118 | 446 / 137 |
+
+- **Inlining.** TurboFan inlines the table accessors (`$oo_get`, `$oo_oa`,
+  `$oo_len`). That makes it 3x Ion's size, with about 14% of its x64
+  instructions touching the stack. Ion keeps them as calls: `$oo_coalesce`
+  calls `$oo_oa` and `$oo_get` six times each.
+- **Bounds checks.** Neither engine emits any (guard-page memory).
+- **Where the cost lands.** All of this runs once per build, not per guest
+  instruction.
+
+**What is left in JS.**
+- **forwardFlags** is the next pass, and a larger port than constprop:
+  - its source sets hold object identities; in wasm they become bit sets
+    over the program's records, plus L1;
+  - its rewrite emits six op shapes (`fuseCC`, `composeCC`, `flagof`,
+    `getf`, `wrec`, `wflags`);
+  - a flush's need comes from `B.liveAt`, which decodes guest code in JS.
+    The encoder would pass it in as a 6-bit mask per flush.
+- **The other passes** (promote, forwardMemory, prune, sinkDeoptDefs,
+  addrfold, fuse, clock, sinkCold, finalize) are each smaller. With the
+  encoding in place, each is a port.
+- **Method.** The same differential (`IMPL.name`, `TOYVM_OPT_DIFF`) proves
+  each one.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
@@ -811,6 +942,7 @@ is worse.
 | 9 | every vreg a wasm local, one small function per loop (`loopfn`, round 2) | instructions vs L1, `all` beside it | +15.1% (`all` +13.5%) | +1.7% (+4.3%) | **-39.0%** (-18.0%) | no heads | background compile | same as `all` | opt-in: wins only on Tyrian |
 | 10 | cold-head gate on loopfn (`coldSteps` 30k, round 6) | instructions vs L1, ungated beside it | +5.8% (+10.1%) | +2.9% (+2.1%, in noise) | **-39.2%** (-34.2%) | no heads | 12 builds instead of 15 (DOOM) | exact | loopfn's default; loopfn itself stays opt-in |
 | 11 | the tier's per-slice and per-entry questions in the L1 module (`uop_*`, round 7) | instructions vs the round-6 tree, loopfn | -0.6% (steps 1-3) | in noise | -1.2% | -0.5% | none | exact | landed (the owner's rule: logic in wasm) |
+| 12 | the optimizer's constprop and last dce in the L1 module (round 8) | instructions and build ms vs round 7's step-1 tree | `all` -2.5%, constprop 212 -> 83 ms | in noise, 114 -> 40 ms | `all` -0.4%, 67 -> 29 ms | no builds | 64 pages of memory | exact (differential, 4061 passes) | landed |
 
 Native code says why lever 8 loses (`native/native-summary.txt`; arm64,
 laptop, V8 and SpiderMonkey). The straight function for DOOM's 15-instruction

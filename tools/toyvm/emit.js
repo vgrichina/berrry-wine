@@ -8278,6 +8278,7 @@ ${body})`).join('\n')}
 ;; The widened REP MOVS/STOS (see $rep_span_ok); --no-rep-fast is the A/B arm.
 (func (export "set_rep_fast") (param $v i32) (global.set $rep_fast (local.get $v)))
 ${UOP_CTL_FUNCS}
+${require('./uop-opt-wasm').optWat()}
 ;; A hardware IRQ, delivered the same way the CPU delivers everything else.
 ;;
 ;; The host used to build this frame itself, and could only build the real-mode
