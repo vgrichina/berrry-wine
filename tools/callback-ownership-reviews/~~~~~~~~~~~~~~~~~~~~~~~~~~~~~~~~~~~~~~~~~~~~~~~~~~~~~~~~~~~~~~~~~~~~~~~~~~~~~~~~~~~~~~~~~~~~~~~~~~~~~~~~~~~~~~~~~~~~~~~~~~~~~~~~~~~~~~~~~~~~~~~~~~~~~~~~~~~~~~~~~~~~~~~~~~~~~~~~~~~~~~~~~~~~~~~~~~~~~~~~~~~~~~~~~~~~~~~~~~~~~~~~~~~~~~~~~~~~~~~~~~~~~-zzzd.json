@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "cb57866be41841b77174f9e22ef5e3b2615c612a5be5cf2d9ce8afdd1762580a",
+      "sha256": "c3846f83e07316d7aabfdae93b9297d458a1c56ee877207936d2dc3b56e4101c",
+      "reason": "5576 singleton startup DLL TLS: immutable generation/slot validated callbacks feed existing pinned rows/frame/cursor. Void process callbacks do not publish DllMain state; native coverage target guard and snapshot ownership/refusal/fingerprint rules remain unchanged. No cross-module/dynamic/unload policy expansion."
+    }
+  ]
+}

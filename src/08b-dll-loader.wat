@@ -2064,10 +2064,13 @@
     (i32.ne (call $g2w_affine_span (local.get $address) (local.get $length)) (global.get $NULL_SENTINEL)))
 
   ;; Called only by the initial import transaction, before its initializers.
-  ;; No callback arrays, nonzero Characteristics or sparse images are qualified.
+  ;; Capture ordered callback VAs after the original template; no later guest
+  ;; rewrite of the directory/array changes the startup notification recipe.
+  ;; Nonzero Characteristics and sparse images remain unsupported.
   (func (export "seal_startup_dll_tls") (param $index i32) (param $generation i32) (result i32)
     (local $row i32) (local $life i32) (local $dir i32) (local $start i32) (local $end i32)
     (local $raw i32) (local $zero i32) (local $index_addr i32) (local $array i32) (local $recipe i32)
+    (local $count i32) (local $target i32) (local $cursor i32)
     (if (i32.ge_u (local.get $index) (i32.atomic.load (global.get $DLL_SHARED))) (then (return (i32.const 0))))
     (local.set $life (call $dll_lifecycle_row (local.get $index)))
     (if (i32.ne (i32.load offset=4 (local.get $life)) (local.get $generation)) (then (return (i32.const 0))))
@@ -2086,20 +2089,30 @@
     (local.set $zero (call $gl32 (i32.add (local.get $dir) (i32.const 16))))
     (if (call $gl32 (i32.add (local.get $dir) (i32.const 20))) (then (return (i32.const 0))))
     (if (local.get $array) (then
-      (if (i32.eqz (call $dll_tls_span (local.get $index) (local.get $array) (i32.const 4))) (then (return (i32.const 0))))
-      (if (call $gl32 (local.get $array)) (then (return (i32.const 0))))))
+      (local.set $cursor (local.get $array))
+      (block $callbacks_done (loop $callbacks
+        (if (i32.eqz (call $dll_tls_span (local.get $index) (local.get $cursor) (i32.const 4))) (then (return (i32.const 0))))
+        (local.set $target (call $gl32 (local.get $cursor)))
+        (br_if $callbacks_done (i32.eqz (local.get $target)))
+        (if (i32.ge_u (local.get $count) (i32.const 1024)) (then (return (i32.const 0))))
+        (if (i32.eqz (call $dll_tls_span (local.get $index) (local.get $target) (i32.const 1))) (then (return (i32.const 0))))
+        (local.set $count (i32.add (local.get $count) (i32.const 1)))
+        (local.set $cursor (i32.add (local.get $cursor) (i32.const 4))) (br $callbacks)))))
     (if (i32.lt_u (local.get $end) (local.get $start)) (then (return (i32.const 0))))
     (local.set $raw (i32.sub (local.get $end) (local.get $start)))
     (if (local.get $start) (then
       (if (i32.eqz (call $dll_tls_span (local.get $index) (local.get $start) (local.get $raw))) (then (return (i32.const 0)))))
       (else (if (local.get $end) (then (return (i32.const 0))))))
-    (if (i32.gt_u (local.get $raw) (i32.const 0x7fffffe0)) (then (return (i32.const 0))))
-    (if (i32.gt_u (local.get $zero) (i32.sub (i32.const 0x7fffffe0) (local.get $raw))) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $raw) (i32.const 0x7fffefdc)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $zero) (i32.sub (i32.const 0x7fffefdc) (local.get $raw))) (then (return (i32.const 0))))
     (if (i32.eqz (i32.or (local.get $index_addr) (i32.or (local.get $raw) (local.get $zero))))
-      (then (i32.store offset=8 (local.get $row) (i32.const 0)) (return (i32.const 1))))
+      (then
+        (if (local.get $count) (then (return (i32.const 0))))
+        (i32.store offset=8 (local.get $row) (i32.const 0)) (return (i32.const 1))))
     (if (i32.eqz (call $dll_tls_span (local.get $index) (local.get $index_addr) (i32.const 4))) (then (return (i32.const 0))))
     (if (i32.eqz (i32.load (local.get $row))) (then (return (i32.const 0))))
-    (local.set $recipe (call $heap_alloc (i32.add (i32.const 16) (local.get $raw))))
+    (local.set $recipe (call $heap_alloc (i32.add (i32.add (i32.const 20) (local.get $raw))
+      (i32.shl (local.get $count) (i32.const 2)))))
     (if (i32.eqz (local.get $recipe)) (then (return (i32.const 0))))
     (call $gs32 (local.get $recipe) (local.get $generation))
     (call $gs32 (i32.add (local.get $recipe) (i32.const 4)) (i32.sub (i32.load (local.get $row)) (i32.const 1)))
@@ -2107,9 +2120,31 @@
     (call $gs32 (i32.add (local.get $recipe) (i32.const 12)) (local.get $zero))
     (if (local.get $raw) (then (call $memcpy (call $g2w (i32.add (local.get $recipe) (i32.const 16)))
       (call $g2w (local.get $start)) (local.get $raw))))
+    (local.set $cursor (i32.add (local.get $recipe) (i32.add (i32.const 16) (local.get $raw))))
+    (call $gs32 (local.get $cursor) (local.get $count))
+    (if (local.get $count) (then
+      (call $memcpy (call $g2w (i32.add (local.get $cursor) (i32.const 4)))
+        (call $g2w (local.get $array)) (i32.shl (local.get $count) (i32.const 2)))) )
     (i32.store offset=8 (local.get $row) (local.get $recipe))
     (i32.store offset=12 (local.get $row) (local.get $generation))
     (i32.const 1))
+
+  ;; Caller holds DLL_LOAD_LOCK and the startup/notification generation pin.
+  ;; Return the immutable count/VA tail only for this exact startup recipe.
+  (func (export "get_startup_dll_tls_callbacks") (param $index i32) (param $generation i32) (result i32)
+    (local $row i32) (local $recipe i32)
+    (if (i32.ge_u (local.get $index) (i32.atomic.load (global.get $DLL_SHARED))) (then (return (i32.const 0))))
+    (local.set $row (i32.add (global.get $DLL_STATIC_TLS_TABLE) (i32.shl (local.get $index) (i32.const 4))))
+    (if (i32.or (i32.eqz (local.get $generation))
+      (i32.or (i32.ne (i32.load offset=12 (local.get $row)) (local.get $generation))
+        (i32.ne (i32.load offset=4 (call $dll_lifecycle_row (local.get $index))) (local.get $generation))))
+      (then (return (i32.const 0))))
+    (local.set $recipe (i32.load offset=8 (local.get $row)))
+    (if (i32.eqz (local.get $recipe)) (then (return (i32.const 0))))
+    (if (i32.or (i32.ne (call $gl32 (local.get $recipe)) (local.get $generation))
+      (i32.ne (i32.add (call $gl32 (i32.add (local.get $recipe) (i32.const 4))) (i32.const 1)) (i32.load (local.get $row))))
+      (then (return (i32.const 0))))
+    (i32.add (local.get $recipe) (i32.add (i32.const 16) (call $gl32 (i32.add (local.get $recipe) (i32.const 8))))))
 
   (func $thread_clone_startup_dll_tls (result i32)
     (local $index i32) (local $row i32) (local $life i32) (local $recipe i32) (local $gen i32)
