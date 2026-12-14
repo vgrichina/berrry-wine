@@ -1,0 +1,19 @@
+# Populous cursor writer 5924 — 2026-12-14
+
+This diagnostic uses existing instruction watchpoints for Windows 98 emulator guest DirectInput/cursor compatibility. Read-only game code/data inspection only learns emulator requirements; no host input capture or security/exploit work is involved. No production code is changed.
+
+5904 establishes a successful same-event GetDeviceData count 2 (+16,-16) followed by an immediate successful object Wait5. It does not establish a deferred timeout. Historical 5880 cannot be retroactively qualified. The remaining question is the executed parse/commit/setter path.
+
+Read-only disassembly adds a concrete writer to 5884's static path: the clamp callee writes object X/Y at `0x4fbf21/24` before the outer commit stores at `0x4fbe72/74`. The setter calls this same clamp. Store attribution therefore requires the actual instruction boundary, operand registers and caller stack; a block-entry or post-store EIP alone is insufficient.
+
+The new authored checked MiniPe uses real public DI setup/buffered read, an actual successful object Wait5, independently authored record parsing, signed additions, stack temporaries, bounds checks, a clamping callee and a setter. A public CreateThread creates actual cooperative public TID 2 with distinct exports. The ordinary production DI FIFO producer supplies two records after setup. An event wait makes the authored readiness boundary explicit; there is no clock override.
+
+The existing `set_instruction_watchpoint` export is armed synchronously during the actual post-read API-exit callback, before the caller executes. It disables fusion and clears decoded caches. Existing ThreadManager post-run sampling observes two debug halts: X 320→336 and 336→320. Read-only Y is respectively 240 and 224 because each halt precedes the following Y store. The previous-instruction address and actual instruction bytes identify the three-byte `mov [esi+0x20],ecx`; post-store EIP is the next instruction. Stack words distinguish the clamping callers. Two normal runner resumes finish at (320,240).
+
+Controls cover default-off identity, current-instance admission, stale owning-instance cancellation, two-hit and four-resume limits, duplicate sampling and foreign watch preservation. Existing owning API observer hooks retire exactly. No general tracing framework, production CPU watch implementation, guest patch or forced guest call is introduced.
+
+After normal resumes the authored ON/OFF runs match registers, exported public globals, results, API counts, and every declared memory region except four decode/cache regions: PAGE_INDEX_ARENA, PAGE_DIR_BASE, OP_INDEX_REGION and THREAD_CACHE_BASE. Raw full-memory hashes differ and are retained; no full-512-MiB byte equivalence is claimed. The guest fixture itself retires its unused DI timestamp scratch fields so normal wall-clock timestamps do not become false architectural differences. Diagnostic pacing and cache metadata are separate from architecture. Instrumented runs cannot qualify ordinary game wait timing or normal gameplay.
+
+Initial finite authored failures are retained: missing API-name coverage/logging, readiness before read, a windowless renderer with no pointer target, and an overly strong full-memory equality assertion. These closed with native exit/EOF and no trap, deadline or signal. The passing gate uses the existing FIFO producer and a public event wait, not fabricated DI returns.
+
+Evidence is `scratch/runs/populous-cursor-writer-20261214T5924/`. The original diagnostic remains conditional on immutable committed-source compilation and an actual matching CLI preload gate. No original launch is claimed in this preflight revision. No remote box was created: ID/state/expiry/stop receipt are null. CI, browser, performance and real Windows parity are untested.
