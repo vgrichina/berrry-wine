@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "a11c905053006b600de13e653eb62f10d217dfd56e11a6140d7a2cd1e32068da",
+      "sha256": "25c41a2c1e8581a071cfe8e3c9c98816ef90c3e7ded173d8d6757899c0999b0c",
+      "reason": "CallbackSnapshot5504: existing cooperative DLL thread notification operation stores parent CPU frame, phase, pinned notification cursor, unload reservation/cursor, native owner identity and callback outcome as graph data. Fresh restore rebinds nonenumerable runtime cancel/advance and generator drivers only after validating owner/gate depth, DLL generation pins, frame and cursor; no gate acquisition, endpoint creation, guest-prefix replay or synthetic completion. Current CPU/yield state remains in exact instance globals and memory; Sleep deadlines remain in threads. Cancellation preserves quarantine and abandons the dead guest frame; retired endpoint admission remains fenced. Shared noncooperative/Worker drivers keep ordinary behavior and are separately regressed. Authored Sleep80/Sleep40, notification and unload progress, context, all-TID and causal controls qualify only this bounded operation; broader invocation ownership, TLS expansion and foreign/frozen producers remain unqualified."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "d3c34e05dbe2a3b9b6e15f1f498dc12d0914288050b963925f086d0b6b37295b",
+      "sha256": "3f816cf1879f51271f4d79528fcb6f0f006189ccffcafedd495e9a629bd2931a",
+      "reason": "CallbackSnapshot5504: existing cooperative DLL thread notification operation stores parent CPU frame, phase, pinned notification cursor, unload reservation/cursor, native owner identity and callback outcome as graph data. Fresh restore rebinds nonenumerable runtime cancel/advance and generator drivers only after validating owner/gate depth, DLL generation pins, frame and cursor; no gate acquisition, endpoint creation, guest-prefix replay or synthetic completion. Current CPU/yield state remains in exact instance globals and memory; Sleep deadlines remain in threads. Cancellation preserves quarantine and abandons the dead guest frame; retired endpoint admission remains fenced. Shared noncooperative/Worker drivers keep ordinary behavior and are separately regressed. Authored Sleep80/Sleep40, notification and unload progress, context, all-TID and causal controls qualify only this bounded operation; broader invocation ownership, TLS expansion and foreign/frozen producers remain unqualified."
+    }
+  ]
+}
