@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "ead4ea6f86f9e0b4a3720f15ba832b689e23ae07c87a92e187f18267e19e5a86",
+      "sha256": "54b01c8646120f27beb2f8a21d89cd1f68a496d4dc5f6c60672da4379731180e",
+      "reason": "NativeSelfResume5792: only resumeThread pseudo-current lookup selects the existing broker-owned secondary canonical record or existing main-thread record. No handle allocation, guest callback, EIP/ESP/yield write, scheduler, count-transition, startup wake, cancellation or retirement change. Independent public checked-load PE validates main baseline and two actual-native TID2 running resumes with zero previous count, same stdcall frame, distinct sentinels, pseudo-to-real aliases and exit DWORD12; independent held TID3 count preserved. Serial/parallel positives, five guest-failure controls and exact own-hunk same-PE/module reversion qualify this lookup; general callback ownership remains pending."
+    }
+  ]
+}
