@@ -114,12 +114,15 @@ function image() {
     try {fn(); passed++; console.log('PASS ' + name);}
     catch (error) {failures.push(name); console.error('FAIL ' + name + '\n' + error.stack);}};
   function dispatch(suffix, h, msg, wp, lp, reenter = false) {
+    const diagnosticStatus = () => [0, 1, 2, 3].map(i => e.native_user_selected_status(i));
+    assert.deepEqual(diagnosticStatus(), [0, 0, 0, 0], 'selected diagnostic defaults inactive');
     wr('count', 0); wr('timerCount', 0); wr('reenter', +reenter); wr('nestedResult', 0);
     [h, msg, wp, lp, 0x10203040, 0x50607080, 0x90a0b0c0].forEach((v, i) => wr(p.addr('msg') + 4 * i, v));
     const before = Array.from({length: 7}, (_, i) => rd(p.addr('msg') + i * 4));
     call(rd('driver' + suffix + 'Ptr'));
     assert.equal(rd('beforeEsp'), stack); assert.equal(rd('afterEsp'), stack, 'guest continuation ESP');
     assert.deepEqual(Array.from({length: 7}, (_, i) => rd(p.addr('msg') + i * 4)), before, 'const MSG');
+    assert.deepEqual(diagnosticStatus(), [0, 0, 0, 0], 'inactive enter/real guest return creates no diagnostic owner/frame');
   }
   for (const suffix of ['A', 'W']) {
     for (const h of [a, w]) for (const [wp, lp, result] of [[0, 0, 0], [0x81234567, 0xfedcba98, 0x87654321],
@@ -183,5 +186,6 @@ function image() {
   console.log(JSON.stringify({passed, failed: failures.length, failures}));
   assert(passed + failures.length > 0, 'selected at least one runtime case');
   assert.equal(failures.length, 0, failures.join(', '));
+  if (!only) assert.equal(passed, 38, 'retained full public dispatch matrix');
   if (!only) require('./test-dispatch-null-message.cjs').run();
 })().catch(error => {console.error(error.stack || error); process.exitCode = 1;});

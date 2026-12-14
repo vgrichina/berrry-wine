@@ -4,7 +4,9 @@
 // publication/lookup construct the guest frame. Guest address translation is an
 // identity fixture; no x86 interpreter, Win16 adapter, host/control/dialog proc,
 // ShowWindow activation chain, multimedia register continuation or lock races
-// execute here. Imported seams are recorded, not claimed as runtime coverage.
+// execute here. Selected diagnostics use their actual helper closure/globals,
+// default off. Armed qualification belongs to test-native-user-selected-message.
+// Imported routing seams are recorded, not claimed as runtime coverage.
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict'), crypto = require('node:crypto');
 const {sourceFunction} = require('./wat-source-function');
@@ -17,7 +19,9 @@ const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 function closure() {
   const files = ['src/09a5-handlers-window.wat', 'src/09a5b-handlers-window-late.wat', 'src/09c0-window-table.wat'];
   const sources = files.map(p => fs.readFileSync(path.join(root, p), 'utf8'));
-  const names = [['handle_DispatchMessageA'], ['handle_DispatchMessageW'],
+  const names = [['handle_DispatchMessageA', 'nsm_enter', 'nsm_ret', 'nsm_active',
+    'nsm_match', 'nsm_omit', 'nsm_missing', 'nsm_fail', 'nsm_row', 'nsm_copy_msg',
+    'nsm_emit', 'native_user_event'], ['handle_DispatchMessageW'],
     ['wnd_record_addr', 'wnd_thread_addr', 'wnd_table_set', 'wnd_table_get']];
   const functions = names.flatMap((list, i) => list.map(n => [n, sourceFunction(sources[i], n)]));
   const layout = sources[2].match(/\(layout WndRecord[\s\S]*?\(field state_ptr i32\)\)/)[0];
@@ -26,6 +30,7 @@ function closure() {
     header.match(new RegExp(`\\(global \\$${n}\\s+i32 \\(i32.const [^)]+\\)\\)`))[0]);
   const signatures = {
     user_observe_begin: '(param i32 i32 i32 i32 i32 i32) (result i32)',
+    host_real_time_ms: '(result i32)',
     gl32: '(param i32) (result i32)', gs32: '(param i32 i32)',
     show_window_core: '(param i32 i32 i32 i32 i32 i32 i32 i32) (result i32)',
     mm_callback_begin: '(param i32 i32)', save_caller_regs: '', callback_feed_emit: '(param i32)',
@@ -46,15 +51,31 @@ function closure() {
     user_observe_dispatch_hwnd: 0, user_observe_dispatch_msg: 0, eip: 0x1234, steps: 99,
     mm_timer_resume_yield: 0, mm_timer_in_cb: 0, tick_count: 0xabcdef,
     main_hwnd: 0x10001, wndproc_addr: 0x402000, current_thread_id: 1};
+  // Resolve only actual declarations used by the explicitly selected bodies.
+  // Missing functions/globals still fail compilation; no inferred zero seams.
+  const declarationSource = sources.join('\n') + '\n' + header;
+  const diagnosticGlobals = [...new Set(functions.flatMap(([, text]) =>
+    [...text.matchAll(/\(global\.(?:get|set) \$([^\s()]+)/g)].map(m => m[1])))]
+    .filter(n => !(n in constants) && !(n in mutable) && !markers.some(s => s.startsWith('(global $' + n + ' ')))
+    .map(n => {
+      const declarations = [...declarationSource.matchAll(
+        new RegExp(`\\(global \\$${n}\\s+\\(mut i32\\)\\s+\\(i32.const [^)]+\\)\\)`, 'g'))];
+      assert.equal(declarations.length, 1, 'unique production global ' + n);
+      return [n, declarations[0][0]];
+    });
   const wat = `${Object.entries(signatures).map(([n, sig]) => `(import "seam" "${n}" (func $${n} ${sig}))`).join('\n')}
     (memory 1 1 shared) (export "memory" (memory 0)) ${layout} ${markers.join('\n')}
     ${Object.entries(constants).map(([n, v]) => `(global $${n} i32 (i32.const ${v}))`).join('\n')}
     ${Object.entries(mutable).map(([n, v]) => `(global $${n} (mut i32) (i32.const ${v})) (export "${n}" (global $${n}))`).join('\n')}
+    ${diagnosticGlobals.map(([n, text]) => `${text} (export "${n}" (global $${n}))`).join('\n')}
     ${functions.map(([, text]) => text).join('\n')}
     (export "A" (func $handle_DispatchMessageA)) (export "W" (func $handle_DispatchMessageW))
+    (export "diagnostic_enter" (func $nsm_enter)) (export "diagnostic_return" (func $nsm_ret))
     (export "set" (func $wnd_table_set)) (export "get" (func $wnd_table_get))`;
-  return {wat, bytes: compile(wat, new Map(), {mode: 'production'}).wasmBinary,
-    hashes: Object.fromEntries([...functions, ['layout', layout], ...markers.map((s, i) => [`marker${i}`, s])]
+  const compiled = compile(wat, new Map(), {mode: 'production'});
+  assert(compiled.success && compiled.wasmBinary, 'dispatch closure compilation failed: ' + compiled.error);
+  return {wat, bytes: compiled.wasmBinary,
+    hashes: Object.fromEntries([...functions, ...diagnosticGlobals, ['layout', layout], ...markers.map((s, i) => [`marker${i}`, s])]
       .map(([n, s]) => [n, hash(s)])), signatures};
 }
 
@@ -65,24 +86,34 @@ function fixture(module, signatures) {
   const seams = Object.fromEntries(Object.keys(signatures).map(n => [n, (...args) => {
     trace.push([n, ...args.map(v => v >>> 0)]); return returns[n] || 0;
   }]));
+  for (const n of ['user_observe_begin', 'host_real_time_ms']) seams[n] = () => {
+    throw new Error('unsupported armed diagnostic seam: ' + n);
+  };
   seams.gl32 = p => read(p); seams.gs32 = (p, v) => write(p, v);
   e = new WebAssembly.Instance(module, {seam: seams}).exports;
   view = new DataView(e.memory.buffer);
-  function call(api, hwnd, msg = 0, wp = 0x81234567, lp = 0xfedcba98) {
+  const inactive = () => {
+    assert.equal(e.nuc_armed.value, 0, 'unsupported armed native observer in dispatch fixture');
+    assert.equal(e.user_observe_budget.value, 0, 'unsupported armed pump observer in dispatch fixture');
+  };
+  function call(api, hwnd, msg = 0, wp = 0x81234567, lp = 0xfedcba98, ptr = MSG) {
+    inactive();
     trace.length = 0;
     for (let i = 0; i < 32; i += 4) write(REGS + i, 0x12340000 + i);
     write(REGS, EAX); write(REGS + 16, STACK);
     write(STACK - 16, 0xaaaaaaaa); write(STACK + 8, 0xbbbbbbbb);
-    write(STACK, RET); write(STACK + 4, MSG);
-    [hwnd, msg, wp, lp, 0x11223344, 0x55667788, 0x99aabbcc].forEach((v, i) => write(MSG + i * 4, v));
-    const before = Buffer.from(e.memory.buffer).subarray(MSG, MSG + 28).toString('hex');
-    e[api](MSG, 0, 0, 0, 0, 0);
+    write(STACK, RET); write(STACK + 4, ptr);
+    [hwnd, msg, wp, lp, 0x11223344, 0x55667788, 0x99aabbcc].forEach((v, i) => write(ptr + i * 4, v));
+    const before = Buffer.from(e.memory.buffer).subarray(ptr, ptr + 28).toString('hex');
+    e[api](ptr, 0, 0, 0, 0, 0);
     for (const i of [4, 8, 12, 20, 24, 28]) assert.equal(read(REGS + i), 0x12340000 + i);
-    assert.equal(Buffer.from(e.memory.buffer).subarray(MSG, MSG + 28).toString('hex'), before);
+    assert.equal(Buffer.from(e.memory.buffer).subarray(ptr, ptr + 28).toString('hex'), before);
     return {eax: read(REGS), esp: read(REGS + 16), eip: e.eip.value >>> 0, steps: e.steps.value,
       trace: trace.slice(), frame: Array.from({length: 5}, (_, i) => read(STACK - 12 + i * 4))};
   }
-  return {e, read, write, call, trace, returns};
+  const diagnosticEnter = (...args) => {inactive(); e.diagnostic_enter(...args);};
+  const diagnosticReturn = (ret, esp) => {inactive(); e.diagnostic_return(ret, esp);};
+  return {e, read, write, call, trace, returns, diagnosticEnter, diagnosticReturn};
 }
 
 function run(artifacts) {
@@ -91,6 +122,49 @@ function run(artifacts) {
     catch (error) {cases.push({name, pass: false, error: error.stack});}};
   const fresh = () => fixture(module, extracted.signatures);
   for (const api of ['A', 'W']) {
+    check(`${api} null MSG guard cannot construct a guest callback from low-memory contents`, () => {
+      const f = fresh(); f.e.set(HWND, PROC);
+      const r = f.call(api, HWND, 0x401, 7, 9, 0);
+      assert.deepEqual([r.eax, r.esp, r.eip, r.steps], [0, STACK + 8, 0x1234, 99]);
+      assert.equal(f.read(STACK - 16), 0xaaaaaaaa); assert.equal(f.read(STACK + 8), 0xbbbbbbbb);
+      assert.equal(f.e.nsm_depth.value, 0);
+    });
+    check(`${api} actual inactive diagnostic entry/return preserves MSG, registers and callback frame`, () => {
+      const f = fresh(); f.e.set(HWND, PROC);
+      assert.equal(f.e.nsm_mode.value, 0); assert.equal(f.e.nuc_armed.value, 0);
+      assert.equal(f.e.nsm_depth.value, 0);
+      const diagnosticState = () => Object.entries(f.e).filter(([n, v]) =>
+        /^(nsm_|nuc_)/.test(n) && v instanceof WebAssembly.Global).map(([n, v]) => [n, v.value]);
+      const beforeDiagnostics = diagnosticState();
+      const r = f.call(api, HWND, 0x401, 0x81234567, 0xfedcba98);
+      assert.deepEqual([r.eip, r.esp, r.steps, r.eax], [PROC, STACK - 12, 0, EAX]);
+      assert.deepEqual(r.frame, [RET, HWND, 0x401, 0x81234567, 0xfedcba98]);
+      const before = Buffer.from(new Uint8Array(f.e.memory.buffer));
+      // Inactive entry must return before even reading this invalid MSG pointer.
+      f.diagnosticEnter(-1, HWND, 0x401, 7, 9, RET, r.esp, 3);
+      assert.deepEqual(Buffer.from(f.e.memory.buffer), before, 'inactive entry is read/write silent');
+      assert.deepEqual(diagnosticState(), beforeDiagnostics);
+      // The extraction models RET 16; the public PE executes the real x86 RET.
+      f.write(REGS, 0x87654321);
+      const beforeReturn = Buffer.from(new Uint8Array(f.e.memory.buffer));
+      f.diagnosticReturn(RET, r.esp);
+      assert.deepEqual(Buffer.from(f.e.memory.buffer), beforeReturn, 'inactive return is read/write silent');
+      assert.deepEqual(diagnosticState(), beforeDiagnostics, 'no invented diagnostic context or owner');
+      assert.equal(f.e.eip.value, PROC); assert.equal(f.read(REGS + 16), STACK - 12);
+      f.e.eip.value = f.read(r.esp); f.write(REGS + 16, r.esp + 20);
+      assert.deepEqual([f.read(REGS), f.e.eip.value, f.read(REGS + 16)], [0x87654321, RET, STACK + 8]);
+      assert.deepEqual(Buffer.from(f.e.memory.buffer).subarray(MSG, MSG + 28), before.subarray(MSG, MSG + 28));
+      assert.equal(f.read(STACK - 16), 0xaaaaaaaa); assert.equal(f.read(STACK + 8), 0xbbbbbbbb);
+      assert.deepEqual(diagnosticState(), beforeDiagnostics);
+    });
+    check(`${api} fixture rejects armed diagnostics instead of inventing a zero result`, () => {
+      const f = fresh(); f.e.nsm_mode.value = 1; f.e.nuc_armed.value = 1;
+      assert.throws(() => f.call(api, HWND), /unsupported armed native observer/);
+      assert.throws(() => f.diagnosticEnter(MSG, HWND, 0, 7, 9, RET, STACK - 12, 3), /unsupported armed native observer/);
+      assert.throws(() => f.diagnosticReturn(RET, STACK - 12), /unsupported armed native observer/);
+      f.e.nuc_armed.value = 0; f.e.user_observe_budget.value = 1;
+      assert.throws(() => f.call(api, HWND), /unsupported armed pump observer/);
+    });
     for (const hwnd of [HWND, 0x10001]) for (const [wp, lp] of [[0, 0], [0x81234567, 0xfedcba98]]) {
       const label = `${api} WM_NULL hwnd=${hwnd} payload=${wp}/${lp}`;
       const f = fresh(); f.e.set(hwnd, PROC); assert.equal(f.e.get(hwnd), PROC);
