@@ -4690,6 +4690,8 @@
   (global $getmessage_owner_generation (mut i32) (i32.const 0))
   (global $GETMESSAGE_HOOKS i32 (region.addr $GETMESSAGE_HOOKS 0))
   (global $GETMESSAGE_HOOKS_SIZE i32 (region.size $GETMESSAGE_HOOKS))
+  (global $USER_GLOBAL_HOOKS i32 (region.addr $USER_GLOBAL_HOOKS 0))
+  (global $USER_GLOBAL_HOOKS_SIZE i32 (region.size $USER_GLOBAL_HOOKS))
 
   (global $FPU_IMAGE_META i32 (region.addr $FPU_IMAGE_META 0))
   (global $FPU_IMAGE_META_SIZE i32 (region.size $FPU_IMAGE_META))

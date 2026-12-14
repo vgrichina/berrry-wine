@@ -5762,7 +5762,7 @@
       (then (call $input_sync_keyboard_note (local.get $msg)
         (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 8)))
         (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 12))))))
-    (if (i32.eqz (global.get $keyboard_hook_proc))
+    (if (i32.eqz (call $keyboard_hook_installed))
       (then (return (i32.const 0))))
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
     (i32.store offset=16 (global.get $reg_base)
@@ -6294,7 +6294,7 @@
               (local.get $msg)
               (global.get $pending_input_lparam))
             (if (i32.and
-                  (i32.ne (global.get $keyboard_hook_proc) (i32.const 0))
+                  (i32.ne (call $keyboard_hook_installed) (i32.const 0))
                   (i32.or
                     (i32.or (i32.eq (local.get $msg) (i32.const 0x0100))
                             (i32.eq (local.get $msg) (i32.const 0x0101)))
@@ -6806,7 +6806,7 @@
               (local.get $msg)
               (global.get $pending_input_lparam))
             (if (i32.and
-                  (i32.ne (global.get $keyboard_hook_proc) (i32.const 0))
+                  (i32.ne (call $keyboard_hook_installed) (i32.const 0))
                   (i32.or
                     (i32.or (i32.eq (local.get $msg) (i32.const 0x0100))
                             (i32.eq (local.get $msg) (i32.const 0x0101)))

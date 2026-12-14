@@ -1134,6 +1134,11 @@
   (region.declare $GETMESSAGE_HOOKS (size 0x00000100) (align 0x00000010)
     (owner "09a-handlers4-late.wat:$getmessage_hook_state"))
 
+  ;; Process-wide (dwThreadId 0) WH_KEYBOARD chain head, shared by every
+  ;; guest thread instance; per-thread chains stay in instance globals.
+  (region.declare $USER_GLOBAL_HOOKS (size 0x00000010) (align 0x00000010)
+    (owner "09a-handlers4-late.wat:$hook_global_cell"))
+
   ;; Desktop depth and the lazy physical palette pointer, shared by all threads.
   (region.declare $GDI_DISPLAY_STATE (size 0x00000010) (align 0x00000010)
     (owner "10e-gdi-metafile.wat:$GDI_DISPLAY_STATE"))

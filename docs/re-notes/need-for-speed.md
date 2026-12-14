@@ -20,6 +20,36 @@ The [2026-12-13 anchored execution discovery](nfs2se-anchored-vehicle-discovery-
 
 The [2026-12-13 block-safe force observer](nfs2se-block-safe-force-chain-20261213.md) preserves the original interior layout and qualifies actual postmultiply results through 43 authored browser cases. Its sole fresh default original received actual SIGTERM before neutral race qualification or observer arm, with zero Up pulses. The original held producer/selected-car/force/velocity chain and Stop memory acknowledgment remain unknown; no emulator fix or retry was made.
 
+### II SE message pump and keyboard path (2026-12-13, Berrry Mac)
+
+Who reads keys in a race: only **T1**, the thread that created the window
+(hwnd `0x18001`, `GetMessageA` loop returning at `0x4798b1`). The main
+thread renders (Glide draws, critical sections) and makes no message call;
+T2..T7 wait in `WaitForMultipleObjectsEx`. WndProc `0x479d00` bsearches an
+8-byte message table at `0x554e70` (count `[0x4d492c]`): WM_KEYDOWN/SYSKEYDOWN
+go to `0x47a020`, which sets byte `0x4d5110 + scancode` (Up = scan 0x48, so
+`0x4d5158`); KEYUP/SYSKEYUP to `0x479fd0`. The `SetWindowsHookExA(WH_KEYBOARD,
+0x479c00, 0, 0)` hook installed by main only blocks task switching (Alt+Tab,
+Win keys, PrintScreen) and chains on; it is not the input reader. DirectInput
+is SysMouse only.
+
+Headless route: `--batch-size=200000` reaches the race near batch 1000;
+`--input=1100:keydown:38` drives the car (gear 3, 81-83 mph by batch 1299, on
+origin/main and with the fixes below). The Berrry Mac host's "Up does nothing"
+was its thread runner: `engine/wine/wine_threads.c` woke a parked GetMessage
+on host input only for guest thread 0, so T1 never saw a key (fixed on the
+minimal-phone branch `wine-nfs2-input-20261213`). The web wakes every worker
+(`thread-manager.js _hasPendingMessage`).
+
+Two emulator fixes came out of it: `SetWindowsHookExA(..., dwThreadId 0)` is
+now process-wide (`$USER_GLOBAL_HOOKS`, `src/09a-handlers4-late.wat`), so the
+hook also runs on T1, as on Windows. That exposed a host bug: after
+`resume_message_wait` every host set EIP to the parked call's return address
+even when the resumed GetMessage had entered the hook, dropping the hook frame
+(T1 then ran 36 bytes below its own frame and dispatched a garbage MSG). Hosts
+now set EIP only when the export left it unchanged.
+Evidence: `scratch/runs/20261213-nfs2-input/`.
+
 ## Fixtures and launch
 
 `nfs2_demo` and `nfs3_demo` are local candidate apps. Fetch with:

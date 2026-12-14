@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-main-owner.js",
+      "name": "host-file",
+      "baseSHA256": "faac6276414e267d61b6340b8ee292d1bf23431824b2edbfeec845373667a773",
+      "sha256": "1c28bb23ab956b0e08c49663895ecf3bf8ec1a33d53d41aed7e9ef2d45a21d2b",
+      "reason": "MessageWaitHookEIP: after resume_message_wait succeeds the host sets EIP to the parked call's return address only when the export left EIP unchanged; when the retrieved message entered a WH_KEYBOARD hook, the export already pointed EIP at the hook, which returns through its KHK1 continuation. Same export, no new callback kind, saved context or lifetime."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "f33af5ffed2ee21cdbedac32b13e5fb40af652402090164c15fce3be273ec6f9",
+      "sha256": "1cd0eb4923f65d9cca8e122bb91eac41936c680354fbb030560e73e79a91a7c8",
+      "reason": "MessageWaitHookEIP: after resume_message_wait succeeds the host sets EIP to the parked call's return address only when the export left EIP unchanged; when the retrieved message entered a WH_KEYBOARD hook, the export already pointed EIP at the hook, which returns through its KHK1 continuation. Same export, no new callback kind, saved context or lifetime."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "7e9676bf59687aa412a2301bef52b3ff7bff4bc31e0541be0ec1ab7a1cf87115",
+      "sha256": "eac2ea69afc0954cd08f57e1aa4347f638cac9fa3b61cc69e87f0d0e3c139119",
+      "reason": "MessageWaitHookEIP: after resume_message_wait succeeds the host sets EIP to the parked call's return address only when the export left EIP unchanged; when the retrieved message entered a WH_KEYBOARD hook, the export already pointed EIP at the hook, which returns through its KHK1 continuation. Same export, no new callback kind, saved context or lifetime."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "baae561720a5683f32a65598959019588bf0a1c06e0c8099b5febd8281a7d5c5",
+      "sha256": "d3c34e05dbe2a3b9b6e15f1f498dc12d0914288050b963925f086d0b6b37295b",
+      "reason": "MessageWaitHookEIP: after resume_message_wait succeeds the host sets EIP to the parked call's return address only when the export left EIP unchanged; when the retrieved message entered a WH_KEYBOARD hook, the export already pointed EIP at the hook, which returns through its KHK1 continuation. Same export, no new callback kind, saved context or lifetime."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "b0b1ffb5be1d5bf361f67faf7e3792b7759ee5eee3487a47f94dc461345dcc0f",
+      "sha256": "7c9f6daf5484bfa1f0de57d544f1f29a61226dbf626efa45fbd7d97b24a2e668",
+      "reason": "GlobalKeyboardHook: the is-a-keyboard-hook-installed test now also reads the process-wide WH_KEYBOARD chain head (dwThreadId 0) from shared memory via $keyboard_hook_installed. Same KeyboardProc entry, KHK1 context and continuation as before; no new callback kind, saved context, scheduling or lifetime. test/test-keyboard-hook-global.js."
+    }
+  ]
+}
