@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "4a83df61968577692760b11bef10eea272f86967af2e0fc5d286454f2eca3bbd",
+      "sha256": "d4377587ade78c9008ae322e002d9eead10cb3298427d59e520b7d04a03c8ec6",
+      "reason": "NativeHeapRestore5728 bounded one-native-TID2 heap adoption. Snapshot global adoption rebinds the logical CPU row to this newly constructed Worker endpoint and re-announces registration through the owned transport; the fresh init mailbox already closes over this actual instance. No callExport optional field authenticates heap actors. The process heap transaction validates the restored manager record, owned link, actual readExports TID/process and physical CPU/custody/slot/endpoint before authority commit. Transaction rollback joins only newly created native links before restoring boot memory and host state; this prevents delayed transport-detach writes into rolled-back memory. No callback invocation frame, notification/APC preflight, writer store counter, generic RPC sequence, retirement implementation or foreign producer changes. Raw memory differences and process-local endpoint numbers are retained without masking or forcing identity. Tests cover actual serial/parallel native source/fresh public37, native issuer validation and all-memory/global/host/heap/session rollback after later participant failure. No child/external policy or multiple-native heap adoption claim."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "896892d6c01ff392085964c48b68981ddfb27d7a6970d3fe8ba8e8ab17e995a4",
+      "sha256": "7f16a07b42f6f9b5c7375a73e883e55a766aea253d446df87d345deca06571a0",
+      "reason": "NativeHeapRestore5728 bounded one-native-TID2 heap adoption. Snapshot global adoption rebinds the logical CPU row to this newly constructed Worker endpoint and re-announces registration through the owned transport; the fresh init mailbox already closes over this actual instance. No callExport optional field authenticates heap actors. The process heap transaction validates the restored manager record, owned link, actual readExports TID/process and physical CPU/custody/slot/endpoint before authority commit. Transaction rollback joins only newly created native links before restoring boot memory and host state; this prevents delayed transport-detach writes into rolled-back memory. No callback invocation frame, notification/APC preflight, writer store counter, generic RPC sequence, retirement implementation or foreign producer changes. Raw memory differences and process-local endpoint numbers are retained without masking or forcing identity. Tests cover actual serial/parallel native source/fresh public37, native issuer validation and all-memory/global/host/heap/session rollback after later participant failure. No child/external policy or multiple-native heap adoption claim."
+    }
+  ]
+}
