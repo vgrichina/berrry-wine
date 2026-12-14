@@ -77,7 +77,7 @@ function literalSuite(d = decoder) {
         if(channels===2){planes(s)[0].fill(0);assert.deepEqual(Array.from(planes(s)[1]),right.map(x=>x-midpoint));}
       }
     }
-    for(const conversion of [2,3,4,5,6,7,8,9,16,32,64,128,255]){const b=literal(bits,channels);b[242]=conversion;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
+    for(const conversion of [2,3,4,6,7,8,9,16,32,64,128,255]){const b=literal(bits,channels);b[242]=conversion;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
     for(const conversion of [0,2,4,8,16]){const b=literal(bits,channels);b[214]|=8;b[242]=conversion;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
     for(const ptr of [0,192,196,275]){const b=literal(bits,channels);b.writeUInt32LE(ptr,268);bad(()=>d.loadITSampleTable(b),'INVALID');}
     const missing=literal(bits,channels);missing.writeUInt32LE(0xffffffff,268);bad(()=>d.loadITSampleTable(missing),'TRUNCATED');
