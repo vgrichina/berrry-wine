@@ -13,7 +13,7 @@ function fixture({hold=false}={}){
     'DINPUT.dll':['DirectInputCreateA']}}),words=a=>{const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeUInt32LE(v>>>0,i*4));return b;};
   const object=p.data('object',80),x=object+32,y=x+4,dx=x+8,dy=x+12;
   const state=p.data('state',80),root=state,mouse=state+4,event=state+8,sem=state+12,count=state+16,
-    ready=state+20,wait=state+24,pre=state+28,done=state+36,tid=state+40,readStatus=state+44,motion=state+48;
+    ready=state+20,wait=state+24,pre=state+28,done=state+36,tid=state+40,readStatus=state+44,motion=state+48,gate=state+52;
   const output=p.data('output',160),absolute=p.data('absolute',words([320,240]));
   const guid=p.data('guid',Buffer.from('602b1d6fa0d5cf11bfc7444553540000','hex'));
   const objects=p.data('objects',words(Array.from({length:7},(_,i)=>[0,i<3?i*4:i+9,i<3?0xffff03:0xffff0c,0]).flat()));
@@ -28,8 +28,9 @@ function fixture({hold=false}={}){
   p.label('worker');call('DirectInputCreateA',[0,0x500,root,0]);com(3,[guid,mouse,0],root);com(11,[format]);com(13,[0,10]);
   call('CreateEventA',[0,0,0,0]);p.storeEax(event);com(12,[m(event)]);com(6,[1,property]);com(7);
   call('CreateSemaphoreA',[0,1,1,0]);p.storeEax(sem);
+  call('CreateEventA',[0,0,0,0]);p.storeEax(gate);
   store(x,320);store(y,240);store(object+56,0);store(object+60,0);store(object+64,639);store(object+68,479);
-  p.call('readyHook');p.label('ready');call('WaitForSingleObject',[m(event),-1]);p.movEax(10);p.storeEax(count);com(10,[16,output,count,0]);p.label('postRead');p.storeEax(readStatus);
+  p.call('readyHook');p.label('ready');call('WaitForSingleObject',[m(gate),-1]);p.movEax(10);p.storeEax(count);com(10,[16,output,count,0]);p.label('postRead');p.storeEax(readStatus);
   p.testEax();p.jnz('finished');p.loadEax(count);p.testEax();p.jz('finished');
   store(dx,0);store(dy,0);store(motion,0);p._b(0xbe);p._d(output);p._b(0x8b,0x0d);p._d(count);
   p.label('parse');p._b(0x8b,0x06);p.cmpEax(0);p.jz('axisX');p.cmpEax(4);p.jnz('next');
@@ -42,7 +43,7 @@ function fixture({hold=false}={}){
   call('WaitForSingleObject',[m(sem),5]);p.label('postWait');p.storeEax(wait);p.testEax();p.jnz('finished');
   p._b(0xb9);p._d(object);p.push(dx);p.call('commit');p.loadEax(x);p.storeEax(pre);p.loadEax(y);p.storeEax(pre+4);
   p._b(0xb9);p._d(object);p.push(absolute);p.call('setter');
-  p.label('finished');store(done,1);call('CloseHandle',[m(sem)]);call('CloseHandle',[m(event)]);com(2);com(2,[],root);p.ret(4);
+  p.label('finished');store(done,1);call('CloseHandle',[m(sem)]);call('CloseHandle',[m(event)]);call('CloseHandle',[m(gate)]);com(2);com(2,[],root);p.ret(4);
   p.label('readyHook');store(ready,1);p.ret();
   // Independently authored instruction shapes: stack temporaries, signed
   // additions, bounds checks, a clamping callee, then object stores.
@@ -58,7 +59,7 @@ function fixture({hold=false}={}){
   }
   p._b(0x8b,0x0f,0x8b,0x47,4);p.label('clampX');p._b(0x89,0x4e,0x20);p.label('clampY');p._b(0x89,0x46,0x24,0x5f,0x5e);p.ret(4);
   const bytes=p.build('entry'),base=0x400000+bytes.readUInt32LE(0x68),pc=n=>base+p.labels.get(n)-p.labels.get('entry');
-  return {bytes,object,x,y,dx,dy,state,count,ready,wait,pre,done,tid,readStatus,motion,output,event,pc};
+  return {bytes,object,x,y,dx,dy,state,count,ready,wait,pre,done,tid,readStatus,motion,output,event,gate,pc};
 }
 function controls(){
   let live=true,val=320,halt=0,wa=0,foreign=0;const regs={eip:102,esp:200,ebp:200,eax:336,ebx:0,ecx:0,edx:0,esi:500,edi:0};
@@ -112,7 +113,7 @@ async function actual(wasm){
           // This windowless PE has no pointer target. Use the same production
           // bounded DI FIFO producer that handleMouseMove uses, not a guest
           // buffer/state patch or a fabricated API result.
-          assert(renderer._queueDirectInputMouseEvent(memory,5,16));assert(renderer._queueDirectInputMouseEvent(memory,6,-16));tm.setEvent(e.guest_read32(spec.event));injected=true;
+          assert(renderer._queueDirectInputMouseEvent(memory,5,16));assert(renderer._queueDirectInputMouseEvent(memory,6,-16));tm.setEvent(e.guest_read32(spec.gate));injected=true;
         }
         tm.runSlice(injected?1000:1);
       }
