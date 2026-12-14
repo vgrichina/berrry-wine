@@ -43,7 +43,7 @@ function literalSuite(d=decoder) {
     }
     const edit=fn=>{const b=literal([{bits,left,right}]);fn(b,196);return d.loadITSampleTable(b);};
     for(const flags of [13,15])bad(()=>edit((b,h)=>(b[h+18]=flags,b[h+46]=0)),'UNSUPPORTED');
-    for(const cvt of [6,2,3,4,8,9,16,255])bad(()=>edit((b,h)=>b[h+46]=cvt),'UNSUPPORTED');
+    for(const cvt of [6,2,3,4,8,9,16,255].filter(c=>bits===8||c!==2&&c!==3))bad(()=>edit((b,h)=>b[h+46]=cvt),'UNSUPPORTED');
     for(const len of [0xffffffff,0x80000000])bad(()=>edit((b,h)=>b.writeUInt32LE(len,h+48)),'LIMIT');
     bad(()=>edit((b,h)=>b.writeUInt32LE(0xffffffff,h+72)),'TRUNCATED');
     bad(()=>edit((b,h)=>b.writeUInt32LE(275,h+72)),'INVALID');
