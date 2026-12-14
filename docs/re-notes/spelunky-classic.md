@@ -2226,3 +2226,5 @@ needs-80 bit like Mode A); after that the GM8 runner boots and plays the
 window with the same blocks and API calls as Mode A. Any Delphi program (and the Delphi
 fold's Move-FILD fallback) depends on this. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 59.5 presents/s, p10 59.0 = 30 GM steps/s, so full speed; guest 10.6 ms/present, rpcWait 42 ms/s. Tutorial cave via the START door. Ready for desktop.

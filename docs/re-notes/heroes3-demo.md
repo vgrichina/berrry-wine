@@ -1355,3 +1355,5 @@ The figures are pointer event to the first rAF after the composite that shows th
 Main Worker slices went from 64–68 to 66–94 per second, with slice p50 unchanged at about 11 ms.
 
 Real Safari was not driven. The owner's Safari was left alone, so the WebKit numbers come from Playwright's WebKit 26 build.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): adventure map, hero walking: median 6.2 fps, p10 5.2; guest 91 ms/present, rpcWait 146 ms/s, main only 556 ms/s, so game/RPC-paced rather than interpreter-bound. Not ready.

@@ -3095,3 +3095,5 @@ that dialog, so its window measures the dialog.) instructions:u, 3 reps,
 base 953.403G: Mode A **-2.70%**, Mode B (`--x87-double`) -2.81%, null
 +0.00%. Same 665M blocks, API calls and end frame in every arm. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): ut348_demo (args "DM-MorpheusDEMO -window" set by eval before launch): median 30.0 fps, p10 19.1; guest 31.8 ms/present, main saturated 974 ms/s, other threads 1986 ms/s. Real-time engine. Borderline for desktop (p10).

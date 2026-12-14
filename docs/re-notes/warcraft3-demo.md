@@ -3610,3 +3610,5 @@ incoming SIGTERM has unknown sender; Stop/memory ACK remains UNKNOWN and the
 route is parked, with no retry or repair. All12 media pins and681 served hashes
 match; all71 recorded PIDs are absent. See [inputs, blocker, published identity
 and custody limits](warcraft3-next-chapter-first-progress-20261213.md).
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): BLOCKED before the menu: black screen for 180 s; GL SW arm off with gl-gps decline 24 "target grew past the executor's device size" (needs a resizable device); 0 draws, guestFps ~1.3. No gameplay fps.

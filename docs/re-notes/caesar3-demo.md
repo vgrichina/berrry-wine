@@ -692,3 +692,5 @@ See [the browser startup note](caesar3-browser-startup-20261211.md) for actual
 module/source/media pins, the EXE/DLL response-body limitation, ordinary
 input, reviewed screenshots and complete supervised cleanup. Browser success
 does not identify a sole cause for a CLI or historical failure.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): city (Codex, To the city): median 18.1 fps, p10 17.3; guest 52 ms/present, main 941 ms/s (interpreter-bound); Jan->Apr 500 BC in ~60 s wall. Not ready (<30).

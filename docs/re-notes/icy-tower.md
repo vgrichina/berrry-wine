@@ -246,3 +246,5 @@ particularly `pixel-contract.json`, `closure-audit.json`, source/candidate pins,
 fixture/mutant logs and selected named images. Rendering fidelity, a completed
 repair, grayscale correction, gameplay, audio and performance remain unproved.
 No Boat box was created (box ID/state/expiry/stop receipt are null).
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): GDI-only (0 presents): median 48.1 uploads/s, p10 45.7; main slice 903 ms/s, other threads 995 ms/s, rpcWait 15 ms/s. No game-speed counter. Ready for desktop.

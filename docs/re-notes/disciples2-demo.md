@@ -785,3 +785,5 @@ Frozen UT060935/Disciples1380 and shared predecessor artifacts remain preserved.
 Final strict publication merged concurrent host/event and D3D9 changes into
 8b348bcaf after capture. Those later runtime changes are unmeasured; the actual
 active numbers remain pinned to4057b2a55. Timer selection/regression are unchanged.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): BLOCKED before gameplay: at Choose Race one click on Next race (548,569) leaves it auto-repeating; races keep cycling with no input and further prev/next clicks do not stop it (reproduced twice). No gameplay fps.

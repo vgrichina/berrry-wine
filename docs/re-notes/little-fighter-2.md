@@ -189,3 +189,5 @@ which scales the windowed game.
 ## Exact recorder facts preparation; restore observer blocker (2026-12-06)
 
 [Recorder facts and sole restore](lf2-recorder-facts-pinned-stock-combat-20261206.md): exact old-module facts/compiler/153-input/layout checks and offline omission/drift guards pass; harmless recorder fixture passes balanced Enter13/mouse, ordinary Quit and strict full-memory/all-global replay on both engines. Sole stockS4942 restore has exact512MiB and all4411 saved globals, but task observer incorrectly expects a saved wrapper-depth slot and stops before PNG/step. No second restore, combat WARP or stock perf entry.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 30.0 fps, p10 30 (native 30, so full speed); guest 6.3 ms/present, rpcWait 5 ms/s. Ready for desktop.
