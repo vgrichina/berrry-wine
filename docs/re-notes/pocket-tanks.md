@@ -2304,3 +2304,21 @@ CI qualification is claimed. Post-close evidence-check construction mistakes
 limit) are recorded separately and caused no original retry. No workers,
 Python, Wine, capture/WARP/perf, deployment or Boat box were used. Boat box
 ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-14: first two-human shot stopped before launch (5460)
+
+**UNKNOWN: no original launch or shot.** Read-only preflight found none of the
+141 pinned payloads at the registered installed root or the 4344/4360/4368/4380
+prepared extraction roots. All corresponding manifests, the shipped readme,
+and both exact4120 extracted music paths are absent. The installer hash matches,
+but this task allowed only existing extracted originals, so no extraction or
+download was attempted. Native Fire/weapon instructions could not be read;
+no blind input or emulator fault is claimed. The 4380 first aim remains earned;
+the requested Player1 projectile/impact/settlement remains unearned.
+
+See [the focused5460 note](pocket-tanks-browser-first-human-shot-5460-20261214.md)
+and ignored `scratch/runs/pocket-tanks-browser-first-human-shot-20261214T5460/`.
+No runtime source/module/served pins were qualified, no browser/Worker/VFS was
+created, and no build, music/perf retest, retry, second scope or broader match
+action ran. Frozen/foreign WIP and parked routes remain untouched. Boat box
+ID/state/expiry/create/delete/stop receipt are all null.
