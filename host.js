@@ -1366,6 +1366,9 @@ class WineAssembly {
     // x87 Mode B (docs/uop-tier-design.md §49): f64-only x87, inexact by
     // design; opt-in per app (lib/apps.js `x87Double: true`).
     this.x87Double = false;
+    // The µop hot gate's age and a mapped main-thread arena, per app
+    // (lib/apps.js `uopGate: { age, arenaMb }`, docs/uop-tier-design.md §51).
+    this.uopGate = null;
     // Explicit frame ends (Flip, D3D Present, SwapBuffers, a full blit to the
     // primary) are paced to at most this many per second; 0 = unpaced. A rate
     // cap, not vsync: see $present_pace. lib/browser-shell.js sets it.
@@ -3704,6 +3707,8 @@ class WineAssembly {
     if (this.instance.exports.set_present_cap) this.instance.exports.set_present_cap(presentCap);
     const spinParkK = Number.isInteger(this.spinParkK) ? this.spinParkK : null;
     if (spinParkK !== null && this.instance.exports.set_spin_park_k) this.instance.exports.set_spin_park_k(spinParkK);
+    const uopHotAge = (this.uopGate && Number.isInteger(this.uopGate.age)) ? this.uopGate.age : null;
+    if (uopHotAge !== null && this.instance.exports.set_uop_hot_age) this.instance.exports.set_uop_hot_age(uopHotAge);
     const presentPaceMode = this.presentPace === 'deadline' ? 0 : 1;
     if (this.instance.exports.set_present_pace_mode) {
       this.instance.exports.set_present_pace_mode(presentPaceMode);
@@ -3804,6 +3809,9 @@ class WineAssembly {
       }
       if (spinParkK !== null && this.instance.exports.set_spin_park_k) {
         await this.guestWorker.callExport('set_spin_park_k', spinParkK);
+      }
+      if (uopHotAge !== null && this.instance.exports.set_uop_hot_age) {
+        await this.guestWorker.callExport('set_uop_hot_age', uopHotAge);
       }
       if (this.instance.exports.set_present_pace_mode) {
         await this.guestWorker.callExport('set_present_pace_mode', presentPaceMode);
@@ -3994,6 +4002,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_x87_double', x87Double);
     this.threadManager.recordInheritedWasmGlobal('set_present_cap', presentCap);
     if (spinParkK !== null) this.threadManager.recordInheritedWasmGlobal('set_spin_park_k', spinParkK);
+    if (uopHotAge !== null) this.threadManager.recordInheritedWasmGlobal('set_uop_hot_age', uopHotAge);
     this.threadManager.recordInheritedWasmGlobal('set_present_pace_mode',
       this.presentPace === 'deadline' ? 0 : 1);
 
@@ -4651,6 +4660,14 @@ class WineAssembly {
     // load_pe only maps the image/TLS data; it executes no guest callback.
     // Park before any subsequent DLL/TLS initializer or guest entry can run.
     await this._awaitPrimaryStartupResume();
+    // An app's µop arena (lib/apps.js uopGate.arenaMb, docs/uop-tier-design.md
+    // §51): mapped from the sparse pool on the instance that runs the main
+    // thread, as test/run.js does after load_pe. No span keeps the region arena.
+    const uopArenaMb = this.uopGate && (this.uopGate.arenaMb | 0);
+    if (uopArenaMb && this.instance.exports.set_uop_arena_mb) {
+      if (this.guestWorker) await this.guestWorker.callExport('set_uop_arena_mb', uopArenaMb);
+      else this.instance.exports.set_uop_arena_mb(uopArenaMb);
+    }
     this._applyExeCompatibilityPatches(exeName, opts.launchPrefs);
 
     // A 16-bit task's DLLs go into the same selector arena its own segments

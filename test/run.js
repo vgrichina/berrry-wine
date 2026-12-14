@@ -2239,6 +2239,14 @@ async function main() {
         if (!Number.isInteger(age) || age < 0) throw new Error(`uop-gate needs AGE >= 0, got ${parts[2]}`);
         if (!Number.isInteger(k) || k < 0 || k > 0xffff) throw new Error(`uop-gate K must be 1..65535 (0 or omitted = unchanged), got ${parts[3]}`);
         scheduledInput.push({ batch, action: 'uop-gate', age, k });
+      } else if (kind === 'uop-s51') {
+        // B:uop-s51:N — from this batch on, the §51 levers ($uop_s51): bit 1
+        // native SSE memory misses through the inline TLB, bit 2 ICHK inline,
+        // bit 4 native x87 memory misses through the TLB (default 7). All
+        // exact; an A/B from one snapshot.
+        const v = Number(parts[2]);
+        if (!Number.isInteger(v) || v < 0 || v > 7) throw new Error(`uop-s51 needs N 0..7, got ${parts[2]}`);
+        scheduledInput.push({ batch, action: 'uop-s51', v });
       } else if (kind === 'uop-arena') {
         // B:uop-arena:MB — from this batch on, the main thread's µop arena is
         // MB megabytes mapped from the sparse backing pool (0 = back to the
@@ -6996,6 +7004,20 @@ async function main() {
   const virtualAllocTop = VIRTUAL_ALLOC_TOP_ARG !== null
     ? Number(VIRTUAL_ALLOC_TOP_ARG) : (APP_ENTRY && APP_ENTRY.virtualAllocTop);
   if (virtualAllocTop) await mainOwner.optionalCall('set_virtual_alloc_top', virtualAllocTop >>> 0);
+  // An app's µop gate (lib/apps.js uopGate, docs/uop-tier-design.md §51):
+  // the hot gate's age on every guest thread, unless --uop-hot-age names one,
+  // and the main thread's arena mapped from the sparse pool, right after
+  // load_pe as the browser does it. --no-app-uop-gate keeps the defaults.
+  const appUopGate = !hasFlag('no-app-uop-gate') && APP_ENTRY?.uopGate;
+  if (appUopGate) {
+    if (appUopGate.age && getArg('uop-hot-age', null) === null) {
+      await mainOwner.optionalCall('set_uop_hot_age', appUopGate.age);
+      inheritWasm('set_uop_hot_age', appUopGate.age);
+    }
+    if (appUopGate.arenaMb && !(await mainOwner.optionalCall('set_uop_arena_mb', appUopGate.arenaMb))) {
+      logs.push(`[uop] app uopGate: no contiguous ${appUopGate.arenaMb} MB span in the backing pool; region arena kept`);
+    }
+  }
   if (CS_STEAL_AFTER) await mainOwner.optionalCall('set_cs_steal_after', CS_STEAL_AFTER);
   if (Number.isFinite(SPIN_WORK_MAX)) inheritWasm('set_spin_work_max', SPIN_WORK_MAX);
   if (Number.isFinite(SPIN_REGS_CHECK)) inheritWasm('set_spin_regs_check', SPIN_REGS_CHECK);
@@ -10085,6 +10107,11 @@ async function main() {
           threadManager.setWasmGlobalAll('set_block_exec_walk_k', ev.k);
         }
         logs.push(`[input] uop-gate age ${ev.age}${ev.k ? ` k ${ev.k}` : ''} at batch ${batch}`);
+      } else if (ev.action === 'uop-s51') {
+        if (!instance.exports.set_uop_s51) throw new Error('uop-s51: this build has no set_uop_s51');
+        instance.exports.set_uop_s51(ev.v);
+        threadManager.setWasmGlobalAll('set_uop_s51', ev.v);
+        logs.push(`[input] uop-s51 ${ev.v} at batch ${batch}`);
       } else if (ev.action === 'uop-arena') {
         if (!instance.exports.set_uop_arena_mb) throw new Error('uop-arena: this build has no set_uop_arena_mb');
         const w = instance.exports.set_uop_arena_mb(ev.mb);

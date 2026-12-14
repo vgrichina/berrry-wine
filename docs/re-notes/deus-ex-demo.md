@@ -2163,3 +2163,10 @@ FILD m64 fix. A snapshot saved before `test/binaries/dlls` was linked on a
 box refuses to load later (`clean file c:\windows\system\comctl32.dll
 boot bytes differ`): link the DLLs before the boot. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+2026-12-13 (§51): `deus_ex_demo` carries `uopGate: { age: 524288,
+arenaMb: 12 }` (the looser µop hot gate with a 12 MB mapped main arena):
+−3.40% instructions:u on 1600..1990 from a snapshot, −2.71% from boot,
+frames identical; the §51 miss/ICHK levers add −0.20%.
+docs/uop-tier-design.md §51; evidence
+`scratch/runs/20261213T2245Z-uop-combo/`.

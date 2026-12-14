@@ -1567,8 +1567,9 @@ for (const [form, pre, cmp, post] of [
 // Direct3D's CreateDevice leaves the control word at 0x003F (PC=24, RC=
 // nearest), so a D3D game's float code runs here. With finite operands in
 // the f32 range every D8 / DC / DE arithmetic form stays native and rounds
-// as $fpu_pc24 does: x87svc is PC=53's handful (4, not one per iteration;
-// before ux-pc24-bad it was thousands, like RC=up's; pinned under --uop-opt
+// as $fpu_pc24 does: x87svc is 0 (it was PC=53's handful, 4, the first-touch
+// window misses, until §51 sent those through $uop_fast's TLB and $uop_run's
+// re-guard; before ux-pc24-bad it was thousands, like RC=up's; pinned under --uop-opt
 // X87N 0x80000, the native arms, which the default mask has); FST qword keeps the rounded f64 bits where
 // the compare sees them. Under RC=up, and for results at the f32 range's
 // edges (squared until they overflow it, a denormal cycle), the rounding
@@ -1592,12 +1593,12 @@ const PC24_ARITH = [[0xD9, 0x06], [0xD8, 0x4E, 0x04], [0xD8, 0x46, 0x08],   // f
   [0xDE, 0xE9], [0xDD, 0x97, ...d32(0x5000)],                         // fsubp st1; fst qword [edi+0x5000]
   [0xD9, 0x46, 0x20], [0xDE, 0xF9], [0xDD, 0x9F, ...d32(0x6000)]];    // fld; fdivp st1; fstp qword [edi+0x6000]
 CASES.push({ name: 'x87n-pc24', regs: { ecx: 600 }, head: 'l', setup: pc24Setup,
-  optWant: { mask: 0x80000, want: { x87svc: 4 } },
+  optWant: { mask: 0x80000, want: { x87svc: 0 } },
   code: pc24Code(0x003F, PC24_ARITH) });
 CASES.push({ name: 'x87n-pc24-rc-up', regs: { ecx: 600 }, head: 'l', setup: pc24Setup, want: { x87svc: '>0' },
   code: pc24Code(0x083F, PC24_ARITH) });
 CASES.push({ name: 'x87n-pc53', regs: { ecx: 600 }, head: 'l', setup: pc24Setup,
-  optWant: { mask: 0x80000, want: { x87svc: 4 } },
+  optWant: { mask: 0x80000, want: { x87svc: 0 } },
   code: pc24Code(0x023F, PC24_ARITH) });
 CASES.push({ name: 'x87n-pc24-edges', regs: { ecx: 600 }, head: 'l', setup: v2cSetup, want: { x87svc: '>0' },
   code: pc24Code(0x003F, [[0xD9, 0x06], [0xD8, 0x4E, 0x04], [0xDD, 0x97, ...d32(0x4000)],  // fld; fmul (the cycle)
