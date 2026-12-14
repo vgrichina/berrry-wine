@@ -14,7 +14,13 @@ function fixture({finite=false}={}){
  const words=v=>{const b=Buffer.alloc(v.length*4);v.forEach((x,i)=>b.writeUInt32LE(x>>>0,i*4));return b;};
  const data={};const add=(n,b=4)=>data[n]=p.data(n,b);
  add('wc',40);add('class','AuthoredMenuFrame6048');add('title','Authored post init GDI and ordinary DI');for(const n of ['hwnd','dc','msg','di','mouse','tid','phase','selected','downs','ups','consumed','count','dx','dy','pressed','buttonX','buttonY','iterations'])add(n,n==='msg'?32:4);
- const object=add('object',words([0x12345678,1,0,0,0,0,0,0,17,29,0,0,0,0,0,0,640,480]));
+ const object=add('object',words([0x12345678,1,0,0,0,0,0,0,17,29,0,0,0,0,0,0,640,480,0]));
+ // Literal original mode DWORD 198407: mode BYTE 7, nonzero neighbor 7,
+ // phase BYTE 3. Neither the observer nor input may normalize these bytes.
+ add('frontend',Buffer.from([7,7,3,0]));
+ add('frontendFlags',Buffer.from([0,0x9a,0xb7,0x6d]));
+ add('screen',words([0]));add('index',words([0]));
+ add('stageA',words([0x40000001]));add('stageB',words([0x80000100]));add('stageC',words([0x40080000]));
  add('dimensions',Buffer.from([128,2,224,1]));add('records',160);add('lastRecords',160);add('lastCount');add('trace',24);
  const dm=Buffer.alloc(156);dm.writeUInt16LE(156,36);dm.writeUInt32LE(0x1c0000,40);dm.writeUInt32LE(32,104);dm.writeUInt32LE(640,108);dm.writeUInt32LE(480,112);add('dm',dm);
  const bmi=Buffer.alloc(40);bmi.writeUInt32LE(40);bmi.writeInt32LE(640,4);bmi.writeInt32LE(-480,8);bmi.writeUInt16LE(1,12);bmi.writeUInt16LE(24,14);add('bmi',bmi);
@@ -127,6 +133,9 @@ function qualifyActual({observer, workers, terminal}) {
  assert(workers.length>0&&workers.every(w=>w.exit&&w.join));
  assert(Object.values(observer.restored).every(Boolean));
  assert(observer.retirement.closed&&observer.retirement.restored);
+ assert(observer.oldRetirement.closed&&observer.oldRetirement.restored);
+ assert.equal(observer.before.oldReader.candidates,0);
+ assert.deepEqual(observer.before.oldReader.events,[]);
  const s=observer.before.state,c=observer.before.controller;
  assert(s.publication>0);assert.deepEqual(s.trace,[100,100,320,240]);
  assert.equal(s.actualConsumer.publicTid,2);assert.equal(s.selected,1);
@@ -141,12 +150,21 @@ function qualifyActual({observer, workers, terminal}) {
  const records=s.reads.flatMap(q=>q.records.map(r=>[r[0],r[1]|0]));
  assert.deepEqual(records,[[4,-97],[12,128],[12,0]]);
  assert.equal(s.buttonX,320);assert.equal(s.buttonY,143);
+ assert.deepEqual(s.typed.neighbors,[7,7,3,0]);
+ assert.deepEqual(s.typed.flagsNeighbors,[0,0x9a,0xb7,0x6d]);
+ assert.equal(s.typed.mode,7);assert.equal(s.typed.phase,3);assert.equal(s.typed.flags,0);
+ for(const f of c.frames){
+  assert.equal(f.state.typed.modeRaw,198407);assert.equal(f.state.typed.oldReaderAdmits,false);
+  assert.equal(f.state.typed.correctReaderAdmits,true);
+  assert.deepEqual(f.state.typed.neighbors,s.typed.neighbors);
+  assert.deepEqual(f.state.typed.flagsNeighbors,s.typed.flagsNeighbors);
+ }
  for(const r of observer.consumerRetirement)for(const e of [...r.epochs,r.closed]){
   assert(Object.values(e.restored).every(Boolean));assert.deepEqual(e.errors,[]);assert(!e.ambiguous);
  }
  return {pass:true,actualLivePublication:true,stagedConsumer:true,selectedNextFrame:true,closed:true};
 }
-async function actualEquivalence(wasm) {
+async function actualEquivalence(wasm, readFields) {
  const {createHostImports}=require('../lib/host-imports'),{ThreadManager}=require('../lib/thread-manager');
  const {createServiceClock}=require('../lib/batch-clock'),{checkLoadPeEntry}=require('../lib/process-boot');
  const {createHash}=require('node:crypto'),module=new WebAssembly.Module(fs.readFileSync(wasm)),runs=[];
@@ -162,7 +180,7 @@ async function actualEquivalence(wasm) {
   new Uint8Array(memory.buffer).set(spec.bytes,e.get_staging());checkLoadPeEntry(e.load_pe(spec.bytes.length));e.set_api_log(0);
   const main=clock.wrapInstance(native);manager=new ThreadManager(module,memory,main,imports,{instantiateCooperative:(m,i)=>clock.wrapInstance(new WebAssembly.Instance(m,i))});manager._log=()=>{};
   const controller=install({...(kind==='default'?{}:{enabled:kind==='on'}),inputEnabled:false,renderer,template:spec.image,
-   readState:()=>({valid:true,live:true,postInit:true,debugClear:true,instance:native,bounds:[0,0,640,480]}),safeBoundary:()=>true});
+   readState:()=>({valid:readFields?readFields(e,spec).mode===7:true,live:true,postInit:true,debugClear:true,instance:native,bounds:[0,0,640,480]}),safeBoundary:()=>true});
   try{
    for(let n=0;n<1000&&exit===null;n++){
     if(e.get_yield_reason()===1)manager.checkMainYield();
@@ -175,11 +193,48 @@ async function actualEquivalence(wasm) {
    const architecture={main:regs(e),threads:[...manager.threads.values()].map(t=>({tid:t.tid,regs:regs(t.instance.exports),api:t.instance.exports.get_api_calls()})),api:e.get_api_calls(),memory:createHash('sha256').update(new Uint8Array(memory.buffer)).digest('hex'),clock:clock.getTicks()};
    const state=controller.close();assert.equal(state.events.length,0);assert(state.closed);
    if(kind==='on')assert(state.candidates>0);else assert.equal(state.candidates,0);
-   runs.push({kind,architecture,controller:state});
+   const typed=readFields?.(e,spec);
+   if(typed){assert.equal(typed.mode,7);assert.equal(typed.phase,3);assert.equal(typed.flags,0);}
+   runs.push({kind,architecture,controller:state,typed});
   }finally{controller.close();manager.closeNamedEventAuthority();}
  }
  assert.deepEqual(runs[0].architecture,runs[1].architecture);assert.deepEqual(runs[0].architecture,runs[2].architecture);
  return {pass:true,wholeAuthoredMemory:true,allGPRFlagsAndAPI:true,runs};
 }
-module.exports={template,fixture,controls,qualifyActual,actualEquivalence};
+// The task-local caller supplies its actual getter. Tests never open run data.
+function widthControls(readFields, admits = (s,p) => s.mode===7&&s.screen===0&&s.flags===0&&s.vtable===p.vtable) {
+ const spec=fixture(),bytes=Buffer.alloc(1024),base=spec.object;
+ const slots=new Map();let next=0;
+ const put=(a,v,width=4)=>{if(!slots.has(a))slots.set(a,next+=8);const at=slots.get(a);if(width===1)bytes.writeUInt8(v,at);else bytes.writeUInt32LE(v>>>0,at);};
+ const d=spec.data;
+ const reset=()=>{put(base,spec.vtable);put(base+32,320);put(base+36,240);[0,0,640,480].forEach((v,i)=>put(base+56+i*4,v));put(base+72,0);put(d.frontend,198407);put(d.frontendFlags,0x6db79a00);put(d.screen,0);put(d.index,0);put(d.stageA,0x40000001);put(d.stageB,0x80000100);put(d.stageC,0x40080000);};
+ reset();
+ const location=a=>{for(const [start,at] of slots)if(a>=start&&a<start+4)return at+a-start;throw Error('unmapped fixture scalar');};
+ const e={guest_read8:a=>bytes.readUInt8(location(a)),guest_read32:a=>bytes.readUInt32LE(location(a)),guest_to_wasm:a=>256+location(a)};
+ const positive=[];
+ for(const raw of [67335,198407,328199]){put(d.frontend,raw);const s=readFields(e,spec);assert.equal(s.mode,7);assert.equal(s.phase,(raw>>>16)&255);assert.notEqual(e.guest_read32(d.frontend),7);assert.equal(s.flags,0);positive.push(raw);}
+ reset();put(d.frontend,197122);assert.equal(readFields(e,spec).mode,2);
+ reset();put(d.frontend,0xff030707);assert.equal(readFields(e,spec).mode,7);assert.equal(readFields(e,spec).phase,3);
+ put(d.frontendFlags,0x6db79a80);assert.equal(readFields(e,spec).flags,128);
+ reset();put(d.screen,256);assert.equal(readFields(e,spec).screen,256);
+ reset();put(base+32,-97);assert.equal(readFields(e,spec).x,-97);
+ reset();put(base+64,0x1000280);assert.equal(readFields(e,spec).xmax,0x1000280);
+ assert.equal(readFields(e,spec).stageB,0x80000100);
+ const noClick=[];
+ for(const kind of ['wrong-low-byte','invalid-screen','flags-set','invalid-vtable','no-menu']){
+  reset();if(kind==='wrong-low-byte')put(d.frontend,197122);
+  if(kind==='invalid-screen')put(d.screen,256);
+  if(kind==='flags-set')put(d.frontendFlags,0x6db79a80);
+  if(kind==='invalid-vtable')put(base,spec.vtable+256);
+  const renderer=new Win98Renderer(createCanvas(640,480)),image=template(),calls=[];
+  if(kind!=='no-menu')renderer.canvas.getContext('2d').putImageData(image,0,0);
+  for(const name of ['handleRelativeMouseMove','handleMouseDown','handleMouseUp'])renderer[name]=()=>calls.push(name);
+  const c=install({enabled:true,renderer,template:image,defer:f=>f(),safeBoundary:()=>true,
+   readState:()=>({valid:admits(readFields(e,spec),spec),live:true,postInit:true,debugClear:true,instance:e,bounds:[0,0,640,480],x:320,y:240,buttons:0,queueEmpty:true,keysEmpty:true,ringHead:0,ringTail:0})});
+  const display={source:renderer.canvas,output:renderer.canvas};renderer._currentDisplayRecord={display};renderer._immutablePublicationSequence=1;
+  renderer.observePresentationPublication(display,1);assert.deepEqual(calls,[]);c.close();noClick.push(kind);
+ }
+ return {pass:true,positive,wrongLowByte:true,phaseNeighbor:true,flagsByte:true,screenDWORD:true,signedCoordinates:true,boundsDWORD:true,packedDWORD:true,noClick};
+}
+module.exports={template,fixture,controls,qualifyActual,actualEquivalence,widthControls};
 if(require.main===module)(process.argv.includes('--actual-equivalence')?actualEquivalence(process.argv.find(a=>a.startsWith('--wasm='))?.slice(7)||'build/wine-assembly.wasm').then(r=>console.log(JSON.stringify(r))):controls()).catch(e=>{console.error(e);process.exitCode=1;});
