@@ -9414,3 +9414,64 @@ the same protocol (`--no-uop-qsort` / `--uop-qsort` / null, 3 reps):
   - Under §52, the qsort loops this handler replaces would also have run
     as CHKF programs, so the gain on today's main may be somewhat smaller.
   - The rebased build passes `test-qsort-fold` exactly.
+
+## 56. Palette blitters as service ops: Heroes III's map pan, opt-in (`--uop-opt2 0x20`, 2026-12-14)
+
+Heroes III draws its adventure map with two 8-bit to 16-bit palette loops.
+One is a 32-pixel Duff's device with a forward or reverse destination. The
+other is a counted loop of 16 to 32 pixels that reloads its palette pointer
+from the stack. `--uop-opt2 0x20` (PALF) compiles each loop as one service
+op: 161 PALETTE32 or 162 PALETTECOUNTED. The service writes the whole span
+in WAT, charges every skipped guest branch, and resumes the program at the
+loop's exit with the registers and flags the guest would have. Before it
+writes anything, it checks the source, destination and palette ranges. If a
+check fails, or if the destination overlaps an input, it runs the ordinary
+µops instead. The recognizer, guards and test are described in
+`docs/design/uop-optimizer-pipeline.md` §10.16.
+
+The folds come from ca3290b98 (2026-12-05). That commit was never landed,
+and since then `$uop_opt` has run out of bits and ops 151-160 have been
+taken. The rebase moved the folds to the second mask word and to ops
+161/162. It also blocks them while `$nsm_depth` is set, like the other
+pending-observer gates.
+
+**Measurement.** The A/B ran on Boat box bx_9k6wk24x (x86-64, node 24) with
+`node --predictable` and `instructions:u` over a fixed window: 3 interleaved
+reps, plus a null arm. Evidence: `scratch/runs/20261213-wt-land/`.
+
+- **Which window.** The usual `h3` window (4100..5200) shows the welcome
+  dialog over a still map. The fold runs 0 times there, and all arms are
+  equal. The new `h3p` workload starts from the same snapshot (batch 4000).
+  It dismisses the dialog, then holds the cursor on the bottom edge and
+  then the right edge, so the map pans (window 4150..5150).
+- **What runs.** In the window the fold completes 3,737,376 Duff spans and
+  1,243,750 counted spans in every rep.
+
+| arm | G instructions:u (3 reps) | vs default |
+|---|---|---|
+| default (opt2 0x1) | 138.074, 138.045, 138.047 | — |
+| PALF (opt2 0x1 + palette bit) | 107.904, 107.904, 107.901 | **−21.8%** |
+| null (default again) | 138.047, 138.229, 138.056 | +0.01% (spread 0.13%) |
+| main without the patch, own snapshot | 138.036, 138.062, 138.037 | −0.01% |
+
+- **Exactness.** Every arm had the same final frame, the same 86,282,130 API
+  calls and the same 200M blocks. `test-uop-compiler`'s palette-fold case
+  checks three things. First, threaded, ordinary-µop and folded runs leave
+  identical memory, registers and flags. Second, the µop runs stop at the
+  same batch boundaries. Third, the fold declines in parallel mode, on an
+  overlap and when the budget is short.
+- **Cycles.** `cycles:u` fell about 19%.
+- **Off by default.** The patch changes only `$uop_run`'s service chain and
+  two `$uop_fast` table slots. With the bit clear it costs nothing outside
+  the null spread, as the last row shows.
+- **Why it stays opt-in.** It is one game's pair of loops, and only Heroes
+  III has been measured. The counted fold also needs cooperative
+  scheduling. Turning it on for `heroes3_demo` through an app profile is the
+  next step. That needs no-regression rows for the other games in the set.
+- **Native code.** Both engines' code was captured on ARM64 (laptop) and
+  x86-64 (box). See `native/` in the evidence.
+  - `$palette_span32_pixels` is a 4-pixel unrolled loop: 193 bytes of Ion
+    and 320 bytes of TurboFan on x86-64, 200 bytes of Ion on ARM64.
+  - Each pixel is a byte load, a 16-bit table load and a 16-bit store, with
+    no bounds checks and no calls.
+  - The loop's only branch other than the back edge is the interrupt check.

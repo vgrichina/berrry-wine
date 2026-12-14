@@ -405,6 +405,10 @@
   ;;   0x4 COARSE (opt-in, never default): a forward branch spends its block
   ;;       without a check; only back edges check. Batches end at other
   ;;       instructions than threaded code's, so not exact against it.
+  ;;   0x20 PALF (opt-in): indexed-color palette blitters as one service op
+  ;;       each, 161 PALETTE32 / 162 PALETTECOUNTED (07e
+  ;;       $uc_mark_palette_edges; branch clock only, not with M2 or
+  ;;       aggressive stack; docs/design/uop-optimizer-pipeline.md 10.16)
   (global $uop_opt2 (mut i32) (i32.const 0x1))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under
@@ -1627,8 +1631,141 @@
   (global $uop_io_budget (mut i32) (i32.const 0))
   (global $uop_io_ga     (mut i32) (i32.const 0))
   (global $uop_io_w      (mut i32) (i32.const 0))
+  ;; Indexed-color blitters. Each service proves all touched spans before
+  ;; writing, then returns to the ordinary uops if any guard fails.
+  (global $uop_palette_span32_hits (mut i32) (i32.const 0))
+  (global $uop_palette_counted_hits (mut i32) (i32.const 0))
+  (func (export "uop_palette_stats") (param $counted i32) (result i32)
+    (select (global.get $uop_palette_counted_hits) (global.get $uop_palette_span32_hits) (local.get $counted)))
+  (defmacro (palette-span-pixel $index)
+    (local.set $pixel
+      (i32.load16_u (i32.add (local.get $table)
+        (i32.shl (i32.load8_u (i32.add (local.get $source) $index)) (i32.const 1)))))
+    (i32.store16 (i32.add (local.get $destination)
+        (i32.shl (i32.xor $index (local.get $order)) (i32.const 1))) (local.get $pixel)))
+  (func $palette_span32_pixels (param $source i32) (param $destination i32)
+      (param $table i32) (param $order i32) (result i32)
+    (local $at i32) (local $pixel i32)
+    (loop $pixels
+      (palette-span-pixel (local.get $at))
+      (palette-span-pixel (i32.add (local.get $at) (i32.const 1)))
+      (palette-span-pixel (i32.add (local.get $at) (i32.const 2)))
+      (palette-span-pixel (i32.add (local.get $at) (i32.const 3)))
+      (local.set $at (i32.add (local.get $at) (i32.const 4)))
+      (br_if $pixels (i32.lt_u (local.get $at) (i32.const 32))))
+    (local.get $pixel))
+  (func $palette_spans_overlap (param $a i32) (param $a_len i32) (param $b i32) (param $b_len i32) (result i32)
+    (i32.and (i32.lt_u (local.get $a) (i32.add (local.get $b) (local.get $b_len)))
+             (i32.lt_u (local.get $b) (i32.add (local.get $a) (local.get $a_len)))))
+  (func $palette_span_resolve (param $guest i32) (param $size i32) (param $write i32) (result i32)
+    (local $last i32)
+    (local.set $last (i32.add (local.get $guest) (i32.sub (local.get $size) (i32.const 1))))
+    (if (i32.or (i32.lt_u (local.get $last) (local.get $guest))
+                (i32.or (call $shared_heap_address (local.get $guest))
+                        (call $shared_heap_address (local.get $last))))
+      (then (return (global.get $NULL_SENTINEL))))
+    (if (i32.eqz (call $uop_bulk_span_ok (local.get $guest) (local.get $size) (local.get $write)))
+      (then (return (global.get $NULL_SENTINEL))))
+    (call $g2w_affine_span (local.get $guest) (local.get $size)))
+  (defmacro (palette-span-reg $shift)
+    (i32.add (global.get $reg_base)
+      (i32.shl (i32.and (i32.shr_u (local.get $registers) (i32.const $shift)) (i32.const 7)) (i32.const 2))))
+  (defmacro (palette-fold-blocked)
+    (i32.or (i32.eqz (global.get $branch_clock))
+      (i32.or (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed)))
+        (i32.or (global.get $native_store_on)
+                (i32.atomic.load offset=4 (global.get $WRITER_SESSION))))))
+  (func $palette_span32 (param $budget i32) (param $registers i32) (param $disp i32) (result i32)
+    (local $src_reg i32) (local $dst_reg i32) (local $count_reg i32)
+    (local $src i32) (local $dst i32) (local $palette i32) (local $reverse i32)
+    (local $source i32) (local $destination i32) (local $table i32)
+    (local.set $count_reg (palette-span-reg 9))
+    (if (i32.or
+          (i32.or (i32.lt_s (local.get $budget) (i32.const 9))
+                  (i32.ne (i32.load (local.get $count_reg)) (i32.const 32)))
+          (palette-fold-blocked))
+      (then (return (i32.const 0))))
+    (local.set $src_reg (palette-span-reg 3))
+    (local.set $dst_reg (palette-span-reg 6))
+    (local.set $src (i32.load (local.get $src_reg)))
+    (local.set $dst (i32.load (local.get $dst_reg)))
+    (local.set $palette (i32.add (i32.load (palette-span-reg 12)) (local.get $disp)))
+    (local.set $reverse (i32.shr_u (local.get $registers) (i32.const 15)))
+    (local.set $destination (call $palette_span_resolve
+      (i32.sub (local.get $dst) (i32.shl (local.get $reverse) (i32.const 6))) (i32.const 64) (i32.const 1)))
+    (if (i32.eq (local.get $destination) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (local.set $source (call $palette_span_resolve (local.get $src) (i32.const 32) (i32.const 0)))
+    (if (i32.eq (local.get $source) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (local.set $table (call $palette_span_resolve (local.get $palette) (i32.const 512) (i32.const 0)))
+    (if (i32.or (i32.eq (local.get $table) (global.get $NULL_SENTINEL))
+          (i32.or (call $palette_spans_overlap (local.get $destination) (i32.const 64) (local.get $source) (i32.const 32))
+                  (call $palette_spans_overlap (local.get $destination) (i32.const 64) (local.get $table) (i32.const 512))))
+      (then (return (i32.const 0))))
+    (i32.store (palette-span-reg 0)
+      (call $palette_span32_pixels (local.get $source) (local.get $destination)
+        (local.get $table) (select (i32.const 31) (i32.const 0) (local.get $reverse))))
+    (i32.store (local.get $dst_reg)
+      (i32.add (local.get $dst) (select (i32.const -64) (i32.const 64) (local.get $reverse))))
+    (i32.store (local.get $src_reg) (i32.add (local.get $src) (i32.const 32)))
+    (i32.store (local.get $count_reg) (i32.const 0))
+    (call $set_flags_logic (i32.const 0))
+    (i32.const 1))
+
+  (func $palette_counted (param $budget i32) (param $registers i32)
+      (param $disp i32) (param $stack_disp i32) (result i32)
+    (local $src_reg i32) (local $dst_reg i32) (local $count_reg i32) (local $table_reg i32)
+    (local $src i32) (local $dst i32) (local $end i32) (local $count i32)
+    (local $source i32) (local $destination i32) (local $table i32) (local $table_base i32)
+    (local $stack i32) (local $size i32) (local $at i32) (local $order i32) (local $pixel i32)
+    (local.set $count_reg (palette-span-reg 9))
+    (local.set $count (i32.load (local.get $count_reg)))
+    (if (i32.or
+          (i32.or (i32.le_s (local.get $budget) (local.get $count))
+                  (i32.gt_u (i32.sub (local.get $count) (i32.const 16)) (i32.const 16)))
+          ;; A parallel guest could change the stack slot between reloads.
+          (i32.or (palette-fold-blocked) (i32.atomic.load (global.get $LOCK_MODE))))
+      (then (return (i32.const 0))))
+    (local.set $src_reg (palette-span-reg 3))
+    (local.set $dst_reg (palette-span-reg 6))
+    (local.set $table_reg (palette-span-reg 12))
+    (local.set $src (i32.load (local.get $src_reg)))
+    (local.set $dst (i32.load (local.get $dst_reg)))
+    (local.set $size (i32.shl (local.get $count) (i32.const 1)))
+    (local.set $end (i32.add (local.get $dst) (local.get $size)))
+    (local.set $stack (call $palette_span_resolve
+      (i32.add (i32.load offset=16 (global.get $reg_base)) (local.get $stack_disp)) (i32.const 4) (i32.const 0)))
+    (if (i32.eq (local.get $stack) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (local.set $table_base (i32.load (local.get $stack)))
+    (local.set $destination (call $palette_span_resolve (local.get $dst) (local.get $size) (i32.const 1)))
+    (if (i32.eq (local.get $destination) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (local.set $source (call $palette_span_resolve (local.get $src) (local.get $count) (i32.const 0)))
+    (if (i32.eq (local.get $source) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (local.set $table (call $palette_span_resolve
+      (i32.add (local.get $table_base) (local.get $disp)) (i32.const 512) (i32.const 0)))
+    (if (i32.or (i32.eq (local.get $table) (global.get $NULL_SENTINEL))
+          (i32.or (call $palette_spans_overlap (local.get $destination) (local.get $size) (local.get $source) (local.get $count))
+            (i32.or (call $palette_spans_overlap (local.get $destination) (local.get $size) (local.get $table) (i32.const 512))
+                    (call $palette_spans_overlap (local.get $destination) (local.get $size) (local.get $stack) (i32.const 4)))))
+      (then (return (i32.const 0))))
+    (if (i32.eq (local.get $count) (i32.const 32))
+      (then (local.set $pixel (call $palette_span32_pixels (local.get $source) (local.get $destination) (local.get $table) (i32.const 0))))
+      (else
+        (loop $pixels
+          (palette-span-pixel (local.get $at))
+          (local.set $at (i32.add (local.get $at) (i32.const 1)))
+          (br_if $pixels (i32.lt_u (local.get $at) (local.get $count))))))
+    (i32.store (palette-span-reg 0) (local.get $pixel))
+    (i32.store (local.get $dst_reg) (local.get $end))
+    (i32.store (local.get $src_reg) (i32.add (local.get $src) (local.get $count)))
+    (i32.store (local.get $table_reg) (local.get $table_base))
+    (i32.store (local.get $count_reg) (i32.const 0))
+    ;; ADD dst,2 supplies CF. INC src and DEC count preserve it.
+    (call $set_flags_add (i32.sub (local.get $end) (i32.const 2)) (i32.const 2) (local.get $end))
+    (call $set_flags_dec (i32.const 1) (i32.const 0))
+    (local.get $count))
+
   (func $uop_run (param $pc i32) (param $budget i32) (result i32)
-    (local $op i32)
+    (local $op i32) (local $counted i32)
     ;; Uop CALL/RET seam elision and EXITR are not covered by v1. Fail closed
     ;; without affecting compilation, entry, service exits or return chaining.
     (call $committed_return_unsupported (i32.const 1))
@@ -1776,6 +1913,29 @@
         (call $pending_pop (i32.load offset=4 (local.get $pc))
           (i32.load (i32.load offset=8 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L)))
+      ;; 161 PALETTE32 registers displacement continuation (--uop-opt2 0x20).
+      (if (i32.eq (local.get $op) (i32.const 161))
+        (then
+          (if (call $palette_span32 (local.get $budget) (i32.load offset=4 (local.get $pc))
+                (i32.load offset=8 (local.get $pc)))
+            (then
+              (global.set $uop_palette_span32_hits (i32.add (global.get $uop_palette_span32_hits) (i32.const 1)))
+              (local.set $budget (i32.sub (local.get $budget) (i32.const 8)))
+              (local.set $pc (i32.load offset=12 (local.get $pc))))
+            (else (local.set $pc (i32.add (local.get $pc) (i32.const 16)))))
+          (br $L)))
+      ;; 162 PALETTECOUNTED registers displacement stack displacement continuation.
+      (if (i32.eq (local.get $op) (i32.const 162))
+        (then
+          (local.set $counted (call $palette_counted (local.get $budget) (i32.load offset=4 (local.get $pc))
+                (i32.load offset=8 (local.get $pc)) (i32.load offset=12 (local.get $pc))))
+          (if (local.get $counted)
+            (then
+              (global.set $uop_palette_counted_hits (i32.add (global.get $uop_palette_counted_hits) (i32.const 1)))
+              (local.set $budget (i32.sub (local.get $budget) (local.get $counted)))
+              (local.set $pc (i32.load offset=16 (local.get $pc))))
+            (else (local.set $pc (i32.add (local.get $pc) (i32.const 20)))))
+          (br $L)))
       (if (i32.eq (local.get $op) (i32.const 87)) (then
         (call $pending_entry (i32.load offset=4 (local.get $pc))
           (i32.load (i32.load offset=8 (local.get $pc))))
@@ -2486,6 +2646,8 @@
   (global $uop_hist_159 (mut i64) (i64.const 0))
   (global $uop_hist_160 (mut i64) (i64.const 0))
   (global $uop_hist_161 (mut i64) (i64.const 0))
+  (global $uop_hist_162 (mut i64) (i64.const 0))
+  (global $uop_hist_163 (mut i64) (i64.const 0))
   ;; Saturation at the first non-JSON-safe integer is explicit overflow.
   (func $uop_hist_inc (param $v i64) (result i64)
     (if (result i64) (i64.lt_u (local.get $v) (i64.const 0x20000000000000))
@@ -2668,9 +2830,13 @@
     (global.set $uop_hist_159 (i64.const 0))
     (global.set $uop_hist_160 (i64.const 0))
     (global.set $uop_hist_161 (i64.const 0))
+    (global.set $uop_hist_162 (i64.const 0))
+    (global.set $uop_hist_163 (i64.const 0))
   )
   (func $uop_hist_note (param $op i32)
     (global.set $uop_hist_total (call $uop_hist_inc (global.get $uop_hist_total)))
+    (block $h163
+    (block $h162
     (block $h161
     (block $h160
     (block $h159
@@ -2833,7 +2999,7 @@
     (block $h2
     (block $h1
     (block $h0
-      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h152 $h153 $h154 $h155 $h156 $h157 $h158 $h159 $h160 $h161 $h161 (local.get $op))
+      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h152 $h153 $h154 $h155 $h156 $h157 $h158 $h159 $h160 $h161 $h162 $h163 $h163 (local.get $op))
     ) (global.set $uop_hist_0 (call $uop_hist_inc (global.get $uop_hist_0))) (return)
     ) (global.set $uop_hist_1 (call $uop_hist_inc (global.get $uop_hist_1))) (return)
     ) (global.set $uop_hist_2 (call $uop_hist_inc (global.get $uop_hist_2))) (return)
@@ -2996,8 +3162,12 @@
     ) (global.set $uop_hist_159 (call $uop_hist_inc (global.get $uop_hist_159))) (return)
     ) (global.set $uop_hist_160 (call $uop_hist_inc (global.get $uop_hist_160))) (return)
     ) (global.set $uop_hist_161 (call $uop_hist_inc (global.get $uop_hist_161))) (return)
+    ) (global.set $uop_hist_162 (call $uop_hist_inc (global.get $uop_hist_162))) (return)
+    ) (global.set $uop_hist_163 (call $uop_hist_inc (global.get $uop_hist_163))) (return)
   )
   (func (export "uop_hist_count") (param $op i32) (result i64)
+    (block $h163
+    (block $h162
     (block $h161
     (block $h160
     (block $h159
@@ -3160,7 +3330,7 @@
     (block $h2
     (block $h1
     (block $h0
-      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h152 $h153 $h154 $h155 $h156 $h157 $h158 $h159 $h160 $h161 $h161 (local.get $op))
+      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h152 $h153 $h154 $h155 $h156 $h157 $h158 $h159 $h160 $h161 $h162 $h163 $h163 (local.get $op))
     ) (return (global.get $uop_hist_0))
     ) (return (global.get $uop_hist_1))
     ) (return (global.get $uop_hist_2))
@@ -3323,6 +3493,8 @@
     ) (return (global.get $uop_hist_159))
     ) (return (global.get $uop_hist_160))
     ) (return (global.get $uop_hist_161))
+    ) (return (global.get $uop_hist_162))
+    ) (return (global.get $uop_hist_163))
     (unreachable))
   (func (export "uop_hist_stat") (param $k i32) (result i64)
     (if (i32.eqz (local.get $k)) (then (return (global.get $uop_hist_total))))
@@ -3543,6 +3715,9 @@
                   $svc
                   ;; 152-160 CHK fused into the branch after it (--uop-opt2 0x1)
                   $c152 $c153 $c154 $c155 $c156 $c157 $c158 $c159 $c160
+                  ;; 161 PALETTE32, 162 PALETTECOUNTED (--uop-opt2 0x20):
+                  ;; $uop_run's palette services
+                  $svc $svc
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip

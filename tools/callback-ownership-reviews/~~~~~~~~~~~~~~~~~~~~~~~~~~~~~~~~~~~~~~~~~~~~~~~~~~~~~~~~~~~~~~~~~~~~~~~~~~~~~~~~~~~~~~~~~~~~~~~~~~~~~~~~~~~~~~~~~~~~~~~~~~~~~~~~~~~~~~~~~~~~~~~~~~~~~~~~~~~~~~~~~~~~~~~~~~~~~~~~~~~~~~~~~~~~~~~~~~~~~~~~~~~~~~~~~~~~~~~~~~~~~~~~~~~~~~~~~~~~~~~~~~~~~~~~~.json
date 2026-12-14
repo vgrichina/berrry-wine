@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "9dda77869c426324ac186ec4f44be62f143d65b3c08d9f19fbe627e118697b17",
+      "sha256": "b9fb450a885d25aeb76c90513babad48ce581779e15c20a3da6bea945be03c2f",
+      "reason": "Adds two synchronous palette service ops (161 PALETTE32, 162 PALETTECOUNTED, --uop-opt2 0x8, opt-in). Both finish guest memory and architectural state in the current uop batch, charge the original branch budget and resume an in-program label. Guard failure enters the existing uops before any guest write. Watched, native-store and writer-session guards precede writes; the counted loop declines parallel execution before reading its stack slot. No guest reentry, yield, async call, or retained host or guest pointer is added. Rebased from ca3290b98 / bd68b7059."
+    }
+  ]
+}

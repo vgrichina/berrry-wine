@@ -1734,3 +1734,28 @@ arena until 2026-12-08, when `$uop_compile`'s first call started picking it
 `set_uop_opt(0x26ffdb7)` and mask 0 == the pre-default build (both clocks)
 and == main (block clock; on the branch clock main still has the RLE fold).
 Evidence: `scratch/runs/20261130-merge-stack/`.
+
+### 10.16 Indexed-color palette blitters
+
+`--uop-opt2` bit `0x20` (PALF; `$uop_opt` has no bit left) enables two
+branch-clock folds in the uop tier, as ops 161 PALETTE32 and 162
+PALETTECOUNTED. The
+compiler recognizes the decoded instructions and their control flow without
+using guest addresses. One fold handles a 32-pixel Duff's-device span with a
+forward or reverse destination. The other handles a counted, forward span of
+16–32 pixels that reloads its palette pointer from the stack. Both expand
+8-bit indices through a 256-entry table into 16-bit pixels.
+
+The runtime checks the full source, destination and palette ranges before
+writing. It declines if a range needs a memory barrier or if the output
+overlaps an input, including the counted loop's stack slot. It charges every
+skipped guest branch, then enters the continuation with the guest registers
+and flags restored. Both folds require the branch clock and are disabled
+under M2 store-to-load forwarding or aggressive stack elision. The counted
+fold also requires cooperative guest scheduling because it reads the stack
+slot once.
+
+Use `?branch-clock&uop-opt2=0x21` in the browser or
+`--branch-clock --uop-opt2=0x21` with the CLI to add both folds to the
+default second mask (0x1 CHKF). `uop_palette_stats(0)` counts completed Duff spans
+and `uop_palette_stats(1)` counts completed counted spans, per guest instance.
