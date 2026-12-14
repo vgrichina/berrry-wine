@@ -7,7 +7,7 @@ const {MiniPe}=require('./helpers/mini-pe');
 const {template}=require('./test-populous-menu-frame-controller-6048.cjs');
 const {install}=require('../tools/populous-menu-frame-controller.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-function fixture({finite=false,flag=0,snapshotOnly=false,concurrent=false,coalesce=false,input=true}={}){
+function fixture({finite=false,flag=0,snapshotOnly=false,concurrent=false,coalesce=false,input=true,target}={}){
  const image=template(),p=new MiniPe({imports:{KERNEL32:['Sleep','CreateThread','ExitProcess','GetCurrentThreadId'],USER32:['ChangeDisplaySettingsA','RegisterClassA','CreateWindowExA','GetDC','PeekMessageA','DispatchMessageA','DefWindowProcA'],GDI32:['SetDIBitsToDevice','PatBlt'],DINPUT:['DirectInputCreateA']}});
  const words=v=>{const b=Buffer.alloc(v.length*4);v.forEach((x,i)=>b.writeUInt32LE(x>>>0,i*4));return b;};
  const data={};const add=(n,b=4)=>data[n]=p.data(n,b);
@@ -19,7 +19,8 @@ function fixture({finite=false,flag=0,snapshotOnly=false,concurrent=false,coales
  add('frontendFlags',Buffer.from([0,0x9a,0xb7,0x6d]));
  add('screen',words([0]));add('index',words([0]));
  add('stageA',words([0x40000001]));add('stageB',words([0x80000100]));add('stageC',words([0x40080000]));
- add('dimensions',Buffer.from([128,2,224,1]));add('records',160);add('lastRecords',160);add('lastCount');add('trace',24);
+ const dimensions=Buffer.alloc(4);dimensions.writeUInt16LE(640);dimensions.writeUInt16LE(target ? target.start[1]*2 : 480,2);
+ add('dimensions',dimensions);add('records',160);add('lastRecords',160);add('lastCount');add('trace',24);
  const dm=Buffer.alloc(156);dm.writeUInt16LE(156,36);dm.writeUInt32LE(0x1c0000,40);dm.writeUInt32LE(32,104);dm.writeUInt32LE(640,108);dm.writeUInt32LE(480,112);add('dm',dm);
  const d=data;
  for(const n of ['mask','hover','action','head','tail','polls','normalized','mouseCalls','callbacks','returns','flagAtEntry','indexAtEntry','nextFrame','copyX','copyY','oldX','oldY','ready','capture','budget','drained','injected','firstBudget','firstHead','firstTail','firstCallbacks','realTid'])add(n);
@@ -104,7 +105,7 @@ function fixture({finite=false,flag=0,snapshotOnly=false,concurrent=false,coales
   p.movEcx(8);p._b(0xbe);p._d(d.advances);p._b(0x33,0xd2);
   p.label('measure');p._b(0x03,0x16,0x83,0xc6,4);p.decEcx();p.jnz('measure');
   p._b(0x8b,0xc2,0xd1,0xf8,0xf7,0xd8,0x05);p._d(320);shortWord(d.tile+4);
-  p._b(0x03,0xc2);shortWord(d.tile+6);p.movEax((480*0x4555)>>16);shortWord(d.tile+8);p._b(0x05);p._d(24);shortWord(d.tile+10);
+  p._b(0x03,0xc2);shortWord(d.tile+6);p.movEax(target ? target.point[1]-14 : (480*0x4555)>>16);shortWord(d.tile+8);p._b(0x05);p._d(24);shortWord(d.tile+10);
   test('mask',0x20);p.jz('drawReturn');cmp('capture',0);p.jnz('drawReturn');
   for(const [off,coord,op] of [[4,'copyX',0x8d],[6,'copyX',0x8c],[8,'copyY',0x8d],[10,'copyY',0x8c]]){
     p._b(0x0f,0xbf,0x05);p._d(d.tile+off);p._b(0x3b,0x05);p._d(d[coord]);jump(op,'drawReturn');
@@ -154,13 +155,13 @@ function observe({e,hook,spec,renderer,memory,limit=32,enabled=true}) {
  return {rows,ack(instance,downSequence){const r=rows.findLast(r=>r.kind==='callbackReturn');return r&&{authenticated:true,instance,downSequence,cycle:r.cycle,type:5,action:r.state.action,tile:spec.data.tile,callback:spec.labels.newGame,entrySequence:r.entrySequence,returnSequence:r.sequence,flagAtEntry:r.flagAtEntry,indexAtEntry:r.indexAtEntry,screen:r.state.screen,index:r.state.index};},close(){if(!closed){closed=true;e.set_count_probe_mask(0);for(let i=0;i<8;i++){assert.equal(slots[i*2],spec.labels[names[i]==='frontendReturn'&&spec.snapshotOnly?'snapshotReturn':names[i]],'owned count slot replaced');e.set_count(i,0);}e.clear_counts();if(hook.log_eip===wrapper)hook.log_eip=previous;}return{rows,overflow,closed,restored:hook.log_eip===previous,counts:Array.from({length:8},(_,i)=>e.get_count(i))};}};
 }
 
-async function asynchronousGate(wasm,{requireAck=true,flag=0,timeout=false}={}) {
+async function asynchronousGate(wasm,{requireAck=true,flag=0,timeout=false,target,filtered=false,corruptAck}={}) {
  const {createHostImports}=require('../lib/host-imports'),{ThreadManager}=require('../lib/thread-manager');
  const {Win98Renderer}=require('../lib/renderer'),{createCanvas}=require('../lib/raster-canvas');
  const {createServiceClock}=require('../lib/batch-clock'),{checkLoadPeEntry}=require('../lib/process-boot');
  const diBase=require('../lib/region-map.generated').BASE.DI_MOUSE_INPUT_STATE;
  const module=new WebAssembly.Module(fs.readFileSync(wasm)),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),clock=createServiceClock();
- const spec=fixture({flag}),renderer=new Win98Renderer(createCanvas(640,480)),tasks=[];
+ const spec=fixture({flag,target}),renderer=new Win98Renderer(createCanvas(640,480)),tasks=[];
  let manager,native,controller,observer,depth=0,closed=false;
  function imports(){const ctx={renderer,getMemory:()=>memory.buffer,wasmMemory:memory,guestNowMs:()=>clock.getTicks()};const imp=createHostImports(ctx);imp.host.memory=memory;
   let lastInput=null;Object.assign(imp.host,{check_input:()=>{lastInput=renderer.checkInput();return lastInput?((lastInput.wParam<<16)|(lastInput.msg&65535)):0;},check_input_lparam:()=>lastInput?.lParam||0,check_input_wparam:()=>lastInput?.wParam||0,check_input_hwnd:()=>lastInput?.hwnd||0,create_thread:(...a)=>manager.createThread(...a),wait_single:(...a)=>manager.waitSingle(...a),exit_thread:c=>manager.exitThread(c)});
@@ -173,8 +174,8 @@ async function asynchronousGate(wasm,{requireAck=true,flag=0,timeout=false}={}) 
  const u=n=>e.guest_read32(spec.data[n])>>>0;
  function state(){const words=new Int32Array(memory.buffer),base=diBase/4,downSequence=controller?.snapshot().events.find(r=>r.kind==='down')?.sequence;
   return{valid:e.get_image_base()===0x400000,live:[...manager.threads.values()].some(t=>t.state==='active'),postInit:u('phase')>=2,debugClear:e.get_bp_addr()===0&&e.get_watch_addr()===0,instance:native,bounds:[0,0,640,480],x:e.guest_read32(spec.object+32)|0,y:e.guest_read32(spec.object+36)|0,
-   buttons:renderer._mouseButtonsMask||0,queueEmpty:renderer.inputQueue.length===0,keysEmpty:!Object.values(renderer._asyncKeys||{}).some(Boolean),ringHead:Atomics.load(words,base+2)>>>0,ringTail:Atomics.load(words,base+3)>>>0,motionConsumed:u('consumed')>=1&&u('copyY')===143&&e.guest_read32(spec.data.tile+12)===1,downConsumed:u('downs')===1,upConsumed:u('ups')===1,guestPressed:u('pressed'),frontendAck:observer?.ack(native,downSequence)};}
- controller=install({enabled:true,requireFrontendAck:requireAck,frontendAckTimeoutMs:timeout?30:3000,renderer,template:spec.image,readState:state,safeBoundary:()=>depth===0&&!renderer._repainting,defer:f=>tasks.push(f)});
+   buttons:renderer._mouseButtonsMask||0,queueEmpty:renderer.inputQueue.length===0,keysEmpty:!Object.values(renderer._asyncKeys||{}).some(Boolean),ringHead:Atomics.load(words,base+2)>>>0,ringTail:Atomics.load(words,base+3)>>>0,motionConsumed:u('consumed')>=1&&u('copyY')===(target?.point[1]??143)&&e.guest_read32(spec.data.tile+12)===1,downConsumed:u('downs')===1,upConsumed:u('ups')===1,guestPressed:u('pressed'),frontendAck:(()=>{const a=observer?.ack(native,downSequence);return a&&corruptAck?{...a,...corruptAck}:a;})()};}
+ controller=install({enabled:true,requireFrontendAck:requireAck,frontendAckTimeoutMs:timeout?30:3000,target,frontendTarget:filtered?{tile:spec.data.tile,callback:spec.labels.newGame}:undefined,renderer,template:spec.image,readState:state,safeBoundary:()=>depth===0&&!renderer._repainting,defer:f=>tasks.push(f)});
  const runMain=()=>{depth++;try{if(e.get_yield_reason()===1)manager.checkMainYield();if(!e.get_yield_reason())main.exports.run(1000);}finally{depth--;}};
  const workers=async()=>{await manager.spawnPending();depth++;try{manager.runSlice(10);}finally{depth--;}};
  const flush=()=>{renderer.flushRepaint();while(tasks.length)tasks.shift()();};
@@ -194,6 +195,17 @@ async function asynchronousGate(wasm,{requireAck=true,flag=0,timeout=false}={}) 
   else {assert(controller.snapshot().events.some(r=>r.kind==='up'),JSON.stringify({controller:controller.snapshot(),state:{...state(),instance:undefined}}));await until(()=>u('ups')===1,false);assert.equal(u('tail'),2);}
   if(timeout){await new Promise(r=>setTimeout(r,40));assert.equal(controller.snapshot().reason,'frontend-ack-timeout');assert.equal(controller.snapshot().events.filter(r=>r.kind==='cleanup-up').length,1);await until(()=>u('ups')===1,false);}
   observer=observe({e,hook,spec,renderer,memory});
+  if(corruptAck){
+   await until(()=>u('callbacks')===1);
+   publish();assert(!controller.snapshot().events.some(r=>r.kind==='up'));
+   assert.equal(state().buttons,1);
+   const retired=controller.close();assert.equal(retired.events.filter(r=>r.kind==='cleanup-up').length,1);
+   controller.close();await until(()=>u('ups')===1);
+   await until(()=>u('head')===u('tail'));
+   assert.equal(u('pressed'),0);assert.equal(state().buttons,0);
+   const receipt=observer.close();assert(receipt.restored&&!receipt.overflow);
+   return {pass:true,target,corruptAck,callbacks:u('callbacks'),controller:retired,receipts:receipt};
+  }
   await until(()=>requireAck&&!timeout?controller.snapshot().phase==='done':u('head')===u('tail'));
   const expected=requireAck&&!timeout?1:0;assert.equal(u('callbacks'),expected);assert.equal(u('returns'),expected);
   assert.equal(u('pressed'),0);assert.equal(state().buttons,0);assert.equal(u('head'),2);assert.equal(u('tail'),2);assert.equal(u('mask')&5,0);

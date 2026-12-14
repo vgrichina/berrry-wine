@@ -24,7 +24,19 @@ function readAnchors(canvas) {
 // authenticate the live main/consumer instances and post-init guest fields.
 function install({enabled = false, inputEnabled = true, renderer, template, readState, safeBoundary,
   defer = queueMicrotask, onAccepted = () => {}, maxCandidates = 64, maxMatches = 8,
-  requireFrontendAck = false, frontendAckTimeoutMs = 3000} = {}) {
+  requireFrontendAck = false, frontendAckTimeoutMs = 3000, target,
+  frontendTarget} = {}) {
+  const start = target?.start ?? [320, 240], point = target?.point ?? [320, 143];
+  for (const p of [start, point]) if (!Array.isArray(p) || p.length !== 2 ||
+      !p.every((v, i) => Number.isInteger(v) && v >= 0 && v < (i ? 480 : 640)))
+    throw Error('frame controller target');
+  const motionRecords = Number(start[0] !== point[0]) + Number(start[1] !== point[1]);
+  if (!motionRecords) throw Error('frame controller target requires motion');
+  if (frontendTarget && (!requireFrontendAck || !['tile', 'callback'].every(k =>
+      Number.isSafeInteger(frontendTarget[k]) && frontendTarget[k] > 0 && frontendTarget[k] <= 0xffffffff)))
+    throw Error('frame controller frontend target');
+  // Copy caller data: a later mutation cannot retarget an installed gesture.
+  const from = start.slice(), to = point.slice(), expectedFrontend = frontendTarget && {...frontendTarget};
   if (requireFrontendAck && (!Number.isSafeInteger(frontendAckTimeoutMs) ||
       frontendAckTimeoutMs < 1 || frontendAckTimeoutMs > 10000)) throw Error('frontend acknowledgement timeout');
   if (!Number.isSafeInteger(maxCandidates) || maxCandidates < 0 || maxCandidates > 64 ||
@@ -48,8 +60,9 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
       Number.isSafeInteger(a.returnSequence) && a.returnSequence > a.entrySequence &&
       Number.isInteger(a.flagAtEntry) && a.flagAtEntry >= 0 && a.flagAtEntry <= 255 &&
       Number.isInteger(a.indexAtEntry) && a.indexAtEntry >= 0 && a.indexAtEntry <= 0xffffffff &&
-      ((a.flagAtEntry & 0x40) ? a.screen === 20 && a.index === 2 :
-        a.screen === 2 && a.index === a.indexAtEntry);
+      (expectedFrontend ? a.tile === expectedFrontend.tile && a.callback === expectedFrontend.callback :
+        ((a.flagAtEntry & 0x40) ? a.screen === 20 && a.index === 2 :
+          a.screen === 2 && a.index === a.indexAtEntry));
   }
   function cleanupPress() {
     if (!pressed || released) return;
@@ -120,9 +133,9 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
         matched++;
       }
       if (!inputEnabled) return value;
-      if (phase === 'waiting' && (!neutral(state) || state.x !== 320 || state.y !== 240)) return value;
-      if (phase === 'moving' && (!neutral(state) || state.x !== 320 || state.y !== 143 ||
-          !state.motionConsumed || state.ringHead !== moved.ringHead + 1)) return value;
+      if (phase === 'waiting' && (!neutral(state) || state.x !== from[0] || state.y !== from[1])) return value;
+      if (phase === 'moving' && (!neutral(state) || state.x !== to[0] || state.y !== to[1] ||
+          !state.motionConsumed || state.ringHead !== moved.ringHead + motionRecords)) return value;
       if (phase === 'pressed' && (!state.downConsumed || state.guestPressed !== 1 ||
           state.buttons !== 1 || state.ringHead !== pressed.ringHead + 1 || state.ringTail !== state.ringHead)) return value;
       if (phase === 'pressed' && requireFrontendAck && !acknowledged(state)) return value;
@@ -152,7 +165,7 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
           frames.push(frame);
           if (phase === 'waiting') {
             owner = current.instance; moved = current; phase = 'moving';
-            const dx = 320 - current.x, dy = 143 - current.y;
+            const dx = to[0] - current.x, dy = to[1] - current.y;
             events.push({kind: 'motion', dx, dy, sequence});
             renderer.handleRelativeMouseMove(dx, dy);
           } else if (phase === 'moving') {
