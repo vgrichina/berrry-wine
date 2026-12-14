@@ -138,5 +138,5 @@ async function main() {
   }
   if(!process.env.TLS_CASE||process.env.TLS_CASE==='controls')await controls(module);
 }
-if(require.main===module) main().catch(e=>{console.error(e);process.exitCode=1;});
+if(require.main===module) require('./helpers/tls-fixture-cleanup-5864.cjs')(main).catch(e=>{console.error(e);process.exitCode=1;});
 module.exports={runtime,finish,capture,restore};

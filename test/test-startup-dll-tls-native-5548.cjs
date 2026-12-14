@@ -11,7 +11,18 @@ const base=process.env.EVIDENCE_DIR||fs.mkdtempSync(path.join(os.tmpdir(),'dll-t
     for(const d of spec.dlls)fs.writeFileSync(path.join(dir,d.name),d.bytes);
     const observers=path.join(dir,'workers');fs.mkdirSync(observers);
     const args=['test/run.js','--exe='+exe,'--dlls='+spec.dlls.map(d=>path.join(dir,d.name)).join(','),'--no-build','--wasm='+path.resolve(process.env.QUERY_WASM||'build/wine-assembly.wasm'),'--threads',...(serial?['--threads-serial']:[]),'--quiet-api','--quiet-blocks','--no-renderer','--no-audio','--trace-api=OutputDebugStringA','--max-seconds=30','--max-batches=1000000','--stuck-after=0'];
-    const now=Date.now()/1000,p=spawn(process.execPath,['tools/native-supervise.cjs',path.join(dir,'native'),String(now+40),String(now+50),'--grace=2','--',process.execPath,'--require',path.resolve('test/helpers/startup-dll-tls-worker-observer-5548.cjs'),...args],{env:{...process.env,DLL_TLS_WORKER_RECEIPTS:observers},stdio:['ignore','pipe','pipe']});
+    let diagnosticEnv={},diagnosticPreload=[];
+    if(process.env.TLS_DEADLINE_STATE_5652==='1'){
+      assert.equal(name,'parallel-2-true','diagnostic is limited to the declared controlled case');
+      const diagnostic=require('./helpers/tls-deadline-state-5652.cjs'),config=path.resolve(dir,'deadline-config.json');
+      const reads=path.resolve(dir,'consumed');fs.mkdirSync(reads);
+      fs.writeFileSync(config,JSON.stringify({...diagnostic.configFor('startup-dll-tls-5548',fs.readFileSync(path.resolve(process.env.QUERY_WASM||'build/wine-assembly.wasm')),path.resolve(dir,'deadline-state.json')),
+        consumedFiles:[exe,...spec.dlls.map(d=>path.join(dir,d.name)),path.resolve(process.env.QUERY_WASM||'build/wine-assembly.wasm')]}));
+      args.push('--authored-tls-deadline-state='+config);
+      diagnosticEnv={TLS5652_READ_CONFIG:config,TLS5652_READ_RECEIPTS:reads};
+      diagnosticPreload=['--require',path.resolve('test/helpers/tls-deadline-state-5652.cjs')];
+    }
+    const now=Date.now()/1000,p=spawn(process.execPath,['tools/native-supervise.cjs',path.join(dir,'native'),String(now+40),String(now+50),'--grace=2','--',process.execPath,...diagnosticPreload,'--require',path.resolve('test/helpers/startup-dll-tls-worker-observer-5548.cjs'),...args],{env:{...process.env,...diagnosticEnv,DLL_TLS_WORKER_RECEIPTS:observers},stdio:['ignore','pipe','pipe']});
     let stdout='',stderr='';p.stdout.on('data',b=>stdout+=b);p.stderr.on('data',b=>stderr+=b);
     const terminal=await new Promise((resolve,reject)=>{p.once('error',reject);p.once('close',(code,signal)=>resolve({code,signal,stdoutEOF:p.stdout.readableEnded,stderrEOF:p.stderr.readableEnded}));});
     fs.writeFileSync(path.join(dir,'stdout.log'),stdout);fs.writeFileSync(path.join(dir,'stderr.log'),stderr);fs.writeFileSync(path.join(dir,'terminal.json'),JSON.stringify({terminal,args},null,2));

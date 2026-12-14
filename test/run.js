@@ -1918,6 +1918,10 @@ async function main() {
   }
   const exeBytes = CHILD_MEMORY ? memoryLaunch.image :
     verifiedAssetFiles ? verifiedAssetFiles.verifiedMedia.exeBytes : readAssetBytes(EXE_PATH);
+  // Narrow authored TLS harness only; no default work or new control command.
+  const tlsDeadlineState = getArg('authored-tls-deadline-state', null)
+    ? require('./helpers/tls-deadline-state-5652.cjs').prepare(getArg('authored-tls-deadline-state', null), { exeBytes, wasmBytes })
+    : null;
 
   // Where a DLL the guest asks for at run time comes from: what the app mounted
   // in the VFS first, then the directories this process can see. The browser
@@ -9737,6 +9741,14 @@ async function main() {
     if (deadlineMs && Date.now() >= deadlineMs) {
       traceGateBatch = -1; // why the run stopped is not per-batch trace output
       console.log(`[max-seconds] stopping after ${MAX_SECONDS}s at batch ${batch}`);
+      if (tlsDeadlineState) {
+        process.exitCode = 1; // An observed deadline remains a failure.
+        const output = tlsDeadlineState.capture({ batch, memory, instance: rawInstance, threadManager,
+          clockLedger: batchClock.service,
+          serviceClock: { lastGuestTick: tickState.lastTick, strictServiceTime: threadManager._strictServiceTime,
+            mode: clockMode, batch: tickState.batch } });
+        console.log(`[authored-tls-deadline-state] ${output}`);
+      }
       break;
     }
     for (const w of CPU_WINDOWS) {
