@@ -88,6 +88,7 @@ const os = require('os');
 const path = require('path');
 const puppeteer = require('puppeteer');
 const { launchBrowserApp } = require('./browser-launch-ui.cjs');
+const { cleanupBrowserGuests } = require('./browser-guest-cleanup.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const argv = process.argv.slice(2);
@@ -432,38 +433,55 @@ const readCursor = page => page.evaluate(() => {
   return { inline: shorten(inline), computed: shorten(computed) };
 });
 
-// Close Chrome AND let go of its stdio, or this process never exits.
-//
-// Puppeteer spawns Chrome with stdout/stderr as pipes into this process. A
-// branded Chrome on macOS hands those same descriptors to the helpers it
-// starts, and one of them is not Chrome's to stop: on startup Chrome wakes
-// GoogleUpdater (`GoogleUpdater --wake-all --system`, reparented to launchd),
-// which inherits fds 1 and 2 and keeps running for minutes after the browser
-// is gone. Node holds the event loop open on those pipes until they EOF, so
-// the probe printed everything, closed the browser in ~400ms, and then sat
-// until mobile-app-sweep's 240s SIGKILL (`exit: null`). The wake is throttled
-// system-wide, so only the first Chrome(s) launched in a window spawn it --
-// which is why the first two jobs of a sweep hung and every later one exited.
-// No Chrome switch suppresses the wake, so the fix is here: once the browser
-// has closed, nothing it left behind may keep us alive.
-async function closeBrowser(browser) {
+// Register before doing page work. Actual close joins exit AND both pipe EOF;
+// destroying a pipe cannot supply that receipt.
+function observeBrowserExit(browser) {
   const proc = browser.process();
-  let timer;
-  const graceful = browser.close().then(() => true, () => false);
-  // Bounded fallback: a graceful close waits for the browser process to exit
-  // with no limit of its own.
-  const ok = await Promise.race([graceful,
-    new Promise(r => { timer = setTimeout(() => r(false), CLOSE_TIMEOUT_MS); })]);
-  clearTimeout(timer);
-  if (!ok && proc && proc.exitCode === null && proc.signalCode === null) {
-    console.error(`browser.close did not finish in ${CLOSE_TIMEOUT_MS}ms; killing Chrome pid ${proc.pid}`);
-    proc.kill('SIGKILL');
+  if (!proc) throw Error('owned browser process required');
+  const waited = new Promise(resolve => proc.once('close', (code, signal) => resolve({
+    code, signal, actualWait: true,
+    stdoutEOF: proc.stdout?.readableEnded ?? null, stderrEOF: proc.stderr?.readableEnded ?? null,
+  })));
+  proc.stdout?.resume(); proc.stderr?.resume();
+  return waited;
+}
+
+async function closeBrowser(browser, waited, deadline) {
+  let timer, gracefulError = null;
+  const bounded = async (promise, end) => {
+    try { return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('browser closure deadline')), Math.max(0, end - Date.now()));
+    })]); } finally { clearTimeout(timer); }
+  };
+  try {
+    await bounded(browser.close(), Math.min(deadline - 1000, Date.now() + CLOSE_TIMEOUT_MS));
+  } catch (error) {
+    gracefulError = error;
+    const proc = browser.process();
+    if (proc && proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
+    // Killing is physical cleanup only; never a guest Stop acknowledgement.
   }
-  if (proc) {
-    for (const s of [proc.stdin, proc.stdout, proc.stderr, ...(proc.stdio || [])]) {
-      if (s && !s.destroyed) s.destroy();
-    }
-  }
+  const receipt = await bounded(waited, deadline);
+  if (!receipt.stdoutEOF || !receipt.stderrEOF) throw Error('browser EOF unacknowledged');
+  if (gracefulError) throw Object.assign(Error('graceful browser closure failed', {cause: gracefulError}), {receipt});
+  return receipt;
+}
+
+// Used by main and the authored live-Worker regression. Cleanup is independent
+// of primary cancellation, but cannot extend the caller's frozen outer deadline.
+async function withProbeCleanup({controller, scope, deadline, close, record = () => {}}) {
+  let value, primaryError, cleanupError, closeError, receipt;
+  try { value = await controller(); } catch (error) { primaryError = error; }
+  try {
+    receipt = await cleanupBrowserGuests({...scope, deadline: deadline - 3000});
+    record(receipt);
+    if (!receipt.ok) cleanupError = Object.assign(Error('guest cleanup ' + receipt.status), {receipt});
+  } catch (error) { cleanupError = error; }
+  try { await close(deadline); } catch (error) { closeError = error; }
+  const errors = [primaryError, cleanupError, closeError].filter(Boolean);
+  if (errors.length === 1) throw errors[0];
+  if (errors.length) throw Object.assign(new AggregateError(errors, 'controller/guest cleanup/browser closure failed'), {receipt});
+  return value;
 }
 
 // Testable at the authored UI boundary without running a guest.
@@ -479,6 +497,9 @@ async function launchProbeApp(page, app, timeout = LAUNCH_MS) {
 }
 
 async function main() {
+  // Frozen before launch. The outer supervisor still owns the primary bound.
+  const cleanupDeadline = Date.now() + 90000 + 20000;
+  const scope = {page: null, owned: null};
   // --url points the probe at an already-running origin (the deployed site, or
   // a dev server) instead of serving the working tree. "It works here but not
   // on wine-assembly.berrry.app" is otherwise unanswerable from this tool.
@@ -490,7 +511,7 @@ async function main() {
     headless: !HEADFUL,
     executablePath: CHROME,
     userDataDir: profile,
-    defaultViewport: HEADFUL ? null : undefined,
+    defaultViewport: null,
     // Every CDP call this tool makes lands on a page whose main thread is
     // running an x86 interpreter, and the guest slice is not preemptible. A
     // heavy app (Winamp, StarCraft, Heroes II, RollerCoaster Tycoon) on a
@@ -506,8 +527,12 @@ async function main() {
           : ['--disable-gpu']).concat(CHROME_ARGS),
   });
   const problems = [];
-  try {
+  const waited = observeBrowserExit(browser);
+  try { await withProbeCleanup({scope, deadline: cleanupDeadline,
+    record: receipt => console.log('guest cleanup ' + JSON.stringify(receipt)),
+    close: deadline => closeBrowser(browser, waited, deadline), controller: async () => {
     const page = await browser.newPage();
+    scope.page = page;
     if (CPU_RATE > 1) {
       const cdp = await page.target().createCDPSession();
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
@@ -582,6 +607,17 @@ async function main() {
     await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
     await page.reload({ waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction('typeof launchApp === "function"', { timeout: 60000 });
+    // This fresh page belongs to this probe. Adopt before init, so failed
+    // startup hosts survive shell unregistration and are still joined.
+    if (!AUTO_LAUNCH) scope.owned = await page.evaluateHandle(() => {
+      const owned = {hosts: [], requested: new WeakSet()};
+      const init = WineAssembly.prototype.init;
+      WineAssembly.prototype.init = function(...args) {
+        owned.hosts.push(this);
+        return Reflect.apply(init, this, args);
+      };
+      return owned;
+    });
 
     console.log(`launching ${APP} ...`);
     if (BEFORE_LAUNCH) {
@@ -846,8 +882,7 @@ async function main() {
       }, FINAL_EVAL);
       console.log(`eval => ${v}`);
     }
-  } finally {
-    await closeBrowser(browser);
+  }}); } finally {
     if (server) {
       server.closeAllConnections();
       server.close();
@@ -861,4 +896,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { startStaticServer, launchProbeApp };
+module.exports = { startStaticServer, launchProbeApp, withProbeCleanup, closeBrowser, observeBrowserExit };
