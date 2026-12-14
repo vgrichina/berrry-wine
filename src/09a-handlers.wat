@@ -68,7 +68,8 @@
     (field magic        i32)  ;; +0  "HOK1" while linked
     (field proc         i32)  ;; +4  guest HookProc
     (field next         i32)  ;; +8  older hook in this class
-    (field retired_next i32)) ;; +12 deferred-free list
+    (field retired_next i32)  ;; +12 deferred-free list
+    (field kind         i32)) ;; +16 idHook | 0x100 when in the process-wide chain
 
   ;; WHY THIS LAYOUT IS SMALL, and it is a finding about the tree and not
   ;; about POINT: almost every guest POINT in this emulator is touched through

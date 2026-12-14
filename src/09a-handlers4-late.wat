@@ -498,12 +498,43 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;;   magic "HOK1" while live, proc, next, retired-list link
   ;; Removed nodes stay allocated while any hook callback is active. A hook
   ;; can unhook itself (or an older active hook) and still return safely.
-  (func $hook_head_get (param $id_hook i32) (result i32)
+  ;; This thread's own chain (hooks installed with a thread id).
+  (func $hook_local_head_get (param $id_hook i32) (result i32)
     (if (i32.eq (local.get $id_hook) (i32.const 2))
       (then (return (global.get $keyboard_hook_head))))
     (if (i32.eq (local.get $id_hook) (i32.const 5))
       (then (return (global.get $cbt_hook_head))))
     (i32.const 0))
+
+  ;; A WH_KEYBOARD hook installed with dwThreadId 0 belongs to every thread
+  ;; of the process, so its chain head lives in shared memory rather than in
+  ;; the installing instance's globals. NFS II SE installs its keyboard hook
+  ;; (0x479c00, the only way keys reach the game) that way from the main
+  ;; thread, while its window and GetMessage loop live on another thread:
+  ;; with a per-instance head that thread never ran the hook and the car
+  ;; never moved. Only WH_KEYBOARD has a process-wide cell (0 otherwise).
+  (func $hook_global_cell (param $id_hook i32) (result i32)
+    (if (i32.eq (local.get $id_hook) (i32.const 2))
+      (then (return (global.get $USER_GLOBAL_HOOKS))))
+    (i32.const 0))
+
+  (func $hook_global_head (param $id_hook i32) (result i32)
+    (local $cell i32)
+    (local.set $cell (call $hook_global_cell (local.get $id_hook)))
+    (if (i32.eqz (local.get $cell)) (then (return (i32.const 0))))
+    (i32.atomic.load (local.get $cell)))
+
+  ;; First hook a thread runs: its own chain, then the process-wide chain
+  ;; (USER calls thread hooks before global ones).
+  (func $hook_head_get (param $id_hook i32) (result i32)
+    (local $node i32)
+    (local.set $node (call $hook_local_head_get (local.get $id_hook)))
+    (if (local.get $node) (then (return (local.get $node))))
+    (call $hook_global_head (local.get $id_hook)))
+
+  (func $keyboard_hook_installed (result i32)
+    (i32.or (i32.ne (global.get $keyboard_hook_proc) (i32.const 0))
+            (i32.ne (call $hook_global_head (i32.const 2)) (i32.const 0))))
 
   (func $hook_node_proc (param $node i32) (result i32)
     (if (i32.eqz (local.get $node)) (then (return (i32.const 0))))
@@ -523,7 +554,7 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
         (global.set $cbt_hook_proc (local.get $proc)))))
 
   (func $hook_next_live (param $node i32) (result i32)
-    (local $wa i32)
+    (local $wa i32) (local $kind i32)
     (if (local.get $node)
       (then
         (local.set $wa (load.field HookNode magic (call $g2w (local.get $node))))
@@ -532,10 +563,19 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
           (then (return (call $getmessage_hook_next (local.get $node)))))))
     (if (local.get $node)
       (then
-        (local.set $node
-          (load.field.memarg HookNode next (call $g2w (local.get $node))))))
+        (local.set $wa (call $g2w (local.get $node)))
+        (local.set $kind (load.field.memarg HookNode kind (local.get $wa)))
+        (local.set $node (load.field.memarg HookNode next (local.get $wa)))))
     (block $done (loop $scan
-      (br_if $done (i32.eqz (local.get $node)))
+      (if (i32.eqz (local.get $node))
+        (then
+          ;; A thread chain continues into the process-wide one. The kind
+          ;; survives retirement, so a hook that unhooked itself still knows.
+          (br_if $done (i32.and (local.get $kind) (i32.const 0x100)))
+          (local.set $kind (i32.or (local.get $kind) (i32.const 0x100)))
+          (local.set $node (call $hook_global_head
+            (i32.and (local.get $kind) (i32.const 0xFF))))
+          (br_if $done (i32.eqz (local.get $node)))))
       (local.set $wa (call $g2w (local.get $node)))
       (br_if $done
         (i32.eq (load.field HookNode magic (local.get $wa))
@@ -589,7 +629,7 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   (func $hook_remove_handle_from
       (param $id_hook i32) (param $handle i32) (result i32)
     (local $prev i32) (local $node i32) (local $next i32) (local $wa i32)
-    (local.set $node (call $hook_head_get (local.get $id_hook)))
+    (local.set $node (call $hook_local_head_get (local.get $id_hook)))
     (block $missing (loop $scan
       (br_if $missing (i32.eqz (local.get $node)))
       (local.set $wa (call $g2w (local.get $node)))
@@ -607,12 +647,49 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
       (local.set $prev (local.get $node))
       (local.set $node (local.get $next))
       (br $scan)))
-    (i32.const 0))
+    (call $hook_global_remove (local.get $id_hook) (local.get $handle) (i32.const 0)))
+
+  ;; Unlink one process-wide hook, by HHOOK ($handle) or, when $handle is 0,
+  ;; by procedure. Another thread may be running the node right now (its
+  ;; CallNextHookEx still follows next), so a removed global node is marked
+  ;; dead and kept, never freed: global keyboard hooks are installed once.
+  (func $hook_global_remove
+      (param $id_hook i32) (param $handle i32) (param $proc i32) (result i32)
+    (local $cell i32) (local $prev i32) (local $node i32) (local $next i32)
+    (local $wa i32) (local $found i32)
+    (local.set $cell (call $hook_global_cell (local.get $id_hook)))
+    (if (i32.eqz (local.get $cell)) (then (return (i32.const 0))))
+    (call $lock_wnd_acquire)
+    (local.set $node (i32.atomic.load (local.get $cell)))
+    (block $missing (loop $scan
+      (br_if $missing (i32.eqz (local.get $node)))
+      (local.set $wa (call $g2w (local.get $node)))
+      (local.set $next (load.field.memarg HookNode next (local.get $wa)))
+      (if (i32.or
+            (i32.and (i32.ne (local.get $handle) (i32.const 0))
+                     (i32.eq (local.get $node) (local.get $handle)))
+            (i32.and (i32.eqz (local.get $handle))
+                     (i32.eq (load.field.memarg HookNode proc (local.get $wa))
+                             (local.get $proc))))
+        (then
+          (if (local.get $prev)
+            (then
+              (store.field.memarg HookNode next (call $g2w (local.get $prev))
+                (local.get $next)))
+            (else (i32.atomic.store (local.get $cell) (local.get $next))))
+          (store.field HookNode magic (local.get $wa) (i32.const 0))
+          (local.set $found (i32.const 1))
+          (br $missing)))
+      (local.set $prev (local.get $node))
+      (local.set $node (local.get $next))
+      (br $scan)))
+    (call $lock_wnd_release)
+    (local.get $found))
 
   (func $hook_remove_proc
       (param $id_hook i32) (param $proc i32) (result i32)
     (local $node i32)
-    (local.set $node (call $hook_head_get (local.get $id_hook)))
+    (local.set $node (call $hook_local_head_get (local.get $id_hook)))
     (block $missing (loop $scan
       (br_if $missing (i32.eqz (local.get $node)))
       (if (i32.eq (call $hook_node_proc (local.get $node)) (local.get $proc))
@@ -623,7 +700,8 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
       (local.set $node
         (load.field.memarg HookNode next (call $g2w (local.get $node))))
       (br $scan)))
-    (i32.const 0))
+    (if (i32.eqz (local.get $proc)) (then (return (i32.const 0))))
+    (call $hook_global_remove (local.get $id_hook) (i32.const 0) (local.get $proc)))
 
   ;; CallNextHookEx ignores hhk and enters the next live procedure in the
   ;; currently executing chain. HKN1 leaves EAX untouched so the exact next
@@ -659,25 +737,40 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (global.set $steps (i32.const 0))
   )
 
-  ;; USER models process-local WH_KEYBOARD and WH_CBT chains. New hooks are
-  ;; prepended, matching SetWindowsHookEx ordering; the node pointer is HHOOK.
-  (func $install_supported_hook (param $id_hook i32) (param $proc i32) (result i32)
-    (local $node i32) (local $wa i32)
+  ;; USER models WH_KEYBOARD and WH_CBT chains. New hooks are prepended,
+  ;; matching SetWindowsHookEx ordering; the node pointer is HHOOK. $global
+  ;; (dwThreadId 0) puts a WH_KEYBOARD hook in the process-wide chain every
+  ;; thread runs; otherwise the hook joins the installing thread's chain.
+  (func $install_supported_hook (param $id_hook i32) (param $proc i32) (param $global i32) (result i32)
+    (local $node i32) (local $wa i32) (local $cell i32)
     (if (i32.eqz (local.get $proc))
       (then (return (i32.const 0))))
     (if (i32.and
           (i32.ne (local.get $id_hook) (i32.const 2))
           (i32.ne (local.get $id_hook) (i32.const 5)))
       (then (return (i32.const 0))))
+    (if (local.get $global)
+      (then (local.set $cell (call $hook_global_cell (local.get $id_hook)))))
     (local.set $node (call $heap_alloc (size-of HookNode)))
     (if (i32.eqz (local.get $node)) (then (return (i32.const 0))))
     (local.set $wa (call $g2w (local.get $node)))
     (store.field HookNode magic (local.get $wa)
       (i32.const 0x314B4F48)) ;; "HOK1"
     (store.field.memarg HookNode proc (local.get $wa) (local.get $proc))
-    (store.field.memarg HookNode next (local.get $wa)
-      (call $hook_head_get (local.get $id_hook)))
     (store.field.memarg HookNode retired_next (local.get $wa) (i32.const 0))
+    (if (local.get $cell)
+      (then
+        (store.field.memarg HookNode kind (local.get $wa)
+          (i32.or (local.get $id_hook) (i32.const 0x100)))
+        (call $lock_wnd_acquire)
+        (store.field.memarg HookNode next (local.get $wa)
+          (i32.atomic.load (local.get $cell)))
+        (i32.atomic.store (local.get $cell) (local.get $node))
+        (call $lock_wnd_release)
+        (return (local.get $node))))
+    (store.field.memarg HookNode kind (local.get $wa) (local.get $id_hook))
+    (store.field.memarg HookNode next (local.get $wa)
+      (call $hook_local_head_get (local.get $id_hook)))
     (call $hook_head_set (local.get $id_hook) (local.get $node))
     (local.get $node)
   )
@@ -720,7 +813,8 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
         (i32.store (global.get $reg_base) (call $getmessage_hook_install (local.get $arg1) (local.get $arg3)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
-    (i32.store offset=0 (global.get $reg_base) (call $install_supported_hook (local.get $arg0) (local.get $arg1)))
+    (i32.store offset=0 (global.get $reg_base) (call $install_supported_hook (local.get $arg0) (local.get $arg1)
+      (i32.eqz (local.get $arg3))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
