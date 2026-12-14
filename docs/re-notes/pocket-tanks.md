@@ -2339,3 +2339,17 @@ reached EOF, Stop released memory, server/profile closed and 149 recorded PIDs
 were absent. Qualified published Git/module and final notes identity are distinct.
 See [the focused 5464 note](pocket-tanks-recovery-first-human-shot-5464-20261214.md)
 and ignored `scratch/runs/pocket-tanks-recovery-first-human-shot-20261214T5464/`.
+
+## 2026-12-14: bounded Maybe Later input diagnosis (5472)
+
+**UNKNOWN; no causal emulator repair.** One stable visible-button click maps
+browser (743,666) to native (634,523); renderer routing and host-dequeued down/up
+retain those same native coordinates. Nearby GetMessage/DispatchMessage entries
+do not establish returned MSG contents or guest button-handler acceptance. The
+fixed owner-Worker trace overflowed before input; it was not rearmed or retried.
+The offer remained, with no Start input or gameplay. Exact recovered 141 payloads,
+4380 manifest, readme and 4120 songs matched before/after; 551 served pins matched.
+Chrome/native/lock exits and memory release passed, but actual tool exit143 and
+missing outer observer close/EOF leave full custody UNKNOWN and the route parked.
+See [the focused 5472 note](pocket-tanks-maybe-later-input-cause-5472-20261214.md)
+and ignored `scratch/runs/pocket-tanks-maybe-later-input-cause-20261214T5472/`.
