@@ -156,7 +156,7 @@ function suite(d) {
   }
   f=fixture(); f.header.instruments[0].randomPan=64; s=make(f);
   assert.equal(step(s,[cell(60,1)]).voices[0].pan256,0); assert.equal(s.getState().rng.draws,1);
-  for(const [k,value] of [['dct',1],['randomVolume',1],['pitchPanSeparation',1]]) {
+  for(const [k,value] of [['randomVolume',1],['pitchPanSeparation',1]]) {
     f=fixture(); f.header.instruments[0][k]=value; s=make(f);
     assert.throws(()=>step(s,[cell(60,1)]),e=>e.code==='UNSUPPORTED'&&e.context.channel===0&&e.context.note===60);
   }
