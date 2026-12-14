@@ -113,7 +113,10 @@ VFS state; installed candidate/configuration/save files were unchanged.
 One post-exit offline audit initially included an intentional collision-test
 sentinel as a JSON receipt. Its first error is retained; narrowing the audit
 to the four actual native-command scopes passed without restarting any runtime
-or contacting a closed endpoint. No other unexpected fresh failure occurred.
+or contacting a closed endpoint. A later wait on the separate board-watcher
+tool returned143 with unknown cause; its PID is absent and it left no normal
+finish record. Its timing and separate EOFs are unknown. This does not change
+the independently recorded original native/tool0 and Worker-join receipts.
 
 Evidence retains source/module pins, commands, actual input dispatches,
 selected named screenshots, Worker joins, inventories, ledgers, native receipts,
