@@ -44,6 +44,10 @@
     ;; Headers and the whole section table, before anything is copied (#43).
     (local.set $i (call $pe_image_preflight (local.get $size) (i32.const 1)))
     (if (local.get $i) (then (return (local.get $i))))
+    ;; Replacing an EXE while startup DLLs still own process-heap recipes is
+    ;; not a module-unload operation. Refuse before changing heap/epoch/image;
+    ;; otherwise an old DLL's slot/template could enter the replacement heap.
+    (if (call $has_startup_dll_tls) (then (return (i32.const -11))))
     (if (i32.eqz (call $win16_process_arena_release)) (then (return (i32.const -4))))
     (call $win16_guest_request_cancel)
     (call $invocation_process_begin)
@@ -100,6 +104,7 @@
     (global.set $tls_slots (i32.const 0))
     (global.set $exe_tls_recipe (i32.const 0))
     (global.set $exe_tls_owned_block (i32.const 0))
+    (global.set $dll_tls_owned_blocks (i32.const 0))
     (global.set $tls_registry_node (i32.const 0))
     (call $zero_memory (global.get $TLS_NEXT_INDEX_SHARED) (global.get $TLS_NEXT_INDEX_SHARED_SIZE))
     (global.set $heap_sparse_ptr (i32.const 0))
@@ -419,7 +424,7 @@
 
   ;; Called once on a fresh instance, after its private vector and FS are set,
   ;; before callback admission. Ordinary heap APIs retain allocation ownership.
-  (func (export "thread_clone_exe_tls") (param $recipe i32) (result i32)
+  (func $thread_clone_exe_tls (param $recipe i32) (result i32)
     (local $raw i32) (local $zero i32) (local $size i32) (local $block i32) (local $slot i32) (local $wa i32)
     (if (global.get $exe_tls_owned_block) (then (return (i32.const 0))))
     (global.set $exe_tls_recipe (local.get $recipe))
@@ -444,7 +449,15 @@
     (global.set $exe_tls_owned_block (local.get $block))
     (i32.const 1))
 
-  (func (export "thread_release_exe_tls")
+  ;; Keep the existing init/normal-completion ABI shared by both backends.
+  (func (export "thread_clone_exe_tls") (param $recipe i32) (result i32)
+    (if (i32.eqz (call $thread_clone_exe_tls (local.get $recipe)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (call $thread_clone_startup_dll_tls))
+      (then (call $thread_release_exe_tls) (return (i32.const 0))))
+    (i32.const 1))
+  (func $thread_release_exe_tls (export "thread_release_exe_tls")
+    (call $thread_release_dll_tls)
     (if (global.get $exe_tls_owned_block) (then
       (call $gs32 (i32.add (global.get $tls_slots)
         (i32.shl (call $gl32 (global.get $exe_tls_recipe)) (i32.const 2))) (i32.const 0))
@@ -552,13 +565,13 @@
     (local.set $tls_index_addr (call $gl32 (i32.add (local.get $tls_dir) (i32.const 8))))
     (local.set $tls_raw_size (i32.sub (local.get $tls_end) (local.get $tls_start)))
     (local.set $tls_zero_size (call $gl32 (i32.add (local.get $tls_dir) (i32.const 16))))
-    (if (i32.eqz (i32.or (local.get $tls_raw_size) (local.get $tls_zero_size))) (then (return (i32.const 0))))
+    (if (i32.eqz (i32.or (local.get $tls_index_addr)
+      (i32.or (local.get $tls_raw_size) (local.get $tls_zero_size)))) (then (return (i32.const 0))))
     (local.set $tls_index (call $tls_reserve))
     (if (i32.eq (local.get $tls_index) (i32.const -1)) (then (return (i32.const 0))))
-    (if (local.get $tls_index_addr)
-      (then (call $gs32 (local.get $tls_index_addr) (local.get $tls_index))))
     (local.set $tls_data
-      (call $heap_alloc (i32.add (local.get $tls_raw_size) (local.get $tls_zero_size))))
+      (call $heap_alloc (select (i32.add (local.get $tls_raw_size) (local.get $tls_zero_size))
+        (i32.const 1) (i32.ne (i32.or (local.get $tls_raw_size) (local.get $tls_zero_size)) (i32.const 0)))))
     (if (i32.eqz (local.get $tls_data)) (then
       (drop (call $tls_release_index (local.get $tls_index)))
       (return (i32.const 0))))
@@ -568,6 +581,8 @@
     (call $gs32
       (i32.add (global.get $tls_slots) (i32.shl (local.get $tls_index) (i32.const 2)))
       (local.get $tls_data))
+    (if (local.get $tls_index_addr)
+      (then (call $gs32 (local.get $tls_index_addr) (local.get $tls_index))))
     (i32.add (local.get $tls_index) (i32.const 1)))
 
   ;; ============================================================

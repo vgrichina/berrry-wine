@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "02a0858b5d41992da8915ce224b7dce0c93f57fb13d6aaebe67cbc540b4f771b",
+      "sha256": "4dd6593c906ec17420dca14362a37b6abe88a97619105aec6a39a8675301e441",
+      "reason": "DllTlsClone5548 exact _notifyThreadDetach eligibility only: DLL-owned blocks require the existing serializable deferred normal detach before instance-owned release even when EXE has no TLS. No CLI authority, stop barrier, notification ordering, frame or invocation ownership change."
+    }
+  ]
+}

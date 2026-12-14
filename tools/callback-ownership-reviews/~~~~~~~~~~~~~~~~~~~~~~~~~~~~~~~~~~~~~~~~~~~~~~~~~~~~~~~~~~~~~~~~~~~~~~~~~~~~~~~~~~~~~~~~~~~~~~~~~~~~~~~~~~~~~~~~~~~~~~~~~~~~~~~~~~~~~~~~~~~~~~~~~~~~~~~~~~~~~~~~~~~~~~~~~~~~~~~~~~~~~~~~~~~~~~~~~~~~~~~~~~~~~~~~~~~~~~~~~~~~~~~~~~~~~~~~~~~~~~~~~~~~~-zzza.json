@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "9777d82eed993348431b27ef0d1cfde6a792bc8737133ebedf175dd4a6e0f60d",
+      "sha256": "cb57866be41841b77174f9e22ef5e3b2615c612a5be5cf2d9ce8afdd1762580a",
+      "reason": "DllTlsClone5548: startup import data-only TLS recipes retain module generation and assigned slot before initializer admission. Fresh-thread existing clone export initializes private DLL blocks before EXE callbacks; normal existing release export frees only instance-owned blocks after callbacks. No DLL TLS callback execution, dynamic LoadLibrary thread extension or new invocation owner. Existing callback frame and snapshot graph unchanged."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "7c052117759b3aa01c023f384064af348fa28470574b043b9e72f03aa5d1cc0b",
+      "sha256": "9c4186b65126dae05b1ad3a421c1f522e278454a7c9d03af7b072000ae135acf",
+      "reason": "DllTlsClone5548: startup import data-only TLS recipes retain module generation and assigned slot before initializer admission. Fresh-thread existing clone export initializes private DLL blocks before EXE callbacks; normal existing release export frees only instance-owned blocks after callbacks. No DLL TLS callback execution, dynamic LoadLibrary thread extension or new invocation owner. Existing callback frame and snapshot graph unchanged."
+    }
+  ]
+}
