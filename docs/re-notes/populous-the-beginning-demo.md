@@ -576,3 +576,23 @@ unchanged. This is not a game API failure or a new runtime qualification.
 See [the bounded prerequisite review](populous-guarded-entry-5872-20261214.md)
 for exact evidence and limits. Historical 5856/3944 and all parked scopes
 remain unchanged.
+
+## Live cursor 5880 (2026-12-14): consumed calibration, hut UNKNOWN
+
+Run `scratch/runs/populous-live-cursor-20261214T5880/` launched one fresh
+original after finite authored guard and matching desktop/preload gates.
+At live batch 9685, read-only module-relative inspection verified this EXE's
+mouse object, vtable, screen bounds and `(320,240)` coordinate pair. One
+ordinary relative move `(+16,-16)` was injected at 9686; DI head/tail reached
+2/2 at 9787 with the corresponding retained motion words, but the verified
+coordinate pair stayed `(320,240)` through the final sampled read. Cursor
+alignment remains unproven; this does not establish a relative-input defect.
+
+Thirty-eight captures over 9.797 seconds show startup/black/Loading/Bullfrog
+then world without HUD; none matched the guarded main menu. No fresh cursor
+sprite displacement, New Game click, button edge, hut placement or construction
+was proved. Normal public quit closed guest/outer with exit 0 and both EOFs;
+all four runtime Workers actually exited and joined. All 385 original files,
+archive and 23 oracle files were unchanged. The two known empty late-event
+ledgers remain a custody limit. Historical 5872 stays ZERO originals and
+hut UNKNOWN. See [the bounded live review](populous-live-cursor-5880-20261214.md).
