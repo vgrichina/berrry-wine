@@ -42,4 +42,16 @@ The 5900 harness error was not an emulator defect. The new helper is intended
 for a separately gated, conditional fresh Caesar III scope. Historical 5892's
 missing population-149 snapshot remains unavailable; no resume or population-
 150/assignment claim follows. No performance, CI, Windows reference, browser
-parity or clean physical module claim is made.
+parity or clean physical module claim is made. The initial physical gate module
+is pinned separately; its complete WIP source closure was not independently
+sealed before that first gate. The matching immutable-source gate subsequently
+passed using the fresh canonical module and same exported probe code.
+
+Implementation commit: LOCAL `31f034862ae711539271dc818e4ed04bf4be87a5`.
+One strict ordinary pull failed on foreign lib/host-imports.js, so push was not
+attempted. No repair or publication retry. The conditional original used the
+working probe, reached Aventine and attempted one green-preview housing tile,
+but no persistent plot/debit/occupied house resulted; see the
+[bounded gameplay note](caesar3-occupied-housing-5908-20261214.md). Guest native
+retirement was exit 0/both EOFs/all two Workers joined. Outer launcher tool 143
+has unknown cause and is not relabeled a successful launcher wait.
