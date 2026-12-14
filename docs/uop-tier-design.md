@@ -8716,3 +8716,135 @@ base dc8f72204 against this change:
   eviction.
 - `$uop_install` 1216 → 2944 on V8 x86-64: V8 now inlines its callees
   (no calls left, 4 before). SM 310 → 390. It runs once per compile.
+
+## 51. Native SSE/x87 window misses through the inline TLB, ICHK inline, and a per-app gate + arena (2026-12-13)
+
+§48.7 left three service exits on UT2003. This section takes the first two
+inside `$uop_fast`, then revisits the two levers that lost alone (§42's looser
+hot gate, §47's bigger arena) as one per-app setting. Evidence:
+`scratch/runs/20261213T2245Z-uop-combo/`.
+
+### 51.1 What changed in `$uop_fast`
+
+- **Native SSE memory misses** (ops 119, 134-140). A window miss used to
+  `br $svc`; `$uop_run` then re-guarded through `$uop_sse_svc` and ran the
+  slow handler through `$uop_sse_mem`, never looking at the §42 TLB. Now
+  the miss goes to `$miss` like an integer LDX/STX: a TLB hit installs the
+  proved 64 KB block and re-runs the op without leaving the loop, a TLB
+  miss leaves as kind 2 and `$uop_run` re-guards with the access size the
+  arm proves (`$uop_xmiss_bytes`: m32 4, m64 8, m128 16, op 119 its own
+  size) and re-runs the op. A failed re-guard deopts through the same stub
+  (offset 28) the service used.
+- **Native x87 memory misses** (ops 91-99): the same, with m32/m64 sizes
+  (op 93 by its width bit). Their misses no longer reach `$uop_x87`, so
+  test-uop-compiler's x87n-pc24/pc53 pins went from 4 x87 services to 0.
+- **The TLB straddle bound** is now block+0xFFF0 (was 0xFFF8): an m128 is
+  the widest access that reaches `$miss`.
+- **ICHK (op 149)** has a call-free fast arm: it inlines
+  `$uop_icall_refused`'s answer (target 0, at or above 0xFFFE0000, a REP
+  store step, or inside the thunk zone: below `$thunk_guest_end`, or within
+  `$THUNK_BASE_SIZE` of the base) and falls to `$svc` for every refusal.
+  EXITI needs `$uop_call_chain` and stays a service op.
+- **The switch** is `$uop_s51` (default 7; bit 1 SSE misses, 2 ICHK, 4 x87
+  misses), `--input=B:uop-s51:N` for a snapshot A/B. `$uop_fast` is still
+  call-free (test-uop-fast-callfree, 8647 wasm instructions).
+- **Sabotage.** Skipping the op after a passed re-guard fails
+  test-uop-sse-fuzz (36) and test-uop-compiler (176); making
+  `$uop_xmiss_bytes` answer 1 hangs test-uop-sse-fuzz in a re-miss loop.
+
+UT2003 census (300 batches, 1500..1800, identical blocks and exits): SSE
+miss services 2.05 M → 0, re-guards 12.94 M → 8.88 M (−31%), TLB hits
+11.46 M → 15.52 M. Of the integer misses that still re-guard, the census
+build classes 8.37 M of 19.98 M arrivals as "another block holds this
+direct-mapped slot under a live epoch": the 16-entry TLB's conflicts are the
+next lever, but the windows area has no free room for a bigger table.
+
+### 51.2 Measurements
+
+Box, 3 interleaved reps under `node --predictable`, perf `instructions:u`
+over the window only, one snapshot per game on this build with
+`--snapshot-retranslate --branch-clock`. Arms: o = `uop-s51:0`, n = the
+default, z = the default again (null), g = `uop-gate:524288` +
+`uop-arena:12`, k = `uop-gate:32768:64` + `uop-arena:12`, a12 =
+`uop-arena:12` alone. Frames are identical in every game; per-arm spread
+is at most 0.25%.
+
+| game (window) | n vs o | null z vs n | g vs a12 | k vs a12 |
+|---|---:|---:|---:|---:|
+| UT2003 botmatch (1500..1800) | **−2.31%** | −0.00% | **−7.13%** | −6.03% |
+| Deus Ex (1600..1990) | **−0.20%** | +0.00% | **−3.40%** | −2.93% |
+| Unreal SE flyby (2460..3300) | −0.08% | −0.00% | −1.17% | −1.17% |
+| StarCraft (4800..5300) | −0.10% | +0.00% | +1.35% | −0.96% |
+| Spelunky Classic HD (213550..221550) | −0.19% | +0.00% | +2.15% | −0.79% |
+| Spelunky Classic (28500..29400) | +0.01% | +0.00% | −0.15% | −0.14% |
+| GTA III (215000..225000) | −0.09% | +0.00% | +12.52% | +2.62% |
+
+- **The §51 levers win everywhere** they apply and never lose (Spelunky
+  Classic's +0.01% is inside its 0.07% per-arm spread). They are on by
+  default.
+- **The arena alone is noise** (a12 vs n within ±0.2%). UT2003's a12 arm
+  runs 573 more API calls in the window than n (the mapped 12 MB is
+  visible to the guest's memory queries); g and k match a12 exactly, so
+  the gate columns compare the same work.
+- **The looser gate wins only on the big Unreal-engine games** and loses
+  on GTA III, StarCraft and Spelunky Classic HD, as in §42 and §47. It
+  cannot be a default.
+
+### 51.3 The per-app gate
+
+`lib/apps.js` `uopGate: { age, arenaMb }` sets `set_uop_hot_age` on the
+main instance, its guest Worker and every spawned thread (the inherited
+setter table), and maps the main thread's arena with `set_uop_arena_mb`
+once, right after `load_pe`, before guest code runs: test/run.js, host.js
+(local and Worker main) and lib/browser-shell.js. `--uop-hot-age` on the
+CLI still wins; `--no-app-uop-gate` keeps the defaults (it is in the
+snapshot fingerprint, so a snapshot loads only under the same choice). A
+pool with no 12 MB span keeps the region arena and logs it.
+
+From boot through each window, one run per arm on the same build (p = the
+app's gate, q = `--no-app-uop-gate`):
+
+| game | p vs q | frames |
+|---|---:|---|
+| UT2003 | **−5.16%** | identical |
+| Deus Ex | **−2.71%** | identical |
+| Unreal SE flyby | +4.73% | identical |
+
+Unreal SE gains 1.2% from a snapshot but loses from boot: the looser gate
+keeps compiling new heads through the flyby (1898 vs 1198 compiles in the
+window). So only `ut2003_demo` and `deus_ex_demo` carry `uopGate`. UT2003
+runs software D3D9 headless; its D3D arena still maps beside the 12 MB
+µop arena (same frames, no "no contiguous span" line). B&W2 and every
+other app are untouched.
+
+### 51.4 GTA III after the strike rule
+
+The same arms on 27614f513 (main with §50's strike rule) plus this change,
+GTA III snapshotted on that build: g +12.55%, k +2.63% against n, null
++0.02%, frames identical. The looser gate still compiles 5644 programs in
+the window against 3744 (k 4933); evictions (835) are the same in every
+arm and nothing is struck, so the strike rule does not touch this cost. GTA III's loss is compile volume on main, not churn:
+the gate stays per-app.
+
+### 51.5 Native code
+
+`tools/wasm-native.js`, base e0a54bc81 against this change:
+
+| | x64 before | x64 after | arm64 before | arm64 after |
+|---|---:|---:|---:|---:|
+| `$uop_fast` SM Ion | 26,526 B | 27,054 B | 24,600 B | 25,096 B |
+| `$uop_fast` V8 TurboFan | 25,344 B | 25,856 B | 20,032 B | 20,480 B |
+| `$uop_run` SM Ion | 2,235 B | 2,320 B | 2,572 B | 2,680 B |
+| `$uop_run` V8 TurboFan | 16,384 B | 16,448 B | 15,552 B | 15,616 B |
+
+- **No calls added** to `$uop_fast` on any engine (x86-64 V8 and SM on a
+  Boat box via jsvu, arm64 on the laptop). V8's 6 `bl` on arm64 are its
+  out-of-line trap stubs, before and after. The two extra `call` lines in
+  V8 x86-64 (and the one in base SM) are jump-table data decoded as code:
+  the same bytes `e8 24 5a 09 ea` between `or`/`add` table entries.
+- **Dispatch**: the loop head (op load, `cmp $0x98`, indirect jump) has
+  the same shape on all four; SM x86-64 now holds the op in `%eax` rather
+  than `%edx`.
+- **Spills**: SM arm64 has 2 stack accesses in `$uop_fast` before and
+  after; V8 arm64 60 before and after. On x86-64, frame accesses go
+  466 → 452 (SM) and 189 → 195 (V8).

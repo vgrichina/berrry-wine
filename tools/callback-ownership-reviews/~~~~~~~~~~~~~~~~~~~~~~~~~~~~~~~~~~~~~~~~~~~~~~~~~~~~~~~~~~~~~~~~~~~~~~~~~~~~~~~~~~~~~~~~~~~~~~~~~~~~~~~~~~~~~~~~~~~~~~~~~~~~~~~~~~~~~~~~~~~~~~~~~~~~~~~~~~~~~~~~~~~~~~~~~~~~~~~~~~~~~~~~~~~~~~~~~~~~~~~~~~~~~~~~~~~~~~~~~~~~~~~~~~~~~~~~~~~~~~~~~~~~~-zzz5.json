@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "5b6d3117b60afff25cc5da0761c7af568bc535a57758f2877bcbb970746e8b08",
+      "sha256": "9dda77869c426324ac186ec4f44be62f143d65b3c08d9f19fbe627e118697b17",
+      "reason": "Review 20261213 uop-combo (§51). $uop_run: the window-miss re-guard takes the native SSE (119, 134-140) and x87 (91-99) memory forms with the access size their arm proves ($uop_xmiss_bytes), since $uop_fast now sends their misses through $miss and its inline TLB ($uop_s51 bits 1 and 4) instead of the SSE/x87 service ops; a failed re-guard leaves through the same deopt stub (offset 28) those services used, a passed one re-runs the arm; $uop_fast gains a call-free 149 ICHK arm (bit 2). host.js, lib/browser-shell.js, lib/apps.js: the per-app uopGate ({age, arenaMb} on ut2003_demo and deus_ex_demo) sets set_uop_hot_age on the main instance, its guest Worker and the inherited setter table, and maps the main thread's µop arena (set_uop_arena_mb) once, right after load_pe, before any guest code runs. No EIP write, callback, timer, guest entry or lifetime change."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "64d6af4a3ce76c228c0ba8eb94839e3c04e541b73369dd0b331dfa1f1ca8f687",
+      "sha256": "f97eebd9c42e853aa3e6e9f811b4790f0d5ed91854222b88c859c47cfd02d062",
+      "reason": "Review 20261213 uop-combo (§51). $uop_run: the window-miss re-guard takes the native SSE (119, 134-140) and x87 (91-99) memory forms with the access size their arm proves ($uop_xmiss_bytes), since $uop_fast now sends their misses through $miss and its inline TLB ($uop_s51 bits 1 and 4) instead of the SSE/x87 service ops; a failed re-guard leaves through the same deopt stub (offset 28) those services used, a passed one re-runs the arm; $uop_fast gains a call-free 149 ICHK arm (bit 2). host.js, lib/browser-shell.js, lib/apps.js: the per-app uopGate ({age, arenaMb} on ut2003_demo and deus_ex_demo) sets set_uop_hot_age on the main instance, its guest Worker and the inherited setter table, and maps the main thread's µop arena (set_uop_arena_mb) once, right after load_pe, before any guest code runs. No EIP write, callback, timer, guest entry or lifetime change."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "b08ff8abc12edc296f98f8aa18dd7cbb492d09783e86e97f143827566b535155",
+      "sha256": "2ae31bc2cc74883d701d30c9c91f9573fa6efe7f624d28c3161ae11afb11839f",
+      "reason": "Review 20261213 uop-combo (§51). $uop_run: the window-miss re-guard takes the native SSE (119, 134-140) and x87 (91-99) memory forms with the access size their arm proves ($uop_xmiss_bytes), since $uop_fast now sends their misses through $miss and its inline TLB ($uop_s51 bits 1 and 4) instead of the SSE/x87 service ops; a failed re-guard leaves through the same deopt stub (offset 28) those services used, a passed one re-runs the arm; $uop_fast gains a call-free 149 ICHK arm (bit 2). host.js, lib/browser-shell.js, lib/apps.js: the per-app uopGate ({age, arenaMb} on ut2003_demo and deus_ex_demo) sets set_uop_hot_age on the main instance, its guest Worker and the inherited setter table, and maps the main thread's µop arena (set_uop_arena_mb) once, right after load_pe, before any guest code runs. No EIP write, callback, timer, guest entry or lifetime change."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "0cc2acff87c4cdffac6e235a6e566b2f9ed4ab3b74ffadcb4a671acb8d4b616c",
+      "sha256": "fc150dd12f1a4518b4a98c225eaaf54ca7b2b471e2f89ed7ab71e9037b8eca8d",
+      "reason": "Review 20261213 uop-combo (§51). $uop_run: the window-miss re-guard takes the native SSE (119, 134-140) and x87 (91-99) memory forms with the access size their arm proves ($uop_xmiss_bytes), since $uop_fast now sends their misses through $miss and its inline TLB ($uop_s51 bits 1 and 4) instead of the SSE/x87 service ops; a failed re-guard leaves through the same deopt stub (offset 28) those services used, a passed one re-runs the arm; $uop_fast gains a call-free 149 ICHK arm (bit 2). host.js, lib/browser-shell.js, lib/apps.js: the per-app uopGate ({age, arenaMb} on ut2003_demo and deus_ex_demo) sets set_uop_hot_age on the main instance, its guest Worker and the inherited setter table, and maps the main thread's µop arena (set_uop_arena_mb) once, right after load_pe, before any guest code runs. No EIP write, callback, timer, guest entry or lifetime change."
+    }
+  ]
+}

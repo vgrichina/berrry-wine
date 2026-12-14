@@ -536,3 +536,13 @@ process ran (a profile of m against a was running alongside reps 0-1);
 the quiet rep 2 has A at -4% cycles, and `perf record -e cycles:u` puts
 the same functions on top in both builds. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+## 2026-12-13: §51, SSE/x87 window misses inline and the per-app gate
+
+Native SSE and x87 memory misses now take `$uop_fast`'s inline TLB instead
+of the service ops, and ICHK runs inline: −2.31% instructions:u on the
+1500..1800 botmatch window (SSE miss services 2.05 M → 0 per 300 batches,
+re-guards −31%). `ut2003_demo` now carries `uopGate: { age: 524288,
+arenaMb: 12 }`: −7.13% on that window from a snapshot, −5.16% from boot,
+frames identical. Details: docs/uop-tier-design.md §51. Evidence:
+`scratch/runs/20261213T2245Z-uop-combo/`.
