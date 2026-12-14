@@ -204,3 +204,24 @@ Evidence: `scratch/runs/20261211T2040Z-dos-jazz/` (before VCPI),
   candidate if a slower-than-real intro at more speed is wanted.
 
 Evidence: `scratch/runs/20261213-dos-vcpi/` (box/out, pace/).
+
+## 12 MIPS (dos-apps, 2026-12-14)
+
+The owner approved 12 if it starves nothing. M1 Chrome 158, new headless,
+under the board's browser lock (load 4-9), the desktop page paced as a
+visitor gets it, with the perf HUD's per-tick guest ms, a rAF gap counter and
+the audio ring's underrun count added to the probe
+(`scratch/runs/20261213-dos-apps/page/dos-page-probe.js`):
+
+| route (window) | MIPS | achieved | guest + paint ms per s | spare | worst s | worst tick | rAF gaps > 50 ms | underruns | changed fps |
+|---|---|---|---|---|---|---|---|---|---|
+| intro (s4-22) | 8 | 8.0 | 343 + 18 | 64% | 412 | 9 ms | 0 | 0 | 9.9 |
+| intro (s4-22) | 12 | 12.0 | 487 + 17 | 50% | 562 | 13 ms | 0 | 0 | 11.0 |
+| play (s47-59) | 8 | 8.0 | 217 + 22 | 76% | 230 | 5 ms | 0 | 0 | 57.3 |
+| play (s47-59) | 12 | 12.0 | 309 + 22 | 67% | 324 | 8 ms | 0 | 0 | 55.5 |
+
+Every tick stays under the page's 14 ms budget ceiling, so input and audio
+are served every frame; `lib/apps.js` runs it at 12. The intro still needs
+~25 MIPS for real time. (The fix 33 measurement read 627 ms at 12 with
+35% spare; this run is cheaper on the same laptop.) Evidence
+`scratch/runs/20261213-dos-apps/page/`.

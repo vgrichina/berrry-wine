@@ -174,6 +174,12 @@ class LiveRun {
       // `jitBackend` overrides both, which is how a test drives the whole
       // pipeline in-process.
       jit = false, jitUrl = null, jitBackend = null, jitOptions = {},
+      // The µop loop tier (tools/toyvm/uop-live.js), off by default: null, or
+      // UopLive's options with `passes` naming an ablation config ('all').
+      // Per program, from the registry entry's `dos.uop` (lib/dos-app.js
+      // uopSpec). It profiles slice ends and compiles its loop functions
+      // with WebAssembly.compile, so the page's thread never waits on one.
+      uop = null,
       // Files that exist on C: before the program starts but are not part of
       // the install: a configuration its own SETUP would have written. They
       // live in the guest's writable layer (tempFiles), exactly as if SETUP
@@ -187,9 +193,10 @@ class LiveRun {
       canvas, exe, files, cpu, args, msPerFrame, slice, onStatus, onFrame, onTick, autoKey,
       variant, mips, paced, audioContext, sound, soundPref, env, card, vcpi,
       pspSeg, loadSeg, fileRoot, seedFiles, log,
-      jitWanted: jit, jitUrl, jitBackend, jitOptions,
+      jitWanted: jit, jitUrl, jitBackend, jitOptions, uopOptions: uop,
     });
     this.jit = null;
+    this.uop = null;
     this.running = false;
     this.session = null;
     this.raf = 0;
@@ -333,8 +340,10 @@ class LiveRun {
       latticeClock: false,
       // The JIT's profiler, and nothing else on this path: one map insert per
       // slice while it is profiling, and an early return once it is not.
-      hooks: { afterSlice: (ev) => { if (this.jit) this.jit.sample(ev); } },
+      // The µop tier samples the same slice ends (run-dos.js --uop does too).
+      hooks: { afterSlice: (ev) => { if (this.jit) this.jit.sample(ev); if (this.uop) this.uop.sample(ev); } },
     });
+    if (this.uopOptions) this.uop = await this.startUop(this.uopOptions);
     // Kept so the JIT can be switched on later without restarting the program:
     // a second module instantiated over this memory has to import these exact
     // closures (see makeVm above).
@@ -402,6 +411,15 @@ class LiveRun {
   // the very demo it was meant to speed up, so where a worker cannot be built
   // (a file:// page cannot build one at all) the JIT reports itself unavailable
   // and the run stays interpreted, which is what it would have been anyway.
+  // The µop tier over this run (uop-live.js), before the first slice: its
+  // E1 engine is compiled once here, its programs in the background later.
+  async startUop({ passes = 'all', ...o }) {
+    const hit = require('./uop-opt').ablationConfigs().find(([n]) => n === passes);
+    if (!hit) throw new Error(`uop: no pass config ${passes}`);
+    const { UopLive } = require('./uop-live');
+    return new UopLive({ session: this.session, vm: this.vm, ...o, passes: hit[1] }).init();
+  }
+
   startJit({ portIn, portOut } = this.ports || {}) {
     const { LiveJit, workerBackend } = require('./region-live');
     const backend = this.jitBackend || workerBackend(this.jitUrl);

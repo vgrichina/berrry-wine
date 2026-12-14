@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "fc150dd12f1a4518b4a98c225eaaf54ca7b2b471e2f89ed7ab71e9037b8eca8d",
+      "sha256": "d0a930d391c684ccf1a24f2c6802507f6839dc43458db9e44f907a84f438f0db",
+      "reason": "Review 20261213 dos-apps: dos_tyrian2000 gains dos.uop 'loopfn' (the toy VM's µop loop tier for that DOS entry, read by lib/dos-app.js dosLaunchSpec and handed to LiveRun) and dos_jazz's dos.mips; data and comments only. No Win32 host callback, timer, guest entry or lifetime change."
+    }
+  ]
+}

@@ -13,7 +13,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const { APPS, LOCAL_CANDIDATE_APPS } = require('../lib/apps');
-const { dosLaunchSpec, fitSize } = require('../lib/dos-app');
+const { dosLaunchSpec, fitSize, uopSpec } = require('../lib/dos-app');
 const { keyEvent, parseScript } = require('../tools/toyvm/dos-app-run');
 const { physicalKeyFor } = require('../tools/toyvm/live');
 
@@ -50,15 +50,33 @@ const MEASURED = {
   // of each second spare in Chrome on the M1 (re-notes/dos-duke3d.md).
   dos_duke3d: [30, 486],
   dos_heretic: [10, 486], dos_blakestone: [10, 386], dos_rott: [20, 486], dos_hexen_demo: [15, 486],
-  dos_descent: [25, 486], dos_deathrally: [40, 486], dos_jazz: [8, 386],
+  dos_descent: [25, 486], dos_deathrally: [40, 486], dos_jazz: [12, 386],
   // Paged titles, retuned once paged code compiled (fix 30); C&C 25 after fix 31,
-  // Jazz 8 after fix 32.
+  // Jazz 8 after fix 32, 12 after fix 33.
   dos_quake: [15, 386], dos_bass_demo: [25, 386], dos_cc_demo: [25, 386], dos_daggerfall_demo: [10, 386],
 };
 for (const [id, [mips, cpu]] of Object.entries(MEASURED)) {
   assert(APPS[id] && APPS[id].dos, `${id}: measured but not registered`);
   const spec = dosLaunchSpec(APPS[id]);
   assert.deepStrictEqual([spec.mips, spec.cpu], [mips, cpu], `${id}: the measured machine`);
+}
+
+// The µop loop tier per title (dos.uop, docs/toyvm-jit-levers.md sixth
+// round): loop functions on Tyrian only, measured there (-39% host
+// instructions, exact) and a loss on DOOM; off everywhere else.
+const UOP = { dos_tyrian2000: 'loopfn' };
+for (const id of dosIds) {
+  const spec = dosLaunchSpec(APPS[id]);
+  if (!UOP[id]) { assert.strictEqual(spec.uop, null, `${id}: no µop tier unless measured`); continue; }
+  assert.deepStrictEqual(spec.uop, { engine: UOP[id], passes: 'all', top: 8, maxHeads: 16, sampleAfter: 2e6, profileFor: 2e6 }, `${id}: the measured µop arm`);
+}
+assert.strictEqual(uopSpec('off'), null);
+assert.strictEqual(uopSpec('e1').engine, 'e1');
+assert.strictEqual(uopSpec({ engine: 'loopfn', top: 4 }).top, 4);
+assert.throws(() => uopSpec('fast'), /unknown engine/);
+// Every launcher hands the spec's tier to LiveRun.
+for (const f of ['lib/dos-app.js', 'tools/toyvm/dos-app-run.js']) {
+  assert(/uop: spec\.uop/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), `${f}: passes spec.uop to LiveRun`);
 }
 
 // Listed on the private desktop only where it is registered as DOS.
