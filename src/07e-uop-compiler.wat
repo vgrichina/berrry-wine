@@ -2537,6 +2537,9 @@
       (if (call $dfold_at (local.get $a))
         (then (if (i32.eqz (call $uc_dfold_rec (local.get $R) (local.get $head)))
                 (then (call $uc_unsup (local.get $R))))))
+      ;; msvcr70 qsort runs as op 396 (10-helpers-qsort-fold.wat): a program
+      ;; exits to its entry, a head inside it is declined
+      (if (call $qs_at (local.get $a)) (then (call $uc_unsup (local.get $R))))
       (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 28))
         (then (call $uc_jt_targets (local.get $R))))
       (br_if $l (i32.eqz (call $uc_kind (local.get $R))))

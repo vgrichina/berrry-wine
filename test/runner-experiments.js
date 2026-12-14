@@ -477,6 +477,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_x87', uopX87Wanted() ? 1 : 0);
     inheritWasm('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
     inheritWasm('set_uop_leave', uopLeaveWanted() ? 1 : 0);
+    if (hasFlag('uop-qsort') || hasFlag('no-uop-qsort')) inheritWasm('set_uop_qsort', hasFlag('no-uop-qsort') ? 0 : 1);
     inheritWasm('set_uop_muldiv', muldivMask());
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
@@ -551,6 +552,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
       if (UOP_EVICT !== null && available('set_uop_evict')) set('set_uop_evict', Number(UOP_EVICT) | 0);
       if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
+      // --uop-qsort / --no-uop-qsort: the msvcr70 qsort driver (op 396,
+      // 10-helpers-qsort-fold.wat); main instance only, like the tier itself
+      if ((hasFlag('uop-qsort') || hasFlag('no-uop-qsort')) && available('set_uop_qsort'))
+        set('set_uop_qsort', hasFlag('no-uop-qsort') ? 0 : 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_ICG_RESPEC !== null && available('set_uop_icg_respec')) set('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
       if (UOP_EVICT_STRIKES !== null && available('set_uop_evict_strikes')) {

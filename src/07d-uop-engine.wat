@@ -6596,7 +6596,7 @@
   ;; host reads them here before the restore and writes them back after it
   ;; (lib/snapshot/session.js), then calls xlat_reset. The list is every
   ;; global those flags' setters write, nothing derived.
-  (func (export "xlat_policy_count") (result i32) (i32.const 48))
+  (func (export "xlat_policy_count") (result i32) (i32.const 49))
   (func (export "xlat_policy_get") (param $k i32) (result i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (return (global.get $uop_enabled))))
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_census))))
@@ -6646,6 +6646,7 @@
     (if (i32.eq (local.get $k) (i32.const 45)) (then (return (global.get $uop_strike_blocks))))
     (if (i32.eq (local.get $k) (i32.const 46)) (then (return (global.get $uop_strike_regime))))
     (if (i32.eq (local.get $k) (i32.const 47)) (then (return (global.get $uop_opt2))))
+    (if (i32.eq (local.get $k) (i32.const 48)) (then (return (global.get $uop_qs_fold))))
     (i32.const 0))
   (func (export "xlat_policy_set") (param $k i32) (param $v i32)
     (if (i32.eq (local.get $k) (i32.const 0)) (then (global.set $uop_enabled (local.get $v)) (return)))
@@ -6695,7 +6696,8 @@
     (if (i32.eq (local.get $k) (i32.const 44)) (then (global.set $uop_strike_max (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 45)) (then (global.set $uop_strike_blocks (local.get $v)) (return)))
     (if (i32.eq (local.get $k) (i32.const 46)) (then (global.set $uop_strike_regime (local.get $v)) (return)))
-    (if (i32.eq (local.get $k) (i32.const 47)) (then (global.set $uop_opt2 (local.get $v)) (return))))
+    (if (i32.eq (local.get $k) (i32.const 47)) (then (global.set $uop_opt2 (local.get $v)) (return)))
+    (if (i32.eq (local.get $k) (i32.const 48)) (then (global.set $uop_qs_fold (local.get $v)) (return))))
   ;; Everything translated under the saved run's policy goes, so the loaded
   ;; run builds it again under its own: every program and verdict
   ;; ($uop_flush_all), the shared hot table, the A1 arena choice and the fold

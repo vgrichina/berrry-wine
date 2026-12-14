@@ -9197,3 +9197,220 @@ header (no hash), x87/MMX/SSE/ICHK translated natively and `$uop_reguard`
 callable from generated code (no hand-overs), a0 only, and compile off the
 main thread. That is a second tier the size of `$uop_fast`, for a ceiling
 §41 already put at 4%.
+
+## 54. msvcr70 qsort as WAT, the game's comparator as its µop program (2026-12-13)
+
+UT2003 sorts its render lists every frame through msvcr70.dll's qsort. The
+tier ran that code's own loops as µop programs: the partition loops (§46),
+shortsort's max scan and the byte-at-a-time swap loops. Those programs were
+62% of the tier's µops in the benchmark window. This section replaces them
+with one threaded handler that runs qsort's instructions natively and calls
+the game's comparator as its compiled µop program. Evidence:
+`scratch/runs/20261213T2315Z-ut-qsort/` (`ab/`, `native/`, `result.json`).
+
+### 54.1 What runs
+
+Handler 396 is `$th_qsort`. It is generated into
+`src/10-helpers-qsort-fold-gen.wat` by `tools/gen-qsort-fold.js` from the
+disassembly listing embedded in that generator. The glue is
+`src/10-helpers-qsort-fold.wat`.
+- **Same algorithm, instruction by instruction.** Each of qsort's 46 basic
+  block starts is a state of one `br_table` loop over locals holding the
+  eight guest registers. The handler runs the DLL's own pivot choice,
+  compare order, swap order and stack of pending partitions. Equal keys
+  therefore land exactly where msvcr70 puts them. There is no rewritten
+  sort and no byte pattern of any comparator.
+- **Flags.** Flags are written by the threaded setters
+  (`$set_flags_add/sub/logic/inc/dec`, op 6 for IMUL,
+  `set_flags_basic_shift`). A Jcc reads the setter's operands from locals
+  when the last setter is known, else `$eval_cc`.
+- **Swaps.** The five swap loops run as one native, width-aware swap (i64
+  chunks when the spans are disjoint, the guest's byte order when they
+  overlap). A swap is bounded by the budget: k = n when n ≤ budget, else
+  budget + 1. The flags and registers are those of the last iteration, and
+  INC/DEC keep CF.
+- **The comparator.** `call [esp+N]` pushes the return site, looks the
+  target up with `$uop_ret_chain` (every guard of a RET chain) and runs it
+  with `$uop_run`. On return, `$qs_cmp_after` does what `$th_uop_enter`
+  does after a run: xwork, icg retirement and EXITB. The handler continues
+  in place only if all of these hold:
+  - EIP is the return site;
+  - ESP is the value the call left;
+  - budget remains;
+  - no code write reached the copy (`$uop_qs_gen`).
+
+  Otherwise it leaves through `$branch_end` at whatever EIP the program
+  left. A comparator with no program leaves to threaded code at its entry.
+  Its RET lands on the return site's block, which starts with op 396
+  again.
+- **Off the branch clock a program's RET is not lowered** (07e
+  `$uc_retx_on`), so the program stops on the RET. The driver pops the
+  return address itself and charges the two blocks threaded code would
+  charge (answer 3 of `$qs_cmp_after`).
+
+**Finding the copy.** The copy is found by its code bytes, never by its
+address:
+- A decoded block whose entry dword is qsort's, with the next 8 bytes
+  matching, is checked by FNV-1a over the main piece (0x306 bytes) and the
+  two BBT stubs (P+0xb6b9, 15 bytes). Up to 4 copies are registered.
+- Op 396 (state, then P) is emitted in front of the entry block and the
+  block at every return site (11 entries, `$qs_emit` from `$decode_block`).
+  The threaded block behind it is the fallback.
+- 07e refuses every registered byte (`$qs_at`), so no program covers
+  qsort.
+- A guest write into either piece reaches `$qs_code_write` (04-cache). It
+  drops the pages' decoded code, forgets every copy and bumps
+  `$uop_qs_gen`.
+
+**Declines and bails.** The threaded block runs when any of these holds:
+- a debug facility is armed, or the code is 16-bit;
+- a yield is pending, or the pending-context observer, DAO, the census,
+  native-store notes or a writer session is active;
+- the budget is negative;
+- the stack window [esp-0x140, esp+0x160) is not one affine span free of
+  barriers.
+
+Inside the handler, a bail leaves at the instruction it cannot do, charging
+nothing. The causes are:
+- a swap span that is not affine;
+- a guest stack index outside the window;
+- #DE.
+
+`--uop-qsort` / `--no-uop-qsort` (on by default). The switch is snapshot translation
+policy: xlat slot 48, and `uop-qsort` is listed in the session's
+TRANSLATION_ONLY. `qsort_fold_stat(k)` reports keys 0..21, which run.js
+prints as `qsort fold:`.
+
+### 54.2 Block charging
+
+- **Under `--branch-clock`.** One block is charged per executed branch: a
+  Jcc taken or not, JMP, CALL, RET, and each swap iteration. When the
+  budget is spent at a transfer, the handler leaves with EIP at the target,
+  exactly where `$branch_end` stops. This is exact.
+  `test/test-qsort-fold.js` checks the same registers, flags, EIP, array
+  bytes and blocks, and every budget from 1 to a call's block count stops on
+  the same instruction with the same state.
+- **Off it (the default clock).** The handler also charges the page seam
+  inside the main piece and every cut: straight-line code running into a
+  branch target or a swap head. This is what 07e `$uc_block_ends` charges.
+  - Threaded code cuts there only once a block has been decoded at the
+    target, so this clock depends on decode history. The count is a
+    steady-state one.
+  - The test compares state exactly and reports blocks: −1.2% over its
+    cases.
+- `$steps` is only a bound on chain length and is not charged.
+
+### 54.3 Results
+
+`test/test-qsort-fold.js` (laptop, UT2003's own msvcr70.dll) covers:
+- random, all-equal, few-distinct, sorted and reversed keys, with payload
+  bytes that tell equal keys apart;
+- widths 1/3/4/5/8/12 and counts 0..1000 (377 cases × 3 rounds);
+- a comparator that side-exits on rare keys;
+- a comparator that stores into qsort's code.
+
+All of them are exact under both clocks, and every budget gives the same
+state (697 batches).
+
+UT2003, window 1500..1800 on one snapshot made with this build.
+`--snapshot-retranslate --branch-clock`, `node --predictable`, Boat x86-64,
+3 interleaved reps plus a null arm:
+
+| arm | instructions:u (median) | vs off |
+|---|---|---|
+| off (`--no-uop-qsort`) | 173.05 G | |
+| null (`--no-uop-qsort`) | 172.84 G | −0.12% |
+| **on** (`--uop-qsort`) | **166.54 G** | **−3.76%** |
+
+- **Identity.** The frame is identical in all 9 runs. So are the blocks
+  (240 M) and the API calls (7928843).
+- **cycles:u.** The on arm was lowest in every rep (56.6/59.7/63.0 G
+  against off 57.2/62.6/66.3 and null 60.0/61.4/64.6). The box was also
+  running other jobs, so cycles are indicative only.
+- **Memory.** The two arms' `guest-hash` differs. `tools/snapshot-mem-diff.js`
+  at batch 1650 shows that every differing page is emulator-private:
+  - the thread cache, UOP_ARENA_BIG, the compiler scratch, the page index
+    and page directory, the op index and BX_RG;
+  - UOP_HOT. This heat table is not on `guest-state.js`'s private list,
+    and the hash differs through it.
+
+  No guest page differs.
+- **The production block clock.** On a separate snapshot without
+  `--branch-clock`, 2 reps: 163.83 G → 154.95 G (**−5.4%**). The frames
+  are identical. The API calls differ by 1: that clock depends on decode
+  history.
+  - On that clock no comparator had a program (`cmp-prog=0`). Every
+    compare left to threaded code and came back through op 396, and this
+    is still the larger win.
+
+The per-window counters on the branch clock, from the snapshot load (batch
+1300) on:
+- **qsort calls:** 11221, all from one caller (`0x10de08b5`).
+- **Elements:** 853 K, average 76, largest 780, width 16.
+- **Compares:** 7.27 M ran as programs and 1.61 M had none and left. None
+  left elsewhere.
+- **Native swaps:** 1.9 M, 30.5 MB.
+- **Bails and declines:** none.
+
+10.4 compares and 2.2 swaps per element is close to random order, not
+nearly sorted.
+
+### 54.4 Native code
+
+`tools/wasm-native.js`, jsvu V8 TurboFan and SpiderMonkey Ion:
+
+| function | V8 x64 | SM x64 | V8 arm64 | SM arm64 |
+|---|---|---|---|---|
+| `$th_qsort` | 41408 B | 17184 B | 36832 B | 20592 B |
+| `$qs_swap` | 5888 | 1040 | 5312 | 1200 |
+| `$qs_cmp_after` | 4672 | 754 | 4672 | 952 |
+
+- **SpiderMonkey** keeps the register locals in registers: arm64 has 2
+  `[sp]` references in 5148 instructions.
+- **V8** does not. A third of `$th_qsort`'s instructions touch the frame
+  (x64 3405 `rbp` references in 10177 instructions; arm64 3087 `[sp]` in
+  9206), and it inlines the flag setters.
+- That frame traffic is the next thing to cut. Fewer live locals across
+  the `br_table`, or registers kept in the regfile, are candidates.
+
+### 54.5 Other games
+
+The handler only runs where the msvcr70 bytes match, so elsewhere its cost
+is the decode-time check and 07e's `$qs_at` test. These were measured on
+the same protocol (`--no-uop-qsort` / `--uop-qsort` / null, 3 reps):
+
+- **Exactness.** Every arm of every game had the same frame, blocks and
+  API calls as off.
+- **Decode-time cost.** The first build cost +0.09% instructions on
+  StarCraft. StarCraft generates its blitters at run time, so it decodes
+  many blocks, and each decode paid for the 4-copy scan and `$qs_try_reg`.
+- **The fix.** `$qs_none_at` rejects with one load while no copy is
+  registered. It brought StarCraft to +0.013%, inside the null arm's
+  spread. The other games were measured on that first build, except
+  Spelunky HD and GTA III, which were rerun with the fix ("fix" rows).
+
+| game (window) | off G insns | on vs off | null vs off |
+|---|---|---|---|
+| Deus Ex demo | 273.98 | −0.03% | 0.00% |
+| Unreal SE | 1156.60 | −0.11% | 0.00% |
+| GTA III | 65.78 | +0.20% | −0.06% |
+| GTA III (fix) | 68.54 | +0.20% | +0.34% |
+| StarCraft | 75.95 | +0.09% | −0.01% |
+| StarCraft (fix) | 75.95 | +0.01% | −0.00% |
+| Spelunky Classic | 484.64 | −0.08% | −0.01% |
+| Spelunky HD | 113.06 | +0.13% | −0.05% |
+| Spelunky HD (fix) | 113.07 | +0.06% | +0.05% |
+
+- **GTA III.** Its windows are not repeatable from the snapshot: single
+  reps move by 4%, in the null arm too, and its frame is identical in all
+  arms.
+- **On by default.** UT2003's gain is −3.8% on the branch clock and −5.4%
+  on the block clock, and guest memory is identical. The switch is on
+  unless `--no-uop-qsort` is given.
+- **Baseline.** Every A/B here was measured on 2ab9870e2. That predates
+  uop-combo's `ut2003_demo` `uopGate` (§51) and the fused budget check
+  (§52, CHKF), which landed while this ran.
+  - §51 covers misses and arena size.
+  - Under §52, the qsort loops this handler replaces would also have run
+    as CHKF programs, so the gain on today's main may be somewhat smaller.
+  - The rebased build passes `test-qsort-fold` exactly.

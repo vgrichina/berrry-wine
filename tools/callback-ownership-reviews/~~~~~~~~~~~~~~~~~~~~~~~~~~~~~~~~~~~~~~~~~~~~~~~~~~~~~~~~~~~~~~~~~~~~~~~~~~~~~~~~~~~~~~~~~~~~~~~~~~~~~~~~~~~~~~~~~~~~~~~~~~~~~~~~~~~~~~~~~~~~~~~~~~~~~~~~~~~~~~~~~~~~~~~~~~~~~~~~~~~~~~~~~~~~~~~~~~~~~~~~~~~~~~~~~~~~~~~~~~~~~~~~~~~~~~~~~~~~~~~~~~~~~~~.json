@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "5eaf686d66f96b551d67501f8b5f8aee08a9088fe8e364a3406616201fff1d50",
+      "sha256": "a6ab14331c7950fae24a67750adbcb65de52b5044f998166e8b995c3f579c83e",
+      "reason": "Review 20261213 ut-qsort: one inherited decode-time setter row (set_uop_qsort / get_uop_qsort, --uop-qsort / --no-uop-qsort, uop-tier-design §54) beside set_delphi_fold, copied to each spawned thread so every thread emits op 396 by the same choice. No callback, timer, guest entry or lifetime change."
+    }
+  ]
+}
