@@ -416,3 +416,14 @@ service-clock WAT ticks, CLI input clock timing, host stop and render-Worker
 lifecycle. Browser and native scope exited zero, both browser pipes reached
 EOF, guest memory was released without pinning, server/profile were closed,
 and the supervisor reported no tracked process leak. No Boat box was created.
+
+## Bounded owned-pickup attempt (2026-12-14, 5532)
+
+[The 5532 pickup attempt](revolt-browser-first-owned-powerup-5532-20261214.md)
+reached the first default native race using immutable local HEAD bytes and the
+full pinned 3808 payload recovered into a private run-only overlay. Two short
+reviewed balanced driving gestures ended at the wooden fence with 0 mph and
+an empty power-up slot. No pickup or weapon use was earned; no emulator fault
+or production fix is claimed. Stop intent was followed by outer tool143 with
+no closure receipts; Chrome1445476/start104113328 remains parked under unknown
+primary custody, with no stale endpoint reuse or second original.
