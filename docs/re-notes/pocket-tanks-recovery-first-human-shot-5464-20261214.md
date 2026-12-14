@@ -119,3 +119,8 @@ no full build or new tracked test. Artifact hashes are sealed and `result.json`
 is written last. No worker/subagent, Telegram, Python, Wine, remote Boat box or
 public deployment was used. Box ID/state/expiry/create/delete/stop receipt are
 all null. All automatic-review freezes and foreign ownership/WIP were untouched.
+
+Publication correction: the title of notes commit `1c04990e7` accidentally
+retained 5460's “missing-original preflight / no launch” wording. That title
+is incorrect for 5464: recovery passed and exactly one original scope launched
+and closed. The note and runtime receipts above describe the actual outcome.
