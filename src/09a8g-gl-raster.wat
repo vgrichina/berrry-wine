@@ -206,7 +206,7 @@
   ;; glTexGen modes for unit 0: S in the low half, T in the high half.
   ;; GL's default for both is EYE_LINEAR (0x2400).
   (global $gl_sw_texgen_modes (mut i32) (i32.const 0x24002400))
-  ;; Set per draw: both S and T generate SPHERE_MAP.
+  ;; Set per draw: either unit needs SPHERE_MAP normal setup.
   (global $gl_sw_sphere (mut i32) (i32.const 0))
   (global $gl_sw_clipped (mut i32) (i32.const 0))
   (global $gl_sw_culled (mut i32) (i32.const 0))
@@ -2437,8 +2437,40 @@
   ;; the same formula: reflect the eye vector about the eye normal, then
   ;; s,t = r.xy / (2 sqrt(rx^2 + ry^2 + (rz+1)^2)) + 0.5. The texture matrix
   ;; still applies after. Scratch +0x600: eye normal, eye position, a vec4.
-  (func $gl_sw_sphere_map (param $v i32) (param $clip i32)
-    (call $gl_sw_sphere_evaluate (local.get $v) (local.get $clip) (i32.const 0)))
+  ;; Each unit owns independent S/T modes and enables in the draw snapshot.
+  (func $gl_sw_sphere_components (param $unit i32) (result i32)
+    (local $p i32) (local $enabled i32)
+    (if (i32.eqz (global.get $gl_sw_object_draw)) (then
+      ;; The context-free software observer retains its original unit-0
+      ;; enable/mode words. Public draws always use the owned records below.
+      (if (local.get $unit) (then (return (i32.const 0))))
+      (local.set $enabled (i32.shr_u (i32.load (global.get $gl_sw_st)) (i32.const 17)))
+      (return (i32.or
+        (i32.and (local.get $enabled) (i32.eq
+          (i32.and (global.get $gl_sw_texgen_modes) (i32.const 0xFFFF)) (i32.const 0x2402)))
+        (i32.and (local.get $enabled) (i32.shl (i32.eq
+          (i32.shr_u (global.get $gl_sw_texgen_modes) (i32.const 16)) (i32.const 0x2402)) (i32.const 1)))))))
+    (local.set $p (i32.add (global.get $gl_sw_object_draw) (i32.mul (local.get $unit) (i32.const 148))))
+    (local.set $enabled (i32.load (local.get $p)))
+    (i32.or
+      (i32.and (local.get $enabled)
+        (i32.eq (i32.load offset=4 (local.get $p)) (i32.const 0x2402)))
+      (i32.and (local.get $enabled) (i32.shl
+        (i32.eq (i32.load offset=8 (local.get $p)) (i32.const 0x2402)) (i32.const 1)))))
+
+  (func $gl_sw_sphere_map (param $v i32) (param $tex i32) (param $unit i32)
+    (local $mask i32) (local $result i32)
+    (local.set $mask (call $gl_sw_sphere_components (local.get $unit)))
+    (if (i32.eqz (local.get $mask)) (then (return)))
+    ;; Preserve the existing evaluator's arithmetic, including paired output.
+    ;; Its private result at +0x650 does not alias its +0x600..+0x62F work.
+    (local.set $result (i32.add (global.get $gl_sw_scratch) (i32.const 0x650)))
+    (memory.copy (i32.add (local.get $result) (i32.const 16)) (local.get $tex) (i32.const 8))
+    (call $gl_sw_sphere_evaluate (local.get $v) (local.get $result) (i32.const 0))
+    (if (i32.and (local.get $mask) (i32.const 1))
+      (then (f32.store (local.get $tex) (f32.load offset=16 (local.get $result)))))
+    (if (i32.and (local.get $mask) (i32.const 2))
+      (then (f32.store offset=4 (local.get $tex) (f32.load offset=20 (local.get $result))))))
 
   (func $gl_sw_sphere_evaluate (param $v i32) (param $clip i32) (param $normal_ready i32)
     (local $nm i32) (local $t i32) (local $k i32) (local $d f32)
@@ -2578,8 +2610,6 @@
     (f32.store offset=56 (local.get $clip) (call $gl_sw_eye_distance (local.get $tmp)))
     (f32.store offset=16 (local.get $clip) (f32.load offset=28 (local.get $src)))
     (f32.store offset=20 (local.get $clip) (f32.load offset=32 (local.get $src)))
-    (if (global.get $gl_sw_sphere)
-      (then (call $gl_sw_sphere_map (local.get $src) (local.get $clip))))
     ;; Generation precedes the texture matrix and per-fragment Q division.
     ;; Reuse the now-dead object-position temporary for contiguous (s,t,r,q).
     (call $gl_mtx_set4 (local.get $tmp)
@@ -2587,6 +2617,7 @@
       (f32.load offset=60 (local.get $src)) (f32.load offset=64 (local.get $src)))
     (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 0))
     (call $gl_sw_eye_linear (local.get $src) (local.get $tmp) (i32.const 0))
+    (call $gl_sw_sphere_map (local.get $src) (local.get $tmp) (i32.const 0))
     (memory.copy (i32.add (local.get $clip) (i32.const 16)) (local.get $tmp) (i32.const 8))
     (f32.store offset=48 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx)
@@ -2599,6 +2630,7 @@
       (f32.load offset=68 (local.get $src)) (f32.load offset=72 (local.get $src)))
     (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 1))
     (call $gl_sw_eye_linear (local.get $src) (local.get $tmp) (i32.const 1))
+    (call $gl_sw_sphere_map (local.get $src) (local.get $tmp) (i32.const 1))
     (memory.copy (i32.add (local.get $clip) (i32.const 40)) (local.get $tmp) (i32.const 8))
     (f32.store offset=52 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx1)
@@ -4155,9 +4187,9 @@
     (global.set $gl_sw_lit (i32.and
       (i32.eqz (i32.and (i32.load offset=8 (local.get $start)) (i32.const 0x20000)))
       (i32.ne (i32.and (i32.load (global.get $gl_sw_st)) (i32.const 128)) (i32.const 0))))
-    (global.set $gl_sw_sphere (i32.and
-      (i32.eq (i32.and (i32.load (global.get $gl_sw_st)) (i32.const 0x60000)) (i32.const 0x60000))
-      (i32.eq (global.get $gl_sw_texgen_modes) (i32.const 0x24022402))))  ;; SPHERE_MAP x2
+    (global.set $gl_sw_sphere (i32.ne (i32.or
+      (call $gl_sw_sphere_components (i32.const 0))
+      (call $gl_sw_sphere_components (i32.const 1))) (i32.const 0)))
     ;; The normal matrix serves lighting and the sphere map alike.
     (if (i32.or (global.get $gl_sw_lit) (global.get $gl_sw_sphere))
       (then (call $gl_sw_light_setup (local.get $b))))
