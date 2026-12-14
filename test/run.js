@@ -39,6 +39,9 @@ const getArgs = name => {
     .flatMap(value => value.slice(prefix.length).split(','))
     .map(value => value.trim()).filter(Boolean);
 };
+// Validate file transport before host imports, auto-build or any guest work.
+const { loadInputSpec } = require('../lib/cli-input-spec.cjs');
+const INPUT_SPEC = loadInputSpec(args);
 // Opt-in fixed-window original observation; inactive runs acquire no hooks.
 const perfProduction = args.some(a => /^--perf-(original|record)=/.test(a))
   ? require('../tools/perf-production-runner.cjs').configure(args) : null;
@@ -1563,7 +1566,6 @@ const VIDEO_OUT = getArg('video', null); // --video=out.webm: record determinist
 const VIDEO_FPS = parseFloat(getArg('video-fps', '30')); // --video-fps=N: playback rate; one frame is captured per batch
 const VIDEO_START_BATCH = Math.max(0, parseInt(getArg('video-start-batch', '0'), 10) || 0); // --video-start-batch=N: skip setup batches before capture
 const FFMPEG_PATH = getArg('ffmpeg', 'ffmpeg'); // --ffmpeg=FILE: ffmpeg executable used by --video
-const INPUT_SPEC = getArg('input', null); // --input=batch:msg:wParam[:lParam],...  e.g. --input=50:0x111:11
 const SEED_WINDOW = getArg('seed-window', null); // --seed-window=TITLE[|TITLE...]: add foreign top-level windows for shell tests
 // The app's skipIntro (lib/apps.js, docs/skip-intro.md): on by default for a
 // registered app; --no-skip-intro keeps the real intro. An explicit --input is
