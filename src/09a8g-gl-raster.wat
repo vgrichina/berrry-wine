@@ -679,6 +679,8 @@
     (param $u f32) (param $v f32) (param $au i32) (param $av i32)
     (param $linear i32) (param $border i32) (param $x i32) (param $y i32) (result i32)
     (local $record i32)
+    (if (i32.le_u (i32.sub (local.get $au) (i32.const 0x2d00)) (i32.const 1)) (then
+      (return (call $gl_sw_lod_sample (i32.and (local.get $au) (i32.const 1)) (local.get $x) (local.get $y) (local.get $u) (local.get $v)))))
     (local.set $record (call $gl_2d_border_record (local.get $dib)))
     (if (local.get $record) (then (return (call $gl_2d_border_sample (local.get $record) (local.get $u) (local.get $v)
       (local.get $au) (local.get $av) (local.get $linear) (local.get $border)))))
@@ -3106,7 +3108,7 @@
         (f32.div (f32.add (global.get $rast_t1_vc)
           (f32.add (f32.mul (global.get $rast_t1_va) (local.get $fx))
                    (f32.mul (global.get $rast_t1_vb) (local.get $fy)))) (local.get $q))
-        (global.get $rast_t1_addr_u) (global.get $rast_t1_addr_v) (global.get $rast_t1_linear) (global.get $rast_t1_border) (local.get $x) (local.get $y))
+        (select (i32.const 0x2d01) (global.get $rast_t1_addr_u) (i32.ne (i32.and (global.get $gl_sw_lod_on) (i32.const 2)) (i32.const 0))) (global.get $rast_t1_addr_v) (global.get $rast_t1_linear) (global.get $rast_t1_border) (local.get $x) (local.get $y))
       (local.get $color) (global.get $rast_t1_op) (global.get $rast_t1_op)))
 
   ;; The fog plane through the three screen records' (x, y, factor at +28).
@@ -3159,7 +3161,7 @@
   (global $gl_sw_r_dx (mut i32) (i32.const 0))
   (global $gl_sw_r_dy (mut i32) (i32.const 0))
   ;; Unit 0's bound 2D slot and its sampling flags as resolved, before
-  ;; $gl_sw_mip_select swaps in a level and a filter: the GPU stream (09a8gt
+  ;; the nonmip compatibility filter is selected: the GPU stream (09a8gt
   ;; $glg_t0_chain) draws the whole chain. Slot 0 for white or a 1D texture.
   (global $gl_sw_r_slot0 (mut i32) (i32.const 0))
   (global $gl_sw_r_flags0 (mut i32) (i32.const 0))
@@ -3243,6 +3245,7 @@
 
   (func $gl_sw_r_address (param $bit i32) (result i32)
     (if (call $gl_1d_selected (i32.const 0)) (then (return (i32.const 0x1d00))))
+    (if (i32.and (global.get $gl_sw_lod_on) (i32.const 1)) (then (return (i32.const 0x2d00))))
     (call $gl_sw_flags_address (global.get $gl_sw_r_flags) (local.get $bit)))
 
   ;; The texture env as D3DTOP. An untextured draw modulates white by the
@@ -3415,15 +3418,9 @@
     (global.set $rast_t1_vc (global.get $rast_pc))
     (global.set $rast_t1_on (i32.const 1)))
 
-  ;; Mip selection for the triangle in screen records 0..2, once per face:
-  ;; rho^2 is its area in level-0 texels over its area in pixels, and the
-  ;; level is round(log2(rho)) -- level L once rho^2 reaches 2^(2L-1). A
-  ;; missing level falls back to the deepest one uploaded below it, so a
-  ;; texture with only level 0 draws as it always did. A minified face takes
-  ;; MIN_FILTER's within-level filter, a magnified one MAG_FILTER's. The
-  ;; choice is per face, not per pixel: a long floor in perspective gets one
-  ;; level for its whole length.
-  (func $gl_sw_mip_select
+  ;; Preserve the old nonmip MIN/MAG selection byte-for-byte. This area
+  ;; heuristic is retained compatibility policy, NOT the GL1.1 footprint.
+  (func $gl_sw_nonmip_filter
     (local $s i32) (local $slot i32) (local $flags i32) (local $entry i32)
     (local $r0 i32) (local $r1 i32) (local $r2 i32)
     (local $px f32) (local $tx f32) (local $ratio f32) (local $step f32)
@@ -3433,6 +3430,7 @@
     (local.set $slot (call $gl_sw_bound_slot (i32.const 0)))
     (if (i32.eqz (local.get $slot)) (then (return)))
     (local.set $flags (global.get $gl_sw_r_flags))
+    (if (i32.and (local.get $flags) (i32.const 32)) (then (return)))
     (local.set $entry (global.get $gl_sw_r_tex))
     (local.set $r0 (call $gl_sw_screen_at (i32.const 0)))
     (local.set $r1 (call $gl_sw_screen_at (i32.const 1)))
@@ -3457,24 +3455,176 @@
     ;; Minified: MIN_FILTER's within-level filter replaces MAG_FILTER's.
     (global.set $gl_sw_r_flags (i32.or (i32.and (local.get $flags) (i32.const -2))
       (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0))))
-    (if (i32.eqz (i32.and (local.get $flags) (i32.const 32))) (then (return)))
-    (local.set $step (f32.const 2))
-    (block $sized (loop $up
-      (br_if $sized (f32.lt (local.get $ratio) (local.get $step)))
-      (br_if $sized (i32.ge_u (local.get $want) (i32.const 12)))
-      (local.set $want (i32.add (local.get $want) (i32.const 1)))
-      (local.set $step (f32.mul (local.get $step) (f32.const 4)))
-      (br $up)))
-    (local.set $level (local.get $want))
+  )
+
+  ;; GL1.1 3.8.1 equation 3.11: texel-space column lengths, never area.
+  ;; Transient triangle planes are rebuilt in the executing renderer, scoped
+  ;; around software spans, and never enter a queued packet or context state.
+  (global $gl_sw_lod_on (mut i32) (i32.const 0))
+  (global $gl_sw_lod_u0a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_u0b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_u0c (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v0a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v0b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v0c (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q0a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q0b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q0c (mut f32) (f32.const 0))
+  (global $gl_sw_lod_u1a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_u1b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_u1c (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v1a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v1b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_v1c (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q1a (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q1b (mut f32) (f32.const 0))
+  (global $gl_sw_lod_q1c (mut f32) (f32.const 0))
+
+  (func $gl_sw_lod_needed (param $unit i32) (result i32)
+    (local $flags i32)
+    (local.set $flags (call $gl_sw_draw_flags (call $gl_sw_bound_slot (local.get $unit)) (local.get $unit)))
+    (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0)))
+
+  (func $gl_sw_lod_plane (param $a i32) (param $b i32) (param $c i32) (param $offset i32) (result v128)
+    (call $gl_sw_center_plane
+      (f32.mul (f32.load (i32.add (local.get $a) (local.get $offset))) (f32.load offset=12 (call $gl_sw_screen_at (i32.const 0))))
+      (f32.mul (f32.load (i32.add (local.get $b) (local.get $offset))) (f32.load offset=12 (call $gl_sw_screen_at (i32.const 1))))
+      (f32.mul (f32.load (i32.add (local.get $c) (local.get $offset))) (f32.load offset=12 (call $gl_sw_screen_at (i32.const 2)))))
+    (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $rast_pa))
+      (global.get $rast_pb)) (global.get $rast_pc)))
+
+  (func $gl_sw_mip_select (param $a i32) (param $b i32) (param $c i32)
+    (local $plane v128)
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 16)))
+    (global.set $gl_sw_lod_u0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_u0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_u0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 20)))
+    (global.set $gl_sw_lod_v0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_v0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_v0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 48)))
+    (global.set $gl_sw_lod_q0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_q0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_q0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 40)))
+    (global.set $gl_sw_lod_u1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_u1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_u1c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 44)))
+    (global.set $gl_sw_lod_v1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_v1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_v1c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_lod_plane (local.get $a) (local.get $b) (local.get $c) (i32.const 52)))
+    (global.set $gl_sw_lod_q1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_q1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_q1c (f32x4.extract_lane 2 (local.get $plane))))
+
+  (func $gl_sw_lod_eval (param $p v128) (param $x f32) (param $y f32) (result f32)
+    (f32.add (f32x4.extract_lane 2 (local.get $p))
+      (f32.add (f32.mul (f32x4.extract_lane 0 (local.get $p)) (local.get $x))
+        (f32.mul (f32x4.extract_lane 1 (local.get $p)) (local.get $y)))))
+
+  ;; Quotient rule applied to S/w,T/w,Q/w at the SAME fragment center.
+  ;; W cancels in S/Q and T/Q; differentiating already-divided vertices
+  ;; would instead introduce an affine approximation under perspective.
+  (func $gl_sw_lod_rho (param $u v128) (param $v v128) (param $q v128)
+    (param $w f32) (param $h f32) (param $x f32) (param $y f32) (result f32)
+    (local $den f32) (local $s f32) (local $t f32) (local $dx f32) (local $dy f32)
+    (local $vx f32) (local $vy f32)
+    (local.set $den (call $gl_sw_lod_eval (local.get $q) (local.get $x) (local.get $y)))
+    ;; Q<=0 and singular quotients have no literal conformance oracle here.
+    (if (f32.le (local.get $den) (f32.const 0)) (then (return (f32.const 0))))
+    (local.set $s (f32.div (call $gl_sw_lod_eval (local.get $u) (local.get $x) (local.get $y)) (local.get $den)))
+    (local.set $t (f32.div (call $gl_sw_lod_eval (local.get $v) (local.get $x) (local.get $y)) (local.get $den)))
+    (local.set $dx (f32.mul (local.get $w) (f32.div (f32.sub (f32x4.extract_lane 0 (local.get $u))
+      (f32.mul (local.get $s) (f32x4.extract_lane 0 (local.get $q)))) (local.get $den))))
+    (local.set $dy (f32.mul (local.get $w) (f32.div (f32.sub (f32x4.extract_lane 1 (local.get $u))
+      (f32.mul (local.get $s) (f32x4.extract_lane 1 (local.get $q)))) (local.get $den))))
+    (local.set $vx (f32.mul (local.get $h) (f32.div (f32.sub (f32x4.extract_lane 0 (local.get $v))
+      (f32.mul (local.get $t) (f32x4.extract_lane 0 (local.get $q)))) (local.get $den))))
+    (local.set $vy (f32.mul (local.get $h) (f32.div (f32.sub (f32x4.extract_lane 1 (local.get $v))
+      (f32.mul (local.get $t) (f32x4.extract_lane 1 (local.get $q)))) (local.get $den))))
+    (f32.sqrt (f32.max
+      (f32.add (f32.mul (local.get $dx) (local.get $dx)) (f32.mul (local.get $vx) (local.get $vx)))
+      (f32.add (f32.mul (local.get $dy) (local.get $dy)) (f32.mul (local.get $vy) (local.get $vy))))))
+
+  (func $gl_sw_lod_entry (param $slot i32) (param $level i32) (result i32)
+    (local $obj i32)
+    ;; Preserve the existing incomplete-chain fallback; complete chains are
+    ;; the GL1.1 mip conformance cases. Completeness policy is not changed here.
     (block $found (loop $down
-      (br_if $found (i32.eqz (local.get $level)))
-      (local.set $obj (i32.load (call $gl_sw_mip_at (local.get $slot) (local.get $level))))
-      (if (local.get $obj)
-        (then
-          (global.set $gl_sw_r_tex (call $dx_from_this (local.get $obj)))
-          (br $found)))
-      (local.set $level (i32.sub (local.get $level) (i32.const 1)))
-      (br $down))))
+      (local.set $obj (i32.load (select (call $gl_sw_mip_at (local.get $slot) (local.get $level))
+        (local.get $slot) (i32.ne (local.get $level) (i32.const 0)))))
+      (br_if $found (i32.or (local.get $obj) (i32.eqz (local.get $level))))
+      (local.set $level (i32.sub (local.get $level) (i32.const 1))) (br $down)))
+    (call $dx_from_this (local.get $obj)))
+
+  (func $gl_sw_lod_texel (param $slot i32) (param $level i32) (param $u f32) (param $v f32)
+    (param $au i32) (param $av i32) (param $linear i32) (param $border i32) (result i32)
+    (local $e i32) (local $p i32) (local $bpp i32)
+    (local.set $e (call $gl_sw_lod_entry (local.get $slot) (local.get $level)))
+    (local.set $p (call $gl_2d_border_record (load.field DxObject misc1 (local.get $e))))
+    (if (local.get $p) (then (return (call $gl_2d_border_sample (local.get $p) (local.get $u) (local.get $v)
+      (local.get $au) (local.get $av) (local.get $linear) (local.get $border)))))
+    (local.set $bpp (load.field DxObject bpp (local.get $e)))
+    (call $gl_sw_sample_prepared
+      (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
+      (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
+      (call $dx_surf_fmt_get (local.get $e))
+      (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
+      (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
+      (local.get $au) (local.get $av)
+      (local.get $linear) (local.get $border) (i32.const 0) (i32.const 0)))
+
+  (func $gl_sw_lod_sample (param $unit i32) (param $x i32) (param $y i32) (param $u f32) (param $v f32) (result i32)
+    (local $slot i32) (local $flags i32) (local $e i32) (local $w i32) (local $h i32)
+    (local $last i32) (local $level i32) (local $linear i32) (local $color i32) (local $au i32) (local $av i32)
+    (local $rho f32) (local $lod f32) (local $threshold f32) (local $frac f32) (local $border i32)
+    (local.set $slot (call $gl_sw_bound_slot (local.get $unit)))
+    (local.set $flags (call $gl_sw_draw_flags (local.get $slot) (local.get $unit)))
+    (local.set $e (call $dx_from_this (i32.load (local.get $slot))))
+    (local.set $w (load.field DxObject width (local.get $e))) (local.set $h (load.field DxObject height (local.get $e)))
+    ;; Texture dimensions count interior texels, not explicit border texels.
+    (if (global.get $gl_2d_draw_slots) (then
+      (local.set $e (i32.add (global.get $gl_2d_draw_slots) (i32.add (i32.mul (local.get $unit) (i32.const 360)) (i32.const 56))))
+      (local.set $w (i32.sub (local.get $w) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))
+      (local.set $h (i32.sub (local.get $h) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))))
+    (local.set $rho (call $gl_sw_lod_rho
+      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u1a)) (global.get $gl_sw_lod_u1b)) (global.get $gl_sw_lod_u1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u0a)) (global.get $gl_sw_lod_u0b)) (global.get $gl_sw_lod_u0c)) (local.get $unit))
+      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v1a)) (global.get $gl_sw_lod_v1b)) (global.get $gl_sw_lod_v1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v0a)) (global.get $gl_sw_lod_v0b)) (global.get $gl_sw_lod_v0c)) (local.get $unit))
+      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c)) (local.get $unit))
+      (f32.convert_i32_u (local.get $w)) (f32.convert_i32_u (local.get $h))
+      (f32.convert_i32_s (local.get $x)) (f32.convert_i32_s (local.get $y))))
+    (local.set $lod (f32x4.extract_lane 0 (call $d3d_shader_vm_log2 (f32x4.splat (local.get $rho)))))
+    (local.set $linear (i32.and (local.get $flags) (i32.const 1)))
+    ;; GL1.1 3.8.2 c=1/2 for linear MAG and nearest-in-level mip MIN.
+    (if (i32.and (local.get $linear) (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
+        (i32.eqz (i32.and (local.get $flags) (i32.const 64))))) (then (local.set $threshold (f32.const 0.5))))
+    (if (f32.gt (local.get $lod) (local.get $threshold)) (then
+      (local.set $linear (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0)))
+      (if (i32.and (local.get $flags) (i32.const 32)) (then
+        (local.set $w (i32.or (local.get $w) (local.get $h)))
+        (block $sized (loop $size
+          (br_if $sized (i32.le_u (local.get $w) (i32.const 1)))
+          (local.set $w (i32.shr_u (local.get $w) (i32.const 1)))
+          (local.set $last (i32.add (local.get $last) (i32.const 1))) (br $size)))
+        (local.set $lod (f32.max (f32.const 0) (f32.min (f32.convert_i32_u (local.get $last)) (local.get $lod))))
+        (if (i32.and (local.get $flags) (i32.const 512))
+          (then (local.set $level (i32.trunc_sat_f32_u (local.get $lod)))
+            (local.set $frac (f32.sub (local.get $lod) (f32.floor (local.get $lod)))))
+          (else (local.set $level (i32.trunc_sat_f32_u
+            (f32.sub (f32.ceil (f32.add (local.get $lod) (f32.const 0.5))) (f32.const 1))))))))))
+    (local.set $au (call $gl_sw_flags_address (local.get $flags) (i32.const 2)))
+    (local.set $av (call $gl_sw_flags_address (local.get $flags) (i32.const 4)))
+    (local.set $border (call $gl_sw_draw_border (local.get $slot) (local.get $unit) (local.get $flags)))
+    (local.set $color (call $gl_sw_lod_texel (local.get $slot) (local.get $level) (local.get $u) (local.get $v)
+      (local.get $au) (local.get $av) (local.get $linear) (local.get $border)))
+    (if (f32.gt (local.get $frac) (f32.const 0)) (then
+      (local.set $color (call $d3dim_color_lerp (local.get $color)
+        (call $gl_sw_lod_texel (local.get $slot) (i32.add (local.get $level) (i32.const 1)) (local.get $u) (local.get $v)
+          (local.get $au) (local.get $av) (local.get $linear) (local.get $border)) (local.get $frac)))))
+    (local.get $color))
 
   ;; GL window coordinates stay continuous until fragment coverage is chosen.
   ;; The point path has its own independently qualified size/snap rules.
@@ -3703,7 +3853,7 @@
         (call $gl_sw_screen_at (i32.const 1)) (call $gl_sw_screen_at (i32.const 2)))))
     (call $gl_1d_planes (i32.const 3) (local.get $c0) (local.get $c1) (local.get $c2))
     (call $gl_sw_t1_setup (local.get $c0) (local.get $c1) (local.get $c2))
-    (if (i32.eqz (call $gl_1d_selected (i32.const 0))) (then (call $gl_sw_mip_select)))
+    (if (i32.eqz (call $gl_1d_selected (i32.const 0))) (then (call $gl_sw_nonmip_filter)))
     ;; Unit0's numerator remains S/w,T/w in the shared rasterizer. Its
     ;; denominator is the independent texture Q/w plane, never vertex w.
     (if (i32.or (i32.ne (global.get $gl_sw_texmtx) (i32.const 0))
@@ -3729,7 +3879,16 @@
     ;; Triangles need GL's alpha blend equation just as point/line spans do.
     ;; Scope this to the GL call so shared D3D draws retain their RGB path.
     (global.set $gl_sw_rgba_span (i32.const 1))
+    (global.set $gl_sw_lod_on (i32.const 0))
+    (if (global.get $gl_sw_r_slot0) (then
+      (global.set $gl_sw_lod_on (call $gl_sw_lod_needed (i32.const 0)))))
+    (if (i32.and (global.get $rast_t1_on) (i32.eqz (call $gl_1d_selected (i32.const 1)))) (then
+      (if (call $gl_sw_lod_needed (i32.const 1)) (then
+        (global.set $gl_sw_lod_on (i32.or (global.get $gl_sw_lod_on) (i32.const 2)))))))
+    (if (global.get $gl_sw_lod_on) (then
+      (call $gl_sw_mip_select (local.get $c0) (local.get $c1) (local.get $c2))))
     (call $gl_sw_center_triangle)
+    (global.set $gl_sw_lod_on (i32.const 0))
     (global.set $gl_sw_rgba_span (i32.const 0))
     (global.set $rast_gl_stipple (i32.const 0))
     (global.set $rast_t0_q_on (i32.const 0))
