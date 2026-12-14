@@ -2322,3 +2322,20 @@ No runtime source/module/served pins were qualified, no browser/Worker/VFS was
 created, and no build, music/perf retest, retry, second scope or broader match
 action ran. Frozen/foreign WIP and parked routes remain untouched. Boat box
 ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-14: authorized fixture recovery, unresolved offer (5464)
+
+**Recovery PASS; first two-human shot UNKNOWN/unearned.** Data-only extraction
+from the unchanged pinned installer into a new run-owned overlay recovered the
+exact 141-payload pathname/byte/SHA set, shipped readme, exact 4380 manifest and
+both exact 4120 music identities before launch; all matched again after closure.
+One fresh default browser scope used ordinary Read Me close, native wheel,
+uncovered icon and the maintained launcher helper once. The Deluxe offer
+appeared; one balanced trusted Maybe Later click reached the guest input queue,
+but the final screen remained the offer. No Start, two-player setup, arena,
+weapon selection, aim or Fire was observed; no retry or causal emulator fix.
+Native/Chrome/actual outer/tool/lock exits were 0, both browser and outer pipes
+reached EOF, Stop released memory, server/profile closed and 149 recorded PIDs
+were absent. Qualified published Git/module and final notes identity are distinct.
+See [the focused 5464 note](pocket-tanks-recovery-first-human-shot-5464-20261214.md)
+and ignored `scratch/runs/pocket-tanks-recovery-first-human-shot-20261214T5464/`.
