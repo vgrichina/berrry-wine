@@ -8,6 +8,7 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { bootRenderHarness } = require('./render-helper');
+const { carrier } = require('./helpers/global-cs-carrier-5620.cjs');
 
 function wrappers(promote) {
   const names = ['InitializeCriticalSection', 'EnterCriticalSection', 'TryEnterCriticalSection',
@@ -29,7 +30,7 @@ function wrappers(promote) {
   `;
 }
 function load(h) {
-  const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
+  const image = carrier();
   new Uint8Array(h.memory.buffer).set(image, h.exports.get_staging()); checkLoadPeEntry(h.exports.load_pe(image.length));
 }
 async function boot(module, memory, init) {
