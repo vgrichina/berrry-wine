@@ -191,7 +191,7 @@ function main() {
     ['recalled SA G boundary','it-voice-effects','(e.command === 15 || highOffset) && e.volume >= 193','e.command === 15 && e.volume >= 193'],
     ['late resolve','it-voice-state','if (effects) commands = effects.validateCommands(commands);','if (effects) effects.validateCommands(commands);'],
     ['lifecycle preflight','it-voice-state','for (const e of commands) command(e, {...ctx, channel: e.channel, note: e.note,\n            instrument: e.instrument, command: e.command, parameter: e.parameter}, true);',';'],
-    ['double apply','it-voice-state','effects.advance({...t, commands}, s.channels, s.voices, player);','effects.advance({...t, commands}, s.channels, s.voices, player); effects.advance({...t, commands}, s.channels, s.voices, player);'],
+    ['double apply','it-voice-state','effects.advance({...t, commands}, s.channels, s.voices, player, true);','effects.advance({...t, commands}, s.channels, s.voices, player, true); effects.advance({...t, commands}, s.channels, s.voices, player, true);'],
     ['transport recall','it-sequencer','specialMemory.get(c) || 0','0']
   ];
   for(const [name,file,from,to] of mutations) {
