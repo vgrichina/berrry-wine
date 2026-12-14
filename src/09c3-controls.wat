@@ -281,7 +281,9 @@
   ;; Naming them is what stops a reader taking `offset=8` for a third counter.
   ;; Public native tabs extend this prefix to 160 bytes: records@128, capacity@132,
   ;; caller-owned image list@136, format marker@140, pressed item@144. Their
-  ;; growable 40-byte records own label[15], param@16, image@20, rect@24.
+  ;; growable 40-byte records own text-block guest ptr@0, UTF-16 length@4,
+  ;; param@16, image@20, rect@24. Text blocks hold length@0, WCHARs@4+NUL.
+  ;; The native header also holds caller font@148 and computed row height@152.
   ;; All pointers are guest heap pointers, retained in shared snapshot memory.
   (layout TabNativeState
     (field count     i32)          ;; +0   tabs inserted (hybrid mirror capped at 8)
@@ -1161,7 +1163,9 @@
             (if (i32.and
                   (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 27))
                   (i32.ne (local.get $hwnd) (global.get $help_topics_tab_hwnd)))
-              (then (call $heap_free (i32.load offset=128 (call $g2w (local.get $state))))))
+              (then
+                (call $tab_control_free_texts (call $g2w (local.get $state)))
+                (call $heap_free (i32.load offset=128 (call $g2w (local.get $state))))))
             (call $heap_free (local.get $state))))
           (i64.store (local.get $addr) (i64.const 0))
           (return)))
@@ -1292,23 +1296,59 @@
           (br $hit)))))
     )
 
-  ;; Validate the native short ASCII subset before a combined mutation writes
-  ;; either field. A callback, NULL, long or non-ASCII text is unsupported here.
-  (func $tab_control_text_length (param $text i32) (param $wide i32) (result i32)
-    (local $len i32) (local $ch i32)
+  ;; Copy caller text before publishing any mutation. The record owns this
+  ;; guest heap block, never the caller pointer. UTF-16 preserves W code units;
+  ;; A uses the process ACP decoder, independently of the rendering charset.
+  ;; Bounds below prevent address/size overflow, not a Windows text maximum.
+  ;; Callback/owner-provider text remains unsupported and is never dereferenced.
+  (func $tab_control_text_copy (param $text i32) (param $wide i32) (result i32)
+    (local $len i32) (local $addr i32) (local $ch i32) (local $block i32) (local $i i32)
     (if (i32.or (i32.eqz (local.get $text)) (i32.eq (local.get $text) (i32.const -1)))
-      (then (return (i32.const -1))))
-    (loop $validate
+      (then (return (i32.const 0))))
+    (block $sized (loop $scan
+      (if (i32.gt_u (local.get $len) (i32.const 0x3FFFFFFC)) (then (return (i32.const 0))))
+      (local.set $addr (i32.add (local.get $text) (i32.shl (local.get $len) (local.get $wide))))
+      (if (i32.lt_u (local.get $addr) (local.get $text)) (then (return (i32.const 0))))
+      (if (i32.eq (call $g2w_affine_span (local.get $addr) (i32.const 1)) (global.get $NULL_SENTINEL))
+        (then (return (i32.const 0))))
+      ;; Check individual guest bytes: a WCHAR may straddle nonadjacent pages.
+      (if (local.get $wide)
+        (then (if (i32.or (i32.eq (local.get $addr) (i32.const -1))
+                    (i32.eq (call $g2w_affine_span (i32.add (local.get $addr) (i32.const 1)) (i32.const 1)) (global.get $NULL_SENTINEL)))
+          (then (return (i32.const 0))))))
       (local.set $ch (if (result i32) (local.get $wide)
-        (then (call $gl16 (i32.add (local.get $text) (i32.shl (local.get $len) (i32.const 1)))))
-        (else (call $gl8 (i32.add (local.get $text) (local.get $len))))))
-      (if (i32.eqz (local.get $ch)) (then (return (local.get $len))))
-      (if (i32.or (i32.ge_u (local.get $len) (i32.const 14))
-                  (i32.gt_u (local.get $ch) (i32.const 127)))
-        (then (return (i32.const -1))))
-      (local.set $len (i32.add (local.get $len) (i32.const 1)))
-      (br $validate))
-    (i32.const -1))
+        (then (call $gl16 (local.get $addr))) (else (call $gl8 (local.get $addr)))))
+      (br_if $sized (i32.eqz (local.get $ch)))
+      (local.set $len (i32.add (local.get $len) (i32.const 1))) (br $scan)))
+    ;; Each ACP byte supplies at most one UTF-16 unit through current helpers.
+    (local.set $block (call $heap_alloc (i32.add (i32.shl (local.get $len) (i32.const 1)) (i32.const 6))))
+    (if (i32.eqz (local.get $block)) (then (return (i32.const 0))))
+    (if (local.get $wide)
+      (then
+        (block $copied (loop $copy
+          (br_if $copied (i32.ge_u (local.get $i) (local.get $len)))
+          (call $gs16 (i32.add (i32.add (local.get $block) (i32.const 4)) (i32.shl (local.get $i) (i32.const 1)))
+            (call $gl16 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1)))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $copy)))
+        (call $gs16 (i32.add (i32.add (local.get $block) (i32.const 4)) (i32.shl (local.get $len) (i32.const 1))) (i32.const 0)))
+      (else (local.set $len (call $ansi_to_wide (local.get $text)
+        (i32.add (local.get $block) (i32.const 4)) (i32.add (local.get $len) (i32.const 1))))))
+    (call $gs32 (local.get $block) (local.get $len))
+    (local.get $block))
+
+  (func $tab_control_free_texts (param $sw i32)
+    (local $i i32) (local $rec i32)
+    (block $done (loop $items
+      (br_if $done (i32.ge_u (local.get $i) (i32.load (local.get $sw))))
+      (local.set $rec (call $tab_control_record (local.get $sw) (local.get $i)))
+      (call $heap_free (i32.load (local.get $rec)))
+      (i32.store (local.get $rec) (i32.const 0))
+      (i32.store offset=4 (local.get $rec) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $items))))
+
+  (func $tab_control_font (param $sw i32) (result i32)
+    (select (i32.load offset=148 (local.get $sw)) (i32.const 0x30021)
+      (i32.ne (i32.load offset=148 (local.get $sw)) (i32.const 0))))
 
   ;; Public class-27 notifications. Hybrid
   ;; DLL controls keep their installed procedure and never enter this fallback.
@@ -1403,7 +1443,7 @@
   ;; One layout supplies paint, GETITEMRECT, HITTEST and native mouse selection.
   ;; These are our renderer's metrics, not a Windows pixel geometry oracle.
   ;; MULTILINE wraps variable-width items, keeping the selected row next to
-  ;; the display area. Ordinary text tabs keep the existing 20px/len*5 metrics.
+  ;; the display area. Text is measured with the same selected font as paint.
   (func $tab_control_layout (param $hwnd i32) (param $sw i32) (result i32)
     (local $i i32) (local $rec i32) (local $count i32) (local $size i32)
     (local $rh i32) (local $width i32) (local $x i32) (local $y i32)
@@ -1415,19 +1455,23 @@
     (local.set $rh (i32.add (i32.shr_u (local.get $size) (i32.const 16)) (i32.const 8)))
     (if (i32.lt_u (local.get $rh) (i32.const 20)) (then (local.set $rh (i32.const 20))))
     (local.set $width (i32.and (call $ctrl_get_wh_packed (local.get $hwnd)) (i32.const 65535)))
-    (if (local.get $iw)
-      (then (local.set $dc (call $gdi_native_create_compat_dc (i32.const 0)))
-        (if (local.get $dc) (then (drop (call $gdi_native_select_object (local.get $dc) (i32.const 0x30021)))))))
+    (local.set $dc (call $gdi_native_create_compat_dc (i32.const 0)))
+    (if (local.get $dc)
+      (then
+        (drop (call $gdi_native_select_object (local.get $dc) (call $tab_control_font (local.get $sw))))
+        (local.set $n (i32.add (i32.and (call $host_get_text_metrics (local.get $dc)) (i32.const 65535)) (i32.const 6)))
+        (if (i32.gt_u (local.get $n) (local.get $rh)) (then (local.set $rh (local.get $n))))))
+    (i32.store offset=152 (local.get $sw) (local.get $rh))
     (block $done (loop $items
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $rec (call $tab_control_record (local.get $sw) (local.get $i)))
-      (local.set $itemw (i32.add (i32.mul (i32.load8_u (local.get $rec)) (i32.const 5)) (i32.const 16)))
-      (if (i32.and (i32.ne (local.get $dc) (i32.const 0)) (i32.ne (i32.load8_u (local.get $rec)) (i32.const 0)))
-        (then (local.set $itemw (i32.add (call $host_measure_text (local.get $dc) (i32.add (local.get $rec) (i32.const 1)) (i32.load8_u (local.get $rec)) (i32.const 0)) (i32.const 16)))))
+      (local.set $itemw (i32.add (i32.mul (i32.load offset=4 (local.get $rec)) (i32.const 5)) (i32.const 16)))
+      (if (i32.and (i32.ne (local.get $dc) (i32.const 0)) (i32.ne (i32.load offset=4 (local.get $rec)) (i32.const 0)))
+        (then (local.set $itemw (i32.add (call $host_measure_text (local.get $dc) (i32.add (call $g2w (i32.load (local.get $rec))) (i32.const 4)) (i32.load offset=4 (local.get $rec)) (i32.const 1)) (i32.const 16)))))
       (if (i32.and (i32.ne (local.get $iw) (i32.const 0))
             (i32.ge_s (i32.load offset=20 (local.get $rec)) (i32.const 0)))
         (then (local.set $itemw (i32.add (local.get $itemw) (i32.add (local.get $iw)
-          (select (i32.const 4) (i32.const 0) (i32.ne (i32.load8_u (local.get $rec)) (i32.const 0))))))))
+          (select (i32.const 4) (i32.const 0) (i32.ne (i32.load offset=4 (local.get $rec)) (i32.const 0))))))))
       (if (i32.and
             (i32.ne (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x200)) (i32.const 0))
             (i32.and (i32.gt_u (local.get $x) (i32.const 0))
@@ -1522,8 +1566,7 @@
       (then
         (local.set $size (call $tab_control_image_size (local.get $sw)))
         (local.set $ih (i32.add (i32.shr_u (local.get $size) (i32.const 16)) (i32.const 8)))
-        (return (i32.div_u (local.get $total) (select (local.get $ih) (i32.const 20)
-          (i32.gt_u (local.get $ih) (i32.const 20)))))))
+        (return (i32.div_u (local.get $total) (i32.load offset=152 (local.get $sw))))))
     (if (i32.eq (local.get $msg) (i32.const 0x130A))
       (then
         (if (i32.or (i32.eqz (local.get $lp)) (i32.ge_u (local.get $wp) (i32.load (local.get $sw))))
@@ -1585,14 +1628,14 @@
               (i32.and (i32.ge_s (local.get $y) (local.get $image_y)) (i32.lt_s (local.get $y) (i32.add (local.get $image_y) (local.get $ih)))))
           (then (local.set $flags (i32.const 2))))
         (local.set $image_x (i32.add (local.get $image_x) (i32.add (local.get $iw) (i32.const 4))))))
-    (local.set $len (i32.load8_u (local.get $rec)))
+    (local.set $len (i32.load offset=4 (local.get $rec)))
     (if (local.get $len)
       (then
         (local.set $dc (call $gdi_native_create_compat_dc (i32.const 0)))
         (if (local.get $dc)
           (then
-            (drop (call $gdi_native_select_object (local.get $dc) (i32.const 0x30021)))
-            (local.set $tw (call $host_measure_text (local.get $dc) (i32.add (local.get $rec) (i32.const 1)) (local.get $len) (i32.const 0)))
+            (drop (call $gdi_native_select_object (local.get $dc) (call $tab_control_font (local.get $sw))))
+            (local.set $tw (call $host_measure_text (local.get $dc) (i32.add (call $g2w (i32.load (local.get $rec))) (i32.const 4)) (local.get $len) (i32.const 1)))
             (local.set $th (i32.and (call $host_get_text_metrics (local.get $dc)) (i32.const 65535)))
             (drop (call $gdi_native_delete_dc (local.get $dc)))
             (local.set $image_y (i32.add (i32.load offset=28 (local.get $rec)) (i32.const 3)))
@@ -1617,7 +1660,7 @@
     (if (i32.gt_s (local.get $y) (i32.add (local.get $total) (i32.const 1)))
       (then (drop (call $gdi_native_fill_rect (local.get $hdc) (i32.const 2) (i32.add (local.get $total) (i32.const 1)) (i32.sub (local.get $w) (i32.const 2)) (local.get $y) (i32.const 0x30011)))))
     (drop (call $gdi_native_draw_edge (local.get $hdc) (i32.const 0) (i32.sub (local.get $total) (i32.const 1)) (local.get $w) (local.get $h) (i32.const 5) (i32.const 15)))
-    (drop (call $gdi_native_select_object (local.get $hdc) (i32.const 0x30021)))
+    (drop (call $gdi_native_select_object (local.get $hdc) (call $tab_control_font (local.get $sw))))
     (drop (call $gdi_native_set_bk_mode (local.get $hdc) (i32.const 1)))
     (drop (call $gdi_native_set_text_color (local.get $hdc) (i32.const 0)))
     (local.set $size (call $tab_control_image_size (local.get $sw)))
@@ -1640,9 +1683,9 @@
           (local.set $y (i32.add (local.get $top) (i32.div_s (i32.sub (i32.sub (local.get $bottom) (local.get $top)) (local.get $ih)) (i32.const 2))))
           (drop (call $image_list_draw (i32.load offset=136 (local.get $sw)) (i32.load offset=20 (local.get $rec)) (local.get $hdc) (local.get $x) (local.get $y) (i32.const 0) (i32.const 0) (i32.const 1)))
           (local.set $x (i32.add (local.get $x) (i32.add (local.get $iw) (i32.const 4))))))
-      (local.set $len (i32.load8_u (local.get $rec)))
+      (local.set $len (i32.load offset=4 (local.get $rec)))
       (if (local.get $len)
-        (then (drop (call $gdi_native_text_out (local.get $hdc) (local.get $x) (i32.add (local.get $top) (i32.const 3)) (i32.add (local.get $rec) (i32.const 1)) (local.get $len) (i32.const 0)))))
+        (then (drop (call $gdi_native_text_out (local.get $hdc) (local.get $x) (i32.add (local.get $top) (i32.const 3)) (i32.add (call $g2w (i32.load (local.get $rec))) (i32.const 4)) (local.get $len) (i32.const 1)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $items)))
     (i32.const 1))
 
@@ -1711,6 +1754,19 @@
                 (i32.eq (local.get $wParam) (i32.const 0x25)))))
             (if (i32.ge_u (local.get $index) (local.get $count)) (then (return (i32.const 0))))
             (return (call $tab_control_select (local.get $hwnd) (local.get $index)))))))
+    (if (i32.and
+          (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 27))
+          (i32.ne (local.get $hwnd) (global.get $help_topics_tab_hwnd)))
+      (then
+        (if (i32.or (i32.eq (local.get $msg) (i32.const 0x30)) (i32.eq (local.get $msg) (i32.const 0x31)))
+          (then
+            (local.set $state (call $tab_native_state_get (local.get $hwnd) (i32.const 1)))
+            (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
+            (local.set $sw (call $g2w (local.get $state)))
+            (if (i32.eq (local.get $msg) (i32.const 0x31)) (then (return (i32.load offset=148 (local.get $sw)))))
+            (i32.store offset=148 (local.get $sw) (local.get $wParam))
+            (if (local.get $lParam) (then (call $paint_flag_set_inv (local.get $hwnd))))
+            (return (i32.const 0))))))
     ;; In particular, WinHelp publishes its tab HWND after WM_CREATE returns.
     ;; Do not allocate or change selection on creation/private messages.
     (if (i32.and
@@ -1747,14 +1803,13 @@
         (local.set $item (call $g2w (local.get $lParam)))
         (local.set $mask (i32.load (local.get $item)))
         (local.set $wide (i32.eq (local.get $msg) (i32.const 0x133E)))
-        ;; Preserve the existing short-label subset and its legacy text-only
-        ;; truncation. Validate combined fields before any allocation/mutation.
-        (if (i32.eq (i32.and (local.get $mask) (i32.const 9)) (i32.const 9))
-          (then (if (i32.lt_s (call $tab_control_text_length
-                    (i32.load offset=12 (local.get $item)) (local.get $wide)) (i32.const 0))
-            (then (return (i32.const -1))))))
+        ;; Allocate/copy all text before reserve or any field/selection mutation.
+        (if (i32.and (local.get $mask) (i32.const 1))
+          (then
+            (local.set $data (call $tab_control_text_copy (i32.load offset=12 (local.get $item)) (local.get $wide)))
+            (if (i32.eqz (local.get $data)) (then (return (i32.const -1))))))
         (if (i32.eqz (call $tab_control_reserve (local.get $sw) (i32.add (local.get $count) (i32.const 1))))
-          (then (return (i32.const -1))))
+          (then (call $heap_free (local.get $data)) (return (i32.const -1))))
         (local.set $index (select (local.get $wParam) (local.get $count)
           (i32.lt_u (local.get $wParam) (local.get $count))))
         (local.set $rec (call $tab_control_record (local.get $sw) (local.get $index)))
@@ -1762,24 +1817,8 @@
           (i32.mul (i32.sub (local.get $count) (local.get $index)) (i32.const 40)))
         (call $zero_memory (local.get $rec) (i32.const 40))
         (i32.store offset=20 (local.get $rec) (i32.const -1))
-        (if (i32.and (local.get $mask) (i32.const 1))
-          (then
-            (local.set $text (i32.load offset=12 (local.get $item)))
-            (if (local.get $text)
-              (then
-                (local.set $len (if (result i32) (local.get $wide)
-                  (then (call $guest_wcslen (local.get $text)))
-                  (else (call $strlen (call $g2w (local.get $text))))))
-                (if (i32.gt_u (local.get $len) (i32.const 14)) (then (local.set $len (i32.const 14))))
-                (i32.store8 (local.get $rec) (local.get $len))
-                (block $insert_text_done (loop $insert_text
-                  (br_if $insert_text_done (i32.ge_u (local.get $i) (local.get $len)))
-                  (i32.store8 (i32.add (i32.add (local.get $rec) (i32.const 1)) (local.get $i))
-                    (if (result i32) (local.get $wide)
-                      (then (call $gl16 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1)))))
-                      (else (call $gl8 (i32.add (local.get $text) (local.get $i))))))
-                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                  (br $insert_text)))))))
+        (i32.store (local.get $rec) (local.get $data))
+        (if (local.get $data) (then (i32.store offset=4 (local.get $rec) (call $gl32 (local.get $data)))))
         (if (i32.and (local.get $mask) (i32.const 2))
           (then (i32.store offset=20 (local.get $rec) (i32.load offset=20 (local.get $item)))))
         (if (i32.and (local.get $mask) (i32.const 8))
@@ -1798,6 +1837,7 @@
       (then
         (if (i32.ge_u (local.get $wParam) (local.get $count)) (then (return (i32.const 0))))
         (local.set $rec (call $tab_control_record (local.get $sw) (local.get $wParam)))
+        (call $heap_free (i32.load (local.get $rec)))
         (local.set $count (i32.sub (local.get $count) (i32.const 1)))
         (memory.copy (local.get $rec) (i32.add (local.get $rec) (i32.const 40))
           (i32.mul (i32.sub (local.get $count) (local.get $wParam)) (i32.const 40)))
@@ -1811,8 +1851,7 @@
         (return (i32.const 1))))
     ;; TCM_SETITEMA/W: TEXT and PARAM select independent fields; an opaque
     ;; 32-bit value is copied, never translated/dereferenced. cchTextMax is ignored.
-    ;; Only the native short ASCII label subset fits this inline mirror.
-    ;; Validate before touching any record; no callback/non-ASCII inference.
+    ;; Copy first: failure must preserve every old field, including the text.
     (if (i32.or (i32.eq (local.get $msg) (i32.const 0x1306))
                 (i32.eq (local.get $msg) (i32.const 0x133D)))
       (then
@@ -1825,20 +1864,13 @@
           (then
             (local.set $text (i32.load offset=12 (local.get $item)))
             (local.set $wide (i32.eq (local.get $msg) (i32.const 0x133D)))
-            (local.set $len (call $tab_control_text_length (local.get $text) (local.get $wide)))
-            (if (i32.lt_s (local.get $len) (i32.const 0)) (then (return (i32.const 0))))
+            (local.set $data (call $tab_control_text_copy (local.get $text) (local.get $wide)))
+            (if (i32.eqz (local.get $data)) (then (return (i32.const 0))))
             (local.set $rec (call $tab_control_record (local.get $sw) (local.get $wParam)))
-            (call $zero_memory (local.get $rec) (i32.const 15))
-            (i32.store8 (local.get $rec) (local.get $len))
-            (local.set $i (i32.const 0))
-            (block $text_copied (loop $copy_text
-              (br_if $text_copied (i32.ge_u (local.get $i) (local.get $len)))
-              (i32.store8 (i32.add (i32.add (local.get $rec) (i32.const 1)) (local.get $i))
-                (if (result i32) (local.get $wide)
-                  (then (call $gl16 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1)))))
-                  (else (call $gl8 (i32.add (local.get $text) (local.get $i))))))
-              (local.set $i (i32.add (local.get $i) (i32.const 1)))
-              (br $copy_text)))
+            (local.set $text (i32.load (local.get $rec)))
+            (i32.store (local.get $rec) (local.get $data))
+            (i32.store offset=4 (local.get $rec) (call $gl32 (local.get $data)))
+            (call $heap_free (local.get $text))
             (call $paint_flag_set_inv (local.get $hwnd))))
         (if (i32.and (local.get $mask) (i32.const 2))
           (then (i32.store offset=20 (call $tab_control_record (local.get $sw) (local.get $wParam))
@@ -1866,22 +1898,21 @@
               (then
                 (local.set $wide (i32.eq (local.get $msg) (i32.const 0x133C)))
                 (local.set $rec (call $tab_control_record (local.get $sw) (local.get $wParam)))
-                (local.set $len (i32.sub (local.get $len) (i32.const 1)))
-                (if (i32.gt_u (local.get $len) (i32.load8_u (local.get $rec)))
-                  (then (local.set $len (i32.load8_u (local.get $rec)))))
-                (local.set $text (call $g2w (local.get $text)))
-                (block $copied (loop $copy
-                  (br_if $copied (i32.ge_u (local.get $i) (local.get $len)))
-                  (if (local.get $wide)
-                    (then (i32.store16 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1)))
-                      (i32.load8_u (i32.add (i32.add (local.get $rec) (i32.const 1)) (local.get $i)))))
-                    (else (i32.store8 (i32.add (local.get $text) (local.get $i))
-                      (i32.load8_u (i32.add (i32.add (local.get $rec) (i32.const 1)) (local.get $i))))))
-                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                  (br $copy)))
                 (if (local.get $wide)
-                  (then (i32.store16 (i32.add (local.get $text) (i32.shl (local.get $len) (i32.const 1))) (i32.const 0)))
-                  (else (i32.store8 (i32.add (local.get $text) (local.get $len)) (i32.const 0))))))))
+                  (then
+                    (local.set $len (i32.sub (local.get $len) (i32.const 1)))
+                    (if (i32.gt_u (local.get $len) (i32.load offset=4 (local.get $rec)))
+                      (then (local.set $len (i32.load offset=4 (local.get $rec)))))
+                    (block $copied (loop $copy
+                      (br_if $copied (i32.ge_u (local.get $i) (local.get $len)))
+                      (call $gs16 (i32.add (local.get $text) (i32.shl (local.get $i) (i32.const 1)))
+                        (call $gl16 (i32.add (i32.add (i32.load (local.get $rec)) (i32.const 4)) (i32.shl (local.get $i) (i32.const 1)))))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $copy)))
+                    (call $gs16 (i32.add (local.get $text) (i32.shl (local.get $len) (i32.const 1))) (i32.const 0)))
+                  (else
+                    (if (i32.load (local.get $rec))
+                      (then (drop (call $wide_to_ansi (i32.add (i32.load (local.get $rec)) (i32.const 4)) (local.get $text) (local.get $len))))
+                      (else (call $gs8 (local.get $text) (i32.const 0))))))))))
         (if (i32.and (i32.load (local.get $item)) (i32.const 2))
           (then (i32.store offset=20 (local.get $item)
             (i32.load offset=20 (call $tab_control_record (local.get $sw) (local.get $wParam))))))
@@ -1905,6 +1936,7 @@
         (return (local.get $old))))
     (if (i32.eq (local.get $msg) (i32.const 0x1309))
       (then
+        (call $tab_control_free_texts (local.get $sw))
         (call $zero_memory (call $g2w (i32.load offset=128 (local.get $sw)))
           (i32.mul (local.get $count) (i32.const 40)))
         (call $tab_native_note_message (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam))
