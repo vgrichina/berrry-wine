@@ -233,3 +233,9 @@ gate passed. One pre-ready fixture sender refusal contacted no endpoint;
 offline verifier preparation mistakes and a pending release-keyup observation
 are retained explicitly. No emulator defect was demonstrated, no emulator
 source changed, and no extra original was spent.
+
+## Bounded native brake/resume attempt (2026-12-14, 5596)
+
+[5596: launcher-helper failure before guest creation; UNKNOWN, no driving
+inputs](rollcage-native-brake-resume-5596-20261214.md). One launch intent closed
+through exception cleanup; no controls screen or race was reached.
