@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "921ceab39cbdc725122dbe267bb27cd9e45ba6035862c88e7080c63e312c5a8a",
+      "sha256": "b3ccca9c0aacfdff774b79f6cac52542d6fbcf0da6728161469d4f8a0db5cdeb",
+      "reason": "PETls5452 main EXE callback-only initial process attach. Loader prepares validated process-lifetime guest x86 CALL/RET bootstrap and arms EIP without running it. Guest scheduler and existing primary suspension gate admit it; actual EIP/ESP/memory snapshot the continuation. New load replaces EIP and process heap; no host callback queue or endpoint. TLS arrays/static-data combinations and bounds explicitly refused. Authored ordinary/suspended/ABI/null/order/snapshot/incarnation tests required; broader invocation ownership remains pending."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "7b16c424b15d28a93431b7fc68e4433c83618b7ed1ffe2adbabe6f20e3523d40",
+      "sha256": "462ac96054ee82cfc7ed665d1a8de1bb2d2fabdc21534572575744f246a210f3",
+      "reason": "PETls5452 main EXE callback-only initial process attach. Loader prepares validated process-lifetime guest x86 CALL/RET bootstrap and arms EIP without running it. Guest scheduler and existing primary suspension gate admit it; actual EIP/ESP/memory snapshot the continuation. New load replaces EIP and process heap; no host callback queue or endpoint. TLS arrays/static-data combinations and bounds explicitly refused. Authored ordinary/suspended/ABI/null/order/snapshot/incarnation tests required; broader invocation ownership remains pending."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$pe_exe_tls_prepare",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$bootstrap"
+        ]
+      ],
+      "sha256": "e906b6c280f39e515c0c730ba83d985730e1c5b6cb795941144ddb67be58a766",
+      "kind": "continuation",
+      "reason": "PETls5452 main EXE callback-only initial process attach. Loader prepares validated process-lifetime guest x86 CALL/RET bootstrap and arms EIP without running it. Guest scheduler and existing primary suspension gate admit it; actual EIP/ESP/memory snapshot the continuation. New load replaces EIP and process heap; no host callback queue or endpoint. TLS arrays/static-data combinations and bounds explicitly refused. Authored ordinary/suspended/ABI/null/order/snapshot/incarnation tests required; broader invocation ownership remains pending.",
+      "ownership": "pending"
+    }
+  ]
+}

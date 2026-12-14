@@ -5,7 +5,7 @@
     (local $pe_off i32) (local $num_sections i32) (local $opt_hdr_size i32)
     (local $section_off i32) (local $i i32) (local $vaddr i32) (local $vsize i32)
     (local $raw_off i32) (local $raw_size i32) (local $import_rva i32) (local $import_size i32)
-    (local $tls_rva i32)
+    (local $tls_rva i32) (local $tls_size i32) (local $startup i32)
     (local $src i32) (local $dst i32) (local $characteristics i32)
     (local $mapped_size i32) (local $copy_size i32) (local $initialized_size i32)
 
@@ -68,6 +68,7 @@
     (local.set $import_size (call $pe_staged_directory (local.get $pe_off) (i32.const 1) (i32.const 4)))
     ;; TLS directory = data directory entry 9 (offset 192 from PE header).
     (local.set $tls_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 9) (i32.const 0)))
+    (local.set $tls_size (call $pe_staged_directory (local.get $pe_off) (i32.const 9) (i32.const 4)))
     ;; Resource directory RVA = data directory entry 2 (offset 136 in optional header)
     (global.set $rsrc_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 2) (i32.const 0)))
     ;; Export directory = data directory entry 0 (offset 120). Usually zero; a
@@ -216,12 +217,97 @@
     ;; tells the two apart by the sign bit alone (Moorhuhn 3's packer takes
     ;; its Win9x path on `test eax,eax / js`), so the high bit is the ABI.
     (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x30)) (global.get $WIN9X_PROCESS_DB))
+    ;; Prepare guest calls, never execute them during mapping. The normal main
+    ;; scheduler (including CREATE_SUSPENDED admission) owns this continuation.
+    ;; -11 refuses malformed/unsupported callback initialization explicitly.
+    (local.set $startup (call $pe_exe_tls_prepare (local.get $tls_rva) (local.get $tls_size)))
+    (if (i32.eq (local.get $startup) (i32.const -11)) (then (return (i32.const -11))))
     ;; Static PE TLS: assign one slot, copy the template, and expose it through
     ;; FS:[0x2c][slot]. Delphi/VCL reads this vector directly instead of always
     ;; calling TlsGetValue.
     (if (i32.ne (local.get $tls_rva) (i32.const 0))
       (then (call $static_tls_attach (i32.add (global.get $image_base) (local.get $tls_rva)))))
     (global.get $entry_point))
+
+  ;; Main EXE only. Bounds precede every directory/list read. The host hydrates
+  ;; large-image sparse tails AFTER load_pe returns, so this bounded startup
+  ;; path explicitly refuses TLS spans there rather than mistake zero backing
+  ;; for an empty callback array. No PE VA becomes a direct host pointer.
+  (func $pe_exe_tls_span (param $ga i32) (param $len i32) (result i32)
+    (local $rva i32)
+    (if (i32.lt_u (local.get $ga) (global.get $image_base)) (then (return (i32.const 0))))
+    (local.set $rva (i32.sub (local.get $ga) (global.get $image_base)))
+    (if (i32.gt_u (local.get $rva) (global.get $exe_size_of_image)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $len) (i32.sub (global.get $exe_size_of_image) (local.get $rva)))
+      (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $rva) (global.get $GUEST_BASE_SIZE)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $len) (i32.sub (global.get $GUEST_BASE_SIZE) (local.get $rva)))
+      (then (return (i32.const 0))))
+    (i32.ne (call $g2w_affine_span (local.get $ga) (local.get $len)) (global.get $NULL_SENTINEL)))
+
+  ;; PE32 callback-only process attach. Legacy static-TLS-only images keep
+  ;; their existing attach path. Combining callbacks with a template/index is
+  ;; explicitly unsupported here, as are DLL callbacks and thread notices.
+  ;; An executable bootstrap uses ordinary guest CALL/RET, so yields and
+  ;; snapshots retain the real EIP/ESP without a host-side callback queue.
+  (func $pe_exe_tls_prepare (param $rva i32) (param $size i32) (result i32)
+    (local $directory i32) (local $array i32) (local $slot i32) (local $target i32)
+    (local $count i32) (local $i i32) (local $bootstrap i32) (local $pc i32)
+    (if (i32.eqz (local.get $rva))
+      (then (return (select (global.get $entry_point) (i32.const -11) (i32.eqz (local.get $size))))))
+    (if (i32.or (i32.lt_u (local.get $size) (i32.const 24))
+          (i32.gt_u (local.get $rva) (global.get $exe_size_of_image)))
+      (then (return (i32.const -11))))
+    (if (i32.gt_u (local.get $size) (i32.sub (global.get $exe_size_of_image) (local.get $rva)))
+      (then (return (i32.const -11))))
+    (local.set $directory (i32.add (global.get $image_base) (local.get $rva)))
+    (if (i32.eqz (call $pe_exe_tls_span (local.get $directory) (i32.const 24)))
+      (then (return (i32.const -11))))
+    (local.set $array (call $gl32 (i32.add (local.get $directory) (i32.const 12))))
+    (if (i32.eqz (local.get $array)) (then (return (global.get $entry_point))))
+    (local.set $slot (local.get $array))
+    (block $end (loop $scan
+      (if (i32.eqz (call $pe_exe_tls_span (local.get $slot) (i32.const 4)))
+        (then (return (i32.const -11))))
+      (local.set $target (call $gl32 (local.get $slot)))
+      (br_if $end (i32.eqz (local.get $target)))
+      ;; A finite loader resource bound; refusal, never a truncated success.
+      (if (i32.or (i32.ge_u (local.get $count) (i32.const 1024))
+            (i32.eqz (call $pe_exe_tls_span (local.get $target) (i32.const 1))))
+        (then (return (i32.const -11))))
+      (local.set $count (i32.add (local.get $count) (i32.const 1)))
+      (local.set $slot (i32.add (local.get $slot) (i32.const 4)))
+      (br $scan)))
+    (if (i32.eqz (local.get $count)) (then (return (global.get $entry_point))))
+    ;; Do not report callback+static-TLS as implemented by this bounded path.
+    (if (i32.or (call $gl32 (local.get $directory))
+          (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 4)))
+            (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 8)))
+              (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 16)))
+                (call $gl32 (i32.add (local.get $directory) (i32.const 20)))))))
+      (then (return (i32.const -11))))
+    (local.set $bootstrap (call $heap_alloc (i32.add (i32.mul (local.get $count) (i32.const 14)) (i32.const 5))))
+    (if (i32.eqz (local.get $bootstrap)) (then (return (i32.const -11))))
+    (local.set $pc (local.get $bootstrap))
+    (block $done (loop $emit
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      ;; push 0 (Reserved); push 1 (DLL_PROCESS_ATTACH); push hModule; call.
+      ;; NTAPI/stdcall RET 12 consumes exactly these three guest arguments.
+      (call $gs32 (local.get $pc) (i32.const 0x016a006a))
+      (call $gs8 (i32.add (local.get $pc) (i32.const 4)) (i32.const 0x68))
+      (call $gs32 (i32.add (local.get $pc) (i32.const 5)) (global.get $image_base))
+      (call $gs8 (i32.add (local.get $pc) (i32.const 9)) (i32.const 0xe8))
+      (local.set $target (call $gl32 (i32.add (local.get $array) (i32.shl (local.get $i) (i32.const 2)))))
+      (call $gs32 (i32.add (local.get $pc) (i32.const 10))
+        (i32.sub (local.get $target) (i32.add (local.get $pc) (i32.const 14))))
+      (local.set $pc (i32.add (local.get $pc) (i32.const 14)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $emit)))
+    (call $gs8 (local.get $pc) (i32.const 0xe9))
+    (call $gs32 (i32.add (local.get $pc) (i32.const 1))
+      (i32.sub (global.get $entry_point) (i32.add (local.get $pc) (i32.const 5))))
+    (global.set $eip (local.get $bootstrap))
+    (local.get $bootstrap))
 
   ;; ---- EXE images larger than the GUEST_BASE region (docs/memory-map.md) ----
   ;; The EXE is placed at GUEST_BASE + rva, and GUEST_BASE is a fixed-size
