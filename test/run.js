@@ -1568,20 +1568,21 @@ const VIDEO_START_BATCH = Math.max(0, parseInt(getArg('video-start-batch', '0'),
 const FFMPEG_PATH = getArg('ffmpeg', 'ffmpeg'); // --ffmpeg=FILE: ffmpeg executable used by --video
 const SEED_WINDOW = getArg('seed-window', null); // --seed-window=TITLE[|TITLE...]: add foreign top-level windows for shell tests
 // The app's skipIntro (lib/apps.js, docs/skip-intro.md): on by default for a
-// registered app; --no-skip-intro keeps the real intro. An explicit --input is
-// a route written against the real intro's timeline (most tests and every
-// perf-release workload), so it turns the whole skip off -- flags, INI and
-// registry too -- unless --skip-intro asks for it. Scripted presses never run
+// registered app; --no-skip-intro keeps the real intro. A nonempty --input or
+// --input-file schedule is a route written against the real intro's timeline
+// (most tests and every perf-release workload), so it turns the whole skip
+// off -- flags, INI and registry too -- unless --skip-intro asks for it.
+// Scripted presses never run
 // after --snapshot-load: the restore is already past the intro. A snapshot
 // fingerprints the command line, so load with the same skip flags you saved
 // with.
-const SKIP_INTRO = APP_ENTRY && !hasFlag('no-skip-intro') && (!getArg('input', null) || hasFlag('skip-intro'))
+const SKIP_INTRO = APP_ENTRY && !hasFlag('no-skip-intro') && (!INPUT_SPEC || hasFlag('skip-intro'))
   ? resolveSkipIntro(APP_ENTRY) : null;
 const SKIP_INTRO_INPUT = !!SKIP_INTRO && SKIP_INTRO.input.length > 0 && !getArg('snapshot-load', null);
 if (SKIP_INTRO) {
   console.log(`[skip-intro] ${APP_ID}: ${SKIP_INTRO.method} -- ${SKIP_INTRO.why} [--no-skip-intro keeps the intro]`);
 } else if (APP_ENTRY && APP_ENTRY.skipIntro && !hasFlag('no-skip-intro')) {
-  console.log(`[skip-intro] ${APP_ID}: off beside an explicit --input (--skip-intro applies it anyway)`);
+  console.log(`[skip-intro] ${APP_ID}: off beside an explicit --input or --input-file schedule (--skip-intro applies it anyway)`);
 } else if (hasFlag('skip-intro') && APP_ENTRY && !APP_ENTRY.skipIntro) {
   console.log(`[skip-intro] ${APP_ID} has no skipIntro entry`);
 }
@@ -9661,7 +9662,7 @@ async function main() {
   // pays for that on every batch, snapshot or not. The loop hands its locals
   // over by value at each top, and a restore comes back as values assigned here.
   const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
-    snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : getArg('input', null), scheduledInput,
+    snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : INPUT_SPEC, scheduledInput,
     onRestored: perfProduction ? perfProduction.restored : undefined });
   if (snapLoop !== null && snapLoop.restored !== null) ({
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
