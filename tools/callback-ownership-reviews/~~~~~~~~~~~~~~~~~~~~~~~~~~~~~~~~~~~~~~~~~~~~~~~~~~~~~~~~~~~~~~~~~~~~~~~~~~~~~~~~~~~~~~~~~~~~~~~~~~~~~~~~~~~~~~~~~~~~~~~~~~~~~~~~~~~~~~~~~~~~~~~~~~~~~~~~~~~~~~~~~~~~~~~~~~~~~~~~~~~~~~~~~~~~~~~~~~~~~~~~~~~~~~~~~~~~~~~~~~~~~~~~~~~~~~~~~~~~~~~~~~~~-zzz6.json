@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "462ac96054ee82cfc7ed665d1a8de1bb2d2fabdc21534572575744f246a210f3",
+      "sha256": "71074832aa914d68a457296609bb34de92b792e2babb9c21adf6402f0934cf77",
+      "reason": "PETlsData5476 bounded main EXE initial-thread static template/index/zero initialization precedes the existing guest stdcall process-attach continuation. Metadata and spans checked before copies; data allocated and initialized before slot/index publication; allocation/reservation failure returns checked -11 without arming bootstrap. TLS registry/vector state belongs to replacement process; allocator/arena lifetime ownership is unchanged. EIP/ESP/memory and mutable globals retain snapshots, no host queue/new lifetime refusal. DLL TLS/new threads/notifications remain unqualified; authored causal/mutant/native/snapshot gates required."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$pe_exe_tls_prepare",
+      "baseSHA256": "e906b6c280f39e515c0c730ba83d985730e1c5b6cb795941144ddb67be58a766",
+      "sha256": "89a63d52dbbbf889a86ec9c473c5a07b78deaca30b8567bb775f0a6ae2b74d10",
+      "reason": "PETlsData5476 bounded main EXE initial-thread static template/index/zero initialization precedes the existing guest stdcall process-attach continuation. Metadata and spans checked before copies; data allocated and initialized before slot/index publication; allocation/reservation failure returns checked -11 without arming bootstrap. TLS registry/vector state belongs to replacement process; allocator/arena lifetime ownership is unchanged. EIP/ESP/memory and mutable globals retain snapshots, no host queue/new lifetime refusal. DLL TLS/new threads/notifications remain unqualified; authored causal/mutant/native/snapshot gates required."
+    }
+  ]
+}

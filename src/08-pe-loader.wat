@@ -87,6 +87,12 @@
     ;; from the same process heap instead of a private replica of this cursor.
     (call $heap_init
       (i32.add (global.get $image_base) (global.get $exe_size_of_image)))
+    ;; TLS registry/vector addresses belong to the replaced process heap. Do
+    ;; not reuse them after remapping an EXE (possibly with a different size).
+    ;; This is loader TLS state only, not allocator/arena ownership transfer.
+    (global.set $tls_slots (i32.const 0))
+    (global.set $tls_registry_node (i32.const 0))
+    (call $zero_memory (global.get $TLS_NEXT_INDEX_SHARED) (global.get $TLS_NEXT_INDEX_SHARED_SIZE))
     (global.set $heap_sparse_ptr (i32.const 0))
     (global.set $heap_sparse_end (i32.const 0))
     ;; VirtualAlloc(NULL, MEM_RESERVE) uses sparse high guest addresses. Commits
@@ -195,6 +201,7 @@
     (i32.store offset=28 (global.get $reg_base) (i32.const 0)) (global.set $df (i32.const 0))
     ;; Allocate fake TIB (Thread Information Block) for FS segment
     (global.set $fs_base (call $heap_alloc (i32.const 256)))
+    (if (i32.eqz (global.get $fs_base)) (then (return (i32.const -11))))
     (call $zero_memory (call $g2w (global.get $fs_base)) (i32.const 256))
     ;; TIB+0: SEH chain head (set to -1 = end of chain)
     (call $gs32 (global.get $fs_base) (i32.const 0xFFFFFFFF))
@@ -222,11 +229,6 @@
     ;; -11 refuses malformed/unsupported callback initialization explicitly.
     (local.set $startup (call $pe_exe_tls_prepare (local.get $tls_rva) (local.get $tls_size)))
     (if (i32.eq (local.get $startup) (i32.const -11)) (then (return (i32.const -11))))
-    ;; Static PE TLS: assign one slot, copy the template, and expose it through
-    ;; FS:[0x2c][slot]. Delphi/VCL reads this vector directly instead of always
-    ;; calling TlsGetValue.
-    (if (i32.ne (local.get $tls_rva) (i32.const 0))
-      (then (call $static_tls_attach (i32.add (global.get $image_base) (local.get $tls_rva)))))
     (global.get $entry_point))
 
   ;; Main EXE only. Bounds precede every directory/list read. The host hydrates
@@ -245,9 +247,8 @@
       (then (return (i32.const 0))))
     (i32.ne (call $g2w_affine_span (local.get $ga) (local.get $len)) (global.get $NULL_SENTINEL)))
 
-  ;; PE32 callback-only process attach. Legacy static-TLS-only images keep
-  ;; their existing attach path. Combining callbacks with a template/index is
-  ;; explicitly unsupported here, as are DLL callbacks and thread notices.
+  ;; PE32 main EXE initial-thread data and process attach only. DLL callbacks
+  ;; and subsequent thread cloning/notifications remain outside this path.
   ;; An executable bootstrap uses ordinary guest CALL/RET, so yields and
   ;; snapshots retain the real EIP/ESP without a host-side callback queue.
   (func $pe_exe_tls_prepare (param $rva i32) (param $size i32) (result i32)
@@ -264,9 +265,11 @@
     (if (i32.eqz (call $pe_exe_tls_span (local.get $directory) (i32.const 24)))
       (then (return (i32.const -11))))
     (local.set $array (call $gl32 (i32.add (local.get $directory) (i32.const 12))))
-    (if (i32.eqz (local.get $array)) (then (return (global.get $entry_point))))
+    (if (i32.eqz (call $pe_exe_tls_data_check (local.get $directory)))
+      (then (return (i32.const -11))))
     (local.set $slot (local.get $array))
     (block $end (loop $scan
+      (br_if $end (i32.eqz (local.get $array)))
       (if (i32.eqz (call $pe_exe_tls_span (local.get $slot) (i32.const 4)))
         (then (return (i32.const -11))))
       (local.set $target (call $gl32 (local.get $slot)))
@@ -278,14 +281,18 @@
       (local.set $count (i32.add (local.get $count) (i32.const 1)))
       (local.set $slot (i32.add (local.get $slot) (i32.const 4)))
       (br $scan)))
-    (if (i32.eqz (local.get $count)) (then (return (global.get $entry_point))))
-    ;; Do not report callback+static-TLS as implemented by this bounded path.
-    (if (i32.or (call $gl32 (local.get $directory))
-          (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 4)))
-            (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 8)))
-              (i32.or (call $gl32 (i32.add (local.get $directory) (i32.const 16)))
-                (call $gl32 (i32.add (local.get $directory) (i32.const 20)))))))
-      (then (return (i32.const -11))))
+    ;; AddressOfIndex is an output cell, not part of the callback array.
+    (local.set $target (call $gl32 (i32.add (local.get $directory) (i32.const 8))))
+    (if (i32.ne (local.get $array) (i32.const 0))
+      (then
+        (if (i32.and (i32.lt_u (local.get $target) (i32.add (local.get $slot) (i32.const 4)))
+              (i32.lt_u (local.get $array) (i32.add (local.get $target) (i32.const 4))))
+          (then (return (i32.const -11))))))
+    (if (i32.eqz (local.get $count))
+      (then
+        (if (i32.eqz (call $pe_exe_tls_data_attach (local.get $directory)))
+          (then (return (i32.const -11))))
+        (return (global.get $entry_point))))
     (local.set $bootstrap (call $heap_alloc (i32.add (i32.mul (local.get $count) (i32.const 14)) (i32.const 5))))
     (if (i32.eqz (local.get $bootstrap)) (then (return (i32.const -11))))
     (local.set $pc (local.get $bootstrap))
@@ -306,8 +313,75 @@
     (call $gs8 (local.get $pc) (i32.const 0xe9))
     (call $gs32 (i32.add (local.get $pc) (i32.const 1))
       (i32.sub (global.get $entry_point) (i32.add (local.get $pc) (i32.const 5))))
+    ;; Nothing is executable until all TLS allocations/copies have succeeded.
+    (if (i32.eqz (call $pe_exe_tls_data_attach (local.get $directory)))
+      (then (call $heap_free (local.get $bootstrap)) (return (i32.const -11))))
     (global.set $eip (local.get $bootstrap))
     (local.get $bootstrap))
+
+  ;; Bound every read/write and both arithmetic operations before any TLS data
+  ;; copy, index publication or slot reservation. Nonzero Characteristics,
+  ;; including explicit alignment requests, remain checked unsupported.
+  (func $pe_exe_tls_data_check (param $dir i32) (result i32)
+    (local $start i32) (local $end i32) (local $index i32) (local $raw i32) (local $zero i32)
+    (local.set $start (call $gl32 (local.get $dir)))
+    (local.set $end (call $gl32 (i32.add (local.get $dir) (i32.const 4))))
+    (local.set $index (call $gl32 (i32.add (local.get $dir) (i32.const 8))))
+    (local.set $zero (call $gl32 (i32.add (local.get $dir) (i32.const 16))))
+    (if (call $gl32 (i32.add (local.get $dir) (i32.const 20))) (then (return (i32.const 0))))
+    (if (i32.lt_u (local.get $end) (local.get $start)) (then (return (i32.const 0))))
+    (local.set $raw (i32.sub (local.get $end) (local.get $start)))
+    (if (local.get $start)
+      (then (if (i32.eqz (call $pe_exe_tls_span (local.get $start) (local.get $raw)))
+        (then (return (i32.const 0)))))
+      (else (if (local.get $end) (then (return (i32.const 0))))))
+    ;; heap_alloc's finite request limit, expressed without an overflowing sum.
+    (if (i32.gt_u (local.get $raw) (i32.const 0x7ffffff0)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $zero) (i32.sub (i32.const 0x7ffffff0) (local.get $raw)))
+      (then (return (i32.const 0))))
+    (if (i32.or (local.get $raw) (i32.or (local.get $zero) (local.get $index)))
+      (then (if (i32.eqz (call $pe_exe_tls_span (local.get $index) (i32.const 4)))
+        (then (return (i32.const 0))))
+        ;; The output index cannot overwrite its directory or source template.
+        (if (i32.and (i32.lt_u (local.get $index) (i32.add (local.get $dir) (i32.const 24)))
+              (i32.lt_u (local.get $dir) (i32.add (local.get $index) (i32.const 4))))
+          (then (return (i32.const 0))))
+        (if (i32.and (i32.lt_u (local.get $index) (local.get $end))
+              (i32.lt_u (local.get $start) (i32.add (local.get $index) (i32.const 4))))
+          (then (return (i32.const 0))))))
+    (i32.const 1))
+
+  ;; The validated initial EXE uses the existing slot allocator/vector ABI.
+  ;; Allocate and initialize privately first; failed allocation/reservation
+  ;; never writes AddressOfIndex or installs a partial block in the vector.
+  ;; The legacy shared static_tls_attach_owned DLL path is unchanged.
+  (func $pe_exe_tls_data_attach (param $dir i32) (result i32)
+    (local $start i32) (local $raw i32) (local $zero i32) (local $index_addr i32)
+    (local $data i32) (local $wa i32) (local $slot i32)
+    (local.set $start (call $gl32 (local.get $dir)))
+    (local.set $raw (i32.sub (call $gl32 (i32.add (local.get $dir) (i32.const 4))) (local.get $start)))
+    (local.set $zero (call $gl32 (i32.add (local.get $dir) (i32.const 16))))
+    (local.set $index_addr (call $gl32 (i32.add (local.get $dir) (i32.const 8))))
+    (if (i32.eqz (i32.or (local.get $raw) (i32.or (local.get $zero) (local.get $index_addr))))
+      (then (return (i32.const 1))))
+    (local.set $data (call $heap_alloc
+      (select (i32.add (local.get $raw) (local.get $zero)) (i32.const 1)
+        (i32.ne (i32.or (local.get $raw) (local.get $zero)) (i32.const 0)))))
+    (if (i32.eqz (local.get $data)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w_affine_span (local.get $data)
+      (select (i32.add (local.get $raw) (local.get $zero)) (i32.const 1)
+        (i32.ne (i32.or (local.get $raw) (local.get $zero)) (i32.const 0)))))
+    (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+      (then (call $heap_free (local.get $data)) (return (i32.const 0))))
+    (if (local.get $raw)
+      (then (call $memcpy (local.get $wa) (call $g2w (local.get $start)) (local.get $raw))))
+    (call $zero_memory (i32.add (local.get $wa) (local.get $raw)) (local.get $zero))
+    (local.set $slot (call $tls_reserve))
+    (if (i32.eq (local.get $slot) (i32.const -1))
+      (then (call $heap_free (local.get $data)) (return (i32.const 0))))
+    (call $gs32 (i32.add (global.get $tls_slots) (i32.shl (local.get $slot) (i32.const 2))) (local.get $data))
+    (call $gs32 (local.get $index_addr) (local.get $slot))
+    (i32.const 1))
 
   ;; ---- EXE images larger than the GUEST_BASE region (docs/memory-map.md) ----
   ;; The EXE is placed at GUEST_BASE + rva, and GUEST_BASE is a fixed-size
