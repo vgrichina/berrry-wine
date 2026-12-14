@@ -342,3 +342,13 @@ reached normal play but stopped on a run-helper canvas-size assertion before
 the serve. Paddle return is UNKNOWN/unqualified; actual serve and paddle-move
 counts are zero. Native/browser closure is verified; explicit Stop memory
 release was not collected. No emulator fault, retry or production change.
+
+## First CLI paddle-return attempt (5632, 2026-12-14)
+
+[One bounded fresh CLI scope](dxball-cli-first-paddle-return-5632-20261214.md)
+reached first play and sent one native serve. Its first post-serve frame showed
+score 10, one removed brick and one fewer reserve-paddle icon, with the ball
+resting again. The scope stopped on life-loss indication/ambiguity, before any
+paddle-placement input. Descent/contact/ascent were not captured; the requested
+player-controlled return is UNKNOWN. CLI defaults and all 48 original payload
+pins were preserved; native exit/EOF and both Worker joins were verified.
