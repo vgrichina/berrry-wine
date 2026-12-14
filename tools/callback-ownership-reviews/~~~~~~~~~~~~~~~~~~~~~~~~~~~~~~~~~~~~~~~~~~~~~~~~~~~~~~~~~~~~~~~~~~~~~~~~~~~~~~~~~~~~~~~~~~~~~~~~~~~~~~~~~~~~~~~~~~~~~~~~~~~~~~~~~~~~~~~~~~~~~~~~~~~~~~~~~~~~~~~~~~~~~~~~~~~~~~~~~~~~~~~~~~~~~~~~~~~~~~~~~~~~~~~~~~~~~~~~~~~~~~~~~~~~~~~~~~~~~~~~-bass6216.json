@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "28acfe865def6507c3ba06a73b6faf7503f6da45bddf4ff80fdfb72f2be2b888",
+      "sha256": "68fda2d754da828e76e5f224a1af757ff131cf293304ea11bc46789f55e6658e",
+      "reason": "BASSMusicFloat6216: reviewed exact synchronous FLOAT additions only: _copyPcmToAudioBuffer decodes internal stereo IEEE754LE32 voices once without integer quantization/clip; _measurePcmPeak reads the same format for display; _bassPumpOne derives its existing 4096-frame lookahead byte bound from format; _bassControl opens 32-bit FLOAT voices. No new callback, timer, guest EIP entry, continuation or ownership authority. Existing source scheduling, pause/stop/free, graph retirement, chunk release and snapshot reconstruction use the same voice lifetime and byte-derived durations. FLOAT format is plain record data; absent PCM16 schema remains exact. Authored checked PE TIDs1..16/flag matrix/private destroyed load inputs/ALL literal output/consumer stereo-overrange/pendingSD+liveNNA snapshot/stopfree pass; historical 32 host cases/544 whole checkpoints compare entire production audio snapshot and all PCM with no test-side exclusions. Existing general callback ownership qualification remains pending. Evidence bass-music-float-output-20261214T6216."
+    }
+  ]
+}
