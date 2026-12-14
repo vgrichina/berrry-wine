@@ -2460,7 +2460,8 @@ class DosSession {
       // decides the L1 case is asked first: every test in this loop only
       // reads, so their order does not change what it does, only what an
       // ordinary slice pays (one read instead of eight host calls).
-      if (!fromUop && (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') > 0)) return;
+      // (The module answers it in one call: emit.js uop_fellin.)
+      if (!fromUop && !ex.uop_fellin()) return;
       if (ex.get_smc() || (ex.get_ifarm && vm.raw('ifarm')) || this.machine.sliceCut >= 0) return;
       if (ex.mget_pm_xfer_stop && ex.mget_pm_xfer_stop()) return;
       if (vm.get('cs') !== cs || ex.get_cr0() < 0) return;
@@ -2477,7 +2478,7 @@ class DosSession {
       } else {
         // L1 fell into a held head (GO_SYN's miss). With budget left this is
         // an early handback either way; with it spent, L1 alone would not stop.
-        if (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') > 0) return;
+        if (!ex.uop_fellin()) return;
         const enter = u.at(gip, codeBase, mask, d32, ip32);
         if (!enter) return;
         this.uopChains = (this.uopChains || 0) + 1;

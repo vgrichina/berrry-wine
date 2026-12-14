@@ -647,6 +647,147 @@ fixed JS and compile warm-up in a 13-second window, which neither a cheaper
 first build nor a wasm optimizer removes. Paying it back needs a longer
 window or a tier whose install costs no JS warm-up at all.
 
+## Seventh round: logic into wasm
+
+December 13 (agent toyvm-wasm). Evidence: `scratch/runs/20261213-toyvm-wasm/`
+(`ab-s2/` and `ab-s3/` rows and summaries, `tests-s1/` to `tests-s3/` the
+exactness set, `native/` arm64 and x64 listings of the new functions).
+
+The owner's rule for the toy VM: logic belongs in wasm. The host's JS may
+only emit new wasm bytes (the JIT compile). This round moved the tier's
+most frequent questions into the L1 module, in order of how often they run.
+The bar was "exact and no slower", not "faster".
+
+**The control page** (`isa.UOP_CTL`). This is the last 1 MB of the µop
+tail, and the E1 arena now ends where it starts. It holds:
+- the head table;
+- the held blocks' patched words;
+- the profile window's samples, in first-seen order;
+- the guard list;
+- each head's image: its byte ranges, the bytes it was built from, and
+  which of those bytes count.
+
+`uop-live.js` writes the tables when something changes: a head, a hold, a
+build, or a window. The module's `uop_*` functions (`emit.js`
+`UOP_CTL_FUNCS`) answer every question from these tables.
+
+| step | runs | what moved | JS calls before -> after |
+|---|---|---|---|
+| 1 | every slice | `at()`: the held blocks' word check (`keep`), then the head lookup (`uop_at`). `uopChain`'s fall-in test (`uop_fellin`). Window sampling and the slice count (`uop_sample`; JS drains the list when it fills and when the window closes). `resume()` reads its exit first. | `get_cr0` + `Map`/array walk + string key -> 1; 2 `raw` -> 1; `raw('ip')` + `Map` -> 1 |
+| 2 | every entry | `current()`, the byte compare (`uop_current`). `guard`/`unguard`, the code bits and the self-modify narrowing (`uop_guard`/`uop_unguard`). | per-byte JS loops -> 1 call each |
+| 3 | every entry | `enterOver`'s machine state in (`uop_enter_in`: paging, `$steps`, flags word, linmask, spm, shmask, smc) and out (`uop_enter_out`: steps, flags, gip) | 7 -> 1 in, 3 -> 1 out |
+
+All three steps are exact:
+- **What JS still does on these paths.** `keep()` runs only when
+  `uop_at` returns -1. It patches the blocks that are still held. A block
+  that is no longer held leaves the list for good: `dropProgs` clears
+  `live`, flushes clear every program's `live`, and arena resets only
+  count up.
+- **Samples.** They keep their first-seen order, so `rankSamples` sees the
+  same `Map` it saw before.
+- **Heads without an image.** A head whose image does not fit keeps the JS
+  loops (`img` -1). Chained runs (`allRP@chain`) also keep `guardAll`.
+- **Tests.** The exactness set (`wasm-asm`, `uop-irq`, `uop-live`,
+  `uop-only`, `uop`, `uop-locals`, `paged-compiled`) returns rc=0 on the
+  box after each step.
+- **Games.** Every A/B arm ends with the same RAM hash and dispatch count
+  as `off`.
+
+**A/B, steps 1+2** (box, 4-core x86-64, `ab2.js`, 3 interleaved reps,
+median, Duke3D 6 reps for `off` and loopfn; `base:` is cf65fec57):
+
+| instructions:u (G), new / base | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| `off` | 50.41 / 50.41 | 26.50 / 26.50 | 24.69 / 25.05 | 26.88 / 26.89 | 91.91 / 91.83 | 34.40 / 34.40 |
+| `all` (E1) | 65.87 / 68.22 (**-3.4%**) | 23.33 / 23.27 (+0.3%) | 24.85 / 24.71 (+0.6%) | 27.04 / 27.19 | 92.32 / 92.19 (+0.1%) | 34.41 / 34.42 |
+| `all@loopfn` | 53.06 / 53.21 (-0.3%) | 16.41 / 16.53 (-0.7%) | 25.15 / 25.21 | 27.17 / 27.19 | 92.18 / 92.25 | 34.42 / 34.42 |
+
+- E1's DOOM gain comes from its many more slices and entries: 1.0M
+  handbacks and 43k entries, against loopfn's 0.4M and 14k.
+- Duke3D's `off` still has two modes, 24.35G and 24.9G. Its ±0.6% is
+  inside that spread.
+- Host CPU moved by up to ±15% between identical `off` arms in this
+  session, so it decides nothing here.
+
+**A/B, step 3** (same method; `base:` is steps 1+2):
+
+| instructions:u (G), new / base | DOOM | Tyrian | Duke3D | Scorch | Quake | Jazz |
+|---|---|---|---|---|---|---|
+| `off` | 50.36 / 50.26 | 26.50 / 26.51 | 24.55 / 24.40 | 26.87 / 26.88 | 91.88 / 91.95 | 34.26 / 34.41 |
+| `all` (E1) | 65.67 / 65.73 | 23.06 / 22.95 (+0.5%) | 25.13 / 25.07 | 27.16 / 27.06 | 92.14 / 92.29 | 34.41 / 34.41 |
+| `all@loopfn` | 52.85 / 53.03 (-0.3%) | 16.06 / 16.14 (-0.5%) | 25.10 / 24.51 | 27.05 / 27.17 | 92.15 / 92.17 | 34.41 / 34.42 |
+
+- Duke3D's loopfn reps fall in the same two modes as its `off` reps: new
+  4 of 6 near 25.15G, base 3 of 6. Compared mode for mode they differ by
+  +0.1-0.3%.
+- The loopfn arm's DOOM loss against L1 in this session: +4.9%, against
+  +5.8% at the end of round six. Tyrian is -39.4%.
+
+**Default decision: all three steps land.** They are exact and no slower
+on all six games. Their gains are small, as expected: the tier's per-slice
+and per-entry JS was about 0.9% of DOOM's samples in round six (`at`
+0.35%, the hook's `step` 0.27%, `current` 0.10%, `keep`/`uopChain`/
+`guardAll` 0.15%). loopfn stays opt-in. DOOM's loss is still the warm-up
+of the tier's JS and the loop functions' compiles, which runs once per
+build, not per slice.
+
+**Native code** (`native/`, `tools/wasm-native.js --index=N` on the module
+from `scripts/toyvm-wasm-dump.js`; arm64 on the laptop, x64 on the box,
+V8 TurboFan and SpiderMonkey Ion):
+- `uop_at`: neither engine bounds-checks (guard-page memory). TurboFan
+  unrolls the held-block loop 4x: per block, four loads, two `ccmp` and a
+  branch. Ion keeps one loop with an interrupt check per iteration.
+- The other functions are straight loops over the image or the list, with
+  no calls except `$flags_word`/`$flags_put`, which TurboFan inlines into
+  `uop_enter_in`.
+
+- On x64 TurboFan also unrolls `uop_at` 4x with no bounds checks. The
+  three compares are joined with `i32.or`, though, which comes out as
+  `setne`/`movzbl`/`or` chains with two dead reloads, where arm64 uses
+  `ccmp`. That costs a few instructions per held block, and a run holds a
+  handful of blocks.
+- Sizes in instructions (V8 / Ion), x64:
+
+  | function | V8 | Ion |
+  |---|---|---|
+  | `uop_at` | 301 | 86 |
+  | `uop_fellin` | 22 | 13 |
+  | `uop_sample` | 104 | 55 |
+  | `uop_current` | 145 | 50 |
+  | `uop_guard` | 166 | 57 |
+  | `uop_unguard` | 264 | 134 |
+  | `uop_enter_in` | 96 | 39 |
+  | `uop_enter_out` | 19 | 23 |
+
+**What is left in JS, and why.**
+- **The slice loop itself** (`DosSession.step`). It is the harness every
+  arm runs, L1's included. The tier adds about 3 wasm calls per slice to
+  it.
+- **Per window** (every 2M dispatches in 20M):
+  - `rankSamples` attributes the samples to blocks over the code cache's
+    JS block index.
+  - The cold gate's `credit`/`warm` and the pick are arithmetic over a few
+    dozen records.
+  - Moving them needs the block index in the arena first.
+- **Per install or build**:
+  - `hold`/`release` walk the code cache's JS program records.
+  - `discover`, the optimizer passes (`uop-opt.js`), the lowering and
+    `loopfnWat` work on JS object IR.
+  - Porting `constprop` and `forwardFlags` means an arena encoding of that
+    IR and its passes as wasm functions. Each would need to be proven
+    byte-identical on the 850-op set and the 37 dumped modules.
+  - Round six showed that DOOM's loss does not depend on the passes: with
+    no passes at all, DOOM is +5.4%.
+  - This is the largest piece left, and it is a port, not a fix.
+- **The entry closure's statistics and judging** (`entries`, `steps`,
+  bails, demotion). They run once per entry and decide a demotion in JS.
+  The counters could live on the control page, but the demotion itself
+  touches the code cache.
+- **The loop function's call.** It is a separate module. Calling it from
+  L1 with no JS between needs a shared funcref table (`call_indirect`).
+  That would also make an entry from L1's jump table possible, which is
+  "entering a loop function directly from L1" under Not done.
+
 ## Levers, ranked
 
 Gain is host CPU vs the right baseline, with the optimizer's time counted.
@@ -669,6 +810,7 @@ is worse.
 | 8 | every vreg a wasm local, one function per program (`straight`) | instead of `all` | **+134%** | -1.7% | -4.8% | - | background compile, 48 modules | exact | no: large functions spill |
 | 9 | every vreg a wasm local, one small function per loop (`loopfn`, round 2) | instructions vs L1, `all` beside it | +15.1% (`all` +13.5%) | +1.7% (+4.3%) | **-39.0%** (-18.0%) | no heads | background compile | same as `all` | opt-in: wins only on Tyrian |
 | 10 | cold-head gate on loopfn (`coldSteps` 30k, round 6) | instructions vs L1, ungated beside it | +5.8% (+10.1%) | +2.9% (+2.1%, in noise) | **-39.2%** (-34.2%) | no heads | 12 builds instead of 15 (DOOM) | exact | loopfn's default; loopfn itself stays opt-in |
+| 11 | the tier's per-slice and per-entry questions in the L1 module (`uop_*`, round 7) | instructions vs the round-6 tree, loopfn | -0.6% (steps 1-3) | in noise | -1.2% | -0.5% | none | exact | landed (the owner's rule: logic in wasm) |
 
 Native code says why lever 8 loses (`native/native-summary.txt`; arm64,
 laptop, V8 and SpiderMonkey). The straight function for DOOM's 15-instruction
