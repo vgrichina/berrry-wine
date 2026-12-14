@@ -158,7 +158,14 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   };
   run = path.resolve(run); fs.mkdirSync(run, {recursive: true});
   const receiptPath = path.join(run, 'receipt.json');
-  if (fs.existsSync(receiptPath)) throw Error('receipt already exists: ' + receiptPath);
+  const pendingReceipt = receiptPath + '.pending';
+  // Unknown pending publication is spent too, including dangling symlinks.
+  // Never recover another owner's scope by removing its files.
+  for (const [file, label] of [[receiptPath, 'receipt'], [pendingReceipt, 'pending receipt']]) {
+    try { fs.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error(label + ' already exists: ' + file);
+  }
   const available = availableLevel();
   level = level || process.env.NATIVE_SUPERVISE_LEVEL || available;
   if (!LEVELS.includes(level)) throw Error('unknown level ' + level);
@@ -177,6 +184,14 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     if (senderAudit) childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT = senderAudit.path;
     else delete childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT;
   }
+  // Reserve after option validation, before child creation. This persistent
+  // claim is never unlinked: completion, spawn failure and abandoned owners
+  // all spend the scope. A caller may precreate the enclosing run directory.
+  const claimFd = fs.openSync(path.join(run, '.native-supervise.claim'), 'wx', 0o600);
+  try {
+    fs.writeFileSync(claimFd, JSON.stringify({lifecycleGeneration, receiver, startedAt}) + '\n');
+    fs.fsyncSync(claimFd);
+  } finally { fs.closeSync(claimFd); }
   const child = cp.spawn(argv[0], argv.slice(1), {detached: true, stdio, env: childEnv, cwd});
   const pgid = child.pid;
   const events = [];
@@ -355,11 +370,13 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     leaked: leaked.length ? leaked : false, pollError, events, platform: process.platform,
     disk: diskState,
   };
-  const pendingReceipt = receiptPath + '.pending';
   const receiptFd = fs.openSync(pendingReceipt, 'wx');
   try { fs.writeFileSync(receiptFd, JSON.stringify(receipt, null, 2) + '\n'); fs.fsyncSync(receiptFd); }
   finally { fs.closeSync(receiptFd); }
-  fs.renameSync(pendingReceipt, receiptPath);
+  // Atomic no-replace publication; rename would overwrite an existing receipt.
+  // On collision leave both the unknown terminal file and our pending intact.
+  fs.linkSync(pendingReceipt, receiptPath);
+  fs.unlinkSync(pendingReceipt);
   const directoryFd = fs.openSync(run, 'r');
   try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
   if (leaked.length) { const e = Error('processes survived the cleanup deadline: ' + leaked.join(',')); e.receipt = receipt; throw e; }

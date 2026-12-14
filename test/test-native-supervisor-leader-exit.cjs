@@ -6,9 +6,100 @@ const c = require('../tools/native-supervisor-common.cjs');
 const groups = require('../tools/native-supervisor-group-custody.cjs');
 const supervisor = path.resolve(__dirname, '../tools/forsaken-supervisor.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const guard = () => { const s = fs.statfsSync('/home'); assert(s.bavail * s.bsize >= 6000000000, '6GB free disk required'); };
+const FLOOR = 1500000000, HEADROOM = 16 * 1024 * 1024;
+// Whole-route bound: 20 Node processes including this parent, three control
+// children, sibling, three (supervisor/watchdog/leader/descendant) groups and
+// ordinary supervisor/watchdog/command. Each gets <=256KiB file writes,
+// <=64 filesystem creations (4KiB each), and <=64KiB per output pipe.
+// 20 * (256+256+128)KiB = 12.5MiB; 16MiB also covers directories/rounding.
+// This reserves the FULL remaining bound at every sample, never credits deletes.
+function resourceDecision(free) {
+  assert(Number.isSafeInteger(free) && free >= FLOOR + HEADROOM,
+    'fixture disk resource admission requires 1.5GB floor plus 16MiB output headroom');
+}
+let resources = null;
+function guard() {
+  const rows = ['/home', os.tmpdir()].map(file => {
+    const s = fs.statfsSync(file);
+    resourceDecision(s.bavail * s.bsize);
+    return { file, bsize: s.bsize, bavail: s.bavail, blocks: s.blocks, free: s.bavail * s.bsize };
+  });
+  resources?.observe(rows);
+  return rows;
+}
+// Fixture-only preload follows the real supervisor and watchdog through their
+// ordinary spawn path. Production code and its global disk policy stay intact.
+function installResourceBounds() {
+  if (resources) return resources;
+  let samples = 0, first = null, last = null, minimum = null;
+  let fileBytes = 0, creations = 0, stdoutBytes = 0, stderrBytes = 0;
+  resources = { observe(rows) {
+    samples++; first ??= rows; last = rows;
+    if (!minimum || rows.some(r => r.free < Math.min(...minimum.map(x => x.free)))) minimum = rows;
+  }, summary() { return { pid: process.pid, samples, first, last, minimum, fileBytes, creations,
+    stdoutBytes, stderrBytes, floor: FLOOR, headroom: HEADROOM }; } };
+  guard(); // before any hook can create a child, directory, file or output
+  const charge = bytes => { guard(); fileBytes += bytes; assert(fileBytes <= 256 * 1024, 'bounded fixture file output'); };
+  const creation = () => { guard(); assert(++creations <= 64, 'bounded fixture filesystem creations'); };
+  for (const name of ['mkdirSync', 'mkdtempSync']) {
+    const original = fs[name]; fs[name] = function(...args) { creation(); return original.apply(this, args); };
+  }
+  const open = fs.openSync;
+  fs.openSync = function(file, flags, ...args) {
+    assert.equal(typeof flags, 'string', 'fixture uses explicit string open flags');
+    if (/[wa+]/.test(flags)) creation();
+    return open.call(this, file, flags, ...args);
+  };
+  for (const name of ['writeFileSync', 'writeSync']) {
+    const original = fs[name];
+    fs[name] = function(file, data, ...args) {
+      // Conservative: count the whole input, even for an offset/length write;
+      // Node versions that delegate writeFileSync to writeSync count it twice.
+      charge(typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength);
+      return original.call(this, file, data, ...args);
+    };
+  }
+  for (const name of ['renameSync', 'linkSync']) {
+    const original = fs[name]; fs[name] = function(...args) { creation(); return original.apply(this, args); };
+  }
+  for (const name of ['spawn', 'spawnSync']) {
+    const original = cp[name]; cp[name] = function(...args) {
+      guard();
+      // Requiring the actual entry file as a preload would cache it before
+      // Node executes main. Fixture children install at their own entry instead.
+      if (args[1]?.includes(__filename)) {
+        const options = args[2] || {}, env = { ...(options.env || process.env) };
+        env.NODE_OPTIONS = (env.NODE_OPTIONS || '').replace('--require=' + JSON.stringify(__filename), '').trim();
+        args[2] = { ...options, env };
+      }
+      return original.apply(this, args);
+    };
+  }
+  for (const name of ['stdout', 'stderr']) {
+    const stream = process[name], write = stream.write;
+    stream.write = function(data, ...args) {
+      guard();
+      const bytes = typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength;
+      if (name === 'stdout') stdoutBytes += bytes; else stderrBytes += bytes;
+      assert((name === 'stdout' ? stdoutBytes : stderrBytes) <= 64 * 1024, 'bounded fixture ' + name);
+      return write.call(this, data, ...args);
+    };
+  }
+  return resources;
+}
+module.exports = { resourceDecision, guard };
+if (require.main === module || process.env.NATIVE_LEADER_BOUNDED_5756 === '1') {
+  guard();
+  process.env.NATIVE_LEADER_BOUNDED_5756 = '1';
+  const preload = '--require=' + JSON.stringify(__filename);
+  if (!(process.env.NODE_OPTIONS || '').includes(preload))
+    process.env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' ' + preload).trim();
+  installResourceBounds();
+}
 
-if (process.argv[2] === 'descendant') {
+if (require.main !== module) {
+  // Test-only resource decisions can be tested without creating any fixture.
+} else if (process.argv[2] === 'descendant') {
   process.on('SIGTERM', () => {});
   process.stdout.write('descendant stdout ready\n');
   process.stderr.write('descendant stderr ready\n');
@@ -22,8 +113,10 @@ if (process.argv[2] === 'descendant') {
   setTimeout(() => process.exit(91), 12000);
 } else {
   (async () => {
-    await fixtureControls();
-    if (process.argv[2] !== '--fixtures-only') await main();
+    try {
+      await fixtureControls();
+      if (process.argv[2] !== '--fixtures-only') await main();
+    } finally { console.log(JSON.stringify({ case: 'fixture-resource-samples', ...resources.summary() })); }
   })().catch(e => { console.error(e); process.exitCode = 1; });
 }
 
@@ -82,7 +175,7 @@ function reportFailure(primary, errors) {
 
 async function until(predicate, ms, label) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (predicate()) return; await sleep(20); }
+  while (Date.now() < end) { guard(); if (predicate()) return; await sleep(20); }
   throw Error('bounded wait failed: ' + label);
 }
 function killIdentity(info) {
@@ -95,6 +188,24 @@ function running(info) {
     if (c.token(info.pid) !== info.startToken) return false;
     return fs.readFileSync(`/proc/${info.pid}/stat`, 'utf8').split(') ').pop().split(' ')[0] !== 'Z';
   } catch (e) { if (['ENOENT', 'ESRCH'].includes(e.code)) return false; throw e; }
+}
+function ownedWriteSummary(root) {
+  const files = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else {
+        const bytes = fs.statSync(file).size;
+        assert(bytes <= 256 * 1024, 'bounded owned metadata/log file');
+        files.push({ name: path.relative(root, file), bytes });
+      }
+    }
+  }
+  walk(root);
+  assert(files.length <= 20 * 64);
+  assert(files.reduce((sum, f) => sum + f.bytes, 0) <= 20 * 256 * 1024);
+  console.log(JSON.stringify({ case: 'owned-write-bound', files }));
 }
 async function fixtureControls() {
   guard();
@@ -188,7 +299,7 @@ async function fixtureControls() {
     cleanupOwned({ outputs: [], identities: [], children }, finalErrors);
     try { await until(() => children.every(item => item.closed), 14000, 'control fixtures retired'); }
     catch (e) { finalErrors.push(e); }
-    try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { finalErrors.push(e); }
+    try { ownedWriteSummary(root); fs.rmSync(root, { recursive: true, force: true }); } catch (e) { finalErrors.push(e); }
     reportFailure(first, finalErrors);
   }
 }
@@ -320,7 +431,7 @@ async function main() {
       await until(() => children.every(x => x.closed) && identities.every(info => !running(info)), 14000, 'owned fixtures retired');
       await Promise.all(children.map(x => x.waited));
     } catch (cause) { errors.push(new Error('cleanup: fixture retirement', { cause })); }
-    try { fs.rmSync(root, { recursive: true, force: true }); }
+    try { ownedWriteSummary(root); fs.rmSync(root, { recursive: true, force: true }); }
     catch (cause) { errors.push(new Error('cleanup: remove ' + root, { cause })); }
   }
   reportFailure(primary || deadlineFailure, errors);
