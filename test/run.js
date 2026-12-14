@@ -5566,7 +5566,7 @@ async function main() {
   const inputConsumptionTrace = createInputConsumptionTrace({
     enabled: TRACE_INPUT_DISPATCH, logs,
     snapshot: () => ({ batch: tickState.batch, guestMs: guestClock.publish(),
-      clock: guestClock.realTicks ? 'real' : 'batch',
+      clock: guestClock.realTicks ? 'real' : batchClock.service ? 'service' : 'batch',
       lastGuestTick: inputConsumptionTrace.lastGuestTick }),
   });
   guestClock.ticks = inputConsumptionTrace.observeTicks(guestClock.ticks);
