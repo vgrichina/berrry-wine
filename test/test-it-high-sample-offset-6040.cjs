@@ -121,7 +121,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     const {p,s}=voice({...opt,rows:[[sa(1,60,1)],[cell(7,4,72)]]});p.advance(s.advance({maxTicks:1}).events);const before=plain(p.getState());
     assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
-  for(const bits of [2,4,6]) {const raw=moduleBytes({samples:[{pcm:wave(257),loop:null}]}),h=require('../lib/it-instrument-decoder').loadITInstrumentTable(raw);raw[h.sampleOffsets[0]+18]|=bits;assert.throws(()=>api.createRenderer(raw,8000),e=>e.code==='UNSUPPORTED');}
+  for(const bits of [14,4,6]) {const raw=moduleBytes({samples:[{pcm:wave(257),loop:null}]}),h=require('../lib/it-instrument-decoder').loadITInstrumentTable(raw);raw[h.sampleOffsets[0]+18]|=bits;assert.throws(()=>api.createRenderer(raw,8000),e=>e.code==='UNSUPPORTED');}
   {const raw=moduleBytes({samples:[{pcm:wave(257),loop:null}]}),h=require('../lib/it-instrument-decoder').loadITInstrumentTable(raw);raw.writeUInt32LE(4194305,h.sampleOffsets[0]+48);assert.throws(()=>api.createRenderer(raw,8000),e=>e.code==='LIMIT');}
   for(const parameter of [-1,256,1.5,NaN]) {
     const {p,s}=voice({rows:[[sa(1)]]}),ticks=s.advance({maxTicks:1}).events,before=plain(p.getState());ticks[0].commands[0].parameter=parameter;

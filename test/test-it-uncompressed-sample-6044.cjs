@@ -59,7 +59,7 @@ function literalSuite(d=decoder, large=true) {
   }
   const edit=(fn,o)=>{const b=literal();fn(b,new DataView(b.buffer),196);return load(b,o);};
   for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,v,h)=>b[h+46]=cvt),'UNSUPPORTED');
-  for(const flags of [11,5,7])bad(()=>edit((b,v,h)=>b[h+18]=flags),'UNSUPPORTED');
+  for(const flags of [15,5,7])bad(()=>edit((b,v,h)=>b[h+18]=flags),'UNSUPPORTED');
   for(const ptr of [0,192,196,275])bad(()=>edit((b,v,h)=>v.setUint32(h+72,ptr,true)),'INVALID');
   for(const ptr of [281,282,0xffffffff])bad(()=>edit((b,v,h)=>v.setUint32(h+72,ptr,true)),'TRUNCATED');
   bad(()=>edit((b,v,h)=>v.setUint32(h+48,0xffffffff,true)),'LIMIT');
