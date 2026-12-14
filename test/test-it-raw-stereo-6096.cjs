@@ -115,7 +115,7 @@ function mutants(){
     ['it-sample-decoder','extent','if (s.channels === 2) range(s.dataOffset, bytes, v.byteLength);','if (s.channels === 2) range(s.dataOffset, bytes / 2, v.byteLength);'],
     ['it-sample-decoder','cap','decodedBytes += bytes;','decodedBytes += bytes / s.channels;'],
     ['it-sample-decoder','plane alias','s.pcmChannels = [new PCM(s.length), new PCM(s.length)];','s.pcmChannels = [new PCM(s.length)]; s.pcmChannels[1] = s.pcmChannels[0];'],
-    ['it-pcm-mixer','divisor','s.bits === 16 ? 32768 : 128','s.bits === 16 ? 32767 : 127'],
+    ['it-pcm-mixer','divisor',': s.pcm[index] / (s.bits === 16 ? 32768 : 128)',': s.pcm[index] / (s.bits === 16 ? 32767 : 127)'],
     ['it-pcm-mixer','crossfeed','s.pcmRight[index] /','s.pcm[index] /'],
     ['it-pcm-mixer','pan twice','unitR * v.volume : amplitude','unitR * v.volume * v.pan / 256 : amplitude'],
     ['it-pcm-mixer','ramp','v.lastR = unitR * v.gainR;','v.lastR = unit * v.gainR;'],

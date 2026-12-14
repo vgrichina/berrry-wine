@@ -127,7 +127,7 @@ function mutants() {
     ['it-sample-decoder','extent','if (s.bits === 16) range(s.dataOffset, bytes, v.byteLength);','if (s.bits === 16) range(s.dataOffset, s.length, v.byteLength);'],
     ['it-sample-decoder','byte budget','decodedBytes += bytes;','decodedBytes += s.length;'],
     ['it-sample-decoder','work','charge(work, s.length);\n          // File offsets','/* missing word work */\n          // File offsets'],
-    ['it-pcm-mixer','denominator','s.bits === 16 ? 32768 : 128','s.bits === 16 ? 32767 : 128'],
+    ['it-pcm-mixer','denominator',': s.pcm[index] / (s.bits === 16 ? 32768 : 128)',': s.pcm[index] / (s.bits === 16 ? 32767 : 128)'],
     ['it-pcm-mixer','last gain','v.lastL = unit * v.gainL;','v.lastL = s.pcm[index] / 128 * v.gainL;'],
     ['it-pcm-mixer','tail','tails[k] += v.lastL * a;','tails[k] += v.lastL * a / 256;'],
     ['it-pcm-mixer','private copy','new Int16Array(s.pcm) : new Int8Array(s.pcm)','s.pcm : new Int8Array(s.pcm)'],

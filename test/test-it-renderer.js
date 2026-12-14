@@ -192,7 +192,7 @@ function suite(r = api, vapi = require('../lib/it-voice-state')) {
   p=make({}, {maxFrames:1,maxTotalFrames:1});bad(()=>p.render(2),'INVALID');p.render(1);bad(()=>p.render(1),'LIMIT');
   for(const n of [-1,NaN,Infinity,1.5])bad(()=>make().render(n),'INVALID');
   for(const [k,hi] of Object.entries(r.LIMITS))bad(()=>make({},{[k]:hi+1}),'INVALID');
-  bad(()=>make({},{interpolation:'linear'}),'UNSUPPORTED');bad(()=>r.createRenderer(new Uint8Array(0),8000));
+  bad(()=>make({},{interpolation:'sinc'}),'UNSUPPORTED');bad(()=>r.createRenderer(new Uint8Array(0),8000));
   bad(()=>r.createRenderer(new Uint8Array(new SharedArrayBuffer(200)),8000),'UNSUPPORTED');
   for(const extra of [cell(26,1,60,1),cell(19,0xc1,60,1),cell(null,null,60,1,203),cell(26,2,60,1)]) {
     p=make({rows:[[extra]]});assert.throws(()=>p.render(1),e=>e.code==='UNSUPPORTED'&&e.context.order===0&&e.context.row===0&&e.context.channel===0);
