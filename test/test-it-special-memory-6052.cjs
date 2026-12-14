@@ -36,7 +36,7 @@ function direct(api=require('../lib/it-voice-effects')) {
   }
   // Validation is pure, including unsupported recalls from a hypothetical
   // external memory. An invalid row cannot seed memory or change earlier hosts.
-  for(const p of [1,0x20,0x33,0x70,0x7f,0x92,0x9e,0xc0,0xc1,0xf0]) {
+  for(const p of [1,0x20,0x33,0x70,0x7f,0x92,0x9e,0x71,0x72,0xf0]) {
     const e=api.createVoiceEffects(13),cs=owned(),before=plain(e.getState());
     assert.throws(()=>e.advance(tick([event(0x8f),event(p,1)]),cs,[]),x=>x.code==='UNSUPPORTED');
     const after=plain(e.getState());after.status=before.status;assert.deepEqual(after,before);
@@ -125,7 +125,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     const c=core(),t=tick([special(0x8f)]);t.commands[0].applied=applied;t.commands[0].muted=true;
     c.advance([t]);const o=c.advance([tick([special(0,60,1,0,64)],1)]).outputs[0];assert.equal(fg(o).pan,applied?255:128);
   }
-  for(const p of [0x33,0x70,0x7f,0x92,0xc0,0xc1]) {
+  for(const p of [0x33,0x70,0x7f,0x92,0x71,0x72]) {
     const c=core(),before=plain(c.getState());assert.throws(()=>c.advance([tick([special(0x8f),special(p,60,1,1,64)])]),x=>x.code==='UNSUPPORTED');
     const after=plain(c.getState());after.status=before.status;assert.deepEqual(after,before);
   }
