@@ -312,6 +312,7 @@
   "lib/named-event-authority.js#events": "unclassified",
   "lib/named-event-authority.js#heapProcesses": "unclassified",
   "lib/named-event-authority.js#refs": "unclassified",
+  "lib/named-event-authority.js#retirements": "threads",
   "lib/named-event-authority.js#results": "unclassified",
   "lib/named-event-authority.js#waits": "unclassified",
   "lib/native-fault-latch.js#instances": "unclassified",

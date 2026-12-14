@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "318260282c73ad0ad40285a4086395bf6ca6c71f49bd74b17ba7272f9c6a8e75",
+      "sha256": "02a0858b5d41992da8915ce224b7dce0c93f57fb13d6aaebe67cbc540b4f771b",
+      "reason": "CliAuthorityRetirement5544: existing guest callback invocation, owner/incarnation/generation fences, snapshot parts/refusals and synchronous named-event lease release remain unchanged. Manager close now returns its retained client Worker termination; the CLI-only process barrier fences new namespace admission, joins all owned client retirements including failed construction and shared-heap transport, then drains and joins only its privately owned server. Inherited authorities are not terminated. Reset and reinit follow successful joins; rejected retirement retains its admission fence. Existing GuestThreadHost Stop is awaited by the CLI before namespace retirement, native-child/memory completion and final EOF. Authored public guest serial/parallel/cooperative exits, cancellation/error, inherited native children, real constructor-labelled joins, synchronous lease/wait teardown and stale/admission controls substantiate the change; no callback admission or guest exit is fabricated."
+    }
+  ]
+}

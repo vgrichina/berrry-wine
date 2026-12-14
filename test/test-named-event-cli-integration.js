@@ -26,9 +26,15 @@ const start = cli.indexOf('  const win32ThreadId = () => threadManager.currentWi
 const end = cli.indexOf('  // Check if a DLL file exists', start);
 assert(start >= 0 && end > start);
 const forkLaunchers = require('./named-event-cli-forks').cliForkLaunchers(cli);
+const managers = new Set();
+async function closeManagers() {
+  for (const manager of managers) await manager.closeNamedEventAuthority?.();
+  await ThreadManager.retireNamedEventInfrastructure?.();
+}
 function provider() {
   const memory = new WebAssembly.Memory({ initial: 2, maximum: 2, shared: true });
   const manager = new ThreadManager({}, memory, { exports: { get_sync_table: () => 0 } }, () => ({}));
+  managers.add(manager);
   const ctx = { exports: { get_sync_msg_depth: () => 0 } }, h = {};
   new Function('h', 'threadManager', 'memory', 'readSyncObjectName', 'ctx', cli.slice(start, end))
     (h, manager, memory, readSyncObjectName, ctx);
@@ -103,17 +109,20 @@ async function main() {
   assert.equal(p.h.wait_single(manual, 0), 258);
   assert.equal(await b.ask({ op: 'acquire', name: 'manual' }), 258);
   const again = create('manual', 0, 1);
-  assert.equal(again, (manual | 0x80000000) >>> 0);
+  if (baseline) assert.equal(again, (manual | 0x80000000) >>> 0);
+  else assert.notEqual(again & 0x7fffffff, manual, 'each CreateEvent owns a separate public lease');
+  const retained = baseline ? manual : again & 0x7fffffff;
   assert.equal(p.h.wait_single(again, 0), 0xFFFFFFFF, 'private result tag is not a guest handle');
   assert.equal(p.h.wait_single(manual, 0), 258, 'existing create preserves state');
   assert.equal(p.h.close_event(manual), 1);
-  assert.equal(p.h.set_event(manual), 1, 'partial ref stays live');
-  assert.equal(p.h.wait_single(manual, 0), 0);
-  assert.equal(p.h.wait_single(manual, 0), 0, 'existing create preserves mode');
+  if (!baseline) assert.equal(p.h.set_event(manual), 0, 'closed public lease stays closed');
+  assert.equal(p.h.set_event(retained), 1, 'other public lease stays live');
+  assert.equal(p.h.wait_single(retained, 0), 0);
+  assert.equal(p.h.wait_single(retained, 0), 0, 'existing create preserves mode');
   await a.stop(); await b.stop();
-  assert.equal(p.h.set_event(manual), 1, 'child shutdown does not stop parent namespace');
-  const generation = p.manager._authorityEvents.get(manual).generation;
-  assert.equal(p.h.close_event(manual), 1);
+  assert.equal(p.h.set_event(retained), 1, 'child shutdown does not stop parent namespace');
+  const generation = p.manager._authorityEvents.get(retained).generation;
+  assert.equal(p.h.close_event(retained), 1);
   assert.equal(p.h.open_event(p.name('manual'), 0), 0);
   const recreated = create('manual');
   assert.notEqual(recreated, manual);
@@ -231,8 +240,8 @@ if (process.argv.includes('--connection-failure')) {
 } else if (process.argv.includes('--child')) {
   if (independent) delete process.env.WINE_NAMED_EVENT_ENDPOINT;
   const p = provider(), held = new Map();
-  process.on('message', msg => {
-    if (msg.op === 'stop') { process.disconnect(); return; }
+  process.on('message', async msg => {
+    if (msg.op === 'stop') { await closeManagers(); process.disconnect(); return; }
     try {
       let value;
       if (msg.op === 'endpoint') value = process.env.WINE_NAMED_EVENT_ENDPOINT || null;
@@ -250,4 +259,10 @@ if (process.argv.includes('--connection-failure')) {
     } catch (e) { process.send({ id: msg.id, error: e.message, code: e.code }); }
   });
 } else main().catch(e => { console.error(e); process.exitCode = 1; })
-  .finally(() => { for (const c of children) if (c.exitCode === null) c.kill(); });
+  .finally(async () => {
+    await Promise.all(children.map(c => {
+      if (c.exitCode !== null || c.signalCode !== null) return;
+      return new Promise(resolve => { c.once('close', resolve); c.kill(); });
+    }));
+    await closeManagers();
+  });

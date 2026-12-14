@@ -1848,6 +1848,7 @@ function buildHandlerNameList() {
 
 async function main() {
   return withCliFailureCleanup(async onFailure => {
+  onFailure(() => require('../lib/thread-manager').ThreadManager.retireNamedEventInfrastructure());
   onFailure(()=>readonlyPreparation?.cancel());
   onFailure(()=>desktopPreparation?.cancel());
   // Fail closed before compilation, PE loading or any VFS mutation.
@@ -5800,6 +5801,7 @@ async function main() {
   const { ThreadManager } = require('../lib/thread-manager');
   let threadManager = null;
   onFailure(() => threadManager?.closeNamedEventAuthority());
+  onFailure(() => workerThreadHost?.stop());
 
   // Wire thread/event imports to ThreadManager
   h.create_thread = (startAddr, param, stackSize, creationFlags, threadIdWa, creatorTid) =>
@@ -15090,9 +15092,9 @@ if (VERBOSE) {
     console.log(`Dumped ${imgCount} StretchDIBits source DIBs and ${ctx.dumpSdb.log.length} call records to ${DUMP_SDB}/`);
   }
 
-  if (workerThreadHost) workerThreadHost.stop();
+  if (workerThreadHost) await workerThreadHost.stop();
   if (closeD3DRender) await closeD3DRender();
-  threadManager?.closeNamedEventAuthority();
+  await threadManager?.closeNamedEventAuthority();
   processDesktop.retire();
   // The launcher guest can exit while real child hosts still use its desktop.
   // Keep the authority until those OS processes close their transports.
@@ -15100,6 +15102,9 @@ if (VERBOSE) {
     for (const rec of livePipeChildren) { rec.terminationCode = 1; rec.child.kill(); }
   }
   await Promise.all(pipeChildClosures);
+  nativeTree.close();
+  await processDesktop.close();
+  await ThreadManager.retireNamedEventInfrastructure();
   if (CHILD_MEMORY) {
     if (!terminationSignal && hostExitRequested && !memoryInput.error) {
       const snapshot = memoryChild.capture(ctx.vfs, require('../lib/storage'));
@@ -15110,8 +15115,6 @@ if (VERBOSE) {
     }
     memoryInput.dispose();
   }
-  nativeTree.close();
-  await processDesktop.close();
   if (perfProduction) await perfProduction.complete({
     normalExit: hostExitRequested && !terminationSignal,
     exitCode: memoryGuestExitCode,
@@ -15138,7 +15141,9 @@ main().catch(async e => {
   console.error(e);
   // The threads have to be stopped either way
   // or node waits on them forever and the error above never gets read.
-  if (workerThreadHost) workerThreadHost.stop();
+  if (workerThreadHost) {
+    try { await workerThreadHost.stop(); } catch (error) { console.error('[threads] retirement failed:', error); }
+  }
   if (closeD3DRender) {
     try { await closeD3DRender(); } catch (error) { console.error('[render] retirement failed:',error); }
   }

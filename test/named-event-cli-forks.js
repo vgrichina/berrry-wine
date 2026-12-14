@@ -13,7 +13,7 @@
 const assert = require('node:assert/strict');
 
 const ENV_STATEMENT = 'const env = processDesktop.environment(ThreadManager.namedEventEnvironment());';
-const FORK_STATEMENT = /const child = fork\(__filename, tree \? [\s\S]*?\benv \}\);/g;
+const FORK_STATEMENT = /(?:const )?child = fork\(__filename, tree \? [\s\S]*?\benv \}\);/g;
 
 // The pre-snapshot-tree form (`fork(__filename, args, { ... env: ... })` in
 // one statement), which the --baseline historical controls still read.
@@ -41,7 +41,7 @@ function cliForkLaunchers(cli) {
   return forks.map(statement => (fork, filename, args, ThreadManager) =>
     new Function('fork', '__filename', 'args', 'ThreadManager', 'processDesktop',
       'tree', 'tmp', 'resume', 'inMemory', 'snap',
-      `${ENV_STATEMENT}\n${statement}\nreturn child;`)(
+      `${ENV_STATEMENT}\n${statement.startsWith('const ') ? '' : 'let child;\n'}${statement}\nreturn child;`)(
       fork, filename, args, ThreadManager, processDesktop,
       null, null, null, false, { active: false }));
 }

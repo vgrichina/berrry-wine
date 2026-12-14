@@ -324,7 +324,8 @@ async function readyAnyWat() {
     Buffer.from(`ReadyAny-${process.pid}\0`).forEach((v, i) => e.guest_write8(name + i, v));
     const local = e.ready_create(0, 0) >>> 0, named = e.ready_create(name, 0) >>> 0;
     const duplicate = e.ready_create(name, 1) >>> 0;
-    assert.equal(duplicate, named, 'WAT strips the private existing-object tag');
+    assert.equal(duplicate >>> 31, 0, 'WAT strips the private existing-object tag');
+    assert.notEqual(duplicate, named, 'each CreateEvent owns a separate public lease');
     const pair = (a, b, timeout = -1, all = 0) => {
       e.guest_write32(ptr, a); e.guest_write32(ptr + 4, b);
       return e.ready_many(ptr, all, timeout) >>> 0;
@@ -357,9 +358,10 @@ async function readyAnyWat() {
       assert.equal(pair(named, invalid), 0xffffffff);
       assert.equal(e.ready_single(named), 0, 'invalid later handle also preserves authority signal');
     }
-    assert.equal(e.ready_close(named), 1, 'partial close retains existing reference');
-    e.ready_set(named); assert.equal(pair(local, named), 1);
-    assert.equal(e.ready_close(named), 1);
+    assert.equal(e.ready_close(named), 1, 'close only this public lease');
+    assert.equal(e.ready_set(named), 0, 'closed public lease stays closed');
+    e.ready_set(duplicate); assert.equal(pair(local, duplicate), 1);
+    assert.equal(e.ready_close(duplicate), 1);
     e.ready_set(local);
     assert.equal(pair(local, named), 0xffffffff, 'closed authority handle invalidates entire wait');
     assert.equal(e.ready_single(local), 0);
@@ -371,7 +373,7 @@ async function readyAnyWat() {
     assert.equal(pair(local, manual), 1, 'manual authority event remains signaled');
     assert.equal(tm._authorityWaits?.size || 0, 0, 'ready probes register no blocking continuation');
     console.log('PASS production WAT mixed ready-any API: order, consumption, invalid/closed/tagged handles, manual reset, no-ready rejection');
-  } finally { tm.closeNamedEventAuthority(); }
+  } finally { await tm.closeNamedEventAuthority(); }
 }
 
 async function main() {
