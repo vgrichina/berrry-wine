@@ -24,7 +24,7 @@ async function run(options,index){
  '--wasm='+path.resolve(process.env.QUERY_WASM||'build/wine-assembly.wasm'),'--quiet-api','--quiet-blocks','--no-audio','--no-renderer',
  '--max-seconds=30','--max-batches=1000000000','--vlan-max-waits=1000000000','--stuck-after=0',
  ...(options.memory?['--child-transport=memory']:[]),...(!off?['--trace-api=OutputDebugStringA','--pipe-child-args=--trace-api=OutputDebugStringA']:[])];
- const now=Date.now()/1000,child=spawn(process.execPath,['tools/native-supervise.cjs',path.join(d,'native'),String(now+48),String(now+58),'--grace=2','--disk-path=/home','--disk-min-free=1560000000','--',process.execPath,...argv],{cwd:root,env:{...process.env,WINE_COM_PROTOCOL_DIR:protocol},stdio:['ignore','pipe','pipe']});
+ const now=Date.now()/1000,child=spawn(process.execPath,['tools/native-supervise.cjs',path.join(d,'native'),String(now+48),String(now+58),'--grace=2','--disk-path='+root,'--disk-min-free=1560000000','--',process.execPath,...argv],{cwd:root,env:{...process.env,WINE_COM_PROTOCOL_DIR:protocol},stdio:['ignore','pipe','pipe']});
  let stdout='',stderr='',probe,windowAt;child.stdout.on('data',b=>{
   stdout+=b;
   if(options.isolation&&!probe&&stdout.includes('5380:root:isolation-window')){

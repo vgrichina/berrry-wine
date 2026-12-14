@@ -253,7 +253,7 @@ try {
         require(name) {
           if (name === 'os') return { tmpdir: () => root };
           if (name === '../lib/storage') return storage;
-          if (name === 'crypto' || name === 'node:crypto' || name === '../lib/native-process-tree.cjs') return require(name);
+          if (name === 'crypto' || name === 'node:crypto' || name === '../lib/native-process-tree.cjs' || name === '../lib/native-primary-thread.cjs') return require(name);
           if (name === '../lib/cli-child-executable') return require(name);
           assert.strictEqual(name, 'child_process');
           return { fork(file, args) {
