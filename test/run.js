@@ -4974,7 +4974,7 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
-    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const objectId = resume?.desc.objectId || nativeTree.childId();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
     env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (s.creationFlags & 4 ? 1 : 0));
@@ -5149,7 +5149,7 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
-    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const objectId = resume?.desc.objectId || nativeTree.childId();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
     env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (creationFlags & 4 ? 1 : 0));
