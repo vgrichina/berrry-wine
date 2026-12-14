@@ -158,6 +158,7 @@ function suite(vapi = voice, rapi = renderer) {
   }
   for(const [offset,value] of [[18,1],[22,1],[26,1],[58,128|32]]) {
     bytes=moduleBytes({rows:[[cell(null,null,60,1)]]});const h=loadITInstrumentTable(bytes);bytes[h.instrumentOffsets[0]+offset]=value;
+    if(offset===22) bytes[h.instrumentOffsets[0]+26]=1; // PPS+volume swing still unsupported.
     p=rapi.createRenderer(bytes,8000);assert.throws(()=>p.render(1),e=>e.code==='UNSUPPORTED');
   }
   // Renderer uses REAL decoded RP for stereo PCM; arbitrary chunk partition,
