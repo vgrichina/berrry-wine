@@ -19,7 +19,7 @@ function create({now=Date.now,deadline,maxSamples=1200}={}) {
       owner??={instance:s.instance,tid:s.tid,schedulerTid:s.schedulerTid,object:s.object};
       const b=s.bounds,c=s.coords;
       if(!Array.isArray(b)||b.length!==4||!b.every(Number.isInteger)||!Array.isArray(c)||c.length!==2||!c.every(Number.isInteger)||
-         b[0]!==0||b[1]!==0||!((b[2]===320&&b[3]===200)||(b[2]===639&&b[3]===479))||c[0]<0||c[1]<0||c[0]>b[2]||c[1]>b[3])return stop('invalid object bounds/coordinates',s);
+         b[0]!==0||b[1]!==0||!((b[2]===320&&b[3]===200)||(b[2]===640&&b[3]===480))||c[0]<0||c[1]<0||c[0]>b[2]||c[1]>b[3])return stop('invalid object bounds/coordinates',s);
       if(!s.setup){move('WAIT_SETUP',s);return snapshot();}
       if(!s.semaphore)return stop('missing object semaphore after setup',s);
       if(b[2]===320){move('TRANSIENT_320x200',s);return snapshot();}

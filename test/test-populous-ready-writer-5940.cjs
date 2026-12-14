@@ -28,7 +28,7 @@ function fixture({hold=true,neverReady=false}={}){
   // Finite ordinary guest scheduling after successful Acquire and buffered setup.
   for(let n=0;n<8;n++)call('Sleep',[100]);
   if(neverReady){p.label('neverReady');call('Sleep',[100]);p.jmp('neverReady');}
-  store(x,320);store(y,240);store(object+56,0);store(object+60,0);store(object+64,639);store(object+68,479);
+  store(x,320);store(y,240);store(object+56,0);store(object+60,0);store(object+64,640);store(object+68,480);
   p.call('readyHook');p.label('ready');call('WaitForSingleObject',[m(gate),-1]);p.movEax(10);p.storeEax(count);com(10,[16,output,count,0]);p.label('postRead');p.storeEax(readStatus);
   p.testEax();p.jnz('finished');p.loadEax(count);p.testEax();p.jz('finished');
   store(dx,0);store(dy,0);store(motion,0);p._b(0xbe);p._d(output);p._b(0x8b,0x0d);p._d(count);
@@ -60,17 +60,31 @@ function fixture({hold=true,neverReady=false}={}){
   const bytes=p.build('entry'),base=0x400000+bytes.readUInt32LE(0x68),pc=n=>base+p.labels.get(n)-p.labels.get('entry');
   return {bytes,object,x,y,dx,dy,state,count,ready,wait,pre,done,tid,readStatus,motion,output,event,gate,pc};
 }
-function controls(){
+function controls(make=create){
  let clock=0;const instance={},base={instance,tid:3,schedulerTid:2,object:0x1000,objectValid:true,live:true,setup:true,semaphore:7,bounds:[0,0,320,200],coords:[0,0]};
- const fresh=()=>create({now:()=>clock,deadline:100,maxSamples:8});
+ const fresh=()=>make({now:()=>clock,deadline:100,maxSamples:8});
  const r=fresh();assert.equal(r.sample(base).stage,'TRANSIENT_320x200');
- assert.equal(r.sample({...base,bounds:[0,0,639,479]}).stage,'WAIT_INITIALIZED_CENTER');
- const ready={...base,bounds:[0,0,639,479],coords:[320,240]};assert.equal(r.sample(ready).stage,'READY');
+ assert.equal(r.sample({...base,bounds:[0,0,640,480]}).stage,'WAIT_INITIALIZED_CENTER');
+ const ready={...base,bounds:[0,0,640,480],coords:[320,240]};assert.equal(r.sample(ready).stage,'READY');
  assert.equal(r.sample({...ready,instance:{}}).stage,'STOP_UNKNOWN');assert.match(r.snapshot().reason,/replaced/);
- for(const change of [{live:false},{object:0},{objectValid:false},{bounds:[0,0,640,480]},{coords:[321,0]},{tid:1}]){const x=fresh();assert.equal(x.sample({...base,...change}).stage,'STOP_UNKNOWN');}
+ for(const change of [{live:false},{object:0},{objectValid:false},{bounds:[0,0,639,479]},{bounds:[0,0,640,479]},{bounds:[0,0,639,480]},{bounds:[0,0,800,600]},{bounds:[0,0,0,0]},{coords:[321,0]},{tid:1}]){const x=fresh();assert.equal(x.sample({...base,...change}).stage,'STOP_UNKNOWN');}
+ // Literal scalar data retained from the original 5940 transition, not a
+ // reconstructed rectangle convention. A shared token models its same exports.
+ const actualInstance={},actual={instance:actualInstance,tid:3,schedulerTid:2,object:0x91f754,objectValid:true,live:true,setup:true,semaphore:0xe0004};
+ const transition=[{batch:9683,coords:[0,0],bounds:[0,0,320,200]},
+   {batch:9689,coords:[320,240],bounds:[0,0,640,480]}];
+ const retained=fresh();assert.equal(retained.sample({...actual,...transition[0]}).stage,'TRANSIENT_320x200');
+ assert.equal(retained.sample({...actual,...transition[1]}).stage,'READY');
+ // The guest clamp compares signed coordinates with stored maxima and uses
+ // jge at 4fbed6/4fbee9; equality to 640/480 is in range. Readiness still
+ // requires the initialized center, so both edge pairs wait without input.
+ for(const coords of [[639,479],[640,480],[0,0]])assert.equal(fresh().sample({...ready,coords}).stage,'WAIT_INITIALIZED_CENTER');
+ for(const coords of [[641,480],[640,481],[-1,240],[320,-1]])assert.equal(fresh().sample({...ready,coords}).stage,'STOP_UNKNOWN');
+ const noInput=fresh();let inputs=0;for(const s of [{...ready,setup:false},base,{...ready,coords:[639,479]},ready]){if(noInput.sample(s).stage==='READY')inputs++;}
+ assert.equal(inputs,1);assert.equal(noInput.snapshot().transitions.at(-1).stage,'READY');
  const stale=fresh();stale.sample(base);assert.equal(stale.sample(null).stage,'STOP_UNKNOWN');
  const missing=fresh();assert.equal(missing.sample(null).stage,'WAIT_OWNER');clock=100;assert.equal(missing.sample(null).stage,'STOP_UNKNOWN');clock=0;
- const never=create({now:()=>0,deadline:100,maxSamples:2});never.sample(base);never.sample(base);assert.equal(never.sample(ready).stage,'STOP_UNKNOWN');
+ const never=make({now:()=>0,deadline:100,maxSamples:2});never.sample(base);never.sample(base);assert.equal(never.sample(ready).stage,'STOP_UNKNOWN');
  const setup=fresh();assert.equal(setup.sample({...ready,setup:false}).stage,'WAIT_SETUP');assert.equal(setup.sample(ready).stage,'READY');
  const closed=fresh();closed.sample(base);const final=closed.close();assert.deepEqual(closed.close(),final);assert.deepEqual(closed.sample(ready),final);
  console.log('PASS delayed readiness, finite never-ready, stale/replaced instance, invalid object/bounds, coherent setup/center, exact retirement');
