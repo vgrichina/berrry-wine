@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "c3846f83e07316d7aabfdae93b9297d458a1c56ee877207936d2dc3b56e4101c",
+      "sha256": "28c3185a72be6f6db31557e94b9db233be9768ea2dd2cdeea2ea0e05229ec92a",
+      "reason": "5592 narrow sealed-startup-DLL TLS diagnostic: exact generation and callback ordinal/reason, native-owned stdcall continuation, restore parent frame/token authentication; existing DllMain admission remains byte unchanged. No general callback ownership assertion or TLS semantics expansion. 5640: singleton entryless startup DLL TLS uses the same sealed callbacks independently of DllMain; no DllMain transaction is fabricated; incomplete callbacks retain quarantine before no-entry completion."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:pending_context_loader_finish",
+      "baseSHA256": "b1367a1661b572b3a4b68d8a64c858046396381a50ba923aebb619073b734d40",
+      "sha256": "db0e00d5e15293f3b2a3b515281f3a3ef0289a555c9709ac774d5ab8eca744a9",
+      "reason": "5592 narrow sealed-startup-DLL TLS diagnostic: exact generation and callback ordinal/reason, native-owned stdcall continuation, restore parent frame/token authentication; existing DllMain admission remains byte unchanged. No general callback ownership assertion or TLS semantics expansion."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:pending_context_loader_tls_begin",
+      "writes": 1,
+      "boundaryCalls": [
+        "$invocation_validate"
+      ],
+      "exports": [
+        "pending_context_loader_tls_begin"
+      ],
+      "targets": [
+        [
+          "local.get",
+          "$target"
+        ]
+      ],
+      "sha256": "3965230149d5685535fcf7dcda08feb4038f776274c30e232c3c1f4daa9e416f",
+      "kind": "callback",
+      "ownership": "pending",
+      "reason": "5592 narrow sealed-startup-DLL TLS diagnostic: exact generation and callback ordinal/reason, native-owned stdcall continuation, restore parent frame/token authentication; existing DllMain admission remains byte unchanged. No general callback ownership assertion or TLS semantics expansion."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:pending_context_loader_validate",
+      "writes": 0,
+      "boundaryCalls": [
+        "$invocation_validate"
+      ],
+      "exports": [
+        "pending_context_loader_validate"
+      ],
+      "targets": [],
+      "sha256": "ddacbab417bf8218e34ffb1b989a4f09ad525ebcb6f571694f852f03203a2b3c",
+      "kind": "callback",
+      "ownership": "pending",
+      "reason": "5592 narrow sealed-startup-DLL TLS diagnostic: exact generation and callback ordinal/reason, native-owned stdcall continuation, restore parent frame/token authentication; existing DllMain admission remains byte unchanged. No general callback ownership assertion or TLS semantics expansion."
+    }
+  ]
+}
