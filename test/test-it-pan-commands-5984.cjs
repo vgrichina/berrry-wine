@@ -63,12 +63,12 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
   function voice(o) {const f=decode(moduleBytes(o));return {p:vapi.createVoiceState(f.header,f.samples,{effects:true}),s:createSequencer(f.header,f.patterns)};}
   const bad=(f,code)=>assert.throws(f,e=>e.code===code);
   // Invalid direct ticks and reserved S9 subcommands fail BEFORE note/RNG.
-  for(const [cmd,bytes,code] of [[24,[-1,256,1.5,NaN],'INVALID'],[19,[0,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9a,0x9b,0x9c,0x9d,0x9e,0x9f],'UNSUPPORTED']])for(const byte of bytes) {
+  for(const [cmd,bytes,code] of [[24,[-1,256,1.5,NaN],'INVALID'],[19,[0x33,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9a,0x9b,0x9c,0x9d,0x9e,0x9f],'UNSUPPORTED']])for(const byte of bytes) {
     const {p,s}=voice({random:[13,0],swing:[100,0]});const t=s.advance({maxTicks:1}).events;
     t[0].commands[0].command=cmd;t[0].commands[0].parameter=byte;
     const before=plain(p.getState());bad(()=>p.advance(t),code);const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
-  bad(()=>make({rows:[[cell(19,0)]]}).render(1),'UNSUPPORTED');
+  bad(()=>make({rows:[[cell(19,0x33)]]}).render(1),'UNSUPPORTED');
   // Tick zero only: do not repeat X each tick over a moving pan envelope.
   let p=make({speed:3,rows:[[cell(24,64,60,1,64)],[cell(24,0)],[cell(19,0x80)]],
     envelopes:[[1,'pan',[[0,0],[8,32]],1]]}),out=p.render(1440);

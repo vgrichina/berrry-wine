@@ -112,7 +112,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     x.render(160);assert.equal(x.getState().voice.voices.find(v=>v&&v.id===3).sampleOffset,131328);
   }
   // Full-row validation precedes lower-channel allocation/memory/RNG.
-  for(const bad of [cell(19,0),sa(1,72,1,1,195),sa(1,null,2,1),sa(1,255,2,1),cell(17,1),cell(19,0x92),cell(19,0xb0+16)]) {
+  for(const bad of [cell(19,0x33),sa(1,72,2,1,195),sa(1,null,2,1),sa(1,255,2,1),cell(17,1),cell(19,0x92),cell(19,0xb0+16)]) {
     const {p,s}=voice({random:[13,0],swing:[50,0],rows:[[oo(2),bad[0]===0?[1,...bad.slice(1)]:bad]]});const before=plain(p.getState());
     assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }

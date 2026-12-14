@@ -133,7 +133,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     const {p,s}=voice({...o,speed:1,rows:[[key()],[cell(14,0x1f,72,null,195)]]});p.advance(s.advance({maxTicks:1}).events);const before=plain(p.getState());assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
   for(const o of [{dct:[1,0],nna:[0,0]},{dct:[1,0],nna:[1,0],pps:[8,0]},{dct:[1,0],nna:[1,0],swing:[100,0]}])assert.throws(()=>make({...o,rows:[[cell(13,32,60,1,64)]]}).render(1),e=>e.code==='UNSUPPORTED');
-  for(const byte of [0,...Array.from({length:14},(_,i)=>0x92+i)])assert.throws(()=>make({rows:[[cell(19,byte,60,1,64)]]}).render(1),e=>e.code==='UNSUPPORTED');
+  for(const byte of [0x33,...Array.from({length:14},(_,i)=>0x92+i)])assert.throws(()=>make({rows:[[cell(19,byte,60,1,64)]]}).render(1),e=>e.code==='UNSUPPORTED');
   for(const note of [null,254,255])assert.throws(()=>make({rows:[[key()],[cell(14,0x1f,note,2)]]}).render(960),e=>e.code==='UNSUPPORTED');
   {const {p,s}=voice({random:[13,0],swing:[100,0]}),t=s.advance({maxTicks:1}).events,before=plain(p.getState());assert.equal(p.advance(t,{maxWork:0}).consumed,0);assert.deepEqual(plain(p.getState()),before);t[0].commands[0].applied=false;p.advance(t);assert.equal(p.getState().rng.draws,0);assert(!('channelVolumeMemory' in p.getState().effects.channels[0]));}
   // No extra draw in any of the three isolated streams.

@@ -104,9 +104,9 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     assert.deepEqual(plain(a.getState().mixer),plain(b.getState().mixer));
     assert.deepEqual(Array.from(a.render(161).pcm),Array.from(b.render(161).pcm));assert.deepEqual(plain(a.getState().mixer),plain(b.getState().mixer));
   }
-  // Exact negative-state checks: O+G, S00/S92, instrument-only/special+instrument,
+  // Exact negative-state checks: O+G, S33/S92, instrument-only/special+instrument,
   // Q retrigger, and prior G/DCT/PPS/RV boundaries are not blanket relaxed.
-  for(const random of [false,true])for(const next of [cell(15,1,72,1,195),cell(15,0,null,null,193),cell(15,1,null,2),cell(15,1,255,2),cell(19,0),cell(19,0x92),cell(17,1)]) {
+  for(const random of [false,true])for(const next of [cell(15,1,72,1,195),cell(15,0,null,null,193),cell(15,1,null,2),cell(15,1,255,2),cell(19,0x33),cell(19,0x92),cell(17,1)]) {
     const {p,s}=voice({...(random?{random:[13,0],swing:[50,0]}:{}),rows:[[key()],[next]]});p.advance(s.advance({maxTicks:1}).events);const before=plain(p.getState());
     assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
