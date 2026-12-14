@@ -621,6 +621,12 @@
   "test/run.js#kernelHandleInformation": "wiring",
   "test/run.js#duplicateSyncHandle": "wiring",
   "lib/thread-manager.js#localRefs": "derived",
-  "lib/thread-manager.js#recreated": "transient"
+  "lib/thread-manager.js#recreated": "transient",
+  "lib/shared-heap.js#processes": "transient",
+  "lib/shared-heap.js#tids": "transient",
+  "lib/shared-heap.js#destinations": "transient",
+  "lib/shared-heap.js#remap": "transient",
+  "lib/shared-heap.js#threads": "transient",
+  "lib/shared-heap.js#waiters": "derived"
  }
 }
