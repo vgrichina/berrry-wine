@@ -106,6 +106,10 @@ exit2; push is not attempted. The code and this review companion remain local.
 No foreign repair, stash, reset, rebase or alternate publication occurs. A
 finite board watcher starts only during final review; it does not supply
 continuous earlier coordination evidence. Exact own paths remain isolated.
+That watcher subsequently receives incoming SIGTERM at14:37:15.999, before
+its deadline, and closes with both EOFs/no tracked leak. The receipt names
+`supervisor SIGTERM` but sender/cause are UNKNOWN; no restart, endpoint reuse
+or cause hunt occurs. A later stop-file write is not a normal-exit receipt.
 
 An ordinary-input positive checked-PE path, original consumer/pressed-reset
 lifetime, default-off real-guest architecture/count equality, original current
