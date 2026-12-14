@@ -261,7 +261,7 @@
                 (else
                   (if (result i32) (i32.eq (local.get $arg0) (i32.const 0x1F02))
                     (then (region.addr $TT_FONT_STRING_STORAGE 0x88))
-                    (else (region.addr $TT_FONT_STRING_STORAGE 0xA0))))))))
+                    (else "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_packed_pixels GL_EXT_bgra GL_EXT_texture_env_add")))))))
         (i32.store offset=0 (global.get $reg_base) (call $gpu_linear_to_guest (local.get $string_wa)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
@@ -1429,8 +1429,9 @@
       (else (f32.min (f32.const 1) (f32.max (f32.const 0) (local.get $v))))))
   (func $gl_texture_enum_valid (param $environment i32) (param $name i32) (param $v i32) (result i32)
     (if (local.get $environment) (then
-      (return (i32.or (i32.or (i32.eq (local.get $v) (i32.const 0x2100)) (i32.eq (local.get $v) (i32.const 0x2101)))
-        (i32.or (i32.eq (local.get $v) (i32.const 0x1e01)) (i32.eq (local.get $v) (i32.const 0xbe2)))))))
+      (return (i32.or (i32.eq (local.get $v) (i32.const 0x104))
+        (i32.or (i32.or (i32.eq (local.get $v) (i32.const 0x2100)) (i32.eq (local.get $v) (i32.const 0x2101)))
+          (i32.or (i32.eq (local.get $v) (i32.const 0x1e01)) (i32.eq (local.get $v) (i32.const 0xbe2))))))))
     (if (i32.eq (local.get $name) (i32.const 0x2800)) (then
       (return (i32.le_u (i32.sub (local.get $v) (i32.const 0x2600)) (i32.const 1)))))
     (if (i32.eq (local.get $name) (i32.const 0x2801)) (then
@@ -1916,6 +1917,25 @@
                   (else (i32.div_u (i32.add (i32.add (i32.mul (local.get $t) (local.get $a))
                     (i32.mul (local.get $d) (i32.sub (i32.const 255) (local.get $a)))) (i32.const 127)) (i32.const 255)))))
                 (else (i32.div_u (i32.add (i32.mul (local.get $t) (local.get $d)) (i32.const 127)) (i32.const 255)))))))))))))
+      ;; Original EXT_texture_env_add table3.11 (Khronos e29b6c1a).
+      ;; ADD is a texture environment, before fog/alpha test/framebuffer blend.
+      ;; Sampling has already expanded L/I into RGB. Only INTENSITY adds alpha;
+      ;; ALPHA/LA/RGBA multiply alpha, and L/RGB preserve incoming alpha.
+      (if (i32.eq (local.get $mode) (i32.const 0x104)) (then
+        (local.set $v (local.get $d))
+        (if (if (result i32) (i32.eq (local.get $i) (i32.const 3))
+            (then (i32.eq (local.get $base) (i32.const 6)))
+            (else (i32.ne (local.get $base) (i32.const 5))))
+          (then
+            (local.set $v (i32.add (local.get $d) (local.get $t)))
+            (local.set $v (select (local.get $v) (i32.const 255)
+              (i32.lt_u (local.get $v) (i32.const 256)))))
+          (else
+            (if (i32.and (i32.eq (local.get $i) (i32.const 3))
+                (i32.or (i32.eq (local.get $base) (i32.const 2))
+                  (i32.or (i32.eq (local.get $base) (i32.const 4)) (i32.eq (local.get $base) (i32.const 5)))))
+              (then (local.set $v (i32.div_u
+                (i32.add (i32.mul (local.get $d) (local.get $t)) (i32.const 127)) (i32.const 255)))))))))
       (local.set $out (i32.or (local.get $out) (i32.shl (local.get $v) (local.get $shift))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $channels (i32.lt_u (local.get $i) (i32.const 4))))
