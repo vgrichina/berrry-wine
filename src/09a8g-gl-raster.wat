@@ -2373,6 +2373,33 @@
     (f32.store offset=12 (local.get $dst) (f32.load offset=12 (local.get $dif))))
 
   ;; ---- texgen ---------------------------------------------------------------
+  ;; Draw-owned core OBJECT_LINEAR state: the public context's two 148-byte
+  ;; texgen records, or the queued packet's copy. Eye/sphere policy is separate.
+  (global $gl_sw_object_draw (mut i32) (i32.const 0))
+
+  ;; Generate only enabled OBJECT_LINEAR components. The object vertex is
+  ;; homogeneous (w at +56), never modelview transformed or dehomogenized.
+  ;; Disabled and other-mode components retain their explicit/sphere values.
+  (func $gl_sw_object_linear (param $src i32) (param $tex i32) (param $unit i32)
+    (local $p i32) (local $plane i32) (local $i i32)
+    (if (i32.eqz (global.get $gl_sw_object_draw)) (then (return)))
+    (local.set $p (i32.add (global.get $gl_sw_object_draw) (i32.mul (local.get $unit) (i32.const 148))))
+    (loop $coords
+      (if (i32.and
+          (i32.ne (i32.and (i32.load (local.get $p)) (i32.shl (i32.const 1) (local.get $i))) (i32.const 0))
+          (i32.eq (i32.load (i32.add (local.get $p) (i32.add (i32.const 4) (i32.shl (local.get $i) (i32.const 2))))) (i32.const 0x2401)))
+        (then
+          (local.set $plane (i32.add (local.get $p) (i32.add (i32.const 20) (i32.shl (local.get $i) (i32.const 4)))))
+          (f32.store (i32.add (local.get $tex) (i32.shl (local.get $i) (i32.const 2)))
+            (f32.add (f32.add
+              (f32.mul (f32.load (local.get $plane)) (f32.load (local.get $src)))
+              (f32.mul (f32.load offset=4 (local.get $plane)) (f32.load offset=4 (local.get $src))))
+              (f32.add
+                (f32.mul (f32.load offset=8 (local.get $plane)) (f32.load offset=8 (local.get $src)))
+                (f32.mul (f32.load offset=12 (local.get $plane)) (f32.load offset=56 (local.get $src))))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $coords (i32.lt_u (local.get $i) (i32.const 4)))))
+
   ;; GL_SPHERE_MAP on S and T, the one texgen mode the WebGL backend draws, by
   ;; the same formula: reflect the eye vector about the eye normal, then
   ;; s,t = r.xy / (2 sqrt(rx^2 + ry^2 + (rz+1)^2)) + 0.5. The texture matrix
@@ -2520,24 +2547,30 @@
     (f32.store offset=20 (local.get $clip) (f32.load offset=32 (local.get $src)))
     (if (global.get $gl_sw_sphere)
       (then (call $gl_sw_sphere_map (local.get $src) (local.get $clip))))
-    ;; Without a texture matrix Q is the vertex's own q (vertex +64: 1 unless
-    ;; glTexCoord4f set it); with one, the matrix takes the full (s, t, r, q).
-    (f32.store offset=48 (local.get $clip) (f32.load offset=64 (local.get $src)))
+    ;; Generation precedes the texture matrix and per-fragment Q division.
+    ;; Reuse the now-dead object-position temporary for contiguous (s,t,r,q).
+    (call $gl_mtx_set4 (local.get $tmp)
+      (f32.load offset=16 (local.get $clip)) (f32.load offset=20 (local.get $clip))
+      (f32.load offset=60 (local.get $src)) (f32.load offset=64 (local.get $src)))
+    (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 0))
+    (memory.copy (i32.add (local.get $clip) (i32.const 16)) (local.get $tmp) (i32.const 8))
+    (f32.store offset=48 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx)
       (then (call $gl_sw_tex_transform_homogeneous (global.get $gl_sw_texmtx)
         (i32.add (local.get $clip) (i32.const 16))
         (i32.add (local.get $clip) (i32.const 48))
-        (f32.load offset=60 (local.get $src)) (f32.load offset=64 (local.get $src)))))
-    ;; Unit 1's S/T (vertex +48) and Q (r, q at +68, +72) ride in the clip
-    ;; record, so clipping interpolates all three with everything else.
-    (f32.store offset=40 (local.get $clip) (f32.load offset=48 (local.get $src)))
-    (f32.store offset=44 (local.get $clip) (f32.load offset=52 (local.get $src)))
-    (f32.store offset=52 (local.get $clip) (f32.load offset=72 (local.get $src)))
+        (f32.load offset=8 (local.get $tmp)) (f32.load offset=12 (local.get $tmp)))))
+    (call $gl_mtx_set4 (local.get $tmp)
+      (f32.load offset=48 (local.get $src)) (f32.load offset=52 (local.get $src))
+      (f32.load offset=68 (local.get $src)) (f32.load offset=72 (local.get $src)))
+    (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 1))
+    (memory.copy (i32.add (local.get $clip) (i32.const 40)) (local.get $tmp) (i32.const 8))
+    (f32.store offset=52 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx1)
       (then (call $gl_sw_tex_transform_homogeneous (global.get $gl_sw_texmtx1)
         (i32.add (local.get $clip) (i32.const 40))
         (i32.add (local.get $clip) (i32.const 52))
-        (f32.load offset=68 (local.get $src)) (f32.load offset=72 (local.get $src)))))
+        (f32.load offset=8 (local.get $tmp)) (f32.load offset=12 (local.get $tmp)))))
     (if (global.get $gl_sw_lit)
       (then (call $gl_sw_light_vertex (local.get $src) (i32.add (local.get $clip) (i32.const 24))))
       (else (call $memcpy (i32.add (local.get $clip) (i32.const 24))
@@ -4017,6 +4050,8 @@
     (call $gl_1d_capture)
     (call $gl_2d_capture)
     (call $gl_texture_capture)
+    (global.set $gl_sw_object_draw (if (result i32) (call $gl_list_context)
+      (then (i32.add (call $gl_list_context) (i32.const 384))) (else (i32.const 0))))
     ;; The encoder has already expanded strips, loops and fans: mode 0 is
     ;; single points, 1 separate lines, 4 separate triangles.
     (local.set $mode (i32.and (i32.load offset=8 (local.get $start)) (i32.const 0x84FDFFFF)))
@@ -4149,7 +4184,7 @@
   ;; With a D3D render Worker attached (--d3d-worker, and Threads mode in the
   ;; browser) a draw is queued there instead of rasterized here, exactly as
   ;; D3DIM's are: the guest runs on while the Worker draws. The record is a
-  ;; 2732-byte snapshot of everything $gl_sw_draw reads that the guest may
+  ;; 3028-byte snapshot of everything $gl_sw_draw reads that the guest may
   ;; change before the Worker gets to it, then the packed draw record itself:
   ;;   +0    state block (+0..+63 of $gl_sw_st)
   ;;   +64   top of each matrix stack, 0..3, 64 bytes each
@@ -4264,7 +4299,7 @@
     ;; GPU stream (09a8gt) draws in place, in order with its ring.
     (if (global.get $glg_on) (then (return (i32.const 0))))
     (if (i32.eqz (global.get $gl_sw_snap)) (then
-      (local.set $g (call $gl_alloc_affine (i32.const 2748)))
+      (local.set $g (call $gl_alloc_affine (i32.const 3044)))
       (if (i32.eqz (local.get $g)) (then
         (global.set $gl_sw_worker_ok (i32.const 2))
         (return (i32.const 0))))
@@ -4348,9 +4383,14 @@
       (i32.add (global.get $gl_sw_st) (i32.const 4108)) (i32.const 16))
     (memory.copy (i32.add (local.get $snap) (i32.const 2720))
       (i32.add (global.get $gl_sw_st) (i32.const 4124)) (i32.const 12))
-    (local.set $d (i32.add (local.get $snap) (i32.const 2732)))
+    ;; Both public unit records are draw-owned, including object planes/modes.
+    (memory.fill (i32.add (local.get $snap) (i32.const 2732)) (i32.const 0) (i32.const 296))
+    (if (global.get $gl_sw_object_draw) (then
+      (memory.copy (i32.add (local.get $snap) (i32.const 2732))
+        (global.get $gl_sw_object_draw) (i32.const 296))))
+    (local.set $d (i32.add (local.get $snap) (i32.const 3028)))
     (i32.store offset=0 (local.get $d) (local.get $snap))
-    (i32.store offset=4 (local.get $d) (i32.const 2732))
+    (i32.store offset=4 (local.get $d) (i32.const 3028))
     (i32.store offset=8 (local.get $d) (local.get $start))
     (i32.store offset=12 (local.get $d)
       (i32.add (i32.mul (local.get $vertices) (call $gl_source_packed_stride (local.get $start))) (i32.const 32)))
@@ -4390,6 +4430,7 @@
       (global.set $gl_sw_in_worker (i32.const 1))
       (global.set $gl_sw_enabled (i32.const 1))))
     (local.set $blk (global.get $gl_sw_wk_block))
+    (global.set $gl_sw_object_draw (i32.add (local.get $snap) (i32.const 2732)))
     (global.set $gl_1d_draw (i32.add (local.get $snap) (i32.const 1728)))
     (global.set $gl_2d_draw_slots (select (i32.add (local.get $snap) (i32.const 1840)) (i32.const 0)
       (i32.ne (i32.load offset=1480 (local.get $snap)) (i32.const 0))))
