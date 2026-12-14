@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "fc003d1322e504ed999358a6207f80ba77c42eef8550a77344f142b6b4d5dd3e",
+      "sha256": "c9c6a6af648973b4ee42ed7f63d8ff1d7d17fb6faacee622ffcdf05008c6d928",
+      "reason": "5720: native parked event waits admit one pending user APC notification through the scheduler filter. Under existing inFlight ownership, the owning WorkerLink calls the existing apc_wake_wait continuation before resolving an unconsumed object wait. A true result drops only the abandoned scheduler wait and its poll clock; the guest continuation owns callback/frame/WAIT_IO_COMPLETION. A false result preserves nonalertable wait and polls normally. Already resolved object completions are retained. Existing identity/state/retirement checks apply after the await; concurrent new notifications remain pending. No new frame, yield, heap wiring, invocation admission, guest callback export or event state mutation. Actual native serial/parallel authored PE proves target TID2/data/once/stdcall/sentinel, unsignaled event probe, later manual event signal and repeat wait, nonalertable deferral and normal retirement. Public failure controls and exact-source-reversion RED. General callback ownership remains pending."
+    }
+  ]
+}
