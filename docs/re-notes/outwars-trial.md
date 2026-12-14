@@ -209,3 +209,67 @@ guest memory, render or audio Stop ACK is applicable; no guest admission,
 emulator slot, game port or lease was acquired. No browser/GPU/audio/performance,
 CI or Windows-parity claim is made. Boat box ID/state/expiry/stop receipt and
 watchdog are all null.
+
+## Recorder first-shot assignment 5828, 2026-12-14 — UNKNOWN
+
+Evidence: `scratch/runs/outwars-recorder-shot-20261214T5828/`. One new
+original CLI scope reached the first-mission HUD, but **no fire pulse was
+sent**. An unexpected incoming SIGTERM closed the process before firing.
+There was no second launch, replay, endpoint reuse or emulator change.
+5804 remains closed with zero originals; 5764 remains UNKNOWN.
+
+Before launch, the one authored exact-planned-stack gate passed overall
+exit 0 with actual wait and both EOFs. The Node 24 stack used the canonical
+startup observer, new run-local pinned loader/Git view, maintained per-isolate
+recorder and CLI Worker observer, and disjoint synchronously reserved output
+roles. One parent Git batch supplied checked shared inventory; Workers issued
+zero Git batches. One authority and two clients completed service, and missing
+and truncated inherited-inventory controls rejected before entry. All five
+Workers actually exited and joined termination. Six separate claim/ledger
+hashes were verified before exit and again outside the process. The six output
+collision controls also passed with zero child spawns.
+
+The immutable canonical source was **LOCAL/unpublished** committed main
+`430b3afcc366b31d2aad95855ab65de7e467c0b4`. Foreign physical WIP stayed
+excluded from this source view. A fresh compile matched all 160 compiler-input
+pins and produced module SHA-256
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+The independent Node 24 PATH-locked physical full build passed; its cached
+physical module observation is a separate identity. The live main recorder
+retained actual original EXE, real QMIXER.DLL, fresh module, 28 original-media
+read rows and 134 canonical host-source read rows. Service Worker ledgers
+ended at explicit loading-complete boundaries, not forced-termination exit 0;
+their actual exits were 1 with termination joins. Later reads stayed in the
+live main ledger. New service reads after its immutable boundary would fail.
+Physical pngjs and font inputs have observed consumption hashes but lacked
+independent pre-admitted immutable pins: full host-closure qualification is
+therefore incomplete. These are not clean-module acceptance claims.
+
+The first public frame was captured promptly at batch 16 and was black.
+Reviewed later PNGs established the CD-audio dialog; Cancel continued without
+music. Five reviewed clicks traversed Cancel → Single Mission → selected ia01
+Play Game → Exercise 1 Continue → loadout Launch. The final reviewed PNG
+`mission-loading.png` shows the marine on the platform and the weapon HUD.
+No agreement appeared. Actual input records label the selected clock
+`service`; no frozen mode, clock/rate, renderer or memory override was used.
+
+At 09:57:41.248 UTC the outer native supervisor recorded incoming SIGTERM;
+the guest supervisor recorded it at .265, well before the 600-second primary
+deadline. Node supplies no siginfo; sender and underlying cause remain
+UNKNOWN. The CLI logged orderly signal shutdown. Both original and outer
+processes actually exited 0 with both EOFs and `leaked:false`; both original
+desktop Workers actually exited and joined termination. This is not a normal
+CLI quit receipt or a separate memory/render/audio Stop ACK: memory lifetime
+is bounded by process exit. The subsequently invoked one-pulse controller
+rejected locally on the existing terminal before any endpoint contact; its
+empty command list and the retained input trace establish zero keydowns,
+zero shots and zero gestures after HUD. No weapon/projectile/recoil or ammo
+change was established. The closed scope was never contacted again.
+
+Archive SHA-1/SHA-256 and all 390 installed payload files, configuration/save
+files and zero extras were unchanged before/after; the five Win98 oracle
+families (23 retained files) were unchanged. README and help topic 37's
+Left Ctrl fire control/copyright restrictions were reviewed. No installer,
+disassembly, candidate write or copyback occurred. The owned slot descriptor
+closed. No browser/GPU/audio/performance, CI or Windows-parity claim is made.
+No remote box was created: id/state/expiry/stop receipt/watchdog are all null.
