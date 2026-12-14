@@ -342,47 +342,139 @@ const namedEvent = namedEventTm.createEvent(false, false, 'StarcraftSetupEvent')
 assert(namedEvent, 'CreateEvent allocates a named event');
 assert.strictEqual(namedEventTm.openEvent('starcraftsetupevent'), 0,
   'named kernel objects use case-sensitive names');
-assert.strictEqual(namedEventTm.openEvent('StarcraftSetupEvent'), namedEvent,
-  'OpenEvent finds the existing named event');
-assert.strictEqual(
-  namedEventTm.createEvent(true, true, 'StarcraftSetupEvent') >>> 0,
-  (namedEvent | 0x80000000) >>> 0,
-  'CreateEvent tags the existing object so the WAT API can report ERROR_ALREADY_EXISTS'
-);
+const openedEvent = namedEventTm.openEvent('StarcraftSetupEvent');
+const duplicateEventResult = namedEventTm.createEvent(true, true, 'StarcraftSetupEvent') >>> 0;
+assert.strictEqual(duplicateEventResult >>> 31, 1,
+  'CreateEvent tags the existing object so the WAT API can report ERROR_ALREADY_EXISTS');
+// Match sync_created_handle: only Create's private result marker is stripped.
+const duplicateEvent = duplicateEventResult & 0x7fffffff;
+const eventAliases = [namedEvent, openedEvent, duplicateEvent];
+assert(eventAliases.every(h => h > 0 && h < 0x80000000));
+for (const h of eventAliases) assert.strictEqual(namedEventTm.handleInformation(20, h, 0), 0);
+assert.strictEqual(new Set(eventAliases).size, eventAliases.length,
+  'create/open/duplicate-create each own a distinct event handle');
+for (const h of eventAliases) assert.strictEqual(namedEventTm.waitSingle(h, 0), 0x102,
+  'duplicate CreateEvent preserves the original nonsignaled state');
+assert.strictEqual(namedEventTm.setEvent(openedEvent), 1);
+assert.strictEqual(namedEventTm.waitSingle(duplicateEvent, 0), 0,
+  'distinct aliases share the signaled event');
+assert.strictEqual(namedEventTm.waitSingle(namedEvent, 0), 0x102,
+  'duplicate CreateEvent preserves the original auto-reset mode');
+assert.strictEqual(namedEventTm.setEvent(duplicateEvent), 1);
+assert.strictEqual(namedEventTm.resetEvent(openedEvent), 1);
+assert.strictEqual(namedEventTm.waitSingle(namedEvent, 0), 0x102,
+  'ResetEvent through an alias clears the shared state');
 assert.strictEqual(namedEventTm.closeSyncHandle(namedEvent), true,
   'closing one named-event reference succeeds');
-assert.strictEqual(namedEventTm.openEvent('StarcraftSetupEvent'), namedEvent,
+const retainedEvent = namedEventTm.openEvent('StarcraftSetupEvent');
+assert(retainedEvent && !eventAliases.includes(retainedEvent),
   'the named object survives while other references remain');
-assert.strictEqual(namedEventTm.closeSyncHandle(namedEvent), true);
-assert.strictEqual(namedEventTm.closeSyncHandle(namedEvent), true);
-assert.strictEqual(namedEventTm.closeSyncHandle(namedEvent), true);
+eventAliases.push(retainedEvent);
+for (const h of eventAliases) {
+  if (h !== namedEvent) assert.strictEqual(namedEventTm.closeSyncHandle(h), true);
+  assert.strictEqual(namedEventTm.closeSyncHandle(h), false, 'double event alias close fails');
+  assert.strictEqual(namedEventTm.setEvent(h), 0, 'closed event alias cannot signal');
+  assert.strictEqual(namedEventTm.resetEvent(h), 0, 'closed event alias cannot reset');
+  assert.strictEqual(namedEventTm.handleInformation(20, h, 0), -6, 'closed event alias is invalid');
+  if (h !== retainedEvent) {
+    assert.strictEqual(namedEventTm.setEvent(retainedEvent), 1,
+      'closing one alias leaves the retained event usable');
+    assert.strictEqual(namedEventTm.waitSingle(retainedEvent, 0), 0);
+  }
+}
+assert.strictEqual(namedEventTm.openEvent('StarcraftSetupEvent'), 0,
+  'the final event reference removes the name');
+const nextNamedEvent = namedEventTm.createEvent(false, false, 'StarcraftSetupEvent');
+assert(nextNamedEvent && !eventAliases.includes(nextNamedEvent), 'recreated name has a fresh handle generation');
+for (const h of eventAliases) assert.strictEqual(namedEventTm.setEvent(h), 0);
+assert.strictEqual(namedEventTm.waitSingle(nextNamedEvent, 0), 0x102,
+  'stale aliases cannot signal a recreated named event');
+assert.strictEqual(namedEventTm.closeSyncHandle(nextNamedEvent), true);
+
+// The same public operations also distinguish retained manual-reset semantics.
+{
+  const manual = namedEventTm.createEvent(true, false, 'ManualAliasEvent');
+  const opened = namedEventTm.openEvent('ManualAliasEvent');
+  const raw = namedEventTm.createEvent(false, true, 'ManualAliasEvent') >>> 0;
+  assert.strictEqual(raw >>> 31, 1);
+  const duplicate = raw & 0x7fffffff;
+  const aliases = [manual, opened, duplicate];
+  assert(aliases.every(h => h > 0 && h < 0x80000000));
+  assert.strictEqual(new Set(aliases).size, 3);
+  for (const h of aliases) assert.strictEqual(namedEventTm.waitSingle(h, 0), 0x102);
+  assert.strictEqual(namedEventTm.setEvent(duplicate), 1);
+  for (const h of [...aliases, opened]) assert.strictEqual(namedEventTm.waitSingle(h, 0), 0,
+    'duplicate CreateEvent preserves manual-reset state across all aliases');
+  assert.strictEqual(namedEventTm.resetEvent(opened), 1);
+  for (const h of aliases) assert.strictEqual(namedEventTm.waitSingle(h, 0), 0x102);
+  for (const h of aliases) {
+    assert.strictEqual(namedEventTm.closeSyncHandle(h), true);
+    assert.strictEqual(namedEventTm.closeSyncHandle(h), false);
+  }
+  assert.strictEqual(namedEventTm.openEvent('ManualAliasEvent'), 0);
+}
 
 const namedSemaphoreTm = makeThreadManager();
 assert.strictEqual(namedSemaphoreTm.openSemaphore('DXBallInstanceSemaphore'), 0,
   'OpenSemaphore reports a missing process-local name');
 const namedSemaphore = namedSemaphoreTm.createSemaphore(1, 2, 'DXBallInstanceSemaphore');
 assert(namedSemaphore, 'CreateSemaphore allocates a named semaphore');
-assert.strictEqual(
-  namedSemaphoreTm.createSemaphore(-1, 0, 'DXBallInstanceSemaphore') >>> 0,
-  (namedSemaphore | 0x80000000) >>> 0,
-  'an existing same-name semaphore is opened before replacement counts are validated'
-);
+const duplicateSemaphoreResult = namedSemaphoreTm.createSemaphore(-1, 0, 'DXBallInstanceSemaphore') >>> 0;
+assert.strictEqual(duplicateSemaphoreResult >>> 31, 1,
+  'an existing same-name semaphore is opened before replacement counts are validated');
+const duplicateSemaphore = duplicateSemaphoreResult & 0x7fffffff;
+const replacementSemaphoreResult = namedSemaphoreTm.createSemaphore(2, 7, 'DXBallInstanceSemaphore') >>> 0;
+assert.strictEqual(replacementSemaphoreResult >>> 31, 1);
+const replacementSemaphore = replacementSemaphoreResult & 0x7fffffff;
 assert.strictEqual(namedSemaphoreTm.openSemaphore('dxballinstancesemaphore'), 0,
   'named semaphore lookup is case-sensitive');
-assert.strictEqual(namedSemaphoreTm.openSemaphore('DXBallInstanceSemaphore'), namedSemaphore,
-  'OpenSemaphore returns the shared object');
-assert.strictEqual(namedSemaphoreTm.waitSingle(namedSemaphore, 0), 0);
+const openedSemaphore = namedSemaphoreTm.openSemaphore('DXBallInstanceSemaphore');
+const semaphoreAliases = [namedSemaphore, duplicateSemaphore, replacementSemaphore, openedSemaphore];
+assert(semaphoreAliases.every(h => h > 0 && h < 0x80000000));
+for (const h of semaphoreAliases) assert.strictEqual(namedSemaphoreTm.handleInformation(20, h, 0), 0);
+assert.strictEqual(new Set(semaphoreAliases).size, semaphoreAliases.length,
+  'create/open/duplicate-create each own a distinct semaphore handle');
+assert.strictEqual(namedSemaphoreTm.closeEvent(openedSemaphore), 0, 'typed event close rejects a semaphore alias');
+assert.strictEqual(namedSemaphoreTm.setEvent(openedSemaphore), 0);
+assert.strictEqual(namedSemaphoreTm.resetEvent(duplicateSemaphore), 0);
+assert.strictEqual(namedSemaphoreTm.waitSingle(openedSemaphore, 0), 0);
 assert.strictEqual(namedSemaphoreTm.waitSingle(namedSemaphore, 0), 0x102,
   'all named handles observe the same count');
-assert.strictEqual(namedSemaphoreTm.releaseSemaphore(namedSemaphore, 2, 0), 1,
+assert.strictEqual(namedSemaphoreTm.waitSingle(duplicateSemaphore, 0), 0x102, 'empty semaphore cannot underflow');
+for (const count of [0, -1]) assert.strictEqual(namedSemaphoreTm.releaseSemaphore(openedSemaphore, count, 0), 0);
+assert.strictEqual(namedSemaphoreTm.releaseSemaphore(duplicateSemaphore, 2, 0), 1,
   'the original maximum count survives a duplicate CreateSemaphore');
-assert.strictEqual(namedSemaphoreTm.releaseSemaphore(namedSemaphore, 1, 0), 0,
+assert.strictEqual(namedSemaphoreTm.releaseSemaphore(replacementSemaphore, 1, 0), 0,
   'the retained maximum rejects an overflowing release');
+assert.strictEqual(namedSemaphoreTm.waitSingle(namedSemaphore, 0), 0);
+assert.strictEqual(namedSemaphoreTm.waitSingle(replacementSemaphore, 0), 0);
+assert.strictEqual(namedSemaphoreTm.waitSingle(openedSemaphore, 0), 0x102,
+  'failed releases leave the shared count unchanged');
 assert.strictEqual(namedSemaphoreTm.closeSyncHandle(namedSemaphore), true);
-assert.strictEqual(namedSemaphoreTm.closeSyncHandle(namedSemaphore), true);
-assert.strictEqual(namedSemaphoreTm.closeSyncHandle(namedSemaphore), true);
+const retainedSemaphore = namedSemaphoreTm.openSemaphore('DXBallInstanceSemaphore');
+assert(retainedSemaphore && !semaphoreAliases.includes(retainedSemaphore), 'semaphore name survives creator close');
+semaphoreAliases.push(retainedSemaphore);
+for (const h of semaphoreAliases) {
+  if (h !== namedSemaphore) assert.strictEqual(namedSemaphoreTm.closeSyncHandle(h), true);
+  assert.strictEqual(namedSemaphoreTm.closeSyncHandle(h), false, 'double semaphore alias close fails');
+  assert.strictEqual(namedSemaphoreTm.handleInformation(20, h, 0), -6, 'closed semaphore alias is invalid');
+  assert.strictEqual(namedSemaphoreTm.releaseSemaphore(h, 1, 0), 0, 'closed semaphore alias cannot release');
+  if (h !== retainedSemaphore) {
+    assert.strictEqual(namedSemaphoreTm.releaseSemaphore(retainedSemaphore, 1, 0), 1,
+      'closing one alias leaves the retained semaphore usable');
+    assert.strictEqual(namedSemaphoreTm.waitSingle(retainedSemaphore, 0), 0);
+    assert.strictEqual(namedSemaphoreTm.waitSingle(retainedSemaphore, 0), 0x102);
+  }
+}
 assert.strictEqual(namedSemaphoreTm.openSemaphore('DXBallInstanceSemaphore'), 0,
   'the name disappears with the final reference');
+const nextNamedSemaphore = namedSemaphoreTm.createSemaphore(0, 2, 'DXBallInstanceSemaphore');
+assert(nextNamedSemaphore && !semaphoreAliases.includes(nextNamedSemaphore),
+  'recreated semaphore name has a fresh handle generation');
+for (const h of semaphoreAliases) assert.strictEqual(namedSemaphoreTm.releaseSemaphore(h, 1, 0), 0);
+assert.strictEqual(namedSemaphoreTm.waitSingle(nextNamedSemaphore, 0), 0x102,
+  'stale aliases cannot release a recreated named semaphore');
+assert.strictEqual(namedSemaphoreTm.closeSyncHandle(nextNamedSemaphore), true);
 
 const sharedNamespaceTm = makeThreadManager();
 const sharedEvent = sharedNamespaceTm.createEvent(false, false, 'SharedKernelName');
