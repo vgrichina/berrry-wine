@@ -5,7 +5,7 @@
 //   node tools/toyvm/dos-app-run.js --app=dos_doom --guest-seconds=N --input=... \
 //     --hook=tools/toyvm/uop-lever-hook.js [--lever-config=all] [--lever-chain] \
 //     [--lever-top=8] [--lever-after=2m] [--lever-window=2m] [--lever-every=0] \
-//     [--lever-from=S] [--lever-perf-ctl=FIFO] --json=OUT.json
+//     [--lever-from=S] [--lever-perf-ctl=FIFO] [--lever-cold=N] --json=OUT.json
 //
 // --lever-config names an ablation config (uop-opt.js ablationConfigs: 'all',
 // 'allRP', '-PASS' = all but one pass, ...), so each lever's arm is the tier
@@ -15,6 +15,9 @@
 // optimizer's own time (off the session clock, as run-dos.js counts it), CPU
 // from --lever-from on, and the end state (guest RAM hash, dispatches,
 // handbacks) that must match across arms for the run to be exact.
+// --lever-cold=N (straight/loopfn engines): build a head only once its block
+// has been sampled for N dispatches per body instruction (uop-live.js
+// coldSteps; default 30k, 0 builds every pick at once).
 
 const H = require('./uop-harness');
 const fs = require('fs');
@@ -34,7 +37,8 @@ function attach({ run, s, now, arg }) {
     uop = new UopLive({ session: s, vm, passes: hit[1], chain: arg('lever-chain') !== undefined,
       top: Number(arg('lever-top', 8)), maxHeads: Number(arg('lever-max-heads', 16)),
       sampleAfter: count(arg('lever-after'), 2e6), profileFor: count(arg('lever-window'), 2e6),
-      every: count(arg('lever-every'), 0), engine: arg('lever-engine', 'e1') });
+      every: count(arg('lever-every'), 0), engine: arg('lever-engine', 'e1'),
+      coldSteps: count(arg('lever-cold'), null) });
   }
   const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
   let first = true;

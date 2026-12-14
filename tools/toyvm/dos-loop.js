@@ -120,6 +120,11 @@ if (INT_STUB.seg !== STUB_SEG || INT_STUB.off !== STUB_OFF) {
 // Fix 31: paged INT n / IRET delivered in the module. TOYVM_PAGED_INT=0 is
 // the A/B partner (every one posted and replayed through paging-exec.js).
 const PAGED_INT = process.env.TOYVM_PAGED_INT !== '0';
+// TOYVM_UOP_HEADPUB=0: a block AT a µop head is never published to the jump
+// table (CodeCache.entryFor). Off by default: the head's own compile, made
+// while no program runs there, is published like any block, and every
+// unresolved edge into the head then reaches it in wasm, past the tier.
+const UOP_HEAD_UNPUB = process.env.TOYVM_UOP_HEADPUB === '0';
 // Compiled REP iterations checkpoint only when the journal is a quarter full
 // (paging.js $pg_rep_mark). TOYVM_PAGED_REP_SPARSE=0: one per iteration.
 const PAGED_REP_SPARSE = process.env.TOYVM_PAGED_REP_SPARSE !== '0';
@@ -1434,8 +1439,10 @@ class CodeCache {
         // slot, and a hit resumes the very address this handback resumes.
         const slot = isa.jhash(cs, ip >>> 0) * 4;
         const jt = this.jtab;
-        if (jt[slot + 2] !== a || jt[slot] !== (ip | 0) || jt[slot + 1] !== jcs
-          || jt[slot + 3] !== (codeBase | 0)) {
+        // TOYVM_UOP_HEADPUB=0: never a µop head's (see the publication in
+        // the compile below).
+        if ((jt[slot + 2] !== a || jt[slot] !== (ip | 0) || jt[slot + 1] !== jcs
+          || jt[slot + 3] !== (codeBase | 0)) && !(UOP_HEAD_UNPUB && this.uopHeads.size && this.uopHeads.has(`${key}:${ip >>> 0}`))) {
           jt[slot] = ip >>> 0;
           jt[slot + 1] = jcs;
           jt[slot + 2] = a;
@@ -1665,6 +1672,12 @@ class CodeCache {
     for (const [bip, addr] of prog.blocks) {
       if (idx.get(bip) !== prog) continue;
       if (!paged && this.volList.length && this.volPara[((codeBase + bip) & mask) >>> 4] === 1) continue;
+      // TOYVM_UOP_HEADPUB=0: a µop head stays a handback for every edge but
+      // the compile's own. A compile the host made AT the head (no program
+      // to run there yet, uop-live.js at()) published here lets every
+      // unresolved edge into the head find it in the table, and the host
+      // does not see the guest stand there again.
+      if (UOP_HEAD_UNPUB && this.uopHeads.size && this.uopHeads.has(`${key}:${bip}`)) continue;
       const slot = isa.jhash(cs, bip) * 4;   // jtab is a view starting AT JTAB_BASE
       this.jtab[slot] = bip;
       this.jtab[slot + 1] = jcs;
@@ -2432,6 +2445,12 @@ class DosSession {
   // budget, into the program or back into L1, until a real test point ends it.
   // The program starts in its slow half when it is entered with the budget
   // already spent (uop-wasm.js enterOver), which tests exactly where L1 does.
+  // "Spent" is L1's own test, steps < 0, and a budget of exactly 0 is not an
+  // early stop either: the session takes the slice's date as reached and puts
+  // the IRQ in right there, while L1 alone runs on to its next test. The
+  // irq test's blitter with only its heads 0x136 and 0x13f installed (a
+  // later install, or two heads at most) fell into 0x13f from `ja` at 0, and
+  // the IRQ went in at 0x13f instead of L1's 0x136 (`loop`).
   // TOYVM_UOP_ALIGN=0 restores the old stops.
   uopChain(fromUop, cs, codeBase, mask, d32, ip32) {
     const { vm } = this, u = this.uop, ex = vm.exports;
@@ -2441,14 +2460,14 @@ class DosSession {
       // decides the L1 case is asked first: every test in this loop only
       // reads, so their order does not change what it does, only what an
       // ordinary slice pays (one read instead of eight host calls).
-      if (!fromUop && (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') >= 0)) return;
+      if (!fromUop && (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') > 0)) return;
       if (ex.get_smc() || (ex.get_ifarm && vm.raw('ifarm')) || this.machine.sliceCut >= 0) return;
       if (ex.mget_pm_xfer_stop && ex.mget_pm_xfer_stop()) return;
       if (vm.get('cs') !== cs || ex.get_cr0() < 0) return;
       const gip = vm.get('gip') >>> 0;
       if (fromUop) {
         // A program's exit at a straight line, budget spent: L1 would run on.
-        if (!u.lineExit || vm.raw('steps') >= 0) return;
+        if (!u.lineExit || vm.raw('steps') > 0) return;
         const entry = u.resume(gip, codeBase, d32, ip32) || this.cache.entryFor(cs, gip, codeBase, mask, d32, ip32);
         if (!entry) return;
         this.uopChains = (this.uopChains || 0) + 1;
@@ -2458,7 +2477,7 @@ class DosSession {
       } else {
         // L1 fell into a held head (GO_SYN's miss). With budget left this is
         // an early handback either way; with it spent, L1 alone would not stop.
-        if (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') >= 0) return;
+        if (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') > 0) return;
         const enter = u.at(gip, codeBase, mask, d32, ip32);
         if (!enter) return;
         this.uopChains = (this.uopChains || 0) + 1;

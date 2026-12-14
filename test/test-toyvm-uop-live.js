@@ -483,6 +483,8 @@ let PASSES = null;
 // ...and once more on the 'loopfn' engine (uop-wasm.js loopfnEnter: one
 // function per hot loop, vregs in wasm locals, side exits into E1).
 let ENGINE = undefined;
+// ...with its cold-head gate (uop-live.js coldSteps) off, then at its default.
+let COLD = undefined;
 const OPT = require('../tools/toyvm/uop-opt');
 
 async function run(com, uop, sched = { sampleAfter: 1e6, profileFor: 2e6, every: 4e6 }) {
@@ -491,7 +493,7 @@ async function run(com, uop, sched = { sampleAfter: 1e6, profileFor: 2e6, every:
     budget: 200e6,
     slice: 5e4,
     log: () => {},
-    uop: uop ? { ...sched, passes: PASSES, ...(ENGINE ? { engine: ENGINE } : {}) } : null,
+    uop: uop ? { ...sched, passes: PASSES, ...(ENGINE ? { engine: ENGINE } : {}), ...(COLD !== undefined ? { coldSteps: COLD } : {}) } : null,
   });
   const regs = r.vm.getAll();
   const ram = crypto.createHash('sha256')
@@ -572,6 +574,9 @@ async function suite() {
   void s;
   await check('FLAGS', flagsProgram(), flagsExpected(), ['bx', 'bp', 'si']);
   await check('MULDIV', muldivProgram(), muldivExpected(), ['bx', 'bp', 'si']);
+  // The cold-head gate (loopfn's default) never promotes a head of these
+  // 1-2.5M-dispatch programs; the ungated loopfn pass runs them.
+  if (ENGINE === 'loopfn' && COLD === undefined) return;
   await checkSame('SEGLOADS', segloads(255).com, { sampleAfter: 1e5, profileFor: 2e5, every: 4e5 });
   await checkSame('DSHIFT', dshift(255).com, { sampleAfter: 1e5, profileFor: 2e5, every: 4e5 });
   await checkSame('SHIFTS', shifts(40).com, { sampleAfter: 1e5, profileFor: 2e5, every: 4e5 }, { noBails: true });
@@ -586,8 +591,11 @@ async function main() {
     console.log(`-- resident (${name}):`);
     await suite();
   }
-  PASSES = null; ENGINE = 'loopfn';
+  PASSES = null; ENGINE = 'loopfn'; COLD = 0;
   console.log('-- loopfn engine:');
+  await suite();
+  COLD = undefined;
+  console.log('-- loopfn engine, cold-head gate:');
   await suite();
   console.log('test-toyvm-uop-live: ok');
 }
