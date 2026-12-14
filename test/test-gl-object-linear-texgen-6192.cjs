@@ -473,7 +473,10 @@ async function main() {
       // No Finish between two differently generated draws: real queued
       // descriptors must own earlier plane/mode values, independent of timing.
       clear();vertexDraw(1);plane(0,[0,0,0,.75]);vertexDraw(5);api('glFinish');capture(expectedFrame(solid(0),solid(1)),'queued plane snapshot before later setter');
-      clear();vertexDraw(1);mode(0,0x2400);vertexDraw(5);api('glFinish');capture(expectedFrame(solid(1),solid(0)),'queued mode snapshot preserving existing eye policy');
+      // Define the EYE control explicitly now that ordinary EYE_LINEAR renders.
+      // This preserves the original whole-frame bytes and every OBJECT oracle.
+      api('glTexGenfv',0x2000,0x2502,vec([0,0,0,.25]));
+      clear();vertexDraw(1);mode(0,0x2400);vertexDraw(5);api('glFinish');capture(expectedFrame(solid(1),solid(0)),'queued mode snapshot with explicit constant eye plane');
       mode(0);plane(0,[0,0,0,.75]);
       unit(1);api('glBindTexture',0xde1,texture+1);parameters();upload(other);api('glEnable',0xde1);env(REPLACE);enable(0,1);plane(0,[0,0,0,.25]);plane(1,[0,0,0,.75]);unit(0);
       const otherSolid=n=>Array.from({length:4},()=>other.slice(n*4,n*4+4)).flat();

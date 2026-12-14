@@ -2374,7 +2374,7 @@
 
   ;; ---- texgen ---------------------------------------------------------------
   ;; Draw-owned core OBJECT_LINEAR state: the public context's two 148-byte
-  ;; texgen records, or the queued packet's copy. Eye/sphere policy is separate.
+  ;; texgen records, or the queued packet's copy. Linear modes share this state.
   (global $gl_sw_object_draw (mut i32) (i32.const 0))
 
   ;; Generate only enabled OBJECT_LINEAR components. The object vertex is
@@ -2397,6 +2397,39 @@
               (f32.add
                 (f32.mul (f32.load offset=8 (local.get $plane)) (f32.load offset=8 (local.get $src)))
                 (f32.mul (f32.load offset=12 (local.get $plane)) (f32.load offset=56 (local.get $src))))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $coords (i32.lt_u (local.get $i) (i32.const 4)))))
+
+  ;; EYE_PLANE is already captured as M_set^-T * plane by the public setter.
+  ;; Evaluate against M_draw * object, without dehomogenizing either operand.
+  ;; Generation precedes the texture matrix; disabled/other-mode axes survive.
+  (func $gl_sw_eye_linear (param $src i32) (param $tex i32) (param $unit i32)
+    (local $p i32) (local $plane i32) (local $i i32)
+    (local $x f32) (local $y f32) (local $z f32) (local $w f32)
+    (local $ex f32) (local $ey f32) (local $ez f32) (local $ew f32)
+    (if (i32.eqz (global.get $gl_sw_object_draw)) (then (return)))
+    (local.set $p (i32.add (global.get $gl_sw_object_draw) (i32.mul (local.get $unit) (i32.const 148))))
+    (local.set $x (f32.load (local.get $src)))
+    (local.set $y (f32.load offset=4 (local.get $src)))
+    (local.set $z (f32.load offset=8 (local.get $src)))
+    (local.set $w (f32.load offset=56 (local.get $src)))
+    (local.set $ex (call $gl_sw_mtx_row (global.get $gl_sw_mv) (i32.const 0) (local.get $x) (local.get $y) (local.get $z) (local.get $w)))
+    (local.set $ey (call $gl_sw_mtx_row (global.get $gl_sw_mv) (i32.const 4) (local.get $x) (local.get $y) (local.get $z) (local.get $w)))
+    (local.set $ez (call $gl_sw_mtx_row (global.get $gl_sw_mv) (i32.const 8) (local.get $x) (local.get $y) (local.get $z) (local.get $w)))
+    (local.set $ew (call $gl_sw_mtx_row (global.get $gl_sw_mv) (i32.const 12) (local.get $x) (local.get $y) (local.get $z) (local.get $w)))
+    (loop $coords
+      (if (i32.and
+          (i32.ne (i32.and (i32.load (local.get $p)) (i32.shl (i32.const 1) (local.get $i))) (i32.const 0))
+          (i32.eq (i32.load (i32.add (local.get $p) (i32.add (i32.const 4) (i32.shl (local.get $i) (i32.const 2))))) (i32.const 0x2400)))
+        (then
+          (local.set $plane (i32.add (local.get $p) (i32.add (i32.const 84) (i32.shl (local.get $i) (i32.const 4)))))
+          (f32.store (i32.add (local.get $tex) (i32.shl (local.get $i) (i32.const 2)))
+            (f32.add (f32.add
+              (f32.mul (f32.load (local.get $plane)) (local.get $ex))
+              (f32.mul (f32.load offset=4 (local.get $plane)) (local.get $ey)))
+              (f32.add
+                (f32.mul (f32.load offset=8 (local.get $plane)) (local.get $ez))
+                (f32.mul (f32.load offset=12 (local.get $plane)) (local.get $ew)))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $coords (i32.lt_u (local.get $i) (i32.const 4)))))
 
@@ -2553,6 +2586,7 @@
       (f32.load offset=16 (local.get $clip)) (f32.load offset=20 (local.get $clip))
       (f32.load offset=60 (local.get $src)) (f32.load offset=64 (local.get $src)))
     (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 0))
+    (call $gl_sw_eye_linear (local.get $src) (local.get $tmp) (i32.const 0))
     (memory.copy (i32.add (local.get $clip) (i32.const 16)) (local.get $tmp) (i32.const 8))
     (f32.store offset=48 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx)
@@ -2564,6 +2598,7 @@
       (f32.load offset=48 (local.get $src)) (f32.load offset=52 (local.get $src))
       (f32.load offset=68 (local.get $src)) (f32.load offset=72 (local.get $src)))
     (call $gl_sw_object_linear (local.get $src) (local.get $tmp) (i32.const 1))
+    (call $gl_sw_eye_linear (local.get $src) (local.get $tmp) (i32.const 1))
     (memory.copy (i32.add (local.get $clip) (i32.const 40)) (local.get $tmp) (i32.const 8))
     (f32.store offset=52 (local.get $clip) (f32.load offset=12 (local.get $tmp)))
     (if (global.get $gl_sw_texmtx1)
