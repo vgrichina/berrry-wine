@@ -154,3 +154,58 @@ replay, shot or emulator change followed. CLI process exit is the memory
 lifetime limit; browser memory/audio ACKs were not available. The earlier
 healthy browser movement evidence remains separate. No browser/GPU/audio/perf,
 CI or Windows-parity acceptance is claimed; no Boat box was created.
+
+## Inventory first-shot assignment 5804, 2026-12-14 — prerequisite failed
+
+Evidence: `scratch/runs/outwars-inventory-shot-20261214T5804/`. **No original
+runtime launched and no fire pulse occurred.** The mandatory authored launch
+gate exited 1, closing this assignment without repair, retry or endpoint use.
+Assignment 5764 remains UNKNOWN; no emulator or original-game defect is claimed.
+
+The maintained `native-owned-command.cjs` output boundary passed six authored
+duplicate/existing stdout, stderr and terminal-path collision controls with
+zero child spawns. Its positive finite Node child exited with both output EOFs.
+The separate exact-planned-stack Node desktop probe used the unchanged public
+`worker-git-inventory.cjs` helper. One parent Git batch supplied a checked
+132,951,414-byte shared inventory, SHA-256
+`4c5db7ab2093884f57f80911ee712db798ad9dfcec64c83090fab4cad2d96e3b`.
+Parent, authority and two clients recorded identical inventory lengths/checksums
+and canonical desktop hashes; Workers issued no Git batch. Actual authority,
+two-client readiness, namespace service, close, three Worker exits and
+terminate-Promise joins completed. Two additional authored Workers rejected
+missing and length-mismatched inventory before entry, with actual exits and
+terminate joins and absent child sentinels.
+
+The overall gate nevertheless failed: this run's authored `executed-pins.cjs`
+exit recorder exclusively opens `harness-consumed-<pid>.json`. Worker isolates
+share their parent's PID. An exiting negative Worker created that path; the
+parent's exit recorder subsequently threw `EEXIST`, producing terminal exit 1.
+That PID-only ledger is not complete parent consumption evidence. The Git VFS
+also uses a PID-only final ledger, so no complete parent final VFS ledger is
+asserted. The precise future prerequisite is distinct, pre-reserved recorder
+paths per isolate and a successful exact-stack gate including exit/EOF checks,
+under a separate authorization. Neither recorder was repaired or rerun here.
+
+All 390 payload files, the archive, configuration/save files and zero extras
+were reverified unchanged before and after. Included `OUTWARS.HLP` topic 37
+again documented Left Ctrl as Fire Selected Weapon; the README and copyright
+topic were reviewed. No installer, agreement acceptance, disassembly, candidate
+writes or copyback occurred. The five retained Win98 oracle groups (23 files)
+were unchanged. A preparation-script syntax error and a later static-review
+count correction are retained separately; neither launched an original or
+caused a gate retry.
+
+The Node 24 PATH, locked physical full build passed, with a separate identity.
+Fresh compilation from immutable **LOCAL/unpublished** committed main
+`8f6c3da89f1873098f6c1c4a883870329a199d3c` matched all compiler-source pins;
+foreign physical WIP stayed excluded from the canonical view. The prepared
+module SHA-256 is
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+No original consumed-module, EXE, DLL or host-input identity is established.
+Nine completed native scopes retained actual exit/wait, both EOFs and
+`leaked:false`; observed PID identities were absent at review. Discovery is
+sampled. All five authored Workers have exit and terminate-join records. No
+guest memory, render or audio Stop ACK is applicable; no guest admission,
+emulator slot, game port or lease was acquired. No browser/GPU/audio/performance,
+CI or Windows-parity claim is made. Boat box ID/state/expiry/stop receipt and
+watchdog are all null.
