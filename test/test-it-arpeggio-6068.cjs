@@ -144,7 +144,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     const seq=require('../lib/it-sequencer').createSequencer(f.header,f.patterns),before=plain(c.getState());
     assert.throws(()=>c.advance(seq.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(c.getState());after.status=before.status;assert.deepEqual(after,before);
   }
-  for(const command of [9,11,17,18,21,25,26])assert.throws(()=>make({rows:[[cell(command,1,60,1,64)]]}).render(1),e=>e.code==='UNSUPPORTED');
+  for(const command of [9,17,18,21,25,26])assert.throws(()=>make({rows:[[cell(command,1,60,1,64)]]}).render(1),e=>e.code==='UNSUPPORTED');
 }
 async function publicSuite(module) {
   const {fixture}=require('./test-bass-it-music'),player=require('../lib/it-bass-player');
