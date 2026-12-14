@@ -22,7 +22,7 @@ function readAnchors(canvas) {
 // One caller-owned instance, one installation, no rearm. safeBoundary must
 // establish that no guest run is on the stack. readState is read-only and must
 // authenticate the live main/consumer instances and post-init guest fields.
-function install({enabled = false, renderer, template, readState, safeBoundary,
+function install({enabled = false, inputEnabled = true, renderer, template, readState, safeBoundary,
   defer = queueMicrotask, onAccepted = () => {}, maxCandidates = 64, maxMatches = 8} = {}) {
   if (!Number.isSafeInteger(maxCandidates) || maxCandidates < 0 || maxCandidates > 64 ||
       !Number.isSafeInteger(maxMatches) || maxMatches < 0 || maxMatches > 8) throw Error('frame controller cap');
@@ -34,6 +34,16 @@ function install({enabled = false, renderer, template, readState, safeBoundary,
   function stop(why) { reason ||= why; phase = 'stopped'; }
   function close() {
     if (!closed) {
+      // Reset only this controller's outstanding press at a safe host boundary.
+      if (pressed && !released) {
+        const state = readState();
+        if (safeBoundary() && same(state) && ready(state) && state.buttons === 1) {
+          const p = renderer._unmapExclusiveInputPoint(renderer._mouseX || 0, renderer._mouseY || 0);
+          renderer.handleMouseUp(p.x, p.y, 1);
+          events.push({kind: 'cleanup-up'});
+          released = state;
+        } else stop('pressed-reset-unavailable');
+      }
       closed = true;
       if (wrapper) {
         restored = renderer.observePresentationPublication === wrapper;
@@ -83,6 +93,7 @@ function install({enabled = false, renderer, template, readState, safeBoundary,
         if (matched === maxMatches) { stop('matched-cap'); return value; }
         matched++;
       }
+      if (!inputEnabled) return value;
       if (phase === 'waiting' && (!neutral(state) || state.x !== 320 || state.y !== 240)) return value;
       if (phase === 'moving' && (!neutral(state) || state.x !== 320 || state.y !== 143 ||
           !state.motionConsumed || state.ringHead !== moved.ringHead + 1)) return value;
