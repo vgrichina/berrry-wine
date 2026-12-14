@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "66da3768ab5320d20a8fa7f7baf03f13e679a2d75213ff32c3a22fa9f7c81c77",
+      "sha256": "963deb2c286c45f10ba32ea14ac87c9a82d51d41bf7543c29088c2955d4c2895",
+      "reason": "BASSMusicMono6236: exact two synchronous HMUSIC expressions only: frameBytes is half the previous stereo width on explicit mono records and open uses one channel. Generic PCM peak meter and stream consumer already derive width from channels/bits and remain unchanged. No new callback/lease/timer/guest entry or retirement authority. Existing stream lifetime, pause/end/drain/free/snapshot remain byte-derived. Tests check actual production planes and all submitted bytes, private destroyed source, TIDs1..16 and pendingSD/liveNNA snapshot. No general callback ownership qualification claim."
+    }
+  ]
+}

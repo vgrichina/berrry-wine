@@ -15,7 +15,7 @@ const q = require('./test-it-retrigger-6172.cjs');
 const clone = x => structuredClone(x);
 // Literal ABI table: 8BITS x LOOP x RAMP x NONINTER, independent of masks.
 const flags = [1,5,0x201,0x205,0x10001,0x10005,0x10201,0x10205];
-const bad = [...noninter.unknown,0x101,0x105,0x301,0x305,0x10101,0x10105,0x10301,0x10305,0x102,0x108,0x110,0x180,0x500,0x10306,0x1030c,0x40000100];
+const bad = [...noninter.unknown,0x101,0x105,0x301,0x305,0x10101,0x10105,0x10301,0x10305,0x1008,0x108,0x110,0x180,0x500,0x10308,0x1030c,0x40000100];
 function moduleBytes(o={}) {return noninter.moduleBytes(o);}
 function literal(count,ramp=false,c5=8363) {
   const wave=[160,144,112,96],attack=[132,132,122,112,148,140,114,96],out=Buffer.alloc(count*2,128);let cursor=0;
@@ -297,13 +297,13 @@ async function publicSuite(module){
 function mutants(){
  const checks=[];
  for(const [name,from,to] of [
- ['bit','~0x10305','~0x10304'],['mask','~0x10305','~0x1ffff'],
+ ['bit','~0x10307','~0x10304'],['mask','~0x10307','~0x1ffff'],
  ['conflicting formats','(flags & 0x101) === 0x101','false'],
  ['width','out.musicFrames * 2','out.musicFrames * 4'],
- ['midpoint','128 + Math.max','127 + Math.max'],['scale','out.pcm[i] * 64','out.pcm[i] * 128'],
+ ["midpoint","128 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))","127 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))"],['scale','out.pcm[i] * 64','out.pcm[i] * 128'],
  ['rounding','Math.trunc(out.pcm[i] * 64)','Math.round(out.pcm[i] * 64)'],
- ['lower clip','Math.max(-128,','Math.max(-127,'],['upper clip','Math.min(127,','Math.min(128,'],
- ['signedness','128 + Math.max','0 + Math.max'],
+ ["lower clip","128 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))","128 + Math.max(-127, Math.min(127, Math.trunc(out.pcm[i] * 64)))"],["upper clip","128 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))","128 + Math.max(-128, Math.min(128, Math.trunc(out.pcm[i] * 64)))"],
+ ["signedness","128 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))","0 + Math.max(-128, Math.min(127, Math.trunc(out.pcm[i] * 64)))"],
  ['rebuild','if (e) e.renderer.dispose();','if (s.frame) delete s.eightBit; if (e) e.renderer.dispose();'],
  ['default field','if (flags & 1) s.eightBit = true','s.eightBit = !!(flags & 1)'],
  ['reset','s.frame = 0; s.ended = false','delete s.eightBit; s.frame = 0; s.ended = false'],

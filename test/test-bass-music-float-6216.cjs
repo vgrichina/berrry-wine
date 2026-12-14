@@ -14,7 +14,7 @@ const q = require('./test-it-retrigger-6172.cjs');
 const clone = x => structuredClone(x);
 // Literal ABI table: FLOAT x LOOP x RAMP x NONINTER, independent of masks.
 const flags = [0x100,0x104,0x300,0x304,0x10100,0x10104,0x10300,0x10304];
-const bad = [...noninter.unknown,0x101,0x102,0x108,0x110,0x180,0x500,0x10305,0x10306,0x1030c,0x40000100];
+const bad = [...noninter.unknown,0x101,0x1008,0x108,0x110,0x180,0x500,0x10305,0x10308,0x1030c,0x40000100];
 function moduleBytes(o={}) {return noninter.moduleBytes(o);}
 function literal(count,ramp=false,c5=8363) {
   // Four signed 8-bit source samples, hard left, nearest C5 cursor. These words
@@ -165,7 +165,7 @@ async function publicSuite(module){
 }
 function mutants(){
   for(const [name,from,to] of [
-    ['bit','~0x10305','~0x10204'],['blanket','~0x10305','~0x1ffff'],['endian','out.pcm[i] / 2, true','out.pcm[i] / 2, false'],
+    ['bit','~0x10307','~0x10204'],['blanket','~0x10307','~0x1ffff'],['endian','out.pcm[i] / 2, true','out.pcm[i] / 2, false'],
     ['scale','out.pcm[i] / 2','out.pcm[i]'],['quantize','out.pcm[i] / 2','Math.trunc(out.pcm[i]*16384)/32768'],
     ['clip','out.pcm[i] / 2','Math.max(-1,Math.min(1,out.pcm[i]/2))'],['width','out.musicFrames * 8','out.musicFrames * 4'],
     ['default PCM16 scale','out.pcm[i] * 16384','out.pcm[i] * 32768'],
