@@ -43,7 +43,7 @@ function literalSuite(d=decoder) {
     }
     const edit=fn=>{const b=literal([{bits,left,right}]);fn(b,196);return d.loadITSampleTable(b);};
     for(const flags of [13,15])bad(()=>edit((b,h)=>(b[h+18]=flags,b[h+46]=0)),'UNSUPPORTED');
-    for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,h)=>b[h+46]=cvt),'UNSUPPORTED');
+    for(const cvt of [6,2,3,4,5,8,9,16,255])bad(()=>edit((b,h)=>b[h+46]=cvt),'UNSUPPORTED');
     for(const len of [0xffffffff,0x80000000])bad(()=>edit((b,h)=>b.writeUInt32LE(len,h+48)),'LIMIT');
     bad(()=>edit((b,h)=>b.writeUInt32LE(0xffffffff,h+72)),'TRUNCATED');
     bad(()=>edit((b,h)=>b.writeUInt32LE(275,h+72)),'INVALID');
@@ -108,7 +108,7 @@ function encodingSuite(api=renderer) {
 function mutants(){
   const mutations=[
     ['it-sample-decoder','swapped','channel * planeBytes','(1 - channel) * planeBytes'],
-    ['it-sample-decoder','interleaved','offset + i * 2, true','s.dataOffset + (i * 2 + channel) * 2, true'],
+    ['it-sample-decoder','interleaved','v.getInt16(offset + i * 2, true)','v.getInt16(s.dataOffset + (i * 2 + channel) * 2, true)'],
     ['it-sample-decoder','half length','new PCM(s.length), new PCM(s.length)','new PCM(Math.floor(s.length / 2)), new PCM(Math.floor(s.length / 2))'],
     ['it-sample-decoder','8 sign','v.getInt8(offset + i)','v.getUint8(offset + i) >>> 1'],
     ['it-sample-decoder','16 sign','v.getInt16(offset + i * 2, true)','v.getUint16(offset + i * 2, true) >>> 1'],

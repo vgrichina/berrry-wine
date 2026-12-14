@@ -46,7 +46,7 @@ function literalSuite(d=decoder) {
   }
   const edit=fn=>{const b=literal();fn(b,276,196);return load(b);};
   for(const flags of [13,15])bad(()=>edit((b,p,h)=>(b[h+18]=flags,b[h+46]=0)),'UNSUPPORTED');
-  for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,p,h)=>b[h+46]=cvt),'UNSUPPORTED');
+  for(const cvt of [6,2,3,4,5,8,9,16,255])bad(()=>edit((b,p,h)=>b[h+46]=cvt),'UNSUPPORTED');
   for(const ptr of [0,192,196,275])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'INVALID');
   for(const ptr of [303,0xffffffff])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'TRUNCATED');
   bad(()=>edit((b,p,h)=>b.writeUInt32LE(0xffffffff,h+48)),'LIMIT');
@@ -123,7 +123,7 @@ function mutants() {
     ['it-sample-decoder','admission','s.bits !== 8 && s.bits !== 16','true'],
     ['it-sample-decoder','endian','v.getInt16(s.dataOffset + i * 2, true)','v.getInt16(s.dataOffset + i * 2, false)'],
     ['it-sample-decoder','sign','v.getInt16(s.dataOffset + i * 2, true)','v.getUint16(s.dataOffset + i * 2, true) >>> 1'],
-    ['it-sample-decoder','byte cursor','s.dataOffset + i * 2, true','s.dataOffset + i, true'],
+    ['it-sample-decoder','byte cursor','v.getInt16(s.dataOffset + i * 2, true)','v.getInt16(s.dataOffset + i, true)'],
     ['it-sample-decoder','extent','if (s.bits === 16) range(s.dataOffset, bytes, v.byteLength);','if (s.bits === 16) range(s.dataOffset, s.length, v.byteLength);'],
     ['it-sample-decoder','byte budget','decodedBytes += bytes;','decodedBytes += s.length;'],
     ['it-sample-decoder','work','charge(work, s.length);\n          // File offsets','/* missing word work */\n          // File offsets'],
