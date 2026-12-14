@@ -112,42 +112,6 @@ function nameTable(watPath, wasmPath = DEFAULT_WASM) {
 // Function-index facts of a wasm binary: imported and defined function counts
 // and each exported function's index. Enough to tell whether a name table was
 // produced for this module.
-function moduleFunctionFacts(bytes) {
-  let p = 8;
-  const u32 = () => {
-    let r = 0, s = 0, b;
-    do { b = bytes[p++]; r += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80);
-    return r;
-  };
-  const name = () => { const n = u32(); const t = bytes.toString('utf8', p, p + n); p += n; return t; };
-  const limits = () => { const f = bytes[p++]; u32(); if (f & 1) u32(); };
-  let imports = 0, defined = 0;
-  const exports = new Map();
-  while (p < bytes.length) {
-    const id = bytes[p++]; const size = u32(); const end = p + size;
-    if (id === 2) {
-      for (let n = u32(); n > 0; n--) {
-        name(); name();
-        const kind = bytes[p++];
-        if (kind === 0) { u32(); imports++; }
-        else if (kind === 1) { p++; limits(); }
-        else if (kind === 2) limits();
-        else if (kind === 3) p += 2;
-        else if (kind === 4) { p++; u32(); }
-        else throw Error(`unknown import kind ${kind}`);
-      }
-    } else if (id === 3) {
-      defined = u32();
-    } else if (id === 7) {
-      for (let n = u32(); n > 0; n--) {
-        const field = name(); const kind = bytes[p++]; const index = u32();
-        if (kind === 0) exports.set(field, index);
-      }
-    }
-    p = end;
-  }
-  return { imports, defined, exports };
-}
 
 function checkTableMatchesModule(table, watPath, wasmPath, factsPath) {
   const mod = moduleFunctionFacts(fs.readFileSync(wasmPath));
@@ -172,125 +136,8 @@ function checkTableMatchesModule(table, watPath, wasmPath, factsPath) {
   }
 }
 
-function extract(smPath, wasmPath, tier, outBin) {
-  if (!['ion', 'baseline'].includes(tier)) throw Error(`invalid SpiderMonkey tier: ${tier}`);
-  const script = `
-const bytes = os.file.readFile(${JSON.stringify(wasmPath)}, 'binary');
-const mod = new WebAssembly.Module(bytes);
-const c = wasmExtractCode(mod, ${JSON.stringify(tier)});
-if (!c) { print('ERR no code for tier ${tier}'); quit(1); }
-const segs = c.segments.filter(s => s.funcIndex !== undefined);
-// The segment offsets are not always offsets into c.code: an x64 shell
-// (SpiderMonkey 157) puts 64 bytes in front, so every function read 64 bytes
-// early -- the previous function's tail on top, this one's last 64 bytes cut.
-// Nothing in the result reports that base, but every normal entry opens with
-// the same prologue, so pick the skew at which the most entries agree.
-let skew = 0, best = -1;
-for (let k = 0; k <= 512; k += 4) {
-  const seen = new Map();
-  for (const s of segs.slice(0, 400)) {
-    const at = s.funcBodyBegin + k;
-    const key = c.code[at] | (c.code[at + 1] << 8) | (c.code[at + 2] << 16) | (c.code[at + 3] << 24);
-    seen.set(key, (seen.get(key) || 0) + 1);
-  }
-  const mode = Math.max(...seen.values());
-  if (mode > best) { best = mode; skew = k; }
-}
-os.file.writeTypedArrayToFile(${JSON.stringify(outBin)}, c.code);
-print('JSON' + JSON.stringify(segs.map(s =>
-  [s.funcIndex, s.funcBodyBegin + skew, s.funcBodyEnd + skew])));
-`;
-  const tmp = path.join(os.tmpdir(), `wasm-native-${process.pid}.js`);
-  fs.writeFileSync(tmp, script);
-  try {
-    const out = execFileSync(smPath, [`--wasm-compiler=${tier === 'ion' ? 'ion' : 'baseline'}`, tmp],
-      { encoding: 'utf8', maxBuffer: 1 << 28 });
-    const line = out.split('\n').find(l => l.startsWith('JSON'));
-    if (!line) {
-      throw Error(out.trim() || 'the shell produced no segment table');
-    }
-    return validateSegments(JSON.parse(line.slice(4)), fs.statSync(outBin).size);
-  } finally {
-    fs.unlinkSync(tmp);
-  }
-}
-
-// V8 TurboFan (`--engine=v8`). d8's disassembler is compiled out as well, but
-// `--perf-prof` still writes a Linux-perf jitdump (jit-PID.dump in the cwd)
-// that carries every code object's BYTES, named `JS:wasm-function[N]-N-turbofan`.
-// --no-liftoff with --no-wasm-lazy-compilation makes `new WebAssembly.Module`
-// compile every function with TurboFan up front, so no instance and no imports
-// are needed. The functions are copied into outBin back to back, and the same
-// [index, begin, end] segment table as extract() comes back.
-// jitdump: a header whose third u32 is its size, then records of {u32 id,
-// u32 size, u64 timestamp}; a JIT_CODE_LOAD (id 0) continues {u32 pid, u32 tid,
-// u64 vma, u64 code_addr, u64 code_size, u64 code_index, name NUL, code}.
-function extractV8(d8Path, wasmPath, outBin) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-native-v8-'));
-  try {
-    const script = path.join(dir, 'compile.js');
-    fs.writeFileSync(script, `new WebAssembly.Module(readbuffer(${JSON.stringify(wasmPath)}));\n`);
-    execFileSync(d8Path, ['--perf-prof', '--no-liftoff', '--no-wasm-lazy-compilation', script],
-      { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const dump = fs.readdirSync(dir).find(f => /^jit-\d+\.dump$/.test(f));
-    if (!dump) { console.error('d8 wrote no jitdump (--perf-prof)'); process.exit(1); }
-    const b = fs.readFileSync(path.join(dir, dump));
-    const parsed = parseV8Jitdump(b);
-    fs.writeFileSync(outBin, parsed.code);
-    return parsed.segments;
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-// V8 uses the declaration name when a name section is present, for example
-// JS:uop_fast-1618-turbofan. The trailing index remains the module index;
-// declaration names can themselves contain hyphens and numbers.
-function parseV8Jitdump(b) {
-  const check = (v, m) => { if (!v) throw Error('V8 jitdump: ' + m); };
-  check(b.length >= 40 && b.readUInt32LE(0) === 0x4a695444, 'invalid header');
-  let at = b.readUInt32LE(8), out = 0;
-  check(at >= 40 && at <= b.length, 'invalid header size');
-  const chunks = [], segments = [], seen = new Set();
-  while (at < b.length) {
-    check(at + 16 <= b.length, 'truncated record header');
-    const id = b.readUInt32LE(at), size = b.readUInt32LE(at + 4), end = at + size;
-    check(size >= 16 && end <= b.length, 'truncated/invalid record');
-    if (id === 0) {
-      check(size >= 57, 'truncated code record');
-      const codeSize = Number(b.readBigUInt64LE(at + 40)), nameAt = at + 56;
-      const nul = b.indexOf(0, nameAt);
-      check(nul >= nameAt && nul < end && Number.isSafeInteger(codeSize) && nul + 1 + codeSize === end, 'invalid code/name extent');
-      const name = b.toString('latin1', nameAt, nul);
-      const plain = /^JS:wasm-function\[(\d+)\](?:-(\d+)-(?:turbofan|liftoff))?$/.exec(name);
-      const named = !name.startsWith('JS:wasm-function[') && /^JS:.+-(\d+)-(?:turbofan|liftoff)$/.exec(name);
-      if (plain || named) {
-        check(!name.endsWith('-liftoff'), 'Liftoff code is not TurboFan evidence');
-        check(!plain || plain[2] === undefined || plain[1] === plain[2], 'conflicting function indices');
-        const index = Number((plain || named)[1]);
-        check(Number.isSafeInteger(index) && index >= 0 && !seen.has(index), 'invalid/duplicate function index');
-        seen.add(index); chunks.push(b.subarray(nul + 1, end));
-        segments.push([index, out, out + codeSize]); out += codeSize;
-      }
-    }
-    at = end;
-  }
-  validateSegments(segments, out);
-  return { code: Buffer.concat(chunks), segments };
-}
-
-function validateSegments(segments, byteLength) {
-  if (!Array.isArray(segments) || !segments.length) throw Error('no native function segments');
-  const seen = new Set();
-  for (const s of segments) {
-    if (!Array.isArray(s) || s.length !== 3 || !s.every(Number.isSafeInteger) ||
-        s[0] < 0 || seen.has(s[0]) || s[1] < 0 || s[2] <= s[1] || s[2] > byteLength) {
-      throw Error('invalid/duplicate native function segment or code extent');
-    }
-    seen.add(s[0]);
-  }
-  return segments;
-}
+// Preserve the synchronous extraction API used by indirect-census and callers.
+const { extract, extractV8, parseV8Jitdump, moduleFunctionFacts } = require('./wasm-replay-native.cjs');
 
 function disassemble(objdump, bin, begin, end) {
   // GNU objdump's raw-binary mode. Apple's llvm-objdump has no -b binary, which
@@ -426,6 +273,6 @@ function main() {
 // Importable, so a second tool can disassemble MANY functions from ONE
 // SpiderMonkey run instead of paying its ~4s startup per name. Used by
 // tools/indirect-census.js.
-module.exports = { findTool, nameTable, extract, extractV8, parseV8Jitdump, disassemble, DEFAULT_WASM, COMBINED };
+module.exports = { findTool, nameTable, extract, extractV8, parseV8Jitdump, moduleFunctionFacts, disassemble, DEFAULT_WASM, COMBINED };
 
 if (require.main === module) main();
