@@ -45,7 +45,7 @@ function literalSuite(d=decoder) {
       const exact=literal([{pcm}]);bad(()=>load(exact.subarray(0,exact.length-1)),'TRUNCATED');}
   }
   const edit=fn=>{const b=literal();fn(b,276,196);return load(b);};
-  for(const flags of [13,15])bad(()=>edit((b,p,h)=>b[h+18]=flags),'UNSUPPORTED');
+  for(const flags of [13,15])bad(()=>edit((b,p,h)=>(b[h+18]=flags,b[h+46]=0)),'UNSUPPORTED');
   for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,p,h)=>b[h+46]=cvt),'UNSUPPORTED');
   for(const ptr of [0,192,196,275])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'INVALID');
   for(const ptr of [303,0xffffffff])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'TRUNCATED');
