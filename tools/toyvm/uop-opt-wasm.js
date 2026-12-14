@@ -46,6 +46,7 @@ const NONE = -2147483648;
 const S = {
   O: 0, D: 1, A: 2, B: 3, C: 4, S: 5, R: 6, CIN: 7, NZ: 8, FCF: 9, FC: 10, FP: 11, FA: 12, FZ: 13, FS: 14, FO: 15,
   X: 16, N: 17, I: 18, IR: 19, W: 20, DX: 21, CC: 22, K: 23, KR: 24, M: 25, MR: 26, FL: 27, SH: 28,
+  AM: 29, AMR: 30, SC: 31,          // ld/st only: the address mask (value, repr) and the index scale
 };
 const OP_WORDS = 32;
 // The vreg fields, by record slot.
@@ -980,6 +981,95 @@ ${GLOBALS.filter((g) => ['ops', 'fb', 'bid', 'nar', 'defc', 'defo', 'defb', 'use
     ${ls('round', `(i32.add ${lg('round')} (i32.const 1))`)}
     (br $l)))
   (call $oo_finish ${lg('total')} ${lg('schg')}))
+;; addrfold (uop-opt.js): fold the ops that computed a memory op's address.
+;; localDef: the index of the op before m in block fi that defines x, or -1.
+(func $oo_localdef (param $fi i32) (param $m i32) (param $x i32) (result i32)
+  (local $j i32)
+  (if (i32.lt_s ${lg('x')} ${c(FIRST_TEMP)}) (then (return (i32.const -1))))
+  ${ls('j', `(i32.sub ${lg('m')} (i32.const 1))`)}
+  (block $e (loop $l
+    (br_if $e (i32.lt_s ${lg('j')} (i32.const 0)))
+    (if (i32.eq (call $oo_opdef ${OA(`(call $oo_get ${lg('fi')} ${lg('j')})`)}) ${lg('x')}) (then (return ${lg('j')})))
+    ${ls('j', `(i32.sub ${lg('j')} (i32.const 1))`)}
+    (br $l)))
+  (i32.const -1))
+;; clean: nothing between j and m redefines r1 or r2, and no reload.
+(func $oo_clean (param $fi i32) (param $j i32) (param $m i32) (param $r1 i32) (param $r2 i32) (result i32)
+  (local $k i32) (local $x i32) (local $d i32)
+  ${ls('k', `(i32.add ${lg('j')} (i32.const 1))`)}
+  (block $e (loop $l
+    (br_if $e (i32.ge_s ${lg('k')} ${lg('m')}))
+    ${ls('x', OA(`(call $oo_get ${lg('fi')} ${lg('k')})`))}
+    ${ls('d', `(call $oo_opdef ${lg('x')})`)}
+    (if (i32.or (i32.or (i32.eq ${lg('d')} ${lg('r1')}) (i32.eq ${lg('d')} ${lg('r2')})) ${isOp(L(lg('x'), S.O), 'reload')})
+      (then (return (i32.const 0))))
+    ${ls('k', `(i32.add ${lg('k')} (i32.const 1))`)}
+    (br $l)))
+  (i32.const 1))
+(func $oo_addrfold (result i32)
+  (local $fi i32) (local $m i32) (local $M i32) (local $g i32) (local $did i32) (local $j i32) (local $D i32) (local $o i32)
+  (local $n i32)
+  (block $fe (loop $fl
+    (br_if $fe (i32.ge_s ${lg('fi')} ${gg('nfast')}))
+    ${ls('m', c(0))}
+    (block $me (loop $ml
+      (br_if $me (i32.ge_s ${lg('m')} (call $oo_len ${lg('fi')})))
+      ${ls('M', OA(`(call $oo_get ${lg('fi')} ${lg('m')})`))}
+      (if ${isOp(L(lg('M'), S.O), 'ld', 'st')} (then
+        ${ls('g', c(0))}
+        (block $ge (loop $gl
+          (br_if $ge (i32.ge_s ${lg('g')} (i32.const 8)))
+          ${ls('did', c(0))}
+          ${ls('j', `(select (call $oo_localdef ${lg('fi')} ${lg('m')} ${L(lg('M'), S.A)}) (i32.const -1) ${nonneg(L(lg('M'), S.A))})`)}
+          (if ${nonneg(lg('j'))} (then
+            ${ls('D', OA(`(call $oo_get ${lg('fi')} ${lg('j')})`))}
+            ${ls('o', L(lg('D'), S.O))}
+            (if (i32.and ${isOp(lg('o'), 'andi', 'addi', 'movi')} (i32.eq ${L(lg('D'), S.IR)} (i32.const 2)))
+              (then (global.set $oo_bail (i32.const 1)) (return (i32.const 0))))
+            (if (i32.and (i32.and ${isOp(lg('o'), 'andi')} (i32.eqz ${L(lg('M'), S.AM)}))
+                         (i32.and (i32.and (i32.eqz ${L(lg('M'), S.I)}) (i32.lt_s ${L(lg('M'), S.C)} (i32.const 0)))
+                                  (i32.and (call $oo_ismask ${L(lg('D'), S.I)})
+                                           (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.A)}))))
+              (then ${ST(lg('M'), S.A, L(lg('D'), S.A))} ${ST(lg('M'), S.AM, L(lg('D'), S.I))} ${ST(lg('M'), S.AMR, L(lg('D'), S.IR))}
+                    ${ls('did', c(1))})
+            (else (if (i32.and ${isOp(lg('o'), 'addi')} (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.A)}))
+              (then ${ST(lg('M'), S.A, L(lg('D'), S.A))} ${ST(lg('M'), S.I, `(i32.add ${L(lg('M'), S.I)} ${L(lg('D'), S.I)})`)}
+                    ${ST(lg('M'), S.IR, c(0))} ${ls('did', c(1))})
+            (else (if (i32.and ${isOp(lg('o'), 'mov')} (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.A)}))
+              (then ${ST(lg('M'), S.A, L(lg('D'), S.A))} ${ls('did', c(1))})
+            (else (if (i32.and ${isOp(lg('o'), 'movi')} (i32.lt_s ${L(lg('M'), S.C)} (i32.const 0)))
+              (then ${ST(lg('M'), S.A, c(-1))} ${ST(lg('M'), S.I, `(i32.add ${L(lg('M'), S.I)} ${L(lg('D'), S.I)})`)}
+                    ${ST(lg('M'), S.IR, c(0))} ${ls('did', c(1))})
+            (else (if (i32.and (i32.and ${isOp(lg('o'), 'add')} (i32.lt_s ${L(lg('M'), S.C)} (i32.const 0)))
+                               (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.B)}))
+              (then ${ST(lg('M'), S.A, L(lg('D'), S.A))} ${ST(lg('M'), S.C, L(lg('D'), S.B))} ${ST(lg('M'), S.SC, c(0))}
+                    ${ls('did', c(1))}))))))))))))
+          (if (i32.eqz ${lg('did')}) (then
+            ${ls('j', `(select (call $oo_localdef ${lg('fi')} ${lg('m')} ${L(lg('M'), S.C)}) (i32.const -1) ${nonneg(L(lg('M'), S.C))})`)}
+            (if ${nonneg(lg('j'))} (then
+              ${ls('D', OA(`(call $oo_get ${lg('fi')} ${lg('j')})`))}
+              ${ls('o', L(lg('D'), S.O))}
+              (if (i32.and (i32.and ${isOp(lg('o'), 'shli')} (i32.eqz ${L(lg('M'), S.SC)}))
+                           (i32.and (i32.and (i32.eqz ${L(lg('D'), S.IR)}) (i32.le_s ${L(lg('D'), S.I)} (i32.const 3)))
+                                    (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.A)})))
+                (then ${ST(lg('M'), S.C, L(lg('D'), S.A))} ${ST(lg('M'), S.SC, L(lg('D'), S.I))} ${ls('did', c(1))})
+              (else (if (i32.and ${isOp(lg('o'), 'mov')} (call $oo_clean ${lg('fi')} ${lg('j')} ${lg('m')} ${L(lg('D'), S.A)} ${L(lg('D'), S.A)}))
+                (then ${ST(lg('M'), S.C, L(lg('D'), S.A))} ${ls('did', c(1))}))))))))
+          (br_if $ge (i32.eqz ${lg('did')}))
+          ${ls('n', `(i32.add ${lg('n')} (i32.const 1))`)}
+          ${ls('g', `(i32.add ${lg('g')} (i32.const 1))`)}
+          (br $gl)))))
+      ${ls('m', `(i32.add ${lg('m')} (i32.const 1))`)}
+      (br $ml)))
+    ${ls('fi', `(i32.add ${lg('fi')} (i32.const 1))`)}
+    (br $fl)))
+  ${lg('n')})
+(func (export "opt_addrfold") (result i32)
+  (local $n i32)
+  (call $oo_setup)
+  ${ls('n', '(call $oo_addrfold)')}
+  (if (i32.and (i32.ne ${lg('n')} (i32.const 0)) (i32.eqz ${gg('bail')})) (then (drop (call $oo_dce))))
+  (call $oo_finish ${lg('n')} (i32.const 0)))
 ;; dce (uop-opt.js), alone: the build's last one, after sinkCold.
 (func (export "opt_dce") (result i32)
   (call $oo_setup)
@@ -1003,7 +1093,16 @@ const decNum = (v, r) => (r === 2 ? undefined : r === 1 ? v >>> 0 : v);
 const encV = (v) => (v === undefined ? NONE : isI32(v) && v !== NONE ? v : null);
 const decV = (v) => (v === NONE ? undefined : v);
 
-class Bail extends Error {}
+// The bytes of isa.UOP_OPT a pass's tables reach (end = their last address);
+// stats.peak keeps the largest, false when they do not fit (stats.tooBig).
+let tooBig = false, curPass = '';
+function need(end) {
+  const n = end - isa.UOP_OPT;
+  if (n > stats.peak) stats.peak = n;
+  if (!(stats.peakBy[curPass] >= n)) stats.peakBy[curPass] = n;
+  if (n > isa.UOP_OPT_SIZE) tooBig = true;
+  return !tooBig;
+}
 
 // One pass's state, between encode and decode.
 function encode(B, mem32) {
@@ -1026,7 +1125,7 @@ function encode(B, mem32) {
   const POOL = take(0), POOLEND = isa.UOP_OPT + isa.UOP_OPT_SIZE;
   let poolNeed = 0;
   for (const b of fast) poolNeed += (b.ops.length + 8) * 4;
-  if (POOL + 2 * poolNeed > POOLEND) return null;
+  if (!need(POOL + 2 * poolNeed)) return null;
   const names = new Map(), ccs = new Map();
   const opId = (o) => {
     if (typeof o !== 'string') return null;
@@ -1069,6 +1168,12 @@ function encode(B, mem32) {
     w[o + S.M] = mv[0]; w[o + S.MR] = mv[1];
     w[o + S.FL] = (op.pin ? FL_PIN : 0) | (op.o === 'ld' && (op.chk === 'full' || op.vga) ? FL_IMPURE_LD : 0);
     w[o + S.SH] = 0;
+    w[o + S.AM] = 0; w[o + S.AMR] = 2; w[o + S.SC] = 0;
+    if (op.o === 'ld' || op.o === 'st') {
+      const am = encNum(op.am); if (!am || am[1] === 2) return null;
+      if (!isI32(op.sc) || !isI32(op.c) || iv[1] === 2) return null;
+      w[o + S.AM] = am[0]; w[o + S.AMR] = am[1]; w[o + S.SC] = op.sc;
+    }
     for (const f of VFIELDS) { const v = w[o + VSLOT[f]]; if (v !== NONE && v >= nvCap) return null; }
   }
   w.fill(-2, BID / 4, BID / 4 + nBlk);
@@ -1139,6 +1244,12 @@ function decode(B, E, w) {
       const v = w[o + VSLOT[f]];
       if (v !== (op[f] === undefined ? NONE : op[f])) op[f] = decV(v);
     }
+    if (op.o === 'ld' || op.o === 'st') {
+      const i = decNum(w[o + S.I], w[o + S.IR]), am = decNum(w[o + S.AM], w[o + S.AMR]), sc = w[o + S.SC];
+      if (i !== op.i) op.i = i;
+      if (am !== op.am) op.am = am;
+      if (sc !== op.sc) op.sc = sc;
+    }
   }
   for (let id = nOps0; id < nOps; id++) {
     const o = E.OPS / 4 + id * OP_WORDS;
@@ -1176,7 +1287,17 @@ function rewrite(op, n) {
   Object.assign(op, n);
 }
 
-const stats = { wasm: 0, js: 0, bails: 0, tooBig: 0, diffs: 0 };
+// Pass counts: run in the module (wasm) or in JS, and why JS: tooBig (the
+// tables do not fit isa.UOP_OPT_SIZE), noForm (a value the encoding has no
+// form for), bails (the module gave up). peak: the most bytes any pass's
+// tables needed. by: the same per pass.
+const stats = { wasm: 0, js: 0, bails: 0, tooBig: 0, noForm: 0, diffs: 0, peak: 0, peakBy: {}, by: {} };
+function count(name, k) {
+  stats[k]++;
+  if (k !== 'wasm') stats.js++;
+  const p = stats.by[name] || (stats.by[name] = { wasm: 0, js: 0 });
+  p[k === 'wasm' ? 'wasm' : 'js']++;
+}
 
 // A pass through the module's export `name`, or the JS pass when it cannot.
 // Returns the change total, or the JS pass's own return.
@@ -1184,13 +1305,14 @@ function viaModule(name, B, jsPass) {
   const ex = B.vm && B.vm.exports;
   if (!ex || !ex[name]) { stats.js++; return jsPass(B); }
   const w = new Int32Array(B.vm.mem.buffer);
+  tooBig = false; curPass = name;
   const E = encode(B, w);
-  if (!E) { stats.tooBig++; stats.js++; return jsPass(B); }
-  if (ex[name]()) { stats.bails++; stats.js++; return jsPass(B); }
+  if (!E) { count(name, tooBig ? 'tooBig' : 'noForm'); return jsPass(B); }
+  if (ex[name]()) { count(name, 'bails'); return jsPass(B); }
   const H = isa.UOP_OPT >> 2;
   decode(B, E, w);
   if (w[H + HD.SCHG]) B.cfg();
-  stats.wasm++;
+  count(name, 'wasm');
   return w[H + HD.TOTAL];
 }
 function constprop(B, jsPass) {
@@ -1198,6 +1320,11 @@ function constprop(B, jsPass) {
   if (n !== null) B.stats.constprop = (B.stats.constprop || 0) + n;
 }
 const dce = (B, jsPass) => viaModule('opt_dce', B, jsPass);
+// addrfold: the JS pass sets B.stats.addrfold and runs dce itself.
+function addrfold(B, jsPass) {
+  const n = viaModule('opt_addrfold', B, (b) => { jsPass(b); return null; });
+  if (n !== null) B.stats.addrfold = n;
+}
 
 // The program's fast half as canonical text: what the differential compares.
 function canon(B) {
@@ -1229,13 +1356,19 @@ function shadow(B) {
 
 // Differential: the JS pass on a copy, the module on the program; any
 // difference (or in the pass's return) throws.
-const differential = (pass, name) => (B, jsPass) => {
+const differential = (pass, name, keys = []) => (B, jsPass) => {
   const twin = shadow(B);
   const rj = jsPass(twin);
   const rw = pass(B, jsPass);
-  const a = `${canon(twin)}\nreturns ${rj}`, b = `${canon(B)}\nreturns ${rw}`;
+  const ks = (x) => keys.map((k) => `${k} ${x.stats[k]}`).join(' ');
+  const a = `${canon(twin)}\nreturns ${rj} ${ks(twin)}`, b = `${canon(B)}\nreturns ${rw} ${ks(B)}`;
   if (a !== b) {
     stats.diffs++;
+    const dump = process.env.TOYVM_OPT_DIFF_DUMP;
+    if (dump && stats.diffs === 1) {
+      require('fs').writeFileSync(`${dump}/${name}-js.txt`, a);
+      require('fs').writeFileSync(`${dump}/${name}-wasm.txt`, b);
+    }
     const la = a.split('\n'), lb = b.split('\n');
     let k = 0;
     while (k < la.length && la[k] === lb[k]) k++;
@@ -1245,5 +1378,10 @@ const differential = (pass, name) => (B, jsPass) => {
 };
 const constpropDiff = differential(constprop, 'constprop');
 const dceDiff = differential(dce, 'dce');
+const addrfoldDiff = differential(addrfold, 'addrfold', ['addrfold']);
 
-module.exports = { optWat, constprop, constpropDiff, dce, dceDiff, stats, encode, decode, canon, NONE };
+// For uop-opt-flags.js (forwardFlags), which shares the op and block records.
+const shared = { S, OP_WORDS, F, FB_WORDS, TK_NONE, TK_BR, TK_BCC, TK_EXIT, TK_OTHER, OP, OPN, OP_DYN, CC, CCN, HEADER_BYTES,
+  FL_PIN, FL_REWRITTEN, VFIELDS, VSLOT, encNum, decNum, encV, decV, rewrite, need, count, shadow, canon,
+  resetBig: (name) => { tooBig = false; curPass = name; }, wasBig: () => tooBig };
+module.exports = { optWat, constprop, constpropDiff, dce, dceDiff, addrfold, addrfoldDiff, stats, encode, decode, canon, NONE, shared };

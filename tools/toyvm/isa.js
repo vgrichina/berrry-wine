@@ -395,8 +395,9 @@ const REGFILE_SEGB = REGFILE_BASE + 32;
 // The optimizer's tables (uop-opt-wasm.js: a program's fast half while the
 // module's opt_* functions run a pass over it) are the last UOP_OPT_SIZE of
 // the tail, above the control page. A program too large for them runs that
-// pass in JS.
-const UOP_OPT_SIZE = 0x400000;
+// pass in JS. 1 MB: the largest corpus program (Duke3D at loopfn) peaks at
+// 718 KB in constprop and 447 KB in forwardFlags (ninth round).
+const UOP_OPT_SIZE = 0x100000;
 const UOP_TAIL_SIZE = 0x400000 + UOP_OPT_SIZE;
 const MEM_PAGES = ((DEC_END + UOP_TAIL_SIZE + 0xFFFF) & ~0xFFFF) >> 16;
 const UOP_OPT = (MEM_PAGES << 16) - UOP_OPT_SIZE;
