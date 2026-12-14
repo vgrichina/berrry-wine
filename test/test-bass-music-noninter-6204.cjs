@@ -13,8 +13,8 @@ const flags = [
   [0, false, false], [4, true, false], [0x200, false, true], [0x204, true, true],
   [0x10000, false, false], [0x10004, true, false], [0x10200, false, true], [0x10204, true, true],
 ];
-const unknown = [1,2,8,0x101,0x400,0x800,0x1000,0x2000,0x4000,0x8000,
-  0xffff,0x10001,0x10002,0x10008,0x10400,0x20000,0x40000,0x80000,
+const unknown = [3,2,8,0x101,0x400,0x800,0x1000,0x2000,0x4000,0x8000,
+  0xffff,0x10003,0x10002,0x10008,0x10400,0x20000,0x40000,0x80000,
   0x100000,0x200000,0x400000,0x800000,0x1000000,0x80000000,0xffffffff];
 const invalid = [-1,-0x100000000,0x100000000,0x100000204,.5,NaN,Infinity,-Infinity,undefined,null,'65536',true,1n];
 const clone = x => structuredClone(x);
@@ -168,7 +168,7 @@ async function publicSuite(module) {
 }
 function mutants() {
   for(const [name,from,to] of [
-    ['wrong bit','~0x10304','~0x20304'],['overbroad','~0x10304','~0x1ffff'],
+    ['wrong bit','~0x10305','~0x20304'],['overbroad','~0x10305','~0x1ffff'],
     ['discard loop','repeat: s.loop ? 100 : 0','repeat: 0'],
     ['discard ramp','ramp: !!s.ramp','ramp: false'],['ramp crossbit','!!(flags & 0x200)','!!(flags & 0x10000)'],
     ['loop crossbit','!!(flags & 4)','!!(flags & 0x200)'],

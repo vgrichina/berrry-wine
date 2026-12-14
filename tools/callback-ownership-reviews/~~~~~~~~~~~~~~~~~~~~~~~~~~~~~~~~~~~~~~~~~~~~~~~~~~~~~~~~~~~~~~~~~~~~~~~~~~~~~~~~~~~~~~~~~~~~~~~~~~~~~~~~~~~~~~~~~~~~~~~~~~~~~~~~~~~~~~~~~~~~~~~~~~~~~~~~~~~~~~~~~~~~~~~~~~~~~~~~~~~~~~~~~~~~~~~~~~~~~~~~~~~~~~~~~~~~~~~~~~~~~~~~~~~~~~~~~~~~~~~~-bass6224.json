@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "68fda2d754da828e76e5f224a1af757ff131cf293304ea11bc46789f55e6658e",
+      "sha256": "66da3768ab5320d20a8fa7f7baf03f13e679a2d75213ff32c3a22fa9f7c81c77",
+      "reason": "BASSMusic8Bit6224: reviewed exactly two synchronous transport expressions: _bassPumpOne derives two-byte stereo frames for explicit eightBit records; _bassControl opens stereo unsigned8 voices. Existing generic _copyPcmToAudioBuffer and _measurePcmPeak already decode unsigned8 centered128; unchanged. No new callback, continuation, timer, guest EIP entry, lease or ownership authority. Existing stream byte-derived durations, pause/end/stop/free, graph retirement, chunk release and snapshot reconstruction retain the same voice lifetime. New format is lazy plain record data, absent PCM16/FLOAT schema remains exact. Authored synthetic tests cover all256 literal unsigned consumer planes, threshold neighbors, stereo byte accounting, checked PE actualTIDs1..16/private destroyed input/flags and pendingSD+liveNNA snapshots. Final execution receipts live in bass-music-8bit-output-20261214T6224; general callback ownership qualification remains pending."
+    }
+  ]
+}

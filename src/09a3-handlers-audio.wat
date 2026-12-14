@@ -4696,8 +4696,11 @@
         (then (call $bass_set_error (i32.const 8)) (br $done)))
       (if (i32.or (i32.gt_u (local.get $arg0) (i32.const 1)) (i32.eqz (local.get $arg1)))
         (then (call $bass_set_error (i32.const 20)) (br $done)))
-      ;; 2.4 FLOAT|LOOP|RAMP|NONINTER (0x10304); other flags fail before allocation.
-      (if (i32.or (i32.ne (i32.and (local.get $flags) (i32.const -66309)) (i32.const 0))
+      ;; 2.4 8BITS|FLOAT|LOOP|RAMP|NONINTER (0x10305). Retain error20 for
+      ;; ambiguous 8BITS|FLOAT: primary docs specify no format precedence.
+      (if (i32.or (i32.or
+            (i32.ne (i32.and (local.get $flags) (i32.const -66310)) (i32.const 0))
+            (i32.eq (i32.and (local.get $flags) (i32.const 257)) (i32.const 257)))
           (i32.ne (local.get $arg3) (i32.const 0)))
         (then (call $bass_set_error (i32.const 20)) (br $done)))
       (if (i32.eqz (local.get $freq)) (then (local.set $freq (i32.load offset=32 (global.get $BASS_STATE)))))

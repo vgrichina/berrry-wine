@@ -165,7 +165,7 @@ async function publicSuite(module){
 }
 function mutants(){
   for(const [name,from,to] of [
-    ['bit','~0x10304','~0x10204'],['blanket','~0x10304','~0x1ffff'],['endian','out.pcm[i] / 2, true','out.pcm[i] / 2, false'],
+    ['bit','~0x10305','~0x10204'],['blanket','~0x10305','~0x1ffff'],['endian','out.pcm[i] / 2, true','out.pcm[i] / 2, false'],
     ['scale','out.pcm[i] / 2','out.pcm[i]'],['quantize','out.pcm[i] / 2','Math.trunc(out.pcm[i]*16384)/32768'],
     ['clip','out.pcm[i] / 2','Math.max(-1,Math.min(1,out.pcm[i]/2))'],['width','out.musicFrames * 8','out.musicFrames * 4'],
     ['default PCM16 scale','out.pcm[i] * 16384','out.pcm[i] * 32768'],
