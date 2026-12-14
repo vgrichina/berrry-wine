@@ -48,3 +48,13 @@ passed all nine cases; PATH-locked `flock /tmp/wine-build.lock bash tools/build.
 and `test/test-load-pe-callers-checked.js` passed. Native-owned-command receipts
 retain actual exit 0, close and both output EOFs. This is local validation,
 without a CI, performance, clean-module or Windows/browser/audio parity claim.
+
+The subsequent exact-stack authored desktop gate passed 40 ordered changing
+captures in 9.752 seconds before the only original launch. The original's
+38 captures over 9.782 seconds (two explicitly missed slots) revealed the
+Populous main menu followed by LOADING/Bullfrog and a world scene. Its final
+fresh frame said ROLLING DEMO; zero gameplay gestures/placements were sent.
+See the bounded 5856 section in `populous-the-beginning-demo.md` for precise
+source-custody, runtime closure and unchanged-original limits. The helper
+commit's single strict pull failed on foreign shared-file edits; push did
+not execute, and the known obstruction was not retried.

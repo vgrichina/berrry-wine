@@ -467,3 +467,95 @@ The known publication obstruction is recorded separately. No CI, performance,
 Windows/browser parity, audible correctness or remote box is claimed (box
 ID/state/expiry/stop receipt/watchdog all null). Healthy 5796 remains closed
 and hut UNKNOWN; parked Outwars scopes are untouched.
+
+## Bounded startup sequence, 5856 (2026-12-14): menu observed, hut UNKNOWN
+
+Run `scratch/runs/populous-startup-sequence-20261214T5856/` closed the known
+5848 observation gap with a maintained public CLI PNG sampler, then closed
+exactly one new original normally. This was Windows 98 guest rendering/input
+compatibility observation. No runtime failure was presumed or retried.
+
+The sampler was committed first as LOCAL main
+`9853b751955aff7e5ad860e070699d2893f4f6b2`. It reserved 40 unique regular PNG
+paths before spawn and started automatically when ready was observed at
+10:43:17.177 UTC. Its fixed sequence nominally requested every 250 ms, with
+one request in flight and a 10 second ceiling. It captured 38 frames in
+9.782 seconds, totalling 12,677,962 bytes. The second request took about
+844 ms; slots 2 and 3 (nominal 500/750 ms) were explicitly missed, with no
+catch-up burst or inferred image. The writer had a kernel file-size limit of
+1,572,864 bytes per file, bounding all 40 reserved paths to 60 MiB. There was
+no guest freeze, throttle, tick/rate change or input during sampling.
+
+| Slot | Request / receive after ready (ms, approximate) | Capture batch | Observed image |
+| --- | --- | --- | --- |
+| 0 | 1 / 41 | 9 | Blank teal |
+| 1 | 250 / 1094 | 565 | Gray startup window over teal |
+| 7 | 1750 / 1781 | 9689 | Black |
+| 8 | 2000 / 2040 | 9888 | Main menu, including NEW GAME and ROLLING DEMO |
+| 9 | 2250 / 2276 | 10189 | Green LOADING/Bullfrog logo on black |
+| 13 | 3250 / 3283 | 11773 | World scene without mission HUD |
+| 39 | 9749 / 9782 | 18725 | World scene without mission HUD |
+
+These are discrete PNG observations, not continuous video. Actual request,
+receive, capture batch and file-write nanosecond mtime are recorded separately.
+The menu is visibly present in one sample and absent in the following sample;
+its precise appearance/disappearance times and transition cause remain unknown.
+No movie was observed and no rendering/input API defect was demonstrated.
+The fresh neutral capture at batch 47,202 explicitly says **ROLLING DEMO**.
+There was no current Brave/Hut/white Plan opportunity when reviewed. Zero
+gameplay gestures, key guesses, placements or construction commands were sent.
+The guide-backed New Game → tutorial No → Journey Begins → Brave → Hut →
+white Plan route was not exercised. Hut remains **UNKNOWN**; historical
+shaman movement was not counted toward this goal. No second original ran.
+
+Before the original, the exact planned preloads and maintained sampler passed
+an authored desktop/control gate with 40 ordered, changing 8×8 PNGs in
+9.752 seconds. It verified six independent ledger hashes, one parent Git batch,
+zero Worker Git batches, unchanged 3000 ms desktop readiness and five actual
+Worker exits with terminate-promise joins. Nine authored finite controller
+cases covered changing pixels/order, slow/no-overlap replies, missed slots,
+late replies, I/O failure, cancellation/owned cleanup and deadlines. Node
+24.22.1 PATH-locked full build under `flock /tmp/wine-build.lock` and the
+checked LoadPE caller gate passed before the helper commit. No original was
+used to develop the helper. See `cli-startup-frames-5856-20261214.md`.
+
+The fresh Git-view compile consumed 171 committed inputs and produced the
+2,840,983-byte module SHA-256
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+Actual runtime rows matched 143 committed host inputs, this module, 105
+original-file reads and 48 physical PNG/font read rows. All 108 physical
+PNG/font inputs were independently pinned before compilation and execution.
+The separate physical build used its cached module; no clean-module claim is
+made. Both late named-event Worker terminal ledgers were again empty. This
+known custody gap was retained without repair or false terminal rows: all
+four runtime Workers have actual exit 1 and terminate joins, while full
+isolate source consumption/qualification remains unproven. Loading-terminal
+`consumption-complete` is not actual exit 0. Historical scopes are not qualified
+retroactively.
+
+Archive SHA-1 `abf9dcba52eac145ae5a893565ec0061c88b6210`, all 385 extracted
+files including EXE/WEANETR/QMixer/SFMAN32 and configuration/save payloads,
+and zero extras were checked before/after. No installer, agreement, candidate
+write, guest/save patch or copyback occurred. All 23 retained Windows 98
+oracle files stayed unchanged. Selected original PNGs are retained by name,
+with every sampled PNG's SHA/length and disposition in `frame-review.json`;
+redundant reviewed images were removed rather than keeping a frame archive.
+
+Admission had 5,568,987,136 available RAM bytes and 5,117,415,424 free disk
+bytes, taking weighted slot 1 for the registered 512 MiB app. Runtime used
+service clock 5000, frozen false, default renderer/audio/cooperative threads
+and no clock/render override. Guest PID 2291862/start 107102934 and outer
+2291850/start 107102922 exited 0 after about 40 seconds through ordinary
+public CLI quit, with actual close/both EOFs, no signal/deadline termination,
+all four Worker exits/joins and no tracked native leaks. Fixed primary/cleanup
+epochs were 600/30 seconds; the slot descriptor was closed. Final public
+observations show physical input up, buttons 0, empty keys/host queue and
+DI head=tail=0. This is process-exit memory lifetime, without a separate
+Stop/renderer/audio ACK; native discovery remains sampled.
+
+The single strict SSH pull after the helper commit failed on foreign
+`lib/host-imports.js`, `src/13-exports.wat` and `test/run.js` changes. Push
+did not run; this task remains LOCAL only without another publish attempt
+or foreign repair. No CI, performance, Windows/browser/audio parity or
+remote box is claimed (box ID/state/expiry/stop receipt/watchdog all null).
+5848/5796 and parked Outwars/frozen scopes remain unchanged.
