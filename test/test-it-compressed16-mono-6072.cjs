@@ -49,7 +49,7 @@ function tableSuite(d=decoder){const load=(b,o)=>d.loadITSampleTable(b,o);
   if(pcm.length){b[s.dataOffset+2]^=255;equalPCM(s.pcm,pcm);s.pcm.fill(0);assert.notDeepEqual(b,orig);bad(()=>load(orig,{maxDecodedBytes:2*pcm.length-1}),'LIMIT');bad(()=>load(orig,{maxTotalFrames:pcm.length-1}),'LIMIT');bad(()=>load(orig,{maxWork:r.work-1}),'LIMIT');}
  }
  const edit=fn=>{const b=literal();fn(b,196);return load(b);};
- for(const f of [13,15,7])bad(()=>edit((b,h)=>b[h+18]=f),'UNSUPPORTED');for(const c of [0,2,3,4,8,9,16,255])bad(()=>edit((b,h)=>b[h+46]=c),'UNSUPPORTED');
+ for(const f of [13,15])bad(()=>edit((b,h)=>b[h+18]=f),'UNSUPPORTED');for(const c of [0,2,3,4,8,9,16,255])bad(()=>edit((b,h)=>b[h+46]=c),'UNSUPPORTED');
  assert.equal(edit(b=>b.writeUInt16LE(0x215,42)).totalFrames,raw.words.length);
  for(const p of [0,192,196,275])bad(()=>edit((b,h)=>b.writeUInt32LE(p,h+72)),'INVALID');bad(()=>edit((b,h)=>b.writeUInt32LE(0xffffffff,h+72)),'TRUNCATED');bad(()=>edit((b,h)=>b.writeUInt32LE(0xffffffff,h+48)),'LIMIT');
  const b=raw.literal([{pcm:[1,2]},{pcm:[3,4]}]),p=360,pay=compressed(raw.words),alias=Buffer.concat([b.subarray(0,p),pay]);for(const h of [200,280]){alias[h+18]=11;alias.writeUInt32LE(raw.words.length,h+48);alias.writeUInt32LE(p,h+72);}let r=load(alias);assert.deepEqual(Array.from(r.samples[0].pcm),raw.words);assert.deepEqual(Array.from(r.samples[1].pcm),raw.words);r.samples[0].pcm.fill(0);assert.deepEqual(Array.from(r.samples[1].pcm),raw.words);

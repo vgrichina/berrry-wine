@@ -120,7 +120,7 @@ function suite(d) {
   assert.deepEqual(JSON.parse(JSON.stringify(sustain.samples[0].sustainLoop)),
     {enabled: true, pingPong: true, start: 0, end: 2});
   assert.deepEqual(JSON.parse(JSON.stringify(sustain.samples[0].vibrato)), {speed: 1, depth: 2, rate: 3, waveform: 4});
-  for (const flags of [15, 13, 5]) bad(() => edit(b => {b[218] = flags;}), 'UNSUPPORTED');
+  for (const flags of [15, 13]) bad(() => edit(b => {b[218] = flags;}), 'UNSUPPORTED');
   for (const conversion of [0, 3, 9, 255])
     bad(() => edit(b => {b[246] = conversion;}), 'UNSUPPORTED');
   // cmwt215 + conversion1 remains IT214; conversion5 selects IT215.

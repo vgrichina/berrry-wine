@@ -59,7 +59,7 @@ function literalSuite(d=decoder, large=true) {
   }
   const edit=(fn,o)=>{const b=literal();fn(b,new DataView(b.buffer),196);return load(b,o);};
   for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,v,h)=>b[h+46]=cvt),'UNSUPPORTED');
-  for(const flags of [15,5,7])bad(()=>edit((b,v,h)=>b[h+18]=flags),'UNSUPPORTED');
+  for(const flags of [15,13])bad(()=>edit((b,v,h)=>b[h+18]=flags),'UNSUPPORTED');
   for(const ptr of [0,192,196,275])bad(()=>edit((b,v,h)=>v.setUint32(h+72,ptr,true)),'INVALID');
   for(const ptr of [281,282,0xffffffff])bad(()=>edit((b,v,h)=>v.setUint32(h+72,ptr,true)),'TRUNCATED');
   bad(()=>edit((b,v,h)=>v.setUint32(h+48,0xffffffff,true)),'LIMIT');
@@ -160,7 +160,7 @@ function main() {
   literalSuite();literalSuite(fromSource(fs.readFileSync(require.resolve('../lib/it-sample-decoder'),'utf8')),false);encodingSuite();
   const source=fs.readFileSync(require.resolve('../lib/it-sample-decoder'),'utf8');
   const mutations=[
-    ['admission','s.channels !== 1 || s.conversion !== 1','s.channels !== 1 || !s.compressed || s.conversion !== 1'],
+    ['admission','(s.channels !== 1 && (s.channels !== 2 || s.compressed))','(!s.compressed || s.channels !== 1 && (s.channels !== 2 || s.compressed))'],
     ['wrong sign','s.pcm.set(new Int8Array(v.buffer, v.byteOffset + s.dataOffset, s.length));','s.pcm.set(new Int8Array(v.buffer, v.byteOffset + s.dataOffset, s.length)); s.pcm.forEach((n,i)=>s.pcm[i]=n^128);'],
     ['offset','v.byteOffset + s.dataOffset, s.length','v.byteOffset + s.dataOffset + 1, s.length'],
     ['length','s.frames = s.length;','s.frames = s.length - 1;'],

@@ -45,7 +45,7 @@ function literalSuite(d=decoder) {
       const exact=literal([{pcm}]);bad(()=>load(exact.subarray(0,exact.length-1)),'TRUNCATED');}
   }
   const edit=fn=>{const b=literal();fn(b,276,196);return load(b);};
-  for(const flags of [13,5,7,15])bad(()=>edit((b,p,h)=>b[h+18]=flags),'UNSUPPORTED');
+  for(const flags of [13,15])bad(()=>edit((b,p,h)=>b[h+18]=flags),'UNSUPPORTED');
   for(const cvt of [0,2,3,4,5,8,9,16,255])bad(()=>edit((b,p,h)=>b[h+46]=cvt),'UNSUPPORTED');
   for(const ptr of [0,192,196,275])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'INVALID');
   for(const ptr of [303,0xffffffff])bad(()=>edit((b,p,h)=>b.writeUInt32LE(ptr,h+72)),'TRUNCATED');
@@ -131,7 +131,7 @@ function mutants() {
     ['it-pcm-mixer','last gain','v.lastL = unit * v.gainL;','v.lastL = s.pcm[index] / 128 * v.gainL;'],
     ['it-pcm-mixer','tail','tails[k] += v.lastL * a;','tails[k] += v.lastL * a / 256;'],
     ['it-pcm-mixer','private copy','new Int16Array(s.pcm) : new Int8Array(s.pcm)','s.pcm : new Int8Array(s.pcm)'],
-    ['it-pcm-mixer','type','!(s.pcm instanceof PCM)','!(s.pcm instanceof Int16Array || s.pcm instanceof Int8Array)'],
+    ['it-pcm-mixer','type','!(pcm instanceof PCM)','!(pcm instanceof Int16Array || pcm instanceof Int8Array)'],
     ['it-renderer','peak byte budget','maxDecodedBytes: Math.floor(cap.maxDecodedBytes / 2)','maxTotalFrames: Math.floor(cap.maxDecodedBytes / 2)']
   ];
   for(const [file,name,from,to]of mutations){const a=browser({[file]:[from,to]});assert.throws(()=>file==='it-sample-decoder'?literalSuite(a.decoder):file==='it-pcm-mixer'?mixerSuite(a.mixer):encodingSuite(a.renderer),undefined,name+' must be RED');console.log('RED expected '+name);}
