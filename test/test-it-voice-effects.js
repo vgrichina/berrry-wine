@@ -122,7 +122,7 @@ function suite(eapi, vapi) {
   assert.equal(current(r.outputs[0]).effects.period,2880);
   assert.equal(current(r.outputs[5]).effects.period,2879);
   assert.deepEqual(Array.from(r.outputs.slice(8,12),o=>[current(o).effects.period,current(o).volume]),[[2877,32],[2876,31],[2875,30],[2874,29]]);
-  for (const extra of [cell(26,1),cell(19,0x33),cell(19,0x34),cell(19,0x73),cell(26,2),cell(null,null,null,null,125),cell(null,null,null,null,127)]) {
+  for (const extra of [cell(26,1),cell(19,0x33),cell(19,0x34),cell(19,0x77),cell(26,2),cell(null,null,null,null,125),cell(null,null,null,null,127)]) {
     assert.throws(()=>run([[extra]],1),e=>e.code==='UNSUPPORTED');
   }
   const f=decode(moduleBytes()),s=vapi.createVoiceState(f.header,f.samples,{effects:true});

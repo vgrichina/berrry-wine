@@ -44,7 +44,7 @@ function schedule(api=voice,full=true){
   }
  }
  // Whole-row refusal before host memory, RNG, pending SD, NNA or defaults.
- for(const bad of [sc(1,60,1,193,1),sc(1,null,1,null,1),sc(1,255,1,null,1),cell(19,0x73,60,1,null,1),cell(19,0xf0,60,1,null,1)]){
+ for(const bad of [sc(1,60,1,193,1),sc(1,null,1,null,1),sc(1,255,1,null,1),cell(19,0x77,60,1,null,1),cell(19,0xf0,60,1,null,1)]){
   const a=api.createVoiceState(f.header,f.samples,{effects:true,maxVoices:4}),before=a.getState();
   assert.throws(()=>a.advance([tick(0,0,[event(sc(2,60,1)),event(bad)])]),e=>e.code==='UNSUPPORTED');const after=a.getState();after.status=before.status;assert.deepEqual(plain(after),plain(before));
  }

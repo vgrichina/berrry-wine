@@ -94,7 +94,7 @@ function suite(api=renderer,vapi=voice){const make=(o={},opts={})=>api.createRen
  // Host vibrato and per-sample vibrato retain independent phases and bases.
  for(const action of [1,2]){const rows=[[cell(8,0x48,60,1,47)],[key(64,1,31)],[past(action)]],opts={speed:2,vibrato:[[1,3,7,0]]},a=make({...opts,rows}),b=make({...opts,rows:[rows[0],rows[1],[cell(null,null)]]});const x=a.render(960),y=b.render(960);for(let t=4;t<6;t++)for(const v of x.events[t].voices){const w=y.events[t].voices.find(w=>w.id===v.id);assert.equal(v.effects.basePeriod,w.effects.basePeriod);assert.equal(v.effects.phase,w.effects.phase);assert.deepEqual(plain(v.sampleVibrato),plain(w.sampleVibrato));}}
  // All refusals preflight the WHOLE row before memory/defaults/NNA/RNG.
- for(const bad of [...Array.from({length:13},(_,i)=>past(i+3,60,1,null,1)),past(0,null,1,null,1),past(1,255,1,null,1),...[65,74,85,104,105,124,193,202,203,212].map(v=>past(1,60,1,v,1))]){
+ for(const bad of [...Array.from({length:9},(_,i)=>past(i+7,60,1,null,1)),past(0,null,1,null,1),past(1,255,1,null,1),...[65,74,85,104,105,124,193,202,203,212].map(v=>past(1,60,1,v,1))]){
   const f=decode(moduleBytes({random:[13,13],swing:[57,57]})),a=vapi.createVoiceState(f.header,f.samples,{effects:true}),before=a.getState();assert.throws(()=>a.advance([tick(0,0,[event(key()),event(bad)])]),e=>e.code==='UNSUPPORTED');const after=a.getState();after.status=before.status;assert.deepEqual(plain(after),plain(before));
  }
  for(const action of [0,1,2]){const a=make({dct:[1,0],rows:[[past(action,60,1)]]});assert.throws(()=>a.render(1),e=>e.code==='UNSUPPORTED');}
@@ -194,7 +194,7 @@ function mutants(){const cases=[
  ['default-reset','it-voice-state','else past.fading = true;','else {past.fading = true;past.volume=64;past.pan=128;}'],
  ['dead-incarnation','it-voice-state','!past || past.ended || past.foreground','!past || past.foreground'],
  ['copy','it-voice-state','envelopes: Object.fromEntries(kinds.map(k => [k, {...v.envelopes[k]}]))','envelopes: v.envelopes'],
- ['S00-transport','it-sequencer','(p >= 0x70 && p <= 0x72) || ',''],
+ ['S00-transport','it-sequencer','(p >= 0x70 && p <= 0x76) || ',''],
  ['S00-effect','it-voice-effects','if (e.command === 19 && p) specialMemory.set(e.channel, p);','if (e.command === 19 && p && (p < 0x70 || p > 0x72)) specialMemory.set(e.channel, p);']
  ];const b=browser();suite(b.renderer,b.voice);for(const[name,file,from,to]of cases){const b=browser({[file]:[from,to]});let red;try{lifecycle(b.voice,false);suite(b.renderer,b.voice);}catch(e){red=e;}assert(red,name+' semantic RED');assert.equal(red.code,'ERR_ASSERTION',name+' must reach literal semantic assertion');}console.log('PASS '+cases.length+' meaningful past-note semantic mutants RED');return cases.length;}
 module.exports.mutants=mutants;

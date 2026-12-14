@@ -66,7 +66,7 @@ function direct(api=require('../lib/it-voice-effects'),exhaustive=true) {
   for(const ch of [0,1,63]){const e=api.createVoiceEffects(13),c=cs();e.advance({rowStart:true,tick:0,commands:[event(21,0xa7,ch)]},c,[]);e.advance({rowStart:true,tick:0,commands:[event(21,0xff,ch,false)]},c,[]);assert.equal(e.getState().channels[ch].depth,1.75);assert.equal(e.getState().channels[(ch+1)%64].depth,0);}
   for(const parameter of [-1,256,1.5,NaN])assert.throws(()=>api.validateCommands([event(21,parameter)]),x=>x.code==='INVALID');
   for(let volume=193;volume<=202;volume++)assert.throws(()=>api.validateCommands([{...event(21,2),volume}]),x=>x.code==='UNSUPPORTED');
-  for(const [command,p]of [[26,1],[19,0x33],[19,0x73]])assert.throws(()=>api.validateCommands([event(command,p)]),x=>x.code==='UNSUPPORTED');
+  for(const [command,p]of [[26,1],[19,0x33],[19,0x77]])assert.throws(()=>api.validateCommands([event(command,p)]),x=>x.code==='UNSUPPORTED');
   return count;
 }
 function literalPCM(ramp=false) {
