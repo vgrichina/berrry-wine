@@ -119,7 +119,7 @@ function suite(api = voice) {
   const stage=effects.createVoiceEffects(13),channels=Array.from({length:64},()=>({noteVolume:32}));
   const broken={...current(r.outputs[11]),effects:{...current(r.outputs[11]).effects,targetPeriod:NaN}};
   assert.throws(()=>stage.advance({rowStart:true,tick:0,commands:[{channel:0,note:60,volume:null,command:7,parameter:4,applied:true}]},channels,[broken]),e=>e.code==='INVALID');
-  for (const extra of [cell(26,1,60,1),cell(26,2,60,1),cell(19,0x72,60,1),cell(null,null,60,1,127)])
+  for (const extra of [cell(26,1,60,1),cell(26,2,60,1),cell(19,0x73,60,1),cell(null,null,60,1,127)])
     assert.throws(()=>run([[extra]],1),e=>e.code==='UNSUPPORTED');
   const f=decode(moduleBytes({rows:[[cell(7,1,60,1)]]}));
   const legacy=api.createVoiceState(f.header,f.samples);

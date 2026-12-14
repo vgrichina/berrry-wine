@@ -58,7 +58,7 @@ function schedule(api=voice,full=true) {
   a.advance([tick(1,0,[event(sd(15,60,2,17))])]);assert.equal(a.getState().channels[0].instrument,2);assert.equal(fg(a.getState()).sample,1);assert.equal(fg(a.getState()).volume,64);
   const o=a.advance([tick(2,0,[event(key(60,null,null))])]).outputs[0];assert.equal(fg(o).sample,2);assert.equal(fg(o).volume,64);}
  // Full-row atomic unsupported preflight, before memory/RNG/pending writes.
- for(const bad of [sd(2,60,1,193,1),sd(2,null,1,null,1),sd(2,255,1,null,1),cell(19,0x72,60,1,null,1),cell(19,0xf0,60,1,null,1)]) {
+ for(const bad of [sd(2,60,1,193,1),sd(2,null,1,null,1),sd(2,255,1,null,1),cell(19,0x73,60,1,null,1),cell(19,0xf0,60,1,null,1)]) {
   const a=api.createVoiceState(f.header,f.samples,{effects:true,maxVoices:4}),before=a.getState();
   assert.throws(()=>a.advance([tick(0,0,[event(sd(1,60,1)),event(bad)])]),e=>e.code==='UNSUPPORTED');
   const after=a.getState();after.status=before.status;assert.deepEqual(plain(after),plain(before));
