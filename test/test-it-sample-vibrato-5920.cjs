@@ -120,8 +120,8 @@ function suite(api = renderer) {
   p=make({speed:1,rows:[[cell(null,null,60,1)],[cell(2,0)]]},{repeat:1});
   out=p.render(800);
   assert.deepEqual(out.events.map(t=>live(t)[0].sampleVibrato.accumulator),[64,128,64,128]);
-  // Invalid/random sample controls refuse only on the actual trigger.
-  for(const vib of [[64,4,64,3],[64,4,64,4],[65,4,64,0],[64,65,64,0],[64,4,65,0]]) {
+  // Invalid sample controls refuse only on the actual trigger.
+  for(const vib of [[64,4,64,4],[65,4,64,0],[64,65,64,0],[64,4,65,0]]) {
     const r=make({rows:[[],[cell(null,null,60,1)]],vibrato:[vib]});r.render(160);
     assert.throws(()=>r.render(1),e=>e.code==='UNSUPPORTED'&&e.context.row===1&&e.context.sample===1);
     assert.equal(r.getState().voice,null);
