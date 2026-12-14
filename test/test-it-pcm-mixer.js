@@ -135,7 +135,7 @@ const mutations = [
   ['floor instead of nearest','Math.floor(v.cursor + 0.5)','Math.floor(v.cursor)'],
   ['wrong C5','note - 60 + pitchCents / 100','note - 48 + pitchCents / 100'],
   ['wrong rate',' / sampleRate;',' / 44100;'],
-  ['no signed samples','s.pcm[index] / 128','(s.pcm[index] & 255) / 128'],
+  ['no signed samples','const unit = s.pcm[index] /','const unit = (s.pcm[index] & 255) /'],
   ['wrong loop span','mod(v.cursor - l.start, length)','mod(v.cursor - l.start, length + 1)'],
   ['wrong pingpong period','2 * length - 1','2 * length'],
   ['wrong direction','v.direction = phase < length ? 1 : -1;','v.direction = 1;'],
@@ -143,7 +143,7 @@ const mutations = [
   ['early end','v.cursor >= s.length','v.cursor >= s.length - 1'],
   ['pan swapped','amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)','amplitude * (v.surround ? 0.5 : v.pan / 256)'],
   ['gain ignored','left *= gain; right *= gain;','left *= 1; right *= 1;'],
-  ['empty PCM','const amplitude = s.pcm[index] / 128 * v.volume;','const amplitude = 0;'],
+  ['empty PCM','const amplitude = unit * v.volume;','const amplitude = 0;'],
   ['per voice clipping','left += amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256);','left = Math.max(-1, Math.min(1, left + amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)));'],
   ['surround sign','v.surround ? -0.5','v.surround ? 0.5']
 ];
