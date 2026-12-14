@@ -23,27 +23,49 @@ function readAnchors(canvas) {
 // establish that no guest run is on the stack. readState is read-only and must
 // authenticate the live main/consumer instances and post-init guest fields.
 function install({enabled = false, inputEnabled = true, renderer, template, readState, safeBoundary,
-  defer = queueMicrotask, onAccepted = () => {}, maxCandidates = 64, maxMatches = 8} = {}) {
+  defer = queueMicrotask, onAccepted = () => {}, maxCandidates = 64, maxMatches = 8,
+  requireFrontendAck = false, frontendAckTimeoutMs = 3000} = {}) {
+  if (requireFrontendAck && (!Number.isSafeInteger(frontendAckTimeoutMs) ||
+      frontendAckTimeoutMs < 1 || frontendAckTimeoutMs > 10000)) throw Error('frontend acknowledgement timeout');
   if (!Number.isSafeInteger(maxCandidates) || maxCandidates < 0 || maxCandidates > 64 ||
       !Number.isSafeInteger(maxMatches) || maxMatches < 0 || maxMatches > 8) throw Error('frame controller cap');
   let phase = enabled ? 'waiting' : 'off', reason = null, candidates = 0, matched = 0, pending = false;
   let lastSequence = 0, owner = null, moved = null, pressed = null, released = null, closed = false;
   const events = [], frames = [];
   let previous, descriptor, wrapper, restored = null;
+  let downSequence = null, releaseTimer = null;
   function snapshot() { return {phase, reason, candidates, matched, pending, events: events.slice(), frames: frames.slice(), restored, closed}; }
   function stop(why) { reason ||= why; phase = 'stopped'; }
+  // The binding supplies read-only, authenticated executed receipts. A physical
+  // DI receipt, held mask (cleared by action consumption), or a later screen
+  // sample cannot substitute for this same-gesture callback entry/return pair.
+  function acknowledged(s) {
+    const a = s.frontendAck;
+    return a?.authenticated === true && a.instance === owner && a.downSequence === downSequence &&
+      Number.isSafeInteger(a.cycle) && a.cycle > 0 && a.type === 5 && a.action === 1 &&
+      Number.isSafeInteger(a.tile) && a.tile > 0 && Number.isSafeInteger(a.callback) && a.callback > 0 &&
+      Number.isSafeInteger(a.entrySequence) && a.entrySequence > 0 &&
+      Number.isSafeInteger(a.returnSequence) && a.returnSequence > a.entrySequence &&
+      Number.isInteger(a.flagAtEntry) && a.flagAtEntry >= 0 && a.flagAtEntry <= 255 &&
+      Number.isInteger(a.indexAtEntry) && a.indexAtEntry >= 0 && a.indexAtEntry <= 0xffffffff &&
+      ((a.flagAtEntry & 0x40) ? a.screen === 20 && a.index === 2 :
+        a.screen === 2 && a.index === a.indexAtEntry);
+  }
+  function cleanupPress() {
+    if (!pressed || released) return;
+    const state = readState();
+    if (safeBoundary() && same(state) && state.valid && state.live && state.buttons === 1) {
+      const p = renderer._unmapExclusiveInputPoint(renderer._mouseX || 0, renderer._mouseY || 0);
+      renderer.handleMouseUp(p.x, p.y, 1);
+      events.push({kind: 'cleanup-up'});
+      released = state;
+    } else stop('pressed-reset-unavailable');
+  }
   function close() {
     if (!closed) {
+      clearTimeout(releaseTimer);
       // Reset only this controller's outstanding press at a safe host boundary.
-      if (pressed && !released) {
-        const state = readState();
-        if (safeBoundary() && same(state) && ready(state) && state.buttons === 1) {
-          const p = renderer._unmapExclusiveInputPoint(renderer._mouseX || 0, renderer._mouseY || 0);
-          renderer.handleMouseUp(p.x, p.y, 1);
-          events.push({kind: 'cleanup-up'});
-          released = state;
-        } else stop('pressed-reset-unavailable');
-      }
+      cleanupPress();
       closed = true;
       if (wrapper) {
         restored = renderer.observePresentationPublication === wrapper;
@@ -103,6 +125,7 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
           !state.motionConsumed || state.ringHead !== moved.ringHead + 1)) return value;
       if (phase === 'pressed' && (!state.downConsumed || state.guestPressed !== 1 ||
           state.buttons !== 1 || state.ringHead !== pressed.ringHead + 1 || state.ringTail !== state.ringHead)) return value;
+      if (phase === 'pressed' && requireFrontendAck && !acknowledged(state)) return value;
       if (phase === 'released' && (!state.upConsumed || state.guestPressed !== 0 || !neutral(state) ||
           state.ringHead !== released.ringHead + 1)) return value;
       pending = true;
@@ -118,6 +141,7 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
               (renderer._exclusivePresentationSource || canvas) !== source) { stop('stale-frame'); return; }
           const current = readState();
           if (!same(current) || !ready(current)) { stop('stale-instance'); return; }
+          if (phase === 'pressed' && requireFrontendAck && !acknowledged(current)) return;
           // Read the same small anchors at the boundary, before any input.
           const fresh = inspect(source); if (!fresh) return;
           if (fresh.hashes.some((h, i) => h !== proof.hashes[i])) { stop('stale-pixels'); return; }
@@ -133,9 +157,19 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
             renderer.handleRelativeMouseMove(dx, dy);
           } else if (phase === 'moving') {
             pressed = current; phase = 'pressed'; events.push({kind: 'down', sequence});
+            downSequence = sequence;
             const p = renderer._unmapExclusiveInputPoint(renderer._mouseX || 0, renderer._mouseY || 0);
             renderer.handleMouseDown(p.x, p.y, 1);
+            if (requireFrontendAck) {
+              releaseTimer = setTimeout(() => {
+                if (closed || released) return;
+                stop('frontend-ack-timeout');
+                try { cleanupPress(); } catch (error) { reason += ': ' + error.message; }
+              }, frontendAckTimeoutMs);
+              releaseTimer.unref?.();
+            }
           } else if (phase === 'pressed') {
+            clearTimeout(releaseTimer);
             released = current; phase = 'released'; events.push({kind: 'up', sequence});
             const p = renderer._unmapExclusiveInputPoint(renderer._mouseX || 0, renderer._mouseY || 0);
             renderer.handleMouseUp(p.x, p.y, 1);
