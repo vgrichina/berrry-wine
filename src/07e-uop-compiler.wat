@@ -8009,6 +8009,8 @@
       (br $l)))
     (i32.const 0))
   (global $uc_n_chkh (mut i32) (i32.const 0))
+  ;; hoists the stub-read scan refused (test-uop-opt's stub-read fixture)
+  (global $uc_n_chkh_ref (mut i32) (i32.const 0))
   (func $uc_chk_fuse
     (local $r i32) (local $w i32) (local $end i32) (local $len i32) (local $nx i32)
     (local $f i32) (local $n i32) (local $x i64) (local $coarse i32) (local $fwd i32)
@@ -8060,7 +8062,9 @@
                 (br_if $hd (i32.eqz (call $uc_chk_pure (local.get $q))))
                 ;; the stub must lie ahead, untouched by the compaction
                 (br_if $hd (i32.le_s (local.get $at) (i32.sub (local.get $r) (global.get $UC_ITEMS))))
-                (br_if $hd (call $uc_stub_reads (local.get $at) (i64.load offset=8 (local.get $q))))
+                (if (call $uc_stub_reads (local.get $at) (i64.load offset=8 (local.get $q)))
+                  (then (global.set $uc_n_chkh_ref (i32.add (global.get $uc_n_chkh_ref) (i32.const 1)))
+                        (br $hd)))
                 (local.set $q (i32.add (local.get $q) (call $uc_item_len (i32.sub (local.get $q) (global.get $UC_ITEMS)))))
                 (local.set $k (i32.add (local.get $k) (i32.const 1)))
                 (br $hl)))
@@ -8988,8 +8992,10 @@
     (call $uop_flush_all))
   (func (export "get_uop_opt2") (result i32) (global.get $uop_opt2))
   ;; 0 CHK+branch pairs fused (CHKF), 1 forward pairs left unchecked (COARSE),
-  ;; 2 of the fused, those with a flag record moved ahead of the check
+  ;; 2 of the fused, those with a flag record moved ahead of the check,
+  ;; 3 CHKH sites, 4 CHKH hoists refused because the stub names the temp
   (func (export "uop_opt2_stat") (param $k i32) (result i32)
+    (if (i32.eq (local.get $k) (i32.const 4)) (then (return (global.get $uc_n_chkh_ref))))
     (if (i32.eq (local.get $k) (i32.const 2)) (then (return (global.get $uc_n_chkrec))))
     (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uc_n_chkh))))
     (select (global.get $uc_n_coarse) (global.get $uc_n_chkf) (local.get $k)))

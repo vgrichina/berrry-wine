@@ -923,17 +923,29 @@
     (i32.store offset=28 (local.get $op) (local.get $ep)))
 
   ;; The slow half of every access: the address left its window. Re-guard on
-  ;; the page it is in now (keeping the slot's rw); an access that straddles
-  ;; that page is not the fast case at all and answers 0, which exits.
+  ;; the page it is in now (keeping the slot's rw), then answer whether the
+  ;; proved window holds the whole access; 0 exits through the op's stub.
+  ;;
+  ;; An access that straddles its page is served when the window the proof
+  ;; left reaches past that page (a wide re-guard of an affine 64KB block),
+  ;; as $uop_fast's inline TLB hit serves it from the same proof. Answering
+  ;; 0 for it here, before the proof, made the outcome of one window miss
+  ;; depend on whether the TLB still held the block: a deopt, and so a
+  ;; threaded block decoded at that instruction, only when it did not. A TLB
+  ;; hit must mean exactly what this answer means, or the TLB's size moves
+  ;; the block clock (uop-tier-design section 55.3; $uop_rg_block_ok's
+  ;; bitmap group was the other half of that).
   (func $uop_reguard (param $w i32) (param $ga i32) (param $size i32) (result i32)
-    (local $pg i32)
     (global.set $uop_reguards (i32.add (global.get $uop_reguards) (i32.const 1)))
     (if (global.get $uwc_on)
       (then (return (call $uwc_reguard (local.get $w) (local.get $ga) (local.get $size)))))
-    (local.set $pg (i32.and (local.get $ga) (i32.const 0xFFFFF000)))
-    (if (i32.gt_u (i32.add (i32.and (local.get $ga) (i32.const 0xFFF)) (local.get $size))
-                  (i32.const 0x1000))
+    (if (i32.eqz (call $uop_reguard_page (local.get $w) (i32.and (local.get $ga) (i32.const 0xFFFFF000))))
       (then (return (i32.const 0))))
+    ;; lo <= the page <= ga, and span is at most the 64KB block
+    (i32.le_u (i32.add (i32.sub (local.get $ga) (i32.load (local.get $w))) (local.get $size))
+              (i32.load offset=4 (local.get $w))))
+  ;; Prove slot $w's window around page $pg (one page, or the wide re-guard).
+  (func $uop_reguard_page (param $w i32) (param $pg i32) (result i32)
     (if (i32.ne (global.get $uop_rg_mask) (i32.const 0xFFFFF000))
       (then
         ;; --uop-reguard-lazy: widen only on evidence of a walk -- the slot's
@@ -1073,7 +1085,16 @@
   ;; per-block constant bit 15, so the block's sixteen pages are
   ;; exactly one aligned 16-bit group: one load answers "any code here". A
   ;; span narrower than 64KB tests its whole enclosing group, which can only
-  ;; refuse more, never less.
+  ;; refuse more, never less. The group is (ga>>16 & 0xFFF) with bit 11
+  ;; flipped by ga bit 30 (slot bit 15), so its byte offset is
+  ;; (ga>>15 & 0x1FFE) ^ (ga>>18 & 0x1000). Until section 55.3 the flip was
+  ;; left out: every block with bit 30 set (0x40000000-0x7FFFFFFF,
+  ;; 0xC0000000-) read another block's group, so a written window could
+  ;; cover a code page and take stores without invalidation, and the TLB
+  ;; kept that verdict for as long as its entry lived.
+  (func $uop_rg_code_group (param $g i32) (result i32)
+    (i32.xor (i32.and (i32.shr_u (local.get $g) (i32.const 15)) (i32.const 0x1FFE))
+             (i32.and (i32.shr_u (local.get $g) (i32.const 18)) (i32.const 0x1000))))
   (func $uop_rg_block_ok (param $blo i32) (param $bhi i32) (param $wlo i32) (param $rw i32) (result i32)
     (local $g i32)
     (if (i32.ne (call $g2w_affine_span (local.get $blo) (i32.sub (local.get $bhi) (local.get $blo)))
@@ -1084,8 +1105,7 @@
       (then (return (i32.const 0))))
     (local.set $g (local.get $blo))
     (loop $l
-      (if (i32.load16_u (i32.add (global.get $CODE_PAGE_BITMAP)
-            (i32.and (i32.shr_u (local.get $g) (i32.const 15)) (i32.const 0x1FFE))))
+      (if (i32.load16_u (i32.add (global.get $CODE_PAGE_BITMAP) (call $uop_rg_code_group (local.get $g))))
         (then (return (i32.const 0))))
       (local.set $g (i32.add (local.get $g) (i32.const 0x10000)))
       (br_if $l (i32.lt_u (local.get $g) (local.get $bhi))))

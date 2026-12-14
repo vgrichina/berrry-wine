@@ -55,9 +55,124 @@ const extraWat = String.raw`
     (call $guest_page_clear_range (local.get $address) (local.get $size)))
   ;; what another instance's $invalidate_code_range does on a write: no
   ;; ranges of its own to scan, only the shared fold epoch (07d)
+  ;; 07d $uop_rg_block_ok's 16-bit bitmap group vs 04-cache's own slot
+  (func (export "test_rg_code_group") (param $g i32) (result i32) (call $uop_rg_code_group (local.get $g)))
+  (func (export "test_code_page_slot") (param $ga i32) (result i32) (call $code_page_slot (local.get $ga)))
   (func (export "test_fold_hit") (param $address i32) (param $len i32)
     (call $uop_fold_hit (local.get $address) (local.get $len)))
+  ;; The CHKH stub-read fixture (uop-tier-design section 55.1). The lowering
+  ;; names every condition temp afresh, so no budget stub ever reads one and
+  ;; $uc_stub_reads never refuses in real code. With a tag set, this runs
+  ;; first in $uc_chk_fuse (test transform). At a CHK x followed by exactly
+  ;; two pure ops and a branch, where one op reads s, the temp of that tag
+  ;; that stub x also reads, and the other op's source is not s, it inserts
+  ;; a third pure op after them: MOV s <- that other source. In this order
+  ;; that is exact (s has had its last use; x ran, if it did, before it);
+  ;; what a lowering that reused temp names would emit. Hoisted ahead of
+  ;; CHK, x would materialize the flags from the overwritten s.
+  (global $test_alias_tag (mut i32) (i32.const 0))
+  (global $test_alias_n (mut i32) (i32.const 0))
+  (func (export "test_chkh_alias") (param $tag i32) (global.set $test_alias_tag (local.get $tag)))
+  (func (export "test_chkh_alias_n") (result i32) (global.get $test_alias_n))
+  (func $test_find_label (param $key i64) (result i32)
+    (local $p i32) (local $end i32)
+    (local.set $p (global.get $UC_ITEMS))
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (if (i32.and (i32.lt_s (i32.load (local.get $p)) (i32.const 0))
+                   (i64.eq (i64.load offset=8 (local.get $p)) (local.get $key)))
+        (then (return (i32.sub (local.get $p) (global.get $UC_ITEMS)))))
+      (local.set $p (i32.add (local.get $p) (call $uc_item_len (i32.sub (local.get $p) (global.get $UC_ITEMS)))))
+      (br $l)))
+    (i32.const -1))
+  ;; the first argument of stub item range [label at offset $at, next kind-5 label) that is a temp of tag $tag
+  (func $test_stub_temp (param $at i32) (param $tag i32) (result i64)
+    (local $p i32) (local $end i32) (local $n i32) (local $j i32) (local $a i64)
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    (local.set $p (i32.add (i32.add (global.get $UC_ITEMS) (local.get $at)) (call $uc_item_len (local.get $at))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (local.set $n (i32.load offset=4 (local.get $p)))
+      (if (i32.lt_s (i32.load (local.get $p)) (i32.const 0))
+        (then (br_if $d (i32.eq (i32.wrap_i64 (i64.shr_u (i64.load offset=8 (local.get $p)) (i64.const 32)))
+                                (i32.const 0x05000005))))
+        (else
+          (local.set $j (i32.const 0))
+          (block $ad (loop $al
+            (br_if $ad (i32.ge_u (local.get $j) (local.get $n)))
+            (local.set $a (i64.load offset=8 (i32.add (local.get $p) (i32.shl (local.get $j) (i32.const 3)))))
+            (if (i32.and (i32.eq (call $uc_atype (local.get $a)) (i32.const 3))
+                         (i32.eq (i32.and (i32.wrap_i64 (i64.shr_u (local.get $a) (i64.const 32))) (i32.const 0xFF))
+                                 (local.get $tag)))
+              (then (return (local.get $a))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $al)))))
+      (local.set $p (i32.add (local.get $p) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+      (br $l)))
+    (i64.const 0))
+  ;; does item $p read $t (any argument after the destination)?
+  (func $test_reads (param $p i32) (param $t i64) (result i32)
+    (local $j i32)
+    (local.set $j (i32.const 1))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $j) (i32.load offset=4 (local.get $p))))
+      (if (i64.eq (i64.load offset=8 (i32.add (local.get $p) (i32.shl (local.get $j) (i32.const 3)))) (local.get $t))
+        (then (return (i32.const 1))))
+      (local.set $j (i32.add (local.get $j) (i32.const 1)))
+      (br $l)))
+    (i32.const 0))
+  (func $test_chkh_alias_run
+    (local $r i32) (local $o1 i32) (local $o2 i32) (local $q i32) (local $at i32) (local $src i64) (local $s i64)
+    (if (i32.eqz (global.get $test_alias_tag)) (then (return)))
+    (local.set $r (global.get $UC_ITEMS))
+    (block $done (loop $l
+      (br_if $done (i32.ge_u (local.get $r) (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems))))
+      (block $next
+        (br_if $next (i32.eqz (i32.and (i32.eq (i32.load (local.get $r)) (i32.const 58))
+                                       (i32.eq (i32.load offset=4 (local.get $r)) (i32.const 1)))))
+        (local.set $at (call $test_find_label (i64.load offset=8 (local.get $r))))
+        (br_if $next (i32.lt_s (local.get $at) (i32.const 0)))
+        (local.set $s (call $test_stub_temp (local.get $at) (global.get $test_alias_tag)))
+        (br_if $next (i64.eqz (local.get $s)))
+        (local.set $o1 (i32.add (local.get $r) (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+        (br_if $next (i32.eqz (call $uc_chk_pure (local.get $o1))))
+        (local.set $o2 (i32.add (local.get $o1) (call $uc_item_len (i32.sub (local.get $o1) (global.get $UC_ITEMS)))))
+        (br_if $next (i32.eqz (call $uc_chk_pure (local.get $o2))))
+        (local.set $q (i32.add (local.get $o2) (call $uc_item_len (i32.sub (local.get $o2) (global.get $UC_ITEMS)))))
+        (br_if $next (i32.eqz (call $uc_chk_fused_op (i32.load (local.get $q)))))
+        ;; one op reads s, the other's source is the value to write over it
+        (if (call $test_reads (local.get $o2) (local.get $s))
+          (then (local.set $src (i64.load offset=16 (local.get $o1))))
+          (else (br_if $next (i32.eqz (call $test_reads (local.get $o1) (local.get $s))))
+                (local.set $src (i64.load offset=16 (local.get $o2)))))
+        (br_if $next (i64.eq (local.get $src) (local.get $s)))
+        (br_if $next (i32.gt_u (i32.add (global.get $uc_nitems) (i32.const 24)) (global.get $UC_ITEMS_BYTES)))
+        ;; insert 2 MOV s src at q
+        (memory.copy (i32.add (local.get $q) (i32.const 24)) (local.get $q)
+                     (i32.sub (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)) (local.get $q)))
+        (global.set $uc_nitems (i32.add (global.get $uc_nitems) (i32.const 24)))
+        (i32.store (local.get $q) (i32.const 2))
+        (i32.store offset=4 (local.get $q) (i32.const 2))
+        (i64.store offset=8 (local.get $q) (local.get $s))
+        (i64.store offset=16 (local.get $q) (local.get $src))
+        (global.set $test_alias_n (i32.add (global.get $test_alias_n) (i32.const 1)))
+        (local.set $r (local.get $q)))
+      (local.set $r (i32.add (local.get $r) (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+      (br $l))))
 `;
+// 07e: the fixture's hook runs first in $uc_chk_fuse; SABOTAGE also makes
+// $uc_stub_reads answer "not read" (the refusal disabled), to prove the
+// fixture fails without it.
+const HOOK_AT = '    (local $at i32) (local $prev i32)\n';
+const STUB_READS_AT = '  (func $uc_stub_reads (param $at i32) (param $t i64) (result i32)\n' +
+  '    (local $p i32) (local $end i32) (local $j i32) (local $n i32) (local $a i64)\n';
+function transform07e(source, sabotage) {
+  const once = (s, a, b) => { assert.strictEqual(s.split(a).length, 2, `07e anchor: ${a.trim().slice(0, 50)}`); return s.replace(a, b); };
+  let s = once(source, HOOK_AT, HOOK_AT + '    (call $test_chkh_alias_run)\n');
+  if (sabotage) s = once(s, STUB_READS_AT, STUB_READS_AT + '    (return (i32.const 0))\n');
+  return s;
+}
 
 function armsPass() {
   let fails = 0;
@@ -85,18 +200,88 @@ function loop(body) {
 }
 const d32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
 
-async function invalidation() {
+// The full tree with the test exports (and, SABOTAGE, $uc_stub_reads disabled).
+async function testInstance(sabotage) {
   const { compileSrcWasm } = require('./compile-src');
   const wasm = compileSrcWasm((filename, source) =>
-    filename === '13-exports.wat' ? `${source}\n${extraWat}\n` : source);
-  const tmp = path.join(os.tmpdir(), `uop-opt-test-${process.pid}.wasm`);
+    filename === '13-exports.wat' ? `${source}\n${extraWat}\n`
+      : filename === '07e-uop-compiler.wat' ? transform07e(source, sabotage) : source);
+  const tmp = path.join(os.tmpdir(), `uop-opt-test-${process.pid}-${sabotage ? 's' : 'n'}.wasm`);
   fs.writeFileSync(tmp, wasm);
-  let bench;
   try {
     process.env.STACK_BENCH_WASM = tmp;
-    bench = require(path.join(ROOT, 'tools', 'bench-loops.js'));
-    var inst = await bench.newInstance(tmp);
+    const bench = require(path.join(ROOT, 'tools', 'bench-loops.js'));
+    return { bench, inst: await bench.newInstance(tmp) };
   } finally { fs.unlinkSync(tmp); }
+}
+
+// CHKH's stub-read refusal (uop-tier-design section 55.1), on a loop whose
+// budget stub reads a temp a hoistable op writes. The loop:
+//   L: mov al,[esi]; inc esi; cmp al,bl; mov eax,ecx; jnz L; ret
+// jnz's condition is BNE on two pure ANDIs (bl, and A & 0xFF, A the temp
+// (tag 10, a flag producer's A operand) cmp's EAX is kept in once mov
+// overwrites EAX). Its budget stub (CHK x) materializes cmp's flags (144
+// RECSUB) from A, as does the fall-through. The fixture hook adds MOV A <- ebx
+// after the ANDIs, exact where it stands. Hoisted ahead of CHK it makes
+// the first budget exit see bl - bl: ZF = 1, so threaded code re-runs jnz,
+// falls out and returns thousands of bytes early. 37-block batches under
+// both clocks, registers and flags (and under the branch clock every stop)
+// against threaded code. Returns what it saw; the caller asserts.
+const CHKH_FIXTURE = {
+  code: [0x8A, 0x06, 0x46, 0x38, 0xD8, 0x89, 0xC8, 0x75, 0xF7, 0xC3], tag: 10, n: 3000,
+  byte: (i, n) => (i === n - 1 ? 0x5A : (0x5A ^ (1 + (i % 200))) & 0xFF), regs: () => ({ ebx: 0x5A }),
+};
+function chkhStubReadCase(inst, a, fresh, fx = CHKH_FIXTURE) {
+  const { e, mem, g2w } = inst;
+  const N = fx.n, STEP = 37;
+  const code = Uint8Array.from(fx.code);
+  const seed = () => { for (let i = 0; i < N; i++) mem[g2w(a.buf + i)] = fx.byte(i, N); };
+  const run = (at) => {
+    const r = { eax: 0, ebx: 0, ecx: 0, edx: 0, esi: a.buf, edi: 0, ebp: 0, ...fx.regs(N) };
+    for (const [k, v] of Object.entries(r)) e['set_' + k](v >>> 0);
+    e.set_esp(a.stackTop);
+    new DataView(e.memory.buffer).setUint32(g2w(a.stackTop), 0, true);
+    e.set_eip(at);
+    const stops = [];
+    for (let k = 0; k < 20000; k++) {
+      e.run(STEP);
+      const eip = e.get_eip() >>> 0;
+      if (eip === 0) break;
+      stops.push(eip - at);
+    }
+    return { stops: stops.join(','), esi: (e.get_esi() - a.buf) >>> 0, eax: e.get_eax() >>> 0, edx: e.get_edx() >>> 0,
+      ecx: e.get_ecx() >>> 0, flags: e.uop_flags() };
+  };
+  const out = { arms: [] };
+  e.set_uop_opt2(0x19);
+  for (const clock of [0, 1]) {
+    e.set_branch_clock(clock);
+    e.set_uop(0); e.test_chkh_alias(0); seed();
+    const want = run(fresh(code));
+    e.set_uop(1); e.test_chkh_alias(fx.tag);
+    const al0 = e.test_chkh_alias_n(), rf0 = e.uop_opt2_stat(4), ch0 = e.uop_opt2_stat(3);
+    const at = fresh(code);
+    const pc = e.uop_compile(at) >>> 0;
+    if (pc) e.uop_install(at, pc);
+    const en0 = e.uop_stats(4);
+    seed();
+    const got = run(at);
+    // the block clock charges by decode history, so tier and threaded stop at different points under it
+    // (uop-tier-design section 55.3); the branch clock stops them at the same instruction.
+    const key = (x) => JSON.stringify(clock ? x : { ...x, stops: '' });
+    out.arms.push({ clock, pc, want, got, exact: key(want) === key(got),
+      aliased: e.test_chkh_alias_n() - al0, refused: e.uop_opt2_stat(4) - rf0, chkh: e.uop_opt2_stat(3) - ch0,
+      enters: e.uop_stats(4) - en0, exits: want.stops.split(',').length });
+    e.test_chkh_alias(0);
+  }
+  e.set_branch_clock(0);
+  e.set_uop(0);
+  e.set_uop_opt2(0x19);
+  return out;
+}
+
+async function invalidation() {
+  const { bench, inst } = await testInstance(false);
   const { e, mem, g2w, imageBase } = inst;
   const a = bench.layout(imageBase, 0x20000);
   const dv = () => new DataView(e.memory.buffer);
@@ -726,6 +911,45 @@ async function invalidation() {
     assert.strictEqual(e.uop_layout(0) >>> 0, small, 'clearing 0x8000 returns to $UOP_ARENA');
     assert.strictEqual(e.uop_layout(1) >>> 0, smallBytes, '... with its layout');
     ok(`0x8000 A1: main arena 0x${small.toString(16)}+0x${smallBytes.toString(16)} -> 0x${big.toString(16)}+0x${bigBytes.toString(16)} and back, ${placed} programs exact`);
+  }
+  // the TLB's (and every wide re-guard's) "no code in this 64KB block" is one
+  // 16-bit load of the code-page bitmap: it must be the group holding the
+  // block's 16 page bits, in every 256MB segment and on both sides of bit 30
+  {
+    let blocks = 0;
+    for (let b = 0; b < 0x10000; b += 3) {
+      const g = (b << 16) >>> 0, want = new Set();
+      for (let p = 0; p < 16; p++) want.add((e.test_code_page_slot(g + p * 0x1000) >>> 4) * 2);
+      assert.strictEqual(want.size, 1, `block 0x${g.toString(16)}: its pages share one bitmap group`);
+      assert.strictEqual(e.test_rg_code_group(g), [...want][0], `block 0x${g.toString(16)}: $uop_rg_block_ok reads its group`);
+      blocks++;
+    }
+    ok(`re-guard block proof reads the code-page bitmap group of the block it proves (${blocks} 64KB blocks over 4GB)`);
+  }
+  // CHKH stub-read refusal: fires on the fixture and keeps it exact; with
+  // the refusal disabled (a second build) the fixture must go wrong
+  {
+    e.set_uop_opt(0x666ffdb7);
+    const r = chkhStubReadCase(inst, a, fresh);
+    for (const x of r.arms) {
+      assert(x.pc, `fixture compiled (clock ${x.clock})`);
+      assert(x.aliased > 0, `the hook aliased a stub temp (clock ${x.clock})`);
+      assert(x.refused > 0, `the stub-read refusal fired (clock ${x.clock}, ${x.refused})`);
+      assert(x.enters > 0, `the program ran (clock ${x.clock})`);
+      assert(x.exact, `exact with the refusal (clock ${x.clock}): want ${JSON.stringify(x.want).slice(0, 200)} got ${JSON.stringify(x.got).slice(0, 200)}`);
+    }
+    const sab = await testInstance(true);
+    const sa = sab.bench.layout(sab.inst.imageBase, 0x20000);
+    let sslot = 0;
+    const sfresh = (bytes) => { const at = sa.code + 0x1000 * sslot++; sab.inst.mem.set(bytes, sab.inst.g2w(at)); return at; };
+    sab.inst.e.set_uop_opt(0x666ffdb7);
+    const s = chkhStubReadCase(sab.inst, sa, sfresh);
+    for (const x of s.arms) {
+      assert.strictEqual(x.refused, 0, 'sabotaged build refuses nothing');
+      assert(x.chkh > 0 && x.aliased > 0, `sabotaged build hoists the aliased op (clock ${x.clock})`);
+      assert(!x.exact, `with the refusal disabled the fixture goes wrong (clock ${x.clock})`);
+    }
+    ok(`CHKH stub-read refusal: fires (${r.arms.map((x) => x.refused).join('/')} refusals, block/branch clock), exact over ${r.arms.map((x) => x.exits).join('/')} 37-block batches; disabled, the same loop stops after ${s.arms.map((x) => x.got.esi).join('/')} of ${r.arms[0].want.esi} bytes`);
   }
   e.set_uop_opt(0);
   e.set_uop(0);

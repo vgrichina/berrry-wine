@@ -9460,6 +9460,26 @@ A sabotage that let pure ops write guest registers also passed
 test-uop-compiler. Because the passes are not sensitive to the guard, the
 proof above rests on the scan and not on the tests.
 
+**The refusal under test (follow-up).** test-uop-opt now has a fixture in
+which the refusal has to fire. `uop_opt2_stat(4)` counts the hoists it
+refused. A hook built only into the test (`$test_chkh_alias_run`, spliced
+into `$uc_chk_fuse`) imitates a lowering that reuses temp names. The loop
+is `L: mov al,[esi]; inc esi; cmp al,bl; mov eax,ecx; jnz L`:
+- jnz's condition is BNE on two ANDIs, `bl` and `A & 0xFF`. A is the
+  tag-10 temp that holds cmp's EAX once mov overwrites it.
+- The budget stub reads A to materialize cmp's flags (144 RECSUB).
+- The hook appends `MOV A <- ebx` after the two ANDIs. Where it stands
+  that is exact, because the stub has already run if it ran at all.
+
+The loop runs in 37-block batches on both clocks, and every run is
+checked against threaded code:
+- With the refusal (2 per clock), registers and flags are exact over 81
+  budget exits. Under the branch clock every stop is exact as well.
+- A second build whose `$uc_stub_reads` always answers "not read" hoists
+  the MOV. The first budget exit then sees `bl - bl`, ZF = 1, and
+  threaded code re-runs jnz and falls out. That build stops after 37 of
+  the 3000 bytes, and the test asserts that it fails.
+
 ### 55.2 TLB256 (`--uop-opt2` 0x10): 256 hashed entries for §51's integer TLB
 
 §51.1 counted 8.37 M of UT2003's 19.98 M window-miss arrivals as slot
@@ -9543,11 +9563,67 @@ single arms shows the bit responsible:
 - h (CHKH only) and opt2=0 match b's work;
 - t (TLB256 only) matches n's work.
 
-That clock charges by decode history (§54.3). A window miss that the TLB
-now serves inside `$uop_fast`, without leaving the program, moves where
-that clock ends some batches. So its instruction delta is not same-work
-and is shown in parentheses. On the branch clock GTA III's work is
-identical in every arm.
+That clock charges by decode history (§54.3), so its instruction delta is
+not same-work and is shown in parentheses. On the branch clock GTA III's
+work is identical in every arm.
+
+**Why the TLB's size moved GTA III's work (follow-up, same day).** A TLB
+hit and a re-guard should give the same answer. They did not, and the
+difference came from a bug in `$uop_rg_block_ok`, not from the TLB.
+
+The evidence comes from per-batch logs (eip, blocks, API calls,
+`uop_stats` 0-20) of opt2 9 against 25. They were taken on the measured
+tree (cf65fec57 plus the change) from one block-clock snapshot:
+- the first counter to differ is `$uop_head_exits`, at batch 17484 of
+  the window. TLB16 has 38 more head exits, which are programs leaving at
+  their first access.
+- the first eip differs at batch 40496 (0x5b50e8 against 0x5b50ed), and
+  the API count differs from batch 40539.
+- the totals are those of the A/B: 6412879 against 6412855 calls.
+
+A head exit at the first access is a re-guard that refused. The TLB had
+served the same miss, because the TLB keeps the verdict of
+`$uop_rg_block_ok`, and that verdict was wrong.
+`$uop_rg_block_ok` decides "no code page in this written 64KB block" with
+one 16-bit load of the code-page bitmap. 04-cache's slot hash flips slot
+bit 15 with ga bit 30, so a block's group is `(ga>>16 & 0xFFF)` with bit 11
+flipped. The load left the flip out. Every block in
+0x40000000-0x7FFFFFFF and 0xC0000000-0xFFFFFFFF therefore read another
+block's bits: 4682 of 9363 sampled blocks.
+
+A diagnostic build checked each accepted written block page by page with
+`$store_page_needs_barrier`. It counted 1527 (TLB16) and 1391 (TLB256)
+blocks wrongly accepted. The last one was GTA III's 0x785e3000.
+
+The consequences:
+- A written window over such a block lets stores into a code page through
+  without invalidation. That is a missed self-modifying-code barrier.
+- `$uop_reguard` re-proves the missed page itself with `$uop_window_set`,
+  which tests the right bit. It refused, and the program exited to
+  threaded code, which decoded a block there.
+- A TLB hit kept the wrong whole-block verdict and stayed in the program.
+- How long a verdict lives depends on the TLB's size. So the refusals, the
+  decoded blocks and the block clock moved with it. The branch clock does
+  not charge decoding, so it never showed this.
+
+**The fix** (07d, this follow-up):
+- **Bitmap group.** `$uop_rg_code_group` computes the group as
+  `(ga>>15 & 0x1FFE) ^ (ga>>18 & 0x1000)`. test-uop-opt checks it against
+  `$code_page_slot` for every page of 21846 blocks spread over the 4 GB.
+- **Straddles.** `$uop_reguard` used to refuse a page-straddling access
+  before proving anything, while the TLB hit serves any access at or below
+  block+0xFFF0. That was a second asymmetry of the same kind. It never
+  fired in this window: the straddle count was the same in both arms. The
+  re-guard now proves first and answers whether the window holds the whole
+  access.
+
+After the fix, on the same tree and a new snapshot, opt2 9 and 25 match
+in every one of 45175 batches: eip, blocks and API calls (6258815). The
+frame is unchanged (8cc941f9dfaa). A TLB hit now means exactly what the
+re-guard would answer, so the TLB's size cannot change guest behaviour
+under either clock. The A/B rows above were measured with the old proof,
+which covered stores the barrier should have seen. GTA III's block-clock
+figure stays in parentheses.
 
 ### 55.4 Native code
 
@@ -9563,7 +9639,37 @@ SpiderMonkey Ion), base against this build:
 - The TLB's inline hit path costs two global loads and a xor. It adds no
   spill.
 - `$uop_fast` stays call-free (test-uop-fast-callfree).
-- arm64 was not disassembled: the laptop was under a quiet request.
+
+**arm64 (follow-up).** On the laptop (M1), `tools/wasm-native.js` with
+jsvu V8 TurboFan and SpiderMonkey Ion. The base is 904568c77 (before
+§55, opt2 default 0x1 and the 16-entry TLB). The new build is this
+follow-up (default 0x19, TLB256, the re-guard fixes). Cells are base →
+new. "Frame" counts `[sp`/`[x29`/`[x28` operands, and "calls" counts
+`bl`/`blr`.
+
+| function | V8 bytes | V8 frame | V8 calls | SM bytes | SM frame | SM calls |
+|---|---|---|---|---|---|---|
+| `$uop_fast` | 21024 → 21024 | 60 → 60 | 6 → 6 | 25800 → 25824 | 2 → 2 | 0 → 0 |
+| `$uop_reguard` | 2240 → 736 | 168 → 50 | 17 → 15 | 516 → 232 | 11 → 2 | 3 → 2 |
+| `$uop_reguard_wide` | 3072 → 3072 | 223 → 223 | 47 → 47 | 548 → 548 | 2 → 2 | 4 → 4 |
+| `$uop_rg_block_ok` | 1344 → 1376 | 91 → 91 | 10 → 10 | 384 → 304 | 2 → 2 | 2 → 3 |
+
+- **`$uop_fast`'s TLB hit path** is the only part of `$uop_fast` that
+  changes, in both engines. The slot index was `lsr`/`and #0xf0`/`add
+  #0x2e00`, with constants. It is now two loads of the mask globals,
+  `and` with `lsr #12` and `lsr #20`, `eor`, and `add #0x4000`. That is 4
+  more instructions in V8 and 5 more in SpiderMonkey, two of them loads
+  from the instance's globals area. The rest of the path is unchanged:
+  the tag, epoch and rw compares, and the window store. The path adds no
+  spill and no call.
+- **`$uop_reguard`** shrinks, because the proof moved into
+  `$uop_reguard_page`. Both are off the hot path: they run once per
+  window miss that the TLB does not serve.
+- **`$uop_rg_block_ok`** gains the bit-30 flip (`lsr #18`, `and #0x1000`,
+  `eor`) in `$uop_rg_code_group`. SpiderMonkey's third call is consistent
+  with that helper not being inlined; it runs once per 64KB block proved.
+
+Disassembly: `scratch/runs/20261214T0830Z-ut-next-2/nat/`.
 
 ### 55.5 The qsort frame (§54.4): a ceiling, no change
 
@@ -9600,6 +9706,20 @@ under 0x19 gives the same frame and 38252 API calls in both, with
 chkh=30.
 
 Evidence: `scratch/runs/20261214T0700Z-ut-next/`.
+
+**Follow-up (§55.1 fixture, §55.3 fix).** The tree was 960926fde plus the
+follow-up, at default 0x19, on the box. All of the tests above pass, and
+so does test-code-write-granularity. test-uop-opt is still 55 arms × 2
+clocks, with two new checks: the stub-read fixture and the bitmap group
+of the re-guard block proof. The build passes.
+
+GTA III, opt2 9 against 25, compared batch by batch (eip, blocks, API
+calls):
+- block clock: all 44503 batches identical, 6368799 calls;
+- branch clock: all 44592 batches identical, 7863106 calls;
+- the frame is the same in both, 8cc941f9dfaa.
+
+Evidence: `scratch/runs/20261214T0830Z-ut-next-2/`.
 
 ## 56. Palette blitters as service ops: Heroes III's map pan, opt-in (`--uop-opt2 0x20`, 2026-12-14)
 
