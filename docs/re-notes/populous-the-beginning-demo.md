@@ -559,3 +559,20 @@ did not run; this task remains LOCAL only without another publish attempt
 or foreign repair. No CI, performance, Windows/browser/audio parity or
 remote box is claimed (box ID/state/expiry/stop receipt/watchdog all null).
 5848/5796 and parked Outwars/frozen scopes remain unchanged.
+
+## Guarded entry 5872 (2026-12-14): stopped before cursor alignment
+
+Run `scratch/runs/populous-guarded-entry-20261214T5872/` reviewed the exact
+5856 main-menu PNG, original guide and successful 3944 route, then stopped
+at the task's cursor prerequisite. Zero original launches, menu gestures or
+placements occurred; New Game and hut remain **UNKNOWN**. The first public
+absolute mouse sample establishes a DirectInput reference without motion;
+button edges carry no coordinates, while relative counts require confirmation
+of the game's independent cursor position. White NEW GAME text alone does
+not establish that alignment. 3944's first click also missed before visible
+sprite-guided adjustment. No fresh alignment was proved, so no automatic
+click producer or sampler extension was authored. Existing sampler/tests are
+unchanged. This is not a game API failure or a new runtime qualification.
+See [the bounded prerequisite review](populous-guarded-entry-5872-20261214.md)
+for exact evidence and limits. Historical 5856/3944 and all parked scopes
+remain unchanged.
