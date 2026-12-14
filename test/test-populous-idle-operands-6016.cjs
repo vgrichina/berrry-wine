@@ -5,7 +5,8 @@ const {create, predicate} = require('./helpers/populous-idle-operands-6016.cjs')
 function fixture({hold = false, many = false} = {}) {
   const p = new MiniPe({imports: {'KERNEL32.dll': ['CreateThread','Sleep','ExitProcess'], 'WINMM.dll': ['timeGetTime']}});
   const word = v => { const b=Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return b; };
-  const saved=p.data('saved',word(9)),mode=p.data('mode',word(7)),screen=p.data('screen',4),flags=p.data('flags',4),done=p.data('done',4),tid=p.data('tid',4),count=p.data('count',4),table=p.data('table',24);
+  const tableBytes=Buffer.alloc(24);tableBytes.writeUInt32LE(5000,16);
+  const saved=p.data('saved',word(9)),mode=p.data('mode',word(7)),screen=p.data('screen',4),flags=p.data('flags',4),done=p.data('done',4),tid=p.data('tid',4),count=p.data('count',4),table=p.data('table',tableBytes);p.dataLabel('table',20,'callback');
   const put=(a,v)=>{p.movEax(v);p.storeEax(a);};
   const clock=label=>{p.callImport('timeGetTime');p.label(label);};
   const sleep=n=>{p.push(n);p.callImport('Sleep');};
@@ -31,13 +32,13 @@ function fixture({hold = false, many = false} = {}) {
   p._b(0xf6,0x05);p._d(flags);p._b(128);p.jnz('end');
   p.loadEax(screen);p.cmpEax(1);p._b(0x0f,0x87);p._rel('end');
   clock('compareReturn');p._b(0x8b,0x0d);p._d(saved);p._b(0x81,0xc1);p._d(180000);p._b(0x3b,0xc8,0x0f,0x83);p._rel('skip');
-  p.label('taken');p.push(0);p.call('destination');p._b(0x83,0xc4,4);p.jmp('end');p.label('skip');p._b(0x90);p.label('end');p.ret();
-  p.label('destination');p.push(10);p.call('select');p._b(0x83,0xc4,4);p.ret();
-  p.label('select');p.incMem(count);p.ret();
+  p.label('taken');p.push(0);p.call('destination');p.label('branchReturn');p._b(0x83,0xc4,4);p.jmp('end');p.label('skip');p._b(0x90);p.label('end');p.ret();
+  p.label('destination');p.push(10);p.call('select');p.label('selectReturn');p._b(0x83,0xc4,4);p.ret();
+  p.label('select');p.incMem(count);p.ret();p.label('callback');p.ret();
   const bytes=p.build('entry'),entry=0x400000+bytes.readUInt32LE(0x68),pc=n=>entry+p.labels.get(n)-p.labels.get('entry');
   const codeAt=bytes.readUInt32LE(0x68)-0x1000+0x200;
   const code=(n,len)=>({pc:pc(n),bytes:Array.from(bytes.subarray(codeAt+p.labels.get(n),codeAt+p.labels.get(n)+len))});
-  const config={imageBase:0x400000,saved,mode,screen,flags,returns:['initialReturn','refreshReturn','compareReturn'].map(pc),refreshAfter:pc('refreshStored'),taken:pc('taken'),skipped:pc('skip'),destination:pc('destination'),select:pc('select'),table,code:[code('initialReturn',7),code('compareReturn',14)]};
+  const config={imageBase:0x400000,saved,mode,screen,flags,returns:['initialReturn','refreshReturn','compareReturn'].map(pc),refreshAfter:pc('refreshStored'),taken:pc('taken'),skipped:pc('skip'),destination:pc('destination'),select:pc('select'),branchReturn:pc('branchReturn'),selectReturn:pc('selectReturn'),table,code:[code('initialReturn',7),code('compareReturn',14)]};
   return {bytes,config,done,count,tid};
 }
 async function actual(wasm) {
@@ -65,12 +66,13 @@ async function actual(wasm) {
       if(mode==='on'){
         assert.equal(state.rows.length,6);assert.deepEqual(state.rows.slice(2).map(r=>r.branch.taken),[false,false,true,true]);
         // saved820001 => threshold1000001; equal1000000; below999999; wrap179984.
-        for(const r of state.rows){assert.equal(r.eax,1000000);assert.equal(r.stdcallDelta,4);assert.equal(r.completedESP,r.entryESP+4);assert.equal(r.tid,1);}
+        for(const r of state.rows){assert.equal(r.eax,1000000);assert.equal(r.stdcallDelta,4);assert.equal(r.completedESP,r.entryESP+4);assert.equal(r.tid,1);assert.equal(r.callerReturn.eip,r.returnPC);assert.equal(r.callerReturn.eax,r.eax);assert.equal(r.callerReturn.esp,r.completedESP);}
         assert.equal(state.rows[0].oldSlot,9);assert.equal(state.rows[0].postStore.saved,1000000);assert(state.rows[0].postStore.equalReturnedEAX);
         assert.equal(state.rows[1].oldSlot,1000000);assert(state.rows[1].postStore.equalReturnedEAX);
-        for(const r of state.rows.slice(2)){assert(r.callerReturn);assert(r.branch.sameEAX&&r.branch.sameThreshold);if(r.branch.taken)assert.equal(r.selection.index,10);}
+        for(const r of state.rows.slice(2)){assert(r.callerReturn);assert(r.branch.sameEAX&&r.branch.sameThreshold);if(r.branch.taken){assert.equal(r.selection.index,10);assert.equal(r.selection.tableDelay,5000);assert(r.selection.tableCallback);}}
       }else if(mode==='cap')assert.equal(state.rows.length,16);else assert.equal(state.rows.length,0);
-      runs.push({mode,exit,state,architecture:{eax:e.get_eax()>>>0,esp:e.get_esp()>>>0,done:e.guest_read32(spec.done),count:e.guest_read32(spec.count),apiCalls:e.get_api_calls(),clockReads}});
+      const registers=x=>Object.fromEntries(['eip','esp','ebp','eax','ebx','ecx','edx','esi','edi','eflags'].map(k=>[k,x['get_'+k]()>>>0]));
+      runs.push({mode,exit,state,architecture:{main:registers(e),cooperativeTID2:registers(t2),done:e.guest_read32(spec.done),count:e.guest_read32(spec.count),apiCalls:e.get_api_calls(),clockReads}});
     } finally {diag.close();tm.closeNamedEventAuthority();}
   }
   assert.deepEqual(runs[0].architecture,runs[1].architecture,'same fixture ON/OFF architecture/API/clock results');

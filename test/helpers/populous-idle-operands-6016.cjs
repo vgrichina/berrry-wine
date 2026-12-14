@@ -50,6 +50,11 @@ function create({host, getExports, getBuffer, isMain, config, enabled = true, le
   function probe(tag) {
     if (!live() || (tag | 0) > -256 || (tag | 0) < -263) return;
     const pc = e.get_eip() >>> 0, r = regs();
+    const returned = rows.at(-1);
+    if (returned && pc === returned.returnPC && !returned.callerReturn) {
+      returned.callerReturn = r;
+      if (r.eax !== returned.eax || r.esp !== returned.completedESP) return fail('caller return changed');
+    }
     if (store && pc === store.postStoreExpectedPC && !store.postStore) {
       store.postStore = {registers: r, saved: read(config.saved), equalReturnedEAX: read(config.saved) === store.eax}; store = null;
     }
@@ -64,9 +69,11 @@ function create({host, getExports, getBuffer, isMain, config, enabled = true, le
     }
     if (pc === config.destination && pending.branch?.taken && !pending.destination) {
       pending.destination = {pc, returnPC: read(r.esp), registers: r};
+      if (pending.destination.returnPC !== config.branchReturn) return fail('wrong branch source');
     }
     if (pc === config.select && pending.destination && !pending.selection) {
       pending.selection = {pc, returnPC: read(r.esp), index: read(r.esp + 4), tableDelay: read(config.table + 16), tableCallback: read(config.table + 20)};
+      if (pending.selection.returnPC !== config.selectReturn) return fail('wrong selection source');
       pending = null;
     }
     if (Buffer.byteLength(JSON.stringify(rows)) > 32768) fail('32KiB bound');
