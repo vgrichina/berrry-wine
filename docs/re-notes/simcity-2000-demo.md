@@ -1166,3 +1166,11 @@ selection attempts did not establish a serviced empty site. Stopped before
 construction, funds unchanged at $967,006, no growth wait. Native/browser/
 actual outer/lock waits 0, Stop released memory, 51 recorded PIDs absent.
 Earlier zoning/road debits remain separate; no emulator fault or fix claimed.
+
+<!-- SimCityMap5468: scoped compatibility diagnosis; earlier achievements remain distinct. -->
+
+City Map follow-up: [5468 image-only native tab / centering diagnosis](simcity2000-city-map-control-cause-5468-20261214.md)
+reproduces missing image-list support and ninth-item rejection on actual
+guest TIDs 1–16. One fresh original routes the overview click to the tab's
+page area, where it is ignored. No production repair or usable native map
+selection/centering earned; bounded **UNKNOWN**, scope closed.
