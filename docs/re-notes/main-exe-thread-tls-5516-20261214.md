@@ -1,0 +1,27 @@
+# Main EXE thread TLS, 5516 (2026-12-14)
+
+Implemented the supported single main-EXE TLS directory for fresh current-process guest threads. This is authored emulator compatibility work: the guest executes its own TLS callbacks and thread procedures. No original/game/browser or real-system interception was used.
+
+The checked loader retains a process-lifetime recipe containing the original template, zero-fill size, assigned index and callback array. Primary-thread writes do not alter this recipe. Each fresh cooperative or real Worker thread allocates its own block using the existing heap API, copies the recipe, zero-fills the tail and publishes it in that instance's FS:[0x2c] vector before callback/start admission. Normal completion releases that owned block through the existing allocator after detach callbacks; it does not change retired arenas, aliases or admission/retirement fences.
+
+EXE callbacks use the existing notification rows, serializable frame and cursor. Attach completes before ThreadProc; normal return and ExitThread retain their actual DWORD while detach runs and sleeps. Public completion follows the detach suffix. Main EXE rows do not acquire a DLL generation pin. New descriptor/block state lives in guest memory and mutable instance globals; notification and deferred completion data live in the existing thread snapshot graph. No function is serialized and no hermetic refusal was added.
+
+## Evidence and checks
+
+Evidence: `scratch/runs/main-exe-thread-tls-implementation-20261214T5516/` (ignored; `result.json` is the final inventory/status).
+
+Before production edits, both existing 5496 checked-LoadPE/public-CreateThread cases reproduced `missing-child-block`. The implementation passes those same static-only and callback guests. The new authored guest checks simultaneous actual TIDs 1..16, original template and dirty-memory zero-fill, primary/sibling isolation, index/source guards, callback arguments and stdcall/context restoration, guest Sleep, attach-before-entry, detach-before-public-completion, high DWORD return/ExitThread codes, subsequent creation, repeated reuse and retained reference aliases. Public events delimit admission; no wall-clock phase selection is used.
+
+`test/test-pe-tls-threads-5516.cjs` exercises ten original/fresh-instance cooperative snapshot pairs: pre-init, created/suspended, sleeping attach, live, sleeping detach, static reuse and later-incarnation attach/detach. Exact globals and production hostparts match at restore; completed snapshots do not repeat callbacks. Six invalid serialized owner/context/cursor/target/gate/frame controls reject. `test/test-pe-tls-threads-native-5516.cjs` passes static/callback × serial/parallel real Worker cases, each with fifteen initial child threads and later incarnations/aliases. Sleeping real Worker notification snapshots are not qualified by these tests; sleeping callback snapshot pairs use the supported cooperative driver repaired in 4166e7a1a.
+
+The main qualification module SHA-256 is `698f3d68848066ca3a3cd4a3f5a9d51d8598cf6a0b300eac401cd384e82e3823`. `pins/tested-facts.json`, the raw-source hashes, `tested-mirror.js`, Git base and `tested.diff` recover its exact 160 compiler inputs, including foreign WIP. This is a physical shared-checkout module, not a clean published-module claim. The final required build includes the later committed 5520 tab-control change: module `c9a82e42ad1e74968ea4bd356b1f4ebcae1de9d5531e751f666806b757d95958`, with separate `pins/final-*` compiler facts, mirror and Git+diff recovery. The first pre-edit runtime module was not copied and hashed at consumption; exact causal reversion uses pinned reconstruction instead.
+
+Causal checks remove the clone, alias a primary block, omit one template byte or zero-fill, skip attach, publish completion early, accept a stale owner, or omit saved-context validation. The authored checks kill each mutation; exact pre-feature loader/manager reversion reproduces 5496 RED. Runtime/closure logs distinguish test failures from nonblocking slot-admission misses. Focused 5452/5476/5504, native-primary, queue and snapshot regression results and locked Node24 full-build/caller checks are enumerated in the result.
+
+Earlier harness mistakes remain in evidence: missing public exit-code wiring, an overstrong assumption that Worker reuse must immediately choose TID2, a nonexistent focused-test filename, and truncated mutation-reporter diagnostics. These do not count as semantic mutant kills. One early exploratory compilation lacked the required build flock; subsequent required full builds are locked. No frozen fixture or rejected action was retried.
+
+## Boundary
+
+Only one supported main-EXE directory, fresh current-process guest thread initialization and normal returned-thread/ExitThread completion are covered. New DLL/LoadLibrary TLS, multiple-module TLS, process detach, abnormal termination notification, sparse-tail/unsupported Characteristics and historical Windows edge precedence remain outside this change. No Windows parity, CI, performance or original-game claim is made. Frozen production WIP and review anchors remain untouched. No remote box was created (box ID/state/expiry/create/delete/stop receipt are null).
+
+Publication and final closure are recorded after the required own-path commit and immediate strict-SSH normal pull/push attempt; the known foreign `lib/host-imports.js` publication boundary must be preserved.

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "71074832aa914d68a457296609bb34de92b792e2babb9c21adf6402f0934cf77",
+      "sha256": "7c052117759b3aa01c023f384064af348fa28470574b043b9e72f03aa5d1cc0b",
+      "reason": "TlsThreads5516 bounded main EXE static TLS: immutable validated process recipe cloned into fresh per-instance blocks before guest callback admission; owning guest DLL_THREAD_ATTACH/DETACH callbacks use existing serializable notification cursor and saved guest frame. Normal detach remains scheduled, with public completion after actual callback RET and ordinary owned-block release. Worker path consumes process recipe from current main metadata before admission and releases only its own block after callback. No new DLL TLS, termination notifications, retirement/allocator changes or broad invocation-ownership claim. Authored isolation, DWORD completion, restore and causal controls required before commit."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$pe_exe_tls_prepare",
+      "baseSHA256": "89a63d52dbbbf889a86ec9c473c5a07b78deaca30b8567bb775f0a6ae2b74d10",
+      "sha256": "09a2519eb2a646f20e23ac814512a8dbc6a6ac6157bff5b8797f1b777311cbd1",
+      "reason": "TlsThreads5516 bounded main EXE static TLS: immutable validated process recipe cloned into fresh per-instance blocks before guest callback admission; owning guest DLL_THREAD_ATTACH/DETACH callbacks use existing serializable notification cursor and saved guest frame. Normal detach remains scheduled, with public completion after actual callback RET and ordinary owned-block release. Worker path consumes process recipe from current main metadata before admission and releases only its own block after callback. No new DLL TLS, termination notifications, retirement/allocator changes or broad invocation-ownership claim. Authored isolation, DWORD completion, restore and causal controls required before commit."
+    },
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "25c41a2c1e8581a071cfe8e3c9c98816ef90c3e7ded173d8d6757899c0999b0c",
+      "sha256": "9777d82eed993348431b27ef0d1cfde6a792bc8737133ebedf175dd4a6e0f60d",
+      "reason": "TlsThreads5516 bounded main EXE static TLS: immutable validated process recipe cloned into fresh per-instance blocks before guest callback admission; owning guest DLL_THREAD_ATTACH/DETACH callbacks use existing serializable notification cursor and saved guest frame. Normal detach remains scheduled, with public completion after actual callback RET and ordinary owned-block release. Worker path consumes process recipe from current main metadata before admission and releases only its own block after callback. No new DLL TLS, termination notifications, retirement/allocator changes or broad invocation-ownership claim. Authored isolation, DWORD completion, restore and causal controls required before commit."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "3f816cf1879f51271f4d79528fcb6f0f006189ccffcafedd495e9a629bd2931a",
+      "sha256": "318260282c73ad0ad40285a4086395bf6ca6c71f49bd74b17ba7272f9c6a8e75",
+      "reason": "TlsThreads5516 bounded main EXE static TLS: immutable validated process recipe cloned into fresh per-instance blocks before guest callback admission; owning guest DLL_THREAD_ATTACH/DETACH callbacks use existing serializable notification cursor and saved guest frame. Normal detach remains scheduled, with public completion after actual callback RET and ordinary owned-block release. Worker path consumes process recipe from current main metadata before admission and releases only its own block after callback. No new DLL TLS, termination notifications, retirement/allocator changes or broad invocation-ownership claim. Authored isolation, DWORD completion, restore and causal controls required before commit."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "47591dff3c4c3a9cc57ab366477fa6112df246f772cec752a5229e55632fc150",
+      "sha256": "f91778ff5ffd74264cf2cbc4aa4a48c397a68f9fcedd62d2ca9d2c8d7f0c2340",
+      "reason": "TlsThreads5516 bounded main EXE static TLS: immutable validated process recipe cloned into fresh per-instance blocks before guest callback admission; owning guest DLL_THREAD_ATTACH/DETACH callbacks use existing serializable notification cursor and saved guest frame. Normal detach remains scheduled, with public completion after actual callback RET and ordinary owned-block release. Worker path consumes process recipe from current main metadata before admission and releases only its own block after callback. No new DLL TLS, termination notifications, retirement/allocator changes or broad invocation-ownership claim. Authored isolation, DWORD completion, restore and causal controls required before commit."
+    }
+  ]
+}

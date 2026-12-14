@@ -1,6 +1,13 @@
   ;; ============================================================
   ;; PE LOADER
   ;; ============================================================
+  ;; Process-owned immutable EXE TLS recipe: index, raw/zero lengths, callback
+  ;; count, then callback VAs and a private copy of the initial template.
+  ;; Children inherit this address, never the primary's writable TLS block.
+  (global $exe_tls_recipe (mut i32) (i32.const 0))
+  (global $exe_tls_owned_block (mut i32) (i32.const 0))
+  (func (export "get_exe_tls_recipe") (result i32) (global.get $exe_tls_recipe))
+  (func (export "get_exe_tls_owned_block") (result i32) (global.get $exe_tls_owned_block))
   (func $load_pe (export "load_pe") (param $size i32) (result i32)
     (local $pe_off i32) (local $num_sections i32) (local $opt_hdr_size i32)
     (local $section_off i32) (local $i i32) (local $vaddr i32) (local $vsize i32)
@@ -91,6 +98,8 @@
     ;; not reuse them after remapping an EXE (possibly with a different size).
     ;; This is loader TLS state only, not allocator/arena ownership transfer.
     (global.set $tls_slots (i32.const 0))
+    (global.set $exe_tls_recipe (i32.const 0))
+    (global.set $exe_tls_owned_block (i32.const 0))
     (global.set $tls_registry_node (i32.const 0))
     (call $zero_memory (global.get $TLS_NEXT_INDEX_SHARED) (global.get $TLS_NEXT_INDEX_SHARED_SIZE))
     (global.set $heap_sparse_ptr (i32.const 0))
@@ -247,8 +256,8 @@
       (then (return (i32.const 0))))
     (i32.ne (call $g2w_affine_span (local.get $ga) (local.get $len)) (global.get $NULL_SENTINEL)))
 
-  ;; PE32 main EXE initial-thread data and process attach only. DLL callbacks
-  ;; and subsequent thread cloning/notifications remain outside this path.
+  ;; PE32 main EXE validation and initial process attach. The immutable recipe
+  ;; also feeds subsequent current-process guest thread initialization.
   ;; An executable bootstrap uses ordinary guest CALL/RET, so yields and
   ;; snapshots retain the real EIP/ESP without a host-side callback queue.
   (func $pe_exe_tls_prepare (param $rva i32) (param $size i32) (result i32)
@@ -288,6 +297,8 @@
         (if (i32.and (i32.lt_u (local.get $target) (i32.add (local.get $slot) (i32.const 4)))
               (i32.lt_u (local.get $array) (i32.add (local.get $target) (i32.const 4))))
           (then (return (i32.const -11))))))
+    (if (i32.eqz (call $pe_exe_tls_recipe_prepare (local.get $directory) (local.get $count)))
+      (then (return (i32.const -11))))
     (if (i32.eqz (local.get $count))
       (then
         (if (i32.eqz (call $pe_exe_tls_data_attach (local.get $directory)))
@@ -381,7 +392,64 @@
       (then (call $heap_free (local.get $data)) (return (i32.const 0))))
     (call $gs32 (i32.add (global.get $tls_slots) (i32.shl (local.get $slot) (i32.const 2))) (local.get $data))
     (call $gs32 (local.get $index_addr) (local.get $slot))
+    (call $gs32 (global.get $exe_tls_recipe) (local.get $slot))
     (i32.const 1))
+
+  (func $pe_exe_tls_recipe_prepare (param $dir i32) (param $count i32) (result i32)
+    (local $raw i32) (local $recipe i32) (local $array i32)
+    (local.set $raw (i32.sub (call $gl32 (i32.add (local.get $dir) (i32.const 4))) (call $gl32 (local.get $dir))))
+    ;; Validated image bounds cap raw/count; metadata addition cannot wrap.
+    (local.set $recipe (call $heap_alloc (i32.add (i32.const 16)
+      (i32.add (local.get $raw) (i32.shl (local.get $count) (i32.const 2))))))
+    (if (i32.eqz (local.get $recipe)) (then (return (i32.const 0))))
+    (call $gs32 (local.get $recipe) (i32.const -1))
+    (call $gs32 (i32.add (local.get $recipe) (i32.const 4)) (local.get $raw))
+    (call $gs32 (i32.add (local.get $recipe) (i32.const 8)) (call $gl32 (i32.add (local.get $dir) (i32.const 16))))
+    (call $gs32 (i32.add (local.get $recipe) (i32.const 12)) (local.get $count))
+    (local.set $array (call $gl32 (i32.add (local.get $dir) (i32.const 12))))
+    (if (local.get $count) (then
+      (call $memcpy (call $g2w (i32.add (local.get $recipe) (i32.const 16)))
+        (call $g2w (local.get $array)) (i32.shl (local.get $count) (i32.const 2)))))
+    (if (local.get $raw) (then
+      (call $memcpy (call $g2w (i32.add (local.get $recipe)
+        (i32.add (i32.const 16) (i32.shl (local.get $count) (i32.const 2)))))
+        (call $g2w (call $gl32 (local.get $dir))) (local.get $raw))))
+    (global.set $exe_tls_recipe (local.get $recipe))
+    (i32.const 1))
+
+  ;; Called once on a fresh instance, after its private vector and FS are set,
+  ;; before callback admission. Ordinary heap APIs retain allocation ownership.
+  (func (export "thread_clone_exe_tls") (param $recipe i32) (result i32)
+    (local $raw i32) (local $zero i32) (local $size i32) (local $block i32) (local $slot i32) (local $wa i32)
+    (if (global.get $exe_tls_owned_block) (then (return (i32.const 0))))
+    (global.set $exe_tls_recipe (local.get $recipe))
+    (if (i32.eqz (local.get $recipe)) (then (return (i32.const 1))))
+    (local.set $slot (call $gl32 (local.get $recipe)))
+    (if (i32.eq (local.get $slot) (i32.const -1)) (then (return (i32.const 1))))
+    (local.set $raw (call $gl32 (i32.add (local.get $recipe) (i32.const 4))))
+    (local.set $zero (call $gl32 (i32.add (local.get $recipe) (i32.const 8))))
+    (local.set $size (i32.add (local.get $raw) (local.get $zero)))
+    (local.set $block (call $heap_alloc (select (local.get $size) (i32.const 1) (i32.ne (local.get $size) (i32.const 0)))))
+    (if (i32.eqz (local.get $block)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w_affine_span (local.get $block)
+      (select (local.get $size) (i32.const 1) (i32.ne (local.get $size) (i32.const 0)))))
+    (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+      (then (call $heap_free (local.get $block)) (return (i32.const 0))))
+    (if (local.get $raw) (then
+      (call $memcpy (local.get $wa)
+        (call $g2w (i32.add (local.get $recipe) (i32.add (i32.const 16)
+          (i32.shl (call $gl32 (i32.add (local.get $recipe) (i32.const 12))) (i32.const 2))))) (local.get $raw))))
+    (call $zero_memory (i32.add (local.get $wa) (local.get $raw)) (local.get $zero))
+    (call $gs32 (i32.add (global.get $tls_slots) (i32.shl (local.get $slot) (i32.const 2))) (local.get $block))
+    (global.set $exe_tls_owned_block (local.get $block))
+    (i32.const 1))
+
+  (func (export "thread_release_exe_tls")
+    (if (global.get $exe_tls_owned_block) (then
+      (call $gs32 (i32.add (global.get $tls_slots)
+        (i32.shl (call $gl32 (global.get $exe_tls_recipe)) (i32.const 2))) (i32.const 0))
+      (call $heap_free (global.get $exe_tls_owned_block))
+      (global.set $exe_tls_owned_block (i32.const 0)))))
 
   ;; ---- EXE images larger than the GUEST_BASE region (docs/memory-map.md) ----
   ;; The EXE is placed at GUEST_BASE + rva, and GUEST_BASE is a fixed-size
