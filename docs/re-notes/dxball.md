@@ -334,3 +334,11 @@ An earlier MIDI test admission was refused below the RAM floor before any
 emulator started; its later admitted scope passed. These supplemental checks
 used the current shared tree; the original browser used the pinned published
 module above. No tracked test or runtime code changed.
+
+## First player-controlled paddle return attempt (5580, 2026-12-14)
+
+[One bounded fresh run](dxball-browser-first-paddle-return-5580-20261214.md)
+reached normal play but stopped on a run-helper canvas-size assertion before
+the serve. Paddle return is UNKNOWN/unqualified; actual serve and paddle-move
+counts are zero. Native/browser closure is verified; explicit Stop memory
+release was not collected. No emulator fault, retry or production change.
