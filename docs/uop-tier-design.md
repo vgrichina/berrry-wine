@@ -8848,3 +8848,194 @@ the gate stays per-app.
 - **Spills**: SM arm64 has 2 stack accesses in `$uop_fast` before and
   after; V8 arm64 60 before and after. On x86-64, frame accesses go
   466 → 452 (SM) and 189 → 195 (V8).
+
+## 52. Per-iteration bookkeeping: the budget check fused into its branch, seams, and indirect-call guards (2026-12-13)
+
+Three kinds of bookkeeping µops run inside hot loops and do no guest work:
+
+- the 58 CHK budget checks;
+- the 79 PPUSH / 80 PPOP transfer seams, which the run loop steps over while no observer is armed;
+- the 71 ICG indirect-call guards.
+
+This section removes the first one exactly, makes the second opt-in, and
+measures the third. The new mask word is `--uop-opt2` / `?uop-opt2=` (07d
+`$uop_opt2`), because `$uop_opt` has no bit left. Like `$uop_opt`, it is
+translation-only: it is xlat_policy slot 47, and it is not part of the
+snapshot fingerprint. Evidence: `scratch/runs/20261213T2330Z-uop-hoist/`
+(`ab/*.tsv`, `census/`, `native/`, `result.json`).
+
+### 52.1 CHKF: the check and the branch as one op (0x1, default)
+
+**Before.** Every charged branch was preceded by `58 CHK x`:
+
+- when the budget is spent, the program goes to stub `x`, which
+  materializes the flags, takes the transfer and leaves through EXITB;
+- otherwise the branch op runs and decrements the budget.
+
+CHK was 6.5-15% of every game's executed µops.
+
+**The fused op.** `$uc_chk_fuse` runs once at the start of
+`$uc_encode_prepare` and compacts the item stream in place. A CHK item
+followed at once by a charged branch becomes one op, 152-160:
+
+| op | fused branch |
+|---|---|
+| 152 CJMP | JMP |
+| 153 CBNEZ | BNEZ |
+| 154 CBEQZ | BEQZ |
+| 155 CBNE | BNE |
+| 156 CBLTU | BLTU |
+| 157 CBGEU | BGEU |
+| 158 CBEQ | BEQ |
+| 159 CBLT | BLT |
+| 160 CBGE | BGE |
+
+The fused op takes the branch's arguments and then `x`. "At once" means
+that no label lies between the two items, so nothing enters between them.
+The fused arm:
+
+1. runs CHK's test (`budget <= 0` → `x`);
+2. decrements the budget;
+3. branches.
+
+This is the same sequence as the pair, so every exit, stub and batch end
+is unchanged.
+
+**A flag record between the two.** The pattern `CHK x; R; branch`, where
+R is a record that defines every flag, becomes `R; fused branch`. R is one
+of:
+
+- 28 REC of an add, sub or logic op;
+- 144 RECSUB;
+- 145 RECADD;
+- 146 RECAND.
+
+This is exact for two reasons:
+
+- R only writes the flag globals, from registers the check does not touch.
+- Stub `x` was built from the flag state before R, and it materializes
+  over whatever R wrote.
+
+56 RECF is excluded, because its CF is the one the globals already held.
+
+**Ledger.** The runner prints `uop opt2: mask=.. chkf=.. coarse=.. chkrec=..`.
+
+**Native code** (`native/`, arm64 laptop):
+
+- *V8 CBGE:* `cmp w2,#0; b.le stub; sub w2,#1`, two operand loads, `cmp`,
+  `csel` on pc, then back to the loop. The budget stays in a register.
+- *SpiderMonkey CBNEZ:* the same shape, with `cmp w1,#0; b.gt`.
+- *Spills:* the counts of sp-relative instructions are unchanged (V8 63,
+  SM 5).
+- *Size:* `$uop_fast` grows by 576 bytes (V8) and 664 bytes (SM) on
+  arm64. On x86-64 (box, `native/x64/`) it grows by 768 bytes (V8) and
+  712 bytes (SM).
+
+**Exactness tests.** With the fusion on by default, these pass:
+
+- test-uop-opt (55 arms x 2 clocks, against threaded code);
+- test-uop-opt-identity;
+- test-uop-evict, test-uop-sse-fuzz and test-mmx-x87-lazy-fuzz;
+- test-uop-pushpop-fuzz and test-uop-context-flags;
+- test-uop-fast-callfree;
+- the Drakan and Stronghold observer tests. test-mdk2-native-pending-context
+  cannot run anywhere: its `scratch/runs/20261104-mdk2-fresh-pending-scene`
+  pins are gone.
+
+Their logs are in `tests/`.
+
+### 52.2 Results
+
+Method:
+
+- `instructions:u` over the snapshot window, `node --predictable`,
+  `--snapshot-retranslate --branch-clock`, 3 interleaved reps per arm.
+- Arms:
+  - `b`: `--uop-opt2=0`
+  - `n`: the default (0x1)
+  - `z`: the default again (the null arm)
+  - `s`: 0x3, which adds SEAMS
+- Blocks and the final PNG hash were identical across b, n, z and s in every
+  game.
+- CHK share is CHK's share of executed µops in a 100-batch census, before
+  (b) and after (n).
+
+| game | b (G insns) | n vs b | null z vs b | s (+SEAMS) vs b | CHK share b → n |
+|---|---|---|---|---|---|
+| UT2003 | 168.27 | -0.96% | -0.97% | -1.43% | 8.46% → 2.26% |
+| Deus Ex | 273.38 | -1.05% | -1.04% | -1.05% | 6.51% → 1.46% |
+| Unreal SE (flyby) | 1155.42 | -0.52% | -0.52% | -0.54% | 2.81% → 0.20% |
+| StarCraft | 75.82 | -1.45% | -1.45% | -1.57% | 8.51% → 3.16% |
+| Caesar III | 36.56 | **-3.62%** | -3.62% | -3.91% | 15.09% → 5.20% |
+| Spelunky Classic | 484.69 | -0.21% | -0.05% | -0.33% | 11.47% → 1.64% |
+| Spelunky HD | 112.55 | -0.25% | -0.25% | -0.35% | 13.36% → 2.03% |
+| Heroes III | 140.20 | -0.02% | -0.02% | -0.03% | 12.19% → 3.97% |
+| GTA III | 68.21 | -0.18% | -0.18% | -0.17% | 10.65% → 3.02% |
+
+**Why the size of the win varies.** The gain follows how much of the
+window runs in the tier. In the Spelunky, H3 and GTA III windows the tier
+runs only 1-2.5 M µops, so CHK's 10-13% share of them is small in host
+instructions.
+
+**What is left.** The largest unfused CHKs are followed by the ALU op
+that computes a Jcc's condition into a scratch temp, for example
+`CHK; ANDI t, eax, 0xff; BEQ t, k`:
+
+| game | CHK then ANDI | CHK then ADDI |
+|---|---|---|
+| Caesar III | 4.35% | |
+| StarCraft | 2.52% | |
+| UT2003 | | 1.23% |
+
+Hoisting that op above the check would also be exact if the temp is not
+one the stub reads. Proving that needs the temp-slot assignment to model
+stub reads, so it is left open.
+
+### 52.3 SEAMS (0x2, opt-in) and COARSE (0x4, opt-in)
+
+**SEAMS.** Under SEAMS, PPUSH and PPOP are not emitted while neither
+observer is armed, that is, while `$dao_status` and `$pending_armed` are
+both 0. Arming either observer drops every program
+(`$uop_observer_armed`).
+
+- It gains a further 0.1-0.5% (table).
+- It is not the default, because of the Drakan observer contract. In
+  `test-drakan-passive-actor-observer` ("precompiled CALL/RET observes
+  completion without cache flush/tier change"), a program compiled
+  *before* the observer arms must report its CALL/RET without a flush.
+  That needs the seams in that program.
+
+**COARSE.** COARSE drops the check from forward fused branches, so only
+back edges check the budget.
+
+- Batches then end at different instructions than threaded code's, so it
+  is not exact. It needs 0x1 as well (`--uop-opt2=5`).
+- It cannot be measured with this method: its batches run more work, so
+  the batch-numbered window never opened (`<not counted>`).
+- Its ceiling is two native instructions per forward fused branch. On
+  Caesar III, the densest game here, that is at most 0.5% of window
+  instructions.
+
+COARSE is left opt-in and unmeasured.
+
+### 52.4 ICG: entry-guarded specialization is not worth building
+
+The owner proposed entry-guarded clones keyed by the comparator argument.
+The census of every game (`census/*-b.json`, `scripts/icgprogs.js`) gives
+the ceiling:
+
+| game | ICG share | where |
+|---|---|---|
+| UT2003 | 0.216% of µops | one program, msvcr70 qsort `1149d0c6` (15.5% of tier µops), 1 ICG per 77 of its µops |
+| Heroes III | 0.035% | |
+| Deus Ex, Unreal SE, StarCraft, Caesar III, both Spelunkys, GTA III | 0 | |
+
+A clone would remove only the LDX32 and ICG per call, about 0.43% of
+UT2003 µops, because the comparator is already inlined (§46). ut-qsort is
+replacing that qsort with WAT.
+
+The callback-shaped work elsewhere is ICHK + EXITI (class-3 callx exits to
+another program), at 0.1-1% per game. That is a program transition, not a
+per-iteration guard.
+
+No clone mechanism was built.

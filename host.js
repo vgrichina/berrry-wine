@@ -3674,6 +3674,12 @@ class WineAssembly {
     if (uopOptArg !== null && this.instance.exports.set_uop_opt) this.instance.exports.set_uop_opt(uopOptArg);
     const uopOpt = uopOptArg !== null ? uopOptArg
       : (this.instance.exports.get_uop_opt ? (this.instance.exports.get_uop_opt() >>> 0) : 0);
+    // ?uop-opt2=MASK: the second mask word (07d $uop_opt2), same contract.
+    const uopOpt2Arg = (uop && window.WineSuperops && Number.isFinite(window.WineSuperops.uopOpt2))
+      ? (window.WineSuperops.uopOpt2 >>> 0) : null;
+    if (uopOpt2Arg !== null && this.instance.exports.set_uop_opt2) this.instance.exports.set_uop_opt2(uopOpt2Arg);
+    const uopOpt2 = uopOpt2Arg !== null ? uopOpt2Arg
+      : (this.instance.exports.get_uop_opt2 ? (this.instance.exports.get_uop_opt2() >>> 0) : 0);
     // The hot XMM forms as native 07d ops (with kind 34; on by default,
     // ?no-uop-sse-native turns it off).
     const uopSseNative = (uopSse && !(window.WineSuperops && window.WineSuperops.uopSseNative === false)) ? 1 : 0;
@@ -3782,6 +3788,9 @@ class WineAssembly {
       }
       if (uopOptArg !== null && this.instance.exports.set_uop_opt) {
         await this.guestWorker.callExport('set_uop_opt', uopOpt);
+      }
+      if (uopOpt2Arg !== null && this.instance.exports.set_uop_opt2) {
+        await this.guestWorker.callExport('set_uop_opt2', uopOpt2);
       }
       if (this.instance.exports.set_uop_sse_native) {
         await this.guestWorker.callExport('set_uop_sse_native', uopSseNative);
@@ -3993,6 +4002,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse', uopSse);
     this.threadManager.recordInheritedWasmGlobal('set_uop_mmx', uopMmx);
     this.threadManager.recordInheritedWasmGlobal('set_uop_opt', uopOpt);
+    if (this.instance.exports.set_uop_opt2) this.threadManager.recordInheritedWasmGlobal('set_uop_opt2', uopOpt2);
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse_native', uopSseNative);
     this.threadManager.recordInheritedWasmGlobal('set_branch_clock', branchClock);
     this.threadManager.recordInheritedWasmGlobal('set_smc_same_block', smcSameBlock);

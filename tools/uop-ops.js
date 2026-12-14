@@ -74,6 +74,10 @@ const OPS = {
   145: K('RECADD', 'aaii', { rec: 1 }), 146: K('RECAND', 'aai', { rec: 1 }),
   147: K('XTAG', 'iia', { svc: 1 }), 148: K('EXITC', 'ep', { exit: 1, svc: 1 }), 149: K('ICHK', 'ax', { svc: 1 }),
   150: K('EXITI', 'aiepep', { exit: 1, svc: 1 }), 151: K('DFOLD', 'iiiax', { svc: 1 }),
+  // 152-160 (--uop-opt2 0x1 CHKF): 58 CHK x fused into the charged branch after it, x last
+  152: K('CJMP', 'tx', { br: 1, jmp: 1 }), 153: K('CBNEZ', 'atx', { br: 1 }), 154: K('CBEQZ', 'atx', { br: 1 }),
+  155: K('CBNE', 'aatx', { br: 1 }), 156: K('CBLTU', 'aatx', { br: 1 }), 157: K('CBGEU', 'aatx', { br: 1 }),
+  158: K('CBEQ', 'aatx', { br: 1 }), 159: K('CBLT', 'aatx', { br: 1 }), 160: K('CBGE', 'aatx', { br: 1 }),
 };
 for (const [k, v] of Object.entries(OPS)) { v.op = +k; v.len = 4 + 4 * v.kinds.length; }
 

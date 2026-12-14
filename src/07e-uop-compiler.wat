@@ -6643,7 +6643,7 @@
       (else
         (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
         (call $uc_esp_step (i32.const -4))))
-    (if (i32.lt_u (local.get $cls) (i32.const 3))
+    (if (i32.and (i32.lt_u (local.get $cls) (i32.const 3)) (call $uc_seams))
       (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
               (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
     (local.set $err (call $uc_rec (local.get $m) (i32.or (local.get $md) (i32.const 16))
@@ -6727,9 +6727,10 @@
       (call $uc_o2 (i32.const 64) (local.get $d)
         (if (result i64) (i32.lt_u (i32.add (local.get $j) (i32.const 1)) (local.get $n))
           (then (local.get $alt)) (else (call $uc_xstub))))
-      ;; Transfer seams are unconditional: a passive observer can be armed
-      ;; after this program was compiled, without flushing or changing tiers.
-      (call $uc_o2 (i32.const 80) (call $uc_aN (local.get $cand)) (call $uc_aR (i32.const 4)))
+      ;; Transfer seams: unconditional without --uop-opt2 0x2, under it only
+      ;; while an observer is armed ($uc_seams; arming one flushes).
+      (if (call $uc_seams)
+        (then (call $uc_o2 (i32.const 80) (call $uc_aN (local.get $cand)) (call $uc_aR (i32.const 4)))))
       (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4))
                    (call $uc_aN (i32.add (i32.const 4) (i32.load offset=28 (local.get $R)))))
       (global.set $uc_sm (local.get $m)) (global.set $uc_smd (local.get $md))
@@ -6974,8 +6975,9 @@
                             (call $uc_xstub) (i64.const 0) (i64.const 0))))
                   (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
                   (call $uc_esp_step (i32.const -4))
-                  (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
-                    (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))
+                  (if (call $uc_seams)
+                    (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
+                            (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
                   (local.set $md (i32.or (local.get $md) (i32.const 16)))
                   (local.set $cd (i32.or (local.get $cd) (i32.const 16)))
                   (global.set $uc_smd (local.get $md))
@@ -7651,9 +7653,138 @@
   ;; the constant pool and the temps in first-use order and checks every label
   ;; exists. After it the size is known, so pass 3 writes in place.
 
+  ;; --uop-opt2 0x1 CHKF (uop-tier-design section 52): a 58 CHK x item
+  ;; followed at once by a charged branch item (no label between, so
+  ;; nothing enters between them) becomes one 07d op 152-160 with the
+  ;; branch's arguments and then x. The pair ran CHK's test and then the
+  ;; branch; the fused op runs the same test and the same branch, so every
+  ;; exit, stub and batch end is the one the pair had. Run once, after the
+  ;; last item is emitted; the stream is compacted in place.
+  ;; CHK x; R; branch, R a flag record that defines every flag (28 REC of an
+  ;; add, sub or logic op, 144 RECSUB, 145 RECADD, 146 RECAND), becomes R
+  ;; and the fused branch. R only writes the flag globals from registers the
+  ;; check does not touch, and x's stub was built from the flag state before
+  ;; R, which it materializes over whatever R wrote; so the exit leaves the
+  ;; flags the pair left. (Not 56 RECF: its CF is the one the globals held.)
+  ;; --uop-opt2 0x4 COARSE (opt-in): a pair whose branch target is a label
+  ;; placed later in the stream (a forward branch) keeps only the branch.
+  (global $uc_n_chkf (mut i32) (i32.const 0))
+  (global $uc_n_coarse (mut i32) (i32.const 0))
+  (global $uc_n_chkrec (mut i32) (i32.const 0))
+  ;; --uop-opt2 0x2 SEAMS: are the pending CALL/RET seams 79 PPUSH / 80 PPOP
+  ;; emitted? Without the bit always (they are stepped over at run time
+  ;; while unarmed, --uop-opt 0x004). With it only while the Drakan observer
+  ;; ($dao_status) or the pending-context proof ($pending_armed) is armed at
+  ;; compile time; both arms drop every program of the instance first
+  ;; ($uop_observer_armed), so no seamless program outlives an arming.
+  ;; ($pending_push / $pending_pop do nothing while both are 0.)
+  (func $uc_seams (result i32)
+    (i32.or (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 2)))
+            (i32.ne (i32.or (global.get $dao_status) (global.get $pending_armed)) (i32.const 0))))
+  (func $uc_chk_fused_op (param $op i32) (result i32)
+    (if (i32.eq (local.get $op) (i32.const 25)) (then (return (i32.const 152))))
+    (if (i32.eq (local.get $op) (i32.const 21)) (then (return (i32.const 153))))
+    (if (i32.eq (local.get $op) (i32.const 22)) (then (return (i32.const 154))))
+    (if (i32.eq (local.get $op) (i32.const 23)) (then (return (i32.const 155))))
+    (if (i32.eq (local.get $op) (i32.const 24)) (then (return (i32.const 156))))
+    (if (i32.eq (local.get $op) (i32.const 30)) (then (return (i32.const 157))))
+    (if (i32.eq (local.get $op) (i32.const 51)) (then (return (i32.const 158))))
+    (if (i32.eq (local.get $op) (i32.const 52)) (then (return (i32.const 159))))
+    (if (i32.eq (local.get $op) (i32.const 53)) (then (return (i32.const 160))))
+    (i32.const 0))
+  (func $uc_chk_rec_full (param $p i32) (result i32)
+    (local $op i32)
+    (local.set $op (i32.load (local.get $p)))
+    (if (i32.and (i32.ge_u (local.get $op) (i32.const 144)) (i32.le_u (local.get $op) (i32.const 146)))
+      (then (return (i32.const 1))))
+    (if (i32.ne (local.get $op) (i32.const 28)) (then (return (i32.const 0))))
+    ;; REC's first argument is the flag op: 1 add, 2 sub, 3 logic
+    (local.set $op (i32.wrap_i64 (i64.load offset=8 (local.get $p))))
+    (i32.and (i32.ge_u (local.get $op) (i32.const 1)) (i32.le_u (local.get $op) (i32.const 3))))
+  (func $uc_chk_fuse
+    (local $r i32) (local $w i32) (local $end i32) (local $len i32) (local $nx i32)
+    (local $f i32) (local $n i32) (local $x i64) (local $coarse i32) (local $fwd i32)
+    (local $rl i32) (local $b i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 1))) (then (return)))
+    (local.set $coarse (i32.ne (i32.and (global.get $uop_opt2) (i32.const 4)) (i32.const 0)))
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    ;; COARSE: every label's item offset (UC_HM_LABEL; prepare clears it)
+    (if (local.get $coarse)
+      (then
+        (call $uc_hm_clear (global.get $UC_HM_LABEL))
+        (local.set $r (global.get $UC_ITEMS))
+        (block $ld (loop $ll
+          (br_if $ld (i32.ge_u (local.get $r) (local.get $end)))
+          (if (i32.lt_s (i32.load (local.get $r)) (i32.const 0))
+            (then (call $uc_hm_put (global.get $UC_HM_LABEL) (i64.load offset=8 (local.get $r))
+                                   (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+          (local.set $r (i32.add (local.get $r) (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+          (br $ll)))))
+    (local.set $r (global.get $UC_ITEMS))
+    (local.set $w (global.get $UC_ITEMS))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $r) (local.get $end)))
+      (local.set $len (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS))))
+      (local.set $nx (i32.add (local.get $r) (local.get $len)))
+      (if (i32.and (i32.and (i32.eq (i32.load (local.get $r)) (i32.const 58))
+                            (i32.eq (i32.load offset=4 (local.get $r)) (i32.const 1)))
+                   (i32.lt_u (local.get $nx) (local.get $end)))
+        (then
+          (local.set $b (local.get $nx))
+          (local.set $rl (i32.const 0))
+          (local.set $f (call $uc_chk_fused_op (i32.load (local.get $nx))))
+          ;; CHK; full record; branch: the record goes first
+          (if (i32.and (i32.eqz (local.get $f)) (call $uc_chk_rec_full (local.get $nx)))
+            (then
+              (local.set $rl (call $uc_item_len (i32.sub (local.get $nx) (global.get $UC_ITEMS))))
+              (local.set $b (i32.add (local.get $nx) (local.get $rl)))
+              (if (i32.lt_u (local.get $b) (local.get $end))
+                (then (local.set $f (call $uc_chk_fused_op (i32.load (local.get $b))))))))
+          (if (local.get $f)
+            (then
+              (local.set $x (i64.load offset=8 (local.get $r)))
+              (if (local.get $rl)
+                (then
+                  (memory.copy (local.get $w) (local.get $nx) (local.get $rl))
+                  (local.set $w (i32.add (local.get $w) (local.get $rl)))
+                  (global.set $uc_n_chkrec (i32.add (global.get $uc_n_chkrec) (i32.const 1)))
+                  (local.set $nx (local.get $b))))
+              (local.set $n (i32.load offset=4 (local.get $nx)))
+              (local.set $r (i32.add (local.get $nx) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+              ;; the branch's target is its last argument
+              (local.set $fwd (i32.const 0))
+              (if (local.get $coarse)
+                (then (local.set $fwd
+                  (i32.gt_s (call $uc_hm_get (global.get $UC_HM_LABEL)
+                                  (i64.load (i32.add (local.get $nx) (i32.shl (local.get $n) (i32.const 3)))))
+                            (i32.sub (local.get $r) (global.get $UC_ITEMS))))))
+              (memory.copy (i32.add (local.get $w) (i32.const 8)) (i32.add (local.get $nx) (i32.const 8))
+                           (i32.shl (local.get $n) (i32.const 3)))
+              (if (local.get $fwd)
+                (then
+                  (i32.store (local.get $w) (i32.load (local.get $nx)))
+                  (i32.store offset=4 (local.get $w) (local.get $n))
+                  (global.set $uc_n_coarse (i32.add (global.get $uc_n_coarse) (i32.const 1))))
+                (else
+                  (i64.store offset=8 (i32.add (local.get $w) (i32.shl (local.get $n) (i32.const 3))) (local.get $x))
+                  (i32.store (local.get $w) (local.get $f))
+                  (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                  (i32.store offset=4 (local.get $w) (local.get $n))
+                  (global.set $uc_n_chkf (i32.add (global.get $uc_n_chkf) (i32.const 1)))))
+              (global.set $uc_nops (i32.sub (global.get $uc_nops) (i32.const 1)))
+              (local.set $w (i32.add (local.get $w) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+              (br $l)))))
+      (if (i32.ne (local.get $w) (local.get $r))
+        (then (memory.copy (local.get $w) (local.get $r) (local.get $len))))
+      (local.set $w (i32.add (local.get $w) (local.get $len)))
+      (local.set $r (local.get $nx))
+      (br $l)))
+    (global.set $uc_nitems (i32.sub (local.get $w) (global.get $UC_ITEMS))))
+
   (func $uc_encode_prepare (result i32)
     (local $p i32) (local $end i32) (local $n i32) (local $j i32) (local $a i64) (local $ty i32)
     (local $v i32)
+    (call $uc_chk_fuse)
     (if (i32.gt_u (global.get $uc_nwin) (global.get $UC_MAX_WIN)) (then (return (i32.const 20))))
     (call $uc_hm_clear (global.get $UC_HM_LABEL))
     (local.set $p (global.get $UC_ITEMS))
@@ -8504,6 +8635,17 @@
     (if (call $uop_arena_pick (local.get $mask)) (then (return)))
     (call $uop_flush_all))
   (func (export "get_uop_opt") (result i32) (global.get $uop_opt))
+  ;; --uop-opt2=MASK (07d $uop_opt2): the second mask word, same contract.
+  (func (export "set_uop_opt2") (param $mask i32)
+    (if (i32.eq (local.get $mask) (global.get $uop_opt2)) (then (return)))
+    (global.set $uop_opt2 (local.get $mask))
+    (call $uop_flush_all))
+  (func (export "get_uop_opt2") (result i32) (global.get $uop_opt2))
+  ;; 0 CHK+branch pairs fused (CHKF), 1 forward pairs left unchecked (COARSE),
+  ;; 2 of the fused, those with a flag record moved ahead of the check
+  (func (export "uop_opt2_stat") (param $k i32) (result i32)
+    (if (i32.eq (local.get $k) (i32.const 2)) (then (return (global.get $uc_n_chkrec))))
+    (select (global.get $uc_n_coarse) (global.get $uc_n_chkf) (local.get $k)))
   ;; C2's bounds (--uop-c2=COPIES[:INSNS]): peeled iterations per program
   ;; (0-8) and copies x loop instructions. Programs compiled from now on.
   (func (export "set_uop_c2") (param $copies i32) (param $insns i32)

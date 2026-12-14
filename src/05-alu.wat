@@ -490,6 +490,7 @@
     (if (i32.ne (global.get $dao_status) (i32.const 0))
       (then (call $dao_fail (i32.const 1)) (return (i32.const 0))))
     (global.set $dao_status (i32.const 1))
+    (call $uop_observer_armed)
     (global.set $dao_base (local.get $base))
     (global.set $dao_object (local.get $object))
     (global.set $dao_actor (local.get $actor))
