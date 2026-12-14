@@ -226,3 +226,72 @@ Node 24 locked full build and focused LoadPE, real-TID 1..16 DirectInput
 granularity, terminal Stop and forced-retirement checks passed. Publication
 and bounded exact-commit CI observations are recorded separately in the run;
 CI remains unverified unless its receipt reports completed success.
+
+## First hut CLI scope, 5776 (2026-12-14): startup UNKNOWN
+
+Run `scratch/runs/populous-first-hut-20261214T5776/` admitted one original
+CLI scope, then stopped at its first startup failure:
+`Process desktop: ETIMEDOUT`, in `ProcessDesktop`'s authority-ready handshake.
+No menu, flyby, Brave selection, hut icon, placement or construction was
+observed. No input or control request was sent. The original was not retried,
+and the healthy 3944 browser movement evidence above remains historical.
+
+Preparation verified archive SHA-1
+`abf9dcba52eac145ae5a893565ec0061c88b6210` and all 385 extracted files against
+a fresh static extraction, including the original software EXE,
+WEANETR/QMixer/SFMAN32 DLLs and configuration/save payloads. There were no
+extra files or candidate writes. The run-only manifest and private registry
+kept the registered `InstallDrive=C:` and single-backslash `InstallDirectory`.
+No installer, new agreement, substitute binary or disassembly was used.
+Original Guide.txt and Readme.txt are retained in the run.
+
+The guide's I.V and I.VI document selecting an owned Brave, selecting a
+building icon, moving its white Plan beside an existing building or the
+reincarnation site, and left-clicking once to place it. A partially red Plan
+is invalid. Selected Braves can then be ordered onto the blueprint; they can
+also build automatically. I.III documents tooltips, F1 and question-mark help.
+These controls were prepared, not exercised; initial huts and autonomous
+construction were not counted as player placement.
+
+The selected source was LOCAL unpublished committed main
+`4878be079e3484468302364adf1280799b769627`. A fresh read-only Git VFS compile
+excluded physical foreign WIP, retaining all 171 consumed compiler/source
+pins. The fresh canonical 2,840,983-byte module was SHA-256
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+The separate Node 24 locked physical full build passed; its identity is not
+the canonical candidate's identity. The runtime ledger proves actual reads
+of that module, the original EXE and committed host inputs. It does not prove
+execution reached the PE entry or that the original DLLs loaded.
+
+After 5768 announced stable helper/supervisor pins, the maintained authored
+`test/test-native-owned-command-5768.cjs` passed once locally: output-role
+collisions spawned zero children, preserved existing bytes/inodes and closed
+partial descriptors; the real winner and failure cases retained actual waits
+and both EOFs. The original used this maintained launcher at both outer and
+CLI boundaries, with synchronous exclusive output reservations and persistent
+claims before child creation. No Outwars controller was borrowed.
+
+Admission had 5,416 MB available RAM and 5,466 MB free disk, took free weighted
+slot 1, and used the registered 512 MiB memory/default cooperative threads,
+default software CLI renderer/audio, and service clock at 5,000 blocks/s.
+Frozen control was requested without tick/rate/batch/render overrides. The
+primary epoch was bounded to 600 seconds plus 30 seconds cleanup; failure
+closed the CLI after about 14 seconds. Startup failed before a control server
+or reviewed capture was available, so effective gameplay clock/render/audio
+behavior remains unverified.
+
+CLI PID 2109010/start 106471836 exited 1 with actual close and both output
+streams at EOF. Its process-desktop authority Worker had actual exit 1 and a
+fulfilled terminate promise. Outer PID 2108999/start 106471829 also exited 1
+with actual close/both EOF; both native receipts report `leaked:false` for
+tracked identities. Slot 1's owned descriptor was closed. This is CLI
+process-exit memory lifetime, not a browser Stop/memory/render/audio ACK or
+successful gameplay Stop.
+
+The committed handshake waits three seconds; the authority inherits the
+run's source-view preloads. Worker bootstrap delay is a possible harness
+cause, but this scope did not establish its exact cause or a Windows API
+defect. No emulator source was changed. A fresh original attempt requires a
+new bounded assignment; this failed scope and its endpoint are closed.
+No browser, GPU/audio correctness, performance, CI or Windows parity claim
+is made. No remote box was created (ID/state/expiry/stop receipt null).
