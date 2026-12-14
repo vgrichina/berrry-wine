@@ -3,6 +3,10 @@
 Current default browser first serve and first brick response:
 [2026-12-12 bounded original run](dxball-browser-first-serve-20261212.md).
 
+Native pause/resume control remains **UNKNOWN** after one fresh default
+browser UI review; no serve or guessed pause input was sent:
+[2026-12-14 bounded pause investigation 5568](dxball-native-pause-resume-5568-20261214.md).
+
 App id `dxball`. `test/binaries/candidates/dxball/installed/dxball.exe`,
 `imageBase=0x400000`, loads at `0x400000` (delta 0, so original VAs are runtime
 VAs). Sections: `.text 0x401000`, `.rdata 0x415000`, `.data 0x416000` (BSS from
