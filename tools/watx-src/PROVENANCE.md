@@ -83,7 +83,7 @@ b14a37f71a9a4173f9abf187b2983910dee1a6c35db95d8ff3833bbc572fec23  tools/watx.js
 ef37c325225a95aaf8ddb5186a9c6cea1aa00fb4040e9077767e432011800236  tools/watx-src/compiler-parser.js
 c2129e5780454b99911f9c941e1dc022a70191628389de9ab70c693720968196  tools/watx-src/compiler-stages.js
 afe9751aa57f0aec8a7ecab39a54e2e2a7b561f67e1f558d01112d189fd56379  tools/watx-src/compiler-codegen.js
-77f5efe23697f1b8ddb4fb2a024addca35e34572d3f9463256ff02aa41ae8e2b  tools/watx-src/compiler.js
+e9ebfd0dc256d8841ef800291811f12b9c73f5e1f7f7eaa342adda2303a1b22f  tools/watx-src/compiler.js
 293c1a233359bf142bf5badceb3399c92b79a653a86085681142b2037d80fce4  test/watx-compiler-wine-parity.test.js
 ec8d02e4ef5d55521f477ff341036cabf803a40c0c75dc1ca0d0de4704668cb9  test/watx-compiler-production.test.js
 a62f1ab8fc157e97fa0ed2bb9ce321464a0b792c4d218e6bbd649c29b06c6519  test/watx-compiler-emit-stack.test.js
@@ -146,6 +146,6 @@ without re-sealing. Both lines are rewritten together by
 CHANGELOG already names the new digest.
 
 ```seal
-manifest-sha256   f13b6bbcd12aa20784283df8719e8323806fe798e747bc29788229b1212e813b
-changelog-sha256  576f3f2370da9490a4df2ca4ada6534fd72e9cf5986e47e426e457e2e35eae6b
+manifest-sha256   8179d269b0f64dec5b84653a8aba0b46bed6b791b0454b676a57e9fcccfd88c1
+changelog-sha256  c980eec38c0e37a21e58f9ebf911f3f6a04dac4b55d1fa0ec7d2d31e8a904de2
 ```

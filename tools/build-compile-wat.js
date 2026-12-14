@@ -160,11 +160,14 @@ function compileWatx(replicatedDispatch) {
   }
   const { watxSourceClosure, compileClosure, prepareClosure, overlayClosure } =
     require(path.join(__dirname, 'watx-closure.js'));
-  const sourceClosure = watxSourceClosure();
   // Protected ONCE (tools/protected-writer-entries.js) and shared by every
   // artifact below; the compat overlay is applied on top of the protected
   // sources and checked not to touch an export-bearing form.
-  const closure = prepareClosure(sourceClosure);
+  // No reference to the unprotected closure survives this line: protection
+  // rewrites 81 of 162 files (20.5 MB of text), so holding the originals kept a
+  // second copy of those files alive through both compiles. The facts need only
+  // `entry` and the input hashes, which the protected closure carries over.
+  const closure = prepareClosure(watxSourceClosure());
   // This invocation owns the cache; semantic state and artifacts remain fresh.
   // The opt-out provides a no-reuse control for byte-equivalence checks.
   const frontendReuse = process.env.WINE_WAT_FRONTEND_REUSE === '0' ? null
@@ -179,18 +182,22 @@ function compileWatx(replicatedDispatch) {
   // hosts refuse to run a pair that disagrees — see tools/region-layout-hash.js
   // for why a mismatch is otherwise silent rather than loud.
   const { layoutHash, appendSection } = require(path.join(__dirname, 'region-layout-hash.js'));
-  const { buildFactsDocument } = require(path.join(__dirname, 'watx-facts.js'));
+  const { buildFactsDocument, serializeFactsPending } = require(path.join(__dirname, 'watx-facts.js'));
   let stamp = null;
   // The compat artifact dispatches through a flat trampoline, not nested
   // call;return chains — see lib/dispatch-trampoline.js. Overlay on a copy of
   // the vfs, so the tail artifact still compiles the sources as written.
   const { applyToVfs } = require(path.join(ROOT, 'lib', 'dispatch-trampoline.js'));
   const compatClosure = overlayClosure(closure, applyToVfs);
-  for (const [key, tailCalls] of [['bytes', true], ['compatBytes', false]]) {
+  // One artifact per call, so the compiler's result object (its binary, the
+  // facts' object graph) dies with this frame. As a loop body, the previous
+  // iteration's `r` stayed in its stack slot until the next compile RETURNED:
+  // ~10 MB live through the whole compat compile (heap snapshot, 2026-12-13).
+  const emitArtifact = (key, tailCalls) => {
     const r = compileClosure(tailCalls ? closure : compatClosure,
       { tailCalls, regionShake: shake ? shake.value : null, frontendReuse, facts: tailCalls && WANT_FACTS });
     if (tailCalls && r && r.success) reportRegionLayout(r.regions, shake);
-    if (tailCalls && r && r.success && r.facts) out.facts = buildFactsDocument(r.facts, sourceClosure, shake);
+    if (tailCalls && r && r.success && r.facts) out.facts = serializeFactsPending(buildFactsDocument(r.facts, closure, shake));
     if (r && r.success && r.regions && !stamp) {
       stamp = layoutHash(r.regions.regions);
       console.log(`Region layout hash: ${stamp}`);
@@ -206,7 +213,9 @@ function compileWatx(replicatedDispatch) {
       console.warn(`WATX ${d.type || 'diagnostic'}${at}: ${d.message || JSON.stringify(d)}`);
     }
     out[key] = appendSection(Buffer.from(r.wasmBinary), stamp);
-  }
+  };
+  emitArtifact('bytes', true);
+  emitArtifact('compatBytes', false);
   // A THIRD, optional artifact: the same module with complete function/global
   // identities in its wasm `name` section, emitted from the compiler's resolved
   // maps. Opt in with WINE_WAT_NAMES=1 or --names.
@@ -297,8 +306,9 @@ async function publishArtifact(output, bytes) {
   if (facts) {
     // Bind the final stamped tail-call bytes, not the pre-custom-section
     // compiler buffer. A later/partial build cannot pass strict preflight.
-    facts.artifact = require(path.join(__dirname, 'watx-facts.js')).moduleFingerprint(bytes);
-    require(path.join(__dirname, 'watx-facts.js')).writeFacts(facts, FACTS_OUT);
+    // `facts` is already JSON text (serializeFactsPending), so the facts object
+    // graph is not live through the compat compile.
+    facts.write(require(path.join(__dirname, 'watx-facts.js')).moduleFingerprint(bytes), FACTS_OUT);
     console.log(`Facts: ${path.relative(ROOT, FACTS_OUT)}`);
   }
   if (namedBytes) {

@@ -215,6 +215,40 @@ function scanTopSummary(source) {
   return forms;
 }
 
+// A 13+ character slice of a source text is a V8 SlicedString: it keeps the
+// WHOLE text alive. The inventory outlives protection, and its function names
+// were slices of the pre-wrapping text of every file with an export, so it alone
+// pinned ~9 MB of superseded source through both compiles (live heap after
+// protection, forced GC: 46.6 -> 37.5 MB). Concatenating first
+// makes slice() flatten a new short string and slice that instead.
+const detachSlice = s => (typeof s === 'string' ? (' ' + s).slice(1) : s);
+
+// `text` with each {start, end, text} edit applied (offsets into the ORIGINAL
+// text), plus `suffix`. The result is what applying the edits one at a time from
+// the highest start down produces — that loop was the old implementation — but
+// it is assembled in one join. The loop sliced a cons string per edit, and V8
+// flattens a cons string to slice it, so a file with N exports was copied N
+// times: ~2.7 GB of large-object string garbage over the 2026-12 closure (81
+// files, ~1,300 exports), which made protection the compile process's highest
+// heap phase and cost ~6 s of its CPU (now ~0.5 s). Overlapping
+// edits (none today) keep the old loop's exact semantics.
+function applyEdits(text, edits, suffix = '') {
+  edits.sort((a, b) => b.start - a.start);
+  const parts = [suffix];
+  let cursor = text.length;
+  for (const edit of edits) {
+    if (edit.end > cursor) {
+      let out = text;
+      for (const e of edits) out = out.slice(0, e.start) + e.text + out.slice(e.end);
+      return out + suffix;
+    }
+    parts.push(text.slice(edit.end, cursor), edit.text);
+    cursor = edit.start;
+  }
+  parts.push(text.slice(0, cursor));
+  return parts.reverse().join('');
+}
+
 const head = node => node.items && node.items[0] && node.items[0].atom;
 const atom = node => node && node.atom;
 const declarations = new Set(['export', 'param', 'result', 'local', 'type']);
@@ -312,11 +346,7 @@ function protectClosure(closure) {
     const nameEnd = target.form.nameEnd;
     addEdit(target.file, { start: nameEnd, end: nameEnd, text: ' (export ' + atom(form.items[1]) + ')' });
   }
-  for (const [file, edits] of normalization) {
-    let text = vfs.get(file);
-    for (const edit of edits.sort((a, b) => b.start - a.start)) text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
-    vfs.set(file, text);
-  }
+  for (const [file, edits] of normalization) vfs.set(file, applyEdits(vfs.get(file), edits));
   let serial = 0, armedDefined = false;
   for (const file of included) {
     const forms = scanFile(file), source = vfs.get(file), edits = [], wrappers = [];
@@ -379,16 +409,15 @@ function protectClosure(closure) {
             (return (i32.load${readerWidth === 1 ? '8_u' : ''} (i32.add (i32.sub (local.get 0) (global.get $image_base)) (global.get $GUEST_BASE))))))`;
         }
         wrappers.push(`(func (export ${quoted})${signature}\n ${guard}\n (call ${target}${params.map((_, i) => ' (local.get ' + i + ')').join('')}))`);
-        inventory.push({ file, name, target, params, results, policy });
+        inventory.push({ file, name, target: detachSlice(target), params, results, policy });
       }
     }
     // A file with nothing to wrap keeps its exact text (and string identity):
     // the wrapper trailer would have been a comment and whitespace, which emit
     // nothing, and leaving the text alone lets a text-keyed cache upstream hit.
     if (!edits.length && !wrappers.length) continue;
-    let out = source;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
-    out += '\n;; Protected external entry wrappers; internal calls retain their targets.\n' + wrappers.join('\n') + '\n';
+    const out = applyEdits(source, edits,
+      '\n;; Protected external entry wrappers; internal calls retain their targets.\n' + wrappers.join('\n') + '\n');
     for (const key of [file, 'src/' + file, './' + file]) vfs.set(key, out);
   }
   if (!armedDefined) throw Error('protected export contract requires $rep_store_step');

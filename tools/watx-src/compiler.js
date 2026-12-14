@@ -313,9 +313,16 @@ function* compileSteps(source, vfs = new Map(), options = {}) {
     // Stage 4: Check
     currentStage = 'CHECK';
     const checkResult = checkTypes(expanded, { collectWarnings, requiredOnly: production });
+    let loadFunctionBody = null;
     if (streamingModule) {
       streamingModule.bindFunctionDeclarations(checkResult);
       expanded = expanded.filter(form => !Array.isArray(form) || watxValue(form[1]) !== 'func');
+      // Keep only the body loader. The module's `forms` still holds every
+      // function's header form (~15 MB on the Wine closure), dead once the
+      // declarations are bound; an optimized frame of this generator kept the
+      // object alive through the whole of EMIT.
+      loadFunctionBody = streamingModule.loadFunctionBody;
+      streamingModule = null;
     }
     // Hard type errors (checkResult.errors) FAIL the build — they are the
     // high-confidence, false-positive-free subset (e.g. call arg-count
@@ -342,8 +349,8 @@ function* compileSteps(source, vfs = new Map(), options = {}) {
     
     // Stage 6: Emit WASM Binary
     currentStage = 'EMIT';
-    const emitOptions = streamingModule
-      ? { ...options, loadFunctionBody: streamingModule.loadFunctionBody }
+    const emitOptions = loadFunctionBody
+      ? { ...options, loadFunctionBody }
       : options;
     const wasmResult = yield* generateWasmSteps(expanded, lowered, checkResult, emitOptions);
     stages.push({ name: 'EMIT', success: true });

@@ -103,11 +103,31 @@ function buildFactsDocument(compilerFacts, closure, shake) {
   };
 }
 
-function writeFacts(doc, file = DEFAULT_PATH) {
+function writeFactsText(text, file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(doc) + '\n');
+  fs.writeFileSync(tmp, text + '\n');
   fs.renameSync(tmp, file);
+}
+
+function writeFacts(doc, file = DEFAULT_PATH) {
+  writeFactsText(JSON.stringify(doc), file);
+}
+
+// The facts document as JSON text NOW, with `artifact` (the final module's
+// fingerprint, known only after the last compile) appended at write time.
+// tools/build-compile-wat.js holds this text, not the document, through the
+// compat compile: the parsed object graph costs ~2x its 3.5 MB of JSON in live
+// heap at the compiler's peak. The bytes written are exactly
+// JSON.stringify({ ...doc, artifact }) — `artifact` is the last key either way.
+function serializeFactsPending(doc) {
+  if ('artifact' in doc) throw Error('serializeFactsPending: document already has an artifact');
+  const text = JSON.stringify(doc);
+  return Object.freeze({
+    write(artifact, file = DEFAULT_PATH) {
+      writeFactsText(`${text.slice(0, -1)},"artifact":${JSON.stringify(artifact)}}`, file);
+    },
+  });
 }
 
 // The facts, if and only if they describe the tree and compiler on disk now.
@@ -207,7 +227,7 @@ function loweredDeclarations(doc) {
 
 module.exports = {
   DEFAULT_PATH, SCHEMA, VERSION,
-  buildFactsDocument, writeFacts, loadFacts, loadFreshFacts, loweredDeclarations, compilerFingerprint, sourceHashes,
+  buildFactsDocument, writeFacts, serializeFactsPending, loadFacts, loadFreshFacts, loweredDeclarations, compilerFingerprint, sourceHashes,
   moduleFingerprint, verifyBuildProvenance, BUILD_FILES, buildFingerprint,
 };
 
