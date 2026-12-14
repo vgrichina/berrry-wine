@@ -41,8 +41,7 @@ function transport(api=sequencer,full=true){
   // Jump/break waits for the extra ticks; loop visit extends each actual row.
   for(const command of [2,3]){const s=make({speed:1,rows:[[cell(command,0),s6(3)]]}),e=take(s,5);if(command===2)assert.equal(e[4].row,0);else assert.equal(e.length,4);}
   {const e=take(make({speed:1,rows:[[cell(19,0xb0),s6(2)],[cell(19,0xb2),s6(1)],[cell(3,0)]]}),20);assert.deepEqual(plain(e.filter(t=>t.rowStart).map(t=>t.row)),[0,1,0,1,0,1,2]);assert.equal(e.length,16);}
-  // Atomic refusal of unresolved SE ordering; earlier A/T/S cannot mutate.
-  for(const more of [[cell(19,0xe0,null,null,null,2)],[cell(19,0xe1,null,null,null,2),cell(2,0,null,null,null,3)],[cell(19,0xe2,null,null,null,2),cell(19,0xb1,null,null,null,3)]]){const s=make({rows:[[cell(1,7),s6(3),...more]]}),before=plain(s.getState());assert.throws(()=>take(s,1),e=>e.code==='UNSUPPORTED');const after=plain(s.getState());after.status=before.status;assert.deepEqual(after,before);}
+  // Former S6+SE0 / SE+flow refusals are qualified by test-it-delay-ordering-6156.cjs.
   {const {h,p}=decode(moduleBytes());p.patterns[0].rows[0].push({...p.patterns[0].rows[0][0]});assert.throws(()=>api.createSequencer(h,p),e=>e.code==='INVALID');}
   {const {h,p}=decode(moduleBytes({speed:1,rows:Array.from({length:32},(_,i)=>i===31?[s6(3)]:[])}));p.patterns[0].rows=p.patterns[0].rows.slice(0,32);p.patterns[0].rowCount=32;p.patterns.push({...p.patterns[0],index:1,rows:p.patterns[0].rows.map(()=>[])});p.orders=[{index:0,value:0,kind:'pattern',pattern:0},{index:1,value:254,kind:'skip',pattern:null},{index:2,value:1,kind:'pattern',pattern:1},{index:3,value:255,kind:'end',pattern:null}];const e=take(api.createSequencer(h,p,{sampleRate:8000}),36);assert.deepEqual(plain(e.slice(31).map(t=>[t.order,t.row,t.tick])),[[0,31,0],[0,31,1],[0,31,2],[0,31,3],[2,0,0]]);}
   // Empty order lists and separator-only loop lists end without tick output.
@@ -104,7 +103,7 @@ if(require.main===module){const n=transport();suite();const umd=browser();suite(
  ['tempo-extra','if (s.tick !== 0) {','if (s.tick !== 0 && s.tick < s.speed) {'],
  ['early-order','s.tick >= s.speed + (s.fineDelay || 0)','s.tick >= s.speed'],
  ['memory','|| sub === 6 || sub === 11','|| sub === 11'],
- ['repeat-cycle','if (s.delayRemaining) {','if (s.delayRemaining) { delete s.fineDelay;'],
+ ['repeat-cycle','if (s.delayRemaining) { s.delayRemaining--; s.rowCycle++; }','if (s.delayRemaining) { delete s.fineDelay; s.delayRemaining--; s.rowCycle++; }'],
  ];
  for(const [name,from,to]of mutations){const src=fs.readFileSync(require.resolve('../lib/it-sequencer'),'utf8');assert(src.includes(from),name+' anchor');const c={};require('vm').runInNewContext(src.replace(from,to),c);assert.throws(()=>transport(c.ITSequencer,false),undefined,name+' must be RED');}
  for(const [part,from,to]of [

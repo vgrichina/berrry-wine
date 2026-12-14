@@ -175,7 +175,7 @@ const mutants=[
   ['fractional rounding','Math.floor(sampleRate * 5 / (2 * s.tempo))','Math.round(sampleRate * 5 / (2 * s.tempo))'],
   ['unsupported discard',"if (e.command !== null && e.command > 26)","if (false)"],
   ['command cap','if (count > commands - used)','if (false)'],
-  ['row cycle retrigger','if (s.delayRemaining) {','if (false) {']
+  ['row cycle retrigger','if (s.delayRemaining) { s.delayRemaining--; s.rowCycle++; }','if (false) { s.delayRemaining--; s.rowCycle++; }']
 ];
 for(const [name,from,to] of mutants) {
   assert.ok(source.includes(from),name);const c={};vm.runInNewContext(source.replace(from,to),c);
