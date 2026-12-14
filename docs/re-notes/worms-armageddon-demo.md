@@ -362,3 +362,23 @@ Focused Node 24 controls passed: `test-spawn-processes.js`,
 `test-dialog-setfocus-tabstop.js`, `test-control-input-command.cjs`,
 `test-service-clock.js`, `test-service-clock-wat-ticks.js`, and
 `test-host-stop-terminal.js`. The recovery test separately passed all 667 pins.
+
+## Bounded browser shot attempt, 5448
+
+[Shot attempt 5448](worms-armageddon-browser-first-human-shot-5448-20261213.md)
+reached the red Player One/Worm 1 turn and native weapon menu, but **did not
+fire**. Weapon selection was unproven; the human turn expired during reviewed
+menu interaction. No aim or Space edges were sent. Stop followed the first
+observed blue Queen turn, with no CPU input or second human turn. This does not
+earn a shot, trajectory, impact or damage.
+
+Evidence: `scratch/runs/worms-armageddon-first-human-shot-20261213T5448/`.
+All 667 original payload pins, manifest and source self-extractor were unchanged;
+759 served responses matched qualified published Git `537c2e358` and canonical
+module `3c3b4cdacad5c5c200d5d1e52894a211e88f2bca7dd7ed4acc4d739e5bbbb2dd`.
+Genuine Landgen exited zero and merged four files into the fresh private VFS.
+Chrome EOF/exit zero, both memory releases, native/supervisor/lock waits zero,
+server/profile closure and 49 absent recorded PIDs are retained. Actual outer
+tool session 30512 returned 143 with no final observer close/EOF receipt:
+**overall custody UNKNOWN, route parked; no further original authorized here**.
+No production change or guaranteed gameplay outcome is claimed.
