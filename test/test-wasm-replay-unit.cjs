@@ -38,10 +38,11 @@ function launch(name,change=()=>{}){
  const id=name+'_'+serial++,c={...structuredClone(base),unitID:id,deadlineMs:Date.now()+10000,receipt:path.join(dir,id+'.receipt.json')};change(c);
  const config=path.join(dir,id+'.json');fs.writeFileSync(config,JSON.stringify(c));
  const child=cp.spawn(engine,[tool,'run',config],{stdio:['ignore','pipe','pipe'],env:{...process.env,TMPDIR:dir}});let out='',err='';
+ const childIdentity=identity(child.pid);
  child.stdout.on('data',b=>out+=b);child.stderr.on('data',b=>err+=b);
  const done=new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('test driver escaped finite outer budget'));},12000);
-  child.on('error',reject);child.on('close',(code,signal)=>{clearTimeout(timer);const r={name,code,signal,out,err,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded};proof.push(r);resolve(r);});
+  child.on('error',reject);child.on('close',(code,signal)=>{clearTimeout(timer);const r={name,childIdentity,code,signal,out,err,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded};proof.push(r);resolve(r);});
  });return {c,child,done};
 }
 async function bad(name,change,pattern){const t=launch(name,change),r=await t.done;assert.notEqual(r.code,0,name);assert.match(r.err,pattern);assert(!fs.existsSync(t.c.receipt));console.log('PASS '+name);}
@@ -54,6 +55,40 @@ function treeFixture(name,exit){const ids=path.join(dir,name+'.ids');const p=fix
  `);return {p,ids};}
 (async()=>{
  try{
+  {
+   const t=launch('diagnostic_private_timer',c=>c.engine.args=['--require',fixture('diagnostic_private_timer',"process.stderr.write('authored legitimate engine warning\\n');")]);
+   const r=await t.done;assert.equal(r.code,0,r.err);
+   const receipt=JSON.parse(fs.readFileSync(t.c.receipt));
+   assert.equal(receipt.schema,2);assert.equal(receipt.cpu.channel,'private-exclusive-file-v1');
+   assert.equal(receipt.observations[1].stderr,'authored legitimate engine warning\n');
+   assert.equal(Unit.aggregate([receipt]).units,1);console.log('PASS diagnostic with independent private timer');
+  }
+  for(const mode of ['exit','row']){
+   const t=launch('retain_'+mode,c=>c.engine.args=['--require',fixture('retain_'+mode,
+    mode==='exit'?"process.stdout.write('authored stdout before exit\\n');process.stderr.write('authored stderr before exit\\n');process.exit(9);":
+    "process.stderr.write('authored engine diagnostic\\n');const log=console.log;console.log=s=>log(s.replace('REPLAY-UNIT ','INVALID-ROW '));")]);
+   const r=await t.done;assert.notEqual(r.code,0);assert(!fs.existsSync(t.c.receipt));
+   if(process.env.REPLAY_UNIT_TEST_REPORT)fs.writeFileSync(process.env.REPLAY_UNIT_TEST_REPORT,JSON.stringify({passed:false,proof},null,2));
+   assert(r.err.includes('observations: '),'rejection must retain separate command observations');
+   const diagnostic=JSON.parse(r.err.slice(r.err.indexOf('observations: ')+14));
+   const execution=diagnostic.find(x=>x.phase==='execution');assert(execution);
+   assert(execution.stdout.includes(mode==='exit'?'authored stdout before exit':'INVALID-ROW '));
+   assert(execution.stderr.includes(mode==='exit'?'authored stderr before exit':'authored engine diagnostic'));
+   if(mode==='exit')assert(execution.timer.raw.includes('Command exited with non-zero status 9'),'retain GNU time failure diagnostic on its own channel');
+   assert(execution.closure.stdoutEOF);assert(execution.closure.stderrEOF);assert.equal(execution.closure.exit.code,mode==='exit'?9:0);
+   console.log('PASS separate rejection streams '+mode);
+  }
+  {
+   const t=launch('retain_overflow',c=>c.engine.args=['--require',fixture('retain_overflow',
+    "const fs=require('fs');fs.writeSync(1,'overflow stdout sentinel');fs.writeSync(2,'x'.repeat(65536)+'overflow stderr sentinel');process.exit(9);")]);
+   const r=await t.done;assert.notEqual(r.code,0);assert(!fs.existsSync(t.c.receipt));
+   if(process.env.REPLAY_UNIT_TEST_REPORT)fs.writeFileSync(process.env.REPLAY_UNIT_TEST_REPORT,JSON.stringify({passed:false,proof},null,2));
+   const observations=JSON.parse(r.err.slice(r.err.indexOf('observations: ')+14));
+   const e=observations.find(x=>x.phase==='execution');assert(e.overflow);assert(e.stdout.includes('overflow stdout sentinel'));
+   assert(e.stderr.startsWith('x'.repeat(65536)),'retain all bytes received before and across overflow');
+   assert(e.stderr.includes('overflow stderr sentinel'),'retain the chunk crossing the rejection limit');
+   assert(e.closure.stdoutEOF);assert(e.closure.stderrEOF);console.log('PASS overflow rejection retains received streams');
+  }
   const t=launch('success'),r=await t.done;assert.equal(r.code,0,r.err);const receipt=JSON.parse(fs.readFileSync(t.c.receipt));
   assert.equal(Unit.aggregate([receipt]).units,1);assert.equal(receipt.cpu.parseCompileRuns,3);assert.equal(receipt.cpu.warmupRuns,1);assert.equal(receipt.cpu.measuredRuns,2);
   assert.equal(receipt.closure.execution.stdoutEOF,true);assert.equal(receipt.closure.execution.stderrEOF,true);console.log('PASS real fixed-work engine exit and EOF');
@@ -65,7 +100,33 @@ function treeFixture(name,exit){const ids=path.join(dir,name+'.ids');const p=fix
   await bad('wrong_row_schema',c=>c.engine.args=['--require',fixture('schema',`const log=console.log;console.log=s=>{const r=JSON.parse(s.slice(12));r.extra=1;log('REPLAY-UNIT '+JSON.stringify(r));};`)],/schema/);
   await bad('short_output',c=>c.engine.args=['--require',fixture('short',`console.log=()=>{};`)],/short\/extra/);
   await bad('nonzero_exit',c=>c.engine.args=['--require',fixture('nonzero',`process.exitCode=9;`)],/command failed/);
-  await bad('ambiguous_cpu_counter',c=>c.engine.args=['--require',fixture('cpu',`console.error('REPLAY-CPU forged');`)],/CPU counter protocol:.*stdoutEOF/);
+  {
+   const t=launch('stderr_spoof',c=>c.engine.args=['--require',fixture('stderr_spoof',"console.error('REPLAY-CPU 99999.00 99999.00 0');")]);
+   const r=await t.done;assert.equal(r.code,0,r.err);const receipt=JSON.parse(fs.readFileSync(t.c.receipt));
+   assert(receipt.observations[1].stderr.includes('REPLAY-CPU 99999.00 99999.00 0'));
+   assert(receipt.cpu.userMs<99999000);assert(receipt.cpu.systemMs<99999000);console.log('PASS stderr cannot spoof timer');
+  }
+  await bad('stdout_spoof',c=>c.engine.args=['--require',fixture('stdout_spoof',"console.log('REPLAY-CPU 99999.00 99999.00 0');")],/short\/extra/);
+  for(const [name,body] of [
+   ['missing',"fs.unlinkSync(p);"],
+   ['duplicate',"fs.writeFileSync(p,'REPLAY-CPU 0.00 0.00 0\\n'.repeat(3));"],
+   ['malformed',"fs.writeFileSync(p,'Z'.repeat(80));"],
+   ['oversize',"fs.writeFileSync(p,'Z'.repeat(1024));"],
+   ['replaced',"fs.unlinkSync(p);fs.writeFileSync(p,'REPLAY-CPU 0.00 0.00 0\\n');"]]){
+   // Authored test script touches only its own timer; this is deliberately
+   // stronger than ordinary stdout/stderr spoofing, not a hostile-code sandbox.
+   const pre=fixture('timer_'+name,`const fs=require('fs');const stat=fs.readFileSync('/proc/self/stat','utf8');
+    const ppid=stat.slice(stat.lastIndexOf(')')+2).split(/\\s+/)[1];
+    const args=fs.readFileSync('/proc/'+ppid+'/cmdline','utf8').split('\\0');const p=args[args.indexOf('-o')+1];
+    if(!p||!p.includes('wasm-replay-unit-'))throw Error('own timer not found');
+    process.on('exit',()=>{${body}});`);
+   await bad('timer_'+name,c=>c.engine.args=['--require',pre],/CPU counter protocol/);
+  }
+  for(const raw of ['REPLAY-CPU 0.00 0.00 0\n\n', 'REPLAY-CPU 0.00 0.00 0\n'.repeat(2),'REPLAY-CPU 00.00 0.00 0\n',
+   'REPLAY-CPU 0.0 0.00 0\n','REPLAY-CPU 0.00 0.00 9\n','REPLAY-CPU -1.00 0.00 0\n',
+   'REPLAY-CPU 1e2 0.00 0\n','REPLAY-CPU 0.00 0.00 0\r\n','X'.repeat(129)])assert.throws(()=>Unit.counter(raw),/CPU counter protocol/);
+  assert.deepEqual(Unit.counter('REPLAY-CPU 0.00 1.23 0\n'),{userMs:0,systemMs:1230});
+  console.log('PASS exact bounded timer grammar');
   await bad('expired',c=>c.deadlineMs=Date.now()-1,/deadline/);
   await bad('budget_too_large',c=>c.runtimeMs=20001,/finite budget/);
   const deadlineTree=treeFixture('deadline_tree',false);
@@ -83,7 +144,7 @@ function treeFixture(name,exit){const ids=path.join(dir,name+'.ids');const p=fix
    assert(alive(siblingID),'unrelated sibling survives');proof.push({name:'closure_'+signal,ids,final:ids.map(x=>identity(x.pid))});console.log('PASS '+signal+' parent/engine/grandchild closure; sibling preserved');
   }}finally{const closed=new Promise(r=>sibling.once('close',r));sibling.kill('SIGTERM');await closed;}
   for(const [name,mutate] of [
-   ['partial',r=>r.status='partial'],['mixed',r=>r.module.sha256='f'.repeat(64)],['cancelled',r=>r.status='cancelled'],
+   ['legacy-schema',r=>r.schema=1],['forged-raw',r=>r.cpu.raw='REPLAY-CPU 999.00 0.00 0\n'],['truncated-diagnostic',r=>r.observations[1].streams.err.truncated=true],['partial',r=>r.status='partial'],['mixed',r=>r.module.sha256='f'.repeat(64)],['cancelled',r=>r.status='cancelled'],
    ['short',r=>r.rows.pop()],['bad-exit',r=>r.closure.execution.exit.code=1],['bad-eof',r=>r.closure.execution.stdoutEOF=false],
    ['bad-cpu',r=>r.cpu.userMs=-1],['wrong-work',r=>r.rows[0].result.runCalls=5]]){
     const other=structuredClone(receipt);other.unitID='other';other.rows.forEach(v=>v.unitID='other');mutate(other);assert.throws(()=>Unit.aggregate([receipt,other]),name);
