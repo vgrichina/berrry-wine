@@ -47,6 +47,32 @@ function model() {
     assert.notEqual(bytes[32], saved.bytes[32]); assert.deepEqual(clone(saved), saved);
     assert.throws(() => { saved.live[0].size = 99; }, TypeError);
   });
+  test('snapshot envelope maps only checked fresh identities; all bytes and metadata remain significant', () => {
+    const { logicalSnapshotState } = require('../lib/snapshot/shared-heap-part');
+    const codec = require('../lib/snapshot/codec');
+    const old = [s[0]], fresh = identities('roundtrip').slice(0, 1);
+    const heap = new SharedHeap({ identities: old }), ptr = alloc(heap, actor(old), 32);
+    cs(heap, actor(old), 20, ptr); cs(heap, actor(old), 22, ptr);
+    const state = heap.exportState(old), target = new SharedHeap({ identities: fresh });
+    target.commitImport(target.prepareImport(state, { sourceIdentities: old, sourceGeneration: state.generation,
+      bindings: bindings(old, fresh), expectedEpoch: target.epoch, expectedGeneration: target.generation, replace: false }));
+    const envelope = x => ({ state: x, sourceGeneration: x.generation, sourceIdentities: clone(x.identities),
+      holders: x.identities[0].threads.map((t, i) => ({ handle: i ? 123 : null, tid: t.tid, incarnation: t.incarnation })) });
+    const a = envelope(state), b = envelope(target.exportState(fresh));
+    const digest = x => codec.digest(logicalSnapshotState(x));
+    assert.equal(digest(a), digest(b));
+    for (const change of [x => x.state.bytes[100] ^= 1, x => x.state.live[0].size++,
+      x => x.holders[1].handle++, x => x.state.sections[0].recursion++, x => x.extra = 'retained',
+      x => x.state.sections[0].creator.extra = 'retained',
+      x => { x.state.identities[0].extra = 'retained'; x.sourceIdentities[0].extra = 'retained'; }]) {
+      const changed = clone(b); change(changed); assert.notEqual(digest(a), digest(changed));
+    }
+    for (const change of [x => x.sourceGeneration++, x => x.sourceIdentities[0].session += 'stale',
+      x => x.holders[0].incarnation += 'stale', x => x.holders[1].handle = null,
+      x => x.state.sections[0].owner.session += 'stale', x => x.state.sections[0].creator.session += 'stale']) {
+      const changed = clone(b); change(changed); assert.throws(() => digest(changed), { code: 'ESHAREDHEAP_IDENTITY' });
+    }
+  });
   const peerBefore = digest(peer, peerScope), sourceBefore = digest(source, s);
   test('prepare does not mutate any authority; commit rebinds actual identities', () => {
     const before = digest(target, t), tx = target.prepareImport(saved, opts(target, s, t));
@@ -226,4 +252,63 @@ async function guest() {
   assert.deepEqual(suffix(restored, x), [64, 1, 3, 1, hole]);
   console.log('PASS actual authored guest HeapSize/HeapValidate/CS recursion/release/TryEnter/free reuse comparison'); checks++;
 }
-(async () => { if (!process.argv.includes('--guest-only')) model(); if (!process.argv.includes('--model-only')) await guest(); console.log('PASS heap5656 checks=' + checks); })().catch(e => { console.error(e); process.exitCode = 1; });
+
+// A fresh CLI has already run DLL initializers before loading its snapshot.
+// Exercise the real private owner channel with a populated bootstrap heap.
+async function bootstrapBroker() {
+  const { NamedEventAuthority, NamedEventClient } = require('../lib/named-event-authority');
+  const owner = new NamedEventAuthority();
+  const client = new NamedEventClient(owner.endpoint);
+  let other;
+  try {
+    const session = client._call({ op: 'heapSession' });
+    const fresh = [{ process: 'bootstrap', session, incarnation: 'bootstrap-process',
+      threads: [{ tid: 1, incarnation: 'bootstrap-thread' }] }];
+    client._call({ op: 'heapRegister', identity: fresh[0] });
+    const request = (action, a = 0, b = 0, c = 0, d = 0) => client._call({
+      op: 'sharedHeap', action, a, b, c, d, actor: fresh[0].threads[0] });
+    const heap = request(1).value;
+    const bootstrap = request(3, heap, 8, 24).value;
+    assert(bootstrap, 'real bootstrap allocation');
+    const sourceScope = [{ process: 'saved', session: 'saved-session', incarnation: 'saved-process',
+      threads: [{ tid: 1, incarnation: 'saved-thread' }] }];
+    const source = new SharedHeap({ identities: sourceScope });
+    const p = alloc(source, actor(sourceScope), 64);
+    call(source, actor(sourceScope), 11, p, 4, 0xdecafbad);
+    const state = source.exportState(sourceScope);
+    const prepare = { op: 'prepare', sessions: [session], state,
+      sourceIdentities: sourceScope, sourceGeneration: state.generation,
+      bindings: bindings(sourceScope, fresh) };
+    const before = await owner.control({ op: 'export', sessions: [session] });
+    const digest = s => require('../lib/snapshot/codec').digest(s);
+    await assert.rejects(owner.control(prepare), { code: 'ESHAREDHEAP_TARGET' });
+    assert.equal(digest(await owner.control({ op: 'export', sessions: [session] })), digest(before));
+    const id = await owner.control({ ...prepare, replace: true });
+    assert.equal(digest(await owner.control({ op: 'candidate', id })), digest({ ...state, identities: fresh }));
+    assert.throws(() => request(6, heap, 0, bootstrap), { code: 'EBUSY' });
+    await owner.control({ op: 'commit', id });
+    await owner.control({ op: 'abort', id });
+    assert.equal(digest(await owner.control({ op: 'export', sessions: [session] })), digest(before), 'installed candidate rollback restores entire bootstrap');
+    const committed = await owner.control({ ...prepare, replace: true });
+    await owner.control({ op: 'commit', id: committed });
+    await owner.control({ op: 'finish', id: committed });
+    assert.equal(request(6, source.handle, 0, p).value, 64);
+    assert.equal(request(10, p, 4).value >>> 0, 0xdecafbad);
+    const restored = await owner.control({ op: 'export', sessions: [session] });
+    assert.equal(digest(restored), digest({ ...state, identities: fresh }), 'entire saved allocator and bytes installed');
+    // Replacement does not admit a second unenumerated live participant.
+    other = new NamedEventClient(owner.endpoint);
+    const otherSession = other._call({ op: 'heapSession' });
+    assert.throws(() => other._call({ op: 'heapRegister', identity: { process: 'foreign', session: otherSession,
+      incarnation: 'foreign-process', threads: [{ tid: 1, incarnation: 'foreign-thread' }] } }), { code: 'ESHAREDHEAP_EXTERNAL' });
+    await assert.rejects(owner.control({ ...prepare, replace: true, sessions: [] }), { code: 'ESHAREDHEAP_EXTERNAL' });
+    assert.equal(request(10, p, 4).value >>> 0, 0xdecafbad);
+    console.log('PASS populated bootstrap: explicit replacement, exact rollback/commit, busy and external census'); checks++;
+  } finally {
+    await other?.shutdown();
+    await client.shutdown();
+    await owner.close();
+  }
+}
+
+(async () => { if (!process.argv.includes('--broker-only')) { if (!process.argv.includes('--guest-only')) model(); if (!process.argv.includes('--model-only')) await guest(); } if (!process.argv.includes('--guest-only')) await bootstrapBroker(); console.log('PASS heap5656 checks=' + checks); })().catch(e => { console.error(e); process.exitCode = 1; });

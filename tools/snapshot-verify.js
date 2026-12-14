@@ -147,7 +147,19 @@ else {
     if (ch.tag === 'META') continue;
     const o = m2.get(key(ch));
     if (!o) diffs.push(`round trip: chunk ${key(ch)} missing in S'`);
-    else if (!o.data.equals(ch.data)) diffs.push(`round trip: chunk ${key(ch)} differs`);
+    else if (ch.tag === 'HOST' && ch.id === 'shared-heap') {
+      try {
+        const codec = require('../lib/snapshot/codec');
+        const { logicalSnapshotState } = require('../lib/snapshot/shared-heap-part');
+        const logical = chunk => {
+          const zero = chunk.data.indexOf(0);
+          const header = JSON.parse(chunk.data.subarray(0, zero));
+          const packed = format.decodeHost(chunk.data.subarray(zero + 1));
+          return codec.digest({ header, state: logicalSnapshotState(codec.decode(packed.json, packed.blobs)) });
+        };
+        if (logical(ch) !== logical(o)) diffs.push(`round trip: chunk ${key(ch)} differs under checked identity bijection`);
+      } catch (error) { diffs.push(`round trip: chunk ${key(ch)} invalid: ${error.message}`); }
+    } else if (!o.data.equals(ch.data)) diffs.push(`round trip: chunk ${key(ch)} differs`);
   }
   if (c1.length !== c2.length) diffs.push(`round trip: ${c1.length} chunks != ${c2.length}`);
 }

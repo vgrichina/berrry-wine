@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-measurement",
+  "app": "diablo_demo",
+  "commit": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "sourcePatch": null,
+  "batch": {
+    "requested": 3100,
+    "slide": 20,
+    "actual": 3100
+  },
+  "input": {
+    "path": "input.txt",
+    "sha256": "774551f0306945132a4e3b9e5731f70e8cdfa21456a69b8b73a12011ba306348"
+  },
+  "snapshot": {
+    "path": "verify-aligned/S.wasnap",
+    "sha256": "c28661f3a4545ead4ac8d9a357d8ac08f8ef32a9c236129e3ef663e85cff0921"
+  },
+  "wasm": {
+    "path": "module.snapshot.wasm",
+    "sha256": "5321ca17c1ec9b6616f8af7ab1a835db6837503d59211ad6816bf11455e81bc8"
+  },
+  "replay": {
+    "path": "measurement-heavy/window.warp.gz",
+    "sha256": "eb0d51e987ea4ca784672029438d8097dbd06a082ee53f7025d3a36b36d64d4e"
+  },
+  "evidence": {
+    "path": "measurement-heavy/capture.json",
+    "sha256": "4f5806df188f2f70b8cfe9e63af959e7f1144d37947b5eaccd33c335d812e615"
+  },
+  "work": {
+    "startBatch": 3100,
+    "endBatch": 3260,
+    "replayCalls": 1283,
+    "guestMilliseconds": 8000,
+    "presentedFrames": 145,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "replayTransport": {
+    "compression": "gzip",
+    "manifest": {
+      "path": "measurement-heavy/window.warp.gz.transport.json",
+      "sha256": "d284da937bb388e594bc2ffcd2de719a225a0ff5ab3fd0a22bcb446e08fe1eda"
+    },
+    "maxSegmentBytes": 134217728,
+    "cpuScope": "engine-process"
+  }
+}

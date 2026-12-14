@@ -1,0 +1,376 @@
+{
+  "schemaVersion": 1,
+  "status": "SNAPSHOT_VERIFIED_WARP_INCOMPLETE_UNKNOWN",
+  "retainedDirectory": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge",
+  "source": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "currentOriginOnly": false,
+  "sourcePatch": {
+    "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/candidate-source.patch",
+    "bytes": 7518,
+    "sha256": "bfefd282c11c9330258b2b0a1d98b3e2da9515f349a50a50e6ca675973a88879"
+  },
+  "moduleIdentity": {
+    "file": "/home/user/wine-assembly/scratch/runs/tier-a-uop-regression-20261214T6272/current-origin.wasm",
+    "bytes": 2862613,
+    "sha256": "478c6debe003af9e75c3350c8be523918d9f179fe8a2a1c8e249fc627c62263c"
+  },
+  "node": {
+    "path": "/opt/actions-runner/externals/node24/bin/node",
+    "sha256": "e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb",
+    "version": "v24.22.1"
+  },
+  "resolver": {
+    "file": "/home/user/wine-assembly/tools/h3-scoped-git-source.cjs",
+    "sha256": "8452643919bd79dbb0c326af847655764e2f58d02f8a3a063208078f9ac40716"
+  },
+  "route": {
+    "bootScript": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-boot.cjs",
+    "continuationScript": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-active-map.cjs",
+    "accepted": "Roman map2312; dismiss tutorial, Game Options Tutorial unchecked, View Pieces; no city/turn claim",
+    "snapshot": {
+      "requested": 3510,
+      "slide": 20,
+      "actual": 3510
+    },
+    "snapshotVerification": "verify-active-map/verdict.json"
+  },
+  "prerequisites": [
+    "Actual gameplay snapshot3510 is verified with canonical09cf WAT/host plus owned explicit-bootstrap-replacement and verifier identity-bijection JS patch; not plain current-origin source.",
+    "Fresh active Roman-map panning capture3510..3910 stopped showing progress after Right3530; source of blocked main/four busy Workers remains UNKNOWN. Operator TERM then exact-identity KILL closed root3525129/111714870 with both EOF/leakedfalse. No END/end-state proof; incomplete WARP is excluded.",
+    "Two-batch calibration-heavy strict FULL verifies all5129 mutable globals in both instances and all512MiB endpoints but is no-input calibration, not gameplay measurement.",
+    "Prerequisites: a separately authorized fresh ordinary healthy-map panning scope that closes normally, complete bounded WARP with final END and crossings, >=8000 actual guest milliseconds, authentic changed-GDI ledger endpoints and personally reviewed terrain displacement, then strict FULL replay/all-global/all-memory endpoints and maintained measurement-schema admission. Never reuse failed endpoints or retry a frozen/rejected continuation.",
+    "Saved clock is batch20ms without branch-clock; separate gate sweep requires newly earned branch-clock inputs. CPU/FPS and quiet-host results remain null."
+  ],
+  "artifacts": [
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/recipe.json",
+      "bytes": 1441,
+      "sha256": "0bc36b4bc0afaa860697697d510c441c6114ac7d77e8485fa73c1411ead2bd23"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/boot.wasnap",
+      "bytes": 5620855,
+      "sha256": "3bd4806bc425699afba11b6810b531e70a82a523a41f07f2dda78eb637293da3"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/gameplay.wasnap",
+      "bytes": 5814939,
+      "sha256": "5f4112e7fb39dca1fabaa935841793401e78059ecfdd919d5b3effea2e83635b"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/S.wasnap",
+      "bytes": 5814941,
+      "sha256": "419b52a5de794e6f919d8903d836b9a36c38e75f4a2fad5524c0afaceefe9b20"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/S2.wasnap",
+      "bytes": 5814938,
+      "sha256": "825df34767337b3c1ee0990c7f0f72f2aebeb69bce6ed18d946c6b4c547d97de"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/verdict.json",
+      "bytes": 831,
+      "sha256": "5b726388bb52ff4f7b0b8ffa6709178660b70a3387808d8d81ae4480a066c08c"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/A.json",
+      "bytes": 1752,
+      "sha256": "b3786969cd5099830c79426b3f6a49560cba41ddcf4cf22d883792dac1030649"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/C.json",
+      "bytes": 1752,
+      "sha256": "b3786969cd5099830c79426b3f6a49560cba41ddcf4cf22d883792dac1030649"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/A.parts.json",
+      "bytes": 1521215,
+      "sha256": "1450f567851040f9abeed0c10b4c1d6f5a67a9e7739bde01b88b7ec2d4c758d3"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-active-map/C.parts.json",
+      "bytes": 1521215,
+      "sha256": "f68d982f49d071c5c2272c2af6f7393672991a5e661facace0b466e1091325c0"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/active-map.png",
+      "bytes": 167045,
+      "sha256": "e19d884f1e08c761dd836ebf87d1b8ac456e62aab2f3aab65103e48cd702abb9"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/map.png",
+      "bytes": 168602,
+      "sha256": "5a38a9ce8e3c56733f419a1fa9fb17c3777ffa57932dfbda05efad0426fc2811"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/calibration-heavy/replay-proof.json",
+      "bytes": 1119,
+      "sha256": "ee9ba2236f275d0a261d8fb5184587d6f954be21cc5e0a67c2f407791811ae92"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/calibration-heavy/window.warp.gz",
+      "bytes": 6042676,
+      "sha256": "9fee654164d8e16d3e3be9cfd32c307fc043bb2b85fd9734b0e611bc25196d6d"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/calibration-heavy/window.warp.gz.s1",
+      "bytes": 535013,
+      "sha256": "9f823833df8b91ffaac4d39e1254f1dc989d4234603de196630bce1853939ef0"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/calibration-heavy/window.warp.gz.transport.json",
+      "bytes": 472,
+      "sha256": "96bf3e538d4de50bedc37c373e1cda7d46f1dda91a2e77e973aad9c03b110c51"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/calibration-heavy/window.warp.gz.globals.jsonl",
+      "bytes": 689746,
+      "sha256": "af4d250e228acbe7b2770972b85e1ab862440d559ffc1992a2c03df2db11645f"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/candidate-source.json",
+      "bytes": 1382295,
+      "sha256": "896a11b507cbfdc411172fa2b236aa2b5f67811a0f69709037b77d587aec47f9"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/candidate-source.patch",
+      "bytes": 7518,
+      "sha256": "bfefd282c11c9330258b2b0a1d98b3e2da9515f349a50a50e6ca675973a88879"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/candidate-identity.json",
+      "bytes": 892,
+      "sha256": "ae426e1a6c7b504b1530d1d26598cd6a39aadf60389104df85fbcc30a760c3fc"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-measurement-scope/terminal.json",
+      "bytes": 570,
+      "sha256": "430b93c94e07ead02a7576b9ef9595fc919fcd52ef4d0975f30e511f9df4edd6"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-measurement-stop-request.json",
+      "bytes": 642,
+      "sha256": "d91cd5899cd2e78528e52e1165b9c880f93d39306575d9d97b1e9eb9c7f6dac4"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-measurement-escalation.json",
+      "bytes": 139,
+      "sha256": "ce25bf0523444b36abada23352fcaedee2bcc376860be9e3074e6ba8ebb1e048"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-progress-process-sample.json",
+      "bytes": 1157,
+      "sha256": "95b1e73579100f04d0e05ebb1d8bdffb1cdc292ebdd90aae0045afa98312b405"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-task-sample.json",
+      "bytes": 3059,
+      "sha256": "6ef9059f77767d4619b67aee3894d860a65ba629f5973c44bdd6eb19486f7493"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-ui-actions.json",
+      "bytes": 3472,
+      "sha256": "8a0a0c974e09114f14e85e17a080a2c3300033570f28c8979d29a43e66cbe0a1"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-active-map.cjs",
+      "bytes": 3185,
+      "sha256": "f35026fba7a49b10aae02956fe08d85b0e24107b71dc59e5157113c1607a9132"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2_mge-measurement-capture-command.json",
+      "bytes": 3115,
+      "sha256": "545b91a0b4b3c01e4f9a965a364a87660ebe8194a2ac7a663d0477a06e850875"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-bounded-policy.json",
+      "bytes": 693,
+      "sha256": "7446a32794055039318109ddb1f4f4be78b37723d5d51f21b974f47ed3148cdf"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/stdout.log",
+      "bytes": 14058,
+      "sha256": "8bf633ce68f54617efd91724441c4d89b57f7d9e6110c0c26748be1379c599ab"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/stderr.log",
+      "bytes": 436,
+      "sha256": "27a8c23b12999702967ba39c922620bdc084dea13a2b60458f9356946207e983"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz",
+      "bytes": 6042676,
+      "sha256": "9fee654164d8e16d3e3be9cfd32c307fc043bb2b85fd9734b0e611bc25196d6d"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.globals.jsonl",
+      "bytes": 344873,
+      "sha256": "6d8f69167a8e5cf7b7524cb30ff1054cf6acf74a70a41dfc1d7f8facf0608c3e"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s1",
+      "bytes": 583216,
+      "sha256": "845716fd47320ab319204684dfcf475053105652d808341800ab0bf398d62c1f"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s10",
+      "bytes": 196279,
+      "sha256": "c0d69f85436705f64785d0eae4bd4307b9043e696898ad6f4be7d44bdd0770cb"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s11",
+      "bytes": 23572,
+      "sha256": "5ee372c78c78461d102a4a9f715a96e456540c141057fcfec87c9e2da7e7a903"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s2",
+      "bytes": 194717,
+      "sha256": "309a2c81dbfadc1170e0d20215e7f079c839a09e153d0c36833ea39ab7880017"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s3",
+      "bytes": 204044,
+      "sha256": "72062a2964db7525a8647ca9f21a0bb6ccfca343489c32dbf3c6d44b6c167c30"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s4",
+      "bytes": 194994,
+      "sha256": "603f033e37b0be4556cf40afa73c413470ffd6549bb8af836922aeabd13ef342"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s5",
+      "bytes": 235828,
+      "sha256": "180c226dc2daab8ad72945fe30b642a18db2568dbad6bfa7283c7bd77335c315"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s6",
+      "bytes": 209912,
+      "sha256": "1da84954464a43844adbf557bc75502b9bf7e7a4e0741a9ec4c9c8a4568f1253"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s7",
+      "bytes": 188551,
+      "sha256": "e951ab3b363565e7940ad43efd283e6c1eb34552d149aa29a53bfbfc283ac52b"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s8",
+      "bytes": 207274,
+      "sha256": "b0204a3a373990fd8dcc7b358aa451d0f3b9b8912c8f06b2c5ff8ec80121cf8b"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/measurement/window.warp.gz.s9",
+      "bytes": 190932,
+      "sha256": "d13a78bf4301bd13c8f19d80418e45e4497a3d098188f192202781d0b68336c5"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/final-source.patch",
+      "bytes": 8593,
+      "sha256": "b271ac3689d5bc0cec4eed78e9cff8540f19ab8ae87d726f968b9d23b79f5a05"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/final-source.json",
+      "bytes": 1382291,
+      "sha256": "1fcc4098905909122e5fe93d74293979ac2918fb231de74855c85ca63ebc5e27"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/final-identity.json",
+      "bytes": 892,
+      "sha256": "76d17c13488473fe5abfbd9c6f62df12eb84910fab024027206984aabd590cbd"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/final-resume-preload.cjs",
+      "bytes": 717,
+      "sha256": "1107bd248af0cb92261ec5ba25e984fef1078834da845d0b7411f8c3c7a69144"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/S.wasnap",
+      "bytes": 5814938,
+      "sha256": "7b037b12705069a0a5965208d7f7b4e60c67977b7675ccf4f3d49ac52d12840e"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/S2.wasnap",
+      "bytes": 5814939,
+      "sha256": "7f8ca03b14f6d5b640fc580df6a7005cc29c3766d461a7d1d6f6798340ab3cc1"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/verdict.json",
+      "bytes": 831,
+      "sha256": "6fb19b5144e99c1e52b95936b6bea791b0f123d5d6623f893b4d8a4f168efc1d"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/A.json",
+      "bytes": 1752,
+      "sha256": "b3786969cd5099830c79426b3f6a49560cba41ddcf4cf22d883792dac1030649"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/C.json",
+      "bytes": 1752,
+      "sha256": "b3786969cd5099830c79426b3f6a49560cba41ddcf4cf22d883792dac1030649"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/A.parts.json",
+      "bytes": 1521215,
+      "sha256": "3c078b95b44b42fe99b17bb3d48961a62d4b16136ee965e4f530a6bf2e7e7626"
+    },
+    {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/C.parts.json",
+      "bytes": 1521215,
+      "sha256": "d25fd4776881e036f95d60277ae19410cdd674ddd896cd9fbb5970819b3d5dfe"
+    },
+    {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-verify-final-map-scope/terminal.json",
+      "bytes": 559,
+      "sha256": "cf2f87dd595bc68958b897e151c344bb639719b908549948cc25f677dfc3138e"
+    }
+  ],
+  "cpuMilliseconds": null,
+  "fps": null,
+  "branchClock": false,
+  "gateSweepEligible": false,
+  "sourceClarification": "The serialized three JS overrides include pre-existing committed shared-heap descriptor change400d07942 plus worker fix; not plain origin bytes, not exclusively worker-authored changes. Foreign uncommitted host imports are excluded.",
+  "finalVerification": {
+    "status": "PASS",
+    "source": {
+      "kind": "origin-plus-owned-js-fix",
+      "base": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+      "overrides": [
+        {
+          "file": "lib/named-event-authority.js",
+          "oid": "e2fddc15471eba7245f9ba1c58a8df07713a7dcc",
+          "bytes": 28574,
+          "sha256": "c2fc1278e5b1e7c06423213df7e932dfc5fb05111a253e151fa94fd50f7b9029"
+        },
+        {
+          "file": "lib/snapshot/shared-heap-part.js",
+          "oid": "f67958149d133b52065c39d2d0848f9e9f5a0ed6",
+          "bytes": 16737,
+          "sha256": "66afa21ae9071c465cee374a32ac540c3879c972c24f7ca996bd38f4183de134"
+        },
+        {
+          "file": "tools/snapshot-verify.js",
+          "oid": "a329de972919f4225d23abe02ba43efaa2e27888",
+          "bytes": 9656,
+          "sha256": "45d7140c2cb32a957534e63555b7f64396930d43339945d8a9046acb61a6e42f"
+        }
+      ],
+      "patchSha256": "b271ac3689d5bc0cec4eed78e9cff8540f19ab8ae87d726f968b9d23b79f5a05",
+      "currentOriginOnly": false
+    },
+    "patch": {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/final-source.patch",
+      "bytes": 8593,
+      "sha256": "b271ac3689d5bc0cec4eed78e9cff8540f19ab8ae87d726f968b9d23b79f5a05"
+    },
+    "verdict": {
+      "path": "scratch/perf-suite/civ2_mge/tier-a-snapshots-6276-20261214/civ2_mge/verify-final-map/verdict.json",
+      "bytes": 831,
+      "sha256": "6fb19b5144e99c1e52b95936b6bea791b0f123d5d6623f893b4d8a4f168efc1d"
+    },
+    "scope": {
+      "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/civ2-verify-final-map-scope/terminal.json",
+      "bytes": 559,
+      "sha256": "cf2f87dd595bc68958b897e151c344bb639719b908549948cc25f677dfc3138e"
+    },
+    "meaning": "Fresh no-input full restore of healthy3510 snapshot; not a retry of failed3530 active panning and not a WARP measurement."
+  }
+}
