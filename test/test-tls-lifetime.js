@@ -4,8 +4,9 @@
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
-const path = require('path');
 const { readPE } = require('../lib/pe');
+const { carrier } = require('./helpers/tls-lifetime-carriers-5564.cjs');
+const { loadDlls } = require('../lib/dll-loader');
 const { bootRenderHarness } = require('./render-helper');
 const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
 
@@ -85,27 +86,23 @@ const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
   assert.strictEqual(late.guest_read32((late.get_tls_slots() >>> 0) + 79 * 4), 0);
   assert.strictEqual(call(a, 'TlsGetValue', [79]).result, 0);
 
-  // Synthetic static TLS directory in a real PE: preserve the loader contract
+  // AUTHORED EXE carrier (not a Windows binary or native oracle): preserve
+  // the loader contract
   // that FS:[0x2c][assigned index] points at template bytes plus zero fill.
   const loader = await bootRenderHarness({ fonts: 'none' });
   const e = loader.exports;
-  const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
+  const image = carrier();
   const pe = readPE(image);
-  const section = pe.sections.find(section => section.name === '.rsrc' && section.rawSize >= 128);
-  assert(section, 'fixture needs a resource-section tail');
-  const rva = section.rva + section.rawSize - 128;
-  const offset = pe.va2off(pe.imageBase + rva);
-  image.fill(0, offset, offset + 128);
-  image.writeUInt32LE(rva, pe.peOff + 24 + 96 + 9 * 8);
-  image.writeUInt32LE(24, pe.peOff + 24 + 96 + 9 * 8 + 4);
-  image.writeUInt32LE(pe.imageBase + rva + 32, offset);
-  image.writeUInt32LE(pe.imageBase + rva + 36, offset + 4);
-  image.writeUInt32LE(pe.imageBase + rva + 48, offset + 8);
-  image.writeUInt32LE(8, offset + 16);
-  image.writeUInt32LE(0x12345678, offset + 32);
+  // Poison future allocations, so omitted zero-fill cannot pass merely
+  // because this is fresh WebAssembly memory. The authored image is 0x2000.
+  const poisonStart = e.get_guest_base() + 0x2000;
+  new Uint8Array(loader.memory.buffer).fill(0xa5, poisonStart, poisonStart + 0x10000);
   new Uint8Array(loader.memory.buffer).set(image, e.get_staging());
   assert(checkLoadPeEntry(e.load_pe(image.length)));
-  const staticIndex = e.guest_read32(pe.imageBase + rva + 48) >>> 0;
+  // Literal independent layout/slot expectations: do not ask a production TLS
+  // helper or the generator for the expected index, template or zero-fill.
+  const staticIndex = e.guest_read32(0x00401048) >>> 0;
+  assert.strictEqual(staticIndex, 0, 'EXE AddressOfIndex receives the first reservation');
   const staticVector = e.guest_read32((e.get_fs_base() >>> 0) + 0x2c) >>> 0;
   assert.strictEqual(staticVector, e.get_tls_slots() >>> 0);
   const template = e.guest_read32(staticVector + staticIndex * 4) >>> 0;
@@ -114,6 +111,7 @@ const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
   assert.strictEqual(e.guest_read32(template + 4), 0);
   assert.strictEqual(e.guest_read32(template + 8), 0);
   const dynamic = call(e, 'TlsAlloc').result;
+  assert.strictEqual(dynamic, 1);
   assert.notStrictEqual(dynamic, staticIndex, 'dynamic allocation cannot take the static PE reservation');
   assert.strictEqual(call(e, 'TlsFree', [dynamic]).result, 1);
   assert.strictEqual(call(e, 'TlsAlloc').result, dynamic);
@@ -122,26 +120,18 @@ const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
   // that a .tls directory existed, so AddressOfIndex stayed 0 and the DLL read
   // slot 0 -- another module's TlsAlloc data -- as its block (Serious Sam's
   // Engine.dll found MSVCRT's per-thread data where its stream list belongs).
-  const dllImage = fs.readFileSync(path.join(__dirname, 'binaries/dlls/shfolder.dll'));
-  const dll = readPE(dllImage);
-  const tail = dll.sections.filter(s => s.rawSize >= 256).at(-1);
-  assert(tail, 'DLL fixture needs a section with room for a TLS directory');
-  const dllRva = tail.rva + tail.rawSize - 128, dllOff = dll.va2off(dll.imageBase + dllRva);
-  // Rebase the image header itself, so it loads where its absolute TLS VAs
-  // point: the synthetic directory has no relocation entries of its own.
-  const base = 0x01000000; // inside the direct window, so the loader keeps it
-  dllImage.writeUInt32LE(base, dll.peOff + 24 + 28);
-  dllImage.fill(0, dllOff, dllOff + 128);
-  dllImage.writeUInt32LE(dllRva, dll.peOff + 24 + 96 + 9 * 8);
-  dllImage.writeUInt32LE(24, dll.peOff + 24 + 96 + 9 * 8 + 4);
-  dllImage.writeUInt32LE(base + dllRva + 32, dllOff);       // StartAddressOfRawData
-  dllImage.writeUInt32LE(base + dllRva + 36, dllOff + 4);   // EndAddressOfRawData
-  dllImage.writeUInt32LE(base + dllRva + 48, dllOff + 8);   // AddressOfIndex
-  dllImage.writeUInt32LE(8, dllOff + 16);                            // SizeOfZeroFill
-  dllImage.writeUInt32LE(0xCAFEBABE, dllOff + 32);
-  new Uint8Array(loader.memory.buffer).set(dllImage, e.get_staging());
-  assert(e.load_dll(dllImage.length, base), 'DLL loads');
-  const dllIndex = e.guest_read32(base + dllRva + 48) >>> 0;
+  const dllImage = carrier(true);
+  const unused = e.guest_to_wasm(e.get_heap_end()) >>> 0;
+  new Uint8Array(loader.memory.buffer).fill(0xa5, unused, unused + 0x10000);
+  const [dll] = loadDlls(e, loader.memory.buffer, image,
+    [{ name: 'AUTHORED-TLS-5564.dll', bytes: dllImage }]);
+  assert(dll, 'DLL loads');
+  const base = dll.loadAddr;
+  assert.strictEqual(dll.dllMain, base + 0x1060, 'public loader runs authored stdcall DllMain');
+  assert.strictEqual(e.guest_read32(base + 0x1020) >>> 0, base + 0x1038, 'DLL TLS template VA relocated');
+  assert.strictEqual(e.guest_read32(base + 0x1028) >>> 0, base + 0x1048, 'DLL TLS index VA relocated');
+  const dllIndex = e.guest_read32(base + 0x1048) >>> 0;
+  assert.strictEqual(dllIndex, 2, 'DLL reservation follows EXE and live dynamic slot');
   assert.notStrictEqual(dllIndex, staticIndex, 'the DLL gets its own static TLS slot, not the EXE\'s');
   const dllBlock = e.guest_read32(staticVector + dllIndex * 4) >>> 0;
   assert(dllBlock, 'FS:[0x2c][DLL index] points at the DLL\'s TLS block');
@@ -149,6 +139,15 @@ const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
   assert.strictEqual(e.guest_read32(dllBlock + 4), 0, 'DLL zero fill');
   assert.strictEqual(e.guest_read32(dllBlock + 8), 0, 'DLL zero fill');
   assert.strictEqual(e.guest_read32(staticVector + staticIndex * 4) >>> 0, template, 'EXE block untouched');
+  for (const address of [pe.imageBase + 0x1044, base + 0x1044]) {
+    assert.strictEqual(e.guest_read32(address) >>> 0, 0x0badf00d, 'index leading guard');
+    assert.strictEqual(e.guest_read32(address + 8) >>> 0, 0xdecafbad, 'index trailing guard');
+  }
+  assert.strictEqual(call(e, 'TlsAlloc').result, 3, 'dynamic allocation skips both static reservations');
+  assert.strictEqual(call(e, 'TlsFree', [3]).result, 1);
+  assert.strictEqual(call(e, 'TlsAlloc').result, 3, 'dynamic index reuse after DLL load');
+  assert.strictEqual(e.guest_read32(staticVector + staticIndex * 4) >>> 0, template);
+  assert.strictEqual(e.guest_read32(staticVector + dllIndex * 4) >>> 0, dllBlock);
   console.log(`PASS ${compared} native TLS API observations, raw cross-thread clearing, stale spawn metadata and late-thread registration`);
-  console.log('PASS static PE TLS template, zero fill and reservation survive dynamic index reuse');
+  console.log('PASS AUTHORED EXE/DLL static PE TLS template, zero fill and reservation survive dynamic index reuse');
 })().catch(error => { console.error(error.stack || error); process.exit(1); });
