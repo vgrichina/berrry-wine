@@ -165,7 +165,7 @@ async function suite(module) {
     const badRows=Array.from({length:41},()=>[]);badRows[0]=[cell(null,null,60,1)];badRows[40]=[cell(null,null,60,2)];
     const bad=moduleBytes({speed:1,rows:badRows});
     const second=require('../lib/it-instrument-decoder').loadITInstrumentTable(bad).sampleOffsets[1];
-    bad[second+76]=1;bad[second+77]=1;
+    bad[second+76]=1;bad[second+77]=1;bad[second+79]=3; // random automatic vibrato remains unsupported
     put(data,bad);const badh=call('BASS_MusicLoad',[1,data,0,0,bad.length,0,8000]);
     assert.equal(badh>>>24,0xb3);assert.equal(call('BASS_ChannelPlay',[badh,1]),1);
     for(let i=0;i<8;i++)a.tick(100);
