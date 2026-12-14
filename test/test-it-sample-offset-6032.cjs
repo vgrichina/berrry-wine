@@ -104,9 +104,9 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     assert.deepEqual(plain(a.getState().mixer),plain(b.getState().mixer));
     assert.deepEqual(Array.from(a.render(161).pcm),Array.from(b.render(161).pcm));assert.deepEqual(plain(a.getState().mixer),plain(b.getState().mixer));
   }
-  // Exact negative-state checks: O+G, SAx, instrument-only/special+instrument,
+  // Exact negative-state checks: O+G, S00/S92, instrument-only/special+instrument,
   // Q retrigger, and prior G/DCT/PPS/RV boundaries are not blanket relaxed.
-  for(const random of [false,true])for(const next of [cell(15,1,72,1,195),cell(15,0,null,null,193),cell(15,1,null,2),cell(15,1,255,2),cell(19,0xa0),cell(19,0xaf),cell(17,1)]) {
+  for(const random of [false,true])for(const next of [cell(15,1,72,1,195),cell(15,0,null,null,193),cell(15,1,null,2),cell(15,1,255,2),cell(19,0),cell(19,0x92),cell(17,1)]) {
     const {p,s}=voice({...(random?{random:[13,0],swing:[50,0]}:{}),rows:[[key()],[next]]});p.advance(s.advance({maxTicks:1}).events);const before=plain(p.getState());
     assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
@@ -116,7 +116,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
   }
   // Validate unsupported O combinations across the entire row before even
   // a lower channel may allocate/draw/change instrument or command memory.
-  for(const bad of [cell(15,1,null,2,null,1),cell(15,1,72,1,195,1),cell(19,0xa1,null,null,null,1)]) {
+  for(const bad of [cell(15,1,null,2,null,1),cell(15,1,72,1,195,1),cell(19,0xa1,72,1,195,1)]) {
     const {p,s}=voice({random:[13,0],swing:[50,0],rows:[[cell(15,2,60,1,64),bad]]});const before=plain(p.getState());
     assert.throws(()=>p.advance(s.advance({maxTicks:1}).events),e=>e.code==='UNSUPPORTED');const after=plain(p.getState());after.status=before.status;assert.deepEqual(after,before);
   }
@@ -173,7 +173,7 @@ function main(){
     ['transport','it-renderer','{cursor: v.sampleOffset}','{cursor: 0}'],
     ['double apply','it-pcm-mixer','v.cursor += v.direction * v.step;','v.cursor += v.direction * v.step + 256;'],
     ['copy to NNA','it-voice-state','if (sampleOffset !== null) v.sampleOffset = sampleOffset;','if (sampleOffset !== null) { v.sampleOffset = sampleOffset; if(prev) prev.sampleOffset = sampleOffset; }'],
-    ['G boundary','it-voice-effects','if (e.command === 15 && e.volume >= 193 && e.volume <= 202)','if (false)']
+    ['G boundary','it-voice-effects','if ((e.command === 15 || highOffset) && e.volume >= 193 && e.volume <= 202)','if (false)']
   ];
   for(const [name,file,from,to] of mutations){const b=browser({[file]:[from,to]});assert.throws(()=>suite(b.renderer,b.voice),undefined,name+' must be RED');}
   console.log(`PASS IT O literal first PCM/cursor/phase/memory/channel/NNA/release/end/loop/chunk/reset/seek; ${vectors} independent vectors; ${mutations.length} mutants RED`);
