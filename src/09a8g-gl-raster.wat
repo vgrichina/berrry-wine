@@ -3166,6 +3166,56 @@
   (global $gl_sw_r_slot0 (mut i32) (i32.const 0))
   (global $gl_sw_r_flags0 (mut i32) (i32.const 0))
 
+  ;; GL1.1 3.8 (null base), 3.8.1 (mipmap completeness). Public slots and
+  ;; queued copies retain the exact image metadata, including border and
+  ;; internal-format CONSTANT, not just its base-format class. Contextless
+  ;; legacy observer slots retain only surface dimensions (no image records).
+  ;; Read only the executing draw's slot; never consult a future binding.
+  (func $gl_sw_2d_complete (param $slot i32) (param $unit i32) (result i32)
+    (local $records i32) (local $p i32) (local $e i32) (local $level i32)
+    (local $w i32) (local $h i32) (local $border i32) (local $internal i32)
+    (if (i32.eqz (local.get $slot)) (then (return (i32.const 0))))
+    (if (i32.eqz (i32.load (local.get $slot))) (then (return (i32.const 0))))
+    (local.set $records (i32.ge_u (i32.sub (local.get $slot) (global.get $GL_SW_TEXTURES)) (i32.const 32768)))
+    (if (local.get $records) (then
+      (local.set $p (i32.add (local.get $slot) (i32.const 56)))
+      (local.set $border (i32.load offset=8 (local.get $p)))
+      (local.set $internal (i32.load offset=12 (local.get $p)))
+      (local.set $w (i32.sub (i32.load offset=4 (local.get $p)) (i32.shl (local.get $border) (i32.const 1))))
+      (local.set $h (i32.sub (i32.load offset=20 (local.get $p)) (i32.shl (local.get $border) (i32.const 1)))))
+    (else
+      (local.set $e (call $dx_from_this (i32.load (local.get $slot))))
+      (local.set $w (load.field DxObject width (local.get $e)))
+      (local.set $h (load.field DxObject height (local.get $e)))))
+    (if (i32.or (i32.le_s (local.get $w) (i32.const 0)) (i32.le_s (local.get $h) (i32.const 0)))
+      (then (return (i32.const 0))))
+    ;; Ordinary NEAREST/LINEAR need only level zero. MAG does not relax a
+    ;; mip MIN requirement, even when every fragment would magnify.
+    (if (i32.eqz (i32.and (call $gl_sw_draw_flags (local.get $slot) (local.get $unit)) (i32.const 32)))
+      (then (return (i32.const 1))))
+    (block $done (loop $chain
+      (br_if $done (i32.and (i32.eq (local.get $w) (i32.const 1)) (i32.eq (local.get $h) (i32.const 1))))
+      (local.set $w (select (i32.shr_u (local.get $w) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $w) (i32.const 1))))
+      (local.set $h (select (i32.shr_u (local.get $h) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $h) (i32.const 1))))
+      (local.set $level (i32.add (local.get $level) (i32.const 1)))
+      (if (i32.eqz (i32.load (call $gl_sw_mip_at (local.get $slot) (local.get $level))))
+        (then (return (i32.const 0))))
+      (if (local.get $records) (then
+        (local.set $p (i32.add (local.get $p) (i32.const 24)))
+        (if (i32.or
+            (i32.or (i32.ne (i32.load offset=4 (local.get $p)) (i32.add (local.get $w) (i32.shl (local.get $border) (i32.const 1))))
+              (i32.ne (i32.load offset=20 (local.get $p)) (i32.add (local.get $h) (i32.shl (local.get $border) (i32.const 1)))))
+            (i32.or (i32.ne (i32.load offset=8 (local.get $p)) (local.get $border))
+              (i32.ne (i32.load offset=12 (local.get $p)) (local.get $internal))))
+          (then (return (i32.const 0)))))
+      (else
+        (local.set $e (call $dx_from_this (i32.load (call $gl_sw_mip_at (local.get $slot) (local.get $level)))))
+        (if (i32.or (i32.ne (load.field DxObject width (local.get $e)) (local.get $w))
+            (i32.ne (load.field DxObject height (local.get $e)) (local.get $h)))
+          (then (return (i32.const 0))))))
+      (br $chain)))
+    (i32.const 1))
+
   ;; 0 when the primitive has nowhere to go: no texture surface, or a
   ;; scissor box with no area.
   (func $gl_sw_raster_state (result i32)
@@ -3182,7 +3232,7 @@
       (then
         (local.set $slot (call $gl_sw_bound_slot (i32.const 0)))
         (if (local.get $slot)
-          (then (if (i32.load (local.get $slot))
+          (then (if (call $gl_sw_2d_complete (local.get $slot) (i32.const 0))
             (then
               (local.set $tex (call $dx_from_this (i32.load (local.get $slot))))
               (local.set $flags (call $gl_sw_draw_flags (local.get $slot) (i32.const 0)))))))))
@@ -3317,6 +3367,7 @@
     (local.set $slot (call $gl_sw_bound_slot (i32.const 1)))
     (if (i32.eqz (local.get $slot)) (then (return (i32.const 0))))
     (if (i32.eqz (i32.load (local.get $slot))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $gl_sw_2d_complete (local.get $slot) (i32.const 1))) (then (return (i32.const 0))))
     (global.set $rast_t1_entry (call $dx_from_this (i32.load (local.get $slot))))
     (if (i32.eqz (global.get $rast_t1_entry)) (then (return (i32.const 0))))
     (local.set $flags (call $gl_sw_draw_flags (local.get $slot) (i32.const 1)))
@@ -3516,15 +3567,9 @@
       (f32.add (f32.mul (local.get $dy) (local.get $dy)) (f32.mul (local.get $vy) (local.get $vy))))))
 
   (func $gl_sw_lod_entry (param $slot i32) (param $level i32) (result i32)
-    (local $obj i32)
-    ;; Preserve the existing incomplete-chain fallback; complete chains are
-    ;; the GL1.1 mip conformance cases. Completeness policy is not changed here.
-    (block $found (loop $down
-      (local.set $obj (i32.load (select (call $gl_sw_mip_at (local.get $slot) (local.get $level))
-        (local.get $slot) (i32.ne (local.get $level) (i32.const 0)))))
-      (br_if $found (i32.or (local.get $obj) (i32.eqz (local.get $level))))
-      (local.set $level (i32.sub (local.get $level) (i32.const 1))) (br $down)))
-    (call $dx_from_this (local.get $obj)))
+    ;; Primitive setup admitted the entire required chain before any sampling.
+    (call $dx_from_this (i32.load (select (call $gl_sw_mip_at (local.get $slot) (local.get $level))
+      (local.get $slot) (i32.ne (local.get $level) (i32.const 0))))))
 
   (func $gl_sw_lod_texel (param $slot i32) (param $level i32) (param $u f32) (param $v f32)
     (param $au i32) (param $av i32) (param $linear i32) (param $border i32) (result i32)

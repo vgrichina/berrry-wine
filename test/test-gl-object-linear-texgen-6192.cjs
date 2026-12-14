@@ -334,7 +334,7 @@ async function main() {
       api('glDisable',0xc60);api('glDisable',0xc61);
       if(process.env.GL6192_RETAINED_ONLY){console.log('RETAINED_CONSTANT_PASS '+JSON.stringify(observations.at(-1)));return;}
       // Complete 2x2 -> 1x1 chain; large coordinate derivatives select level1.
-      upload();api('glTexImage2D',0xde1,1,4,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));error();
+      upload();api('glTexImage2D',0xde1,1,0x1908,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));error();
       api('glTexParameteri',0xde1,0x2801,0x2700);fixedCoords=null;
       // Use texture matrix to increase derivatives while preserving REPEAT.
       api('glMatrixMode',0x1702);api('glLoadIdentity');
@@ -510,7 +510,7 @@ async function main() {
       upload(texels,4,0xde0);objectPair(solid(0),solid(0),'object planes 1D');api('glDisable',0xde0);api('glEnable',0xde1);
       // Object-linear derivatives select the distinct level1 image.
       upload(texels);
-      api('glTexImage2D',0xde1,1,4,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));
+      api('glTexImage2D',0xde1,1,0x1908,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));
       api('glTexParameteri',0xde1,0x2801,0x2700);plane(0,[16,0,0,0]);plane(1,[0,16,0,0]);
       const mip=Array.from({length:4},()=>[32,48,64,96]).flat();objectPair(mip,mip,'object plane minification level1');parameters();reset();
     }

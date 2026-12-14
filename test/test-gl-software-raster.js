@@ -274,6 +274,8 @@ async function main() {
   glCall(CALL_INDEX.glPixelStorei, 0x0CF5, 1);
   glCall(CALL_INDEX.glTexImage2D, GL_TEXTURE_2D, 0, 0x1907, 2, 1, 0, 0x1907, 0x1401, texels);
   assert.strictEqual(e.gl_sw_tex_uploads(), 1, 'the upload was accepted');
+  // GL1.1 p97: default mip MIN requires the complete chain even for MAG.
+  glCall(CALL_INDEX.glTexImage2D, GL_TEXTURE_2D, 1, 0x1907, 1, 1, 0, 0x1907, 0x1401, texels);
   glCall(CALL_INDEX.glTexParameteri, GL_TEXTURE_2D, 0x2800, 0x2600);  // MAG_FILTER NEAREST
   glCall(CALL_INDEX.glTexEnvi, 0x2300, 0x2200, 0x1E01);                // REPLACE
   glCall(CALL_INDEX.glEnable, GL_TEXTURE_2D);

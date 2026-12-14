@@ -416,7 +416,8 @@ async function main() {
     // Two independent varying generated coordinates force mip1. The existing
     // area LOD approximation cannot minify a rank-one map (constant T); that
     // separate retained gap is documented, not repaired by sphere selection.
-    api('glTexImage2D',0xde1,1,4,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));api('glTexParameteri',0xde1,0x2801,0x2700);
+    // GL1.1 p97 requires the SAME internal-format constant as level0's RGBA.
+    api('glTexImage2D',0xde1,1,0x1908,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));api('glTexParameteri',0xde1,0x2801,0x2700);
     enable(0,1);mode(1,0x2401);plane(1,[0,16,0,0],'f',0x2501);
     matrix([32,0,0,0,0,32,0,0,0,0,1,0,0,0,0,1],0x1702);
     const mip=Array.from({length:4},()=>[32,48,64,96]).flat();eyePair(mip,mip,'single sphere mip derivatives');parameters();reset();

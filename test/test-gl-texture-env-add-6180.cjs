@@ -331,7 +331,7 @@ async function main() {
       const generated=Array.from({length:4},()=>[96,176,255,48]).flat();pair(generated,generated,'existing SPHERE_MAP ADD');
       api('glDisable',0xc60);api('glDisable',0xc61);
       // Complete 2x2 -> 1x1 chain; large coordinate derivatives select level1.
-      upload();api('glTexImage2D',0xde1,1,4,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));error();
+      upload();api('glTexImage2D',0xde1,1,0x1908,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));error();
       api('glTexParameteri',0xde1,0x2801,0x2700);fixedCoords=null;
       // Use texture matrix to increase derivatives while preserving REPEAT.
       api('glMatrixMode',0x1702);api('glLoadIdentity');

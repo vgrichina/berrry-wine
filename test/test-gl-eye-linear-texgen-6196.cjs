@@ -412,7 +412,7 @@ async function main() {
     const packed=texels.flatMap((_,i)=>i%4?[]:[texels[i+3],texels[i+2],texels[i+1],texels[i]]);upload(packed,4,0xde1,0,0x1908,0x8035);eyePair(solid(2),solid(2),'eye planes packed');
     api('glDisable',0xde1);api('glEnable',0xde0);api('glBindTexture',0xde0,0);for(const p of [0x2800,0x2801])api('glTexParameteri',0xde0,p,0x2600);upload(texels,4,0xde0);
     eyePair(solid(0),solid(0),'eye planes 1D');api('glDisable',0xde0);api('glEnable',0xde1);upload(texels);
-    api('glTexImage2D',0xde1,1,4,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));api('glTexParameteri',0xde1,0x2801,0x2700);plane(0,[16,0,0,0]);plane(1,[0,16,0,0]);
+    api('glTexImage2D',0xde1,1,0x1908,1,1,0,0x1908,0x1401,input(Buffer.from([32,48,64,96])));api('glTexParameteri',0xde1,0x2801,0x2700);plane(0,[16,0,0,0]);plane(1,[0,16,0,0]);
     const mip=Array.from({length:4},()=>[32,48,64,96]).flat();eyePair(mip,mip,'eye plane mip derivatives');parameters();reset();
     if(encoder&&!process.env.GL6196_LEGACY_ONLY) {
       assert(encoder.stats.glQueued>=8,'actual software draws queued');assert.equal(encoder.stats.fallbacks,0);
