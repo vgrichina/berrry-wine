@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "963deb2c286c45f10ba32ea14ac87c9a82d51d41bf7543c29088c2955d4c2895",
+      "sha256": "2d89e2017c3fba0487c5b15090653b14d05f1ce80a67b1cd7ff76ffa8b263ed7",
+      "reason": "BASSMusicVolume6248: synchronous _bassControl op9 validates actual float bits and owned record before storing optional normal0..1 playback gain and calling existing VoiceManager.setGain; op10 reports unavailable attributes only after handle lookup. Newly opened HMUSIC voices receive an existing optional gain before PCM submission. No new callback, lease, timer, guest entry, context restoration or retirement authority. Existing paused/global-paused/stop/free/rebuild and audio snapshot lifetimes remain responsible for their voices; PCM, decoder state and default absent-record schema remain unchanged. Production graph/AudioParam, all submitted PCM, public stdcall/TIDs/error atomicity and snapshot persistence are tested by test/test-bass-music-volume-6248.cjs. No broader callback ownership qualification claim."
+    }
+  ]
+}

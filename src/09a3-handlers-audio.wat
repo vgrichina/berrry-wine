@@ -4653,6 +4653,15 @@
     (block $done
       (if (i32.eqz (i32.load (global.get $BASS_STATE)))
         (then (call $bass_set_error (i32.const 8)) (br $done)))
+      (if (call $bass_is_music (local.get $arg0))
+        (then
+          ;; VOL is a playback gain, not an IT musical-channel volume.
+          ;; The host validates ownership before the attribute/value; pass
+          ;; the actual float argument bits through the existing i32 bridge.
+          (call $bass_music_result (local.get $arg0)
+            (select (i32.const 9) (i32.const 10) (i32.eq (local.get $arg1) (i32.const 2)))
+            (local.get $arg2))
+          (br $done)))
       (local.set $channel (call $bass_channel_from_handle (local.get $arg0)))
       (if (i32.eqz (local.get $channel))
         (then (call $bass_set_error (i32.const 5)) (br $done)))
