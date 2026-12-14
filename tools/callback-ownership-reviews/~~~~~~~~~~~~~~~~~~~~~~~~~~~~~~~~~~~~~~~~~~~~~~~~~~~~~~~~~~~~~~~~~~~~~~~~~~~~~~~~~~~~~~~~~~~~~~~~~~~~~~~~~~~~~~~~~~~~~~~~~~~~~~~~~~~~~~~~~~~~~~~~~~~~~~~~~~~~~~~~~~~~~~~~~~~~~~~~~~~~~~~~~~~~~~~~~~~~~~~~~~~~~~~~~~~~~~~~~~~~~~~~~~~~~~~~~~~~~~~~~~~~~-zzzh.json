@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "1cd0eb4923f65d9cca8e122bb91eac41936c680354fbb030560e73e79a91a7c8",
+      "sha256": "4a83df61968577692760b11bef10eea272f86967af2e0fc5d286454f2eca3bbd",
+      "reason": "HeapActor5716 capture-side issuing native shared_heap binding only. A fresh host-only mailbox belongs to the exact WorkerLink/Worker construction, transported on init separately from guest linear memory; the Worker import wrapper publishes actual instance getters for only the outstanding synchronous heap RPC and clears its active marker in finally. Parent transport endpoint, current owned manager record, mailbox PID/TID and CPU row/custody/slot must agree before authority calls. No guest-provided TID selects the logical actor; process/session/incarnation derive from the existing owned participant. Cooperative import accessor follows current this.exports at call time. No writer endpoint producer, RPC sequence/counter reset, APC/notification methods, invocation frame, callback offer, presenter, restore adoption or lifecycle joins change. Mailbox is construction wiring, never serialized heap authority. Reentrant heap calls reject; parallel Workers have disjoint mailboxes. Actual authored public native source capture and controls test the lifetime; no invocation ownership claim beyond this heap operation. Parts are registered even when snapshot execution is disabled; the explicit active-session construction gate enables scoped main and native heap imports together, preserving ordinary legacy sharing."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "f91778ff5ffd74264cf2cbc4aa4a48c397a68f9fcedd62d2ca9d2c8d7f0c2340",
+      "sha256": "896892d6c01ff392085964c48b68981ddfb27d7a6970d3fe8ba8e8ab17e995a4",
+      "reason": "HeapActor5716 capture-side issuing native shared_heap binding only. A fresh host-only mailbox belongs to the exact WorkerLink/Worker construction, transported on init separately from guest linear memory; the Worker import wrapper publishes actual instance getters for only the outstanding synchronous heap RPC and clears its active marker in finally. Parent transport endpoint, current owned manager record, mailbox PID/TID and CPU row/custody/slot must agree before authority calls. No guest-provided TID selects the logical actor; process/session/incarnation derive from the existing owned participant. Cooperative import accessor follows current this.exports at call time. No writer endpoint producer, RPC sequence/counter reset, APC/notification methods, invocation frame, callback offer, presenter, restore adoption or lifecycle joins change. Mailbox is construction wiring, never serialized heap authority. Reentrant heap calls reject; parallel Workers have disjoint mailboxes. Actual authored public native source capture and controls test the lifetime; no invocation ownership claim beyond this heap operation. Parts are registered even when snapshot execution is disabled; the explicit active-session construction gate enables scoped main and native heap imports together, preserving ordinary legacy sharing."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "774287beb2edd21fd3c293b403321cd4eff9be82edd1156bba8edd6b5f9b8a88",
+      "sha256": "0aecaa036724ee2d19f2f49cd06fdd3a0528061d3280a412bcaee992635b96d7",
+      "reason": "HeapActor5716 capture-side issuing native shared_heap binding only. A fresh host-only mailbox belongs to the exact WorkerLink/Worker construction, transported on init separately from guest linear memory; the Worker import wrapper publishes actual instance getters for only the outstanding synchronous heap RPC and clears its active marker in finally. Parent transport endpoint, current owned manager record, mailbox PID/TID and CPU row/custody/slot must agree before authority calls. No guest-provided TID selects the logical actor; process/session/incarnation derive from the existing owned participant. Cooperative import accessor follows current this.exports at call time. No writer endpoint producer, RPC sequence/counter reset, APC/notification methods, invocation frame, callback offer, presenter, restore adoption or lifecycle joins change. Mailbox is construction wiring, never serialized heap authority. Reentrant heap calls reject; parallel Workers have disjoint mailboxes. Actual authored public native source capture and controls test the lifetime; no invocation ownership claim beyond this heap operation. Parts are registered even when snapshot execution is disabled; the explicit active-session construction gate enables scoped main and native heap imports together, preserving ordinary legacy sharing."
+    }
+  ]
+}
