@@ -33,6 +33,10 @@ windows; C is B's child. Public window-role records identify raw HWNDs and
 creator TIDs. Primary MSG records preserve all seven DWORDs, raw return DWORD,
 last-error sentinel, filter and call start/end ticks. Later scoped peeks retain
 queue contents and final empty queries; they do not assert a global FIFO merge.
+The later 0x10..0x12 scan also captures a containing-range fallback left queued
+after a quit return. A final static guard checks both endpoints. This was caught
+after the initial local packet commit; the corrected packet is regenerated,
+tested and committed separately, with the original publication failure retained.
 
 The **ten timer cases** use 0/1/9/10/55/65535/0x7ffffffe/0x7fffffff/
 0x80000000/0xffffffff. All 18 retained modern assertions map explicitly to five

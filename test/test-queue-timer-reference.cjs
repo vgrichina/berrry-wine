@@ -34,6 +34,7 @@ function structural(){
   assert(b.subarray(at('finish'),at('finishOwner')).includes(Buffer.concat([Buffer.from([0x87,0x05]),word(f.pe.addr('finalizing'))])),'one atomic finisher on authored storage');
   assert(at('resolvedFilter')<at('prefixLoop'),'resolve owned HWNDs before publication and production');
   assert(b.includes(Buffer.concat([push(0x5524),push(0xfab05524),push(0x400),mem('tid'),Buffer.from([0xff,0x15]),word(f.pe.addr('postThread'))])),'owned-thread fallback ABI');
+  for(const [name,value]of [['drainMin',0x10],['drainMax',0x12]])assert(b.subarray(at('queueWorker'),at('workerFailure')).includes(Buffer.concat([Buffer.from([0xb8]),word(value),Buffer.from([0xa3]),word(f.pe.addr(name))])),'later-content scan includes containing fallback and quit');
   assert.equal(SCHEMA.runtimeMs,55000);assert.equal(SCHEMA.ownerOuterSeconds,75);assert.equal(SCHEMA.maxRecords*SCHEMA.recordBytes,524288);
   assert.equal(QUEUE_CASES.length,45);assert.deepEqual(QUEUE_CASES.map(c=>c.id),Array.from({length:45},(_,i)=>i+1));
   for(const mode of ['get','peek-keep','peek-remove'])for(const prefix of [3,66])assert(QUEUE_CASES.some(c=>c.producer==='post-null'&&c.filter==='B'&&c.prefix===prefix&&c.mode===mode),'retained nine conflicts mapped');

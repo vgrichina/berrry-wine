@@ -155,7 +155,7 @@ function makeProbe(){
   checked(9,'SetEvent',['returned']);checked(10,'WaitForSingleObject',['continueEvent',3000]);p.loadEax('ret');p.testEax();p.jnz('workerFailure');
   // Only process-owned HWNDs and current owned thread messages; no NULL-HWND
   // global pump. Two explicit ranges retain raw later queue order per scope.
-  for(const filter of ['A','B','C',0xffffffff])for(const [min,max]of [[0x12,0x12],[0x400,0x501]]){typeof filter==='string'?copy('drainFilter',filter):mov('drainFilter',filter);mov('drainMin',min);mov('drainMax',max);p.call('drain');}
+  for(const filter of ['A','B','C',0xffffffff])for(const [min,max]of [[0x10,0x12],[0x400,0x501]]){typeof filter==='string'?copy('drainFilter',filter):mov('drainFilter',filter);mov('drainMin',min);mov('drainMax',max);p.call('drain');}
   p.jmp('workerCleanup');p.label('workerFailure');mov('workerStatus',35);mov('status',35);mov('reason',3);p.jmp('finish');
   p.label('workerCleanup');p.call('destroyWindows');p.loadEax('workerStatus');p._b(0x5f,0x5e,0x5b,0x5d);p.ret(4);
 
@@ -230,7 +230,8 @@ Ring/wrapped collapse to the same API sequence; native ring position is not\r
 publicly controllable. CASES.JSON maps all nine conflicts to six native cases.\r
 No native ring/overflow implementation is alleged. Later snapshots use only own\r
 HWNDs or thread-only messages, max80 calls per scope, quit then authored range;\r
-they preserve order within each scope, not an asserted global FIFO merge.\r
+they preserve order within each scope, not an asserted global FIFO merge. The\r
+0x10..0x12 range includes both quit and a containing-range fallback left queued.\r
 Raw MSG HWNDs map via role records; seven DWORDs include incidental MSG points,\r
 not sampled user input. Do not interact with probe windows.\r
 \r
