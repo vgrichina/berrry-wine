@@ -627,6 +627,10 @@
   "lib/shared-heap.js#destinations": "transient",
   "lib/shared-heap.js#remap": "transient",
   "lib/shared-heap.js#threads": "transient",
-  "lib/shared-heap.js#waiters": "derived"
+  "lib/shared-heap.js#waiters": "derived",
+  "lib/named-event-authority.js#heapClients": "wiring",
+  "lib/snapshot/shared-heap-part.js#process": "transient",
+  "lib/snapshot/shared-heap-part.js#seen": "transient",
+  "lib/snapshot/shared-heap-part.js#nextBirths": "derived"
  }
 }

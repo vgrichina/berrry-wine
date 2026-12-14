@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "4dd6593c906ec17420dca14362a37b6abe88a97619105aec6a39a8675301e441",
+      "sha256": "85b673c1d9ee909438fdfc979c57a33d0aee4b90b2bbb3565b3fd895c93b6164",
+      "reason": "HeapSnapshot5672 own runtime wiring: registerSnapshot creates one manager-lifetime shared-heap participant and records it as WIRING. Its client is acquired from the existing CLI owned namespace/client set, with unchanged retirement barrier and no new guest entry or callback. Actual manager process/thread incarnations and actual calling instance exports authorize heap snapshot transport; no EIP, invocation frame, APC continuation, DLL detach, presenter or public TID reuse semantics change. Guest Worker heap adoption remains explicitly unsupported; unused heap retirement remains no-op. No invocation ownership assertion."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "48ff6b45f18854c1cf3eb4e1a90b093f31ab6f67a830c29841195e260cd2807b",
+      "sha256": "774287beb2edd21fd3c293b403321cd4eff9be82edd1156bba8edd6b5f9b8a88",
+      "reason": "HeapSnapshot5672 adds only sharedHeapOperation to PROCESS_SHARED_KEYS so existing per-instance process-shared accessor reaches the registered snapshot heap participant. Accessor receiver follows the existing calling context exports; no queued callback, worker lifecycle, guest entry, APC continuation or invocation frame is introduced. Existing client retirement and Worker terminate joins remain unchanged. No invocation ownership assertion."
+    }
+  ]
+}
