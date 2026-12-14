@@ -3537,6 +3537,76 @@
     (global.set $gl_sw_lod_q1b (f32x4.extract_lane 1 (local.get $plane)))
     (global.set $gl_sw_lod_q1c (f32x4.extract_lane 2 (local.get $plane))))
 
+  ;; GL1.1 3.8.1 equation 3.12: the footprint along the window segment.
+  ;; This transient scope shares the level/filter sampler, never triangle
+  ;; derivatives or queued/captured state. Points keep their existing path.
+  (global $gl_sw_lod_line_on (mut i32) (i32.const 0))
+  (global $gl_sw_lod_line_x (mut f32) (f32.const 0))
+  (global $gl_sw_lod_line_y (mut f32) (f32.const 0))
+
+  (func $gl_sw_line_lod_plane (param $a i32) (param $b i32) (param $vp i32) (param $offset i32) (result v128)
+    (local $x f32) (local $y f32) (local $dx f32) (local $dy f32) (local $l2 f32)
+    (local $va f32) (local $dv f32) (local $pa f32) (local $pb f32)
+    ;; Continuous window endpoints, after clipping and viewport/scissor shift.
+    (local.set $x (f32.sub (call $gl_sw_window (local.get $a) (local.get $vp) (i32.const 0))
+      (f32.convert_i32_s (global.get $gl_sw_r_dx))))
+    (local.set $y (f32.sub (call $gl_sw_window (local.get $a) (local.get $vp) (i32.const 1))
+      (f32.convert_i32_s (global.get $gl_sw_r_dy))))
+    (local.set $dx (f32.sub (call $gl_sw_window (local.get $b) (local.get $vp) (i32.const 0))
+      (call $gl_sw_window (local.get $a) (local.get $vp) (i32.const 0))))
+    (local.set $dy (f32.sub (call $gl_sw_window (local.get $b) (local.get $vp) (i32.const 1))
+      (call $gl_sw_window (local.get $a) (local.get $vp) (i32.const 1))))
+    (local.set $l2 (f32.add (f32.mul (local.get $dx) (local.get $dx)) (f32.mul (local.get $dy) (local.get $dy))))
+    (local.set $va (f32.mul (f32.load (i32.add (local.get $a) (local.get $offset)))
+      (f32.load offset=12 (call $gl_sw_screen_at (i32.const 0)))))
+    (local.set $dv (f32.sub (f32.mul (f32.load (i32.add (local.get $b) (local.get $offset)))
+      (f32.load offset=12 (call $gl_sw_screen_at (i32.const 1)))) (local.get $va)))
+    (if (f32.gt (local.get $l2) (f32.const 0)) (then
+      (local.set $pa (f32.div (f32.mul (local.get $dv) (local.get $dx)) (local.get $l2)))
+      (local.set $pb (f32.div (f32.mul (local.get $dv) (local.get $dy)) (local.get $l2)))
+      (global.set $gl_sw_lod_line_x (f32.div (local.get $dx) (f32.sqrt (local.get $l2))))
+      (global.set $gl_sw_lod_line_y (f32.div (local.get $dy) (f32.sqrt (local.get $l2))))))
+    ;; Integer raster coordinates name fragment centers, as for triangles.
+    (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (local.get $pa)) (local.get $pb))
+      (f32.sub (local.get $va) (f32.add (f32.mul (local.get $pa) (f32.sub (local.get $x) (f32.const 0.5)))
+        (f32.mul (local.get $pb) (f32.sub (local.get $y) (f32.const 0.5)))))))
+
+  (func $gl_sw_line_lod_setup (param $a i32) (param $b i32) (param $vp i32)
+    (local $plane v128)
+    (global.set $gl_sw_lod_on (i32.const 0))
+    (if (i32.and (i32.ne (global.get $gl_sw_r_tex) (global.get $gl_sw_white))
+        (i32.eqz (call $gl_1d_selected (i32.const 0)))) (then
+      (global.set $gl_sw_lod_on (call $gl_sw_lod_needed (i32.const 0)))))
+    (if (i32.and (global.get $rast_t1_on) (i32.eqz (call $gl_1d_selected (i32.const 1)))) (then
+      (if (call $gl_sw_lod_needed (i32.const 1)) (then
+        (global.set $gl_sw_lod_on (i32.or (global.get $gl_sw_lod_on) (i32.const 2)))))))
+    (if (i32.eqz (global.get $gl_sw_lod_on)) (then (return)))
+    (global.set $gl_sw_lod_line_on (i32.const 1))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 16)))
+    (global.set $gl_sw_lod_u0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_u0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_u0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 20)))
+    (global.set $gl_sw_lod_v0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_v0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_v0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 48)))
+    (global.set $gl_sw_lod_q0a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_q0b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_q0c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 40)))
+    (global.set $gl_sw_lod_u1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_u1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_u1c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 44)))
+    (global.set $gl_sw_lod_v1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_v1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_v1c (f32x4.extract_lane 2 (local.get $plane)))
+    (local.set $plane (call $gl_sw_line_lod_plane (local.get $a) (local.get $b) (local.get $vp) (i32.const 52)))
+    (global.set $gl_sw_lod_q1a (f32x4.extract_lane 0 (local.get $plane)))
+    (global.set $gl_sw_lod_q1b (f32x4.extract_lane 1 (local.get $plane)))
+    (global.set $gl_sw_lod_q1c (f32x4.extract_lane 2 (local.get $plane))))
+
   (func $gl_sw_lod_eval (param $p v128) (param $x f32) (param $y f32) (result f32)
     (f32.add (f32x4.extract_lane 2 (local.get $p))
       (f32.add (f32.mul (f32x4.extract_lane 0 (local.get $p)) (local.get $x))
@@ -3562,6 +3632,13 @@
       (f32.mul (local.get $t) (f32x4.extract_lane 0 (local.get $q)))) (local.get $den))))
     (local.set $vy (f32.mul (local.get $h) (f32.div (f32.sub (f32x4.extract_lane 1 (local.get $v))
       (f32.mul (local.get $t) (f32x4.extract_lane 1 (local.get $q)))) (local.get $den))))
+    (if (global.get $gl_sw_lod_line_on) (then
+      ;; Directional derivative dot (deltaX,deltaY)/length, not max columns.
+      (local.set $dx (f32.add (f32.mul (local.get $dx) (global.get $gl_sw_lod_line_x))
+        (f32.mul (local.get $dy) (global.get $gl_sw_lod_line_y))))
+      (local.set $vx (f32.add (f32.mul (local.get $vx) (global.get $gl_sw_lod_line_x))
+        (f32.mul (local.get $vy) (global.get $gl_sw_lod_line_y))))
+      (return (f32.sqrt (f32.add (f32.mul (local.get $dx) (local.get $dx)) (f32.mul (local.get $vx) (local.get $vx)))))))
     (f32.sqrt (f32.max
       (f32.add (f32.mul (local.get $dx) (local.get $dx)) (f32.mul (local.get $vx) (local.get $vx)))
       (f32.add (f32.mul (local.get $dy) (local.get $dy)) (f32.mul (local.get $vy) (local.get $vy))))))
@@ -3999,6 +4076,8 @@
   ;; widened sideways.
   ;; After a line or point: no fog plane, no unit 0 Q plane, no unit 1 planes.
   (func $gl_sw_prim_done
+    (global.set $gl_sw_lod_on (i32.const 0))
+    (global.set $gl_sw_lod_line_on (i32.const 0))
     (global.set $rast_gl_stipple (i32.const 0))
     (global.set $rast_fog_on (i32.const 0))
     (global.set $rast_t0_q_on (i32.const 0))
@@ -4088,6 +4167,7 @@
         (global.set $rast_t0_q_on (i32.const 1))))
     (call $gl_1d_planes (i32.const 2) (local.get $a) (local.get $b) (i32.const 0))
     (call $gl_sw_t1_line_setup (local.get $a) (local.get $b))
+    (call $gl_sw_line_lod_setup (local.get $a) (local.get $b) (local.get $vp))
     (local.set $xa (i32.load (call $gl_sw_screen_at (i32.const 0))))
     (local.set $ya (i32.load offset=4 (call $gl_sw_screen_at (i32.const 0))))
     (local.set $dx (i32.sub (i32.load (call $gl_sw_screen_at (i32.const 1))) (local.get $xa)))
