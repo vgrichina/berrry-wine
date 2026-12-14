@@ -136,3 +136,7 @@ claim. An offline verifier initially omitted static assets from its expected
 map; checking those against the same Git pin passed without runtime contact.
 
 Evidence: `scratch/runs/generally-browser-causal-steering-20261213T5340/`.
+
+The [bounded first-lap attempt 5540](generally-owned-lap-5540-20261214.md)
+continued ordinary driving around further Agari landmarks but reached the
+24-gesture limit with native counter still 0: **UNKNOWN, no completed lap**.
