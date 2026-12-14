@@ -1178,3 +1178,5 @@ selection/centering earned; bounded **UNKNOWN**, scope closed.
 Native City Map repair: [5480 retained image lists and growable native tab items](native-tab-image-list-5480-20261214.md).
 The authored regression covers actual image indices, visible bitmap pixels and
 selection beyond eight items. Map-page centering remains UNKNOWN and outside scope.
+
+Fresh local growth scope: [5528 native Power legend and one clear-terrain Query](simcity2000-local-residential-growth-5528-20261214.md). **UNKNOWN**, no placement or occupied building: candidate road/power connection remained uncertain after three bounded scrollbar gestures. Exact UNPUBLISHED/LOCAL bae098422 source/module pins retained. Outer tool wait 143 lacks Stop/native/lock/Chrome closure receipts; pinned Chrome is parked, no endpoint reuse or second original.
