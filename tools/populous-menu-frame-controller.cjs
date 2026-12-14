@@ -80,14 +80,18 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
       if (this !== renderer || renderer.observePresentationPublication !== wrapper) { stop('foreign-hook'); return value; }
       if (!Number.isSafeInteger(sequence) || sequence <= lastSequence) { stop('stale-frame'); return value; }
       lastSequence = sequence;
-      // Canonical source and output must be this renderer's current canvas.
-      // No stale capture canvas or foreign renderer is admissible.
-      if (renderer.canvas !== canvas || display.source !== canvas || display.output !== canvas ||
-          canvas.width !== 640 || canvas.height !== 480) return value;
+      // Exclusive fullscreen publishes its own source canvas. Authenticate
+      // that maintained source and output against this instance's live record.
+      const source = renderer._exclusivePresentationSource || canvas;
+      const output = renderer.presentationCanvas || canvas;
+      if (renderer.canvas !== canvas || renderer._currentDisplayRecord?.display !== display ||
+          display.source !== source || (display.output !== canvas && display.output !== output) ||
+          source.width !== 640 || source.height !== 480 ||
+          display.output.width !== 640 || display.output.height !== 480) return value;
       const state = readState();
       if (!same(state)) { stop('stale-instance'); return value; }
       if (!ready(state)) return value;
-      const proof = inspect(canvas); if (!proof) return value;
+      const proof = inspect(source); if (!proof) return value;
       if (phase === 'waiting' || phase === 'moving') {
         if (!proof.menu) { if (candidates === maxCandidates) stop('candidate-cap'); return value; }
         if (matched === maxMatches) { stop('matched-cap'); return value; }
@@ -110,11 +114,12 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
           if (renderer.observePresentationPublication !== wrapper) { stop('foreign-hook'); return; }
           if (!safeBoundary()) { stop('unsafe-boundary'); return; }
           if (renderer.canvas !== canvas || renderer._immutablePublicationSequence !== sequence ||
-              renderer._currentDisplayRecord?.display !== display) { stop('stale-frame'); return; }
+              renderer._currentDisplayRecord?.display !== display ||
+              (renderer._exclusivePresentationSource || canvas) !== source) { stop('stale-frame'); return; }
           const current = readState();
           if (!same(current) || !ready(current)) { stop('stale-instance'); return; }
           // Read the same small anchors at the boundary, before any input.
-          const fresh = inspect(canvas); if (!fresh) return;
+          const fresh = inspect(source); if (!fresh) return;
           if (fresh.hashes.some((h, i) => h !== proof.hashes[i])) { stop('stale-pixels'); return; }
           if (current.x !== state.x || current.y !== state.y || current.ringHead !== state.ringHead ||
               current.ringTail !== state.ringTail || current.buttons !== state.buttons) { stop('stale-state'); return; }
@@ -137,7 +142,7 @@ function install({enabled = false, inputEnabled = true, renderer, template, read
           } else if (phase === 'released') { phase = 'done'; }
           // Only accepted actions/closure can serialize or save a PNG. The
           // caller can copy this current canvas now; no file roundtrip gates input.
-          onAccepted(frame, canvas);
+          onAccepted(frame, source);
         } catch (error) { stop('controller-error: ' + error.message); }
       });
     } catch (error) { stop('controller-error: ' + error.message); }

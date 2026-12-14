@@ -9,11 +9,11 @@ function template(){
  const text=(s,y,scale=3)=>{let x=Math.floor((640-(s.length*6-1)*scale)/2);for(const c of s){const g=glyphs[c];if(g)for(let j=0;j<5;j++)for(let k=0;k<5;k++)if(g[j][k]==='1')for(let a=0;a<scale;a++)for(let b=0;b<scale;b++)image.data.set([255,235,150,255],((y+j*scale+b)*640+x+k*scale+a)*4);x+=6*scale;}};
  text('POPULOUS',20,7);text('THE BEGINNING',80,3);text('NEW GAME',135);text('TUTORIAL',165);text('LOAD GAME',195);text('QUIT',315);return image;
 }
-function fixture(){
+function fixture({finite=false}={}){
  const image=template(),p=new MiniPe({imports:{KERNEL32:['Sleep','CreateThread','ExitProcess'],USER32:['ChangeDisplaySettingsA','RegisterClassA','CreateWindowExA','GetDC','PeekMessageA','DispatchMessageA','DefWindowProcA'],GDI32:['SetDIBitsToDevice','PatBlt'],DINPUT:['DirectInputCreateA']}});
  const words=v=>{const b=Buffer.alloc(v.length*4);v.forEach((x,i)=>b.writeUInt32LE(x>>>0,i*4));return b;};
  const data={};const add=(n,b=4)=>data[n]=p.data(n,b);
- add('wc',40);add('class','AuthoredMenuFrame6048');add('title','Authored post init GDI and ordinary DI');for(const n of ['hwnd','dc','msg','di','mouse','tid','phase','selected','downs','ups','consumed','count','dx','dy','pressed','buttonX','buttonY'])add(n,n==='msg'?32:4);
+ add('wc',40);add('class','AuthoredMenuFrame6048');add('title','Authored post init GDI and ordinary DI');for(const n of ['hwnd','dc','msg','di','mouse','tid','phase','selected','downs','ups','consumed','count','dx','dy','pressed','buttonX','buttonY','iterations'])add(n,n==='msg'?32:4);
  const object=add('object',words([0x12345678,1,0,0,0,0,0,0,17,29,0,0,0,0,0,0,640,480]));
  add('dimensions',Buffer.from([128,2,224,1]));add('records',160);add('lastRecords',160);add('lastCount');add('trace',24);
  const dm=Buffer.alloc(156);dm.writeUInt16LE(156,36);dm.writeUInt32LE(0x1c0000,40);dm.writeUInt32LE(32,104);dm.writeUInt32LE(640,108);dm.writeUInt32LE(480,112);add('dm',dm);
@@ -22,7 +22,7 @@ function fixture(){
  add('guid',Buffer.from('602b1d6fa0d5cf11bfc7444553540000','hex'));
  const objs=Buffer.alloc(112);for(let i=0;i<7;i++){objs.writeUInt32LE(i<3?i*4:i+9,i*16+4);objs.writeUInt32LE(i<3?3:12,i*16+8);}add('objs',objs);add('format',words([24,16,2,16,7,data.objs]));add('property',words([20,16,0,0,64]));
  p.dataLabel('wc',4,'proc');const wc=p.blobs.find(b=>b.at===data.wc-0x401000).bytes;wc.writeUInt32LE(0x400000,16);wc.writeUInt32LE(data.class,36);
- const m=n=>({m:data[n]??n}),call=(n,args=[])=>{for(const a of [...args].reverse())a?.m?p.pushMem(a.m):a?.label?p.pushLabel(a.label):p.push(a);p.callImport(n);};
+ const m=n=>({m:data[n]??n}),call=(n,args=[])=>{if(finite&&n==='Sleep'){const label='burn'+p.code.length;p.movEcx(10000);p.label(label);p.decEcx();p.jnz(label);return;}for(const a of [...args].reverse())a?.m?p.pushMem(a.m):a?.label?p.pushLabel(a.label):p.push(a);p.callImport(n);};
  const set=(a,v)=>{p.movEax(v);p.storeEax(a);};
  const com=(slot,args)=>{for(const a of [...args].reverse())a?.m?p.pushMem(a.m):p.push(a);p.pushMem('mouse');p.loadEax('mouse');p.movEcxFromEaxPtr();p.callEcxDisp8(slot*4);p.testEax();p.jnz('failed');};
  p.label('entry');call('ChangeDisplaySettingsA',[data.dm,0]);call('RegisterClassA',[data.wc]);call('CreateWindowExA',[0,data.class,data.title,0x90000000,0,0,640,480,0,0,0x400000,0]);p.storeEax('hwnd');call('GetDC',[m('hwnd')]);p.storeEax('dc');
@@ -31,7 +31,7 @@ function fixture(){
  for(const [a,dest] of [[data.dimensions,object+32],[data.dimensions+2,object+36]]){p._b(0x0f,0xbf,0x05);p._d(a);p._b(0x99,0x2b,0xc2,0xd1,0xf8);p.storeEax(dest);p.storeEax(data.trace+(dest===object+32?8:12));}
  set(data.phase,1);call('CreateThread',[0,0,{label:'worker'},object,0,data.tid]);call('Sleep',[400]);
  call('SetDIBitsToDevice',[m('dc'),0,0,640,480,0,0,0,480,data.pixels,data.bmi,0]);set(data.phase,2);
- p.label('pump');p.loadEax('selected');p.testEax();p.jz('menu');call('PatBlt',[m('dc'),0,0,640,480,0x42]);p.jmp('messages');p.label('menu');call('SetDIBitsToDevice',[m('dc'),0,0,640,480,0,0,0,480,data.pixels,data.bmi,0]);p.label('messages');call('PeekMessageA',[data.msg,0,0,0,1]);p.testEax();p.jz('sleep');call('DispatchMessageA',[data.msg]);p.label('sleep');call('Sleep',[5]);p.jmp('pump');
+ p.label('pump');if(finite){p.incMem('iterations');p.loadEax('iterations');p.cmpEax(10);p.jnz('continuePump');call('ExitProcess',[37]);p.label('continuePump');}p.loadEax('selected');p.testEax();p.jz('menu');call('PatBlt',[m('dc'),0,0,640,480,0x42]);p.jmp('messages');p.label('menu');call('SetDIBitsToDevice',[m('dc'),0,0,640,480,0,0,0,480,data.pixels,data.bmi,0]);p.label('messages');call('PeekMessageA',[data.msg,0,0,0,1]);p.testEax();p.jz('sleep');call('DispatchMessageA',[data.msg]);p.label('sleep');call('Sleep',[5]);p.jmp('pump');
  p.label('worker');call('DirectInputCreateA',[0x400000,0x700,data.di,0]);p.testEax();p.jnz('failed');p.push(0);p.push(data.mouse);p.push(data.guid);p.pushMem('di');p.loadEax('di');p.movEcxFromEaxPtr();p.callEcxDisp8(12);p.testEax();p.jnz('failed');
  com(11,[data.format]);com(13,[0,10]);com(6,[1,data.property]);com(7,[]);
  // Mirror the real consumer: button snapshot precedes end-of-record motion commit.
@@ -49,7 +49,7 @@ const {createCanvas} = require('../lib/raster-canvas');
 const {install} = require('../tools/populous-menu-frame-controller.cjs');
 async function controls() {
  const results=[];
- for (const kind of ['default','off','positive','premature','loading','rolling','shifted','stale-frame','stale-instance','foreign-hook','foreign-retirement','cap0','cap64','unsafe','observe-only','unconsumed-motion','unconsumed-down','pressed-reset']) {
+ for (const kind of ['default','off','positive','premature','loading','rolling','shifted','stale-frame','stale-instance','foreign-hook','foreign-retirement','cap0','cap64','unsafe','observe-only','unconsumed-motion','unconsumed-down','pressed-reset','exclusive-source','foreign-source']) {
   const renderer=new Win98Renderer(createCanvas(640,480)), image=template(), tasks=[], calls=[], owner={};
   let state={valid:true,live:true,postInit:true,debugClear:true,instance:owner,bounds:[0,0,640,480],
    x:320,y:240,buttons:0,queueEmpty:true,keysEmpty:true,ringHead:0,ringTail:0,
@@ -68,7 +68,9 @@ async function controls() {
   if(kind==='cap0')options.maxCandidates=0;
   if(kind==='observe-only')options.inputEnabled=false;
   const control=install(options);
-  const publish=async seq=>{const display={source:renderer.canvas,output:renderer.canvas};
+  if(kind==='exclusive-source') {renderer._exclusivePresentationSource=createCanvas(640,480);renderer._exclusivePresentationSource.getContext('2d').putImageData(image,0,0);}
+
+  const publish=async seq=>{const display={source:kind==='foreign-source'?createCanvas(640,480):(renderer._exclusivePresentationSource||renderer.canvas),output:renderer.canvas};
    renderer._immutablePublicationSequence=seq;renderer._currentDisplayRecord={display};
    renderer.observePresentationPublication(display,seq);while(tasks.length)tasks.shift()();};
   if(kind==='premature')state.postInit=false;
@@ -86,12 +88,12 @@ async function controls() {
    renderer._immutablePublicationSequence=1;renderer._currentDisplayRecord={display};
    renderer.observePresentationPublication(display,1);renderer.observePresentationPublication=()=>{};tasks.shift()();
   } else await publish(1);
-  if(['positive','stale-instance','unconsumed-motion','unconsumed-down','pressed-reset'].includes(kind)){
+  if(['positive','exclusive-source','stale-instance','unconsumed-motion','unconsumed-down','pressed-reset'].includes(kind)){
    state={...state,y:143,ringHead:1,ringTail:1,motionConsumed:kind!=='unconsumed-motion'};
    if(kind==='stale-instance')state.instance={};
    await publish(2);
   }
-  if(kind==='positive'){
+  if(kind==='positive'||kind==='exclusive-source'){
    state={...state,buttons:1,ringHead:2,ringTail:2,downConsumed:true,guestPressed:1};
    await publish(3);
    state={...state,buttons:0,ringHead:3,ringTail:3,upConsumed:true,guestPressed:0};
@@ -144,5 +146,40 @@ function qualifyActual({observer, workers, terminal}) {
  }
  return {pass:true,actualLivePublication:true,stagedConsumer:true,selectedNextFrame:true,closed:true};
 }
-module.exports={template,fixture,controls,qualifyActual};
-if(require.main===module)controls().catch(e=>{console.error(e);process.exitCode=1;});
+async function actualEquivalence(wasm) {
+ const {createHostImports}=require('../lib/host-imports'),{ThreadManager}=require('../lib/thread-manager');
+ const {createServiceClock}=require('../lib/batch-clock'),{checkLoadPeEntry}=require('../lib/process-boot');
+ const {createHash}=require('node:crypto'),module=new WebAssembly.Module(fs.readFileSync(wasm)),runs=[];
+ for(const kind of ['off','on','default']){
+  const spec=fixture({finite:true}),clock=createServiceClock(),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
+  const renderer=new Win98Renderer(createCanvas(640,480));let manager,native,exit=null;
+  function imports(){const ctx={renderer,getMemory:()=>memory.buffer,wasmMemory:memory,guestNowMs:()=>clock.getTicks(),onExit:c=>{exit=c;}};
+   const imp=createHostImports(ctx);imp.host.memory=memory;
+   Object.assign(imp.host,{create_thread:(...a)=>manager.createThread(...a),wait_single:(...a)=>manager.waitSingle(...a),exit_thread:c=>manager.exitThread(c)});
+   clock.wrapImports(imp.host);imp.__setInstance=i=>{ctx.exports=i.exports;ctx.instance=i;};return imp;}
+  const imp=imports();native=new WebAssembly.Instance(module,imp);imp.__setInstance(native);const e=native.exports;
+  renderer.wasm=e;renderer.wasmMemory=memory;
+  new Uint8Array(memory.buffer).set(spec.bytes,e.get_staging());checkLoadPeEntry(e.load_pe(spec.bytes.length));e.set_api_log(0);
+  const main=clock.wrapInstance(native);manager=new ThreadManager(module,memory,main,imports,{instantiateCooperative:(m,i)=>clock.wrapInstance(new WebAssembly.Instance(m,i))});manager._log=()=>{};
+  const controller=install({...(kind==='default'?{}:{enabled:kind==='on'}),inputEnabled:false,renderer,template:spec.image,
+   readState:()=>({valid:true,live:true,postInit:true,debugClear:true,instance:native,bounds:[0,0,640,480]}),safeBoundary:()=>true});
+  try{
+   for(let n=0;n<1000&&exit===null;n++){
+    if(e.get_yield_reason()===1)manager.checkMainYield();
+    if(!e.get_yield_reason())main.exports.run(1000);
+    await manager.spawnPending();manager.runSlice(10);renderer.flushRepaint();
+    // Normal host scheduling only; the service clock is never advanced by the test.
+    await new Promise(resolve=>setTimeout(resolve,35));
+   }
+   assert.equal(exit,37);const regs=t=>Object.fromEntries(['eip','esp','ebp','eax','ebx','ecx','edx','esi','edi','eflags'].map(k=>[k,t['get_'+k]()>>>0]));
+   const architecture={main:regs(e),threads:[...manager.threads.values()].map(t=>({tid:t.tid,regs:regs(t.instance.exports),api:t.instance.exports.get_api_calls()})),api:e.get_api_calls(),memory:createHash('sha256').update(new Uint8Array(memory.buffer)).digest('hex'),clock:clock.getTicks()};
+   const state=controller.close();assert.equal(state.events.length,0);assert(state.closed);
+   if(kind==='on')assert(state.candidates>0);else assert.equal(state.candidates,0);
+   runs.push({kind,architecture,controller:state});
+  }finally{controller.close();manager.closeNamedEventAuthority();}
+ }
+ assert.deepEqual(runs[0].architecture,runs[1].architecture);assert.deepEqual(runs[0].architecture,runs[2].architecture);
+ return {pass:true,wholeAuthoredMemory:true,allGPRFlagsAndAPI:true,runs};
+}
+module.exports={template,fixture,controls,qualifyActual,actualEquivalence};
+if(require.main===module)(process.argv.includes('--actual-equivalence')?actualEquivalence(process.argv.find(a=>a.startsWith('--wasm='))?.slice(7)||'build/wine-assembly.wasm').then(r=>console.log(JSON.stringify(r))):controls()).catch(e=>{console.error(e);process.exitCode=1;});
