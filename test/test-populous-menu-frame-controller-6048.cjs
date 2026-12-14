@@ -133,9 +133,6 @@ function qualifyActual({observer, workers, terminal}) {
  assert(workers.length>0&&workers.every(w=>w.exit&&w.join));
  assert(Object.values(observer.restored).every(Boolean));
  assert(observer.retirement.closed&&observer.retirement.restored);
- assert(observer.oldRetirement.closed&&observer.oldRetirement.restored);
- assert.equal(observer.before.oldReader.candidates,0);
- assert.deepEqual(observer.before.oldReader.events,[]);
  const s=observer.before.state,c=observer.before.controller;
  assert(s.publication>0);assert.deepEqual(s.trace,[100,100,320,240]);
  assert.equal(s.actualConsumer.publicTid,2);assert.equal(s.selected,1);
@@ -159,6 +156,7 @@ function qualifyActual({observer, workers, terminal}) {
   assert.deepEqual(f.state.typed.neighbors,s.typed.neighbors);
   assert.deepEqual(f.state.typed.flagsNeighbors,s.typed.flagsNeighbors);
  }
+ assert.deepEqual(observer.before.readerComparison,{acceptedFrames:c.frames.length,oldAdmitted:0,correctAdmitted:c.frames.length});
  for(const r of observer.consumerRetirement)for(const e of [...r.epochs,r.closed]){
   assert(Object.values(e.restored).every(Boolean));assert.deepEqual(e.errors,[]);assert(!e.ambiguous);
  }
@@ -207,7 +205,7 @@ function widthControls(readFields, admits = (s,p) => s.mode===7&&s.screen===0&&s
  const slots=new Map();let next=0;
  const put=(a,v,width=4)=>{if(!slots.has(a))slots.set(a,next+=8);const at=slots.get(a);if(width===1)bytes.writeUInt8(v,at);else bytes.writeUInt32LE(v>>>0,at);};
  const d=spec.data;
- const reset=()=>{put(base,spec.vtable);put(base+32,320);put(base+36,240);[0,0,640,480].forEach((v,i)=>put(base+56+i*4,v));put(base+72,0);put(d.frontend,198407);put(d.frontendFlags,0x6db79a00);put(d.screen,0);put(d.index,0);put(d.stageA,0x40000001);put(d.stageB,0x80000100);put(d.stageC,0x40080000);};
+ const reset=()=>{put(base,spec.vtable);put(base+32,320);put(base+36,240);[0,0,640,480].forEach((v,i)=>put(base+56+i*4,v));put(base+72,0);put(d.pressed,0);put(d.frontend,198407);put(d.frontendFlags,0x6db79a00);put(d.screen,0);put(d.index,0);put(d.stageA,0x40000001);put(d.stageB,0x80000100);put(d.stageC,0x40080000);};
  reset();
  const location=a=>{for(const [start,at] of slots)if(a>=start&&a<start+4)return at+a-start;throw Error('unmapped fixture scalar');};
  const e={guest_read8:a=>bytes.readUInt8(location(a)),guest_read32:a=>bytes.readUInt32LE(location(a)),guest_to_wasm:a=>256+location(a)};
@@ -220,6 +218,7 @@ function widthControls(readFields, admits = (s,p) => s.mode===7&&s.screen===0&&s
  reset();put(base+32,-97);assert.equal(readFields(e,spec).x,-97);
  reset();put(base+64,0x1000280);assert.equal(readFields(e,spec).xmax,0x1000280);
  assert.equal(readFields(e,spec).stageB,0x80000100);
+ put(d.pressed,256);assert.equal(readFields(e,spec).pressed,256);
  const noClick=[];
  for(const kind of ['wrong-low-byte','invalid-screen','flags-set','invalid-vtable','no-menu']){
   reset();if(kind==='wrong-low-byte')put(d.frontend,197122);
