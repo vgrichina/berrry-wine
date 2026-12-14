@@ -39,6 +39,7 @@
 
 const path = require('path');
 const isa = require('./isa');
+const ASM = require('./wasm-asm');
 const { FBIT } = require('./uop-ir');
 const { runRef, scribbles } = require('./uop-ref');
 const { NREG, SEGV, FIRST_TEMP } = require('./uop-ir');
@@ -1533,8 +1534,10 @@ function encode(low, idOf) {
   return { words, addr };
 }
 
-const PARAMS = '(param $pc i32) (param $steps i32) (param $F i32) (param $lm i32) (param $vk i32)'
-  + ' (param $spm i32) (param $shm i32) (param $smc i32) (result i32)';
+// Every engine function's signature. One list: the WAT text and wasm-asm.js's
+// function header (loopfn) are both made from it.
+const RUN_PARAMS = ['$pc', '$steps', '$F', '$lm', '$vk', '$spm', '$shm', '$smc'];
+const PARAMS = `${RUN_PARAMS.map((n) => `(param ${n} i32)`).join(' ')} (result i32)`;
 const MACHINE = ['lm', 'vk', 'spm', 'shm', 'smc'];
 function slotRange(K) { return Array.from({ length: K }, (_, j) => j); }
 function loadSlots(K) {
@@ -1930,17 +1933,25 @@ ${init}
 ${body}
 )
 )`;
-  return { wat, info: { shape: shape || 'table', blocks: mem.size, locals: locals.size, loads: need.size, watBytes: 0 } };
+  // The same function for wasm-asm.js, which loopfnEnter compiles: the WAT
+  // text above is its cache key and what a dump shows.
+  const fn = { export: 'run', params: RUN_PARAMS.map((n) => [n, 'i32']), results: ['i32'],
+    locals: [...SCRATCH, ...[...locals].map((v) => [`$v${v}`, 'i32'])], body: `${init}\n${body}` };
+  return { wat, fn, info: { shape: shape || 'table', blocks: mem.size, locals: locals.size, loads: need.size, watBytes: 0 } };
 }
 
 // The engines' imports: the vm's memory, and L1's port read for PIN (a vm
 // built without it -- a unit harness -- fails the first PIN, never silently).
-const IO_IMPORT = '(import "host" "io_in" (func $io_in (param i32 i32 i32) (result i32)))'
-  + '\n(import "host" "io_out" (func $io_out (param i32 i32 i32 i32) (result i32)))'
-  + '\n(import "host" "vga_rd8" (func $vga_rd8 (param i32) (result i32)))'
-  + '\n(import "host" "vga_wr8" (func $vga_wr8 (param i32 i32)))'
-  + '\n(import "host" "uop_rep" (func $uop_rep (param i32 i32 i32 i32) (result i32)))'
-  + '\n(import "host" "get_smc" (func $get_smc (result i32)))';
+const HOST_FUNCS = [
+  { name: '$io_in', params: ['i32', 'i32', 'i32'], results: ['i32'] },
+  { name: '$io_out', params: ['i32', 'i32', 'i32', 'i32'], results: ['i32'] },
+  { name: '$vga_rd8', params: ['i32'], results: ['i32'] },
+  { name: '$vga_wr8', params: ['i32', 'i32'], results: [] },
+  { name: '$uop_rep', params: ['i32', 'i32', 'i32', 'i32'], results: ['i32'] },
+  { name: '$get_smc', params: [], results: ['i32'] },
+];
+const IO_IMPORT = HOST_FUNCS.map((f) => `(import "host" "${f.name.slice(1)}" (func ${f.name}`
+  + `${f.params.length ? ` (param ${f.params.join(' ')})` : ''}${f.results.length ? ` (result ${f.results.join(' ')})` : ''}))`).join('\n');
 // emit.js uopRepIndex: which of L1's twelve REP runs.
 const uopRepIndex = (kind, w, a32) => (kind === 'stos' ? 6 : 0) + { 8: 0, 16: 2, 32: 4 }[w] + (a32 ? 1 : 0);
 // TOYVM_E1HIST=1: a DYNAMIC µop census. Every loop engine calls `hist` with
@@ -2006,7 +2017,10 @@ const hostOf = (vm) => ({
   get_smc: vm.exports.get_smc || (() => { throw new Error('uop-wasm: this vm has no get_smc'); }),
 });
 
-const LOCALS = '(local $x i32) (local $l i32) (local $q i64) (local $y i32) (local $z i32)';
+// The engines' scratch locals ($x $l $q $y $z), as the WAT text and as
+// wasm-asm.js's [name, type] list.
+const SCRATCH = [['$x', 'i32'], ['$l', 'i32'], ['$q', 'i64'], ['$y', 'i32'], ['$z', 'i32']];
+const LOCALS = SCRATCH.map(([n, t]) => `(local ${n} ${t})`).join(' ');
 
 async function compile(name, wat) {
   const file = `${name}.wat`;
@@ -2127,7 +2141,7 @@ const resident = new WeakMap();
 // program p with the chosen engine, handing BAIL blocks to the reference
 // interpreter.
 async function makeEnter(vm, p, kind = 'e1', stats = null, o = {}) {
-  if (kind === 'loopfn') return loopfnEnter(vm, p, o.run || await e1Runner(vm), stats);
+  if (kind === 'loopfn') return loopfnEnter(vm, p, o.run || await e1Runner(vm), stats, o.low);
   const low = lowerProgram(p);
   let run, target, install;
   // 'e2' / 'e3' take 8 slots; 'e2k4' names the slot count
@@ -2174,16 +2188,30 @@ function e1Enter(vm, p, run, stats = null) {
 // engine 'loopfn' (see loopfnWat): the loop's own function for entries at the
 // program's entry, E1 (shared, as e1Enter) for everything a side exit leaves
 // to. Compiled in the background, like 'straight'.
-async function loopfnEnter(vm, p, run, stats = null) {
-  const lowF = lowerProgram(p);
-  let wat, info;
-  try { ({ wat, info } = loopfnWat(lowF, p)); } catch (e) {
+// What the loopfn builds cost, in ms per stage (uop-live.js report).
+const loopfnCost = { n: 0, wat: 0, asm: 0, e1: 0, bytes: 0 };
+async function loopfnEnter(vm, p, run, stats = null, low0 = null) {
+  let t = performance.now();
+  // low0: the caller's lowerProgram(p) (uop-live.js lowers once for shapeOf).
+  const lowF = low0 || lowerProgram(p);
+  let wat, fn, info;
+  try { ({ wat, fn, info } = loopfnWat(lowF, p)); loopfnCost.wat += performance.now() - t; } catch (e) {
     // No fast half to make a function of: the program runs on E1 alone.
     if (!(e instanceof Unsupported)) throw e;
     if (stats) stats.info = { fallback: e.message };
     return e1Enter(vm, p, run, stats);
   }
-  const inst = await WebAssembly.instantiate(await engineModule('uop-loopfn', wat), { host: hostOf(vm) });
+  let mod = modules.get(wat);
+  if (!mod) {
+    // The bytes straight from the text (wasm-asm.js), not through WATX.
+    t = performance.now();
+    const bytes = ASM.moduleBytes({ memory: { pages: isa.MEM_PAGES }, imports: HOST_FUNCS, fn });
+    loopfnCost.asm += performance.now() - t; loopfnCost.n++; loopfnCost.bytes += bytes.length;
+    mod = WebAssembly.compile(bytes);
+    modules.set(wat, mod);
+  }
+  const inst = await WebAssembly.instantiate(await mod, { host: hostOf(vm) });
+  t = performance.now();
   const low = lowerProgram(p, { fallthrough: true });
   if (low.nvTotal !== lowF.nvTotal || low.vbase !== lowF.vbase) throw new Error('uop-wasm: loopfn lowering differs from E1\'s');
   const homes = homeWords(low, localize(low, e1Avail));
@@ -2194,6 +2222,7 @@ async function loopfnEnter(vm, p, run, stats = null) {
     const vf = new Int32Array(vm.memory.buffer, low.vbase, low.nvTotal);
     for (const [x, v] of low.consts) vf[v] = x;
   };
+  loopfnCost.e1 += performance.now() - t;
   if (stats) stats.info = { ...info, watBytes: wat.length };
   return enterOver(vm, p, low, { run, target: (bid) => addr.get(bid), install, fn: inst.exports.run }, stats);
 }
@@ -2546,4 +2575,4 @@ class E1Arena {
 }
 
 
-module.exports = { loopfnWat, loopfnEnter, e1Keys, e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };
+module.exports = { loopfnCost, loopfnWat, loopfnEnter, e1Keys, e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };

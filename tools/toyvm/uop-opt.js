@@ -538,7 +538,7 @@ function promote(B) {
     if (op.o === 'getr') {
       const nw = narrow.get(op.r);
       const r = op.r;
-      delete op.r;
+      op.r = undefined;   // not delete (rewrite, below)
       if (op.w === 32 || (nw && op.w === nw) || (nw === 16 && op.w === 16)) { op.o = 'mov'; op.a = r; }
       else if (op.w === 16) { op.o = 'andi'; op.a = r; op.i = 0xFFFF; }
       else if (op.w === 8) { op.o = 'andi'; op.a = r; op.i = 0xFF; }
@@ -548,7 +548,7 @@ function promote(B) {
     } else if (op.o === 'putr') {
       const nw = narrow.get(op.r);
       const r = op.r;
-      delete op.r;
+      op.r = undefined;
       op.d = r;
       if (op.w === 32 || (nw && op.w === nw)) { op.o = 'mov'; }
       else if (op.w === 16) { op.o = 'merge16'; op.b = op.a; op.a = r; }
@@ -557,11 +557,11 @@ function promote(B) {
       op.w = 32;
       n++;
     } else if (op.o === 'gets') {
-      op.o = 'mov'; op.a = SEGV + op.s; delete op.s; n++;
+      op.o = 'mov'; op.a = SEGV + op.s; op.s = undefined; n++;
     } else if (op.o === 'puts') {
       // A segment load's new base: a guest vreg like any other, written back
       // by FLUSH (the selector went to memory already, through PUTSEL).
-      op.o = 'mov'; op.d = SEGV + op.s; delete op.s; n++;
+      op.o = 'mov'; op.d = SEGV + op.s; op.s = undefined; n++;
     }
   }
   B.promoted = true;
@@ -858,8 +858,13 @@ function simplifyBlocks(B) {
   return changed;
 }
 
+// Fields the new op does not have are set to undefined, never deleted: every
+// reader asks `!== undefined` (and clone() skips them), and a `delete` puts
+// the op into V8's dictionary mode -- every op the optimizer ever rewrote
+// then made each property access that saw it megamorphic, in every pass
+// after (DOOM's tier: Builtins_LoadIC_Megamorphic was the largest builtin).
 function rewrite(op, n) {
-  for (const k of Object.keys(op)) if (!['ip', 'node'].includes(k)) delete op[k];
+  for (const k in op) if (k !== 'ip' && k !== 'node' && !(k in n)) op[k] = undefined;
   Object.assign(op, n);
 }
 
@@ -2380,7 +2385,7 @@ function forwardNaive(p) {
         // naive movi from the pool and never writes its temp (TOYVM_CONSTK),
         // so a later block handed back to uop-ref would read a stale slot.
         if (one(d) && t !== undefined && kv.has(t)) {
-          op.o = 'movi'; op.i = kv.get(t); delete op.r; delete op.w; delete op.s;
+          op.o = 'movi'; op.i = kv.get(t); op.r = undefined; op.w = undefined; op.s = undefined;
           kv.set(d, op.i); if (op.i > 0) bits[d] = blen(op.i);
           continue;
         }

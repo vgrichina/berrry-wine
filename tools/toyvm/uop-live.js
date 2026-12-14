@@ -249,13 +249,24 @@ class UopLive {
   build(h) {
     // The arm's build cost (tools/toyvm/arm-bench.js), apart from its running.
     const t0 = performance.now();
-    try { return this.buildOne(h); } finally { this.stats.buildMs += performance.now() - t0; }
+    try { return this.buildOne(h); } finally {
+      const ms = performance.now() - t0;
+      this.stats.buildMs += ms;
+      this.stats.builds = (this.stats.builds || 0) + 1;
+      // Per head: what its builds cost, and the window that first built it.
+      h.buildMs = (h.buildMs || 0) + ms;
+      h.builds = (h.builds || 0) + 1;
+      if (h.window === undefined) h.window = this.windows;
+    }
   }
 
   buildOne(h) {
     try {
       const vm = this.vm;
+      const part = this.stats.buildParts || (this.stats.buildParts = { discover: 0, opt: 0, lower: 0, optN: 0 });
+      let tp = performance.now();
       const reg = IR.discover((lin) => vm.mem[lin], h.env, h.ip, { benign: this.cache.benign });
+      part.discover += performance.now() - tp;
       if (!reg.body.size) { h.why = `head unsupported: ${reg.nodes.get(reg.headKey).unsupported}`; return false; }
       // A straight line is entered, runs a few instructions and hands back:
       // it costs a host round trip and saves nothing. Loops only.
@@ -263,8 +274,39 @@ class UopLive {
       h.claims = this.markLoadImm(reg, h.loadImm);
       // The head is not a stop when L1 falls into it (dos-loop.js uopChain).
       if (this.session.uopAlign) reg.fallIn = true;
+      const covered = [];
+      for (const k of reg.body) {
+        const n = reg.nodes.get(k);
+        const lin = (h.env.codeBase + n.ip) & h.env.mask;
+        covered.push([lin, lin + n.d.len]);
+      }
+      // With planar mode on, at() builds the head again on its first entry,
+      // standing at the head (builtAtHead): uop-opt's VGA predictor reads the
+      // loop's own registers then. Whatever a window-time build optimized
+      // would be thrown away, so the window only discovers the loop and
+      // checks what the bytes alone can refuse; the optimizer, the lowering
+      // and the compile run once, at that first entry (DOOM: every head was
+      // optimized twice, half of the tier's build time). A refusal the
+      // optimized program would have given (a bail block in the body) comes
+      // at that entry instead, and the head is given back there.
+      if ((this.engine === 'straight' || this.engine === 'loopfn') && !this.chain && !h.builtAtHead && this.planarOn()) {
+        const selfStore = this.patchesItself(reg, covered);
+        if (selfStore) { h.why = `patches its own code at ${selfStore}`; return false; }
+        h.deferred = true;
+        h.enter = null;
+        h.pending = null;
+        h.prog = { covered };
+        h.snap = this.snapshot(covered);
+        h.st = { bailAt: new Map(), sideAt: new Map(), bails: 0 };
+        h.shape = { insns: reg.body.size, blocks: 0, uops: 0, bail: 0, per: 0, deferred: true };
+        return true;
+      }
       const passes = this.passes || OPT.ablationConfigs().find(([n]) => n === (this.chain ? 'allRP' : 'all'))[1];
-      const prog = OPT.build(reg, { passes, env: h.env, vm });
+      tp = performance.now();
+      if (!this.passMs) this.passMs = new Map();
+      const prog = OPT.build(reg, { passes, env: h.env, vm, timing: this.passMs });
+      part.opt += performance.now() - tp; part.optN++;
+      tp = performance.now();
       const st = {};
       if (this.chain) {
         if (h.rec) this.arenaE.dropHead(h.rec, h.ip);
@@ -278,27 +320,17 @@ class UopLive {
         // wasm function, every vreg a wasm local (uop-wasm.js straightWat).
         // Compiled in the background: the head stays L1's until it lands.
         h.enter = null;
-        // The lowering now, for shapeOf; enterOver redoes it when it lands.
+        // The lowering now, for shapeOf; loopfn's function reuses it.
         Object.assign(st, { low: W.lowerProgram(prog), prog, bails: 0, bailAt: new Map(), sideAt: new Map() });
-        // With planar mode on, at() builds the head again on its first entry
-        // (builtAtHead, below) and drops whatever this build compiled, landed
-        // or not: compiling it is wasted work (DOOM: every head, a third of
-        // the tier's build time). h.deferred makes that first-entry build
-        // happen even if planar mode is off by then.
-        h.deferred = !h.builtAtHead && this.planarOn();
-        const p = h.deferred ? null : W.makeEnter(vm, prog, this.engine, st, { run: this.run });
+        h.deferred = false;
+        const p = W.makeEnter(vm, prog, this.engine, st, { run: this.run, low: st.low });
         h.pending = p;
         if (p) this.pending++;
         if (p) p.then((e) => { if (h.pending === p) { h.enter = e; h.pending = null; } this.pending--; this.stats.landed = (this.stats.landed || 0) + 1; },
           (err) => { if (h.pending === p) { h.why = `straight compile: ${err.message}`; h.pending = null; } this.pending--; (this.stats.compileErrors = this.stats.compileErrors || []).push(err.message); });
       } else h.enter = W.e1Enter(vm, prog, this.run, st);
       h.st = st;
-      const covered = [];
-      for (const k of reg.body) {
-        const n = reg.nodes.get(k);
-        const lin = (h.env.codeBase + n.ip) & h.env.mask;
-        covered.push([lin, lin + n.d.len]);
-      }
+      part.lower += performance.now() - tp;
       h.prog = { covered };
       // A loop that patches ITSELF through a fixed address. In the program the
       // store lands on bytes only the program's guard marks, so the run goes
@@ -787,13 +819,15 @@ class UopLive {
     const log = this.stats.windowLog;
     return { phase: this.phase, outcome: this.outcome(), windows: this.windows, engine: this.engine, landed: this.stats.landed || 0, compileErrors: (this.stats.compileErrors || []).slice(0, 3),
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
-      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
+      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, window: h.window, builds: h.builds || 0, buildMs: Math.round(h.buildMs || 0), rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
       bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`),
       // loopfn: the blocks its side exits continue at in E1 (kind@ip).
       sideAt: [...(h.st.sideAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => { const b = h.st.prog && h.st.prog.blocks[bid]; return `${n}x B${bid} ${b ? `${b.kind}@${(b.ip >>> 0).toString(16)}` : '?'}`; }) })),
       chains: this.arenaE ? this.arenaE.chains : 0, exitsAt: this.arenaE ? this.exitCensus() : [], arenaBytes: this.arenaE ? this.arenaE.at - this.arenaE.progs[0]?.codeFrom || 0 : 0,
+      loopfnCost: this.engine === 'loopfn' ? { ...W.loopfnCost } : undefined,
+      passMs: this.passMs ? Object.fromEntries([...this.passMs].map(([k, v]) => [k, Math.round(v)])) : undefined,
       ...this.stats };
   }
 }

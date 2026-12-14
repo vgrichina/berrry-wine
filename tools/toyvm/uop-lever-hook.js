@@ -26,7 +26,7 @@ function attach({ run, s, now, arg }) {
   const count = (v, d) => { if (v === undefined) return d; const m = /^([\d.]+)([km]?)$/i.exec(String(v)); return Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1); };
   const from = Number(arg('lever-from', 0));
   const perfCtl = arg('lever-perf-ctl', null);
-  let uop = null, ready = null, buildNs = 0n, cpuFrom = null, dispFrom = 0;
+  let uop = null, ready = null, buildMs = 0, cpuFrom = null, dispFrom = 0;
   if (cfg !== 'off') {
     const hit = OPT.ablationConfigs().find(([n]) => n === cfg);
     if (!hit) throw new Error(`uop-lever-hook: no config ${cfg}`);
@@ -51,15 +51,17 @@ function attach({ run, s, now, arg }) {
     // give the event loop a turn so it can land. Same guest work either way.
     if (ready.pending) await new Promise(setImmediate);
     // After the previous slice: run-dos.js samples at every slice end.
-    const t0 = process.hrtime.bigint();
+    // performance.now(), not hrtime.bigint(): this runs at every slice, and
+    // two BigInts per slice were a cost of the tier arm that L1's has not.
+    const t0 = performance.now();
     ready.sample({ left: vm.raw('left') | 0, dispatched: s.dispatched });
-    buildNs += process.hrtime.bigint() - t0;
+    buildMs += performance.now() - t0;
   };
   const report = () => ({
     config: cfg, chain: arg('lever-chain') !== undefined, engine: arg('lever-engine', 'e1'),
     cpuMsFrom: cpuFrom === null ? null : Math.round(cpu() - cpuFrom), from,
     dispatchedFrom: s.dispatched - dispFrom, dispatched: s.dispatched, handbacks: s.handbacks,
-    optimizerMs: Number(buildNs / 1000000n), memHash: H.memHash(vm),
+    optimizerMs: Math.floor(buildMs), memHash: H.memHash(vm),
     volResident: s.stats().volResident,
     uop: uop ? uop.report() : null,
   });

@@ -2436,6 +2436,12 @@ class DosSession {
   uopChain(fromUop, cs, codeBase, mask, d32, ip32) {
     const { vm } = this, u = this.uop, ex = vm.exports;
     for (let n = 0; n < 1024; n++) {
+      // This runs after every slice of a tier run. Almost every slice ends
+      // anywhere but at a held head with the budget spent, so the test that
+      // decides the L1 case is asked first: every test in this loop only
+      // reads, so their order does not change what it does, only what an
+      // ordinary slice pays (one read instead of eight host calls).
+      if (!fromUop && (vm.raw('exitwhy') !== EXIT_WHY.syn || vm.raw('steps') >= 0)) return;
       if (ex.get_smc() || (ex.get_ifarm && vm.raw('ifarm')) || this.machine.sliceCut >= 0) return;
       if (ex.mget_pm_xfer_stop && ex.mget_pm_xfer_stop()) return;
       if (vm.get('cs') !== cs || ex.get_cr0() < 0) return;
