@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "eac2ea69afc0954cd08f57e1aa4347f638cac9fa3b61cc69e87f0d0e3c139119",
+      "sha256": "47591dff3c4c3a9cc57ab366477fa6112df246f772cec752a5229e55632fc150",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_pop_run_ret",
+      "baseSHA256": "e32e394c46ebd030f996a823926a7a93ade473ad7a02a7511deeff12eb61efc4",
+      "sha256": "0b98fea9a2edf615538b65c3f772397f68d0a8b81afe809b5d6ad79edf3c95dc",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "06d13623f030ca414035092f3edbe0a2d206228cf30c8479c98fb0c87899d9cb",
+      "sha256": "67368fd2e927dbae6d72bcd5c7ecb0f6f1f24c2cee60a75285af229d608e62df",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret_imm",
+      "baseSHA256": "37a3d3137fa6a99b3df7b6598fc4bb6f7a4f44f893275e5ad31f464ca42db6e1",
+      "sha256": "ddf71f66a9ae1354a0d8ec3a27cc0955f266fd1ca3ebfd63570dc348a64d1373",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_DispatchMessageA",
+      "baseSHA256": "125d290d4baefb8c9d3b99abde13e62eadc64577ef73fa696c15f1d9c8a61b20",
+      "sha256": "930daaff6e3c2315cae85d5d322e708cae7f0eda77582f9b268d188bbe70098e",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "c4d6f626dc13c39b4d1e20727ac6fb98d215ec591b8658cf6dc4cfe1b5d14c10",
+      "sha256": "8731772071810c70f4943607172359cf4db25d35854c9db4e83ce43026cf0edf",
+      "reason": "UserSelect5508: bounded opt-in emulated USER selected-message diagnostics only. Public completed returned MSG copies are admitted by exact HWND/message before native capacity; x86 Dispatch/SendMessage entry retains immutable per-instance transaction/parent/retrieval context and existing return PC+ESP, matched by existing threaded/cached/folded/uop return seams. No guest stack/return trampoline, queue, API result, callback substitution/order, scheduling, clock or CPU-tier setting change. Single-use nonce/exact Worker owner/current exports/30s deadline and retirement fences remain unchanged. Sixteen callback frames and finite counters/capacities fail closed; filtered omissions and uncaptured context remain explicit and never imply nonexecution/consumption. This reviews only the exact owned producer bytes and does not claim general invocation ownership or adopt foreign/frozen producers."
+    }
+  ]
+}

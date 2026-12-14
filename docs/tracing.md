@@ -310,3 +310,25 @@ eviction/relocation. These guards are not a Windows exception-semantics oracle.
 
 The fixture also holds all fifteen secondary slots and verifies real owners
 2..16 on each backend through production suspend/resume and retirement.
+
+## Bounded selected USER messages in the CPU Worker
+
+Native causal ABI 1 still defaults to all events. For a finite diagnostic of one
+exact emulated HWND/message, create
+`configuration(capacity, 'selected-message')` from
+`lib/native-user-causal-observer.js`, pass it as `nativeUserCausal` at Worker init,
+then send the ordinary owner-scoped arm command with the single-use 64-bit nonce
+and `selector:{hwnd,message}`. The actual HWND can be obtained before arming.
+Selected extension ABI 1 is mandatory; unsupported or mismatched modules reject
+arm. The fixed 30-second deadline and cancel/retire/reinit fences still apply.
+
+Polling events and JS import wrappers are counted as omitted before native/SAB
+capacity checks. Completed actual Get/Peek MSG copies link to x86 Dispatch and
+nested SendMessage callback entry/return, with immutable transaction/parent IDs
+and actual guest return DWORDs. Capacity, context or counter failure freezes the
+trace with explicit overflow. Snapshots retain mode, selector, omission counts,
+relevant overflow and uncaptured context. An absent filtered record never proves
+nonexecution, and a trace row never proves input consumption. Non-x86 routes,
+redirected retrievals and older returned MSG context are not complete history.
+The full schema and focused authored test are documented in
+[the 5508 implementation note](re-notes/native-user-selected-message-mode-5508-20261214.md).

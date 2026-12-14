@@ -1846,7 +1846,7 @@
     (global.set $uop_dfold_runs (i32.add (global.get $uop_dfold_runs) (i32.const 1)))
     ;; the RET: $th_ret's pop and pending seam (its recorders are off, above)
     (local.set $v (call $gl32 (local.get $esp)))
-    (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+    (if (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed)))
       (then (call $pending_pop (local.get $v) (local.get $esp))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $esp) (i32.const 4)))
     (i32.store (i32.load offset=16 (local.get $pc)) (local.get $v))
@@ -4619,7 +4619,7 @@
           (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
         ;; an armed pending observer needs $pending_pop (a call): the whole
         ;; arm runs again in $uop_cold_op, nothing written yet
-        (br_if $svc (i32.or (global.get $dao_status) (global.get $pending_armed)))
+        (br_if $svc (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed))))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.add (i32.const 4) (i32.load offset=8 (local.get $pc)))))
         (local.set $pc (i32.load offset=16 (local.get $pc)))
@@ -4889,7 +4889,7 @@
       ;; $pending_entry return at once), so step over them here instead of
       ;; leaving $uop_fast for each.
       (if (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 4)) (i32.const 0))
-                   (i32.eqz (i32.or (global.get $dao_status) (global.get $pending_armed))))
+                   (i32.eqz (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed)))))
         (then
           (local.set $v (i32.load (local.get $pc)))
           (if (i32.eq (local.get $v) (i32.const 79))
@@ -4996,7 +4996,7 @@
                           (i32.or (i32.ne (global.get $cs_enabled) (i32.const 0))
                                   (i32.ne (global.get $callback_feed_enabled) (i32.const 0)))))
         (then (return (i32.load offset=12 (local.get $pc)))))
-      (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+      (if (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed)))
         (then (call $pending_pop (local.get $v) (i32.load offset=16 (global.get $reg_base)))))
       (i32.store offset=16 (global.get $reg_base)
         (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.add (i32.const 4) (i32.load offset=8 (local.get $pc)))))
