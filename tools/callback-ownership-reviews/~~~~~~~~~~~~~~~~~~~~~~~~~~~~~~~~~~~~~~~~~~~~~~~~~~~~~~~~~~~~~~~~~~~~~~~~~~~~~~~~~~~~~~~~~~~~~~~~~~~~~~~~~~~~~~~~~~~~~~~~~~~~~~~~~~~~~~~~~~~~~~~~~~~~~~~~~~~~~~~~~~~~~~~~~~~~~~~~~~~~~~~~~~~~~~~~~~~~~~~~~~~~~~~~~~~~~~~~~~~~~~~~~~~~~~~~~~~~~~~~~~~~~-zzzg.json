@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "85b673c1d9ee909438fdfc979c57a33d0aee4b90b2bbb3565b3fd895c93b6164",
+      "sha256": "fc003d1322e504ed999358a6207f80ba77c42eef8550a77344f142b6b4d5dd3e",
+      "reason": "5708: native QueueUserAPC records one notification on the resolved durable target record. Only after native inFlight ownership is acquired does its existing WorkerLink read apc_alertable_sleeping; only a true private mark clears sleep deadlines. Post-await identity/state/retirement checks retain the same owner. Concurrent notifications survive; a nonalertable sleeper does not execute early. The ordinary next slice and existing APC continuation deliver in guest private context. No callback frame, EIP, argument ABI, target handle lookup, shared inbox, retirement purge, heap snapshot wiring or invocation admission changes. Authored real CPUWorker FIFO, caller separation, parked wake, nonalertable sleep, ordinary handle alias and exited TID reuse tests plus public FAIL controls and exact-source-reversion RED. General callback ownership remains pending."
+    }
+  ]
+}
