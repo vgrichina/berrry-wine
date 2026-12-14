@@ -114,3 +114,43 @@ record's slot is null because an old environment label remained in the
 observer, but actual nonblocking `flock /tmp/wine-emu-slot-1.lock` and its
 native PID receipt prove admission. Publication and bounded exact-CI status
 are recorded in the evidence; queued CI is not a pass. No Boat box was created.
+
+## CLI first-shot assignment 5764, 2026-12-14 — UNKNOWN
+
+Evidence: `scratch/runs/outwars-first-shot-20261214T5764/`. All 390 installed
+files matched a fresh static extraction of the original archive (SHA-1
+`210573eb1acc875cad970573c788f446a93c4b5d`, SHA-256
+`380ab4c815d8c806b51c60ac282ba11ca016e8c8ade07f9bc786f8d481ae6198`).
+There were no extra installed files; no installer or candidate writes occurred.
+The included `OUTWARS.HLP`, topic 37, explicitly identifies Left Ctrl,
+Right Ctrl and mouse button 1 as **Fire Selected Weapon**. Left Ctrl was
+selected for one planned balanced pulse. The README and help copyright topic
+were read; no disassembly or agreement acceptance occurred.
+
+The physical-tree Node 24 locked full build passed. A separate fresh canonical
+compile used committed **LOCAL/unpublished** main
+`400d0794226ae0c3cd10ddf1a5589f26ce187cec`, with all 160 source inputs matching
+Git bytes through an in-memory read view. Foreign WIP was excluded without
+changing the shared files. The candidate module SHA-256 was
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`;
+the physical build has a separate identity. These are preparation identities,
+not proof that the original guest consumed the candidate module or host code.
+
+One finite CLI scope was admitted with one slot, a 600-second primary deadline
+and 30-second cleanup. Before spawning, all payload and candidate-module hashes
+were checked again. The authored outer recorder and controller both tried to
+create `original.stdout.log`/`original.stderr.log` exclusively. The controller
+hit `EEXIST` immediately after spawning the CLI, and the scope closed.
+Native supervision exited 1 with `leaked:false`; the outer process was actually
+waited and both output EOFs arrived. The recorded CLI PID/start identity was
+subsequently absent, but its own actual wait, consumed-runtime hashes and
+normal Stop receipt were not retained. The supervisor's sampled process census
+does not fill that gap.
+
+No menu/HUD capture, input delivery, first shot or ammo change was established.
+This is an authored harness failure with unproven guest start, not a diagnosed
+game failure. Missing Stop custody closed the assignment: no second launch,
+replay, shot or emulator change followed. CLI process exit is the memory
+lifetime limit; browser memory/audio ACKs were not available. The earlier
+healthy browser movement evidence remains separate. No browser/GPU/audio/perf,
+CI or Windows-parity acceptance is claimed; no Boat box was created.
