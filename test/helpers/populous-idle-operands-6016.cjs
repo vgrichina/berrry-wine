@@ -10,6 +10,7 @@ function predicate(saved, now, mode, screen, flags) {
 function create({host, getExports, getBuffer, isMain, config, enabled = true, ledger = () => null}) {
   let e, api, apiRetirement, closed = false, bound = false, generation = 1, pending = null, store = null, probeOriginal, probeWrapper;
   const rows = [], errors = [], seen = new Set();
+  let selected = null;
   const read = a => {
     const w = e.guest_to_wasm(a) >>> 0, buf = getBuffer();
     if (w < 256 || w + 4 > buf.byteLength || (e.guest_to_wasm(a + 3) >>> 0) !== w + 3) throw Error('unmapped scalar');
@@ -58,6 +59,15 @@ function create({host, getExports, getBuffer, isMain, config, enabled = true, le
     if (store && pc === store.postStoreExpectedPC && !store.postStore) {
       store.postStore = {registers: r, saved: read(config.saved), equalReturnedEAX: read(config.saved) === store.eax}; store = null;
     }
+    if (selected && pc === config.callback && !selected.callback) {
+      selected.callback = {pc, registers: r, state: state(), returnPC: read(r.esp),
+        sourceFrame: [0, 4, 8, 12].map(offset => ({offset, value: read(r.esp + offset)})),
+        index: read(config.selectionSlot), tableCallback: read(config.table + 20)};
+      if (selected.callback.returnPC !== config.callbackReturn || selected.callback.index !== 10 ||
+          selected.callback.tableCallback !== pc || r.eax !== pc) return fail('wrong callback source');
+      selected = null;
+      e.set_count(7, 0);
+    }
     if (!pending) return;
     if (pc === pending.returnPC && !pending.callerReturn) pending.callerReturn = r;
     if ((pc === config.taken || pc === config.skipped) && !pending.branch) {
@@ -74,6 +84,11 @@ function create({host, getExports, getBuffer, isMain, config, enabled = true, le
     if (pc === config.select && pending.destination && !pending.selection) {
       pending.selection = {pc, returnPC: read(r.esp), index: read(r.esp + 4), tableDelay: read(config.table + 16), tableCallback: read(config.table + 20)};
       if (pending.selection.returnPC !== config.selectReturn) return fail('wrong selection source');
+      if (config.callback && pending.selection.index === 10 && pending.selection.tableCallback === config.callback) {
+        if (store || !rows.some(row => row.postStore?.equalReturnedEAX)) return fail('callback slot before proven poststore');
+        selected = pending;
+        e.set_count(7, config.callback);
+      }
       pending = null;
     }
     if (Buffer.byteLength(JSON.stringify(rows)) > 32768) fail('32KiB bound');
