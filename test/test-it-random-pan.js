@@ -186,7 +186,7 @@ function main() {
     ['odd midpoint','Math.floor(amount / 2)','amount / 2'],
     ['scale','v.randomPan * 4','v.randomPan'],
     ['clamp','+ v.randomPan * 4, 0, 255)','+ v.randomPan * 4, -128, 383)'],
-    ['order','Math.abs(v.pan - 128)','Math.abs(v.pan + v.randomPan * 4 - 128)'],
+    ['order','Math.abs(audiblePan - 128)','Math.abs(audiblePan + v.randomPan * 4 - 128)'],
     ['advance','if (!amount) return 0;','if (false) return 0;'],
     ['reset','rngState = rngInitialState; rngDraws = 0;','rngState = rngState === undefined ? rngInitialState : rngState; rngDraws = 0;'],
     ['step','n << 5) >>> 0','n ^ (n << 5)) >>> 0'],

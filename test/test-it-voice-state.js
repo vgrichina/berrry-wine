@@ -206,7 +206,7 @@ const browser = {}; vm.runInNewContext(source,browser); suite(browser.ITVoiceSta
 const mutants=[['advance','state.position + 1','state.position + 2'],['loop end','x > ns[loop.end].tick','x >= ns[loop.end].tick'],
   ['sustain','x === ns[sus.end].tick + 1','x === ns[sus.end].tick'],['fade scale','i.fadeout * 64','i.fadeout * 32'],
   ['mapping','mappedNote: map.note','mappedNote: e.note'],['pitch scale',"kind === 'pitch' ? 50 : 1","kind === 'pitch' ? 1 : 1"],
-  ['carry','i && i.envelopes[k].carry && !c.cut','false && i.envelopes[k].carry && !c.cut'],['pan sign','v.pan + Math.trunc','v.pan - Math.trunc'],
+  ['carry','i && i.envelopes[k].carry && !c.cut','false && i.envelopes[k].carry && !c.cut'],['pan sign','audiblePan + Math.trunc','audiblePan - Math.trunc'],
   ['key-off','else if (e.note === 255) off(prev, true);','else if (e.note === 255) prev.fading = true;'],
   ['cut','end(prev, \'note-cut\')','off(prev, true)'],['fade end','ve.position > e.nodes','ve.position >= e.nodes'],
   ['note volume memory','explicit || c.cut ? sample.defaultVolume : c.noteVolume','true ? sample.defaultVolume : c.noteVolume'],

@@ -186,7 +186,7 @@ function main() {
     ['endpoint','pan === 255 ? 64 : pan / 4','pan / 4'],
     ['default order','c.pan = pan;','pan = c.pan; c.pan = pan;'],
     ['copy','if (prev && !prev.ended) prev.randomPan = v.randomPan;','if (prev && !prev.ended) { prev.randomPan = v.randomPan; prev.pan = v.pan; }'],
-    ['envelope order','Math.abs(v.pan - 128)','Math.abs(v.pan + v.randomPan * 4 - 128)']
+    ['envelope order','Math.abs(audiblePan - 128)','Math.abs(audiblePan + v.randomPan * 4 - 128)']
   ];
   for(const [name,from,to] of mutations){const b=browser({'it-voice-state':[from,to]});assert.throws(()=>suite(b.renderer,b.voice),undefined,name+' must be RED');}
   console.log('PASS IT pitch-pan primary arithmetic/defaults/envelope/RNG/NNA/PCM/chunks/reset/repeat/seek; 8 mutants RED');

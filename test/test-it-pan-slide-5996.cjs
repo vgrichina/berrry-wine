@@ -186,11 +186,11 @@ function main(){
     ['fine tick','if (t.tick !== 0) continue;','if (false) continue;'],
     ['memory','c.parameter = c.panSlideMemory;','c.parameter = p;'],
     ['default scope','owned.pan = pan;\n          // Same positional','void pan;\n          // Same positional'],
-    ['voice scope','if (v) { v.pan = pan; v.randomPan = 0; }','for (const v of voices) if (v && !v.ended) { v.pan = pan; v.randomPan = 0; }'],
+    ['voice scope','if (v) {\n            v.pan = pan; v.randomPan = 0;','for (const v of voices) if (v && !v.ended) {\n            v.pan = pan; v.randomPan = 0;'],
     ['clamp','+ delta, 0, 64) * 4','+ delta, 1, 63) * 4'],
     ['endpoint','base === 255 ? 64 : base / 4','base / 4'],
     ['surround','if (v ? v.surround : owned.surround) continue;','if (false) continue;'],
-    ['RP','if (v) { v.pan = pan; v.randomPan = 0; }','if (v) { v.pan = pan; }']
+    ['RP','if (v) {\n            v.pan = pan; v.randomPan = 0;','if (v) {\n            v.pan = pan;']
   ];
   for(const [name,from,to] of mutations){const b=browser({'it-voice-effects':[from,to]});assert.throws(()=>suite(b.renderer,b.voice),undefined,name+' must be RED');}
   console.log(`PASS IT P literal stereo/state/RNG/scope/lifecycle/chunks; ${vectors} independent vectors; ${mutations.length} mutants RED`);

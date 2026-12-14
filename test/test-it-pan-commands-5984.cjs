@@ -200,7 +200,7 @@ function main() {
     ['zero memory','e.command === 24 || (e.command === 19','(e.command === 24 && p !== 0) || (e.command === 19'],
     ['default','owned.pan = pan; owned.surround = surround;','owned.surround = surround;'],
     ['RP reset','v.randomPan = 0; v.surround = surround;','v.surround = surround;'],
-    ['scope','if (v && !v.ended) { v.pan = pan;','for (const v of voices) if (v && !v.ended) { v.pan = pan;']
+    ['scope','if (v && !v.ended) {\n                v.pan = pan;','for (const v of voices) if (v && !v.ended) {\n                v.pan = pan;']
   ];
   for(const [name,from,to] of mutations){const b=browser({'it-voice-effects':[from,to]});assert.throws(()=>suite(b.renderer,b.voice),undefined,name+' must be RED');}
   for(const [name,from,to] of [
