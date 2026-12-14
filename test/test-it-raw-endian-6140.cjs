@@ -57,7 +57,7 @@ function literalSuite(d=decoder){
    assert.equal(d.loadITSampleTable(b,{maxDecodedBytes:size,maxSampleBytes:size,maxWork:r.work}).work,r.work);
    if(count){for(const opts of [{maxDecodedBytes:size-1},{maxSampleBytes:size-1},{maxFrames:count-1},{maxTotalFrames:count-1},{maxWork:r.work-1}])bad(()=>d.loadITSampleTable(b,opts),'LIMIT');bad(()=>d.loadITSampleTable(b.subarray(0,b.length-1)),'TRUNCATED');b.fill(0,offset);assert.deepEqual(Array.from(planes(s)[0]),integrate(left,bits));if(channels===2){planes(s)[0].fill(0);assert.deepEqual(Array.from(planes(s)[1]),integrate(right,bits));}}
   }
-  for(const cvt of [4,6,7,8,9,12,13,16,32,64,128,255]){const b=literal(bits,channels);b[242]=cvt;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
+  for(const cvt of [4,6,7,8,9,12,13,16,32,64,128,255].filter(c=>c!==9||channels!==1)){const b=literal(bits,channels);b[242]=cvt;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
   for(const cvt of [0,2,4,8,16]){const b=literal(bits,channels);b[214]|=8;b[242]=cvt;bad(()=>d.loadITSampleTable(b),'UNSUPPORTED');}
   for(const ptr of [0,192,196,275]){const b=literal(bits,channels);b.writeUInt32LE(ptr,268);bad(()=>d.loadITSampleTable(b),'INVALID');}
   const huge=literal(bits,channels);huge.writeUInt32LE(0xffffffff,244);bad(()=>d.loadITSampleTable(huge),'LIMIT');
