@@ -132,12 +132,29 @@ const extraWat = String.raw`
   assert.strictEqual(tm.waitSingle(handle, 0, 2), 0x102,
     'an initial owner blocks a different browser Worker thread');
 
-  assert.strictEqual(wat.test_create_mutex_a(ansiName, 0) >>> 0, handle,
-    'ANSI and Unicode APIs resolve the same named mutex');
+  // The public bridge removes the existing-Create marker, not reference identity.
+  const duplicate = wat.test_create_mutex_a(ansiName, 0) >>> 0;
+  assert(duplicate, 'ANSI and Unicode APIs resolve the same named mutex');
   assert.strictEqual(wat.test_last_error(), 183,
     'creating an existing mutex reports ERROR_ALREADY_EXISTS');
-  assert.strictEqual(wat.test_open_mutex_a(ansiName) >>> 0, handle);
-  assert.strictEqual(wat.test_open_mutex_w(wideName) >>> 0, handle);
+  const openedA = wat.test_open_mutex_a(ansiName) >>> 0;
+  const openedW = wat.test_open_mutex_w(wideName) >>> 0;
+  assert.strictEqual(new Set([handle, duplicate, openedA, openedW]).size, 4,
+    'each mutex Create/Open reference is distinct');
+  for (const reference of [handle, duplicate, openedA, openedW]) {
+    assert(reference);
+    assert.strictEqual(tm.handleInformation(20, reference, 0), 0,
+      'each mutex reference is valid');
+    assert.strictEqual(tm.waitSingle(reference, 0, 2), 0x102,
+      'duplicate Create and Open preserve the original mutex owner');
+  }
+  assert.strictEqual(tm.waitSingle(openedW, 0, 1), 0,
+    'the original owner recursively acquires through another alias');
+  const recursiveDuplicate = wat.test_create_mutex_a(ansiName, 1) >>> 0;
+  assert(recursiveDuplicate && ![handle, duplicate, openedA, openedW].includes(recursiveDuplicate));
+  assert.strictEqual(wat.test_release_mutex(recursiveDuplicate), 1);
+  assert.strictEqual(tm.waitSingle(openedA, 0, 2), 0x102,
+    'duplicate Create preserves the original recursive depth');
 
   assert.strictEqual(wat.test_release_mutex(handle), 1,
     'the owning main guest thread can release the mutex');
@@ -160,6 +177,65 @@ const extraWat = String.raw`
   assert.strictEqual(tm.waitSingle(handle, 0, 3), 0,
     'the final recursive release wakes another thread');
   assert.strictEqual(tm.releaseMutex(handle, 3), 1);
+
+  function closeReference(reference) {
+    assert.strictEqual(tm.closeSyncHandle(reference), true);
+    assert.strictEqual(tm.handleInformation(20, reference, 0), -6,
+      'a closed mutex alias is invalid');
+    assert.strictEqual(tm.closeSyncHandle(reference), false,
+      'double mutex alias close fails');
+    assert.strictEqual(wat.test_release_mutex(reference), 0);
+    assert.strictEqual(wat.test_last_error(), 6);
+  }
+  closeReference(handle);
+  const retained = wat.test_open_mutex_w(wideName) >>> 0;
+  assert(retained, 'the mutex name survives creator close');
+  assert(![handle, duplicate, openedA, openedW, recursiveDuplicate].includes(retained));
+  assert.strictEqual(tm.waitSingle(duplicate, 0, 2), 0);
+  assert.strictEqual(tm.waitSingle(openedA, 0, 3), 0x102,
+    'retained mutex aliases share ownership after creator close');
+  assert.strictEqual(tm.releaseMutex(openedW, 2), 1);
+  for (const reference of [duplicate, openedA, openedW, recursiveDuplicate]) closeReference(reference);
+  assert.strictEqual(tm.handleInformation(20, retained, 0), 0);
+  assert.strictEqual(wat.test_wait_mutex_now(retained), 0);
+  assert.strictEqual(wat.test_release_mutex(retained), 1);
+  closeReference(retained);
+  assert.strictEqual(wat.test_open_mutex_w(wideName), 0,
+    'the final mutex reference removes the name');
+  assert.strictEqual(wat.test_last_error(), 2);
+  const fresh = wat.test_create_mutex_w(wideName, 0) >>> 0;
+  assert(fresh && ![handle, duplicate, openedA, openedW, recursiveDuplicate, retained].includes(fresh),
+    'recreating the mutex issues a fresh generation');
+  assert.strictEqual(wat.test_wait_mutex_now(fresh), 0);
+  assert.strictEqual(wat.test_release_mutex(fresh), 1);
+  for (const reference of [handle, duplicate, openedA, openedW, recursiveDuplicate, retained])
+    assert.strictEqual(tm.handleInformation(20, reference, 0), -6);
+  closeReference(fresh);
+
+  const unicode = 'Mutex-水-é';
+  function writeWide(address, value) {
+    for (let i = 0; i < value.length; i++) wat.guest_write16(address + 2 * i, value.charCodeAt(i));
+    wat.guest_write16(address + 2 * value.length, 0);
+  }
+  writeWide(0x2300, unicode);
+  writeWide(0x2400, unicode.replace('水', '火'));
+  const unicodeHandle = wat.test_create_mutex_w(0x2300, 1) >>> 0;
+  const unicodeAlias = wat.test_open_mutex_w(0x2300) >>> 0;
+  const unicodeOther = wat.test_create_mutex_w(0x2400, 0) >>> 0;
+  assert.strictEqual(wat.test_last_error(), 0,
+    'different full Unicode mutex names create separate objects');
+  assert.strictEqual(tm.waitSingle(unicodeAlias, 0, 2), 0x102,
+    'Unicode Open preserves the full named mutex owner');
+  assert.strictEqual(wat.test_release_mutex(unicodeAlias), 1);
+  assert.strictEqual(tm.waitSingle(unicodeHandle, 0, 2), 0);
+  assert.strictEqual(tm.releaseMutex(unicodeHandle, 2), 1);
+  assert.strictEqual(wat.test_wait_mutex_now(unicodeOther), 0);
+  assert.strictEqual(wat.test_release_mutex(unicodeOther), 1);
+  assert.strictEqual(tm.openMutex(unicode.toLowerCase()), 0,
+    'mutex names remain case-sensitive');
+  assert.strictEqual(tm.createSemaphore(0, 1, unicode) >>> 0, 0x80000000,
+    'a mutex name rejects another synchronization type');
+  for (const reference of [unicodeHandle, unicodeAlias, unicodeOther]) closeReference(reference);
 
   assert.strictEqual(wat.test_release_mutex(0x123456), 0);
   assert.strictEqual(wat.test_last_error(), 6, 'invalid mutex handles report ERROR_INVALID_HANDLE');
