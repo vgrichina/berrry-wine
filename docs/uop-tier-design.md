@@ -9039,3 +9039,161 @@ another program), at 0.1-1% per game. That is a program transition, not a
 per-iteration guard.
 
 No clone mechanism was built.
+
+## 53. Runtime µop JIT: a wasm function per hot program, compiled while the game runs (2026-12-13)
+
+**Benchmark prototype, opt-in, off by default.** The measurements were taken
+on 2f6620b69, before §51 inlined ICHK and the x87/SSE window misses in
+`$uop_fast`; §51 makes the tier this competes with faster, not slower. §52's fused
+budget branches (CHKF, ops 152-160, default on) landed after the runs: the
+translator does not know them yet, so on today's main each one hands over
+to `$uop_fast` (still exact: pinball and sol frames, guest hash and the
+"uop opt" line identical for off / a0 / a3). Runtime wasm codegen in
+the main emulator stays parked by the owner rule
+(`feedback_no_runtime_wasm_codegen`); it was re-opened for this measurement only.
+Nothing ships it: the committed pieces do nothing unless
+`tools/uop-jit-rt-preload.cjs` is loaded with `UOP_JITRT` set.
+§41 measured the same idea ahead of time (programs from a census
+dump, compiled into the build). This section measures it the way it would
+have to run: programs found hot at run time, translated and compiled while
+the game plays, compile cost inside the measured window.
+
+### 53.1 How it runs
+
+    UOP_JITRT='thresh=1000,level=a3' node --require ./tools/uop-jit-rt-preload.cjs test/run.js ...
+
+- **Count.** `uop_jitrt_arm(thresh)` (07j) sets `$uop_jit_on = 2`; 07k's
+  `$uop_jit_dispatch` then sends every `$uop_run` dispatch to
+  `$uop_jitrt_dispatch`. A 16384-entry pc table in `$UOP_ARENA` (the 1 MB
+  region arena, unused while the main instance runs on `$UOP_ARENA_BIG`;
+  the preload arms after the first `run()` so the arena is picked) counts
+  enters of program heads. At the threshold the head is queued (255 max).
+- **Compile between batches.** After each outermost `run()` the preload
+  drains the queue: `tools/uop-jit-rt.js` translates the program, the
+  in-repo encoder `tools/uop-jit-wasm.js` (folded WAT subset to bytes, no
+  WATX at run time) emits a one-function module importing the shared
+  memory, and `new WebAssembly.Module` / `Instance` places it in a
+  trampoline module's growable funcref table. The pc table then holds the
+  slot for every entry pc of the program, with what the program must still
+  look like for the slot to be used: header gen and head eip, its first
+  window slot address, one code word from its middle. A dead or replaced
+  program fails the check, drops the slot and counts afresh.
+- **Call.** One new host import, `uop_jit_call(slot, pc, budget) -> pc`,
+  bound by the preload to the trampoline's wasm export (a
+  `call_indirect`): wasm to wasm, no JS on the path, no per-block round
+  trip. lib/host-imports.js supplies a throwing default. The flag record,
+  DF, the RETX/seam/pending guards go out through a mailbox in memory
+  (`$UOP_ARENA` + 0x81000), and the exit state (how, eip, io kind,
+  budget, bexit, counters) comes back the same way, so no main-module
+  global is exported (an exported mutable global is an indirect cell in
+  SpiderMonkey).
+- **Translate.** Every op `$uop_fast` runs in integer form is native
+  (§41's set plus GETCF, PUSH32, POP32); anything else (x87, SSE, MMX,
+  services) hands the rest of the program to `$uop_fast` at that op's pc
+  (how 3). Control flow is structured with Ramsey's "Beyond Relooper"
+  (dominator tree, `loop` per back-edge target, `block` per merge node).
+  Secondary entries (pcs after a service op where `$uop_run` re-enters
+  the program) go through a virtual root that switches on the entry pc,
+  plus a dispatch node per enclosing loop so the graph stays reducible.
+  Levels: a0 keeps guest registers and the flag record in memory, a1
+  promotes the registers a program touches to locals (flushed at every
+  exit), a3 also keeps the flag record in locals.
+- **Exactness.** CHK/CLOCK/charged-branch budget accounting, ICG pass
+  counters, seam skips, DIVW exits and window misses are the same as in
+  `$uop_fast`, op for op.
+
+### 53.2 Results
+
+Evidence: `scratch/runs/20261213T2355Z-uop-jit-rt/` (`boxA/`, `boxB/`
+tables and logs, `disasm-*`, `scripts/`, `jit.patch`). Measured on base
+2f6620b69 (before §51), x86-64 Boat boxes, `node --predictable`, one
+shared snapshot per game, `--snapshot-retranslate --branch-clock`, perf
+`instructions:u` over the window only, arms interleaved, 3 reps. Cycles
+were noisy (null arm up to ±6%) and are not used. Every arm of every game
+has the same blocks, API count, frame PNG and guest-memory hash
+(`guestHash`) as the base arm: the JIT is exact.
+
+Arms: **b** preload loaded, never armed; **z** the same again (null arm);
+**p** armed and counting, threshold never reached (the lookup alone);
+**j0** a0 at 1000 enters; **j3** a3 at 1000; **j3h** a3 at 20000.
+
+| game | p | j0 | j3 | j3h | null z | calls (j0) | hand-overs | native µops / call | built in window |
+|---|---|---|---|---|---|---|---|---|---|
+| UT2003 | +1.60% | +0.99% | +1.98% | +2.62% | +0.02% | 35.4 M | 70% | 10 | 93 programs, 121 ms |
+| Deus Ex | +0.41% | +0.10% | +0.25% | +0.50% | -0.01% | 23.7 M | 77% | 16 | 54, 59 ms |
+| StarCraft | +0.36% | +3.86% | +13.86% | +4.77% | 0.00% | 9.0 M | 59% | 82 | 139, 222 ms |
+| Spelunky | | -0.13% | -0.03% | +0.66% | -0.01% | 16.8 M | 53% | | |
+
+Paired per-rep spreads are within ±0.2 points (j3 UT ±0.3). Build cost
+outside the window (genMs JS translation + `new WebAssembly.Module`):
+UT 431+46 ms for 383 programs, DX 226+32 ms for 168, StarCraft 280+23 ms
+for 200.
+
+**The decomposition.** p - b is what the lookup costs: every `$uop_run`
+dispatch goes through 07k into `$uop_jitrt_dispatch`, which hashes the pc
+into the 16384-entry table, validates the slot and bumps a counter. That
+alone is +0.4% (DX, StarCraft) to +1.6% (UT2003, ~95 M enters in the
+window). j0 - p is what the generated code does once it exists: UT2003
+-0.6%, Deus Ex -0.3%, StarCraft +3.5% (with 139 programs still being built
+inside the window). So the best case, with a free lookup (a slot in the
+program header instead of a hash table), is about -0.6% on UT2003 and
+-0.3% on Deus Ex.
+
+StarCraft's window starts 250 batches after the snapshot, so most of its
+builds land inside it. The same lane with the window moved to 5100-5300
+(9 programs, 29 ms of build left inside it; 2 reps): p +0.39%, j0 -0.81%
+(-0.09% and -1.54%: which programs are built by then varies). Steady
+state, the generated code is worth about -1.2% against the lookup there.
+§41's ahead-of-time ceiling was -4.5% (UT2003 a0) and
+-3.6% (StarCraft a3w).
+
+### 53.3 Why it loses
+
+- **Hand-overs.** 53-77% of calls leave generated code for `$uop_fast`
+  before the program ends (`hist=1` counts each by reason and op):
+  - UT2003 (24.6 M): x87 42% (XFLD32 4.9 M, XFST32 3.7 M), ICHK 25%,
+    window misses 21% (LDX32 3.7 M), SSE/MMX 9%, EXITC 3%.
+  - Deus Ex (18.2 M): MMX 37% (LDX64 4.1 M, MXOP, MXSHI), x87 33%,
+    ICHK 15%, window misses 14%.
+  - StarCraft (5.3 M): ROTF 26%, COPY 23%, EXITC 20%, ICHK 18%, window
+    misses 13%.
+  A hand-over pays the call, the mailbox copy out and back, and then
+  `$uop_fast`'s own entry: the op mix that makes the tier fast (x87, MMX,
+  SSE, ICHK all run inline in `$uop_fast` since §34/§43/§51) is exactly
+  what the generated code does not have. A window miss deopts instead of
+  re-guarding, because `$uop_reguard` is internal to the main module.
+- **Few µops per call.** UT2003 runs 10 native µops per call and Deus Ex
+  16, against a fixed cost per call of the import (cross-instance
+  `call_indirect`), ~20 mailbox loads and stores, and the counters.
+- **a3 is worse than a0 everywhere.** Register and flag locals are loaded
+  at entry and flushed at every exit; with 10-80 µops per call that is
+  more traffic than it saves. StarCraft a3 is +13.9%. This repeats §41.4.
+- **Build cost lands in the run.** JS translation is 1-3 ms per program
+  (a3 twice a0), V8 compiles in background threads that `instructions:u`
+  counts. StarCraft builds 139 programs inside its 500-batch window.
+
+### 53.4 Native code
+
+`$uop_fast` is 24.6 KB SM Ion / 20.0 KB V8 TurboFan on arm64 (6150 / 5008
+instructions); on x86-64 26.5 KB SM / 25.3 KB V8.
+Generated functions on x86-64 (`disasm-x64/`, the two first-built
+programs of each game and level, both engines): UT2003 a0 1.4-3.1 KB, a3
+1.8-4.7 KB; Deus Ex a0 4.0-6.9 KB, a3 4.6-7.4 KB. No calls in any of them
+(window checks, flag record and counters are inline loads and stores). A generated a3 module
+(pinball, 16 KB wasm) is 23.7 KB SM / 24.2 KB V8 on arm64: the prologue
+loads every live-in register from memory and spills 0x170 bytes of
+frame, the epilogue at each exit stores them back. The body itself is
+what §41.6 showed: straight-line loads, adds and branches with the
+dispatch gone.
+
+### 53.5 Verdict
+
+Not worth asking the owner to lift the rule for this design. The runtime
+version gives back none of §41's ahead-of-time win: the lookup costs
+0.4-1.6%, three quarters of calls hand back to `$uop_fast` at x87/MMX/
+SSE/ICHK ops it runs inline anyway, and compile work lands inside the
+game. What would have to change for it to pay: the slot in the program
+header (no hash), x87/MMX/SSE/ICHK translated natively and `$uop_reguard`
+callable from generated code (no hand-overs), a0 only, and compile off the
+main thread. That is a second tier the size of `$uop_fast`, for a ceiling
+§41 already put at 4%.
