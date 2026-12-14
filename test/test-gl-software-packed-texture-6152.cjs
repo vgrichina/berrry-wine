@@ -1,6 +1,7 @@
 'use strict';
 // Authored Win98 emulator packed16 contract/refusal and scalar rendering controls.
-// Packed16 is NOT advertised by this GL1.1 frontend; no packed decode claim.
+// Current frontend advertises original EXT_packed_pixels (6160). Keep the
+// genuine non-EXT 565 refusal here; the historical 6152 receipt is unchanged.
 // GL 1.1: §2.1 ordering; §3.8 pp92–93 subimages; §3.8.4 names/deletion;
 // §3.8.5 table 3.10 RGBA REPLACE/MODULATE; §5.5 completion.
 // https://registry.khronos.org/OpenGL/specs/gl/glspec11.pdf
@@ -203,9 +204,7 @@ async function main() {
   function packedRefusals(level) {
     // Asymmetric packed16 words, rails, alpha0/1 and both endian byte arrays.
     // These are rejection inputs, never a renderer-derived colour oracle.
-    const cases=[[0x8363,0x1907,[0x08a3,0xf800,0x07e0,0x001f]],
-      [0x8033,0x1908,[0x1492,0xe53d,0x6bf0,0xc78f]],
-      [0x8034,0x1908,[0x08a2,0xf843,0x07c0,0x003f]]];
+    const cases=[[0x8363,0x1907,[0x08a3,0xf800,0x07e0,0x001f]]];
     for(const [type,format,words] of cases)for(const swap of [0,1])for(const sub of [false,true])for(const validPair of [true,false]) {
       const b=Buffer.alloc(48,0x79);words.forEach((w,i)=>b[swap?'writeUInt16BE':'writeUInt16LE'](w,18+Math.floor(i/2)*8+(i%2)*2));
       unpack(8,3,1,1,swap);const source=validPair?input(b):0xffffffff, f=validPair?format:(format===0x1907?0x1908:0x1907);
@@ -259,8 +258,8 @@ async function main() {
     api('glBindTexture',0xde1,texture);parameters();api('glEnable',0xde1);
     api('glColor4f',f(.5),f(.25),f(.5),f(.5));api('glTexEnvi',0x2300,0x2200,0x1e01);
     const version=text(api('glGetString',0x1f02)),extensions=text(api('glGetString',0x1f03));
-    assert.match(version,/^1\.1 /);assert(!extensions.split(/\s+/).includes('GL_EXT_packed_pixels'));
-    console.log('CONTRACT '+JSON.stringify({version,extensions,packed16Supported:false}));
+    assert.match(version,/^1\.1 /);assert(extensions.split(/\s+/).includes('GL_EXT_packed_pixels'));
+    console.log('CONTRACT '+JSON.stringify({version,extensions,nonEXTPacked565Supported:false}));
     image(control==='color'?[34,...old.slice(1)]:old);image(old,0x1908,1);stored(old,'initial scalar');
     clear();error();draw(1);packedRefusals(0);packedRefusals(1);draw(5);api('glFinish');
     capture(expectedFrame(old,old),'packed refusals preserve already submitted and subsequent draws');
