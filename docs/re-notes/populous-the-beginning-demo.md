@@ -295,3 +295,78 @@ defect. No emulator source was changed. A fresh original attempt requires a
 new bounded assignment; this failed scope and its endpoint are closed.
 No browser, GPU/audio correctness, performance, CI or Windows parity claim
 is made. No remote box was created (ID/state/expiry/stop receipt null).
+
+
+## Checked inventory CLI scope, 5796 (2026-12-14): hut UNKNOWN
+
+Run `scratch/runs/populous-inventory-hut-20261214T5796/` passed its authored
+startup prerequisite and launched exactly one fresh original scope. The first
+reviewed capture, at batch 40,244, already showed **ROLLING DEMO**, without
+mission HUD or construction controls. One released DirectInput click and one
+released Escape gesture did not return to the menu. The click's two DI edges
+were consumed (head=tail=2); mouse buttons, host queue and keys were released.
+The final capture still showed the rolling demo. No Brave selection, Hut
+identification, white Plan, placement or construction was attempted. The scope
+was closed rather than extending it or searching inputs. Hut outcome is
+UNKNOWN; no guest API defect or original game fix was established.
+
+The prerequisite used the maintained 5784 Node-only desktop fixture with the
+exact planned preload order: startup observer, executed-pins, checked GitVFS,
+then the maintained CLI Worker observer. Node 24.22.1 and the same source/helper
+versions were used for the original. One parent Git batch populated the
+checked shared inventory; authority and clients performed zero Git batches.
+One authority and two clients became ready, served the namespace and retired
+with three actual Worker exits and terminate-promise joins. The desktop module
+SHA-256 was `0fdf2c8be551a4461d06cef23d89715d92903e845826168d9c0f82f014ea023f`
+in parent and Workers. The unchanged readiness deadline remained 3000 ms.
+No original PE was used by this prerequisite.
+
+Canonical source was LOCAL unpublished committed main
+`e7bc5a3d2fa5b32077f40e1b790ae2a67bd3efd3`, read through the existing
+read-only GitVFS with the maintained checked inventory helper. A fresh compile
+consumed 171 pinned inputs and produced the 2,840,983-byte module SHA-256
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+The runtime ledger proves this module and original software EXE were read;
+visible game rendering establishes execution beyond startup. Original
+WEANETR/QMixer/SFMAN32 bytes were read, with DLL load/DllMain logs retained.
+The runtime also shows one parent Git batch and zero Worker Git batches;
+parent, desktop authority and client consumed identical pinned desktop bytes.
+Physical foreign WIP was excluded. The separate Node 24 PATH locked physical
+full build passed, with its different module identity recorded separately.
+No production source was edited.
+
+Archive SHA-1 `abf9dcba52eac145ae5a893565ec0061c88b6210` and all 385
+extracted payload files were verified against fresh static extraction before
+the scope and rechecked unchanged afterward, including configuration/save
+payloads; extracted extras remained zero. Guide/Readme and run-only manifest
+are retained. The private C: namespace kept the registered original path and
+registry values. No installer, agreement acceptance, candidate write or
+copyback occurred. All 23 files in the five retained Windows 98 oracle sets
+remain unchanged.
+
+Admission recorded 5,402,570,752 available RAM bytes, 5,382,733,824 free disk
+bytes and actual weighted slot 1 for the registered 512 MiB app. The original
+used running registered CLI defaults: service clock at 5000 blocks/s,
+cooperative threads, software DirectDraw and default CLI audio. No frozen,
+tick/rate/batch/render override or snapshot was used. The existing input
+schedule log labels non-real time as “batch” even under service-clock
+selection; actual service rate was not independently sampled. This is no
+performance or audible-correctness result.
+
+The 600-second primary epoch plus 30-second cleanup bound was preserved.
+Ordinary public CLI quit closed the original after 101.475 seconds: guest PID
+2137472/start 106586858 and outer PID 2137461/start 106586852 exited 0 with
+actual close and both output EOFs. All four runtime Workers (desktop and
+named-event authority/client pairs) had actual exits and terminate joins.
+Native receipts report no tracked leaks, tracked PIDs are absent and slot 1
+was released. This proves CLI process-exit memory lifetime, without a host
+Stop/memory/render/audio ACK. The board watcher separately received supervisor
+SIGTERM after the original had closed; its sender is unknown, while actual
+exit, both EOFs and tracked absence are retained. Preparation and canonical
+compile have direct tool waits but lack native-owned-command receipts;
+authored gate, original outer/guest and physical build use the maintained
+all-output preflight launcher. Native process discovery remains sampled.
+
+No original retry, browser run, CI, Windows parity or remote box is claimed
+(box ID/state/expiry/stop receipt/watchdog all null). The closed 5776 startup
+UNKNOWN, its frozen-setting limitation, and Outwars 5764 UNKNOWN are unchanged.
