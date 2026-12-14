@@ -4029,7 +4029,7 @@
   ;; BASS_STATE layout:
   ;;   +0 initialized, +4 output started, +8 global sample volume (0..10000)
   ;;   +12 sample generation, +16 channel generation, +20 play serial
-  ;;   +24 config 5, +28 config 6, +32 init frequency
+  ;;   +24 config 5, +28 optional config 6 (value+1; 0 means full10000), +32 init frequency
   ;;   +0x40 sixteen per-thread BASS error dwords
   ;;   +0x80 64 Sample records (40 bytes)
   ;;   +0xA80 128 Channel records (28 bytes)
@@ -4226,6 +4226,7 @@
     (i32.const 1))
 
   (func $handle_BASS_Init (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $music_config i32)
     (if (i32.load (global.get $BASS_STATE))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -4246,7 +4247,10 @@
         (call $bass_set_error (i32.const 20))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
+    ;; MUSIC configuration is initialization-independent and survives Free.
+    (local.set $music_config (i32.load offset=28 (global.get $BASS_STATE)))
     (call $zero_memory (global.get $BASS_STATE) (global.get $BASS_STATE_SIZE))
+    (i32.store offset=28 (global.get $BASS_STATE) (local.get $music_config))
     (i32.store (global.get $BASS_STATE) (i32.const 1))
     (i32.store offset=4 (global.get $BASS_STATE) (i32.const 1))
     (i32.store offset=8 (global.get $BASS_STATE) (i32.const 10000))
@@ -4290,6 +4294,23 @@
 
   (func $handle_BASS_SetConfig (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $i i32) (local $channel i32) (local $voice i32)
+    ;; Official BASS 2.4: SAMPLE=4, STREAM=5, MUSIC=6. Only MUSIC is
+    ;; initialization-independent here; other configuration policy is unchanged.
+    (if (i32.eq (local.get $arg0) (i32.const 6))
+      (then
+        (if (i32.gt_u (local.get $arg1) (i32.const 10000))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (call $bass_set_error (i32.const 20)))
+          (else
+            (i32.store offset=28 (global.get $BASS_STATE)
+              (select (i32.const 0) (i32.add (local.get $arg1) (i32.const 1))
+                (i32.eq (local.get $arg1) (i32.const 10000))))
+            (drop (call $host_bass_music_control (i32.const 0) (i32.const 11) (local.get $arg1)))
+            (i32.store (global.get $reg_base) (i32.const 1))
+            (call $bass_set_error (i32.const 0))))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -4317,13 +4338,10 @@
         (if (i32.eq (local.get $arg0) (i32.const 5))
           (then (i32.store offset=24 (global.get $BASS_STATE) (local.get $arg1)))
           (else
-            (if (i32.eq (local.get $arg0) (i32.const 6))
-              (then (i32.store offset=28 (global.get $BASS_STATE) (local.get $arg1)))
-              (else
                 (i32.store offset=0 (global.get $reg_base) (i32.const 0))
                 (call $bass_set_error (i32.const 20))
                 (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
-                (return)))))))
+                (return)))))
     (call $bass_set_error (i32.const 0))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
@@ -4883,7 +4901,7 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
   (func $handle_BASS_Free (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $i i32) (local $record i32)
+    (local $i i32) (local $record i32) (local $music_config i32)
     (if (i32.eqz (i32.load (global.get $BASS_STATE)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (call $bass_set_error (i32.const 8)))
       (else
@@ -4901,7 +4919,9 @@
             (then (call $heap_free (i32.load offset=4 (local.get $record)))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br_if $samples (i32.lt_u (local.get $i) (global.get $BASS_SAMPLE_MAX))))
+        (local.set $music_config (i32.load offset=28 (global.get $BASS_STATE)))
         (call $zero_memory (global.get $BASS_STATE) (global.get $BASS_STATE_SIZE))
+        (i32.store offset=28 (global.get $BASS_STATE) (local.get $music_config))
         (call $bass_set_error (i32.const 0))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
