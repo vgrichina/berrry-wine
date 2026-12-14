@@ -404,7 +404,7 @@ noncommercial copies qualifies for corpus distribution.
 | Age of Empires II | Already covered and distributable | `aoe2/aoe2_ex/EULA.RTF` permits true and complete copies, with the EULA and notices intact, for noncommercial distribution. |
 | Grand Prix 3 | Excluded | The official 118 MB demo is preserved as `GP3_DEMO.ZIP`, but its bundled Hasbro license grants personal/private use and says the product may not be copied or transferred without prior written consent. |
 | Command & Conquer: Red Alert 2 | Excluded | No official demo/shareware release was found. The later XWIS multiplayer package is not a demo, and XWIS explicitly states that EA did not release Red Alert 2 as freeware. |
-| Deus Ex | Local-only candidate; excluded from redistribution | `System/license.int` inside Archive item `DeusExDemo` limits use to private/domestic use and prohibits further copies. It permits only a one-time transfer of the entire product when the sender retains no copy. The ignored fixture and dedicated smoke test are for private local compatibility work only. |
+| Deus Ex | Desktop app since 2026-12-14 by the owner's decision (below), despite these terms | `System/license.int` inside Archive item `DeusExDemo` limits use to private/domestic use and prohibits further copies. It permits only a one-time transfer of the entire product when the sender retains no copy. The ignored fixture and dedicated smoke test are for private local compatibility work only. |
 
 Consequently this audit adds no new *distributed* binary fixture: the two
 qualifying releases (Diablo II Shareware and the Age of Empires II trial) were
@@ -551,8 +551,9 @@ copyright notice is displayed "somewhere in the beginning" of the work and in
 accompanying documentation; and a modified version must not be presented as
 unmodified or official. Free public hosting of the unmodified tree fits those
 terms if `COPYING.txt` ships with it, nothing about it is paid for, and the
-app page shows the Derek Yu / Mossmouth copyright line. Publishing remains the project owner's decision; until
-then the files are ignored by git and the app stays local-only.
+app page shows the Derek Yu / Mossmouth copyright line. The owner published it
+on the desktop on 2026-12-14 (see "Desktop publish decisions 2026-12-14" below);
+`COPYING.txt` is in its manifest and ships. The files stay ignored by git.
 
 ## Spelunky Classic HD 1.1.7 (`candidates/spelunky-classic-hd/`)
 
@@ -590,6 +591,25 @@ their own `license.txt` files, which ship unchanged with them. The two
 Microsoft DLLs are covered by the redist terms in the next section.
 Publishing remains the project owner's decision; until then the files are
 ignored by git and the app stays local-only.
+
+## Desktop publish decisions 2026-12-14
+
+The owner moved the seven games the 2026-12-14 M1 Chrome Threads fps sweep
+found ready (>= 30 fps at full game speed,
+`scratch/runs/20261214T2040Z-fps-sweep/result.json`) onto the public desktop.
+Each payload root is listed in `tools/deploy-berrry.js`
+`PUBLISHABLE_OUTSIDE_BINARIES`, and only the files its registry entry mounts
+ship (`test/test-deploy-ready-games-20261214.js`). The files stay ignored by git.
+
+| App id | Payload root | Terms |
+|---|---|---|
+| `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Monolith's promotional demo; publishing it is the owner's decision. |
+| `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
+| `elasto_mania` | `candidates/elasto-mania/` | The shareware release (archive.org `elmav10`); publishing it is the owner's decision. |
+| `cave_story` | `candidates/cave-story/` | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
+| `icy_tower` | `candidates/icy-tower/installed/` | Free Lunch Design freeware; its installed readme encourages distribution. |
+| `deus_ex_demo` | `candidates/deus-ex-demo/installed/` | Its `license.int` permits private use only and grants no redistribution right (the Deus Ex row above); publishing it anyway is the owner's decision. |
+| `little_fighter_2` | `candidates/little-fighter-2-installer/installed/` | Freeware with no explicit redistribution licence (`docs/re-notes/little-fighter-2.md`); publishing it is the owner's decision. |
 
 ## DirectX End-User Runtimes, June 2010 (`candidates/directx-jun2010/`)
 

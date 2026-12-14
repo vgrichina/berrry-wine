@@ -2861,7 +2861,12 @@ async function main() {
   let renderer = null;
   if (!NO_RENDERER && createCanvas && Win98Renderer) {
     const screenArg = args.find(a => a.startsWith('--screen='));
-    const [screenW, screenH] = screenArg ? screenArg.split('=')[1].split('x').map(Number) : [640, 480];
+    // No --screen: 640x480, raised to the registry's `minDesktop` like the
+    // browser shell does (Renderer.desktopBackingSize), so `--app=` runs the
+    // desktop the app is launched on there.
+    const minDesktop = APP_ENTRY && APP_ENTRY.minDesktop;
+    const [screenW, screenH] = screenArg ? screenArg.split('=')[1].split('x').map(Number)
+      : [Math.max(640, (minDesktop && +minDesktop.w) || 0), Math.max(480, (minDesktop && +minDesktop.h) || 0)];
     const canvas = createCanvas(screenW, screenH);
     renderer = new Win98Renderer(canvas);
     // This canvas is presented lazily (only when a png or repaint asks), so

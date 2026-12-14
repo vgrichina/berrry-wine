@@ -105,7 +105,6 @@ assert.strictEqual(supertux.exe,
 assert.strictEqual(supertuxCandidate.browser.fileRoot, 'game');
 const expectedLocalCandidates = new Map([
   ['cdplayer', 'binaries/win98-apps/cdplayer.exe'],
-  ['elasto_mania', 'test/binaries/candidates/elasto-mania/Elma/Elma.exe'],
   ['jardinains', 'test/binaries/candidates/jardinains/installed/jardinains.exe'],
   ['nethack_win32', 'test/binaries/candidates/nethack-win32/installed/NetHackW.exe'],
   ['jazz2_demo', 'test/binaries/candidates/jazz-jackrabbit-2-demo-installer/installed/jazz2.exe'],
@@ -129,6 +128,15 @@ for (const [id, exe] of expectedLocalCandidates) {
 const expectedDesktopPromotions = new Map([
   ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
   ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
+  // The fps sweep's seven ready games (owner's decision 2026-12-14;
+  // test-deploy-ready-games-20261214.js owns their deploy).
+  ['captain_claw_demo', 'test/binaries/candidates/captain-claw-demo/installed/clawdemo.exe'],
+  ['spelunky_classic', 'test/binaries/candidates/spelunky-classic/extracted/Spelunky.exe'],
+  ['elasto_mania', 'test/binaries/candidates/elasto-mania/Elma/Elma.exe'],
+  ['cave_story', 'test/binaries/candidates/cave-story/doukutsu/Doukutsu.exe'],
+  ['icy_tower', 'test/binaries/candidates/icy-tower/installed/icytower13.exe'],
+  ['deus_ex_demo', 'test/binaries/candidates/deus-ex-demo/installed/system/deusex.exe'],
+  ['little_fighter_2', 'test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe'],
 ]);
 for (const [id, exe] of expectedDesktopPromotions) {
   assert(DESKTOP_APPS.some(([name]) => name === id), `${id} is on the public desktop`);
@@ -230,7 +238,7 @@ assert(APPS.diablo2_demo.files.some(file => appFileUrl(file).endsWith('/d2data.m
 assert(APPS.diablo2_demo.files.some(file => appFileUrl(file).endsWith('/d2music.mpq')),
   'Diablo II mounts its installer-produced music archive');
 for (const id of ['diablo_demo', 'worms2_demo', 'fallout_demo',
-  'total_annihilation_demo', 'caesar3_demo', 'captain_claw_demo']) {
+  'total_annihilation_demo', 'caesar3_demo']) {
   assert(debugIds.has(id), `${id} is reachable from the debug app selector`);
   assert(APPS[id], `${id} has an app manifest`);
 }

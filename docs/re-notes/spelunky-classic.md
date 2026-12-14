@@ -757,6 +757,15 @@ snapshot, WARP or CPU benchmark was collected.
 10. **Into a level** (2026-11-24): a 640x480 screen clamps the 966x747
    window, which reads as a cropped frame (Win98 does the same at that
    resolution), so drive the route with `--screen=1024x768`.
+   Since 2026-12-14 the registry entry carries `minDesktop: { w: 1024, h: 768 }`:
+   the browser shell grows its viewport-sized desktop to at least that (the
+   debug shell's 760x625 area becomes 1024x843, which the 2D scale fits back
+   into the page) and `test/run.js --app=spelunky_classic` defaults to
+   1024x768 without `--screen`. The whole window shows, HUD's right side and
+   the bottom row included. M1 Chrome Threads, tutorial level, 60 s play
+   (`scratch/runs/20261214T2215Z-desktop-promote`): 57.8 presents/s median,
+   p10 52.2 (load 3.9-5.4); the clamped window it replaces did 59.8 / 58.7
+   (load 5.5-6.8). Spelunky Classic HD (808x628 window) got the same field.
 
 ## Title → level 1 route (control mode)
 
