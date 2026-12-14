@@ -1174,3 +1174,7 @@ reproduces missing image-list support and ninth-item rejection on actual
 guest TIDs 1–16. One fresh original routes the overview click to the tab's
 page area, where it is ignored. No production repair or usable native map
 selection/centering earned; bounded **UNKNOWN**, scope closed.
+
+Native City Map repair: [5480 retained image lists and growable native tab items](native-tab-image-list-5480-20261214.md).
+The authored regression covers actual image indices, visible bitmap pixels and
+selection beyond eight items. Map-page centering remains UNKNOWN and outside scope.
