@@ -122,11 +122,11 @@ function suite(eapi, vapi) {
   assert.equal(current(r.outputs[0]).effects.period,2880);
   assert.equal(current(r.outputs[5]).effects.period,2879);
   assert.deepEqual(Array.from(r.outputs.slice(8,12),o=>[current(o).effects.period,current(o).volume]),[[2877,32],[2876,31],[2875,30],[2874,29]]);
-  for (const extra of [cell(17,1),cell(19,0x33),cell(19,0x34),cell(19,0xc1),cell(26,2),cell(null,null,null,null,85),cell(null,null,null,null,203)]) {
+  for (const extra of [cell(26,1),cell(19,0x33),cell(19,0x34),cell(19,0xc1),cell(26,2),cell(null,null,null,null,85),cell(null,null,null,null,203)]) {
     assert.throws(()=>run([[extra]],1),e=>e.code==='UNSUPPORTED');
   }
   const f=decode(moduleBytes()),s=vapi.createVoiceState(f.header,f.samples,{effects:true});
-  const t={type:'tick',order:0,pattern:0,row:0,tick:0,rowStart:true,commands:[{channel:0,note:60,instrument:1,volume:null,command:17,parameter:1,applied:true,muted:false,timingApplied:false,disposition:'transport'}]};
+  const t={type:'tick',order:0,pattern:0,row:0,tick:0,rowStart:true,commands:[{channel:0,note:60,instrument:1,volume:null,command:26,parameter:1,applied:true,muted:false,timingApplied:false,disposition:'transport'}]};
   assert.throws(()=>s.advance([t]),e=>e.code==='UNSUPPORTED'); assert.equal(s.getState().voices.filter(Boolean).length,0);
   assert.throws(()=>s.advance([]),e=>e.code==='STATE'); s.reset(); assert.equal(s.getState().effects.ticks,0);
   t.commands[0].command=4;t.commands[0].parameter=2;t.commands[0].applied=false;
