@@ -778,7 +778,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} m2-fwd=${os(26)} m2-carry=${os(27)} ppf-fused=${os(28)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
       }
       // --uop-opt2 (07d $uop_opt2): CHK+branch pairs fused, forward pairs unchecked
-      if (x.uop_opt2_stat) log(`uop opt2: mask=0x${(x.get_uop_opt2() >>> 0).toString(16)} chkf=${x.uop_opt2_stat(0) >>> 0} coarse=${x.uop_opt2_stat(1) >>> 0} chkrec=${x.uop_opt2_stat(2) >>> 0}` +
+      if (x.uop_opt2_stat) log(`uop opt2: mask=0x${(x.get_uop_opt2() >>> 0).toString(16)} chkf=${x.uop_opt2_stat(0) >>> 0} coarse=${x.uop_opt2_stat(1) >>> 0} chkrec=${x.uop_opt2_stat(2) >>> 0} chkh=${x.uop_opt2_stat(3) >>> 0}` +
         // 0x20 PALF: palette spans the services completed (07d uop_palette_stats)
         (x.uop_palette_stats ? ` palette-span32=${x.uop_palette_stats(0) >>> 0} palette-counted=${x.uop_palette_stats(1) >>> 0}` : ''));
       // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,

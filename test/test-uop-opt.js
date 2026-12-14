@@ -705,7 +705,8 @@ async function invalidation() {
   {
     e.set_uop_opt(0x7FF);
     const small = e.uop_layout(0) >>> 0, smallBytes = e.uop_layout(1) >>> 0;
-    assert.strictEqual(smallBytes, 0xDE000, '1MB arena layout unchanged');
+    // 0xDD000 since uop-tier-design section 55 (the tail grew by the 4KB integer TLB)
+    assert.strictEqual(smallBytes, 0xDD000, '1MB arena layout unchanged');
     const code = loop([[0x01, 0x07], [0x83, 0xC7, 0x04]]);
     const at = fresh(code);
     e.set_uop(0); fill(); const want = run(at, R); e.set_uop(1);

@@ -3255,12 +3255,12 @@ async function main() {
   const cs = (k) => e.uop_cstat(k);
   const why = WAT_REASONS.map((n, k) => [n, k && e.uop_decline_count(k)]).filter(([, n]) => n).map(([k, n]) => `${k}=${n}`).join(' ');
   if (process.env.UOP_CENSUS) e.uop_census_dump();
-  // UOP_DIGEST=1: the program arena's code area (main's 0xDE000 bytes, 07d
-  // $uop_code_bytes), every program these cases compiled, in compile order
+  // UOP_DIGEST=1: the program arena's code area (07d $uop_code_bytes,
+  // uop_layout(1)), every program these cases compiled, in compile order
   // (flushes=0 below). test-uop-opt-identity.js compares it across builds.
   if (process.env.UOP_DIGEST) {
     const base = e.uop_arena() >>> 0;
-    const h = require('crypto').createHash('sha256').update(new Uint8Array(e.memory.buffer, base, 0xDE000)).digest('hex');
+    const h = require('crypto').createHash('sha256').update(new Uint8Array(e.memory.buffer, base, e.uop_layout(1) >>> 0)).digest('hex');
     console.log(`arena-digest ${h}`);
   }
   if (!process.env.UOP_DIGEST && (!only || only === 'palette-fold')) {

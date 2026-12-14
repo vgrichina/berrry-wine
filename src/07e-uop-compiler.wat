@@ -7963,15 +7963,64 @@
     ;; REC's first argument is the flag op: 1 add, 2 sub, 3 logic
     (local.set $op (i32.wrap_i64 (i64.load offset=8 (local.get $p))))
     (i32.and (i32.ge_u (local.get $op) (i32.const 1)) (i32.le_u (local.get $op) (i32.const 3))))
+  ;; --uop-opt2 0x8 CHKH: an op that only computes its first argument, a
+  ;; temp, from registers, temps and constants: no memory, no flags, no
+  ;; exit. 1-12 MOVI..SARI, 20 MERGE8L, 32 LEA, 41-50 ORI..MERGE8H,
+  ;; 54 SLTU, 60 EXTH, 61 SLT.
+  (func $uc_chk_pure (param $p i32) (result i32)
+    (local $op i32)
+    (local.set $op (i32.load (local.get $p)))
+    (if (i32.eqz (i32.or
+          (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 1)) (i32.const 12))
+                  (i32.lt_u (i32.sub (local.get $op) (i32.const 41)) (i32.const 10)))
+          (i32.or (i32.or (i32.eq (local.get $op) (i32.const 20)) (i32.eq (local.get $op) (i32.const 32)))
+                  (i32.or (i32.eq (local.get $op) (i32.const 54))
+                          (i32.lt_u (i32.sub (local.get $op) (i32.const 60)) (i32.const 2))))))
+      (then (return (i32.const 0))))
+    (i32.and (i32.ne (i32.load offset=4 (local.get $p)) (i32.const 0))
+             (i32.eq (call $uc_atype (i64.load offset=8 (local.get $p))) (i32.const 3))))
+  ;; Does stub x (its label at item offset $at, past the compaction point)
+  ;; name temp $t anywhere before the next stub's label? The stubs are
+  ;; flushed last, each one label then straight-line code, so this is every
+  ;; item the stub runs (and possibly a few after it: only more refusals).
+  (func $uc_stub_reads (param $at i32) (param $t i64) (result i32)
+    (local $p i32) (local $end i32) (local $j i32) (local $n i32) (local $a i64)
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    (local.set $p (i32.add (global.get $UC_ITEMS) (local.get $at)))
+    (local.set $p (i32.add (local.get $p) (call $uc_item_len (local.get $at))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (local.set $n (i32.load offset=4 (local.get $p)))
+      (if (i32.lt_s (i32.load (local.get $p)) (i32.const 0))
+        (then
+          ;; the next stub's label ends this one
+          (br_if $d (i32.eq (i32.wrap_i64 (i64.shr_u (i64.load offset=8 (local.get $p)) (i64.const 32)))
+                            (i32.const 0x05000005))))
+        (else
+          (local.set $j (i32.const 0))
+          (block $ad (loop $al
+            (br_if $ad (i32.ge_u (local.get $j) (local.get $n)))
+            (if (i64.eq (i64.load offset=8 (i32.add (local.get $p) (i32.shl (local.get $j) (i32.const 3))))
+                        (local.get $t))
+              (then (return (i32.const 1))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $al)))))
+      (local.set $p (i32.add (local.get $p) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+      (br $l)))
+    (i32.const 0))
+  (global $uc_n_chkh (mut i32) (i32.const 0))
   (func $uc_chk_fuse
     (local $r i32) (local $w i32) (local $end i32) (local $len i32) (local $nx i32)
     (local $f i32) (local $n i32) (local $x i64) (local $coarse i32) (local $fwd i32)
-    (local $rl i32) (local $b i32)
+    (local $rl i32) (local $b i32) (local $hoist i32) (local $q i32) (local $k i32)
+    (local $at i32) (local $prev i32)
     (if (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 1))) (then (return)))
     (local.set $coarse (i32.ne (i32.and (global.get $uop_opt2) (i32.const 4)) (i32.const 0)))
+    (local.set $hoist (i32.ne (i32.and (global.get $uop_opt2) (i32.const 8)) (i32.const 0)))
     (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
-    ;; COARSE: every label's item offset (UC_HM_LABEL; prepare clears it)
-    (if (local.get $coarse)
+    (local.set $prev (i32.const -1))
+    ;; COARSE, CHKH: every label's item offset (UC_HM_LABEL; prepare clears it)
+    (if (i32.or (local.get $coarse) (local.get $hoist))
       (then
         (call $uc_hm_clear (global.get $UC_HM_LABEL))
         (local.set $r (global.get $UC_ITEMS))
@@ -7995,6 +8044,39 @@
           (local.set $b (local.get $nx))
           (local.set $rl (i32.const 0))
           (local.set $f (call $uc_chk_fused_op (i32.load (local.get $nx))))
+          ;; CHKH: CHK x; up to 3 pure ops into temps x's stub never names;
+          ;; [record]; branch -- the pure ops go first. Run early, they only
+          ;; write temps the exit does not read. Not after 143 XSWSAHF: 07d's
+          ;; X87CB runs 143, CHK, ANDI, BNEZ/BEQZ as one in that order.
+          (if (i32.and (i32.and (i32.eqz (local.get $f)) (local.get $hoist))
+                       (i32.ne (local.get $prev) (i32.const 143)))
+            (then
+              (local.set $at (call $uc_hm_get (global.get $UC_HM_LABEL) (i64.load offset=8 (local.get $r))))
+              (local.set $q (local.get $nx))
+              (local.set $k (i32.const 0))
+              (block $hd (loop $hl
+                (br_if $hd (i32.or (i32.ge_u (local.get $k) (i32.const 3))
+                                   (i32.ge_u (local.get $q) (local.get $end))))
+                (br_if $hd (i32.eqz (call $uc_chk_pure (local.get $q))))
+                ;; the stub must lie ahead, untouched by the compaction
+                (br_if $hd (i32.le_s (local.get $at) (i32.sub (local.get $r) (global.get $UC_ITEMS))))
+                (br_if $hd (call $uc_stub_reads (local.get $at) (i64.load offset=8 (local.get $q))))
+                (local.set $q (i32.add (local.get $q) (call $uc_item_len (i32.sub (local.get $q) (global.get $UC_ITEMS)))))
+                (local.set $k (i32.add (local.get $k) (i32.const 1)))
+                (br $hl)))
+              (if (i32.and (i32.ne (local.get $k) (i32.const 0)) (i32.lt_u (local.get $q) (local.get $end)))
+                (then
+                  (local.set $f (call $uc_chk_fused_op (i32.load (local.get $q))))
+                  (if (i32.and (i32.eqz (local.get $f)) (call $uc_chk_rec_full (local.get $q)))
+                    (then
+                      (local.set $b (i32.add (local.get $q) (call $uc_item_len (i32.sub (local.get $q) (global.get $UC_ITEMS)))))
+                      (if (i32.lt_u (local.get $b) (local.get $end))
+                        (then (local.set $f (call $uc_chk_fused_op (i32.load (local.get $b)))))))
+                    (else (local.set $b (local.get $q))))
+                  (if (local.get $f)
+                    (then
+                      (local.set $rl (i32.sub (local.get $b) (local.get $nx)))
+                      (global.set $uc_n_chkh (i32.add (global.get $uc_n_chkh) (i32.const 1)))))))))
           ;; CHK; full record; branch: the record goes first
           (if (i32.and (i32.eqz (local.get $f)) (call $uc_chk_rec_full (local.get $nx)))
             (then
@@ -8035,7 +8117,9 @@
                   (global.set $uc_n_chkf (i32.add (global.get $uc_n_chkf) (i32.const 1)))))
               (global.set $uc_nops (i32.sub (global.get $uc_nops) (i32.const 1)))
               (local.set $w (i32.add (local.get $w) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+              (local.set $prev (i32.const 0))
               (br $l)))))
+      (local.set $prev (i32.load (local.get $r)))
       (if (i32.ne (local.get $w) (local.get $r))
         (then (memory.copy (local.get $w) (local.get $r) (local.get $len))))
       (local.set $w (i32.add (local.get $w) (local.get $len)))
@@ -8907,6 +8991,7 @@
   ;; 2 of the fused, those with a flag record moved ahead of the check
   (func (export "uop_opt2_stat") (param $k i32) (result i32)
     (if (i32.eq (local.get $k) (i32.const 2)) (then (return (global.get $uc_n_chkrec))))
+    (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uc_n_chkh))))
     (select (global.get $uc_n_coarse) (global.get $uc_n_chkf) (local.get $k)))
   ;; C2's bounds (--uop-c2=COPIES[:INSNS]): peeled iterations per program
   ;; (0-8) and copies x loop instructions. Programs compiled from now on.

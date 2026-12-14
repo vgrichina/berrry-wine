@@ -227,11 +227,13 @@
   ;; by the lowering; everything a running program or the installer needs
   ;; besides its code lives in the top $UOP_TAIL bytes. The defaults are the
   ;; main arena's; $uop_set_arena recomputes them.
-  (global $UOP_TAIL i32 (i32.const 0x00022000))
+  (global $UOP_TAIL i32 (i32.const 0x00023000))
   (global $uop_arena      (mut i32) (region.addr $UOP_ARENA 0))
-  (global $uop_code_bytes (mut i32) (i32.const 0x000DE000))
-  (global $uop_temps_off  (mut i32) (i32.const 0x000DE000)) ;; 4096 x 4 bytes
-  (global $uop_wins_off   (mut i32) (i32.const 0x000E2000)) ;; 1024 x 16 bytes, unused by compiled programs (each owns its slots)
+  (global $uop_code_bytes (mut i32) (i32.const 0x000DD000))
+  (global $uop_temps_off  (mut i32) (i32.const 0x000DD000)) ;; 4096 x 4 bytes
+  ;; 1024 x 16 bytes unused by compiled programs (each owns its slots), then
+  ;; the 4KB integer TLB at +0x4000 (section 55)
+  (global $uop_wins_off   (mut i32) (i32.const 0x000E1000))
   (global $uop_map_off    (mut i32) (i32.const 0x000E6000)) ;; 1024 sets x 4 ways x {eip, pc}
   ;; The map's bytes and its set hash's shift: 0x8000 and 22 (1024 sets) up to
   ;; the 3MB arena; a mapped arena (§47) doubles the sets per doubling past it.
@@ -405,11 +407,14 @@
   ;;   0x4 COARSE (opt-in, never default): a forward branch spends its block
   ;;       without a check; only back edges check. Batches end at other
   ;;       instructions than threaded code's, so not exact against it.
+  ;;   0x8 CHKH: CHK x; pure ops into temps x never reads; branch becomes
+  ;;       the pure ops then the fused branch (07e $uc_chk_fuse; section 55)
+  ;;   0x10 TLB256: the integer TLB has 256 entries, hashed (section 55)
   ;;   0x20 PALF (opt-in): indexed-color palette blitters as one service op
   ;;       each, 161 PALETTE32 / 162 PALETTECOUNTED (07e
   ;;       $uc_mark_palette_edges; branch clock only, not with M2 or
   ;;       aggressive stack; docs/design/uop-optimizer-pipeline.md 10.16)
-  (global $uop_opt2 (mut i32) (i32.const 0x1))
+  (global $uop_opt2 (mut i32) (i32.const 0x19))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under
   ;; 0x2 would skip it, so every program and verdict of this instance goes.
@@ -990,16 +995,25 @@
   ;; A re-guard that proved a whole 64KB block (the common case on
   ;; Spelunky: 16.0 pages per re-guard, docs/design/uop-optimizer-pipeline.md
   ;; 10.8) leaves {block|1, delta, rw, epoch} in a 16-entry direct-mapped
-  ;; table in this arena's windows area (+0x2E00, block bits 16-19). A later
+  ;; table in this arena's windows area (+0x4000 since section 55). A later
   ;; window miss in $uop_fast whose block is there, proved under the current
   ;; $UOP_WIN_EPOCH and for writes if the slot writes, installs that window
   ;; and re-runs the op without leaving $uop_fast. The proof is the one
   ;; $uop_reguard_wide would make again: everything it read bumps the epoch.
   (global $uop_tlb_fills (mut i32) (i32.const 0))
   (global $uop_tlb_hits (mut i32) (i32.const 0))
+  ;; Section 55: the table is 256 entries at +0x4000 of the windows area,
+  ;; indexed by block bits 16-23 xor 24-31 under --uop-opt2 0x10 (TLB256);
+  ;; without the bit 16 entries on bits 16-19, as before. $uop_flush_all
+  ;; sets the masks from $uop_opt2 when it clears the table.
+  (global $uop_tlb_mask (mut i32) (i32.const 0xFF0))
+  (global $uop_tlb_mask2 (mut i32) (i32.const 0xFF0))
   (func $uop_tlb_slot (param $ga i32) (result i32)
     (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off))
-             (i32.add (i32.const 0x2E00) (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (i32.const 0xF0)))))
+             (i32.add (i32.const 0x4000)
+               (i32.xor (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (global.get $uop_tlb_mask))
+                        (i32.and (i32.shr_u (local.get $ga) (i32.const 20)) (global.get $uop_tlb_mask2))))))
+
   (func (export "uop_tlb_stat") (param $k i32) (result i32)
     (if (i32.eqz (local.get $k)) (then (return (global.get $uop_tlb_fills))))
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_tlb_hits))))
@@ -5202,7 +5216,9 @@
                             (i32.eqz (global.get $uwc_on))))
         (then
           (local.set $t (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off))
-            (i32.add (i32.const 0x2E00) (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (i32.const 0xF0)))))
+            (i32.add (i32.const 0x4000)
+              (i32.xor (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (global.get $uop_tlb_mask))
+                       (i32.and (i32.shr_u (local.get $ga) (i32.const 20)) (global.get $uop_tlb_mask2))))))
           (if (i32.and
                 (i32.and (i32.eq (i32.load (local.get $t)) (i32.or (i32.and (local.get $ga) (i32.const 0xFFFF0000)) (i32.const 1)))
                          (i32.eq (i32.load offset=12 (local.get $t)) (i32.load (global.get $UOP_WIN_EPOCH))))
@@ -5923,8 +5939,10 @@
     (memory.fill (call $uop_icg_slot (i32.const 0)) (i32.const 0) (i32.const 2048))
     (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x3C00))
                  (i32.const 0) (i32.const 1024))
-    (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x2E00))
-                 (i32.const 0) (i32.const 256))
+    (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x4000))
+                 (i32.const 0) (i32.const 0x1000))
+    (global.set $uop_tlb_mask (select (i32.const 0xFF0) (i32.const 0xF0) (i32.and (global.get $uop_opt2) (i32.const 0x10))))
+    (global.set $uop_tlb_mask2 (select (i32.const 0xFF0) (i32.const 0) (i32.and (global.get $uop_opt2) (i32.const 0x10))))
     (global.set $uop_icg_retire (i32.const 0))
     (global.set $uop_strike_ev (i32.const 0)))
 
@@ -6179,12 +6197,12 @@
     (global.set $uop_map_bytes (i32.shl (i32.const 0x8000) (i32.sub (i32.const 22) (global.get $uop_map_shift))))
     (global.set $uop_code_bytes
       (i32.sub (local.get $size)
-        (i32.add (i32.add (i32.add (i32.const 0xC000) (global.get $uop_map_bytes))
+        (i32.add (i32.add (i32.add (i32.const 0xD000) (global.get $uop_map_bytes))
                           (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12)))
                  (global.get $UOP_STARTS_BYTES))))
     (global.set $uop_temps_off (global.get $uop_code_bytes))
     (global.set $uop_wins_off (i32.add (global.get $uop_code_bytes) (i32.const 0x4000)))
-    (global.set $uop_map_off (i32.add (global.get $uop_code_bytes) (i32.const 0x8000)))
+    (global.set $uop_map_off (i32.add (global.get $uop_code_bytes) (i32.const 0x9000)))
     (global.set $uop_ranges_off (i32.add (global.get $uop_map_off) (global.get $uop_map_bytes)))
     (global.set $uop_cwmap_off (i32.add (global.get $uop_ranges_off)
                                         (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12))))

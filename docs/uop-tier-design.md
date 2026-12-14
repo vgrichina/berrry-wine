@@ -9415,6 +9415,192 @@ the same protocol (`--no-uop-qsort` / `--uop-qsort` / null, 3 reps):
     as CHKF programs, so the gain on today's main may be somewhat smaller.
   - The rebased build passes `test-qsort-fold` exactly.
 
+## 55. The condition op hoisted into the fused budget branch, a 256-entry integer TLB, and the qsort frame ceiling (2026-12-14)
+
+§52 and §54 left three levers. This section measured all three. Two of
+them land default-on as new `--uop-opt2` bits, so the default is now
+**0x19**. The third is a measured ceiling with no change.
+
+### 55.1 CHKH (`--uop-opt2` 0x8): the condition op goes ahead of the check
+
+§52.2 left `CHK x; ANDI t, eax, 0xff; BEQ t, k` unfused: the ALU op that
+computes a Jcc's condition sits between the check and its branch.
+
+`$uc_chk_fuse` (07e) now moves up to 3 *pure* ops ahead of the check, and
+then fuses CHK with the branch exactly as §52 does. The full record of
+§52's CHK-record-branch form may also sit between them, and stays in its
+place after the pure ops. A pure op (`$uc_chk_pure`) only computes its
+first argument, and that argument is a temp. It reads registers, temps and
+constants. It touches no memory, no flags and no exit. The pure ops are:
+- 1-12 (MOVI..SARI), 20 MERGE8L and 32 LEA;
+- 41-50 (ORI..MERGE8H), 54 SLTU, 60 EXTH and 61 SLT.
+
+**Why it is exact.** The only path that differs is the budget exit. There
+the hoisted ops have run before the stub instead of not at all.
+- Guest state does not change: they write only temps.
+- The stub cannot see those temps. `$uc_stub_reads` scans stub x's items,
+  from its label to the next stub label (kind 5), for the temp's name, and
+  any match refuses the hoist. Temps get one slot per distinct name
+  (UC_HM_TEMP), so a name that does not appear is a slot the stub does not
+  read.
+- Stubs are flushed after the program body. A stub whose label is not
+  ahead of the compaction point is also refused, so the scan never reads
+  items that have already moved.
+- No hoist after 143 XSWSAHF. 07d's X87CB matches 143, CHK, ANDI,
+  BNEZ/BEQZ in that order, and keeps it.
+
+**What the tests show.** test-uop-compiler, test-uop-opt-identity,
+test-uop-context-flags, test-uop-pushpop-fuzz, test-mmx-x87-lazy-fuzz and
+test-uop-sse-fuzz all pass with the `$uc_stub_reads` refusal disabled. The
+compiler test's program-arena digest is identical with and without the
+refusal: in that corpus no CHK stub names a temp. The refusal is a static
+guard, and no test has seen it fire.
+
+A sabotage that let pure ops write guest registers also passed
+test-uop-compiler. Because the passes are not sensitive to the guard, the
+proof above rests on the scan and not on the tests.
+
+### 55.2 TLB256 (`--uop-opt2` 0x10): 256 hashed entries for §51's integer TLB
+
+§51.1 counted 8.37 M of UT2003's 19.98 M window-miss arrivals as slot
+conflicts in the 16-entry direct-mapped table, and the windows area had no
+room left. The arena tail (`$UOP_TAIL`, `$uop_set_arena`) grows by 4 KB:
+- the windows area is now 0x5000 bytes;
+- the TLB is 256 × 16 bytes at windows+0x4000;
+- the main 1 MB arena's code area shrinks from 0xDE000 to 0xDD000 bytes
+  (test-uop-opt's layout assertion follows it);
+- the map moves to code+0x9000.
+
+The slot index is block bits 16-23 xor bits 24-31 (`$uop_tlb_slot`, and
+the same inline formula in `$uop_fast`'s miss path). It uses the masks
+`$uop_tlb_mask` and `$uop_tlb_mask2`, which `$uop_flush_all` sets from the
+bit when it clears the table. Without 0x10 the masks give the old 16 slots
+on bits 16-19. The entry still holds `block|1`, so a collision is a miss,
+never a wrong hit.
+
+Pinball smoke (600 batches, same frame and API calls): TLB fills fell from
+4037 to 517 and re-guards from 4068 to 547.
+
+### 55.3 Results
+
+Box (Boat x86-64), 3 interleaved reps under `node --predictable`, perf
+`instructions:u` over the window only. Each game uses one snapshot made on
+this build with `--snapshot-retranslate --branch-clock`. The arms are:
+
+| arm | `--uop-opt2` |
+|---|---|
+| b (before) | 1 |
+| h | 9 (+CHKH) |
+| t | 0x11 (+TLB256) |
+| n (new default) | 0x19 |
+| z | 0x19 again (null) |
+
+Every arm of every game has the same frame hash, blocks and API calls.
+The numbers are medians and the change is against b.
+
+| game | b G insns | h | t | n | z vs n |
+|---|---|---|---|---|---|
+| Caesar III | 35.25 | −1.63% | −0.07% | **−1.70%** | 0.00% |
+| Deus Ex demo | 260.33 | −0.19% | −0.54% | **−0.76%** | +0.00% |
+| UT2003 | 145.56 | −0.13% | −0.60% | **−0.70%** | +0.01% |
+| StarCraft | 74.71 | −0.64% | −0.07% | **−0.68%** | −0.00% |
+| Spelunky Classic | 483.81 | −0.06% | −0.23% | **−0.29%** | +0.05% |
+| GTA III | 68.27 | −0.08% | −0.05% | −0.17% | +0.05% |
+| Unreal SE | 1148.38 | −0.02% | −0.14% | −0.16% | −0.00% |
+| Spelunky HD | 112.20 | −0.09% | −0.13% | −0.09% | −0.07% |
+| Heroes III | 140.15 | −0.01% | −0.01% | −0.02% | −0.00% |
+
+- **CHKH** carries Caesar III and StarCraft, which have the most CHK-then-ALU
+  triples (§52.2: 4.35% and 2.52% of µops).
+- **TLB256** carries Deus Ex and UT2003, the two big-working-set Unreal
+  engine games.
+- **Small changes.** Heroes III, Spelunky HD and GTA III move by less than
+  their null arm, so those changes are noise. GTA III's windows are not
+  repeatable (§54.5): one b rep reads 68.84 G.
+
+**The production block clock.** A separate snapshot without
+`--branch-clock`, arms b, n and z, 2 reps:
+
+| game | b G insns | n | z vs n |
+|---|---|---|---|
+| Spelunky Classic | 43.67 | **−2.89%** | (one z rep 44.44 G) |
+| Caesar III | 36.23 | **−1.49%** | +0.01% |
+| UT2003 | 142.67 | **−1.34%** | −0.02% |
+| Deus Ex demo | 247.35 | **−0.58%** | −0.00% |
+| StarCraft | 75.15 | **−0.49%** | 0.00% |
+| Unreal SE | 1036.67 | −0.18% | −0.00% |
+| Spelunky HD | 94.39 | −0.09% | +0.00% |
+| Heroes III | 107.96 | −0.01% | −0.01% |
+| GTA III | 49.86 | (−0.47%) | −0.00% |
+
+The frames are identical in every game. In every game but GTA III the
+blocks and API calls are identical too.
+
+**GTA III on the block clock.** Arms with TLB256 run 0.09% fewer blocks
+(40599418 against 40635252) and make 24 fewer API calls. The frame is the
+same, and the arms are repeatable among themselves. A follow-up run of
+single arms shows the bit responsible:
+- h (CHKH only) and opt2=0 match b's work;
+- t (TLB256 only) matches n's work.
+
+That clock charges by decode history (§54.3). A window miss that the TLB
+now serves inside `$uop_fast`, without leaving the program, moves where
+that clock ends some batches. So its instruction delta is not same-work
+and is shown in parentheses. On the branch clock GTA III's work is
+identical in every arm.
+
+### 55.4 Native code
+
+`tools/wasm-native.js` on the box (x86-64; jsvu V8 TurboFan and
+SpiderMonkey Ion), base against this build:
+
+| function | V8 bytes | SM bytes | V8 frame refs | SM frame refs |
+|---|---|---|---|---|
+| `$uop_fast` | 26560 → 26560 | 27766 → 27782 | 210 → 214 | 509 → 510 |
+| `$uc_chk_fuse` | 3008 → 4928 | 1097 → 1573 | | |
+| `$uop_flush_all` | 3008 → 3008 | 410 → 461 | | |
+
+- The TLB's inline hit path costs two global loads and a xor. It adds no
+  spill.
+- `$uop_fast` stays call-free (test-uop-fast-callfree).
+- arm64 was not disassembled: the laptop was under a quiet request.
+
+### 55.5 The qsort frame (§54.4): a ceiling, no change
+
+perf record of the UT2003 window (n arm, `--perf-basic-prof`, 560 K
+samples of `instructions:u`):
+- `$uop_fast` is 51.4%;
+- `$th_qsort` is 1.07%;
+- `$qs_swap` and `$qs_cmp_after` are each below 0.17%.
+
+A third of `$th_qsort`'s V8 instructions touch the frame. On x86-64,
+SpiderMonkey's do too: 2624 of 4767 instructions reference `%rbp`/`%rsp`.
+§54.4's arm64 count of 2 `[sp]` references missed them, because SM's arm64
+frame goes through x28.
+
+Removing every frame access would save at most about 0.35% of UT2003's
+instructions, and a restructured generator would remove only part of them.
+`tools/gen-qsort-fold.js` is unchanged.
+
+### 55.6 Exactness tests
+
+The A/Bs ran on cf65fec57 plus this change. On the box at the default
+0x19, both that build and the one rebased onto 904568c77 (with §56's
+PALF) pass:
+- test-uop-fast-callfree (8904 and 8908 wasm instructions, no calls) and
+  test-uop-compiler;
+- test-uop-opt (55 arms × 2 clocks, with the new layout constant) and
+  test-uop-opt-identity;
+- test-uop-evict and test-uop-evict-strikes;
+- test-uop-sse-fuzz, test-mmx-x87-lazy-fuzz and test-uop-pushpop-fuzz;
+- test-uop-context-flags and test-qsort-fold.
+
+On the rebased build, a 600-batch pinball run under `--uop-opt2=1` and
+under 0x19 gives the same frame and 38252 API calls in both, with
+chkh=30.
+
+Evidence: `scratch/runs/20261214T0700Z-ut-next/`.
+
 ## 56. Palette blitters as service ops: Heroes III's map pan, opt-in (`--uop-opt2 0x20`, 2026-12-14)
 
 Heroes III draws its adventure map with two 8-bit to 16-bit palette loops.
