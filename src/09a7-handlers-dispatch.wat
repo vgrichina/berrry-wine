@@ -7685,17 +7685,16 @@
       (then (i32.store (i32.add (local.get $e) (i32.const 4)) (i32.const 0))))
     (call $iocp_unlock))
 
-  ;; Finish one overlapped request on a bound file handle: publish the byte
-  ;; count into the OVERLAPPED the guest supplied and queue the completion.
-  ;; Returns 1 when a completion was queued, 0 when this handle is bound to no
-  ;; port (in which case the caller must complete the call synchronously, as
-  ;; Win32 does for a file opened without FILE_FLAG_OVERLAPPED).
+  ;; Finish one overlapped request on a bound file handle: publish status and
+  ;; bytes, signal the actual event, and queue unless hEvent bit 0 suppresses
+  ;; port notification. Return 1 for a handled bound request even when its
+  ;; packet is suppressed, 0 when no live port association was found.
   ;;
   ;; $status is the NTSTATUS written to OVERLAPPED.Internal: 0 for success,
-  ;; 0xC0000011 (STATUS_END_OF_FILE) for a short read at EOF.
+  ;; 0xC0000011 (STATUS_END_OF_FILE) for a read starting at/past EOF.
   (func $iocp_complete_overlapped (param $handle i32) (param $overlapped i32)
       (param $bytes i32) (param $status i32) (result i32)
-    (local $e i32) (local $idx i32) (local $key i32) (local $generation i32)
+    (local $e i32) (local $idx i32) (local $key i32) (local $generation i32) (local $event i32)
     (call $iocp_lock)
     (local.set $e (call $iocp_assoc_find_locked (local.get $handle)))
     (if (i32.eqz (local.get $e)) (then (call $iocp_unlock) (return (i32.const 0))))
@@ -7712,8 +7711,14 @@
     (call $iocp_unlock)
     (if (local.get $overlapped)
       (then
+        (local.set $event (call $gl32 (i32.add (local.get $overlapped) (i32.const 16))))
         (call $gs32 (local.get $overlapped) (local.get $status))
         (call $gs32 (i32.add (local.get $overlapped) (i32.const 4)) (local.get $bytes))))
+    ;; Host event signaling and guest accesses stay outside the port lock.
+    (if (i32.and (local.get $event) (i32.const -2))
+      (then (drop (call $host_set_event (i32.and (local.get $event) (i32.const -2))))))
+    (if (i32.and (local.get $event) (i32.const 1))
+      (then (return (i32.const 1))))
     (call $iocp_lock)
     (if (i32.and
           (i32.eq (i32.load (call $iocp_generation (local.get $idx))) (local.get $generation))
