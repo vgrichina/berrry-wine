@@ -96,6 +96,24 @@ async function main() {
       const send = options.send;
       options.send = async command => { const r = await send(command); terminal = Error('guest terminal'); return r; };
     }, (r, requests) => { assert(!r.pass); assert.match(r.error, /guest terminal/); assert.equal(requests.length, 1); });
+    await runPeer('frame-stop', 1, options => {
+      let callbacks = 0;
+      options.onFrame = async row => {
+        assert(Object.isFrozen(row)); assert.equal(row.status, 'captured');
+        assert.equal(PNG.sync.read(fs.readFileSync(row.path)).data[0], callbacks * 31);
+        callbacks++; await delay(10); return callbacks === 2;
+      };
+    }, (r, requests) => {
+      assert(r.pass, r.error); assert.equal(r.stopped, true); assert.equal(requests.length, 2);
+      assert.equal(fs.readdirSync(path.join(base, 'frame-stop')).length, 2);
+    });
+    await runPeer('frame-cancel', 1, options => {
+      const controller = new AbortController(); options.signal = controller.signal;
+      options.onFrame = () => { controller.abort(); return true; };
+    }, (r, requests) => { assert(!r.pass); assert.match(r.error, /cancelled/); assert.equal(requests.length, 1); });
+    await runPeer('frame-reject', 1, options => {
+      options.onFrame = () => { throw Error('mismatched frame'); };
+    }, (r, requests) => { assert(!r.pass); assert.match(r.error, /mismatched frame/); assert.equal(requests.length, 1); });
     const sentinel = path.join(base, 'occupied'); fs.mkdirSync(sentinel); fs.writeFileSync(path.join(sentinel, 'keep'), 'foreign');
     assert.throws(() => createStartupFrames({ send() { throw Error('contact'); }, directory: sentinel, deadline: Date.now()+1000 }), /EEXIST/);
     assert.equal(fs.readFileSync(path.join(sentinel, 'keep'), 'utf8'), 'foreign'); cases++;

@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 // retries or process ownership here. The owner must retire its writer on failure.
 function createStartupFrames({ send, directory, deadline, signal, count = 40,
   intervalMs = 250, durationMs = 10000, maxFrameBytes = 1572864,
-  maxBytes = 64 * 1024 * 1024, scopeError = () => null }) {
+  maxBytes = 64 * 1024 * 1024, scopeError = () => null, onFrame }) {
   for (const [name, value, limit] of [['count', count, 48],
     ['intervalMs', intervalMs, 12000], ['durationMs', durationMs, 12000],
     ['maxFrameBytes', maxFrameBytes, 64 * 1024 * 1024],
@@ -17,7 +17,7 @@ function createStartupFrames({ send, directory, deadline, signal, count = 40,
     if (!Number.isSafeInteger(value) || value <= 0 || value > limit)
       throw new TypeError('invalid ' + name);
   }
-  if (typeof send !== 'function' || !Number.isFinite(deadline) || deadline <= Date.now() ||
+  if (typeof send !== 'function' || (onFrame !== undefined && typeof onFrame !== 'function') || !Number.isFinite(deadline) || deadline <= Date.now() ||
       (count - 1) * intervalMs >= durationMs || count * maxFrameBytes > maxBytes)
     throw new TypeError('invalid sender, deadline or capture envelope');
   directory = path.resolve(directory);
@@ -106,6 +106,14 @@ function createStartupFrames({ send, directory, deadline, signal, count = 40,
         } finally { fs.closeSync(fd); }
         bytes += size;
         Object.assign(row, { status: 'captured', captureBatch: value.batch, fileMtimeNs: String(info.mtimeNs), bytes: size });
+        // The caller can inspect a validated frame serially before the next
+        // capture. Only an explicit true requests successful early completion.
+        if (onFrame) {
+          const stopped = await Promise.race([Promise.resolve().then(() => { check(end); return onFrame(Object.freeze({ ...row })); }), stop]);
+          check(end);
+          if (stopped === true)
+            return { pass: true, stopped: true, rows, bytes, elapsedMs: performance.now() - start };
+        }
       }
       check(end);
       return { pass: true, rows, bytes, elapsedMs: performance.now() - start };
