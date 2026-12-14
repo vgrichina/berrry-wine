@@ -370,3 +370,100 @@ all-output preflight launcher. Native process discovery remains sampled.
 No original retry, browser run, CI, Windows parity or remote box is claimed
 (box ID/state/expiry/stop receipt/watchdog all null). The closed 5776 startup
 UNKNOWN, its frozen-setting limitation, and Outwars 5764 UNKNOWN are unchanged.
+
+## Immediate ready-frame CLI scope, 5848 (2026-12-14): hut UNKNOWN
+
+Run `scratch/runs/populous-early-menu-20261214T5848/` launched exactly one
+new original after its authored prerequisite passed. The controller watched
+the public ready line before spawn and requested PNG without waiting for
+operator review. Its first public capture was **batch 6**, at file-write time
+10:28:12.327969713 UTC: a blank teal 640×480 surface. Ready was observed at
+10:28:12.299; the receipt completed at 10:28:12.334. The immediately following
+public timing observation was batch 8, cached guest tick 3177, service clock
+3377 ms, host time 10:28:12.333. This is a sequential sample two batches after
+the PNG; the cached tick can lag guest readers. It is not a simultaneous
+clock/frame measurement.
+
+The next reviewed capture was batch 26,964, file-write time 10:28:27.784887020,
+15.457 seconds after the first PNG. It already showed an attract-style world
+without mission HUD. There was no visible ROLLING DEMO label in this image;
+its precise game mode is not independently established. No main menu, owned
+Brave, Hut control or white Plan was observed. Thus the delay to the **first**
+capture was removed, but a sustained startup/menu observation window was not
+obtained: operator/tool review still left this later gap. No gameplay input,
+Escape, camera move, unit command, building selection or placement was sent.
+The final neutral image at batch 63,733 still lacked construction controls.
+Hut and construction remain **UNKNOWN**, with zero gestures and placements;
+before/during/after placement images and cursor-aligned menu input evidence do
+not exist. No game API defect was demonstrated, and there was no retry.
+
+The prerequisite used the exact planned startup observer, per-isolate recorder,
+checked GitVFS and maintained CLI Worker observer, followed by the authored
+entry. The unchanged 3000 ms desktop handshake established one authority,
+two clients and namespace service. Missing and truncated inherited inventories
+rejected before entry. Six independent ledger/claim hashes and distinct
+identities were checked before parent exit and again outside it; all five
+Workers had actual exits and terminate-promise joins. Loading terminals say
+`consumption-complete`, not Worker exit 0. One parent Git batch and zero Worker
+Git batches were required. A small authored PNG surface used the maintained
+public control transport and the same ready-frame controller; its receipt
+completed eight milliseconds after ready observation. This exercised transport
+and PNG capture, not the original game's menu timing. No timeout or product
+loader behavior was changed. Output-role collision controls spawned no child;
+the positive control had actual exit, close and both EOFs.
+
+Canonical source was LOCAL unpublished committed main
+`4c6e9e0e4e7a69e2a0c7f4189b7d1f099304f32e`. A fresh compile consumed 171
+committed inputs and produced the 2,840,983-byte module SHA-256
+`7e13f829ff1a5c01b8b64212a365163d9ba2d643b23b640843106fa9ec903388`.
+The recorded runtime rows match 143 committed host inputs, this module,
+105 original-file reads including EXE/WEANETR/QMixer/SFMAN32, and 48 physical
+PNG/font read rows. All 108 physical PNG/font inputs were independently pinned
+before compile, authored gate and original launch; unknown physical sources
+would reject. The separate Node 24.22.1 PATH-locked physical-tree full build
+and checked PE caller gate passed; that cached physical module is not the
+canonical candidate. No production source was edited.
+
+There is an additional runtime custody limitation: the named-event authority
+and client had **empty terminal consumption ledgers** after forced termination.
+The reused recorder adapter finalized desktop module loading only; the authored
+desktop/PNG gate did not cover this different service-loading boundary. Parent
+and desktop records remain readable and pinned, and all four runtime Workers
+have independent actual exit 1 plus terminate joins. Full runtime consumption
+across every isolate is nevertheless unproven. Empty files were preserved,
+not repaired or reclassified. This gap was found during closure review, and
+the original was not repeated. Recorded-row pin verification does not close it.
+
+Archive SHA-1 `abf9dcba52eac145ae5a893565ec0061c88b6210` and all 385 extracted
+files matched a fresh static extraction before launch and remained unchanged
+afterward, including configuration/save payloads. Extras stayed zero; no
+installer, terms acceptance, candidate/config/save/generated write or copyback
+occurred. The run-only manifest and original registered registry values were
+used. Guide I.V/I.VI supplied the Brave → building icon → white Plan → one
+placement route; its controls were not exercised. All 23 files in the five
+retained Windows 98 oracle groups remained unchanged.
+
+Admission took weighted slot 1 with 512 MiB registered memory, normal running
+service-clock defaults at 5000 blocks/s, cooperative threads and default CLI
+rendering/audio. There was no freeze, clock/tick/rate override, scaling,
+snapshot or attract patch. The fixed primary/cleanup bounds were 600/30 seconds
+at both native boundaries. Normal public CLI quit closed guest PID
+2259186/start 107012437 and outer PID 2259175/start 107012424 after about
+50.5 seconds, both exit 0, actual close and both EOFs, without deadline or
+signal termination. Native receipts report no tracked leaks; both PIDs are
+absent and the owned slot descriptor was closed. Final public observations
+show physical input up, buttons 0, keys empty, host queue 0 and DI head=tail=0.
+This is process-exit memory lifetime, without separate Stop/renderer/audio ACK.
+Native process discovery is sampled. Missing ole32/shell32 file warnings are
+retained; no trap or API defect is attributed to them.
+
+Preparation's first compiler command omitted the recorder-directory setting
+and exited before compilation; the corrected fresh preparation passed. The
+first evidence verifier had a CommonJS `module` identifier collision; later
+receipt enumeration encountered its own pending receipt and an intentional
+pre-spawn collision sentinel. Those review failures were preserved; final
+verification selects actual closed native scopes. They caused no game replay.
+The known publication obstruction is recorded separately. No CI, performance,
+Windows/browser parity, audible correctness or remote box is claimed (box
+ID/state/expiry/stop receipt/watchdog all null). Healthy 5796 remains closed
+and hut UNKNOWN; parked Outwars scopes are untouched.
