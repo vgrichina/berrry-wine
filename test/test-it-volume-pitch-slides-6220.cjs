@@ -85,11 +85,11 @@ function suite(r=renderer,va=voice){
  {const p=make({speed:3,rows:[[slide(109,60,1,19,0x61)],[slide(115,null,null,19,0)]]}),o=p.render(1280);assert.deepEqual(plain(periods(o)),[2880,2896,2912,2928,2928,2912,2896,2880]);}
  // Q changes volume/cursor independently from base pitch.
  {const p=make({rows:[[slide(109,60,1,17,0x91)]]}),o=p.render(480);assert.deepEqual(plain(periods(o)),[2880,2896,2912]);assert.deepEqual(plain(o.events.map(e=>fg(e).volume)),[64,64,64]);}
- // Unsupported combinations and volume H remain atomic before defaults/RNG.
+ // Unsupported combinations and undefined volume bytes remain atomic before defaults/RNG.
  for(const [cmd,param]of [[7,4],[12,0],[9,0x11],[18,0x12],[25,0x12],[15,1],[16,1],[24,32],[19,0x30],[19,0xa0],[19,0x80]]){
   const f=decode(moduleBytes()),a=va.createVoiceState(f.header,f.samples,{effects:true});a.advance([tick(0,0,[event(slide(null,60,1))])]);const b=plain(a.getState());assert.throws(()=>a.advance([tick(1,0,[event(slide(109,67,2,cmd,param))])]),e=>e.code==='UNSUPPORTED');const after=plain(a.getState());after.status=b.status;assert.deepEqual(after,b);
  }
- for(const col of [125,127,203,212]){const f=decode(moduleBytes()),a=va.createVoiceState(f.header,f.samples,{effects:true});assert.throws(()=>a.advance([tick(0,0,[event(slide(col,60,1))])]),e=>e.code==='UNSUPPORTED');}
+ for(const col of [125,127]){const f=decode(moduleBytes()),a=va.createVoiceState(f.header,f.samples,{effects:true});assert.throws(()=>a.advance([tick(0,0,[event(slide(col,60,1))])]),e=>e.code==='UNSUPPORTED');}
  {const f=decode(moduleBytes()),a=va.createVoiceState(f.header,f.samples);assert.throws(()=>a.advance([tick(0,0,[event(slide(109,60,1))])]),e=>e.code==='UNSUPPORTED');}
  // Rebuild/chunk/reset frontiers with pending SD and live NNA.
  for(const ramp of [false,true])for(const frontier of [1,801,959,960,961,1121]){const o={nna:[1,1],rows:[[slide(109,60,1)],[slide(119,64,2)],[slide(105,60,1,19,0xd1)],[slide(null)]]},a=make(o,{ramp}),b=make(o,{ramp});a.render(frontier);b.render(1);if(frontier>1)b.render(frontier-1);assert.deepEqual(plain(a.getState()),plain(b.getState()));assert.deepEqual(plain(a.render(512)),plain(b.render(512)));a.reset();b.reset();assert.deepEqual(plain(a.render(777)),plain(b.render(777)));}

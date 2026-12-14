@@ -178,7 +178,7 @@ if(require.main===module) {
     ['K dispatch','c.command = e.command === 11 ? 11 : 4;','c.command = 4;'],
     ['D tick','if (c.command === 4 || c.command === 11)','if (c.command === 4)'],
     ['double slide','clamp(v.volume + delta, 0, 64)','clamp(v.volume + delta * (c.command === 11 ? 2 : 1), 0, 64)'],
-    ['double phase','(c.phase + c.speed) & 63','(c.phase + c.speed * (c.command === 11 ? 2 : 1)) & 63'],
+    ['double phase','e.phase = c.phase; e.waveform = c.waveform;\n            if (!first || !old) c.phase = (c.phase + c.speed) & 63;','e.phase = c.phase; e.waveform = c.waveform;\n            if (!first || !old) c.phase = (c.phase + c.speed * (c.command === 11 ? 2 : 1)) & 63;'],
     ['K note reset','if (c.command !== 11) c.phase = 0;','c.phase = 0;'],
     ['fine priority','if (lo === 15 && hi)','if (lo === 15 && hi && hi !== 15)'],
     ['tick0','else if (!first || hi === 15 || lo === 15)','else if (!first)'],
