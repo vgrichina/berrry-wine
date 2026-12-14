@@ -63,7 +63,7 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
     assert.deepEqual([x.v.pan,x.v.pan256],pans[volume]);assert.equal(x.v.randomPan,0);
     assert.equal(x.p.getState().voice.rng.draws,1);
   }
-  for(const [cmd,param] of [[24,128],[19,0x88],[19,0x91]])
+  for(const [cmd,param] of [[19,0x92],[19,0x9e],[19,0x9f]])
     assert.throws(()=>make({rows:[[cell(cmd,param,68,1)]]}).render(1),e=>e.code==='UNSUPPORTED');
   // New notes keep channel/default memory free of prior PPS. Every NNA has
   // its old identity/base/envelope; ONLY the established RP copy crosses.
