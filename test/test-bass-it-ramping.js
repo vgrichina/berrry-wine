@@ -63,7 +63,7 @@ async function publicSuite(module) {
     const {call,alloc,put,e}=a,raw=wire(),p=alloc(raw.length),path=alloc(64);put(p,raw);
     put(path,Buffer.from('C:\\ramp.it\0'));a.vfs.files.set('c:\\ramp.it',{data:Buffer.from(raw),attrs:32});
     assert.equal(call('BASS_Init',[-1,8000,0,0,0]),1);
-    for(const flag of [0x400,0x604,0x10000,0x80000000]) {assert.equal(call('BASS_MusicLoad',[1,p,0,0,raw.length,flag,8000]),0);assert.equal(call('BASS_ErrorGetCode'),20);}
+    for(const flag of [0x400,0x604,0x800000,0x80000000]) {assert.equal(call('BASS_MusicLoad',[1,p,0,0,raw.length,flag,8000]),0);assert.equal(call('BASS_ErrorGetCode'),20);}
     for(let tid=1;tid<=16;tid++) {
       const t=a.thread(tid);assert.equal(call('GetCurrentThreadId',[],t),tid);
       for(const file of [false,true]) {
