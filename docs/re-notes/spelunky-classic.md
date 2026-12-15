@@ -3355,3 +3355,113 @@ unqualified; no code commit is made. The pinned Node24 caller check passes.
 No Boat box was created (id/state/expiry/watchdog/stop receipt all null).
 The predecessor6360 rejected final-seal/temporary-cleanup compound remains
 untouched and unreconstructed; this run records only its own evidence.
+
+## Supersound linear-work eviction experiment (2026-12-15, worker6388)
+
+**Implemented and rejected: the tier policy changes a budget-state value.**
+No production optimization is published. Evidence is
+`scratch/runs/spelunky-mixer-fast-20261215T6388/`; source is pinned to
+`1317d71a54fefeb3f4238068ee4539c7151c46ec`, including the register-service
+NaN correction. Original guest byte analysis and memory observation here
+serve emulator compatibility/performance only.
+
+The predecessor6368 manifest (669 files) and predecessor6364 manifest
+(240 files), their result hashes, and all listed sizes/SHA-256s authenticate.
+This preserves6364's original raw-script limitation; retrospective sealing
+does not prove a script was pinned before its historical execution. This
+run pins its own scripts, modules, fixture inventory and inputs before each
+accepted child. Supersound is188416 bytes, SHA-256
+`6b58ed998f71dd4b705c357f453607b93b00c157bcb27a826e0c2571655d2007`.
+Fresh live observations verify its actual base `0x862000`, original base
+`0x10000000`, and all331/256 bytes at mixer `0x8731b0`/clamp `0x87f28a`.
+
+### Actual refusal and concrete implementation
+
+The full-DLL original mixer compiles:120 x86 instructions,548 uops,2605
+words, no lowering decline. A new source-pinned SOFTWARE tutorial boot
+through batch29400 records, on internal2/Win32TID3,146 successful mixer
+compilations and146 arena evictions,10267 entries/81947 blocks, no poor-loop
+retirement and no compiler decline. Its dominant exit is the normal
+`0x8732fb` exit (10265 entries); the final head marker is dead1. The last
+four retired lifetimes have365/267/288/787 blocks, below the4096 block
+strike floor. Thus repeated arena eviction/strikes, rather than a missing
+x87 lowering or a measured per-head uop fraction, motivates this candidate.
+These are this boot's counts, not a replacement for6364's400-batch counts.
+
+The ignored candidate changes only `$uc_lower`, `$uc_exit_work` and
+`$uop_strike` in07e/07d. For a nontrace loop with one basic block, it assigns
+existing depth metadata the instruction index and reuses the trace exit
+work calculation. A consecutive one-block body has no internal branch;
+reaching instruction k retires at least k instructions. Natural completion
+of this original body earns120 conservative instruction credits. Strike
+accepts existing credited work at the existing4096 threshold as an
+alternative to blocks. Multiblock loops retain their old zero work. Guest
+lowering and every explicit float32 store/reload remain unchanged; no
+float64 value is retained across those round trips, and NaNs are not
+canonicalized. All noncode Wasm sections and all local declarations match;
+only those three function bodies differ. Candidate SHA-256 is
+`b82b0c8f0338aa161d93110ecb91deac162d82bf8e6867e8082768261241d080`.
+
+The self-contained generated eviction control executes a50-instruction
+loop for five trips. Original work0/blocks5 becomes dead1; candidate
+work50/blocks5 becomes marker0 at a genuine arena eviction (2868 evictions
+each). Original-byte mixer special648, finite504 and clamp891 comparisons
+pass the original fixture's architectural/data/stack/FPU/budget checks.
+An extended same-tier crossbuild comparison of648 special and504 finite
+pairs also matches all128 FPU bytes,32 bytes of80-bit image metadata,
+MMX64, GPR/flags/data/raw stack, steps, block budget and yield state.
+These passing controls do not establish that changing tier selection is
+exact.
+
+### Decisive budget counterexample
+
+`mixer-policy-budget-v3.cjs` uses original mixer bytes plus generated cold
+loops. It executes40 actual mixer entries:40 blocks, candidate work4800
+versus original work0. With explicit strike settings N=1/regime=0 and the
+ordinary4096 floor, real eviction takes5717 candidate/5719 original cold
+compilations. Candidate marker0 permits automatic recompilation through
+ordinary guest jumps; original marker1 prevents it. There is no manual
+compile/install after eviction. Over512 further entries, candidate records
+299 automatic tier entries/live1; original records zero/live0/dead1.
+
+The final identical seed1/CW037f/budget4 invocation ends with **steps253
+candidate versus254 original**. GPR/EIP/flags, raw stack, data, all128 FPU
+bytes,80-bit image metadata, MMX, last-run blocks, remaining block budget
+and yield state match. `policy-budget-v3-comparison.json` retains the raw
+inequality; fresh repeats reproduce both complete reports exactly. Separately,
+forced threaded versus forced tier execution on
+unchanged1317 already gives steps255 versus256 for54 of648 special
+fixture cases (first seed1/CW037f/budget4), even after initializing steps0.
+The new policy exposes this existing tier accounting difference; it does
+not satisfy the required preservation of every budget state. Same-tier
+crossbuild equality cannot excuse that failure. Earlier policy harnesses
+that flushed the tier during initialization, or never entered through a
+guest branch, are retained as insufficient controls and superseded by v3.
+
+### Live health, failures and qualification limits
+
+A strict-module snapshot is newly saved at tutorial29400. A fresh ordinary
+400-batch restore verifies loaded path/batch readiness, Win32TID3 work
++108104242 blocks and changing65536-byte music PCM. Win32TID2 remains
+suspended with zero work. Primary/native exit0, both EOFs, all observed
+Worker exits and termination joins are recorded. Start/end PNGs show
+movement/jumping in the tutorial; this is not a pure-gameplay perf entry.
+
+Two heavy WARP attempts remain UNKNOWN:400 batches timeout on the first
+25-batch request; the shorter8-batch attempt completes three single steps
+then times out on the fourth. Both scopes are canceled and close with
+native SIGKILL/both EOFs/no leaks; forced closure earns no Worker-join or
+complete-END claim. Their endpoints are retired, their partial logs are
+excluded, and trailing memory/footer state is never inferred from a MARK.
+A fresh2-batch attempt expires its75-second pair admission without a child;
+that is resource waiting, not a game regression. Prepared replay modules
+and an unused replay observer are not accepted replay evidence.
+
+Because exactness fails, there is no candidate whole-game memory/API/
+presents/work equivalence, complete-END qualification, canonical gameplay
+perf-suite entry, quiet A/B/null timing, instructions:u result, native
+V8/SpiderMonkey comparison or speedup claim. Only a source-pinned candidate
+compile was run; a full build is not claimed and no production code/test
+is committed. The pinned Node24 caller check is recorded separately in
+the run (PASS;16 string/template/comment call sites excluded). No Boat box is created (id/state/expiry/watchdog/stop receipt all
+null). Foreign WIP and the frozen6360 rejected compound remain untouched.
