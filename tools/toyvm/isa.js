@@ -392,8 +392,46 @@ const REGFILE_SEGB = REGFILE_BASE + 32;
 // code page and the arena where a live run keeps many chained programs at
 // once. Reserved here so the memory's size is one number every module agrees
 // on; nothing in L1 reads it.
-const UOP_TAIL_SIZE = 0x400000;
+// The optimizer's tables (uop-opt-wasm.js: a program's fast half while the
+// module's opt_* functions run a pass over it) are the last UOP_OPT_SIZE of
+// the tail, above the control page. A program too large for them runs that
+// pass in JS. 1 MB: the largest corpus program (Duke3D at loopfn) peaks at
+// 718 KB in constprop and 447 KB in forwardFlags (ninth round).
+const UOP_OPT_SIZE = 0x100000;
+const UOP_TAIL_SIZE = 0x400000 + UOP_OPT_SIZE;
 const MEM_PAGES = ((DEC_END + UOP_TAIL_SIZE + 0xFFFF) & ~0xFFFF) >> 16;
+const UOP_OPT = (MEM_PAGES << 16) - UOP_OPT_SIZE;
+// The µop tier's control page, the last 1M of that tail (the arena ends
+// where it starts): what uop-live.js asks at every slice and every entry,
+// kept where the module's own uop_* functions answer it (emit.js
+// UOP_CTL_FUNCS).
+//   +0   head count       +4  held-word pairs     +8  window list length
+//   +12  window slices    +16 jmp_syn's handler index
+//   +20  guard list length (UOP_ADDED)
+//   +24  the window list length at which uop_sample asks for a drain
+//        (UOP_SLIST_MAX, or less: uop-live.js ctlLimits.samples)
+//   HEADS  64 x [ip, codeBase, kind (0, 1 'w', 2 'd'), mask]
+//   KEEP   held blocks, [arena word index (-1: gone), head ip]
+//   SAMP   the window's ip samples, open addressing [ip + 1, count]
+//   SLIST  the SAMP slots in first-seen order (a JS Map's iteration order)
+//   ADDED  the code bits an entry's guard set, to take down after it
+//   IMG    each head's bytes as built: [ranges, bytes, (from, to) x ranges,
+//          snapshot bytes, compare bytes (0: an immediate read as a load)]
+const UOP_CTL_SIZE = 0x100000;
+const UOP_CTL = UOP_OPT - UOP_CTL_SIZE;
+const UOP_HEADS = UOP_CTL + 0x40;
+const UOP_HEADS_MAX = 64;
+const UOP_KEEP = UOP_HEADS + UOP_HEADS_MAX * 16;
+const UOP_KEEP_MAX = 1024;
+const UOP_SAMP = (UOP_KEEP + UOP_KEEP_MAX * 8 + 0xFFF) & ~0xFFF;
+const UOP_SAMP_SLOTS = 16384;
+const UOP_SLIST = UOP_SAMP + UOP_SAMP_SLOTS * 8;
+const UOP_SLIST_MAX = UOP_SAMP_SLOTS >> 1;
+const UOP_ADDED = UOP_SLIST + UOP_SLIST_MAX * 4;
+const UOP_ADDED_MAX = 0x10000;
+const UOP_IMG = UOP_ADDED + UOP_ADDED_MAX * 4;
+const UOP_IMG_END = UOP_CTL + UOP_CTL_SIZE;
+if (UOP_IMG + 0x40000 > UOP_IMG_END) throw new Error('isa: µop control page overflows');
 
 // Effective-address kinds, in ModRM rm order for mod != 11. Kind 8 is the
 // mod=00,rm=110 special case: a bare disp16 with no base at all.
@@ -420,6 +458,9 @@ const EA_A32 = {
 module.exports = {
   REG16, REG8, SEG, F, FLAGS_RESERVED, FLAGS_DEFINED, FLAGS_ARITH,
   GUEST_RAM, GUEST_RAM_SIZE, THREAD_BASE, THREAD_SIZE, MEM_PAGES, UOP_TAIL_SIZE,
+  UOP_CTL, UOP_CTL_SIZE, UOP_HEADS, UOP_HEADS_MAX, UOP_KEEP, UOP_KEEP_MAX,
+  UOP_SAMP, UOP_SAMP_SLOTS, UOP_SLIST, UOP_SLIST_MAX, UOP_ADDED, UOP_ADDED_MAX, UOP_IMG, UOP_IMG_END,
+  UOP_OPT, UOP_OPT_SIZE,
   HIST_BASE, HIST_PAIRS, HIST_SLOTS, HIST_SIZE,
   XMS_BASE, XMS_SIZE, LIN_MASK_REAL, LIN_MASK_FLAT,
   RSTACK_BASE, RSTACK_ENTRIES, RSTACK_SIZE,

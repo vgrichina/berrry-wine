@@ -7669,6 +7669,199 @@ const STATE = [...isa.REG16, ...isa.SEG, 'gip', 'flags', 'ip', 'steps', 'intno',
 // because tools/toyvm/trace-jit.js builds its own module around the same
 // helpers() body: when these were only in preamble, every one added broke that
 // tool with `compile-wat: unknown global`, and nothing in the build says so.
+// THE µOP TIER'S PER-SLICE QUESTIONS (uop-live.js), answered in the module from
+// the tier's control page (isa.UOP_CTL). uop-live writes the tables when a
+// head, a hold or a window changes; every slice only calls in here.
+//   uop_at       the head to run standing at (ip, codeBase, kind, mask):
+//                head slot + 1, 0 for none, -1 when a held block's three
+//                patched words changed (uop-live keep() repairs, asks again),
+//                -2 under paging. Before the lookup, every held block's
+//                words are checked, as keep() did in JS.
+//   uop_fellin   L1 handed back at a held head with its budget spent
+//                (dos-loop.js uopChain's first test).
+//   uop_sample   one slice end of an open profile window: the slice count,
+//                and $ip (budget-expired, not a program's slice) counted in
+//                a first-seen list. 1 when the list is full (drain it).
+const UOP_CTL_FUNCS = `
+(func (export "uop_at") (param $ip i32) (param $cb i32) (param $kind i32) (param $mask i32) (result i32)
+  (local $i i32) (local $n i32) (local $p i32) (local $a i32)
+  (if (i32.lt_s (global.get $cr0) (i32.const 0)) (then (return (i32.const -2))))
+  (local.set $n (i32.load (i32.const ${isa.UOP_CTL + 4})))
+  (local.set $p (i32.const ${isa.UOP_KEEP}))
+  (block $kd (loop $kl
+    (br_if $kd (i32.ge_u (local.get $i) (local.get $n)))
+    (local.set $a (i32.load (local.get $p)))
+    (if (i32.ge_s (local.get $a) (i32.const 0))
+      (then
+        (local.set $a (i32.shl (local.get $a) (i32.const 2)))
+        (if (i32.or (i32.or
+              (i32.ne (i32.load (local.get $a)) (i32.load (i32.const ${isa.UOP_CTL + 16})))
+              (i32.ne (i32.load offset=4 (local.get $a)) (i32.const 0)))
+              (i32.ne (i32.load offset=8 (local.get $a)) (i32.load offset=4 (local.get $p))))
+          (then (return (i32.const -1))))))
+    (local.set $p (i32.add (local.get $p) (i32.const 8)))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $kl)))
+  (local.set $n (i32.load (i32.const ${isa.UOP_CTL})))
+  (local.set $i (i32.const 0))
+  (local.set $p (i32.const ${isa.UOP_HEADS}))
+  (block $hd (loop $hl
+    (br_if $hd (i32.ge_u (local.get $i) (local.get $n)))
+    (if (i32.eq (i32.load (local.get $p)) (local.get $ip))
+      (then (if (i32.and (i32.eq (i32.load offset=4 (local.get $p)) (local.get $cb))
+                         (i32.eq (i32.load offset=8 (local.get $p)) (local.get $kind)))
+        (then (return (select (i32.add (local.get $i) (i32.const 1)) (i32.const 0)
+          (i32.eq (i32.load offset=12 (local.get $p)) (local.get $mask))))))))
+    (local.set $p (i32.add (local.get $p) (i32.const 16)))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $hl)))
+  (i32.const 0))
+(func (export "uop_fellin") (result i32)
+  (i32.and (i32.eq (global.get $exitwhy) (i32.const ${EXIT_WHY.syn}))
+           (i32.le_s (global.get $steps) (i32.const 0))))
+(func (export "uop_sample") (param $left i32) (param $uop i32) (result i32)
+  (local $k i32) (local $h i32) (local $p i32) (local $n i32)
+  (if (i32.ge_s (local.get $left) (i32.const 0)) (then (return (i32.const 0))))
+  (i32.store (i32.const ${isa.UOP_CTL + 12}) (i32.add (i32.load (i32.const ${isa.UOP_CTL + 12})) (i32.const 1)))
+  (if (local.get $uop) (then (return (i32.const 0))))
+  (local.set $k (i32.add (global.get $ip) (i32.const 1)))
+  (local.set $h (i32.and (i32.shr_u (i32.mul (local.get $k) (i32.const ${isa.JTAB_HASH_MUL})) (i32.const 16))
+    (i32.const ${isa.UOP_SAMP_SLOTS - 1})))
+  (local.set $n (i32.load (i32.const ${isa.UOP_CTL + 8})))
+  (block $done (loop $probe
+    (local.set $p (i32.add (i32.const ${isa.UOP_SAMP}) (i32.shl (local.get $h) (i32.const 3))))
+    (if (i32.eq (i32.load (local.get $p)) (local.get $k))
+      (then (i32.store offset=4 (local.get $p) (i32.add (i32.load offset=4 (local.get $p)) (i32.const 1)))
+        (br $done)))
+    (if (i32.eqz (i32.load (local.get $p)))
+      (then
+        (i32.store (local.get $p) (local.get $k))
+        (i32.store offset=4 (local.get $p) (i32.const 1))
+        (i32.store (i32.add (i32.const ${isa.UOP_SLIST}) (i32.shl (local.get $n) (i32.const 2))) (local.get $h))
+        (local.set $n (i32.add (local.get $n) (i32.const 1)))
+        (i32.store (i32.const ${isa.UOP_CTL + 8}) (local.get $n))
+        (br $done)))
+    (local.set $h (i32.and (i32.add (local.get $h) (i32.const 1)) (i32.const ${isa.UOP_SAMP_SLOTS - 1})))
+    (br $probe)))
+  (i32.ge_u (local.get $n) (i32.load (i32.const ${isa.UOP_CTL + 24}))))
+;; THE PER-ENTRY QUESTIONS (uop-live.js at() and its entry), over a head's
+;; image (isa.UOP_IMG: its ranges, the bytes it was built from, and which of
+;; them count).
+;;   uop_current  1 when every counted byte is still what the build read.
+;;   uop_guard    code bits on for the head's bytes while it runs; the bits it
+;;                had to set go on the UOP_ADDED list. Returns how many.
+;;   uop_unguard  takes those bits down again and leaves a self-modify break
+;;                only as the compiled path would have seen it: none when every
+;;                byte it hit was the program's alone, otherwise narrowed to
+;;                the compiled code's bytes (uop-live.js unguard, the same).
+(func (export "uop_current") (param $img i32) (result i32)
+  (local $n i32) (local $p i32) (local $s i32) (local $m i32) (local $l i32) (local $to i32)
+  (local.set $n (i32.load (local.get $img)))
+  (local.set $p (i32.add (local.get $img) (i32.const 8)))
+  (local.set $s (i32.add (local.get $p) (i32.shl (local.get $n) (i32.const 3))))
+  (local.set $m (i32.add (local.get $s) (i32.load offset=4 (local.get $img))))
+  (block $done (loop $rng
+    (br_if $done (i32.eqz (local.get $n)))
+    (local.set $l (i32.load (local.get $p)))
+    (local.set $to (i32.load offset=4 (local.get $p)))
+    (block $rd (loop $byte
+      (br_if $rd (i32.ge_u (local.get $l) (local.get $to)))
+      (if (i32.and (i32.ne (i32.load8_u (local.get $l)) (i32.load8_u (local.get $s)))
+                   (i32.ne (i32.load8_u (local.get $m)) (i32.const 0)))
+        (then (return (i32.const 0))))
+      (local.set $l (i32.add (local.get $l) (i32.const 1)))
+      (local.set $s (i32.add (local.get $s) (i32.const 1)))
+      (local.set $m (i32.add (local.get $m) (i32.const 1)))
+      (br $byte)))
+    (local.set $p (i32.add (local.get $p) (i32.const 8)))
+    (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+    (br $rng)))
+  (i32.const 1))
+(func (export "uop_guard") (param $img i32) (result i32)
+  (local $n i32) (local $p i32) (local $l i32) (local $to i32) (local $k i32) (local $k0 i32)
+  (local $b i32) (local $bit i32)
+  (local.set $k (i32.load (i32.const ${isa.UOP_CTL + 20})))
+  (local.set $k0 (local.get $k))
+  (local.set $n (i32.load (local.get $img)))
+  (local.set $p (i32.add (local.get $img) (i32.const 8)))
+  (block $done (loop $rng
+    (br_if $done (i32.eqz (local.get $n)))
+    (local.set $l (i32.load (local.get $p)))
+    (local.set $to (i32.load offset=4 (local.get $p)))
+    (block $rd (loop $byte
+      (br_if $rd (i32.ge_u (local.get $l) (local.get $to)))
+      (local.set $b (i32.add (i32.const ${isa.CODE_BITMAP}) (i32.shr_u (local.get $l) (i32.const 3))))
+      (local.set $bit (i32.shl (i32.const 1) (i32.and (local.get $l) (i32.const 7))))
+      (if (i32.eqz (i32.and (i32.load8_u (local.get $b)) (local.get $bit)))
+        (then
+          (i32.store8 (local.get $b) (i32.or (i32.load8_u (local.get $b)) (local.get $bit)))
+          (if (i32.ge_u (local.get $k) (i32.const ${isa.UOP_ADDED_MAX})) (then (unreachable)))
+          (i32.store (i32.add (i32.const ${isa.UOP_ADDED}) (i32.shl (local.get $k) (i32.const 2))) (local.get $l))
+          (local.set $k (i32.add (local.get $k) (i32.const 1)))))
+      (local.set $l (i32.add (local.get $l) (i32.const 1)))
+      (br $byte)))
+    (local.set $p (i32.add (local.get $p) (i32.const 8)))
+    (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+    (br $rng)))
+  (i32.store (i32.const ${isa.UOP_CTL + 20}) (local.get $k))
+  (i32.sub (local.get $k) (local.get $k0)))
+(func (export "uop_unguard")
+  (local $i i32) (local $k i32) (local $l i32) (local $b i32) (local $lo i32) (local $hi i32)
+  (local $a i32) (local $z i32) (local $found i32) (local $left i32)
+  (local.set $k (i32.load (i32.const ${isa.UOP_CTL + 20})))
+  (block $done (loop $each
+    (br_if $done (i32.ge_u (local.get $i) (local.get $k)))
+    (local.set $l (i32.load (i32.add (i32.const ${isa.UOP_ADDED}) (i32.shl (local.get $i) (i32.const 2)))))
+    (local.set $b (i32.add (i32.const ${isa.CODE_BITMAP}) (i32.shr_u (local.get $l) (i32.const 3))))
+    (i32.store8 (local.get $b) (i32.and (i32.load8_u (local.get $b))
+      (i32.xor (i32.shl (i32.const 1) (i32.and (local.get $l) (i32.const 7))) (i32.const -1))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br $each)))
+  (i32.store (i32.const ${isa.UOP_CTL + 20}) (i32.const 0))
+  (if (i32.eqz (global.get $smc)) (then (return)))
+  (local.set $lo (global.get $smclo))
+  (local.set $hi (global.get $smchi))
+  ;; JS's hi - lo > 4096 on unsigned reads: only an ordered pair can exceed it.
+  (if (i32.and (i32.ge_u (local.get $hi) (local.get $lo))
+               (i32.gt_u (i32.sub (local.get $hi) (local.get $lo)) (i32.const 4096)))
+    (then (return)))
+  (if (i32.ge_u (local.get $hi) (local.get $lo))
+    (then
+      (local.set $l (local.get $lo))
+      (local.set $left (i32.add (i32.sub (local.get $hi) (local.get $lo)) (i32.const 1)))
+      (block $sd (loop $scan
+        (br_if $sd (i32.eqz (local.get $left)))
+        (if (i32.lt_u (i32.shr_u (local.get $l) (i32.const 3)) (i32.const ${isa.CODE_BITMAP_SIZE}))
+          (then (if (i32.and (i32.shr_u (i32.load8_u (i32.add (i32.const ${isa.CODE_BITMAP}) (i32.shr_u (local.get $l) (i32.const 3))))
+                                        (i32.and (local.get $l) (i32.const 7))) (i32.const 1))
+            (then
+              (if (i32.eqz (local.get $found)) (then (local.set $a (local.get $l)) (local.set $found (i32.const 1))))
+              (local.set $z (local.get $l))))))
+        (local.set $l (i32.add (local.get $l) (i32.const 1)))
+        (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+        (br $scan)))))
+  (if (i32.eqz (local.get $found))
+    (then (global.set $smc (i32.const 0)))
+    (else (global.set $smclo (local.get $a)) (global.set $smchi (local.get $z)))))
+;; A program's entry and exit (uop-wasm.js enterOver): the machine state an
+;; engine run starts from, in one call instead of six, and the state it
+;; leaves, in one instead of three. uop_enter_in is 0 under paging (the run
+;; does not start); otherwise $steps is the slice's and the control page's
+;; +32.. holds [flags word, linmask, spm, shmask, smc].
+(func (export "uop_enter_in") (param $left i32) (result i32)
+  (if (i32.lt_s (global.get $cr0) (i32.const 0)) (then (return (i32.const 0))))
+  (global.set $steps (local.get $left))
+  (i32.store (i32.const ${isa.UOP_CTL + 32}) (call $flags_word))
+  (i32.store (i32.const ${isa.UOP_CTL + 36}) (global.get $linmask))
+  (i32.store (i32.const ${isa.UOP_CTL + 40}) (global.get $spm))
+  (i32.store (i32.const ${isa.UOP_CTL + 44}) (global.get $shmask))
+  (i32.store (i32.const ${isa.UOP_CTL + 48}) (global.get $smc))
+  (i32.const 1))
+(func (export "uop_enter_out") (param $st i32) (param $F i32) (param $gip i32)
+  (global.set $steps (local.get $st))
+  (call $flags_put (local.get $F))
+  (global.set $gip (local.get $gip)))
+`;
 const EXTRA_GLOBALS = `
 ;; --- Lazy arithmetic flags -------------------------------------------------
 ;;
@@ -8084,6 +8277,9 @@ ${body})`).join('\n')}
   (global.get $steps))
 ;; The widened REP MOVS/STOS (see $rep_span_ok); --no-rep-fast is the A/B arm.
 (func (export "set_rep_fast") (param $v i32) (global.set $rep_fast (local.get $v)))
+${UOP_CTL_FUNCS}
+${require('./uop-opt-wasm').optWat()}
+${require('./uop-opt-flags').flagsWat()}
 ;; A hardware IRQ, delivered the same way the CPU delivers everything else.
 ;;
 ;; The host used to build this frame itself, and could only build the real-mode

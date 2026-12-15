@@ -54,3 +54,22 @@ All in `docs/dos-on-desktop.md`, fixes 9-12:
   real-mode paragraph, so file reads went to linear 4070h.
 - The title music never let the game run: the AdLib driver's PIT waits each
   cost a whole timer period because channel 0 only moved at slice dates.
+
+## µop loop functions, on for this entry (dos-apps, 2026-12-13)
+
+- `lib/apps.js` gives the entry `dos.uop: 'loopfn'`: the toy VM's µop tier
+  (`tools/toyvm/uop-live.js`, engine `loopfn`, every optimizer pass, the
+  cold-head gate at 30k, top 8 of 16 heads, 2M-dispatch windows). It is the
+  arm `docs/toyvm-jit-levers.md` (sixth round) measured, now per app:
+  `lib/dos-app.js` `uopSpec` turns `dos.uop` into LiveRun's `uop` option, and
+  the page (`lib/dos-app.js`) and `tools/toyvm/dos-app-run.js` both hand it
+  over. Every other DOS entry has none (DOOM loses 6% with it).
+  `dos-app-run.js --uop=off` runs the L1 arm.
+- Box (4 vCPU x86-64, `perf stat`, 3 interleaved reps, the 56-guest-s route
+  above at 20 MIPS 486): guest RAM hash, dispatch count (1,120,000,002) and
+  every second's changed-frame count identical in all 9 runs. Host CPU over
+  guest s 40-56 (play), median: off 2829 ms, entry 1909 ms (-32.5%), the
+  sixth round's hook path 1847 ms (-34.7%). instructions:u over the whole run,
+  boot and menus included: off 87.28G, entry 79.71G (-8.7%). 9-10 heads,
+  214.5M steps in loop functions.
+- Evidence: `scratch/runs/20261213-dos-apps/` (`box/ab.jsonl`).

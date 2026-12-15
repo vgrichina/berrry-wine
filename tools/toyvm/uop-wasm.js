@@ -144,7 +144,7 @@ const LASTP = CODE_END;
 // of an L1 block, where L1 tests no budget.
 const LINEX = LASTP + 4;
 const ARENA = CODE_END + 16;
-const ARENA_END = TOP;
+const ARENA_END = isa.UOP_CTL;   // the tier's control page above (isa.js)
 
 const CCS = ['nz', 'z', 'eq', 'ne', 'ltu', 'leu', 'gtu', 'geu', 'lt', 'le', 'gt', 'ge', 's', 'ns', 'p', 'np'];
 // Condition cc on operands a, b already shifted left by 32-w: an unsigned or
@@ -2243,6 +2243,8 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
   // make cheap.
   const dv = new DataView(vm.memory.buffer);
   const ex = vm.exports;
+  // What emit.js uop_enter_in leaves on the tier's control page.
+  const st0 = new Int32Array(vm.memory.buffer, isa.UOP_CTL + 32, 5);
   // Entered with the budget already spent (dos-loop.js uopChain: L1 fell into
   // the head past its date), the program starts at the head's SLOW block: it
   // runs on to the next point L1 tests the budget and stops there. The fast
@@ -2252,13 +2254,17 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
   const slowHead = sb !== undefined && p.blocks[sb] && p.blocks[sb].kind !== 'dead' && low.blocks.has(sb) ? sb : undefined;
   return (vm2, left) => {
     if (stats) stats.lineExit = false;
-    if (vm2.exports.get_cr0() < 0) return left;
+    // Paging off, $steps = left, and the state the run starts from, read in
+    // the module (emit.js uop_enter_in).
+    if (!vm2.exports.uop_enter_in(left)) return left;
     if (resident.get(vm.memory) !== token || (low.resident && scribbles() !== seen)) put();
-    ex.set_steps(left);
     let steps = left | 0;
-    let F = ex.get_flags() >>> 0;
-    const lm = ex.mget_linmask() | 0;
-    const spm = ex.mget_spm() | 0, shm = ex.mget_shmask() | 0;
+    let F = st0[0] >>> 0;
+    const lm = st0[1] | 0;
+    const spm = st0[2] | 0, shm = st0[3] | 0;
+    // $smc as uop_enter_in read it for the first run, from the module after
+    // that (a run or a bail's reference run can raise it).
+    let smc = st0[4] | 0, first = true;
     let bid = steps < 0 && slowHead !== undefined ? slowHead : low.entry;
     for (;;) {
       if (native.has(bid)) {
@@ -2266,18 +2272,18 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
         // of the run just done (by E1 or by a bail's reference run) can have
         // turned planar mode on, and a stale key makes VGA plain memory.
         const inFn = fn && bid === low.entry, s0 = steps;
+        if (!first) smc = ex.get_smc() | 0;
+        first = false;
         const code = inFn
-          ? fn(0, steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0)
-          : run(target(bid), steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0);
+          ? fn(0, steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, smc)
+          : run(target(bid), steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, smc);
         steps = outv[0]; F = outv[1] >>> 0;
         // How much of the run the loop function did itself (the rest is E1
         // after a side exit): uop-live reports it per head.
         if (inFn && stats) stats.fnSteps = (stats.fnSteps || 0) + s0 - steps;
         if (code === 0) {
           if (stats) stats.lineExit = dv.getInt32(LINEX, true) === 1;
-          ex.set_steps(steps);
-          ex.set_flags(F);
-          ex.set_gip(outv[2] >>> 0);
+          ex.uop_enter_out(steps, F, outv[2]);
           return steps;
         }
         bid = outv[2];
@@ -2288,6 +2294,7 @@ function enterOver(vm, p, low, { run, target, install, fn = null }, stats) {
         }
       }
       if (stats) { stats.bails++; if (stats.bailAt) stats.bailAt.set(bid, (stats.bailAt.get(bid) || 0) + 1); }
+      first = false;
       const r = runRef(vm2, p, { start: bid, v: vfile, steps, flags: F, stopAt: native });
       if (r.exit === 'go') { if (stats) stats.lineExit = r.why === 'line'; return r.steps; }
       bid = r.bid; steps = r.steps; F = r.flags >>> 0;

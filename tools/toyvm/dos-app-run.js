@@ -47,6 +47,9 @@
 // --frame-log=FILE writes "guest-seconds hash" for every changed 70 Hz sample:
 // two runs' logs line up on the hashes, so how far one runs ahead of the
 // other (a cutscene paced by the CPU, not the clock) is a fit, not a guess.
+// --uop=off|e1|straight|loopfn runs another µop tier than the entry's dos.uop
+// (lib/dos-app.js uopSpec); the end line and --json carry the guest RAM hash
+// and dispatch count, which an exact tier leaves equal to the off arm's.
 // --exits-from=S prints why the guest left wasm (handback kinds) from guest
 // second S to the end; every perSecond row carries its handbacks.
 //
@@ -60,7 +63,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { APPS } = require(path.join(ROOT, 'lib', 'apps.js'));
-const { dosLaunchSpec, configBytes } = require(path.join(ROOT, 'lib', 'dos-app.js'));
+const { dosLaunchSpec, configBytes, uopSpec } = require(path.join(ROOT, 'lib', 'dos-app.js'));
 const live = require('./live');
 const fb = require('./framebuffer');
 const { wavBytes } = require('./audio');
@@ -171,6 +174,11 @@ async function main() {
   // --exe=NAME runs another program of the same install (its setup, say),
   // with the same root and file list.
   if (arg('exe')) spec.exe = arg('exe');
+  // --uop=off|e1|straight|loopfn: another µop tier than the entry's dos.uop
+  // (off for the L1 arm of an A/B). A --hook that attaches its own tier
+  // (uop-lever-hook.js, --lever-config) replaces the entry's.
+  if (arg('uop') !== undefined) spec.uop = uopSpec(arg('uop'));
+  if (arg('lever-config') !== undefined) spec.uop = null;
   if (argv.some(a => a === '--mouse-lock' || a.startsWith('--mouse-lock='))) {
     spec.mouse = 'lock';
     if (Number(arg('mouse-lock')) > 0) spec.mouseScale = Number(arg('mouse-lock'));
@@ -194,7 +202,7 @@ async function main() {
   const run = new live.LiveRun({
     canvas, exe: spec.exe, files: { [spec.exe]: exeBytes }, args: spec.args, cpu,
     mips, paced: false, env: spec.env, card: spec.card, fileRoot: rootDir,
-    vcpi: spec.vcpi || flag('vcpi'),
+    vcpi: spec.vcpi || flag('vcpi'), uop: spec.uop,
     seedFiles: Object.fromEntries(spec.config.map(c => [c.name,
       configBytes(c, name => fs.readFileSync(path.join(rootDir, name)))])),
     slice: 1e5,
@@ -375,6 +383,9 @@ async function main() {
       break;
     }
     if (hook) await hook.step();
+    // A µop program compiles in the background: one event-loop turn lets it
+    // land (the page gets one every frame). Same guest work either way.
+    if (run.uop && run.uop.pending) await new Promise(setImmediate);
     s.step();
     if (m.audio && m.audio.rate) { /* rendered inside step via the sink */ }
     while (now() >= nextFrame) {
@@ -432,6 +443,10 @@ async function main() {
       crossLinks: s.stats().crossLinks - exitsAt.crossLinks, unlinks: s.stats().unlinks - exitsAt.unlinks,
     },
   };
+  // The end state two arms must share to be exact (guest RAM, dispatch
+  // count), and the µop tier's report when the entry ran one.
+  result.memHash = require('./uop-harness').memHash(run.vm);
+  result.uop = run.uop ? { spec: spec.uop, ...run.uop.report() } : null;
   if (hook) result.hook = hook.report();
   if (wav) fs.writeFileSync(wav, wavBytes(chunks, rate));
   // --save-files=DIR: what the program wrote (configuration, saves). They
@@ -443,6 +458,8 @@ async function main() {
   console.log(`${id}: stop=${stop} guest=${result.guestSeconds}s wall=${result.wallSeconds}s host=${result.hostMips} MIPS (x${result.realtimeFactor} of ${mips})`);
   console.log(`  modes ${m.videoModes.map(v => v.toString(16)).join('->')}  audio peak ${result.audio.peak} rms ${result.audio.rms} sb-irqs ${result.audio.sbIrqs} opl-keyons ${result.audio.oplKeyOns} speaker ${result.audio.speakerWrites}`);
   console.log(`  changed frames per guest second: ${fpsSeries}`);
+  console.log(`  end: dispatched ${s.dispatched} memHash ${result.memHash}` + (result.uop
+    ? `; uop ${spec.uop.engine}/${spec.uop.passes}: ${(result.uop.heads || []).length} heads, ${result.uop.steps} steps` : ''));
   if (result.unhandled.length) console.log(`  unhandled: ${result.unhandled.join(', ')}`);
   if (stop !== 'guest-seconds') console.log(`  stopped at ${result.where}${result.log ? ` (${result.log})` : ''}`);
   if (flag('mouse') && result.mouse) console.log(`  mouse ${JSON.stringify(result.mouse)}`);

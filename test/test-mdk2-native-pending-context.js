@@ -6,6 +6,7 @@ const {test}=require('node:test');
 const bench=require('../tools/bench-loops.js');
 const integration=require('../tools/mdk2-construction-driver-integration.cjs');
 const observer=require('../tools/mdk2-lua-construction-observer.cjs');
+const retained=require('../tools/mdk2-retained-modules.cjs');
 const ROOT=path.resolve(__dirname,'..'),S=0x74ff000,C=0x401800,T=0x443070,END=0x401900;
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const d32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
@@ -128,14 +129,20 @@ for(const file of ['build/wine-assembly.wasm','build/wine-assembly.compat.wasm']
  assert.throws(()=>observer.pendingAbsence(a.e,17),/incomplete/);
 });
 
-// Existing immutable historical modules are decoded in memory only. The same
-// synthetic program verifies disabled architectural output and tier choices.
-for(const pin of integration.pinnedRuntime().pins.moduleFiles)for(const tier of ['ordinary','stack-run','uop'])test(pin.path+' disabled parity against retained control '+tier,async()=>{
+// The retained historical modules (the build of 1329b1ba, by their original
+// manifest identities) are rebuilt from Git when not cached:
+// tools/mdk2-retained-modules.cjs. The same synthetic program verifies
+// disabled architectural output and tier choices.
+for(const pin of retained.MODULES)for(const tier of ['ordinary','stack-run','uop'])test(pin.path+' disabled parity against retained control '+tier,async()=>{
  const output=[];
- for(const bytes of [integration.retainedModule(pin),fs.readFileSync(path.join(ROOT,pin.path))]){
+ for(const [historical,bytes] of [[true,retained.load(pin)],[false,fs.readFileSync(path.join(ROOT,pin.path))]]){
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const ctx={exports:null,getMemory:()=>memory.buffer},host=require('../lib/host-imports.js').createHostImports(ctx).host;
   Object.assign(host,{memory,exit(){},log(){},log_i32(){},crash_unimplemented(){},wait_multiple(){return 0;},shell_execute(){return 33;}});
+  // Host imports the historical module declares and today's host retired
+  // (e.g. glide_submit): the synthetic program never calls them, so any call fails.
+  if(historical)for(const im of WebAssembly.Module.imports(new WebAssembly.Module(bytes)))
+   if(im.module==='host'&&im.kind==='function'&&typeof host[im.name]!=='function')host[im.name]=()=>{throw Error('retired host import called: '+im.name);};
   const {instance}=await WebAssembly.instantiate(bytes,{host}),e=ctx.exports=instance.exports,b=new Uint8Array(memory.buffer);
   const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));b.set(exe,e.get_staging());checkLoadPeEntry(e.load_pe(exe.length));
   const put=(a,code)=>{b.set(code,e.guest_to_wasm(a));e.invalidate_code_range(a,code.length);};

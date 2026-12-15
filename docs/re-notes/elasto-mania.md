@@ -139,3 +139,5 @@ All recorded own runtime/controller/supervisor identities were subsequently
 absent and the emulator lock released; no closed endpoint was reused.
 An earlier controller require-path setup error launched no guest and has
 separate exit-1/no-leak receipts. Box ID/state/expiry/stop receipt are null.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 59.0 fps, p10 35 (Enter restarts); guest 3.5 ms/present; in-game timer ~real time. Level 16 New Wave, holding Up. Enter needs a held key (down, 300 ms, up); a same-POST tap was dropped. Ready for desktop.

@@ -2868,7 +2868,12 @@ async function main() {
   let renderer = null;
   if (!NO_RENDERER && createCanvas && Win98Renderer) {
     const screenArg = args.find(a => a.startsWith('--screen='));
-    const [screenW, screenH] = screenArg ? screenArg.split('=')[1].split('x').map(Number) : [640, 480];
+    // No --screen: 640x480, raised to the registry's `minDesktop` like the
+    // browser shell does (Renderer.desktopBackingSize), so `--app=` runs the
+    // desktop the app is launched on there.
+    const minDesktop = APP_ENTRY && APP_ENTRY.minDesktop;
+    const [screenW, screenH] = screenArg ? screenArg.split('=')[1].split('x').map(Number)
+      : [Math.max(640, (minDesktop && +minDesktop.w) || 0), Math.max(480, (minDesktop && +minDesktop.h) || 0)];
     const canvas = createCanvas(screenW, screenH);
     renderer = new Win98Renderer(canvas);
     // This canvas is presented lazily (only when a png or repaint asks), so
@@ -4982,7 +4987,7 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
-    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const objectId = resume?.desc.objectId || nativeTree.childId();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
     env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (s.creationFlags & 4 ? 1 : 0));
@@ -5157,7 +5162,7 @@ async function main() {
     const claim = resume ? resume.desc.claim : processDesktop.reserve();
     const pid = resume ? resume.desc.pid : nextChildPid(claim);
     env.WINE_PROCESS_DESKTOP_CLAIM = String(claim);
-    const objectId = resume?.desc.objectId || require('node:crypto').randomUUID();
+    const objectId = resume?.desc.objectId || nativeTree.childId();
     const originalLease = resume?.desc.originalLease || nativeTree.token();
     env.WINE_NATIVE_PROCESS_OBJECT = objectId;
     env.WINE_NATIVE_PRIMARY_COUNT = String(resume?.desc.primaryCount ?? (creationFlags & 4 ? 1 : 0));
@@ -14410,6 +14415,14 @@ if (VERBOSE) {
   reportHitCounts('Hit counts:');
   if (valueProbeImpl && VALUE_PROBE_RECORDS) console.log(`[value-probe-records] ${JSON.stringify(valueProbeImpl.recording())}`);
   if (valueProbeImpl && VALUE_PROBE_OUT) console.log(`[value-probe] ${valueProbeImpl.write(VALUE_PROBE_OUT)}`);
+  // The msvcr70 qsort driver (op 396, §53): only when a copy was registered.
+  if (instance.exports.qsort_fold_stat && instance.exports.qsort_fold_stat(12)) {
+    const q = (k) => instance.exports.qsort_fold_stat(k) >>> 0;
+    console.log(`qsort fold: runs=${q(0)} declines=${q(1)} calls=${q(2)} elems=${q(3)} maxn=${q(4)} width=${q(5)} ` +
+      `cmp-prog=${q(6)} cmp-out=${q(7)} cmp-away=${q(8)} swaps=${q(9)} swap-bytes=${q(10)} bails=${q(11)} ` +
+      `copies=${q(12)} caller=0x${q(13).toString(16)} away(eip/esp/budget/dropped)=${q(14)}/${q(15)}/${q(16)}/${q(17)} ` +
+      `ret-run=${q(18)} last-away=0x${q(19).toString(16)} last-out=0x${q(21).toString(16)}`);
+  }
   // The Delphi helper fold (on unless --no-delphi-fold): printed only when it
   // fired, so a non-Delphi app's log is unchanged.
   if (instance.exports.delphi_fold_stat && (instance.exports.delphi_fold_stat(0) || instance.exports.delphi_fold_stat(1) || instance.exports.delphi_fold_stat(2))) {

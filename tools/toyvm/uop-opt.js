@@ -54,6 +54,23 @@ const IR = require('./uop-ir');
 const isa = require('./isa');
 const { FIRST_TEMP, NREG, SEGV, CC_READS, ALL6, liveFlagsAt, flagEffect } = IR;
 
+// Passes with a second implementation (uop-opt-wasm.js: the same pass as
+// functions of the L1 module over the optimizer's tables). IMPL.name(B,
+// jsPass), when set, runs instead of the JS pass and may call it. On by
+// default; TOYVM_OPT_WASM=0 runs the JS passes, TOYVM_OPT_DIFF=1 runs both
+// and throws at the first difference.
+const OW = require('./uop-opt-wasm');
+const OF = require('./uop-opt-flags');
+const envOf = (k) => (globalThis[k] !== undefined ? String(globalThis[k])
+  : typeof process !== 'undefined' && process.env ? process.env[k] : undefined);
+const OPT_WASM = envOf('TOYVM_OPT_WASM') !== '0';
+const OPT_DIFF = envOf('TOYVM_OPT_DIFF') === '1';
+const IMPL = {
+  constprop: !OPT_WASM ? null : OPT_DIFF ? OW.constpropDiff : OW.constprop,
+  dce: !OPT_WASM ? null : OPT_DIFF ? OW.dceDiff : OW.dce,
+  forwardFlags: !OPT_WASM ? null : OPT_DIFF ? OF.forwardFlagsDiff : OF.forwardFlags,
+  addrfold: !OPT_WASM ? null : OPT_DIFF ? OW.addrfoldDiff : OW.addrfold,
+};
 const PASSES = ['promote', 'mergesink', 'constprop', 'addrfold', 'flagfwd', 'flaglive',
   'guards', 'rle', 'stack', 'segdisj', 'licm', 'fuse', 'clock'];
 // Every guest vreg a FLUSH writes back: the eight registers AND the six
@@ -655,6 +672,10 @@ function evalPure(op, a, b) {
 }
 
 function constprop(B) {
+  if (IMPL.constprop) return IMPL.constprop(B, constpropJs);
+  return constpropJs(B);
+}
+function constpropJs(B) {
   let total = 0;
   for (let round = 0; round < 12; round++) {
     let changed = simplifyBlocks(B);
@@ -2201,7 +2222,7 @@ function build(reg, opts = {}) {
   tick('constprop');
   if ((B.on('rle') || B.on('stack')) && forwardMemory(B) && B.on('constprop')) constprop(B);
   tick('forwardMemory');
-  if (B.on('flagfwd')) forwardFlags(B);
+  if (B.on('flagfwd')) { if (IMPL.forwardFlags) IMPL.forwardFlags(B, forwardFlags); else forwardFlags(B); }
   else if (B.on('flaglive')) killDeadRecs(B);
   tick('forwardFlags');
   if (B.on('constprop')) constprop(B);
@@ -2210,7 +2231,7 @@ function build(reg, opts = {}) {
   tick('prune');
   if (B.on('mergesink')) { sinkDeoptDefs(B); if (B.on('constprop')) constprop(B); }
   tick('sinkDeoptDefs');
-  if (B.on('addrfold')) addrfold(B);
+  if (B.on('addrfold')) { if (IMPL.addrfold) IMPL.addrfold(B, addrfold); else addrfold(B); }
   tick('addrfold');
   // Again once addrfold has folded [bp+k] into (bp, k): forms the first run
   // could not match by value still match by operand here.
@@ -2222,7 +2243,7 @@ function build(reg, opts = {}) {
   tick('clock');
   prune(B);
   tick('prune');
-  if (B.on('constprop')) { sinkCold(B); dce(B); }
+  if (B.on('constprop')) { sinkCold(B); if (IMPL.dce) IMPL.dce(B, dce); else dce(B); }
   tick('sinkCold');
   finalize(B);
   tick('finalize');
@@ -2509,4 +2530,4 @@ function machineGuards(B) {
   B.machineGuards = [...want].map(([g, v]) => ({ g, v }));
 }
 
-module.exports = { build, ablationConfigs, PASSES, BASELINE, fuseCC, composeCC };
+module.exports = { build, ablationConfigs, PASSES, BASELINE, fuseCC, composeCC, IMPL, constpropJs, FIRST_TEMP, NREG };

@@ -97,3 +97,5 @@ It does not replace `recipe.json`. No CPU measurement was run on the shared
 ops box or elsewhere. No benchmark box was created: box ID/state/expiry,
 creation/deletion times and stop receipt are all null. No public deployment,
 source-tree/media archive, worker launch or release promotion occurred.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): Cave Story median 49.5 fps, p10 49.0 (native 50, so full speed); guest 3.0 ms/present, rpcWait 6 ms/s, at Start Point. Ready for desktop.

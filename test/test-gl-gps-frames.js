@@ -231,6 +231,32 @@ const ALL = 0x4000 | 0x100 | 0x400;
     assert.strictEqual(per[3].declines, per[2].declines, 'and declines nothing');
     console.log(`PASS stencil: declined first, then on the GPU (worst=${r.cmp.worst})`);
   }
+  // 5. The drawable grows (Warcraft III's maximized window after the page
+  //    goes full size): the producer binds larger RTs and stays on the
+  //    executor. It used to turn itself off for the run (reason 24, "target
+  //    grew past the executor's device size") and left the browser black.
+  {
+    const frame = g => {
+      g.clear([0.2, 0.1, 0.3, 1], ALL);
+      g.prim(4, [{ x: -1, y: -1, c: [1, 0, 0, 1] }, { x: 1, y: -1, c: [0, 1, 0, 1] }, { x: 0, y: 1, c: [0, 0, 1, 1] }]);
+      g.swap();
+    };
+    const r = await bothArms(g => {
+      frame(g);
+      const n = g.size * 2;
+      g.e.probe_window(42, n, n);
+      g.call('glViewport', [0, 0, n, n]);
+      frame(g);
+      return g.stats();
+    });
+    const s = r.gpOut;
+    assert.strictEqual(r.gpPic.w, 32, `the drawable grew: ${r.gpPic.w}x${r.gpPic.h}`);
+    assert.ok(r.cmp.ok, `grown frame matches software: ${JSON.stringify(r.cmp)}`);
+    assert.strictEqual(s.declines, 0, `no declines: ${JSON.stringify(s.reasons)}`);
+    assert.strictEqual(s.gpuFrames, 2, `both frames on the executor: ${JSON.stringify(s)}`);
+    assert.strictEqual(r.gp.e.gl_gps_active(), 1, 'the arm stays on');
+    console.log(`PASS grown drawable: 16x16 then 32x32 on the executor (worst=${r.cmp.worst})`);
+  }
   // 4. Unit 0's executor texture survives the cache eviction unit 1's makes.
   {
     const TEX2D = 0xde1, T0 = 0x84c0, T1 = 0x84c1, N = 96, BASE = 100;

@@ -62,3 +62,11 @@ Legacy JS-observer/control fixtures arm native tracking equally before loader ex
 Initial build/census, fixture and stale-binding failures are preserved in run logs. The first pre-binding integration run retained open handles after failures and was stopped with recorded SIGTERM; later bounded runs use the explicit Node test-force-exit option and normal exit statuses. No failure log or historical archive was removed.
 
 Recovery uses exact Git SHA plus relevant binary diffs/new-file patches, existing input paths and SHA-256, and `flock /tmp/wine-build.lock bash tools/build.sh`. No source snapshot, module/media copy, original-game retry, browser, box, Codex subworker or public deployment was used. Box ID/state/expiry: NA; coordinator retains shutdown ownership.
+
+Follow-up (2026-12-13): the retained control modules lived in
+`scratch/runs/20261104-mdk2-fresh-pending-scene/runtime-pins.json.gz`, lost with
+scratch on 2026-12-01. They are the build of 1329b1ba and reproduce byte for
+byte (normal cffca869..., compat 580f49f3...): `node tools/mdk2-retained-modules.cjs`
+rebuilds them into `scratch/retained-modules/`, and the test does so on a cache
+miss. The parity test gives the historical module throwing stubs for host
+imports retired since (e.g. `glide_submit`); the synthetic program calls none.

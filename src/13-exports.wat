@@ -392,6 +392,7 @@
       (then (if (i32.eqz (global.get $pending_reason))
         (then (call $pending_failure (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))) (return (i32.const 0))))
     (global.set $pending_armed (i32.const 1))
+    (call $uop_observer_armed)
     (global.set $pending_epoch (local.get $epoch))
     (global.set $pending_thread (global.get $current_thread_id))
     (if (i32.or (i32.eqz (local.get $epoch))
@@ -426,6 +427,7 @@
                 (i32.ne (local.get $image) (i32.const 0x400000)))
       (then
         (global.set $pending_armed (i32.const 1))
+    (call $uop_observer_armed)
         (call $pending_failure (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
         (return (i32.const 0))))
     (global.set $pending_profile (local.get $profile))

@@ -3107,6 +3107,9 @@
       (then
         (call $te (i32.const 476) (local.get $start_eip))
         (global.set $op_index_poison (i32.const 1))))
+    ;; msvcr70 qsort's entry and return sites: the driver op 396 in front
+    ;; (10-helpers-qsort-fold.wat); the block decoded after it is its fallback
+    (if (i32.eqz (local.get $done)) (then (call $qs_emit (local.get $start_eip))))
     ;; The micro-op tier (07d): a head with an installed program gets the
     ;; enter op in front of its ordinary threaded code, which stays the
     ;; fallback for everything the program cannot vouch for.

@@ -61,9 +61,16 @@ const snapshotTree=new (require('../lib/native-process-tree.cjs').NativeProcessT
 const snapshotBox={nativeTree:snapshotTree,nativeTreeOpens:new Map(),nativeTreeCloses:new Map(),nativeTreeDuplicates:new Map(),nativeProcessIdentities:new Map(),pipeChildren:[],livePipeChildren:new Set(),startupNotified:false,
   pipeChildByPid:originals,nativeProcessObjects:objects,nativeProcessAliases:aliases,
   nativeRetained:pid=>originals.has(pid)||[...aliases.values()].some(e=>e.pid===pid),
-  ctx:{vlanWire:null,snapshot:{register:p=>part=p}},ParentHub:class{},codec:require('../lib/snapshot/codec'),ensureParentHub(){throw Error('unexpected hub');}};
+  ctx:{vlanWire:null,snapshot:{register:p=>part=p}},ParentHub:class{},codec:require('../lib/snapshot/codec'),ensureParentHub(){throw Error('unexpected hub');},
+  // Primary-thread references and the native DLL list share this snapshot part (10f21906d).
+  nativePrimaries:new (require('../lib/native-primary-thread.cjs').NativePrimaryReferences)(),
+  nativePrimary:require('../lib/native-primary-thread.cjs').childPrimary({id:undefined,initial:0,send:()=>{}}),
+  nativeLoadedDlls:[],moduleBases:{},callDllMain(){throw Error('unexpected DllMain');},onLoadLibraryYield:null,
+  threadManager:{setLoadedDlls:list=>restoredDlls=list}};
+let restoredDlls;
 new Function(...Object.keys(snapshotBox),source.slice(start,finish))(...Object.values(snapshotBox));
 const encoded=part.save();originals.clear();objects.clear();aliases.clear();part.restore(encoded);
+assert.deepEqual(restoredDlls,[],'native DLL list restores through the thread manager');
 assert.equal(nativeInputIdle.status(originals.get(1004)),0,'completed original snapshot restores latch');
 assert.equal(nativeInputIdle.status(objects.get(1008)),0,'alias-only snapshot restores latch');
 assert.equal(aliases.size,1);

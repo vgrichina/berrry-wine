@@ -3610,3 +3610,22 @@ incoming SIGTERM has unknown sender; Stop/memory ACK remains UNKNOWN and the
 route is parked, with no retry or repair. All12 media pins and681 served hashes
 match; all71 recorded PIDs are absent. See [inputs, blocker, published identity
 and custody limits](warcraft3-next-chapter-first-progress-20261213.md).
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): BLOCKED before the menu: black screen for 180 s; GL SW arm off with gl-gps decline 24 "target grew past the executor's device size" (needs a resizable device); 0 draws, guestFps ~1.3. No gameplay fps.
+
+2026-12-14 black screen fixed (run scratch/runs/20261214-d2-wc3). In the
+browser the page goes full size ("App is using the full page"), the
+WS_MAXIMIZE window grows, and the GL drawable outgrew the first bind.
+`$glg_bind` (src/09a8gt-gl-gps.wat) captured a device size at the first bind
+and turned the GL-GPS arm off for the run (decline 24) once a target exceeded
+it, leaving the executor canvas black. Every executor sizes each RT/DS by its
+CREATE and the canvas by the presented RT, so that limit is gone.
+
+After the fix the menu draws in Chrome, with glGps active and 0 declines.
+Menu fps is median 35.7 / p10 31.9 presents/s (load 3-4). In-game was not
+re-walked in this run.
+
+Headless (`--no-threads --batch-size=20000`, about 8000 batches to the menu),
+every menu draw declines with reason 12 (projective line/point) on the
+software executor. That is a separate open issue and does not affect the
+WebGL path's arm.

@@ -2729,6 +2729,12 @@ Resource-aware Win98 emulator
       const uopOptArg = Number(new URLSearchParams(location.search).get('uop-opt'));
       if (Number.isFinite(uopOptArg)) window.WineSuperops.uopOpt = uopOptArg >>> 0;
     }
+    // ?uop-opt2=MASK: the second mask word (07d $uop_opt2; 0x4 COARSE budget
+    // checks is opt-in and not exact against threaded batch ends).
+    if (new URLSearchParams(location.search).has('uop-opt2')) {
+      const uopOpt2Arg = Number(new URLSearchParams(location.search).get('uop-opt2'));
+      if (Number.isFinite(uopOpt2Arg)) window.WineSuperops.uopOpt2 = uopOpt2Arg >>> 0;
+    }
     // ?no-uop-sse-native: the XMM forms call their 06c handlers instead of the
     // native 07d ops (on by default).
     if (new URLSearchParams(location.search).has('no-uop-sse-native')) window.WineSuperops.uopSseNative = false;

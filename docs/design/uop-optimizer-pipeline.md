@@ -1619,6 +1619,15 @@ metrojd_gm7, castle_gm5, red_alert_95_demo, caesar3_demo, h2g, g_h3,
 starcraft_shareware) and on the laptop `tools/uop-opt-exact.js` (h2, sc,
 sol at all seven masks).
 
+**Audit, 2026-12-14** (`docs/uop-tier-design.md` §55.7). The TLB stores
+the verdict of `$uop_rg_block_ok`. From 93b5cf9b2 (2026-09-29) to
+9d8fe856b (2026-12-14), that proof read the code-page bitmap group without
+the bit-30 flip.
+- The fix changes no branch-clock work in the 9 audited games (blocks, API
+  calls and frame), Spelunky Classic and Spelunky HD among them.
+- No game marked a code page above 0x40000000, so no barrier was missed.
+- The census and exactness above stand.
+
 **Timing** (user CPU, paired per-round Δ vs N = branch @ `0x6ffdb7`, median
 of n=6 [min..max]; N2 is a second N arm, the null band. Each table comes from one box and
 must not be compared across boxes). The two items are the whole stack, so
@@ -1734,3 +1743,28 @@ arena until 2026-12-08, when `$uop_compile`'s first call started picking it
 `set_uop_opt(0x26ffdb7)` and mask 0 == the pre-default build (both clocks)
 and == main (block clock; on the branch clock main still has the RLE fold).
 Evidence: `scratch/runs/20261130-merge-stack/`.
+
+### 10.16 Indexed-color palette blitters
+
+`--uop-opt2` bit `0x20` (PALF; `$uop_opt` has no bit left) enables two
+branch-clock folds in the uop tier, as ops 161 PALETTE32 and 162
+PALETTECOUNTED. The
+compiler recognizes the decoded instructions and their control flow without
+using guest addresses. One fold handles a 32-pixel Duff's-device span with a
+forward or reverse destination. The other handles a counted, forward span of
+16–32 pixels that reloads its palette pointer from the stack. Both expand
+8-bit indices through a 256-entry table into 16-bit pixels.
+
+The runtime checks the full source, destination and palette ranges before
+writing. It declines if a range needs a memory barrier or if the output
+overlaps an input, including the counted loop's stack slot. It charges every
+skipped guest branch, then enters the continuation with the guest registers
+and flags restored. Both folds require the branch clock and are disabled
+under M2 store-to-load forwarding or aggressive stack elision. The counted
+fold also requires cooperative guest scheduling because it reads the stack
+slot once.
+
+Use `?branch-clock&uop-opt2=0x21` in the browser or
+`--branch-clock --uop-opt2=0x21` with the CLI to add both folds to the
+default second mask (0x1 CHKF). `uop_palette_stats(0)` counts completed Duff spans
+and `uop_palette_stats(1)` counts completed counted spans, per guest instance.

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "revisions": [],
+  "additions": [
+    {
+      "file": "src/10-helpers-qsort-fold-gen.wat",
+      "name": "$th_qsort",
+      "writes": 10,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$t"
+        ],
+        [
+          "local.get",
+          "$xe"
+        ]
+      ],
+      "sha256": "166b7d311eef7e72542e08dd6fc535b834fd1209d285d872089ff0fc63153782",
+      "kind": "guest-control",
+      "reason": "ut-qsort (uop-tier-design §54): handler 396 runs msvcr70 qsort's own instructions; it sets EIP only to a transfer target of that code (a Jcc/JMP/RET target, the comparator pointer the guest stored at [esp+N]) or to the instruction it declines, exactly where the threaded block would have, and leaves through $branch_end. The comparator runs synchronously as its µop program inside the same handler and must return to the call's return site with ESP restored, or the handler leaves at whatever EIP the program left. No callback invocation identity, saved context or cross-owner transfer.",
+      "ownership": "pending"
+    },
+    {
+      "file": "src/10-helpers-qsort-fold.wat",
+      "name": "$qs_cmp_after",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$ret"
+        ]
+      ],
+      "sha256": "15505b1692613c7d3833a4a0e7a139377959ef8c0357202126761bbccf2b2fff",
+      "kind": "guest-control",
+      "reason": "ut-qsort (§54): off the branch clock a comparator µop program stops on its RET; this pops the return address the driver itself pushed (checked equal to the call's return site, ESP exactly the pushed slot) and sets EIP to that return site, which is what the threaded RET does next. Synchronous, same handler, no callback identity or saved context.",
+      "ownership": "pending"
+    }
+  ]
+}

@@ -1,3 +1,20 @@
+## 2026-12-13 — streaming compile drops the header forms before EMIT
+
+Memory only, no output change. In the streaming (production) pipeline,
+`compileSteps` kept `streamingModule` — whose `forms` array holds every
+function's header form — in scope for the whole of EMIT, although only its
+`loadFunctionBody` is used after the declarations are bound. In Wine's
+second (compat) compile, an optimized frame of the generator kept that object
+alive: a heap snapshot mid-EMIT showed ~15 MB of header forms retained only
+there. `compileSteps` now takes `loadFunctionBody` and clears `streamingModule`
+right after `bindFunctionDeclarations`.
+
+Wine's `.wasm` and `.compat.wasm` are byte-identical before and after (with
+the build-side retention fixes of the same day, the compile's peak committed
+JS heap went 153-170 MB -> 120 MB). Run: scratch/runs/20261213T2340Z-build-rss.
+
+Manifest-sha256: 8179d269b0f64dec5b84653a8aba0b46bed6b791b0454b676a57e9fcccfd88c1
+
 ## 2026-12-13 — `br_table` rejects an unknown label or bad depth like `br`
 
 Bug fix, no language change. `br` and `br_if` throw `Unknown branch label` for a

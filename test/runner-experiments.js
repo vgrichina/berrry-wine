@@ -193,6 +193,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // Hex (0x1ff) or decimal. Compile-time per instance, so inherited.
   const UOP_OPT = (() => { const v = getArg('uop-opt', null); return v === null || v === 'true' ? null : Number(v) >>> 0; })();
   const uopOptWanted = () => uopWanted() && UOP_OPT !== null;
+  // --uop-opt2=MASK: the second mask word (07d $uop_opt2: 0x1 CHKF, 0x2 SEAMS,
+  // 0x4 COARSE opt-in). Same contract as --uop-opt.
+  const UOP_OPT2 = (() => { const v = getArg('uop-opt2', null); return v === null || v === 'true' ? null : Number(v) >>> 0; })();
+  const uopOpt2Wanted = () => uopWanted() && UOP_OPT2 !== null;
   // --uop-xrange=LO:HI (hex): --uop-census exits into [LO,HI) count apart
   // (07d set_uop_xrange), e.g. a pacing busy-wait a window should leave out
   // --uop-heads=LO:HI (hex): debug, main instance compiles only heads in
@@ -473,6 +477,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_x87', uopX87Wanted() ? 1 : 0);
     inheritWasm('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
     inheritWasm('set_uop_leave', uopLeaveWanted() ? 1 : 0);
+    if (hasFlag('uop-qsort') || hasFlag('no-uop-qsort')) inheritWasm('set_uop_qsort', hasFlag('no-uop-qsort') ? 0 : 1);
     inheritWasm('set_uop_muldiv', muldivMask());
     inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
@@ -500,6 +505,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     }
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
     if (uopOptWanted()) inheritWasm('set_uop_opt', UOP_OPT);
+    if (uopOpt2Wanted()) inheritWasm('set_uop_opt2', UOP_OPT2);
     if (UOP_REGUARD_SPAN !== null) inheritWasm('set_uop_reguard_span', Number(UOP_REGUARD_SPAN) | 0);
     if (UOP_REGUARD_LAZY) inheritWasm('set_uop_reguard_lazy', UOP_REGUARD_LAZY);
     if (NO_FPU_DIRECT) inheritWasm('set_fpu_direct', 0);
@@ -546,6 +552,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
       if (UOP_EVICT !== null && available('set_uop_evict')) set('set_uop_evict', Number(UOP_EVICT) | 0);
       if (UOP_DESK_BUMP && available('set_uop_desk_bump')) set('set_uop_desk_bump', 1);
+      // --uop-qsort / --no-uop-qsort: the msvcr70 qsort driver (op 396,
+      // 10-helpers-qsort-fold.wat); main instance only, like the tier itself
+      if ((hasFlag('uop-qsort') || hasFlag('no-uop-qsort')) && available('set_uop_qsort'))
+        set('set_uop_qsort', hasFlag('no-uop-qsort') ? 0 : 1);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_ICG_RESPEC !== null && available('set_uop_icg_respec')) set('set_uop_icg_respec', Number(UOP_ICG_RESPEC) | 0);
       if (UOP_EVICT_STRIKES !== null && available('set_uop_evict_strikes')) {
@@ -555,6 +565,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       }
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
+      if (uopOpt2Wanted() && available('set_uop_opt2')) set('set_uop_opt2', UOP_OPT2);
       if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
       if (UOP_HEADS && available('set_uop_heads')) set('set_uop_heads', UOP_HEADS[0], UOP_HEADS[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
@@ -766,6 +777,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `c2-copies=${os(14)} c2-programs=${os(15)} r2-contexts=${os(16)} r2-programs=${os(17)} ` +
           `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} m2-fwd=${os(26)} m2-carry=${os(27)} ppf-fused=${os(28)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
       }
+      // --uop-opt2 (07d $uop_opt2): CHK+branch pairs fused, forward pairs unchecked
+      if (x.uop_opt2_stat) log(`uop opt2: mask=0x${(x.get_uop_opt2() >>> 0).toString(16)} chkf=${x.uop_opt2_stat(0) >>> 0} coarse=${x.uop_opt2_stat(1) >>> 0} chkrec=${x.uop_opt2_stat(2) >>> 0} chkh=${x.uop_opt2_stat(3) >>> 0}` +
+        // 0x20 PALF: palette spans the services completed (07d uop_palette_stats)
+        (x.uop_palette_stats ? ` palette-span32=${x.uop_palette_stats(0) >>> 0} palette-counted=${x.uop_palette_stats(1) >>> 0}` : ''));
       // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,
       // chains taken, the FF /2 site cache, ICHK refusals
       if (x.uop_call_stat) {

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "d0a930d391c684ccf1a24f2c6802507f6839dc43458db9e44f907a84f438f0db",
+      "sha256": "6a7fd5a40b2c016231108a12293f85fdce8e846d3bccead0702f36776c15d216",
+      "reason": "Review 20261214 (cave-en): new LOCAL_CANDIDATE_APPS entry cave_story_en (Aeon Genesis English Cave Story; same controls and local-manifest shape as cave_story, Western code page). Data-only; no lifetime change. Review 20261214: captain_claw_demo, spelunky_classic, elasto_mania, cave_story, icy_tower, deus_ex_demo and little_fighter_2 move to DESKTOP_APPS (owner's publish decision after the 2026-12-14 fps sweep); spelunky_classic and spelunky_classic_hd gain minDesktop 1024x768, the existing ordinary-shell desktop minimum. Data-only; no scheduler, renderer or callback lifetime change. Covered by test/test-deploy-ready-games-20261214.js. General callback ownership remains pending. Review 20261214 (gm-hunt): eleven local-only Game Maker app entries (eightbit_killer_gm7 .. curse_of_issyos_gms1), the gmCorpusRoot constant and their titles; data only (exe, files, dlls, bigMemory for iji_gm7). No callback, scheduler or lifetime change. Review 20261214 (wasd): shooter entries mount first-launch modern-controls config files (lib/*-modern-controls.ini) over their own config paths, add persistFiles for the files those games rewrite, and retarget touch buttons whose keys moved. Data only; no callback, scheduler or lifetime change. Review 20261214 (ut99-perf): ut348_demo gains uopGate {age 524288, arenaMb 12}, the existing per-app µop hot-gate/arena knob (same shape as deus_ex_demo). Data only; no callback, scheduler or lifetime change."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "262310c5e53bff379d3d54bf1c0d3b58fc2cee464493d55a37dfb9e21e104ab7",
+      "sha256": "3481cf88c2041d5f19315d8249ed9c80c46058725d94487a854cb0b82eeb90e2",
+      "reason": "Review 20261214 (94aa1d323): a button press that follows a pointer move waits at most 250 ms for the window thread to find its queue empty (Disciples II map: a 50 ms always-due timer kept the queue non-empty, so clicks waited forever). Input ordering only; no scheduler, renderer or callback lifetime change. Covered by test/test-renderer-input-button-hold.js. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "d4377587ade78c9008ae322e002d9eead10cb3298427d59e520b7d04a03c8ec6",
+      "sha256": "ba25bea1117401b433abf6633a4646fc767eb5f8ddca0d00c420a7f2e312aa1c",
+      "reason": "Review 20261214 (h3-pacing): GuestThreadHost lists cs_released as a constant import (0), so a guest Worker answers LeaveCriticalSection's handoff check itself. Every guest it runs belongs to a ThreadManager whose workerBackend is that host, where criticalSectionReleased already returned 0 without looking; the page round trip only cost time (Heroes III Threads main: ~3,000/s). No guest-visible result, scheduler, renderer or callback lifetime change. Covered by test/test-worker-api-batching.js. General callback ownership remains pending."
+    }
+  ]
+}

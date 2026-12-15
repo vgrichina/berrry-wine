@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f97eebd9c42e853aa3e6e9f811b4790f0d5ed91854222b88c859c47cfd02d062",
+      "sha256": "f6ac09f112be409a1c8fc1cb13b7f53645af39186d4196cf1773e248c53ad421",
+      "reason": "uop-hoist: plumb the second µop mask word set_uop_opt2 (--uop-opt2 / ?uop-opt2) like set_uop_opt: a guarded export call at instance start and its inherited value for guest workers; no new callback, no lifetime change"
+    }
+  ]
+}

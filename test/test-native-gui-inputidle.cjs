@@ -33,7 +33,7 @@ async function run(test) {
     ...(snapshotStage ? ['--clock=batch','--tick-ms-per-batch=1',snapshotStage==='save'?'--snapshot-save=1000+100:'+snapshotFile:'--snapshot-load='+snapshotFile,...(snapshotStage==='save'?['--snapshot-save-exit']:[])] : [])];
   const now = Date.now() / 1000;
   const proc = spawn(process.execPath, ['tools/native-supervise.cjs', path.join(d, snapshotStage ? snapshotStage+'-native' : 'native'), String(now + 35), String(now + 45),
-    '--grace=2', '--disk-path=/home', '--disk-min-free=1560000000', '--', process.execPath, ...argv],
+    '--grace=2', '--disk-path='+root, '--disk-min-free=1560000000', '--', process.execPath, ...argv],
   { cwd: root, env: { ...process.env, WINE_COM_PROTOCOL_DIR: protocol }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   proc.stdout.on('data', b => stdout += b); proc.stderr.on('data', b => stderr += b);

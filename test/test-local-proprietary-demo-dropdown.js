@@ -17,8 +17,10 @@ function urlOf(file) {
   return typeof file === 'string' ? file : file.url;
 }
 
+// deus_ex_demo left this list for the public desktop by the owner's decision
+// (2026-12-14, test-deploy-ready-games-20261214.js); its manifest checks stay.
 const proprietaryLocalIds = [
-  'deus_ex_demo', 'icewind_dale_demo', 'mdk2_demo',
+  'icewind_dale_demo', 'mdk2_demo',
   'baldurs_gate_noninteractive_demo', 'baldurs_gate_interactive_demo',
   'baldurs_gate_chapters_1_2_demo',
   'civ2_win16', 'civ2_mge', 'tomb_raider_3_demo',

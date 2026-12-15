@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "48c461628428f893ac973389f534d2552c2ff2e9c3cb3f9630628bd28a72fad6",
+      "sha256": "93147556e7411bf4da9d23534033e37faef715aa43cdd59507665e4602788b6f",
+      "reason": "uop_jit_call: the runtime µop JIT's call into a generated function (docs/uop-tier-design.md §53); default throws, bound only by tools/uop-jit-rt-preload.cjs Merge 2026-12-15 of boat main (b6d1d3b19) with origin/main: both sides changed this file; the merged file combines both reviewed changes, no further lifetime change."
+    }
+  ]
+}

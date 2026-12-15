@@ -34,17 +34,22 @@ const { SPIN, PSPIN } = require('./emit');
 // a renumbered handler table cannot make this go quietly stale.
 const SPIN_TWINS = new Set([...SPIN.values(), ...PSPIN.values()].map((s) => s.twin));
 const { rankSamples } = require('./trace-jit');
+const CODE_GEN = require('./code-gen');
 // Heads by `key:ip`, their ips counted on the side. at() runs at every slice
 // and almost no slice stands at a head: it asks the ip (a number) first and
 // builds the string key only at an ip some head has. Building `${key}:${ip}`
 // for every slice was most of at()'s cost (DOOM: 420k slices in the window,
 // number-to-string, concat and hash each time).
+// Every change is written through to the module's head table (onChange:
+// UopLive.syncCtl), which is what at() asks at every slice.
 class HeadMap extends Map {
-  constructor() { super(); this.ips = new Map(); this.gen = 0; }
+  constructor(onChange = null) { super(); this.ips = new Map(); this.gen = 0; this.onChange = onChange; }
   set(k, h) {
     this.gen++;
     if (!this.has(k)) this.ips.set(h.ip, (this.ips.get(h.ip) || 0) + 1);
-    return super.set(k, h);
+    const r = super.set(k, h);
+    if (this.onChange) this.onChange();
+    return r;
   }
   delete(k) {
     this.gen++;
@@ -53,10 +58,13 @@ class HeadMap extends Map {
       const n = this.ips.get(h.ip) - 1;
       if (n) this.ips.set(h.ip, n); else this.ips.delete(h.ip);
     }
-    return super.delete(k);
+    const r = super.delete(k);
+    if (this.onChange) this.onChange();
+    return r;
   }
-  clear() { this.gen++; this.ips.clear(); super.clear(); }
+  clear() { this.gen++; this.ips.clear(); super.clear(); if (this.onChange) this.onChange(); }
 }
+const KIND = (key) => (typeof key === 'string' && key.endsWith('d') ? 2 : typeof key === 'string' && key.endsWith('w') ? 1 : 0);
 function envFromKey(key, mask) {
   const d32 = typeof key === 'string' && key.endsWith('d');
   const ip32 = d32 || (typeof key === 'string' && key.endsWith('w'));
@@ -66,7 +74,8 @@ function envFromKey(key, mask) {
 class UopLive {
   constructor({ session, vm, sampleAfter = 0, profileFor = 2e6, top = 4, minShare = 0.03,
     maxRebuilds = 16, every = 0, maxHeads = 16, judgeAfter = 256, minPerEntry = 200, bailEvery = 64,
-    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', log = () => {} }) {
+    minBailSteps = 20000, passes = null, resume = true, chain = false, engine = 'e1', coldSteps = null, maxCold = 64,
+    ctlLimits = {}, log = () => {} }) {
     this.session = session;
     this.vm = vm;
     this.cache = session.cache;
@@ -97,18 +106,93 @@ class UopLive {
     this.minPerEntry = minPerEntry;
     this.bailEvery = bailEvery;
     this.minBailSteps = minBailSteps;
+    // COLD HEADS (straight/loopfn only; 0: off, default 30000). A head a window picks is
+    // only DISCOVERED: nothing is held, built or compiled, and L1 runs it as
+    // if no tier were attached. Every window credits it with the dispatches
+    // its block was sampled for (credit()), and once those reach
+    // `coldSteps` per body instruction it installs as before, in the same
+    // window if that one alone is enough. A build costs about the same per
+    // body instruction (DOOM, Duke3D, Tyrian: 0.3-0.5 ms) and pays back per
+    // step run in the program (2-3 ns): a head that stays cold never pays for
+    // one (DOOM: 7 of 15 built heads ran under 1M steps).
+    // 30k: DOOM +10.4% -> +5.7% instructions, Tyrian -34.9% -> -37.4% (box,
+    // docs/toyvm-jit-levers.md sixth round); 100k and 300k start losing
+    // Tyrian's heads to the delay.
+    this.coldSteps = coldSteps !== null ? coldSteps : (engine === 'straight' || engine === 'loopfn') ? 30000 : 0;
+    this.maxCold = maxCold;
+    this.cold = new Map();         // `key:ip` -> { key, ip, env, insns, est, window }
+    this.winSlices = 0;            // slices that ran out of budget in this window, programs' too
+    this.lastClose = 0;
     this.nextAt = sampleAfter;
     this.windowEnd = 0;
     this.samples = null;
     this.ranUop = false;
     this.windows = 0;
     this.phase = 'wait';
-    this.heads = new HeadMap();    // `key:ip` -> head record
+    this.heads = new HeadMap(() => this.syncCtl());    // `key:ip` -> head record
     this.holdGen = 0;              // bumped when any head's holds change (keepList)
     this.refused = new Set();      // heads a build declined: not retried
     this.run = null;
     this.stats = { installs: 0, buildMs: 0, declined: [], entries: 0, steps: 0, rebuilds: 0, gaveUp: 0, bails: 0, demoted: [], windowLog: [], refusedHeads: [], demotedHeads: [] };
     session.uop = this;
+    // The module's side of the per-slice questions (isa.UOP_CTL, emit.js
+    // UOP_CTL_FUNCS): empty tables, and the handler a hold patches in.
+    this.headArr = [];
+    this.keepRecs = [];
+    // Heads' images (writeImg), bump-allocated, compacted when full.
+    this.imgAt = isa.UOP_IMG;
+    this.imaged = new Set();
+    // THE CONTROL PAGE'S LIMITS. Every table there has a fixed size, and a
+    // game must never stop on one: a head past the head table is not
+    // promoted, a head whose held blocks would overflow the held-block table
+    // is passed over (and tried again in a later window, when demotions may
+    // have made room), and the window's sample list is drained into JS
+    // whenever it reaches its length. All three leave the guest on L1,
+    // which is exact. `ctlLimits` ({ heads, keep, samples }) lowers them, so
+    // a test can reach each one (test-toyvm-uop-limits.js); `evictOnly`
+    // skips the checks before an install, so the table writes themselves
+    // meet the limit and evict the newest head instead (syncCtl).
+    const lim = (v, max, min) => Math.max(min, Math.min(max, v === undefined ? max : v | 0));
+    this.ctlHeads = lim(ctlLimits.heads, isa.UOP_HEADS_MAX, 0);
+    this.ctlKeep = lim(ctlLimits.keep, isa.UOP_KEEP_MAX, 0);
+    this.ctlSamples = lim(ctlLimits.samples, isa.UOP_SLIST_MAX, 1);
+    this.ctlPrecheck = !ctlLimits.evictOnly;
+    this.stats.ctlFull = { heads: 0, keep: 0, drains: 0, evicted: 0 };
+    const w = this.arena;
+    w[(isa.UOP_CTL) >> 2] = 0; w[(isa.UOP_CTL + 4) >> 2] = 0;
+    w[(isa.UOP_CTL + 8) >> 2] = 0; w[(isa.UOP_CTL + 12) >> 2] = 0;
+    w[(isa.UOP_CTL + 16) >> 2] = H.jmp_syn;
+    w[(isa.UOP_CTL + 24) >> 2] = this.ctlSamples;
+    w.fill(0, isa.UOP_SAMP >> 2, (isa.UOP_SAMP >> 2) + 2 * isa.UOP_SAMP_SLOTS);
+  }
+
+  // Write the heads and their held blocks into the module's tables, in the
+  // heads' order (at() maps a slot back through headArr). Run whenever a head
+  // or a hold comes or goes.
+  // Past a table's limit (install checks first, so only with evictOnly or a
+  // path that skipped the check) the newest head is demoted -- the one whose
+  // install or holds made the overflow -- and its demotion writes the tables
+  // again: a demotion is an ordinary, exact way for a head to go.
+  syncCtl() {
+    const w = this.arena;
+    const hs = [...this.heads.values()];
+    const { recs, words } = this.keepList();
+    if (hs.length > this.ctlHeads || recs.length > this.ctlKeep) {
+      let x = hs[hs.length - 1];
+      if (hs.length <= this.ctlHeads) for (let i = hs.length - 1; i >= 0; i--) if (hs[i].holds && hs[i].holds.length) { x = hs[i]; break; }
+      this.stats.ctlFull.evicted++;
+      this.demote(x, hs.length > this.ctlHeads ? 'head table full' : 'held-block table full');
+      return;
+    }
+    for (let i = 0; i < hs.length; i++) {
+      const h = hs[i], o = (isa.UOP_HEADS >> 2) + 4 * i;
+      w[o] = h.ip | 0; w[o + 1] = h.env.codeBase | 0; w[o + 2] = KIND(h.key); w[o + 3] = h.env.mask | 0;
+    }
+    this.headArr = hs;
+    w.set(words, isa.UOP_KEEP >> 2);
+    this.keepRecs = recs;
+    w[(isa.UOP_CTL + 4) >> 2] = recs.length;
+    w[isa.UOP_CTL >> 2] = hs.length;
   }
 
   async init() {
@@ -129,15 +213,36 @@ class UopLive {
       this.windowEnd = dispatched + this.profileFor;
       if (this.phase === 'wait') this.phase = 'profile';
     }
-    if (left < 0 && !uopSlice) {
-      const at = this.vm.raw('ip');
-      this.samples.set(at, (this.samples.get(at) || 0) + 1);
-    }
+    // Counted in the module (emit.js uop_sample); the list comes back here
+    // when it fills and when the window closes, in first-seen order.
+    if (this.vm.exports.uop_sample(left === undefined ? this.vm.raw('left') : left, uopSlice ? 1 : 0)) { this.stats.ctlFull.drains++; this.drain(); }
     if (dispatched >= this.windowEnd) {
+      this.drain();
+      // The dispatches this window speaks for: since the last one closed
+      // (the share is assumed to hold in between), or its own on the first.
+      this.span = this.lastClose ? dispatched - this.lastClose : this.profileFor;
+      this.lastClose = dispatched;
       this.install();
+      this.winSlices = 0;
       this.samples = null;
       this.nextAt = dispatched + this.every;
     }
+  }
+
+  // The module's window samples into this.samples (a JS Map: insertion order is
+  // first sight, as it was when this Map was counted directly), its slice count
+  // into winSlices, and the module's tables emptied for what follows.
+  drain() {
+    const w = this.arena, n = w[(isa.UOP_CTL + 8) >> 2], S = isa.UOP_SAMP >> 2, L = isa.UOP_SLIST >> 2;
+    const m = this.samples;
+    for (let i = 0; i < n; i++) {
+      const o = S + 2 * w[L + i], at = (w[o] - 1) | 0;   // vm.raw('ip')'s signed read
+      m.set(at, (m.get(at) || 0) + w[o + 1]);
+      w[o] = 0; w[o + 1] = 0;
+    }
+    w[(isa.UOP_CTL + 8) >> 2] = 0;
+    this.winSlices += w[(isa.UOP_CTL + 12) >> 2];
+    w[(isa.UOP_CTL + 12) >> 2] = 0;
   }
 
   install() {
@@ -152,13 +257,26 @@ class UopLive {
     this.stats.windowLog.push({ samples: sampled, best: rank.ranked.length ? rank.ranked[0].samples / total : 0,
       over: rank.ranked.slice(0, this.top).filter((b) => b.samples / total >= this.minShare).length });
     const mask = this.vm.exports.get_linmask() >>> 0;
-    for (const b of rank.ranked.slice(0, this.top)) {
+    const gate = this.coldSteps && (this.engine === 'straight' || this.engine === 'loopfn') && !this.chain;
+    const warm = gate ? this.warm(rank, mask) : [];   // before this window's picks join the cold set
+    const picks = [...warm, ...rank.ranked.slice(0, this.top).filter((b) => b.samples / total >= this.minShare)];
+    for (let b of picks) {
       if (this.heads.size >= this.maxHeads) break;
-      if (b.samples / total < this.minShare) break;
       const hk = `${b.cs}:${b.bip}`;
       if (this.heads.has(hk) || this.refused.has(hk)) continue;
       const env = envFromKey(b.cs, mask);
-      const h = { hk, key: b.cs, ip: b.bip, env, share: b.samples / total, prog: null, enter: null, rebuilds: 0 };
+      const h = { hk, key: b.cs, ip: b.bip, env, share: b.share !== undefined ? b.share : b.samples / total, prog: null, enter: null, rebuilds: 0 };
+      if (gate && !b.warm) {
+        // A new pick: discovered and credited now; it installs at once if
+        // this window alone pays for its build.
+        if (this.cold.has(hk)) continue;
+        if (!this.coldPick(h, b, rank)) { this.refuse(h); continue; }
+        const c = this.cold.get(hk);
+        if (!c || !this.hot(c)) continue;
+        this.cold.delete(hk);
+        b = { ...b, warm: true, est: c.est, window: c.window };
+      }
+      if (b.warm) { h.coldEst = b.est; h.coldWindow = b.window; this.stats.coldPromoted = (this.stats.coldPromoted || 0) + 1; }
       // A paged program's key names its space (dos-loop.js entryFor, fix 30).
       // The tier never enters paged code (at/resume decline under CR0.PG),
       // and a held paged block is worse than idle: hold's jump-table check
@@ -168,21 +286,24 @@ class UopLive {
       // seconds).
       if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; }
       else if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; }
-      else if (!this.build(h)) { /* h.why set by build */ }
-      if (h.why) {
-        this.refused.add(hk);
-        this.stats.declined.push(`${hk} ${h.why}`);
-        // With its share of the window's samples, so a census can weigh a
-        // refusal by the time it leaves on the table (uop-coverage.js).
-        this.stats.refusedHeads.push({ head: hk, share: h.share, window: this.windows, why: h.why });
+      else if (this.ctlPrecheck && this.heads.size >= this.ctlHeads) { this.stats.ctlFull.heads++; break; }
+      else if (this.ctlPrecheck && this.keepRecs.length + this.holdCount(h) > this.ctlKeep) {
+        // Not refused: a later window may find room.
+        this.stats.ctlFull.keep++;
         continue;
       }
+      else if (!this.build(h)) { /* h.why set by build */ }
+      if (h.why) { this.refuse(h); continue; }
       this.heads.set(hk, h);
+      // Evicted at once (syncCtl, evictOnly): nothing was held yet.
+      if (this.heads.get(hk) !== h) continue;
       this.cache.uopHeads.add(hk);
       // No linked edge may carry the guest past the head: the compiled code
       // that holds it is made to hand back there (hold), and the next
       // compile leaves it a handback on its own.
       this.hold(h);
+      // Evicted by its holds (syncCtl, evictOnly): demote put them back.
+      if (this.heads.get(hk) !== h) continue;
       // ...and no resident volatile compile made before the install (dos-loop
       // volatileResident) may either: they are not in byPara, so hold cannot
       // see them. Emptying the table drops them all; the next jump-table miss
@@ -192,6 +313,78 @@ class UopLive {
       this.log(`uop: window ${this.windows}: head ${hk} (${(h.share * 100).toFixed(1)}% of samples) installed`
         + ` [${h.shape.insns} insns, ${h.shape.per.toFixed(2)} uop/insn, ${h.shape.bail} bail block(s)]`);
     }
+  }
+
+  refuse(h) {
+    this.refused.add(h.hk);
+    this.cold.delete(h.hk);
+    this.stats.declined.push(`${h.hk} ${h.why}`);
+    // With its share of the window's samples, so a census can weigh a
+    // refusal by the time it leaves on the table (uop-coverage.js).
+    this.stats.refusedHeads.push({ head: h.hk, share: h.share, window: this.windows, why: h.why });
+  }
+
+  // A window's new pick under the cold gate: the gates the bytes alone can
+  // answer (paged, spin, not a loop, self-patching), and what warm() needs
+  // to credit it -- the body's byte ranges and its size. False with h.why.
+  coldPick(h, b, rank) {
+    if (/p\d+$/.test(String(b.cs))) { h.why = 'paged code: the tier runs unpaged code only'; return false; }
+    if (this.spinCollapsed(h)) { h.why = 'L1 collapses this spin loop'; return false; }
+    let reg;
+    try { reg = IR.discover((lin) => this.vm.mem[lin], h.env, h.ip, { benign: this.cache.benign }); }
+    catch (e) { h.why = String(e && e.message || e).slice(0, 80); return false; }
+    if (!reg.body.size) { h.why = `head unsupported: ${reg.nodes.get(reg.headKey).unsupported}`; return false; }
+    if (!reg.cyclic) { h.why = `not a loop: ${this.cutOf(reg)}`; return false; }
+    const covered = [];
+    for (const k of reg.body) {
+      const n = reg.nodes.get(k);
+      const lin = (h.env.codeBase + n.ip) & h.env.mask;
+      covered.push([lin, lin + n.d.len]);
+    }
+    const selfStore = this.patchesItself(reg, covered);
+    if (selfStore) { h.why = `patches its own code at ${selfStore}`; return false; }
+    const c = { key: b.cs, ip: b.bip, env: h.env, insns: reg.body.size, est: 0, window: this.windows, hk: h.hk };
+    this.credit(c, rank);
+    this.cold.set(h.hk, c);
+    this.stats.coldPicks = (this.stats.coldPicks || 0) + 1;
+    // Bounded: the coldest goes.
+    if (this.cold.size > this.maxCold) {
+      let low = null;
+      for (const x of this.cold.values()) if (!low || x.est < low.est) low = x;
+      this.cold.delete(low.hk);
+    }
+    return true;
+  }
+
+  // The dispatches a cold head is credited with for this window: its own
+  // block's samples over every slice that ran out of budget (the programs'
+  // too), times the span since the last window closed. Samples are slice
+  // ends taken on the budget, spread evenly over dispatches.
+  //
+  // The head's block, not the loop's: a large region's blocks are sampled
+  // for code the guest runs without going round this loop (DOOM's 0x18eb9b:
+  // 154 instructions, every one on a cycle through the head, its blocks
+  // sampled for 18M dispatches; built, 3 entries and 206 steps).
+  credit(c, rank) {
+    let n = 0;
+    for (const b of rank.ranked) if (b.bip === c.ip && `${b.cs}` === `${c.key}`) n += b.samples;
+    c.est += n / Math.max(1, this.winSlices) * this.span;
+    return n;
+  }
+
+  hot(c) { return c.est >= this.coldSteps * c.insns; }
+
+  // Every older cold head credited with this window; those now worth their
+  // build come back as picks (ahead of the window's own), the warmest first.
+  warm(rank, mask) {
+    const out = [];
+    for (const c of this.cold.values()) {
+      this.credit(c, rank);
+      if (c.env.mask !== mask || !this.hot(c)) continue;
+      this.cold.delete(c.hk);
+      out.push({ cs: c.key, bip: c.ip, warm: true, est: c.est, window: c.window, share: 0 });
+    }
+    return out.sort((x, y) => y.est - x.est);
   }
 
   // L1 ALREADY RUNS THIS LOOP IN ONE DISPATCH, so a micro-op program at the
@@ -297,6 +490,7 @@ class UopLive {
         h.pending = null;
         h.prog = { covered };
         h.snap = this.snapshot(covered);
+        this.writeImg(h);
         h.st = { bailAt: new Map(), sideAt: new Map(), bails: 0 };
         h.shape = { insns: reg.body.size, blocks: 0, uops: 0, bail: 0, per: 0, deferred: true };
         return true;
@@ -343,6 +537,7 @@ class UopLive {
       const selfStore = this.patchesItself(reg, covered);
       if (selfStore) { h.why = `patches its own code at ${selfStore}`; return this.unbuilt(h); }
       h.snap = this.snapshot(covered);
+      this.writeImg(h);
       h.shape = this.shapeOf(reg, h.st);
       // A BLOCK IN THE LOOP'S BODY THE ENGINE CANNOT RUN is a hand-off to the
       // JS reference interpreter on EVERY iteration -- the engine's setup and
@@ -399,9 +594,47 @@ class UopLive {
     return Uint8Array.from(out);
   }
 
+  // The head's image in the module (isa.UOP_IMG): its ranges, the bytes it
+  // was built from (h.snap) and which of them count (not an immediate it reads
+  // from memory, h.claims). uop_current and uop_guard read it at every entry.
+  // A head whose image does not fit keeps the JS paths below (img -1).
+  writeImg(h, compact = true) {
+    const covered = h.prog.covered;
+    let nb = 0;
+    for (const [from, to] of covered) nb += to - from;
+    const size = (8 + 8 * covered.length + 2 * nb + 3) & ~3;
+    // uop_guard lists every bit it sets in UOP_ADDED: an image with more
+    // bytes than that list holds would trap there, so such a head keeps the
+    // JS guard (guardAll).
+    if (size > isa.UOP_IMG_END - isa.UOP_IMG || nb > isa.UOP_ADDED_MAX) { h.img = -1; return; }
+    if (this.imgAt + size > isa.UOP_IMG_END) {
+      if (!compact) { h.img = -1; return; }
+      // Full: every live head's image again from the start, then this one.
+      const live = [...this.heads.values()].filter((x) => x !== h && x.img >= 0);
+      for (const x of this.imaged) x.img = -1;
+      this.imaged.clear();
+      this.imgAt = isa.UOP_IMG;
+      for (const x of live) this.writeImg(x, false);
+      if (this.imgAt + size > isa.UOP_IMG_END) { h.img = -1; return; }
+    }
+    const at = this.imgAt, w = this.arena, mem = this.vm.mem, cl = h.claims;
+    w[at >> 2] = covered.length;
+    w[(at >> 2) + 1] = nb;
+    for (let i = 0; i < covered.length; i++) { w[(at >> 2) + 2 + 2 * i] = covered[i][0]; w[(at >> 2) + 3 + 2 * i] = covered[i][1]; }
+    const sb = at + 8 + 8 * covered.length;
+    mem.set(h.snap, sb);
+    let i = 0;
+    for (const [from, to] of covered) for (let l = from; l < to; l++, i++) mem[sb + nb + i] = cl && cl.has(l) ? 0 : 1;
+    h.img = at;
+    this.imgAt += size;
+    this.imaged.add(h);
+  }
+
   // The bytes a program was built from are still the bytes there, less the
-  // immediates it reads from memory (markLoadImm).
+  // immediates it reads from memory (markLoadImm). The module's uop_current
+  // over the head's image; the loop below for a head without one.
   current(h) {
+    if (h.img >= 0) return this.vm.exports.uop_current(h.img) === 1;
     const mem = this.vm.mem, snap = h.snap, cl = h.claims;
     let i = 0;
     for (const [from, to] of h.prog.covered) {
@@ -502,6 +735,26 @@ class UopLive {
     }
     if (drop.size) cache.dropProgs(drop);
     this.holdGen++;
+    this.syncCtl();
+  }
+
+  // How many blocks hold(h) would patch, with nothing changed: hold's own
+  // tests, read only.
+  holdCount(h) {
+    const cache = this.cache;
+    const lin = (h.env.codeBase + h.ip) & h.env.mask;
+    let n = 0;
+    for (const prog of (cache.byPara.get(lin >>> 4) || [])) {
+      if (!prog.live || !prog.covered.some(([a, b]) => lin >= a && lin < b)) continue;
+      if (prog.key !== h.key) continue;
+      const addr = prog.blocks.get(h.ip);
+      if (addr === undefined) continue;
+      const q = (addr - prog.arenaBase) >> 2;
+      let end = prog.words.length;
+      for (const a of prog.blocks.values()) if (a > addr) end = Math.min(end, (a - prog.arenaBase) >> 2);
+      if (end - q >= 3) n++;
+    }
+    return n;
   }
 
   patch(rec, ip, arena) {
@@ -548,17 +801,20 @@ class UopLive {
     return this._keep;
   }
 
+  // Only when the module's uop_at found a held block's words changed: patch
+  // the ones still held, and take the rest out of the module's list for good
+  // (a block that is not held never is again: dropProgs clears `live`, a
+  // flush clears every program's, and arena resets only count up).
   keep() {
-    const { recs, words } = this.keepList();
+    const recs = this.keepRecs;
     if (!recs.length) return;
-    const arena = this.arena, syn = H.jmp_syn;
-    for (let i = 0, j = 0; i < recs.length; i++, j += 2) {
-      // The words first: they are almost always still the patch, and then
-      // patching is a no-op whether or not the block is held. held() (a map
-      // lookup and an array scan) is asked only of a block that changed.
-      const at = words[j], ip = words[j + 1];
+    const arena = this.arena, syn = H.jmp_syn, K = isa.UOP_KEEP >> 2;
+    for (let i = 0; i < recs.length; i++) {
+      const at = arena[K + 2 * i], ip = arena[K + 2 * i + 1];
+      if (at < 0) continue;
       if (arena[at] === syn && arena[at + 1] === 0 && arena[at + 2] === ip) continue;
       if (this.held(recs[i])) this.patch(recs[i], ip, arena);
+      else arena[K + 2 * i] = -1;
     }
   }
 
@@ -576,6 +832,7 @@ class UopLive {
     }
     h.holds = null;
     this.holdGen++;
+    this.syncCtl();
   }
 
   // The arena address to resume at, standing at `ip` right after a µop
@@ -591,9 +848,12 @@ class UopLive {
   // 630, as L1 alone does. Only the step right after the exit, and only at
   // the exit's own ip (an interrupt delivered in between moves it).
   resume(ip, codeBase, d32, ip32) {
-    if (this.vm.exports.get_cr0() < 0) { this.exit = null; return 0; }
+    // Asked at every slice, and set only after a program ran: the exit first
+    // (no exit, nothing to clear either way).
     const x = this.exit;
-    if (!x || !this.resumeExits) return 0;
+    if (!x) return 0;
+    if (this.vm.exports.get_cr0() < 0) { this.exit = null; return 0; }
+    if (!this.resumeExits) return 0;
     this.exit = null;
     if (x.gip !== (ip >>> 0) || !this.heads.has(x.h.hk) || ip === x.h.ip) return 0;
     const key = d32 ? `${codeBase}d` : (ip32 ? `${codeBase}w` : codeBase);
@@ -609,15 +869,14 @@ class UopLive {
   planarOn() { return this.arena[isa.VGA_CTL_KEY >> 2] !== 0; }
 
   // The program to run standing at (codeBase, ip), or null.
+  // The lookup and the held blocks' check are the module's (emit.js uop_at).
   at(ip, codeBase, mask, d32, ip32) {
-    if (this.vm.exports.get_cr0() < 0) { this.exit = null; return null; }
-    if (!this.heads.size) return null;
-    this.keep();
-    if (!this.heads.ips.has(ip)) return null;
-    const key = d32 ? `${codeBase}d` : (ip32 ? `${codeBase}w` : codeBase);
-    const h = this.heads.get(`${key}:${ip}`);
-    if (!h) return null;
-    if (h.env.mask !== (mask >>> 0)) return null;
+    const ex = this.vm.exports, kind = d32 ? 2 : ip32 ? 1 : 0;
+    let s = ex.uop_at(ip, codeBase, kind, mask);
+    if (s === -1) { this.keep(); s = ex.uop_at(ip, codeBase, kind, mask); }
+    if (s === -2) { this.exit = null; return null; }
+    if (s <= 0) return null;
+    const h = this.headArr[s - 1];
     // A head is built when its window closes, wherever the guest happens to
     // be; uop-opt's VGA predictor reads the registers to tell which accesses
     // land in planar memory, so with planar mode on, the program is built
@@ -671,7 +930,7 @@ class UopLive {
       // Whether it left through a straight line (no transfer, so no budget
       // test in L1): dos-loop.js uopChain runs L1 on from there.
       self.lineExit = reach ? !!self.arenaE.lineExit : !!h.st.lineExit;
-      if (added.length) self.unguard(added);
+      self.unguardAny(added);
       self.exit = { h: reach && self.arenaE.last && self.arenaE.last.h ? self.arenaE.last.h : h, gip: vm.get('gip') >>> 0 };
       self.stats.steps += left - out;
       self.stats.bails += h.st.bails - b0;
@@ -733,7 +992,19 @@ class UopLive {
   // break that only the µop tier's bits caused, or a bit that outlived the
   // compiled code it would have shadowed, moved L1's dispatch count with no
   // program even entered (cw2.com: -1 over 44M).
-  guard(h) { return this.guardAll([h]); }
+  // One head, its image in the module: uop_guard sets the bits and keeps the
+  // list (a count comes back); without an image, guardAll's array.
+  guard(h) {
+    if (!(h.img >= 0)) return this.guardAll([h]);
+    const n = this.vm.exports.uop_guard(h.img);
+    if (n) CODE_GEN.bump();
+    return n;
+  }
+
+  unguardAny(added) {
+    if (typeof added === 'number') { if (added) this.vm.exports.uop_unguard(); }
+    else if (added.length) this.unguard(added);
+  }
 
   // A chained run's bytes are every program it can reach.
   guardAll(hs) {
@@ -744,7 +1015,7 @@ class UopLive {
         if (!(bits[l >>> 3] & m)) { bits[l >>> 3] |= m; added.push(l); }
       }
     }
-    if (added.length) require('./code-gen').bump();
+    if (added.length) CODE_GEN.bump();
     return added;
   }
 
@@ -819,7 +1090,8 @@ class UopLive {
     const log = this.stats.windowLog;
     return { phase: this.phase, outcome: this.outcome(), windows: this.windows, engine: this.engine, landed: this.stats.landed || 0, compileErrors: (this.stats.compileErrors || []).slice(0, 3),
       bestShare: log.reduce((m, w) => Math.max(m, w.best), 0), samples: log.reduce((s, w) => s + w.samples, 0),
-      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, window: h.window, builds: h.builds || 0, buildMs: Math.round(h.buildMs || 0), rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
+      coldSteps: this.coldSteps, coldLeft: [...this.cold.values()].map((c) => ({ head: c.hk, insns: c.insns, est: Math.round(c.est), window: c.window })),
+      heads: [...this.heads.values()].map((h) => ({ head: h.hk, share: h.share, window: h.window, coldEst: h.coldEst !== undefined ? Math.round(h.coldEst) : undefined, coldWindow: h.coldWindow, builds: h.builds || 0, buildMs: Math.round(h.buildMs || 0), rebuilds: h.rebuilds, entries: h.entries || 0, steps: h.steps || 0, bails: h.bails || 0, sides: h.sides || 0, fnSteps: h.fnSteps || 0, shape: h.shape,
       bailAt: [...(h.st.bailAt || [])].sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([bid, n]) => `${n}x B${bid} ${h.st.prog.blocks[bid].kind} ${h.st.low.blocks.get(bid).why || 'native'}`),
       // loopfn: the blocks its side exits continue at in E1 (kind@ip).

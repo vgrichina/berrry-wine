@@ -41,7 +41,7 @@ async function run(options, index) {
       '--pipe-child-args=--trace-api=OutputDebugStringA'] : [])];
   const now = Date.now() / 1000;
   const child = spawn(process.execPath, ['tools/native-supervise.cjs', path.join(d, 'native'), String(now + 35), String(now + 45),
-    '--grace=2', '--disk-path=/home', '--disk-min-free=1560000000', '--', process.execPath, ...argv],
+    '--grace=2', '--disk-path='+root, '--disk-min-free=1560000000', '--', process.execPath, ...argv],
   { cwd: root, env: { ...process.env, WINE_COM_PROTOCOL_DIR: protocol }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '', unrelated, windowOpenedAt;
   child.stdout.on('data', b => {

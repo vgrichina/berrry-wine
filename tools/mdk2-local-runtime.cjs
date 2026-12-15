@@ -23,10 +23,21 @@ function candidate() {
     resolverSHA256:hash(fs.readFileSync(path.join(ROOT,'tools/mdk2-immutable-runtime-resolver.cjs'))),
     observerSHA256:hash(fs.readFileSync(path.join(ROOT,'tools/mdk2-lua-construction-observer.cjs')))};
 }
+// A process instance is (host, boot, pid, start time). Linux reads /proc;
+// macOS asks ps/sysctl (ps exits non-zero for a gone pid, so that throws too).
 function identity(pid = process.pid) {
-  const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
-  return {hostname:os.hostname(), bootId:fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim(),
-    pid, startTicks:stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], root:fs.realpathSync(ROOT)};
+  if (process.platform === 'linux') {
+    const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
+    return {hostname:os.hostname(), bootId:fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim(),
+      pid, startTicks:stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], root:fs.realpathSync(ROOT)};
+  }
+  if (process.platform === 'darwin') {
+    const run = (cmd, args) => cp.execFileSync(cmd, args, {encoding:'utf8', stdio:['ignore','pipe','ignore']}).trim();
+    const start = run('ps', ['-o', 'lstart=', '-p', String(pid)]);
+    assert(start, 'process ' + pid + ' has no start time');
+    return {hostname:os.hostname(), bootId:run('sysctl', ['-n', 'kern.boottime']), pid, startTicks:start, root:fs.realpathSync(ROOT)};
+  }
+  throw Error('local process identity needs Linux /proc or macOS ps/sysctl, not ' + process.platform);
 }
 function validate(release, run, now = Date.now(), actual = identity()) {
   assert.equal(fs.realpathSync(run), run, 'canonical fresh run required');
@@ -213,7 +224,7 @@ const transportSource = String.raw`# Local transport only; imported as runtime_i
 from pathlib import Path
 import json,subprocess,hashlib,os,socket,time
 E=Path(__file__).resolve().parent
-ROOT='/home/user/wine-assembly'
+ROOT=${JSON.stringify(ROOT)}
 def allocation():
  v=json.loads((E/'runtime-release.json').read_text())
  assert v['authorization']=='RUNTIME RELEASE MDK2 TARGET ONWARD'

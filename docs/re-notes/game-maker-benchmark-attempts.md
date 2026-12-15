@@ -275,3 +275,141 @@ Run `20261208-interp-eval`, `docs/uop-tier-design.md` §31.
 - FinalizeArray fold fallback is 14%.
 - The hottest AST page is rewritten 17.5k times in 700 batches with no byte
   change, so page write stamps cannot guard data-specialized traces here.
+
+## GM corpus growth: Locomalito + Iji (2026-12-14)
+
+Eleven more Game Maker games, all local-only apps in `lib/apps.js` (after
+`seiklus`); downloads, hashes and terms in `test/binaries/SOURCES.md`, "Game
+Maker corpus 2026-12-14". Runner versions come from `tools/gm-version.js`
+(data magic / data.win GEN8) and `tools/delphi-detect.js` (Delphi RTL
+generation: GM 6-7 link Delphi 6-7, GM8.0 Delphi 2005-2007, GM8.1 Delphi
+2009+ Unicode). Run each with:
+
+```
+node test/run.js --app=ID --headless-gl --quiet-api --stuck-after=0 \
+  --batch-size=100000 --max-batches=100000 --max-seconds=50 --no-close --png=out.png
+```
+
+(`--max-batches` matters: without it run.js stops at 200 batches.) Evidence:
+`scratch/runs/20261214-gm-hunt/` (one log and PNG per app; `*.r2.log` are the
+reruns after the two manifest fixes below).
+
+| App id | Game | Author | Runner | Licence | Size (zip) | Result (50 s headless) |
+|---|---|---|---|---|---|---|
+| `eightbit_killer_gm7` | 8bit Killer 1.2 (2008) | Locomalito | GM7.0 | CC BY-NC-ND 4.0 | 16.3 MB | intro: story text ("This is the story of their final mission") |
+| `iji_gm7` | Iji 1.7.2 (2008/2022) | Daniel Remar | GM7.0 | freeware, no bundling/sale | 46.8 MB | loading screen at 8.8K batches, no error; needs `bigMemory` |
+| `viriax_gm8` | Viriax (2011) | Locomalito | GM8.0 | CC BY-NC-ND 4.0 | 2.7 MB | title screen |
+| `efmb_gm81` | Endless Forms Most Beautiful (2012) | Locomalito (remake of Dave Hughes) | GM8.1 | CC BY-NC-ND 4.0 | 24.2 MB | title attract ("Press Enter", bonus-item page) |
+| `hydorah_gm81` | Hydorah 1.1 (2010) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 86.3 MB | blocked: an extension DLL loaded after `saudio.dll` never returns from its initializer (`DLL initializer did not return: module=0x11eb000`, halt 2) at batch ~10045 |
+| `verminest_gm81` | They Came from Verminest (2012) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 21.2 MB | blocked: `UNIMPLEMENTED API: <ord>` (unresolved KERNEL32#18) at batch 5608, a COM vtable call `call [eax+0x54]` at 0x512772 |
+| `verminian_trap_gms1` | Verminian Trap (2013) | Locomalito | GMS 1.x (bc 13) | CC BY-NC-ND 4.0 | 4.0 MB | title screen |
+| `gaurodan_gms1` | Gaurodan (2013 build, 2014) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 31.3 MB | intro cutscene (news report) |
+| `maldita_castilla_gms1` | Maldita Castilla (2015 cabinet build) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 48.5 MB | intro story (Moura panel) |
+| `abbaye_des_morts_gms1` | L'Abbaye des Morts 1.2 (2010/2015) | Locomalito | GMS 1.x (bc 14) | CC BY 4.0 | 3.6 MB | title screen ("[Space] start game") |
+| `curse_of_issyos_gms1` | The Curse of Issyos (2015) | Locomalito | GMS 1.x (bc 15) | CC BY-NC-ND 4.0 | 53.4 MB | title screen ("Press fire") |
+
+Two manifest fixes found on the way:
+
+- **GMS1 needs the real `D3DX9_43.dll`.** With the DLL only mounted as a file,
+  the import resolves to our WAT stub and every GMS1 runner stops at batch
+  3-6 on `UNIMPLEMENTED API: D3DXCreateTextureFromFileInMemoryEx`. Loading
+  the shipped DLL through `dlls:` (as `spelunky_classic_hd` does) fixes all
+  five.
+- **Iji needs `bigMemory`.** At 512 MB the runner's 1 MB heap grow during
+  loading fails (`[heap] OOM: 1048576 bytes ... sparse arena: reserved range
+  could not be committed`, eip 0x4077b4) and it shows "Failed to load the game
+  data. File seems corrupted." (Remar's FAQ blames the Print Spooler for the
+  same message on real Windows: address-space pressure.)
+
+Throughput note, not a measurement: the Delphi runners ran 43-193 batches/s
+at `--batch-size=100000`, the GMS1 runners 12-25, during loading/title.
+Not checked yet: input into gameplay for any of these; Hydorah's DLL name
+(extracted to temp by the GM8.1 extension loader); KERNEL32#18's caller.
+
+## Seven-game GM desktop sweep (2026-12-14, run 20261214T2255Z-gm-sweep)
+
+Run on origin/main 8aa551388. The worktree had main's untracked
+`test/binaries/dlls` linked in. Without them, jbfmod.dll's DllMain returns
+FALSE, GM shows an Error box, and the guest exits at batch ~4170. That may
+be the same artifact as the earlier perf-suite "guest exited at batch 4123".
+
+**Load time ("GM stuck loading" on :8080): slow but progressing, not a
+hang.** Delphi's memory manager wraps each GetMem/FreeMem in
+Enter/LeaveCriticalSection (callers exe+0x4021b4/0x4022df).
+
+- Before 9386c2258, every `cs_released` was a sync broker RPC. Measured on
+  6f13283c5, castle_gm5: 1.01M of 1.13M sync RPCs were `cs_released`. The
+  main Worker waited in RPC for 73% of its slice, and the run reached 81M
+  blocks in 40 s.
+- After 9386c2258, sync RPCs are about 24K. Castle shows its title in about
+  37 s, at about 4.5x the earlier block rate.
+- The remaining load time is guest CPU. In headless, batches 100-3700:
+  - Delphi SysGetMem/FreeMem plus CS: 23.5%
+  - LStrClr/LStrAsg (0x405138..): 15.8%
+  - IAT jmp thunk 0x4013d4: 11.4%
+  - _LStrCmp 0x405544: 11.0%
+  - SEH finally: 4.1%
+  - Move: 3.6%
+- Browser time to the playable route, in seconds: castle 36, herocore 91,
+  hero 21, retrobattle 19, seiklus 28, metrojd 11, spelunky_hd 16.
+  Herocore needs about 1.4G blocks before its first window, all of it
+  guest CPU.
+- A :8080 page that still looks stuck is serving a build without 9386c2258
+  or a cached page.
+
+**Room speed.** I read it with `scripts/gm-rooms.js`, from the .gmd room
+records and from the data.win ROOM chunk:
+
+- castle, hero and herocore: 40
+- retrobattle: 30
+- Spelunky HD: 30, in all 33 rooms
+- seiklus and metrojd have no source to read. Both hold a 30 fps cap at low
+  guest load.
+
+**Measurements.** Headful Chromium, Threads mode, `?debug&perf`, quiet laptop
+(load1 7-14), 45-50 s of scripted play. "Guest ms/s" is the main Worker's
+slice time.
+
+| game | runner | reaches (headless png) | fps med/p10 | room | speed | guest ms/s | licence | verdict |
+|---|---|---|---|---|---|---|---|---|
+| castle_gm5 | GM5 DDraw | 1-1 | 39.1/37.4 | 40 | 98% | 614 | Remar: free, no redistribution grant; sources CC-like, no ads/sale | borderline |
+| herocore_gm5 | GM5 DDraw | game (91 s load) | 38.2/36.8 | 40 | 95% | 660 | Remar, as castle | borderline (load time) |
+| hero_gm5 | GM5 DDraw | room 1 | 39.5/39.1 | 40 | 99% | 394 | Remar, as castle | desktop-ready |
+| retrobattle_gm5 | GM5 DDraw | stage 01 | 29.1/25.7 | 30 | 97% | 785 | Remar, as castle | borderline (p10, crop) |
+| seiklus | GM5 DDraw | meadow | 30.0/29.5 | 30? | 100% | 124 | free copy, no modify/sell; no licence on archive.org | desktop-ready |
+| metrojd_gm7 | GM7 D3D8 (GL) | room "10" | 30.0/29.5 | 30? | 100% | 377 | none stated; local only | desktop-ready |
+| spelunky_classic_hd | GMS1.4 D3D9 | 1-1 (browser), tutorial (headless) | 22.9/18.9 | 30 | 76% | 928 (saturated) | Spelunky User License 1.1b, non-commercial OK | blocked by speed |
+
+**Blockers and quirks.**
+
+- **retrobattle_gm5.** Its 800x600 window is cropped by the browser desktop
+  in windowed mode. This is for win-fit. Enter selects 800x600 fullscreen,
+  which works.
+- **castle_gm5.** Its 480x480 client area plus caption is cropped at the
+  bottom by the 640x480 headless desktop. The browser desktop fits it.
+- **seiklus.** It switches to 1024x768 fullscreen with a letterboxed
+  640x480 view.
+- **spelunky_classic_hd.**
+  - Rate: the guest thread is saturated at 40.5 ms per present. On a
+    loaded laptop (load 37-47) it falls to 9.1/7.3 fps.
+  - Getting into 1-1: Up is ignored when the player stands at the right
+    edge of the START door. Walk left, nudge Left 250 ms, then hold Up.
+    This is the first browser run that reached 1-1
+    (`spelunky_classic_hd/quiet2/q-play-end.png`).
+- **GM fold counters.** The GM8 folds line-scan, point-scan, event-pass and
+  object-filter are all 0 on GM5 and GM7. Only varscan, inst and
+  record-arrays fire.
+- No crash and no unimplemented API appeared in any of the seven games.
+
+**Comparison with earlier notes.** No browser fps was recorded before for
+these games. GM5 was failing with "Unexpected error" on 11-25 and was fixed
+on 11-26. The 12-08 castle profile was 44.9% threaded. Spelunky Classic
+(GM8) runs at 59.5 presents/s for 30 steps in the 12-14 fps-sweep, while
+the GMS1.4 HD port is the slow one.
+
+**Evidence** is in `scratch/runs/20261214T2255Z-gm-sweep/`:
+
+- `<app>/h-*.png` for headless runs
+- `<app>/quiet/` for the browser fps samples and pngs
+- `castle_gm5/load-hist*` and `load-hotloops.txt` for the load profile
+- `castle_gm5/webc` for the RPC census before 9386c2258

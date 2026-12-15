@@ -371,3 +371,5 @@ No guest/capture/CPU rerun, remote box or closed endpoint contact; paired1567,
 all historical pins and prepared USER/FPS numbers remain unchanged. The linked
 note specifies the necessary observations for a future fresh minimal startup
 investigation; ORIGINAL7 stays closed and must never be retried.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 62.4 fps, p10 60; guest 4.7 ms/present, rpcWait 31 ms/s; logical GAME 61.5, so full speed. Route: Single Player (320,233) -> La Roca; plain keydown moves Claw. Ready for desktop.

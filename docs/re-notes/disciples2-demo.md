@@ -785,3 +785,36 @@ Frozen UT060935/Disciples1380 and shared predecessor artifacts remain preserved.
 Final strict publication merged concurrent host/event and D3D9 changes into
 8b348bcaf after capture. Those later runtime changes are unmeasured; the actual
 active numbers remain pinned to4057b2a55. Timer selection/regression are unchanged.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): BLOCKED before gameplay: at Choose Race one click on Next race (548,569) leaves it auto-repeating; races keep cycling with no input and further prev/next clicks do not stop it (reproduced twice). No gameplay fps.
+
+2026-12-14 Choose Race and map clicks (run scratch/runs/20261214-d2-wc3, M1
+Chrome 158 headful, Threads). **Choose Race is not stuck.** One Next race click
+walks Undead -> Mountain Clans -> Empire -> Legions -> Undead and stops; one
+Previous click walks the same ring backwards and stops on Undead too. The demo
+skips every "Not available" race with the full cross-fade, ~10 s each at
+browser speed, so one click looks like an auto-repeat that ignores clicks.
+WM_LBUTTONUP follows every press in the input log.
+
+**The real input bug was on the adventure map: every click waited forever.**
+A press after a pointer move waits until the window thread's native pump comes
+back empty (`takeInput` in `lib/renderer-input.js`, the `nativePump` hover
+barrier from 4a8331cf9). Discipl2's main thread (T1, which owns hwnd 0x10001)
+keeps a 50 ms callback timer (cb 0xc8f4b0) that is due again before each frame
+ends, so its PeekMessage always returns WM_TIMER and never comes back empty.
+Only T4 reported pump idle. The press and everything behind it stayed queued;
+Enter still worked. Fix: such a press waits at most 250 ms
+(`NATIVE_PUMP_PRESS_MAX_WAIT_MS`).
+
+Still open: on the map a press must still be physically down when the game
+handles it. A 400 ms hold works, a 150 ms hold does not, and a 1 s hold works.
+The game reads the button through GetAsyncKeyState (helper 0x545fb1, high bit,
+swap-aware), which follows the physical mouse. A zero-length agent click (move,
+down and up in one POST) also does nothing on menu buttons; a click with a
+300 ms hover and a 150 ms hold works. Route that works: Single Player (630,46),
+New Quest (631,160), Timmoria (650,42), arrow (770,572), race forward
+(636,557), lord forward (590,557), intro arrow (779,513) twice, map scroll
+Close (490,401) held 400 ms.
+
+fps: map idle median 18.1 / p10 17.6 presents/s (load 7-9). With moves and
+arrow-key scrolling over 49 s: median 14.6 / p10 10.0 (load 6.9-11.7).

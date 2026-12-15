@@ -15,8 +15,16 @@ const { startControlSession } = require('./control-session');
 
 const ROOT = path.join(__dirname, '..');
 const RUN = path.join(__dirname, 'run.js');
-const CANDIDATE_ROOT = path.join(__dirname, 'binaries', 'candidates', 'cave-story');
-const EXE = path.join(CANDIDATE_ROOT, 'doukutsu', 'Doukutsu.exe');
+// --app=cave_story_en runs the same gate on the Aeon Genesis English build.
+const APP = (process.argv.find(arg => arg.startsWith('--app=')) || '--app=cave_story').slice(6);
+const LAYOUTS = {
+  cave_story: { candidate: 'cave-story', fileRoot: 'doukutsu' },
+  cave_story_en: { candidate: 'cave-story-en', fileRoot: 'CaveStory' },
+};
+const LAYOUT = LAYOUTS[APP];
+if (!LAYOUT) throw new Error('unknown Cave Story app: ' + APP);
+const CANDIDATE_ROOT = path.join(__dirname, 'binaries', 'candidates', LAYOUT.candidate);
+const EXE = path.join(CANDIDATE_ROOT, LAYOUT.fileRoot, 'Doukutsu.exe');
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -36,11 +44,11 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   if (!fs.existsSync(EXE)) {
-    console.log('SKIP Cave Story candidate: fetch with node tools/fetch-candidate-corpus.js --id=cave-story');
+    console.log('SKIP Cave Story candidate: fetch with node tools/fetch-candidate-corpus.js --id=' + LAYOUT.candidate);
     return;
   }
   for (const relative of ['data/Title.pbm', 'data/MyChar.pbm', 'data/Stage/Cave.pxm']) {
-    assert(fs.existsSync(path.join(CANDIDATE_ROOT, 'doukutsu', relative)),
+    assert(fs.existsSync(path.join(CANDIDATE_ROOT, LAYOUT.fileRoot, relative)),
       `Cave Story candidate is missing ${relative}`);
   }
 
@@ -50,7 +58,7 @@ async function main() {
   const frameBPath = process.env.CAVE_STORY_SCREENSHOT || path.join(temp, 'gameplay-b.png');
   const session = startControlSession([
     RUN,
-    '--app=cave_story',
+    '--app=' + APP,
     '--screen=800x600',
     '--batch-size=100000',
     '--control-stdin',

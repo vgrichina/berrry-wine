@@ -246,3 +246,49 @@ particularly `pixel-contract.json`, `closure-audit.json`, source/candidate pins,
 fixture/mutant logs and selected named images. Rendering fidelity, a completed
 repair, grayscale correction, gameplay, audio and performance remain unproved.
 No Boat box was created (box ID/state/expiry/stop receipt are null).
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): GDI-only (0 presents): median 48.1 uploads/s, p10 45.7; main slice 903 ms/s, other threads 995 ms/s, rpcWait 15 ms/s. No game-speed counter. Ready for desktop.
+
+## "Too dark" check: the wall is the original art (2026-12-14, icy-colors)
+
+**Not an emulator bug.** The dark navy brick wall is what the game ships.
+
+- **Path.** In-game rendering is DirectDraw, not GDI: `SetCooperativeLevel` 0x11,
+  `SetDisplayMode(640,480,8)`, one `CreatePalette`/`SetPalette`, and
+  `IDirectDrawPalette_SetEntries(0,256)` from the static PALETTEENTRY array at
+  `0x4e2370`. Allegro composes into a 640x480 8-bit memory BITMAP and blits it
+  to the surface each frame (`0x489568` blit, `0x4898d0` draw_sprite).
+- **Data files.** `data/data.dat` and `data/sfx13.dat` are Allegro 4
+  datafiles encrypted with the password `gostflor`, recovered from the PACKFILE
+  in guest memory during the load. `tools/allegro-dat.js` decrypts and decodes
+  them and exports every BMP as PNG plus raw indices. Character files
+  (`characters/*/*.dat`) are plain `slh.` datafiles.
+- **Palette.** The palette the game hands SetEntries is the character
+  datafile's `000_PAL` (harold.dat), scaled `(v<<2)|(v>>4)`. It matches in
+  255 of 256 entries; the game sets entry 0 to black. `data.dat`'s `AAAPAL`
+  differs by about 4 in some entries and is not the in-game palette.
+- **Our conversion.** Every pixel of a headless gameplay frame maps exactly to
+  one runtime palette entry (0 unmapped). So do all pixels of the 12-14
+  fps-sweep headful Chrome captures (`play20.png`, `a2.png`, client
+  636x476). The surface conversion and the canvas present add no shift, gamma
+  or premultiply.
+- **Sprites.** The central blocks of FLOOR01-03 (platforms), SIDEBLOCK
+  (pillars), CLOCK_HAND and COMBO_METER occur pixel-identical in the frame.
+- **The wall.** The wall is a 640x64 bitmap (BITMAP `0x67956c`, rows at
+  `0x6c4e84` in the default run), tiled vertically. It is filled through
+  `pack_fread` when the round starts (batch ~359, while harold.dat is read)
+  and uses indices 16-24 of the blue-grey ramp 16-31: 16 (0,0,0),
+  19 (36,36,65), 20 (52,52,85), 21 (69,69,101). The platform art uses
+  indices 23-31.
+- **Ground truth.** The shipped `INSTRUCTIONS` bitmap (640x480 in data.dat)
+  contains the authors' own gameplay screenshots. Their wall uses the same
+  indices with the same RGB under the shipped palette (19:(36,36,65),
+  20:(52,52,85), 16:black, 17, 18, 21). The game has no gamma or brightness
+  option: the only options strings are fullscreen and windowed.
+
+The grayscale window from the 12-13 investigation (R=G=B=index) did not show
+up in any 12-14 capture.
+
+Evidence: `scratch/runs/20261214-icy-colors/` (`result.json`, `art/` decoded
+assets, `cmp-pal.js`, `png-idx.js`, `sprite-find.js`, `instr-match.js`,
+`wall.png`).

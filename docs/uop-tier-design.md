@@ -2603,6 +2603,11 @@ user CPU in seconds and 3 interleaved reps, via `tools/uop-game-ab.js`.
 - **Fix.** Bit 30 is folded into slot bit 15.
 - **Effect.** This single fix took the c3 fold-off penalty from +30% to
   +6.5% (21.8).
+- **Gap, found 2026-12-14 (§55.7).** The fix left `$uop_rg_block_ok`, the
+  §14 64 KB block proof, reading the unflipped group. Until 9d8fe856b, DIB
+  blocks were still refused at block level: 15496 refusals in Unreal SE's
+  flyby window at 0x50400000-0x506F0000. They were then proved page by page.
+  The fold's gain came through the page path.
 
 ### 21.8 A/B
 
@@ -8789,6 +8794,11 @@ is at most 0.25%.
 - **The looser gate wins only on the big Unreal-engine games** and loses
   on GTA III, StarCraft and Spelunky Classic HD, as in §42 and §47. It
   cannot be a default.
+- **Audit (§55.7).** These rows ran while `$uop_rg_block_ok` still read
+  the unflipped bitmap group, and the TLB kept its verdict. The old tree
+  and the fixed tree run the same branch-clock work in all 9 audited
+  games. No game had code above 0x40000000, so no barrier was missed.
+  The rows and their exactness stand.
 
 ### 51.3 The per-app gate
 
@@ -8848,3 +8858,1188 @@ the gate stays per-app.
 - **Spills**: SM arm64 has 2 stack accesses in `$uop_fast` before and
   after; V8 arm64 60 before and after. On x86-64, frame accesses go
   466 → 452 (SM) and 189 → 195 (V8).
+
+## 52. Per-iteration bookkeeping: the budget check fused into its branch, seams, and indirect-call guards (2026-12-13)
+
+Three kinds of bookkeeping µops run inside hot loops and do no guest work:
+
+- the 58 CHK budget checks;
+- the 79 PPUSH / 80 PPOP transfer seams, which the run loop steps over while no observer is armed;
+- the 71 ICG indirect-call guards.
+
+This section removes the first one exactly, makes the second opt-in, and
+measures the third. The new mask word is `--uop-opt2` / `?uop-opt2=` (07d
+`$uop_opt2`), because `$uop_opt` has no bit left. Like `$uop_opt`, it is
+translation-only: it is xlat_policy slot 47, and it is not part of the
+snapshot fingerprint. Evidence: `scratch/runs/20261213T2330Z-uop-hoist/`
+(`ab/*.tsv`, `census/`, `native/`, `result.json`).
+
+### 52.1 CHKF: the check and the branch as one op (0x1, default)
+
+**Before.** Every charged branch was preceded by `58 CHK x`:
+
+- when the budget is spent, the program goes to stub `x`, which
+  materializes the flags, takes the transfer and leaves through EXITB;
+- otherwise the branch op runs and decrements the budget.
+
+CHK was 6.5-15% of every game's executed µops.
+
+**The fused op.** `$uc_chk_fuse` runs once at the start of
+`$uc_encode_prepare` and compacts the item stream in place. A CHK item
+followed at once by a charged branch becomes one op, 152-160:
+
+| op | fused branch |
+|---|---|
+| 152 CJMP | JMP |
+| 153 CBNEZ | BNEZ |
+| 154 CBEQZ | BEQZ |
+| 155 CBNE | BNE |
+| 156 CBLTU | BLTU |
+| 157 CBGEU | BGEU |
+| 158 CBEQ | BEQ |
+| 159 CBLT | BLT |
+| 160 CBGE | BGE |
+
+The fused op takes the branch's arguments and then `x`. "At once" means
+that no label lies between the two items, so nothing enters between them.
+The fused arm:
+
+1. runs CHK's test (`budget <= 0` → `x`);
+2. decrements the budget;
+3. branches.
+
+This is the same sequence as the pair, so every exit, stub and batch end
+is unchanged.
+
+**A flag record between the two.** The pattern `CHK x; R; branch`, where
+R is a record that defines every flag, becomes `R; fused branch`. R is one
+of:
+
+- 28 REC of an add, sub or logic op;
+- 144 RECSUB;
+- 145 RECADD;
+- 146 RECAND.
+
+This is exact for two reasons:
+
+- R only writes the flag globals, from registers the check does not touch.
+- Stub `x` was built from the flag state before R, and it materializes
+  over whatever R wrote.
+
+56 RECF is excluded, because its CF is the one the globals already held.
+
+**Ledger.** The runner prints `uop opt2: mask=.. chkf=.. coarse=.. chkrec=..`.
+
+**Native code** (`native/`, arm64 laptop):
+
+- *V8 CBGE:* `cmp w2,#0; b.le stub; sub w2,#1`, two operand loads, `cmp`,
+  `csel` on pc, then back to the loop. The budget stays in a register.
+- *SpiderMonkey CBNEZ:* the same shape, with `cmp w1,#0; b.gt`.
+- *Spills:* the counts of sp-relative instructions are unchanged (V8 63,
+  SM 5).
+- *Size:* `$uop_fast` grows by 576 bytes (V8) and 664 bytes (SM) on
+  arm64. On x86-64 (box, `native/x64/`) it grows by 768 bytes (V8) and
+  712 bytes (SM).
+
+**Exactness tests.** With the fusion on by default, these pass:
+
+- test-uop-opt (55 arms x 2 clocks, against threaded code);
+- test-uop-opt-identity;
+- test-uop-evict, test-uop-sse-fuzz and test-mmx-x87-lazy-fuzz;
+- test-uop-pushpop-fuzz and test-uop-context-flags;
+- test-uop-fast-callfree;
+- the Drakan and Stronghold observer tests. test-mdk2-native-pending-context
+  cannot run anywhere: its `scratch/runs/20261104-mdk2-fresh-pending-scene`
+  pins are gone.
+
+Their logs are in `tests/`.
+
+### 52.2 Results
+
+Method:
+
+- `instructions:u` over the snapshot window, `node --predictable`,
+  `--snapshot-retranslate --branch-clock`, 3 interleaved reps per arm.
+- Arms:
+  - `b`: `--uop-opt2=0`
+  - `n`: the default (0x1)
+  - `z`: the default again (the null arm)
+  - `s`: 0x3, which adds SEAMS
+- Blocks and the final PNG hash were identical across b, n, z and s in every
+  game.
+- CHK share is CHK's share of executed µops in a 100-batch census, before
+  (b) and after (n).
+
+| game | b (G insns) | n vs b | null z vs b | s (+SEAMS) vs b | CHK share b → n |
+|---|---|---|---|---|---|
+| UT2003 | 168.27 | -0.96% | -0.97% | -1.43% | 8.46% → 2.26% |
+| Deus Ex | 273.38 | -1.05% | -1.04% | -1.05% | 6.51% → 1.46% |
+| Unreal SE (flyby) | 1155.42 | -0.52% | -0.52% | -0.54% | 2.81% → 0.20% |
+| StarCraft | 75.82 | -1.45% | -1.45% | -1.57% | 8.51% → 3.16% |
+| Caesar III | 36.56 | **-3.62%** | -3.62% | -3.91% | 15.09% → 5.20% |
+| Spelunky Classic | 484.69 | -0.21% | -0.05% | -0.33% | 11.47% → 1.64% |
+| Spelunky HD | 112.55 | -0.25% | -0.25% | -0.35% | 13.36% → 2.03% |
+| Heroes III | 140.20 | -0.02% | -0.02% | -0.03% | 12.19% → 3.97% |
+| GTA III | 68.21 | -0.18% | -0.18% | -0.17% | 10.65% → 3.02% |
+
+**Why the size of the win varies.** The gain follows how much of the
+window runs in the tier. In the Spelunky, H3 and GTA III windows the tier
+runs only 1-2.5 M µops, so CHK's 10-13% share of them is small in host
+instructions.
+
+**What is left.** The largest unfused CHKs are followed by the ALU op
+that computes a Jcc's condition into a scratch temp, for example
+`CHK; ANDI t, eax, 0xff; BEQ t, k`:
+
+| game | CHK then ANDI | CHK then ADDI |
+|---|---|---|
+| Caesar III | 4.35% | |
+| StarCraft | 2.52% | |
+| UT2003 | | 1.23% |
+
+Hoisting that op above the check would also be exact if the temp is not
+one the stub reads. Proving that needs the temp-slot assignment to model
+stub reads, so it is left open.
+
+### 52.3 SEAMS (0x2, opt-in) and COARSE (0x4, opt-in)
+
+**SEAMS.** Under SEAMS, PPUSH and PPOP are not emitted while neither
+observer is armed, that is, while `$dao_status` and `$pending_armed` are
+both 0. Arming either observer drops every program
+(`$uop_observer_armed`).
+
+- It gains a further 0.1-0.5% (table).
+- It is not the default, because of the Drakan observer contract. In
+  `test-drakan-passive-actor-observer` ("precompiled CALL/RET observes
+  completion without cache flush/tier change"), a program compiled
+  *before* the observer arms must report its CALL/RET without a flush.
+  That needs the seams in that program.
+
+**COARSE.** COARSE drops the check from forward fused branches, so only
+back edges check the budget.
+
+- Batches then end at different instructions than threaded code's, so it
+  is not exact. It needs 0x1 as well (`--uop-opt2=5`).
+- It cannot be measured with this method: its batches run more work, so
+  the batch-numbered window never opened (`<not counted>`).
+- Its ceiling is two native instructions per forward fused branch. On
+  Caesar III, the densest game here, that is at most 0.5% of window
+  instructions.
+
+COARSE is left opt-in and unmeasured.
+
+### 52.4 ICG: entry-guarded specialization is not worth building
+
+The owner proposed entry-guarded clones keyed by the comparator argument.
+The census of every game (`census/*-b.json`, `scripts/icgprogs.js`) gives
+the ceiling:
+
+| game | ICG share | where |
+|---|---|---|
+| UT2003 | 0.216% of µops | one program, msvcr70 qsort `1149d0c6` (15.5% of tier µops), 1 ICG per 77 of its µops |
+| Heroes III | 0.035% | |
+| Deus Ex, Unreal SE, StarCraft, Caesar III, both Spelunkys, GTA III | 0 | |
+
+A clone would remove only the LDX32 and ICG per call, about 0.43% of
+UT2003 µops, because the comparator is already inlined (§46). ut-qsort is
+replacing that qsort with WAT.
+
+The callback-shaped work elsewhere is ICHK + EXITI (class-3 callx exits to
+another program), at 0.1-1% per game. That is a program transition, not a
+per-iteration guard.
+
+No clone mechanism was built.
+
+## 53. Runtime µop JIT: a wasm function per hot program, compiled while the game runs (2026-12-13)
+
+**Benchmark prototype, opt-in, off by default.** The measurements were taken
+on 2f6620b69, before §51 inlined ICHK and the x87/SSE window misses in
+`$uop_fast`; §51 makes the tier this competes with faster, not slower. §52's fused
+budget branches (CHKF, ops 152-160, default on) landed after the runs: the
+translator does not know them yet, so on today's main each one hands over
+to `$uop_fast` (still exact: pinball and sol frames, guest hash and the
+"uop opt" line identical for off / a0 / a3). Runtime wasm codegen in
+the main emulator stays parked by the owner rule
+(`feedback_no_runtime_wasm_codegen`); it was re-opened for this measurement only.
+Nothing ships it: the committed pieces do nothing unless
+`tools/uop-jit-rt-preload.cjs` is loaded with `UOP_JITRT` set.
+§41 measured the same idea ahead of time (programs from a census
+dump, compiled into the build). This section measures it the way it would
+have to run: programs found hot at run time, translated and compiled while
+the game plays, compile cost inside the measured window.
+
+### 53.1 How it runs
+
+    UOP_JITRT='thresh=1000,level=a3' node --require ./tools/uop-jit-rt-preload.cjs test/run.js ...
+
+- **Count.** `uop_jitrt_arm(thresh)` (07j) sets `$uop_jit_on = 2`; 07k's
+  `$uop_jit_dispatch` then sends every `$uop_run` dispatch to
+  `$uop_jitrt_dispatch`. A 16384-entry pc table in `$UOP_ARENA` (the 1 MB
+  region arena, unused while the main instance runs on `$UOP_ARENA_BIG`;
+  the preload arms after the first `run()` so the arena is picked) counts
+  enters of program heads. At the threshold the head is queued (255 max).
+- **Compile between batches.** After each outermost `run()` the preload
+  drains the queue: `tools/uop-jit-rt.js` translates the program, the
+  in-repo encoder `tools/uop-jit-wasm.js` (folded WAT subset to bytes, no
+  WATX at run time) emits a one-function module importing the shared
+  memory, and `new WebAssembly.Module` / `Instance` places it in a
+  trampoline module's growable funcref table. The pc table then holds the
+  slot for every entry pc of the program, with what the program must still
+  look like for the slot to be used: header gen and head eip, its first
+  window slot address, one code word from its middle. A dead or replaced
+  program fails the check, drops the slot and counts afresh.
+- **Call.** One new host import, `uop_jit_call(slot, pc, budget) -> pc`,
+  bound by the preload to the trampoline's wasm export (a
+  `call_indirect`): wasm to wasm, no JS on the path, no per-block round
+  trip. lib/host-imports.js supplies a throwing default. The flag record,
+  DF, the RETX/seam/pending guards go out through a mailbox in memory
+  (`$UOP_ARENA` + 0x81000), and the exit state (how, eip, io kind,
+  budget, bexit, counters) comes back the same way, so no main-module
+  global is exported (an exported mutable global is an indirect cell in
+  SpiderMonkey).
+- **Translate.** Every op `$uop_fast` runs in integer form is native
+  (§41's set plus GETCF, PUSH32, POP32); anything else (x87, SSE, MMX,
+  services) hands the rest of the program to `$uop_fast` at that op's pc
+  (how 3). Control flow is structured with Ramsey's "Beyond Relooper"
+  (dominator tree, `loop` per back-edge target, `block` per merge node).
+  Secondary entries (pcs after a service op where `$uop_run` re-enters
+  the program) go through a virtual root that switches on the entry pc,
+  plus a dispatch node per enclosing loop so the graph stays reducible.
+  Levels: a0 keeps guest registers and the flag record in memory, a1
+  promotes the registers a program touches to locals (flushed at every
+  exit), a3 also keeps the flag record in locals.
+- **Exactness.** CHK/CLOCK/charged-branch budget accounting, ICG pass
+  counters, seam skips, DIVW exits and window misses are the same as in
+  `$uop_fast`, op for op.
+
+### 53.2 Results
+
+Evidence: `scratch/runs/20261213T2355Z-uop-jit-rt/` (`boxA/`, `boxB/`
+tables and logs, `disasm-*`, `scripts/`, `jit.patch`). Measured on base
+2f6620b69 (before §51), x86-64 Boat boxes, `node --predictable`, one
+shared snapshot per game, `--snapshot-retranslate --branch-clock`, perf
+`instructions:u` over the window only, arms interleaved, 3 reps. Cycles
+were noisy (null arm up to ±6%) and are not used. Every arm of every game
+has the same blocks, API count, frame PNG and guest-memory hash
+(`guestHash`) as the base arm: the JIT is exact.
+
+Arms: **b** preload loaded, never armed; **z** the same again (null arm);
+**p** armed and counting, threshold never reached (the lookup alone);
+**j0** a0 at 1000 enters; **j3** a3 at 1000; **j3h** a3 at 20000.
+
+| game | p | j0 | j3 | j3h | null z | calls (j0) | hand-overs | native µops / call | built in window |
+|---|---|---|---|---|---|---|---|---|---|
+| UT2003 | +1.60% | +0.99% | +1.98% | +2.62% | +0.02% | 35.4 M | 70% | 10 | 93 programs, 121 ms |
+| Deus Ex | +0.41% | +0.10% | +0.25% | +0.50% | -0.01% | 23.7 M | 77% | 16 | 54, 59 ms |
+| StarCraft | +0.36% | +3.86% | +13.86% | +4.77% | 0.00% | 9.0 M | 59% | 82 | 139, 222 ms |
+| Spelunky | | -0.13% | -0.03% | +0.66% | -0.01% | 16.8 M | 53% | | |
+
+Paired per-rep spreads are within ±0.2 points (j3 UT ±0.3). Build cost
+outside the window (genMs JS translation + `new WebAssembly.Module`):
+UT 431+46 ms for 383 programs, DX 226+32 ms for 168, StarCraft 280+23 ms
+for 200.
+
+**The decomposition.** p - b is what the lookup costs: every `$uop_run`
+dispatch goes through 07k into `$uop_jitrt_dispatch`, which hashes the pc
+into the 16384-entry table, validates the slot and bumps a counter. That
+alone is +0.4% (DX, StarCraft) to +1.6% (UT2003, ~95 M enters in the
+window). j0 - p is what the generated code does once it exists: UT2003
+-0.6%, Deus Ex -0.3%, StarCraft +3.5% (with 139 programs still being built
+inside the window). So the best case, with a free lookup (a slot in the
+program header instead of a hash table), is about -0.6% on UT2003 and
+-0.3% on Deus Ex.
+
+StarCraft's window starts 250 batches after the snapshot, so most of its
+builds land inside it. The same lane with the window moved to 5100-5300
+(9 programs, 29 ms of build left inside it; 2 reps): p +0.39%, j0 -0.81%
+(-0.09% and -1.54%: which programs are built by then varies). Steady
+state, the generated code is worth about -1.2% against the lookup there.
+§41's ahead-of-time ceiling was -4.5% (UT2003 a0) and
+-3.6% (StarCraft a3w).
+
+### 53.3 Why it loses
+
+- **Hand-overs.** 53-77% of calls leave generated code for `$uop_fast`
+  before the program ends (`hist=1` counts each by reason and op):
+  - UT2003 (24.6 M): x87 42% (XFLD32 4.9 M, XFST32 3.7 M), ICHK 25%,
+    window misses 21% (LDX32 3.7 M), SSE/MMX 9%, EXITC 3%.
+  - Deus Ex (18.2 M): MMX 37% (LDX64 4.1 M, MXOP, MXSHI), x87 33%,
+    ICHK 15%, window misses 14%.
+  - StarCraft (5.3 M): ROTF 26%, COPY 23%, EXITC 20%, ICHK 18%, window
+    misses 13%.
+  A hand-over pays the call, the mailbox copy out and back, and then
+  `$uop_fast`'s own entry: the op mix that makes the tier fast (x87, MMX,
+  SSE, ICHK all run inline in `$uop_fast` since §34/§43/§51) is exactly
+  what the generated code does not have. A window miss deopts instead of
+  re-guarding, because `$uop_reguard` is internal to the main module.
+- **Few µops per call.** UT2003 runs 10 native µops per call and Deus Ex
+  16, against a fixed cost per call of the import (cross-instance
+  `call_indirect`), ~20 mailbox loads and stores, and the counters.
+- **a3 is worse than a0 everywhere.** Register and flag locals are loaded
+  at entry and flushed at every exit; with 10-80 µops per call that is
+  more traffic than it saves. StarCraft a3 is +13.9%. This repeats §41.4.
+- **Build cost lands in the run.** JS translation is 1-3 ms per program
+  (a3 twice a0), V8 compiles in background threads that `instructions:u`
+  counts. StarCraft builds 139 programs inside its 500-batch window.
+
+### 53.4 Native code
+
+`$uop_fast` is 24.6 KB SM Ion / 20.0 KB V8 TurboFan on arm64 (6150 / 5008
+instructions); on x86-64 26.5 KB SM / 25.3 KB V8.
+Generated functions on x86-64 (`disasm-x64/`, the two first-built
+programs of each game and level, both engines): UT2003 a0 1.4-3.1 KB, a3
+1.8-4.7 KB; Deus Ex a0 4.0-6.9 KB, a3 4.6-7.4 KB. No calls in any of them
+(window checks, flag record and counters are inline loads and stores). A generated a3 module
+(pinball, 16 KB wasm) is 23.7 KB SM / 24.2 KB V8 on arm64: the prologue
+loads every live-in register from memory and spills 0x170 bytes of
+frame, the epilogue at each exit stores them back. The body itself is
+what §41.6 showed: straight-line loads, adds and branches with the
+dispatch gone.
+
+### 53.5 Verdict
+
+Not worth asking the owner to lift the rule for this design. The runtime
+version gives back none of §41's ahead-of-time win: the lookup costs
+0.4-1.6%, three quarters of calls hand back to `$uop_fast` at x87/MMX/
+SSE/ICHK ops it runs inline anyway, and compile work lands inside the
+game. What would have to change for it to pay: the slot in the program
+header (no hash), x87/MMX/SSE/ICHK translated natively and `$uop_reguard`
+callable from generated code (no hand-overs), a0 only, and compile off the
+main thread. That is a second tier the size of `$uop_fast`, for a ceiling
+§41 already put at 4%.
+
+## 54. msvcr70 qsort as WAT, the game's comparator as its µop program (2026-12-13)
+
+UT2003 sorts its render lists every frame through msvcr70.dll's qsort. The
+tier ran that code's own loops as µop programs: the partition loops (§46),
+shortsort's max scan and the byte-at-a-time swap loops. Those programs were
+62% of the tier's µops in the benchmark window. This section replaces them
+with one threaded handler that runs qsort's instructions natively and calls
+the game's comparator as its compiled µop program. Evidence:
+`scratch/runs/20261213T2315Z-ut-qsort/` (`ab/`, `native/`, `result.json`).
+
+### 54.1 What runs
+
+Handler 396 is `$th_qsort`. It is generated into
+`src/10-helpers-qsort-fold-gen.wat` by `tools/gen-qsort-fold.js` from the
+disassembly listing embedded in that generator. The glue is
+`src/10-helpers-qsort-fold.wat`.
+- **Same algorithm, instruction by instruction.** Each of qsort's 46 basic
+  block starts is a state of one `br_table` loop over locals holding the
+  eight guest registers. The handler runs the DLL's own pivot choice,
+  compare order, swap order and stack of pending partitions. Equal keys
+  therefore land exactly where msvcr70 puts them. There is no rewritten
+  sort and no byte pattern of any comparator.
+- **Flags.** Flags are written by the threaded setters
+  (`$set_flags_add/sub/logic/inc/dec`, op 6 for IMUL,
+  `set_flags_basic_shift`). A Jcc reads the setter's operands from locals
+  when the last setter is known, else `$eval_cc`.
+- **Swaps.** The five swap loops run as one native, width-aware swap (i64
+  chunks when the spans are disjoint, the guest's byte order when they
+  overlap). A swap is bounded by the budget: k = n when n ≤ budget, else
+  budget + 1. The flags and registers are those of the last iteration, and
+  INC/DEC keep CF.
+- **The comparator.** `call [esp+N]` pushes the return site, looks the
+  target up with `$uop_ret_chain` (every guard of a RET chain) and runs it
+  with `$uop_run`. On return, `$qs_cmp_after` does what `$th_uop_enter`
+  does after a run: xwork, icg retirement and EXITB. The handler continues
+  in place only if all of these hold:
+  - EIP is the return site;
+  - ESP is the value the call left;
+  - budget remains;
+  - no code write reached the copy (`$uop_qs_gen`).
+
+  Otherwise it leaves through `$branch_end` at whatever EIP the program
+  left. A comparator with no program leaves to threaded code at its entry.
+  Its RET lands on the return site's block, which starts with op 396
+  again.
+- **Off the branch clock a program's RET is not lowered** (07e
+  `$uc_retx_on`), so the program stops on the RET. The driver pops the
+  return address itself and charges the two blocks threaded code would
+  charge (answer 3 of `$qs_cmp_after`).
+
+**Finding the copy.** The copy is found by its code bytes, never by its
+address:
+- A decoded block whose entry dword is qsort's, with the next 8 bytes
+  matching, is checked by FNV-1a over the main piece (0x306 bytes) and the
+  two BBT stubs (P+0xb6b9, 15 bytes). Up to 4 copies are registered.
+- Op 396 (state, then P) is emitted in front of the entry block and the
+  block at every return site (11 entries, `$qs_emit` from `$decode_block`).
+  The threaded block behind it is the fallback.
+- 07e refuses every registered byte (`$qs_at`), so no program covers
+  qsort.
+- A guest write into either piece reaches `$qs_code_write` (04-cache). It
+  drops the pages' decoded code, forgets every copy and bumps
+  `$uop_qs_gen`.
+
+**Declines and bails.** The threaded block runs when any of these holds:
+- a debug facility is armed, or the code is 16-bit;
+- a yield is pending, or the pending-context observer, DAO, the census,
+  native-store notes or a writer session is active;
+- the budget is negative;
+- the stack window [esp-0x140, esp+0x160) is not one affine span free of
+  barriers.
+
+Inside the handler, a bail leaves at the instruction it cannot do, charging
+nothing. The causes are:
+- a swap span that is not affine;
+- a guest stack index outside the window;
+- #DE.
+
+`--uop-qsort` / `--no-uop-qsort` (on by default). The switch is snapshot translation
+policy: xlat slot 48, and `uop-qsort` is listed in the session's
+TRANSLATION_ONLY. `qsort_fold_stat(k)` reports keys 0..21, which run.js
+prints as `qsort fold:`.
+
+### 54.2 Block charging
+
+- **Under `--branch-clock`.** One block is charged per executed branch: a
+  Jcc taken or not, JMP, CALL, RET, and each swap iteration. When the
+  budget is spent at a transfer, the handler leaves with EIP at the target,
+  exactly where `$branch_end` stops. This is exact.
+  `test/test-qsort-fold.js` checks the same registers, flags, EIP, array
+  bytes and blocks, and every budget from 1 to a call's block count stops on
+  the same instruction with the same state.
+- **Off it (the default clock).** The handler also charges the page seam
+  inside the main piece and every cut: straight-line code running into a
+  branch target or a swap head. This is what 07e `$uc_block_ends` charges.
+  - Threaded code cuts there only once a block has been decoded at the
+    target, so this clock depends on decode history. The count is a
+    steady-state one.
+  - The test compares state exactly and reports blocks: −1.2% over its
+    cases.
+- `$steps` is only a bound on chain length and is not charged.
+
+### 54.3 Results
+
+`test/test-qsort-fold.js` (laptop, UT2003's own msvcr70.dll) covers:
+- random, all-equal, few-distinct, sorted and reversed keys, with payload
+  bytes that tell equal keys apart;
+- widths 1/3/4/5/8/12 and counts 0..1000 (377 cases × 3 rounds);
+- a comparator that side-exits on rare keys;
+- a comparator that stores into qsort's code.
+
+All of them are exact under both clocks, and every budget gives the same
+state (697 batches).
+
+UT2003, window 1500..1800 on one snapshot made with this build.
+`--snapshot-retranslate --branch-clock`, `node --predictable`, Boat x86-64,
+3 interleaved reps plus a null arm:
+
+| arm | instructions:u (median) | vs off |
+|---|---|---|
+| off (`--no-uop-qsort`) | 173.05 G | |
+| null (`--no-uop-qsort`) | 172.84 G | −0.12% |
+| **on** (`--uop-qsort`) | **166.54 G** | **−3.76%** |
+
+- **Identity.** The frame is identical in all 9 runs. So are the blocks
+  (240 M) and the API calls (7928843).
+- **cycles:u.** The on arm was lowest in every rep (56.6/59.7/63.0 G
+  against off 57.2/62.6/66.3 and null 60.0/61.4/64.6). The box was also
+  running other jobs, so cycles are indicative only.
+- **Memory.** The two arms' `guest-hash` differs. `tools/snapshot-mem-diff.js`
+  at batch 1650 shows that every differing page is emulator-private:
+  - the thread cache, UOP_ARENA_BIG, the compiler scratch, the page index
+    and page directory, the op index and BX_RG;
+  - UOP_HOT. This heat table is not on `guest-state.js`'s private list,
+    and the hash differs through it.
+
+  No guest page differs.
+- **The production block clock.** On a separate snapshot without
+  `--branch-clock`, 2 reps: 163.83 G → 154.95 G (**−5.4%**). The frames
+  are identical. The API calls differ by 1: that clock depends on decode
+  history.
+  - On that clock no comparator had a program (`cmp-prog=0`). Every
+    compare left to threaded code and came back through op 396, and this
+    is still the larger win.
+
+The per-window counters on the branch clock, from the snapshot load (batch
+1300) on:
+- **qsort calls:** 11221, all from one caller (`0x10de08b5`).
+- **Elements:** 853 K, average 76, largest 780, width 16.
+- **Compares:** 7.27 M ran as programs and 1.61 M had none and left. None
+  left elsewhere.
+- **Native swaps:** 1.9 M, 30.5 MB.
+- **Bails and declines:** none.
+
+10.4 compares and 2.2 swaps per element is close to random order, not
+nearly sorted.
+
+### 54.4 Native code
+
+`tools/wasm-native.js`, jsvu V8 TurboFan and SpiderMonkey Ion:
+
+| function | V8 x64 | SM x64 | V8 arm64 | SM arm64 |
+|---|---|---|---|---|
+| `$th_qsort` | 41408 B | 17184 B | 36832 B | 20592 B |
+| `$qs_swap` | 5888 | 1040 | 5312 | 1200 |
+| `$qs_cmp_after` | 4672 | 754 | 4672 | 952 |
+
+- **SpiderMonkey** keeps the register locals in registers: arm64 has 2
+  `[sp]` references in 5148 instructions.
+- **V8** does not. A third of `$th_qsort`'s instructions touch the frame
+  (x64 3405 `rbp` references in 10177 instructions; arm64 3087 `[sp]` in
+  9206), and it inlines the flag setters.
+- That frame traffic is the next thing to cut. Fewer live locals across
+  the `br_table`, or registers kept in the regfile, are candidates.
+
+### 54.5 Other games
+
+The handler only runs where the msvcr70 bytes match, so elsewhere its cost
+is the decode-time check and 07e's `$qs_at` test. These were measured on
+the same protocol (`--no-uop-qsort` / `--uop-qsort` / null, 3 reps):
+
+- **Exactness.** Every arm of every game had the same frame, blocks and
+  API calls as off.
+- **Decode-time cost.** The first build cost +0.09% instructions on
+  StarCraft. StarCraft generates its blitters at run time, so it decodes
+  many blocks, and each decode paid for the 4-copy scan and `$qs_try_reg`.
+- **The fix.** `$qs_none_at` rejects with one load while no copy is
+  registered. It brought StarCraft to +0.013%, inside the null arm's
+  spread. The other games were measured on that first build, except
+  Spelunky HD and GTA III, which were rerun with the fix ("fix" rows).
+
+| game (window) | off G insns | on vs off | null vs off |
+|---|---|---|---|
+| Deus Ex demo | 273.98 | −0.03% | 0.00% |
+| Unreal SE | 1156.60 | −0.11% | 0.00% |
+| GTA III | 65.78 | +0.20% | −0.06% |
+| GTA III (fix) | 68.54 | +0.20% | +0.34% |
+| StarCraft | 75.95 | +0.09% | −0.01% |
+| StarCraft (fix) | 75.95 | +0.01% | −0.00% |
+| Spelunky Classic | 484.64 | −0.08% | −0.01% |
+| Spelunky HD | 113.06 | +0.13% | −0.05% |
+| Spelunky HD (fix) | 113.07 | +0.06% | +0.05% |
+
+- **GTA III.** Its windows are not repeatable from the snapshot: single
+  reps move by 4%, in the null arm too, and its frame is identical in all
+  arms.
+- **On by default.** UT2003's gain is −3.8% on the branch clock and −5.4%
+  on the block clock, and guest memory is identical. The switch is on
+  unless `--no-uop-qsort` is given.
+- **Baseline.** Every A/B here was measured on 2ab9870e2. That predates
+  uop-combo's `ut2003_demo` `uopGate` (§51) and the fused budget check
+  (§52, CHKF), which landed while this ran.
+  - §51 covers misses and arena size.
+  - Under §52, the qsort loops this handler replaces would also have run
+    as CHKF programs, so the gain on today's main may be somewhat smaller.
+  - The rebased build passes `test-qsort-fold` exactly.
+
+## 55. The condition op hoisted into the fused budget branch, a 256-entry integer TLB, and the qsort frame ceiling (2026-12-14)
+
+§52 and §54 left three levers. This section measured all three. Two of
+them land default-on as new `--uop-opt2` bits, so the default is now
+**0x19**. The third is a measured ceiling with no change.
+
+### 55.1 CHKH (`--uop-opt2` 0x8): the condition op goes ahead of the check
+
+§52.2 left `CHK x; ANDI t, eax, 0xff; BEQ t, k` unfused: the ALU op that
+computes a Jcc's condition sits between the check and its branch.
+
+`$uc_chk_fuse` (07e) now moves up to 3 *pure* ops ahead of the check, and
+then fuses CHK with the branch exactly as §52 does. The full record of
+§52's CHK-record-branch form may also sit between them, and stays in its
+place after the pure ops. A pure op (`$uc_chk_pure`) only computes its
+first argument, and that argument is a temp. It reads registers, temps and
+constants. It touches no memory, no flags and no exit. The pure ops are:
+- 1-12 (MOVI..SARI), 20 MERGE8L and 32 LEA;
+- 41-50 (ORI..MERGE8H), 54 SLTU, 60 EXTH and 61 SLT.
+
+**Why it is exact.** The only path that differs is the budget exit. There
+the hoisted ops have run before the stub instead of not at all.
+- Guest state does not change: they write only temps.
+- The stub cannot see those temps. `$uc_stub_reads` scans stub x's items,
+  from its label to the next stub label (kind 5), for the temp's name, and
+  any match refuses the hoist. Temps get one slot per distinct name
+  (UC_HM_TEMP), so a name that does not appear is a slot the stub does not
+  read.
+- Stubs are flushed after the program body. A stub whose label is not
+  ahead of the compaction point is also refused, so the scan never reads
+  items that have already moved.
+- No hoist after 143 XSWSAHF. 07d's X87CB matches 143, CHK, ANDI,
+  BNEZ/BEQZ in that order, and keeps it.
+
+**What the tests show.** test-uop-compiler, test-uop-opt-identity,
+test-uop-context-flags, test-uop-pushpop-fuzz, test-mmx-x87-lazy-fuzz and
+test-uop-sse-fuzz all pass with the `$uc_stub_reads` refusal disabled. The
+compiler test's program-arena digest is identical with and without the
+refusal: in that corpus no CHK stub names a temp. The refusal is a static
+guard, and no test has seen it fire.
+
+A sabotage that let pure ops write guest registers also passed
+test-uop-compiler. Because the passes are not sensitive to the guard, the
+proof above rests on the scan and not on the tests.
+
+**The refusal under test (follow-up).** test-uop-opt now has a fixture in
+which the refusal has to fire. `uop_opt2_stat(4)` counts the hoists it
+refused. A hook built only into the test (`$test_chkh_alias_run`, spliced
+into `$uc_chk_fuse`) imitates a lowering that reuses temp names. The loop
+is `L: mov al,[esi]; inc esi; cmp al,bl; mov eax,ecx; jnz L`:
+- jnz's condition is BNE on two ANDIs, `bl` and `A & 0xFF`. A is the
+  tag-10 temp that holds cmp's EAX once mov overwrites it.
+- The budget stub reads A to materialize cmp's flags (144 RECSUB).
+- The hook appends `MOV A <- ebx` after the two ANDIs. Where it stands
+  that is exact, because the stub has already run if it ran at all.
+
+The loop runs in 37-block batches on both clocks, and every run is
+checked against threaded code:
+- With the refusal (2 per clock), registers and flags are exact over 81
+  budget exits. Under the branch clock every stop is exact as well.
+- A second build whose `$uc_stub_reads` always answers "not read" hoists
+  the MOV. The first budget exit then sees `bl - bl`, ZF = 1, and
+  threaded code re-runs jnz and falls out. That build stops after 37 of
+  the 3000 bytes, and the test asserts that it fails.
+
+### 55.2 TLB256 (`--uop-opt2` 0x10): 256 hashed entries for §51's integer TLB
+
+§51.1 counted 8.37 M of UT2003's 19.98 M window-miss arrivals as slot
+conflicts in the 16-entry direct-mapped table, and the windows area had no
+room left. The arena tail (`$UOP_TAIL`, `$uop_set_arena`) grows by 4 KB:
+- the windows area is now 0x5000 bytes;
+- the TLB is 256 × 16 bytes at windows+0x4000;
+- the main 1 MB arena's code area shrinks from 0xDE000 to 0xDD000 bytes
+  (test-uop-opt's layout assertion follows it);
+- the map moves to code+0x9000.
+
+The slot index is block bits 16-23 xor bits 24-31 (`$uop_tlb_slot`, and
+the same inline formula in `$uop_fast`'s miss path). It uses the masks
+`$uop_tlb_mask` and `$uop_tlb_mask2`, which `$uop_flush_all` sets from the
+bit when it clears the table. Without 0x10 the masks give the old 16 slots
+on bits 16-19. The entry still holds `block|1`, so a collision is a miss,
+never a wrong hit.
+
+Pinball smoke (600 batches, same frame and API calls): TLB fills fell from
+4037 to 517 and re-guards from 4068 to 547.
+
+### 55.3 Results
+
+**Re-measured on fixed main (2026-12-14, §55.7).** The first version of
+these tables ran on cf65fec57, before 9d8fe856b fixed the re-guard block
+proof. The tables below are the same windows on 9d8fe856b. Its branch-clock
+work (blocks, API calls, frame) equals the old table's work in all 9 games,
+so the old rows compared the same work. The numbers moved by at most 0.4
+points. Evidence: `scratch/runs/20261214T2034Z-uop-audit/`.
+
+Box (Boat x86-64), 3 interleaved reps under `node --predictable`, perf
+`instructions:u` over the window only. Each game uses one snapshot made on
+this build with `--snapshot-retranslate --branch-clock`. The arms are:
+
+| arm | `--uop-opt2` |
+|---|---|
+| b (before) | 1 |
+| h | 9 (+CHKH) |
+| t | 0x11 (+TLB256) |
+| n (new default) | 0x19 |
+| z | 0x19 again (null) |
+
+Every arm of every game has the same frame hash, blocks and API calls.
+The numbers are medians and the change is against b.
+
+| game | b G insns | h | t | n | z |
+|---|---|---|---|---|---|
+| Caesar III | 36.26 | −1.58% | −0.08% | **−1.66%** | −1.66% |
+| Deus Ex demo | 260.44 | −0.19% | −0.51% | **−0.67%** | −0.68% |
+| UT2003 | 145.30 | −0.17% | −0.73% | **−0.74%** | −0.78% |
+| StarCraft | 74.71 | −0.62% | −0.06% | **−0.66%** | −0.69% |
+| Spelunky Classic | 483.56 | +0.07% | −0.21% | **−0.24%** | −0.17% |
+| GTA III | 68.42 | −0.09% | −0.11% | −0.18% | −0.18% |
+| Unreal SE | 1147.88 | −0.02% | −0.14% | −0.17% | −0.17% |
+| Spelunky HD | 112.39 | −0.03% | −0.07% | −0.09% | −0.09% |
+| Heroes III | 140.14 | −0.01% | −0.01% | +0.03% | +0.01% |
+
+- **CHKH** carries Caesar III and StarCraft, which have the most CHK-then-ALU
+  triples (§52.2: 4.35% and 2.52% of µops).
+- **TLB256** carries Deus Ex and UT2003, the two big-working-set Unreal
+  engine games.
+- **Small changes.** Heroes III, Spelunky HD and GTA III move by less than
+  their null arm, so those changes are noise. GTA III's windows are not
+  repeatable (§54.5): one b rep reads 68.84 G.
+
+**The production block clock.** A separate snapshot without
+`--branch-clock`, arms b, n and z, 2 reps:
+
+| game | b G insns | n | z |
+|---|---|---|---|
+| Spelunky Classic | 43.72 | **−3.00%** | −3.00% |
+| UT2003 | 143.24 | **−1.59%** | −1.63% |
+| Caesar III | 36.81 | **−1.46%** | −1.46% |
+| Deus Ex demo | 247.62 | **−0.59%** | −0.57% |
+| StarCraft | 75.16 | **−0.50%** | −0.50% |
+| GTA III | 50.14 | −0.26% | −0.27% |
+| Unreal SE | 1036.22 | −0.19% | −0.19% |
+| Spelunky HD | 94.58 | −0.08% | −0.08% |
+| Heroes III | 107.96 | +0.06% | +0.06% |
+
+On fixed main every game, GTA III included, has the same frame, blocks and
+API calls in every arm, so GTA III's block-clock row is now same-work.
+
+**GTA III on the block clock, before the fix (cf65fec57).** In the first
+measurement GTA III read 49.86 G and (−0.47%), with different work per
+arm. Arms with TLB256 ran 0.09% fewer blocks
+(40599418 against 40635252) and make 24 fewer API calls. The frame is the
+same, and the arms are repeatable among themselves. A follow-up run of
+single arms shows the bit responsible:
+- h (CHKH only) and opt2=0 match b's work;
+- t (TLB256 only) matches n's work.
+
+That clock charges by decode history (§54.3), so its instruction delta is
+not same-work and is shown in parentheses. On the branch clock GTA III's
+work is identical in every arm.
+
+**Why the TLB's size moved GTA III's work (follow-up, same day).** A TLB
+hit and a re-guard should give the same answer. They did not, and the
+difference came from a bug in `$uop_rg_block_ok`, not from the TLB.
+
+The evidence comes from per-batch logs (eip, blocks, API calls,
+`uop_stats` 0-20) of opt2 9 against 25. They were taken on the measured
+tree (cf65fec57 plus the change) from one block-clock snapshot:
+- the first counter to differ is `$uop_head_exits`, at batch 17484 of
+  the window. TLB16 has 38 more head exits, which are programs leaving at
+  their first access.
+- the first eip differs at batch 40496 (0x5b50e8 against 0x5b50ed), and
+  the API count differs from batch 40539.
+- the totals are those of the A/B: 6412879 against 6412855 calls.
+
+A head exit at the first access is a re-guard that refused. The TLB had
+served the same miss, because the TLB keeps the verdict of
+`$uop_rg_block_ok`, and that verdict was wrong.
+`$uop_rg_block_ok` decides "no code page in this written 64KB block" with
+one 16-bit load of the code-page bitmap. 04-cache's slot hash flips slot
+bit 15 with ga bit 30, so a block's group is `(ga>>16 & 0xFFF)` with bit 11
+flipped. The load left the flip out. Every block in
+0x40000000-0x7FFFFFFF and 0xC0000000-0xFFFFFFFF therefore read another
+block's bits: 4682 of 9363 sampled blocks.
+
+A diagnostic build checked each accepted written block page by page with
+`$store_page_needs_barrier`. It counted 1527 (TLB16) and 1391 (TLB256)
+blocks wrongly accepted. The last one was GTA III's 0x785e3000.
+
+> **Correction (§55.7 audit).** Those 1527/1391 blocks held no code. The
+> bitmap is a conservative filter, and `$store_page_needs_barrier` reads the
+> same aliased bitmap. With the bit-30 flip, a GTA III data block at
+> 0x784xxxxx-0x794xxxxx lands on the slots of the exe's `.text` at
+> 0x004xxxxx-0x014xxxxx. An audit build counted every code page marked at a
+> ga with bit 30 set: there were none in any of the 9 games, on either
+> clock (main instance). So the old proof's "accept" was right for these
+> blocks, and no self-modifying-code barrier was missed. The fixed proof
+> refuses them because of the alias, which costs a slow path but is safe.
+> The first bullet below is what *could* have happened with real code
+> above 0x40000000. It did not happen in these windows.
+
+The consequences:
+- A written window over such a block lets stores into a code page through
+  without invalidation. That would be a missed self-modifying-code barrier
+  if a real code page lived there (none did, see the correction).
+- `$uop_reguard` re-proves the missed page itself with `$uop_window_set`,
+  which tests the right bit. It refused, and the program exited to
+  threaded code, which decoded a block there.
+- A TLB hit kept the whole-block verdict and stayed in the program.
+- How long a verdict lives depends on the TLB's size. So the refusals, the
+  decoded blocks and the block clock moved with it. The branch clock does
+  not charge decoding, so it never showed this.
+
+**The fix** (07d, this follow-up):
+- **Bitmap group.** `$uop_rg_code_group` computes the group as
+  `(ga>>15 & 0x1FFE) ^ (ga>>18 & 0x1000)`. test-uop-opt checks it against
+  `$code_page_slot` for every page of 21846 blocks spread over the 4 GB.
+- **Straddles.** `$uop_reguard` used to refuse a page-straddling access
+  before proving anything, while the TLB hit serves any access at or below
+  block+0xFFF0. That was a second asymmetry of the same kind. It never
+  fired in this window: the straddle count was the same in both arms. The
+  re-guard now proves first and answers whether the window holds the whole
+  access.
+
+After the fix, on the same tree and a new snapshot, opt2 9 and 25 match
+in every one of 45175 batches: eip, blocks and API calls (6258815). The
+frame is unchanged (8cc941f9dfaa). A TLB hit now means exactly what the
+re-guard would answer, so the TLB's size cannot change guest behaviour
+under either clock. The A/B tables above are the re-measurement on the
+fixed proof (§55.7).
+
+### 55.4 Native code
+
+`tools/wasm-native.js` on the box (x86-64; jsvu V8 TurboFan and
+SpiderMonkey Ion), base against this build:
+
+| function | V8 bytes | SM bytes | V8 frame refs | SM frame refs |
+|---|---|---|---|---|
+| `$uop_fast` | 26560 → 26560 | 27766 → 27782 | 210 → 214 | 509 → 510 |
+| `$uc_chk_fuse` | 3008 → 4928 | 1097 → 1573 | | |
+| `$uop_flush_all` | 3008 → 3008 | 410 → 461 | | |
+
+- The TLB's inline hit path costs two global loads and a xor. It adds no
+  spill.
+- `$uop_fast` stays call-free (test-uop-fast-callfree).
+
+**arm64 (follow-up).** On the laptop (M1), `tools/wasm-native.js` with
+jsvu V8 TurboFan and SpiderMonkey Ion. The base is 904568c77 (before
+§55, opt2 default 0x1 and the 16-entry TLB). The new build is this
+follow-up (default 0x19, TLB256, the re-guard fixes). Cells are base →
+new. "Frame" counts `[sp`/`[x29`/`[x28` operands, and "calls" counts
+`bl`/`blr`.
+
+| function | V8 bytes | V8 frame | V8 calls | SM bytes | SM frame | SM calls |
+|---|---|---|---|---|---|---|
+| `$uop_fast` | 21024 → 21024 | 60 → 60 | 6 → 6 | 25800 → 25824 | 2 → 2 | 0 → 0 |
+| `$uop_reguard` | 2240 → 736 | 168 → 50 | 17 → 15 | 516 → 232 | 11 → 2 | 3 → 2 |
+| `$uop_reguard_wide` | 3072 → 3072 | 223 → 223 | 47 → 47 | 548 → 548 | 2 → 2 | 4 → 4 |
+| `$uop_rg_block_ok` | 1344 → 1376 | 91 → 91 | 10 → 10 | 384 → 304 | 2 → 2 | 2 → 3 |
+
+- **`$uop_fast`'s TLB hit path** is the only part of `$uop_fast` that
+  changes, in both engines. The slot index was `lsr`/`and #0xf0`/`add
+  #0x2e00`, with constants. It is now two loads of the mask globals,
+  `and` with `lsr #12` and `lsr #20`, `eor`, and `add #0x4000`. That is 4
+  more instructions in V8 and 5 more in SpiderMonkey, two of them loads
+  from the instance's globals area. The rest of the path is unchanged:
+  the tag, epoch and rw compares, and the window store. The path adds no
+  spill and no call.
+- **`$uop_reguard`** shrinks, because the proof moved into
+  `$uop_reguard_page`. Both are off the hot path: they run once per
+  window miss that the TLB does not serve.
+- **`$uop_rg_block_ok`** gains the bit-30 flip (`lsr #18`, `and #0x1000`,
+  `eor`) in `$uop_rg_code_group`. SpiderMonkey's third call is consistent
+  with that helper not being inlined; it runs once per 64KB block proved.
+
+Disassembly: `scratch/runs/20261214T0830Z-ut-next-2/nat/`.
+
+### 55.5 The qsort frame (§54.4): a ceiling, no change
+
+perf record of the UT2003 window (n arm, `--perf-basic-prof`, 560 K
+samples of `instructions:u`):
+- `$uop_fast` is 51.4%;
+- `$th_qsort` is 1.07%;
+- `$qs_swap` and `$qs_cmp_after` are each below 0.17%.
+
+A third of `$th_qsort`'s V8 instructions touch the frame. On x86-64,
+SpiderMonkey's do too: 2624 of 4767 instructions reference `%rbp`/`%rsp`.
+§54.4's arm64 count of 2 `[sp]` references missed them, because SM's arm64
+frame goes through x28.
+
+Removing every frame access would save at most about 0.35% of UT2003's
+instructions, and a restructured generator would remove only part of them.
+`tools/gen-qsort-fold.js` is unchanged.
+
+### 55.6 Exactness tests
+
+The A/Bs ran on cf65fec57 plus this change. On the box at the default
+0x19, both that build and the one rebased onto 904568c77 (with §56's
+PALF) pass:
+- test-uop-fast-callfree (8904 and 8908 wasm instructions, no calls) and
+  test-uop-compiler;
+- test-uop-opt (55 arms × 2 clocks, with the new layout constant) and
+  test-uop-opt-identity;
+- test-uop-evict and test-uop-evict-strikes;
+- test-uop-sse-fuzz, test-mmx-x87-lazy-fuzz and test-uop-pushpop-fuzz;
+- test-uop-context-flags and test-qsort-fold.
+
+On the rebased build, a 600-batch pinball run under `--uop-opt2=1` and
+under 0x19 gives the same frame and 38252 API calls in both, with
+chkh=30.
+
+Evidence: `scratch/runs/20261214T0700Z-ut-next/`.
+
+**Follow-up (§55.1 fixture, §55.3 fix).** The tree was 960926fde plus the
+follow-up, at default 0x19, on the box. All of the tests above pass, and
+so does test-code-write-granularity. test-uop-opt is still 55 arms × 2
+clocks, with two new checks: the stub-read fixture and the bitmap group
+of the re-guard block proof. The build passes.
+
+GTA III, opt2 9 against 25, compared batch by batch (eip, blocks, API
+calls):
+- block clock: all 44503 batches identical, 6368799 calls;
+- branch clock: all 44592 batches identical, 7863106 calls;
+- the frame is the same in both, 8cc941f9dfaa.
+
+Evidence: `scratch/runs/20261214T0830Z-ut-next-2/`.
+
+### 55.7 Audit of the re-guard block-proof mismatch (2026-12-14)
+
+The question: how long was `$uop_rg_block_ok` wrong, what depended on it,
+and did any earlier result rest on wrong behaviour? Evidence:
+`scratch/runs/20261214T2034Z-uop-audit/`, with 3 Boat boxes.
+
+**History.**
+
+| date | commit | what |
+|---|---|---|
+| 2026-09-28 | 05b7e768b | §14 wide 64 KB re-guard adds `$uop_rg_block_ok`. Correct then. |
+| 2026-09-29 | 93b5cf9b2 | §21.7 slot fold (main's copy of 97dda357). It changes `$code_page_slot` and the inline `$gsN` tests and rewrites block_ok's comment, but not block_ok's load. The mismatch starts here. |
+| 2026-11-30 | ff58f41fc, 028eb9578 | uop-optimizer-pipeline §10.14 inline TLB, then default-on. A TLB hit keeps block_ok's verdict. |
+| 2026-12-13 | §51 | SSE/x87 window misses go through the TLB too. |
+| 2026-12-14 | §55 TLB256 | A larger TLB keeps verdicts longer, which made GTA III's block clock move. |
+| 2026-12-14 | 9d8fe856b | Fix: `$uop_rg_code_group`, and the re-guard proves before the straddle check. |
+
+The other users of the bitmap index were already right: 03's inline `$gsN`
+(5 sites), `$code_page_test`, 07b and 09a.
+
+**Which games have code above 0x40000000.** An audit build
+(`auditsnap.patch`) counted code-page marks at a ga with bit 30 set, and,
+per block-proof call, the cases where the old and fixed group disagree:
+- wa: old accepts, fixed refuses;
+- wr: old refuses, fixed accepts.
+
+The counts cover the main instance, from boot to the end of the window;
+worker-thread instances are not counted.
+
+| game | marks, bit 30 | wa (branch / block) | wr (branch / block) |
+|---|---|---|---|
+| GTA III | 0 | 296 / 20183, blocks 0x78400000-0x79400000 | 0 |
+| Unreal SE | 0 | 0 | 15496 / 13598, DIB 0x50400000-0x506F0000 |
+| UT2003, Deus Ex, StarCraft, Spelunky, Spelunky HD, Caesar III, Heroes III | 0 | 0 | 0 |
+
+- **No game in the corpus set put code in 0x40000000-0x7FFFFFFF or at or
+  above 0xC0000000.** So the old proof never let a real code write through.
+- **GTA III's wa blocks are data.** Under the flip they alias the exe's
+  `.text` slots, so the fixed proof refuses them (safe, slower), while the
+  old proof's accept was correct.
+- **Unreal SE's wr blocks are its DIB.** The old proof refused them at
+  block level because it read the unflipped group, which is the `.text`
+  alias that §21.7 removed.
+
+**Same work: old tree against fixed tree.** O is 960926fde (just before the
+fix). n is 9d8fe856b. Both run at the default opt2 0x19, and each tree has
+its own snapshot of the same window.
+
+| game | branch clock | block clock |
+|---|---|---|
+| Deus Ex, Spelunky, Spelunky HD, StarCraft, Unreal SE, Caesar III, Heroes III | same | same |
+| GTA III | same | differs: O 40930560 blocks / 6393363 API, n 40446990 / 6368799; the old tree's snapshot already differed at save |
+| UT2003 | same | differs: API 7520631 (O) against 7520855 (n), blocks equal |
+
+All frames are the same. UT2003 has wa = wr = 0, so its block-clock change
+comes from the straddle half of the fix.
+
+**What this means for earlier claims.**
+- Every branch-clock A/B, and every exactness claim made on the branch
+  clock, stands. That covers §51.2, §55.3, and the pipeline §10.14 census
+  and exactness. The fix does not change branch-clock work in any of the
+  9 games.
+- Block-clock rows for GTA III and UT2003 made before 9d8fe856b used
+  slightly different work. That is the old §55.3 GTA III row, now replaced.
+- §21.7's DIB fix reached the page path but not the 64 KB block proof
+  until 9d8fe856b (see the note there).
+
+**Cost of the fix.** The same-work branch-clock column O against n:
+
+| game | O vs n |
+|---|---|
+| Caesar III | −2.60% |
+| Unreal SE | +0.06% |
+| UT2003 | +0.33% |
+| others | within ±0.08%, inside each game's null-arm band |
+
+Caesar III runs 2.6% more instructions on the fixed tree, with the same
+µop counters: 5580698 re-guards, and the same enters and TLB fills and
+hits. Two single-half arms do not reproduce the loss alone:
+- P (the old straddle refusal restored): +0.03% against n;
+- G (the old group load restored): −0.02% against n.
+
+The profiles differ in how V8 lays out the re-guard path:
+- fixed: `$guest_page_translate` 2.77% and `$page_watch_cell` 0.99% as their
+  own frames;
+- old: `$uop_reguard_wide` 1.27% and `$page_watch_any` 0.74%;
+- `$uop_fast`: 54.58% fixed against 56.71% old.
+
+This looks like a V8 inlining change, not more work. It is not resolved
+here. The next step is native disassembly of `$uop_reguard` and
+`$uop_reguard_wide` on both trees.
+
+## 56. Palette blitters as service ops: Heroes III's map pan, opt-in (`--uop-opt2 0x20`, 2026-12-14)
+
+Heroes III draws its adventure map with two 8-bit to 16-bit palette loops.
+One is a 32-pixel Duff's device with a forward or reverse destination. The
+other is a counted loop of 16 to 32 pixels that reloads its palette pointer
+from the stack. `--uop-opt2 0x20` (PALF) compiles each loop as one service
+op: 161 PALETTE32 or 162 PALETTECOUNTED. The service writes the whole span
+in WAT, charges every skipped guest branch, and resumes the program at the
+loop's exit with the registers and flags the guest would have. Before it
+writes anything, it checks the source, destination and palette ranges. If a
+check fails, or if the destination overlaps an input, it runs the ordinary
+µops instead. The recognizer, guards and test are described in
+`docs/design/uop-optimizer-pipeline.md` §10.16.
+
+The folds come from ca3290b98 (2026-12-05). That commit was never landed,
+and since then `$uop_opt` has run out of bits and ops 151-160 have been
+taken. The rebase moved the folds to the second mask word and to ops
+161/162. It also blocks them while `$nsm_depth` is set, like the other
+pending-observer gates.
+
+**Measurement.** The A/B ran on Boat box bx_9k6wk24x (x86-64, node 24) with
+`node --predictable` and `instructions:u` over a fixed window: 3 interleaved
+reps, plus a null arm. Evidence: `scratch/runs/20261213-wt-land/`.
+
+- **Which window.** The usual `h3` window (4100..5200) shows the welcome
+  dialog over a still map. The fold runs 0 times there, and all arms are
+  equal. The new `h3p` workload starts from the same snapshot (batch 4000).
+  It dismisses the dialog, then holds the cursor on the bottom edge and
+  then the right edge, so the map pans (window 4150..5150).
+- **What runs.** In the window the fold completes 3,737,376 Duff spans and
+  1,243,750 counted spans in every rep.
+
+| arm | G instructions:u (3 reps) | vs default |
+|---|---|---|
+| default (opt2 0x1) | 138.074, 138.045, 138.047 | — |
+| PALF (opt2 0x1 + palette bit) | 107.904, 107.904, 107.901 | **−21.8%** |
+| null (default again) | 138.047, 138.229, 138.056 | +0.01% (spread 0.13%) |
+| main without the patch, own snapshot | 138.036, 138.062, 138.037 | −0.01% |
+
+- **Exactness.** Every arm had the same final frame, the same 86,282,130 API
+  calls and the same 200M blocks. `test-uop-compiler`'s palette-fold case
+  checks three things. First, threaded, ordinary-µop and folded runs leave
+  identical memory, registers and flags. Second, the µop runs stop at the
+  same batch boundaries. Third, the fold declines in parallel mode, on an
+  overlap and when the budget is short.
+- **Cycles.** `cycles:u` fell about 19%.
+- **Off by default.** The patch changes only `$uop_run`'s service chain and
+  two `$uop_fast` table slots. With the bit clear it costs nothing outside
+  the null spread, as the last row shows.
+- **Why it stays opt-in.** It is one game's pair of loops, and only Heroes
+  III has been measured. The counted fold also needs cooperative
+  scheduling. Turning it on for `heroes3_demo` through an app profile is the
+  next step. That needs no-regression rows for the other games in the set.
+- **Native code.** Both engines' code was captured on ARM64 (laptop) and
+  x86-64 (box). See `native/` in the evidence.
+  - `$palette_span32_pixels` is a 4-pixel unrolled loop: 193 bytes of Ion
+    and 320 bytes of TurboFan on x86-64, 200 bytes of Ion on ARM64.
+  - Each pixel is a byte load, a 16-bit table load and a 16-bit store, with
+    no bounds checks and no calls.
+  - The loop's only branch other than the back edge is the interrupt check.
+
+## 57. Spelunky's main thread after §39–§56: where the generic levers stand (census, no code change, 2026-12-15)
+
+Evidence: `scratch/runs/20261215T0040Z-spel-generic/` (`census/`, `prof/`,
+`result.json`). Base 6f13283c5, box (4 vCPU), `sp` route window 28500..28900
+from boot for the census (`--branch-clock`, `--handler-hist-thread=0`),
+28500..29400 from the 28300 snapshot for the A/B. Tools: `tools/uop-census.js`,
+`tools/interp-census.js`, `tools/uop-prog-dump-preload.cjs`, and the run's
+`scripts/` (`chainstat-preload.cjs` reads the tier's entry and chain counters
+over the window, `dumpstat.js` and `rangeops.js` read the program dump).
+
+### 57.1 Census (main thread, 400 batches, all arms 6,892,333 API calls)
+
+- **Guest instructions.** 198.5M, of which 59.0M (29.7%) run threaded.
+  Threaded by verdict: head-unsupported 44.1%, poor 42.5%, no verdict 10.1%,
+  no back edge 2.1%.
+- **Head-unsupported is Delphi fold heads.** `push r` 1.04M and op 31 0.58M
+  weight are CopyRecord `0x40674c` (8.4% of all guest instructions),
+  FinalizeRecord `0x4064e8` and InitializeRecord `0x406418`; then idiv 147k,
+  lea 121k, cmp 107k. The SEH forms are no longer refused: `64 8F /0`
+  (`pop fs:[0]`) has 296 weight. The SEH idiom is 2.9% of guest instructions
+  and all of it runs in programs.
+- **Program entries: 6.70M.**
+  - 2.54M (38%) are threaded enters.
+  - 2.85M (43%) are RET chains.
+  - 1.31M (19%) are CALL chains; the site cache hits 1.29M of them.
+  - 2.67M EXITC/EXITI leave at a CALL. 1.36M of those (51%) find no program
+    at the callee, because the callee is a fold head.
+  - Threaded enters by the block they come from: the RET of CopyRecord 25.5%,
+    InitializeRecord 10.1%, other fold helpers about 5%. So about 40% of
+    threaded enters are the return from a fold helper.
+- **µops.** 217.4M in 2.54M enters (85.5 per enter). Exits: EXITR 3.13M,
+  EXITC 2.47M, plain exit 0.90M, ICHK 0.28M, EXITI 0.20M. The GML runner's
+  programs (heads 0x5259f0..0x529400) are 54.3% of µops. Op mix there: MOV
+  16.2%, LDX32 14.1%, PUSH32 10.4%, ADDI 8.0%, POP32 5.8%.
+- **Indirect transfers.** 109 sites, 447k transfers (2.25k per M
+  instructions), entry-weighted top-1 81.3%. The two polymorphic sites
+  (`0x525df8 call ebx`, 23 targets; `0x52719c`, 40 targets) are 101k
+  together.
+
+### 57.2 Host profile (perf instructions:u, `--perf-basic-prof`, cooperative threads)
+
+| share of the process | what |
+|---|---|
+| 41.9% | `$uop_fast` |
+| ~25% | supersound's mixer thread: `$th_fpu_mem_ro` 14.3, `$th_fpu_reg` 4.4, `$gl32_native` 2.4, and 3.6 of `$gs32`'s 4.97 (call graph: its x87 stores) |
+| ~6.1% | enter and chain glue: `$th_uop_enter_opt` 1.90, `$th_uop_enter` 0.95, `$uop_run` self 1.44 (with the chains inlined), `$th_ret` 1.78 |
+| 5.3% | `$th_delphi_rtti` inclusive (the fold helpers) |
+| ~17% | the rest of threaded code, API dispatch, GM folds |
+
+So the glue a cheaper CALL/RET could save is at most ~8% of the main
+thread's host instructions, spread over 6.7M entries and chains. A lookup
+skipped per chain saves ~20 host instructions, about 0.01% of the window.
+
+### 57.3 The levers
+
+| lever | measured share | verdict |
+|---|---|---|
+| (a) SEH frame ops in the tier | `pop fs:[0]` is the only form still refused: 296 weight, 0.0005% of guest instructions | nothing left; 0x4000000 has been on since §39 |
+| (b) cheaper CALL/RET between programs | glue ≤ ~8% of main-thread host instructions. The RET chain's `$uop_map_get` and the call site cache already take 4.1M of the 6.7M entries | per-event savings are in the noise. §39 already halved enters (DFOLD) for +0.31% |
+| (b′) negative site cache for a callee with no program | 1.36M misses × one map lookup ≈ 0.01% | not built |
+| (c) polymorphic inline cache for indirect jmp/call | 447k transfers, top-1 81%. EXITI already keeps two targets; ICHK refuses 77k (thunks) | ceiling < 0.2% |
+| poor-retirement floor (`--uop-poor-work`, runtime knob) | 42.5% of threaded instructions are in poor programs | **null**, see 57.5 |
+
+### 57.4 The GML evaluator (`0x52786c`) levers the owner listed
+
+Facts from the window: 496k evaluations. Kinds: 7–8 (`0x527530`) 37%,
+1009 binary (`0x5277c0`) 29%, 5 (CopyRecord) 22%, 6 (`0x526fc0`) 10%,
+1008 2%. 21.1 instructions and 0.91 calls per evaluation.
+
+1. **Self-recursive calls reusing the resident program.** The recursion is
+   mutual, not direct: `0x52786c` → `0x5277c0` (145k) → `0x52786c` twice
+   (290k). Every step is already a chained CALL (site cache) and a chained
+   RET (map). The evaluator's call and RET events are about 1.0M of the 6.7M
+   entries, so its share of the glue is ≤ ~1.2% of main-thread host
+   instructions. The RET from `0x5278f4` has 10 targets (top-2 58%).
+2. **Prologue/epilogue push/pop in vregs.** The evaluator's 3 pushes and 3
+   pops are 3.0M µops, 1.4% of all µops. All PUSH32/POP32 in the runner's
+   programs are 8.8% of all µops. The stores must still reach memory, since
+   the memory hash is exact. The pops run in a different program from the
+   pushes (the epilogue `0x5278f4` is reached after the callee returns), so
+   store-to-load forwarding has no pair to forward within one program.
+   Ceiling ≈ the 1.5M pop loads, under 0.7% of µops.
+3. **The kind switch `0x527896`.** 336k traversals, 1.89 blocks each, top-1
+   54.3%, top-2 97.4%. In a program it is a chain of at most three compare
+   branches. A 2-target cache saves at most one compare per traversal:
+   about 0.5M µops, 0.2% of µops.
+4. **Inlining small leaf callees.** The hot leaves are fold heads.
+   CopyRecord (1.03M calls, 8.4% of guest instructions, 110k from the
+   evaluator) and Init/FinalizeRecord (4.3%) are head-unsupported (`why=3`,
+   the fold op). Inlining them is §39's DFOLD (+0.31%) and the Delphi RTL
+   fold-fallback work. That belongs to another lane, so it is not done here.
+   The non-fold leaves `0x4ad5e8` and `0x4afdb0` (9 instructions each, 2.2%
+   of guest instructions) are already live programs.
+
+### 57.5 Poor-retirement floor A/B (no code change)
+
+The window was 28500..29400 from the 28300 snapshot, `--predictable`,
+3 rotated reps, instructions:u medians. Arms: d and d2 (null), pw8 and pw2
+(`--uop-poor-work=8`, `=2`). Every arm ran 358,166,311 blocks and 7,223,957
+API calls, with the same end frame.
+
+| arm | median | vs d |
+|---|---|---|
+| d | 482.728G | |
+| d2 (null) | 482.518G | −0.04% |
+| pw8 | 482.610G | −0.02% |
+| pw2 | 482.774G | +0.01% |
+
+castle_gm5 (window 4600..5300 from the 4500 snapshot) gives the same
+result. Every arm ran 279,231,919 blocks and 10,352,132 API calls. Medians:
+d 182.161G, d2 182.158G, pw8 182.148G (−0.01%), pw2 182.186G (+0.01%).
+
+All the arms sit in the null band. The programs the poor rule retires are
+the return landings after a fold helper. They stay threaded because a
+threaded RET lands there, and the floor does not change which ones those
+are.
+
+### 57.6 castle_gm5: the rewritten AST page is not code churn
+
+The owner asked whether castle's hot AST page, rewritten about 17.5k times
+with no byte change (§31, B3), costs invalidations. Over window 4600..5300 it
+does not: `--trace-code-writes` totals at batch 4600 and 5300 differ by 5
+page invalidations and 5 dropped blocks, with 0 retiring guest code writes
+in either run. The page holds data, so each write costs only the code-page
+bitmap test and `$page_watch_write_one` (0.18% of Spelunky's profile). An
+exact "same bytes do not invalidate" check therefore has no share here.
+castle's census has the same shape as Spelunky's: threaded 26.8% of guest
+instructions, head-unsupported 34.5% (Delphi record helpers `0x405e4c` and
+`0x405be8`), poor 46.5%. Its evaluator `0x4b6b18` switch is top-2 97.9%.
+
+### 57.7 What would move the main thread
+
+The census points at the threaded RET out of a fold helper into a poor
+landing block. That is about 40% of threaded enters, and its glue is in
+57.2. Taking it needs the fold helpers to run inside the program, which is
+DFOLD's shape, without DFOLD's double-checked declines. That is the Delphi
+RTL fold-fallback work, which is another lane's. No generic lever measured
+here clears the null band. None was landed.

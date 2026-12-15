@@ -2537,6 +2537,9 @@
       (if (call $dfold_at (local.get $a))
         (then (if (i32.eqz (call $uc_dfold_rec (local.get $R) (local.get $head)))
                 (then (call $uc_unsup (local.get $R))))))
+      ;; msvcr70 qsort runs as op 396 (10-helpers-qsort-fold.wat): a program
+      ;; exits to its entry, a head inside it is declined
+      (if (call $qs_at (local.get $a)) (then (call $uc_unsup (local.get $R))))
       (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 28))
         (then (call $uc_jt_targets (local.get $R))))
       (br_if $l (i32.eqz (call $uc_kind (local.get $R))))
@@ -2913,10 +2916,12 @@
 
   ;; ------------------------------------------------------------ blocks --
   ;; Block record (64 bytes, $UC_BLK + k*64): +0 start +4 first loop position
-  ;; +8 count +12 npred +16 first pred slot in $UC_PRED (+20..+31 unused: the
-  ;; successors are the last instruction's, which a jump table has up to 16 of)
+  ;; +8 count +12 npred +16 first pred slot in $UC_PRED +20 context
+  ;; +24 palette continuation block (or 0) +28 palette register descriptor
+  ;; (bit 16 marks a counted loop)
   ;; +32 flags (1 entry, 2 cut) +36 tOut page +40 tOut n +44 tOut set
-  ;; +48 pred fill cursor
+  ;; +48 pred fill cursor +52 incoming palette edge +56 palette displacement
+  ;; +60 counted loop stack displacement
 
   (func $uc_blk (param $k i32) (result i32)
     (i32.add (global.get $UC_BLK) (i32.shl (local.get $k) (i32.const 6))))
@@ -3249,6 +3254,14 @@
           (local.set $same (i32.const 1))
           (local.set $md (i32.const 0))
           (local.set $cd (i32.const 0))
+          ;; A palette service arrives with architectural flags in the globals.
+          ;; Merge that input normally so ordinary predecessors record flags
+          ;; whenever the continuation reads them.
+          (if (i32.load offset=52 (local.get $B))
+            (then
+              (local.set $cnt (i32.const 1))
+              (local.set $m0 (global.get $UC_G))
+              (local.set $c0 (global.get $UC_G))))
           (local.set $own (i32.or (i32.ne (local.get $k) (i32.const 0)) (local.get $back)))
           (if (local.get $own)
             (then
@@ -6643,7 +6656,7 @@
       (else
         (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
         (call $uc_esp_step (i32.const -4))))
-    (if (i32.lt_u (local.get $cls) (i32.const 3))
+    (if (i32.and (i32.lt_u (local.get $cls) (i32.const 3)) (call $uc_seams))
       (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
               (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
     (local.set $err (call $uc_rec (local.get $m) (i32.or (local.get $md) (i32.const 16))
@@ -6727,9 +6740,10 @@
       (call $uc_o2 (i32.const 64) (local.get $d)
         (if (result i64) (i32.lt_u (i32.add (local.get $j) (i32.const 1)) (local.get $n))
           (then (local.get $alt)) (else (call $uc_xstub))))
-      ;; Transfer seams are unconditional: a passive observer can be armed
-      ;; after this program was compiled, without flushing or changing tiers.
-      (call $uc_o2 (i32.const 80) (call $uc_aN (local.get $cand)) (call $uc_aR (i32.const 4)))
+      ;; Transfer seams: unconditional without --uop-opt2 0x2, under it only
+      ;; while an observer is armed ($uc_seams; arming one flushes).
+      (if (call $uc_seams)
+        (then (call $uc_o2 (i32.const 80) (call $uc_aN (local.get $cand)) (call $uc_aR (i32.const 4)))))
       (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4))
                    (call $uc_aN (i32.add (i32.const 4) (i32.load offset=28 (local.get $R)))))
       (global.set $uc_sm (local.get $m)) (global.set $uc_smd (local.get $md))
@@ -6860,6 +6874,253 @@
       (br $l)))
     (i32.const 0))
 
+  ;; The descriptor holds five 3-bit x86 register numbers and the destination
+  ;; direction in bit 15. The displacement and continuation are separate.
+  (func $uc_palette_reg (param $arg i32) (param $reg i32) (param $part i32) (result i32)
+    (i32.and (i32.eq (i32.load (local.get $arg)) (i32.const 1))
+      (i32.and (i32.eq (i32.load offset=4 (local.get $arg)) (local.get $reg))
+               (i32.eq (i32.load offset=8 (local.get $arg)) (local.get $part)))))
+  (func $uc_palette_mem (param $arg i32) (param $base i32) (param $index i32)
+      (param $scale i32) (param $disp i32) (param $width i32) (result i32)
+    (i32.and (i32.and (i32.eq (i32.load (local.get $arg)) (i32.const 2))
+                      (i32.eq (i32.load offset=4 (local.get $arg)) (local.get $base)))
+      (i32.and (i32.and (i32.eq (i32.load offset=8 (local.get $arg)) (local.get $index))
+                        (i32.eq (i32.load offset=12 (local.get $arg)) (local.get $scale)))
+        (i32.and (i32.eq (i32.load offset=16 (local.get $arg)) (local.get $disp))
+                 (i32.eq (i32.load offset=20 (local.get $arg)) (local.get $width))))))
+  (func $uc_palette_pixel (param $p i32) (param $registers i32) (param $disp i32)
+      (param $tested i32) (result i32)
+    (local $R i32) (local $inc i32) (local $dec i32) (local $dst i32)
+    (local $src i32) (local $table i32) (local $scratch i32) (local $reverse i32)
+    (local.set $scratch (i32.and (local.get $registers) (i32.const 7)))
+    (local.set $src (i32.and (i32.shr_u (local.get $registers) (i32.const 3)) (i32.const 7)))
+    (local.set $dst (i32.and (i32.shr_u (local.get $registers) (i32.const 6)) (i32.const 7)))
+    (local.set $dec (i32.and (i32.shr_u (local.get $registers) (i32.const 9)) (i32.const 7)))
+    (local.set $table (i32.and (i32.shr_u (local.get $registers) (i32.const 12)) (i32.const 7)))
+    (local.set $reverse (i32.shr_u (local.get $registers) (i32.const 15)))
+    (local.set $R (call $uc_loop_insn (local.get $p)))
+    (if (i32.eqz
+      (i32.and (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 1))
+                        (i32.eq (i32.load offset=12 (local.get $R)) (i32.const 6)))
+        (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $scratch) (i32.const 0))
+                 (call $uc_palette_reg (i32.add (local.get $R) (i32.const 80)) (local.get $scratch) (i32.const 0)))))
+      (then (return (i32.const 0))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 1))))
+    (if (i32.eqz
+      (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 5))
+        (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $scratch) (i32.const 2))
+                 (call $uc_palette_mem (i32.add (local.get $R) (i32.const 80)) (local.get $src)
+                   (i32.const -1) (i32.const 0) (i32.const 0) (i32.const 8)))))
+      (then (return (i32.const 0))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 2))))
+    (if (i32.eqz
+      (i32.and (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 1))
+                        (i32.eq (i32.load offset=12 (local.get $R))
+                          (select (i32.const 5) (i32.const 0) (local.get $reverse))))
+        (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $dst) (i32.const 0))
+          (i32.and (i32.eq (i32.load offset=80 (local.get $R)) (i32.const 3))
+                   (i32.eq (i32.load offset=96 (local.get $R)) (i32.const 2))))))
+      (then (return (i32.const 0))))
+    (local.set $inc (call $uc_loop_insn (i32.add (local.get $p) (i32.const 3))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 4))))
+    (if (i32.eqz
+      (i32.and (i32.and (i32.eq (call $uc_kind (local.get $inc)) (i32.const 2))
+                        (i32.eq (call $uc_kind (local.get $R)) (i32.const 3)))
+        (i32.and (call $uc_palette_reg (i32.add (local.get $inc) (i32.const 56)) (local.get $src) (i32.const 0))
+                 (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $dec) (i32.const 0)))))
+      (then (return (i32.const 0))))
+    (local.set $p (i32.add (local.get $p) (i32.const 5)))
+    (if (local.get $tested)
+      (then
+        (local.set $R (call $uc_loop_insn (local.get $p)))
+        (if (i32.eqz
+          (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 4))
+            (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $dec) (i32.const 0))
+                     (call $uc_palette_reg (i32.add (local.get $R) (i32.const 80)) (local.get $dec) (i32.const 0)))))
+          (then (return (i32.const 0))))
+        (local.set $p (i32.add (local.get $p) (i32.const 1)))))
+    (local.set $R (call $uc_loop_insn (local.get $p)))
+    (if (i32.eqz
+      (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 5))
+        (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $scratch) (i32.const 1))
+                 (call $uc_palette_mem (i32.add (local.get $R) (i32.const 80)) (local.get $table)
+                   (local.get $scratch) (i32.const 1) (local.get $disp) (i32.const 16)))))
+      (then (return (i32.const 0))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 1))))
+    (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 5))
+      (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 80)) (local.get $scratch) (i32.const 1))
+               (call $uc_palette_mem (i32.add (local.get $R) (i32.const 56)) (local.get $dst)
+                 (i32.const -1) (i32.const 0) (select (i32.const 0) (i32.const -2) (local.get $reverse)) (i32.const 16)))))
+
+  ;; Seven copies followed by a JMP to one tested copy. The test falls through
+  ;; to the seven-copy block or exits to another block in this compiler copy.
+  ;; A 32 count runs four pairs and exits immediately after the final TEST.
+  (func $uc_match_palette_span32 (param $block i32)
+    (local $p i32) (local $R i32) (local $context i32) (local $test_block i32)
+    (local $target i32) (local $disp i32) (local $registers i32) (local $used i32)
+    (local $src i32) (local $dst i32) (local $count i32) (local $scratch i32) (local $table i32)
+    (local $reverse i32) (local $i i32) (local $at i32) (local $next i32)
+    (local.set $p (i32.load offset=4 (local.get $block)))
+    (if (i32.ge_u (i32.add (local.get $p) (i32.const 49)) (global.get $uc_nloop)) (then (return)))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 49))))
+    (if (i32.ne (call $uc_kind (local.get $R)) (i32.const 16)) (then (return)))
+    (local.set $context (i32.load offset=20 (local.get $block)))
+    (local.set $test_block (call $uc_hm_get (global.get $UC_HM_BLK)
+      (call $uc_key (i32.load offset=24 (local.get $R)) (local.get $context))))
+    (if (i32.lt_s (local.get $test_block) (i32.const 0)) (then (return)))
+    (local.set $test_block (call $uc_blk (local.get $test_block)))
+    (if (i32.ne (i32.load offset=8 (local.get $test_block)) (i32.const 9)) (then (return)))
+    (local.set $R (call $uc_blk_last (local.get $test_block)))
+    (if (i32.eqz (i32.and
+          (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 15))
+                   (i32.eq (i32.load offset=20 (local.get $R)) (i32.const 14)))
+          (i32.eq (i32.load offset=4 (local.get $R)) (i32.load (local.get $block))))) (then (return)))
+    (local.set $target (i32.load offset=24 (local.get $R)))
+    (local.set $target (call $uc_hm_get (global.get $UC_HM_BLK)
+          (call $uc_key (local.get $target) (local.get $context))))
+    ;; The region head may belong to the next peeled copy.
+    (if (i32.le_s (local.get $target) (i32.const 0)) (then (return)))
+    (local.set $p (i32.load offset=4 (local.get $block)))
+    (local.set $scratch (i32.load offset=60 (call $uc_loop_insn (local.get $p))))
+    (local.set $src (i32.load offset=84 (call $uc_loop_insn (i32.add (local.get $p) (i32.const 1)))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 2))))
+    (local.set $dst (i32.load offset=60 (local.get $R)))
+    (local.set $reverse (i32.eq (i32.load offset=12 (local.get $R)) (i32.const 5)))
+    (local.set $count (i32.load offset=60 (call $uc_loop_insn (i32.add (local.get $p) (i32.const 4)))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 5))))
+    (local.set $table (i32.load offset=84 (local.get $R)))
+    (local.set $disp (i32.load offset=96 (local.get $R)))
+    (if (i32.or (i32.gt_u (local.get $scratch) (i32.const 3))
+          (i32.or (i32.gt_u (local.get $src) (i32.const 7))
+            (i32.or (i32.gt_u (local.get $dst) (i32.const 7))
+              (i32.or (i32.gt_u (local.get $count) (i32.const 7))
+                      (i32.gt_u (local.get $table) (i32.const 7)))))) (then (return)))
+    (local.set $used (i32.or (i32.shl (i32.const 1) (local.get $scratch))
+      (i32.or (i32.shl (i32.const 1) (local.get $src))
+        (i32.or (i32.shl (i32.const 1) (local.get $dst))
+          (i32.or (i32.shl (i32.const 1) (local.get $count)) (i32.shl (i32.const 1) (local.get $table)))))))
+    (if (i32.or (i32.ne (i32.popcnt (local.get $used)) (i32.const 5))
+                (i32.ne (i32.and (local.get $used) (i32.const 16)) (i32.const 0))) (then (return)))
+    (local.set $registers (i32.or (local.get $scratch)
+      (i32.or (i32.shl (local.get $src) (i32.const 3))
+        (i32.or (i32.shl (local.get $dst) (i32.const 6))
+          (i32.or (i32.shl (local.get $count) (i32.const 9))
+            (i32.or (i32.shl (local.get $table) (i32.const 12))
+                    (i32.shl (local.get $reverse) (i32.const 15))))))))
+    ;; Jump-table suffixes are leaders. Prove that the decoded instructions
+    ;; through the JMP are contiguous in this context, even across those
+    ;; free block splits.
+    (local.set $at (local.get $p))
+    (local.set $next (i32.load (local.get $block)))
+    (loop $contiguous
+      (local.set $R (call $uc_loop_insn (local.get $at)))
+      (if (i32.or (i32.ne (i32.load (local.get $R)) (local.get $next))
+                  (i32.ne (call $uc_ctx (local.get $R)) (local.get $context))) (then (return)))
+      (local.set $next (i32.load offset=4 (local.get $R)))
+      (local.set $at (i32.add (local.get $at) (i32.const 1)))
+      (br_if $contiguous (i32.lt_u (local.get $at) (i32.add (local.get $p) (i32.const 50)))))
+    (loop $pixels
+      (if (i32.eqz (call $uc_palette_pixel (local.get $p) (local.get $registers) (local.get $disp) (i32.const 0)))
+        (then (return)))
+      (local.set $p (i32.add (local.get $p) (i32.const 7)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $pixels (i32.lt_u (local.get $i) (i32.const 7))))
+    (if (i32.eqz (call $uc_palette_pixel (i32.load offset=4 (local.get $test_block))
+          (local.get $registers) (local.get $disp) (i32.const 1))) (then (return)))
+    (local.set $target (call $uc_blk (local.get $target)))
+    (i32.store offset=24 (local.get $block) (local.get $target))
+    (i32.store offset=28 (local.get $block) (local.get $registers))
+    (i32.store offset=56 (local.get $block) (local.get $disp))
+    (i32.store offset=52 (local.get $target) (i32.const 1)))
+
+  ;; A counted palette loop reloads its table base from ESP on each pixel.
+  ;; Keep the ordinary loop for short runs and for observable reloads.
+  (func $uc_match_palette_counted (param $block i32)
+    (local $p i32) (local $R i32) (local $head i32) (local $tail i32) (local $context i32)
+    (local $src i32) (local $dst i32) (local $count i32) (local $scratch i32) (local $table i32)
+    (local $registers i32) (local $used i32) (local $disp i32) (local $stack_disp i32)
+    (if (i32.ne (i32.load offset=8 (local.get $block)) (i32.const 9)) (then (return)))
+    (local.set $head (i32.load (local.get $block)))
+    (local.set $context (i32.load offset=20 (local.get $block)))
+    (local.set $R (call $uc_blk_last (local.get $block)))
+    (if (i32.eqz (i32.and (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 15))
+              (i32.eq (i32.load offset=20 (local.get $R)) (i32.const 5)))
+            (i32.eq (i32.load offset=24 (local.get $R)) (local.get $head)))) (then (return)))
+    (local.set $tail (call $uc_hm_get (global.get $UC_HM_BLK)
+          (call $uc_key (i32.load offset=4 (local.get $R)) (local.get $context))))
+    (if (i32.le_s (local.get $tail) (i32.const 0)) (then (return)))
+    (local.set $p (i32.load offset=4 (local.get $block)))
+    (local.set $R (call $uc_loop_insn (local.get $p)))
+    (if (i32.ne (call $uc_kind (local.get $R)) (i32.const 5)) (then (return)))
+    (local.set $table (i32.load offset=60 (local.get $R)))
+    (local.set $stack_disp (i32.load offset=96 (local.get $R)))
+    (if (i32.eqz
+          (i32.and (call $uc_palette_reg (i32.add (local.get $R) (i32.const 56)) (local.get $table) (i32.const 0))
+                   (call $uc_palette_mem (i32.add (local.get $R) (i32.const 80)) (i32.const 4)
+                         (i32.const -1) (i32.const 0) (local.get $stack_disp) (i32.const 32)))) (then (return)))
+    (local.set $p (i32.add (local.get $p) (i32.const 1)))
+    (local.set $scratch (i32.load offset=60 (call $uc_loop_insn (local.get $p))))
+    (local.set $src (i32.load offset=84 (call $uc_loop_insn (i32.add (local.get $p) (i32.const 1)))))
+    (local.set $dst (i32.load offset=60 (call $uc_loop_insn (i32.add (local.get $p) (i32.const 2)))))
+    (local.set $count (i32.load offset=60 (call $uc_loop_insn (i32.add (local.get $p) (i32.const 4)))))
+    (local.set $R (call $uc_loop_insn (i32.add (local.get $p) (i32.const 5))))
+    (if (i32.ne (i32.load offset=84 (local.get $R)) (local.get $table)) (then (return)))
+    (local.set $disp (i32.load offset=96 (local.get $R)))
+    (if (i32.or (i32.gt_u (local.get $scratch) (i32.const 3))
+          (i32.or (i32.gt_u (local.get $src) (i32.const 7))
+            (i32.or (i32.gt_u (local.get $dst) (i32.const 7))
+              (i32.or (i32.gt_u (local.get $count) (i32.const 7))
+                      (i32.gt_u (local.get $table) (i32.const 7)))))) (then (return)))
+    (local.set $used (i32.or (i32.shl (i32.const 1) (local.get $scratch))
+      (i32.or (i32.shl (i32.const 1) (local.get $src))
+        (i32.or (i32.shl (i32.const 1) (local.get $dst))
+          (i32.or (i32.shl (i32.const 1) (local.get $count)) (i32.shl (i32.const 1) (local.get $table)))))))
+    (if (i32.or (i32.ne (i32.popcnt (local.get $used)) (i32.const 5))
+                (i32.ne (i32.and (local.get $used) (i32.const 16)) (i32.const 0))) (then (return)))
+    (local.set $registers (i32.or (local.get $scratch)
+      (i32.or (i32.shl (local.get $src) (i32.const 3))
+        (i32.or (i32.shl (local.get $dst) (i32.const 6))
+          (i32.or (i32.shl (local.get $count) (i32.const 9))
+                  (i32.shl (local.get $table) (i32.const 12)))))))
+    (if (call $uc_palette_pixel (local.get $p) (local.get $registers) (local.get $disp) (i32.const 0))
+      (then
+        (local.set $tail (call $uc_blk (local.get $tail)))
+        (i32.store offset=24 (local.get $block) (local.get $tail))
+        (i32.store offset=28 (local.get $block) (i32.or (local.get $registers) (i32.const 0x10000)))
+        (i32.store offset=56 (local.get $block) (local.get $disp))
+        (i32.store offset=60 (local.get $block) (local.get $stack_disp))
+        (i32.store offset=52 (local.get $tail) (i32.const 1)))))
+
+  (func $uc_mark_palette_edges
+    (local $k i32) (local $B i32)
+    ;; Memory forwarding and stack elision can carry data across the
+    ;; skipped instructions. The palette service only restores guest state.
+    ;; --uop-opt2 0x20 PALF, and never with M2 (--uop-opt 0x1000000).
+    (if (i32.or (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 0x20)))
+                (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x1000000)) (i32.const 0)))
+      (then (return)))
+    (if (i32.or (i32.eqz (global.get $branch_clock)) (global.get $uc_aggr)) (then (return)))
+    (loop $blocks
+      (local.set $B (call $uc_blk (local.get $k)))
+      (call $uc_match_palette_span32 (local.get $B))
+      (call $uc_match_palette_counted (local.get $B))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $blocks (i32.lt_u (local.get $k) (global.get $uc_nblk)))))
+
+  (func $uc_emit_palette (param $B i32) (param $pfx i32) (param $peel i32)
+    (local $target i32) (local $descriptor i32) (local $regs i64) (local $disp i64) (local $dest i64)
+    (local.set $target (i32.load offset=24 (local.get $B)))
+    (if (i32.eqz (local.get $target)) (then (return)))
+    (local.set $descriptor (i32.load offset=28 (local.get $B)))
+    (local.set $regs (call $uc_aN (i32.and (local.get $descriptor) (i32.const 0xffff))))
+    (local.set $disp (call $uc_aN (i32.load offset=56 (local.get $B))))
+    (local.set $dest (call $uc_tl (local.get $pfx) (local.get $peel) (i32.load (local.get $target))
+                                (i32.load offset=20 (local.get $target))))
+    (if (i32.and (local.get $descriptor) (i32.const 0x10000))
+      (then (call $uc_o4 (i32.const 162) (local.get $regs) (local.get $disp)
+              (call $uc_aN (i32.load offset=60 (local.get $B))) (local.get $dest)))
+      (else (call $uc_o3 (i32.const 161) (local.get $regs) (local.get $disp) (local.get $dest)))))
+
   (func $uc_emit_program (result i32)
     (local $ci i32) (local $cp i32) (local $pfx i32) (local $F i32) (local $peel i32)
     (local $k i32) (local $B i32) (local $n i32) (local $R i32) (local $pos i32) (local $last i32)
@@ -6892,6 +7153,7 @@
         ;; M2 (0x1000000) starts a block whose every in-region edge comes from
         ;; one earlier block with that block's exit table ($uc_m1_carry)
         (if (i32.eqz (call $uc_m1_carry (local.get $k))) (then (call $uc_m1_reset)))
+        (call $uc_emit_palette (local.get $B) (local.get $pfx) (local.get $peel))
         (if (global.get $pending_armed) (then
           (call $uc_o2 (i32.const 87) (call $uc_aN (i32.load (local.get $B))) (call $uc_aR (i32.const 4)))))
         (local.set $rae (i32.load (i32.add (i32.add (local.get $F) (i32.const 0x5000)) (i32.shl (local.get $k) (i32.const 2)))))
@@ -6974,8 +7236,9 @@
                             (call $uc_xstub) (i64.const 0) (i64.const 0))))
                   (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
                   (call $uc_esp_step (i32.const -4))
-                  (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
-                    (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))
+                  (if (call $uc_seams)
+                    (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
+                            (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
                   (local.set $md (i32.or (local.get $md) (i32.const 16)))
                   (local.set $cd (i32.or (local.get $cd) (i32.const 16)))
                   (global.set $uc_smd (local.get $md))
@@ -7573,6 +7836,7 @@
     (local.set $err (call $uc_block_ends))
     (if (local.get $err) (then (return (local.get $err))))
     (call $uc_liveness)
+    (call $uc_mark_palette_edges)
     (call $uc_lat_run)
     (local.set $F0 (call $uc_flow_slot (i32.const 0)))
     (local.set $F1 (call $uc_flow_slot (i32.const 1)))
@@ -7651,9 +7915,226 @@
   ;; the constant pool and the temps in first-use order and checks every label
   ;; exists. After it the size is known, so pass 3 writes in place.
 
+  ;; --uop-opt2 0x1 CHKF (uop-tier-design section 52): a 58 CHK x item
+  ;; followed at once by a charged branch item (no label between, so
+  ;; nothing enters between them) becomes one 07d op 152-160 with the
+  ;; branch's arguments and then x. The pair ran CHK's test and then the
+  ;; branch; the fused op runs the same test and the same branch, so every
+  ;; exit, stub and batch end is the one the pair had. Run once, after the
+  ;; last item is emitted; the stream is compacted in place.
+  ;; CHK x; R; branch, R a flag record that defines every flag (28 REC of an
+  ;; add, sub or logic op, 144 RECSUB, 145 RECADD, 146 RECAND), becomes R
+  ;; and the fused branch. R only writes the flag globals from registers the
+  ;; check does not touch, and x's stub was built from the flag state before
+  ;; R, which it materializes over whatever R wrote; so the exit leaves the
+  ;; flags the pair left. (Not 56 RECF: its CF is the one the globals held.)
+  ;; --uop-opt2 0x4 COARSE (opt-in): a pair whose branch target is a label
+  ;; placed later in the stream (a forward branch) keeps only the branch.
+  (global $uc_n_chkf (mut i32) (i32.const 0))
+  (global $uc_n_coarse (mut i32) (i32.const 0))
+  (global $uc_n_chkrec (mut i32) (i32.const 0))
+  ;; --uop-opt2 0x2 SEAMS: are the pending CALL/RET seams 79 PPUSH / 80 PPOP
+  ;; emitted? Without the bit always (they are stepped over at run time
+  ;; while unarmed, --uop-opt 0x004). With it only while the Drakan observer
+  ;; ($dao_status) or the pending-context proof ($pending_armed) is armed at
+  ;; compile time; both arms drop every program of the instance first
+  ;; ($uop_observer_armed), so no seamless program outlives an arming.
+  ;; ($pending_push / $pending_pop do nothing while both are 0.)
+  (func $uc_seams (result i32)
+    (i32.or (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 2)))
+            (i32.ne (i32.or (global.get $dao_status) (global.get $pending_armed)) (i32.const 0))))
+  (func $uc_chk_fused_op (param $op i32) (result i32)
+    (if (i32.eq (local.get $op) (i32.const 25)) (then (return (i32.const 152))))
+    (if (i32.eq (local.get $op) (i32.const 21)) (then (return (i32.const 153))))
+    (if (i32.eq (local.get $op) (i32.const 22)) (then (return (i32.const 154))))
+    (if (i32.eq (local.get $op) (i32.const 23)) (then (return (i32.const 155))))
+    (if (i32.eq (local.get $op) (i32.const 24)) (then (return (i32.const 156))))
+    (if (i32.eq (local.get $op) (i32.const 30)) (then (return (i32.const 157))))
+    (if (i32.eq (local.get $op) (i32.const 51)) (then (return (i32.const 158))))
+    (if (i32.eq (local.get $op) (i32.const 52)) (then (return (i32.const 159))))
+    (if (i32.eq (local.get $op) (i32.const 53)) (then (return (i32.const 160))))
+    (i32.const 0))
+  (func $uc_chk_rec_full (param $p i32) (result i32)
+    (local $op i32)
+    (local.set $op (i32.load (local.get $p)))
+    (if (i32.and (i32.ge_u (local.get $op) (i32.const 144)) (i32.le_u (local.get $op) (i32.const 146)))
+      (then (return (i32.const 1))))
+    (if (i32.ne (local.get $op) (i32.const 28)) (then (return (i32.const 0))))
+    ;; REC's first argument is the flag op: 1 add, 2 sub, 3 logic
+    (local.set $op (i32.wrap_i64 (i64.load offset=8 (local.get $p))))
+    (i32.and (i32.ge_u (local.get $op) (i32.const 1)) (i32.le_u (local.get $op) (i32.const 3))))
+  ;; --uop-opt2 0x8 CHKH: an op that only computes its first argument, a
+  ;; temp, from registers, temps and constants: no memory, no flags, no
+  ;; exit. 1-12 MOVI..SARI, 20 MERGE8L, 32 LEA, 41-50 ORI..MERGE8H,
+  ;; 54 SLTU, 60 EXTH, 61 SLT.
+  (func $uc_chk_pure (param $p i32) (result i32)
+    (local $op i32)
+    (local.set $op (i32.load (local.get $p)))
+    (if (i32.eqz (i32.or
+          (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 1)) (i32.const 12))
+                  (i32.lt_u (i32.sub (local.get $op) (i32.const 41)) (i32.const 10)))
+          (i32.or (i32.or (i32.eq (local.get $op) (i32.const 20)) (i32.eq (local.get $op) (i32.const 32)))
+                  (i32.or (i32.eq (local.get $op) (i32.const 54))
+                          (i32.lt_u (i32.sub (local.get $op) (i32.const 60)) (i32.const 2))))))
+      (then (return (i32.const 0))))
+    (i32.and (i32.ne (i32.load offset=4 (local.get $p)) (i32.const 0))
+             (i32.eq (call $uc_atype (i64.load offset=8 (local.get $p))) (i32.const 3))))
+  ;; Does stub x (its label at item offset $at, past the compaction point)
+  ;; name temp $t anywhere before the next stub's label? The stubs are
+  ;; flushed last, each one label then straight-line code, so this is every
+  ;; item the stub runs (and possibly a few after it: only more refusals).
+  (func $uc_stub_reads (param $at i32) (param $t i64) (result i32)
+    (local $p i32) (local $end i32) (local $j i32) (local $n i32) (local $a i64)
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    (local.set $p (i32.add (global.get $UC_ITEMS) (local.get $at)))
+    (local.set $p (i32.add (local.get $p) (call $uc_item_len (local.get $at))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (local.set $n (i32.load offset=4 (local.get $p)))
+      (if (i32.lt_s (i32.load (local.get $p)) (i32.const 0))
+        (then
+          ;; the next stub's label ends this one
+          (br_if $d (i32.eq (i32.wrap_i64 (i64.shr_u (i64.load offset=8 (local.get $p)) (i64.const 32)))
+                            (i32.const 0x05000005))))
+        (else
+          (local.set $j (i32.const 0))
+          (block $ad (loop $al
+            (br_if $ad (i32.ge_u (local.get $j) (local.get $n)))
+            (if (i64.eq (i64.load offset=8 (i32.add (local.get $p) (i32.shl (local.get $j) (i32.const 3))))
+                        (local.get $t))
+              (then (return (i32.const 1))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $al)))))
+      (local.set $p (i32.add (local.get $p) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+      (br $l)))
+    (i32.const 0))
+  (global $uc_n_chkh (mut i32) (i32.const 0))
+  ;; hoists the stub-read scan refused (test-uop-opt's stub-read fixture)
+  (global $uc_n_chkh_ref (mut i32) (i32.const 0))
+  (func $uc_chk_fuse
+    (local $r i32) (local $w i32) (local $end i32) (local $len i32) (local $nx i32)
+    (local $f i32) (local $n i32) (local $x i64) (local $coarse i32) (local $fwd i32)
+    (local $rl i32) (local $b i32) (local $hoist i32) (local $q i32) (local $k i32)
+    (local $at i32) (local $prev i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 1))) (then (return)))
+    (local.set $coarse (i32.ne (i32.and (global.get $uop_opt2) (i32.const 4)) (i32.const 0)))
+    (local.set $hoist (i32.ne (i32.and (global.get $uop_opt2) (i32.const 8)) (i32.const 0)))
+    (local.set $end (i32.add (global.get $UC_ITEMS) (global.get $uc_nitems)))
+    (local.set $prev (i32.const -1))
+    ;; COARSE, CHKH: every label's item offset (UC_HM_LABEL; prepare clears it)
+    (if (i32.or (local.get $coarse) (local.get $hoist))
+      (then
+        (call $uc_hm_clear (global.get $UC_HM_LABEL))
+        (local.set $r (global.get $UC_ITEMS))
+        (block $ld (loop $ll
+          (br_if $ld (i32.ge_u (local.get $r) (local.get $end)))
+          (if (i32.lt_s (i32.load (local.get $r)) (i32.const 0))
+            (then (call $uc_hm_put (global.get $UC_HM_LABEL) (i64.load offset=8 (local.get $r))
+                                   (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+          (local.set $r (i32.add (local.get $r) (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS)))))
+          (br $ll)))))
+    (local.set $r (global.get $UC_ITEMS))
+    (local.set $w (global.get $UC_ITEMS))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $r) (local.get $end)))
+      (local.set $len (call $uc_item_len (i32.sub (local.get $r) (global.get $UC_ITEMS))))
+      (local.set $nx (i32.add (local.get $r) (local.get $len)))
+      (if (i32.and (i32.and (i32.eq (i32.load (local.get $r)) (i32.const 58))
+                            (i32.eq (i32.load offset=4 (local.get $r)) (i32.const 1)))
+                   (i32.lt_u (local.get $nx) (local.get $end)))
+        (then
+          (local.set $b (local.get $nx))
+          (local.set $rl (i32.const 0))
+          (local.set $f (call $uc_chk_fused_op (i32.load (local.get $nx))))
+          ;; CHKH: CHK x; up to 3 pure ops into temps x's stub never names;
+          ;; [record]; branch -- the pure ops go first. Run early, they only
+          ;; write temps the exit does not read. Not after 143 XSWSAHF: 07d's
+          ;; X87CB runs 143, CHK, ANDI, BNEZ/BEQZ as one in that order.
+          (if (i32.and (i32.and (i32.eqz (local.get $f)) (local.get $hoist))
+                       (i32.ne (local.get $prev) (i32.const 143)))
+            (then
+              (local.set $at (call $uc_hm_get (global.get $UC_HM_LABEL) (i64.load offset=8 (local.get $r))))
+              (local.set $q (local.get $nx))
+              (local.set $k (i32.const 0))
+              (block $hd (loop $hl
+                (br_if $hd (i32.or (i32.ge_u (local.get $k) (i32.const 3))
+                                   (i32.ge_u (local.get $q) (local.get $end))))
+                (br_if $hd (i32.eqz (call $uc_chk_pure (local.get $q))))
+                ;; the stub must lie ahead, untouched by the compaction
+                (br_if $hd (i32.le_s (local.get $at) (i32.sub (local.get $r) (global.get $UC_ITEMS))))
+                (if (call $uc_stub_reads (local.get $at) (i64.load offset=8 (local.get $q)))
+                  (then (global.set $uc_n_chkh_ref (i32.add (global.get $uc_n_chkh_ref) (i32.const 1)))
+                        (br $hd)))
+                (local.set $q (i32.add (local.get $q) (call $uc_item_len (i32.sub (local.get $q) (global.get $UC_ITEMS)))))
+                (local.set $k (i32.add (local.get $k) (i32.const 1)))
+                (br $hl)))
+              (if (i32.and (i32.ne (local.get $k) (i32.const 0)) (i32.lt_u (local.get $q) (local.get $end)))
+                (then
+                  (local.set $f (call $uc_chk_fused_op (i32.load (local.get $q))))
+                  (if (i32.and (i32.eqz (local.get $f)) (call $uc_chk_rec_full (local.get $q)))
+                    (then
+                      (local.set $b (i32.add (local.get $q) (call $uc_item_len (i32.sub (local.get $q) (global.get $UC_ITEMS)))))
+                      (if (i32.lt_u (local.get $b) (local.get $end))
+                        (then (local.set $f (call $uc_chk_fused_op (i32.load (local.get $b)))))))
+                    (else (local.set $b (local.get $q))))
+                  (if (local.get $f)
+                    (then
+                      (local.set $rl (i32.sub (local.get $b) (local.get $nx)))
+                      (global.set $uc_n_chkh (i32.add (global.get $uc_n_chkh) (i32.const 1)))))))))
+          ;; CHK; full record; branch: the record goes first
+          (if (i32.and (i32.eqz (local.get $f)) (call $uc_chk_rec_full (local.get $nx)))
+            (then
+              (local.set $rl (call $uc_item_len (i32.sub (local.get $nx) (global.get $UC_ITEMS))))
+              (local.set $b (i32.add (local.get $nx) (local.get $rl)))
+              (if (i32.lt_u (local.get $b) (local.get $end))
+                (then (local.set $f (call $uc_chk_fused_op (i32.load (local.get $b))))))))
+          (if (local.get $f)
+            (then
+              (local.set $x (i64.load offset=8 (local.get $r)))
+              (if (local.get $rl)
+                (then
+                  (memory.copy (local.get $w) (local.get $nx) (local.get $rl))
+                  (local.set $w (i32.add (local.get $w) (local.get $rl)))
+                  (global.set $uc_n_chkrec (i32.add (global.get $uc_n_chkrec) (i32.const 1)))
+                  (local.set $nx (local.get $b))))
+              (local.set $n (i32.load offset=4 (local.get $nx)))
+              (local.set $r (i32.add (local.get $nx) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+              ;; the branch's target is its last argument
+              (local.set $fwd (i32.const 0))
+              (if (local.get $coarse)
+                (then (local.set $fwd
+                  (i32.gt_s (call $uc_hm_get (global.get $UC_HM_LABEL)
+                                  (i64.load (i32.add (local.get $nx) (i32.shl (local.get $n) (i32.const 3)))))
+                            (i32.sub (local.get $r) (global.get $UC_ITEMS))))))
+              (memory.copy (i32.add (local.get $w) (i32.const 8)) (i32.add (local.get $nx) (i32.const 8))
+                           (i32.shl (local.get $n) (i32.const 3)))
+              (if (local.get $fwd)
+                (then
+                  (i32.store (local.get $w) (i32.load (local.get $nx)))
+                  (i32.store offset=4 (local.get $w) (local.get $n))
+                  (global.set $uc_n_coarse (i32.add (global.get $uc_n_coarse) (i32.const 1))))
+                (else
+                  (i64.store offset=8 (i32.add (local.get $w) (i32.shl (local.get $n) (i32.const 3))) (local.get $x))
+                  (i32.store (local.get $w) (local.get $f))
+                  (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                  (i32.store offset=4 (local.get $w) (local.get $n))
+                  (global.set $uc_n_chkf (i32.add (global.get $uc_n_chkf) (i32.const 1)))))
+              (global.set $uc_nops (i32.sub (global.get $uc_nops) (i32.const 1)))
+              (local.set $w (i32.add (local.get $w) (i32.add (i32.const 8) (i32.shl (local.get $n) (i32.const 3)))))
+              (local.set $prev (i32.const 0))
+              (br $l)))))
+      (local.set $prev (i32.load (local.get $r)))
+      (if (i32.ne (local.get $w) (local.get $r))
+        (then (memory.copy (local.get $w) (local.get $r) (local.get $len))))
+      (local.set $w (i32.add (local.get $w) (local.get $len)))
+      (local.set $r (local.get $nx))
+      (br $l)))
+    (global.set $uc_nitems (i32.sub (local.get $w) (global.get $UC_ITEMS))))
+
   (func $uc_encode_prepare (result i32)
     (local $p i32) (local $end i32) (local $n i32) (local $j i32) (local $a i64) (local $ty i32)
     (local $v i32)
+    (call $uc_chk_fuse)
     (if (i32.gt_u (global.get $uc_nwin) (global.get $UC_MAX_WIN)) (then (return (i32.const 20))))
     (call $uc_hm_clear (global.get $UC_HM_LABEL))
     (local.set $p (global.get $UC_ITEMS))
@@ -8504,6 +8985,20 @@
     (if (call $uop_arena_pick (local.get $mask)) (then (return)))
     (call $uop_flush_all))
   (func (export "get_uop_opt") (result i32) (global.get $uop_opt))
+  ;; --uop-opt2=MASK (07d $uop_opt2): the second mask word, same contract.
+  (func (export "set_uop_opt2") (param $mask i32)
+    (if (i32.eq (local.get $mask) (global.get $uop_opt2)) (then (return)))
+    (global.set $uop_opt2 (local.get $mask))
+    (call $uop_flush_all))
+  (func (export "get_uop_opt2") (result i32) (global.get $uop_opt2))
+  ;; 0 CHK+branch pairs fused (CHKF), 1 forward pairs left unchecked (COARSE),
+  ;; 2 of the fused, those with a flag record moved ahead of the check,
+  ;; 3 CHKH sites, 4 CHKH hoists refused because the stub names the temp
+  (func (export "uop_opt2_stat") (param $k i32) (result i32)
+    (if (i32.eq (local.get $k) (i32.const 4)) (then (return (global.get $uc_n_chkh_ref))))
+    (if (i32.eq (local.get $k) (i32.const 2)) (then (return (global.get $uc_n_chkrec))))
+    (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uc_n_chkh))))
+    (select (global.get $uc_n_coarse) (global.get $uc_n_chkf) (local.get $k)))
   ;; C2's bounds (--uop-c2=COPIES[:INSNS]): peeled iterations per program
   ;; (0-8) and copies x loop instructions. Programs compiled from now on.
   (func (export "set_uop_c2") (param $copies i32) (param $insns i32)

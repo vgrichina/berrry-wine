@@ -2170,3 +2170,5 @@ arenaMb: 12 }` (the looser µop hot gate with a 12 MB mapped main arena):
 frames identical; the §51 miss/ICHK levers add −0.20%.
 docs/uop-tier-design.md §51; evidence
 `scratch/runs/20261213T2245Z-uop-combo/`.
+
+2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): Training (Esc, Down x3, Enter): median 36.7 fps, p10 31.0; guest 25.7 ms/present, main 943 ms/s (interpreter-bound), other threads 1973 ms/s. Variable timestep, so real time. Ready for desktop.
