@@ -66,3 +66,51 @@ box was created; ID/state/expiry/stop receipt are null. The 6412 cost regression
 and 6596 strict host-state failure remain preserved. A future fresh gameplay
 producer still needs changed independent finite custody with cancellation,
 EOF and actual Worker-join controls before earning a source-compatible save.
+
+## CPU6652 fresh HD inputs and finite capture negative, 2026-12-15
+
+The original five-present CPU6412 recipe keeps its preparation classification.
+CPU6652 uses the same pinned source and stock-mask C/V pair described in the
+[Classic recovery addendum](../../spelunky_classic/folds-6412/README.md), without
+legacy DFOLD activation. Exact Classic state and helper coverage do not imply
+HD neutrality; this GMStudio C++ route needs its own actual zero-activity and
+<=1% regression checks.
+
+Evidence is under `scratch/runs/spelunky-cpu-20261215T6652/`. Verified healthy
+inputs are `verify-hd-c/S.wasnap` and
+`verify-hd-v16-ordinary/S.wasnap`, both at214550. They follow an ordinary
+unchanged 1,000-batch continuation from the black213550 preparation. Do not
+substitute that black save, the 99-present24000 pilot or the untimed107-present
+26000 pilot for a canonical capsule. No snapshot fingerprint is edited.
+
+`canonical-route-hd-v2.json` retains the original input prefix and extends it
+with balanced actions. Its historical `k:24000` field is not the producer's
+count: the actual frozen `capture-joined-v10.cjs` command supplies26000, with
+original batch1000/tick5 and requested window214550..240550. Do not edit the
+frozen recipe/configuration to hide that distinction. Fresh control
+`canonical-hd-c-26000-v2` closes at its original supervisor deadline after CLI
+max-seconds stops at234156, short of240550. Its19,606 partial batches and raw
+stdout81-present difference do not qualify the requested original route.
+The earlier unadmitted queue with no `-v2` suffix was cancelled before guest
+creation and stays closed. A matching V16 producer was never launched.
+
+Retain `canonical-hd-c-26000-v2-bounded-negative.json`, the selected PNG's
+visual-inspection receipt, complete custody/EOF/signal audit and
+`canonical-hd-c-26000-v2-capture/scanner-joins-negative.json`. All eight actual
+Workers exit, including four scanner joins during incomplete-recorder cleanup;
+this is not successful recorder completion. No final original MARK/END,
+endpoint.json or complete recorder index exists. Both EOFs and no-leak closure
+are confirmed at22:29:02.250Z; supervisor SIGTERM/SIGKILL have a recorded sender.
+The deadline and all limits stayed unchanged. No failed endpoint was reused,
+no cause for the post-loop wait was invented, and no HD game/perf bug is inferred.
+
+`qualify-hd-v16-26000-phase.cjs` is prepared only. It requires both original
+END/FULL/GHASH, FP/pages, all512MiB/everyglobal, strict PNG/API/HOST/work,
+complete grammar, literal constructors, original zero-fold gates and separate
+zero-chain diagnostics, with at least100 actual new presentations. Keep
+source-specific custody/EOF/actual Worker joins and inspect each endpoint PNG.
+No HD canonical pair, quiet A/B or <=1% result was earned. The source repair
+remains unapplied; this is documentation-only publication. Box ID/state/expiry/
+stop receipt are null. A future task must earn new finite custody and complete
+original C/V routes before quiet measurement; the prepared scripts and old
+pilots supply no replacement acceptance.

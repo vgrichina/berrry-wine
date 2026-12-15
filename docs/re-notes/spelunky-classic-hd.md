@@ -508,3 +508,51 @@ snapshot or quiet box was started; ID/state/expiry/stop receipt are null.
 Existing 18/5-present preparations remain noncanonical. Both new admitted
 finite scopes closed normally with both EOFs. A separate accidental out-of-slot
 CLI-help extraction remains an explicit admission negative.
+
+## CPU6652 fresh preparation and bounded HD capture negative (2026-12-15)
+
+The [Classic CPU6652 section](spelunky-classic.md) records a concrete entry and
+return repair with exact canonical Classic C/V state and new chain coverage.
+It uses stock `0x666ffdb7` in both arms, without legacy DFOLD activation or
+generic CALL/RET/compiler changes. Those results do not establish an HD gain.
+HD remains the GMStudio C++ runner; zero activity must be checked on its actual
+new canonical arms, not inferred from the old five-present preparation.
+
+Fresh source-specific HD snapshots at 213550 produce a black preparation
+endpoint. Ordinary unchanged 1,000-batch continuation reaches healthy gameplay
+at 214550; verified C/V input snapshots retain exact memory/globals and their
+own fingerprints. No fingerprint was edited. A 24,000-batch pilot has only 99
+new presents and remains a gate negative. A 26,000-batch pilot has 107 and a
+healthy endpoint, but is not a canonical production capsule.
+
+The new control producer `canonical-hd-c-26000-v2` was admitted at
+2026-12-15T20:08:57.097Z with independent finite custody, ALL3, original
+1,000-block batches/tick5, complete crossings and stock flags. Its requested
+window was 214550..240550. CLI max-seconds stopped after 8000 seconds at batch
+234156: only 19,606 of 26,000 requested batches. Raw stdout present counters
+1484..1565 differ by 81; these are not a complete native-END work qualification.
+The selected PNG shows healthy cave gameplay, but no final MARK, complete
+recorder index, endpoint state or original END/FULL/GHASH qualification exists.
+
+All eight actual Workers exit; four scanners join with code0 during finite
+cleanup. `scanner-joins-negative.json` explicitly fails because the recorder
+is incomplete. The CLI remains until its unchanged supervisor deadline:
+audited SIGTERM at22:28:57.103Z, SIGKILL at22:29:02.107Z, closed22:29:02.250Z.
+Both EOFs are observed, no processes leak, and the independent watchdog confirms
+all known identities absent. Minimum available RAM is2886.38MiB and disk is
+2,015,846,400 bytes. No resource guard triggers. This deadline has a known owned
+sender; no cause is invented for the post-loop wait or for older unknown signals.
+
+The separate unadmitted `canonical-hd-c-26000` queue was deliberately cancelled
+and closed before any guest existed. Neither closed scope is retried or contacted.
+The old unknown incoming-SIGTERM scope likewise remains closed and unretried.
+No HD V producer or quiet measurement was launched. Strict C/V, FP/pages/HOST,
+canonical zero-fold activity and instructions:u remain unearned. Incomplete
+capture does not establish a game-output bug or a performance regression.
+
+Evidence is in `scratch/runs/spelunky-cpu-20261215T6652/`. No HD-neutral or
+<=1% regression claim, CPU gain or enabled source change is made. Publication
+is documentation only. CPU6652 box ID/state/expiry/stop receipt are null.
+`canonical-hd-c-26000-v2-bounded-negative.json` pins the disposition and
+`canonical-hd-c-26000-v2-visual-inspection.json` pins the selected screenshot.
+The dated recipe addendum identifies the retained inputs and remaining gates.

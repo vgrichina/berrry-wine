@@ -3950,3 +3950,72 @@ and unretried; all 325 sealed manifest artifacts rehash correctly. No CPU6632
 box exists: ID/state/expiry/stop receipt are null. Recovery is in the dated
 recipe addendum; `result.json` is sealed last. This docs-only negative does
 not claim another full build or an enabled optimization.
+
+## CPU6652: entry/return repair and exact Classic coverage (2026-12-15)
+
+The source experiment repairs the concrete entry/landing defect. It lets the
+original uop owner settle its accounting, then admits only an already cached
+Delphi helper with a known cached return landing and sufficient quantum. It
+performs the original page resolution, hotness, history, steps and budget
+events before one helper-body admission. Cold, unsupported and quantum-cut
+cases keep their original threaded path. Untouched declines execute their
+original first-instruction prefix once; partial continuations use the original
+branch end. Successful returns retain stack/fault order and revalidate the
+landing's current generation and owner before chaining. This calls the helper
+after `uop_run` returns, within its settled owner; it does not add a compiler
+opcode or broaden legacy opcode 151. No post-run correction is used.
+
+V16 uses Git `c6c8aee8a0a0c2582c0de85ba475e87955518a44` and the identical stock
+mask `0x666ffdb7` in both arms. Compiler, defaults, globals/layout and generic
+CALL/RET/SEH/PIC work are unchanged. The two-file candidate is retained in
+`scratch/runs/spelunky-cpu-20261215T6652/exit-v16-source.patch`. Original guards,
+callback/Send/COM behavior and cache/SMC ownership remain in scope. Natural
+budget 3 retains cold steps256 and warm steps253; a fixed minus-one is wrong.
+
+Both actual modules pass 375 caller cases and 21,752 natural cuts, including
+275 `_LStrCmp` cases. Twenty representative cuts compare every byte of 512 MiB
+and every raw global. Selected active, partial and actual chain states also
+match across production Send-frame methods/JSON, actual COM invoke and host
+diagnostics. These controls do not claim full SendMessage/vblank integration.
+The portable regression ran against both actual modules; tracked test discovery
+and the required code-publication build were not performed. `_LStrCmp` is
+helper29; GML record arrays belong to `_FinalizeArray` helper4. The new path
+admits Delphi IDs1..9/29; GML expression ID0x400 keeps its threaded path.
+
+Fresh independently supervised Classic C/V captures use the original
+100,000-block batches and route 29400..29700. Both close normally with both
+EOFs, eight actual Worker exits and four natural scanner joins. Both add 126
+presents with identical healthy tutorial PNG bytes. Main retires 122,836,658
+blocks; active music (Win32TID3/internal2, instance3) retires 83,896,425. An older
+inactive instance also carries TID3; attribution is per instance.
+
+Original END/FULL/GHASH, complete 512 MiB, every raw global, FP boundaries,
+architecture, API sequence and complete event grammar pass the strict source
+comparison. All 21 HOST components are raw-byte exact except the maintained
+shared-heap actor-incarnation mapping, checked with guest-byte and foreign-actor
+negatives. No guest/compiler memory is projected out. The separate diagnostic
+replay observes 618,720 new return-chain admissions; untraced control sees zero.
+This does not prove that every subsequent S1 pick succeeds. Qualification is
+recorded in `qualify-v16-300-source-qualified.json` and the canonical pair's
+comparison/grammar/activity reports.
+
+Matching x86-64 native captures exist for Node24 V8 TurboFan, V8 15.7.57
+TurboFan and JavaScript-C158.0 Ion. Added guards, calls and spills are visible;
+code size supplies no CPU result. Earlier cold/cached/budget, untouched-decline,
+even-EIP admission and V15 diagnostic-counter failures remain retained.
+
+The fresh HD control stopped at its original finite deadline before the required
+endpoint; the [HD dated section](spelunky-classic-hd.md) retains that negative.
+No HD variant, quiet fixed-work C/V/N, CPU gain or HD-neutral result was earned.
+This publication is documentation only: the source repair remains an ignored
+patch, with no production adoption or new full-build claim. The callable-helper
+performance objective remains open.
+
+Final closure audit finds 60 admitted scopes with receipts, 52 detached watchdog
+receipts, 1,793 recorded native PIDs absent and 529 recorded identities absent.
+Of 230 Worker creations, 24 historical scanner exit/join observations remain
+missing in `postboot-current`, `classic-cal-fullheavy-v4` and `preparation-v4`.
+Those negatives are retained; process absence does not retrospectively prove a
+join. Accepted Classic C/V and the latest incomplete HD control each have eight
+observed Worker exits. No CPU6652 box was created: ID/state/expiry/stop receipt
+are null. All earlier source and custody negatives remain evidence.

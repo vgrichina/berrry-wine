@@ -96,3 +96,76 @@ exit, both EOFs, RAM/disk guards and identity closure. The separate accidental
 `accidental-help-negative.json`, never accepted as native/perf evidence. No box
 was created; ID/state/expiry/stop receipt are null. `result.json` is written
 last after publication, physical-byte audit and Telegram delivery receipt.
+
+## CPU6652 recovery and current earned scope, 2026-12-15
+
+The original CPU6412 `input.json` remains preparation. CPU6652 independently
+earns a source-specific canonical Classic pair; this does not relabel an old
+18-present capsule or enable the old candidate. Its base is
+`c6c8aee8a0a0c2582c0de85ba475e87955518a44`, with stock `0x666ffdb7` in both arms.
+Evidence and pure pinned-Git readers live in
+`scratch/runs/spelunky-cpu-20261215T6652/`.
+
+`exit-v16-source-archive.json` pins `exit-v16-source.patch` and its source
+reconstruction. `current-exit-v16-source-proof.json`,
+`exit-v16-counter-semantics-proof.json`, `entry-landing-owner-proof.json` and
+`v16-module-scope-proof.json` record original guard/counter/owner/layout scope.
+The compiler is unchanged. The helper is called from its settled uop owner,
+after `uop_run` returns; original logical entries and return transitions are
+performed, not normalized after execution. Keep the source-level cold/cached,
+budget, decline and V15 raw-counter negatives.
+
+`verify-classic-c/S.wasnap` and `verify-classic-v16/S.wasnap` are the verified
+source-specific 29400 inputs. `capture-joined-v10.cjs` with count300 and mode
+`bounded` retains the original input/constructor and 100,000-block batches.
+Actual capsules are `canonical-classic-c-300-capture/` and
+`canonical-classic-v16-300-capture/`. Both have 126 new presents and identical
+healthy endpoint PNGs. Their native work is 122,836,658 main blocks plus
+83,896,425 music blocks; preserve per-instance attribution rather than assuming
+one instance per Win32TID.
+
+`qualify-v16-300-source-qualified.json` records both portable regressions and
+the complete original replay, FP/pages, strict source pair, literal constructor,
+complete grammar, fold-gate and separate activity checks. The source pair
+compares all 512 MiB and every raw global. HOST is raw exact apart from the
+maintained actor-incarnation mapping with explicit negative controls. The
+diagnostic trace's 618,720 admissions are coverage evidence, not timing or
+proof of every following S1 pick. Node24/V8/SM native identity and structural
+observations are in `current-v16-native-inspection.json`; no speed follows
+from native code size.
+
+Outputs and closed custody names are spent. Recover into fresh owned output
+paths, retain each pinned Git/overlay SHA, and re-earn every dependent gate.
+`remaining-qualified-route-sequence-v2.json` is unexecuted continuation guidance,
+not an accepted result. HD canonical C/V and the eight local replay smoke arms
+must pass before allocating a quiet box. The planned 36 interleaved C/V/N
+instructions:u samples require actual PID/start, every five-byte ACK, enabled
+intervals, null/noise and matching native captures. No such CPU result or code
+adoption was earned. The fresh HD control closed at its original deadline with
+an incomplete recorder; no matching HD V was launched. Follow the dated HD
+recipe's negative disposition rather than resuming its spent endpoints.
+
+Closed JSON is losslessly stored using `closed-json-recovery-v3.json` and
+`closed-json-recovery-v4.json`; each row pins gzip and raw lengths/SHA-256.
+Recover only a selected needed raw file, checking gzip SHA before decompression
+and raw SHA after it, with sufficient disk headroom and exclusive output
+creation. Retain the gzip and manifest. The older native capture index is now
+`current-native-v16-prepared/captures.json.gz`. Current modules/facts, capsules
+and verified active input snapshots were not removed by these JSON archives.
+If unique evidence is pruned, re-earn it; do not rewrite a fingerprint or claim
+that a new module reproduces the old binary.
+
+This bounded run publishes only the four dated documentation sections. The
+two-file source patch remains unapplied; no code-publication full build or
+tracked regression discovery is claimed. `final-physical-audit.json` preserves
+the initial foreign source bytes, with Sam's separately published GL delta
+accounted for in `final-sam-physical-attribution.json`. Historical documentation
+prefixes are SHA-pinned in `documentation-before6652.json`.
+
+`final-owned-closure-audit.json` covers 60 admitted scopes, 52 detached receipts,
+1,793 native PIDs and 529 keeper/watchdog/known identities, all absent at audit.
+Its 24 historical missing Worker joins remain explicit in
+`worker-join-negative-classification-final.json`; this audit does not qualify
+failed scopes. No box exists: ID/state/expiry/stop receipt are null. Final
+`result.json` is written last after the own-path commit, strict normal pull/push,
+Telegram delivery and ownership release.
