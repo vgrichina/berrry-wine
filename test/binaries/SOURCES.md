@@ -1036,6 +1036,48 @@ metadata), `https://archive.org/download/robo-logan_quick-draw/robo-logan_quick-
 (2,495,385 bytes, SHA-256
 `d31426f0a7b1a882608f0b42865ab0bede5bc80a495af0fc7b9d7e3f2f49b088`).
 
+**Game Maker corpus 2026-12-14** (local only; apps in `lib/apps.js` after
+`seiklus`; results in `docs/re-notes/game-maker-benchmark-attempts.md`).
+Downloaded 2026-12-14, each zip kept in `<dir>/download/`, unpacked to
+`<dir>/extracted/`. Runner versions from `node tools/gm-version.js` and
+`tools/delphi-detect.js`.
+
+Locomalito (`https://locomalito.com/games/<slug>`, zips at
+`https://locomalito.com/files/<slug>.zip`). Each game page states the licence
+Creative Commons BY-NC-ND 4.0, except L'Abbaye des Morts, CC BY 4.0. Each
+readme: "<GAME> IS A FREEWARE GAME. You don't have to pay for playing, but if
+you feel it worth it, you can support the project making a donation, writing
+about the game, spreading the file or making your own freeware games." Music
+by Gryzor87 (8bit Killer: Rushjet1); EFMB is a remake of Dave Hughes' game.
+
+| Directory | Zip | Zip bytes | Zip SHA-256 | Runner | Main file (SHA-256) |
+|---|---|---|---|---|---|
+| `gm-locomalito-8bit-killer/` | `8bit-killer.zip` | 16,322,902 | `f4560202d9b4b19500765f287153e0e474fd353d084a3d36377443fe3ccc6fdd` | GM7.0 (Delphi 6-7) | `8bit_killer.exe` `6b7a50d23445d57216bceb7865770cd9e46d48549e9f440413c201b4b8687a17` |
+| `gm-locomalito-viriax/` | `viriax.zip` | 2,746,740 | `4d370bf6753b4d53a4b3cd3a054f0c3d02ce0dd3ab5043aba8f024a9be744521` | GM8.0 (Delphi 2005-2007) | `Viriax.exe` `3530efe99e4ac601a61a5a5d589e32e98989939120adc52b3c5732886831376e` |
+| `gm-locomalito-efmb/` | `efmb.zip` | 24,169,372 | `23441a746ee68dc1fd2cd9b2a7c57357cb5edb6ebd208e20d80fc947a92b9abe` | GM8.1 (Delphi 2009+) | `EFMB.exe` `f8da1c4dff4d7eb9882d2cd8e7d3b33bbb270aa9e4f52191fb03e1b12809226d` |
+| `gm-locomalito-hydorah/` | `hydorah.zip` | 86,285,790 | `0d1e76dd40e07a7dadb5014a7d02ce08577cbb2d5c51c6828df67dc7a94bc456` | GM8.1 (Delphi 2009+) | `Hydorah.exe` `23ebda873c3d001c00449bedfb201ad68000b9c5c8004c9156ceaafe1345994e` |
+| `gm-locomalito-they-came-from-verminest/` | `they-came-from-verminest.zip` | 21,208,289 | `b7b55b8ca4cb42191cc1ec8e05650b7f7aed79131a59e0f47290ef51e89c94ac` | GM8.1 (Delphi 2009+) | `Verminest.exe` `471e33042f24469263de1dceb5d02836a64cd5c3b37b4a772a0f7177a8fa05f2` |
+| `gm-locomalito-verminian-trap/` | `verminian-trap.zip` | 4,012,454 | `221c5c68fdc8d03899f8561a6b3833ac61bf3699022956c81501e6523b150dc3` | GMS 1.x, bytecode 13, IDE 1.0.0.1130 | `Verminian Trap.exe` `194c03502d8d0e14eee8ec3db68e06056b7231712d32abaeb183daf5e96dd991`, `data.win` `8ec4646193b28d1b44da292bc7111e6639b03a51c7696298e8abc0e65680a1e8` |
+| `gm-locomalito-gaurodan-2013/` | `gaurodan-2013.zip` | 31,288,787 | `2d5e8b58e42dae4c3cd3269db6b533c0fa8840abe733a6751dfbd59b45874c4d` | GMS 1.x, bytecode 14, IDE 1.0.0.1474 | `Gaurodan.exe` `f21a2f2c040d5649223f51c475f78aca59e1c395c4dfda9a5ead9116923103d2`, `data.win` `549ca5acf9443e692e2df5484acf1492ca08f258d4d224d74573936e26750fef` |
+| `gm-locomalito-maldita-castilla/` | `maldita-castilla.zip` | 48,480,235 | `3bac1b9f889d79d7335d2c3c7c6d8f24e93ebeb9eccad08ab2464df7da9f9837` | GMS 1.x, bytecode 14, IDE 1.0.0.1522 | `maldita_castilla_arcade_cabinet.exe` `68f4dd7c9c98e66ba7cca0a3f57ff6118c3595d5198c216348023a0bc74db51d`, `data.win` `30821c816eb623af041a5407897f06df5dbfb36786efd0c955f5d26fd53aa579` |
+| `gm-locomalito-abbaye-des-morts/` | `abbaye-des-morts.zip` | 3,594,083 | `2711a2d8c71199efd12e6034f16caf6562e4800325c16188be6a9829ef94c823` | GMS 1.x, bytecode 14, IDE 1.0.0.1567 | `Abbaye_des_morts.exe` `a50e7760a512b49c8c439c03d0a2ccce9243f8db61fec602b1528e279dc57369`, `data.win` `5e1de9ce4902360683492a923c205aca48569d5c4052f4e5def796ba0e5df3b9` |
+| `gm-locomalito-the-curse-of-issyos/` | `the-curse-of-issyos.zip` | 53,446,527 | `1e6f1dc329383ff1120202c830cdf927422d89fd59c3fabbabf85ab46ceb8a8a` | GMS 1.x, bytecode 15, IDE 1.0.0.466 | `Curse of Issyos.exe` `d9e76be340974079ae1e37b8163b65cc62c6036bbeb0866ad6a88c03961546d9`, `data.win` `84e4ee5bd93a9fa7077253e19ec3b0d6112f867274fe2a1d405eb4cd068b3d8b` |
+
+The GMS1 zips ship the same `D3DX9_43.dll` (SHA-256
+`0b28546be22c71834501f7d7185ede5d79742457331c7ee09efc14490dd64f5f`).
+Also on the site, not taken: Darkula (2019), Solar Gladiators (2020), Mutants
+from the Deep (2021), Toxic Tomb (2024) -- later GameMaker runners; Super
+Hydorah and Maldita Castilla EX are commercial.
+
+`gm-remar-iji/` -- Iji 1.7.2 (Daniel Remar, 2008, updated 2022),
+`https://www.remargames.se/games/iji.zip` (46,824,928 bytes, SHA-256
+`f536a16239993543b3b73c14bb7da26cedf6046e00995835ecfc7db8313fbe8f`;
+`iji.exe` 16,282,611 bytes, SHA-256
+`7540a01026c72ad2cb515531c3c76a18662526566c1cf8f4b830be444980d9ad`, GM7.0,
+Delphi 6-7). Same terms as the other Remar games: "This game is entirely
+free. Bundling this game with adware (or any sort of install programs) or
+selling it for money is illegal." The zip also carries the `.gmk` source.
+
 **Tools.** `delphi-heidisql-10.0-portable/` -- HeidiSQL 10.0 32-bit
 portable (GPL-2.0), `https://github.com/HeidiSQL/HeidiSQL/releases/download/10.0/HeidiSQL_10.0_32_Portable.zip`
 (10,524,311 bytes, SHA-256
