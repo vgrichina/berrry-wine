@@ -3663,3 +3663,5 @@ instructions:u, 3 reps, base 222.743G: Mode A +0.01%, Mode B +0.02%, null
 +0.02%, all inside the null band: this window is menu and startup, not
 x87 gameplay. Same blocks, API calls and end frame (the Uplink menu) in
 every arm. Evidence: `scratch/runs/20261213T2040Z-x87-compact/`.
+
+2026-12-15 D3D vs GL census (16 ms route with repeated menu clicks, window 140000..146000, 10 frames per arm, indicative only): GL makes 20109 API calls per frame, D3D 1461. Instructions per frame are GL 277M and D3D 311M. Our front end is 7.3% on GL and 0.6% on D3D. See [d3d-gl-discrepancy-20261215.md](d3d-gl-discrepancy-20261215.md).
