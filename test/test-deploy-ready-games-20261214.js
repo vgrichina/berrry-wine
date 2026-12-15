@@ -20,7 +20,7 @@ const C = 'test/binaries/candidates/';
 const GAMES = [
   ['captain_claw_demo', C + 'captain-claw-demo/installed/', C + 'captain-claw-demo/'],
   ['spelunky_classic', C + 'spelunky-classic/extracted/', C + 'spelunky-classic/'],
-  ['elasto_mania', C + 'elasto-mania/', C + 'elasto-mania/'],
+  ['elasto_mania_sw', C + 'elasto-mania-sw/', C + 'elasto-mania-sw/'],
   ['cave_story', C + 'cave-story/', C + 'cave-story/'],
   ['icy_tower', C + 'icy-tower/installed/', C + 'icy-tower/'],
   ['deus_ex_demo', C + 'deus-ex-demo/installed/', C + 'deus-ex-demo/'],

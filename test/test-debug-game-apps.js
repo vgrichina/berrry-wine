@@ -132,7 +132,8 @@ const expectedDesktopPromotions = new Map([
   // test-deploy-ready-games-20261214.js owns their deploy).
   ['captain_claw_demo', 'test/binaries/candidates/captain-claw-demo/installed/clawdemo.exe'],
   ['spelunky_classic', 'test/binaries/candidates/spelunky-classic/extracted/Spelunky.exe'],
-  ['elasto_mania', 'test/binaries/candidates/elasto-mania/Elma/Elma.exe'],
+  // The 1.11a shareware replaced the registered elasto_mania (local only).
+  ['elasto_mania_sw', 'test/binaries/candidates/elasto-mania-sw/Elma/Elma.exe'],
   ['cave_story', 'test/binaries/candidates/cave-story/doukutsu/Doukutsu.exe'],
   ['icy_tower', 'test/binaries/candidates/icy-tower/installed/icytower13.exe'],
   ['deus_ex_demo', 'test/binaries/candidates/deus-ex-demo/installed/system/deusex.exe'],
