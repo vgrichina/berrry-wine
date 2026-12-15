@@ -680,6 +680,9 @@
   (region.declare $MAPPED_VIEW_TABLE (size 0x000007F8) (align 0x00000010)
     (stride 8 (count $MAX_MAPPED_VIEWS))
     (owner "09a0-handlers-base.wat:$mapped_view_register"))
+  ;; Shared physical owner, {wasm base, bytes}; never a guest mapping.
+  (region.declare $UOP_PRIVATE_OWNER (size 8) (align 8)
+    (owner "07d-uop-engine.wat:$uop_private_skip"))
   (region.declare $VIRTUAL_RESERVE_TABLE (size 0x00010000) (align 0x00000010)
     (stride 8 (count $MAX_VIRTUAL_RESERVES))
     (owner "10-helpers.wat:$virtual_reserve_record_locked"))

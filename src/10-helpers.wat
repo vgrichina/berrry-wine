@@ -1223,6 +1223,9 @@
     ;; record's end, so the walk is monotone.
     (local.set $cand (call $virtual_backing_ext_base))
     (block $found (loop $gap
+      (local.set $k_end (call $uop_private_skip (local.get $cand) (local.get $size)))
+      (if (i32.ne (local.get $k_end) (local.get $cand))
+        (then (local.set $cand (local.get $k_end)) (local.set $i (i32.const 0))))
       (if (i32.gt_u (local.get $size) (i32.sub (local.get $end) (local.get $cand)))
         (then (return (i32.const 0))))
       (br_if $found (i32.ge_u (local.get $i) (local.get $count)))
@@ -1252,6 +1255,8 @@
   (func $virtual_backing_conflicts
       (param $backing i32) (param $size i32) (param $count i32) (result i32)
     (local $i i32) (local $rec i32) (local $k i32)
+    (if (i32.ne (call $uop_private_skip (local.get $backing) (local.get $size)) (local.get $backing))
+      (then (return (i32.const 1))))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE)
@@ -1523,8 +1528,12 @@
         (local.set $backing_ptr (global.get $VIRTUAL_BACKING_BASE))
         (local.set $i (i32.const 0))
         (block $gap_found (loop $gap
-          (if (i32.gt_u (local.get $size)
-                (i32.sub (region.end $VIRTUAL_BACKING_BASE) (local.get $backing_ptr)))
+          (local.set $best (call $uop_private_skip (local.get $backing_ptr) (local.get $size)))
+          (if (i32.ne (local.get $best) (local.get $backing_ptr))
+            (then (local.set $backing_ptr (local.get $best)) (local.set $i (i32.const 0))))
+          (if (i32.or (i32.gt_u (local.get $backing_ptr) (region.end $VIRTUAL_BACKING_BASE))
+                (i32.gt_u (local.get $size)
+                  (i32.sub (region.end $VIRTUAL_BACKING_BASE) (local.get $backing_ptr))))
             (then
               ;; The primary pool has no room for this request in one piece.
               ;; Before halving it across two extents, spend the extension
@@ -12250,6 +12259,7 @@
     (local $cand i32) (local $i i32) (local $rec i32) (local $base i32) (local $end i32)
     (local.set $cand (local.get $lo))
     (loop $again
+      (local.set $cand (call $uop_private_skip (local.get $cand) (local.get $size)))
       (if (i32.or (i32.gt_u (local.get $cand) (local.get $hi))
         (i32.gt_u (local.get $size) (i32.sub (local.get $hi) (local.get $cand))))
         (then (return (i32.const 0))))

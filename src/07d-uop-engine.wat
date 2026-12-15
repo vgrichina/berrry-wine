@@ -6262,63 +6262,146 @@
               (i32.eq (local.get $want) (global.get $UOP_ARENA_BIG))))
     (i32.const 1))
 
-  ;; Arena-size study (docs/uop-tier-design.md §47): the main instance's arena
-  ;; mapped at runtime from the sparse backing pool, $mb MB, the way the
-  ;; software D3D arena maps its slot ($dra_map). The regions do not move and
-  ;; nothing changes until this is called (--input=B:uop-arena:MB); 0 goes
-  ;; back to the region arena --uop-opt picks and gives the span back.
-  ;; Answers the arena's wasm base, or 0 when the pool has no contiguous span
-  ;; or this is not the main instance.
-  (global $uop_arena_mapped (mut i32) (i32.const 0))   ;; guest base, 0 = none
-  ;; the region arena (base, size) the first mapping replaced
+  ;; Main's optional arena owns physical backing, never guest VA/PTEs.
+  ;; Shared memory is authoritative across instances; every reader/writer of
+  ;; this record holds LOCK_VIRTUAL_MAP. Snapshot MEMM captures the owner and
+  ;; bytes; GLOB captures main's layout. Workers retain their fixed tid slots.
+  (global $UOP_PRIVATE_OWNER i32 (region.addr $UOP_PRIVATE_OWNER 0))
+  (global $UOP_PRIVATE_OWNER_SIZE i32 (region.size $UOP_PRIVATE_OWNER))
+  (global $uop_arena_mapped (mut i32) (i32.const 0)) ;; wasm base, 0 = none
   (global $uop_arena_home (mut i32) (i32.const 0))
   (global $uop_arena_home_size (mut i32) (i32.const 0))
+
+  ;; Return the private extent's end on overlap, otherwise the candidate.
+  ;; Used by both conflict tests and monotone placement scans under the lock.
+  (func $uop_private_skip (param $base i32) (param $size i32) (result i32)
+    (local $p i32) (local $n i32)
+    (local.set $p (i32.load (global.get $UOP_PRIVATE_OWNER)))
+    (local.set $n (i32.load offset=4 (global.get $UOP_PRIVATE_OWNER)))
+    (if (local.get $n) (then
+      (if (i32.and (i32.lt_u (local.get $base) (i32.add (local.get $p) (local.get $n)))
+            (i32.gt_u (i32.add (local.get $base) (local.get $size)) (local.get $p)))
+        (then (return (i32.add (local.get $p) (local.get $n)))))))
+    (local.get $base))
+
+  ;; Allocate from the high end so normal low-to-high guest allocations
+  ;; keep their physical PTEs too. The pure planner validates each candidate
+  ;; against every live guest record and the old private owner. No cursor,
+  ;; hole, guest reservation or old-heap ownership is changed by this search.
+  (func $uop_private_plan_window (param $lo i32) (param $hi i32) (param $size i32) (result i32)
+    (local $cand i32) (local $i i32) (local $rec i32) (local $p i32) (local $n i32)
+    (loop $again
+      (if (i32.or (i32.lt_u (local.get $hi) (local.get $lo))
+            (i32.gt_u (local.get $size) (i32.sub (local.get $hi) (local.get $lo))))
+        (then (return (i32.const 0))))
+      (local.set $cand (i32.sub (local.get $hi) (local.get $size)))
+      ;; A successful exact-window plan excludes internal planner metadata
+      ;; as well as both ownership classes, without claiming any guest state.
+      (if (i32.eq (call $virtual_backing_plan_window
+            (local.get $cand) (local.get $hi) (local.get $size)) (local.get $cand))
+        (then (return (local.get $cand))))
+      (local.set $p (i32.load (global.get $UOP_PRIVATE_OWNER)))
+      (local.set $n (i32.load offset=4 (global.get $UOP_PRIVATE_OWNER)))
+      (if (i32.and (i32.lt_u (local.get $cand) (i32.add (local.get $p) (local.get $n)))
+            (i32.gt_u (local.get $hi) (local.get $p)))
+        (then (local.set $hi (local.get $p)) (br $again)))
+      (local.set $i (i32.const 0))
+      (block $scanned (loop $scan
+        (br_if $scanned (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+        (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+        (local.set $p (i32.load offset=8 (local.get $rec)))
+        (local.set $n (i32.load offset=4 (local.get $rec)))
+        (if (i32.and (i32.lt_u (local.get $cand) (i32.add (local.get $p) (local.get $n)))
+              (i32.gt_u (local.get $hi) (local.get $p)))
+          (then (local.set $hi (local.get $p)) (br $again)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+      ;; Only a planner-internal exclusion remains. Advance one page down;
+      ;; the bound is finite and all requested sizes and backing are aligned.
+      (local.set $hi (i32.sub (local.get $hi) (i32.const 4096))) (br $again))
+    (i32.const 0))
+  (func $uop_private_plan (param $size i32) (result i32)
+    (local $w i32) (local $end i32)
+    (local.set $w (call $uop_private_plan_window (global.get $VIRTUAL_BACKING_BASE)
+      (region.end $VIRTUAL_BACKING_BASE) (local.get $size)))
+    (if (local.get $w) (then (return (local.get $w))))
+    (local.set $end (call $virtual_backing_ext_end))
+    (if (local.get $end) (then (return (call $uop_private_plan_window
+      (call $virtual_backing_ext_base) (local.get $end) (local.get $size)))))
+    (i32.const 0))
+
   (func (export "set_uop_arena_mb") (param $mb i32) (result i32)
-    (local $bytes i32) (local $guest i32) (local $w i32) (local $old i32)
-    ;; a worker's arena is its tid slot: neither region arena nor a mapping
+    (local $bytes i32) (local $w i32) (local $old i32) (local $old_size i32)
+    (if (i32.ne (global.get $current_thread_id) (i32.const 1))
+      (then (return (i32.const 0))))
+    ;; Only the main execution instance owns the resizable arena. In
+    ;; particular a render/service instance must not acquire main's owner.
     (if (i32.and (i32.eqz (global.get $uop_arena_mapped))
           (i32.and (i32.ne (global.get $uop_arena) (global.get $UOP_ARENA))
                    (i32.ne (global.get $uop_arena) (global.get $UOP_ARENA_BIG))))
       (then (return (i32.const 0))))
-    (local.set $old (global.get $uop_arena_mapped))
-    (if (i32.eqz (local.get $mb))
-      (then
-        (if (i32.eqz (local.get $old)) (then (return (global.get $uop_arena))))
-        (call $uop_set_arena (global.get $uop_arena_home) (global.get $uop_arena_home_size))
-        (call $uop_arena_unmap (local.get $old))
-        (return (global.get $uop_arena))))
-    (if (i32.eqz (local.get $old))
-      (then
-        (global.set $uop_arena_home (global.get $uop_arena))
-        (global.set $uop_arena_home_size
-          (select (global.get $UOP_ARENA_BIG_SIZE) (global.get $UOP_ARENA_SIZE)
-                  (i32.eq (global.get $uop_arena) (global.get $UOP_ARENA_BIG))))))
-    (local.set $bytes (i32.shl (local.get $mb) (i32.const 20)))
-    (if (i32.ge_u (i32.load (global.get $MAPPED_VIEW_TABLE)) (global.get $MAX_MAPPED_VIEWS))
+    ;; Reject negative/overflowing sizes before the MB shift or any mutation.
+    (if (i32.gt_u (local.get $mb) (i32.shr_u (call $virtual_backing_max_extent) (i32.const 20)))
       (then (return (i32.const 0))))
-    (local.set $guest (call $virtual_alloc_committed (local.get $bytes)))
-    (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
-    (local.set $w (call $g2w (local.get $guest)))
-    (if (i32.ne (call $g2w (i32.add (local.get $guest) (i32.sub (local.get $bytes) (i32.const 1))))
-          (i32.add (local.get $w) (i32.sub (local.get $bytes) (i32.const 1))))
+    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (local.set $old (global.get $uop_arena_mapped))
+    ;; A second instance initialized as main is not the physical owner.
+    (if (i32.ne (local.get $old) (i32.load (global.get $UOP_PRIVATE_OWNER)))
       (then
-        (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
-        (drop (call $virtual_map_release_locked (local.get $guest)))
         (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
         (return (i32.const 0))))
-    (call $mapped_view_register (local.get $guest) (local.get $bytes))
-    (global.set $uop_arena_mapped (local.get $guest))
+    (local.set $old_size (i32.load offset=4 (global.get $UOP_PRIVATE_OWNER)))
+    (if (i32.eqz (local.get $mb)) (then
+      (if (local.get $old) (then
+        (call $uop_set_arena (global.get $uop_arena_home) (global.get $uop_arena_home_size))
+        (call $uop_arena_unmap (local.get $old))))
+      (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+      (return (global.get $uop_arena))))
+    (local.set $bytes (i32.shl (local.get $mb) (i32.const 20)))
+    ;; Prefer in-place shrink/grow. Temporarily omit our own extent only
+    ;; while holding the lock; no guest allocator can observe the omission.
+    ;; The planner is pure, so failure restores exactly the previous owner.
+    (if (local.get $old) (then
+      (if (i32.le_u (local.get $bytes)
+            (i32.sub (call $virtual_backing_limit (local.get $old)) (local.get $old))) (then
+        (i32.store offset=4 (global.get $UOP_PRIVATE_OWNER) (i32.const 0))
+        (local.set $w (call $virtual_backing_plan_window (local.get $old)
+          (i32.add (local.get $old) (local.get $bytes)) (local.get $bytes)))
+        (i32.store offset=4 (global.get $UOP_PRIVATE_OWNER) (local.get $old_size))))))
+    (if (i32.eqz (local.get $w))
+      (then (local.set $w (call $uop_private_plan (local.get $bytes)))))
+    (if (i32.eqz (local.get $w)) (then
+      (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+      (return (i32.const 0))))
+    ;; No fallible operation follows. Invalidate old programs before making
+    ;; any old backing reusable; stale enter ops fail uop_live's generation.
+    (if (i32.eqz (local.get $old)) (then
+      (global.set $uop_arena_home (global.get $uop_arena))
+      (global.set $uop_arena_home_size
+        (select (global.get $UOP_ARENA_BIG_SIZE) (global.get $UOP_ARENA_SIZE)
+          (i32.eq (global.get $uop_arena) (global.get $UOP_ARENA_BIG))))))
+    (memory.fill (local.get $w) (i32.const 0) (local.get $bytes))
     (call $uop_set_arena (local.get $w) (local.get $bytes))
-    (call $uop_arena_unmap (local.get $old))
+    (if (i32.ne (local.get $old) (local.get $w))
+      (then (call $uop_arena_unmap (local.get $old)))
+      (else (if (i32.gt_u (local.get $old_size) (local.get $bytes)) (then
+        (memory.fill (i32.add (local.get $old) (local.get $bytes)) (i32.const 0)
+          (i32.sub (local.get $old_size) (local.get $bytes)))))))
+    (i32.store (global.get $UOP_PRIVATE_OWNER) (local.get $w))
+    (i32.store offset=4 (global.get $UOP_PRIVATE_OWNER) (local.get $bytes))
+    (global.set $uop_arena_mapped (local.get $w))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
     (local.get $w))
-  (func $uop_arena_unmap (param $guest i32)
-    (if (i32.eqz (local.get $guest)) (then (return)))
-    (if (i32.eq (local.get $guest) (global.get $uop_arena_mapped))
-      (then (global.set $uop_arena_mapped (i32.const 0))))
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
-    (if (call $virtual_map_release_locked (local.get $guest))
-      (then (call $mapped_view_unregister (local.get $guest))))
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP)))
+
+  ;; Caller holds LOCK_VIRTUAL_MAP and has switched away from this arena.
+  ;; No guest hole/cursor is changed: the placement scans see the freed span
+  ;; directly as the complement of live guest and private ownership.
+  (func $uop_arena_unmap (param $base i32)
+    (if (i32.eqz (local.get $base)) (then (return)))
+    (memory.fill (local.get $base) (i32.const 0)
+      (i32.load offset=4 (global.get $UOP_PRIVATE_OWNER)))
+    (i32.store (global.get $UOP_PRIVATE_OWNER) (i32.const 0))
+    (i32.store offset=4 (global.get $UOP_PRIVATE_OWNER) (i32.const 0))
+    (global.set $uop_arena_mapped (i32.const 0)))
 
   ;; The enter op, first in the head block's threaded code. Its operand is
   ;; the program header. Anything it cannot vouch for falls through into the

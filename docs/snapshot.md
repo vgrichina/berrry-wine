@@ -1082,3 +1082,38 @@ The underlying queue word and wait retry frame already belong to memory and
 mutable-global capture. Qualification covers this revision's save/restore;
 cross-revision snapshot compatibility is not claimed. No refusal or
 non-hermetic-state exception is added.
+
+## Private resized µop arena (6420, 2026-12-15)
+
+`set_uop_arena_mb` now owns sparse **physical** backing through the shared
+`UOP_PRIVATE_OWNER` region (`{wasm base, byte size}`), under
+`LOCK_VIRTUAL_MAP`. It does not create guest VA, reservations, mapped views,
+PTEs, or protection entries. The owner occupies an allocator-placed alignment
+gap; existing region bases stay unchanged. New extents are sought from the
+high end of the primary window, then the optional extension, preserving normal
+low-to-high guest backing placement while space permits. Physical exhaustion
+remains real: private bytes cannot also back a guest allocation.
+
+MEMM saves the shared owner and the entire private byte span; GLOB saves the
+main instance's arena base, home arena and layout. Restore must retain both,
+using the ordinary complete memory/global restore. No reconstruction from a
+guest mapping, new host part, snapshot exception or comparison mask is used.
+`xlat_reset` keeps private ownership/capacity and discards translations in that
+arena. Guest Workers retain their fixed per-thread arenas and consult the same
+shared owner during guest backing allocation. Snapshot capture still requires
+the ordinary quiet/parked-instance boundary.
+
+The setter validates sizes before mutation, supports in-place shrink/grow or
+relocation, and leaves the previous owner, bytes and layout intact on allocation
+failure. Successful switches flush translations; zero restores the saved region
+arena, scrubs the private bytes and releases ownership. Every physical placement
+path excludes the owner, including stale holes/cursors and gap scans with no
+live guest records. Guest allocation and old-heap retirement semantics remain
+unchanged.
+
+`test/test-uop-private-arena.js` is a CI-discovered unit regression. It checks
+actual VirtualAlloc/VirtualQuery/VirtualFree results, complete guest registry
+and PTE bytes, real 12-MiB capacity, exhausted resize atomicity, primary and
+extension placement, concurrent shared-memory Worker allocation and natural
+Worker exit, repeated release/reuse, and the production full memory/global
+codec round trip into a fresh instance followed by cold retranslation.
