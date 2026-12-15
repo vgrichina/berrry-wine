@@ -12,8 +12,8 @@
       "file": "lib/apps.js",
       "name": "host-file",
       "baseSHA256": "6a7fd5a40b2c016231108a12293f85fdce8e846d3bccead0702f36776c15d216",
-      "sha256": "ae408d743c73e84c701f2e1fbf2b83831dac7c502032a469237cabdf763901a6",
-      "reason": "Review 20261214 (elma1-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_sw (Elasto Mania 1.11a shareware from its Wise installer; same presentCap, persistFiles, touchControls and local-manifest shape as elasto_mania). Data-only; no lifetime change. Review 20261214 (win-fit): freecell, peaks, bricks and castle_gm5 gain minDesktop 800x600, little_fighter_2 and retrobattle_gm5 minDesktop 1024x768, the smallest standard desktops their fixed windows fit (window-fit sweep, scratch/runs/20261214T2445Z-win-fit). Data-only; no scheduler, renderer or callback lifetime change. Covered by test/test-min-desktop-fit.js. General callback ownership remains pending."
+      "sha256": "75d42ab3771cb88507fa5e9cc82567570741e3aed35cfd2447025957af66d8e7",
+      "reason": "Review 20261214 (elma1-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_sw (Elasto Mania 1.11a shareware from its Wise installer; same presentCap, persistFiles, touchControls and local-manifest shape as elasto_mania). Data-only; no lifetime change. Review 20261214 (win-fit): freecell, peaks, bricks and castle_gm5 gain minDesktop 800x600, little_fighter_2 and retrobattle_gm5 minDesktop 1024x768, the smallest standard desktops their fixed windows fit (window-fit sweep, scratch/runs/20261214T2445Z-win-fit). Data-only; no scheduler, renderer or callback lifetime change. Covered by test/test-min-desktop-fit.js. Review 20261214 (elma2-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_2_sw (official Elasto Mania II shareware, localFileManifest like elasto_mania); data-only, no DESKTOP_APPS change, no scheduler, renderer or callback lifetime change. General callback ownership remains pending."
     }
   ]
 }

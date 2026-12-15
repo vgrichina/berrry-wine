@@ -222,6 +222,7 @@ room have to share a wall clock: [blobby-volley.md](blobby-volley.md).
 | DX5 SDK `boids.exe` | [dx-sdk-boids.md](dx-sdk-boids.md) |
 | DX SDK Direct3D Retained Mode samples (globe, viewer, flip3dtl) | [dx-sdk-d3drm-samples.md](dx-sdk-d3drm-samples.md) |
 | Elasto Mania 1.0 | [elasto-mania.md](elasto-mania.md) |
+| Elasto Mania II shareware 1.01 (official, Wise installer) | [elasto-mania-2-shareware.md](elasto-mania-2-shareware.md) |
 | EmPipe (idle audit) | [empipe.md](empipe.md) |
 | Fallout Win95 interactive demo | [fallout-demo.md](fallout-demo.md) |
 | FIFA 98: Road to World Cup demo | [fifa98-demo.md](fifa98-demo.md) |

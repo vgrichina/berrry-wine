@@ -669,6 +669,57 @@ installer's license screen (Balazs Rozsa) adds "No portion of this software
 may be disassembled, reverse engineered, decompiled, modified or altered" and
 an as-is disclaimer; it says nothing about redistribution. Publishing (adding
 it to `DESKTOP_APPS` or the deploy allow-lists) is the owner's decision.
+## Elasto Mania II shareware 1.01 (`candidates/elasto-mania-2-sw/`, local only)
+
+Source: the developer's own site, `https://elastomania.com/` ("You can try
+the old Shareware version here"), which links
+`https://elastomania.com/files/elastomania_ii_shareware_v101.exe`, fetched
+2026-12-14 (3,003,925 bytes, SHA-256
+`85837883260ca9ad685593d96523e77a3a8325a874f399543e6084e29a43e608`, SHA-1
+`73ea47de8ec37602510952ef02dff0994d10450b`). It is a Wise Installation
+Wizard (Wise32 "WiseMain") self-extractor; it was never run natively.
+`node tools/fetch-candidate-corpus.js --id=elasto-mania-2-sw` downloads it
+(SHA-1 pinned in `test/candidate-corpus/manifest.json`) and unpacks it with
+`tools/wise-extract.js` (every stream CRC-32 checked; payload streams 12-18
+pinned by index and SHA-256, names as the install script's `%MAINDIR%\...`
+records give them) into `installed/MAINDIR/`, unchanged:
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `Elasto_Mania_II_shareware.exe` | 528,384 | `9d86614c018bc24f8e59f78e7188e8dd9b9e605f5b0945f62904d13935d9e3e6` |
+| `default.mif` | 13,237,685 | `f7978a68dad70324d190989041c00386dd2a7ca81b5cdeb3c4fb3a3fa5736258` |
+| `readme.rtf` | 6,273 | `92202ae0ccd7ca0f71661da84657ba62a0454d4b79bb36d46f711a7a9611aaa4` |
+| `elma.ico` | 766 | `c951406c0c7d8473e97f328aa496072db4be981add8a55cebb72ab065702cd7f` |
+| `MovingObjects.pdf` | 162,464 | `5a5149217fa60e516751d7ee773631e75f3038e7b8a44c2010a12c70556df693` |
+| `PolygonStyles.pdf` | 70,482 | `4d3b54cdccffb5fdc16ee878c057c62558ec5049f31eb5a985950a26c46a0a84` |
+| `WhereAreTheFiles.pdf` | 29,687 | `616995725673956a32368515285e9021cd95c66e59c67665a0fa586c21c08629` |
+
+The installer's own streams (wizard bitmap, script, Wise DLLs, `UNWISE.EXE`)
+are not written. App id `elasto_mania_2_sw`,
+local-only (`LOCAL_CANDIDATE_APPS`). Details in
+`docs/re-notes/elasto-mania-2-shareware.md`.
+
+**Terms.** `readme.rtf` ("Shareware version 1.01", "Copyright (c)
+2000-2017 Balazs Rozsa."), under "Try before you buy", verbatim:
+
+> Elasto Mania II is distributed as Shareware. You are welcome to distribute
+> this game freely, give it to your friends or upload it to the Internet as
+> long as you don't change it in any way. If you like Elasto Mania II and
+> continue to use it, please register the game with me.
+
+The executable carries the same grant in its own text ("You are welcome to
+distribute this game freely, give it to your friends or upload it to the
+Internet as long as you do not change it in any way."). The installer's stock
+Wise welcome page also shows the generic template warning "WARNING: This
+program is protected by copyright law and international treaties.
+Unauthorized reproduction or distribution of this program, or any portion of
+it, may result in severe civil and criminal penalties, and will be prosecuted
+to the maximum extent possible under law." The grant covers the game
+unchanged; whether serving the unpacked files (rather than the installer) is
+"unchanged" is for the owner to judge. Publishing it (adding it to
+`DESKTOP_APPS` or to the deploy allow-lists in `tools/deploy-berrry.js`) is
+the owner's decision; until then the files stay ignored by git and the app
+stays local-only.
 
 ## Desktop publish decisions 2026-12-14
 
