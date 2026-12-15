@@ -3656,14 +3656,29 @@
     (if (local.get $p) (then (return (call $gl_2d_border_sample (local.get $p) (local.get $u) (local.get $v)
       (local.get $au) (local.get $av) (local.get $linear) (local.get $border)))))
     (local.set $bpp (load.field DxObject bpp (local.get $e)))
-    (call $gl_sw_sample_prepared
-      (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
-      (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
-      (call $dx_surf_fmt_get (local.get $e))
-      (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
-      (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
-      (local.get $au) (local.get $av)
-      (local.get $linear) (local.get $border) (i32.const 0) (i32.const 0)))
+    ;; The ordered search above has already missed. LOD resolves address
+    ;; modes before calling us: no 0x2d00/0x1d00 dispatcher tags reach here.
+    ;; Select the existing prepared sampler directly, retaining metadata and
+    ;; palette read order. No persistent lookup cache or extra guest store.
+    ;; Live surface/palette wrappers remain mapped during this synchronous
+    ;; draw; these getters neither yield nor invoke guest texture mutations.
+    (if (result i32) (i32.or (i32.eq (local.get $au) (i32.const 0x2900))
+                            (i32.eq (local.get $av) (i32.const 0x2900)))
+      (then (call $gl_sw_border_sample
+        (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
+        (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
+        (call $dx_surf_fmt_get (local.get $e))
+        (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
+        (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
+        (call $gl_sw_address_enum (local.get $au)) (call $gl_sw_address_enum (local.get $av))
+        (local.get $linear) (local.get $border)))
+      (else (call $d3dim_texture_sample_prepared
+        (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
+        (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
+        (call $dx_surf_fmt_get (local.get $e))
+        (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
+        (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
+        (local.get $au) (local.get $av) (local.get $linear)))))
 
   (func $gl_sw_lod_sample (param $unit i32) (param $x i32) (param $y i32) (param $u f32) (param $v f32) (result i32)
     (local $slot i32) (local $flags i32) (local $e i32) (local $w i32) (local $h i32)

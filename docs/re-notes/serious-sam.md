@@ -603,3 +603,182 @@ code-only-compatible.json, test-final-results.json, native2-captures.json,
 native-analysis.json, synthetic lifecycle/schema controls and closed producer
 receipts. result.json is sealed last. The candidate must earn actual gameplay
 and the required quiet comparison before it can be landed as an optimization.
+
+## 2026-12-15 — CPU6472: Karnak gameplay, exact 19.90% instruction reduction
+
+The released6440 change earns a gameplay win: `gl_sw_lod_texel` bypasses the
+second ordered border-record search after its first search has already missed.
+It chooses the existing border or prepared sampler directly, with no persistent
+cache, new guest writes, changed locals, or altered surface/palette read order.
+This implements original guest OpenGL sampling inside the emulator. It does not
+patch the game or capture host input. The implementation and literal regression
+fixture are now qualified for publication; the preceding6440 findings-only
+entry remains the history of that earlier, unsuccessful scope.
+
+The first operation was a strict normal pull under the git-sync lock. This
+experiment rebuilt source `32ed1be866094fb01fbbe4bbf39e439c50cb0b62`, which
+already includes the private arena/NC087 work, rather than relabelling the old
+b9cd module. C/V differ only in function8324; all non-code sections and that
+function's locals are identical. The named source modules are
+`05767db09f4bdd1c9cfcc4e82e36f928c854ff11a5cf3d00a8079774f991111d` (C) and
+`5e227a8e29488589c8f4df25846b491a1d77020c474235dc9c483b47575b3998` (V).
+Their replay wrappers add the same state exports and one wrapper-depth global;
+those exact measured modules are
+`c1f37c693020efa0494003b2bf0e075af5f3d7200644f9f2f2e0972436c2dc94` (C),
+`36661a6f1e579404fb470f8085deb0908bb4c31abd34b659ad72c2f53a51a45c` (V), and
+`fcaa2a87fd798a9be8ea08fc4a8fe8469420a90752151201b35c29088539008d` (N,
+one entry NOP). Subsequent fleet commits are integration-build inputs, not the
+source identity of these measured modules.
+
+The changed controlled ordinary producer retained the original renderer, audio,
+cooperative threading, `uop:false`, and modern registered controls in private VFS.
+Small STEP1..5 commands acknowledged normally. Normal/new-game loading reached
+NETRICSA at18884 after a long, progressing entity-reference cleanup loop in
+`Engine!CWorld::UntargetEntity`; it was not a stalled single batch. Exit earned
+an actual Karnak room with revolver and health100. Balanced ArrowLeft input
+visibly changed the view. Named screenshots29/31/32/33 retain the briefing,
+room and input evidence; the W probe alone does not establish walking.
+`karnak-left.wasnap` is a quiet, completed19251 gameplay checkpoint.
+
+A native-main CPU profile (Linux TID362068, 10.105 seconds,37881 samples) assigns
+16.77% to `gl_sw_lod_sample`,12.66% to `gl_sw_sample_prepared`, and10.89% to
+`gl_2d_border_record`:40.32% together. Wasm is91.48% of this host-main sample;
+that is not a measurement of guest main-thread share. Guest helper costs are
+now visible, and the sample does not cover every host thread. Guest Win32 TIDs
+are1 (main) and2 (winmm cooperative timer, handle0xe1000/internal slot1).
+Node Worker IDs1/2 (desktop) and3/4 (named-event authority) are not guest TIDs or
+Linux TIDs; all joined at closure. The early native-TID census predates their
+creation and is not a complete later process census.
+
+This is software GL CPU rasterization with an active GPU-stream presentation
+bridge. At the representative endpoint the bridge reports gpu-frames3,
+sw-frames19430, draws0/tris0, rt-uploads19431, and decline16:19430
+(`depth-not-in-sync`). Upload/presentation does not mean hardware GL drawing.
+A hardware stream route would require correct depth ownership and supported
+execution; switching renderer, audio or threading would invalidate this A/B.
+The profile and counters identify the actual CPU raster lever without inferring
+guest CPU share from the Wasm percentage.
+
+Maintained snapshot verification restores19251 and advances two batches: all
+512MiB,5148 mutable globals per instance,21 HOST sections, audio/scheduler and
+PNG agree. Ordinary source-isolated C/V/N host runs of125 and450 batches also
+agree in full guest state, API/crossing work and PNG. Every non-META chunk of
+the450-batch ordinary endpoints matches the original recorded endpoint,
+including all HOST payloads. Complete-END WARP19251..19701 records451 marks,
+8908 run calls,490232 exports,122034 imports, two instances, and full hash
+`[3283423788,1889638967]`. Strict C/V/N replay preserves original calls,
+results, marks and full END hash, with no settings, loose comparison or flush.
+Full512MiB and all5149 wrapper globals at start/end-mark/actual END agree;
+actual END also matches the original snapshot's complete guest state. Full-scan
+and audited ranged-scan two-batch captures agree exactly. Ranges cover retained
+surfaces, palettes, stacks, clock, metadata, native mapped targets and GL stream
+storage; allocations extend them. There is no pure/light override.
+
+The reusable, validated entry is
+`scratch/runs/serious-sam-cpu-20261215T6472/suite/serious_sam_demo/recipe.json`
+(`node tools/perf-suite.js validate --suite=.../suite`). Its450-batch window
+contains128 completed presentations and16930821 authentic branch-clock guest
+milliseconds (84654105 retired blocks). The large virtual duration follows the
+original5000-blocks/second clock; the legacy frozen tick global is not used as
+the denominator. Original authenticated gzip segments remain compressed. The
+qualifier now reads them through the maintained bounded gzip reader and checks
+every segment pin and transport hash. A discoverable authored `.js` test proves
+raw/gzip audit and full-state observation equivalence and rejects missing,
+drifted, corrupt and truncated input. No correctness gate is weakened.
+
+Quiet x86-64 AMD EPYC4-core measurements use actual perf6.8 `instructions:u`,
+Node24.22.1/V8 13.6.233.17-node.58 `--predictable`, three interleaved groups
+C/V/N, V/N/C, N/C/V, real five-byte FIFO ACKs and100% enabled/running time.
+Each arm retains complete original replay work and exact state. Median C is
+756299984697 instructions, V605789492586, N756303468802: **19.900898% fewer
+instructions**, with null+0.000461%. C/V/N full ranges are0.001122%,0.002340%,
+0.002394%. The counted interval excludes full-state hashing. This is a replay
+instruction result for this gameplay window, not FPS, browser frame pacing,
+or an ops-box CPU-time claim. Raw negative and exploratory arms remain retained.
+
+Failure history is part of the evidence. The ordinary producer's final diagnostic
+incorrectly referenced unavailable `require` in its control VM; it closed with
+actual guest0, parent1, both EOFs and Worker joins. Its oversized5000 aggregate
+remains incomplete even though constituent commands progressed. Actual queue/VM
+RED/GREEN controls reject that aggregate and use a pure supported evaluation;
+no old endpoint is reused. An old capture observer kept a Worker alive after
+END; real Worker RED/GREEN controls preceded the changed, normally closing
+capture. An overlarge451-mark full-memory observer hit its fixed deadline;
+its completed C and incomplete V are retained, and the changed boundary observer
+hashes complete memory at the actual boundaries while preserving all451 original
+marks and FULL replay. An i64 snapshot-codec mismatch was separately corrected
+with a changed-value negative control. No deadline or cancellation was ignored.
+
+The maintained standalone correctness consumer additionally passes16110 full
+entry/exit state observations across the original two-batch gameplay capture.
+It compares the entire512MiB and both instances'5149 mutable globals at every
+import/export crossing. Both supervised observations exit0 with both EOFs;
+the result revalidates through `verify-correctness`. This is a correctness
+capture, separate from the450-batch PMU window, not a shortened performance unit.
+
+The first quiet box's collector tried to read a FIFO after its three guest arms
+had closed. It is not accepted as a completed nine-sample experiment. After
+regular-file-only collector RED/GREEN controls, a new immutable nine-sample
+scope produced the medians above. Unique evidence from the first box was
+recovered and SHA-verified before archive. The nine-sample box's subsequent
+auxiliary native collector incorrectly required TurboFan: the actual measured
+Node `--predictable` tier was Liftoff. Its actual control0 capture and failed
+assertion remain retained. A parsed-jitdump RED/GREEN control preceded a fresh,
+native-only scope on the same Node/V8 version and exact C/V snapshot modules.
+Both real450-batch native replays exit0, FULL/exact, with both EOFs. Liftoff code
+is640→1024 bytes and stack reservation0x58→0x68. Static call sites increase11→17
+because both prepared branches are explicit; this is not a dynamic call count.
+The duplicate scan disappears from the miss call path despite the larger body.
+Separate fresh-source V8 TurboFan shell and SpiderMonkey Ion captures are
+retained with their own engine versions, module pins and tiers. They must not
+be represented as the measured Node Liftoff code.
+
+No guest binaries or repository copy were sent to any box. All three have
+fixed6900-second TTLs and independent finite watchdogs. Unique evidence was
+backcopied and SHA-verified before each normal archive:
+
+| Box | Scope | Expiry (UTC) | Verified stop receipt |
+|---|---|---|---|
+| bx_as5prqqf | failed collector, three exploratory arms | 08:45:27.786 | stop_5ed7ca0780ceca60 |
+| bx_vthkasaf | nine accepted PMU arms; later wrong-tier assertion | 08:56:00.985 | stop_85eadd2a777344ea |
+| bx_axchacqs | changed native-only C/V capture, actual Liftoff | 09:05:53.538 | stop_d7a36a07f3400a59 |
+
+The sealed result records actual create/archive times, CPU/core/engine/module
+identities and watchdog/Worker/process closure receipts. Archived is the normal
+clean end state; no box remains running.
+
+Before landing, integration source `e27f3eee9f7d45230857f04cd50d0a16d25b89ea`
+(plus the same single owned hunk; subsequent54f is documentation only) passes
+the required Node24 `flock /tmp/wine-build.lock bash tools/build.sh`,55 build
+processes,22528 literal sampler texels, authenticated gzip test,18 qualifier
+tests, caller check and both new `.js` tests' unit-tier discovery. Its matching
+C/V512MiB/all5150 base-global fixture digests agree. The current canonical
+control is `ecde2c0c6c37e44ebe21d73ad73f9264d1b3be0b589a0eab2cc268b4cc651e9d`;
+the actual full-build candidate is
+`9d99865ca81eb46b479376fa4574a8f45c790b961d1ae1cb72a0c9f2b63546fc`.
+Only function8330 changes, with locals and every non-code section unchanged.
+Matching exact-module native captures use V8 15.7.57 TurboFan (2112→3904 bytes)
+and SpiderMonkey158 Ion (445→677 bytes). Stack reservations grow in V8 and shrink
+in Ion; neither static size nor spill changes alone establish a gain. The
+measured Node Liftoff and32ed gameplay result remain separately identified.
+No ARM64 or second gameplay measurement of the later integration module is
+claimed. The native images have verified lossless gzip recovery manifests.
+
+An initial integration attempt passed the full build, border and gzip fixtures
+but failed one of18 qualifier tests: the source-view harness intercepted Git
+inside the authored test's temporary repository and supplied the wrong frozen
+host inventory. The strict gate correctly refused. The corrected view delegates
+only external-working-directory Git queries to real Git, preserving every
+emulator source pin and state/counter rule. A separate fresh complete integration
+scope passes all18 unchanged tests, native captures and actual both-EOF/exit0
+closure. The failed scope and real RED/GREEN logs remain retained.
+
+Evidence/recovery lives only in ignored
+`scratch/runs/serious-sam-cpu-20261215T6472/`: source pins and owned patches,
+original supported input/control receipts, named screenshots/profile,
+`karnak-left.wasnap`, snapshot verdict, full host-arm proofs, complete WARP and
+recipe, fixture state digests, native captures, raw perf records, nine-sample
+proof/median analysis, failures and process/Worker/EOF/box cleanup receipts.
+Modules and compressed inputs are unique retained artifacts or hardlinks;
+duplicate snapshots were removed only after complete chunk comparisons, with
+recovery manifests. Git contains source/tests and this note, not run artifacts.
