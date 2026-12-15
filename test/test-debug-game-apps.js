@@ -128,20 +128,29 @@ for (const [id, exe] of expectedLocalCandidates) {
 const expectedDesktopPromotions = new Map([
   ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
   ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
-  // The fps sweep's seven ready games (owner's decision 2026-12-14;
-  // test-deploy-ready-games-20261214.js owns their deploy).
+  // The only one of the fps sweep's seven ready games the owner shipped on
+  // 2026-12-14 (test-deploy-ready-games-20261214.js owns its deploy). The
+  // 1.11a shareware replaced the registered elasto_mania (local only).
+  ['elasto_mania_sw', 'test/binaries/candidates/elasto-mania-sw/Elma/Elma.exe'],
+]);
+for (const [id, exe] of expectedDesktopPromotions) {
+  assert(DESKTOP_APPS.some(([name]) => name === id), `${id} is on the public desktop`);
+  assert(!localCandidateIds.has(id) && !debugIds.has(id), `${id} is listed once`);
+  assert.strictEqual(APPS[id].exe, exe, `${id} launches the pinned local payload`);
+}
+// The other six ready games, postponed by the owner 2026-12-14: local
+// candidates only, still launching their pinned payloads.
+const postponedDesktopGames = new Map([
   ['captain_claw_demo', 'test/binaries/candidates/captain-claw-demo/installed/clawdemo.exe'],
   ['spelunky_classic', 'test/binaries/candidates/spelunky-classic/extracted/Spelunky.exe'],
-  // The 1.11a shareware replaced the registered elasto_mania (local only).
-  ['elasto_mania_sw', 'test/binaries/candidates/elasto-mania-sw/Elma/Elma.exe'],
   ['cave_story', 'test/binaries/candidates/cave-story/doukutsu/Doukutsu.exe'],
   ['icy_tower', 'test/binaries/candidates/icy-tower/installed/icytower13.exe'],
   ['deus_ex_demo', 'test/binaries/candidates/deus-ex-demo/installed/system/deusex.exe'],
   ['little_fighter_2', 'test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe'],
 ]);
-for (const [id, exe] of expectedDesktopPromotions) {
-  assert(DESKTOP_APPS.some(([name]) => name === id), `${id} is on the public desktop`);
-  assert(!localCandidateIds.has(id) && !debugIds.has(id), `${id} is listed once`);
+for (const [id, exe] of postponedDesktopGames) {
+  assert(!DESKTOP_APPS.some(([name]) => name === id), `${id} is postponed, not on the desktop`);
+  assert(localCandidateIds.has(id) && !debugIds.has(id), `${id} is a local candidate only`);
   assert.strictEqual(APPS[id].exe, exe, `${id} launches the pinned local payload`);
 }
 assert(APPS.jazz2_demo, 'Jazz Jackrabbit 2 has an app manifest');

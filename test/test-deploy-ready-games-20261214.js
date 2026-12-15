@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 
-// The seven games the 2026-12-14 M1 Chrome Threads fps sweep found ready
-// (scratch/runs/20261214T2040Z-fps-sweep) went on the public desktop by the
-// owner's decision. For each: on the desktop and on no other list, an icon,
-// an owner-approved payload root, and a deploy that ships every file the
-// registry mounts and nothing else from its candidate directory.
+// Of the seven games the 2026-12-14 M1 Chrome Threads fps sweep found ready
+// (scratch/runs/20261214T2040Z-fps-sweep), only Elasto Mania went on the
+// public desktop; the owner postponed the other six the same day. For the
+// shipped one: on the desktop and on no other list, an icon, an
+// owner-approved payload root, and a deploy that ships every file the
+// registry mounts and nothing else from its candidate directory. For the
+// postponed ones: local candidates only, no payload root, nothing deployed.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -18,13 +20,16 @@ const iconManifest = require('../lib/app-icon-manifest.json');
 const ROOT = path.join(__dirname, '..');
 const C = 'test/binaries/candidates/';
 const GAMES = [
-  ['captain_claw_demo', C + 'captain-claw-demo/installed/', C + 'captain-claw-demo/'],
-  ['spelunky_classic', C + 'spelunky-classic/extracted/', C + 'spelunky-classic/'],
   ['elasto_mania_sw', C + 'elasto-mania-sw/', C + 'elasto-mania-sw/'],
-  ['cave_story', C + 'cave-story/', C + 'cave-story/'],
-  ['icy_tower', C + 'icy-tower/installed/', C + 'icy-tower/'],
-  ['deus_ex_demo', C + 'deus-ex-demo/installed/', C + 'deus-ex-demo/'],
-  ['little_fighter_2', C + 'little-fighter-2-installer/installed/', C + 'little-fighter-2-installer/'],
+];
+// Postponed by the owner 2026-12-14.
+const POSTPONED = [
+  ['captain_claw_demo', C + 'captain-claw-demo/'],
+  ['spelunky_classic', C + 'spelunky-classic/'],
+  ['cave_story', C + 'cave-story/'],
+  ['icy_tower', C + 'icy-tower/'],
+  ['deus_ex_demo', C + 'deus-ex-demo/'],
+  ['little_fighter_2', C + 'little-fighter-2-installer/'],
 ];
 
 // Spelunky Classic's window (966x747) does not fit 640x480: both hosts start
@@ -76,4 +81,15 @@ for (const [id, root, dir] of GAMES) {
   checked++;
   console.log(`PASS  ${id}: ${mounted.size} assets ship`);
 }
-console.log(`PASS  ${GAMES.length} ready games on the desktop (${checked} with assets checked)`);
+for (const [id, dir] of POSTPONED) {
+  assert(APPS[id], `${id} has an app manifest`);
+  assert(!DESKTOP_APPS.some(([name]) => name === id), `${id} is postponed, not on the desktop`);
+  assert(LOCAL_CANDIDATE_APPS.some(([name]) => name === id), `${id} stays a local candidate`);
+  assert(!PUBLISHABLE_OUTSIDE_BINARIES.some(root => root.startsWith(dir)),
+    `${id} has no approved payload root while postponed`);
+  if (deployed) {
+    const leaked = [...deployed].filter(p => p.startsWith(dir));
+    assert.deepStrictEqual(leaked, [], `deploy ships postponed ${id} files`);
+  }
+}
+console.log(`PASS  ${GAMES.length} ready game on the desktop (${checked} with assets checked), ${POSTPONED.length} postponed`);

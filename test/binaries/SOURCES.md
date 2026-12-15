@@ -551,9 +551,10 @@ copyright notice is displayed "somewhere in the beginning" of the work and in
 accompanying documentation; and a modified version must not be presented as
 unmodified or official. Free public hosting of the unmodified tree fits those
 terms if `COPYING.txt` ships with it, nothing about it is paid for, and the
-app page shows the Derek Yu / Mossmouth copyright line. The owner published it
-on the desktop on 2026-12-14 (see "Desktop publish decisions 2026-12-14" below);
-`COPYING.txt` is in its manifest and ships. The files stay ignored by git.
+app page shows the Derek Yu / Mossmouth copyright line. The owner put it
+on the desktop on 2026-12-14, then postponed it the same day (see "Desktop
+publish decisions 2026-12-14" below); `COPYING.txt` is in its manifest and
+will ship with it. The files stay ignored by git.
 
 ## Spelunky Classic HD 1.1.7 (`candidates/spelunky-classic-hd/`)
 
@@ -725,20 +726,22 @@ stays local-only.
 
 The owner moved the seven games the 2026-12-14 M1 Chrome Threads fps sweep
 found ready (>= 30 fps at full game speed,
-`scratch/runs/20261214T2040Z-fps-sweep/result.json`) onto the public desktop.
-Each payload root is listed in `tools/deploy-berrry.js`
-`PUBLISHABLE_OUTSIDE_BINARIES`, and only the files its registry entry mounts
+`scratch/runs/20261214T2040Z-fps-sweep/result.json`) onto the public desktop,
+then the same day released only Elasto Mania and postponed the other six:
+they are back in `LOCAL_CANDIDATE_APPS` and their payload roots are not in
+`tools/deploy-berrry.js` `PUBLISHABLE_OUTSIDE_BINARIES` until the owner
+releases them. For the shipped game only the files its registry entry mounts
 ship (`test/test-deploy-ready-games-20261214.js`). The files stay ignored by git.
 
-| App id | Payload root | Terms |
-|---|---|---|
-| `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Monolith's promotional demo; publishing it is the owner's decision. |
-| `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
-| `elasto_mania_sw` | `candidates/elasto-mania-sw/` | The 1.11a shareware (section above): its `Readme.txt` lets anyone distribute it unchanged. It replaced the registered 1.0 (`elasto_mania`, archive.org `elmav10`, no redistribution right) on the desktop by the owner's decision 2026-12-14; the registered build stays a local fixture and never ships. |
-| `cave_story` | `candidates/cave-story/` | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
-| `icy_tower` | `candidates/icy-tower/installed/` | Free Lunch Design freeware; its installed readme encourages distribution. |
-| `deus_ex_demo` | `candidates/deus-ex-demo/installed/` | Its `license.int` permits private use only and grants no redistribution right (the Deus Ex row above); publishing it anyway is the owner's decision. |
-| `little_fighter_2` | `candidates/little-fighter-2-installer/installed/` | Freeware with no explicit redistribution licence (`docs/re-notes/little-fighter-2.md`); publishing it is the owner's decision. |
+| App id | Payload root | Status | Terms |
+|---|---|---|---|
+| `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Postponed by the owner 2026-12-14 | Monolith's promotional demo; publishing it is the owner's decision. |
+| `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Postponed by the owner 2026-12-14 | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
+| `elasto_mania_sw` | `candidates/elasto-mania-sw/` | Published 2026-12-14 | The 1.11a shareware (section above): its `Readme.txt` lets anyone distribute it unchanged. It replaced the registered 1.0 (`elasto_mania`, archive.org `elmav10`, no redistribution right) on the desktop by the owner's decision 2026-12-14; the registered build stays a local fixture and never ships. |
+| `cave_story` | `candidates/cave-story/` | Postponed by the owner 2026-12-14 | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
+| `icy_tower` | `candidates/icy-tower/installed/` | Postponed by the owner 2026-12-14 | Free Lunch Design freeware; its installed readme encourages distribution. |
+| `deus_ex_demo` | `candidates/deus-ex-demo/installed/` | Postponed by the owner 2026-12-14 | Its `license.int` permits private use only and grants no redistribution right (the Deus Ex row above); publishing it anyway is the owner's decision. |
+| `little_fighter_2` | `candidates/little-fighter-2-installer/installed/` | Postponed by the owner 2026-12-14 | Freeware with no explicit redistribution licence (`docs/re-notes/little-fighter-2.md`); publishing it is the owner's decision. |
 
 ## DirectX End-User Runtimes, June 2010 (`candidates/directx-jun2010/`)
 

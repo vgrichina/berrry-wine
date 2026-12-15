@@ -17,8 +17,10 @@ function urlOf(file) {
   return typeof file === 'string' ? file : file.url;
 }
 
-// deus_ex_demo left this list for the public desktop by the owner's decision
-// (2026-12-14, test-deploy-ready-games-20261214.js); its manifest checks stay.
+// deus_ex_demo left this list when it was promoted on 2026-12-14; the owner
+// postponed it the same day (a local candidate again, checked by
+// test-deploy-ready-games-20261214.js; it mounts lib/deusex-modern-controls.ini,
+// so it is not held to this list's candidates-only rule). Manifest checks stay.
 const proprietaryLocalIds = [
   'icewind_dale_demo', 'mdk2_demo',
   'baldurs_gate_noninteractive_demo', 'baldurs_gate_interactive_demo',

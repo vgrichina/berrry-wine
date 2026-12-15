@@ -329,22 +329,15 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   'test/binaries/win98-games-a-d/CnC-Red Alert Demo-SW/INSTALL/',
   'test/binaries/candidates/need-for-speed-2-demo/',
   'test/binaries/candidates/need-for-speed-3-demo/',
-  // The seven games the 2026-12-14 browser fps sweep found ready, published
-  // by the owner's decision (2026-12-14, test/binaries/SOURCES.md "Desktop
-  // publish decisions 2026-12-14"). Spelunky Classic: Spelunky User License
-  // v1.1b permits free non-commercial redistribution with COPYING.txt, which
-  // its manifest mounts. Cave Story, Icy Tower and Little Fighter 2 are
-  // freeware, Elasto Mania the 1.11a shareware (Readme.txt: distribute freely,
-  // unchanged; the registered 1.0 never ships); Captain Claw and Deus Ex are
-  // the publishers' promotional demos, Deus Ex's licence granting no
-  // redistribution right. Only each registry entry's files ship.
-  'test/binaries/candidates/captain-claw-demo/installed/',
-  'test/binaries/candidates/spelunky-classic/extracted/',
+  // Elasto Mania 1.11a shareware, published by the owner's decision
+  // (2026-12-14, test/binaries/SOURCES.md "Desktop publish decisions
+  // 2026-12-14"): its Readme.txt lets anyone distribute it unchanged; the
+  // registered 1.0 never ships. Only its registry entry's files ship.
+  // Postponed by the owner 2026-12-14 (no payload root until released):
+  // captain-claw-demo/installed/, spelunky-classic/extracted/, cave-story/,
+  // icy-tower/installed/, deus-ex-demo/installed/,
+  // little-fighter-2-installer/installed/.
   'test/binaries/candidates/elasto-mania-sw/',
-  'test/binaries/candidates/cave-story/',
-  'test/binaries/candidates/icy-tower/installed/',
-  'test/binaries/candidates/deus-ex-demo/installed/',
-  'test/binaries/candidates/little-fighter-2-installer/installed/',
   'build/nfs2se-browser.json',
   'build/nfs2se-demo/',
   'packages/freeware/dxball/',

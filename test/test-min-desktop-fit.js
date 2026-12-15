@@ -33,7 +33,11 @@ for (const [id, [right, bottom]] of Object.entries(EXTENTS)) {
   assert.ok(min.w >= right && min.h >= bottom,
     `${id}: minDesktop ${min.w}x${min.h} does not hold its ${right}x${bottom} window`);
 }
-for (const id of ['freecell', 'bricks', 'peaks', 'little_fighter_2', 'spelunky_classic']) {
+for (const id of ['freecell', 'bricks', 'peaks']) {
   assert.ok(desktopIds.has(id), `${id}: expected on DESKTOP_APPS`);
+}
+// Postponed by the owner 2026-12-14: local candidates, minDesktop kept.
+for (const id of ['little_fighter_2', 'spelunky_classic']) {
+  assert.ok(!desktopIds.has(id), `${id}: postponed, expected off DESKTOP_APPS`);
 }
 console.log(`test-min-desktop-fit: ${Object.keys(EXTENTS).length} windows fit their minDesktop`);
