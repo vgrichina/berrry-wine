@@ -1,0 +1,345 @@
+{
+  "schemaVersion": 1,
+  "task": "Elma2Perf6572",
+  "artifactRoot": "scratch/perf-suite/elasto_mania_2_sw/riding-6572-20261215/suite/elasto_mania_2_sw",
+  "sourceCommit": "6fe2453355633db4bd88cf17665a007b4fab5ee0",
+  "sourcePatch": null,
+  "baseModule": {
+    "path": "current.wasm",
+    "sha256": "e051e3bb66dfbfab1faf063e4780f1932c52e7274b7d15ec092811f3fa2bb5fd"
+  },
+  "recordedModule": {
+    "path": "module.wasm",
+    "sha256": "b59ee0bae4abe7545684841840904b739a7b8a35861bf2922b1356cb1c848d5f"
+  },
+  "facts": {
+    "path": "watx-facts.json",
+    "sha256": "89926bc614868272b67f496245641f1b1ee398b2853cc218970090a9e248f175"
+  },
+  "snapshot": {
+    "path": "S.wasnap",
+    "sha256": "9151ca910f2ae59cbec12ea609c908893445d4aa82ef653d5cc496a08c3d82be"
+  },
+  "rawReplay": {
+    "path": "window.warp",
+    "sha256": "e7e84345f7aeb00fff93206f56cc0ecc49322531909c42185d2a060431cb00f4"
+  },
+  "rawSegments": [
+    {
+      "path": "window.warp.s1",
+      "sha256": "18c35f5c284bca8ca51138b126e0e1b149aca341c2f41eb160d9cff414c759e5"
+    },
+    {
+      "path": "window.warp.s2",
+      "sha256": "8baae33ccac3b0b04eb1668898fd56e6fc92d885762b4d3dff04438e5013fc8c"
+    },
+    {
+      "path": "window.warp.s3",
+      "sha256": "ce11d3985f3f5dbe5ffb636d02f017c9480c7bb714e8ccd0154803d8c1f7c7a0"
+    },
+    {
+      "path": "window.warp.s4",
+      "sha256": "62d7e59f81f3cb8000c89b9477560a4a542acf500ff1cd8e2c19a81c93295702"
+    },
+    {
+      "path": "window.warp.s5",
+      "sha256": "f7efca32c2c7aa960535ea27cee278e8ac4e51e87b7a6ac6f056a652e9aca3db"
+    }
+  ],
+  "media": {
+    "at": "2026-12-15T09:09:44.955Z",
+    "app": "elasto_mania_2_sw",
+    "rows": [
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/elastomania_ii_shareware_v101.exe",
+        "bytes": 3003925,
+        "sha256": "85837883260ca9ad685593d96523e77a3a8325a874f399543e6084e29a43e608"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/Elasto_Mania_II_shareware.exe",
+        "bytes": 528384,
+        "sha256": "9d86614c018bc24f8e59f78e7188e8dd9b9e605f5b0945f62904d13935d9e3e6"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/WhereAreTheFiles.pdf",
+        "bytes": 29687,
+        "sha256": "616995725673956a32368515285e9021cd95c66e59c67665a0fa586c21c08629"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/elma.ico",
+        "bytes": 766,
+        "sha256": "c951406c0c7d8473e97f328aa496072db4be981add8a55cebb72ab065702cd7f"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/default.mif",
+        "bytes": 13237685,
+        "sha256": "f7978a68dad70324d190989041c00386dd2a7ca81b5cdeb3c4fb3a3fa5736258"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/readme.rtf",
+        "bytes": 6273,
+        "sha256": "92202ae0ccd7ca0f71661da84657ba62a0454d4b79bb36d46f711a7a9611aaa4"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/PolygonStyles.pdf",
+        "bytes": 70482,
+        "sha256": "4d3b54cdccffb5fdc16ee878c057c62558ec5049f31eb5a985950a26c46a0a84"
+      },
+      {
+        "path": "test/binaries/candidates/elasto-mania-2-sw/installed/MAINDIR/MovingObjects.pdf",
+        "bytes": 162464,
+        "sha256": "5a5149217fa60e516751d7ee773631e75f3038e7b8a44c2010a12c70556df693"
+      }
+    ],
+    "mediaStable": true,
+    "runtimeExecuted": false
+  },
+  "originalRun": "scratch/runs/elma2-perf-20261215T6572",
+  "sourceReader": {
+    "path": "harness/source-view.cjs",
+    "sha256": "df830eef636d4b9e7f4680d0d78b861f6a0291c83935cbd0d7640b1a5044e882"
+  },
+  "sourceConfiguration": {
+    "path": "source.json",
+    "sha256": "4fdd701ef68068af27078c5971e74d9174027b35b669887d3b60463fa19aa520"
+  },
+  "originalCommands": {
+    "navigation": {
+      "argv": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "/home/user/wine-assembly/test/run.js",
+        "--app=elasto_mania_2_sw",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/watx-facts.json",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=20000000",
+        "--batch-size=200000",
+        "--entropy-seed=42",
+        "--screen=1280x1024",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--stuck-after=0",
+        "--no-close",
+        "--control=8657",
+        "--frozen",
+        "--snapshot-control",
+        "--max-seconds=550",
+        "--max-batches=20000"
+      ]
+    },
+    "restoreProof": {
+      "argv": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "/home/user/wine-assembly/tools/snapshot-verify.js",
+        "--out=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/verify",
+        "--at=2353",
+        "--slide=20",
+        "--k=20",
+        "--timeout=150",
+        "--",
+        "--app=elasto_mania_2_sw",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/watx-facts.json",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=20000000",
+        "--batch-size=200000",
+        "--entropy-seed=42",
+        "--screen=1280x1024",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--stuck-after=0",
+        "--no-close",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/riding.wasnap",
+        "--max-seconds=140"
+      ],
+      "env": {
+        "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/source-view.cjs",
+        "ELMA6572_CONFIG": "/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/source.json"
+      }
+    },
+    "capture": {
+      "argv": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/capture-observer.cjs",
+        "/home/user/wine-assembly/test/run.js",
+        "--app=elasto_mania_2_sw",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/watx-facts.json",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=20000000",
+        "--batch-size=200000",
+        "--entropy-seed=42",
+        "--screen=1280x1024",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--stuck-after=0",
+        "--no-close",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/verify/S.wasnap",
+        "--snapshot-retranslate",
+        "--replay-record=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/capture/window.warp.gz",
+        "--replay-compression=gzip",
+        "--replay-segment-mb=16",
+        "--replay-sync=heavy",
+        "--replay-window=2353:2800",
+        "--snapshot-save=2800+20:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/capture/native-loop-top.wasnap",
+        "--snapshot-verify-at=2800:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/capture/endpoint.json",
+        "--max-batches=2801",
+        "--max-seconds=550",
+        "--input=2370:keydown:38,2430:keyup:38,2440:keydown:40,2500:keyup:40,2520:keydown:38,2580:keyup:38,2600:keydown:40,2660:keyup:40,2680:keydown:39,2686:keyup:39,2700:keydown:38,2760:keyup:38,2780:keydown:40,2840:keyup:40,2860:keydown:37,2866:keyup:37,2880:keydown:38,2940:keyup:38,2960:keydown:40,3020:keyup:40,3040:keydown:32,3050:keyup:32,3060:keydown:38,3100:keyup:38,3160:keydown:32,3170:keyup:32,3200:keydown:38,3300:keyup:38,2353:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-2353.png,2600:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-2600.png,2800:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-2800.png,3000:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-3000.png,3153:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-3153.png,3553:png:/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/riding-3553.png",
+        "--png=/home/user/wine-assembly/scratch/runs/elma2-perf-20261215T6572/main-6fe/route2/capture/end.png"
+      ],
+      "from": 2353,
+      "to": 2800,
+      "rangeShortcuts": false,
+      "originalOutcome": "balanced drive/brake/rotation ride ends in ordinary crash visible at2800, result by3000 retained; capture excludes result menu"
+    }
+  },
+  "rules": [
+    "Node24.18.1+, shared main only; empty overlays pinned Git reader excludes all physical foreign WIP. All162 WAT inputs, compiler/emitter and canonical module closure verified.",
+    "Registered original8 local files resolve installer/runtime unchanged; no download/extraction, media copy or Wine reference run.",
+    "Fresh current6fe branch-clock20M service rate, batch200000 seed42 screen1280x1024. This is Win98 emulator compatibility/performance engineering, with original emulated keyboard controls only.",
+    "Actual current route: title300 Enter300..310; P360..370; A400..410; 1=440..450 missed; re-observed level menu then 1=1450..1490; controls1790, Enter2290..2330; riding2350 save2351. Exact ctl ledger retained.",
+    "S2353 earned from2351 via unchanged snapshot-verify at2353+20/k20: full512/all5150 original globals/all21hostparts/backing/crossings4484/PNG/R exact. No snapshot fingerprint or global-ordinal migration.",
+    "Original input-bearing drive/brake/release/rotate ride starts2353, ordinary crash visible2800, result by3000 retained; measured447calls/4470guestms/100actualpresentations excludes result menu. Space edges remain in original later route and are outside the measurement.",
+    "Exact recorded module is prepareModuleBytes(canonical unnamed wasm); borrowed Sam named twin was rejected before execution and is not substituted or migrated.",
+    "Recorder heavy complete scans, no ranges/promoted writers/extraPure/counterreset/guestwrite. Full strict completeEND/GHASH plus all512MiB/all5151 wrapped globals native-equal. All crossings and host states retained.",
+    "Immutable same-device hardlinks; preserve inputs, original GHASH/FULL/END, all crossing/API counts and finite closed-scope evidence. ExclusiveALL3, continuous2500MiB and disk>1.5GB, actual peak guards, no compiler with guests.",
+    "Use maintained tools/perf-elasto-active-suite.cjs for this short active-window measurement; it follows maintained >=100 authentic presentations policy and only adapts legacy schema minimum duration.",
+    "Quiet baseline must use owned wine-bench-* box, >=5 odd repeats V8/SM, whole-engine user CPU explicitly including startup/compile/restore/verification,100presentation denominator; separate Node --predictable original-window instructions:u. Never infer browser throughput or report shared-host headless fps."
+  ],
+  "negatives": {
+    "initial8d": "36presentations/6560ms insufficient; strictFULL/GHASH/allmemory/allglobals passed. PNG desktop-vs-surface comparison failed; retained with exact source path explanation.",
+    "first20MRoute": "ordinary crash before planned endpoint; retained; route2 uses verifiedS without reboot.",
+    "wrongNamedTwin": "strict replay rejected mismatching module fingerprint before calls; exact unnamed transform retained with source hashes.",
+    "node20": "boundary decoder refused zstd underNode20; rerun read-only decoder underrequiredNode24."
+  },
+  "boat": {
+    "state": "all-owned-boxes-verified-archived",
+    "boxes": [
+      {
+        "boxId": "bx_y6nuppnt",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T10:48:48.886Z",
+        "verifiedAt": "2026-12-15T10:48:48.927Z",
+        "operationId": "stop_b304ed9078630f41"
+      },
+      {
+        "boxId": "bx_r333ppt5",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T10:54:58.192Z",
+        "verifiedAt": "2026-12-15T10:54:58.355Z",
+        "operationId": "stop_67d6a78457a9def0"
+      },
+      {
+        "boxId": "bx_jaf3v532",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T11:00:37.702Z",
+        "verifiedAt": "2026-12-15T11:00:38.137Z",
+        "operationId": "stop_037941ede064ce97"
+      }
+    ],
+    "deleteTime": null
+  },
+  "qualification": {
+    "pass": true,
+    "measurement": true,
+    "activePolicy": "active-100-presentations-v1",
+    "actualPresentations": 100,
+    "replayCalls": 447,
+    "guestMilliseconds": 4470,
+    "cpu": {
+      "metric": "whole-engine user CPU including startup, compilation, restore, tier-up and verification",
+      "repeatsPerEngine": 5,
+      "v8MedianMilliseconds": 3897.445,
+      "spiderMonkeyMedianMilliseconds": 3147.561,
+      "evidence": "measurements/elma-cohort-qualified.json",
+      "originalBatchStatus": "failed on later companion Claw sample; original complete Elma cohort independently qualifies unchanged"
+    },
+    "pmu": {
+      "metric": "instructions:u enabled after START verification and disabled at last MARK; complete END checked afterward",
+      "node": "v24.22.1",
+      "nodeSHA256": "e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb",
+      "v8": "13.6.233.17-node.58",
+      "environment": {
+        "node": "v24.22.1",
+        "v8": "13.6.233.17-node.58",
+        "cpuModel": "AMD EPYC",
+        "cores": 4,
+        "lscpu": "{\n   \"lscpu\": [\n      {\n         \"field\": \"Architecture:\",\n         \"data\": \"x86_64\"\n      },{\n         \"field\": \"CPU op-mode(s):\",\n         \"data\": \"32-bit, 64-bit\"\n      },{\n         \"field\": \"Address sizes:\",\n         \"data\": \"52 bits physical, 57 bits virtual\"\n      },{\n         \"field\": \"Byte Order:\",\n         \"data\": \"Little Endian\"\n      },{\n         \"field\": \"CPU(s):\",\n         \"data\": \"4\"\n      },{\n         \"field\": \"On-line CPU(s) list:\",\n         \"data\": \"0-3\"\n      },{\n         \"field\": \"Vendor ID:\",\n         \"data\": \"AuthenticAMD\"\n      },{\n         \"field\": \"Model name:\",\n         \"data\": \"AMD EPYC\"\n      },{\n         \"field\": \"CPU family:\",\n         \"data\": \"25\"\n      },{\n         \"field\": \"Model:\",\n         \"data\": \"17\"\n      },{\n         \"field\": \"Thread(s) per core:\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"Core(s) per socket:\",\n         \"data\": \"4\"\n      },{\n         \"field\": \"Socket(s):\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"Stepping:\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"BogoMIPS:\",\n         \"data\": \"6499.99\"\n      },{\n         \"field\": \"Flags:\",\n         \"data\": \"fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext perfctr_core ssbd perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx512_bf16 clzero xsaveerptr wbnoinvd arat npt lbrv nrip_save tsc_scale vmcb_clean flushbyasid pausefilter pfthreshold v_vmsave_vmload vgif vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid fsrm flush_l1d\"\n      },{\n         \"field\": \"Virtualization:\",\n         \"data\": \"AMD-V\"\n      },{\n         \"field\": \"Hypervisor vendor:\",\n         \"data\": \"KVM\"\n      },{\n         \"field\": \"Virtualization type:\",\n         \"data\": \"full\"\n      },{\n         \"field\": \"L1d cache:\",\n         \"data\": \"128 KiB (4 instances)\"\n      },{\n         \"field\": \"L1i cache:\",\n         \"data\": \"128 KiB (4 instances)\"\n      },{\n         \"field\": \"L2 cache:\",\n         \"data\": \"4 MiB (4 instances)\"\n      },{\n         \"field\": \"L3 cache:\",\n         \"data\": \"32 MiB (1 instance)\"\n      },{\n         \"field\": \"NUMA node(s):\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"NUMA node0 CPU(s):\",\n         \"data\": \"0-3\"\n      },{\n         \"field\": \"Vulnerability Gather data sampling:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Ghostwrite:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Indirect target selection:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Itlb multihit:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability L1tf:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Mds:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Meltdown:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Mmio stale data:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Old microcode:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Reg file data sampling:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Retbleed:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Spec rstack overflow:\",\n         \"data\": \"Vulnerable\"\n      },{\n         \"field\": \"Vulnerability Spec store bypass:\",\n         \"data\": \"Mitigation; Speculative Store Bypass disabled via prctl\"\n      },{\n         \"field\": \"Vulnerability Spectre v1:\",\n         \"data\": \"Mitigation; usercopy/swapgs barriers and __user pointer sanitization\"\n      },{\n         \"field\": \"Vulnerability Spectre v2:\",\n         \"data\": \"Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP disabled; PBRSB-eIBRS Not affected; BHI Not affected\"\n      },{\n         \"field\": \"Vulnerability Srbds:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Tsa:\",\n         \"data\": \"Mitigation; Clear CPU buffers\"\n      },{\n         \"field\": \"Vulnerability Tsx async abort:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Vmscape:\",\n         \"data\": \"Not affected\"\n      }\n   ]\n}\n",
+        "kernel": "Linux box-node-9c634da73e199fcc 7.0.0-44-generic #44~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Nov 10 20:33:11 UTC 2 x86_64 x86_64 x86_64 GNU/Linux\n",
+        "nodeSHA256": "e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb",
+        "paranoid": "4",
+        "perf": "perf version 6.8.12\n",
+        "perfSHA256": "d00b2474d3ccbf15b06128e56251c97c66f615b8a7b0f89795f64ab77ad2eecc"
+      },
+      "counts": [
+        46099186808,
+        46281830042,
+        46305699202,
+        46269912671,
+        46282200579
+      ],
+      "median": 46281830042,
+      "actualRetiredBlocks": 89400000,
+      "ackHex": "61636b0a00",
+      "evidence": "measurements/pmu/result.json"
+    },
+    "boxes": [
+      {
+        "boxId": "bx_y6nuppnt",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T10:48:48.886Z",
+        "verifiedAt": "2026-12-15T10:48:48.927Z",
+        "operationId": "stop_b304ed9078630f41"
+      },
+      {
+        "boxId": "bx_r333ppt5",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T10:54:58.192Z",
+        "verifiedAt": "2026-12-15T10:54:58.355Z",
+        "operationId": "stop_67d6a78457a9def0"
+      },
+      {
+        "boxId": "bx_jaf3v532",
+        "verifiedState": "archived",
+        "stoppedAt": "2026-12-15T11:00:37.702Z",
+        "verifiedAt": "2026-12-15T11:00:38.137Z",
+        "operationId": "stop_037941ede064ce97"
+      }
+    ],
+    "deleteTimes": null,
+    "archiveCountsAsCleanup": true,
+    "negatives": [
+      "Initial 5M route only36 presentations; excluded",
+      "First20M route fell early",
+      "Borrowed named snapshot module correctly rejected before first replay call",
+      "Original CPU batch failed later Claw last-MARK/native-END comparison; no Elma sample failed",
+      "First PMU box failed before replay because sudo strips environment; no sample accepted. Fresh scope uses explicit argv and calibration."
+    ],
+    "limits": "No optimization gain, browser throughput, or shared-host fps claim. CPU and PMU metrics use different explicitly declared scopes."
+  },
+  "captureRecovery": {
+    "path": "recovery.json",
+    "sha256": "10b1a024b3331ca0d5bf1e95f96a85de30490ef0cb7fcedbda1eec9db83c05cd"
+  },
+  "rebuild": {
+    "sourceGit": "6fe2453355633db4bd88cf17665a007b4fab5ee0",
+    "overlays": [],
+    "instructions": [
+      "Use Node24, full pinned Git source-reader closure, exclusive ALL3 with no guests.",
+      "Run tools/build-compile-wat.js --out=OWN/current.wasm using the pinned source reader/configuration; compare canonical SHA and all162 compiler/emitter inputs.",
+      "Apply unchanged lib/snapshot/wasm-state.js prepareModuleBytes to unnamed canonical bytes; compare recorded module SHA before replay.",
+      "Use exact pinned original argv/settings and original media manifest. Reuse S.wasnap; do not loop boot/loading or migrate fingerprint/global ordinals.",
+      "Replay all six raw WARP segments with strict FULL/GHASH and complete native memory/global endpoints. Run maintained active suite validation and aggregate each original five engine record pairs."
+    ]
+  }
+}
