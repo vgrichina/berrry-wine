@@ -3465,3 +3465,157 @@ compile was run; a full build is not claimed and no production code/test
 is committed. The pinned Node24 caller check is recorded separately in
 the run (PASS;16 string/template/comment call sites excluded). No Boat box is created (id/state/expiry/watchdog/stop receipt all
 null). Foreign WIP and the frozen6360 rejected compound remain untouched.
+
+
+## 2026-12-15 — Mixer contract6400: chain residue is not retired work; retention remains unlanded
+
+Evidence: `scratch/runs/spelunky-mixer-contract-20261215T6400/` (ignored;
+`result.json` written last). This investigation uses original guest bytes
+only to implement emulator compatibility/performance. It changes no production
+source, counter, guest invariant or tracked test. Both published fixes,
+NaN1317d71a5 and FTOL8961279c7, are preserved.
+
+### Authenticated current-module reproduction
+
+The6388 seal is checked against all477 manifest entries, including its
+result, original DLL pin and policy counterexample. Initial strict normal pull
+under `/tmp/wine-git-sync.lock` succeeds. The canonical source pin for6400
+is `2af9abb2623a9f11aaf8762405f29fa903d418ab`. Before any candidate build,
+the existing published module SHA256
+`1a6b2267e85d9585f228bd209a8961f289b729b7e26b5b84071bab034f8af45a`
+reproduces the natural dead marker and steps254 in the pinned v3 fixture.
+No code or binary from a foreign working edit is used.
+
+The same6388 three-function transformation is applied in a run-local overlay
+only: `$uc_lower`, `$uc_exit_work` and `$uop_strike`. A real Node24
+`flock /tmp/wine-build.lock bash tools/build.sh` exits0 through all gates
+under the canonical source reader, not merely compile-only. The retained
+candidate module SHA256 is
+`3f76f7ae68b3e4e7ce128c163a2a376687c3c43e17ab556ca13727ac1f6a21cf`.
+Structure comparison finds exactly those three changed function bodies,
+identical locals and identical non-code sections. This is a scope check,
+not an execution-equivalence proof. Recovery uses the pinned Git source,
+`tier-candidate.cjs`, source-view/configuration and build receipt in the run.
+
+### Actual engine contract and the reduced difference
+
+`get_steps` exports the global `$steps`. In this engine it bounds an
+internal threaded dispatch chain. It is not the retired branch/block clock.
+`$run` normally debits one `$block_budget` per entered block; branch/tier
+paths account further retired blocks. `get_last_run_blocks` is the run's
+delta, and `$blocks_now` includes the running/nested deltas plus banked
+retirement. Service time reads that retirement ledger. The run epilogue restores
+the caller's block budget, so a root `get_block_budget()==0` alone does not
+prove the debit. Both delta and cumulative retirement were compared here.
+
+The two actual `$next` call sites in `$run` reload steps256: normal
+block dispatch and decoded `resume_ip` continuation. `dispatch-next`
+tests the chain bound and can park a decoded continuation. Chain/branch ends
+and several fused handlers charge this bound. The uop loop instead debits its
+local block budget. Its exit to threaded code adds back the block that
+`$branch_end` would charge, because the internal tier exit is not another
+retired x86 transfer. It does not refund the independent steps decrement.
+Section54.2 of `docs/uop-tier-design.md` explicitly describes the tier's
+uncharged steps bound; the earlier Clock discussion must not be interpreted
+as proof that every exported private residue is identical across tiers.
+No incorrect retired-block debit is established by the6388 counterexample.
+Refunding steps merely to make254 equal253 would change chain pacing without
+such a proof.
+
+A five-byte synthetic loop, `40 49 75 fc c3` (INC EAX; DEC ECX;
+JNZ back; RET), with ECX4 and other folds disabled, reproduces the phenomenon
+on the unchanged published module. Across11 budgets, nine raw steps values
+differ between forced threaded/tier execution while all compared guest
+registers, flags, stack position, EIP, retired blocks, halt and yield agree.
+At budget2 both retire two blocks with EAX2/ECX2; steps are255 versus256.
+This removes the mixer arithmetic, NaNs, eviction policy and new retention
+credit from the explanation. The raw reports remain in
+`reduced-{published,candidate}.json`.
+
+### Continuation boundaries and limits of inertness
+
+A whole-engine assertion that steps is dead residue would be wrong.
+`$run` can halt on zero EIP, budget/input/debug/yield boundaries or dispatch
+a thunk before the ordinary refill. Its entry services run before that
+refill as well. API return paths test zero/nonzero; fault handling can test
+nonpositive plus redirected state; pending I/O uses zero as a parked signal.
+Fused execution measures or limits work using steps within its active chain.
+WAT callback helpers and production JS continuation/worker/storage helpers
+save and restore the exact value. Some helper frames store it in memory.
+These uses cannot be erased by normalizing the export or by declaring the
+value globally unobservable. `steps-source-readers.json` records88 source
+read/export sites in21 pinned production files, and `steps-callers.txt`
+records the relevant exported uses and both direct next callers. This includes
+readonly examination of reserved SEH/CALLRET code; none is edited.
+
+The narrow observation proven here is that the tested253/254 positive
+residues do not alter the following scoped executions. On branch clock1,
+the natural policy fixture keeps the raw254 original/253 candidate difference
+with zero/two automatic entries. On branch clock0 the concrete case is254/254
+with zero/one entry. Both clocks retire three blocks for that invocation,
+reach cumulative2725, and give the service-clock wrapper545ms. This wrapper
+measurement is not an actual guest API/audio/scheduler proof. A zero-EIP
+`run(0)` preserves the old value without retirement. An actual production
+`ComGuestContinuation.invoke` executes a stdcall callback, returns
+0x12345678, retires one block and restores the parent's raw steps value.
+Thirteen subsequent mixer budgets, including0/1/2/3/4 and255/256/257, followed
+by budgets0/1/2/256/257/1000, preserve every compared guest field, retired
+work, halt/yield and service ledger; private policy and steps inequalities
+remain explicitly listed in `contract-comparison.json`.
+
+A separate270-block push/pop fixture compares initial steps253 versus254
+across11 budgets and both clocks, including quantum boundaries. It verifies
+final EAX270, balanced ESP and natural return, and equal guest/retired results
+on each continuation. Zero-work calls retain their unequal raw residue;
+actual dispatch refills it. This is22 comparisons per module. The first
+harness incorrectly demanded equality even on run(0); its failed receipt is
+retained and excluded, rather than relabelled as a pass.
+
+These finite observations do not prove overwrite-before-use on every entry
+service, callback, fault, asynchronous input/scheduler boundary or subsequent
+run. In particular they do not prove equal guest memory for helper-frame
+writes or an equal access stream. No global snapshot field is excluded from
+the established exactness contract, and no existing failing snapshot is
+reclassified. The retention candidate therefore has no valid whole-engine
+exactness certificate and remains unlanded.
+
+### Validation and disposition
+
+The original335-byte mixer is compared at648 special-value/prefix budgets
+per module on each clock and504 finite-value/prefix budgets per module on
+branch clock1. GPR/EIP/flags, data, stack, all128 FPU bytes,32 image bytes,
+64 MMX bytes, retirement and yield match; raw threaded/tier step differences
+are retained (54 of648 special,42 of504 finite). Same-tier current published
+and candidate reports, including those raw differences, are identical.
+The original isolated compare/clamp cell has891 comparisons per module;
+871 threaded/tier raw step differences remain, and the complete published/
+candidate reports are identical. Its first strict raw-state assertion failure
+is retained separately; the later diagnostic compares guest fields and
+records both raw states, not a restored blanket exactness claim.
+
+On the candidate, the published NaN regression passes116801 comparisons,
+93471 actual tier entries and71871 native services, including a real faulting
+tier entry, alias/unaligned/sparse memory and guest self-modifying-code cases.
+The static FTOL regression passes24 values. The pinned caller check and full
+build both exit0. An experimental additional linear retirement-prefix fixture
+never achieves its compile precondition in the selected fault case; its
+failures are retained and provide no fault-prefix credit proof. No successful
+full-game or universal retirement-credit proof is inferred from these tests.
+
+No production optimization or correctness fix is committed: there is no
+established accounting bug to repair, and no requested400-batch gameplay
+fixed-work candidate proof, exact API/presents/whole guest/audio/scheduler
+comparison, quiet source-isolated C/V/N CPU/instructions matrix or V8/SM
+native capture. The6388 short8-batch WARP remains diagnostic; its
+snapshot-health400/snapshot-warp8 UNKNOWN forced-closure scopes remain closed
+and unqualified. They are never contacted here. Earlier healthy boot and
+ordinary no-WARP400-batch live Win32TID3/PCM evidence remains separate;
+Win32TID2 was suspended. No new gameplay or PMU result is claimed.
+
+Only this dated findings section is published. Native receipts, unsuccessful
+fixtures, admission-only resource refusals and raw inequalities are preserved
+in the ignored run; `closure.json` verifies actual EOF/absence for the
+owned command scopes. All runtime fixtures use finite native supervision and
+SINGLE admission; the full build takes all three emulator slots. No Boat box
+is created: id/state/expiry/watchdog/stop receipt are all null. Foreign work
+and the frozen6360 rejected compound remain untouched.
