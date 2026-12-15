@@ -29,7 +29,7 @@
   ;; with GPS_CAP_DS_READBACK. Without the capability it fails loudly
   ;; ($glg_fail 20).
   ;;
-  ;; Diagnostics. Every fallback ($glg_decline, and $glg_kill) records its
+  ;; Diagnostics. Every fallback ($glg_decline) records its
   ;; reason, the guest EIP and a sequence number (gl_gps_last_decline,
   ;; gl_gps_last_decline_eip, gl_gps_decline_seq). gl_gps_strict(1) makes
   ;; each one trap instead: $glg_fail(100 + reason) (log 0x474c4750, code).
@@ -75,7 +75,8 @@
   ;;  21 1D texture unit 1      as 9
   ;;  22 non-32bpp texture      none
   ;;  23 blend factor > 13      none
-  ;;  24 target grew past the executor's device size   resizable device
+  ;;  24 target grew past the executor's device size   (gone: every executor's RT
+  ;;                            carries its own size; a larger drawable binds new RTs)
   ;;  25 env without a texture_draw descriptor         none
   ;;  26 the 09af1 canonicalizer refused the combine     none (a bug to fix)
   ;; Readback sites (gl_gps_stat 48 + s): 0 read_surface (glReadPixels),
@@ -104,8 +105,6 @@
   (global $glg_mem (mut i32) (i32.const 0))
   (global $glg_next_id (mut i32) (i32.const 0))
   (global $glg_layout (mut i32) (i32.const 0))
-  (global $glg_dev_w (mut i32) (i32.const 0))
-  (global $glg_dev_h (mut i32) (i32.const 0))
   ;; Bound drawable: DIB entries and their executor ids.
   (global $glg_back_e (mut i32) (i32.const 0))
   (global $glg_front_e (mut i32) (i32.const 0))
@@ -584,16 +583,6 @@
       (then (call $glg_unbind))))
   (func $glg_hook_zfresh (global.set $glg_zfresh (i32.const 1)))
 
-  ;; Turn the arm off for the rest of the run: the DIBs become the picture.
-  (func $glg_kill (param $why i32)
-    (if (global.get $glg_dead) (then (return)))
-    (call $glg_note_decline (local.get $why))
-    (if (global.get $glg_back_e) (then
-      (call $glg_detach)))
-    (global.set $glg_dead (local.get $why))
-    (global.set $glg_presented (i32.const 0))
-    (call $glg_stat (i32.add (i32.const 16) (local.get $why)) (i32.const 1)))
-
   ;; Executor copies of the current drawable; 0 when there is none to draw on.
   (func $glg_bind (result i32)
     (local $w i32) (local $hgt i32) (local $fd i32) (local $rt i32)
@@ -613,11 +602,10 @@
           (i32.or (i32.ne (load.field DxObject width (global.get $gl_sw_front)) (local.get $w))
                   (i32.ne (load.field DxObject height (global.get $gl_sw_front)) (local.get $hgt))))
       (then (return (i32.const 0))))
-    (if (i32.eqz (global.get $glg_dev_w)) (then
-      (global.set $glg_dev_w (local.get $w))
-      (global.set $glg_dev_h (local.get $hgt))))
-    (if (i32.or (i32.gt_u (local.get $w) (global.get $glg_dev_w)) (i32.gt_u (local.get $hgt) (global.get $glg_dev_h)))
-      (then (call $glg_kill (i32.const 24)) (return (i32.const 0))))
+    ;; No device size to stay under: the executors (lib/gpu-stream-webgl.js,
+    ;; lib/gpu-stream-software.js) size each RT and DS by its CREATE and the
+    ;; canvas by the presented RT, so a drawable that grows (Warcraft III's
+    ;; maximized window after the page goes full size) binds larger RTs.
     (global.set $glg_back_id (call $glg_id))
     (call $gps_create (global.get $glg_h) (global.get $glg_back_id) (global.get $GPS_KIND_RT)
       (global.get $GPS_FMT_A8B8G8R8) (i32.const 1) (local.get $w) (local.get $hgt) (i32.const 0))

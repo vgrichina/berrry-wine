@@ -139,7 +139,7 @@
     {
       "code": 24,
       "name": "target grew past the executor's device size",
-      "executorGrowth": "resizable device"
+      "executorGrowth": "(gone: every executor's RT carries its own size; a larger drawable binds new RTs)"
     },
     {
       "code": 25,
