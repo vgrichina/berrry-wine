@@ -432,3 +432,82 @@ The build was based on8c41e4285eba06f3018012047d3c7448d7c36153 with pinned
 PocketBass4320 WIP: three compiler and five tracked browser-source inputs differ
 from that commit, with recovery diffs retained. This is not a clean-HEAD build
 claim. Evidence: scratch/runs/serious-sam-default-browser-first-movement-runtime-fix-20261212T4328/.
+
+
+## 2026-12-15 — SeriousSamCPU6408: fresh CLI menu profile; continuation cancelled
+
+Strict locked normal pull began at canonical origin/main
+`51433e2d7381d2fa50263771d61483b2a799a72c`. Node24.18.1 compiled all162
+Git-pinned compiler inputs through an audited in-memory source resolver, preserving
+foreign working-tree changes. The retained base module SHA256 is
+`1a6b2267e85d9585f228bd209a8961f289b729b7e26b5b84071bab034f8af45a`;
+its names/facts and snapshot-wrapped twin are retained. The wrapper SHA256 is
+`38457480003a1b0fb41f678474080c15974dec710e50c0ceb0b2876962dbd7e0`.
+Fresh media pins cover175 payload/control files. This is original-game emulator
+compatibility/performance investigation; input and memory inspection stayed
+inside the emulated game. No Wine reference, guest patch or replacement DLL.
+
+The current registration disables uop and mounts the modern-controls overlay;
+old3720's original-control route is only historical guidance. The fresh CLI used
+registered renderer/audio/cooperative-thread defaults, batch10000 and branch-clock
+from boot. It dismissed Information and reached Main Menu, then Single Player.
+A new quiet snapshot saved at6317 without refusal (SHA256
+`e7bd473d0497543d42afcb482297fa2717fc361848fd22067e5a36d3763637fe`).
+This is a **menu checkpoint**, not gameplay or an accepted perf-suite input. The
+first scope exited normally, both output EOFs observed, four actual Worker exits
+and terminate joins recorded. Loading6317 in a separate fresh scope succeeded
+(34337 pages, two instances,21 host parts), but full maintained snapshot verification
+was not completed. No old snapfix or old4328 browser endpoint was used.
+
+An approximately5-second CPU sampling profile during intro/menu rendering has
+98.45% Wasm self time. The leading named functions are
+`gl_sw_lod_sample`27.88%, `gl_sw_sample_prepared`18.32%,
+`gl_2d_border_record`16.68%, `d3dim_texture_sample_keyed`11.11%,
+`viewport_draw_textured_span`10.57%, and
+`d3dim_texture_stage_combine`6.46%. Full named top20 and host attribution are
+retained in transition-top20.json with the raw profile and compiler mapping.
+These are sampling shares on the ops box, not throughput or performance numbers.
+They describe the native main thread in cooperative CLI, not the laptop browser's
+two reportedly saturated Threads workers. Guest main TID1 and cooperative
+scheduler slot1/handle0xe1000/TID2 (winmm start0x7505d10) were observed; host
+process-desktop Workers1/2 are separate identities. No gameplay instruction-class,
+x87/MMX/SSE, side-exit/return/refusal census was earned. Uop is disabled by
+registration, rather than a measured competitive tier result.
+
+The CLI GL stream bridge was present and active with backend software, the
+normal default without headless GL. Exit counters: draws0, triangles0,
+presents5659, gpu-frames3, sw-frames5656, RT uploads5657, declines0,
+declined-frames0. Reason16 counted5657 is the documented **depth not in sync**
+DS-upload diagnostic, not5657 rejected draws. Actual WAT software raster work is
+clear from the profile. The browser-pass2026-12-15 report in
+shooter-modern-controls.md is a separate laptop observation; its raw browser-pass
+run directory is absent here. These CLI findings do not establish why that
+browser report said no GPU bridge, or prove a GPU admission defect.
+
+Readonly candidate leads, **unimplemented and unmeasured**: gl_sw_lod_texel checks
+pure gl_2d_border_record, then the no-record path calls gl_sw_sample_prepared,
+which repeats the same lookup; factoring the already-checked plain sample could
+remove one scan. gl_sw_lod_sample's unsigned dimension-halving loop could be
+expressed as31-clz((w|h)|1), preserving zero's result. The ordered24-record scan
+also recomputes quotient/remainder addresses. Gameplay evidence, exact state
+comparisons, and both engines' generated code are required before choosing a
+lever; no semantic assumption about unique DIB records or approximate float
+math was adopted. Spelunky fold/return and private-arena ownership were untouched.
+
+At04:44:09.231Z the new continuation's native supervisor41889/start113586385
+received incoming SIGTERM from an unknown sender,24.57seconds into its1800-second
+scope. Its disk guard did not trigger (minimum3081428992 bytes). This is an
+observed cancellation, not an inferred rendering hang or emulator regression.
+The child ended SIGTERM, supervisor cleanup reports leaked=false, and all tracked
+native PIDs were subsequently absent. The cancelled scope has no normal Worker
+retirement or output-EOF acknowledgements. It ended after Enter at6320, before
+New Game/Karnak gameplay was confirmed. This scope is closed: no unchanged retry,
+stale endpoint, or deadline extension. The earlier normal menu scope is distinct.
+
+No production optimization, reusable gameplay recipe, source-isolated gameplay
+control/variant/null proof, quiet-box PMU repetitions, or V8/SpiderMonkey native
+optimization captures were completed. No Boat box was created (id/state/expiry/
+watchdog/stop receipt all null). No full build is claimed: only the named canonical
+compiler stage passed, and this publication changes documentation only. The CPU
+optimization assignment remains unfulfilled; no gain or equivalence claim.
+Evidence: scratch/runs/serious-sam-cpu-20261215T6408/ (result.json sealed last).
