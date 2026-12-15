@@ -629,7 +629,7 @@ Publishing it (adding it to `DESKTOP_APPS` or to the deploy allow-lists in
 `tools/deploy-berrry.js`) is the owner's decision; until then the files stay
 ignored by git and the app stays local-only.
 
-## Elasto Mania 1.11a shareware (`candidates/elasto-mania-sw/`, local only)
+## Elasto Mania 1.11a shareware (`candidates/elasto-mania-sw/`, published 2026-12-14)
 
 Source: Moposite (long-running Elma fan site), page
 `https://moposite.com/info_games_elma.php`, file
@@ -651,7 +651,7 @@ uninstaller, `INSTALL.LOG`, the license screen text (kept in the installer).
 dated 2000-10-20. Levels: `File_id.diz` says "18 levels are included"
 (internal, in `Elma.res`), plus external `Lev/Tutor1.lev` and
 `Lev/Tutor2.lev`; the registered version adds 34 more and the full editor.
-App id `elasto_mania_sw` (`LOCAL_CANDIDATE_APPS`). Notes:
+App id `elasto_mania_sw` (`DESKTOP_APPS` since 2026-12-14). Notes:
 `docs/re-notes/elasto-mania.md`.
 
 **Terms.** `Readme.txt`: "Elasto Mania is distributed as Shareware. You are
