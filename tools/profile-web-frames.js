@@ -210,6 +210,10 @@ const RELAY = opt('relay', '') ? new RegExp(opt('relay', '')) : null;
 const FILM_DIR = FILM.includes(':') ? FILM.slice(0, FILM.lastIndexOf(':')) : FILM;
 const FILM_EVERY = FILM.includes(':') ? Number(FILM.slice(FILM.lastIndexOf(':') + 1)) || 2 : 2;
 const REPORT_EVAL = opt('report-eval', '');
+// --sample-eval=JS: evaluated once as the sample starts and printed as
+// "sample-eval: ...", so a cumulative counter read by --report-eval at the end
+// can be turned into a per-second rate over the sample alone.
+const SAMPLE_EVAL = opt('sample-eval', '');
 const TRACE_APIS = (opt('trace-api', '') || '').split(',').filter(Boolean);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
@@ -977,6 +981,10 @@ async function main() {
       }, (k.at + k.hold) * 1000);
     }
 
+    if (SAMPLE_EVAL) {
+      const r = await page.evaluate(js => String(eval(js)), SAMPLE_EVAL).catch(e => `error: ${e.message}`);
+      console.log(`sample-eval: ${r}`);
+    }
     console.log(`sampling ${SECONDS}s ...`);
     await armFrameCounter();
     const result = await page.evaluate(seconds => new Promise(resolve => {

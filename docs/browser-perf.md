@@ -145,7 +145,12 @@ In Threads mode the guest runs in a Worker and every *synchronous* host import
 is a `postMessage` plus an `Atomics.wait` until the page answers
 (`waitForResponse` in a Worker profile). Load `?rpc-census` and read
 `wine.guestWorker.broker.stats().calls` for the per-import counts; divide by
-presents (D3D) or seconds (DirectDraw/GDI) before comparing arms.
+presents (D3D) or seconds (DirectDraw/GDI) before comparing arms. The same
+query makes every guest Worker keep `[calls, ms waited]` per import
+(`sliceStats.rpcByName`); `tools/rpc-waits-report.js` turns two readings into
+per-second rows per thread. The 2026-12-15 corpus census, what was moved into
+the Worker and what is left:
+[re-notes/worker-sync-rpc-census-20261215.md](re-notes/worker-sync-rpc-census-20261215.md).
 
 What the 2026-11-27 investigation (`scratch/runs/20261127-browser-dispatch`)
 found and changed:

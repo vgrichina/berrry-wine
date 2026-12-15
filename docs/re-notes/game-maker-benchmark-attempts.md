@@ -436,11 +436,13 @@ the GMS1.4 HD port is the slow one.
     A thread's locale changes only by its own SetThreadLocale, which drops the
     entry (lib/guest-rpc.js). Box Chrome: 16048 -> 1 sync calls in 30 s,
     rpcWait 4.8 -> 3.8 s.
-  - Open: reg_open_key of the missing HKCU\Control Panel\International from
+  - reg_open_key of the missing HKCU\Control Panel\International from
     `$locale_read_override` (src/09a0-handlers-base.wat) on every
-    LOCALE_SDECIMAL/STHOUSAND query. An exact cache needs a registry write
-    generation that the page publishes to Workers (other threads and
-    processes can create the key).
+    LOCALE_SDECIMAL/STHOUSAND query is now answered in the Worker while the
+    page's registry/INI store write generation (SLOT.REG_GEN, bumped by every
+    store write from any thread, process or tab) has not moved. Box Chrome
+    gameplay: 242.8 -> 0 calls/s, main Worker rpcWait 121 -> 32 ms/s
+    ([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
 - The owner's "low fps" report came while the laptop was at load 50-120. On
   the box the game keeps ~28-30 fps.
 - Quiet-laptop browser check (2026-12-14, run 20261215-browser-pass,

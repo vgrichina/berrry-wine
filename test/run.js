@@ -14393,6 +14393,16 @@ if (VERBOSE) {
     for (const c of calls.slice(0, 20)) {
       console.log(`  ${String(c.count).padStart(pad)}  T${c.slot}  ${c.name}`);
     }
+    // What those blocking calls cost each Worker: [calls, ms in Atomics.wait].
+    if (threadManager && threadManager.threads) {
+      for (const [, t] of threadManager.threads) {
+        const byName = t.link && t.link.sliceStats && t.link.sliceStats.rpcByName;
+        if (!byName) continue;
+        const rows = Object.entries(byName).sort((a, b) => b[1][1] - a[1][1]).slice(0, 12);
+        console.log(`  T${t.tid} slot ${t.link.slot} blocking waits: `
+          + rows.map(([n, [c, ms]]) => `${n} ${c}x/${ms.toFixed(1)}ms`).join(', '));
+      }
+    }
   }
   if (apiCounts) {
     const sorted = [...apiCounts.entries()].sort((a, b) => b[1] - a[1]);

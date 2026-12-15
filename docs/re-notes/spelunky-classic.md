@@ -3619,3 +3619,12 @@ owned command scopes. All runtime fixtures use finite native supervision and
 SINGLE admission; the full build takes all three emulator slots. No Boat box
 is created: id/state/expiry/watchdog/stop receipt are all null. Foreign work
 and the frozen6360 rejected compound remain untouched.
+
+## Threads sync RPCs (2026-12-15)
+
+The IsIconic + GetClientRect pair per present was also ~153 page round trips
+a second in Threads mode. `$window_handle_valid` asked the renderer
+(`get_window_info/4`) even for a local window, because its `i32.or` evaluated
+the host call eagerly. Fixed: box Chrome gameplay went from 254 to 157
+blocking calls/s and from 99 to 26 ms/s of Worker wait
+([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
