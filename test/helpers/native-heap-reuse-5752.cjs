@@ -90,6 +90,25 @@ if(process.env.HEAP5752_OBSERVE==='1') {
   const persist=(name,state)=>{const packed=codec.encode(state);fs.writeFileSync(path.join(dir,name+'.host'),format.encodeHost(packed.json,packed.blobs));};
   Module._load=function(...args) {
     const e=load.apply(this,args);
+    if(e?.NamedEventAuthority&&!patched.has(e.NamedEventAuthority)) {
+      patched.add(e.NamedEventAuthority);const p=e.NamedEventAuthority.prototype,control=p.control;
+      p.control=async function(request,...options) {
+        const result=await control.call(this,request,...options);
+        if(request.op==='commit'&&access?.owner()===this) {
+          // Restore commits the heap and its identities together, without
+          // registering candidate births over the still-live bootstrap heap.
+          // Observe the actual committed census rather than cached requests.
+          const client=access.client(),session=client._call({op:'heapSession'});
+          const state=await control.call(this,{op:'export',sessions:[session]});
+          const identity=state.identities.find(p=>p.session===session);
+          assert(identity);const before=identities.get(client);assert(before);
+          for(const key of ['process','session','incarnation'])assert.equal(identity[key],before[key]);
+          identities.set(client,structuredClone(identity));
+          emit({type:'heap-restore-census',identity});
+        }
+        return result;
+      };
+    }
     if(e?.ThreadManager&&!patched.has(e.ThreadManager)) {
       patched.add(e.ThreadManager);const p=e.ThreadManager.prototype,create=p.createThread;
       p.createThread=function(...a) {

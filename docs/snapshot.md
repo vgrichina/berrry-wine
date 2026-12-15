@@ -73,6 +73,107 @@ app in the corpus. The design, open questions and rationale are in
 [design/host-snapshot.md](design/host-snapshot.md). This page covers how to
 use snapshots and what they cover today.
 
+### Owned shared heap restore (6344, 2026-12-15)
+
+A load runs after normal PE/DLL bootstrap. That bootstrap may already use
+`HeapCreate(HEAP_SHARED)` and allocate live system-heap storage. A populated
+target is therefore normal for snapshot-load, while the ordinary authority
+import default must still reject it with `ESHAREDHEAP_TARGET`.
+
+In run `snapshot-shared-heap-fix-20261215T6344`, the actual upstream Deus Ex
+restore control makes `HeapCreate(0x04000000, 1, 0)`, two zeroed
+`HeapAlloc(..., 8, 20)` calls and their bookkeeping writes before restore.
+Its boot export contains two 24-byte extents, sizes 20, top 48, no free
+blocks or critical sections. The unchanged upstream restore fails with
+`ESHAREDHEAP_TARGET`. The retained transport trace maps the actual wasm
+stack to `$shared_heap_api`, `$handle_HeapAlloc` and API dispatch through the
+exact compiler facts. The retained 40-frame stack continues through
+`dllMainSteps`, `callDllMainAsyncOwned`, `callDllMainAsync`, `loadDllsAsync`
+and `initializeNativeGuest`: these allocations occur in real DLL attach
+execution, before the run-loop's `restoreAtStart`. This is initialized heap/restore coverage, not a
+gameplay milestone. The minimal populated-target regression also includes
+a recursive critical-section owner and queued waiter.
+
+Replacement is an explicit private-owner transaction. The authority first
+validates its complete current transport census and the old heap graph,
+including live creators, owners and waiters. It builds and validates an
+isolated candidate under the proposed fresh thread identities. Preparation
+does not register those identities over the boot heap. Commit rechecks the
+exact census, participant revision, heap object, epoch and generation, then
+installs candidate heap and participant identities at one serialized point.
+All heap operations and registration changes remain `EBUSY` while staged.
+The session also validates actual restored manager records and native Worker
+endpoint/physical CPU custody before commit.
+
+A later part/digest/commit failure restores the old heap object, full backing
+bytes, allocator and synchronization graph, participant identities, manager,
+memory, globals and session state. Finish retires the successful transaction.
+Participant disconnection invalidates commit; rollback never recreates a
+disconnected session. Unowned/external or retired participants and stale
+generations/epochs remain hard errors. Allocator and thread-incarnation ABA
+tests retain the monotonic epoch check. No refusal exception or empty-heap
+guard bypass is involved.
+
+Physical identities are fresh on every load: host process key, transport
+session, process incarnation and thread incarnations. VERIFY records a
+complete checked source/target mapping covering identities, source census,
+holders, section creators, owners and waiters. Both complete heap graphs pass
+the production importer in opposite directions before equality is accepted;
+old physical sessions or thread incarnations cannot be reused. Guest TIDs,
+holder handles, heap generation/handle, all 16 MiB backing bytes (including
+freed/tail storage), allocations, free ranges, section cursor, liveness,
+recursion, grants and waiter order remain significant. Unknown envelope
+fields remain significant. Container and shared-heap format versions remain
+unchanged; no saved UUID is used to reconnect to a live authority.
+
+The 6344 maintained `tools/snapshot-verify.js` matrix used freshly earned
+quiet saves, Node 24.22.1 and the exact origin `a1fa5f8e5` compiled module
+(module SHA-256 `1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30`)
+with the candidate's audited Git-source overlays. Local unpublished 6276
+was a starting implementation, not upstream acceptance evidence. The
+upstream-only Deus Ex control failed with `ESHAREDHEAP_TARGET`.
+
+| App | Quiet save / continuation | Instances | Shared heap in actual export | Maintained verdict |
+|---|---|---|---|---|
+| `deus_ex_demo` | 20 / 30 | 1 | two live allocations | PASS |
+| `ut2003_demo` | 20 / 30 | 1 | two live allocations | PASS |
+| `unreal_special_demo` | 20 / 30 | 1 | two live allocations | PASS |
+| `spelunky_classic` | 300 / 310 | 2 | two live allocations | PASS |
+| `sol` | 20 / 30 | 1 | absent (`state: null`) | PASS |
+| `elasto_mania` | 20 / 30 | 1 | absent (`state: null`) | PASS |
+
+Every row compared all 25 container chunks except timestamp-bearing META,
+including complete MEMM, all 5,126 mutable globals per instance and all 21
+host parts, both at continuation and round trip. Output PNGs matched.
+Shared-heap comparison recorded the validated physical identity mapping;
+all other state bytes matched exactly. All 36 observed authority/graphics
+Workers exited and their terminate Promises joined. The common flags were
+`--no-threads --no-audio --clock=batch --tick-ms-per-batch=25
+--entropy-seed=6344 --batch-size=20000 --screen=1024x768`, with
+`--d3d9-gps=null` for UT2003 and Spelunky, and verifier `--k=10`.
+These are technical initialized-state restore checks. No retained failed
+gameplay route, run-local handoff patch, or refusal override was used.
+The first attempted second nonshared app, `winmine_wep`, lacked its EXE
+and failed before guest execution; the installed Elasto export qualified
+its replacement.
+
+Focused coverage includes `test-shared-heap-runtime-snapshot-5672.cjs`,
+state transfer 5656, the kernel/REP/global-CS cases, actual native Worker
+snapshot/actor/restore/FIFO suites 5700/5716/5728/5740 and populated-target
+6344 regressions. Native reuse 5752 also passes original/fresh restore and
+all four intentional failure controls in both serial and parallel modes,
+with actual Worker exit/terminate joins and retired-actor rejection. Its
+observer reads the real authority census after atomic commit, rather than
+assuming restored births must arrive through a registration request.
+The final Node 24 locked build and `check-load-pe-callers.js` pass.
+The populated-target regressions verify successful replacement, exact rollback
+after a later part failure, complete identity/census preservation, stale
+epoch/generation and allocator/participant ABA, foreign participants,
+retirement, reentrant mutation and significant-byte negative controls.
+Evidence, raw maintained verdicts, commands, source/media/module identities
+and recovery recipes are retained in
+`scratch/runs/snapshot-shared-heap-fix-20261215T6344/`.
+
 ## Flags
 
 | flag | what it does |
@@ -745,6 +846,14 @@ It compares these between A and C:
 - every part digest (the first differing field is named);
 - the final PNG.
 
+It also saves exact `A-end.wasnap` and `C-end.wasnap` at N+k and compares
+every non-META chunk, including the entire MEMM image, every mutable global
+of every instance, every host part and Worker state. Shared-heap physical
+identities use only the validated mapping above; the full mapped envelope
+must match. The reports carry all per-instance global values, and the verdict
+records their counts and both continuation and round-trip identity mappings.
+Every A/C/R process must exit successfully.
+
 It also requires `save(load(S)) == S` chunk for chunk.
 
 Only guest-caused import crossings count: those with the guest `run` export
@@ -755,9 +864,10 @@ compositor reads window origins, input maps points, the desktop publishes
 rows), and a restored run repaints on its own schedule; those crossings are
 host presentation. Memory and part digests still cover what they write.
 
-The compare point N+k need not be quiet, only encodable. When a part cannot
-be digested there (heroes3 attaches a DirectDraw frame layer between N and
-N+k), the row is REFUSE with the quiesce reason and "(VERIFY compare point)".
+The compare point N+k must now be a quiet save boundary as well. If a part
+cannot save there, VERIFY reports the actual refusal; it does not omit that
+part or substitute a memory hash for the full endpoint comparison. Saves at
+the VERIFY boundary run before its stop/report step.
 
 `tools/snapshot-corpus.js --out=DIR [--only=..] [--heavy]` runs VERIFY over
 the corpus rows and writes `corpus.json` and `corpus.md`. The verdicts are:

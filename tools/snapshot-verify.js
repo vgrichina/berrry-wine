@@ -44,7 +44,7 @@ if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
 fs.mkdirSync(out, { recursive: true });
 const snapFile = path.join(out, 'S.wasnap');
 // This tool's own outputs from an earlier run must not pass for this one's.
-for (const f of ['S.wasnap', 'S2.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C.parts.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
+for (const f of ['S.wasnap', 'S2.wasnap', 'A-end.wasnap', 'C-end.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C.parts.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
   fs.rmSync(path.join(out, f), { force: true });
 const md5 = f => fs.existsSync(f) ? crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex') : null;
 
@@ -75,7 +75,7 @@ const finish = (status, detail) => {
 
 // A
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
-const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile}`,
+const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile},${at + k}:${path.join(out, 'A-end.wasnap')}`,
   `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
 verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||
@@ -105,6 +105,7 @@ if (!fs.existsSync(path.join(out, 'A.json')))
 
 // C
 const C = run('C', [`--snapshot-load=${snapFile}`,
+  `--snapshot-save=${at + k}:${path.join(out, 'C-end.wasnap')}`,
   `--snapshot-verify-at=${at + k}:${path.join(out, 'C.json')}`, ...pngArgs('C'), ...xlog('C')]);
 verdict.runs.C = { status: C.status, ms: C.ms };
 if (!fs.existsSync(path.join(out, 'C.json'))) {
@@ -120,6 +121,27 @@ verdict.runs.R = { status: R.status, ms: R.ms };
 const a = JSON.parse(fs.readFileSync(path.join(out, 'A.json'), 'utf8'));
 const c = JSON.parse(fs.readFileSync(path.join(out, 'C.json'), 'utf8'));
 const diffs = [];
+if (A.status !== 0 || C.status !== 0 || R.status !== 0) diffs.push('a verifier run did not exit successfully');
+if (a.instances !== c.instances || JSON.stringify(a.globals) !== JSON.stringify(c.globals) || !a.globals)
+  diffs.push('all-instance mutable globals differ or are absent');
+try {
+  const left = format.readSnapshot(path.join(out, 'A-end.wasnap'));
+  const right = format.readSnapshot(path.join(out, 'C-end.wasnap'));
+  const byKey = new Map(right.map(ch => [ch.tag + '/' + ch.id, ch]));
+  for (const ch of left) {
+    if (ch.tag === 'META') continue;
+    const key = ch.tag + '/' + ch.id, other = byKey.get(key);
+    if (!other) { diffs.push(`continuation: missing ${key}`); continue; }
+    if (ch.tag === 'HOST' && ch.id === 'shared-heap') {
+      const compared = compareHeapChunks(ch, other);
+      verdict.continuationSharedHeapIdentityMapping = compared.mapping;
+      if (!compared.equal) diffs.push(`continuation: entire ${key} differs under checked identity bijection`);
+    } else if (!ch.data.equals(other.data)) diffs.push(`continuation: entire ${key} differs`);
+  }
+  if (left.length !== right.length) diffs.push('continuation: chunk count differs');
+  verdict.continuation = { chunks: left.length, instances: a.instances, globalsPerInstance: a.globals.map(g => g.length),
+    fullMemory: true, allGlobals: true, allHostParts: true };
+} catch (error) { diffs.push(`continuation: full endpoint unavailable: ${error.message}`); }
 if (a.memHash.join() !== c.memHash.join()) diffs.push(`memory hash ${a.memHash.join(':')} != ${c.memHash.join(':')}`);
 if (a.crossings !== c.crossings) diffs.push(`crossings ${a.crossings} != ${c.crossings}`);
 if (a.crossingDigest.join() !== c.crossingDigest.join()) diffs.push('import-crossing digest differs');
@@ -149,15 +171,10 @@ else {
     if (!o) diffs.push(`round trip: chunk ${key(ch)} missing in S'`);
     else if (ch.tag === 'HOST' && ch.id === 'shared-heap') {
       try {
-        const codec = require('../lib/snapshot/codec');
-        const { logicalSnapshotState } = require('../lib/snapshot/shared-heap-part');
-        const logical = chunk => {
-          const zero = chunk.data.indexOf(0);
-          const header = JSON.parse(chunk.data.subarray(0, zero));
-          const packed = format.decodeHost(chunk.data.subarray(zero + 1));
-          return codec.digest({ header, state: logicalSnapshotState(codec.decode(packed.json, packed.blobs)) });
-        };
-        if (logical(ch) !== logical(o)) diffs.push(`round trip: chunk ${key(ch)} differs under checked identity bijection`);
+        const compared = compareHeapChunks(ch, o);
+        verdict.sharedHeapIdentityMapping = compared.mapping;
+        if (!compared.equal)
+          diffs.push(`round trip: chunk ${key(ch)} differs under checked identity bijection`);
       } catch (error) { diffs.push(`round trip: chunk ${key(ch)} invalid: ${error.message}`); }
     } else if (!o.data.equals(ch.data)) diffs.push(`round trip: chunk ${key(ch)} differs`);
   }
@@ -175,3 +192,17 @@ if (flag('xlog') && diffs.length) {
 verdict.snapshotBytes = fs.statSync(snapFile).size;
 verdict.memHash = a.memHash; verdict.crossings = a.crossings;
 finish(diffs.length ? 'FAIL' : 'PASS', diffs.length ? { diffs } : {});
+
+function compareHeapChunks(a, b) {
+  const codec = require('../lib/snapshot/codec');
+  const { compareSnapshotStates } = require('../lib/snapshot/shared-heap-part');
+  const decode = chunk => {
+    const zero = chunk.data.indexOf(0);
+    const header = JSON.parse(chunk.data.subarray(0, zero));
+    const packed = format.decodeHost(chunk.data.subarray(zero + 1));
+    return { header, state: codec.decode(packed.json, packed.blobs) };
+  };
+  const source = decode(a), target = decode(b);
+  const compared = compareSnapshotStates(source.state, target.state);
+  return { ...compared, equal: codec.digest(source.header) === codec.digest(target.header) && compared.equal };
+}
