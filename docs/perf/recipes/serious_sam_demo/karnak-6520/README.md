@@ -17,3 +17,33 @@ If canonical paths are missing, recover the original authenticated bytes from th
 The compressed recipe is a recovery/discovery entry with `transport-host-and-native-shell` CPU scope. Generic engine-process integration is not claimed. Qualification and the custom fixed-interval instructions:u runner are identified separately in the [dated findings](../../../../re-notes/serious-sam.md). That record retains every raw failure and distinguishes source/module/engine identities. Historical6472's19.900898% gain applies only to its own pinned modules; no ARM64 or browser-FPS claim follows.
 
 The qualified exact border-record traversal reduces median instructions:u by3.395351719% across three interleaved C/V/null rounds on the pinned Node24.22.1 x64 modules; null displacement is+0.003269200%. Complete450-batch strict replay and native endpoints pass. The separate full-memory/all-global boundary proof covers the two-batch calibration. This is a source/module-specific instruction result, with actual native captures and all limits in the dated findings. Box bx_wkmsvr2q is verified archived after SHA backcopy.
+
+The6616 continuation authenticates this original e164 capture and all162
+compiler inputs of the published traversal control at6fe245335. Its exact
+magnification guard is confined to `$gl_sw_lod_sample`; checkpoint metadata and
+the snapshot SHA guard remain unchanged. Current C/V/null module pins,
+code-only compatibility, complete450-batch WARP/native states, caller/fault
+controls and measured results are recorded in the6616 dated findings and
+`scratch/runs/serious-sam-cpu-20261215T6616/`. This continuation does not relabel
+this recipe's original source or replace its immutable capture inputs.
+
+For6616 reproduction, use `pmu-plan.json`, `replay-modules.json` and the
+rehash/source-equivalence receipts in that run. Rebuild the control from
+`6fe2453355633db4bd88cf17665a007b4fab5ee0`; rebuild V with only the published
+`$gl_sw_lod_sample` guard (`owned-source.patch` / `publication-actual.diff`).
+The retained `source-view.cjs`, compile and prepare scripts recover the exact
+162-input build while excluding other physical worktree changes. Original
+capture module SHA starts40038e05; prepared current C is
+`7a3f44d0bcafecc8c467807f0319cf66650911fad5d30e7508116918405e7e01`,
+and prepared V is
+`9ce2eb90885d43bacb770097f047914dc767bc4dc688751f3825231ff77ffc00`.
+The original log module remains separate. Current C/V differ only in
+function8331; locals and every non-code section must match before crossbuild
+replay. Never update a checkpoint's source metadata to make it restore.
+
+Fresh6616 three-round C/V/N instructions:u medians are585212494299 /
+584033283618 /585203295520 on predictable Node24.22.1, V8 13.6, x64 EPYC:
+0.201501282% reduction, null-0.001571870%. The dated findings distinguish
+original calibration all-crossing proof, complete450 endpoints/native host
+proofs, shell V8/SM codegen and actual measured-engine native tiers. Replaying
+these inputs on another engine or source does not inherit these numbers.

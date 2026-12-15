@@ -993,3 +993,136 @@ Evidence and raw failures remain only in ignored
 `scratch/runs/serious-sam-cpu-20261215T6520/`. Closed duplicate snapshot payloads
 were removed only after complete chunk comparisons; byte-identical WARP segments
 are hardlinked. Full native images retain verified lossless gzip recovery.
+
+## 2026-12-15 — SeriousSamCPU6616 exact magnification LOD guard
+
+This continuation starts at published `6fe245335`, after the ordered
+border-record traversal. Original game binary, memory and input analysis is
+emulator compatibility/performance work inside the guest. The selected
+function is `$gl_sw_lod_sample`; software sampling still computes its original
+rho, then used to run the SIMD shader log2 polynomial unconditionally before
+asking whether LOD exceeded the MAG threshold. Prior traversal work did not
+remove that polynomial cost. A new complete450-mark predictable Node24.18.1
+profile of the current traversal control still places textured span and
+shader log2 among the largest exclusive leaves. This shared-host diagnostic
+is not an instruction or throughput measurement.
+
+The change skips only the pure polynomial when both ordered comparisons
+`rho>=0` and `rho<=0.5` hold. The caller only reads LOD at strict `>0` or
+`>0.5`, and inside that branch. For normal0<rho<0.5 the original exponent is
+at most-2; subnormal normalization keeps its corrected exponent at most-127.
+The normalized mantissa bounds rounded z to[0,0.5] and z² to[0,0.25]. Bounding
+all nine positive Horner coefficients by1 with every individual f32 round
+bounds the fractional term by1.9235860109329224. Even adding exponent-2 gives
+at most-0.07641398906707764. At rho0.5 original log2 is-1; both signed zeros
+yield-infinity. Replacing this dead comparison operand by0 therefore preserves
+all subsequent decisions. Negative nonzero, NaN and infinite rho execute the
+original log2. The helper has no loads, stores, mutable-global accesses,
+imports or guest FP-status changes. Original texture/descriptor loads, quotient
+and line/triangle gradient arithmetic remain before the predicate. No state is
+cached across a call or reentry; live texture, wrap, border, palette, mip and
+filter reads remain at their original sites.
+
+The new discovered unit regression instruments compiled production functions.
+It checks265 sampler cases, all8,388,607 subnormal mantissas and all8,388,607
+normal mantissas at exponent-2, signed zero, normal/minification thresholds,
+NaN payloads, infinities, negative forced rho and the original eager slot-load
+fault. The largest sampled normal log2 is-1.000000238418579. Original and
+candidate sampler decision records agree. The cost assertion fails on the
+original compiled sampler and passes on the candidate: rho0.25 eliminates one
+polynomial call. Nine existing GL caller fixtures pass C/V with complete
+recorded memory/global/FP/work comparison, including real shared mutation,
+reentry and eager border faults. The required Node24 flock build, caller and
+discovery checks pass. A fresh required Node24 build and RED/GREEN/caller/
+discovery repeat also pass at e65973595 after the unrelated CLI help fix; all
+162 compiler input hashes still match measured6fe. The newer tools source is
+kept separate from the pinned quiet measurement identity.
+
+The original6520 WARP remains an e164 capture, never relabelled as current.
+All34 recovery entries were rehashed. All162 compiler input hashes of the
+published6520 traversal candidate exactly equal6fe main. This establishes the
+current control module's source identity. The original source-bound checkpoint
+and module guard are unchanged; declared code-only crossbuild execution
+retains every non-code section and local layout. Only function8331 changes
+between this task's C/V. Full450 strict C/V/null replay passes the original
+FULL/END/GHASH,84,654,105 blocks,8,908 run calls and identical all512MiB/all5151
+prepared-global raw-word endpoints. Native C/V/null gameplay also passes the
+original24 non-META snapshot chunks, raw global save words, per-TID work,
+GPS/API/crossing counts and PNG MD5`75f8f9a83fd36d10139bcedd4834cff1`.
+Raw IEEE words for all99 floating globals per instance agree at all16,110
+call/return/throw observations of the two-batch calibration, with zero NaNs.
+The fresh two-batch full-memory observer also agrees at all16,110 crossings:
+complete512MiB and all globals per instance, SHA256
+`6f0dbb2f3be5a8f9a537d01bfe79b31ecbcacb4d6cf335a83b5be9bb623e41d7`.
+Its baseline remains the original e164 capture; its candidate includes published
+traversal plus this guard. This is separate from fresh current C/V/null
+full450 endpoints and raw-FP crossing proof. No source or checkpoint guard is
+rewritten. Fresh quiet-box measurements below determine the performance claim.
+
+Separate x64 shell captures pin V8 15.7.57 TurboFan and SpiderMonkey158 Ion.
+Function8331 grows7808→8320 and1382→1423 native bytes respectively. V8's stack
+reservation grows240→248 bytes; SpiderMonkey keeps64. Ion shows two ordered
+comparisons, AND and a conditional call to original function10235 after the
+original rho call8328. These shell captures are separate from the actual
+predictable Node measurement engine/tier. All native bytes and commands are
+retained with verified gzip recovery.
+
+Evidence is only in ignored `scratch/runs/serious-sam-cpu-20261215T6616/`.
+GL6460 transforms/single-producer locking, foreign D3D6456 generation/partial
+upload WIP, generic Spelunky uops, renderer defaults and deployment are outside
+this owned change. No ARM64 or browser-FPS claim follows.
+
+Fresh quiet fixed-work instructions:u on owned x64 AMD EPYC4-core box
+`bx_4h34u6sw`, Node24.22.1 / V8 13.6.233.17-node.58, uses the original
+branch-clock marks19251..19701 and complete450 workload. All nine qualified
+samples are retained, ordered C/V/N, V/N/C, N/C/V. Each proves the actual
+Node target PID/start identity, real five-byte enable/disable ACK, positive
+identical enabled/running durations, all memory/global endpoints and original
+END/FULL/GHASH. No sample is dropped or corrected.
+
+| Arm | Median instructions:u (three repeats) |
+| --- | ---: |
+| Current traversal control | 585,212,494,299 |
+| Magnification guard | 584,033,283,618 |
+| Entry-NOP null | 585,203,295,520 |
+
+Reduction is **0.201501282%**, versus null delta **-0.001571870%**. The largest
+within-arm range is0.007432426%; the variant beats both C and N in every
+interleaved round. These satisfy the rule recorded before box allocation.
+This is a modest net full-route instruction saving; it does not eliminate
+the entire shader/log2 profile category. Fallback comparisons and larger
+native code remain costs, and no universal minification-workload improvement
+is claimed. Earlier6520/6472 gains remain separate source/module results.
+
+The authority for ranking is the fresh unmeasured profile from this same
+predictable Node24.22.1 engine and complete450 mark window: textured span
+38.7954%, stage combine7.7965%, shader log2 7.2026%, x87 memory-read helper
+5.7686%, bilerp3.6121% and border sampler3.5381% exclusive samples. These
+sample weights differ from the shared-host diagnostic and are not invocation
+counts, removable instruction fractions or speedup predictions.
+
+Actual matching Node target captures contain Liftoff1792→1856 bytes and
+TurboFan5056→5248 bytes. TurboFan retains its176-byte stack reservation.
+After original gradient/sqrt work, two ordered comparisons and TEST at
+0x5d9..0x5fa skip the inlined original log2 region0x600..0x809. This directly
+shows why the bounded path removes polynomial work despite larger code.
+Both tiers are captured in separate matching-engine fixed-work runs; this is
+not per-instruction tier attribution inside the PMU run. The separate jsvu
+V8/SpiderMonkey sizes above remain separate engine evidence.
+
+All unique quiet evidence was SHA-backcopied before stop. The independent
+watchdog, keeper and allocation helper actually joined with both EOFs; all
+remote target processes are proved absent. Box bx_4h34u6sw was verified
+ARCHIVED at11:25:58.417UTC, stop receipt`stop_f12324c2e0ce2e26`, fixed
+TTL6900s/expiry13:01:32.917UTC. The create response and later canonical box
+receipt differ by437ms in creation time; both raw responses are retained.
+The local audit closes29 native scopes,4692 recorded PIDs absent and five
+Worker logs with no missing exits or terminate joins.
+
+The expected old-cost RED is retained. An unselected lossless native-XOR
+storage experiment saved no space, so all original gzip images were kept.
+Publication-controller preparation initially selected the system Node20
+execPath; a dispatcher correction before admission made every build and test
+actual Node24. No failed/unknown game runtime, stale producer endpoint or
+archived benchmark box was reused. Complete raw evidence and limitations are
+sealed in this run's result.json after publication and ownership release.

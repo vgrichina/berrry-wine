@@ -3699,7 +3699,18 @@
       (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c)) (local.get $unit))
       (f32.convert_i32_u (local.get $w)) (f32.convert_i32_u (local.get $h))
       (f32.convert_i32_s (local.get $x)) (f32.convert_i32_s (local.get $y))))
-    (local.set $lod (f32x4.extract_lane 0 (call $d3d_shader_vm_log2 (f32x4.splat (local.get $rho)))))
+    ;; The existing pure log2 cannot exceed either MAG threshold for
+    ;; finite rho in [0, 0.5]. For 0<rho<0.5 its exponent is <=-2;
+    ;; bounding all positive Horner coefficients by 1, with each f32 round,
+    ;; bounds the fractional term below 1.924. At 0.5 log2 is -1;
+    ;; either signed zero yields -inf. The following strict comparison is
+    ;; therefore false. Keep every original load and quotient operation;
+    ;; negative, NaN and infinite rho still take the original IEEE path.
+    (local.set $lod (if (result f32)
+      (i32.and (f32.ge (local.get $rho) (f32.const 0))
+               (f32.le (local.get $rho) (f32.const 0.5)))
+      (then (f32.const 0))
+      (else (f32x4.extract_lane 0 (call $d3d_shader_vm_log2 (f32x4.splat (local.get $rho)))))))
     (local.set $linear (i32.and (local.get $flags) (i32.const 1)))
     ;; GL1.1 3.8.2 c=1/2 for linear MAG and nearest-in-level mip MIN.
     (if (i32.and (local.get $linear) (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
