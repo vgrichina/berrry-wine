@@ -12,7 +12,7 @@ Evidence root: `scratch/runs/deus-ex-profile-20261215T6308/` (called `D` below).
 
 The ONE initial strict-SSH pull fetched origin/main and failed its shared-tree merge on foreign `lib/host-imports.js`. No foreign file was repaired or adopted. The fetched origin/main resolved to **9c0edee3e2f164280c2ee71d05bd5a90692e4512**, which was used to create the ONE owner-authorized detached worktree `D/worker-tree`. This pin was resolved at task start, not inferred from an older retained module. Subsequent upstream changes are not the profiled build. Publication can merge later upstream documentation without changing that fact.
 
-Node **24.18.1**, SHA-256 `f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`, ran the required `WINE_WAT_NAMES=1 flock /tmp/wine-build.lock bash tools/build.sh`: **PASS**, including build gates. Compiler SHA `eb548f38d58f0377c002d327c8a3a45bd980961a41a396d50432d6b25c64f7a5`; build-script SHA `780130196bddc52d54aa5a1eb8d1561a95a591eb4317bb307525ddf638e02677`. The cross-CPU build-budget warning was a warning, not a gate failure. Full log: `build.log`.
+Node **24.18.1**, SHA-256 `f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`, ran the required `WINE_WAT_NAMES=1 flock /tmp/wine-build.lock bash tools/build.sh`: **PASS**, including build gates. Compiler SHA `eb548f38d58f0377c002d327c8a3a45bd980961a41a396d50432d6b25c64f7a5`; facts build-identity digest `780130196bddc52d54aa5a1eb8d1561a95a591eb4317bb307525ddf638e02677`; actual tools/build.sh SHA `40b14cce829f663f0bdb414bd974c8f944a406c9ddd96f4d7ffc308265ffb82d`. The cross-CPU build-budget warning was a warning, not a gate failure. Full log: `build.log`.
 
 | retained artifact | bytes / identity |
 |---|---|
