@@ -35,6 +35,13 @@
       "baseSHA256": "e0d5fc3347f528e7cab1e384ace93c6feb192aefc4cbd68f63126c09a9746296",
       "sha256": "b253c5c704c799aae1104290c4ebe3bdf68bb59f0bf30e9a64b0ce60cb2068aa",
       "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f6ac09f112be409a1c8fc1cb13b7f53645af39186d4196cf1773e248c53ad421",
+      "sha256": "532c1848a6f1ae4517d4ab4d6e002af554e973050ef7b3c6bf34dfa40f37220c",
+      "reason": "2026-12-14 release-elma: WasmHost.stop() reads the input-idle scalar only when the SharedArrayBuffer global exists. On a page that is not cross-origin isolated the bare instanceof threw a ReferenceError and aborted every stop(), so a failed launch never showed its error card (test-web-direct-launch 5 FAILs). Guard only; same read, same order, no callback, frame, scheduling or lifetime change."
     }
   ]
 }
