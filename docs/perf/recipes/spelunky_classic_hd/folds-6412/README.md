@@ -25,3 +25,23 @@ This earns a **new** current-main result. Record the actual source/module/media/
 Exact 6412 recovery uses `scratch/runs/spelunky-cpu-20261215T6412/`: `verify-hd-default-control/verdict.json` names the stock-control snapshot, `replay-plan.json` pins complete gzip WARP segments and prepared modules, and `candidate-chain-archive.json` plus `owned-supporting-code-archive.json` identify rejected source patches. The stock and variant WASNAP compressed bytes are losslessly delta-archived in `current-hd-snapshot-archives.json`; retain its common-control base and verify the reconstructed original SHA/length before loading. `quiet-production-archive.json` and `recovered-stock-production-archive.json` record exact gzip recovery for completed benchmark productions; verify each original production pin before analysis. These ignored binaries/evidence are not in Git. If they are pruned, use this route to re-earn new artifacts and qualify them afresh.
 
 Each original capsule requires own-source FULL 512 MiB/originalGHASH and all mutable globals through complete END, including trailing writes after MARK. Cross-source comparison additionally checks the full guest projection, register/FP images, HOST, complete API sequence, actual per-instance Win32 thread work, presents and PNG. Compiler/private-store differences and raw step bounds are retained; they are not counter-reset or blanket-inertness exemptions. Classic's active music instance is Win32TID3/internal2; HD's active audio instance in this route is Win32TID2/internal1.
+
+## CPU6596 review, 2026-12-15
+
+Keep this recipe on its original CPU6412 source and `game-preparation`
+classification. CPU6596 verified the retained media and complete original
+common-mask C/V replay END/FULL/GHASH for attribution diagnostics only. Every
+HD instance starts and ends with zero DFOLD counters; the Delphi caller
+experiment supplies no HD helper-coverage evidence. Its corrected v2 fails a
+real host-state equality check in the Classic fixture, so no HD candidate
+capture or quiet timing was started. Five old presents remain insufficient;
+there is no new current-main window, flag activation or claimed speedup.
+
+The patch/modules and source-specific facts are pinned in
+`scratch/runs/spelunky-cpu-20261215T6596/candidate-v2-archive.json`.
+`causal-review.json` pins original capsules and paired TurboFan/Ion captures;
+`natural-observer-proof.json.gz` retains actual COM and production Send-frame
+observations. The [Classic recipe's CPU6596 recovery note](../../spelunky_classic/folds-6412/README.md)
+describes the strict negative and future fresh-producer requirements. No old
+snapshot/global ordinal may be migrated to current source. CPU6596 box,
+state, expiry and stop receipt are null; CPU6412's archived endpoint stays closed.

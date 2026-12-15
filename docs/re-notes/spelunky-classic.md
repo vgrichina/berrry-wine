@@ -3767,3 +3767,111 @@ and [HD preparation](../perf/recipes/spelunky_classic_hd/folds-6412/README.md)
 retain earned routes and recovery instructions. They deliberately remain
 `game-preparation`: these 18/five-present windows do not meet the canonical
 measurement-window policy. Re-earn current-main identities before reuse.
+
+## 2026-12-15 CPU6596: caller-integrated fold rejected at the host-state gate
+
+No optimization or DFOLD flag activation landed. This is a bounded negative
+compatibility experiment, not a new performance measurement. All helper,
+input and memory analysis concerns original guest programs inside the emulator.
+
+CPU6596 first verified CPU6412's sealed inputs, source/layout, media and six
+paired native captures. New instruction-sampling diagnostics replayed the four
+original Classic/HD common-mask C/V capsules through their complete original
+END/FULL/GHASH with exact own-source state. These remain **4bb8cd7f** short
+assays, not current-main gameplay or canonical measurement windows. Their
+`instructions:u` samples were gathered on the busy ops box for attribution
+only, with exact five-byte perf ACKs; they provide no final timing comparison.
+
+The transition is caller → program admission/entry → `$uop_dfold` admission →
+`$dfold_run` → caller continuation/return program. A declined service previously
+returned to the threaded helper and validated again. CPU6412's recovery patch
+avoids that second validation but adds standalone service heads, ordinary-entry
+marker checks and retention machinery. Paired optimizing native code confirms
+that added structure: Node24 TurboFan `$uop_dfold` grows 2240→2688 bytes and
+29→36 static calls, `$dfold_run` 18048→19136 bytes and 279→315 calls;
+SpiderMonkey C158 Ion gives 451→487/4→5 and 2963→3929/90→126 respectively.
+`$uop_ret_chain` is unchanged in both engines. These static counts are not
+executed-call counts or a measured explanation of the entire regression.
+
+Actual Classic whole-window samples across all guest instances place
+`$uop_fast` at 23.03% self and the software
+renderer among the largest consumers. `$uop_dfold` self is only 0.05% control
+and 0.07% old variant; inclusive ancestry is 0.97%/2.08%, with different fold
+coverage and possible stale frame-pointer ancestry. Entry self is 0.78%/1.11%.
+Main threaded-uop entries fall 184967→139928, but the active music instance
+rises 638235→813585 while executing no folds. This supports investigating
+caller coverage without universal entry checks; it does not establish that
+all lost instructions came from validation, nor that more folds guarantee a win.
+
+The one new candidate keeps recognized Delphi CALLs inside the caller when
+`uc_nocall` retries would otherwise cut them. It uses existing in-region DFOLD
+emission and return continuation, plus native partial/untouched-decline recovery
+that validates once. It adds no standalone helper program, generic CALL/RET
+link change, ordinary-entry marker or GM evaluator extension. The source pair
+is pinned to **8d1d0dc9dec8999e51a44f52c1a33519696dd7c8**, through a Git-backed
+read overlay that excludes foreign/frozen WIP. Both modules have identical
+all-global declarations/initializers, allocated layout, and data segments.
+The first experiment accidentally inherited CPU6412's default-mask activation;
+its raw evidence is retained and excluded. Corrected v2 leaves the default
+unchanged and explicitly sets **0x766ffdb7 in both arms**. No stock/common
+comparison is used as a source gain.
+
+A large second callee forces the real compiler retry. Across 100 callable
+Delphi cases, v2 gains native service coverage in 78 cases and agrees on
+registers, EIP, flags, retired guest blocks, stack/buffer and raw FP state at
+**14,157 budget cuts**. The unchanged-source RED control fails the added
+coverage requirement. This is coverage/architectural evidence, not acceptance.
+
+The stricter proof compares all **512 MiB** and every mutable global at ten
+cuts without resets, normalization or a private-state mask. It retains every
+raw differing byte span and global word. Memory inequalities are confined to
+seven declared compiler/cache regions, including the fixed threaded cache;
+58 unequal global names are classified individually in the retained report.
+Live state is not equal: at the budget-3 decline/continuation cut inside the
+natural CopyRecord CALL/fold/return fixture,
+control/variant leave **steps 253/254**, and previous-caller history is
+**0x0040674c/0x009a0000**. All three production Send frame source methods save,
+serialize and restore those distinct raw bounds. Actual production
+`ComGuestContinuation.invoke` returns the same result and preserves the
+253/254 difference. Production `host._exitSiteText` prints the different caller
+before the callback. These are real host consumers, so a generic “private
+scratch” exemption would be false. The Send check exercises the actual frame
+methods, not a full SendMessage/vblank integration. This is a decisive failure
+of the requested strict host-state equality gate; no changed-game-output bug
+or eventual guest fault is inferred.
+
+A fresh current-source Classic boot reached batch 25040 before an incoming
+SIGTERM whose sender remains **UNKNOWN**; it produced no snapshot, PNG or
+qualified active window. The finite scope closed with both EOFs and no leaked
+child, without its own RAM/disk/deadline guard firing. It was not resumed or
+queried through an old endpoint. Coordinator diagnosis also found no sender
+proof. Its four created Workers have no JavaScript exit/join receipts after
+the forced process retirement; it is a failed scope, not a joined successful
+producer. Capture cost has therefore not been established as a producer bug.
+No range/purity workaround was introduced, no old snapshot/global ordinal was
+migrated, and no new canonical Classic or HD window was earned. The 237
+retained media pins match, but that alone does not qualify a new window.
+
+Exactness failed before candidate native/quiet qualification. No quiet box was
+created (box/state/expiry/stop receipt: **null**), no current-source C/V/N PMU
+batch ran, no per-app flag was activated, and no speedup is claimed. The
+[preparation recipe](../perf/recipes/spelunky_classic/folds-6412/README.md)
+remains preparation only. Recoverable patch, modules, original-capsule profiles,
+raw negatives and observer/state reports live in
+`scratch/runs/spelunky-cpu-20261215T6596/`; see
+`candidate-v2-archive.json`, `caller-integrated-v2.patch`,
+`causal-review.json`, `natural-observer-proof.json.gz` and
+`state-classification.json.gz`. CPU6596's `result.json` is sealed last.
+
+Focused Node24 checks pass on both actual C/v2 modules: the existing Delphi
+suite (native/partial/fallback, aliases/refcounts, malformed RTTI and SMC),
+24-value static FTOL, and x87 NaN/fault differentials with default and
+`--no-liftoff` compilation. The first full Delphi-suite attempt used stub host
+imports and failed shared-reader observations on unchanged control; that
+harness negative is retained, and the corrected checks use real host imports.
+No tracked regression test or production code changed. A new full build was
+not required for this documentation-only negative publication; compile-only
+C/v2 modules and focused checks are not relabeled as a full build.
+Both app registrations and existing test discovery pass; both preparation
+recipes validate and are correctly refused as canonical measurements. The
+closure audit finds all 93 tracked/receiver PIDs absent across 23 closed scopes.

@@ -25,3 +25,31 @@ This earns a **new** current-main result. Record the actual source/module/media/
 Exact 6412 recovery uses `scratch/runs/spelunky-cpu-20261215T6412/`: `verify-classic-default-control/verdict.json` names the stock-control snapshot, `replay-plan.json` pins complete gzip WARP segments and prepared modules, and `candidate-chain-archive.json` plus `owned-supporting-code-archive.json` identify rejected source patches. The earned stock-control WASNAP remains in `verify-classic-default-control/S.wasnap`. `quiet-production-archive.json` and `recovered-stock-production-archive.json` record exact gzip recovery for completed benchmark productions; verify each original production pin before analysis. These ignored binaries/evidence are not in Git. If they are pruned, use this route to re-earn new artifacts and qualify them afresh.
 
 Each original capsule requires own-source FULL 512 MiB/originalGHASH and all mutable globals through complete END, including trailing writes after MARK. Cross-source comparison additionally checks the full guest projection, register/FP images, HOST, complete API sequence, actual per-instance Win32 thread work, presents and PNG. Compiler/private-store differences and raw step bounds are retained; they are not counter-reset or blanket-inertness exemptions. Classic's active music instance is Win32TID3/internal2; HD's active audio instance in this route is Win32TID2/internal1.
+
+## CPU6596 review, 2026-12-15
+
+This recipe retains CPU6412's source identity and preparation classification.
+CPU6596 verified all 237 retained media pins and replayed the original
+common-mask C/V capsules through complete original END/FULL/GHASH for diagnostic
+profiling. It did **not** earn a replacement current-main window. Its separate
+8d1d0dc9-source Classic boot ended at batch25040 on an incoming SIGTERM with
+unknown sender, before producing the requested snapshot. Do not retry that
+scope/endpoint or treat it as recovered gameplay. A future fresh producer needs
+independently managed finite custody with tested cancellation, both EOFs and
+actual Worker joins, plus a newly earned/verified snapshot and representative
+active input/window. Eighteen old presents remain insufficient.
+
+The caller-integrated fold v2 is rejected on actual host-state observation,
+not timed: natural steps253/254 survive production Send frame save/restore
+and an actual COM callback, and caller diagnostic text differs. Neither its
+source patch nor DFOLD activation is enabled. Both modules explicitly used
+common0x766ffdb7; no stock/source gain is inferred. Recovery lives in
+`scratch/runs/spelunky-cpu-20261215T6596/`: `candidate-v2-archive.json` pins
+Git8d1d0dc9, `caller-integrated-v2.patch`, modules and pure transformation scripts;
+`v2-source-isolation.json` checks identical initializers/layout/data;
+`state-v2b-proof.json.gz` retains every raw full-state inequality;
+`natural-observer-proof.json.gz` and `state-classification.json.gz` qualify the
+negative. `causal-review.json` pins original capsules and paired native code.
+Some closed diagnostics are losslessly gzipped; `closed-compaction*.json`
+and the complete `gzip-recovery-inventory.json` record recovery hashes.
+No CPU6596 quiet box or final perf result exists.

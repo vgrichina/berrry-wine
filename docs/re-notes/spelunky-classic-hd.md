@@ -436,3 +436,44 @@ CPU6412 section in [the Classic note](spelunky-classic.md), the reusable
 and ignored run `scratch/runs/spelunky-cpu-20261215T6412/`. The recipe remains
 `game-preparation`; five presents do not satisfy the canonical measurement
 window. No optimization or private-hash-policy change is enabled.
+
+## 2026-12-15 CPU6596: no HD fold execution; new caller candidate rejected
+
+No optimization, DFOLD activation or new HD speedup landed. CPU6596 verified
+CPU6412's sealed replay/native identities and the retained media, then gathered
+fresh diagnostic instruction samples from the **original 4bb8cd7f capsules**.
+All four Classic/HD common-mask C/V replays preserve their own complete
+original END/FULL/GHASH. These five-present HD assays remain preparation,
+not current-main active gameplay or a canonical performance window.
+
+HD is a GameMaker Studio 1.4 C++/SSE2 runner. All three instances have zero
+DFOLD counters at both original capsule boundaries. Whole-window sampling
+across all guest instances instead
+finds `$uop_fast` 18.09% self, software shader/output work among the largest
+consumers, and `$uop_run` 3.59% control/4.14% old variant; no executed DFOLD
+service appears. The busy-box samples are attribution only. The unchanged
+return-chain native body and larger entry/validator bodies in paired
+TurboFan/Ion captures cannot be presented as an HD helper-fold gain.
+
+The new experiment is confined to recognized Delphi CALLs within caller
+regions and single-validation native recovery; no generic link work or HD
+GML/SSE fold was added. Corrected source-isolated v2 at **8d1d0dc9** keeps the
+same defaults, layout, data and explicit common mask in both arms. It improves
+coverage in 78/100 synthetic Classic caller cases and passes 14,157
+architectural budget cuts, but fails the stricter host-state gate: a natural
+budget-3 decline/continuation cut in a CALL/fold/return fixture leaves
+steps253/254 in actual Send frame methods and
+across a real COM callback, and production caller diagnostics differ. All raw
+512-MiB/global inequalities are retained and classified; no bound/history
+mask is accepted. See the [CPU6596 Classic section](spelunky-classic.md) for
+the causal evidence and its limits. This proves a strict qualification failure,
+not a changed HD output or measured HD regression.
+
+No new HD gameplay capture, candidate quiet C/V/N run, or candidate paired
+native qualification was attempted after the exactness failure. The separate
+fresh Classic boot closed on an unknown incoming SIGTERM before its requested
+save; neither that failed scope nor CPU6412's archived box was retried.
+Box/state/expiry/stop receipt for CPU6596 are all **null**. The
+[HD recipe](../perf/recipes/spelunky_classic_hd/folds-6412/README.md) remains
+`game-preparation`; the HD performance objective is open. Evidence is in
+`scratch/runs/spelunky-cpu-20261215T6596/`, with `result.json` sealed last.
