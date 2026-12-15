@@ -511,3 +511,95 @@ watchdog/stop receipt all null). No full build is claimed: only the named canoni
 compiler stage passed, and this publication changes documentation only. The CPU
 optimization assignment remains unfulfilled; no gain or equivalence claim.
 Evidence: scratch/runs/serious-sam-cpu-20261215T6408/ (result.json sealed last).
+
+
+## 2026-12-15 software GL duplicate lookup candidate (6440; WIP)
+
+Implemented, but **not committed or performance-qualified**: the exact
+`gl_sw_lod_texel` miss path selects the existing border or prepared Direct3D
+sampler after its first ordered 2D-border-record search. It no longer calls
+`gl_sw_sample_prepared`, which would repeat that same search. The hit path is
+unchanged. No persistent cache, surface lifetime assumption across calls, guest
+store, sampler policy or uop registration changed. LOD callers supply resolved
+address modes (1, 3 or GL_CLAMP), so the general dispatcher's 1D/LOD sentinel
+branches are unreachable here. Between the search and sampling, the original
+metadata/palette getters perform synchronous reads on the admitted live texture
+and palette wrappers; they neither yield nor invoke guest texture mutation. The
+same getters remain in the same argument order, with their original access
+faults. This is emulator compatibility/performance work; original-game input
+and memory inspection serve only that purpose.
+
+The tested source-isolated base is b9cd668abf7267faa84aa454c7ae05ebe5725dcd,
+plus only the owned GL edit for V. This is not a later private-arena or Spelunky
+candidate. The maintained structural qualifier admits the named C/V modules as
+`named-code-only`: only function8321 changes, with identical local declarations
+and every non-code section. The earlier helper-extraction prototype is separate
+superseded evidence. The final direct-call implementation passed the locked
+full tools/build.sh under Node24.18.1, WAT checks and caller checks.
+
+New uncommitted tests are test/test-gl-known-border-lookup-6440.js and
+its test/helpers/gl-6440-fixture.cjs instrumentation helper. The helper adds only
+test exports and per-instance counters to the actual compiled sampler. Original
+code is RED at the repeat-lookup assertion; V performs one search per sampled
+LOD texel. The independent literal pixel cases exercise mip filters, wraps,
+palette alpha and invalid backing access traps. The test samples22528 LOD
+texels; old code with the explicit measurement-only allowance and V end with
+identical full536870912-byte memory and all5148 original mutable globals.
+Existing software-mipmap, rank-one6228, nonmip6240 and line6268 fixtures pass
+both arms, with matching complete memory/main-instance mutable-global digests.
+Their literal oracles also cover 1D/2D, two texture units and image borders.
+These synthetic fixture comparisons do not supply original-game, all-instance
+host/audio/scheduler qualification.
+
+Native captures use V8 15.7.57 TurboFan and SpiderMonkey C158.0 Ion on Linux
+x86-64. The LOD texel body grows2112→3904 bytes in V8 and445→677 in SM; SM's
+stack allocation changes0x90→0x80. The old SM body calls the generic prepared
+sampler; V directly chooses the existing border/prepared sampler after its
+single record search. Larger inlined V8 code is not proof of a CPU improvement.
+No ARM64/M1 capture or GPU performance claim is made. CLI software OpenGL does
+CPU rasterization; a GPU-stream presentation bridge is not a hardware GL
+executor. The old6408 menu profile is not representative gameplay evidence,
+and registered uop:false remains the conservative original setting.
+
+Before any game, detached/owned-keeper controls proved a healthy32-second child
+and real Worker join, intended SIGTERM cancellation with its handler intact,
+and parent-exit pdeathsig cleanup. The parent-exit control proves process absence,
+not normal EOF/retirement. The native phase wrapper separately preserves child
+exit7 and SIGTERM143 instead of reporting success. All scopes retain fixed
+bounds and actual stdout/stderr EOF and close observations.
+
+A different ordinary producer loaded the healthy6317 menu snapshot under its
+original876d4259 source/module. Enter selected New Game/Normal; it reached world
+texture/model loading and saved a quiet loading7582 snapshot. It then closed
+normally with native0, actual both EOFs and four Worker exit/terminate joins.
+That loading snapshot is not gameplay and has not passed maintained restore
+verification. A loading CPU sample was idle and is explicitly unusable.
+
+A separate b9cd named-module boot reached Information1000. My attempt to close
+it for a peer build used the wrong envelope, cmd:snapshot-save, producing the
+known unknown-input error. That scope was closed. An offline control using the
+actual pinned CLI parser, snapshot dispatcher and command queue then proved the
+old envelope RED and action:snapshot-save ACK. The coordinator explicitly
+admitted one repaired ordinary producer; no old endpoint was contacted. It
+reached the intro at6002 and acknowledged Enter down/up through6004. The next
+300-batch step exceeded its fixed120-second ACK deadline at05:21:49 UTC.
+Completion is UNKNOWN. Controller/native parent exit1, actual child close0,
+both EOFs and its two Worker exit/terminate joins establish cleanup, not the
+missing step result or gameplay. No deadline was extended and that scope is
+closed without another attempt. The earlier6408 unexplained SIGTERM remains a
+separate cancellation with no sender explanation inferred here.
+
+Consequently no representative gameplay profile, verified gameplay snapshot,
+reusable gameplay perf-suite entry, original C/V/N full guest/audio/scheduler
+proof, complete gameplay WARP or quiet interleaved instructions A/B was earned.
+No gain is claimed and the production change plus tests remain shared-tree WIP;
+this publication records the result only. No Boat box was created: box id,
+state, expiry, watchdog and stop receipt are null. Spelunky6412, arena6420,
+frozen6360 and other owners' work were preserved.
+
+Evidence and recovery: scratch/runs/serious-sam-gl-cpu-20261215T6440/ contains
+source-view configs/audits, exact owned patches, compiler facts/modules,
+code-only-compatible.json, test-final-results.json, native2-captures.json,
+native-analysis.json, synthetic lifecycle/schema controls and closed producer
+receipts. result.json is sealed last. The candidate must earn actual gameplay
+and the required quiet comparison before it can be landed as an optimization.
