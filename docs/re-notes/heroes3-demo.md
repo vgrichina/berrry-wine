@@ -1357,3 +1357,21 @@ Main Worker slices went from 64–68 to 66–94 per second, with slice p50 uncha
 Real Safari was not driven. The owner's Safari was left alone, so the WebKit numbers come from Playwright's WebKit 26 build.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): adventure map, hero walking: median 6.2 fps, p10 5.2; guest 91 ms/present, rpcWait 146 ms/s, main only 556 ms/s, so game/RPC-paced rather than interpreter-bound. Not ready.
+
+## Adventure-map pacing: what the 6 fps is (2026-12-14, h3-pacing)
+
+Run: `scratch/runs/20261214T2205Z-h3-pacing` (disasm/, box/, browser-*/). M1 Chrome 158 headful, Threads.
+
+The adventure map's frame rate is set by the game, in three separate loops. Rates for real Win98 come from the disassembly.
+
+| state | game loop | designed rate | browser, base (load < 10) |
+|---|---|---|---|
+| idle | anim tick 0x407aa8: `timeGetTime - [0x5fbcc8]`, then a full redraw (0x40e090 + blit 0x5903d0). The deadline moves by `max(180, late)` (`cmp eax,0xb4` at 0x407b49). | 5.55 fps | 5.71 fps; 2.83M blocks and 111 ms of guest slice per present |
+| walk | 0x474805: speed index [0x5fbb3c] (forced to 2), step S=[0x5b68e0+i*4]=10 px, delay D=[0x5b68f4+i*4]=50 ms, 32/S=3 substeps a tile. The deadline is set *before* the redraw (0x47484b), so a substep takes max(50 ms, draw). | 20 fps | substep about 68 ms median (15 fps): draw-bound |
+| pan | 0x418a99: steps every 70 ms (0x46) through [0x5ef7f0] | 14 steps/s | 70 ms steps; 30 presents/s, 25 uploads/s |
+
+- **The sweep's 6.2 fps was the idle tick.** The fps-sweep play was a click every 4.5 s, so most of it was the 180 ms idle animation, which is correct. Real Win98 draws the idle map at 5.5 fps too.
+- **Walking is the only state below design.** It runs at about 15 fps instead of 20, so a walk takes about 1.35x as long as on a fast PC. That is interpreter draw cost (0x40e4e0 map traverse + blit), not a wait.
+- **PALF (`?uop-opt2=0x39`, §56 bit on top of the default 0x19) does not touch the walk.** On the box the walk window reported `palette-span32=0 palette-counted=0`. Pan is already game-paced (30 fps on the PALF arm too), so PALF cannot raise it either. PALF numbers were taken at load 20-50, so they show behaviour only, not timing.
+- **Host overhead found and fixed.** In Threads mode each final LeaveCriticalSection made a synchronous `cs_released` round trip to the page. H3's wait loop takes the cursor-manager section every poll (0x4e390e), so that was about 3,000 RPCs a second, 125 ms/s of rpcWait, and every answer was 0. A worker-backed ThreadManager never hands off a section (`criticalSectionReleased` returns 0). GuestThreadHost now marks `cs_released` constant 0, so the Worker answers it without a round trip. Idle results: rpcSync 3,277 → 217 /s, rpcWait 125 → 23 ms/s, idle fps unchanged at 5.65 (it is game-paced). This saves CPU on the main thread and the page thread, not frames.
+- **What would move walk fps:** cheaper map redraw (µop tier on 0x40e4e0's traverse and the 608x544 blit). No timer, wait or Win32 pacing fix applies: the deadline and wait loop behave as on Win98.

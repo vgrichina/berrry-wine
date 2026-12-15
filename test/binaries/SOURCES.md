@@ -592,6 +592,42 @@ Microsoft DLLs are covered by the redist terms in the next section.
 Publishing remains the project owner's decision; until then the files are
 ignored by git and the app stays local-only.
 
+## Cave Story, English (`candidates/cave-story-en/`, local only)
+
+Source: cavestory.org's download page
+`https://www.cavestory.org/download/cave-story.php` ("English translation by
+Aeon Genesis (pre-patched)") links
+`https://www.cavestory.org/downloads/cavestoryen.zip`, fetched 2026-12-14
+(1,136,575 bytes, SHA-256
+`aa87fa30bee9b4980640c7e104791354e0f1f6411ee0d45a70af70046aa0685f`, SHA-1
+`aa9aca14e95914acc9799b651b5f5bd21847edb1`). Reproduce with
+`node tools/fetch-candidate-corpus.js --id=cave-story-en`, which pins the
+SHA-1 in `test/candidate-corpus/manifest.json`, unzips the stored archive
+(442 entries, 4,517,009 bytes) and writes
+`.wine-assembly-browser.json` for its `CaveStory/` tree. That tree is Pixel's
+1.0.0.6 engine with the Aeon Genesis English scripts and graphics:
+`Doukutsu.exe` (1,478,656 bytes, dated 2005-06-27, SHA-256
+`fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218`; the
+Japanese `cave-story` exe is
+`e02cc98f5914ec80abe2b6190cf158b889db08ae3fa3eb8074283495e8ad770b`),
+`DoConfig.exe` (SHA-256
+`03f3c73a36920e8148a7d683f2f9ef0e5d6a14f32ab6ec59446919228012324f`, never
+run), `OrgView.exe` (SHA-256
+`07bbca123dcb5ea5a32437ec87d291016de8894c07a27830f713cc8b9cecbf9f`, never
+run), a `Config.dat` that selects Courier New, `data/`, the English
+`Manual/` and `Readme.txt`. App id `cave_story_en`, local-only
+(`LOCAL_CANDIDATE_APPS`). Details in
+`docs/re-notes/cave-story-english-20261214.md`.
+
+**Terms.** Cave Story (Doukutsu Monogatari, (C) Studio Pixel 2004) is
+freeware; the bundled `Readme.txt` says "This program is freeware" and names
+both Studio Pixel and Aeon Genesis. Aeon Genesis distributes its translation
+patch for free with no written licence, and cavestory.org hosts the
+pre-patched build. Neither grants an explicit redistribution right.
+Publishing it (adding it to `DESKTOP_APPS` or to the deploy allow-lists in
+`tools/deploy-berrry.js`) is the owner's decision; until then the files stay
+ignored by git and the app stays local-only.
+
 ## Desktop publish decisions 2026-12-14
 
 The owner moved the seven games the 2026-12-14 M1 Chrome Threads fps sweep
