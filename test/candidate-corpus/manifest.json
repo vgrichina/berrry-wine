@@ -2725,6 +2725,99 @@
       }
     },
     {
+      "id": "elasto-mania-sw",
+      "name": "Elasto Mania (shareware)",
+      "kind": "game",
+      "version": "1.11a shareware (Wise installer, files dated 2000-10-20)",
+      "executables": [
+        "Elma/Elma.exe"
+      ],
+      "sourcePage": "https://moposite.com/info_games_elma.php",
+      "license": "shareware; bundled Readme.txt: 'Elasto Mania is distributed as Shareware. You are welcome to distribute this game freely, give it to your friends or upload it to the Internet as long as you don't change it in any way.' Keep the installer and files unchanged.",
+      "packages": [
+        {
+          "url": "https://moposite.com/programs/elma111a_share.exe",
+          "sha1": "87662bc3d60e4200ceaf7aae249d1c343f4b83c9",
+          "type": "file",
+          "destination": "elma111a_share.exe"
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "wiseExtract",
+          "installer": "elma111a_share.exe",
+          "into": "Elma",
+          "directories": ["Rec"],
+          "files": [
+            { "index": 14, "path": "Vendor.doc", "sha256": "cfabd932407554f730b15103758a95e321f9bebf0e15bdc9c336ad7384e3be4d" },
+            { "index": 15, "path": "Lev/Tutor2.lev", "sha256": "9bf3fa99aef3be54ecb59ddac83008c27a2539a8eee4bef19c5ec5f0e4f68ab3" },
+            { "index": 16, "path": "Lev/Tutor1.lev", "sha256": "d4afd2c6f2b21a858fa2f1150a80a86786a000333b28475e0240def2d22ff41c" },
+            { "index": 17, "path": "Lgr/Default.lgr", "sha256": "b722ab1a10226b576f869f29a1f9a218f38481771fe6588c998b9f5353298ed0" },
+            { "index": 18, "path": "Elma.exe", "sha256": "6781a4e1af27760086ae3e5b1e8e689824694483c715b51b3e5335c905d44737" },
+            { "index": 19, "path": "Elma.res", "sha256": "f25c0f8ff5f51e8b7b3ad0284eed275a9213d35cedee1787f1c60906dfb22e2b" },
+            { "index": 20, "path": "Fax.txt", "sha256": "a095b1b15af6c9c349b9165a4a6ede8ae775f767cd31374072ffaf0c3de7f725" },
+            { "index": 21, "path": "File_id.diz", "sha256": "76faaf031893114af33a1bad64d90fd4e28e8fb3dadc3d03a46a161dba4aaf45" },
+            { "index": 22, "path": "Phone.txt", "sha256": "f2493753659d5547df253a7f6966bb2763a5f8dacf3a143130ceff01dbc56398" },
+            { "index": 23, "path": "Postal.txt", "sha256": "2c91450ce73b9d62542c14fb5d72168019e5b0bf30b70173601a3700428d9b4c" },
+            { "index": 24, "path": "Readme.txt", "sha256": "2b54d141c40a9d0424c514cb2548829f62767061aa68c34f6d1b1c416a45f3a5" },
+            { "index": 25, "path": "Uninstall.txt", "sha256": "741bb704a74edcc953ce7cf600be00500a083b4501ba1b53228668114a9513f7" }
+          ]
+        }
+      ],
+      "browser": {
+        "fileRoot": "Elma",
+        "exe": "Elma/Elma.exe"
+      },
+      "cli": {
+        "maxBatches": 1150,
+        "batchSize": 200000
+      }
+    },
+    {
+      "id": "elasto-mania-2-sw",
+      "name": "Elasto Mania II Shareware",
+      "kind": "game",
+      "version": "Elasto Mania II shareware 1.01 (2017 Wise installer from the developer's site)",
+      "executables": [
+        "installed/MAINDIR/Elasto_Mania_II_shareware.exe"
+      ],
+      "sourcePage": "https://elastomania.com/",
+      "license": "shareware; readme.rtf and the game's own text: \"You are welcome to distribute this game freely, give it to your friends or upload it to the Internet as long as you don't change it in any way.\" The installer's stock Wise welcome page also carries a generic copyright warning; see test/binaries/SOURCES.md. Publishing is the owner's decision.",
+      "localOnly": true,
+      "packages": [
+        {
+          "url": "https://elastomania.com/files/elastomania_ii_shareware_v101.exe",
+          "sha1": "73ea47de8ec37602510952ef02dff0994d10450b",
+          "type": "file",
+          "destination": "elastomania_ii_shareware_v101.exe"
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "wiseExtract",
+          "installer": "elastomania_ii_shareware_v101.exe",
+          "into": "installed/MAINDIR",
+          "files": [
+            { "index": 12, "path": "Elasto_Mania_II_shareware.exe", "sha256": "9d86614c018bc24f8e59f78e7188e8dd9b9e605f5b0945f62904d13935d9e3e6" },
+            { "index": 13, "path": "WhereAreTheFiles.pdf", "sha256": "616995725673956a32368515285e9021cd95c66e59c67665a0fa586c21c08629" },
+            { "index": 14, "path": "elma.ico", "sha256": "c951406c0c7d8473e97f328aa496072db4be981add8a55cebb72ab065702cd7f" },
+            { "index": 15, "path": "default.mif", "sha256": "f7978a68dad70324d190989041c00386dd2a7ca81b5cdeb3c4fb3a3fa5736258" },
+            { "index": 16, "path": "readme.rtf", "sha256": "92202ae0ccd7ca0f71661da84657ba62a0454d4b79bb36d46f711a7a9611aaa4" },
+            { "index": 17, "path": "PolygonStyles.pdf", "sha256": "4d3b54cdccffb5fdc16ee878c057c62558ec5049f31eb5a985950a26c46a0a84" },
+            { "index": 18, "path": "MovingObjects.pdf", "sha256": "5a5149217fa60e516751d7ee773631e75f3038e7b8a44c2010a12c70556df693" }
+          ]
+        }
+      ],
+      "browser": {
+        "fileRoot": "installed/MAINDIR",
+        "exe": "installed/MAINDIR/Elasto_Mania_II_shareware.exe"
+      },
+      "cli": {
+        "maxBatches": 1150,
+        "batchSize": 200000
+      }
+    },
+    {
       "id": "jardinains",
       "name": "Jardinains!",
       "kind": "game",

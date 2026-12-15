@@ -141,3 +141,43 @@ An earlier controller require-path setup error launched no guest and has
 separate exit-1/no-leak receipts. Box ID/state/expiry/stop receipt are null.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 59.0 fps, p10 35 (Enter restarts); guest 3.5 ms/present; in-game timer ~real time. Level 16 New Wave, holding Up. Enter needs a held key (down, 300 ms, up); a same-POST tap was dropped. Ready for desktop.
+
+## 1.11a shareware build, app `elasto_mania_sw` (2026-12-14)
+
+The redistributable build: Moposite's `elma111a_share.exe` (Wise installer,
+SHA-256 `b52e556e…b43a78`; provenance and verbatim terms in
+`test/binaries/SOURCES.md`). Fetch with
+`node tools/fetch-candidate-corpus.js --id=elasto-mania-sw`; the installer is
+unpacked by `tools/wise-extract.js` (never run) into
+`test/binaries/candidates/elasto-mania-sw/Elma/`. Same size `Elma.exe`
+(348,160 bytes) as registered 1.0 but a different build (title screen reads
+"Shareware version 1.11a"); 18 internal levels plus `Lev/Tutor1.lev`,
+`Lev/Tutor2.lev`. No `state.dat` ships, so a first launch asks for a name.
+
+Headless route (current main + this registration, `--batch-size=200000
+--tick-ms-per-batch=16 --copy-superops --entropy-seed=42 --screen=640x480
+--no-close`, evidence `scratch/runs/20261214T1906-elma1-sw/`, `r9`-`r12`):
+
+- Title waits for a key; Enter is polled and a short hold can be missed, so
+  the route presses Enter at 120 and again at 250.
+- "Please enter your name:" takes **WM_CHAR**, not DirectInput: send
+  `keydown` + `keypress:CHARCODE` (e.g. `500:keydown:83,500:keypress:115`).
+  Plain CLI `keydown` only queues WM_KEYDOWN; our TranslateMessage posts
+  WM_CHAR only for Backspace (the browser delivers printable characters as
+  keypress events), so headless keydowns alone leave the name empty. Not an
+  emulator bug for the browser path.
+- Enter → Main Menu (Play/Replay/Demo/Options/Help/Best Times/Editor) →
+  Enter → Select Level lists "External File" and "1 Warm Up" only (fresh
+  player) → Enter → Loading → Warm Up.
+- Riding: Up alone drives the bike left into the start flag/wall
+  (`r10/d-ride1.png`, `e-ride2.png`, timer 2.10 → 4.10 s). Space then Up
+  turns and rides right over the hills, then the rider tumbles
+  (`r11/a-start.png` → `d-right3.png`, timer 0.27 → 5.37 s). In-game timer
+  advances with guest time.
+- Escape in the main menu → "Do you want to quit?" → Yes exits with code 0.
+  No order/nag screen appeared on quit.
+
+Versus the registered 1.0 fixture: same menus, renderer and physics; the
+shareware has fewer levels, no saved player (name prompt first) and the
+shareware title. No crash, unimplemented API or emulator fix was needed.
+Browser fps not measured (browser lock held by another agent).
