@@ -60,6 +60,14 @@ for (const [id, root, dir] of GAMES) {
     for (const f of m.files || []) mounted.add(path.posix.normalize(path.posix.join(mdir, f.url)));
   }
   for (const file of mounted) {
+    // Our own first-launch configs (e.g. lib/deusex-modern-controls.ini) are
+    // repo files, not game payload; deploy ships lib/*.ini and lib/*.txt.
+    // They ship as site text (tools/deploy-berrry.js shipsAsSiteText), not in
+    // the payload set below, so check they exist instead.
+    if (/^lib\/[^/]+\.(ini|txt)$/.test(file)) {
+      assert(fs.existsSync(path.join(ROOT, file)), `${id} mounts missing ${file}`);
+      continue;
+    }
     assert(file.startsWith(root), `${id} mounts ${file} outside its approved root`);
     assert(deployed.has(file), `deploy is missing ${file}`);
   }
