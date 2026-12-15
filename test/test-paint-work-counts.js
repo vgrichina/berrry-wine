@@ -46,9 +46,6 @@ const extraWat = String.raw`
     (call $test_pw_add (i32.const 0x10007) (i32.const 0) (i32.const 2)))
   (func (export "test_pw_readd") (param $hwnd i32) (param $parent i32)
     (call $test_pw_add (local.get $hwnd) (local.get $parent) (i32.const 0)))
-  (func (export "test_pw_set_nc_count") (param $n i32)
-    (global.set $nc_flags_count (local.get $n)))
-  (func (export "test_pw_nc_count") (result i32) (global.get $nc_flags_count))
   (func (export "test_pw_nc_test") (param $hwnd i32) (result i32)
     (call $nc_flags_test (local.get $hwnd)))
   (func (export "test_pw_paint_test") (param $hwnd i32) (result i32)
@@ -101,6 +98,20 @@ const extraWat = String.raw`
       (then (call $paint_flag_set_inv (local.get $hwnd)) (return (i32.const 0))))
     (if (i32.eq (local.get $op) (i32.const 15))
       (then (return (call $paint_flag_any))))
+    ;; 16: another wasm instance over this memory (the browser page while the
+    ;; guest runs in a Worker) ORs NC bits in. Only shared memory changes:
+    ;; the word and PAINT_WORK_COUNTS, never this instance's globals.
+    (if (i32.eq (local.get $op) (i32.const 16))
+      (then
+        (local.set $sp (i32.add (global.get $NC_FLAGS)
+          (i32.shl (call $wnd_table_find (local.get $hwnd)) (i32.const 2))))
+        (drop (call $nc_flags_xchg (local.get $sp)
+          (i32.or (i32.load (local.get $sp)) (local.get $arg))))
+        (return (i32.const 0))))
+    ;; 17: read the MSG PeekMessage (op 11) wrote, dword index $arg.
+    (if (i32.eq (local.get $op) (i32.const 17))
+      (then (return (call $gl32 (i32.add (i32.const 0x3000)
+        (i32.shl (local.get $arg) (i32.const 2)))))))
     (i32.const -1))
 `;
 
@@ -129,19 +140,33 @@ function rng(seed) {
   wat.test_pw_setup();
   audit('setup');
 
+  // Browser Threads: the page's instance queues WM_NCCALCSIZE + WM_NCPAINT for
+  // a window it created or showed; the guest's own instance must deliver them.
+  // A per-instance pending count used to gate this, so LF2 in a Worker never
+  // got either message and kept a blank caption bar.
+  wat.test_pw_op(16, MAIN, 5);
+  audit('foreign-instance NC set');
+  assert.strictEqual(wat.test_pw_op(11, 0, 1), 1, 'PeekMessage sees NC work another instance queued');
+  assert.deepStrictEqual([wat.test_pw_op(17, 0, 0), wat.test_pw_op(17, 0, 1)], [MAIN, 0x83],
+    'WM_NCCALCSIZE first');
+  assert.strictEqual(wat.test_pw_op(11, 0, 1), 1);
+  assert.deepStrictEqual([wat.test_pw_op(17, 0, 0), wat.test_pw_op(17, 0, 1)], [MAIN, 0x85],
+    'then WM_NCPAINT');
+  audit('foreign-instance NC delivered');
+  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0, 0]);
+
   // --- the early-outs are exact ------------------------------------------
   // Nothing dirty: the pump's paint selection answers 0 without a walk.
   assert.strictEqual(wat.test_pw_op(6, 0, 0), 0);
   assert.strictEqual(wat.test_pw_op(7, 0, 0), 0);
   assert.strictEqual(wat.test_pw_op(15, 0, 0), 0);
-  // A stale per-instance $nc_flags_count (set on one thread, cleared on
-  // another) with no bit of the mask held anywhere must not find work.
-  wat.test_pw_set_nc_count(3);
+  // Only the shared per-bit counts gate the scan: a held bit outside the
+  // mask must not find work.
   wat.test_pw_op(3, 0x10002, 2);  // a retained erase bit only
   audit('erase bit');
   assert.strictEqual(wat.test_pw_op(5, 0, 5), 0, 'no NCPAINT/NCCALCSIZE holder -> scan finds none');
   assert.strictEqual(wat.test_pw_nc_test(0x10002), 2, 'the early-out must not touch the erase bit');
-  // A bit that IS held must still be found through the stale count.
+  // A bit that IS held must be found.
   wat.test_pw_op(3, 0x10003, 1);
   assert.strictEqual(wat.test_pw_op(5, 0, 1), 0x10003, 'a held NCPAINT is still selected');
   wat.test_pw_op(4, 0x10003, 1);

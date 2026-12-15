@@ -1347,7 +1347,7 @@
         ;; on the edit hwnd) would cause us to draw a 3D edge + title bar
         ;; for the edit's rect, leaving a spurious chrome fragment on the
         ;; dialog back-canvas.
-        (if (global.get $nc_flags_count)
+        (if (call $nc_flags_bits_pending (i32.const 3))
           (then
             (local.set $arg1 (call $nc_flags_test (global.get $dlg_pump_hwnd)))
             ;; WM_NCPAINT (bit 0)

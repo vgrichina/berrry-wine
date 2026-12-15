@@ -14,6 +14,27 @@
       "baseSHA256": "6a7fd5a40b2c016231108a12293f85fdce8e846d3bccead0702f36776c15d216",
       "sha256": "8b16d7b62a319232ca9f43ec4da5e412fafa49a368af2a6acbbe171ddcbfcbae",
       "reason": "Review 20261214 (elma1-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_sw (Elasto Mania 1.11a shareware from its Wise installer; same presentCap, persistFiles, touchControls and local-manifest shape as elasto_mania). Data-only; no lifetime change. Review 20261214 (win-fit): freecell, peaks, bricks and castle_gm5 gain minDesktop 800x600, little_fighter_2 and retrobattle_gm5 minDesktop 1024x768, the smallest standard desktops their fixed windows fit (window-fit sweep, scratch/runs/20261214T2445Z-win-fit). Data-only; no scheduler, renderer or callback lifetime change. Covered by test/test-min-desktop-fit.js. Review 20261214 (elma2-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_2_sw (official Elasto Mania II shareware, localFileManifest like elasto_mania); data-only, no DESKTOP_APPS change, no scheduler, renderer or callback lifetime change. General callback ownership remains pending. 2026-12-14 main-session: DESKTOP_APPS shows elasto_mania_sw (1.11a shareware) instead of the registered elasto_mania, which moves to LOCAL_CANDIDATE_APPS; registry data only, no callback lifetime change. 2026-12-14 release-elma: captain_claw_demo, spelunky_classic, cave_story, icy_tower, deus_ex_demo and little_fighter_2 move from DESKTOP_APPS to LOCAL_CANDIDATE_APPS (postponed by the owner 2026-12-14); elasto_mania_sw stays on the desktop. Registry list data only, no callback lifetime change."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "7c9f6daf5484bfa1f0de57d544f1f29a61226dbf626efa45fbd7d97b24a2e668",
+      "sha256": "3a5ea3efa9f2a1f356140ab282e885a9a6875295863b7eba3a2a712ba6acb26c",
+      "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
+    },
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "de25dc48f63650deba4f2d3f6d22210270e79d7ef4f7ec6b19e11ade2f25c921",
+      "sha256": "77e9505d0cba9b556dacdbaec323127d598e7334e9f72846dd501b6022d6760d",
+      "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
+    },
+    {
+      "file": "src/09c3a-dialog-runtime.wat",
+      "name": "$modal_pump_step",
+      "baseSHA256": "e0d5fc3347f528e7cab1e384ace93c6feb192aefc4cbd68f63126c09a9746296",
+      "sha256": "b253c5c704c799aae1104290c4ebe3bdf68bb59f0bf30e9a64b0ce60cb2068aa",
+      "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
     }
   ]
 }
