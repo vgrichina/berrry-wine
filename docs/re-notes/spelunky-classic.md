@@ -4019,3 +4019,31 @@ Those negatives are retained; process absence does not retrospectively prove a
 join. Accepted Classic C/V and the latest incomplete HD control each have eight
 observed Worker exits. No CPU6652 box was created: ID/state/expiry/stop receipt
 are null. All earlier source and custody negatives remain evidence.
+
+## CPU6844 recorder lifecycle diagnosis, no CPU landing (2026-12-15)
+
+The [HD CPU6844 section](spelunky-classic-hd.md) identifies a producer
+finalization cycle: observer intervals wait for scanner exits, while the CLI
+defers the finish that stops those scanners to process exit. The8100-second
+cleanup then retires scanners before the exit handler's final scan. Exact
+historical loaded-source reconstruction and four Node24 source-only VM
+controls reproduce the ordering defect and the successful finish-before-join
+order. Native Worker/timer scheduling is simulated; no repaired producer is
+runtime-qualified or adopted.
+
+CPU6652's375 callers/21752 cuts and original29400..29700 Classic300-batch,
+126-present exact result remain historical evidence. CPU6844 verifies both
+physical helper files still match their pinned stock bytes and leaves V16
+unapplied. It does not requalify current-source callers, faults, SMC,
+callbacks/Send/COM or the original full-state game route, and claims no new
+native captures, actual measured tiers, quiet instructions:u, null/spread or
+gain. The authentic `scratch/perf-suite/spelunky_classic/recipe.json` still
+classifies its loader route as `game-preparation`; no suite entry was updated.
+
+Concrete negative findings are retained under
+`scratch/runs/spelunky-cpu-20261215T6844/`. All work stayed source-only behind
+the active D3DTex6644 capture. No compiler/guest/queue/benchmark box was
+launched, no deadline changed, and no failed endpoint contacted. The original
+inside-uop helper/chained-return objective remains open for both apps; no
+generic/compiler/default/global/layout change is substituted. Box ID/state/
+expiry/stop receipt are null.

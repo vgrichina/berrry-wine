@@ -114,3 +114,31 @@ remains unapplied; this is documentation-only publication. Box ID/state/expiry/
 stop receipt are null. A future task must earn new finite custody and complete
 original C/V routes before quiet measurement; the prepared scripts and old
 pilots supply no replacement acceptance.
+
+## CPU6844 source-only shutdown diagnosis, 2026-12-15
+
+The [HD dated findings](../../../../re-notes/spelunky-classic-hd.md) now explain
+the incomplete producer's post-loop wait. Four observer keepalive intervals
+prevent process exit until scanners stop; recorder finish lives in the exit
+handler and normally stops those scanners. At8100s cleanup stops them first,
+then the exit handler's full scan waits on exited workers. Exact virtual-source
+SHA matches, the retained exit audit, real eight-Worker exit chronology and
+four source-only VM ordering controls support this attribution. The original
+final stack was not captured. The selected retained segment20 CRC/header check
+is diagnostic only, never full grammar/END qualification.
+
+Evidence: `scratch/runs/spelunky-cpu-20261215T6844/diagnosis.json` and
+`recorder-order-model-v2.json`. Re-run the latter's adjacent `.cjs` only into
+a fresh owned output name; it models Workers/timers/files and runs no guest.
+The explicit finish-before-join order passes the model, but no fresh native
+producer control or adopted fix exists. Do not reuse the old8100s scanner
+deadline with a longer CLI bound or mistake an early finalization for the
+required original240550 endpoint.
+
+This is a documentation-only negative. The exact original214550..240550,
+26000 batches, batch1000/tick5/input, full memory/global/FP/HOST and original
+END/FULL/GHASH requirements remain intact. Neither99/107-present pilot is
+promoted. No canonical HD pair or <=1% result exists, and the authentic perf
+suite has no HD directory. No current-source helper/game requalification,
+quiet box, fresh native/tier captures or CPU gain is claimed. Box ID/state/
+expiry/stop receipt are null. The folded-helper/return-chain goal remains open.

@@ -556,3 +556,54 @@ is documentation only. CPU6652 box ID/state/expiry/stop receipt are null.
 `canonical-hd-c-26000-v2-bounded-negative.json` pins the disposition and
 `canonical-hd-c-26000-v2-visual-inspection.json` pins the selected screenshot.
 The dated recipe addendum identifies the retained inputs and remaining gates.
+
+## CPU6844 recorder shutdown cause, source-only negative (2026-12-15)
+
+CPU6844 reconstructs the failed producer's actual virtual sources from its
+pinned Git and selective-recorder overlay. Their SHA-256 values match
+`audit-2404482-0.json`: recorder `98bf6630b587b65b...`, CLI
+`674cedd48bb12501...`. The physical stock sources also retain the same
+finalization order. No old endpoint was contacted or failed scope restarted.
+
+There are two causes to distinguish. The original CLI's 8000-second bound
+stopped at234156, so it never emitted the required240550 MARK. Separately,
+`capture-observer-joined-v4.cjs` creates four referenced intervals, clearing
+each only when its scanner exits. With no final MARK, the CLI defers
+`recorder.finish()` to its process `exit` handler. Finish normally stops the
+scanners; the intervals prevent that exit handler from running.
+
+At8100 seconds the observer cleanup writes scanner generation -1. The four
+scanners really exit0 at22:23:58.062Z, releasing those intervals. The retained
+source-view audit records exit code1; its exit handler was registered before
+the CLI's finish handler. Finish then calls the full dirty-chunk scan with
+its original four-worker array: it resets done to0 and increments generation
+-1 to0, then waits for four workers that have already exited. The scan loop
+has no refusal or fallback for this state. This explains the later finite
+supervisor TERM/KILL without inventing a game or memory-pressure failure.
+The original final main-thread stack/control words were not sampled; the
+dead-scan attribution is a causal source reconstruction supported by that
+exit audit and real Worker chronology.
+
+`scratch/runs/spelunky-cpu-20261215T6844/recorder-order-model-v2.json` records
+four passing source-only Node24 VM controls. They execute the full stock and
+exact historical loaded recorder, old observer, and actual CLI exit-handler
+registration. Simulated Workers/timers/files reproduce both the dead scan
+and successful explicit finish before scanner retirement. These are ordering
+controls, not fresh native Worker joins or a qualified producer repair.
+`diagnosis.json` pins the inputs and CRC-decoded final retained segment20;
+this selected-segment inspection does not qualify whole-stream grammar/END.
+
+The required correction is explicit recorder finalization while scanners are
+alive, followed by actual joins before process exit, with failure cleanup and
+finite scanner bounds consistent with the fresh declared CLI/supervisor
+bounds. Early finalization still needs an explicit incomplete-window failure;
+a prefix with an END must never pass the original endpoint requirement.
+No such producer repair is adopted or runtime-qualified in CPU6844.
+
+This publication takes the concrete negative-findings path. Work stayed
+source-only behind active D3DTex6644; no compiler, guest, native Worker test,
+queue, or quiet box was launched. Original214550..240550/26000/batch1000/tick5
+and input remain required, as do all512MiB/everyglobal/FP/grammar/END/FULL/GHASH/
+HOST gates. No HD C/V pair, <=1% regression result or CPU gain is earned.
+The authentic perf suite has no `spelunky_classic_hd` directory; it was not
+created or relabeled. Box ID/state/expiry/stop receipt are null.

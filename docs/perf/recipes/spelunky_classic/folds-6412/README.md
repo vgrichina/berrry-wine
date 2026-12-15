@@ -169,3 +169,27 @@ Its 24 historical missing Worker joins remain explicit in
 failed scopes. No box exists: ID/state/expiry/stop receipt are null. Final
 `result.json` is written last after the own-path commit, strict normal pull/push,
 Telegram delivery and ownership release.
+
+## CPU6844 recorder cause and unchanged CPU status, 2026-12-15
+
+The [HD recipe's CPU6844 addendum](../../spelunky_classic_hd/folds-6412/README.md)
+records the source-proven scanner/exit finalization cycle and exact loaded-source
+reconstruction. Four Node24 VM controls model the dead scan and a successful
+explicit finish-before-join order. Their Workers/timers/files are simulated;
+no fresh native producer repair is qualified. Evidence and recovery script
+are in `scratch/runs/spelunky-cpu-20261215T6844/`.
+
+The original Classic300-batch/126-present CPU6652 evidence and375 caller/
+21752-cut result are retained without being relabeled as current qualification.
+Both physical helper files remain exactly stock; the V16 patch is unapplied.
+Current-source full512MiB/everyglobal/FP/END/FULL/GHASH/grammar/HOST, caller/
+fault/SMC/callback/Send/COM and both-app game checks still precede any adoption.
+No laptop generic lever, compiler widening, default flag or guest-layout change
+is added. The original helper/chained-return objective is unchanged.
+
+CPU6844 publishes concrete source-only negative findings, with no build,
+tracked-test discovery, native/game run or quiet measurement claim. The actual
+perf-suite Classic recipe remains `game-preparation`, unchanged at SHA-256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.
+There is no strict gain over unchanged-null/spread or HD<=1% evidence, no
+new box, and no code landing. Box ID/state/expiry/stop receipt are null.
