@@ -628,6 +628,48 @@ Publishing it (adding it to `DESKTOP_APPS` or to the deploy allow-lists in
 `tools/deploy-berrry.js`) is the owner's decision; until then the files stay
 ignored by git and the app stays local-only.
 
+## Elasto Mania 1.11a shareware (`candidates/elasto-mania-sw/`, local only)
+
+Source: Moposite (long-running Elma fan site), page
+`https://moposite.com/info_games_elma.php`, file
+`https://moposite.com/programs/elma111a_share.exe`, fetched 2026-12-14:
+1,148,755 bytes (the page's "1122 kB"), SHA-256
+`b52e556edb828a2edb1e28a0b6526c15013c970804fd0b00f1d6ced899b43a78`, SHA-1
+`87662bc3d60e4200ceaf7aae249d1c343f4b83c9`. The official elastomania.com
+does not host the Elma 1 shareware. It is a Wise (WiseMain) installer; it was
+never run natively. `node tools/fetch-candidate-corpus.js --id=elasto-mania-sw`
+downloads it and `tools/wise-extract.js` inflates its CRC-checked streams
+(byte-identical to REWise 0.4.0 `-x`), writing the twelve `%MAINDIR%`
+files, each SHA-256 pinned in `test/candidate-corpus/manifest.json`, unchanged
+into `Elma/` plus the empty `Rec/` the script creates. Not installed: the
+uninstaller, `INSTALL.LOG`, the license screen text (kept in the installer).
+`Elma.exe` 348,160 bytes, SHA-256
+`6781a4e1af27760086ae3e5b1e8e689824694483c715b51b3e5335c905d44737`;
+`Elma.res` 995,516 bytes, SHA-256
+`f25c0f8ff5f51e8b7b3ad0284eed275a9213d35cedee1787f1c60906dfb22e2b`; files
+dated 2000-10-20. Levels: `File_id.diz` says "18 levels are included"
+(internal, in `Elma.res`), plus external `Lev/Tutor1.lev` and
+`Lev/Tutor2.lev`; the registered version adds 34 more and the full editor.
+App id `elasto_mania_sw` (`LOCAL_CANDIDATE_APPS`). Notes:
+`docs/re-notes/elasto-mania.md`.
+
+**Terms.** `Readme.txt`: "Elasto Mania is distributed as Shareware. You are
+welcome to distribute this game freely, give it to your friends or upload it
+to the Internet as long as you don't change it in any way. If you like Elasto
+Mania and continue to use it, please register the game with me."
+`Vendor.doc`: "Elasto Mania is distributed as Shareware. You are welcome to
+distribute this game through any distribution channel (you can put it onto
+the Internet or a CD ROM for example) as long as you don't change it."
+Moposite's Availability section: "The shareware version is freely
+distributable, though if you want to distribute it, you must include all the
+files in the right-named ZIP file and not touch the file names." The author's
+texts permit unchanged redistribution; Moposite's "ZIP" wording is the fan
+site's, not the author's (the shareware ships as this installer). The
+installer's license screen (Balazs Rozsa) adds "No portion of this software
+may be disassembled, reverse engineered, decompiled, modified or altered" and
+an as-is disclaimer; it says nothing about redistribution. Publishing (adding
+it to `DESKTOP_APPS` or the deploy allow-lists) is the owner's decision.
+
 ## Desktop publish decisions 2026-12-14
 
 The owner moved the seven games the 2026-12-14 M1 Chrome Threads fps sweep
@@ -641,7 +683,7 @@ ship (`test/test-deploy-ready-games-20261214.js`). The files stay ignored by git
 |---|---|---|
 | `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Monolith's promotional demo; publishing it is the owner's decision. |
 | `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
-| `elasto_mania` | `candidates/elasto-mania/` | The shareware release (archive.org `elmav10`); publishing it is the owner's decision. |
+| `elasto_mania` | `candidates/elasto-mania/` | Registered 1.0 (archive.org `elmav10`), not the shareware; no redistribution right found (the corpus entry). Publishing it is the owner's decision; `elasto_mania_sw` (section above) is the redistributable 1.11a shareware. |
 | `cave_story` | `candidates/cave-story/` | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
 | `icy_tower` | `candidates/icy-tower/installed/` | Free Lunch Design freeware; its installed readme encourages distribution. |
 | `deus_ex_demo` | `candidates/deus-ex-demo/installed/` | Its `license.int` permits private use only and grants no redistribution right (the Deus Ex row above); publishing it anyway is the owner's decision. |
