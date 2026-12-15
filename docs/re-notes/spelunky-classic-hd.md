@@ -334,6 +334,35 @@ above. D3DX also imports GetFileSizeEx and some msvcrt entries.
 - "It depends on the Worker backend": `--threads` shows the same present-rate
   dip around the title.
 
+## Browser slowness: dynamic vertex-buffer ring (2026-12-14, run 20261215T0112Z-gm-perf)
+
+- Room speed is 30 in all 33 rooms of `data.win`.
+- The runner draws through one dynamic vertex buffer of 0x60000 bytes, rotated
+  over three buffers, once per frame:
+  - `Lock(0, 0x60000, DISCARD)` for the first batch, then for every following
+    two-triangle sprite `Lock(off, rest of buffer, NOOVERWRITE)` (0x1000),
+    a 144-byte write, Unlock, `SetStreamSource`, `DrawPrimitive(TRIANGLELIST, 0, 2)`.
+  - About 15 locks and draws per frame in the measured gameplay.
+- The d3d9 GPS treated every locked byte as dirty and re-sent the whole locked
+  remainder before each draw: ~350 KB per draw, ~5 MB per frame. The box
+  Chrome render stats showed 2.7-2.8 GB uploaded in 30 s.
+- Fix (`$d9g_buffer_lookup`, src/09akg-d3d9-gps.wat): a cached buffer sends
+  only the dirty bytes the draw reads (`[voff, voff + vcount*stride)`, index
+  range for the IBUF). The rest stays dirty and the slot's seq stays stale
+  until a draw reads it, so it is exact. The executor never reads other bytes
+  (`drawBytes`, lib/gpu-stream.js).
+  - Box Chrome (SwiftShader, Threads, 30 s, 2 reps): uploadBytes
+    2.85 G / 2.76 G -> 59.6 M / 59.7 M; render drain 3.8-5.1 s -> 3.3-3.5 s.
+  - Presents/s stayed 17.9-19.2 on the box: there the SwiftShader renderer
+    and the 4 vCPUs bound the frame, so this box cannot show the gain a real
+    GPU machine gets from 47x fewer bytes per frame.
+  - Headless software-executor A/B from the same snapshot: PNG identical
+    (fd24f18cfe3b), same API count.
+- Headless fixed-work numbers with `--tick-ms-per-batch=5` are a poor model
+  of HD gameplay: the guest clock runs ~6x faster than the game renders
+  (~214 batches per present), so T1's audio mixing, proportional to guest
+  time, dominates (`th_sse_rr` 17%). Use browser numbers for frame cost.
+
 ## Open
 
 - Identify the audio output and why T1 mixes thousands of samples per turn
