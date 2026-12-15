@@ -363,13 +363,35 @@ above. D3DX also imports GetFileSizeEx and some msvcrt entries.
   (~214 batches per present), so T1's audio mixing, proportional to guest
   time, dominates (`th_sse_rr` 17%). Use browser numbers for frame cost.
 
+## Real-GPU browser A/B of the VB upload fix (2026-12-14, run 20261215-browser-pass)
+
+M1 laptop, Chrome 158 headful, Threads, load 3.3-5.3. Two worktree builds:
+origin/main (with 4164b972f) and 4164b972f~1, each on its own dev server.
+Two holds per arm, alternated. Each hold reaches 1-1 through START
+(`scripts/sphd.sh`, wall-clock but checked by screenshot): wait for 600
+presents, Enter x3 to skip the intro, Enter to drop the player, hold Left
+4 s (he stops between TUTORIAL and START), Right 350 ms, Up 1.5 s. Then 50 s
+of left/right/jump/whip. Levels are random, so the scene differs per hold.
+
+| Arm | Hold | fps median / p10 | guest ms/present | render uploads MB/s | drain ms/s |
+|---|---|---|---|---|---|
+| with fix | a | 21.5 / 16.7 | 44.6 | 0.93 | 12.1 |
+| with fix | b | 23.0 / 21.9 | 33.5 | 0.83 | 11.9 |
+| parent | a | 23.5 / 17.6 | 41.1 | 117.0 | 19.3 |
+| parent | b | 25.2 / 21.0 | 37.1 | 127.1 | 19.6 |
+
+The fix works as claimed on a real GPU: uploads fall from 117-127 MB/s to
+under 1 MB/s, and render drain falls from 19 to 12 ms/s. Frame rate does not
+move, and the arms are inside each other's spread. The guest main Worker is
+saturated in every hold (944-960 ms/s), so HD is guest-CPU bound at about
+22 fps against room speed 30. Spelunky Classic (non-HD, same route,
+1 hold) runs 59.05 / 58.1 presents/s, which is 30 steps/s and full speed.
+
 ## Open
 
 - Identify the audio output and why T1 mixes thousands of samples per turn
   under the section main needs. That is the cost behind the slow title at
   coarse ticks.
-- A browser route into level 1-1 (frame-paced holds are needed, not wall
-  seconds).
 - Gameplay levers, ranked in the run's report:
   - Dedicated threaded handlers for the hot scalar SSE/SSE2 forms, so they
     leave `th_sse_rr`.
