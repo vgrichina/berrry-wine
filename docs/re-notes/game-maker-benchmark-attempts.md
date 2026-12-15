@@ -413,3 +413,33 @@ the GMS1.4 HD port is the slow one.
 - `<app>/quiet/` for the browser fps samples and pngs
 - `castle_gm5/load-hist*` and `load-hotloops.txt` for the load profile
 - `castle_gm5/webc` for the RPC census before 9386c2258
+
+## Retrobattle (retrobattle_gm5) frame cost (2026-12-14, run 20261215T0112Z-gm-perf)
+
+- Room speed is 30 in all 44 rooms (`retrobattle.gmd`).
+- Frame loop (gm5.exe): the time read at 0x4cb190 uses QPC (0x407688) through
+  fild/fdiv/fmul, with a GetTickCount fallback. It waits in
+  WaitForSingleObject on an event for the rest of the frame (ret 0x4cb28f),
+  then spins on QPC to the deadline. Per frame: one Blt back->primary, one
+  colour-fill Blt, ~148 BltFast.
+- Headless box (branch clock, snapshot at 5500, window 5600..8600): ~1029 frames,
+  ~289k blocks and ~6.7 ms CPU per frame. It is guest-CPU bound:
+  `$uop_fast` 47%, `$uop_run` 17%, BltFast host 0.5%. The generic µop levers
+  are the castle_gm5 census (uop-tier §57).
+- Box headless Chrome (software): Threads 23.7-29.6 presents/s, coop
+  27.9 presents/s with the main thread ~28% busy. 30 is not reached even with
+  idle CPU; that points at the event-wait-then-spin pacing (open).
+- Threads mode sync RPCs per gameplay second: reg_open_key 602/s (54 ms/s)
+  and get_thread_locale 903/s (46 ms/s). Delphi's GetLocaleInfo/GetThreadLocale
+  wrappers, called per number conversion, cause both.
+  - get_thread_locale is now answered in the guest Worker from a per-tid cache.
+    A thread's locale changes only by its own SetThreadLocale, which drops the
+    entry (lib/guest-rpc.js). Box Chrome: 16048 -> 1 sync calls in 30 s,
+    rpcWait 4.8 -> 3.8 s.
+  - Open: reg_open_key of the missing HKCU\Control Panel\International from
+    `$locale_read_override` (src/09a0-handlers-base.wat) on every
+    LOCALE_SDECIMAL/STHOUSAND query. An exact cache needs a registry write
+    generation that the page publishes to Workers (other threads and
+    processes can create the key).
+- The owner's "low fps" report came while the laptop was at load 50-120. On
+  the box the game keeps ~28-30 fps.

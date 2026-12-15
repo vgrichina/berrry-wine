@@ -1967,14 +1967,22 @@
         (memory.fill (local.get $e) (i32.const 0) (i32.const 16))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $slots (i32.lt_u (local.get $i) (i32.const 8)))))
-  (func $d9g_buffer (param $buf i32) (param $kind i32) (result i32)
+  ;; [$need_lo, $need_hi) is the byte range of the buffer this draw reads (the
+  ;; executor reads nothing else of it, gpu-stream.js drawBytes).
+  (func $d9g_buffer (param $buf i32) (param $kind i32) (param $need_lo i32) (param $need_hi i32) (result i32)
     (local $d9g_buf_last_tmp i32)
-    (local.set $d9g_buf_last_tmp (call $d9g_buffer_lookup (local.get $buf) (local.get $kind)))
+    (local.set $d9g_buf_last_tmp (call $d9g_buffer_lookup (local.get $buf) (local.get $kind)
+      (local.get $need_lo) (local.get $need_hi)))
     (global.set $d9g_buf_last (local.get $d9g_buf_last_tmp))
     (local.get $d9g_buf_last_tmp))
-  (func $d9g_buffer_lookup (param $buf i32) (param $kind i32) (result i32)
+  ;; A cached buffer whose contents changed sends only the dirty bytes the
+  ;; draw reads; the rest of the dirty range stays dirty (and the slot's seq
+  ;; stale) until a draw reads it. A dynamic ring locks "from here to the end"
+  ;; with NOOVERWRITE for every small draw (Spelunky HD: 144 bytes written,
+  ;; ~350 KB locked); sending the whole locked range moved ~5 MB a frame.
+  (func $d9g_buffer_lookup (param $buf i32) (param $kind i32) (param $need_lo i32) (param $need_hi i32) (result i32)
     (local $wa i32) (local $i i32) (local $e i32) (local $slot i32) (local $len i32) (local $id i32)
-    (local $lo i32) (local $hi i32)
+    (local $lo i32) (local $hi i32) (local $u i32)
     (local.set $wa (call $g2w (local.get $buf)))
     (local.set $len (i32.load offset=24 (local.get $wa)))
     (local.set $slot (i32.const -1))
@@ -1993,10 +2001,27 @@
         (local.set $hi (i32.load offset=60 (local.get $wa)))
         (if (i32.or (i32.eqz (local.get $hi)) (i32.or (i32.gt_u (local.get $hi) (local.get $len)) (i32.ge_u (local.get $lo) (local.get $hi))))
           (then (local.set $lo (i32.const 0)) (local.set $hi (local.get $len))))
-        (call $d9g_buffer_upload (local.get $id) (local.get $wa) (local.get $lo) (local.get $hi))
-        (i32.store offset=56 (local.get $wa) (i32.const 0))
-        (i32.store offset=60 (local.get $wa) (i32.const 0))
-        (i32.store offset=4 (local.get $slot) (i32.load offset=44 (local.get $wa)))
+        (if (i32.gt_u (local.get $need_hi) (local.get $len)) (then (local.set $need_hi (local.get $len))))
+        (if (i32.and (i32.lt_u (local.get $need_lo) (local.get $hi)) (i32.gt_u (local.get $need_hi) (local.get $lo)))
+          (then
+            (if (i32.ge_u (local.get $need_hi) (local.get $hi))
+              (then
+                ;; The draw reads up to the dirty end: send [max(need_lo, lo), hi).
+                (local.set $u (select (local.get $need_lo) (local.get $lo) (i32.gt_u (local.get $need_lo) (local.get $lo))))
+                (call $d9g_buffer_upload (local.get $id) (local.get $wa) (local.get $u) (local.get $hi))
+                (local.set $hi (local.get $u)))
+              (else
+                ;; Otherwise send the dirty prefix through the draw's end.
+                (call $d9g_buffer_upload (local.get $id) (local.get $wa) (local.get $lo) (local.get $need_hi))
+                (local.set $lo (local.get $need_hi))))))
+        (if (i32.ge_u (local.get $lo) (local.get $hi))
+          (then
+            (i32.store offset=56 (local.get $wa) (i32.const 0))
+            (i32.store offset=60 (local.get $wa) (i32.const 0))
+            (i32.store offset=4 (local.get $slot) (i32.load offset=44 (local.get $wa))))
+          (else
+            (i32.store offset=56 (local.get $wa) (local.get $lo))
+            (i32.store offset=60 (local.get $wa) (local.get $hi))))
         (return (local.get $id))))
       (call $d9g_release (i32.load offset=12 (local.get $slot)))))
     (if (i32.eq (local.get $slot) (i32.const -1)) (then
@@ -4829,8 +4854,10 @@
             (if (i32.ge_u (local.get $v) (local.get $vcount)) (then (return (i32.const 21))))
             (local.set $k (i32.add (local.get $k) (i32.const 1)))
             (br $vidx)))
-          (local.set $ibuf (call $d9g_buffer (local.get $ibuf) (global.get $GPS_KIND_IBUF)))))
-        (local.set $vbuf (call $d9g_buffer (local.get $vbuf) (global.get $GPS_KIND_VBUF))))
+          (local.set $ibuf (call $d9g_buffer (local.get $ibuf) (global.get $GPS_KIND_IBUF)
+            (local.get $ioff) (i32.add (local.get $ioff) (i32.mul (local.get $n) (local.get $isize)))))))
+        (local.set $vbuf (call $d9g_buffer (local.get $vbuf) (global.get $GPS_KIND_VBUF)
+          (local.get $voff) (i32.add (local.get $voff) (i32.mul (local.get $vcount) (local.get $stride))))))
       (else (if (local.get $expand)
       (then
         ;; d9cpu: validate every index now; $d9cpu_expand emits at the end.
