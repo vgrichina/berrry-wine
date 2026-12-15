@@ -2357,3 +2357,148 @@ state, expiry and stop receipt are all null. All owned synthetic scopes are
 closed with both EOFs, fsync and recorded PID absence. Only this dated report
 is intended for commit; publication status and the contained SHA-length
 manifest are retained in the run, with `result.json` written last.
+
+## Supersound TID2 mixer census preparation (2026-12-15, worker6328)
+
+**No current gameplay mixer census or cheaper path is qualified.** The one
+coordinated RTL6320 producer received an unknown supervisor SIGTERM at batch
+21000, before 28500:28900. Its terminal receipt records both EOFs, exit 0,
+no leaks and `terminated: supervisor SIGTERM`; all four real Worker exit and
+terminate joins are retained. The 650-second deadline was not reached and
+the resource guard did not abort. This closes that runtime scope: no retry,
+extension or stale endpoint contact by this worker. No optimization source,
+generic tier changes, detector signatures or tracked tests were edited.
+Guest disassembly and memory inspection here serve Windows 98 emulator
+compatibility/performance engineering.
+
+The actual file is
+`test/binaries/candidates/spelunky-classic/extracted/supersound.dll`, 188416
+bytes, SHA-256
+`6b58ed998f71dd4b705c357f453607b93b00c157bcb27a826e0c2571655d2007`,
+preferred image base `0x10000000`, with 941 non-padding relocation entries.
+The fresh producer log records load base `0x862000`. Thus mixer RVA `0x111b0`
+maps to guest runtime `0x8731b0` / DLL VA `0x100111b0`, and clamp RVA
+`0x1d28a` maps to runtime `0x87f28a` / DLL VA `0x1001d28a`. These are guest
+binary addresses, not emulator region bases. The pinned mixer loop span is
+331 bytes through its backedge; the clamp observation span is 256 bytes,
+not the complete containing function. Neither span contains a relocation.
+Loaded-byte verification was prepared but never executed; the runtime
+mapping is a load-log observation, not a loaded-code equivalence proof.
+Historical 11.3% / 1019 dispatches per entry and 5.8% remain historical leads.
+
+The producer's batch-1000 membership query proves internal selector/tid 1,
+handle `0xe1000`, is **actual guest TID2**. Its final boot-only tier counters
+at 21000 have installs / enters / blocks / evictions / strikes all zero.
+Boot decline totals are head-unsupported 53, no-backedge 106,
+unreached-block 2 and call-indirect 5; these are neither gameplay frequencies
+nor attributed mixer/clamp stops. Zero tier work does not establish zero
+threaded work, an active music mixer or a speedup. The complete run ended at
+1,356,279 API calls / 21000 batches. No main-thread total is used as TID2
+weight, and no claim is made about current mixer fallback shapes.
+
+Prepared run-local `collector.cjs` selects exactly one instance by
+`get_current_thread_id() == 2`, verifies live module relocation and both
+loaded spans, then measures existing private i64 uop histograms and tier
+counter deltas. It makes no guest writes, shared-handler reset or translator
+policy changes. Its arm remains diagnostic: enabling counters can select a
+hooked execution path and changes counter state. Sixteen mock/negative
+controls pass under Node 24.22.1: alternate relocation, wrong/duplicate TID,
+ambiguous module aliases, byte drift, wrong preferred base, highest valid
+opcode, invalid bucket, unsafe i64 totals, unmatched charges, arm/stop errors
+and a frozen zero-work window. These are collector controls, not production
+Wasm RED/GREEN or x87 correctness tests. The canonical WAT histogram accepts
+opcodes 0..162 (invalid bucket 163); canonical
+`tools/uop-window-attribution.cjs` still used 161 and the shared local copy
+151. Those generic files were only read. The collector derives 163 from the
+pinned WAT rather than silently dropping the tail.
+
+Source/compiler pins: producer canonical Git
+`6f13283c54e84128410524d3d6f745894e29ebb3`, entry local HEAD
+`9a6966c5340d5c6db89e8a9d24e023072a9667b0`, fetched origin
+`8aa5513882abfaa002a6d1f21adcd2c544c05bca`, recorded separately. Initial
+strict normal pull refused foreign `lib/host-imports.js`; it was preserved.
+Producer baseline Wasm SHA-256 is
+`1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30`,
+combined RTL/GM diagnostic module
+`8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256`.
+Both named-function twins remain in the producer run. Node/compiler is
+`/opt/actions-runner/externals/node24/bin/node`, v24.22.1, SHA-256
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+No mixer module overlay was compiled. The inspected snapshot prerequisite
+`scratch/handoff/snapfix-eshared-heap.patch` SHA-256
+`551a7f38168dcd23d32168a0d28bef79f640ede748e5f6fb0459d0b500f521c6`
+is producer run-local host source only; this worker applied no shared patch
+and attempted no snapshot load.
+
+Recovery recipe, after the unknown-signal cause is resolved and a fresh
+ordinary scope is authorized:
+
+1. Re-pin current canonical Git, exact own in-memory source resolver/config
+   and audits, Node/compiler, baseline and diagnostic named modules. Do not
+   reuse a peer preload, stale module or old snapshot seed with changed
+   overlays. Original route inputs are recovered in
+   `scratch/runs/20261130-bench-more-apps/routes/rtd.json`; generator is
+   `scripts/rtd-routes.js`. Producer `route-command.json` retains every input
+   and argument, including Enter 21000..21020 / 22020..22040, Left
+   25040..27200, Up 27560..27800, and alternating 40-batch Right/Left plus
+   Z/X from 28300. Use `--d3d9-gps=null --screen=1024x768
+   --batch-size=100000 --branch-clock`, bounded `--control --frozen`, fresh
+   control IDs and process/watchdog joins. Confirm actual tutorial HUD,
+   terrain and movement; black D3D output or historical route metadata is
+   insufficient.
+2. Keep the producer's main histogram explicitly
+   `--handler-hist-thread=0`. From frozen control boundaries, submit each
+   prepared expression as `{action:"eval",code:<file contents>}` through
+   `tools/ctl.js cmd` (a JS child-process argument array avoids shell quoting).
+   `install.eval.js` registers existing `ctx.threadManager` instances once.
+   `arm.eval.js` requires batch 28500; `stop.eval.js` requires 28900. Retain
+   both JSON responses. Positive TID2 enters/blocks/ops are required; aggregate
+   TID2 opcode visits do not supply mixer per-head weights or retired host
+   instructions. The expressions were not exercised in the guest.
+3. Only after the main histogram has stopped **and been saved**, use
+   `threaded-arm.eval.js` at 28900 and `threaded-stop.eval.js` at 29300 for
+   a separate TID2-only shared handler/hot-block histogram. Preserve every
+   nonzero block, collisions and relocation metadata, and run
+   `tools/x87-threaded-census.js --cen=<tid2-threaded.json>
+   --pe-dir=test/binaries/candidates/spelunky-classic/extracted
+   --json=<report.json>` through the same canonical source view. Current
+   head/fallback census still needs its separately bounded production-policy
+   diagnostic; do not infer missing stop reasons from aggregate rows.
+4. Earn a healthy state near 28400 for main-thread same-state controls, with
+   `--snapshot-retranslate --branch-clock` in every policy arm. Snapshot load
+   refreezes workers, so a mixer window needs a legitimate proven same-work
+   route with actual TID2 execution, including serialized audio/buffer bytes;
+   boot-only churn is separate. An actual live audio-pump refusal is
+   nonhermetic and must be respected. This run earned neither a closed-pump
+   snapshot nor a qualified mixer replay; no dead-worker comparison is valid.
+
+The mixer bytes contain repeated float32 FSTP/reloads between x87 arithmetic;
+the clamp uses FCOM/FNSTSW, AH tests and branch-dependent stack pops/stores.
+A future narrow generic path must first earn current shape/stop counts and
+then test every float32 rounding point, x87 PC/RC, NaN/infinity/subnormal /
+signed zero, stack/status and clamp compare paths, aliasing/tails, byte-exact
+buffers and complete guest state against the old path on identical data.
+Budget/branch charges, GPR/flags, faults, SMC and fallback must remain exact.
+No f64 replacement or already-landed §28 / §49 / §50 reimplementation is
+proposed. Laptop SEH, CALL/RET links and indirect cache remain out of scope.
+
+Landing also requires exact API calls/presents/MEM, all memory/globals/host
+parts and complete WARP END, deterministic baseline/null controls and at
+least three interleaved predictable baseline/candidate/null fixed-work
+`instructions:u` repetitions on a permitted quiet counter host. The known
+correct perf 6.8.12 executable reached perf_event_open and received EACCES
+(-13), exit 255, on 6304's default Boat environment; PMU support is unknown.
+The external prerequisite is an environment provisioned to support and permit
+that counter. No same-environment retry, access-policy change, CPU/FPS
+substitution or performance verdict is justified. No new optimization variant
+exists; new V8 TurboFan / SpiderMonkey Ion disassembly and M1 evidence are
+absent. No benchmark box was created: ID/state/expiry/stop receipt are null.
+
+Evidence is `scratch/runs/spelunky-mixer-20261215T6328/`: `binary-pin.json`,
+`mixer-disassembly.txt`, `boot-observation.json`, losslessly gzipped selected
+producer receipts, collector/16 controls, five self-contained control
+expressions and external SHA-length pins for the immutable producer modules
+and audits. No duplicate game media, 512-MiB states or module copies were made.
+The producer run is `scratch/runs/spelunky-rtl-20261215T6320/`.
+Only this dated report is intended for publication; publication receipts,
+contained SHA-length manifest and final `result.json` remain in the run.
