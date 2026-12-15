@@ -347,6 +347,22 @@ function runPostExtract(candidate, destination) {
       if (result.status !== 0) {
         throw new Error(`Inno extraction failed: ${result.error || result.stderr || result.stdout}`);
       }
+    } else if (step.type === 'wiseExtract') {
+      // Old Wise (WiseMain) installer: inflate its CRC-checked streams without
+      // running it and write the pinned payload streams (tools/wise-extract.js).
+      assertSafeRelative(step.installer, `${candidate.id}.postExtract[${index}].installer`);
+      assertSafeRelative(step.into, `${candidate.id}.postExtract[${index}].into`);
+      if (!Array.isArray(step.files) || !step.files.length) {
+        throw new Error(`${candidate.id}.postExtract[${index}].files must pin index/path/sha256`);
+      }
+      for (const entry of step.files) assertSafeRelative(entry.path, `${candidate.id}.postExtract[${index}].files`);
+      const { streams, extractPinned } = require('./wise-extract');
+      extractPinned(streams(fs.readFileSync(path.join(destination, step.installer))),
+        step.files, path.join(destination, step.into));
+      for (const directory of step.directories || []) {
+        assertSafeRelative(directory, `${candidate.id}.postExtract[${index}].directories`);
+        fs.mkdirSync(path.join(destination, step.into, directory), { recursive: true });
+      }
     } else if (step.type === 'msiFiles') {
       for (const key of ['msi', 'cabinets', 'source', 'into']) {
         assertSafeRelative(step[key], `${candidate.id}.postExtract[${index}].${key}`);
