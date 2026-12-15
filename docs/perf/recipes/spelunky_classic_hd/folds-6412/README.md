@@ -45,3 +45,24 @@ observations. The [Classic recipe's CPU6596 recovery note](../../spelunky_classi
 describes the strict negative and future fresh-producer requirements. No old
 snapshot/global ordinal may be migrated to current source. CPU6596 box,
 state, expiry and stop receipt are null; CPU6412's archived endpoint stays closed.
+
+
+## CPU6632 follow-up, 2026-12-15
+
+This is still a noncanonical five-present preparation, with no new HD snapshot,
+recording, original END/FULL/GHASH gameplay qualification or quiet A/B. No
+fingerprint metadata was edited and no old closed endpoint was replayed.
+No HD-neutral/<=1% regression claim is earned. HD's C++ route has no Delphi-fold
+activity in the retained evidence; this is not a substitute for measurement.
+
+The [Classic dated recovery addendum](../../spelunky_classic/folds-6412/README.md)
+pins Git `70761e3b3`, pure overlays, source/default isolation and the exact recovery
+procedure in `scratch/runs/spelunky-cpu-20261215T6632/`. The caller-service
+transition trace remains a negative. The separate unpromoted counter-selection
+candidate has exact helper/control evidence (all 512 MiB/5,150 globals at ten cuts,
+actual COM and production Send frame methods), not an HD game result.
+Both engines' native captures are structural only. No code/default change or
+box was created; ID/state/expiry/stop receipt are null. The 6412 cost regression
+and 6596 strict host-state failure remain preserved. A future fresh gameplay
+producer still needs changed independent finite custody with cancellation,
+EOF and actual Worker-join controls before earning a source-compatible save.

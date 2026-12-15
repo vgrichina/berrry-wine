@@ -477,3 +477,34 @@ Box/state/expiry/stop receipt for CPU6596 are all **null**. The
 [HD recipe](../perf/recipes/spelunky_classic_hd/folds-6412/README.md) remains
 `game-preparation`; the HD performance objective is open. Evidence is in
 `scratch/runs/spelunky-cpu-20261215T6596/`, with `result.json` sealed last.
+
+
+## CPU6632 bounded follow-up (2026-12-15)
+
+No HD code, default, renderer or corpus change landed. HD remains GMStudio C++
+with zero Delphi-fold activity in the retained preparation evidence. A new
+Classic/HD quiet A/B was not earned: this run makes **no HD-neutral or <=1%
+regression claim**. The callable-helper objective remains open.
+
+The [Classic CPU6632 diagnosis](spelunky-classic.md) identifies why preserving
+guest blocks alone does not preserve host state: cold entries refill the
+quantum, cached entries charge it and update history, and threaded RET can
+enter a caller landing that the in-program service skips. No global mask,
+post-run reset or generic laptop-owned control change was used.
+
+A separate unpromoted `dfold_tick` counter-selection experiment changes only
+one Wasm body; every other function/section/default/layout is byte-identical.
+It passes 156 direct cases, 14,157 caller cuts, existing focused checks and ten
+natural cuts with all 512 MiB/5,150 globals exactly equal, including actual COM
+invoke and production Send frame method controls. This is helper/control
+evidence, not HD gameplay or full SendMessage/vblank integration. V8/SM native
+counter code grows; no CPU conclusion follows from size. Neither candidate is
+enabled. Both predecessors' negative evidence remains unchanged.
+
+Evidence/recovery is in `scratch/runs/spelunky-cpu-20261215T6632/` and the dated
+recipe addendum. All 325 predecessor artifact pins rehash correctly. The old
+unknown-SIGTERM scope remains closed and unretried. No fresh gameplay producer,
+snapshot or quiet box was started; ID/state/expiry/stop receipt are null.
+Existing 18/5-present preparations remain noncanonical. Both new admitted
+finite scopes closed normally with both EOFs. A separate accidental out-of-slot
+CLI-help extraction remains an explicit admission negative.

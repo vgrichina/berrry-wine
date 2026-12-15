@@ -3875,3 +3875,78 @@ C/v2 modules and focused checks are not relabeled as a full build.
 Both app registrations and existing test discovery pass; both preparation
 recipes validate and are correctly refused as canonical measurements. The
 closure audit finds all 93 tracked/receiver PIDs absent across 23 closed scopes.
+
+
+## CPU6632 accounting diagnosis and unpromoted counter experiment (2026-12-15)
+
+This bounded follow-up publishes evidence only. No emulator code, default,
+renderer or route registration changes. The callable-helper goal remains
+unearned. CPU6412's common-mask Classic **+2.1258% regression** and CPU6596's
+strict host-state rejection remain negative evidence.
+
+Pinned Git `70761e3b342fb9d8d3ca41e7788ed35afae34c2e` readers excluded foreign
+WIP. Diagnostic overlays use the existing log import without adding functions
+or globals. They reproduce integrated v2's real guest CopyRecord path; logging
+modules are not equality or timing modules. Evidence is under
+`scratch/runs/spelunky-cpu-20261215T6632/`, especially `diagnosis.json` and
+`transition-trace.json`.
+
+| Natural budget | Control / integrated v2 steps | Observed transition |
+| --- | --- | --- |
+| 2 | 256 / 256 | Cold helper entry reaches the outer loop, records helper history and refills the quantum. Service entry skips that history. |
+| 3 | 253 / 254 | Cached helper entry charges one dispatch step and history update in control. Both execute the untouched decline's first instruction once, then reach the same fallback and adjacent Jcc fall-through. |
+| 31 | 253 / 254 | One helper succeeds and returns; the repeated caller later reaches another cached partial helper entry. |
+| 66 and full | 216 / 217 | Both retire 65 blocks and reach the same final guest architecture; the natural residue still differs. |
+
+`steps` bounds threaded dispatch depth, not x86 instruction count. A successful
+threaded helper also returns through a caller landing that can refill 256 on a
+cold entry; an in-program service continues without that entry. Later cold
+entries erase earlier differences. A constant subtraction per helper call is
+therefore not a valid repair. Target resolution, hot probes, cache preparation,
+history and return landings must agree at the transition itself. No scalar
+correction, global mask, reset, weakened guard or repeated helper decline was
+accepted. The predecessor's seven private-region inequalities remain
+unaccepted; no missing hash span substitutes for their reader/owner proof.
+
+A separate CPU lever replaces only `dfold_tick`'s counter-selection ladder
+with `br_table` and stays **unpromoted**. Only this Wasm function body changes
+(706 to 644 bytes); every other function and section is byte-identical,
+including defaults, global initializers, imports, layout and data. There is no
+translation/private-state difference to exempt. `tick-owner-proof.json` retains
+all 42 counter owners/readers across the pinned WAT inventory. The changed
+function has no host call, memory access, FP operation, trap or suspension;
+exchanging the id29 and aggregate increments has no intermediate observer.
+Unknown ids still increment only the aggregate; all nonzero fallback selectors
+retain their meaning. No reader changes or counter resets were used.
+
+Real-host-import checks pass on both actual modules: 156 direct cases
+(including unknown/negative ids and noncanonical nonzero selectors), 100 caller
+cases/14,157 cuts, existing Delphi native/partial/fallback/RTTI/SMC tests,
+static FTOL and x87 NaN/fault checks with default and `--no-liftoff` compilation.
+The three existing focused tests remain discovered in the unit tier. At ten
+natural budgets every byte of 512 MiB and all 5,150 mutable globals match
+without normalization, alongside registers, flags and FP images. Three
+production Send frame source methods plus JSON roundtrip, actual COM callback
+invoke and actual host diagnostic text also match. These Send controls do not
+claim a full SendMessage/vblank integration test.
+
+Both engines' native disassembly is retained. The counter function grows from
+1088 to 1536 V8 bytes and 1093 to 1352 SM bytes despite the smaller Wasm body;
+code size is not a CPU result. CPU6596's preparation-only control profile had
+0.05% self samples in `dfold_tick`: weak prioritization evidence, not a current
+game ceiling or a measured gain. No canonical gameplay route, new snapshot,
+original END/FULL/GHASH gameplay qualification, quiet C/V/N interval or
+instructions:u result was earned. No Classic gain, HD-neutral result, ARM or
+browser FPS is claimed. No fresh producer or old failed endpoint was launched.
+
+Both admitted finite ALL3 scopes closed normally with stdout/stderr EOF and
+all tracked identities absent. Sampled RAM minima were 4238 MiB (trace) and
+4522 MiB (counter). An earlier avoidable `wasm-native --help` invocation
+unexpectedly extracted SM code outside ALL3, completed exit1 in 0.629s, and
+is retained as an admission/harness negative. Its own temporary binary was
+hashed and removed; it supplies no accepted native/perf evidence. CPU6596's
+incoming-SIGTERM scope, four unjoined Workers and UNKNOWN sender remain closed
+and unretried; all 325 sealed manifest artifacts rehash correctly. No CPU6632
+box exists: ID/state/expiry/stop receipt are null. Recovery is in the dated
+recipe addendum; `result.json` is sealed last. This docs-only negative does
+not claim another full build or an enabled optimization.
