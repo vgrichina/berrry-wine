@@ -3196,3 +3196,66 @@ and a measured regression. Landing would require a faster candidate, full
 cross-tier state qualification, a corrected exact capture boundary and a
 fresh current-source build/test gate. Generic fallback widening and prior
 null generic levers were not substituted for the requested work.
+
+## Supersound x87 register NaN exactness (2026-12-15, worker6368)
+
+**Production correctness fix.** The original Supersound mixer seed 8,
+CW `0x0b7f`, can store `0x7fc12345` at data+8 under threaded execution
+but `0x7fc00000` under uops. The first divergence is instruction 77
+(zero based), `DE CA / FMULP ST(2), ST`, mixer+0xd6
+(runtime `0x873286`). Every preceding instruction prefix agrees. Immediately
+before it, physical slot 3/ST0 holds canonical NaN
+`0x7ff8000000000000`; physical slot 5/ST2 holds payload NaN
+`0x7ff82468a0000000`. Threaded arithmetic preserves the latter in slot 5;
+the old native uop arm selects the former. Both pop to TOP 4. Later exchanges,
+addition and the store propagate this difference; they are not its origin.
+
+The exact choice depends on host Wasm compilation. Node 24.18.1 with only
+old-module `uop_fast` (function 1653) tiered up reproduces the reported
+payload direction; Liftoff-only can conceal it, and all-optimizing execution
+exposes other NaN sign/payload differences. Matching source operand order
+at separate arithmetic sites is insufficient. The register service now calls
+the same `th_fpu_reg` handler as threaded execution, preserving the caller's
+steps and resume pointer. Native register arithmetic routes NaN results there
+before any slot/tag/image write or pop. Finite native arithmetic remains in
+its existing arm. This establishes equivalence to the current threaded
+emulator, with no Windows architectural reference claim.
+
+**Focused proof.** Self-contained generated-instruction regression
+`test/test-uop-x87-nan-payload.js` runs the production module and checks
+116,801 threaded/uop pairs: D8/DC/DE arithmetic, rm 0/1/2/7 including the
+original DE CA, all 12 legal PC/RC combinations, TOP 0/3/7, special and finite
+values, signed zero, empty tags, and every branch-budget cut of the generated
+instruction/store sequence. It compares all GPR/EIP/flags, x87 state and
+images, MMX metadata, memory, yield and budgets without masking payloads.
+Additional controls cover a guest opcode write invalidating compiled code,
+unaligned/aliased output, a sparse page seam, and a real faulting store after
+a NaN operation (one measured tier entry before the fault). Optimizing and
+Liftoff-only executions pass; the identical test against the old module
+fails with a raw NaN-payload/MMX-image mismatch. The ordinary test command
+also exercises the optimizing Wasm tier.
+
+The original-byte mixer passes 648 special-value and 504 finite comparisons
+across six asserted control words and all relevant branch-budget cuts.
+Special values also pass 648 comparisons each with Liftoff-only and mixed
+host tiers, plus 119 original-instruction prefixes in the mixed configuration.
+The original clamp control passes 891 pairs. Existing `x87n-reg`,
+`x87n-faults`, `x87n-cw` and `x87n-moves` compiler cases pass in both
+clock modes. Required locked Node 24 build and load-PE caller checks pass.
+
+**Evidence and limits.** Ignored run
+`scratch/runs/spelunky-x87-exact-20261215T6368/` authenticates all 240 files
+of worker6364's sealed evidence and pins source, fixture, original DLL and
+modules before execution. Original DLL SHA-256 is
+`6b58ed998f71dd4b705c357f453607b93b00c157bcb27a826e0c2571655d2007`.
+Old module SHA-256 is
+`ee4431e90436261d0421a7c8cb310fc54f93f7922c32f2d508769b809a9bf686`;
+fixed module is
+`6bdcb0e0887af66e8a2163ae142099dbcd745fc365b7ca8d681933d2aa01813f`.
+The valid first-divergence trace asserts the actual CW. Earlier diagnostic
+scripts that relocated FLDCW without relocating its entry ran CW037f and are
+excluded from multi-CW evidence. Build-reader setup failures also remain
+labeled failures, followed by a fresh successful scope. All final scopes have
+native exits, both EOFs and no leaks; these fixtures create no Workers.
+No fresh gameplay qualification, cheaper mixer implementation, performance
+measurement or speedup is claimed. No Boat box was created.

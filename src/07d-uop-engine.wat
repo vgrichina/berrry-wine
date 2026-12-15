@@ -1549,9 +1549,7 @@
       (if (global.get $uop_x87_census) (then (call $uop_x87_count (local.get $op) (local.get $code))))
       (if (i32.or (i32.eq (local.get $op) (i32.const 90)) (i32.ge_u (local.get $op) (i32.const 102)))
         (then
-          (call $fpu_exec_reg (i32.and (i32.shr_u (local.get $code) (i32.const 8)) (i32.const 7))
-            (i32.and (i32.shr_u (local.get $code) (i32.const 4)) (i32.const 15))
-            (i32.and (local.get $code) (i32.const 15)))
+          (call $uop_x87_reg (i32.and (local.get $code) (i32.const 0xFFFF)))
           (local.set $pc (i32.add (local.get $pc) (i32.const 8))))
         (else
           (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
@@ -1573,6 +1571,21 @@
           (local.set $pc (i32.add (local.get $pc) (i32.const 32)))))
       (br_if $L (i32.lt_u (i32.sub (i32.load (local.get $pc)) (i32.const 88)) (i32.const 3))))
     (local.get $pc))
+
+  ;; Use the same handler as threaded register instructions. In particular,
+  ;; separate Wasm arithmetic sites may choose different NaN signs/payloads
+  ;; even with the same operand order (add/mul may be commuted by the host).
+  ;; The native arithmetic arm declines NaN results before any state write.
+  ;; With steps zero dispatch-next only parks resume_ip; restore that and
+  ;; the caller's budget, exactly as the SSE service does below.
+  (func $uop_x87_reg (param $code i32)
+    (local $steps i32) (local $rip i32)
+    (local.set $steps (global.get $steps))
+    (local.set $rip (global.get $resume_ip))
+    (global.set $steps (i32.const 0))
+    (call $th_fpu_reg (local.get $code))
+    (global.set $steps (local.get $steps))
+    (global.set $resume_ip (local.get $rip)))
 
   ;; ---- SSE (ops 108-110, 07e kind 34, --uop-sse) ----
   ;; Each op runs the very 06c handler 07-decoder emits for the instruction,
@@ -4846,6 +4859,11 @@
               (else (if (result f64) (i32.eq (local.get $v) (i32.const 2))
                 (then (f64.sub (local.get $fa) (local.get $fb)))
                 (else (f64.div (local.get $fa) (local.get $fb)))))))))
+            ;; A NaN result must use the threaded register arithmetic site:
+            ;; Wasm permits payload/sign choices which host optimization can
+            ;; change between sites. No slot, tag, image or pop has changed.
+            (br_if $svc (i32.and (i32.ne (i32.and (local.get $c) (i32.const 0x1000000)) (i32.const 0))
+                                 (f64.ne (local.get $fa) (local.get $fa))))
             ;; $fpu_pc24's PC=24 rounding, or 06 where the tier's cannot
             (br_if $svc (ux-pc24-bad))
             (ux-wr (select (i32.and (i32.add (local.get $t) (i32.and (local.get $c) (i32.const 7))) (i32.const 7))
