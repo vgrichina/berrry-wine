@@ -472,11 +472,11 @@ try {
     proxy.value = 'Ab7,';
     proxyListeners.get('input')({ target: proxy });
     assert.deepStrictEqual(seen, [
-      ['down', 0x41], ['char', 65], ['up', 0x41],
-      ['down', 0x42], ['char', 98], ['up', 0x42],
-      ['down', 0x37], ['char', 55], ['up', 0x37],
+      ['down', 0x41], ['char', 65],
+      ['down', 0x42], ['char', 98],
+      ['down', 0x37], ['char', 55],
       ['char', 44],
-    ], 'each character arrives as keydown + WM_CHAR + keyup, punctuation as WM_CHAR only');
+    ], 'each character arrives as keydown + WM_CHAR (keyup after the hold), punctuation as WM_CHAR only');
     assert.strictEqual(proxy.value, '', 'and the proxy is emptied so the next key is not a repeat');
 
     assert.strictEqual(global.window.__wineToggleKeyboard(), false, 'a second tap closes it');
