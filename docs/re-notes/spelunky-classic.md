@@ -2226,3 +2226,134 @@ needs-80 bit like Mode A); after that the GM8 runner boots and plays the
 window with the same blocks and API calls as Mode A. Any Delphi program (and the Delphi
 fold's Move-FILD fallback) depends on this. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+## GM TEST census and exact controls (2026-12-15, worker6324)
+
+**Boot-only census; gameplay and the TEST extension remain unqualified.**
+The single coordinated RTL6320 route producer stopped on an unknown incoming
+SIGTERM at confirmed batch 21000, before the requested 28500:28900 window.
+Its native process closed with both pipes drained and four real Worker exit /
+terminate joins. The scope is parked: no restart, deadline extension or stale
+control contact by this worker. There is no earned gameplay snapshot, terrain /
+movement proof, complete WARP END, full-state differential or current gameplay
+threaded-work histogram. Historical fallback rates and `pairs=0` supply none
+of those missing observations.
+
+The retained main-thread fold census covers boot through 21000. It records
+901 recognized event-head entries (outer 499, middle 402, inner unobserved),
+1,784,360 committed units and 26,986,757 branches of modeled committed work.
+All 535 discarded plans stopped on budget: 258 zero-progress fallbacks and
+277 stops after committed prefixes. By entry head, outer has 63 fallbacks /
+277 prefix stops, middle 195 / 0. No TEST reject/unmodeled, R2 nil/out-of-row,
+badread, negative-index, triangle or deactivation tag was observed in this
+boot sample. This does **not** establish those paths' gameplay frequencies or
+classify precise TEST outcomes as collision hits, nils or NaNs.
+
+| Committed unit reason | Units | Starting unit head |
+|---|---:|---|
+| R1 A empty or outside its count table | 697,535 | outer |
+| R1 B empty or outside its count table | 6,585 | outer |
+| R1 B empty or outside its count table | 1,080,240 | middle |
+
+| Branches per committed unit | Units |
+|---:|---:|
+| 9 | 697,535 |
+| 19 | 1,073,653 |
+| 20 | 6,587 |
+| 27 | 6,585 |
+
+The diagnostic overlay touches only `$gmf_cev` locals and existing
+`host_log_i32` calls, gated to guest main thread 1. It adds no guest reads,
+stores, globals, functions or exports. Tags distinguish R1 rejects, R2 nil /
+row guards, seven integer TEST rejects, unmodeled TEST, badread, chunk and
+budget; each carries entry head, starting unit head and planned branch work.
+Only committed records contribute to the branch-work histogram. Stop payloads
+are discarded plans, not retired work. R1 empty/range is deliberately one
+bucket; this instrumentation does not distinguish its subcauses. The seven
+integer rejects do not read floating-point fields, so no NaN diagnosis is
+inferred from them. Erasing diagnostics restores the production function's
+exact AST; source drift, duplicate instrumentation, charge/atomic-commit
+mutations and 1,458 collector bins have static controls. The prepared
+threaded-footprint analyzer requires main thread 0, the full histogram tail
+and a reported collision count; its missing gameplay input remains missing.
+
+Dedicated run-local event controls passed **106 full calls, 10,534 budget
+cuts and six fresh-instance SMC cases** on the exact current baseline. They
+compare EIP, branch count, EAX..EDI, flags, live frame, complete working buffer
+and FPU state with folding off/on on the same fixtures, including incoming
+CF 0/1, all three heads, equal bbox edges, signed `+1` wraparound and a readable
+dword across independently backed sparse pages. Explicit modeled fixtures
+must actually commit natively; an overlapping fixture using the original
+sprite getter must fall back with no committed unit. SMC writes target the
+event body, TEST, R1, R2 and DynArray length, require invalidation and require
+subsequent refusal. These are synthetic controls, not all-memory gameplay
+proof. The original sprite getter bytes replace the old harness's xor/RET
+stub. Original TEST costs measured directly: rejects 1..7 retire 2..8 branches
+including RET; two A-nil getter paths retire 15 each. Whole event calls for a
+first bbox reject retire 45/44/36/18 branches from function/outer/middle/inner;
+the corresponding nil-getter overlap retires 58/57/49/31 and falls back at
+3/3/2/1 heads. These measurements do not prove nil paths occur in gameplay.
+An initial coverage assertion exposed this helper's status/head counter
+transpose; corrected accounting passed in a fresh scope. The failed control
+and pre-spawn unpublished-helper rejection remain retained.
+
+Source pins are separate: entry local HEAD
+`9a6966c5340d5c6db89e8a9d24e023072a9667b0`, initially fetched origin
+`6f13283c54e84128410524d3d6f745894e29ebb3`. Initial strict pull refused foreign
+`lib/host-imports.js`, preserved unchanged. An own canonical Git source
+resolver/config/audit isolates tests from foreign WIP. Runtime/compiler Node
+24.22.1 is `/opt/actions-runner/externals/node24/bin/node`, SHA-256
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+The RTL producer's baseline module is
+`1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30`
+(all 162 compiler-input hashes checked against the canonical Git inventory);
+combined diagnostic module is
+`8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256`.
+Both named-function twins are retained in the producer run. The authorized
+shared-heap restore patch SHA `551a7f38…521c6` was inspected and remains a
+producer run-local host view only; this worker applied no shared workaround.
+
+No optimization/signature/detector/shared-test code was changed. A generic
+TEST extension is not earned from this sample. Its prerequisites are a
+separately authorized healthy route after the unknown-signal cause is
+resolved, actual gameplay TEST-path observations, same-state exact controls
+and a permitted quiet instruction-counter environment. The known correct
+perf 6.8.12 ELF reached `perf_event_open(instructions:u)` and received EACCES
+(-13), exit 255, on 6304's default Boat box; hardware PMU support remains
+unknown. Do not allocate that same environment just to repeat the refusal or
+change host access policy. Require at least three interleaved baseline /
+candidate / null repetitions under `node --predictable`, fixed guest work,
+`--snapshot-retranslate --branch-clock`, all memory/globals/host parts and
+complete END replay equality, then actual instruction improvement before
+landing code. No CPU/FPS substitute or accepted/unmeasured candidate is
+reported. There is no new optimization variant to capture; new matching V8
+TurboFan / SpiderMonkey Ion captures and ARM64/M1 evidence remain absent.
+
+Recovery route: use the recovered
+`scratch/runs/20261130-bench-more-apps/routes/rtd.json` and generator
+`scripts/rtd-routes.js`, with `--d3d9-gps=null --screen=1024x768
+--batch-size=100000 --branch-clock`; release Left at 27200, hold Up
+27560..27800 through an input poll, verify actual tutorial HUD/terrain and
+movement by 28300, then alternate Right/Left holds of 40 with Z jump / X whip.
+Earn a healthy snapshot near 28400 and measure 28500:28900; use main
+`--handler-hist-thread=0`, full hot-block output and separately observed
+precise TEST stages. Value probes disable the uop tier/chaining, so that is a
+separate diagnostic arm, never production-policy performance proof. No new
+boot is authorized by this recovery description while the failed scope is
+parked. Keep the same initial state rather than stripping UUIDs or memory.
+
+Evidence: `scratch/runs/spelunky-gmtest-20261215T6324/`, with
+`boot-gm-census.json`, `boot-analysis.json`, source/module audit and pins,
+`event-controls.cjs` / `event-controls.json`, original guest disassembly,
+`event-coverage-4/` terminal/source/pipe receipts and closed-process checks.
+The source-pinned diagnostic producer is
+`scratch/runs/spelunky-rtl-20261215T6320/route-native-v2/`; its full raw census
+is retained there and the extracted GM key is explicitly identified here.
+Reproduce synthetic controls through own `source-preload.cjs` and
+`module-pin.json` with `STACK_BENCH_WASM`, `GM6324_MODULE_PIN`, Node 24.22.1,
+`--expose-gc --stub-host`; run-dependent tests stay in the ignored run, not
+tracked tests reading scratch. No new benchmark box was created: box ID,
+state, expiry and stop receipt are all null. All owned synthetic scopes are
+closed with both EOFs, fsync and recorded PID absence. Only this dated report
+is intended for commit; publication status and the contained SHA-length
+manifest are retained in the run, with `result.json` written last.
