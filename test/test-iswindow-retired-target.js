@@ -114,7 +114,11 @@ async function main(module) {
     const last=g.call(g.rd(iat('GetLastError')));
     check(label+' BOOL',()=>assert.equal(result,expected));
     check(label+' no mutation',()=>assert.deepEqual(after,old));
-    check(label+' read-only host effects',()=>assert.deepEqual(effects,[['get_window_info',h|0,4]]));
+    // The renderer is asked only for a handle that is not NULL, not the
+    // desktop and has no local row (live or retired) in the calling context.
+    const local=g.e.wnd_lookup_live(h)||g.e.wnd_lookup_retired(h);
+    const asks=(h|0)!==0&&(h|0)!==0x10000&&!local;
+    check(label+' read-only host effects',()=>assert.deepEqual(effects,asks?[['get_window_info',h|0,4]]:[]));
     check(label+' inherited LastError',()=>assert.equal(last,0x12345678,'emulator policy, no Windows numeric-error claim'));
     console.log('OBS '+JSON.stringify({label,h,result,last}));
   }

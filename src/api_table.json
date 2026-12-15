@@ -42053,8 +42053,7 @@
     "name": "IDirectMusicPathBuffer8_SetFX",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 3738328362,
-    "handler": "ftm_unimplemented"
+    "hash": 3738328362
   },
   {
     "id": 4985,

@@ -139,8 +139,12 @@ async function main() {
         if(!fields) {
           check(name+' state/allocation/callback atomicity',()=>assert.deepEqual(after,old));
           if(out===selected[0])console.log('OBS '+JSON.stringify({label,h,result,last,effects,rect:[0,4,8,12].map(o=>e.guest_read32(out.p+o)|0)}));
+          // The renderer is asked only when the handle is not NULL and has
+          // no local row (a retired row is still a local row); the admission
+          // query is then the one host effect.
+          const asks=h!==0&&!e.wnd_lookup_retired(h);
           check(name+' host admission only',()=>assert.deepEqual(effects,
-            [['get_window_info',h,4]]));
+            asks?[['get_window_info',h,4]]:[]));
         }
       }
     }

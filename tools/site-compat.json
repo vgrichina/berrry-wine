@@ -2441,14 +2441,16 @@
       "editions": [
         {
           "note": "elasto-mania",
-          "edition": "other",
+          "edition": "Shareware 1.11a",
           "appIds": [
-            "elasto_mania"
+            "elasto_mania_sw"
           ],
           "status": "playable",
-          "statusDate": "2026-10-10",
-          "works": "The menus and levels work: the bike can be ridden through a level with the keyboard, and game sound plays in the browser.",
-          "issues": ""
+          "statusDate": "2026-12-14",
+          "works": "Name prompt, menus and levels work: the bike is ridden through Warm Up with the keyboard, and game sound plays in the browser.",
+          "issues": "",
+          "version": "1.11a",
+          "source": "shareware"
         }
       ],
       "year": 2000,

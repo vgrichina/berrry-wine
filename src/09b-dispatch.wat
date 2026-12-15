@@ -1933,6 +1933,7 @@
     (if (i32.and (local.get $name_rva) (i32.const 0x80000000))
       (then
         (local.set $name_ptr (i32.const 0x2E0))
+        (global.set $ord_api_id (local.get $api_id))
         ;; Emit COM-marker BEFORE the name so JS can substitute the real
         ;; method name in $lastApiName before --trace-api filtering and
         ;; --trace-stack walking happen on the entry log.
