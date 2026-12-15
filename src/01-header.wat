@@ -1753,9 +1753,6 @@
   ;; pending WM_NC* messages that GetMessageA synthesises before WM_PAINT).
   (global $NC_FLAGS      i32 (region.addr $NC_FLAGS 0))
   (global $NC_FLAGS_SIZE i32 (region.size $NC_FLAGS))
-  ;; NC_FLAGS_COUNT: running count of slots with any bit set, so the
-  ;; per-GetMessageA-call scan can early-out when the table is empty.
-  (global $nc_flags_count (mut i32) (i32.const 0))
   ;; Sysbutton press state for non-client area chrome. While the user holds
   ;; LMB on a title-bar button (close/min/max), $nc_pressed_hwnd holds that
   ;; window's hwnd and $nc_pressed_hit holds the HT* code (HTCLOSE=20,

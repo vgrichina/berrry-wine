@@ -274,6 +274,23 @@ GetMessageA in `09a5-handlers-window.wat` delivers messages in a priority-based 
 10. **Timers** — `$TIMER_TABLE` walk, delivers WM_TIMER
 11. **WM_NULL** (idle) — returned when nothing is pending
 
+## Non-client work is shared state, never a per-instance global
+
+WM_NCCALCSIZE and WM_NCPAINT are not queued messages: they are bits 2 and 0
+of the window's `NC_FLAGS` word, which GetMessage/PeekMessage turn into a MSG
+and the dialog pumps drain. In browser Threads mode two wasm instances run
+over one memory: the page's (renderer, `nc_post_paint`, host imports that
+create or show a window) and the guest's own in the Worker. Bits the page sets
+must be seen by the Worker's pump, so every "is any NC work pending" test reads
+the shared per-bit counts in `PAINT_WORK_COUNTS` (`$nc_flags_bits_pending`,
+kept exact by `$nc_flags_xchg`). A per-instance `$nc_flags_count` used to gate
+those pumps: the page bumped its own copy, the Worker's stayed 0, and the
+guest never got WM_NCCALCSIZE/WM_NCPAINT, so Little Fighter 2 and Spelunky
+Classic showed a blank caption bar only with Threads on (fixed 2026-12-14;
+`test/test-paint-work-counts.js` sets the bits the way the other instance
+does and asserts PeekMessage delivers both). Any new pump gate on paint or NC
+work must use the shared counts, not a mutable global.
+
 ## Synchronous sends
 
 **ShowWindow** delivers WM_SIZE synchronously by redirecting EIP to the wndproc (not via the message queue). This happens inside `$handle_ShowWindow` when the target is `$main_hwnd` and `$pending_wm_size` is non-zero.

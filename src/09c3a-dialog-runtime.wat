@@ -1605,7 +1605,7 @@
             (if (i32.eqz (global.get $modal_dlg_hwnd)) (then (return (call $modal_resume_completed))))))))
     ;; Drain nc_flags for the dialog hwnd only: child controls have no
     ;; non-client chrome and would leave spurious fragments.
-    (if (global.get $nc_flags_count)
+    (if (call $nc_flags_bits_pending (i32.const 3))
       (then
         (local.set $flags (call $nc_flags_test (global.get $modal_dlg_hwnd)))
         (if (i32.and (local.get $flags) (i32.const 1))          ;; WM_NCPAINT
