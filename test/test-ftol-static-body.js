@@ -12,8 +12,8 @@
 // This places the body twice: once inside a page (native path) and once
 // straddling a page boundary (deliberately not matched, so interpreted), calls
 // each from a small stub, and requires identical EDX:EAX, EBP, ESP, x87 stack
-// depth and control word for every value. The native path is identified by
-// the one thing it does not do: the authentic body stores scratch below ESP.
+// depth, control word, EFLAGS and every scratch byte below the return address.
+// A shortcut that drops those stores changes guest state after returning.
 //
 // Run: node test/test-ftol-static-body.js
 
@@ -115,7 +115,8 @@ async function main() {
       ebp: dv.getUint32(g2w(OUT + 8), true), esp: dv.getUint32(g2w(OUT + 12), true),
       cw: dv.getUint16(g2w(OUT + 16), true), top: (dv.getUint32(g2w(OUT + 20), true) >>> 11) & 7,
       status: dv.getUint32(g2w(OUT + 20), true) & 0x23f,
-      scratchTouched,
+      scratchTouched, flags: e.get_eflags(),
+      scratch: Buffer.from(mem.subarray(g2w(STACK - 0x40), g2w(STACK - 0x14))).toString("hex"),
     };
   }
 
@@ -124,10 +125,10 @@ async function main() {
     NaN, Infinity, -Infinity, 1e-300, 123456.789, -98765.4321];
   for (const v of values) {
     const n = convert(v, NATIVE_FTOL), s = convert(v, SPLIT_FTOL);
-    for (const k of ['lo', 'hi', 'ebp', 'esp', 'cw', 'top', 'status']) check(`${v} ${k}`, n[k], s[k]);
+    for (const k of ['lo', 'hi', 'ebp', 'esp', 'cw', 'top', 'status', 'flags', 'scratch']) check(`${v} ${k}`, n[k], s[k]);
     const invalid = !Number.isFinite(v) || v >= 2 ** 63 || v < -(2 ** 63);
     check(`${v} literal IE/PE/C1`, n.status, invalid ? 1 : v === Math.trunc(v) ? 0 : 0x20);
-    check(`${v} native path ran (no scratch below ESP)`, n.scratchTouched, 0);
+    check(`${v} native path preserves scratch below ESP`, n.scratchTouched, 1);
     check(`${v} split copy interpreted (scratch written)`, s.scratchTouched, 1);
   }
   const t = convert(-2.5, NATIVE_FTOL);
@@ -142,7 +143,7 @@ async function main() {
     {mant:0xa000000000000001n,se:0xc000,want:-2n,status:0x20},
   ]) {
     const n=convert(v,NATIVE_FTOL),s=convert(v,SPLIT_FTOL);
-    for (const k of ['lo','hi','ebp','esp','cw','top','status']) check(`m80 ${v.se} ${k}`,n[k],s[k]);
+    for (const k of ['lo','hi','ebp','esp','cw','top','status','flags','scratch']) check(`m80 ${v.se} ${k}`,n[k],s[k]);
     check('m80 literal integer',BigInt.asIntN(64,BigInt(n.lo)|(BigInt(n.hi)<<32n)),v.want);
     check('m80 literal status',n.status,v.status);
   }

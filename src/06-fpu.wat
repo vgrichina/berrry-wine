@@ -1587,24 +1587,54 @@
       (i32.and (local.get $op) (i32.const 0xF)))
     (dispatch-next))
 
-  ;; 500: the body of a statically linked MSVC _ftol, which the decoder
-  ;; recognises by its exact bytes ($ftol_body_at) and emits as this op followed
-  ;; by RET. The same semantics as the imported override $handle__ftol: pop
-  ;; ST(0), convert with truncation (the body's `or ah,0Ch` + fldcw), restore
-  ;; the caller's control word, return the 64-bit result in EDX:EAX. Not
-  ;; reproduced, as with the import: the body's scratch stores below ESP and
-  ;; the flags its `add esp`/`or ah` leave, both dead in the MSVC calling
-  ;; convention. Croc 2 spends 14% of its block entries in this one body.
+  ;; Preserve the recognized body's stack stores and integer flags. Those
+  ;; bytes remain guest state even after the caller has released its frame.
   (func $th_ftol_native (param $op i32)
     (local $nx_fn i32) (local $nx_op i32)
-    (local $saved_cw i32)
-    (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
-    (local.set $saved_cw (global.get $fpu_cw))
-    (global.set $fpu_cw (i32.or (local.get $saved_cw) (i32.const 0x0C00)))
-    ;; This existing register-return path must publish the same conversion
-    ;; status and exact retained-image integer as interpreted FISTP m64.
-    (call $phys80_fist (i32.const 0) (i32.const 64) (i32.const 1) (i32.const 1))
-    (global.set $fpu_cw (local.get $saved_cw))
+    (local $frame i32) (local $old i32) (local $v i32)
+    ;; PUSH EBP; MOV EBP,ESP; ADD ESP,-12.
+    (local.set $frame (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $frame))
+    (call $gs32 (local.get $frame) (i32.load offset=20 (global.get $reg_base)))
+    (if (global.get $eip_redirected) (then (return)))
+    (i32.store offset=20 (global.get $reg_base) (local.get $frame))
+    (local.set $v (i32.sub (local.get $frame) (i32.const 12)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $v))
+    (call $set_flags_add (local.get $frame) (i32.const -12) (local.get $v))
+    ;; FNSTCW [EBP-2]; MOV AX,[EBP-2]; OR AH,12; MOV [EBP-4],AX.
+    (call $gs16 (i32.sub (local.get $frame) (i32.const 2)) (global.get $fpu_cw))
+    (if (global.get $eip_redirected) (then (return)))
+    (local.set $v (call $gl16 (i32.sub (local.get $frame) (i32.const 2))))
+    (if (global.get $eip_redirected) (then (return)))
+    (call $set_reg16 (i32.const 0) (local.get $v))
+    (local.set $v (i32.or (call $get_reg8 (i32.const 4)) (i32.const 12)))
+    (call $set_reg8 (i32.const 4) (local.get $v))
+    (call $set_flags_logic (local.get $v))
+    (global.set $flag_sign_shift (i32.const 7))
+    (call $gs16 (i32.sub (local.get $frame) (i32.const 4)) (call $get_reg16 (i32.const 0)))
+    (if (global.get $eip_redirected) (then (return)))
+    ;; FLDCW [EBP-4]; FISTP qword [EBP-12]; FLDCW [EBP-2].
+    (local.set $v (call $gl16 (i32.sub (local.get $frame) (i32.const 4))))
+    (if (global.get $eip_redirected) (then (return)))
+    (global.set $fpu_cw (local.get $v))
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))
+    (call $phys80_fist (i32.sub (local.get $frame) (i32.const 12)) (i32.const 64) (i32.const 1) (i32.const 0))
+    (if (global.get $eip_redirected) (then (return)))
+    (local.set $v (call $gl16 (i32.sub (local.get $frame) (i32.const 2))))
+    (if (global.get $eip_redirected) (then (return)))
+    (global.set $fpu_cw (local.get $v))
+    ;; MOV EAX,[EBP-12]; MOV EDX,[EBP-8]; LEAVE. RET is the next op.
+    (local.set $v (call $gl32 (i32.sub (local.get $frame) (i32.const 12))))
+    (if (global.get $eip_redirected) (then (return)))
+    (i32.store (global.get $reg_base) (local.get $v))
+    (local.set $v (call $gl32 (i32.sub (local.get $frame) (i32.const 8))))
+    (if (global.get $eip_redirected) (then (return)))
+    (i32.store offset=8 (global.get $reg_base) (local.get $v))
+    (i32.store offset=16 (global.get $reg_base) (local.get $frame))
+    (local.set $v (call $gl32 (local.get $frame)))
+    (if (global.get $eip_redirected) (then (return)))
+    (i32.store offset=20 (global.get $reg_base) (local.get $v))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $frame) (i32.const 4)))
     (dispatch-next))
 
   ;; The memory fast arms of 188 ($th_fpu_mem) and 190 ($th_fpu_mem_ro), on
@@ -2005,7 +2035,7 @@
   ;; FIST must round the retained source image, before any f64 approximation.
   ;; This conversion does not provide extended-precision arithmetic or #MF delivery.
   ;; Static _ftol uses the same conversion with an EDX:EAX destination.
-  ;; Its documented scratch-store omission remains; FIST uses guest stores.
+  ;; Both static _ftol and FIST preserve their guest memory stores.
   (func $phys80_fist (param $addr i32) (param $width i32) (param $pop i32) (param $to_regs i32)
     (local $mant i64) (local $mag i64) (local $lost i64) (local $half i64)
     (local $limit i64) (local $shift i64) (local $se i32) (local $exp i32)

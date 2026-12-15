@@ -181,3 +181,24 @@ Versus the registered 1.0 fixture: same menus, renderer and physics; the
 shareware has fewer levels, no saved player (name prompt first) and the
 shareware title. No crash, unimplemented API or emulator fix was needed.
 Browser fps not measured (browser lock held by another agent).
+
+## 2026-12-15: static `_ftol` stack/flags exactness (6384)
+
+The default decoder's recognized static MSVC `_ftol` shortcut omitted the
+original body's stack stores and integer flags. A gate/default discrepancy
+at guest `0x43c77c` exposed this: the compiled original wrote 16 stack bytes
+which default execution left stale. The native shortcut now performs the
+original frame/control-word/FISTP stores and loads and ADD/OR flags. The
+regression compares every scratch byte and EFLAGS against an instructionwise
+page-straddling copy; the old module fails, the correction passes. The full
+build, imported `_ftol`, caller check and uop case in both clocks pass.
+
+Historical full-memory causal controls preserve all inequalities and show
+all 241 corrected stack/register/FP boundaries equal. The 12-MiB translator
+arena still allocates guest VA and adds 3,072 PTEs, so this is **not** an exact
+app-gate win. No gate is enabled and no qualifying instruction matrix or
+speedup is claimed. A fresh corrected CLI route earns gameplay and a batch
+1051 snapshot; current endpoint checks continue in the same worker. See
+[the detailed result](../perf/elasto-gate-exact-6384-20261215.md) and
+`scratch/runs/elasto-gate-exact-20261215T6384/` for source/module pins,
+negative controls, recovery and final endpoint/publication receipts.
