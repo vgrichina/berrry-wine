@@ -1126,3 +1126,182 @@ execPath; a dispatcher correction before admission made every build and test
 actual Node24. No failed/unknown game runtime, stale producer endpoint or
 archived benchmark box was reused. Complete raw evidence and limitations are
 sealed in this run's result.json after publication and ownership release.
+
+
+## 2026-12-15 — SeriousSamCPU6660 exact sampler arithmetic and coefficient selection
+
+This continuation starts at published `3200807bd7`, after 6616's magnification
+guard. Original binary, memory and input analysis remains Win98 emulator
+compatibility/performance work inside the guest. The combined source change
+is confined to `$gl_sw_lod_sample`: its minification fallback consumes only
+lane0 of `$d3d_shader_vm_log2(splat rho)`. The vector helper and every other
+caller remain unchanged. Bilerp and color interpolation were already SIMD;
+this experiment does not claim their vectorization.
+
+The first scalar-only candidate passed every semantic qualification but was
+not adopted: its median instruction reduction was1.007894126%, below its
+1.189225961% variant range. Null displacement was+0.000336574%. All nine
+samples remain in the root quiet evidence, including the unusually low third
+variant. Its cause is unresolved; separate tier captures do not establish
+per-PMU tier attribution. Box bx_zspqmtbw was archived at 12:17:03.417Z
+(stop_0f4926d9ccf4ea06; expiry 14:03:17.642Z).
+
+The combined candidate adds lazy unit coefficient construction. The original
+three v128 selects construct both units' U/V/Q vectors, then discard one
+set. Each becomes a result-v128 if using the same any-nonzero condition.
+The 18 coefficients are defined, non-imported, private per-instance f32
+globals. Global reads/lane construction cannot trap or touch shared memory;
+there is no call/import/dispatch in the expression. Instances of this
+module define their own globals, and host reentry cannot intervene. The selected nine
+reads stay fresh on every call, in their original relative order; nothing
+is cached across calls or spans. No live descriptor/tap access is removed.
+The discovered regression checks 320 raw tuples over unit0/1/2/-1/INT_MIN,
+including payload NaNs, signed zeros, infinities and subnormals, with changed
+globals between calls. A separately injected unselected-operation fault is
+a cost witness (old RED/new GREEN), not a claim about a real fault.
+
+The scalar expression preserves the original absolute-input bits, subnormal
+normalization, exponent correction, mantissa construction, division, z², all
+nine Horner coefficients and each individual f32 multiply/add round. The
+SIMD all-ones comparison mask AND23 becomes scalar predicate times23. There
+is no reassociation or FMA. Zero, infinity and NaN selects retain their
+original ordering and return the original absolute special-input bits.
+Only dead locals e/au/av/rho are reused; frac/threshold return to their entry
++0 before existing filter decisions. Local declarations and every non-code
+section remain identical. Only function8331 changes.
+
+The replaced helper has no calls, imports, loads, stores or mutable-global
+access. The replacement is equally pure and cannot trap. All descriptor/tap
+reads and every resource/counter side effect remain at their original sites.
+No shared-memory immutability or reentry assumption is made. Conservative
+analysis of the textured-span call closure reaches host imports and indirect
+dispatch; absence of lexical coefficient writes does not establish safe
+cross-call caching. That proposed optimization was not adopted.
+
+The discovered unit test cuts arithmetic from the compiled production sampler
+and compares raw result words against its original vector helper. It checks
+42,018,483 words: every negative subnormal, all mantissas in normal exponent
+fields1/126/127/254, special values and reproducible random exponent/sign
+coverage. This is not enumeration of all 2^32 inputs; the opcode mapping
+supplies the general equivalence argument. A separate complete sampler
+fixture checks 216 decision rows, signed-zero coordinates, NaN payloads,
+infinities, filter/mip combinations and the eager metadata-load fault. C/V
+states agree. Only the original fails the final cost assertion: minification
+must eliminate the vector-helper call. The candidate passes. Nine existing
+caller fixtures, shared-writer/reentry/fault controls, caller/discovery checks
+and the required Node 24 flock build pass; its module equals the prototype
+byte for byte. The inherited6616 magnification regression passes both arms.
+
+All 34 actual recovery inputs were rehashed. All 162 compiler input hashes at
+3200807bd equal the published 6616 candidate. The original immutable e164
+capture remains source-bound; no checkpoint metadata, fingerprint or restore
+guard is changed. Full450 C/V/null replay retains 84,654,105 blocks,8,908
+runs,128 presents and original END/FULL/GHASH, complete 512MiB/all 5151-global
+raw-word endpoints. Native C/V/null matches all 24 original non-META snapshot
+chunks, raw global saves, per-TID work, GPS/API/crossing counts and PNG MD5
+`75f8f9a83fd36d10139bcedd4834cff1`. The separate original two-batch calibration checks all 99 raw FP globals
+at 16,110 call/return/throw observations, with zero NaNs.
+
+Separate optimized shell captures retain V8 15.7.57 TurboFan and
+SpiderMonkey 158 Ion. Function8331 sizes are 8320→9664 bytes (V8) and
+1423→1758 bytes (Ion). Larger native code
+is retained as a cost, not hidden. Actual predictable measurement-engine
+tiers and the matching complete 450 diagnostic profile are separate evidence.
+
+The `uop:false` policy was already present at original registration
+`4cbde532690038007e83f7ee6a6238d0df065294`, before 5a5bfa22ac's sparse-index
+restoration. The registration says it matched every verified run; it does
+not explain the underlying reason for disabling it. No policy
+A/B was attempted and no default, generic SEH/PIC/CALL-RET, renderer or
+deployment change is included.
+
+Evidence is in ignored `scratch/runs/serious-sam-cpu-20261215T6660/`.
+The first offline preparation stopped at an unpinned historical driver; a
+fresh static preparation explicitly pinned those inputs. The first recipe
+validation used a source-reader view that hides non-Git directories; fresh
+read-only physical validation succeeds with one authentic recipe. Its
+transport-host-and-native-shell scope and generic integration limits remain.
+The shared-host Node 24.18.1 profile has no exclusive log2 leaf, consistent
+with inlining; it is not a measurement-engine ranking or a zero-cost claim.
+Raw failures remain retained. No closed runtime endpoint or archived box is
+reused. D3D6456 frozen generation/partial-upload bytes and peer experiments
+remain separate.
+
+The full-memory observer also agrees at all 16,110 original calibration
+crossings: complete 512MiB and all 5151 globals per instance, SHA256
+`6f0dbb2f3be5a8f9a537d01bfe79b31ecbcacb4d6cf335a83b5be9bb623e41d7`.
+Its baseline remains originale164; the candidate includes already published
+traversal/MAG plus the combined scalar/selector expressions. This two-batch all-crossing proof
+is distinct from complete 450 endpoints/native and raw-FP crossing controls.
+
+The combined candidate was rebuilt and requalified independently, including
+all complete 450 and16,110-crossing proofs above. Its quiet fixed-work result
+is 1.735978536% fewer instructions:u versus
+published 3200807bd, with null displacement+0.001201210%.
+The largest within-arm range is0.004794558%.
+All nine samples qualify and V is lower than C and N in every interleaved
+round. It passes the same strict policy that rejected the scalar-only arm.
+These are combined source effects; no additive scalar/selector attribution
+is claimed. Original traversal6520 and sampler6472 remain separate sources.
+
+| Arm | Three instructions:u samples | Median | Range % |
+| --- | --- | --- | --- |
+| control | 584029015024, 584025194920, 584028273979 | 584028273979 | 0.000654096 |
+| variant | 573889668499, 573912698961, 573885183489 | 573889668499 | 0.004794558 |
+| null | 584035289384, 584046139582, 584028308005 | 584035289384 | 0.003053168 |
+
+The measured environment, engine flags, CPU/core count, exact target PID and
+start token, five ACK bytes61636b0a00, enabled/running and actual native tier
+captures are pinned in selector/quiet and selector/quiet-analysis.json.
+This is an x64 Node 24.22.1 (V8 13.6.233.17-node.58, AMD EPYC,4 cores) predictable-engine fixed-work instruction claim;
+no ops-box timing, browser FPS, ARM or universal throughput claim follows.
+Actual tier code growth/inlining and complete 450 diagnostic profiles remain
+separate from PMU qualification. Selected helper callsites are established
+by source and fresh sampler profile; inlined code has no exclusive log2 leaf.
+
+Prepared modules C/V/N are respectively
+`9ce2eb90885d43bacb770097f047914dc767bc4dc688751f3825231ff77ffc00`,
+`7ff09b769b139d28c9189b3d4d6d43a9c0b936c1a6f980719a1fa7b97dbe4ff1`,
+`989103e8c3a0ce23fd28050e4f77a5011d41af37ed8e9886e135da353a29f5a6`.
+The raw named combined module is
+`1f299f0b8dd01b59f6c31f6e1d2115f58002e678b6792e105515e922aba06f39`.
+Only 8331 changes, with identical locals and non-code sections. The later
+required Node 24 flock build is pinned to4a5f584a01a298e54764b5781a1da20a0652d679;
+all 162 compiler inputs match the measurement source and the resulting
+module is byte-identical. Foreign WIP is excluded from runtime/build source readers.
+Later phone/Elasto touch and unit-discovery commits remain outside all 162
+compiler inputs and the exact Serious Sam app block; their Git blobs are
+separately pinned by selector/later-main-source-audit.json. The 4a5 build
+does not claim to test those later browser changes.
+The current recipe validates one authentic transport/native-shell case;
+its targetMetfalse and generic integration limits are retained.
+
+Both fresh owned boxes have finite independent watchdog custody, actual
+child joins/EOF, SHA backcopy before verified archive and retained stop
+receipts. Combined box details are in selector/quiet/stop-receipt.json:
+box bx_rmt3qkhh, verifiedarchived at 2026-12-15T13:03:39.508Z,
+stop stop_fe6b1269030cbef3; canonical created 2026-12-15T12:56:08.661Z, TTL 6900s; recorded expiry 2026-12-15T14:51:08.995Z.
+No archived box or failed runtime endpoint is reused. Raw static setup
+failures and the original scalar-only policy failure remain in the evidence;
+post-preparation completion is separately recorded, not silently rewritten.
+The first combined FP controller exited1 before Wasm because its generated
+root path was too shallow. Its both-EOF/no-leak closure remains. A fresh
+fp-crossing-proof-v2.cjs changes only that path and redoes the entire proof;
+no failed runtime endpoint existed or was reused.
+
+The matching predictable-engine complete 450 control profile has exclusive
+sampled shares 21.089933% in gl_sw_lod_sample,14.758513% in
+viewport_draw_textured_span,9.850919% in gl_2d_border_record,7.209900%
+in d3dim_texture_sample_keyed and6.405700% in th_fpu_mem_ro. These are
+diagnostic samples for this source/engine and include tier/inlining mix;
+they are neither invocation counts nor gain ceilings. Actual measured-node
+sampler captures retain Liftoff 1856→2368 and TurboFan 5248→8576 bytes.
+TurboFan visible vdivps goes1→0, vdivss 9→10 and calls 31→58. The larger
+code/call mix is retained. The captures use the same fixed-work environment
+but do not attribute individual PMU instructions or the A outlier to a tier.
+
+The old uncompressed6616 launcher lacks detailed childClose metadata. Its
+exit0/PID absence and separate native/Worker closures remain distinct
+historical proofs; the new6660 keeper/watchdog/allocation children have
+actual both-EOF and child-close joins. No stronger historical receipt is
+manufactured. Source/tier/failure limits remain in result.json.

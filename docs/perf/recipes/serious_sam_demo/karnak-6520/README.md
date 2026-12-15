@@ -47,3 +47,62 @@ Fresh6616 three-round C/V/N instructions:u medians are585212494299 /
 original calibration all-crossing proof, complete450 endpoints/native host
 proofs, shell V8/SM codegen and actual measured-engine native tiers. Replaying
 these inputs on another engine or source does not inherit these numbers.
+
+
+### 2026-12-15 — SeriousSamCPU6660 combined exact sampler continuation
+
+Source3200807bd7fb157e48866130a54397418a589f38 contains the published6616
+MAG guard. The combined continuation preserves the lane0 SIMD log2 f32
+operation order with scalar arithmetic and constructs only the selected
+unit's private U/V/Q coefficient vectors. Every live shared texture read
+stays in place. The other vector log2 callers and uop policy are unchanged.
+The scalar-only prototype remains an explicit noise-policy negative.
+
+Recover from ignored scratch/runs/serious-sam-cpu-20261215T6660/:
+input-rehash.json authenticates34 actual original/build inputs;
+source-equivalence.json pins162 compiler inputs. selector/scalar-overlay.cjs
+and selector/owned-source.patch define the complete adopted source delta.
+The original recovery.json and immutable e164 capture remain authoritative;
+no source-save fingerprint or module guard is edited. The retained
+source-view.cjs/configs read Git inputs and explicitly hashed owned tests,
+excluding foreign worktree bytes.
+
+Use actual Node24 with selector/compile.cjs and selector/prepare.cjs in a
+fresh task directory, preserving relative paths and pinned configs; do not
+rerun exclusive-create artifact scripts in a sealed directory. The recorded
+prepare phase needed a separate static post-prepare.cjs completion, retained
+in post-preparation.json. The corrected prepare.cjs includes that footer
+for fresh recovery. Compiler, native host and boundary phases must hold all
+three local emulator locks and original RAM/disk guards. phase.cjs/job.cjs
+provide finite supervision, EOF/close proof and continuous resource guards.
+The later publication build and source equivalence are separate receipts.
+
+Prepared C/V/N hashes:
+- control: `9ce2eb90885d43bacb770097f047914dc767bc4dc688751f3825231ff77ffc00` (current-control.snapshot.wasm)
+- variant: `7ff09b769b139d28c9189b3d4d6d43a9c0b936c1a6f980719a1fa7b97dbe4ff1` (current-variant.snapshot.wasm)
+- null: `989103e8c3a0ce23fd28050e4f77a5011d41af37ed8e9886e135da353a29f5a6` (current-null.snapshot.wasm)
+
+Raw named variant: `1f299f0b8dd01b59f6c31f6e1d2115f58002e678b6792e105515e922aba06f39`.
+selector/pmu-plan.json and quiet/approved-replay-closure.json pin the original
+14 WARP segments, endpoint/transport and approved helpers. Full450 remains
+84,654,105 blocks,8,908 runs,128 presents. strict-proof.json,
+host-v4-arms.json, fp-boundaries/verdict.json and boundaries/result.json
+retain original full memory/globals/FP/host/PNG/GPS/API and16,110 crossing
+proofs. Native images are lossless .gz with raw SHA in native-proof.json;
+recover to a new file using gunzip -c and verify before use. Equal full
+native snapshot chunks refer to their retained original immutable endpoint.
+
+For quiet measurement, gate-quiet.cjs waits for every semantic/runtime
+proof, then quiet/quiet-keeper.cjs launch creates a fresh owned
+wine-bench-sam-6660 box under the shared two-running-box cap. Preserve the
+fixed6900s TTL, independent sibling finite watchdog, all three interleaved
+C/V/N repeats plus null, real PID/start/FIFO ACK/enabled-running proofs,
+actual Node engine/tier and V8/SM native controls. Retrieve and SHA-check
+unique evidence before verified archive. Historical box IDs are receipts,
+never future endpoints. acceptance-policy-before-pmu.json predates
+allocation; acceptance.json records the unchanged strict decision.
+
+Dated findings report the combined1.735978536% instructions:u
+result, all raw samples, null/noise and engine/source limits. Reproduction
+must capture its actual environment rather than inherit these numbers. No
+media, source tree, game binary or unsupported replay closure goes to a box.

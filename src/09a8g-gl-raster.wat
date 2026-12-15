@@ -3694,9 +3694,9 @@
       (local.set $w (i32.sub (local.get $w) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))
       (local.set $h (i32.sub (local.get $h) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))))
     (local.set $rho (call $gl_sw_lod_rho
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u1a)) (global.get $gl_sw_lod_u1b)) (global.get $gl_sw_lod_u1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u0a)) (global.get $gl_sw_lod_u0b)) (global.get $gl_sw_lod_u0c)) (local.get $unit))
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v1a)) (global.get $gl_sw_lod_v1b)) (global.get $gl_sw_lod_v1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v0a)) (global.get $gl_sw_lod_v0b)) (global.get $gl_sw_lod_v0c)) (local.get $unit))
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c)) (local.get $unit))
+      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u1a)) (global.get $gl_sw_lod_u1b)) (global.get $gl_sw_lod_u1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u0a)) (global.get $gl_sw_lod_u0b)) (global.get $gl_sw_lod_u0c))))
+      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v1a)) (global.get $gl_sw_lod_v1b)) (global.get $gl_sw_lod_v1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v0a)) (global.get $gl_sw_lod_v0b)) (global.get $gl_sw_lod_v0c))))
+      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c))))
       (f32.convert_i32_u (local.get $w)) (f32.convert_i32_u (local.get $h))
       (f32.convert_i32_s (local.get $x)) (f32.convert_i32_s (local.get $y))))
     ;; The existing pure log2 cannot exceed either MAG threshold for
@@ -3710,7 +3710,34 @@
       (i32.and (f32.ge (local.get $rho) (f32.const 0))
                (f32.le (local.get $rho) (f32.const 0.5)))
       (then (f32.const 0))
-      (else (f32x4.extract_lane 0 (call $d3d_shader_vm_log2 (f32x4.splat (local.get $rho)))))))
+      (else
+        ;; Lane zero of the pure SIMD log2, with the same f32 operation order.
+        ;; e/au/av are dead until replaced below; frac/threshold are restored
+        ;; to their entry zero after this expression. No shared state is cached.
+        (local.set $av (i32.reinterpret_f32 (f32.abs (local.get $rho))))
+        (local.set $rho (f32.reinterpret_i32 (local.get $av)))
+        (local.set $au (f32.lt (local.get $rho) (f32.const 1.1754943508222875e-38)))
+        (local.set $rho (select (f32.mul (local.get $rho) (f32.const 8388608)) (local.get $rho) (local.get $au)))
+        (local.set $e (i32.sub (i32.sub (i32.shr_u (i32.reinterpret_f32 (local.get $rho)) (i32.const 23)) (i32.const 127)) (i32.mul (local.get $au) (i32.const 23))))
+        (local.set $rho (f32.reinterpret_i32 (i32.or (i32.and (i32.reinterpret_f32 (local.get $rho)) (i32.const 0x007fffff)) (i32.const 0x3f800000))))
+        (local.set $lod (f32.div (f32.sub (local.get $rho) (f32.const 1)) (f32.add (local.get $rho) (f32.const 1))))
+        (local.set $frac (f32.mul (local.get $lod) (local.get $lod)))
+        (local.set $threshold (f32.const 0.058823529411764705))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.06666666666666667)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.07692307692307693)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.09090909090909091)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.1111111111111111)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.14285714285714285)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.2)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.3333333333333333)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 1)))
+        (local.set $lod (f32.add (f32.convert_i32_s (local.get $e)) (f32.mul (f32.mul (local.get $lod) (local.get $threshold)) (f32.const 2.8853900817779268))))
+        (local.set $rho (f32.reinterpret_i32 (local.get $av)))
+        (local.set $lod (select (f32.const -inf) (local.get $lod) (f32.eq (local.get $rho) (f32.const 0))))
+        (local.set $lod (select (local.get $rho) (local.get $lod) (f32.eq (local.get $rho) (f32.const inf))))
+        (select (local.get $rho) (local.get $lod) (f32.ne (local.get $rho) (local.get $rho))))))
+    (local.set $frac (f32.const 0))
+    (local.set $threshold (f32.const 0))
     (local.set $linear (i32.and (local.get $flags) (i32.const 1)))
     ;; GL1.1 3.8.2 c=1/2 for linear MAG and nearest-in-level mip MIN.
     (if (i32.and (local.get $linear) (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
