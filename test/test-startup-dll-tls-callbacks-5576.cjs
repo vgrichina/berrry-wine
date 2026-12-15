@@ -83,13 +83,16 @@ async function control(module,mode){
   finish(f);throw Error('control survived '+mode);
 }
 async function boundaries(module){
-  for(const mode of['entryless','outside-target']){
+  for(const mode of['main-exe-tls','outside-target']){
     const spec=fixture({count:1}),d=spec.dlls[0];
-    if(mode==='entryless')d.bytes.writeUInt32LE(0,0x58+16);
+    if(mode==='main-exe-tls'){
+      const source=require('./helpers/pe-tls-threads-5516.cjs')();
+      spec.bytes=source.bytes;
+    }
     else d.bytes.writeUInt32LE(0xffffffff,d.arrayRva-0x1000+0x200);
-    await assert.rejects(base.runtime(module,spec),mode==='entryless'?/one DLL with an entry point/:/Unsupported startup DLL static TLS/,mode);
+    await assert.rejects(base.runtime(module,spec),mode==='main-exe-tls'?/one DLL and no main EXE TLS/:/Unsupported startup DLL static TLS/,mode);
   }
-  console.log('PASS explicit entryless/outside-target startup callback boundaries');
+  console.log('PASS explicit main-EXE-TLS/outside-target startup callback boundaries');
 }
 async function native(){
   const path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
@@ -118,5 +121,5 @@ async function main(){const bytes=fs.readFileSync(process.env.QUERY_WASM||'build
   await boundaries(module);
   await exercise(module,globals);
 }
-if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
+if(require.main===module)require('./helpers/tls-fixture-cleanup-5864.cjs')(main).catch(e=>{console.error(e);process.exitCode=1;});
 module.exports={baseline,finish,verify};

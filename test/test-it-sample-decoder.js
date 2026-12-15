@@ -120,12 +120,12 @@ function suite(d) {
   assert.deepEqual(JSON.parse(JSON.stringify(sustain.samples[0].sustainLoop)),
     {enabled: true, pingPong: true, start: 0, end: 2});
   assert.deepEqual(JSON.parse(JSON.stringify(sustain.samples[0].vibrato)), {speed: 1, depth: 2, rate: 3, waveform: 4});
-  for (const flags of [11, 13, 1]) bad(() => edit(b => {b[218] = flags;}), 'UNSUPPORTED');
-  for (const conversion of [0, 3, 5, 9, 255])
+  for (const flags of [15, 13]) bad(() => edit(b => {b[218] = flags; b[246] = 0;}), 'UNSUPPORTED');
+  for (const conversion of [0, 3, 9, 255])
     bad(() => edit(b => {b[246] = conversion;}), 'UNSUPPORTED');
-  // cmwt215 + conversion1 remains IT214; conversion5 selects IT215 and errors.
+  // cmwt215 + conversion1 remains IT214; conversion5 selects IT215.
   assert.equal(edit((b, v) => v.setUint16(42, 0x215, true)).totalFrames, 3);
-  bad(() => edit((b, v) => {v.setUint16(42, 0x215, true); b[246] = 5;}), 'UNSUPPORTED');
+  assert.equal(edit((b, v) => {v.setUint16(42, 0x215, true); b[246] = 5;}).totalFrames, 3);
   bad(() => edit((b, v) => v.setUint16(42, 0x213, true)), 'UNSUPPORTED');
   bad(() => edit((b, v) => v.setUint32(252, 3, true)), 'INVALID');
   bad(() => edit((b, v) => v.setUint32(256, 4, true)), 'INVALID');

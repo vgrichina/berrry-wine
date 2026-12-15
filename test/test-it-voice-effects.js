@@ -122,11 +122,11 @@ function suite(eapi, vapi) {
   assert.equal(current(r.outputs[0]).effects.period,2880);
   assert.equal(current(r.outputs[5]).effects.period,2879);
   assert.deepEqual(Array.from(r.outputs.slice(8,12),o=>[current(o).effects.period,current(o).volume]),[[2877,32],[2876,31],[2875,30],[2874,29]]);
-  for (const extra of [cell(17,1),cell(19,0x33),cell(19,0x34),cell(19,0xc1),cell(11,2),cell(null,null,null,null,85),cell(null,null,null,null,203)]) {
+  for (const extra of [cell(26,1),cell(19,0x33),cell(19,0x34),cell(19,0x77),cell(26,2),cell(null,null,null,null,125),cell(null,null,null,null,127)]) {
     assert.throws(()=>run([[extra]],1),e=>e.code==='UNSUPPORTED');
   }
   const f=decode(moduleBytes()),s=vapi.createVoiceState(f.header,f.samples,{effects:true});
-  const t={type:'tick',order:0,pattern:0,row:0,tick:0,rowStart:true,commands:[{channel:0,note:60,instrument:1,volume:null,command:17,parameter:1,applied:true,muted:false,timingApplied:false,disposition:'transport'}]};
+  const t={type:'tick',order:0,pattern:0,row:0,tick:0,rowStart:true,commands:[{channel:0,note:60,instrument:1,volume:null,command:26,parameter:1,applied:true,muted:false,timingApplied:false,disposition:'transport'}]};
   assert.throws(()=>s.advance([t]),e=>e.code==='UNSUPPORTED'); assert.equal(s.getState().voices.filter(Boolean).length,0);
   assert.throws(()=>s.advance([]),e=>e.code==='STATE'); s.reset(); assert.equal(s.getState().effects.ticks,0);
   t.commands[0].command=4;t.commands[0].parameter=2;t.commands[0].applied=false;
@@ -152,11 +152,11 @@ function main() {
     ['fine ordering','if (first) amount = lo;','if (!first) amount = lo;'],
     ['extra fine','amount = lo / 4','amount = lo'],
     ['nibble memory','if (p & 15) c.depth = p & 15','if (true) c.depth = p & 15'],
-    ['wave','sine[c.phase]','-sine[c.phase]'],
-    ['old flag','old ? offset : -offset','old ? -offset : offset'],
-    ['old depth','old ? 512 : 1024','old ? 1024 : 512'],
-    ['phase order','sine[c.phase]','sine[(c.phase + c.speed) & 63]'],
-    ['note reset','c.phase = 0;','c.phase = c.phase;'],
+    ['wave','\n            const wave = c.waveform === 0 ? sine[c.phase]','\n            const wave = c.waveform === 0 ? -sine[c.phase]'],
+    ['old flag','e.vibratoPeriod = offset === 0 ? 0 : old ? offset : -offset;','e.vibratoPeriod = offset === 0 ? 0 : old ? -offset : offset;'],
+    ['old depth','\n            const offset = c.speed ? Math.trunc(wave * c.depth * 4 / (old ? 512 : 1024)) : 0;','\n            const offset = c.speed ? Math.trunc(wave * c.depth * 4 / (old ? 1024 : 512)) : 0;'],
+    ['phase order','\n            const wave = c.waveform === 0 ? sine[c.phase]','\n            const wave = c.waveform === 0 ? sine[(c.phase + c.speed) & 63]'],
+    ['note reset','if (c.command !== 11) c.phase = 0;','if (c.command !== 11) c.phase = c.phase;'],
     ['background','if (!v.foreground) continue;','if (false) continue;'],
     ['volume clamp','clamp(v.volume + delta, 0, 64)','v.volume + delta'],
     ['linear clamp','clamp(e.period, 0, 7680)','e.period']];

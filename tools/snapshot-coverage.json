@@ -239,6 +239,7 @@
   "lib/host-audio.js#setAudioMixerVolume": "audio",
   "lib/host-audio.js#skip": "transient",
   "lib/host-audio.js#stopAudio": "audio",
+  "lib/host-imports.js#kernelHandleInformation": "wiring",
   "lib/host-imports.js#_defaultProcessReferences": "process-references",
   "lib/host-imports.js#_builtCursorCssByMemory": "unclassified",
   "lib/host-imports.js#_cursorCssCache": "unclassified",

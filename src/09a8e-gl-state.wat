@@ -2010,6 +2010,8 @@
     (local.set $type (i32.load offset=24 (local.get $stack)))
     (if (i32.or (i32.lt_s (local.get $w) (i32.const 0)) (i32.lt_s (local.get $h) (i32.const 0)))
       (then (return (i32.const 0x501))))
+    (if (call $gl_packed_pair_error (local.get $format) (local.get $type))
+      (then (return (i32.const 0x502))))
     ;; STENCIL_INDEX readback is unsupported and traps in
     ;; $gl_stencil_intercept rather than reporting a GL error.
     (if (i32.eq (local.get $format) (i32.const 0x1901)) (then (return (i32.const 0))))
@@ -2028,12 +2030,9 @@
       (else (if (result i32) (i32.or (i32.eq (local.get $format) (i32.const 0x1907)) (i32.eq (local.get $format) (i32.const 0x80e0))) (then (i32.const 3))
       (else (if (result i32) (i32.or (i32.eq (local.get $format) (i32.const 0x1908)) (i32.eq (local.get $format) (i32.const 0x80e1))) (then (i32.const 4))
       (else (i32.const 0))))))))))))
-    (local.set $size
-      (if (result i32) (i32.gt_u (i32.sub (local.get $type) (i32.const 0x1400)) (i32.const 6)) (then (i32.const 0))
-      (else (if (result i32) (i32.le_u (i32.sub (local.get $type) (i32.const 0x1400)) (i32.const 1)) (then (i32.const 1))
-      (else (if (result i32) (i32.le_u (i32.sub (local.get $type) (i32.const 0x1402)) (i32.const 1)) (then (i32.const 2))
-      (else (i32.const 4))))))))
+    (local.set $size (call $gl_pixel_type_bytes (local.get $type)))
     (if (i32.or (i32.eqz (local.get $n)) (i32.eqz (local.get $size))) (then (return (i32.const 0x500))))
+    (if (call $gl_packed_bytes (local.get $type)) (then (local.set $n (i32.const 1))))
     (if (i32.or (i32.eqz (local.get $w)) (i32.eqz (local.get $h))) (then (return (i32.const 0))))
     (local.set $tb (call $gl_texture_block))
     (local.set $pixel (i64.extend_i32_u (i32.mul (local.get $n) (local.get $size))))

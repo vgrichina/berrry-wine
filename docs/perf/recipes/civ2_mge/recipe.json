@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "civ2_mge",
+  "commit": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "limitations": [
+    "Actual gameplay snapshot3510 is verified with canonical09cf WAT/host plus owned explicit-bootstrap-replacement and verifier identity-bijection JS patch; not plain current-origin source.",
+    "Fresh active Roman-map panning capture3510..3910 stopped showing progress after Right3530; source of blocked main/four busy Workers remains UNKNOWN. Operator TERM then exact-identity KILL closed root3525129/111714870 with both EOF/leakedfalse. No END/end-state proof; incomplete WARP is excluded.",
+    "Two-batch calibration-heavy strict FULL verifies all5129 mutable globals in both instances and all512MiB endpoints but is no-input calibration, not gameplay measurement.",
+    "Prerequisites: a separately authorized fresh ordinary healthy-map panning scope that closes normally, complete bounded WARP with final END and crossings, >=8000 actual guest milliseconds, authentic changed-GDI ledger endpoints and personally reviewed terrain displacement, then strict FULL replay/all-global/all-memory endpoints and maintained measurement-schema admission. Never reuse failed endpoints or retry a frozen/rejected continuation.",
+    "Saved clock is batch20ms without branch-clock; separate gate sweep requires newly earned branch-clock inputs. CPU/FPS and quiet-host results remain null."
+  ]
+}

@@ -39,6 +39,9 @@ const getArgs = name => {
     .flatMap(value => value.slice(prefix.length).split(','))
     .map(value => value.trim()).filter(Boolean);
 };
+// Validate file transport before host imports, auto-build or any guest work.
+const { loadInputSpec } = require('../lib/cli-input-spec.cjs');
+const INPUT_SPEC = loadInputSpec(args);
 // Opt-in fixed-window original observation; inactive runs acquire no hooks.
 const perfProduction = args.some(a => /^--perf-(original|record)=/.test(a))
   ? require('../tools/perf-production-runner.cjs').configure(args) : null;
@@ -1563,23 +1566,23 @@ const VIDEO_OUT = getArg('video', null); // --video=out.webm: record determinist
 const VIDEO_FPS = parseFloat(getArg('video-fps', '30')); // --video-fps=N: playback rate; one frame is captured per batch
 const VIDEO_START_BATCH = Math.max(0, parseInt(getArg('video-start-batch', '0'), 10) || 0); // --video-start-batch=N: skip setup batches before capture
 const FFMPEG_PATH = getArg('ffmpeg', 'ffmpeg'); // --ffmpeg=FILE: ffmpeg executable used by --video
-const INPUT_SPEC = getArg('input', null); // --input=batch:msg:wParam[:lParam],...  e.g. --input=50:0x111:11
 const SEED_WINDOW = getArg('seed-window', null); // --seed-window=TITLE[|TITLE...]: add foreign top-level windows for shell tests
 // The app's skipIntro (lib/apps.js, docs/skip-intro.md): on by default for a
-// registered app; --no-skip-intro keeps the real intro. An explicit --input is
-// a route written against the real intro's timeline (most tests and every
-// perf-release workload), so it turns the whole skip off -- flags, INI and
-// registry too -- unless --skip-intro asks for it. Scripted presses never run
+// registered app; --no-skip-intro keeps the real intro. A nonempty --input or
+// --input-file schedule is a route written against the real intro's timeline
+// (most tests and every perf-release workload), so it turns the whole skip
+// off -- flags, INI and registry too -- unless --skip-intro asks for it.
+// Scripted presses never run
 // after --snapshot-load: the restore is already past the intro. A snapshot
 // fingerprints the command line, so load with the same skip flags you saved
 // with.
-const SKIP_INTRO = APP_ENTRY && !hasFlag('no-skip-intro') && (!getArg('input', null) || hasFlag('skip-intro'))
+const SKIP_INTRO = APP_ENTRY && !hasFlag('no-skip-intro') && (!INPUT_SPEC || hasFlag('skip-intro'))
   ? resolveSkipIntro(APP_ENTRY) : null;
 const SKIP_INTRO_INPUT = !!SKIP_INTRO && SKIP_INTRO.input.length > 0 && !getArg('snapshot-load', null);
 if (SKIP_INTRO) {
   console.log(`[skip-intro] ${APP_ID}: ${SKIP_INTRO.method} -- ${SKIP_INTRO.why} [--no-skip-intro keeps the intro]`);
 } else if (APP_ENTRY && APP_ENTRY.skipIntro && !hasFlag('no-skip-intro')) {
-  console.log(`[skip-intro] ${APP_ID}: off beside an explicit --input (--skip-intro applies it anyway)`);
+  console.log(`[skip-intro] ${APP_ID}: off beside an explicit --input or --input-file schedule (--skip-intro applies it anyway)`);
 } else if (hasFlag('skip-intro') && APP_ENTRY && !APP_ENTRY.skipIntro) {
   console.log(`[skip-intro] ${APP_ID} has no skipIntro entry`);
 }
@@ -1915,6 +1918,10 @@ async function main() {
   }
   const exeBytes = CHILD_MEMORY ? memoryLaunch.image :
     verifiedAssetFiles ? verifiedAssetFiles.verifiedMedia.exeBytes : readAssetBytes(EXE_PATH);
+  // Narrow authored TLS harness only; no default work or new control command.
+  const tlsDeadlineState = getArg('authored-tls-deadline-state', null)
+    ? require('./helpers/tls-deadline-state-5652.cjs').prepare(getArg('authored-tls-deadline-state', null), { exeBytes, wasmBytes })
+    : null;
 
   // Where a DLL the guest asks for at run time comes from: what the app mounted
   // in the VFS first, then the directories this process can see. The browser
@@ -5571,7 +5578,7 @@ async function main() {
   const inputConsumptionTrace = createInputConsumptionTrace({
     enabled: TRACE_INPUT_DISPATCH, logs,
     snapshot: () => ({ batch: tickState.batch, guestMs: guestClock.publish(),
-      clock: guestClock.realTicks ? 'real' : 'batch',
+      clock: guestClock.realTicks ? 'real' : batchClock.service ? 'service' : 'batch',
       lastGuestTick: inputConsumptionTrace.lastGuestTick }),
   });
   guestClock.ticks = inputConsumptionTrace.observeTicks(guestClock.ticks);
@@ -9664,7 +9671,7 @@ async function main() {
   // pays for that on every batch, snapshot or not. The loop hands its locals
   // over by value at each top, and a restore comes back as values assigned here.
   const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
-    snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : getArg('input', null), scheduledInput,
+    snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : INPUT_SPEC, scheduledInput,
     onRestored: perfProduction ? perfProduction.restored : undefined });
   if (snapLoop !== null && snapLoop.restored !== null) ({
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
@@ -9739,6 +9746,14 @@ async function main() {
     if (deadlineMs && Date.now() >= deadlineMs) {
       traceGateBatch = -1; // why the run stopped is not per-batch trace output
       console.log(`[max-seconds] stopping after ${MAX_SECONDS}s at batch ${batch}`);
+      if (tlsDeadlineState) {
+        process.exitCode = 1; // An observed deadline remains a failure.
+        const output = tlsDeadlineState.capture({ batch, memory, instance: rawInstance, threadManager,
+          clockLedger: batchClock.service,
+          serviceClock: { lastGuestTick: tickState.lastTick, strictServiceTime: threadManager._strictServiceTime,
+            mode: clockMode, batch: tickState.batch } });
+        console.log(`[authored-tls-deadline-state] ${output}`);
+      }
       break;
     }
     for (const w of CPU_WINDOWS) {

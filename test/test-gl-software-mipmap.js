@@ -89,11 +89,13 @@ async function main() {
     assert.strictEqual(pixel(), want, `${what}: got ${hex(pixel())}`);
   };
 
-  // Only level 0 uploaded: the default NEAREST_MIPMAP_LINEAR falls back to it.
-  expect(1, RED, 'no levels above 0');
+  // GL1.1 3.8.1 p97: an incomplete required chain disables texturing.
+  // White is the incoming vertex color here, not a sampled texture value.
+  expect(1, 0xFFFFFFFF, 'no levels above 0 disables texture');
 
   level(1, 32, [0, 255, 0]);
   level(2, 16, [0, 0, 255]);
+  for (let l = 3; l <= 6; l++) level(l, 64 >> l, [0, 0, 255]);
   expect(0.5, RED, 'magnified face takes level 0');
   expect(1, GREEN, 'rho 2 takes level 1');
   expect(2, BLUE, 'rho 4 takes level 2');
@@ -108,13 +110,13 @@ async function main() {
   level(0, 64, [255, 0, 0]);
   expect(1, GREEN, 'level 0 re-upload keeps level 1');
 
-  // A level with no upload falls back to the deepest one below it.
+  // Missing required levels disable the whole texture, not just that level.
   glCall(CALL_INDEX.glBindTexture, GL_TEXTURE_2D, 6);
   level(0, 64, [255, 0, 0]);
   level(1, 32, [0, 255, 0]);
-  expect(2, GREEN, 'missing level 2 falls back to level 1');
+  expect(2, 0xFFFFFFFF, 'missing level 2 disables texture');
 
-  console.log('PASS software GL mipmaps: per-face level, MIN_FILTER modes, level 0 re-upload, missing-level fallback');
+  console.log('PASS software GL mipmaps: level selection, MIN_FILTER modes, level 0 re-upload, incomplete texture disabled');
 }
 
 main().catch(error => {

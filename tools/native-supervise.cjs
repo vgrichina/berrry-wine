@@ -118,13 +118,14 @@ function validCommand(command) {
 }
 
 async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, level, stdio = 'inherit', env, cwd, pollMs, disk,
-  signalAudit = process.env.NATIVE_SUPERVISE_SIGNAL_AUDIT} = {}) {
+  signalAudit = process.env.NATIVE_SUPERVISE_SIGNAL_AUDIT, onChild} = {}) {
   if (!validCommand(command)) throw Error('literal command vector required');
   const startedSec = Date.now() / 1000;
   if (!(Number.isFinite(deadline) && Number.isFinite(cleanup_deadline) && startedSec < deadline && deadline < cleanup_deadline))
     throw Error('expired or invalid deadlines (epoch seconds; now < deadline < cleanup_deadline)');
   if (!(Number.isFinite(grace) && grace >= 0)) throw Error('grace must be a non-negative number of seconds');
   if (signalAudit != null && (typeof signalAudit !== 'string' || !signalAudit)) throw Error('signalAudit must be a nonempty file path');
+  if (onChild !== undefined && typeof onChild !== 'function') throw Error('onChild must be a function');
   const lifecycleGeneration = randomUUID();
   const senderAudit = signalAudit == null ? null : {path: path.resolve(signalAudit), records: 0, failures: 0, firstError: null};
   let auditSequence = 0;
@@ -158,7 +159,14 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   };
   run = path.resolve(run); fs.mkdirSync(run, {recursive: true});
   const receiptPath = path.join(run, 'receipt.json');
-  if (fs.existsSync(receiptPath)) throw Error('receipt already exists: ' + receiptPath);
+  const pendingReceipt = receiptPath + '.pending';
+  // Unknown pending publication is spent too, including dangling symlinks.
+  // Never recover another owner's scope by removing its files.
+  for (const [file, label] of [[receiptPath, 'receipt'], [pendingReceipt, 'pending receipt']]) {
+    try { fs.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error(label + ' already exists: ' + file);
+  }
   const available = availableLevel();
   level = level || process.env.NATIVE_SUPERVISE_LEVEL || available;
   if (!LEVELS.includes(level)) throw Error('unknown level ' + level);
@@ -177,11 +185,19 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     if (senderAudit) childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT = senderAudit.path;
     else delete childEnv.NATIVE_SUPERVISE_SIGNAL_AUDIT;
   }
+  // Reserve after option validation, before child creation. This persistent
+  // claim is never unlinked: completion, spawn failure and abandoned owners
+  // all spend the scope. A caller may precreate the enclosing run directory.
+  const claimFd = fs.openSync(path.join(run, '.native-supervise.claim'), 'wx', 0o600);
+  try {
+    fs.writeFileSync(claimFd, JSON.stringify({lifecycleGeneration, receiver, startedAt}) + '\n');
+    fs.fsyncSync(claimFd);
+  } finally { fs.closeSync(claimFd); }
   const child = cp.spawn(argv[0], argv.slice(1), {detached: true, stdio, env: childEnv, cwd});
   const pgid = child.pid;
   const events = [];
   const note = (kind, extra = {}) => events.push({at: Date.now() / 1000, kind, ...extra});
-  let status = null, spawnError = null;
+  let status = null, spawnError = null, observerError = null;
   const exited = new Promise(resolve => {
     child.once('error', e => { spawnError = String(e && e.message || e); stopDisk('child spawn error'); resolve(); });
     child.once('exit', (code, signal) => { status = {exit: code, signal}; stopDisk('child exit'); resolve(); });
@@ -283,6 +299,14 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   const sigs = ['SIGTERM', 'SIGINT', 'SIGHUP'];
   for (const s of sigs) process.on(s, onSignal);
 
+  // Synchronous attachment only, after ownership and all termination handlers
+  // exist, before yielding to child events. Observers use this same owned-tree
+  // termination path; they never acquire independent signalling authority.
+  if (onChild) {
+    try { onChild(child, why => terminate(why, 'child-observer')); }
+    catch (e) { observerError = String(e.message || e); terminate('child observer failure', 'child-observer'); }
+  }
+
   if (diskState) {
     const sample = () => {
       if (diskStopped) return;
@@ -354,16 +378,20 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     tracked: [...known.keys()].sort((a, b) => a - b),
     leaked: leaked.length ? leaked : false, pollError, events, platform: process.platform,
     disk: diskState,
+    ...(observerError ? {observerError} : {}),
   };
-  const pendingReceipt = receiptPath + '.pending';
   const receiptFd = fs.openSync(pendingReceipt, 'wx');
   try { fs.writeFileSync(receiptFd, JSON.stringify(receipt, null, 2) + '\n'); fs.fsyncSync(receiptFd); }
   finally { fs.closeSync(receiptFd); }
-  fs.renameSync(pendingReceipt, receiptPath);
+  // Atomic no-replace publication; rename would overwrite an existing receipt.
+  // On collision leave both the unknown terminal file and our pending intact.
+  fs.linkSync(pendingReceipt, receiptPath);
+  fs.unlinkSync(pendingReceipt);
   const directoryFd = fs.openSync(run, 'r');
   try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
   if (leaked.length) { const e = Error('processes survived the cleanup deadline: ' + leaked.join(',')); e.receipt = receipt; throw e; }
   if (spawnError) { const e = Error('spawn failed: ' + spawnError); e.receipt = receipt; throw e; }
+  if (observerError) { const e = Error('child observer failed: ' + observerError); e.receipt = receipt; throw e; }
   return receipt;
 }
 

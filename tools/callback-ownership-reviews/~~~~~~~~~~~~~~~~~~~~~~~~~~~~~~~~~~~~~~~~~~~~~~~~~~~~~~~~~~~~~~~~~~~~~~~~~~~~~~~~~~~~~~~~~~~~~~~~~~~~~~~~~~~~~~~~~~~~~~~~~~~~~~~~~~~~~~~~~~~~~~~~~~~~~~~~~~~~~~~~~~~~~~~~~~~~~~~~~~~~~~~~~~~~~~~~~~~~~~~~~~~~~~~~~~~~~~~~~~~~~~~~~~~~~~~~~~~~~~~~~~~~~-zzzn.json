@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "3184b78c5b89a99daf500e63484b87766c7a6accc1b2c391146d899acc43427e",
+      "sha256": "dc273441c2aa52286d64f3f9c81d93b501119b73b7680850e9bb3b2b69569187",
+      "reason": "OverlappedEventHandle5888: sync references reserve low two bits; compact range stops before thread handles, high pool cannot wrap into stale identities or other handle classes. Exact maps still select objects; closed sync refs remain kernel typed. Default backend adds scalar-only CloseHandle classification wiring. Snapshot schema versions reject legacy odd-reference ABI. No guest callback, EIP write, retained invocation or restoration boundary is added; ownership remains pending. Public main/native TID2 serial+parallel event/async cancellation/completion and alias lifetime tests qualify only these changes."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "ae83dc790b8dced7afbb0f9c9f9bf128b11e1c403867e98770f3097bba4d883a",
+      "sha256": "48c461628428f893ac973389f534d2552c2ff2e9c3cb3f9630628bd28a72fad6",
+      "reason": "OverlappedEventHandle5888: sync references reserve low two bits; compact range stops before thread handles, high pool cannot wrap into stale identities or other handle classes. Exact maps still select objects; closed sync refs remain kernel typed. Default backend adds scalar-only CloseHandle classification wiring. Snapshot schema versions reject legacy odd-reference ABI. No guest callback, EIP write, retained invocation or restoration boundary is added; ownership remains pending. Public main/native TID2 serial+parallel event/async cancellation/completion and alias lifetime tests qualify only these changes."
+    }
+  ]
+}

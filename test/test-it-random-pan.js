@@ -158,6 +158,7 @@ function suite(vapi = voice, rapi = renderer) {
   }
   for(const [offset,value] of [[18,1],[22,1],[26,1],[58,128|32]]) {
     bytes=moduleBytes({rows:[[cell(null,null,60,1)]]});const h=loadITInstrumentTable(bytes);bytes[h.instrumentOffsets[0]+offset]=value;
+    if(offset===22||offset===26) { bytes[h.instrumentOffsets[0]+18]=1; bytes[h.instrumentOffsets[0]+17]=1; } // DCT+PPS/swing remains unsupported.
     p=rapi.createRenderer(bytes,8000);assert.throws(()=>p.render(1),e=>e.code==='UNSUPPORTED');
   }
   // Renderer uses REAL decoded RP for stereo PCM; arbitrary chunk partition,
@@ -185,7 +186,7 @@ function main() {
     ['odd midpoint','Math.floor(amount / 2)','amount / 2'],
     ['scale','v.randomPan * 4','v.randomPan'],
     ['clamp','+ v.randomPan * 4, 0, 255)','+ v.randomPan * 4, -128, 383)'],
-    ['order','Math.abs(v.pan - 128)','Math.abs(v.pan + v.randomPan * 4 - 128)'],
+    ['order','Math.abs(audiblePan - 128)','Math.abs(audiblePan + v.randomPan * 4 - 128)'],
     ['advance','if (!amount) return 0;','if (false) return 0;'],
     ['reset','rngState = rngInitialState; rngDraws = 0;','rngState = rngState === undefined ? rngInitialState : rngState; rngDraws = 0;'],
     ['step','n << 5) >>> 0','n ^ (n << 5)) >>> 0'],

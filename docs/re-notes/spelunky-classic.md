@@ -2263,3 +2263,410 @@ Window 28500..28900 (`sp` route, branch clock, main thread):
   batches, so they cost nothing.
 - **Verdict.** No generic lever clears the null band. What remains is
   running the fold helpers inside programs, which is the fold-fallback lane.
+
+## GM TEST census and exact controls (2026-12-15, worker6324)
+
+**Boot-only census; gameplay and the TEST extension remain unqualified.**
+The single coordinated RTL6320 route producer stopped on an unknown incoming
+SIGTERM at confirmed batch 21000, before the requested 28500:28900 window.
+Its native process closed with both pipes drained and four real Worker exit /
+terminate joins. The scope is parked: no restart, deadline extension or stale
+control contact by this worker. There is no earned gameplay snapshot, terrain /
+movement proof, complete WARP END, full-state differential or current gameplay
+threaded-work histogram. Historical fallback rates and `pairs=0` supply none
+of those missing observations.
+
+The retained main-thread fold census covers boot through 21000. It records
+901 recognized event-head entries (outer 499, middle 402, inner unobserved),
+1,784,360 committed units and 26,986,757 branches of modeled committed work.
+All 535 discarded plans stopped on budget: 258 zero-progress fallbacks and
+277 stops after committed prefixes. By entry head, outer has 63 fallbacks /
+277 prefix stops, middle 195 / 0. No TEST reject/unmodeled, R2 nil/out-of-row,
+badread, negative-index, triangle or deactivation tag was observed in this
+boot sample. This does **not** establish those paths' gameplay frequencies or
+classify precise TEST outcomes as collision hits, nils or NaNs.
+
+| Committed unit reason | Units | Starting unit head |
+|---|---:|---|
+| R1 A empty or outside its count table | 697,535 | outer |
+| R1 B empty or outside its count table | 6,585 | outer |
+| R1 B empty or outside its count table | 1,080,240 | middle |
+
+| Branches per committed unit | Units |
+|---:|---:|
+| 9 | 697,535 |
+| 19 | 1,073,653 |
+| 20 | 6,587 |
+| 27 | 6,585 |
+
+The diagnostic overlay touches only `$gmf_cev` locals and existing
+`host_log_i32` calls, gated to guest main thread 1. It adds no guest reads,
+stores, globals, functions or exports. Tags distinguish R1 rejects, R2 nil /
+row guards, seven integer TEST rejects, unmodeled TEST, badread, chunk and
+budget; each carries entry head, starting unit head and planned branch work.
+Only committed records contribute to the branch-work histogram. Stop payloads
+are discarded plans, not retired work. R1 empty/range is deliberately one
+bucket; this instrumentation does not distinguish its subcauses. The seven
+integer rejects do not read floating-point fields, so no NaN diagnosis is
+inferred from them. Erasing diagnostics restores the production function's
+exact AST; source drift, duplicate instrumentation, charge/atomic-commit
+mutations and 1,458 collector bins have static controls. The prepared
+threaded-footprint analyzer requires main thread 0, the full histogram tail
+and a reported collision count; its missing gameplay input remains missing.
+
+Dedicated run-local event controls passed **106 full calls, 10,534 budget
+cuts and six fresh-instance SMC cases** on the exact current baseline. They
+compare EIP, branch count, EAX..EDI, flags, live frame, complete working buffer
+and FPU state with folding off/on on the same fixtures, including incoming
+CF 0/1, all three heads, equal bbox edges, signed `+1` wraparound and a readable
+dword across independently backed sparse pages. Explicit modeled fixtures
+must actually commit natively; an overlapping fixture using the original
+sprite getter must fall back with no committed unit. SMC writes target the
+event body, TEST, R1, R2 and DynArray length, require invalidation and require
+subsequent refusal. These are synthetic controls, not all-memory gameplay
+proof. The original sprite getter bytes replace the old harness's xor/RET
+stub. Original TEST costs measured directly: rejects 1..7 retire 2..8 branches
+including RET; two A-nil getter paths retire 15 each. Whole event calls for a
+first bbox reject retire 45/44/36/18 branches from function/outer/middle/inner;
+the corresponding nil-getter overlap retires 58/57/49/31 and falls back at
+3/3/2/1 heads. These measurements do not prove nil paths occur in gameplay.
+An initial coverage assertion exposed this helper's status/head counter
+transpose; corrected accounting passed in a fresh scope. The failed control
+and pre-spawn unpublished-helper rejection remain retained.
+
+Source pins are separate: entry local HEAD
+`9a6966c5340d5c6db89e8a9d24e023072a9667b0`, initially fetched origin
+`6f13283c54e84128410524d3d6f745894e29ebb3`. Initial strict pull refused foreign
+`lib/host-imports.js`, preserved unchanged. An own canonical Git source
+resolver/config/audit isolates tests from foreign WIP. Runtime/compiler Node
+24.22.1 is `/opt/actions-runner/externals/node24/bin/node`, SHA-256
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+The RTL producer's baseline module is
+`1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30`
+(all 162 compiler-input hashes checked against the canonical Git inventory);
+combined diagnostic module is
+`8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256`.
+Both named-function twins are retained in the producer run. The authorized
+shared-heap restore patch SHA `551a7f38…521c6` was inspected and remains a
+producer run-local host view only; this worker applied no shared workaround.
+
+No optimization/signature/detector/shared-test code was changed. A generic
+TEST extension is not earned from this sample. Its prerequisites are a
+separately authorized healthy route after the unknown-signal cause is
+resolved, actual gameplay TEST-path observations, same-state exact controls
+and a permitted quiet instruction-counter environment. The known correct
+perf 6.8.12 ELF reached `perf_event_open(instructions:u)` and received EACCES
+(-13), exit 255, on 6304's default Boat box; hardware PMU support remains
+unknown. Do not allocate that same environment just to repeat the refusal or
+change host access policy. Require at least three interleaved baseline /
+candidate / null repetitions under `node --predictable`, fixed guest work,
+`--snapshot-retranslate --branch-clock`, all memory/globals/host parts and
+complete END replay equality, then actual instruction improvement before
+landing code. No CPU/FPS substitute or accepted/unmeasured candidate is
+reported. There is no new optimization variant to capture; new matching V8
+TurboFan / SpiderMonkey Ion captures and ARM64/M1 evidence remain absent.
+
+Recovery route: use the recovered
+`scratch/runs/20261130-bench-more-apps/routes/rtd.json` and generator
+`scripts/rtd-routes.js`, with `--d3d9-gps=null --screen=1024x768
+--batch-size=100000 --branch-clock`; release Left at 27200, hold Up
+27560..27800 through an input poll, verify actual tutorial HUD/terrain and
+movement by 28300, then alternate Right/Left holds of 40 with Z jump / X whip.
+Earn a healthy snapshot near 28400 and measure 28500:28900; use main
+`--handler-hist-thread=0`, full hot-block output and separately observed
+precise TEST stages. Value probes disable the uop tier/chaining, so that is a
+separate diagnostic arm, never production-policy performance proof. No new
+boot is authorized by this recovery description while the failed scope is
+parked. Keep the same initial state rather than stripping UUIDs or memory.
+
+Evidence: `scratch/runs/spelunky-gmtest-20261215T6324/`, with
+`boot-gm-census.json`, `boot-analysis.json`, source/module audit and pins,
+`event-controls.cjs` / `event-controls.json`, original guest disassembly,
+`event-coverage-4/` terminal/source/pipe receipts and closed-process checks.
+The source-pinned diagnostic producer is
+`scratch/runs/spelunky-rtl-20261215T6320/route-native-v2/`; its full raw census
+is retained there and the extracted GM key is explicitly identified here.
+Reproduce synthetic controls through own `source-preload.cjs` and
+`module-pin.json` with `STACK_BENCH_WASM`, `GM6324_MODULE_PIN`, Node 24.22.1,
+`--expose-gc --stub-host`; run-dependent tests stay in the ignored run, not
+tracked tests reading scratch. No new benchmark box was created: box ID,
+state, expiry and stop receipt are all null. All owned synthetic scopes are
+closed with both EOFs, fsync and recorded PID absence. Only this dated report
+is intended for commit; publication status and the contained SHA-length
+manifest are retained in the run, with `result.json` written last.
+
+## Supersound TID2 mixer census preparation (2026-12-15, worker6328)
+
+**No current gameplay mixer census or cheaper path is qualified.** The one
+coordinated RTL6320 producer received an unknown supervisor SIGTERM at batch
+21000, before 28500:28900. Its terminal receipt records both EOFs, exit 0,
+no leaks and `terminated: supervisor SIGTERM`; all four real Worker exit and
+terminate joins are retained. The 650-second deadline was not reached and
+the resource guard did not abort. This closes that runtime scope: no retry,
+extension or stale endpoint contact by this worker. No optimization source,
+generic tier changes, detector signatures or tracked tests were edited.
+Guest disassembly and memory inspection here serve Windows 98 emulator
+compatibility/performance engineering.
+
+The actual file is
+`test/binaries/candidates/spelunky-classic/extracted/supersound.dll`, 188416
+bytes, SHA-256
+`6b58ed998f71dd4b705c357f453607b93b00c157bcb27a826e0c2571655d2007`,
+preferred image base `0x10000000`, with 941 non-padding relocation entries.
+The fresh producer log records load base `0x862000`. Thus mixer RVA `0x111b0`
+maps to guest runtime `0x8731b0` / DLL VA `0x100111b0`, and clamp RVA
+`0x1d28a` maps to runtime `0x87f28a` / DLL VA `0x1001d28a`. These are guest
+binary addresses, not emulator region bases. The pinned mixer loop span is
+331 bytes through its backedge; the clamp observation span is 256 bytes,
+not the complete containing function. Neither span contains a relocation.
+Loaded-byte verification was prepared but never executed; the runtime
+mapping is a load-log observation, not a loaded-code equivalence proof.
+Historical 11.3% / 1019 dispatches per entry and 5.8% remain historical leads.
+
+The producer's batch-1000 membership query proves internal selector/tid 1,
+handle `0xe1000`, is **actual guest TID2**. Its final boot-only tier counters
+at 21000 have installs / enters / blocks / evictions / strikes all zero.
+Boot decline totals are head-unsupported 53, no-backedge 106,
+unreached-block 2 and call-indirect 5; these are neither gameplay frequencies
+nor attributed mixer/clamp stops. Zero tier work does not establish zero
+threaded work, an active music mixer or a speedup. The complete run ended at
+1,356,279 API calls / 21000 batches. No main-thread total is used as TID2
+weight, and no claim is made about current mixer fallback shapes.
+
+Prepared run-local `collector.cjs` selects exactly one instance by
+`get_current_thread_id() == 2`, verifies live module relocation and both
+loaded spans, then measures existing private i64 uop histograms and tier
+counter deltas. It makes no guest writes, shared-handler reset or translator
+policy changes. Its arm remains diagnostic: enabling counters can select a
+hooked execution path and changes counter state. Sixteen mock/negative
+controls pass under Node 24.22.1: alternate relocation, wrong/duplicate TID,
+ambiguous module aliases, byte drift, wrong preferred base, highest valid
+opcode, invalid bucket, unsafe i64 totals, unmatched charges, arm/stop errors
+and a frozen zero-work window. These are collector controls, not production
+Wasm RED/GREEN or x87 correctness tests. The canonical WAT histogram accepts
+opcodes 0..162 (invalid bucket 163); canonical
+`tools/uop-window-attribution.cjs` still used 161 and the shared local copy
+151. Those generic files were only read. The collector derives 163 from the
+pinned WAT rather than silently dropping the tail.
+
+Source/compiler pins: producer canonical Git
+`6f13283c54e84128410524d3d6f745894e29ebb3`, entry local HEAD
+`9a6966c5340d5c6db89e8a9d24e023072a9667b0`, fetched origin
+`8aa5513882abfaa002a6d1f21adcd2c544c05bca`, recorded separately. Initial
+strict normal pull refused foreign `lib/host-imports.js`; it was preserved.
+Producer baseline Wasm SHA-256 is
+`1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30`,
+combined RTL/GM diagnostic module
+`8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256`.
+Both named-function twins remain in the producer run. Node/compiler is
+`/opt/actions-runner/externals/node24/bin/node`, v24.22.1, SHA-256
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+No mixer module overlay was compiled. The inspected snapshot prerequisite
+`scratch/handoff/snapfix-eshared-heap.patch` SHA-256
+`551a7f38168dcd23d32168a0d28bef79f640ede748e5f6fb0459d0b500f521c6`
+is producer run-local host source only; this worker applied no shared patch
+and attempted no snapshot load.
+
+Recovery recipe, after the unknown-signal cause is resolved and a fresh
+ordinary scope is authorized:
+
+1. Re-pin current canonical Git, exact own in-memory source resolver/config
+   and audits, Node/compiler, baseline and diagnostic named modules. Do not
+   reuse a peer preload, stale module or old snapshot seed with changed
+   overlays. Original route inputs are recovered in
+   `scratch/runs/20261130-bench-more-apps/routes/rtd.json`; generator is
+   `scripts/rtd-routes.js`. Producer `route-command.json` retains every input
+   and argument, including Enter 21000..21020 / 22020..22040, Left
+   25040..27200, Up 27560..27800, and alternating 40-batch Right/Left plus
+   Z/X from 28300. Use `--d3d9-gps=null --screen=1024x768
+   --batch-size=100000 --branch-clock`, bounded `--control --frozen`, fresh
+   control IDs and process/watchdog joins. Confirm actual tutorial HUD,
+   terrain and movement; black D3D output or historical route metadata is
+   insufficient.
+2. Keep the producer's main histogram explicitly
+   `--handler-hist-thread=0`. From frozen control boundaries, submit each
+   prepared expression as `{action:"eval",code:<file contents>}` through
+   `tools/ctl.js cmd` (a JS child-process argument array avoids shell quoting).
+   `install.eval.js` registers existing `ctx.threadManager` instances once.
+   `arm.eval.js` requires batch 28500; `stop.eval.js` requires 28900. Retain
+   both JSON responses. Positive TID2 enters/blocks/ops are required; aggregate
+   TID2 opcode visits do not supply mixer per-head weights or retired host
+   instructions. The expressions were not exercised in the guest.
+3. Only after the main histogram has stopped **and been saved**, use
+   `threaded-arm.eval.js` at 28900 and `threaded-stop.eval.js` at 29300 for
+   a separate TID2-only shared handler/hot-block histogram. Preserve every
+   nonzero block, collisions and relocation metadata, and run
+   `tools/x87-threaded-census.js --cen=<tid2-threaded.json>
+   --pe-dir=test/binaries/candidates/spelunky-classic/extracted
+   --json=<report.json>` through the same canonical source view. Current
+   head/fallback census still needs its separately bounded production-policy
+   diagnostic; do not infer missing stop reasons from aggregate rows.
+4. Earn a healthy state near 28400 for main-thread same-state controls, with
+   `--snapshot-retranslate --branch-clock` in every policy arm. Snapshot load
+   refreezes workers, so a mixer window needs a legitimate proven same-work
+   route with actual TID2 execution, including serialized audio/buffer bytes;
+   boot-only churn is separate. An actual live audio-pump refusal is
+   nonhermetic and must be respected. This run earned neither a closed-pump
+   snapshot nor a qualified mixer replay; no dead-worker comparison is valid.
+
+The mixer bytes contain repeated float32 FSTP/reloads between x87 arithmetic;
+the clamp uses FCOM/FNSTSW, AH tests and branch-dependent stack pops/stores.
+A future narrow generic path must first earn current shape/stop counts and
+then test every float32 rounding point, x87 PC/RC, NaN/infinity/subnormal /
+signed zero, stack/status and clamp compare paths, aliasing/tails, byte-exact
+buffers and complete guest state against the old path on identical data.
+Budget/branch charges, GPR/flags, faults, SMC and fallback must remain exact.
+No f64 replacement or already-landed §28 / §49 / §50 reimplementation is
+proposed. Laptop SEH, CALL/RET links and indirect cache remain out of scope.
+
+Landing also requires exact API calls/presents/MEM, all memory/globals/host
+parts and complete WARP END, deterministic baseline/null controls and at
+least three interleaved predictable baseline/candidate/null fixed-work
+`instructions:u` repetitions on a permitted quiet counter host. The known
+correct perf 6.8.12 executable reached perf_event_open and received EACCES
+(-13), exit 255, on 6304's default Boat environment; PMU support is unknown.
+The external prerequisite is an environment provisioned to support and permit
+that counter. No same-environment retry, access-policy change, CPU/FPS
+substitution or performance verdict is justified. No new optimization variant
+exists; new V8 TurboFan / SpiderMonkey Ion disassembly and M1 evidence are
+absent. No benchmark box was created: ID/state/expiry/stop receipt are null.
+
+Evidence is `scratch/runs/spelunky-mixer-20261215T6328/`: `binary-pin.json`,
+`mixer-disassembly.txt`, `boot-observation.json`, losslessly gzipped selected
+producer receipts, collector/16 controls, five self-contained control
+expressions and external SHA-length pins for the immutable producer modules
+and audits. No duplicate game media, 512-MiB states or module copies were made.
+The producer run is `scratch/runs/spelunky-rtl-20261215T6320/`.
+Only this dated report is intended for publication; publication receipts,
+contained SHA-length manifest and final `result.json` remain in the run.
+
+## Delphi RTL fallback census stopped before gameplay (2026-12-15, worker6320)
+
+**Report only; no optimization implemented or accepted.** The one ordinary
+combined RTL/GM diagnostic route stopped at batch 21000, before the requested
+28500:28900 gameplay window. An incoming SIGTERM reached the native supervisor
+at 01:16:57 UTC, before its 650-second deadline; its external sender/cause is
+unknown. The resource guard did not abort (minimum available RAM 4670201856
+bytes, disk 6428078080 bytes). This scope was parked without a restart,
+extension or endpoint contact after discovering the closure. One step sent
+before that discovery returned ECONNREFUSED. Its exit 0 does **not** make the route qualified. Both output
+streams reached EOF, logs were synced, all four real Workers individually
+exited and resolved their terminate promises, and all 32 retained process
+observations across five own native scopes were absent at final inspection.
+
+The requested first strict pull failed on foreign `lib/host-imports.js` WIP.
+Local HEAD was `9a6966c5340d5c6db89e8a9d24e023072a9667b0`; fetched origin was
+`6f13283c54e84128410524d3d6f745894e29ebb3`. Builds and the guest used an own
+in-memory Git source resolver pinned to the latter, including Git directory
+enumeration, with per-file SHA audits. No foreign source was repaired.
+The authorized snapshot shared-heap patch SHA
+`551a7f38168dcd23d32168a0d28bef79f640ede748e5f6fb0459d0b500f521c6`
+was inspected and applied only in that run-local host source view; it is not
+a repository change. No snapshot was saved or restored in this attempt.
+
+Node was 24.22.1, x86-64, executable SHA
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+Sequential locked WATX compiles and Wasm validation passed for these exact
+artifacts (compiler-only checks, **not** a full `tools/build.sh` claim):
+
+| Artifact | SHA-256 |
+|---|---|
+| baseline Wasm | `1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30` |
+| baseline named Wasm | `eaefa4c08a7d670dbb360de3ac082a996d2540ad3e1703f9088264474d119ff1` |
+| combined diagnostic Wasm | `8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256` |
+| diagnostic named Wasm | `82e6f1af7c7a7955ac075b62a099e8eb8a05d5e29b4140cf3fe540639c89c94c` |
+
+The diagnostic overlay logs already-evaluated values through existing
+`host_log_i32`, only for guest main TID1. It adds no guest reads, stores,
+claims, charges or mutable globals. It labels cases 3/4, the record-array
+prefix of `gmf_run`, and existing RTTI helper reads. Structural controls
+erase the diagnostics and compare the entire production AST; they also
+reject source drift, duplicate overlays and branch-charge mutations, and
+check bounded collector overflow and marker-like payloads. These passed on
+the pinned Node. The runtime produced nonempty reason counts. This is
+diagnostic validation, not a production differential RED/GREEN.
+
+**Observed boot 0:21000 only:** `_FinalizeRecord` entry attempts reconcile
+exactly with its production native/fallback counters and lastref handoffs:
+
+| Outcome/reason | Count |
+|---|---:|
+| entry attempts | 1202748 |
+| completed natively | 380368 |
+| shape fallback | 628665 |
+| budget fallback | 198 |
+| last-reference handoff | 193517 |
+| observed ownership-release reject / CAS lost | 0 / 0 |
+
+Static original-EXE RTTI for the observed typeinfo addresses predicts exactly
+628665 shape rejects. Of those, 419224 are `RToken` (56-byte record, one
+`RValue` field at +16) and 206145 are `RToken2` (40-byte record, one `RValue`
+field at +8). `RValue` is a 24-byte record with one AnsiString at +16. Thus
+the candidate leaf offsets are +32/+24, but merely flattening those offsets
+would miss nested CALL/RET work, intermediate flags and budget-stop frames.
+Another 2344 rejects are `RTokenList1/2` dynamic-array fields; the remaining
+952 include multi-field, interface and other managed shapes. The original
+image is authenticated, not a retained live memory dump. This boot lead
+does not establish the rate or benefit in gameplay, and historical 32%/7%
+figures are not used as current evidence.
+
+`_FinalizeArray` had 899856 entry attempts, 694718 native completions and
+10232 fallbacks. Reasons reconcile as 3477 record-shape exits, 1313
+zero-progress record-loop exits, and direct-case 4691 unsupported-kind,
+594 unsupported-count and 157 budget exits. Record arrays completed 694032
+calls and resumed 243 after a prefix; their 1556 stops split into 1305
+lastref and 251 budget stops. Direct lastref markers count 194673 attempts;
+10 fail the subsequent budget guard, leaving 194663 partial handoffs.
+These markers are not all completed frees.
+
+Execution work is retained separately: id3 native precharges total 4244484
+branches (159966 nil calls at 10, 220402 counted calls at 12); the record
+loop completed 1389048 elements and 18081068 element branches (1377326 nil
+at 13, 11722 counted at 15). These are the specified precharges, not total
+route work. Production CAS-lost and SMC-drop counters were zero. Full
+refcount/count histograms have bounded overflow (215 id3 refcount payloads,
+774 array-count payloads); totals remain counted. Helper shape histograms
+include CopyRecord and must not be assigned wholesale to FinalizeRecord.
+Readfault and caller-execution reasons remain unmeasured. Static xrefs
+(232 to FinalizeRecord, 78 to FinalizeArray) are not caller frequencies or
+validated caller-prologue extensions. Shared ownership/alignment rejects
+were not observed, so no support claim follows from their zero count.
+
+The recovered route JSON is
+`scratch/runs/20261130-bench-more-apps/routes/rtd.json` (SHA
+`2696791122014dbeb8438e17943756a043b0635f145d1128d240b01dcb32b03c`);
+the old generator is absent. The guest used its Spelunky inputs, null D3D9,
+1024x768, batch-size 100000, branch clock, `node --predictable`, fixed entropy
+seed 6320, and main histogram thread 0. At batch 1000 the actual UI was the
+LoadForm; the batch-21000 null image is black and is **not** terrain proof.
+No gameplay movement, 28500:28900 main histogram, exact API/present/memory
+comparison, FULL snapshot/global/host-part verification or complete WARP END
+replay was earned. No source-compatible READY gameplay state is published.
+There is no optimization variant, no new V8 TurboFan/SpiderMonkey Ion native
+capture, and no M1 capture or performance result.
+
+The separate hardware-counter prerequisite remains precise: worker6304's
+actual perf 6.8.12 ELF SHA
+`d00b2474d3ccbf15b06128e56251c97c66f615b8a7b0f89795f64ab77ad2eecc`
+reached `perf_event_open(instructions:u)` and got EACCES (-13), exit 255;
+hardware PMU support is unknown. A provisioned quiet environment must permit
+that counter and establish PMU support before interleaved >=3-repetition
+baseline/candidate/null fixed-work comparisons. No same-environment retry,
+access-policy change or CPU/FPS substitute was made. No box was created by
+6320: box ID/state/expiry/stop receipt are all null.
+
+Retained evidence and run-dependent JS helpers live only in
+`scratch/runs/spelunky-rtl-20261215T6320/`: exact modules/names and compiler
+facts, `census-overlay.cjs`, own source/config audits, `overlay-check.json`,
+`analysis.json`, original signature/disassembly/xref observations, controlled
+receipts, lifecycle receipts and lossless logs. Recheck with the pinned Node
+using `check-overlay.cjs`, `analyze.cjs` and `postmortem.cjs` there. The first
+compile missed a Git-only included file and the first launch hit a null
+preload parent filename; both exited 1 before a guest ran and were corrected
+in fresh scopes. An authorized future investigation must first explain the
+incoming signal, then earn and verify one healthy gameplay snapshot before
+measuring the nested-record lead and callers. Preserve exact lastref FreeMem
+handoffs, aliasing, array prefixes, sparse/straddling faults, SMC invalidation,
+all register/flag states and every budget cut; leave generic uop/SEH/link/cache
+work to the laptop lane. Only this dated report is intended for commit;
+diagnostic helpers remain ignored and no production code is WIP.

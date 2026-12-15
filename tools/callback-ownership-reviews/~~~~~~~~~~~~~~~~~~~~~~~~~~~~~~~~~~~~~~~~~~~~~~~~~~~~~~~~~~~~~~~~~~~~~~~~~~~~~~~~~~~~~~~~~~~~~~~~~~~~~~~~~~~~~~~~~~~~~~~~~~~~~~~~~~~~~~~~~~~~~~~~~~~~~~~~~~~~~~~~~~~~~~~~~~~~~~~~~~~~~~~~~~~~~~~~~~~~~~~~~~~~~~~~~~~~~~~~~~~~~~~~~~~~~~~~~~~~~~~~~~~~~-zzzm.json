@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "0aecaa036724ee2d19f2f49cd06fdd3a0528061d3280a412bcaee992635b96d7",
+      "sha256": "b1a43395f0c3918cb3d2b6c642f3ef4f751550d996d1b27743f78e691b6aa304",
+      "reason": "NativeAliasContext5812: process-owned duplicate and handle-information callbacks are forwarded unchanged; filesystem rejects a failed close only when existing manager high-water classification proves an issued thread reference. Internal handleInformation op22 reads existing monotonic snapshot-captured allocation state and does not change callbacks, guest frames, thread lookup/scheduling, reference flags, file-handle tolerance, or retirement. Public native checked-load serial/parallel alias chains, semantic controls and separate exact own-hunk reversions qualify these bounded seams. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "54b01c8646120f27beb2f8a21d89cd1f68a496d4dc5f6c60672da4379731180e",
+      "sha256": "3184b78c5b89a99daf500e63484b87766c7a6accc1b2c391146d899acc43427e",
+      "reason": "NativeAliasContext5812: process-owned duplicate and handle-information callbacks are forwarded unchanged; filesystem rejects a failed close only when existing manager high-water classification proves an issued thread reference. Internal handleInformation op22 reads existing monotonic snapshot-captured allocation state and does not change callbacks, guest frames, thread lookup/scheduling, reference flags, file-handle tolerance, or retirement. Public native checked-load serial/parallel alias chains, semantic controls and separate exact own-hunk reversions qualify these bounded seams. General callback ownership remains pending."
+    }
+  ]
+}

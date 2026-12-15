@@ -843,8 +843,8 @@
   ;; errors and lock-range queries (09a8e). Quake III draws with glDrawElements
   ;; only when it finds this extension; without it, it issues one
   ;; glArrayElement call per index between glBegin/glEnd strips.
-  ;; 0xA0..0x100 is the space left in this region: 96 bytes.
-  (data (region.addr $TT_FONT_STRING_STORAGE 0xA0) "GL_ARB_multitexture GL_EXT_compiled_vertex_array \00")
+  ;; GL_EXTENSIONS now uses a compiler-interned literal in handle_gpu_call.
+  ;; The complete list exceeds the 96-byte fixed tail previously used here.
   ;; WinSock 1.1 ordinal imports used by Win9x DLLs. The DLL loader maps
   ;; supported ordinals to these normal API-table names.
   ;; Every `"text"` literal in this tree interns into one compiler-managed pool.

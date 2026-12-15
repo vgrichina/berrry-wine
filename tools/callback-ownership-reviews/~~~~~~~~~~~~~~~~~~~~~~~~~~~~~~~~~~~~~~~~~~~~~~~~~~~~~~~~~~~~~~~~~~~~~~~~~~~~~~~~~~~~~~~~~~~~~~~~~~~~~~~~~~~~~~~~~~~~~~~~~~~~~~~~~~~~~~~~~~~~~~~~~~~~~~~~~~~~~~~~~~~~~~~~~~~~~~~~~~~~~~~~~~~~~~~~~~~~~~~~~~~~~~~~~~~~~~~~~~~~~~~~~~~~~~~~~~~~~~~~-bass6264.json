@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "2d89e2017c3fba0487c5b15090653b14d05f1ce80a67b1cd7ff76ffa8b263ed7",
+      "sha256": "29b78f7efd2422d8d91935b6b5b0deaf657dcc3f66f89a3dba0b34a3a5f5f1fd",
+      "reason": "BASSGlobalMusicVolume6264: existing synchronous host control gains op11 for bounded official config6. Optional shared process music global persists Free and snapshots; existing and new HMUSIC voice gain is channel volume times global/10000 exactly once. No new callback, lease, timer, guest entry, ownership authority, scheduling or retirement path. Existing plain snapshot and voice lifecycle retain responsibility; default absent schema and all musical PCM are unchanged. Production graph/AudioParam, all format PCM, lifecycle, errors, public checked PE/TIDs and whole-owned reversion tested. No broader callback ownership claim."
+    }
+  ]
+}

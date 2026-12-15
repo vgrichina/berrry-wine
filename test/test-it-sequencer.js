@@ -127,7 +127,7 @@ function suite(d) {
   bad(()=>make(f,{sampleRate:7999})); bad(()=>make(f,{loop:1}));
   bad(()=>seq.advance({maxTicks:5000})); bad(()=>seq.advance({maxCommands:-1}));
   // Malformed input, undefined effects and ambiguous timing fail with context.
-  for(const param of [0,0x60,0x6f,0x01,0xf1]) {
+  for(const param of [0x02,0x01,0xf1]) {
     const q=make(fixture([[[cell(7,19,param)]]]));
     assert.throws(()=>take(q,1),e=>e.code==='UNSUPPORTED'&&e.context.order===0&&e.context.pattern===0&&e.context.row===0&&e.context.channel===7&&e.context.parameter===param);
   }
@@ -175,7 +175,7 @@ const mutants=[
   ['fractional rounding','Math.floor(sampleRate * 5 / (2 * s.tempo))','Math.round(sampleRate * 5 / (2 * s.tempo))'],
   ['unsupported discard',"if (e.command !== null && e.command > 26)","if (false)"],
   ['command cap','if (count > commands - used)','if (false)'],
-  ['row cycle retrigger','if (s.delayRemaining) {','if (false) {']
+  ['row cycle retrigger','if (s.delayRemaining) { s.delayRemaining--; s.rowCycle++; }','if (false) { s.delayRemaining--; s.rowCycle++; }']
 ];
 for(const [name,from,to] of mutants) {
   assert.ok(source.includes(from),name);const c={};vm.runInNewContext(source.replace(from,to),c);

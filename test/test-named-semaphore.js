@@ -135,35 +135,91 @@ async function main() {
   assert.strictEqual(wat.test_wait_semaphore_now(handle), 0x102,
     'the wait consumes the original count');
 
-  assert.strictEqual(wat.test_create_semaphore_a(ansiName, -9, 0) >>> 0, handle,
-    'CreateSemaphoreA opens an existing A/W name even when replacement counts are invalid');
+  // Each Create/Open owns a reference; the WAT bridge already removed Create's marker.
+  const duplicate = wat.test_create_semaphore_a(ansiName, -9, 0) >>> 0;
+  assert(duplicate, 'CreateSemaphoreA opens an existing A/W name even when replacement counts are invalid');
   assert.strictEqual(wat.test_named_semaphore_last_error(), 183,
     'recreating a semaphore sets ERROR_ALREADY_EXISTS');
-  assert.strictEqual(wat.test_open_semaphore_a(ansiName) >>> 0, handle,
-    'OpenSemaphoreA resolves the object created through CreateSemaphoreW');
+  const opened = wat.test_open_semaphore_a(ansiName) >>> 0;
+  assert(opened, 'OpenSemaphoreA resolves the object created through CreateSemaphoreW');
   assert.strictEqual(wat.test_named_semaphore_last_error(), 0);
+  assert.strictEqual(new Set([handle, duplicate, opened]).size, 3,
+    'each semaphore reference is distinct');
+  for (const reference of [handle, duplicate, opened])
+    assert.strictEqual(imports.host.handle_information(20, reference, 0), 0,
+      'each semaphore reference is valid');
+  assert.strictEqual(wat.test_wait_semaphore_now(duplicate), 0x102,
+    'duplicate Create preserves the consumed initial count');
 
   const previous = 0x2800;
-  assert.strictEqual(wat.test_release_semaphore(handle, 2, previous), 1,
+  assert.strictEqual(wat.test_release_semaphore(duplicate, 2, previous), 1,
     'the existing object retained its original maximum count');
   assert.strictEqual(wat.guest_read32(previous), 0,
     'ReleaseSemaphore publishes the shared previous count');
-  assert.strictEqual(wat.test_release_semaphore(handle, 1, 0), 0,
+  assert.strictEqual(wat.test_release_semaphore(opened, 1, 0), 0,
     'a release past the original maximum still fails');
-  assert.strictEqual(wat.test_wait_semaphore_now(handle), 0);
-  assert.strictEqual(wat.test_wait_semaphore_now(handle), 0);
-  assert.strictEqual(wat.test_wait_semaphore_now(handle), 0x102,
+  for (const count of [0, -1])
+    assert.strictEqual(wat.test_release_semaphore(opened, count, 0), 0,
+      'a nonpositive release fails without changing the count');
+  assert.strictEqual(wat.test_wait_semaphore_now(handle), 0,
+    'releasing through duplicate signals the creator');
+  assert.strictEqual(wat.test_wait_semaphore_now(opened), 0,
+    'Open consumes the same released count');
+  assert.strictEqual(wat.test_wait_semaphore_now(duplicate), 0x102,
     'all handles share one count');
 
-  assert.strictEqual(ctx.closeSyncHandle(handle), true);
-  assert.strictEqual(ctx.closeSyncHandle(handle), true);
-  assert.strictEqual(wat.test_open_semaphore_a(ansiName) >>> 0, handle,
-    'the name survives while one Create/Open reference remains');
-  assert.strictEqual(ctx.closeSyncHandle(handle), true);
-  assert.strictEqual(ctx.closeSyncHandle(handle), true);
+  function closeReference(reference) {
+    assert.strictEqual(ctx.closeSyncHandle(reference), true);
+    assert.strictEqual(imports.host.handle_information(20, reference, 0), -6,
+      'a closed semaphore alias is invalid');
+    assert.strictEqual(ctx.closeSyncHandle(reference), false,
+      'double semaphore alias close fails');
+    assert.strictEqual(wat.test_release_semaphore(reference, 1, 0), 0,
+      'a closed semaphore alias cannot release');
+  }
+  closeReference(handle);
+  const retained = wat.test_open_semaphore_a(ansiName) >>> 0;
+  assert(retained, 'the name survives while one Create/Open reference remains');
+  assert(![handle, duplicate, opened].includes(retained));
+  assert.strictEqual(wat.test_release_semaphore(duplicate, 1, previous), 1,
+    'retained semaphore aliases still release after creator close');
+  assert.strictEqual(wat.guest_read32(previous), 0);
+  assert.strictEqual(wat.test_wait_semaphore_now(retained), 0,
+    'retained semaphore aliases still share the count');
+  closeReference(duplicate);
+  closeReference(opened);
+  assert.strictEqual(imports.host.handle_information(20, retained, 0), 0,
+    'the final semaphore reference remains valid');
+  assert.strictEqual(wat.test_wait_semaphore_now(retained), 0x102);
+  closeReference(retained);
   assert.strictEqual(wat.test_open_semaphore_a(ansiName), 0,
     'the name disappears after the final handle reference closes');
   assert.strictEqual(wat.test_named_semaphore_last_error(), 2);
+  const fresh = wat.test_create_semaphore_w(wideName, 1, 3) >>> 0;
+  assert(fresh && ![handle, duplicate, opened, retained].includes(fresh),
+    'recreating the semaphore issues a fresh generation');
+  assert.strictEqual(wat.test_wait_semaphore_now(fresh), 0);
+  assert.strictEqual(wat.test_wait_semaphore_now(fresh), 0x102);
+  for (const reference of [handle, duplicate, opened, retained])
+    assert.strictEqual(imports.host.handle_information(20, reference, 0), -6);
+  closeReference(fresh);
+
+  // Distinguish full UTF-16 names sharing a prefix, including a non-ANSI code unit.
+  const unicode = 'Sémaphore-水';
+  const unicodeName = writeName(unicode, true);
+  const unicodeOther = writeName(unicode.replace('水', '火'), true);
+  const unicodeHandle = wat.test_create_semaphore_w(unicodeName, 1, 2) >>> 0;
+  const unicodeAlias = wat.test_create_semaphore_w(unicodeName, 0, 1) >>> 0;
+  const unicodeSeparate = wat.test_create_semaphore_w(unicodeOther, 0, 1) >>> 0;
+  assert.strictEqual(wat.test_named_semaphore_last_error(), 0,
+    'different full Unicode semaphore names create separate objects');
+  assert.strictEqual(wat.test_wait_semaphore_now(unicodeAlias), 0,
+    'Unicode duplicate resolves the full shared semaphore name');
+  assert.strictEqual(wat.test_wait_semaphore_now(unicodeHandle), 0x102);
+  assert.strictEqual(wat.test_wait_semaphore_now(unicodeSeparate), 0x102);
+  assert.strictEqual(wat.test_release_semaphore(unicodeHandle, 2, 0), 1,
+    'Unicode duplicate preserves the original maximum');
+  for (const reference of [unicodeHandle, unicodeAlias, unicodeSeparate]) closeReference(reference);
 
   assert.strictEqual(wat.test_create_semaphore_a(0, -1, 4), 0);
   assert.strictEqual(wat.test_named_semaphore_last_error(), 87,

@@ -102,7 +102,7 @@ async function main() {
   glCall(CALL_INDEX.glTexGeni, GL_T, GEN_MODE, SPHERE_MAP);
   glCall(CALL_INDEX.glEnable, GEN_S);
   quad(TILT_DOWN);
-  assert.strictEqual(centre(), YELLOW, `only S enabled: WebGL generates nothing, nor does this; got ${hex(centre())}`);
+  assert.strictEqual(centre(), BLUE, `only S enabled: sphere S is generated independently; got ${hex(centre())}`);
 
   glCall(CALL_INDEX.glEnable, GEN_T);
   quad(TILT_DOWN);

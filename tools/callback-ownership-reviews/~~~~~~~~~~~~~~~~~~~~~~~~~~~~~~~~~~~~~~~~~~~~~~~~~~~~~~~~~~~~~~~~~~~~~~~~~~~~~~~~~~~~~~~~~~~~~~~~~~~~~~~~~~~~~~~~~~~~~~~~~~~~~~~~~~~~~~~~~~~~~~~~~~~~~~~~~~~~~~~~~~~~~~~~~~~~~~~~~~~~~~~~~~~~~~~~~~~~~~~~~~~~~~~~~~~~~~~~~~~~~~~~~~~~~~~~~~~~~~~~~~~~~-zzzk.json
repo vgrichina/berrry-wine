@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "c9c6a6af648973b4ee42ed7f63d8ff1d7d17fb6faacee622ffcdf05008c6d928",
+      "sha256": "ead4ea6f86f9e0b4a3720f15ba832b689e23ae07c87a92e187f18267e19e5a86",
+      "reason": "NativeSelfSuspend5760: resolve GetCurrentThread pseudo-handle to the already-owned secondary caller canonical handle inside suspendThread. No callback entry, EIP/ESP/yield mutation, scheduler continuation, RPC transport, resume path or retirement change. Existing self-suspend high-bit tag and WAT yield11 own the continuation; existing count/max/error checks still apply. Public actual CPUWorker PE and serial/parallel nested alias holds and bounded negative controls validate this seam; general callback ownership remains pending."
+    }
+  ]
+}

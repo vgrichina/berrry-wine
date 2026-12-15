@@ -32,6 +32,8 @@ function delayedLookup(c) {
 if (mode === 'actor' || workerData?.independentActor) {
   const endpoint = isMainThread ? JSON.parse(process.argv[3]) : workerData.endpoint;
   const c = new NamedEventClient(endpoint);
+  (async () => {
+  let failure;
   try {
     const h = c.create('independent-' + (isMainThread ? 'process' : 'thread'), false, true);
     const stamp = delayedLookup(c);
@@ -41,7 +43,15 @@ if (mode === 'actor' || workerData?.independentActor) {
     c.forgetWait(result.waitId);
     const output = { kind: isMainThread ? 'subprocess' : 'Worker', stamp, state: result.state };
     if (isMainThread) process.send(output); else parentPort.postMessage(output);
-  } finally { c.shutdown(); }
+  } catch (error) { failure = error; throw error; }
+  finally {
+    try { await c.shutdown(); }
+    catch (error) {
+      if (!failure) throw error;
+      console.error('Actor cleanup failed:', error);
+    }
+  }
+  })().catch(error => { console.error(error); process.exitCode = 1; });
 } else if (mode === 'suite' && process.platform !== 'linux') {
   // Every case here injects its delay or fault into the Linux procfs reads
   // that form the clock domain (boot_id, /proc/thread-self/ns/time).
@@ -186,6 +196,20 @@ if (mode === 'actor' || workerData?.independentActor) {
     }
     console.log(JSON.stringify({ origin: String(origin), first, second, malformedAndCleanup: 'PASS' }));
   }
-  run().then(() => console.log('PASS', mode)).catch(e => { console.error(e); process.exitCode = 1; })
-    .finally(async () => { c.shutdown(); await a.close(); });
+  let failure;
+  const failed = error => {
+    if (!failure) failure = error;
+    else console.error('Fixture cleanup failed:', error);
+  };
+  run().catch(failed).finally(async () => {
+    try { await c.shutdown(); }
+    catch (error) { failed(error); }
+    finally {
+      try { await a.close(); }
+      catch (error) { failed(error); }
+    }
+  }).then(() => {
+    if (failure) throw failure;
+    console.log('PASS', mode);
+  }).catch(error => { console.error(error); process.exitCode = 1; });
 }

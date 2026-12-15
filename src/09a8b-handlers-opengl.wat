@@ -261,7 +261,7 @@
                 (else
                   (if (result i32) (i32.eq (local.get $arg0) (i32.const 0x1F02))
                     (then (region.addr $TT_FONT_STRING_STORAGE 0x88))
-                    (else (region.addr $TT_FONT_STRING_STORAGE 0xA0))))))))
+                    (else "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_packed_pixels GL_EXT_bgra GL_EXT_texture_env_add")))))))
         (i32.store offset=0 (global.get $reg_base) (call $gpu_linear_to_guest (local.get $string_wa)))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
@@ -1429,8 +1429,9 @@
       (else (f32.min (f32.const 1) (f32.max (f32.const 0) (local.get $v))))))
   (func $gl_texture_enum_valid (param $environment i32) (param $name i32) (param $v i32) (result i32)
     (if (local.get $environment) (then
-      (return (i32.or (i32.or (i32.eq (local.get $v) (i32.const 0x2100)) (i32.eq (local.get $v) (i32.const 0x2101)))
-        (i32.or (i32.eq (local.get $v) (i32.const 0x1e01)) (i32.eq (local.get $v) (i32.const 0xbe2)))))))
+      (return (i32.or (i32.eq (local.get $v) (i32.const 0x104))
+        (i32.or (i32.or (i32.eq (local.get $v) (i32.const 0x2100)) (i32.eq (local.get $v) (i32.const 0x2101)))
+          (i32.or (i32.eq (local.get $v) (i32.const 0x1e01)) (i32.eq (local.get $v) (i32.const 0xbe2))))))))
     (if (i32.eq (local.get $name) (i32.const 0x2800)) (then
       (return (i32.le_u (i32.sub (local.get $v) (i32.const 0x2600)) (i32.const 1)))))
     (if (i32.eq (local.get $name) (i32.const 0x2801)) (then
@@ -1916,6 +1917,25 @@
                   (else (i32.div_u (i32.add (i32.add (i32.mul (local.get $t) (local.get $a))
                     (i32.mul (local.get $d) (i32.sub (i32.const 255) (local.get $a)))) (i32.const 127)) (i32.const 255)))))
                 (else (i32.div_u (i32.add (i32.mul (local.get $t) (local.get $d)) (i32.const 127)) (i32.const 255)))))))))))))
+      ;; Original EXT_texture_env_add table3.11 (Khronos e29b6c1a).
+      ;; ADD is a texture environment, before fog/alpha test/framebuffer blend.
+      ;; Sampling has already expanded L/I into RGB. Only INTENSITY adds alpha;
+      ;; ALPHA/LA/RGBA multiply alpha, and L/RGB preserve incoming alpha.
+      (if (i32.eq (local.get $mode) (i32.const 0x104)) (then
+        (local.set $v (local.get $d))
+        (if (if (result i32) (i32.eq (local.get $i) (i32.const 3))
+            (then (i32.eq (local.get $base) (i32.const 6)))
+            (else (i32.ne (local.get $base) (i32.const 5))))
+          (then
+            (local.set $v (i32.add (local.get $d) (local.get $t)))
+            (local.set $v (select (local.get $v) (i32.const 255)
+              (i32.lt_u (local.get $v) (i32.const 256)))))
+          (else
+            (if (i32.and (i32.eq (local.get $i) (i32.const 3))
+                (i32.or (i32.eq (local.get $base) (i32.const 2))
+                  (i32.or (i32.eq (local.get $base) (i32.const 4)) (i32.eq (local.get $base) (i32.const 5)))))
+              (then (local.set $v (i32.div_u
+                (i32.add (i32.mul (local.get $d) (local.get $t)) (i32.const 127)) (i32.const 255)))))))))
       (local.set $out (i32.or (local.get $out) (i32.shl (local.get $v) (local.get $shift))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $channels (i32.lt_u (local.get $i) (i32.const 4))))
@@ -2103,7 +2123,7 @@
             (local.set $format (i32.load (i32.add (local.get $s) (select (i32.const 20) (i32.const 24) (local.get $sub)))))
             (local.set $type (i32.load (i32.add (local.get $s) (select (i32.const 24) (i32.const 28) (local.get $sub)))))
             (local.set $src (i32.load (i32.add (local.get $s) (i32.shl (local.get $words) (i32.const 2)))))
-            (local.set $n (i32.mul (call $gl_1d_components (local.get $format)) (call $gl_1d_type_bytes (local.get $type))))
+            (local.set $n (call $gl_packed_pixel_bytes (local.get $format) (local.get $type)))
             (local.set $row (i32.load offset=84 (local.get $ctx)))
             (if (i32.eqz (local.get $row)) (then (local.set $row (local.get $w))))
             (local.set $align (i32.load offset=80 (local.get $ctx)))
@@ -2312,10 +2332,12 @@
         (i32.or (local.get $sub) (i32.ne (local.get $target) (i32.const 0x8063))))
       (then (local.set $error (i32.const 0x500))))
     (if (i32.or (i32.eqz (call $gl_1d_components (local.get $format)))
-        (i32.and (i32.eqz (call $gl_1d_type_bytes (local.get $type))) (i32.ne (local.get $type) (i32.const 0x1a00))))
+        (i32.and (i32.eqz (call $gl_pixel_type_bytes (local.get $type))) (i32.ne (local.get $type) (i32.const 0x1a00))))
       (then (local.set $error (i32.const 0x500))))
     (if (i32.and (i32.eq (local.get $type) (i32.const 0x1a00)) (i32.ne (local.get $format) (i32.const 0x1900)))
       (then (local.set $error (i32.const 0x500))))
+    (if (call $gl_packed_pair_error (local.get $format) (local.get $type))
+      (then (return (i32.const 0x502))))
     (if (i32.or (i32.gt_u (local.get $level) (i32.const 11))
         (i32.or (i32.lt_s (local.get $w) (i32.const 0))
           (i32.and (i32.ne (local.get $sub) (i32.const 0)) (i32.gt_u (local.get $w) (i32.const 2050)))))
@@ -2817,10 +2839,12 @@
       (local.set $w (i32.load offset=20 (local.get $s)))
       (local.set $h (i32.load offset=24 (local.get $s)))))
     (if (i32.or (i32.eqz (call $gl_1d_components (local.get $format)))
-        (i32.and (i32.eqz (call $gl_1d_type_bytes (local.get $type))) (i32.ne (local.get $type) (i32.const 0x1a00))))
+        (i32.and (i32.eqz (call $gl_pixel_type_bytes (local.get $type))) (i32.ne (local.get $type) (i32.const 0x1a00))))
       (then (return (i32.const 0x500))))
     (if (i32.and (i32.eq (local.get $type) (i32.const 0x1a00)) (i32.ne (local.get $format) (i32.const 0x1900)))
       (then (return (i32.const 0x500))))
+    (if (call $gl_packed_pair_error (local.get $format) (local.get $type))
+      (then (return (i32.const 0x502))))
     (if (i32.or (i32.lt_s (local.get $w) (i32.const 0)) (i32.lt_s (local.get $h) (i32.const 0)))
       (then (return (i32.const 0x501))))
     (if (local.get $sub) (then
@@ -2866,6 +2890,16 @@
   (func $gl_texture_expand (param $p i32) (param $format i32) (param $type i32)
       (param $swap i32) (param $out i32)
     (local $r f32) (local $g f32) (local $b f32) (local $a f32) (local $n i32)
+    (if (call $gl_packed_bytes (local.get $type)) (then
+      (call $gl_packed_expand (local.get $p) (local.get $type) (local.get $swap) (local.get $out))
+      ;; EXT_bgra: fields are B,G,R[,A]. Normalize each original packed field
+      ;; before permutation; alpha and per-word byte swapping stay unchanged.
+      (if (i32.or (i32.eq (local.get $format) (i32.const 0x80e0))
+                  (i32.eq (local.get $format) (i32.const 0x80e1))) (then
+        (local.set $r (f32.load (local.get $out)))
+        (f32.store (local.get $out) (f32.load offset=8 (local.get $out)))
+        (f32.store offset=8 (local.get $out) (local.get $r))))
+      (return)))
     (local.set $a (f32.const 1))
     (local.set $n (call $gl_1d_type_bytes (local.get $type)))
     (if (i32.eq (local.get $format) (i32.const 0x1900)) (then
@@ -2955,7 +2989,7 @@
     (local.set $type (i32.load offset=32 (local.get $s)))
     (local.set $src (i32.load offset=36 (local.get $s)))
     (if (i32.eq (i32.load offset=4 (local.get $s)) (i32.const 0x8064)) (then (local.set $src (i32.const 0))))
-    (local.set $n (i32.mul (call $gl_1d_components (local.get $format)) (call $gl_1d_type_bytes (local.get $type))))
+    (local.set $n (call $gl_packed_pixel_bytes (local.get $format) (local.get $type)))
     (local.set $align (i64.extend_i32_u (i32.load offset=80 (local.get $ctx))))
     (local.set $rowbytes (i64.mul (i64.extend_i32_u (local.get $w)) (i64.extend_i32_u (local.get $n))))
     (local.set $pitch (i64.mul (i64.extend_i32_u (select (i32.load offset=84 (local.get $ctx)) (local.get $w)
@@ -3189,9 +3223,12 @@
     (if (i32.eq (local.get $format) (i32.const 0x1900)) (then (local.set $n (i32.const 0))))
     (if (i32.eq (local.get $format) (i32.const 0x80e0)) (then (local.set $n (i32.const 3))))
     (if (i32.eq (local.get $format) (i32.const 0x80e1)) (then (local.set $n (i32.const 4))))
-    (local.set $bytes (call $gl_1d_type_bytes (local.get $type)))
+    (local.set $bytes (call $gl_pixel_type_bytes (local.get $type)))
     (if (i32.or (i32.eqz (local.get $n)) (i32.eqz (local.get $bytes)))
       (then (local.set $error (i32.const 0x500))))
+    (if (call $gl_packed_pair_error (local.get $format) (local.get $type))
+      (then (local.set $error (i32.const 0x502))))
+    (if (call $gl_packed_bytes (local.get $type)) (then (local.set $n (i32.const 1))))
     (if (i32.gt_u (local.get $level) (i32.const 11))
       (then (local.set $error (i32.const 0x501))))
     (if (i32.or (i32.ge_s (global.get $gl_immediate_mode) (i32.const 0))
@@ -3245,14 +3282,9 @@
           (i32.load (i32.add (local.get $src) (i32.add
             (i32.mul (local.get $row) (local.get $pitch)) (i32.shl (local.get $x) (i32.const 2)))))
           (i32.load offset=12 (local.get $record))))
-        (local.set $component (i32.const 0))
-        (loop $components
-          (call $gl_texture_pack_scalar (local.get $dest)
-            (call $gl_texture_pack_component (local.get $pixel) (local.get $format) (local.get $component))
-            (local.get $type) (i32.load (local.get $pack)))
-          (local.set $dest (i32.add (local.get $dest) (local.get $bytes)))
-          (local.set $component (i32.add (local.get $component) (i32.const 1)))
-          (br_if $components (i32.lt_u (local.get $component) (local.get $n))))
+        (call $gl_pixel_pack (local.get $dest) (local.get $pixel) (local.get $format)
+          (local.get $type) (i32.load (local.get $pack)))
+        (local.set $dest (i32.add (local.get $dest) (i32.mul (local.get $n) (local.get $bytes))))
         (local.set $x (i32.add (local.get $x) (i32.const 1)))
         (br_if $pixels (i32.lt_u (local.get $x) (local.get $w))))
       (local.set $row (i32.add (local.get $row) (i32.const 1)))
@@ -3528,7 +3560,9 @@
   (if (i32.eq (local.get $type) (i32.const 0x1a00)) (then
     (if (i32.gt_u (i32.sub (local.get $format) (i32.const 0x1900)) (i32.const 1))
       (then (return (i32.const 0x500)))))
-    (else (if (i32.eqz (call $gl_1d_type_bytes (local.get $type))) (then (return (i32.const 0x500))))))
+    (else (if (i32.eqz (call $gl_pixel_type_bytes (local.get $type))) (then (return (i32.const 0x500))))))
+  (if (call $gl_packed_pair_error (local.get $format) (local.get $type))
+    (then (return (i32.const 0x502))))
   (i32.const 0))
 
 ;; Full source validation precedes allocation, transfer, draw and list capture.
@@ -3606,6 +3640,8 @@
   (local.set $step (i32.mul (call $gl_1d_type_bytes (local.get $type))
     (select (i32.const 1) (call $gl_1d_components (local.get $format))
       (i32.le_u (i32.sub (local.get $format) (i32.const 0x1900)) (i32.const 2)))))
+  (if (call $gl_packed_bytes (local.get $type))
+    (then (local.set $step (call $gl_packed_bytes (local.get $type)))))
   (local.set $align (i64.extend_i32_u (i32.load offset=80 (local.get $ctx))))
   (local.set $pitch (i64.extend_i32_u (select (i32.load offset=84 (local.get $ctx)) (local.get $w)
     (i32.ne (i32.load offset=84 (local.get $ctx)) (i32.const 0)))))

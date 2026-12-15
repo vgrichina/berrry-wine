@@ -1,5 +1,94 @@
   ;; ============================================================
   ;; GL texel conversion, pixel transfer and pack: GPU stream v2 slice G2.
+  ;; Original EXT_packed_pixels rev1.21, Khronos SHA256 55f44910ef770170
+  ;; 422f45bd57d089d4e42c83d3980700d79edc8a99a37e29a1. No 565/REV.
+  (func $gl_packed_bytes (param $type i32) (result i32)
+    (if (i32.eq (local.get $type) (i32.const 0x8032)) (then (return (i32.const 1))))
+    (if (i32.le_u (i32.sub (local.get $type) (i32.const 0x8033)) (i32.const 1)) (then (return (i32.const 2))))
+    (if (i32.le_u (i32.sub (local.get $type) (i32.const 0x8035)) (i32.const 1)) (then (return (i32.const 4))))
+    (i32.const 0))
+  (func $gl_pixel_type_bytes (param $type i32) (result i32)
+    (i32.or (call $gl_packed_bytes (local.get $type)) (call $gl_1d_type_bytes (local.get $type))))
+  (func $gl_packed_pair_error (param $format i32) (param $type i32) (result i32)
+    ;; ABGR/CMYK depend on unimplemented extensions and are not legal formats.
+    ;; EXT_bgra adds BGR/BGRA (3/4 components). Original packed EXT Errors
+    ;; tests component count, not the pre-bgra illustrative format list.
+    ;; Unknown formats keep their INVALID_ENUM from the API validator.
+    (if (i32.eqz (i32.or (i32.le_u (i32.sub (local.get $format) (i32.const 0x1900)) (i32.const 10))
+        (i32.le_u (i32.sub (local.get $format) (i32.const 0x80e0)) (i32.const 1))))
+      (then (return (i32.const 0))))
+    (if (i32.and (i32.ne (call $gl_packed_bytes (local.get $type)) (i32.const 0))
+        (i32.ne (call $gl_1d_components (local.get $format)) (select (i32.const 3) (i32.const 4)
+          (i32.eq (local.get $type) (i32.const 0x8032)))))
+      (then (return (i32.const 0x502))))
+    (i32.const 0))
+  (func $gl_packed_pixel_bytes (param $format i32) (param $type i32) (result i32)
+    (if (call $gl_packed_bytes (local.get $type))
+      (then (return (call $gl_packed_bytes (local.get $type)))))
+    (i32.mul (call $gl_1d_components (local.get $format)) (call $gl_1d_type_bytes (local.get $type))))
+  ;; Field widths in component order. Callers bound index to 0..3.
+  (func $gl_packed_width (param $type i32) (param $index i32) (result i32)
+    (if (i32.eq (local.get $type) (i32.const 0x8032))
+      (then (return (select (i32.const 2) (i32.const 3) (i32.eq (local.get $index) (i32.const 2))))))
+    (if (i32.eq (local.get $type) (i32.const 0x8033)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $type) (i32.const 0x8034))
+      (then (return (select (i32.const 1) (i32.const 5) (i32.eq (local.get $index) (i32.const 3))))))
+    (if (i32.eq (local.get $type) (i32.const 0x8035)) (then (return (i32.const 8))))
+    (select (i32.const 2) (i32.const 10) (i32.eq (local.get $index) (i32.const 3))))
+  ;; One native unsigned scalar, gathered bytewise across guest pages. Swap
+  ;; reverses bytes of the whole scalar, before field extraction (EXT 3.6.3).
+  (func $gl_packed_load (param $p i32) (param $type i32) (param $swap i32) (result i32)
+    (local $n i32) (local $i i32) (local $v i32)
+    (local.set $n (call $gl_packed_bytes (local.get $type)))
+    (loop $bytes
+      (local.set $v (i32.or (local.get $v) (i32.shl
+        (call $gl8 (i32.add (local.get $p) (select (i32.sub (i32.sub (local.get $n) (i32.const 1)) (local.get $i))
+          (local.get $i) (local.get $swap)))) (i32.shl (local.get $i) (i32.const 3)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (local.get $n))))
+    (local.get $v))
+  (func $gl_packed_expand (param $p i32) (param $type i32) (param $swap i32) (param $out i32)
+    (local $v i32) (local $i i32) (local $shift i32) (local $bits i32) (local $mask i32) (local $n i32)
+    (local.set $v (call $gl_packed_load (local.get $p) (local.get $type) (local.get $swap)))
+    (local.set $shift (i32.shl (call $gl_packed_bytes (local.get $type)) (i32.const 3)))
+    (local.set $n (select (i32.const 3) (i32.const 4) (i32.eq (local.get $type) (i32.const 0x8032))))
+    (f32.store offset=12 (local.get $out) (f32.const 1))
+    (loop $fields
+      (local.set $bits (call $gl_packed_width (local.get $type) (local.get $i)))
+      (local.set $shift (i32.sub (local.get $shift) (local.get $bits)))
+      (local.set $mask (i32.sub (i32.shl (i32.const 1) (local.get $bits)) (i32.const 1)))
+      (f32.store (i32.add (local.get $out) (i32.shl (local.get $i) (i32.const 2)))
+        (f32.div (f32.convert_i32_u (i32.and (i32.shr_u (local.get $v) (local.get $shift)) (local.get $mask)))
+          (f32.convert_i32_u (local.get $mask))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $fields (i32.lt_u (local.get $i) (local.get $n)))))
+  ;; ARGB8 after transfer -> one packed scalar or the existing scalar path.
+  ;; Table4.7: scale each field by 2^N-1, round to nearest, then assemble
+  ;; most significant component first. Byte swapping follows assembly.
+  (func $gl_pixel_pack (param $out i32) (param $pixel i32) (param $format i32) (param $type i32) (param $swap i32)
+    (local $n i32) (local $i i32) (local $v i32) (local $bits i32) (local $value i32) (local $size i32)
+    (local.set $size (call $gl_pixel_type_bytes (local.get $type)))
+    (local.set $n (call $gl_1d_components (local.get $format)))
+    (loop $fields
+      (local.set $value (call $gl_texture_pack_component (local.get $pixel) (local.get $format) (local.get $i)))
+      (if (call $gl_packed_bytes (local.get $type)) (then
+        (local.set $bits (call $gl_packed_width (local.get $type) (local.get $i)))
+        (local.set $v (i32.or (i32.shl (local.get $v) (local.get $bits))
+          (i32.trunc_sat_f64_u (f64.nearest (f64.div
+            (f64.convert_i32_u (i32.mul (local.get $value) (i32.sub (i32.shl (i32.const 1) (local.get $bits)) (i32.const 1))))
+            (f64.const 255)))))))
+        (else (call $gl_texture_pack_scalar (i32.add (local.get $out) (i32.mul (local.get $i) (local.get $size)))
+          (local.get $value) (local.get $type) (local.get $swap))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $fields (i32.lt_u (local.get $i) (local.get $n))))
+    (if (call $gl_packed_bytes (local.get $type)) (then
+      (local.set $i (i32.const 0))
+      (loop $bytes
+        (call $gs8 (i32.add (local.get $out) (local.get $i)) (i32.shr_u (local.get $v)
+          (i32.shl (select (i32.sub (i32.sub (local.get $size) (i32.const 1)) (local.get $i))
+            (local.get $i) (local.get $swap)) (i32.const 3))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $bytes (i32.lt_u (local.get $i) (local.get $size)))))))
   ;; ============================================================
   ;; The executor contract (docs/gpu-stream-v2-migration.md section 0,
   ;; "Formats") accepts only A8B8G8R8 colour, so WAT finishes every GL texel
@@ -396,8 +485,9 @@
     (local.set $n (call $gl_1d_components (local.get $format)))
     (if (i32.eq (local.get $format) (i32.const 0x80e0)) (then (local.set $n (i32.const 3))))
     (if (i32.eq (local.get $format) (i32.const 0x80e1)) (then (local.set $n (i32.const 4))))
-    (local.set $bytes (call $gl_1d_type_bytes (local.get $type)))
+    (local.set $bytes (call $gl_pixel_type_bytes (local.get $type)))
     (if (i32.or (i32.eqz (local.get $n)) (i32.eqz (local.get $bytes))) (then (unreachable)))
+    (if (call $gl_packed_bytes (local.get $type)) (then (local.set $n (i32.const 1))))
     (local.set $pack (i32.add (call $gl_texture_block) (i32.const 268)))
     (local.set $align (i64.extend_i32_u (i32.load offset=20 (local.get $pack))))
     (local.set $stride (i64.mul (i64.extend_i32_u (i32.mul (local.get $n) (local.get $bytes)))
@@ -428,14 +518,9 @@
       (loop $pixels
         (local.set $pixel (call $gl_g2_texel (local.get $src) (i32.const 1) (i32.const 4) (local.get $t) (local.get $maps)))
         (local.set $src (i32.add (local.get $src) (i32.const 4)))
-        (local.set $component (i32.const 0))
-        (loop $components
-          (call $gl_texture_pack_scalar (local.get $dest)
-            (call $gl_texture_pack_component (local.get $pixel) (local.get $format) (local.get $component))
-            (local.get $type) (i32.load (local.get $pack)))
-          (local.set $dest (i32.add (local.get $dest) (local.get $bytes)))
-          (local.set $component (i32.add (local.get $component) (i32.const 1)))
-          (br_if $components (i32.lt_u (local.get $component) (local.get $n))))
+        (call $gl_pixel_pack (local.get $dest) (local.get $pixel) (local.get $format)
+          (local.get $type) (i32.load (local.get $pack)))
+        (local.set $dest (i32.add (local.get $dest) (i32.mul (local.get $n) (local.get $bytes))))
         (local.set $x (i32.add (local.get $x) (i32.const 1)))
         (br_if $pixels (i32.lt_u (local.get $x) (local.get $w))))
       (local.set $row (i32.add (local.get $row) (i32.const 1)))

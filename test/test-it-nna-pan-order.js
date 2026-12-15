@@ -62,17 +62,17 @@ function suite(api=renderer,vapi=require('../lib/it-voice-state')) {
   p=make({maps:[[2,60,60,0]],rows:[[key()],[key(60,2)]]});o=p.render(320);
   assert.equal(o.events[1].voices.length,1);assert.equal(o.events[1].voices[0].randomPan,32);
   assert.equal(p.getState().voice.rng.draws,1);
-  // Q retrigger and DCT execution remain outside the supported stage. Refuse
+  // Z and DCT with NNA-off remain outside the supported stage. Refuse
   // before a random draw or NNA transition, including repeated identical keys.
-  for(const kind of ['retrigger','duplicate']) {
-    const b=moduleBytes({speed:1,nna:[1,1],rows:[[key()],[kind==='retrigger'?cell(17,1,60,1):key()]]});
-    if(kind==='duplicate')b[require('../lib/it-instrument-decoder').loadITInstrumentTable(b).instrumentOffsets[0]+18]=1;
+  for(const kind of ['unsupported','duplicate']) {
+    const b=moduleBytes({speed:1,nna:[1,1],rows:[[key()],[kind==='unsupported'?cell(26,1,60,1):key()]]});
+    if(kind==='duplicate'){const p=require('../lib/it-instrument-decoder').loadITInstrumentTable(b).instrumentOffsets[0];b[p+18]=1;b[p+17]=2;}
     const h=require('../lib/it-instrument-decoder').loadITInstrumentTable(b);
     const core=vapi.createVoiceState(h,require('../lib/it-sample-decoder').loadITSampleTable(b),{effects:true,rngState:4169137152});
     const events=require('../lib/it-sequencer').createSequencer(h,require('../lib/it-pattern-decoder').loadITPatternTable(b)).advance({maxTicks:2}).events;
-    if(kind==='retrigger')core.advance(events.slice(0,1));
+    if(kind==='unsupported')core.advance(events.slice(0,1));
     const before=plain(core.getState().rng);
-    assert.throws(()=>core.advance(events.slice(kind==='retrigger'?1:0,kind==='retrigger'?2:1)),e=>e.code==='UNSUPPORTED');
+    assert.throws(()=>core.advance(events.slice(kind==='unsupported'?1:0,kind==='unsupported'?2:1)),e=>e.code==='UNSUPPORTED');
     assert.deepEqual(plain(core.getState().rng),before);
   }
   // Full transition matrix runs through real decoder/transport/effects/mixer;

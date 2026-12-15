@@ -104,7 +104,7 @@ function suite(api) {
   for(const [field,values] of Object.entries({note:[NaN,-1,120,.5],pitchCents:[NaN,Infinity,19201],volume:[NaN,-.1,1.1],pan:[NaN,-1,257],id:[0,1.5,Infinity],sample:[0,2],cursor:[NaN,-1,5]}))
     for(const value of values)bad(()=>start(undefined,{[field]:value}));
   for(const value of [0,7999,192001,NaN,Infinity,8000.5])bad(()=>make(undefined,{sampleRate:value}));
-  bad(()=>make(undefined,{gain:NaN}));bad(()=>make(undefined,{gain:17}));bad(()=>make(undefined,{clip:'auto'}));bad(()=>make(undefined,{interpolation:'linear'}));
+  bad(()=>make(undefined,{gain:NaN}));bad(()=>make(undefined,{gain:17}));bad(()=>make(undefined,{clip:'auto'}));bad(()=>make(undefined,{interpolation:'sinc'}));
   bad(()=>make(undefined,{maxVoices:257}));bad(()=>make(undefined,{maxFrames:16385}));
   bad(()=>start(sample(undefined,null,null,0)));bad(()=>start(sample(undefined,null,null,0xffffffff),{note:119}));bad(()=>start(sample(),{note:0,pitchCents:-19200}));
   for(const change of [s=>s.length++,s=>s.pcm=new Uint8Array(4),s=>s.bits=16,s=>s.channels=2,s=>s.c5Speed=NaN,s=>s.present=false,s=>s.flags=17,s=>s.loop.enabled=true,s=>s.loop.pingPong=true,s=>s.loop.start=-1,s=>s.sustainLoop.end=Infinity]) {
@@ -135,7 +135,7 @@ const mutations = [
   ['floor instead of nearest','Math.floor(v.cursor + 0.5)','Math.floor(v.cursor)'],
   ['wrong C5','note - 60 + pitchCents / 100','note - 48 + pitchCents / 100'],
   ['wrong rate',' / sampleRate;',' / 44100;'],
-  ['no signed samples','s.pcm[index] / 128','(s.pcm[index] & 255) / 128'],
+  ['no signed samples',': s.pcm[index] /',': (s.pcm[index] & 255) /'],
   ['wrong loop span','mod(v.cursor - l.start, length)','mod(v.cursor - l.start, length + 1)'],
   ['wrong pingpong period','2 * length - 1','2 * length'],
   ['wrong direction','v.direction = phase < length ? 1 : -1;','v.direction = 1;'],
@@ -143,7 +143,7 @@ const mutations = [
   ['early end','v.cursor >= s.length','v.cursor >= s.length - 1'],
   ['pan swapped','amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)','amplitude * (v.surround ? 0.5 : v.pan / 256)'],
   ['gain ignored','left *= gain; right *= gain;','left *= 1; right *= 1;'],
-  ['empty PCM','const amplitude = s.pcm[index] / 128 * v.volume;','const amplitude = 0;'],
+  ['empty PCM','const amplitude = unit * v.volume;','const amplitude = 0;'],
   ['per voice clipping','left += amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256);','left = Math.max(-1, Math.min(1, left + amplitude * (v.surround ? 0.5 : (256 - v.pan) / 256)));'],
   ['surround sign','v.surround ? -0.5','v.surround ? 0.5']
 ];

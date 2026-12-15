@@ -157,10 +157,10 @@ async function controls(module) {
   finish(f);
   console.log('PASS six invalid EXE notification snapshot controls');
 }
-(async () => {
+require('./helpers/tls-fixture-cleanup-5864.cjs')(async () => {
   const bytes = fs.readFileSync(process.env.QUERY_WASM || 'build/wine-assembly.wasm');
   const twin = wasm.prepareModuleBytes(bytes), globals = wasm.mutableGlobals(twin), module = await WebAssembly.compile(twin);
   const cases = [[false, 15, 1, 'pre-init'], [true, 1, 1, 'pre-init'], [true, 15, 1, 'created'], [true, 15, 1, 'attach'], [true, 1, 1, 'live'], [true, 1, 1, 'detach'], [false, 1, 4, 'live'], [true, 1, 4, 'detach'], [true, 1, 4, 'reuse-attach'], [true, 1, 4, 'reuse-detach']];
   for (const args of cases) if (!process.env.TLS_CASE || args.join('-') === process.env.TLS_CASE) await runCase(module, globals, ...args);
   if (!process.env.TLS_CASE || process.env.TLS_CASE === 'controls') await controls(module);
-})().catch(error => { console.error(error); process.exitCode = 1; });
+}).catch(error => { console.error(error); process.exitCode = 1; });

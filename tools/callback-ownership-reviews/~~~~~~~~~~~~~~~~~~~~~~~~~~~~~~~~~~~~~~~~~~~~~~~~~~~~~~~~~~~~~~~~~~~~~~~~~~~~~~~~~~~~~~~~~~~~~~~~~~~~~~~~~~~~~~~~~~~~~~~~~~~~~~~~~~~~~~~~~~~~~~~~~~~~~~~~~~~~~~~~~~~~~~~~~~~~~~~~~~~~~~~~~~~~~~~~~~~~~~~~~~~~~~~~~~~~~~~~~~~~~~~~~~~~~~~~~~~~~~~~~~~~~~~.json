@@ -4,9 +4,9 @@
     {
       "file": "lib/worker-imports.js",
       "name": "host-file",
-      "baseSHA256": "0aecaa036724ee2d19f2f49cd06fdd3a0528061d3280a412bcaee992635b96d7",
-      "sha256": "baad03296d0caa272df950b7ccd0895ed75b1064c68120167e91fa044574930d",
-      "reason": "§52: uop-hoist: plumb the second µop mask word set_uop_opt2 (--uop-opt2 / ?uop-opt2) like set_uop_opt: a guarded export call at instance start and its inherited value for guest workers; no new callback, no lifetime change §54: Review 20261213 ut-qsort: one inherited decode-time setter row (set_uop_qsort / get_uop_qsort, --uop-qsort / --no-uop-qsort, uop-tier-design §54) beside set_delphi_fold, copied to each spawned thread so every thread emits op 396 by the same choice. No callback, timer, guest entry or lifetime change."
+      "baseSHA256": "b1a43395f0c3918cb3d2b6c642f3ef4f751550d996d1b27743f78e691b6aa304",
+      "sha256": "8d3727de464c9c76427c63eb7411a396e7e66fffba81e5186a6d4a877e708cbf",
+      "reason": "§52: uop-hoist: plumb the second µop mask word set_uop_opt2 (--uop-opt2 / ?uop-opt2) like set_uop_opt: a guarded export call at instance start and its inherited value for guest workers; no new callback, no lifetime change §54: Review 20261213 ut-qsort: one inherited decode-time setter row (set_uop_qsort / get_uop_qsort, --uop-qsort / --no-uop-qsort, uop-tier-design §54) beside set_delphi_fold, copied to each spawned thread so every thread emits op 396 by the same choice. No callback, timer, guest entry or lifetime change. Merge 2026-12-15 of boat main (b6d1d3b19) with origin/main: both sides changed this file; the merged file combines both reviewed changes, no further lifetime change."
     }
   ]
 }

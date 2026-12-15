@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "retainedDirectory": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo",
+  "source": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "sourcePatch": null,
+  "moduleIdentity": {
+    "file": "/home/user/wine-assembly/scratch/runs/tier-a-uop-regression-20261214T6272/current-origin.wasm",
+    "bytes": 2862613,
+    "sha256": "478c6debe003af9e75c3350c8be523918d9f179fe8a2a1c8e249fc627c62263c"
+  },
+  "node": {
+    "path": "/opt/actions-runner/externals/node24/bin/node",
+    "sha256": "e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb",
+    "version": "v24.22.1"
+  },
+  "resolver": {
+    "file": "/home/user/wine-assembly/tools/h3-scoped-git-source.cjs",
+    "sha256": "8452643919bd79dbb0c326af847655764e2f58d02f8a3a063208078f9ac40716"
+  },
+  "sourceConfig": {
+    "path": "scratch/runs/tier-a-perf-snapshots-20261214T6276/source.json",
+    "bytes": 1382285,
+    "sha256": "d6eef0db8d78ab1d38ff5260f511affa795a0036304cf6e08fa4d5cbdb20e76c"
+  },
+  "route": {
+    "bootScript": "scratch/runs/tier-a-perf-snapshots-20261214T6276/diablo-boot-canonical.cjs",
+    "accepted": "Tristram walking2328; ordinary New Game/Warrior/GAL menus",
+    "snapshot": {
+      "requested": 3100,
+      "slide": 20,
+      "actual": 3100
+    },
+    "snapshotVerification": "verify-aligned/verdict.json"
+  },
+  "capturePlan": "scratch/runs/tier-a-perf-snapshots-20261214T6276/diablo_demo-heavy-capture-plan.json",
+  "proof": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/replay-proof.json",
+  "artifacts": [
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/stdout.log",
+      "bytes": 8954,
+      "sha256": "f854ee3d2a9a7d79004774d35b68d91509feefb935499fbff1bfa9f0a4ee58b5"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/replay-proof.json",
+      "bytes": 1122,
+      "sha256": "3f11c398502389b8dee1112b2a87d6c6234cfa5cb2406c48aed054495922d009"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/window.warp.gz.json",
+      "bytes": 6035,
+      "sha256": "d46248e582c4ecb6b89a6d0e14798ef33ad31ae2446026966784ad1319ffabfb"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/window.warp.gz.globals.jsonl",
+      "bytes": 1032387,
+      "sha256": "456ccc34c0f6cdb88370402675e1671c314ba374943cb85db8ba57b866353e2f"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/verdict.json",
+      "bytes": 835,
+      "sha256": "3b14cfd000b2a352016e7623345b63a1dafb1e443e9c106f79e9c2eba503dea4"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/A.json",
+      "bytes": 2138,
+      "sha256": "0c0fdbe4b1b19f74ff38b6243c6b69f621c05a8014dc161af3d69e554440350f"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/C.json",
+      "bytes": 2138,
+      "sha256": "0c0fdbe4b1b19f74ff38b6243c6b69f621c05a8014dc161af3d69e554440350f"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/A.parts.json",
+      "bytes": 70885,
+      "sha256": "9ed5e386023cebee8ee99a6c001fcb0f3db241f9e7761e2434b64b8c49123f34"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/C.parts.json",
+      "bytes": 70885,
+      "sha256": "9ed5e386023cebee8ee99a6c001fcb0f3db241f9e7761e2434b64b8c49123f34"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/capture-command.json",
+      "bytes": 2128,
+      "sha256": "ffd1be0eb76f4a3d676d7ffe0fbbf6fe30926fc1cd5b910d921c975c0916e194"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/capture-terminal.json",
+      "bytes": 556,
+      "sha256": "89a9a8f7f0d3e3c5a74fc54193a811da56c3622464bc23194dc4a3a7870a6122"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/replay-terminal.json",
+      "bytes": 557,
+      "sha256": "01a5a72c5540ae119030adee7eabc3fff32b7d15be7bca741d8f23a557b531c4"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/town.png",
+      "bytes": 609810,
+      "sha256": "f845cdb356800a1d9904ead9ad7203141677a16e444f43227b9ca4949d3a55a8"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/walk-1.png",
+      "bytes": 607961,
+      "sha256": "ecbfd5c5fb87e6878aa1b5b762badae2f0eafaa700106ef885a2fb1147805009"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/walk-3.png",
+      "bytes": 607994,
+      "sha256": "2e972536251d41e4f3abc7eaa333e76f1ab75893bb3defa4df18ad68d1059789"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/end.png",
+      "bytes": 601756,
+      "sha256": "9190011d21fb9ce9feee87ffca1e8299d851a6f0cceb6d5a5a8895d9a586c5cb"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/recipe.json",
+      "bytes": 1444,
+      "sha256": "99002b76983baa13097683774db7dc96b561b80425bc1cc05aca6cc8176320dc"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/input.txt",
+      "bytes": 816,
+      "sha256": "774551f0306945132a4e3b9e5731f70e8cdfa21456a69b8b73a12011ba306348"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/verify-aligned/S.wasnap",
+      "bytes": 16047140,
+      "sha256": "c28661f3a4545ead4ac8d9a357d8ac08f8ef32a9c236129e3ef663e85cff0921"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/module.snapshot.wasm",
+      "bytes": 2928763,
+      "sha256": "5321ca17c1ec9b6616f8af7ab1a835db6837503d59211ad6816bf11455e81bc8"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/capture.json",
+      "bytes": 3869,
+      "sha256": "4f5806df188f2f70b8cfe9e63af959e7f1144d37947b5eaccd33c335d812e615"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/window.warp.gz",
+      "bytes": 17891013,
+      "sha256": "eb0d51e987ea4ca784672029438d8097dbd06a082ee53f7025d3a36b36d64d4e"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/tier-a-snapshots-6276-20261214/diablo_demo/measurement-heavy/window.warp.gz.transport.json",
+      "bytes": 269,
+      "sha256": "d284da937bb388e594bc2ffcd2de719a225a0ff5ab3fd0a22bcb446e08fe1eda"
+    }
+  ],
+  "cpuMilliseconds": null,
+  "fps": null,
+  "branchClock": false,
+  "gateSweepEligible": false
+}
