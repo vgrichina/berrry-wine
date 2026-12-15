@@ -195,6 +195,27 @@ const off = rva => rva - SEC_RVA + SEC_RAW;
     const adj = ((((0x0040 << 16) + ((LOW_HALF << 16) >> 16) + delta + 0x8000) >>> 16) & 0xffff);
     assert.strictEqual(view().getUint16(wa(base + ADJ), true), adj, 'HIGHADJ');
   }
+  // A directory holding its block twice (Hydorah's MinGW saudio.dll) adds the
+  // delta once, not twice; a different block for the same page still applies.
+  {
+    const b = makeImage({ dll: true });
+    b.writeUInt32LE(0x12345678, off(HL)); b.writeUInt32LE(0x11111111, off(HL + 4));
+    const block = [0x1000, 12, 0x3000 | (HL & 0xfff), 0];
+    const other = [0x1000, 12, 0x3000 | ((HL + 4) & 0xfff), 0];
+    const words = [block, block, other];
+    let p = 0x1800;
+    for (const [page, size, e0, e1] of words) {
+      b.writeUInt32LE(page, off(p)); b.writeUInt32LE(size, off(p + 4));
+      b.writeUInt16LE(e0, off(p + 8)); b.writeUInt16LE(e1, off(p + 10)); p += size;
+    }
+    b.writeUInt32LE(0x1800, OPT + 96 + 5 * 8); b.writeUInt32LE(p - 0x1800, OPT + 100 + 5 * 8);
+    const base = take(0x2000) + 0x3000;
+    assert.ok(loadDll(b, base).published, 'repeated relocation block accepted');
+    const delta = (view().getUint32(wa(base + HL + 4), true) - 0x11111111) >>> 0;
+    assert.ok(delta !== 0, 'repeated-block image was rebased');
+    assert.strictEqual(view().getUint32(wa(base + HL), true) >>> 0, (0x12345678 + delta) >>> 0,
+      'a byte-identical repeated block is applied once');
+  }
   const untouched = (b, label) => {
     const base = take(0x2000) + 0x3000;
     const { published } = loadDll(b, base);

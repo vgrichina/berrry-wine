@@ -240,6 +240,9 @@
     ;; i16, attenuation as a positive cB count. 0/0 = centre, full volume.
     (store.field DxObject width (local.get $entry) (i32.const 0))
     (store.field DxObject height (local.get $entry) (i32.const 0))
+    ;; No SetFX chain ($dm_path_fx).
+    (store.field DxObject bpp (local.get $entry) (i32.const 0))
+    (store.field DxObject pitch (local.get $entry) (i32.const 0))
     (local.get $obj))
 
   (func $dm_valid_path_type (param $type i32) (result i32)
@@ -441,7 +444,9 @@
     (local $fmt i32) (local $fmt_len i32) (local $pcm i32) (local $pcm_len i32)
     (local $tag i32) (local $channels i32) (local $rate i32) (local $bits i32)
     (local $align i32) (local $ms i32) (local $rec i32) (local $rwa i32)
+    (local $file i32) (local $pcm_gp i32)
     (local.set $data (call $g2w (local.get $data_gp)))
+    (local.set $file (local.get $data_gp))
     (local.set $fmt (i32.const -1))
     (local.set $pcm (i32.const -1))
     (local.set $pos (i32.const 12))
@@ -468,11 +473,25 @@
     (local.set $tag (i32.load16_u (i32.add (local.get $data) (local.get $fmt))))
     (if (i32.and (i32.eq (local.get $tag) (i32.const 0xFFFE)) (i32.ge_u (local.get $fmt_len) (i32.const 40)))
       (then (local.set $tag (i32.load16_u offset=24 (i32.add (local.get $data) (local.get $fmt))))))
+    ;; MS-ADPCM and IMA ADPCM decode through the codecs a stock Win98 ACM
+    ;; installs (DirectMusic's wave track converts with ACM): the record then
+    ;; owns the decoded 16-bit PCM in place of the file.
+    (if (i32.and (i32.ne (local.get $tag) (i32.const 1))
+          (i32.or (i32.eq (local.get $tag) (i32.const 2)) (i32.eq (local.get $tag) (i32.const 0x11))))
+      (then
+        (local.set $pcm_gp (call $dm_wave_adpcm (i32.add (local.get $data_gp) (local.get $fmt))
+          (i32.add (local.get $data_gp) (local.get $pcm)) (local.get $pcm_len)))
+        (if (i32.lt_s (local.get $pcm_gp) (i32.const 0)) (then (return (local.get $pcm_gp))))
+        (local.set $pcm_len (global.get $dm_wave_adpcm_bytes))
+        (local.set $file (local.get $pcm_gp))
+        (local.set $pcm (i32.const 0))
+        (local.set $tag (i32.const 1))))
     (if (i32.ne (local.get $tag) (i32.const 1))
-      (then (call $crash_unimplemented "DirectMusic WAVE segment in a compressed (non-PCM) format")))
+      (then (call $crash_unimplemented "DirectMusic WAVE segment in a compressed format other than MS-ADPCM / IMA ADPCM")))
     (local.set $channels (i32.load16_u offset=2 (i32.add (local.get $data) (local.get $fmt))))
     (local.set $rate (i32.load offset=4 (i32.add (local.get $data) (local.get $fmt))))
     (local.set $bits (i32.load16_u offset=14 (i32.add (local.get $data) (local.get $fmt))))
+    (if (i32.ne (local.get $file) (local.get $data_gp)) (then (local.set $bits (i32.const 16))))
     (if (i32.or (i32.eqz (local.get $rate)) (i32.eqz (local.get $channels)))
       (then (return (i32.const 0x88781200))))
     (if (i32.or (i32.gt_u (local.get $channels) (i32.const 2))
@@ -486,10 +505,18 @@
         (i64.extend_i32_u (i32.sub (local.get $rate) (i32.const 1))))
       (i64.extend_i32_u (local.get $rate)))))
     (local.set $rec (call $heap_alloc (i32.const 64)))
-    (if (i32.eqz (local.get $rec)) (then (return (i32.const 0x8007000E))))
+    (if (i32.eqz (local.get $rec))
+      (then
+        (if (i32.ne (local.get $file) (local.get $data_gp)) (then (call $heap_free (local.get $file))))
+        (return (i32.const 0x8007000E))))
+    ;; The decoded PCM replaces the file, which nothing reads again.
+    (if (i32.ne (local.get $file) (local.get $data_gp))
+      (then
+        (call $heap_free (local.get $data_gp))
+        (local.set $len (local.get $pcm_len))))
     (local.set $rwa (call $g2w (local.get $rec)))
     (call $zero_memory (local.get $rwa) (i32.const 64))
-    (i32.store offset=0 (local.get $rwa) (local.get $data_gp))
+    (i32.store offset=0 (local.get $rwa) (local.get $file))
     (i32.store offset=4 (local.get $rwa) (local.get $len))
     (i32.store offset=16 (local.get $rwa) (i32.const 500))
     (i32.store offset=28 (local.get $rwa) (local.get $ms))
@@ -500,6 +527,66 @@
     (i32.store offset=56 (local.get $rwa) (local.get $channels))
     (i32.store offset=60 (local.get $rwa) (local.get $bits))
     (local.get $rec))
+
+  ;; Byte length of the PCM the last $dm_wave_adpcm produced.
+  (global $dm_wave_adpcm_bytes (mut i32) (i32.const 0))
+
+  ;; Decode the whole blocks of ADPCM data ($src, $len bytes, format $fmt:
+  ;; all guest addresses) into a fresh heap block of 16-bit PCM, through the
+  ;; ACM codecs' block decoders and a transient stream record of their layout
+  ;; (+8 channels, +20 samples per block, +24/+28 MS-ADPCM coefficients). A
+  ;; trailing partial block is dropped, as an ACM conversion without
+  ;; ACM_STREAMCONVERTF_END leaves it. Result: the block, or a negative
+  ;; HRESULT (DMUS_E_INVALIDFILE for a malformed format, E_OUTOFMEMORY).
+  (func $dm_wave_adpcm (param $fmt i32) (param $src i32) (param $len i32) (result i32)
+    (local $spb i32) (local $tag i32) (local $ch i32) (local $align i32) (local $ncoef i32)
+    (local $st i32) (local $out i32) (local $blocks i32) (local $bytes_per i32) (local $i i32)
+    (local.set $spb (call $acm_adpcm_samples_per_block (local.get $fmt)))
+    (if (i32.eqz (local.get $spb)) (then (return (i32.const 0x88781200))))
+    (local.set $tag (call $gl16 (local.get $fmt)))
+    (local.set $ch (call $gl16 (i32.add (local.get $fmt) (i32.const 2))))
+    (local.set $align (call $gl16 (i32.add (local.get $fmt) (i32.const 12))))
+    (local.set $ncoef (select (call $gl16 (i32.add (local.get $fmt) (i32.const 20))) (i32.const 0)
+      (i32.eq (local.get $tag) (i32.const 2))))
+    (local.set $blocks (i32.div_u (local.get $len) (local.get $align)))
+    (local.set $bytes_per (i32.shl (i32.mul (local.get $spb) (local.get $ch)) (i32.const 1)))
+    (if (i32.gt_u (local.get $blocks) (i32.div_u (i32.const 0x7FFFFFFF) (local.get $bytes_per)))
+      (then (return (i32.const 0x8007000E))))
+    (local.set $st (call $heap_alloc (i32.add (i32.const 28) (i32.shl (local.get $ncoef) (i32.const 2)))))
+    (if (i32.eqz (local.get $st)) (then (return (i32.const 0x8007000E))))
+    (call $gs32 (local.get $st) (i32.const 0x534D4341))   ;; 'ACMS' layout
+    (call $gs32 (i32.add (local.get $st) (i32.const 4)) (local.get $tag))
+    (call $gs32 (i32.add (local.get $st) (i32.const 8)) (local.get $ch))
+    (call $gs32 (i32.add (local.get $st) (i32.const 12)) (call $gl32 (i32.add (local.get $fmt) (i32.const 4))))
+    (call $gs32 (i32.add (local.get $st) (i32.const 16)) (local.get $align))
+    (call $gs32 (i32.add (local.get $st) (i32.const 20)) (local.get $spb))
+    (call $gs32 (i32.add (local.get $st) (i32.const 24)) (local.get $ncoef))
+    (local.set $i (i32.const 0))
+    (block $copied (loop $copy
+      (br_if $copied (i32.ge_u (local.get $i) (local.get $ncoef)))
+      (call $gs32 (i32.add (local.get $st) (i32.add (i32.const 28) (i32.shl (local.get $i) (i32.const 2))))
+        (call $gl32 (i32.add (local.get $fmt) (i32.add (i32.const 22) (i32.shl (local.get $i) (i32.const 2))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $copy)))
+    ;; At least one byte, so a file of no whole block still owns a block.
+    (local.set $out (call $heap_alloc (i32.add (i32.mul (local.get $blocks) (local.get $bytes_per)) (i32.const 1))))
+    (if (i32.eqz (local.get $out))
+      (then (call $heap_free (local.get $st)) (return (i32.const 0x8007000E))))
+    (local.set $i (i32.const 0))
+    (block $decoded (loop $each
+      (br_if $decoded (i32.ge_u (local.get $i) (local.get $blocks)))
+      (if (i32.eq (local.get $tag) (i32.const 2))
+        (then (call $msadpcm_decode_block (local.get $st)
+          (i32.add (local.get $src) (i32.mul (local.get $i) (local.get $align)))
+          (i32.add (local.get $out) (i32.mul (local.get $i) (local.get $bytes_per)))))
+        (else (call $imaadpcm_decode_block (local.get $st)
+          (i32.add (local.get $src) (i32.mul (local.get $i) (local.get $align)))
+          (i32.add (local.get $out) (i32.mul (local.get $i) (local.get $bytes_per))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each)))
+    (call $heap_free (local.get $st))
+    (global.set $dm_wave_adpcm_bytes (i32.mul (local.get $blocks) (local.get $bytes_per)))
+    (local.get $out))
 
   (func $dm_seg_is_wave (param $obj i32) (result i32)
     (i32.eq (i32.load offset=40 (call $dm_seg_wa (local.get $obj))) (i32.const 1)))
@@ -533,8 +620,17 @@
       (i32.trunc_sat_f32_u (f32.mul (f32.load offset=60 (local.get $inst)) (f32.const 65535))))
     (local.set $pe (call $dm_entry (i32.load offset=4 (local.get $inst)) (i32.const 64)))
     (if (local.get $pe)
-      (then (call $host_voice_set_pan (i32.load offset=40 (local.get $inst))
-        (i32.extend16_s (load.field DxObject width (local.get $pe)))))))
+      (then
+        (call $host_voice_set_pan (i32.load offset=40 (local.get $inst))
+          (i32.extend16_s (load.field DxObject width (local.get $pe))))
+        (call $host_voice_set_fx (i32.load offset=40 (local.get $inst))
+          (call $dm_path_fx (local.get $pe))))))
+
+  ;; The audiopath buffer's SetFX chain (see $host_voice_set_fx): low 16
+  ;; bits in bpp, high 16 in pitch.
+  (func $dm_path_fx (param $pe i32) (result i32)
+    (i32.or (load.field DxObject bpp (local.get $pe))
+      (i32.shl (load.field DxObject pitch (local.get $pe)) (i32.const 16))))
 
   ;; Wrap a heap SMF buffer in a segment object (refcount 1). Frees the
   ;; buffer on failure. Result: object, or a negative HRESULT.
@@ -1173,6 +1269,9 @@
       (then (call $crash_unimplemented "IDirectMusicPerformance8_PlaySegmentEx: more than 32 segments playing")))
     (local.set $seg_wa (call $g2w (load.field DxObject misc1 (local.get $seg_entry))))
     (local.set $wave (i32.eq (i32.load offset=40 (local.get $seg_wa)) (i32.const 1)))
+    (if (i32.and (i32.eqz (local.get $wave))
+          (i32.ne (call $dm_path_fx (call $dx_from_this (local.get $path))) (i32.const 0)))
+      (then (call $crash_unimplemented "IDirectMusicPerformance8_PlaySegmentEx: MIDI segment on an audiopath with SetFX effects")))
     (if (i32.eqz (local.get $wave))
       (then
         (local.set $cur (call $heap_alloc (i32.shl (i32.load offset=12 (local.get $seg_wa)) (i32.const 4))))
@@ -1655,6 +1754,94 @@
     (store.field DxObject width (local.get $path) (i32.and (local.get $arg1) (i32.const 0xFFFF)))
     (call $dm_path_changed (local.get $path))
     (call $amstream_finish (i32.const 0) (i32.const 12)))
+
+  ;; Standard DirectSound effect class GUID -> $host_voice_set_fx kind
+  ;; (1..9), 0 for any other class.
+  (func $dsfx_kind (param $wa i32) (result i32)
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xDAFD8210) (i32.const 0x4B915711) (i32.const 0x5BF7E39F) (i32.const 0xBF79E27A))
+      (then (return (i32.const 1))))  ;; GUID_DSFX_STANDARD_GARGLE
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEFE6629C) (i32.const 0x428181F7) (i32.const 0xD6C991BD) (i32.const 0xF65AA904))
+      (then (return (i32.const 2))))  ;; CHORUS
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEFCA3D92) (i32.const 0x4672DFD8) (i32.const 0x207403A6) (i32.const 0x98AD4B89))
+      (then (return (i32.const 3))))  ;; FLANGER
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEF3E932C) (i32.const 0x4F51D40B) (i32.const 0x983FCF8C) (i32.const 0x5D9DB2F1))
+      (then (return (i32.const 4))))  ;; ECHO
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEF114C90) (i32.const 0x484ECD1D) (i32.const 0xCF09E596) (i32.const 0x212A91AF))
+      (then (return (i32.const 5))))  ;; DISTORTION
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEF011F79) (i32.const 0x406D4000) (i32.const 0xFBBFAF87) (i32.const 0x579DC33F))
+      (then (return (i32.const 6))))  ;; COMPRESSOR
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0x120CED89) (i32.const 0x41733BF4) (i32.const 0xB43C32A1) (i32.const 0x3132CF06))
+      (then (return (i32.const 7))))  ;; PARAMEQ
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0xEF985E71) (i32.const 0x42D4D5C7) (i32.const 0x072D4DBA) (i32.const 0xF4962E3E))
+      (then (return (i32.const 8))))  ;; I3DL2REVERB
+    (if (call $guid_words_equal (local.get $wa)
+          (i32.const 0x87FC0268) (i32.const 0x43609A55) (i32.const 0x4A00AA95) (i32.const 0x6CE29D1D))
+      (then (return (i32.const 9))))  ;; WAVES_REVERB
+    (i32.const 0))
+
+  ;; SetFX(dwEffectsCount, pDSFXDesc, pdwResultCodes). Game Maker 8.1's
+  ;; sound_effect_set calls it on each sound's audiopath buffer at load
+  ;; (Verminest: one effect). 0/NULL removes every effect. All or nothing:
+  ;; an unknown class answers DSFXR_UNKNOWN and REGDB_E_CLASSNOTREG, a
+  ;; hardware-only request DSFXR_FAILED and DSERR_FXUNAVAILABLE, and the
+  ;; chain stays as it was. Accepted effects run in software
+  ;; (DSFXR_LOCSOFTWARE) at their default parameters on every WAVE voice of
+  ;; the path; DSEFFECTDESC is {dwSize=32, dwFlags, guid, reserved x2}.
+  (func $handle_IDirectMusicPathBuffer8_SetFX (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $i i32) (local $desc i32) (local $kind i32) (local $chain i32)
+    (local $hr i32) (local $code i32) (local $path i32)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (if (local.get $arg2)
+          (then (call $amstream_finish (i32.const 0x80070057) (i32.const 20)) (return)))
+        (local.set $path (call $dm_pbuf_path (local.get $arg0)))
+        (store.field DxObject bpp (local.get $path) (i32.const 0))
+        (store.field DxObject pitch (local.get $path) (i32.const 0))
+        (call $dm_path_changed (local.get $path))
+        (call $amstream_finish (i32.const 0) (i32.const 20))
+        (return)))
+    (if (i32.eqz (local.get $arg2))
+      (then (call $amstream_finish (i32.const 0x80070057) (i32.const 20)) (return)))
+    (if (i32.gt_u (local.get $arg1) (i32.const 8))
+      (then (call $crash_unimplemented "IDirectMusicPathBuffer8_SetFX with more than 8 effects")))
+    (block $done (loop $each
+      (br_if $done (i32.ge_u (local.get $i) (local.get $arg1)))
+      (local.set $desc (i32.add (local.get $arg2) (i32.shl (local.get $i) (i32.const 5))))
+      (if (i32.ne (call $gl32 (local.get $desc)) (i32.const 32))
+        (then (call $amstream_finish (i32.const 0x80070057) (i32.const 20)) (return)))
+      (local.set $kind (call $dsfx_kind (call $g2w (i32.add (local.get $desc) (i32.const 8)))))
+      (local.set $code (i32.const 2)) ;; DSFXR_LOCSOFTWARE
+      (if (i32.eqz (local.get $kind))
+        (then
+          (local.set $code (i32.const 5)) ;; DSFXR_UNKNOWN
+          (if (i32.eqz (local.get $hr)) (then (local.set $hr (i32.const 0x80040154)))))
+        (else
+          ;; DSFX_LOCHARDWARE: no hardware effects here.
+          (if (i32.and (call $gl32 (i32.add (local.get $desc) (i32.const 4))) (i32.const 1))
+            (then
+              (local.set $code (i32.const 4)) ;; DSFXR_FAILED
+              (if (i32.eqz (local.get $hr)) (then (local.set $hr (i32.const 0x887800B0))))))))
+      (if (local.get $arg3)
+        (then (call $gs32 (i32.add (local.get $arg3) (i32.shl (local.get $i) (i32.const 2))) (local.get $code))))
+      (local.set $chain (i32.or (local.get $chain)
+        (i32.shl (local.get $kind) (i32.shl (local.get $i) (i32.const 2)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each)))
+    (if (local.get $hr)
+      (then (call $amstream_finish (local.get $hr) (i32.const 20)) (return)))
+    (local.set $path (call $dm_pbuf_path (local.get $arg0)))
+    (store.field DxObject bpp (local.get $path) (i32.and (local.get $chain) (i32.const 0xFFFF)))
+    (store.field DxObject pitch (local.get $path) (i32.shr_u (local.get $chain) (i32.const 16)))
+    (call $dm_path_changed (local.get $path))
+    (call $amstream_finish (i32.const 0) (i32.const 20)))
 
   ;; ---- IDirectMusicSegmentState8 ------------------------------------------
 

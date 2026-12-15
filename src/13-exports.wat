@@ -1265,6 +1265,7 @@
 
   (func (export "get_last_run_blocks") (result i32) (global.get $last_run_blocks))
   (func (export "get_last_run_halt")   (result i32) (global.get $last_run_halt))
+  (func (export "get_ord_api_id")      (result i32) (global.get $ord_api_id))
   (func (export "get_block_budget")    (result i32) (global.get $block_budget))
   ;; End the current run() at the next block boundary, as if its budget had
   ;; run out, without claiming the unspent blocks: the start moves down by

@@ -684,6 +684,11 @@
   ;; carries a vector, 6 cone angles, 11 cone volume, 12/13 distances, 14 mode.
   (import "host" "voice_3d_set" (func $host_voice_3d_set (param i32 i32 i32 i32 i32)))
   (import "host" "voice_3d_get" (func $host_voice_3d_get (param i32 i32) (result i32)))
+  ;; DirectSound FX chain (IDirectSoundBuffer8::SetFX), one effect kind per
+  ;; nibble, first effect in the low nibble, at standard DSFX defaults:
+  ;; 1 gargle 2 chorus 3 flanger 4 echo 5 distortion 6 compressor 7 ParamEq
+  ;; 8 I3DL2 reverb 9 Waves reverb. 0 = no effects.
+  (import "host" "voice_set_fx" (func $host_voice_set_fx (param i32 i32)))
 
   ;; --- Virtual LAN wire (docs/virtual-lan-party.md) ---------------------
   ;; The room switch lives in WAT; the host only carries opaque vln/1 frames
@@ -1679,6 +1684,9 @@
   ;; 4 blocking-wait $yield_reason, 5 a debug facility (watchpoint/breakpoint).
   (global $last_run_blocks (mut i32) (i32.const 0))
   (global $last_run_halt   (mut i32) (i32.const 0))
+  ;; api_id of the latest ordinal/COM dispatch (name_ptr "<ord>"), so an
+  ;; unimplemented COM method's crash can be named (get_ord_api_id).
+  (global $ord_api_id      (mut i32) (i32.const -1))
 
   ;; Where to pick a block up when its step quantum ran out part-way through.
   ;; $next returns without dispatching once $steps hits zero, leaving $ip on the

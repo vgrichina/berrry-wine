@@ -23,13 +23,6 @@
       "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
     },
     {
-      "file": "src/09b-dispatch.wat",
-      "name": "$win32_dispatch_inner",
-      "baseSHA256": "de25dc48f63650deba4f2d3f6d22210270e79d7ef4f7ec6b19e11ade2f25c921",
-      "sha256": "77e9505d0cba9b556dacdbaec323127d598e7334e9f72846dd501b6022d6760d",
-      "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change."
-    },
-    {
       "file": "src/09c3a-dialog-runtime.wat",
       "name": "$modal_pump_step",
       "baseSHA256": "e0d5fc3347f528e7cab1e384ace93c6feb192aefc4cbd68f63126c09a9746296",
@@ -51,18 +44,32 @@
       "reason": "Review 20261215 (rpc-census): every _store set/remove now also stores a page-wide registry/INI write generation into shared i32 words attached by the RPC broker (registryAttachShared, non-enumerable, declined under reg tracing). Words are held by WeakRef and pruned when their memory's broker is gone; no guest callback, function pointer, guest reentry, yield or lifetime ownership is added. Covered by test/test-worker-reg-open-key-cache.js. General callback ownership remains pending."
     },
     {
-      "file": "lib/host-imports.js",
-      "name": "host-file",
-      "baseSHA256": "93147556e7411bf4da9d23534033e37faef715aa43cdd59507665e4602788b6f",
-      "sha256": "683c7769ffe3072b0369e45c3145add74970bc155b9ad43f11e852bc47b631b1",
-      "reason": "Review 20261215 (rpc-census): forwards storage's non-enumerable registryAttachShared onto the host table, exactly like comPendingScope; no import, callback, reentry or lifetime change. General callback ownership remains pending."
-    },
-    {
       "file": "lib/guest-thread-host.js",
       "name": "host-file",
       "baseSHA256": "ba25bea1117401b433abf6633a4646fc767eb5f8ddca0d00c420a7f2e312aa1c",
       "sha256": "af906580f9635e19afec702ee90674c6d800c5d73a6aa45c7387a29531c412cc",
       "reason": "Review 20261215 (rpc-census): links carry rpcWaitByName (the host's countCalls) into the Worker init message and keep the Worker's per-import wait table as sliceStats.rpcByName. Diagnostic data only; no callback, reentry, yield or lifetime change. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "93147556e7411bf4da9d23534033e37faef715aa43cdd59507665e4602788b6f",
+      "sha256": "f05c147a8a7276fc284d0543bc912a49b182f37503057cdae3ad43b760a20ed6",
+      "reason": "Review 20261215 (rpc-census): forwards storage's non-enumerable registryAttachShared onto the host table, exactly like comPendingScope; no import, callback, reentry or lifetime change. General callback ownership remains pending. Review 20261215 (gm-unblock): crash_unimplemented names a '<ord>' COM/ordinal dispatch from the new get_ord_api_id export + ctx.apiTable before falling back to describeOrdinalCall; diagnostics only on the fatal path, no import, callback, reentry or lifetime change."
+    },
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "de25dc48f63650deba4f2d3f6d22210270e79d7ef4f7ec6b19e11ade2f25c921",
+      "sha256": "603bd245a333c9fe6bedc090f1c5b068d8b68f0271cef4fc24edc017a7f3aa7d",
+      "reason": "NC_FLAGS gates read the shared per-bit PAINT_WORK_COUNTS ($nc_flags_bits_pending) instead of the removed per-instance $nc_flags_count; no EIP write, sync-depth or invocation-ownership change. Review 20261215 (gm-unblock): the ordinal/COM branch also records api_id in $ord_api_id (read by get_ord_api_id for crash_unimplemented's message). One global store; no callback, yield or lifetime change."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "29b78f7efd2422d8d91935b6b5b0deaf657dcc3f66f89a3dba0b34a3a5f5f1fd",
+      "sha256": "5025c92ac9e2a3678fc39d5b5d425f3cc864d66badb3223bc705d3857eacc654",
+      "reason": "Review 20261215 (gm-unblock): VoiceManager.setFx / voice_set_fx builds a per-voice DSFX Web Audio chain (gain -> fx -> pan/3D) for IDirectMusicPathBuffer8::SetFX; every created node is owned by the voice and dropped (oscillators stopped, disconnected) on chain change, clear and voice close; snapshot restore re-applies the stored chain. No callback, reentry or guest-memory lifetime change."
     }
   ]
 }
