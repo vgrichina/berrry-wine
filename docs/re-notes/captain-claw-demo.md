@@ -373,3 +373,20 @@ note specifies the necessary observations for a future fresh minimal startup
 investigation; ORIGINAL7 stays closed and must never be retried.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 62.4 fps, p10 60; guest 4.7 ms/present, rpcWait 31 ms/s; logical GAME 61.5, so full speed. Route: Single Player (320,233) -> La Roca; plain keydown moves Claw. Ready for desktop.
+
+## Current-main branch-clock gameplay suite — 6396 (2026-12-15)
+
+[Fresh CLI snapshot and complete replay](../perf/claw-current-main-perf-suite-6396-20261215.md)
+uses main 25cfaec9f (published FTOL fix included), a newly earned exact-verified
+S1500, and a fresh 1500:1548 window: 10,329 guest milliseconds, 384 run calls,
+73 presentations. Ordinary held controls produce scrolling La Roca play and
+score 0→10,100. Warm, native cold default and independent cold null pass strict
+complete-END FULL/GHASH and every mutable global in both instances under Node,
+V8 and SpiderMonkey. Native default/null match all 21 HOST parts and full
+backing bytes with maintained full-census heap identity mapping. A focused
+post-SNAP flush of the warm recording reproduces the historical get_eip
+failure; recording native cold execution before SNAP resolves the recipe
+mismatch without loosening guards. The reusable raw perf-suite entry and
+recovery are linked in the report. The longer 12,902-ms capture is retained
+but rejected by the unchanged 8–12-second suite policy. CPU/PMU and Boat are
+null; no app gate, optimization win or browser qualification is claimed.
