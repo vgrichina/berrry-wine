@@ -135,13 +135,14 @@ by `time` including the laptop-side git fetch. When both builds are new, add one
 run on a fresh box also pays the clone, `npm install`, and the game-file upload (294 MB; upload-bound, minutes on a home uplink).
 
 Dropped, with reasons:
-- **Spelunky Classic**: CPU-bound GameMaker boot; a loading screenshot at
-  60 s does not establish a stall. Plain CLI launches now select the software
-  D3D8/9 executor, avoiding the post-load drawing-surfaces error and reaching
-  the intro. Plain CLI still trips its stuck detector on a finite frame wait. See the
-  [current loader investigation](re-notes/spelunky-classic.md#headless-loader-and-missing-executor-2026-12-10).
-  This remains excluded from the release suite: no current gameplay CPU window
-  was measured in that investigation; `castle_gm5` covers GameMaker/Delphi.
+- **Spelunky Classic**: a source-pinned software-rendered tutorial run now
+  reaches terrain/HUD and player movement, with a live music thread and
+  changing PCM over batches 29400..29800. See the [2026-12-15 live mixer
+  census](re-notes/spelunky-classic.md#supersound-live-mixer-census-and-exactness-boundary-2026-12-15-worker6364).
+  That run establishes gameplay and thread activity; it supplies no measured
+  instruction or CPU-time window. Release-suite inclusion still needs an exact
+  replay and measured gameplay workload. The mixer investigation also found a
+  threaded/uop NaN payload mismatch, so it landed no optimization.
 - **Crusaders of Might and Magic**: no recorded route; the level load is
   about 240k batches.
 - **GTA III**: registered locally as `gta3` (portable 1.0), but the complete
