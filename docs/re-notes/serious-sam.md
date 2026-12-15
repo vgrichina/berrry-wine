@@ -1305,3 +1305,131 @@ exit0/PID absence and separate native/Worker closures remain distinct
 historical proofs; the new6660 keeper/watchdog/allocation children have
 actual both-EOF and child-close joins. No stronger historical receipt is
 manufactured. Source/tier/failure limits remain in result.json.
+
+
+## 2026-12-15 — SeriousSamCPU6712 keyed-floor investigation
+
+The exact keyed-floor reuse was investigated and rejected by the unchanged strict instruction policy. No production source change is adopted.
+
+Base c6c8aee8a0a0c2582c0de85ba475e87955518a44. Binary, memory and input
+analysis stays inside the emulated Win98 guest for compatibility/performance.
+The authentic e164 Karnak6520 source capture, snapshot and every original
+crossing, END/FULL/GHASH guard remain unchanged. The 162 current compiler
+inputs match the predecessor's published combined sampler candidate, and
+all 34 actual recovery inputs were rehashed. Foreign/frozen WIP is excluded
+by a Git source reader and has not been edited.
+
+Fresh full 450 control profiling precedes selection. This shared-host diagnostic
+uses Node 24.18.1/V8 13.6.233.17-node.50 and actual same-process Liftoff/TurboFan
+captures. It does not inherit predecessor 6660's quiet Node 24.22.1 ranking.
+The keyed sampler is observed in Liftoff; a separately optimized shell does
+not establish its actual full 450 tier. Sampler/span/border/keyed shares include
+tier/inlining mix and are not invocation counts or gain ceilings.
+
+The prototype changes only function 9398, d3dim_texture_sample_keyed, reusing
+fx/fy for the floor(sx)/floor(sy) values before assigning fractions. Parameters,
+local declarations and all non-code sections match. The scaled coordinates
+cannot be NaN after the original nonfinite sanitization; signed zero and
+infinity floor results are deterministic. Saturating conversion and floor are
+pure and total. Each fractional subtraction, original rounding and subsequent
+arithmetic is unchanged. The four ordered tap calls, palette/index reads,
+addressing, aliases, eager faults, imports, reentry/concurrency and counters
+stay in place. No span invariant is cached. Bilerp/color interpolation remain
+SIMD, and uop policy, renderer/defaults and generic CPU paths are unchanged.
+
+The focused production fixture covers 20,000 reproducible coordinate/format/key
+cases, IEEE edge-word inputs through the JS f32 argument bridge, independent
+literal pixels, live backing/palette writes, zero-weight eager second-tap faults and the original mirror zero-divisor
+trap. Complete 512 MiB/all 5150 exported global values and pixel hashes
+agree C/V. Dynamic Wasm linear floor sites fall 4 to 2 (point remains 2); only old cost fails RED.
+This fixture is not exhaustive 32-bit enumeration or a proof that the JS
+argument bridge preserves signaling-NaN payloads. The source argument and
+separate raw game-state crossing/native proofs supply those exactness guards.
+Original shared-writer/reentry/fault caller controls also pass.
+
+Optimized V8 15.7.57 x64 already CSEs duplicate floors: 9398 grows 2432 to 2496
+bytes, 617 to 646 static instructions, 15 to 16 calls, stack 0x60 to 0x58.
+SpiderMonkey 158 Ion stays 975 bytes/251 instructions/12 calls/stack 0x60.
+Both retain 4 static floor sites across point+linear paths. These static facts
+are distinct from actual predictable measurement-engine tiers and PMU.
+
+The first profiling wrapper exited 1 after the guest had completed successfully:
+an offline analyzer tried requiring JSON .cpuprofile as JavaScript. The guest
+exit 0/strict guards and both-EOF/no-leak closure are retained. A corrected,
+separate offline analyzer uses those existing bytes; no runtime retry or old
+endpoint was used. This failure is not relabelled as a successful wrapper.
+
+The first caller wrapper exited 1 on a copied preload helper path that was one
+directory too deep, before that test instantiated Wasm. Its prior two caller
+successes, error and both-EOF/no-leak closure are retained. A fresh v2 suite
+changes only the helper path and artifact names; every original test and guard
+remains. No failed guest or old endpoint is resumed.
+
+The raw Wasm grows 6 bytes: local reuse removes 2 floor opcodes but adds
+local get/set traffic (2 more bytecode operations overall). This cost is
+retained; lower floor count alone is not a CPU improvement claim.
+
+The separate actual Node 24.22.1 keyed captures show Liftoff 1664→1664
+bytes, 445→443 static instructions and 6→4 floor sites (including point).
+TurboFan stays 3072 bytes/783 static instructions/4 floor sites/19 calls.
+Stack reservations remain 0x98 Liftoff and 0x68 TurboFan. The sampler caller
+remains 2368 Liftoff/8576 TurboFan bytes. Thus baseline code removes real
+floors, while this optimized engine already CSEs them. The PMU cohort still
+fails the unchanged policy; individual PMU instructions are not tier-attributed.
+
+
+The required Node 24 flock build equals the prototype module byte for byte.
+Nine original caller fixtures pass in both arms. Discovery/caller checks
+and qualifier/gzip tests also pass. Full450 C/V/N retains 84,654,105 blocks, 8,908 runs and 128
+presentations, original END/FULL/GHASH, complete 512 MiB/all 5151-global raw
+endpoints. Ordinary native hosting matches all 24 original non-META snapshot
+chunks, raw global saves, per-TID work, API/GPS/crossing counts and the original
+PNG MD5 75f8f9a83fd36d10139bcedd4834cff1. All 16,110 original calibration
+call/return/throw observations match complete memory/globals. The separate
+raw-FP proof checks all 99 FP globals at those observations, with zero NaNs.
+These two-batch crossing proofs remain distinct from full 450 endpoints.
+
+Prepared C/V/N module hashes are respectively
+`7ff09b769b139d28c9189b3d4d6d43a9c0b936c1a6f980719a1fa7b97dbe4ff1`,
+`ed18646af48ab58d587bcb2abfcb349a9906f875d92f09a66f2e9d6d8df31e2d`,
+`a96c3482eb99039f58b8ad961d1e26cd4be4386f200415dbf47dd059111d66e8`.
+The code-only delta changes 9398 only; original capture metadata and module
+restore guards have not been relabelled.
+
+| Arm | Three instructions:u samples | Median | Range % |
+| --- | --- | --- | --- |
+| control | 573881573820, 573890690010, 573878522103 | 573881573820 | 0.002120282 |
+| variant | 573899961828, 573889982076, 573933046136 | 573899961828 | 0.007503757 |
+| null | 573878937978, 573885385588, 573891047278 | 573885385588 | 0.002110055 |
+
+The nominal variant median is 0.003204147% more instructions than control.
+Null displacement is +0.000664208%; the largest within-arm range is
+0.007503757%. V is lower than both C and N in none of the three rounds.
+This cohort establishes no qualified CPU improvement or reliable slowdown.
+Acceptance checks and the policy recorded before allocation are retained in
+acceptance.json and acceptance-policy-before-pmu.json. This result is scoped
+to pinned c6c8aee8a plus the stated prototype, actual predictable Node 24.22.1,
+its recorded V8/CPU/core count and x64 quiet box. No ops-box timing, ARM,
+browser-FPS, universal throughput or per-tier PMU attribution is claimed.
+Separate actual measured-engine native captures and full 450 diagnostic
+profile retain their actual tier/code-growth mix.
+
+Evidence and reusable controllers live in ignored
+scratch/runs/serious-sam-cpu-20261215T6712/. All 9 PMU samples retain actual
+Node PID/start, real 5-byte FIFO ACK 61636b0a00, equal positive enabled/running,
+exact fixed work and every original guard. Both optimized shell native
+images are losslessly retained with raw SHA. The fresh box bx_7z47zxr2 is
+verified archived after SHA backcopy; create/expiry/stop receipts and finite
+independent sibling watchdog actual joins/EOF are in quiet/. Original closed
+boxes and failed/UNKNOWN endpoints were never reused. Detailed canonical
+creation/expiry/stop timestamps are retained verbatim in result.json.
+The perf-suite still validates 1 authentic recipe, targetMet:false, with its
+transport/native-shell scope and generic integration limits unchanged.
+
+After rejection, the separate required canonical Node 24 flock build passes
+and restores the exact c6 control module (raw SHA256
+`d22eef6834fcd21a49bc31a1fe6d0d391cac963cdeea7889bc375c1ff56cff5e`).
+The final audit closes 59 native receipts, finds all 4,167 observed PIDs
+absent and verifies all eight Worker logs. All 34 original inputs rehash
+unchanged. No tracked regression is added for this rejected prototype;
+maintained 6660 unit discovery and scratch 6712 RED/GREEN remain distinct.

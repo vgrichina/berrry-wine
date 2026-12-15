@@ -106,3 +106,62 @@ Dated findings report the combined1.735978536% instructions:u
 result, all raw samples, null/noise and engine/source limits. Reproduction
 must capture its actual environment rather than inherit these numbers. No
 media, source tree, game binary or unsupported replay closure goes to a box.
+
+
+### 2026-12-15 — SeriousSamCPU6712 keyed-floor reproduction
+
+The exact keyed-floor reuse was investigated and rejected by the unchanged strict instruction policy. No production source change is adopted.
+
+The immutable Karnak6520 e164 recovery.json and all 14 authenticated gzip
+WARP segments remain authoritative. Current control source is
+c6c8aee8a0a0c2582c0de85ba475e87955518a44. In ignored
+scratch/runs/serious-sam-cpu-20261215T6712/, source-equivalence.json pins 162
+compiler inputs and input-rehash.json authenticates 34 actual recovery inputs.
+source-view.cjs with control-source.json/variant-source.json excludes foreign
+WIP. floor-overlay.cjs and owned-source.patch define only function 9398's
+private local reuse. Rebuild with compile-native.cjs in a fresh directory,
+preserving pinned input paths; do not rerun exclusive-create scripts in a
+sealed evidence folder. Git is the source archive, not a copied source tree.
+
+Prepared C/V/N SHA256 values:
+
+- C: `7ff09b769b139d28c9189b3d4d6d43a9c0b936c1a6f980719a1fa7b97dbe4ff1`
+- V: `ed18646af48ab58d587bcb2abfcb349a9906f875d92f09a66f2e9d6d8df31e2d`
+- N: `a96c3482eb99039f58b8ad961d1e26cd4be4386f200415dbf47dd059111d66e8`
+
+setup-qualification.cjs generates null and code-only compatibility proofs
+and rebases paths to the original capture without changing source metadata.
+phase.cjs/job.cjs hold ALL3 emulator locks, finite deadlines, continuous RAM
+and disk floors, and actual EOF/close receipts. prepare-gates-v2.cjs fixes the copied preload path;
+run-remaining-gates-v2.cjs executes caller/build/FP/native-host/full-memory-crossing/custody controls.
+keyed-test.cjs/keyed-fixture.cjs retain real production RED/GREEN cost and
+20,000-case semantics; every original tap/fault/alias guard stays intact.
+strict-proof.json, host-v4-arms.json, fp-boundaries/verdict.json and
+boundaries/result.json retain full 450 and all 16,110 crossing evidence.
+Duplicate end snapshots recover from the immutable 6520 endpoint identified
+in host-v4-snapshot-recovery.json. Retain the selected control PNG; duplicate
+owned PNGs are authenticated before deletion.
+
+setup-quiet.cjs prepares only the approved module/WARP/helper closure. Preserve
+the explicit Node 24.22.1 assertion in the prepared remote controller.
+gate-quiet-v2.cjs admits a new owned wine-bench-sam-6712 box only after all
+original qualification guards pass. Never reuse any recorded box endpoint.
+Keep all 3 interleaved C/V/N rounds, instructions:u branch clock, predictable
+engine, exact real PID/start/FIFO ACK/enabled-running proofs, independent
+finite sibling watchdog and 6900 s server TTL. Retrieve and SHA-check unique
+evidence before verified archive. analyze-quiet.cjs and decide-acceptance.cjs
+apply the strict policy recorded before allocation. The dated note reports
+all 9 samples, null/noise and the scoped -0.003204147%
+median reduction; reproduction does not inherit that result.
+
+Required metadata validation remains:
+`node tools/perf-suite.js validate --suite=scratch/perf-suite/serious_sam_demo/karnak-6520-20261215/suite --required-apps=serious_sam_demo`
+It validates 1 authentic recipe and retains targetMet:false and generic
+transport/native-shell integration limits. No renderer/uop/default change,
+Windows ground-truth substitute or public deployment is part of this run.
+
+For the negative, canonical-build.cjs restores the pinned control artifacts
+with another required Node 24 flock build. canonical-build-proof.json and
+final-audit.json retain module equality, actual process/Worker closure and
+unchanged foreign/frozen WAT. The 6712 fixture is scratch-only; no unused
+tracked regression or production source change is published.
