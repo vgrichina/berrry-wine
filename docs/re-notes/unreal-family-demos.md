@@ -570,6 +570,8 @@ Route (box2; flags as for UT2003 above):
 
 Current default-browser attempt (2026-12-12): [practice-entry interruption and zero forward input](ut348-browser-first-practice-movement-20261212.md).
 
+Where time goes and the per-app µop gate (2026-12-14): [ut348-where-time-goes-20261214.md](ut348-where-time-goes-20261214.md).
+
 ### Native main-menu input handoff (2026-11-21)
 
 `scratch/runs/20261121-ut-mainmenu-handoff/` proves one unchanged 599-file
