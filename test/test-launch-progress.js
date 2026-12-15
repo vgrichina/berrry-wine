@@ -336,7 +336,7 @@ test('the starting phase is a status line, not a percentage', () => {
   assert.strictEqual(m.title, 'Starting Solitaire');
   assert.strictEqual(m.bar, null);
   assert.deepStrictEqual(m.status, ['Starting Solitaire…',
-    "Waiting for the program's first window (0:07 elapsed)."]);
+    "Waiting for the program to appear (0:07 elapsed)."]);
   assert.deepStrictEqual(m.rows, [['Downloaded:', '1 file, 100 bytes']]);
 });
 

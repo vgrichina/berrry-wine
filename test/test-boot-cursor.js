@@ -11,7 +11,7 @@
 // flight, and the first to finish must not clear the second one's cursor.
 
 const assert = require('assert');
-const { createBrowserShell, firstTopLevelWindow } = require('../lib/browser-shell.js');
+const { canvasHasPicture, createBrowserShell, firstTopLevelWindow } = require('../lib/browser-shell.js');
 
 function win(props) {
   return Object.assign({ visible: true, isChild: false, w: 300, h: 200, zOrder: 0 }, props);
@@ -105,6 +105,29 @@ function win(props) {
   shell.releaseBootCursorOnFirstWindow({ instance: {} }, () => { released = true; });
   assert.strictEqual(released, true, 'with no renderer the cursor is released at once');
   console.log('ok: boot cursor release');
+}
+
+// 4. `bootUntil: 'picture'`: an empty game window is not something to look at.
+{
+  const canvas = { width: 640, height: 480 };
+  const probe = colours => ({
+    clearRect() {}, drawImage() {},
+    getImageData: (x, y, w, h) => {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) data.set(colours[i % colours.length], i * 4);
+      return { data };
+    },
+  });
+  const grey = [128, 128, 128, 255], black = [0, 0, 0, 255], yellow = [246, 246, 32, 255];
+  assert.strictEqual(canvasHasPicture(canvas, probe([grey])), false, 'a flat fill');
+  assert.strictEqual(canvasHasPicture(canvas, probe([grey, black])), false,
+    'an empty window that does not cover the screen');
+  assert.strictEqual(canvasHasPicture(canvas, probe([grey, black, yellow])), true, 'a title');
+  assert.strictEqual(canvasHasPicture(null, probe([yellow])), false, 'no canvas yet');
+  assert.strictEqual(canvasHasPicture(canvas, {
+    clearRect() {}, drawImage() { throw new Error('tainted'); },
+  }), true, 'an unreadable canvas never holds the launch window');
+  console.log('ok: first picture');
 }
 
 console.log('\nPASS test-boot-cursor');
