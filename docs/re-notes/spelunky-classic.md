@@ -2670,3 +2670,159 @@ handoffs, aliasing, array prefixes, sparse/straddling faults, SMC invalidation,
 all register/flag states and every budget cut; leave generic uop/SEH/link/cache
 work to the laptop lane. Only this dated report is intended for commit;
 diagnostic helpers remain ignored and no production code is WIP.
+
+## Supersound live mixer census and exactness boundary (2026-12-15, worker6364)
+
+This lane earned a real loaded-guest collector and a fresh tutorial music
+window, but did not earn a cheaper implementation. No production code,
+translator policy or installed game file changed. Guest disassembly and input
+analysis here serve compatibility and performance engineering for this Windows
+98 emulator. Evidence is in `scratch/runs/spelunky-mixer-20261215T6364/`.
+
+The first normal strict-SSH pull, under `/tmp/wine-git-sync.lock`, selected
+published `5685a1571bc28afdd52b336aedb069d22503efc5`, including snapshot fixes
+`1cdc14ad9` and `7853a80dd`. An isolated Git-backed source reader supplied that
+revision's tracked JS/JSON/WAT to compilation and execution, with no overlays;
+per-process source audits are retained. The named module is retained beside
+the executable module. Executable Wasm SHA-256 is
+`ee4431e90436261d0421a7c8cb310fc54f93f7922c32f2d508769b809a9bf686`;
+Node v24.18.1 SHA-256 is
+`f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`.
+No deleted global snapshot patch or noncanonical saved route was used.
+
+The supplied prior directory name was absent; the existing prior preparation
+is `scratch/runs/spelunky-mixer-20261215T6328/`, as recorded above. Its unchanged
+factory SHA-256
+`c4ea53cab480a6b3447eddfd01d4ad42732794f4ab7c91d381ace1ddef03c249`
+passed its 16 mock controls again, then actually installed and completed a
+loaded-guest 1000:1400 census. The DLL is 188416 bytes, SHA-256
+`6b58ed998f71dd4b705c357f453607b93b00c157bcb27a826e0c2571655d2007`,
+preferred base `0x10000000`, actual base `0x862000`. Before arming and after
+stopping, guest reads verified all 331 mixer bytes at `0x8731b0` and all 256
+observation-span bytes at `0x87f28a`. Neither span has relocations. The factory
+uses the current 163 opcodes, indices 0..162, and rejects nonzero index163 or
+an incomplete row sum. No prototype wrapping was used.
+
+**Thread identity correction:** in this fresh boot, actual Win32 TID2 is
+internal selector1, suspended with count1 at `0x405880`, API count0 and zero
+tier work. The supersound music thread is actual Win32 TID3, internal
+selector2. Its start address is `0x865d06`, exactly live DLL base + `0x3d06`.
+The collector kept the original actual-TID2 zero result separate. After the
+22400 progress observation established actual-TID3 work, pending diagnostic
+expressions were changed to select TID3 and require that start address,
+selector2, active state and suspend count0. Old/new expression bytes and
+hashes are retained in `collector-adaptation.json`; the producer logs the
+exact expression it executes. This was an explicit diagnostic-input change
+after launch, not an unchanged initial source pin or a guest code/data write.
+
+The successful `fresh-v3-native` scope is an ordinary boot, not a restored
+snapshot: software D3D9, branch clock, entropy seed6364, batch size100000,
+1024x768. Exact arguments and inputs are in `capture-v2/command.json`.
+After the historical pre28500 inputs, this route adds Right28500:28590 and
+eight three-batch Up pulses starting28510 at ten-batch intervals. The measured
+29400:29800 window adds Right29400:29480, Z29410:29425, X29440:29445 and
+Left29500:29580. Named screenshots show tutorial terrain and HUD (4 hearts,
+0 bombs, 2 ropes, $0), then the player moves from the entry ledge into the
+tutorial, with “PRESS Z TO JUMP.” visible. `end-null.png` is a historical
+filename only: the exact command and both screenshots use software rendering.
+The CLI is frozen between control commands, but the music thread demonstrably
+runs during stepped work. This is tutorial gameplay evidence, not a full-game
+compatibility or completion claim.
+
+No main-thread shared histogram was armed in this scope. Only after reaching
+29400 did the producer enable the music thread's shared handler histogram;
+its private uop histogram and the separate private TID2 histogram coexist.
+Both loaded spans were verified again at the actual music arm and stop.
+
+| Observation, batches29400:29800 | Actual result |
+| --- | ---: |
+| Music actual Win32 TID / internal selector | 3 / 2 |
+| Private uop dispatch visits, reconciled sum of rows0..162 | 826271651 |
+| Private tier blocks / entries | 85912593 / 7907673 |
+| Shared threaded handler dispatches | 633171290 |
+| Shared threaded block entries / collisions | 32931045 / 0 |
+| Mixer `0x8731b0` threaded block entries | 1580144 |
+| Clamp observation start `0x87f28a` threaded block entries | 22 |
+| Music API calls, start -> stop | 3676 -> 6439 |
+| Actual Win32 TID2 private dispatch visits / tier entries | 0 / 0 |
+
+The 65536-byte playing music ring, voice720902 at `0x1813734`, changes SHA-256
+from `5d1d75cfe04138c837654cb1d5a57051747b64d77e7a4afc5c5eca690875e783`
+to `d6ea69c19fafa18245d7847d7ee4db9e8027c6c3c81981be1c1896dd23f14bae`.
+The headless audio backend calls its voice mode `snapshot`; that mode is not
+evidence of a restored guest. Actual thread work, API progress and changed PCM
+rule out a frozen-music explanation for this census. There is no baseline vs
+candidate audio/state/API/presents differential here. Aggregate uop counts
+have no per-head weights, so neither the historical ~11% uop share nor any
+speedup follows from these numbers.
+
+The mixer span decodes completely to 120 x86 instructions, 112 x87, ending
+at the backward JNB. Multiplying its 1580144 threaded entries by static length
+gives 189617280 instruction-entry units, including 176976128 x87 units; these
+are neither retired host instructions nor exact uop dispatches, and a budget
+or fault can shorten an entry. `head-analysis.json` retains the full decode.
+The existing `x87-threaded-census.js` stops decoding at64 instructions, so its
+retained report truncates this331-byte block and its percentages must not be
+used as a complete mixer census. At both endpoints the mixer head has
+`uop_head_live=0`, marker1; the clamp observation start has live0, marker0.
+The clamp observation is not a complete function or even its loop head
+(`0x87f243` is observed separately, 3631 entries).
+
+Production original-byte fixtures exposed an exactness boundary before any
+new fold was attempted. An isolated fixture executes the original331 mixer
+bytes plus its four-byte epilogue through the production threaded and tier
+paths. It initializes x87 and flags with ordinary guest instructions and
+compares EIP, all GPRs, flags, block/yield accounting, controlled data and
+stack bytes, x87 metadata/file/image and MMX bytes. Across zeros, subnormals,
+adjacent finite values, infinities and NaNs, the special-value suite fails at
+seed8, CW `0x0b7f`: data+8 is `0x7fc12345` threaded versus `0x7fc00000` tier.
+Other compared endpoint fields match. Raw endpoints and the failed native
+receipt are retained; this is an emulator differential, not Windows reference
+behavior. The later parameterized fixture source is retained for reproduction;
+the initial failure did not have a pre-execution script hash, so that raw
+failure is not presented as a fully source-pinned benchmark.
+
+A separately declared finite-input suite (excluding exponent255 inputs,
+without masking output bits) passes 89 comparisons with88 real tier entries,
+including representative budget cuts. The isolated first clamp compare cell,
+`0x87f298..0x87f2d5`, passes891 comparisons with887 real tier entries: 12x12
+operand pairs at six control words plus27 budget-cut comparisons. Its harness
+RET is appended only at the isolated cell's natural join, not in the game.
+The six control words are `037f,007f,027f,077f,0b7f,0f7f`; clamp inputs cover
+equality, neighboring floats, signed zero, subnormal, infinities and unordered
+NaNs. These fixtures do not prove complete-loop aliasing, sparse/straddling
+faults, SMC, every exit or all budget positions.
+
+Keeping float64 temporaries across the mixer's explicit float32 stores is
+also unsafe without proof. A retained scalar counterexample uses raw float32
+inputs `c001e601,35715bdb,b41080c5`; rounding the subtraction to float32 before
+the following multiply gives `3492a574`, whereas retaining float64 gives
+`3492a573`. This illustrates one-bit sensitivity, not a production replacement
+proof. A future narrow helper must preserve each store/reload, x87 stack and
+status, comparison/unordered flags, access ordering, aliases and exact
+budget/fault/SMC exits, with justified complete semantic comparison.
+
+Lifecycle evidence is `fresh-v3-native/terminal.json`,
+`capture-v2/producer.ndjson`, `guest-terminal.json` and `workers.ndjson`.
+Native ran02:43:29.300..02:50:11.819 UTC, exit0, no signal, both streams EOF,
+logs synced and no leaks. The primary has a570-second deadline, guest550,
+native600 plus20 cleanup; every control child shares the primary cancellation
+signal and has a50-second timeout. All four actual Node Workers have observed
+exit and awaited terminate-join receipts (intentional terminate exit1), then
+the process exits0 with no live Workers. The pair of emulator locks was
+released; no compiler/guest overlap or foreign kill was used. Two earlier
+pair queues expired before spawning any guest. A separate earlier launcher
+race read a log before opening it, exited1 and sent its own known SIGTERM to
+its child; it was corrected with synchronous file opens in this new producer
+scope and new endpoint. No unknown-signal scope or stale endpoint was reused.
+
+The exactness boundary and absent complete candidate proof prevented landing
+a helper. There is no instruction A/B, quiet-box benchmark, V8/SM candidate
+native disassembly or performance claim. No Boat box was created: box ID,
+state, expiry, watchdog and stop receipt are all null. Only this dated note
+is published; run-dependent collectors and fixtures remain ignored. Recheck
+the successful live arithmetic with `node <run>/analyze-live.cjs`; use the
+retained source-view/config and pinned Node for `analyze-head.cjs` and the
+fixture scripts. Recovery needs the pinned Git revision, original DLL/assets
+and named module build command in `compile/pre-spawn.json`, not an archived
+source tree or patched game binary.
