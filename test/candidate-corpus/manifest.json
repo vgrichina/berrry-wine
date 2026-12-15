@@ -876,6 +876,29 @@
       }
     },
     {
+      "id": "cave-story-en",
+      "name": "Cave Story (English)",
+      "kind": "game",
+      "version": "Aeon Genesis English translation of the 1.0.0.6 freeware, pre-patched (cavestory.org)",
+      "executables": [
+        "CaveStory/Doukutsu.exe"
+      ],
+      "sourcePage": "https://www.cavestory.org/download/cave-story.php",
+      "license": "Studio Pixel freeware; Aeon Genesis fan translation. Local candidate; redistribution is the owner's decision (test/binaries/SOURCES.md).",
+      "localOnly": true,
+      "packages": [
+        {
+          "url": "https://www.cavestory.org/downloads/cavestoryen.zip",
+          "sha1": "aa9aca14e95914acc9799b651b5f5bd21847edb1",
+          "type": "archive"
+        }
+      ],
+      "browser": {
+        "fileRoot": "CaveStory",
+        "exe": "CaveStory/Doukutsu.exe"
+      }
+    },
+    {
       "id": "liquid-war",
       "name": "Liquid War",
       "kind": "game",
