@@ -1619,6 +1619,15 @@ metrojd_gm7, castle_gm5, red_alert_95_demo, caesar3_demo, h2g, g_h3,
 starcraft_shareware) and on the laptop `tools/uop-opt-exact.js` (h2, sc,
 sol at all seven masks).
 
+**Audit, 2026-12-14** (`docs/uop-tier-design.md` §55.7). The TLB stores
+the verdict of `$uop_rg_block_ok`. From 93b5cf9b2 (2026-09-29) to
+9d8fe856b (2026-12-14), that proof read the code-page bitmap group without
+the bit-30 flip.
+- The fix changes no branch-clock work in the 9 audited games (blocks, API
+  calls and frame), Spelunky Classic and Spelunky HD among them.
+- No game marked a code page above 0x40000000, so no barrier was missed.
+- The census and exactness above stand.
+
 **Timing** (user CPU, paired per-round Δ vs N = branch @ `0x6ffdb7`, median
 of n=6 [min..max]; N2 is a second N arm, the null band. Each table comes from one box and
 must not be compared across boxes). The two items are the whole stack, so

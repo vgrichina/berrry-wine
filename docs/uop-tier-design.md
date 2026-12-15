@@ -2603,6 +2603,11 @@ user CPU in seconds and 3 interleaved reps, via `tools/uop-game-ab.js`.
 - **Fix.** Bit 30 is folded into slot bit 15.
 - **Effect.** This single fix took the c3 fold-off penalty from +30% to
   +6.5% (21.8).
+- **Gap, found 2026-12-14 (§55.7).** The fix left `$uop_rg_block_ok`, the
+  §14 64 KB block proof, reading the unflipped group. Until 9d8fe856b, DIB
+  blocks were still refused at block level: 15496 refusals in Unreal SE's
+  flyby window at 0x50400000-0x506F0000. They were then proved page by page.
+  The fold's gain came through the page path.
 
 ### 21.8 A/B
 
@@ -8789,6 +8794,11 @@ is at most 0.25%.
 - **The looser gate wins only on the big Unreal-engine games** and loses
   on GTA III, StarCraft and Spelunky Classic HD, as in §42 and §47. It
   cannot be a default.
+- **Audit (§55.7).** These rows ran while `$uop_rg_block_ok` still read
+  the unflipped bitmap group, and the TLB kept its verdict. The old tree
+  and the fixed tree run the same branch-clock work in all 9 audited
+  games. No game had code above 0x40000000, so no barrier was missed.
+  The rows and their exactness stand.
 
 ### 51.3 The per-app gate
 
@@ -9503,6 +9513,13 @@ Pinball smoke (600 batches, same frame and API calls): TLB fills fell from
 
 ### 55.3 Results
 
+**Re-measured on fixed main (2026-12-14, §55.7).** The first version of
+these tables ran on cf65fec57, before 9d8fe856b fixed the re-guard block
+proof. The tables below are the same windows on 9d8fe856b. Its branch-clock
+work (blocks, API calls, frame) equals the old table's work in all 9 games,
+so the old rows compared the same work. The numbers moved by at most 0.4
+points. Evidence: `scratch/runs/20261214T2034Z-uop-audit/`.
+
 Box (Boat x86-64), 3 interleaved reps under `node --predictable`, perf
 `instructions:u` over the window only. Each game uses one snapshot made on
 this build with `--snapshot-retranslate --branch-clock`. The arms are:
@@ -9518,17 +9535,17 @@ this build with `--snapshot-retranslate --branch-clock`. The arms are:
 Every arm of every game has the same frame hash, blocks and API calls.
 The numbers are medians and the change is against b.
 
-| game | b G insns | h | t | n | z vs n |
+| game | b G insns | h | t | n | z |
 |---|---|---|---|---|---|
-| Caesar III | 35.25 | −1.63% | −0.07% | **−1.70%** | 0.00% |
-| Deus Ex demo | 260.33 | −0.19% | −0.54% | **−0.76%** | +0.00% |
-| UT2003 | 145.56 | −0.13% | −0.60% | **−0.70%** | +0.01% |
-| StarCraft | 74.71 | −0.64% | −0.07% | **−0.68%** | −0.00% |
-| Spelunky Classic | 483.81 | −0.06% | −0.23% | **−0.29%** | +0.05% |
-| GTA III | 68.27 | −0.08% | −0.05% | −0.17% | +0.05% |
-| Unreal SE | 1148.38 | −0.02% | −0.14% | −0.16% | −0.00% |
-| Spelunky HD | 112.20 | −0.09% | −0.13% | −0.09% | −0.07% |
-| Heroes III | 140.15 | −0.01% | −0.01% | −0.02% | −0.00% |
+| Caesar III | 36.26 | −1.58% | −0.08% | **−1.66%** | −1.66% |
+| Deus Ex demo | 260.44 | −0.19% | −0.51% | **−0.67%** | −0.68% |
+| UT2003 | 145.30 | −0.17% | −0.73% | **−0.74%** | −0.78% |
+| StarCraft | 74.71 | −0.62% | −0.06% | **−0.66%** | −0.69% |
+| Spelunky Classic | 483.56 | +0.07% | −0.21% | **−0.24%** | −0.17% |
+| GTA III | 68.42 | −0.09% | −0.11% | −0.18% | −0.18% |
+| Unreal SE | 1147.88 | −0.02% | −0.14% | −0.17% | −0.17% |
+| Spelunky HD | 112.39 | −0.03% | −0.07% | −0.09% | −0.09% |
+| Heroes III | 140.14 | −0.01% | −0.01% | +0.03% | +0.01% |
 
 - **CHKH** carries Caesar III and StarCraft, which have the most CHK-then-ALU
   triples (§52.2: 4.35% and 2.52% of µops).
@@ -9541,22 +9558,24 @@ The numbers are medians and the change is against b.
 **The production block clock.** A separate snapshot without
 `--branch-clock`, arms b, n and z, 2 reps:
 
-| game | b G insns | n | z vs n |
+| game | b G insns | n | z |
 |---|---|---|---|
-| Spelunky Classic | 43.67 | **−2.89%** | (one z rep 44.44 G) |
-| Caesar III | 36.23 | **−1.49%** | +0.01% |
-| UT2003 | 142.67 | **−1.34%** | −0.02% |
-| Deus Ex demo | 247.35 | **−0.58%** | −0.00% |
-| StarCraft | 75.15 | **−0.49%** | 0.00% |
-| Unreal SE | 1036.67 | −0.18% | −0.00% |
-| Spelunky HD | 94.39 | −0.09% | +0.00% |
-| Heroes III | 107.96 | −0.01% | −0.01% |
-| GTA III | 49.86 | (−0.47%) | −0.00% |
+| Spelunky Classic | 43.72 | **−3.00%** | −3.00% |
+| UT2003 | 143.24 | **−1.59%** | −1.63% |
+| Caesar III | 36.81 | **−1.46%** | −1.46% |
+| Deus Ex demo | 247.62 | **−0.59%** | −0.57% |
+| StarCraft | 75.16 | **−0.50%** | −0.50% |
+| GTA III | 50.14 | −0.26% | −0.27% |
+| Unreal SE | 1036.22 | −0.19% | −0.19% |
+| Spelunky HD | 94.58 | −0.08% | −0.08% |
+| Heroes III | 107.96 | +0.06% | +0.06% |
 
-The frames are identical in every game. In every game but GTA III the
-blocks and API calls are identical too.
+On fixed main every game, GTA III included, has the same frame, blocks and
+API calls in every arm, so GTA III's block-clock row is now same-work.
 
-**GTA III on the block clock.** Arms with TLB256 run 0.09% fewer blocks
+**GTA III on the block clock, before the fix (cf65fec57).** In the first
+measurement GTA III read 49.86 G and (−0.47%), with different work per
+arm. Arms with TLB256 ran 0.09% fewer blocks
 (40599418 against 40635252) and make 24 fewer API calls. The frame is the
 same, and the arms are repeatable among themselves. A follow-up run of
 single arms shows the bit responsible:
@@ -9595,13 +9614,26 @@ A diagnostic build checked each accepted written block page by page with
 `$store_page_needs_barrier`. It counted 1527 (TLB16) and 1391 (TLB256)
 blocks wrongly accepted. The last one was GTA III's 0x785e3000.
 
+> **Correction (§55.7 audit).** Those 1527/1391 blocks held no code. The
+> bitmap is a conservative filter, and `$store_page_needs_barrier` reads the
+> same aliased bitmap. With the bit-30 flip, a GTA III data block at
+> 0x784xxxxx-0x794xxxxx lands on the slots of the exe's `.text` at
+> 0x004xxxxx-0x014xxxxx. An audit build counted every code page marked at a
+> ga with bit 30 set: there were none in any of the 9 games, on either
+> clock (main instance). So the old proof's "accept" was right for these
+> blocks, and no self-modifying-code barrier was missed. The fixed proof
+> refuses them because of the alias, which costs a slow path but is safe.
+> The first bullet below is what *could* have happened with real code
+> above 0x40000000. It did not happen in these windows.
+
 The consequences:
 - A written window over such a block lets stores into a code page through
-  without invalidation. That is a missed self-modifying-code barrier.
+  without invalidation. That would be a missed self-modifying-code barrier
+  if a real code page lived there (none did, see the correction).
 - `$uop_reguard` re-proves the missed page itself with `$uop_window_set`,
   which tests the right bit. It refused, and the program exited to
   threaded code, which decoded a block there.
-- A TLB hit kept the wrong whole-block verdict and stayed in the program.
+- A TLB hit kept the whole-block verdict and stayed in the program.
 - How long a verdict lives depends on the TLB's size. So the refusals, the
   decoded blocks and the block clock moved with it. The branch clock does
   not charge decoding, so it never showed this.
@@ -9621,9 +9653,8 @@ After the fix, on the same tree and a new snapshot, opt2 9 and 25 match
 in every one of 45175 batches: eip, blocks and API calls (6258815). The
 frame is unchanged (8cc941f9dfaa). A TLB hit now means exactly what the
 re-guard would answer, so the TLB's size cannot change guest behaviour
-under either clock. The A/B rows above were measured with the old proof,
-which covered stores the barrier should have seen. GTA III's block-clock
-figure stays in parentheses.
+under either clock. The A/B tables above are the re-measurement on the
+fixed proof (§55.7).
 
 ### 55.4 Native code
 
@@ -9720,6 +9751,98 @@ calls):
 - the frame is the same in both, 8cc941f9dfaa.
 
 Evidence: `scratch/runs/20261214T0830Z-ut-next-2/`.
+
+### 55.7 Audit of the re-guard block-proof mismatch (2026-12-14)
+
+The question: how long was `$uop_rg_block_ok` wrong, what depended on it,
+and did any earlier result rest on wrong behaviour? Evidence:
+`scratch/runs/20261214T2034Z-uop-audit/`, with 3 Boat boxes.
+
+**History.**
+
+| date | commit | what |
+|---|---|---|
+| 2026-09-28 | 05b7e768b | §14 wide 64 KB re-guard adds `$uop_rg_block_ok`. Correct then. |
+| 2026-09-29 | 93b5cf9b2 | §21.7 slot fold (main's copy of 97dda357). It changes `$code_page_slot` and the inline `$gsN` tests and rewrites block_ok's comment, but not block_ok's load. The mismatch starts here. |
+| 2026-11-30 | ff58f41fc, 028eb9578 | uop-optimizer-pipeline §10.14 inline TLB, then default-on. A TLB hit keeps block_ok's verdict. |
+| 2026-12-13 | §51 | SSE/x87 window misses go through the TLB too. |
+| 2026-12-14 | §55 TLB256 | A larger TLB keeps verdicts longer, which made GTA III's block clock move. |
+| 2026-12-14 | 9d8fe856b | Fix: `$uop_rg_code_group`, and the re-guard proves before the straddle check. |
+
+The other users of the bitmap index were already right: 03's inline `$gsN`
+(5 sites), `$code_page_test`, 07b and 09a.
+
+**Which games have code above 0x40000000.** An audit build
+(`auditsnap.patch`) counted code-page marks at a ga with bit 30 set, and,
+per block-proof call, the cases where the old and fixed group disagree:
+- wa: old accepts, fixed refuses;
+- wr: old refuses, fixed accepts.
+
+The counts cover the main instance, from boot to the end of the window;
+worker-thread instances are not counted.
+
+| game | marks, bit 30 | wa (branch / block) | wr (branch / block) |
+|---|---|---|---|
+| GTA III | 0 | 296 / 20183, blocks 0x78400000-0x79400000 | 0 |
+| Unreal SE | 0 | 0 | 15496 / 13598, DIB 0x50400000-0x506F0000 |
+| UT2003, Deus Ex, StarCraft, Spelunky, Spelunky HD, Caesar III, Heroes III | 0 | 0 | 0 |
+
+- **No game in the corpus set put code in 0x40000000-0x7FFFFFFF or at or
+  above 0xC0000000.** So the old proof never let a real code write through.
+- **GTA III's wa blocks are data.** Under the flip they alias the exe's
+  `.text` slots, so the fixed proof refuses them (safe, slower), while the
+  old proof's accept was correct.
+- **Unreal SE's wr blocks are its DIB.** The old proof refused them at
+  block level because it read the unflipped group, which is the `.text`
+  alias that §21.7 removed.
+
+**Same work: old tree against fixed tree.** O is 960926fde (just before the
+fix). n is 9d8fe856b. Both run at the default opt2 0x19, and each tree has
+its own snapshot of the same window.
+
+| game | branch clock | block clock |
+|---|---|---|
+| Deus Ex, Spelunky, Spelunky HD, StarCraft, Unreal SE, Caesar III, Heroes III | same | same |
+| GTA III | same | differs: O 40930560 blocks / 6393363 API, n 40446990 / 6368799; the old tree's snapshot already differed at save |
+| UT2003 | same | differs: API 7520631 (O) against 7520855 (n), blocks equal |
+
+All frames are the same. UT2003 has wa = wr = 0, so its block-clock change
+comes from the straddle half of the fix.
+
+**What this means for earlier claims.**
+- Every branch-clock A/B, and every exactness claim made on the branch
+  clock, stands. That covers §51.2, §55.3, and the pipeline §10.14 census
+  and exactness. The fix does not change branch-clock work in any of the
+  9 games.
+- Block-clock rows for GTA III and UT2003 made before 9d8fe856b used
+  slightly different work. That is the old §55.3 GTA III row, now replaced.
+- §21.7's DIB fix reached the page path but not the 64 KB block proof
+  until 9d8fe856b (see the note there).
+
+**Cost of the fix.** The same-work branch-clock column O against n:
+
+| game | O vs n |
+|---|---|
+| Caesar III | −2.60% |
+| Unreal SE | +0.06% |
+| UT2003 | +0.33% |
+| others | within ±0.08%, inside each game's null-arm band |
+
+Caesar III runs 2.6% more instructions on the fixed tree, with the same
+µop counters: 5580698 re-guards, and the same enters and TLB fills and
+hits. Two single-half arms do not reproduce the loss alone:
+- P (the old straddle refusal restored): +0.03% against n;
+- G (the old group load restored): −0.02% against n.
+
+The profiles differ in how V8 lays out the re-guard path:
+- fixed: `$guest_page_translate` 2.77% and `$page_watch_cell` 0.99% as their
+  own frames;
+- old: `$uop_reguard_wide` 1.27% and `$page_watch_any` 0.74%;
+- `$uop_fast`: 54.58% fixed against 56.71% old.
+
+This looks like a V8 inlining change, not more work. It is not resolved
+here. The next step is native disassembly of `$uop_reguard` and
+`$uop_reguard_wide` on both trees.
 
 ## 56. Palette blitters as service ops: Heroes III's map pan, opt-in (`--uop-opt2 0x20`, 2026-12-14)
 

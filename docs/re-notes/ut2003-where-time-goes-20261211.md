@@ -578,3 +578,70 @@ SE, GTA III, StarCraft, Spelunky Classic and HD show no regression.
 frame (§54.4).
 
 Evidence: `scratch/runs/20261213T2315Z-ut-qsort/`.
+
+## Where UT2003 time goes now (2026-12-14, uop-audit)
+
+Measured on fixed main 9d8fe856b at the default `--uop-opt2` 0x19. The
+window is the botmatch, batches 1500..1800, on the branch clock, starting
+from a `--snapshot-retranslate` snapshot. On the Boat box the window costs
+144.2 G `instructions:u`. Profile: perf `-c 200000`, 584609 samples. Wasm
+frames are named through `build/watx-facts.json`, not `func-index.js`.
+
+| # | function | share | # | function | share |
+|---|---|---|---|---|---|
+| 1 | `$uop_fast` | 51.05% | 11 | `$th_load32_rop` | 1.29% |
+| 2 | `$uop_run` | 3.33% | 12 | `$th_ret` | 1.22% |
+| 3 | `$uop_reguard_wide` | 2.42% | 13 | `$g2w_slow` | 1.16% |
+| 4 | `$th_uop_enter` | 2.29% | 14 | `$virtual_reserve_place_admitted` | 1.06% |
+| 5 | `$guest_page_translate` | 2.16% | 15 | `$th_qsort` | 1.05% |
+| 6 | JS `gpu-stream.js:643` execute | 2.12% | 16 | `$page_watch_is_watched` | 1.00% |
+| 7 | `$th_fpu_mem_ro` | 2.12% | 17 | `$bx_hot_bump` | 0.99% |
+| 8 | `$th_fpu_reg` | 2.05% | 18 | `$th_store32_rop` | 0.67% |
+| 9 | `$th_uop_enter_opt` | 1.60% | 19 | `$run` | 0.63% |
+| 10 | `$uop_code_write_scan` | 1.40% | 20 | `$th_mov_r_r` | 0.62% |
+
+Further down the profile:
+
+| function | share |
+|---|---|
+| `$g2w_affine_span` | 0.56% |
+| `$uop_live` | 0.55% |
+| `$code_page_test` | 0.51% |
+| `$g2w` | 0.48% |
+| `$th_call_ind` | 0.47% |
+| `$page_enter` | 0.44% |
+| `$uop_window_set_raw` | 0.42% |
+| `$uop_reguard` | 0.25% |
+
+**The re-guard path is the largest block outside `$uop_fast`.** These
+functions add up to about 11% of the window:
+- `$uop_reguard_wide`, `$uop_reguard`, `$uop_window_set_raw`;
+- `$guest_page_translate`, `$page_watch_is_watched`, `$code_page_test`,
+  `$g2w*`;
+- `$uop_code_write_scan`.
+
+The window makes 34.6 M re-guards and 141.4 M TLB hits.
+
+The x87 threaded handlers `$th_fpu_mem_ro` and `$th_fpu_reg` are the next
+largest at 4.2%.
+
+**µop op census** (whole window, `--dump` of the µop counters):
+- 1,784 M ops over 15.49 M enters, which is 115 ops per enter;
+- 1780 live programs.
+
+| op | share | op | share | op | share | op | share |
+|---|---|---|---|---|---|---|---|
+| LDX32 | 15.42% | MOV | 6.62% | PUSH32 | 5.52% | STX32 | 4.71% |
+| ADDI | 4.58% | XARM32 | 4.19% | ANDI | 3.83% | XFLD32 | 3.75% |
+| LEA | 3.22% | XLOGIC | 2.60% | XFST32 | 2.17% | XARR | 2.06% |
+| CJMP | 1.98% | POP32 | 1.88% | WORK | 1.79% | REC | 1.39% |
+| ADD | 1.38% | EXTH | 1.22% | XMOV | 1.11% | RECSUB | 1.08% |
+
+The top 25 ops cover 75.5%. Memory ops (LDX/STX/PUSH/POP) are about 28%.
+
+**Next.** The levers are:
+- fewer re-guards: more TLB reach, or keeping the window across the
+  writes that `$uop_code_write_scan` now sees;
+- the x87 forms still outside the tier.
+
+Evidence: `scratch/runs/20261214T2034Z-uop-audit/` (`box/bx_q8avcss4/out/prof-ut-m.named.txt`, `opcensus-ut-m.json`).
