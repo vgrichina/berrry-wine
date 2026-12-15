@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "app": "serious_sam_demo",
+  "canonicalSuite": "scratch/perf-suite/serious_sam_demo/karnak-6472-20261215/suite",
+  "entry": "scratch/perf-suite/serious_sam_demo/karnak-6472-20261215/suite/serious_sam_demo",
+  "originalAuthorEntry": "scratch/runs/serious-sam-cpu-20261215T6472/suite/serious_sam_demo",
+  "authorRun": "scratch/runs/serious-sam-cpu-20261215T6472/",
+  "publicationCommit": "e164dbb358d0f716332bd5ca6f7a690f65b7c224",
+  "measuredSourceCommit": "32ed1be866094fb01fbbe4bbf39e439c50cb0b62",
+  "authorResult": {
+    "path": "scratch/runs/serious-sam-cpu-20261215T6472/result.json",
+    "sha256": "fd3af4618ba3feab73bb8d6dbfb215a1c93988d6afac1d1e84c6b18595c2d902"
+  },
+  "capturePlan": {
+    "path": "scratch/runs/serious-sam-cpu-20261215T6472/capture-plan.json",
+    "sha256": "ab5112b36212c5268c0422eb4dfd7c9f38c26fde3207dca73fb0b9bc4fff7615"
+  },
+  "recipeSHA256": "8293b56debbf4d9ebbf8f9a1b2254a901fefd20cf5c5f1fde97218dcdd6f8b31",
+  "artifacts": [
+    {
+      "path": "evidence.json",
+      "bytes": 8793,
+      "sha256": "aab4a718b44f89dc07b7e03b2d27c2e17be3e710924ce65e7ea190855a786c57"
+    },
+    {
+      "path": "gameplay.wasnap",
+      "bytes": 61994552,
+      "sha256": "f52ee312affb0c7d4b72e6a58dad849c8454713e9594ec2157830c1cce9c50a7"
+    },
+    {
+      "path": "input.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "module.wasm",
+      "bytes": 3475189,
+      "sha256": "c1f37c693020efa0494003b2bf0e075af5f3d7200644f9f2f2e0972436c2dc94"
+    },
+    {
+      "path": "proof/snapshot-verify.json",
+      "bytes": 1090,
+      "sha256": "6c3175d8e74bb4f850176c590ee0cb63e7210f2735b2618aae68ba181b9f0c5b"
+    },
+    {
+      "path": "proof/strict-CVN.json",
+      "bytes": 6438,
+      "sha256": "8fdc24a70ba8ef8d9e062d7b51d92bd89bf6ef965d60558b77632280836846d2"
+    },
+    {
+      "path": "recipe.json",
+      "bytes": 1452,
+      "sha256": "8293b56debbf4d9ebbf8f9a1b2254a901fefd20cf5c5f1fde97218dcdd6f8b31"
+    },
+    {
+      "path": "record/capture-child-close.json",
+      "bytes": 92,
+      "sha256": "9e925c1fa80099a3ee8415ebb57b66f193d0209253286c9f7d0ae15923ecb2a2"
+    },
+    {
+      "path": "record/capture-command.json",
+      "bytes": 4451,
+      "sha256": "df5372edb71e47fafba3dc2f743475662be3b5f1cb4e077aac6b91b205237af1"
+    },
+    {
+      "path": "record/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "record/stdout.log",
+      "bytes": 5619,
+      "sha256": "2f82489e1373f3c4215350def07d2c6190ecea61196a601cecd90d3e0c7e0ea7"
+    },
+    {
+      "path": "record/window.warp.gz.globals.jsonl",
+      "bytes": 693185,
+      "sha256": "c1d33f7c13dda6b9d228fa18d3812125d6e93028b9619a544b41a37dbddafb88"
+    },
+    {
+      "path": "record/window.warp.gz.json",
+      "bytes": 89387,
+      "sha256": "c24749302d921036dcc3a44017828a81e822da0831407ca3116a73192f4626c8"
+    },
+    {
+      "path": "window.warp.gz",
+      "bytes": 5834758,
+      "sha256": "bc3d654300d30d1bde29c5f0a236161e40790eefe010eec07156d9abb9f91e86"
+    },
+    {
+      "path": "window.warp.gz.s1",
+      "bytes": 7258690,
+      "sha256": "b3e32c661372929a0faff00b937027e4c3f553cdcadbbb424bd1932952f664b4"
+    },
+    {
+      "path": "window.warp.gz.s10",
+      "bytes": 3242475,
+      "sha256": "7ad71406f3ea6745d6b5935c2ed6d35dd5d55065d80c21446742ad00fcb24537"
+    },
+    {
+      "path": "window.warp.gz.s11",
+      "bytes": 2169953,
+      "sha256": "4bb65a9ba38656216adffb43ad7ff0505b4537aed9c821b91cede8bc4c14f815"
+    },
+    {
+      "path": "window.warp.gz.s12",
+      "bytes": 2406257,
+      "sha256": "d601ed046c02dede21ff16d186c9bf75858c5e33251b5cdd4c4045ec5d1f082c"
+    },
+    {
+      "path": "window.warp.gz.s13",
+      "bytes": 930745,
+      "sha256": "acf4fb6d60804b7af94f321fa9ee0d81b40d4bb7e57d437e74ccd875b885ee59"
+    },
+    {
+      "path": "window.warp.gz.s2",
+      "bytes": 8012141,
+      "sha256": "a0ee67120e4c75cf40a1337150bd51537b3af8b864456c94387316cc1e856623"
+    },
+    {
+      "path": "window.warp.gz.s3",
+      "bytes": 5298087,
+      "sha256": "44bb9e268e43dd6c2e973535cb9ab8c5b997c1f0bad46f48f5dcac2145a5fadc"
+    },
+    {
+      "path": "window.warp.gz.s4",
+      "bytes": 5209108,
+      "sha256": "64254f99ca0cb4a965645c3bb3d08e1b5efcc84d010a23c7253fde508d68ae65"
+    },
+    {
+      "path": "window.warp.gz.s5",
+      "bytes": 9919533,
+      "sha256": "dfed98979fe35aee8367557a2deba3a45bd54912d402a75b0edff9d20567c1c0"
+    },
+    {
+      "path": "window.warp.gz.s6",
+      "bytes": 6980035,
+      "sha256": "ac842dc1e61076c7bada1eb621ab72f3161e57af67be971b8d6a8a657c4126cd"
+    },
+    {
+      "path": "window.warp.gz.s7",
+      "bytes": 5792686,
+      "sha256": "612dddac4cb4ca4aff258b7c42b7d0074451fb5b83ea22d9b92fbbd362d78235"
+    },
+    {
+      "path": "window.warp.gz.s8",
+      "bytes": 6604660,
+      "sha256": "c2935bc983924b4d67d98690a1ba78114d027ac2e6ff435e8858cf9ab57b8878"
+    },
+    {
+      "path": "window.warp.gz.s9",
+      "bytes": 818909,
+      "sha256": "62ac99857b0ca4e3e7e2edf454fc661c76602807db7901bcdc7a0a617f938fa9"
+    },
+    {
+      "path": "window.warp.gz.transport.json",
+      "bytes": 2931,
+      "sha256": "3de091573f289b8aec9b0044c68a0c91f95112bcab2640d54f23235a06833f98"
+    }
+  ],
+  "recovery": "Use the retained original producer commands and immutable modules at the author run. Recreate missing ignored artifacts in a fresh run; never fabricate binary bytes or relabel historical source as current main. Original gzip segments must all remain present and authenticate. Relative recipe paths resolve in the runnable entry, not docs.",
+  "qualification": "Existing author-qualified gameplay/FULL/host C-V-N/native/PMU evidence reviewed in coordinator6528; canonical path registration only. No new gameplay or current-main performance qualification."
+}
