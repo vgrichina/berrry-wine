@@ -2826,3 +2826,168 @@ retained source-view/config and pinned Node for `analyze-head.cjs` and the
 fixture scripts. Recovery needs the pinned Git revision, original DLL/assets
 and named module build command in `compile/pre-spawn.json`, not an archived
 source tree or patched game binary.
+
+## GM event-pass stage census (2026-12-15, worker6360)
+
+This investigation concerns compatibility and performance of the original
+Win98 guest inside the emulator. No production fold extension is qualified
+by the synthetic controls below. Evidence lives in
+`scratch/runs/spelunky-gm-test-20261215T6360/`.
+
+The requested prior path `spelunky-gm-test-20261215T6324` does not exist;
+the sealed predecessor is `spelunky-gmtest-20261215T6324`. Its result,
+collector, report and controls were read before changing instrumentation.
+That predecessor stopped during boot: 535 budget stops comprise 258
+fallbacks plus 277 prefix stops, with no TEST tags. Those observations
+remain boot-only; its UNKNOWN termination has not been retried or explained
+by a control-client timeout.
+
+The new source-pinned diagnostic uses published
+`5685a1571bc28afdd52b336aedb069d22503efc5`, including the proper snapshot
+fixes. It changes only `$gmf_cev` in
+`src/10-helpers-delphi-fold.wat`, through an ignored build overlay. The
+production AST is identical after erasing logging; all non-code Wasm
+sections and every other function body are byte-identical. No additional
+guest loads, stores, functions, globals or exports are introduced. The
+executable production module SHA-256 is
+`ee4431e90436261d0421a7c8cb310fc54f93f7922c32f2d508769b809a9bf686`;
+the diagnostic module is
+`2827a53e6c94a1f0ef2f8c6a3fded9a4858f325f01c646d9732cd260484e6abd`.
+Neither lane1-owned functions nor installed game files were edited.
+
+The frames distinguish planned O/M/I/TEST/MT/OT stages, atomic commits and
+exclusive terminal outcomes. A TEST reach may belong to a discarded plan;
+only commit frames charge retired work. Calls are **end + fallback +
+prefix**; stops are **fallback + prefix**, never an additional count of
+calls or plans. Actual `delphi_fold_stat` exports 49–51, 59–61 and 69–71
+provide the three outcomes per entry; 52/53/54 are committed units, middle
+trips and integer reject pairs. Counter 54 does not count every TEST call
+or collision hit. Entry PCs are `0x539bd8`, `0x539c22`, `0x539c62`; normal
+completion resumes at `0x539e14`.
+
+`source-tags.json` identifies every current helper stop: initial badread,
+65536-unit chunk cap, R2 A/B out-of-row, R2 A/B nil, TEST-unmodeled,
+badread at the atomic boundary, and insufficient signed branch budget
+(`budget < committedWork + plannedWork - 1`). TEST-unmodeled means all
+seven integer guards passed; it does not establish collision, precise
+sprite result, nil or NaN. `$gmf_cev` has no direct SMC stop guard. Export
+4 and cache invalidation counters must be observed separately rather than
+inventing an SMC reason for a normal stop.
+
+The single-instance production fixture passes 106 full calls and 10414
+event-pass budget cuts, comparing 10520 fold-off/on endpoint pairs. The
+original sprite getter is installed, not the predecessor's early getter
+stub. Endpoint hashes cover EIP, fixed branch work, registers, lazy flags,
+FPU, live frame and the complete 8 KiB fixture working buffer; this is not
+a complete gameplay-memory/API/present comparison. Six fresh SMC controls
+invalidate event body/TEST/R1/R2/DynArray shapes and require subsequent
+folding to stop. The fixture closes native 0/BOTH_EOF without leaks.
+
+Its 26128 real-export-reconciled calls comprise 376 ends, 18300 fallbacks
+and 7452 prefixes: 25752 distinct stops, of which 19478 are budget, 4646
+TEST-unmodeled and 1628 R2-B-nil. It commits 79531 units and 1862556
+branches. These frequencies are **synthetic**, not gameplay estimates.
+The predecessor's 10534 cuts also included direct-TEST/sparse controls;
+those extra 120 are not relabeled as event-pass cuts here. The framed
+collector passes 171 accounting/negative controls, including malformed
+streams, exact signed budgets and incorrect unit charges. Separate static
+controls detect production branch-charge and atomic-commit mutations.
+Both modules retain separate name-section builds for source attribution.
+
+The retained fresh-boot collector has explicit primary/control
+cancellation, an independent native deadline, actual Worker exit and
+terminate-join observations, and exact asset/module/input pins. A
+candidate-v2 tutorial seed offered by lane6332 is deliberately unused:
+its module hash differs from canonical 5685 and its producer did not
+observe Worker joins. Snapshot metadata and guest memory are not patched
+to manufacture a compatible route. The real capture outcome is recorded
+below only after its own scope closes.
+
+**Authenticated tutorial census:** a new ordinary current-5685 software
+boot reaches the tutorial with the original input route and corrected UP
+pulses. Its 28500:29400 window is an **entry transition**, starting in the
+title hub and ending at terrain/HUD with the jump prompt. Its 397 calls
+are 115 ends + 150 fallbacks + 132 prefixes; 282 stops are 206 budget +
+76 TEST-unmodeled. These counts are not presented as 900 batches wholly
+inside gameplay. The primary/native both exit 0/BOTH_EOF, all four actual
+Worker exits and termination joins are observed, and no process leaks.
+
+The saved `gameplay-diagnostic/END.wasnap` SHA-256 is
+`f67eadcfdbedc0843e893a59c34e6b7ea4c569ce87fecfd84a84ef146bb4a885`.
+A new finite continuation uses that exact snapshot and diagnostic module
+without changing metadata. Its initial readiness check exposed a
+controller race: the server listens before snapshot restoration finishes.
+That scope read batch 0, canceled its own guest with SIGTERM and closed
+native 1/primary 3/BOTH_EOF without leaks. Its endpoint is retired. The
+changed controller waits for the exact snapshot-loaded path/batch marker
+before its first request; a new port/output/scope then completes normally.
+This is a known launcher failure, not another UNKNOWN gameplay termination.
+
+`tutorial-continuation-restored/` measures **29400:29800 entirely in the
+tutorial**. Its start PNG is byte-identical to the producer's final PNG.
+The end retains terrain/HUD and shows a slightly shifted player after
+balanced right/left/jump inputs; this is a short gameplay window, not a
+long traversal or level-completion claim. Actual present counter 4 grows
+4466→4626 (160 presents), and API calls grow 6944651→7186453 (241802).
+The fresh producer accidentally labeled GPS counter 3 as presents; those
+raw files are retained unchanged and that field is explicitly excluded
+from present claims. `counter-schema-correction.json` records the repair.
+
+| Entry | End | Fallback | Prefix |
+|---|---:|---:|---:|
+| 19, outer `0x539bd8` | 15 | 28 | 77 |
+| 20, middle `0x539c22` | 62 | 68 | 2 |
+| 21, inner `0x539c62` | 3 | 13 | 11 |
+| Total | 80 | 109 | 90 |
+
+All nine actual outcome exports reconcile individually, as do units
+453200, middle trips 306652 and integer rejects 786. Thus 279 calls have
+199 distinct helper-call stops, **not** 279 + 109 + 90 stops. Of these, 144 are budget
+(68 fallback / 76 prefix), and 55 are TEST-unmodeled (41 fallback / 14
+prefix). Resume PCs for stopped calls are outer 56, middle 130, inner 13.
+Initial/atomic badread, chunk, both row guards and both nil guards each
+occur zero times in this window. SMC group drops are zero; 80 cache
+invalidation requests and 396 retired invalidations are separately
+observed and are not reclassified as SMC stops.
+
+Planned stage counts are O 153947, M 306816, I/TEST 841, MT 306788 and
+OT 153936. All 841 planner TEST reaches partition into 786 committed integer
+rejects and 55 unmodeled stops. The integer rejects are 687 guard1,
+77 guard2, 19 guard3, 3 guard4; guards5–7 are zero. Other committed units
+are 145908 R1-A-empty/range and 306506 R1-B-empty/range. Exact
+entry/head→next-head transition bins are retained in `analysis.json`;
+no planner transition is counted as another retired unit. A prefix can
+resume at an inner head and encounter the same guest TEST again; these
+are helper attempts, not 841 distinct guest TEST function calls or 55
+distinct precise collision outcomes. Original guest TEST call count is
+not independently measured by this diagnostic. Committed fold
+work is 7223351 branches; the main guest retires 152664336 blocks in this
+window. These are work counts, not time or speedup measurements.
+
+Budget stops discard whole units: 19-branch plans account for 115 stops,
+9-branch plans 22, 28-branch plans 6 and a 20-branch plan 1. Signed
+budgets span 0..88268, with shortfalls 1..20 relative to
+`acc + w - 1`. Raw terminals retain exact budget/acc/work/head/PC tuples,
+including fallback versus prefix. This is measured production behavior;
+neither removing the budget guard nor charging discarded work is exact.
+
+The continuation closes native/primary 0/BOTH_EOF with all four actual
+Worker exits and termination joins, no live owned PIDs, and no deadline
+extension. `closure.json`, `export-check.json`, `stage-summary.json`,
+`census.json`, named Wasm builds, immutable-source audits, original input
+pins and selected screenshots retain the evidence. Native resource
+receipts keep the admission/run minima. Both scopes use maintained native
+supervision, atomic emulator lock pairs and disk-backed evidence.
+
+**No widening is earned.** The 55 real unmodeled TEST helper stops establish
+frequency of encountering the precise sprite/x87 boundary, but do not identify its
+precise outcomes or prove an exact replacement. Existing faithful
+production fixtures establish fallback correctness and causal SMC/budget
+negatives; they do not supply a complete gameplay-memory/API/present
+equivalence proof for a new precise TEST implementation. That remains the
+specific optimization boundary. No full guest-state comparison, quiet
+fixed-work A/B, instructions:u result, V8/SM candidate disassembly or
+speedup is claimed. No Boat box was created: box ID/state/expiry/stop
+receipt are all null. Only this dated note is committed; collectors and
+run-dependent checks remain ignored, with recovery commands in the run's
+`README.md` and `result.json` written last.
