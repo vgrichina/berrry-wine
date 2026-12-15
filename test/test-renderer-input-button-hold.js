@@ -253,6 +253,53 @@ const drainTimer = () => { const t = timers.shift(); if (t) t.fn(); return t; };
   }
 }
 
+{
+  // A window whose thread has completed a native pump waits for the next
+  // native completion after a move, not for a host empty poll. A thread that
+  // always has a due timer (Disciples II's adventure map: a 50 ms callback
+  // timer due again before each frame ends) never completes one, and every
+  // click there waited forever. The press is held at most 250 ms.
+  const at = (msg, x, y) => ({ msg, wParam: msg === 0x0201 ? 1 : 0, lParam: (y << 16) | x, hwnd: 0x10001, mouseX: x, mouseY: y });
+  const r = renderer();
+  r.windows = { 0x10001: { hwnd: 0x10001, _nativeInputPumpCompletion: true } };
+  timers.length = 0;
+  r.inputQueue.push(at(0x0200, 490, 401), at(0x0201, 490, 401), at(0x0202, 490, 401));
+  const m = r.takeInput(null);
+  check('native pump: the move is delivered', m && m.msg === 0x0200 && r._pointerMoves[0x10001].nativePump);
+  fakeNow += 100;
+  check('native pump: no native completion yet, the press waits', r.takeInput(null) === null);
+  const t = drainTimer();
+  check('native pump: the wake is armed for the wait bound', !!t && t.ms === 150, t ? `${t.ms}ms` : 'none');
+  fakeNow += 149;
+  check('native pump: still held just before the bound', r.takeInput(null) === null);
+  drainTimer();
+  fakeNow += 1;
+  const p = r.takeInput(null);
+  check('native pump: a pump that never completes gets the press after 250 ms', p && p.msg === 0x0201);
+  check('native pump: the release is then held as before', r.takeInput(null) === null);
+  drainTimer();
+  fakeNow += 30;
+  check('native pump: then the release', r.takeInput(null)?.msg === 0x0202);
+
+  // A completed native pump still releases the press as soon as the floor allows.
+  const r2 = renderer();
+  r2.windows = { 0x10001: { hwnd: 0x10001, _nativeInputPumpCompletion: true } };
+  timers.length = 0;
+  r2.inputQueue.push(at(0x0200, 20, 20), at(0x0201, 20, 20));
+  r2.takeInput(null);
+  r2._pointerMoves[0x10001].polled = true;  // nativeInputPumpIdle on the window's thread
+  fakeNow += 30;
+  check('native pump: a completed pump does not wait for the bound', r2.takeInput(null)?.msg === 0x0201);
+  check('native pump: deadline for a pending native move is the bound', (() => {
+    const r3 = renderer();
+    r3.windows = { 0x10001: { hwnd: 0x10001, _nativeInputPumpCompletion: true } };
+    r3.inputQueue.push(at(0x0200, 5, 5), at(0x0201, 5, 5));
+    r3.takeInput(null);
+    return r3.inputHoldDeadlineMs() === fakeNow + 250;
+  })());
+  timers.length = 0;
+}
+
 // Use the real renderer and unchanged browser host import closures: each
 // process polls one shared queue with its own HWND ownership predicate.
 {
