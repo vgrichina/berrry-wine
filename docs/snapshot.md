@@ -146,7 +146,7 @@ Every row compared all 25 container chunks except timestamp-bearing META,
 including complete MEMM, all 5,126 mutable globals per instance and all 21
 host parts, both at continuation and round trip. Output PNGs matched.
 Shared-heap comparison recorded the validated physical identity mapping;
-all other state bytes matched exactly. All 36 observed authority/graphics
+all other state bytes matched exactly. All 72 observed desktop/authority
 Workers exited and their terminate Promises joined. The common flags were
 `--no-threads --no-audio --clock=batch --tick-ms-per-batch=25
 --entropy-seed=6344 --batch-size=20000 --screen=1024x768`, with
@@ -156,6 +156,27 @@ gameplay route, run-local handoff patch, or refusal override was used.
 The first attempted second nonshared app, `winmine_wep`, lacked its EXE
 and failed before guest execution; the installed Elasto export qualified
 its replacement.
+
+After the owner-authorized main sync, commit `1cdc14ad9` was published in
+main `9e11f6222`. The complete six-app table above passed again using
+direct main runtime source and a fresh exact-Git main module, SHA-256
+`89b29ae1680bfba060fbf19710dc7b92baf15d57ee2257c1946dc5e99de7eb23`.
+That module has 5,149 mutable globals per instance; all were compared.
+All 72 actual desktop/authority Workers exited and joined. This final
+matrix used no runtime source overlay or handoff patch. The separate
+shared-checkout focused-test module includes pre-existing frozen WAT WIP;
+its distinct hash and read-only Git diff are retained rather than calling
+it the exact published module.
+
+The post-sync two-native-Worker test also exposed an existing completion
+race: `readExports` sent its reply inside the command, before the command's
+finally block cleared its physical busy bit. A receiver could see custody
+`6` while the strict adoption guard requires quiescent custody `2`.
+`guest-worker.js` now publishes that reply after releasing the command lock
+and busy bit. The guard still requires `2`. The 6344 actual-Worker regression
+holds the sender for 100 ms after posting each reply, then runs the maintained
+two-waiter FIFO fixture and all eleven rollback controls. It asserts the
+delay probe actually ran; the old reply ordering is a causal negative.
 
 Focused coverage includes `test-shared-heap-runtime-snapshot-5672.cjs`,
 state transfer 5656, the kernel/REP/global-CS cases, actual native Worker

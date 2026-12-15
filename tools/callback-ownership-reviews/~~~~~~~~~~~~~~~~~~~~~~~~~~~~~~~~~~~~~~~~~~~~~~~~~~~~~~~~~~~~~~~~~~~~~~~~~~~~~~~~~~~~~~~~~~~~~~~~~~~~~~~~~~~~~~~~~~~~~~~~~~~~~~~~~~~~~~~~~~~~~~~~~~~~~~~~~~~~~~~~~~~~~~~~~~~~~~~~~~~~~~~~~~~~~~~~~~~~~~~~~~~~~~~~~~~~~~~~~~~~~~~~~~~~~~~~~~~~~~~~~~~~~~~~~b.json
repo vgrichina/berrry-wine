@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "7f16a07b42f6f9b5c7375a73e883e55a766aea253d446df87d345deca06571a0",
+      "sha256": "773b2151d0c7eae84410e122f046378fe5ed0032206251c5aa685b788d79ec9d",
+      "reason": "6344: readExports publishes its scalar values/sequence reply only after executeCommand finally releases the existing writer lock and busy bit. The single pending reply lives only within that serialized command; it retains no guest memory view, guest callback, function pointer, or transport target beyond the current worker. No guest reentry or yield is added, no callback invocation ownership is granted, and the strict snapshot native-CPU custody=2 guard remains unchanged. Actual native 5700/5716/5728/5740 serial+parallel and 5752 lifecycle/negative suites pass; a real Worker sender held 100ms after posting proves current ordering passes full FIFO+11 rollback cases in both modes while exact old-order source fails physical-custody validation. General callback ownership remains pending."
+    }
+  ]
+}
