@@ -14,6 +14,13 @@
       "baseSHA256": "6a7fd5a40b2c016231108a12293f85fdce8e846d3bccead0702f36776c15d216",
       "sha256": "8b16d7b62a319232ca9f43ec4da5e412fafa49a368af2a6acbbe171ddcbfcbae",
       "reason": "Review 20261214 (elma1-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_sw (Elasto Mania 1.11a shareware from its Wise installer; same presentCap, persistFiles, touchControls and local-manifest shape as elasto_mania). Data-only; no lifetime change. Review 20261214 (win-fit): freecell, peaks, bricks and castle_gm5 gain minDesktop 800x600, little_fighter_2 and retrobattle_gm5 minDesktop 1024x768, the smallest standard desktops their fixed windows fit (window-fit sweep, scratch/runs/20261214T2445Z-win-fit). Data-only; no scheduler, renderer or callback lifetime change. Covered by test/test-min-desktop-fit.js. Review 20261214 (elma2-sw): new LOCAL_CANDIDATE_APPS entry elasto_mania_2_sw (official Elasto Mania II shareware, localFileManifest like elasto_mania); data-only, no DESKTOP_APPS change, no scheduler, renderer or callback lifetime change. General callback ownership remains pending. 2026-12-14 main-session: DESKTOP_APPS shows elasto_mania_sw (1.11a shareware) instead of the registered elasto_mania, which moves to LOCAL_CANDIDATE_APPS; registry data only, no callback lifetime change. 2026-12-14 release-elma: captain_claw_demo, spelunky_classic, cave_story, icy_tower, deus_ex_demo and little_fighter_2 move from DESKTOP_APPS to LOCAL_CANDIDATE_APPS (postponed by the owner 2026-12-14); elasto_mania_sw stays on the desktop. Registry list data only, no callback lifetime change."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f6ac09f112be409a1c8fc1cb13b7f53645af39186d4196cf1773e248c53ad421",
+      "sha256": "532c1848a6f1ae4517d4ab4d6e002af554e973050ef7b3c6bf34dfa40f37220c",
+      "reason": "2026-12-14 release-elma: WasmHost.stop() reads the input-idle scalar only when the SharedArrayBuffer global exists. On a page that is not cross-origin isolated the bare instanceof threw a ReferenceError and aborted every stop(), so a failed launch never showed its error card (test-web-direct-launch 5 FAILs). Guard only; same read, same order, no callback, frame, scheduling or lifetime change."
     }
   ]
 }
