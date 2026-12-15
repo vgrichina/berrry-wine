@@ -3259,3 +3259,99 @@ labeled failures, followed by a fresh successful scope. All final scopes have
 native exits, both EOFs and no leaks; these fixtures create no Workers.
 No fresh gameplay qualification, cheaper mixer implementation, performance
 measurement or speedup is claimed. No Boat box was created.
+
+## 2026-12-15 GM precise TEST6380 — original pixel boundary; prefix remains experimental
+
+Run: `scratch/runs/spelunky-precise-test-20261215T6380/`. Guest instruction,
+input and memory analysis here implements compatibility/performance of the
+original game inside this Windows 98 emulator. No optimization was landed.
+
+Three successful original-input probes restore the exact source5685 diagnostic
+module `2827a53e6c94a1f0ef2f8c6a3fded9a4858f325f01c646d9732cd260484e6abd`
+and its matching `f67eadcf…885` snapshot; no metadata relabeling or snapfix.
+Each covers tutorial **29400:29800**, with API delta241802, actual presents160
+and retired work152664336. Each has primary/native0, both EOFs, and four actual
+Worker exits and terminate-promise joins. The corrected controller waits for
+the exact loaded snapshot path and batch before its first control request.
+Start/end PNGs were inspected: the tutorial terrain/HUD4/0/2/$0 remains, with
+small player displacement after balanced right/left/jump inputs. This is not a
+long traversal. Value probes disable uop/chaining: these are path/work counts,
+never host timing or instruction measurements.
+
+The 55 prior helper-stop attempts revisit **14 original precise TEST calls**.
+Both sprite overrides are -1; A's sprite IDs are `0x11` (3), `0x56` (4),
+`0x333` (7), with frame counts1/1/6; B is `0x450`, count1. All getters return
+valid nonempty sprites, and all14 actual TEST/caller results are AL1. Thus
+integer-guard success cannot become a native false reject. Seven original
+code spans were authenticated against the PE before/after execution; snapshot
+bytes additionally authenticate the complete mask body and its original
+`0x4033f4..0x4034c5` and `0x4238e8..0x42391f` math helpers.
+
+Corrected **function-entry** probes show ten horizontally mirrored A masks
+(xscale-1, all other scales+1), four identity cases, and zero angles throughout.
+The original path reaches the transformed mask branch `0x48a69f` ten times,
+the identity pixel-hit branch `0x48a67f` four times. Inside these TEST calls it
+invokes the original floor wrapper616 times, including588 in the mask body.
+From TEST's sprite-path entry `0x4ad228` to caller `0x539c94` it retires6459
+work units;6235 follow the first x87 instruction `0x4ad280`;5801 run from mask
+entry `0x48a4f0` to the caller. Isolating the actual mask body reproduces5773
+units, exactly two fewer per call than mask-entry-to-caller. These counts do
+not establish a CPU saving or a bound on host cost.
+
+The retained **original-body causal control** uses all14 captured minimal
+mask inputs and genuine original mask/math code. Original pixels return AL1
+in all14; clearing A's pixels or B's pixels alone returns AL0 in all28
+controls with geometry unchanged. In a separate state control initialized at
+each captured CW with an empty FPU, all14 original-input calls modify stack
+scratch and nine modify retained raw x87 image bytes. This is a pixel/state
+causal test, not full production-state equivalence. An integer-only collision
+answer or an AL-only shortcut omits observable original work and state.
+
+Actual implementation work is retained as `prefix-candidate.cjs`, a WAT
+source overlay changing **only `$gmf_cev`**. Both candidate module audits prove
+all other bodies, non-code sections, functions/globals and layout unchanged.
+The candidate handles only initial inner-entry21, no prior committed unit,
+negative sprite overrides and valid nonempty authenticated original getters.
+It commits the original seven stack words, registers and lazy flags, charges
+35 original branches, and resumes **before** the first x87 load. It never
+fabricates a precise result, executes an event early, or retires speculation.
+
+The genuine production-fold fixture uses original getter26/TEST363 bytes,
+not the old getter stub. Corrected isolated event-mask32 tests pass105 pairs
+(all budgets1..35 for the three observed sprite IDs), with three real native
+prefixes.315 additional pairs cover NaN coordinates, empty/full FPU stacks,
+stack/table and stack/sprite aliases, sparse-page straddles, unmapped data,
+and post-decode guest SMC of getter/TEST. Another35 fault-stop pairs include
+nine actual unmapped-access traps and zero native prefixes. Raw stack bytes,
+working data, registers/flags and FPU metadata are compared at every cut.
+The original module meaningfully fails the required-native-prefix control.
+
+The unguarded candidate meaningfully fails an alias control: original CALL
+writes return address `0x4ad237` into a table slot at S-28 **before** the
+getter reads it, so original EDI becomes `0x4ad237` while the candidate keeps
+`0xa03800`. The guarded candidate refuses this case after physical backing
+checks. Those19 extra translation checks remain unmeasured. Even before
+that cost, this prefix covers at most490 guest work units in the observed
+window and leaves the actual precise body intact. It is not a full precise
+TEST extension and has no qualified profitability evidence. No claim is made
+that a future exact mirrored-mask fold is impossible.
+
+Failures remain explicit: first probe initialization failed before gameplay;
+the first body observer exhausted its bound by recording unrelated global
+floor calls. Both scopes closed and their endpoints were retired; fresh
+scopes corrected each cause. A conservative RAM admission refused another
+control before launching a child. Broad Delphi tests with `--stub-host`
+report the same240 LStrCmp memory-route failures on unchanged original and
+candidate modules; this is not a passing regression suite. The initial
+mask127 budget10 raw-stack failure precedes the new prefix and belongs to
+the existing R2 fold; the isolated event-only controls do not hide that limit.
+
+Only this dated note is published. Candidate code remains ignored WIP with
+recovery/configuration hashes in the run. There is no candidate gameplay
+whole-guest-byte/API/presents equivalence, quiet instructions:u A/B/null,
+V8/SpiderMonkey native capture, full-build qualification, or performance win.
+The full-build/native-capture phase was deferred once the prefix was judged
+unqualified; no code commit is made. The pinned Node24 caller check passes.
+No Boat box was created (id/state/expiry/watchdog/stop receipt all null).
+The predecessor6360 rejected final-seal/temporary-cleanup compound remains
+untouched and unreconstructed; this run records only its own evidence.
