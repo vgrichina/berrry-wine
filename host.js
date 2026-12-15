@@ -5996,7 +5996,11 @@ class WineAssembly {
     // Retain only the final scalar for still-open parent references. This is
     // read from guest memory before the endpoint/Worker/memory retirement;
     // no late reply can publish readiness into a replacement process.
-    if (this.memory?.buffer instanceof SharedArrayBuffer && typeof RegionMap !== 'undefined')
+    // A page that is not cross-origin isolated has no SharedArrayBuffer
+    // global at all; naming it there throws and aborts every stop() (a
+    // failed launch never showed its error card).
+    if (typeof SharedArrayBuffer !== 'undefined' &&
+        this.memory?.buffer instanceof SharedArrayBuffer && typeof RegionMap !== 'undefined')
       this._processObject.inputIdleState = Atomics.load(new Int32Array(
       this.memory.buffer, RegionMap.BASE.INPUT_IDLE_STATE, 1), 0);
     const primaryThread = this._processObject.mainThread;
