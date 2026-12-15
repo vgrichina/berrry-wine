@@ -734,7 +734,7 @@ ship (`test/test-deploy-ready-games-20261214.js`). The files stay ignored by git
 |---|---|---|
 | `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Monolith's promotional demo; publishing it is the owner's decision. |
 | `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
-| `elasto_mania` | `candidates/elasto-mania/` | Registered 1.0 (archive.org `elmav10`), not the shareware; no redistribution right found (the corpus entry). Publishing it is the owner's decision; `elasto_mania_sw` (section above) is the redistributable 1.11a shareware. |
+| `elasto_mania_sw` | `candidates/elasto-mania-sw/` | The 1.11a shareware (section above): its `Readme.txt` lets anyone distribute it unchanged. It replaced the registered 1.0 (`elasto_mania`, archive.org `elmav10`, no redistribution right) on the desktop by the owner's decision 2026-12-14; the registered build stays a local fixture and never ships. |
 | `cave_story` | `candidates/cave-story/` | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
 | `icy_tower` | `candidates/icy-tower/installed/` | Free Lunch Design freeware; its installed readme encourages distribution. |
 | `deus_ex_demo` | `candidates/deus-ex-demo/installed/` | Its `license.int` permits private use only and grants no redistribution right (the Deus Ex row above); publishing it anyway is the owner's decision. |
