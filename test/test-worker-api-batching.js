@@ -224,6 +224,14 @@ assert.deepStrictEqual(orderMessages.map(m => m.t), ['calls', 'rpc'],
   assert.deepStrictEqual(new GuestThreadHost({ memory, sigs: sigs2,
     hostImports: { check_input_token: Object.assign(() => 0, { constantResult: 0 }), check_input_hwnd: () => 0 } })
     .constantImports, { check_input_token: 0 }, 'GuestThreadHost forwards only marked imports');
+  // cs_released: a GuestThreadHost is its ThreadManager's workerBackend, where
+  // criticalSectionReleased answers 0 without looking, so the Worker answers it.
+  assert.deepStrictEqual(new GuestThreadHost({ memory, sigs: sigs2,
+    hostImports: { cs_released: () => 1, check_input_hwnd: () => 0 } })
+    .constantImports, { cs_released: 0 }, 'GuestThreadHost answers cs_released in the Worker');
+  const { ThreadManager } = require('../lib/thread-manager');
+  assert.strictEqual(ThreadManager.prototype.criticalSectionReleased.call({ workerBackend: {} }, 0x1234), 0,
+    'a worker-backed ThreadManager never hands a released section to a cooperative waiter');
 }
 
 // get_window_client_size / get_screen_size share that cache and rule. A live

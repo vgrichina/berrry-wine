@@ -14,6 +14,13 @@
       "baseSHA256": "262310c5e53bff379d3d54bf1c0d3b58fc2cee464493d55a37dfb9e21e104ab7",
       "sha256": "3481cf88c2041d5f19315d8249ed9c80c46058725d94487a854cb0b82eeb90e2",
       "reason": "Review 20261214 (94aa1d323): a button press that follows a pointer move waits at most 250 ms for the window thread to find its queue empty (Disciples II map: a 50 ms always-due timer kept the queue non-empty, so clicks waited forever). Input ordering only; no scheduler, renderer or callback lifetime change. Covered by test/test-renderer-input-button-hold.js. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "d4377587ade78c9008ae322e002d9eead10cb3298427d59e520b7d04a03c8ec6",
+      "sha256": "ba25bea1117401b433abf6633a4646fc767eb5f8ddca0d00c420a7f2e312aa1c",
+      "reason": "Review 20261214 (h3-pacing): GuestThreadHost lists cs_released as a constant import (0), so a guest Worker answers LeaveCriticalSection's handoff check itself. Every guest it runs belongs to a ThreadManager whose workerBackend is that host, where criticalSectionReleased already returned 0 without looking; the page round trip only cost time (Heroes III Threads main: ~3,000/s). No guest-visible result, scheduler, renderer or callback lifetime change. Covered by test/test-worker-api-batching.js. General callback ownership remains pending."
     }
   ]
 }
