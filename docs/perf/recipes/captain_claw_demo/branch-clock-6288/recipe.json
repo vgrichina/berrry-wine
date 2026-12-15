@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-measurement",
+  "app": "captain_claw_demo",
+  "commit": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "sourcePatch": {
+    "path": "source.patch",
+    "sha256": "b271ac3689d5bc0cec4eed78e9cff8540f19ab8ae87d726f968b9d23b79f5a05"
+  },
+  "batch": {
+    "requested": 1500,
+    "slide": 0,
+    "actual": 1500
+  },
+  "input": {
+    "path": "input.json",
+    "sha256": "d675de81bbd0687e4009d607abbe2471ed205edb6fa1b153acafd899d13c4b34"
+  },
+  "snapshot": {
+    "path": "S.wasnap",
+    "sha256": "ccccacd619e0085c10582d669f47213c4ab17f04a0f2656d64ca2eb062c133f6"
+  },
+  "wasm": {
+    "path": "module.snapshot.wasm",
+    "sha256": "5321ca17c1ec9b6616f8af7ab1a835db6837503d59211ad6816bf11455e81bc8"
+  },
+  "replay": {
+    "path": "window.warp.gz",
+    "sha256": "1fa9692ac83972432754eb5fc77924011ce795c0d7dd0a64f8098f7fc02be7db"
+  },
+  "evidence": {
+    "path": "capture.json",
+    "sha256": "f3fd8794ab1b6c5932dfa5b3732cbf2d04983cf789db6e8967711dd90c1545d6"
+  },
+  "work": {
+    "startBatch": 1500,
+    "endBatch": 1540,
+    "replayCalls": 320,
+    "guestMilliseconds": 8609,
+    "presentedFrames": 58,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "replayTransport": {
+    "compression": "gzip",
+    "manifest": {
+      "path": "window.warp.gz.transport.json",
+      "sha256": "89e495b70d3fd00a067d8f2bf1b657e25aa53b178e54599225ae7b077df74d02"
+    },
+    "maxSegmentBytes": 134217728,
+    "cpuScope": "engine-process"
+  }
+}

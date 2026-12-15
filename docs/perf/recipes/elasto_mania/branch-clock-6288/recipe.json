@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-measurement",
+  "app": "elasto_mania",
+  "commit": "09cf3d1f5e4c91e88f5df41e8f1cba50e1b2ee4b",
+  "sourcePatch": null,
+  "batch": {
+    "requested": 1051,
+    "slide": 0,
+    "actual": 1051
+  },
+  "input": {
+    "path": "input.json",
+    "sha256": "dd8151aae02d892c087c920ae71569152a39cc2fb3e4357000a5615879a351d0"
+  },
+  "snapshot": {
+    "path": "S.wasnap",
+    "sha256": "48f109c8d2c0e7305e6b4b3296ccf9119684b12214f1141dc6ef81b268fefefa"
+  },
+  "wasm": {
+    "path": "module.snapshot.wasm",
+    "sha256": "5321ca17c1ec9b6616f8af7ab1a835db6837503d59211ad6816bf11455e81bc8"
+  },
+  "replay": {
+    "path": "window.warp.gz",
+    "sha256": "f1676cf8e4b81d64e7ce6fcf419f590275393c2f63bf5352dedb4658574fae40"
+  },
+  "evidence": {
+    "path": "capture.json",
+    "sha256": "4bbcab3c62991c8b72966ef8f1a818a881f2c3e1f7ea7cdf86d878da8ef34029"
+  },
+  "work": {
+    "startBatch": 1051,
+    "endBatch": 1291,
+    "replayCalls": 240,
+    "guestMilliseconds": 7619,
+    "presentedFrames": 219,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "replayTransport": {
+    "compression": "gzip",
+    "manifest": {
+      "path": "window.warp.gz.transport.json",
+      "sha256": "1e83aef720877676042b94a87f3f1ece47b16c2207d3fbc3434a4f4502756b81"
+    },
+    "maxSegmentBytes": 134217728,
+    "cpuScope": "engine-process"
+  },
+  "windowPolicy": "active-100-presentations-v1"
+}
