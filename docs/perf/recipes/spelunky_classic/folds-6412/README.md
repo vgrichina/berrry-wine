@@ -1,0 +1,27 @@
+# spelunky_classic: CPU6412 gameplay preparation (2026-12-15)
+
+This retained route earned a gameplay snapshot on Git `4bb8cd7f4ef55c45a031dace37a287e4f5df6d1b`. It is a `game-preparation` recipe: the short assay is outside the canonical measurement-window policy. It must not be registered or reported as a canonical CPU measurement. The prototype was rejected; no speedup is enabled.
+
+`input.json` is the exact route object used by CPU6412. The Classic tutorial window is standing animation after walk/jump/whip input; HD is the earned cave gameplay screen after the recorded actions. Inputs occur before the save. Do not infer physical browser FPS from replay batches or presents.
+
+To re-earn on current main, first build with Node24 and the build lock while all three emulator slots are free. Reserve all three slots for snapshot/recording work, admit only with at least 4500 MiB available RAM and sufficient measured disk headroom, supervise with finite primary/cleanup deadlines, and keep the 2500 MiB/1.5GB floors. Do not compile alongside guests. Run from the repository root with the registered local binaries present:
+
+```js
+// Invoke this inside the finite native supervisor and emulator-slot custody.
+const fs = require('fs');
+const { spawnSync } = require('child_process');
+const r = JSON.parse(fs.readFileSync('docs/perf/recipes/spelunky_classic/folds-6412/input.json'));
+const out = 'scratch/runs/REPLACE-WITH-FRESH-ID';
+const args = ['tools/snapshot-verify.js', '--out=' + out,
+  '--at=' + r.at, '--k=' + r.k, '--timeout=850', '--', ...r.flags,
+  '--uop-opt=0x666ffdb7', '--no-build', '--wasm=build/wine-assembly.wasm',
+  '--input=' + r.events, '--max-seconds=800'];
+const result = spawnSync(process.execPath, args, { stdio: 'inherit', timeout: 900000 });
+if (result.error || result.signal || result.status !== 0) process.exitCode = 1;
+```
+
+This earns a **new** current-main result. Record the actual source/module/media/input hashes, snapshot verdict, PNG and full state; do not relabel it as reproduction of the 6412 module. No source patch, old-snapshot fingerprint rewrite or translation reset is implied. `test/binaries/SOURCES.md` gives media sources; original game binaries remain local.
+
+Exact 6412 recovery uses `scratch/runs/spelunky-cpu-20261215T6412/`: `verify-classic-default-control/verdict.json` names the stock-control snapshot, `replay-plan.json` pins complete gzip WARP segments and prepared modules, and `candidate-chain-archive.json` plus `owned-supporting-code-archive.json` identify rejected source patches. The earned stock-control WASNAP remains in `verify-classic-default-control/S.wasnap`. `quiet-production-archive.json` and `recovered-stock-production-archive.json` record exact gzip recovery for completed benchmark productions; verify each original production pin before analysis. These ignored binaries/evidence are not in Git. If they are pruned, use this route to re-earn new artifacts and qualify them afresh.
+
+Each original capsule requires own-source FULL 512 MiB/originalGHASH and all mutable globals through complete END, including trailing writes after MARK. Cross-source comparison additionally checks the full guest projection, register/FP images, HOST, complete API sequence, actual per-instance Win32 thread work, presents and PNG. Compiler/private-store differences and raw step bounds are retained; they are not counter-reset or blanket-inertness exemptions. Classic's active music instance is Win32TID3/internal2; HD's active audio instance in this route is Win32TID2/internal1.

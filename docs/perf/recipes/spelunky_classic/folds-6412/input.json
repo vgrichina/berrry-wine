@@ -1,0 +1,13 @@
+{
+  "flags": [
+    "--app=spelunky_classic",
+    "--d3d9-gps=software",
+    "--screen=1024x768",
+    "--batch-size=100000",
+    "--branch-clock",
+    "--entropy-seed=6412"
+  ],
+  "events": "21000:keydown:13,21020:keyup:13,22020:keydown:13,22040:keyup:13,25040:keydown:37,27200:keyup:37,27560:keydown:38,27800:keyup:38,28300:keydown:39,28310:keydown:90,28320:keyup:90,28340:keyup:39,28345:keydown:88,28350:keyup:88,28350:keydown:37,28360:keydown:90,28370:keyup:90,28390:keyup:37,28395:keydown:88,28399:keyup:88,28400:keydown:39,28410:keydown:90,28420:keyup:90,28440:keyup:39,28445:keydown:88,28450:keyup:88,28450:keydown:37,28460:keydown:90,28470:keyup:90,28490:keyup:37,28495:keydown:88,28499:keyup:88,28500:keydown:39,28510:keydown:38,28513:keyup:38,28520:keydown:38,28523:keyup:38,28530:keydown:38,28533:keyup:38,28540:keydown:38,28543:keyup:38,28550:keydown:38,28553:keyup:38,28560:keydown:38,28563:keyup:38,28570:keydown:38,28573:keyup:38,28580:keydown:38,28583:keyup:38,28590:keyup:39,29100:keydown:39,29110:keydown:90,29125:keyup:90,29140:keyup:39,29145:keydown:88,29155:keyup:88,29200:keydown:39,29210:keydown:90,29225:keyup:90,29240:keyup:39,29245:keydown:88,29255:keyup:88,29300:keydown:39,29310:keydown:90,29325:keyup:90,29340:keyup:39,29345:keydown:88,29355:keyup:88",
+  "at": 29400,
+  "k": 40
+}

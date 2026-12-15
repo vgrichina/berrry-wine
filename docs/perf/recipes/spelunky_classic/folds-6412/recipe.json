@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "spelunky_classic",
+  "commit": "4bb8cd7f4ef55c45a031dace37a287e4f5df6d1b",
+  "limitations": [
+    "Earned branch-clock gameplay snapshots pass tools/snapshot-verify.js in CPU6412. input.json retains the actual flags, key events and save/window batches. README.md describes recovery and fresh qualification.",
+    "Complete-END source-isolated stock/common C/V captures pass own-source FULL 512 MiB/originalGHASH/all 5149 prepared mutable globals per instance; cross-source guest bytes, architecture, HOST, APIs, presents and PNG agree after explicitly audited translation-store projection. Raw private/global inequalities remain in evidence.",
+    "The retained assay has 40 batches and 18 authentic presentations. It does not satisfy the canonical perf-suite measurement-window policy. This is a preparation recipe, not an accepted canonical game-measurement or release promotion.",
+    "Fold-in-uop/chain-only-retirement prototype is rejected for insufficient common-control main-thread gain and Classic whole-window regression. No optimization or hash-policy change is enabled by this recipe.",
+    "Evidence/recovery: scratch/runs/spelunky-cpu-20261215T6412/; source pin identifies inspected source, never an assertion that today's physical build module has that identity. Re-earn and record new identities when using current main."
+  ]
+}

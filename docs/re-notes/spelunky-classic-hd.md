@@ -398,3 +398,41 @@ saturated in every hold (944-960 ms/s), so HD is guest-CPU bound at about
   - Uop support for `fs:` movs, `rep ret` and the scalar SSE moves and
     conversions.
   - Measure `--uop-icall` on the bytecode loop.
+
+## CPU6412 fold/return prototype (2026-12-15; rejected)
+
+The prototype is unlanded. Fresh branch-clock HD gameplay snapshots pass
+same-source save/restore verification, and complete-END C/V captures preserve
+fixed work, complete APIs, presents, PNG, HOST and register/FP state, plus the
+full nonprivate guest projection. Own-source FULL memory/original GHASH and
+all prepared mutable globals pass. Raw cross-source translation/global
+inequalities are retained; this is not raw whole-state equality or a change
+to the published hash policy.
+
+The 213,550..214,550 window has 3,933,486 main blocks, 5,012 APIs and five
+presents. It executes **zero Delphi fold services**: its candidate lever is
+retention of poor return landings. Main is actual Win32 TID 1. Active audio is
+TID 2/internal 1 (3,452,276 blocks); timer TID 3/internal 2 performs 200 blocks.
+Classic differs: its active music is Win32 TID 3/internal 2. Audio is never
+credited as main-thread improvement.
+
+On the quiet box, source-isolated same-mask C/V/N medians show **−0.1325%
+main instructions and −0.1225% whole-window instructions**. Three interleaved
+repetitions and nulls are retained. The second variant main repetition is
++0.7281% against its paired control; C/N whole-window peak-to-peak spread is
+0.6855%. This is insufficient evidence of a material gain. Classic's
+source-isolated whole window regresses +2.1258%, so the two-game candidate is
+rejected. Stock-control HD PMU was never started after the local driver hit
+its disk guard; no 72-sample complete-matrix claim is made. The already
+submitted Classic stock batch was recovered by files only. All unique box
+evidence was verified before `bx_gkdakd8j` was archived at 09:44:51 UTC
+(stop `stop_c8580db5cd743e78`, expiry 10:22:09).
+
+These are short headless fixed-work assays, not a browser FPS result. The
+roughly 22 browser fps/main-CPU bottleneck above remains unresolved. Prepared
+V8/SpiderMonkey native captures and negative arms are retained. See the dated
+CPU6412 section in [the Classic note](spelunky-classic.md), the reusable
+[HD preparation recipe](../perf/recipes/spelunky_classic_hd/folds-6412/README.md),
+and ignored run `scratch/runs/spelunky-cpu-20261215T6412/`. The recipe remains
+`game-preparation`; five presents do not satisfy the canonical measurement
+window. No optimization or private-hash-policy change is enabled.

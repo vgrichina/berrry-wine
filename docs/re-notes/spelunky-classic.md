@@ -3628,3 +3628,142 @@ a second in Threads mode. `$window_handle_valid` asked the renderer
 the host call eagerly. Fixed: box Chrome gameplay went from 254 to 157
 blocking calls/s and from 99 to 26 ms/s of Worker wait
 ([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
+
+## Fold heads and return landings, CPU6412 (2026-12-15; rejected)
+
+**The fold-service/return-retention prototype is rejected. No optimization or
+hash-policy change is enabled.** The source-isolated Classic comparison
+increased whole-window instructions by 2.126%, despite a 0.233% main-thread
+reduction. HD's main-thread reduction was only 0.133%, with a slower second
+variant repetition. These short gameplay assays do not establish a material
+two-game CPU improvement or a browser frame-rate gain.
+
+### Which control failed in 6332
+
+The earlier warmed, source-isolated synthetic control was valid: median
+instructions were 3,522,055,109 for C, 3,642,752,791 for V and 3,522,052,484 for
+N. **The candidate regressed +3.42691066%; the control did not fail.** That
+candidate's helper-program entry did not exercise an actual uop CALL → folded
+helper → uop RET chain. Its separate tutorial off/on/off comparison used the
+same candidate source, so could not isolate a source change, and failed the
+strict MARK check on a trailing `SERVICE_CLOCK+16` byte. Neither result is
+imported as a proven optimization. CPU6412 observes complete WARP END,
+including writes after MARK; the old mismatch remains a failure.
+
+### Implemented and tested, then left unlanded
+
+The new prototype admits a validated Delphi/GML helper head as a uop service
+program. A partial helper returns its precise continuation. An untouched
+decline has a distinct sentinel and executes the original first-instruction
+fallback once, avoiding repeated admission. Poor threaded-entry programs that
+have chain heat retain their covered code for CALL/RET, while their threaded
+entry is disabled. A sign marker in the strike field distinguishes these
+programs; counters and strike history are retained. The existing heat field
+also includes compiler links, so it is not an exclusive count of executed
+returns. Code guards, generation/stamp checks and SMC invalidation remain.
+This is emulator compatibility/performance work; original helper bytes and
+memory/input analysis are confined to the emulated guest.
+
+Fixtures passed 17,418 helper cases/cuts and 2,456 FP, partial-body,
+malformed-type and guest-write cases. A real indirect CALL → CopyRecord → RET
+fixture is old-code RED/new-code GREEN, including retirement after 256
+threaded entries, subsequent return chaining, exact guest architectural state
+and SMC invalidation. Twenty access/fault cases include nine actual unmapped
+traps and recovery. COM (60 pairs) and production Send frame-method (108
+pairs) boundary checks retain raw step inequalities. They prove exercised
+boundaries, not blanket inertness of `$steps`. Published NaN and FTOL
+scratch/flags fixes remain unchanged and pass their regression tests.
+
+### Actual two-game evidence
+
+All prototype modules and replay dependencies derive from Git
+`4bb8cd7f4ef55c45a031dace37a287e4f5df6d1b`, with source/module/media/input
+hashes retained in the ignored run. Both games earned fresh branch-clock
+snapshots with `tools/snapshot-verify.js`, for common-mask C/V and separate
+stock controls. No old snapshot fingerprint repair was used. Six complete
+captures and four common/stock cross-source comparisons passed the exercised
+contracts: same fixed work, complete API sequences, presents, PNG, HOST state
+(with an audited shared-reference bijection), register/FP images and every
+nonprivate byte of the 512 MiB guest projection at start and END. Each capsule
+also passes own-source FULL memory/original GHASH and all **5,149 prepared
+mutable globals per instance** through END. The raw module has 5,148 mutable
+globals; preparation adds one.
+
+This is **not raw cross-source 512 MiB/all-global equality**. Translation
+stores and compiler globals differ; Classic also retains differences in
+`$ip`, `$ea_temp` and raw `$steps`, whose real readers are inventoried. No
+counter was reset and no field was declared universally unobservable. The
+private-store diagnostics and prototype recorder changes are archived, not
+landed as a new acceptance policy.
+
+The quiet box used three interleaved C/V/N repetitions of `instructions:u`
+for each measured scope, actual perf 6.8 with authorized sudo and five-byte
+ACK, and at least 99.99% counter running time. Negative percentages mean
+fewer instructions. All accepted samples, including HD's modes, are retained.
+
+| Game/control | Whole window V/C | Main Win32 TID 1 V/C | Main null/C |
+|---|---:|---:|---:|
+| Classic, same explicit `0x766ffdb7` | +2.1258% | −0.2332% | +0.0026% |
+| HD, same explicit `0x766ffdb7` | −0.1225% | −0.1325% | +0.0390% |
+| Classic, stock C `0x666ffdb7`, V `0x766ffdb7` | −3.4319% | −0.8376% | +0.0104% |
+
+The stock Classic arm combines activation of the existing DFOLD bit with the
+new source. Its apparent improvement cannot rescue the isolated source
+regression. HD's stock PMU batch never started. HD whole-window C/N
+peak-to-peak spread is 0.6855%, and its second V main repetition is +0.7281%
+against its paired C; no outlier is discarded.
+
+Classic's 29,400..29,440 window contains 15,903,287 main blocks, 27,182 APIs
+and 18 presents. Its active music instance is **Win32 TID 3/internal 2**,
+with 11,418,400 blocks, 273 APIs and no presents. The historical inactive
+instance bearing the same TID is separately identified. Main uop blocks rise
+from 5,784,840 to 12,433,263 in the common comparison, but that coverage is
+not a material CPU win. Music uop entries rise from 638,235 to 813,585 while
+uop blocks fall slightly; retaining poor landings introduces churn. HD's
+213,550..214,550 window has 3,933,486 main blocks, 5,012 APIs and five
+presents; it executes **zero DFOLD services**, so tests return retention only.
+Its active audio is TID 2/internal 1; timer TID 3/internal 2 performs 200
+blocks. The main measurement suspends nested other-TID work instead of
+reporting audio as main CPU.
+
+Prepared named twins preserve measured standard module sections. Native V8
+and SpiderMonkey captures are retained, including Node 24's actual measured
+V8 version. Node 24 uop-run code grows 17,856→17,920 bytes, fold dispatch
+2,240→2,688, and threaded entry 9,856→10,304; return-retention checks also
+add entry work. This supports investigating transition/admission cost rather
+than equating fewer dispatch boundaries with a speedup. It is not a
+cross-engine timing result or a laptop ARM measurement.
+
+### Scope closure and reuse
+
+The local quiet driver hit its disk guard at 09:29:44 UTC. I missed that
+closure while reading completed progress files and corrected the earlier
+“still running” report. Two 18-sample common batches had verified backcopies
+and command receipts. A fresh **files-only cleanup** recovered the completed
+18-sample Classic stock batch, with every manifest SHA/length and native
+engine closure checked; its original command receipt is unavailable. Thus
+54 samples are retained, not the intended 72. No old command endpoint was
+queried, no cancelled benchmark was resumed, and HD stock remains unmeasured.
+The original child watchdog was also swept by native supervision; the server
+TTL remained its backup. The cleanup watchdog was launched independently.
+After all unique evidence was verified locally, owned box `bx_gkdakd8j` was
+archived at **09:44:51 UTC**, before its 10:22:09 expiry, with completed
+stop receipt `stop_c8580db5cd743e78`.
+
+Earlier failed capture/deadline/resource scopes and three build-loader inventory
+failures remain recorded. The final Node 24 locked full build on pinned main
+`09b71d87342b4eadb58c032db3757ed2259963b8` passes, as do the preparation
+schema checks and existing NaN (default/optimized) and FTOL regressions.
+Neither a frozen 6360 action nor a failed runtime
+endpoint was reconstructed. Prototype source and supporting-code patches are
+retained with hashes; all owned supporting-code changes were removed, and
+production WAT was never replaced. Evidence and recovery live in
+`scratch/runs/spelunky-cpu-20261215T6412/`, especially
+`quiet-bounded-negative-distribution.json`, the four gameplay comparison
+reports, `prepared-native-review.json` and `stop-receipt.json`.
+
+The reusable [Classic preparation](../perf/recipes/spelunky_classic/folds-6412/README.md)
+and [HD preparation](../perf/recipes/spelunky_classic_hd/folds-6412/README.md)
+retain earned routes and recovery instructions. They deliberately remain
+`game-preparation`: these 18/five-present windows do not meet the canonical
+measurement-window policy. Re-earn current-main identities before reuse.
