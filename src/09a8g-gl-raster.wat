@@ -5348,6 +5348,31 @@
  (local $i i32) (local $sc i32) (local $dc i32) (local $sa i32) (local $da i32) (local $n i32) (local $out i32)
  (local.set $sa (i32.shr_u (local.get $src) (i32.const 24)))
  (local.set $da (i32.shr_u (local.get $dst) (i32.const 24)))
+ ;; Complementary alpha weights keep each packed u16 lane <= 65025.
+ ;; With rounding, n <= 65152 and n+1+(n>>8) <= 65407: no lane carry.
+ ;; The shift/add identity divides each lane by 255 exactly, including alpha.
+ (if (i32.and (i32.eq (local.get $sf) (i32.const 5))
+              (i32.eq (local.get $df) (i32.const 6))) (then
+  (local.set $da (i32.sub (i32.const 255) (local.get $sa)))
+  (local.set $sc (i32.and (local.get $src) (i32.const 0x00ff00ff)))
+  (local.set $dc (i32.and (local.get $dst) (i32.const 0x00ff00ff)))
+  (local.set $n (i32.add (i32.const 0x007f007f) (i32.add
+   (i32.mul (local.get $sc) (local.get $sa))
+   (i32.mul (local.get $dc) (local.get $da)))))
+  (local.set $out (i32.and (i32.shr_u
+   (i32.add (i32.add (local.get $n) (i32.const 0x00010001))
+    (i32.and (i32.shr_u (local.get $n) (i32.const 8)) (i32.const 0x00ff00ff)))
+   (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $sc (i32.and (i32.shr_u (local.get $src) (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $dc (i32.and (i32.shr_u (local.get $dst) (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $n (i32.add (i32.const 0x007f007f) (i32.add
+   (i32.mul (local.get $sc) (local.get $sa))
+   (i32.mul (local.get $dc) (local.get $da)))))
+  (return (i32.or (local.get $out) (i32.shl
+   (i32.and (i32.shr_u
+    (i32.add (i32.add (local.get $n) (i32.const 0x00010001))
+     (i32.and (i32.shr_u (local.get $n) (i32.const 8)) (i32.const 0x00ff00ff)))
+    (i32.const 8)) (i32.const 0x00ff00ff)) (i32.const 8))))))
  (loop $channels
   (local.set $sc (i32.and (i32.shr_u (local.get $src) (local.get $i)) (i32.const 255)))
   (local.set $dc (i32.and (i32.shr_u (local.get $dst) (local.get $i)) (i32.const 255)))
