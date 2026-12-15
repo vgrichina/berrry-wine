@@ -2502,3 +2502,134 @@ and audits. No duplicate game media, 512-MiB states or module copies were made.
 The producer run is `scratch/runs/spelunky-rtl-20261215T6320/`.
 Only this dated report is intended for publication; publication receipts,
 contained SHA-length manifest and final `result.json` remain in the run.
+
+## Delphi RTL fallback census stopped before gameplay (2026-12-15, worker6320)
+
+**Report only; no optimization implemented or accepted.** The one ordinary
+combined RTL/GM diagnostic route stopped at batch 21000, before the requested
+28500:28900 gameplay window. An incoming SIGTERM reached the native supervisor
+at 01:16:57 UTC, before its 650-second deadline; its external sender/cause is
+unknown. The resource guard did not abort (minimum available RAM 4670201856
+bytes, disk 6428078080 bytes). This scope was parked without a restart,
+extension or endpoint contact after discovering the closure. One step sent
+before that discovery returned ECONNREFUSED. Its exit 0 does **not** make the route qualified. Both output
+streams reached EOF, logs were synced, all four real Workers individually
+exited and resolved their terminate promises, and all 32 retained process
+observations across five own native scopes were absent at final inspection.
+
+The requested first strict pull failed on foreign `lib/host-imports.js` WIP.
+Local HEAD was `9a6966c5340d5c6db89e8a9d24e023072a9667b0`; fetched origin was
+`6f13283c54e84128410524d3d6f745894e29ebb3`. Builds and the guest used an own
+in-memory Git source resolver pinned to the latter, including Git directory
+enumeration, with per-file SHA audits. No foreign source was repaired.
+The authorized snapshot shared-heap patch SHA
+`551a7f38168dcd23d32168a0d28bef79f640ede748e5f6fb0459d0b500f521c6`
+was inspected and applied only in that run-local host source view; it is not
+a repository change. No snapshot was saved or restored in this attempt.
+
+Node was 24.22.1, x86-64, executable SHA
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`.
+Sequential locked WATX compiles and Wasm validation passed for these exact
+artifacts (compiler-only checks, **not** a full `tools/build.sh` claim):
+
+| Artifact | SHA-256 |
+|---|---|
+| baseline Wasm | `1a29a1697bbdc68322ef6f49f35f78aa0e85a58cedf2b77f18b4c05e3fc38d30` |
+| baseline named Wasm | `eaefa4c08a7d670dbb360de3ac082a996d2540ad3e1703f9088264474d119ff1` |
+| combined diagnostic Wasm | `8fb85e92fa4fa0f7a2c46dbe3a74cc432b0d5c8d19ed8a7dc03ff61289bde256` |
+| diagnostic named Wasm | `82e6f1af7c7a7955ac075b62a099e8eb8a05d5e29b4140cf3fe540639c89c94c` |
+
+The diagnostic overlay logs already-evaluated values through existing
+`host_log_i32`, only for guest main TID1. It adds no guest reads, stores,
+claims, charges or mutable globals. It labels cases 3/4, the record-array
+prefix of `gmf_run`, and existing RTTI helper reads. Structural controls
+erase the diagnostics and compare the entire production AST; they also
+reject source drift, duplicate overlays and branch-charge mutations, and
+check bounded collector overflow and marker-like payloads. These passed on
+the pinned Node. The runtime produced nonempty reason counts. This is
+diagnostic validation, not a production differential RED/GREEN.
+
+**Observed boot 0:21000 only:** `_FinalizeRecord` entry attempts reconcile
+exactly with its production native/fallback counters and lastref handoffs:
+
+| Outcome/reason | Count |
+|---|---:|
+| entry attempts | 1202748 |
+| completed natively | 380368 |
+| shape fallback | 628665 |
+| budget fallback | 198 |
+| last-reference handoff | 193517 |
+| observed ownership-release reject / CAS lost | 0 / 0 |
+
+Static original-EXE RTTI for the observed typeinfo addresses predicts exactly
+628665 shape rejects. Of those, 419224 are `RToken` (56-byte record, one
+`RValue` field at +16) and 206145 are `RToken2` (40-byte record, one `RValue`
+field at +8). `RValue` is a 24-byte record with one AnsiString at +16. Thus
+the candidate leaf offsets are +32/+24, but merely flattening those offsets
+would miss nested CALL/RET work, intermediate flags and budget-stop frames.
+Another 2344 rejects are `RTokenList1/2` dynamic-array fields; the remaining
+952 include multi-field, interface and other managed shapes. The original
+image is authenticated, not a retained live memory dump. This boot lead
+does not establish the rate or benefit in gameplay, and historical 32%/7%
+figures are not used as current evidence.
+
+`_FinalizeArray` had 899856 entry attempts, 694718 native completions and
+10232 fallbacks. Reasons reconcile as 3477 record-shape exits, 1313
+zero-progress record-loop exits, and direct-case 4691 unsupported-kind,
+594 unsupported-count and 157 budget exits. Record arrays completed 694032
+calls and resumed 243 after a prefix; their 1556 stops split into 1305
+lastref and 251 budget stops. Direct lastref markers count 194673 attempts;
+10 fail the subsequent budget guard, leaving 194663 partial handoffs.
+These markers are not all completed frees.
+
+Execution work is retained separately: id3 native precharges total 4244484
+branches (159966 nil calls at 10, 220402 counted calls at 12); the record
+loop completed 1389048 elements and 18081068 element branches (1377326 nil
+at 13, 11722 counted at 15). These are the specified precharges, not total
+route work. Production CAS-lost and SMC-drop counters were zero. Full
+refcount/count histograms have bounded overflow (215 id3 refcount payloads,
+774 array-count payloads); totals remain counted. Helper shape histograms
+include CopyRecord and must not be assigned wholesale to FinalizeRecord.
+Readfault and caller-execution reasons remain unmeasured. Static xrefs
+(232 to FinalizeRecord, 78 to FinalizeArray) are not caller frequencies or
+validated caller-prologue extensions. Shared ownership/alignment rejects
+were not observed, so no support claim follows from their zero count.
+
+The recovered route JSON is
+`scratch/runs/20261130-bench-more-apps/routes/rtd.json` (SHA
+`2696791122014dbeb8438e17943756a043b0635f145d1128d240b01dcb32b03c`);
+the old generator is absent. The guest used its Spelunky inputs, null D3D9,
+1024x768, batch-size 100000, branch clock, `node --predictable`, fixed entropy
+seed 6320, and main histogram thread 0. At batch 1000 the actual UI was the
+LoadForm; the batch-21000 null image is black and is **not** terrain proof.
+No gameplay movement, 28500:28900 main histogram, exact API/present/memory
+comparison, FULL snapshot/global/host-part verification or complete WARP END
+replay was earned. No source-compatible READY gameplay state is published.
+There is no optimization variant, no new V8 TurboFan/SpiderMonkey Ion native
+capture, and no M1 capture or performance result.
+
+The separate hardware-counter prerequisite remains precise: worker6304's
+actual perf 6.8.12 ELF SHA
+`d00b2474d3ccbf15b06128e56251c97c66f615b8a7b0f89795f64ab77ad2eecc`
+reached `perf_event_open(instructions:u)` and got EACCES (-13), exit 255;
+hardware PMU support is unknown. A provisioned quiet environment must permit
+that counter and establish PMU support before interleaved >=3-repetition
+baseline/candidate/null fixed-work comparisons. No same-environment retry,
+access-policy change or CPU/FPS substitute was made. No box was created by
+6320: box ID/state/expiry/stop receipt are all null.
+
+Retained evidence and run-dependent JS helpers live only in
+`scratch/runs/spelunky-rtl-20261215T6320/`: exact modules/names and compiler
+facts, `census-overlay.cjs`, own source/config audits, `overlay-check.json`,
+`analysis.json`, original signature/disassembly/xref observations, controlled
+receipts, lifecycle receipts and lossless logs. Recheck with the pinned Node
+using `check-overlay.cjs`, `analyze.cjs` and `postmortem.cjs` there. The first
+compile missed a Git-only included file and the first launch hit a null
+preload parent filename; both exited 1 before a guest ran and were corrected
+in fresh scopes. An authorized future investigation must first explain the
+incoming signal, then earn and verify one healthy gameplay snapshot before
+measuring the nested-record lead and callers. Preserve exact lastref FreeMem
+handoffs, aliasing, array prefixes, sparse/straddling faults, SMC invalidation,
+all register/flag states and every budget cut; leave generic uop/SEH/link/cache
+work to the laptop lane. Only this dated report is intended for commit;
+diagnostic helpers remain ignored and no production code is WIP.
