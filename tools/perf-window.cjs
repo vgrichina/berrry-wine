@@ -28,8 +28,18 @@ function send(cmd) {
     ackFd = fs.openSync(ACK, fs.constants.O_RDWR);
   }
   fs.writeSync(ctlFd, `${cmd}\n`);
-  const buf = Buffer.alloc(64);
-  fs.readSync(ackFd, buf, 0, buf.length, null);
+  // perf writes sizeof("ack\n"), including the terminating NUL. A FIFO
+  // read can return only part of that frame; do not start guest work until
+  // all five bytes arrive, or leave bytes for the next command's ACK.
+  const expected = Buffer.from('ack\n\0');
+  const buf = Buffer.alloc(expected.length);
+  let offset = 0;
+  while (offset < buf.length) {
+    const n = fs.readSync(ackFd, buf, offset, buf.length - offset, null);
+    if (n === 0) throw new Error('perf window: incomplete control acknowledgement');
+    offset += n;
+  }
+  if (!buf.equals(expected)) throw new Error('perf window: invalid control acknowledgement');
   return true;
 }
 
