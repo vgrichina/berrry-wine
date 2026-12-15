@@ -276,8 +276,13 @@ function textInputFixture() {
     handleCompositionStart: () => calls.push(['compositionstart']),
     handleCompositionEnd: text => calls.push(['compositionend', text]),
   };
+  const timers = new Map();
+  let timerId = 0;
+  const runTimers = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
   const context = { window, document, Node: Target,
-    setInterval() {}, clearInterval() {}, setTimeout() {}, clearTimeout() {} };
+    setInterval() {}, clearInterval() {},
+    setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+    clearTimeout(id) { timers.delete(id); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../lib/browser-input.js'), 'utf8'),
     context, { filename: 'browser-input.js' });
   window.browserInput.wireCanvasInput(canvas, renderer, { runningApps: [] });
@@ -293,27 +298,29 @@ function textInputFixture() {
     }
     return event;
   }
-  return { calls, canvas, proxy, dispatch, Target };
+  return { calls, canvas, proxy, dispatch, Target, runTimers };
 }
 
 for (const route of ['beforeinput', 'input']) {
   for (const [text, units, proxyCalls] of [
     ['\u{1f600}', [0xd83d, 0xde00], [['char', 0xd83d], ['char', 0xde00]]],
     ['A\u{1f600}\u{1f642}é', [0x41, 0xd83d, 0xde00, 0xd83d, 0xde42, 0xe9],
-      [['down', 0x41], ['char', 0x41], ['up', 0x41], ['char', 0xd83d],
-        ['char', 0xde00], ['char', 0xd83d], ['char', 0xde42], ['char', 0xe9]]],
+      [['down', 0x41], ['char', 0x41], ['char', 0xd83d],
+        ['char', 0xde00], ['char', 0xd83d], ['char', 0xde42], ['char', 0xe9], ['up', 0x41]]],
     ['Ab7,é', [0x41, 0x62, 0x37, 0x2c, 0xe9],
-      [['down', 0x41], ['char', 0x41], ['up', 0x41],
-        ['down', 0x42], ['char', 0x62], ['up', 0x42],
-        ['down', 0x37], ['char', 0x37], ['up', 0x37], ['char', 0x2c], ['char', 0xe9]]],
+      [['down', 0x41], ['char', 0x41], ['down', 0x42], ['char', 0x62],
+        ['down', 0x37], ['char', 0x37], ['char', 0x2c], ['char', 0xe9],
+        ['up', 0x41], ['up', 0x42], ['up', 0x37]]],
     ['', [], []],
     ['\ud800x\udc00', [0xd800, 0x78, 0xdc00],
-      [['char', 0xd800], ['down', 0x58], ['char', 0x78], ['up', 0x58], ['char', 0xdc00]]],
+      [['char', 0xd800], ['down', 0x58], ['char', 0x78], ['char', 0xdc00], ['up', 0x58]]],
   ]) {
     const f = textInputFixture();
     f.proxy.focus();
     f.proxy.value = text;
     const e = f.dispatch(route === 'input' ? f.proxy : f.canvas, route, { data: text });
+    assert.ok(!f.calls.some(c => c[0] === 'up'), 'a soft key is held past the turn that typed it');
+    f.runTimers();
     assert.deepStrictEqual(f.calls, route === 'input' ? proxyCalls : units.map(c => ['char', c]),
       `${route} preserves exact UTF-16 units and existing BMP key pairs`);
     assert.strictEqual(f.proxy.value, '', `${route} clears the proxy`);
@@ -344,6 +351,59 @@ for (const trigger of ['keydown', 'composition']) {
   // The counter must expire: a subsequent admitted event still sends both units.
   f.dispatch(f.canvas, 'beforeinput', { data: '\u{1f600}' });
   assert.deepStrictEqual(f.calls, [...expected, ['char', 0xd83d], ['char', 0xde00]]);
+}
+
+// Android: keydown says 229 and the letters arrive as a growing composition.
+{
+  const f = textInputFixture();
+  f.proxy.focus();
+  const compose = (text) => {
+    f.dispatch(f.proxy, 'beforeinput', { data: text, inputType: 'insertCompositionText' });
+    f.proxy.value = text;
+    f.dispatch(f.proxy, 'input', { data: text });
+    f.runTimers();
+  };
+  const key = (vk, ch) => [['down', vk], ['char', ch], ['up', vk]];
+  f.dispatch(f.proxy, 'compositionstart');
+  compose('m');
+  compose('mo');
+  assert.deepStrictEqual(f.calls, [['compositionstart'], ...key(0x4d, 0x6d), ...key(0x4f, 0x6f)],
+    'each letter is one keystroke as it is typed');
+  assert.strictEqual(f.proxy.value, 'mo', 'clearing the proxy would cancel the composition');
+  f.calls.length = 0;
+  compose('m');
+  assert.deepStrictEqual(f.calls, [['down', 8], ['up', 8]], 'a shorter preedit is a backspace');
+  f.calls.length = 0;
+  f.dispatch(f.proxy, 'compositionend', { data: 'm' });
+  assert.deepStrictEqual(f.calls, [['compositionend', '']], 'the commit does not type the word again');
+  assert.strictEqual(f.proxy.value, '');
+  f.calls.length = 0;
+  f.dispatch(f.proxy, 'beforeinput', { data: ' ', inputType: 'insertText' });
+  f.proxy.value = ' ';
+  f.dispatch(f.proxy, 'input', { data: ' ' });
+  f.runTimers();
+  assert.deepStrictEqual(f.calls, key(0x20, 0x20), 'the space that ended the word still arrives, once');
+}
+
+// A physical-style pair from the proxy (iOS) is held; a repeat press of the
+// same key releases the first one, and blur releases whatever is still down.
+{
+  const f = textInputFixture();
+  f.proxy.focus();
+  const ev = { key: 'n', code: 'KeyN', keyCode: 78 };
+  f.dispatch(f.proxy, 'keydown', ev);
+  f.dispatch(f.proxy, 'keyup', ev);
+  assert.deepStrictEqual(f.calls, [['down', 78], ['char', 110]]);
+  f.dispatch(f.proxy, 'keydown', ev);
+  f.dispatch(f.proxy, 'keyup', ev);
+  f.runTimers();
+  f.runTimers();
+  const press = [['down', 78], ['char', 110], ['up', 78]];
+  assert.deepStrictEqual(f.calls, [...press, ...press]);
+  f.calls.length = 0;
+  f.dispatch(f.canvas, 'keydown', ev);
+  f.dispatch(f.canvas, 'keyup', ev);
+  assert.deepStrictEqual(f.calls, press, 'a hardware key on the canvas is not delayed');
 }
 
 {
