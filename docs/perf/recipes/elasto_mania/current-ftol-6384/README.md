@@ -1,0 +1,9 @@
+# Elasto current static-`_ftol` gameplay recovery, 6384
+
+This entry preserves an **earned gameplay snapshot**, not an accepted performance measurement. `perf-suite.js validate` reports zero measurement recipes and one preparation. The corrected module is source `1317d71a54fefeb3f4238068ee4539c7151c46ec` plus the exact FPU/test blobs subsequently published in `8961279c7`; capture-time source metadata is retained without relabelling.
+
+The fresh CLI route reaches Warm Up and rides airborne at timer 00:04:78. It saves `S.wasnap` at batch 1051. Runtime: Node 24.22.1, 512 MiB, batch size 200000, branch clock, 16-ms batch ticks, entropy seed 42, 640×480, live presentation, no guest threads. Enter is held for three batches at 120, 260, 400, 540 and 700, with two released batches after each. Up is held from 1051 to 1171. Exact control requests, source pins, snapshot, module, selected screenshot and fixture/no-write proof are identified in `recovery.json`. Re-run the source-pinned bootstrap with the matching module/configuration; install game media from its documented source when absent. Git holds the code, not the binaries.
+
+The heavy 1051:1291 WARP attempt stopped at batch 1278 under its finite bound, then its controller closed UNKNOWN with SIGKILL and both pipe EOFs. Its partial WARP is retained as failed data. It is not a complete replay, accepted fixed-work window or substitute for native host-part verification. The earlier READY6288 fixture is historical and is not reused here. Fresh unrecorded D/G/N endpoint checks have separate directories and closure receipts.
+
+The 12-MiB translator arena allocates guest virtual memory and advances the allocator cursor. This prevents a whole-state exact gate win even after the static `_ftol` state correction. No `app.uopGate`, qualifying instruction matrix or speedup is claimed. See [the dated result](../../../elasto-gate-exact-6384-20261215.md).

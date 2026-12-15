@@ -198,7 +198,11 @@ all 241 corrected stack/register/FP boundaries equal. The 12-MiB translator
 arena still allocates guest VA and adds 3,072 PTEs, so this is **not** an exact
 app-gate win. No gate is enabled and no qualifying instruction matrix or
 speedup is claimed. A fresh corrected CLI route earns gameplay and a batch
-1051 snapshot; current endpoint checks continue in the same worker. See
+1051 snapshot. Fresh native END1291 D/N match all 512 MiB, 5,149 saved
+mutable globals and host parts; G matches stack/register/FP and all 375
+existing pages but retains its 12-MiB guest mapping. All host backing bytes
+match, with two gate setup commands retained as run-loop bookkeeping
+differences. The heavy WARP misses END and remains failed data. See
 [the detailed result](../perf/elasto-gate-exact-6384-20261215.md) and
 `scratch/runs/elasto-gate-exact-20261215T6384/` for source/module pins,
 negative controls, recovery and final endpoint/publication receipts.

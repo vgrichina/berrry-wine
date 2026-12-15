@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "kind": "earned-gameplay-recovery",
+  "sourceConfig": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/source.json",
+  "sourcePins": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/build-module-pin.json",
+  "sourcePatch": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/owned.patch",
+  "module": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/current.wasm",
+  "snapshot": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/S.wasnap",
+  "bootstrap": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/bootstrap.cjs",
+  "actualCommands": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/elasto-bootstrap/commands.jsonl",
+  "gameplayScreenshot": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/elasto-bootstrap/ride1171.png",
+  "fixtureProof": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/elasto-bootstrap-fixture.json",
+  "nativeClosure": "scratch/runs/elasto-gate-exact-20261215T6384/exact-bootstrap-native/terminal.json",
+  "fullBuild": "scratch/runs/elasto-gate-exact-20261215T6384/build-current-exact-v5-native/terminal.json",
+  "wholeStateComparison": "scratch/runs/elasto-gate-exact-20261215T6384/ftol-memory-comparison.json",
+  "sourceArchive": "Git objects; exact owned source now published in 8961279c7. No source-tree copy.",
+  "qualification": "Preparation only, genuine gameplay already observed; no replay/performance qualification inferred.",
+  "currentEndpoints": {
+    "pins": [
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/current.wasm",
+        "bytes": 2868112,
+        "sha256": "1a6b2267e85d9585f228bd209a8961f289b729b7e26b5b84071bab034f8af45a"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/S.wasnap",
+        "bytes": 2617033,
+        "sha256": "164cfbe7e485eb84f64be6e708b5c21795ca9f0b02965c6ed39c91548d816a00"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/current-v3-default/END.wasnap",
+        "bytes": 2733619,
+        "sha256": "0ef462b8bb92d340fe1b5fdb86dfe8627eff54de4a75a99f97ea0a76d6ac232b"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/current-v3-gate/END.wasnap",
+        "bytes": 2941048,
+        "sha256": "63cf517a135f0ae59ca44e69ace4c86df16041caaf91286e0be4a795844d80d3"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/canonical-exact/current-v3-null/END.wasnap",
+        "bytes": 2733619,
+        "sha256": "0b7320a61911d69a391bc6f7c01d593247848aa9bc28adf4e952fa2279cad7c4"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/current-memory-comparison.json",
+        "bytes": 10857136,
+        "sha256": "429d3aaf03301aa3b76b90247430c609efad3a08ef6a3090cc3fea5eda9c1b47"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/host-backing-comparison.json",
+        "bytes": 23765,
+        "sha256": "bc99478ca0dfe26a25c75f46df1980dd5b8e2965528f3550e75b3b379fabd3fe"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/current-parser-and-globals-proof.json",
+        "bytes": 30204,
+        "sha256": "9a5bb555fada7af0252fe3e6b160be08ad05985cfb5ad6635fef87f575413377"
+      },
+      {
+        "path": "scratch/runs/elasto-gate-exact-20261215T6384/current-native-worker-proof.json",
+        "bytes": 9485,
+        "sha256": "710e3beb45fec5b636b81ba26823a4e5df3c42921cf8bd4f03024de9b448597b"
+      }
+    ],
+    "comparison": "D/N all raw memory, all saved globals and host parts exact. G allocator/PTE inequalities retained; host blobs byteequal, only run-loop setup text/sequence differ.",
+    "workerClosure": "scratch/runs/elasto-gate-exact-20261215T6384/current-native-worker-proof.json",
+    "freshCompleteWARP": false,
+    "qualifyingMeasurements": 0
+  }
+}

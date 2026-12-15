@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "elasto_mania",
+  "commit": "8961279c737b35a79bc29af734f023e58bdd93a7",
+  "limitations": [
+    "Captured module is source 1317d71a54fefeb3f4238068ee4539c7151c46ec plus exactly the FPU/test blobs published in 8961279c7. Capture-time HEAD is not relabelled.",
+    "Actual current corrected gameplay and S1051 are earned. Complete fresh WARP and cold replay qualification pending; no invented measurement entry.",
+    "12MiB gate changes guest mapping and allocator cursor, so whole-state exact comparison fails. No app gate or qualifying C/G/N instruction matrix."
+  ]
+}
