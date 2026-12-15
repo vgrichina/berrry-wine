@@ -195,6 +195,32 @@ The guest worker stayed saturated in every hold, at 961–964 ms/s. The box's
 fixed-work number is the evidence for the gate. The browser run only shows
 that it does no harm.
 
+## D3DDrv vs OpenGlDrv in the browser (2026-12-14, run 20261215-browser-pass)
+
+Same route as above (`scripts/ut.sh`). The D3D arm sets the three
+`Engine.Engine` render devices in the iniSet to `D3DDrv.D3DRenderDevice` by
+eval before launch. Three holds per arm, alternated, load 4-9.
+
+| Driver | fps median (3 holds) | p10 | guest ms/present |
+|---|---|---|---|
+| D3DDrv (`getD3dimBridge`) | 33.8, 38.0, 34.3 | 17.7, 25.7, 27.0 | 27.6, 23.0, 27.6 |
+| OpenGlDrv (`getGlGpsBridge`) | 35.0, 29.5, 30.5 | 27.6, 19.5, 19.5 | 27.7, 32.4, 31.6 |
+
+- D3DDrv renders correctly: world, lightmaps, bots, muzzle flash, HUD and
+  the damage flash all draw.
+- It is brighter than OpenGlDrv. Compare `ut-d3d-r3/k0.png` with
+  `ut-gl-r3/k0.png`, which happen to be almost the same viewpoint. This
+  looks like the drivers' different gamma or brightness defaults, not a
+  missing pass.
+- Its mean median fps is about 11% higher and its guest ms per present about
+  15% lower. That is the same direction as the box's −5.4% instructions,
+  but it is inside the ±3 fps spread of this free-play route.
+- WASD and mouse look work with both drivers.
+- The "D3DDrv ~13" note in `lib/apps.js` is stale.
+- Recommendation: D3DDrv is a reasonable default. Before switching, check
+  the brightness against a real-hardware UT99 screenshot, or set
+  `[D3DDrv.D3DRenderDevice]` gamma to match.
+
 ## Next levers
 
 - **`--uop-poor-work=8` for this app:** −1.4% on the snapshot. It needs a

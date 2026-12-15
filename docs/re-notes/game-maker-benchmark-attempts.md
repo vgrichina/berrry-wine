@@ -443,3 +443,9 @@ the GMS1.4 HD port is the slow one.
     processes can create the key).
 - The owner's "low fps" report came while the laptop was at load 50-120. On
   the box the game keeps ~28-30 fps.
+- Quiet-laptop browser check (2026-12-14, run 20261215-browser-pass,
+  M1 Chrome headful, Threads, gm-sweep `quiet-run.js` route, 2 holds, load
+  3.8-6): 29.5 / 29.05 fps (median / p10) in both holds, which is full
+  speed for room speed 30. The guest main Worker used 590-612 ms/s, so it
+  has headroom. rpcWait was still 30 ms/s (the reg_open_key above). The low
+  fps was the loaded laptop, not the game.

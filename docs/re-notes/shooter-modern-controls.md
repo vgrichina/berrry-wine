@@ -22,3 +22,18 @@ Config read paths, confirmed with `--trace-fs` unless noted:
 Unreal SE headless proof: in the 2026-10-01 route, click OK on Initial Configuration at (316,276) at batch 40, then hold W (VK 0x57, DI and window) at 1550. At 1700 the view is up against the wall with "YOU GOT A FLARE" (`ue-before.png` / `ue-wheld.png`). The shipped unreal.ini binds nothing to W.
 
 Already modern, so unchanged: quake2/quake3/hexen2/heretic2 (earlier configs), alien_shooter, crimsonland. Left alone: alice_demo (manifest not local), hitman_glide_demo (Hitman.cfg ships empty), requiem_demo (binary config), nolf_demo / delta_force_demo / avp_marine_demo (no local files), turok2_demo / giants_demo (blocked).
+
+## Browser check (2026-12-14, headful Chrome, Threads, load 3-7)
+
+Run `scratch/runs/20261215-browser-pass/` (`scripts/wasd.sh`): in gameplay, present-canvas shots before and after holding W 1.5 s, A 1 s, `relmousemove 400:0` and `0:-150`, then 45 s of WASD play.
+
+| app | W / A move | mouse look (yaw, pitch up) | config proof | fps median / p10 |
+|---|---|---|---|---|
+| quake2_demo (`map demo1`) | yes | yes / yes | console: `bind w` = +forward, `bind mouse1` = +attack, freelook 1 | 63.8 / 59.1 |
+| halflife_uplink (New game, Easy) | yes | yes / yes (no invert) | movement | 61.0 / 38.6 |
+| deus_ex_demo (Training) | yes | yes / yes | movement | 47.1 / 36.0 |
+| ut348_demo (DM-MorpheusDEMO) | yes | yes / yes | movement | 29.5-35.0 / 19.5-27.6 (OpenGL, 3 holds) |
+| kingpin_demo (`map sr1`) | yes | yes | movement | 77.6 / 76.7 |
+| serious_sam_demo (Karnak) | yes | yes | movement | 2.9 / 2.4 (slow: main and a second thread saturated, no GPS bridge; old issue, see serious-sam.md) |
+
+Notes: the demo map in Quake II is `demo1` (no `base1`). Serious Sam's NETRICSA Exit needs a window click at about (695,21) in hub coordinates; DI clicks do not close it.

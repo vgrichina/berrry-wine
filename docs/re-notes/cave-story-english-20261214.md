@@ -68,3 +68,10 @@ are unaffected. Page console: only the same 404s the Japanese run logs.
 Do not chain `t90` (keydown+keyup in one hub POST) to advance text: the
 game polls key state once per frame and misses most of them; press, wait
 ~150 ms, release.
+
+Re-check on origin/main f92e02367 (run 20261215-browser-pass): Z on the
+title went to "From somewhere, a transmission..." in English, 40 s of Z
+reached Start Point, and 50 s of play ran at 49.5 / 49.05 fps (median / p10).
+That is full speed, with guest 3.7 ms per present. Load was 17-23 during this
+run because Spotlight was indexing new worktrees, and the frame rate held
+anyway.
