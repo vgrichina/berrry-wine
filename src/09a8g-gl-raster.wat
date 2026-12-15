@@ -5233,9 +5233,12 @@
     (local $i i32) (local $p i32) (local $entry i32)
     (if (i32.eqz (global.get $gl_2d_draw_slots)) (then (return (i32.const 0))))
     (loop $records
-      (local.set $p (i32.add (global.get $gl_2d_draw_slots) (i32.add
-        (i32.mul (i32.div_u (local.get $i) (i32.const 12)) (i32.const 360))
-        (i32.add (i32.const 56) (i32.mul (i32.rem_u (local.get $i) (i32.const 12)) (i32.const 24))))))
+      ;; i is in 0..23: each unit has twelve 24-byte records, with
+      ;; 72 bytes between those record spans. Preserve the ordered loads,
+      ;; including re-reading the per-instance draw base on every iteration.
+      (local.set $p (i32.add (global.get $gl_2d_draw_slots)
+        (i32.add (i32.add (i32.const 56) (i32.mul (local.get $i) (i32.const 24)))
+          (select (i32.const 72) (i32.const 0) (i32.ge_u (local.get $i) (i32.const 12))))))
       (if (i32.and (i32.ne (i32.load (local.get $p)) (i32.const 0)) (i32.eq (i32.load offset=8 (local.get $p)) (i32.const 1))) (then
         (local.set $entry (call $dx_from_this (i32.load (local.get $p))))
         (if (i32.eq (load.field DxObject misc1 (local.get $entry)) (local.get $dib)) (then (return (local.get $p))))))

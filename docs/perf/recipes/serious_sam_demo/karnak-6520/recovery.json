@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "kind": "immutable-perf-suite-recovery",
+  "author": "SeriousSamCPU6520",
+  "authorRun": "scratch/runs/serious-sam-cpu-20261215T6520",
+  "canonicalEntry": "scratch/perf-suite/serious_sam_demo/karnak-6520-20261215/suite/serious_sam_demo",
+  "sourceHead": "e164dbb358d0f716332bd5ca6f7a690f65b7c224",
+  "actualWorkCounts": {
+    "startBatch": 19251,
+    "endBatch": 19701,
+    "replayCalls": 8908,
+    "retiredBlocks": 84654105
+  },
+  "candidatePatch": {
+    "path": "scratch/runs/serious-sam-cpu-20261215T6520/owned-source.patch",
+    "sha256": "b9694b2ea70af4592cbc2b319fcc2a1ecea958a3296062252f4d02657fa0811f"
+  },
+  "snapshotRestore": "Original current-layout snapshot; no module/global-layout bypass. Normal Karnak route recovered with tested bounded changed producer. Historical6472 snapshot was rejected before restoration.",
+  "producer": {
+    "recipe": "recovered-route.json",
+    "controls": "controls.cjs",
+    "driver": "harness-corrected-controls.cjs",
+    "source": "control-source.json",
+    "testedInputs": "tested-media-identities.json",
+    "limits": "Never reuse a closed/UNKNOWN producer endpoint. Missing game media must be fetched through its registered source; do not use Wine as a reference."
+  },
+  "modules": {
+    "rows": [
+      {
+        "arm": "control",
+        "path": "current-control.snapshot.wasm",
+        "sha256": "40038e05f46602a193f166d5d1ea79dd8393b09b064f1046a4bb5a2172322d17",
+        "baseSHA256": "509461146e36aaa8d2dd93f78b0fc84b5fe07d7f83dcd7a23f4bc1bd0af6b343",
+        "bytes": 3477183
+      },
+      {
+        "arm": "variant",
+        "path": "current-variant.snapshot.wasm",
+        "sha256": "7a3f44d0bcafecc8c467807f0319cf66650911fad5d30e7508116918405e7e01",
+        "baseSHA256": "56d839ef1329c48813eb9fc65500ab95b1031340614a7aed5dab9fd13ee6864c",
+        "bytes": 3477182
+      },
+      {
+        "arm": "null",
+        "path": "current-null.snapshot.wasm",
+        "sha256": "4939dd88518279bb808acbc31dbcc47dae63238742268a7324c459d31d77b211",
+        "bytes": 3477184,
+        "transform": {
+          "kind": "one entry NOP",
+          "functionIndex": 8387,
+          "proof": {
+            "kind": "entry-nop-control",
+            "changedFunctions": [
+              8387
+            ],
+            "nonCodeSha256": "931fa7e905d5e57bad6475f0e9f48d704dbcdda487b47d7a2a6fae2e04d9e5ce"
+          }
+        }
+      }
+    ],
+    "candidateProof": {
+      "kind": "named-code-only",
+      "changedFunctions": [
+        8387
+      ],
+      "nonCodeSha256": "931fa7e905d5e57bad6475f0e9f48d704dbcdda487b47d7a2a6fae2e04d9e5ce"
+    }
+  },
+  "retainedCLIAndBuildInputs": [
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-control.named.wasm",
+      "bytes": 3410707,
+      "sha256": "509461146e36aaa8d2dd93f78b0fc84b5fe07d7f83dcd7a23f4bc1bd0af6b343"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-control.wasm",
+      "bytes": 2870271,
+      "sha256": "9d99865ca81eb46b479376fa4574a8f45c790b961d1ae1cb72a0c9f2b63546fc"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-control.watx-facts.json",
+      "bytes": 3710531,
+      "sha256": "cf5a1a5109e139828eec069ceeb41be7fe26be5bbeddd42fc9144448a3d188be"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-variant.named.wasm",
+      "bytes": 3410706,
+      "sha256": "56d839ef1329c48813eb9fc65500ab95b1031340614a7aed5dab9fd13ee6864c"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-variant.wasm",
+      "bytes": 2870270,
+      "sha256": "e051e3bb66dfbfab1faf063e4780f1932c52e7274b7d15ec092811f3fa2bb5fd"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-variant.watx-facts.json",
+      "bytes": 3710531,
+      "sha256": "89926bc614868272b67f496245641f1b1ee398b2853cc218970090a9e248f175"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261215T6520/current-karnak-left.wasnap",
+      "bytes": 61994569,
+      "sha256": "baf285a1b611ea7dbcab8233e21655c5f65e92f84dad47a5647481ec252a17bd"
+    }
+  ],
+  "quiet": {
+    "boxId": "bx_wkmsvr2q",
+    "terminal": {
+      "error": null,
+      "boxId": "bx_wkmsvr2q",
+      "cleaned": true,
+      "expiry": "2026-12-15T12:04:31.877Z"
+    },
+    "proof": "quiet/quiet-proof.json"
+  },
+  "validation": {
+    "recipe": "recipe-validation.json",
+    "restore": "snapshot-verify/verdict.json",
+    "strict": "strict-full/verdict.json",
+    "nativeHost": "host-v4-arms.json",
+    "wholeCrossing": "correctness-headroom/correctness-result.json",
+    "limits": "Source/module-specific native instruction result only. No ARM64 or browser FPS claim. Previous6472 19.900898% applies only to its separate pinned modules."
+  },
+  "commands": [
+    "node tools/perf-suite.js validate --suite=scratch/perf-suite/serious_sam_demo/karnak-6520-20261215/suite --required-apps=serious_sam_demo",
+    "With exact original files recovered, recreate canonical paths using verified hardlinks from authorRun/suite-v2/serious_sam_demo. Authenticate every listed SHA before use."
+  ],
+  "files": [
+    {
+      "path": "evidence.json",
+      "bytes": 8805,
+      "sha256": "5acc9726f10ede737c83e087568e601e9af9a916950a46372d27c68242bf3da9"
+    },
+    {
+      "path": "gameplay.wasnap",
+      "bytes": 61994569,
+      "sha256": "baf285a1b611ea7dbcab8233e21655c5f65e92f84dad47a5647481ec252a17bd"
+    },
+    {
+      "path": "input.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "module.wasm",
+      "bytes": 3477183,
+      "sha256": "40038e05f46602a193f166d5d1ea79dd8393b09b064f1046a4bb5a2172322d17"
+    },
+    {
+      "path": "proof/snapshot-verify.json",
+      "bytes": 1100,
+      "sha256": "a40c793771f9517576b80488bfe26fc0b7b3fddfeb473b35bd887e41c0404855"
+    },
+    {
+      "path": "proof/strict-CVN.json",
+      "bytes": 8537,
+      "sha256": "8953a632d24fe67918564b497aacb595ef8a541bb4e1b9794e5069e1fd6b973a"
+    },
+    {
+      "path": "recipe.json",
+      "bytes": 1452,
+      "sha256": "ac156e73227bd3e4f0d9064b9d647a0428e4bffb7f9d0f33d170f1a288aca422"
+    },
+    {
+      "path": "record/capture-child-close.json",
+      "bytes": 92,
+      "sha256": "ea5af3aac12543a94180a029c2011f38536300dc76c17c81e38e3e44aedc82b3"
+    },
+    {
+      "path": "record/capture-command.json",
+      "bytes": 4463,
+      "sha256": "5be88ac3f9030987f1cae4366c2765494cac1067712512258f13bf60a3aee934"
+    },
+    {
+      "path": "record/stdout.log",
+      "bytes": 5626,
+      "sha256": "612e7072d35782f661d8443066177cf5e109203d5eaf6f1b99ce93bbfb734396"
+    },
+    {
+      "path": "record/window.warp.gz.globals.jsonl",
+      "bytes": 693462,
+      "sha256": "80c5e9ac5f2678bed1fbad33ecc6cd277fd3b8b7438c08e64facec112021cee1"
+    },
+    {
+      "path": "record/window.warp.gz.json",
+      "bytes": 89386,
+      "sha256": "94daf8e14c68e863d1e6b5082c3f4532e960d499573f1dec89935396ca957ceb"
+    },
+    {
+      "path": "window.warp.gz",
+      "bytes": 5834795,
+      "sha256": "1c9900247345922ecdedf059ba3c0d2252b9f0aa8e6936977328ff173b2e6371"
+    },
+    {
+      "path": "window.warp.gz.s1",
+      "bytes": 7258690,
+      "sha256": "acab2ceb55aacafd0935c303454aff5dc9513cdcd41ebeeaa1947a91cc3888e7"
+    },
+    {
+      "path": "window.warp.gz.s10",
+      "bytes": 3242469,
+      "sha256": "c8292572fd576e34abe53026dc3f9913c3d5fe909f35818916fe678908ab613d"
+    },
+    {
+      "path": "window.warp.gz.s11",
+      "bytes": 2169987,
+      "sha256": "1d3fae4e9966182ffcc4293aabab1cca993473358af6e4250c72fb85aaffd717"
+    },
+    {
+      "path": "window.warp.gz.s12",
+      "bytes": 2406274,
+      "sha256": "54496428b30213a29387201198744de95358262360f065c2666ac0ceeaf3ee91"
+    },
+    {
+      "path": "window.warp.gz.s13",
+      "bytes": 930767,
+      "sha256": "11a1b88549d1dc86b7223ba24afcba25b9cc5af05d417eaa900900ec2541a029"
+    },
+    {
+      "path": "window.warp.gz.s2",
+      "bytes": 8012140,
+      "sha256": "6d82abf62c675c065791c3383f4bfda3a288ef94cbb43a4c14fe5e8c322f204f"
+    },
+    {
+      "path": "window.warp.gz.s3",
+      "bytes": 5298136,
+      "sha256": "d0e0834ef6199c42b745a4109d210e34e45518068152d4c32e06381845a33bb7"
+    },
+    {
+      "path": "window.warp.gz.s4",
+      "bytes": 5209109,
+      "sha256": "4a7b36c22ddaa6f923e809f068576dd884ec529dc0efdfeeeb0d4e97fb631733"
+    },
+    {
+      "path": "window.warp.gz.s5",
+      "bytes": 9919530,
+      "sha256": "9e295e642df41c36bc14f2822633e3f5ffc78f7433b4c7338d5c485fd23c6eab"
+    },
+    {
+      "path": "window.warp.gz.s6",
+      "bytes": 6980036,
+      "sha256": "a615e63ae0c81eca3e73e7f925f82e5875665f9d0361380d75ad5e51285b9620"
+    },
+    {
+      "path": "window.warp.gz.s7",
+      "bytes": 5792686,
+      "sha256": "5f0e3d4467a04c0738129c144b9bce924be36446f28e4d18e8bffd3839b02616"
+    },
+    {
+      "path": "window.warp.gz.s8",
+      "bytes": 6604660,
+      "sha256": "20fd53dd2208e13c9b11aa5183e350856d8d727661d25f3b70732ac8ac006a82"
+    },
+    {
+      "path": "window.warp.gz.s9",
+      "bytes": 818908,
+      "sha256": "4649f8af47a3f0468317a238e06506a10dde12bffa653f0a6fd7e2f76b84d339"
+    },
+    {
+      "path": "window.warp.gz.transport.json",
+      "bytes": 2931,
+      "sha256": "115783602d7cb960f5fa172ce7bfc5981af9f3093f7733cbba785403cf2a90fb"
+    }
+  ]
+}

@@ -782,3 +782,214 @@ proof/median analysis, failures and process/Worker/EOF/box cleanup receipts.
 Modules and compressed inputs are unique retained artifacts or hardlinks;
 duplicate snapshots were removed only after complete chunk comparisons, with
 recovery manifests. Git contains source/tests and this note, not run artifacts.
+
+### 2026-12-15 CPU6520: current-source gameplay profile and exact traversal
+
+This follow-up starts with a normal pull at `e164dbb35`; the later
+`e7e38c6aa` update only registers the predecessor's recipe. Predecessor6472's
+19.900898% result remains specific to its measured32ed modules. Its later e27
+integration, three archived boxes, unknown/failed producer scopes, sampler and
+observer limitations, corrected external-fixture Git delegation, and absence of
+ARM64/browser-FPS evidence remain as recorded above. GL6460's ordinary f32
+transform and single-producer locking negatives are retained; D3D6456's
+unannounced-DataView mutation negative and uncommitted generation/upload changes
+are excluded from this control and patch.
+
+The original6472 snapshot rejects the current module at its normal SHA guard,
+before memory or instance restoration. No metadata or globals were migrated.
+After rehashing the actual old recovery inputs and174 local media identities,
+a fresh finite ordinary producer follows the18 acknowledged balanced controls
+to Normal/Karnak. The resulting19251 snapshot passes the maintained full512MiB,
+all5150 mutable globals in both instances, all21 host parts, continuation and
+roundtrip verification. Its continued19251..19701 route again performs128
+presentations,84654105 blocks and8908 run calls. The named endpoint screenshot
+still shows the Karnak room, health100 and revolver.
+
+A full449-batch native wall-sampler diagnostic on the shared ops box attributes
+73.1369% exclusive samples to software raster/sampler/shader work,12.0026% to
+the threaded interpreter,8.4515% to x87/MMX and1.0592% to guard/TLB mapping.
+The two guest thread instances execute40837610 and43816495 blocks. Their host
+inclusive timings include synchronous imports and are not native thread CPU
+utilization or quiet performance measurements. Uop execution stays disabled by
+the original app configuration. Warmed leaf shares are39.7040% textured-span,
+11.4179% shader log2, and0.001312% border-record. The earlier50-batch lead's
+12.9506% border-record share therefore does not predict the full-window gain;
+tier mix/inlining remains a limit requiring actual measured-engine evidence.
+The retained executor is a software NativeDevice: geometry draws are zero,
+while uploads/presentation remain active. The CPU-depth-ahead gate in
+`glg_enter` returns before enabling a GPU frame; stat32 (reason16) is a
+once-per-frame synchronization wait, distinct from an ordinary decline.
+
+The first candidate changes only `gl_2d_border_record`'s record address:
+for its closed i=0..23 loop,56+floor(i/12)*360+(i%12)*24 equals
+56+i*24+(i>=12?72:0), including modulo-i32 base addition. Ordered eager loads,
+per-iteration base reads, repeated COM lookup, writes, locking and floating-point
+operations are preserved. Thirty-five controls cover all records, duplicate
+first-hit order, live DataView/COM retargeting, base reentry, a joined real
+concurrent writer, eager out-of-bounds trapping and continued lookup after the
+trap. Old code passes their semantic states but executes922 divisions/remainders
+and fails the final cost contract; candidate code executes zero and passes.
+Complete512MiB, all5150 original mutable globals and access traces agree.
+The unit-tier-discovered JS regression, eight caller fixtures,18 qualifier tests,
+gzip/discovery/caller checks and the required Node24 flock full build pass.
+Initial test-instrumentation import/zero-wrapper mistakes remain raw negatives.
+
+The controls establish semantic equivalence and the cost contract; the
+separate quiet measurement below establishes the instruction result. Initial
+named-module V8 15.7.57 TurboFan code shrinks1536→1472 bytes and SpiderMonkey158
+Ion code288→262 bytes. Matching prepared snapshot modules independently yield
+1536→1472 and287→261 bytes, respectively; neither is assumed to be the actual
+predictable Node measurement tier. Original ordered loads remain in both.
+The separate GHASH-only diagnostic correctly refuses strictCandidate before
+instantiation because that mode requires FULL. The replacement keeps strict
+FULL unchanged and adds the original GHASH afterward, including x87/status
+getters and assertions that those reads preserve every memory byte and mutable
+global. Both two-batch full/bounded calibration captures pass C/V/null with
+these guards and raw global bit-word endpoint hashes. The fresh450-batch WARP
+retains490232 exports,122034 imports,8908 run calls, original
+FULL[1057472958,2766553269] and GHASH[369465752,3549314341]. Recording takes292s,
+of which242s is observer scanning; this is not a timing result. Full450 C/V/null replay subsequently passes the original FULL, END and GHASH
+guards and all5151 prepared-module raw global bit-word hashes. Its strict
+replay subprocess succeeds; a following offline recipe packaging step rejects
+an extra retiredBlocks schema key. The original invalid metadata and outer
+exit1 remain a negative, while a separately validated v2 uses the maintained
+schema and keeps84654105 blocks in diagnostic recovery metadata.
+
+Two all-crossing attempts remain failed/UNKNOWN, without accepted END or
+candidate comparison: the first weight2+1 overlap hit the unchanged2500MiB
+RAM guard (2482.97MiB); the fresh exclusive ALL3 pass held RAM above3048MiB
+but later hit the unchanged1610612736-byte disk guard. Both native scopes
+closed with both pipe EOFs, no leaks, and all recorded processes absent.
+Their output directories and raw receipts remain immutable negatives. The
+later fresh proof uses recovered headroom and its own output directory; neither
+failure authorizes reusing an endpoint, extending a scope, or relaxing guards.
+
+
+Current-host integration at09b71d873 also completes C/V/null on all450
+batches: every one of24 non-META snapshot chunks (all512MiB memory,
+all5150 mutable globals per instance, FP state and every host/backing chunk),
+PNG bytes, GPS counters and per-TID work agree with the original capture.
+The bounded native census retains122276 host entries and490277 export
+entries in each arm. These definitions differ from WARP: cooperative host
+forwarding contributes121 nested wait_single and121 set_event entries;
+recorder boundary observations read seven presentation getters four times
+each, while native verification reads one policy count and49 policies.
+Service-clock synchronization differs by23 svc_flush entries; individual
+call-stack provenance for those extra flushes was not instrumented. No
+recorded call is removed or filtered, and all per-function native counts agree
+across arms. The initial raw-total comparison failed after native C completed;
+that completed immutable control is reused offline, never via an old endpoint.
+An offline wrapper then failed before starting V/N because of an undeclared
+variable; fresh V/N scopes complete with real Worker exits/joins and both EOFs.
+
+Explicit sampled runInstance ancestors map to the actual two guest TIDs over
+all8908 calls, without fitting clock offsets. Thread1 accounts for83.56% of
+the profile and spends most samples in rasterization; thread2 accounts for
+15.05%, including44.54% x87/MMX and37.44% threaded interpretation.
+Unattributed samples remain visible. These are exclusive synchronous stack
+samples in one native Node thread, not OS per-thread accounting. Native host
+JS leaf work is about2.51% in the earlier full profile; software canvas present
+and upload are included, without claiming browser GL/driver/GPU timing.
+
+A finite actual cancellation control proves the quiet-box watchdog survives
+as a sibling of the supervised keeper, then both children are actually joined.
+The final custodian actually joins the keeper and watchdog with both EOFs,
+exit0 and all recorded local process identities absent.
+
+The fresh exclusive all-crossing proof passes on the full two-batch calibration:
+16110 call/return/throw observations per arm compare all512MiB and all5151
+prepared globals in both instances at every boundary. This is a two-batch
+boundary proof, separate from the complete450-batch strict/native endpoint
+proofs. An additional C/V/null boundary observer compares all99 floating globals
+per instance as raw IEEE words at all16110 boundaries and fails closed on NaN;
+all three arms contain zero NaNs and have the same raw-word digest. There are
+no guest-state masks, reset counters, filtered recorded crossings or weakened
+END/FULL/GHASH guards. The complete native endpoint PNG MD5 is
+`75f8f9a83fd36d10139bcedd4834cff1` in all three arms.
+
+The final current-head integration pins `e97bd16b4`: required Node24/flock full
+build, all nine focused/caller fixtures, gzip,18 qualifier tests, test-tier
+discovery and caller checks pass. Its raw candidate module is byte-identical
+to the earlier tested candidate `e051e3bb66dfbfab1faf063e4780f1932c52e7274b7d15ec092811f3fa2bb5fd`.
+All162 compiler inputs of the intervening source heads were checked; later
+main updates through `8d1d0dc9d` are documentation only. Frozen source reads
+exclude every foreign uncommitted source hunk and delegate external-fixture
+Git commands to real Git. The new regression is discovered in the unit tier.
+
+Quiet-box instruction measurements accept the exact traversal change under
+the gate written before box allocation. Nine interleaved C/V/N repeats use
+orders C,V,N / V,N,C / N,C,V. Medians are control605772886418,
+variant585204766308 and null605792690344 instructions:u: a **3.395351719%**
+reduction, with null displacement+0.003269200%. Variant is below both other
+arms in each round; the largest within-arm range is0.011938830%. Each actual
+perf sample identifies its native target PID/start, keeps the original fixed
+enabled interval, receives the real five-byte ACK, and has equal positive
+enabled/running times. All nine retain full450-batch work and the original
+state/count/END/FULL/GHASH guards. Raw samples, enabled/running times and PID
+receipts are retained; this gate is not a statistical confidence interval.
+
+The measured engine is Node24.22.1 / V8 13.6.233.17-node.58 on a four-core
+x64 AMD EPYC box. Its exact prepared module SHAs are control
+`40038e05f46602a193f166d5d1ea79dd8393b09b064f1046a4bb5a2172322d17`,
+variant `7a3f44d0bcafecc8c467807f0319cf66650911fad5d30e7508116918405e7e01`,
+and null `4939dd88518279bb808acbc31dbcc47dae63238742268a7324c459d31d77b211`.
+The measured source is the e164 control plus the sole owned traversal hunk,
+not an assumed later-main module. The predecessor's19.900898% is neither
+relabelled nor added to this result. No throughput, ARM64 or browser-FPS
+claim follows from retired instructions.
+
+Separate unmeasured captures on that same Node engine observe both Liftoff
+and TurboFan for function8387. Liftoff stays512 bytes; TurboFan grows768→832
+bytes while replacing the divide/remainder magic multiply/360-byte stride
+with multiply24, compare12 and select72. The captured source/module/native
+code identities and disassemblies are pinned. The jsvu V8/SpiderMonkey
+optimized results above belong to different engines. Selected actual-Node
+native code bytes and disassemblies were SHA-backcopied; the original bulk
+jitdump was removed after target extraction, so whole-jitdump reanalysis
+requires its recorded finite recovery command.
+
+A separate matching predictable-Node control profile covers the same original
+450 marks and samples73.3901% software raster/sampler/shader,10.9143% threaded,
+9.2239% x87/MMX,0.5896% guard/TLB and0.0020% uop. Its top exclusive leaves are
+textured span41.5650%, log2 10.0003% and th_fpu_mem_ro6.1991%; border-record
+is0.011934%, which does not establish an inlined contribution. This replay
+profile's0.8133% native host/replayer includes recorded-import delivery and
+transport, not live NativeDevice/browser GL timing. An initial classifier
+omitted viewport/d3dim prefixes; its incorrect grouped report is retained,
+and v2 recomputes these groups from the same immutable profile. The earlier
+per-TID classifier correction is likewise retained.
+
+The ranked remaining leads are: (1) exact work elimination in textured span /
+LOD log2, including a conservative rho<=0.5 magnification guard whose positive
+coefficient f32 bound was checked offline, but whose actual frequency and
+caller/fault controls have not been qualified; (2) x87 memory operations and
+threaded dispatch, especially guest thread2; (3) smaller guard/TLB costs.
+Sampler/texture-stage arithmetic remains above host presentation in these
+profiles. These are hypotheses, not additional implemented changes or a
+claim of a globally optimal lever. Ordinary f32 transform offload, relaxed
+single-producer locking and D3D6456 generation/partial-upload changes remain
+excluded. Software fallback, pixel/clip/depth/FP behavior and renderer defaults
+are preserved.
+
+The owned box `bx_wkmsvr2q` (`wine-bench-sam-6520-202612151009`) was created
+2026-12-15T10:09:31.877Z with fixed expiry12:04:31.877Z. All unique selected
+evidence was SHA-verified locally before stop `stop_4ad3a7a32bb534ec` completed;
+state archived was verified at10:23:01.571Z. Actual perf6.8.12 uses the approved
+sudo path without any policy change. No repository or game media was copied.
+The watchdog's deadline and actual sibling custody/joins are retained.
+
+Raw negatives also include the strict GHASH-only refusal, initial route-count
+and Node20-zstd offline errors, an oversized Git-read buffer refusal, the
+post-replay recipe-schema failure, initial native fingerprint refusal, a
+posthoc native/WARP count-definition mismatch, and offline wrapper failures.
+Each runtime scope closed with both EOFs and no tracked leak; none was resumed
+through an old endpoint. A local atomic lease-write experiment made after
+quiet launch was never selected by the running processes, was reverted to
+the prelaunch bytes, and remains explicitly identified as unselected.
+The recipe is a maintained-schema recovery/discovery entry; generic compressed
+engine-process perf-suite integration is not claimed.
+
+Evidence and raw failures remain only in ignored
+`scratch/runs/serious-sam-cpu-20261215T6520/`. Closed duplicate snapshot payloads
+were removed only after complete chunk comparisons; byte-identical WARP segments
+are hardlinked. Full native images retain verified lossless gzip recovery.
