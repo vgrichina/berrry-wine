@@ -1516,3 +1516,71 @@ Prepared C/V/N SHA256 values are 7ff09b769b139d28c9189b3d4d6d43a9c0b936c1a6f9807
 Variant median instruction reduction is 0.311584803%; null displacement 0.001270465%. V beats both C and N in 3 of3 rounds. Every strict acceptance check passes. All9 samples preserve actual Node PID/start, real5-byte FIFO ACK, positive equal enabled/running and original fixed work/guards. Numbers apply only to these pinned modules and the recorded predictable Node24.22.1/V8/x64 CPU environment on this owned quiet box. No ARM, browser FPS, shared-ops timing, universal throughput or per-PMU-tier claim is made.
 
 Evidence and reusable controllers live in ignored scratch/runs/serious-sam-cpu-20261215T6812/. Owned box bx_3v747txz was SHA-backcopied before verified archived at 2026-12-15T20:14:57.571Z; stop stop_5e0010a02d831525, expiry 2026-12-15T22:02:51.976Z. Independent finite sibling watchdog and actual child joins/BOTH_EOF are retained. Historical closed boxes/endpoints remain closed. The own-path code publication retains foreign WIP. Authentic perf-suite validation still reports one case, targetMet:false, with existing transport/native-shell integration limits. No deployment.
+
+## 2026-12-15 — SeriousSamCPU6836 bilerp source-only negative
+
+No production change or performance gain is adopted. This bounded review rejects
+five concrete packing/common-input shortcuts; it does not prove that every exact
+unpack design is unhelpful. Git source `2eb685ceba5f34469cf058dfb6a94648c2a1652a`
+matches all 162 inputs of the published6812 variant. Bilerp, function9399, and
+its callers are unchanged. All34 original Karnak6520 recovery inputs rehash
+unchanged. Original-game binary, memory and input analysis serves emulator
+compatibility only; this review needs no new guest execution or binary analysis.
+
+The inherited full450 profiles report bilerp exclusive shares5.520509799%
+(6712) and4.517492152% (6812). These are pre-alpha diagnostic profiles, not a
+current-alpha measurement, invocation counts or gain bounds. Their retained
+named native images do not include bilerp, so actual matching Node bilerp tiers
+remain unavailable. No old profile is relabelled as a new measured-engine proof.
+
+Offline inspection of retained6812 V8/SM full native images identifies a unique
+bilerp-shaped leaf prefix unchanged between their control and alpha-only variant.
+That association is explicitly inferred from the three equality tests, four
+unpack chains, nine ordered interpolation operations and final conversion/pack.
+The separate capture journals' raw-image hashes do not match these retained
+images; their segment offsets point at other code and are rejected. Thus these
+are inherited diagnostic native observations, not fresh image-paired captures or
+candidate qualification. In the inferred V8 15.7.57 TurboFan leaf, unsigned input
+conversion already lowers to one `vcvtdq2ps` per widened pixel: merely changing
+the source conversion to signed offers no input-conversion instruction saving
+there. SpiderMonkey158 Ion retains the longer unsigned conversion sequence;
+its different result cannot establish a V8 or measured Node gain. Four packed
+broadcasts and eight widening instructions remain; their removal is unqualified.
+
+A scratch-only interpreter executes the literal unchanged helper AST without
+compiling Wasm. Its5,881 model checks cover exceptional factors, both zeros,
+subnormals, extrapolation, random colors and the existing all-equal shortcut.
+Five literal counterexamples reject the proposed shortcuts:
+
+| Proposed shortcut | Literal inputs and original result | Changed result |
+| --- | --- | --- |
+| Extract low channel bytes after truncation | alternating0/`0x01010101` rows, fx256/fy0: `0xffffffff` |0|
+| Replace the narrow chain with an ordinary byte clamp | same rows, fx32768/fy0:0 |`0xffffffff`|
+| Ignore fx for two constant rows | rows`0x20202020`/`0x40404040`, fxNaN/fy0.5:0 |`0x30303030`|
+| Return the top row when fy is zero | top64/64, bottom0/255, fx=max-finite-f32/fy0:0 |`0x40404040`|
+| Return c00 at a zero horizontal fraction without the vertical work | distinct`0x11223344`..`47`, fx0/fyNaN:0 |`0x11223344`|
+
+The unsigned narrow opcodes consume signed source lanes. At32768 the first
+narrow preserves an i16 sign bit and the second produces zero; this is not
+ordinary clamp-to-byte behavior outside the convex interval. Finite fx alone
+also does not prevent overflow in the unused bottom interpolation. Guarded
+equal-row specializations and exact shuffle/zero-lane unpack designs are not
+proved slow or impossible by these counterexamples. The original f32 operation
+order, truncation, narrow chain, all-equal return and generic helper stay intact.
+
+Evidence is in ignored `scratch/runs/serious-sam-cpu-20261215T6836/`. An offline
+native-count assertion initially omitted the output conversion's subtract;
+the corrected v2 explicitly distinguishes nine interpolation operations from
+conversion-lowering arithmetic. That analysis failure and the wrong-map
+exclusion are retained. The interpreter is a source model, not compiled Wasm,
+caller execution or an old-costRED/new-costGREEN result.
+
+The active D3DTex6644 finite HL capture keeps all three local slots undisturbed.
+No compiler, native engine, emulator, Worker, runtime queue or quiet box is
+launched. No full450,512MiB/raw-global/99rawFP/16110-crossing/native-host/API/GPS/
+PNG/block qualification or Node24 flock build is claimed rerun. These gates and
+the predeclared strict C/V/byte-identical-null instructions policy remain required
+for any future admitted candidate. This is a docs-only negative publication.
+Node24 perf-suite metadata validation finds one authentic recipe, targetMet:false,
+with its existing transport/native-shell limits. Box ID/state/expiry/stop receipt
+are null. No closed endpoint, forbidden earlier lever or deployment is used.

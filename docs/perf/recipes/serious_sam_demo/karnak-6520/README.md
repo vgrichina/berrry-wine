@@ -195,3 +195,27 @@ The focused fixture/drafts retain212394 production cases, literal rounding/satur
 setup-quiet.cjs/gate-quiet.cjs admit only after all guards pass. Use a fresh owned wine-bench-sam-6812 box under the2-running cap,6900s TTL and independent finite sibling watchdog. N is EXACTLY C bytes in a fresh process, with no entry-NOP. Keep all3 interleaved C/V/N rounds, instructions:u, predictable Node24.22.1, actual PID/start/FIFO ACK/enabled-running proofs, original fixed work/guards, fresh both-engine optimized images and actual matching-engine named tiers. Retrieve and SHA-check unique evidence before verified archive. acceptance-policy-before-analysis.json and acceptance-policy-before-pmu.json predate allocation; preserve every strict acceptance check and do not count null displacement/spread as gain. Reproduction must measure its own result rather than inherit the dated 0.311584803% reduction. Historical box IDs are receipts, never endpoints. Own-path source/regression publication retains frozen foreign hunks.
 
 Node24 metadata validation remains one authentic case, targetMet:false, with existing transport/native-shell integration limits. The metadata-source config admits only the immutable ignored suite directory to the Git reader; retain the initial empty-inventory failure. No renderer/default/uop/generic CPU change or public deployment.
+
+### 2026-12-15 — SeriousSamCPU6836 bilerp source-only review
+
+No source optimization or measured gain is adopted. Five literal packing and
+unguarded common-input shortcuts fail preserved saturation/NaN/overflow behavior.
+The dated findings distinguish5,881 scratch source-AST/model checks from compiled
+Wasm and runtime qualification. An inferred retained V8 native leaf already uses
+single signed native conversions for the unsigned widened-byte inputs, so a
+source conversion rename alone has no input-conversion instruction saving there.
+The retained SM result differs. Separate-capture segment maps were rejected for
+raw-image hash mismatch; native leaf identification is explicit inference, and
+actual matching Node bilerp tier images remain unavailable. This is a scoped
+negative, not proof against every exact shuffle/zero-lane design.
+
+Ignored `scratch/runs/serious-sam-cpu-20261215T6836/` retains source pins at
+`2eb685ceba5f34469cf058dfb6a94648c2a1652a`, all34 original input rehashes,
+literal counterexamples, inherited profile/native provenance and analysis
+corrections. Current162 Git compiler inputs match the published6812 variant;
+the original immutable e164 capture/full450/branch clock is unchanged. No
+compiler, engine, guest, Worker or quiet box is launched alongside the active
+peer capture. No RED/GREEN, caller, build or original runtime gate is claimed
+rerun; every full-state/crossing/native-host/work gate remains required for
+adoption. Node24 metadata validation remains one authentic case, targetMet:false,
+with the existing integration limits. Box ID/state/expiry/stop receipt are null.
