@@ -325,3 +325,91 @@ Throughput note, not a measurement: the Delphi runners ran 43-193 batches/s
 at `--batch-size=100000`, the GMS1 runners 12-25, during loading/title.
 Not checked yet: input into gameplay for any of these; Hydorah's DLL name
 (extracted to temp by the GM8.1 extension loader); KERNEL32#18's caller.
+
+## Seven-game GM desktop sweep (2026-12-14, run 20261214T2255Z-gm-sweep)
+
+Run on origin/main 8aa551388. The worktree had main's untracked
+`test/binaries/dlls` linked in. Without them, jbfmod.dll's DllMain returns
+FALSE, GM shows an Error box, and the guest exits at batch ~4170. That may
+be the same artifact as the earlier perf-suite "guest exited at batch 4123".
+
+**Load time ("GM stuck loading" on :8080): slow but progressing, not a
+hang.** Delphi's memory manager wraps each GetMem/FreeMem in
+Enter/LeaveCriticalSection (callers exe+0x4021b4/0x4022df).
+
+- Before 9386c2258, every `cs_released` was a sync broker RPC. Measured on
+  6f13283c5, castle_gm5: 1.01M of 1.13M sync RPCs were `cs_released`. The
+  main Worker waited in RPC for 73% of its slice, and the run reached 81M
+  blocks in 40 s.
+- After 9386c2258, sync RPCs are about 24K. Castle shows its title in about
+  37 s, at about 4.5x the earlier block rate.
+- The remaining load time is guest CPU. In headless, batches 100-3700:
+  - Delphi SysGetMem/FreeMem plus CS: 23.5%
+  - LStrClr/LStrAsg (0x405138..): 15.8%
+  - IAT jmp thunk 0x4013d4: 11.4%
+  - _LStrCmp 0x405544: 11.0%
+  - SEH finally: 4.1%
+  - Move: 3.6%
+- Browser time to the playable route, in seconds: castle 36, herocore 91,
+  hero 21, retrobattle 19, seiklus 28, metrojd 11, spelunky_hd 16.
+  Herocore needs about 1.4G blocks before its first window, all of it
+  guest CPU.
+- A :8080 page that still looks stuck is serving a build without 9386c2258
+  or a cached page.
+
+**Room speed.** I read it with `scripts/gm-rooms.js`, from the .gmd room
+records and from the data.win ROOM chunk:
+
+- castle, hero and herocore: 40
+- retrobattle: 30
+- Spelunky HD: 30, in all 33 rooms
+- seiklus and metrojd have no source to read. Both hold a 30 fps cap at low
+  guest load.
+
+**Measurements.** Headful Chromium, Threads mode, `?debug&perf`, quiet laptop
+(load1 7-14), 45-50 s of scripted play. "Guest ms/s" is the main Worker's
+slice time.
+
+| game | runner | reaches (headless png) | fps med/p10 | room | speed | guest ms/s | licence | verdict |
+|---|---|---|---|---|---|---|---|---|
+| castle_gm5 | GM5 DDraw | 1-1 | 39.1/37.4 | 40 | 98% | 614 | Remar: free, no redistribution grant; sources CC-like, no ads/sale | borderline |
+| herocore_gm5 | GM5 DDraw | game (91 s load) | 38.2/36.8 | 40 | 95% | 660 | Remar, as castle | borderline (load time) |
+| hero_gm5 | GM5 DDraw | room 1 | 39.5/39.1 | 40 | 99% | 394 | Remar, as castle | desktop-ready |
+| retrobattle_gm5 | GM5 DDraw | stage 01 | 29.1/25.7 | 30 | 97% | 785 | Remar, as castle | borderline (p10, crop) |
+| seiklus | GM5 DDraw | meadow | 30.0/29.5 | 30? | 100% | 124 | free copy, no modify/sell; no licence on archive.org | desktop-ready |
+| metrojd_gm7 | GM7 D3D8 (GL) | room "10" | 30.0/29.5 | 30? | 100% | 377 | none stated; local only | desktop-ready |
+| spelunky_classic_hd | GMS1.4 D3D9 | 1-1 (browser), tutorial (headless) | 22.9/18.9 | 30 | 76% | 928 (saturated) | Spelunky User License 1.1b, non-commercial OK | blocked by speed |
+
+**Blockers and quirks.**
+
+- **retrobattle_gm5.** Its 800x600 window is cropped by the browser desktop
+  in windowed mode. This is for win-fit. Enter selects 800x600 fullscreen,
+  which works.
+- **castle_gm5.** Its 480x480 client area plus caption is cropped at the
+  bottom by the 640x480 headless desktop. The browser desktop fits it.
+- **seiklus.** It switches to 1024x768 fullscreen with a letterboxed
+  640x480 view.
+- **spelunky_classic_hd.**
+  - Rate: the guest thread is saturated at 40.5 ms per present. On a
+    loaded laptop (load 37-47) it falls to 9.1/7.3 fps.
+  - Getting into 1-1: Up is ignored when the player stands at the right
+    edge of the START door. Walk left, nudge Left 250 ms, then hold Up.
+    This is the first browser run that reached 1-1
+    (`spelunky_classic_hd/quiet2/q-play-end.png`).
+- **GM fold counters.** The GM8 folds line-scan, point-scan, event-pass and
+  object-filter are all 0 on GM5 and GM7. Only varscan, inst and
+  record-arrays fire.
+- No crash and no unimplemented API appeared in any of the seven games.
+
+**Comparison with earlier notes.** No browser fps was recorded before for
+these games. GM5 was failing with "Unexpected error" on 11-25 and was fixed
+on 11-26. The 12-08 castle profile was 44.9% threaded. Spelunky Classic
+(GM8) runs at 59.5 presents/s for 30 steps in the 12-14 fps-sweep, while
+the GMS1.4 HD port is the slow one.
+
+**Evidence** is in `scratch/runs/20261214T2255Z-gm-sweep/`:
+
+- `<app>/h-*.png` for headless runs
+- `<app>/quiet/` for the browser fps samples and pngs
+- `castle_gm5/load-hist*` and `load-hotloops.txt` for the load profile
+- `castle_gm5/webc` for the RPC census before 9386c2258
