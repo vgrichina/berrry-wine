@@ -8859,6 +8859,36 @@ the gate stays per-app.
   after; V8 arm64 60 before and after. On x86-64, frame accesses go
   466 → 452 (SM) and 189 → 195 (V8).
 
+### 51.6 Captain Claw current-source gate rejection (2026-12-15)
+
+[Claw6512](perf/claw-gate-6512-20261215.md) re-earns the short Single
+Player500/S1500 route on main `09b71d873`, with the source-verified
+integration module `9d99865c`. Default, gate
+`{age:524288,arenaMb:12}` and independent default null each perform
+384 run calls, 10,329 guest ms and 73 presentations over 1500:1548;
+all four PNGs match. Default/null match all raw memory bytes and globals.
+
+**Claw keeps its defaults.** Gate differs in 855,085 END bytes and 112
+instance/global values; 460,170 unequal bytes remain inside the original
+GHASH spans. The actual private physical arena avoids the old guest VA
+reservation, but neither this fact nor matching architectural/FP endpoints
+and HOST backing state establishes maintained semantic equivalence.
+Eight residual globals remain outside the maintained translation-state
+classification. A fresh post-END breakpoint control returns first caller
+4,931,473 for default/null versus 4,931,413 for gate; the original GHASH
+also accepts a deliberately changed caller export. This is an unresolved
+caller/liveness contract, not a claim that guest gameplay is incorrect.
+The actual wait-return recovery consumer also changes destination under a
+caller-only negative on unchanged guest code/stack, while GHASH accepts;
+the natural END wait-return projection remains equal in all three arms.
+The known private-memory hash gap alone was not treated as a guest failure.
+Every raw inequality and source classification is retained, including two
+explicit `xlat_policy_get` return differences. No masks, counter resets,
+allocator changes or strict-guard rewrites were added. There is no accepted
+quiet PMU result, app gate or performance/FPS claim, and no bench box was
+created. [Recovery](perf/recipes/captain_claw_demo/current-main-6512/README.md)
+pins the current default input; historical 6396 evidence is not relabeled.
+
 ## 52. Per-iteration bookkeeping: the budget check fused into its branch, seams, and indirect-call guards (2026-12-13)
 
 Three kinds of bookkeeping µops run inside hot loops and do no guest work:

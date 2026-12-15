@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "task": "ClawGate6512",
+  "artifactRoot": "scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo",
+  "sourceCommit": "09b71d87342b4eadb58c032db3757ed2259963b8",
+  "sourcePatch": null,
+  "baseModule": {
+    "path": "current.wasm",
+    "sha256": "9d99865ca81eb46b479376fa4574a8f45c790b961d1ae1cb72a0c9f2b63546fc"
+  },
+  "recordedModule": {
+    "path": "current.snapshot.wasm",
+    "sha256": "9d15c9ef5394715f7955ee45375283171ab5518fed397654539717d58bdd9c17"
+  },
+  "snapshot": {
+    "path": "verify/S.wasnap",
+    "sha256": "204f1549455e9c98d317b0ad8b647caed36050db67fbd8f5b316250b8f5bf349"
+  },
+  "coldStart": {
+    "path": "cold-start.wasnap",
+    "sha256": "c3e94778a6322fcd60d808ea7f0f92c49bf67b39e22a0283942382b7de684308"
+  },
+  "rawReplay": {
+    "path": "window.warp",
+    "sha256": "fe9d3b12df53a12bc01445deb17b656043f1a65591855f2447da5531ad50f745"
+  },
+  "rawSegments": [
+    {
+      "path": "window.warp.s1",
+      "sha256": "13c3bcbe97c90c090517b80f1ffc361f2083b17683b265420e3c4ace8b0f230e"
+    }
+  ],
+  "compressedSource": {
+    "path": "native/default/window.warp.gz",
+    "sha256": "e8afe640133570d94648d88aa0088274fc8b5b8df11c9248b952e10eedf097a4"
+  },
+  "compressedManifest": {
+    "path": "native/default/window.warp.gz.transport.json",
+    "sha256": "9a7f314afcda16905921e2fa509c26de3d3efdbd6c3677cc0069fd74c638ce80"
+  },
+  "media": [
+    {
+      "path": "test/binaries/candidates/captain-claw-demo/installed/clawdemo.exe",
+      "bytes": 1227776,
+      "sha256": "16021c5b6c5566650af364edd6468f1384e19de5d0941346858d564c7a361376",
+      "actual": "16021c5b6c5566650af364edd6468f1384e19de5d0941346858d564c7a361376"
+    },
+    {
+      "path": "test/binaries/candidates/captain-claw-demo/installed/clawdemo.rez",
+      "bytes": 16414408,
+      "sha256": "7e9da15bfbeca783f638e2162d2f1184046d6ef0d9c2546f811f3c65089af97c",
+      "actual": "7e9da15bfbeca783f638e2162d2f1184046d6ef0d9c2546f811f3c65089af97c"
+    },
+    {
+      "path": "test/binaries/candidates/captain-claw-demo/installed/mss32.dll",
+      "bytes": 159232,
+      "sha256": "cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85",
+      "actual": "cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85"
+    }
+  ],
+  "originalRun": "scratch/runs/claw-gate-20261215T6512",
+  "sourceReader": {
+    "path": "harness/source-view.cjs",
+    "sha256": "56263137e7cd6a7e19aa011710cfd6574bf194dcc29eb73a259b94d29c8756c1"
+  },
+  "artifactReader": {
+    "path": "harness/source-view-artifacts.cjs",
+    "sha256": "211611595367b680debd9922e2db9fccdea38b3da7242ed5c2381ae23c190be2"
+  },
+  "sourceConfiguration": {
+    "path": "source.json",
+    "sha256": "d170e37d665fe878565d0309b84af3bbe4fad03ce6370b956a1a10485b1bf184"
+  },
+  "commands": {
+    "originalVerify": {
+      "argv": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "/home/user/wine-assembly/tools/snapshot-verify.js",
+        "--out=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/verify",
+        "--at=1500",
+        "--k=48",
+        "--timeout=210",
+        "--",
+        "--app=captain_claw_demo",
+        "--screen=640x480",
+        "--batch-size=10000",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=5000",
+        "--entropy-seed=42",
+        "--repaint-every=1000000",
+        "--wasm=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/watx-facts.json",
+        "--max-seconds=200",
+        "--no-close",
+        "--input=500:click:320:233,1500:cpu-rate:200000,1500:di-keydown:39,1520:di-keyup:39,1522:di-keydown:32,1524:di-keyup:32,1524:di-keydown:17,1528:di-keyup:17,1530:di-keydown:18,1533:di-keyup:18,1500:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-start.png,1524:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-jump.png,1533:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-after-fire.png"
+      ],
+      "env": {
+        "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/source-view.cjs",
+        "CLAW6396_CONFIG": "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/source.json"
+      }
+    },
+    "originalDefault": {
+      "node": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "args": [
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-observer.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/gate-policy.cjs",
+        "/home/user/wine-assembly/test/run.js",
+        "--app=captain_claw_demo",
+        "--screen=640x480",
+        "--batch-size=10000",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=5000",
+        "--entropy-seed=42",
+        "--repaint-every=1000000",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/watx-facts.json",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/S.wasnap",
+        "--snapshot-retranslate",
+        "--replay-record=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-default-v2/window.warp.gz",
+        "--replay-compression=gzip",
+        "--replay-segment-mb=16",
+        "--replay-sync=heavy",
+        "--replay-window=1500:1548",
+        "--snapshot-save=1500:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-default-v2/native-start-loop-top.wasnap,1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-default-v2/native-loop-top.wasnap",
+        "--snapshot-verify-at=1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-default-v2/endpoint.json",
+        "--max-batches=1549",
+        "--max-seconds=600",
+        "--input=500:click:320:233,1500:cpu-rate:200000,1500:di-keydown:39,1520:di-keyup:39,1522:di-keydown:32,1524:di-keyup:32,1524:di-keydown:17,1528:di-keyup:17,1530:di-keydown:18,1533:di-keyup:18,1500:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-start.png,1524:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-jump.png,1533:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-after-fire.png",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--no-close",
+        "--stuck-after=0",
+        "--png=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-default-v2/end.png"
+      ],
+      "arm": "default"
+    },
+    "originalGate": {
+      "node": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "args": [
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-observer.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/gate-policy.cjs",
+        "/home/user/wine-assembly/test/run.js",
+        "--app=captain_claw_demo",
+        "--screen=640x480",
+        "--batch-size=10000",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=5000",
+        "--entropy-seed=42",
+        "--repaint-every=1000000",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/watx-facts.json",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/S.wasnap",
+        "--snapshot-retranslate",
+        "--replay-record=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-gate-v2/window.warp.gz",
+        "--replay-compression=gzip",
+        "--replay-segment-mb=16",
+        "--replay-sync=heavy",
+        "--replay-window=1500:1548",
+        "--snapshot-save=1500:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-gate-v2/native-start-loop-top.wasnap,1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-gate-v2/native-loop-top.wasnap",
+        "--snapshot-verify-at=1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-gate-v2/endpoint.json",
+        "--max-batches=1549",
+        "--max-seconds=600",
+        "--input=500:click:320:233,1500:cpu-rate:200000,1500:di-keydown:39,1520:di-keyup:39,1522:di-keydown:32,1524:di-keyup:32,1524:di-keydown:17,1528:di-keyup:17,1530:di-keydown:18,1533:di-keyup:18,1500:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-start.png,1524:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-jump.png,1533:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-after-fire.png",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--no-close",
+        "--stuck-after=0",
+        "--png=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-gate-v2/end.png"
+      ],
+      "arm": "gate"
+    },
+    "originalNull": {
+      "node": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "args": [
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-observer.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/gate-policy.cjs",
+        "/home/user/wine-assembly/test/run.js",
+        "--app=captain_claw_demo",
+        "--screen=640x480",
+        "--batch-size=10000",
+        "--branch-clock",
+        "--clock=service",
+        "--cpu-blocks-per-second=5000",
+        "--entropy-seed=42",
+        "--repaint-every=1000000",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/current.wasm",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/watx-facts.json",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/S.wasnap",
+        "--snapshot-retranslate",
+        "--replay-record=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-null-v2/window.warp.gz",
+        "--replay-compression=gzip",
+        "--replay-segment-mb=16",
+        "--replay-sync=heavy",
+        "--replay-window=1500:1548",
+        "--snapshot-save=1500:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-null-v2/native-start-loop-top.wasnap,1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-null-v2/native-loop-top.wasnap",
+        "--snapshot-verify-at=1548:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-null-v2/endpoint.json",
+        "--max-batches=1549",
+        "--max-seconds=600",
+        "--input=500:click:320:233,1500:cpu-rate:200000,1500:di-keydown:39,1520:di-keyup:39,1522:di-keydown:32,1524:di-keyup:32,1524:di-keydown:17,1528:di-keyup:17,1530:di-keydown:18,1533:di-keyup:18,1500:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-start.png,1524:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-jump.png,1533:png:/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/level-after-fire.png",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--no-close",
+        "--stuck-after=0",
+        "--png=/home/user/wine-assembly/scratch/runs/claw-gate-20261215T6512/capture-null-v2/end.png"
+      ],
+      "arm": "null"
+    },
+    "standardReplay": [
+      "node tools/wasm-replay.js replay --engine=d8 --hash=full --reps=1 --wasm=/home/user/wine-assembly/scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo/current.snapshot.wasm --log=/home/user/wine-assembly/scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo/window.warp",
+      "node tools/wasm-replay.js replay --engine=sm --hash=full --reps=1 --wasm=/home/user/wine-assembly/scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo/current.snapshot.wasm --log=/home/user/wine-assembly/scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo/window.warp"
+    ],
+    "losslessRawRecovery": "node tools/wasm-replay/gzip-transport.cjs recover --log=/home/user/wine-assembly/scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite/captain_claw_demo/native/default/window.warp.gz --out=NEW_OWNED_DIRECTORY/window.warp --output-budget-bytes=134217728 --receipt",
+    "validate": "node tools/perf-suite.js validate --suite=scratch/perf-suite/captain_claw_demo/current-main-6512-20261215/suite --required-apps=captain_claw_demo"
+  },
+  "rules": [
+    "Use Node24.18.1+, shared main only. Exact Git source reader, empty overlays. No physical foreign WIP. Recovery integration module is not a relabel of older measured modules.",
+    "Historical 6396 S rejects the current module fingerprint; the supplied S was freshly earned through Single Player500/S1500 with unchanged real controls. Do not migrate or loosen historical snapshots.",
+    "Before any new cold producer SNAP, strict restore S with --branch-clock --snapshot-retranslate. Never add xlat_reset to this accepted cold WARP, nor waive the historical warm MIDI get_eip mismatch.",
+    "Materialize the pinned harness/module/facts/input/S in a fresh owned run; update only output paths. Same PNG event paths within all three arms keep HOST run-loop input strings identical. Gate setter runs after cold restore and before recorder SNAP, on both instances, with main-only 12MB private arena.",
+    "Exclusive ALL3 weighted locks; >=4500MiB admission and unchanged >=2500MiB continuous RAM, disk >1.5GB plus sufficient predicted output headroom. No compiler/guest overlap. Finite native supervision, EOF and actual Worker joins.",
+    "Only the three pinned runtime inputs are needed; use registered SOURCES recovery if absent. Never modify fixtures or run Wine for reference.",
+    "Full raw C/V/N inequalities remain pinned. Gate exactness is rejected: eight residual globals lie outside the maintained translation classification and actual first-caller exports differ. GHASH also accepts a deliberately changed caller. The known private-memory hash gap alone is not a guest bug; region classification and matching screenshots are not exemptions. No masks/counter resets/allocator ownership changes or guard rewrites. The additional real wait-return negative changes only actual previous-EIP, selecting unchanged FF15 guest code; production recovery destination changes 0 to 4962888 and original GHASH still accepts. Natural END recovery returns 0 in all three arms, so no natural guest wait divergence is claimed.",
+    "No CPU baseline, PMU gain, app gate or browser/headless-fps claim. Quiet instructions:u was not admitted after exactness rejection."
+  ],
+  "boat": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "createTime": null,
+    "stopReceipt": null
+  },
+  "nativeCodeArtifacts": [
+    {
+      "path": "native-code/sm-uop_fast.bin",
+      "sha256": "1b6db1952a855e949681c35baa33dd118b3785cd612061fa75657195280bfd0f"
+    },
+    {
+      "path": "native-code/sm-uop_fast.log",
+      "sha256": "a292e73b4aefff1b80388eabaae3dc037db7f8ef57262504d4547b6224966df9"
+    },
+    {
+      "path": "native-code/sm-uop_run.bin",
+      "sha256": "36bac9f5bc5c4b09dfe9ff6f41760c881d76250700d8c52beb149fec34b766a9"
+    },
+    {
+      "path": "native-code/sm-uop_run.log",
+      "sha256": "1cd84f8b886b47c18278485350918ee136bc82b4034f121f004a5d03029245c1"
+    },
+    {
+      "path": "native-code/v8-uop_fast.bin",
+      "sha256": "fbb804d57c7abaa5772e660cddb9d07779390d73a122e6596334619abc8dde72"
+    },
+    {
+      "path": "native-code/v8-uop_fast.log",
+      "sha256": "9389aac2d1246608721b086a98c4b7e477b253498d6b4b656a8d3c427e7cf16e"
+    },
+    {
+      "path": "native-code/v8-uop_run.bin",
+      "sha256": "adec1512a5e728c22ad913ea78ca91bc4e99722911ab896aaaeb0ea9db607d27"
+    },
+    {
+      "path": "native-code/v8-uop_run.log",
+      "sha256": "5a178cb059993725d8aae952f3becb440a311223f0282fa37191cae80888ac34"
+    }
+  ],
+  "harnessArtifacts": [
+    {
+      "path": "harness/boundaries.cjs",
+      "sha256": "13ccdab1d78b4033e1ffdbdb0fd556bea84638c8a8fa2dca70893ba44fb0d653"
+    },
+    {
+      "path": "harness/capture-default-v2.cjs",
+      "sha256": "0f30fd61e014440f770ecc504b20fa64f867581784697d1480543d40299ee231"
+    },
+    {
+      "path": "harness/capture-gate-v2.cjs",
+      "sha256": "5f1158d932879baddc7805cd838d0fba567ef664ddbc348589c4d45a83c98a7a"
+    },
+    {
+      "path": "harness/capture-null-v2.cjs",
+      "sha256": "79c2ff4bee2e7b545dc8b95eed40ae60a13f02f63c4204cc92253791b0e7acc4"
+    },
+    {
+      "path": "harness/capture-observer.cjs",
+      "sha256": "6ca683bca10fa9e264a39055d9a2edf7d544ad1955f9169b0bf4dba08ebbbf78"
+    },
+    {
+      "path": "harness/classify.cjs",
+      "sha256": "bd20cf91ef26d94e5a7c905bc3d8585ccc8a8ea51549ee0fb45a743b1b9af57b"
+    },
+    {
+      "path": "harness/crossings.cjs",
+      "sha256": "3521e7dc2448e2cdc8f72a846bccd9f2214df68fb414019eb3de5de805fad8a4"
+    },
+    {
+      "path": "harness/earn.cjs",
+      "sha256": "2cda5b54f7287b4afbc9c0d9857665b111de9ee3c3e7c9b98ff4e72cbceba883"
+    },
+    {
+      "path": "harness/engines.cjs",
+      "sha256": "c53057ab4c647cd8de91a0451ce5a73d7b0dfbec51271433fb8ba791213fbcf5"
+    },
+    {
+      "path": "harness/fp-global-census.cjs",
+      "sha256": "68a2e4172bf2eb69cf339acbd574e3d0fd805f4e3425d18eafb6bd14458deb90"
+    },
+    {
+      "path": "harness/gate-policy.cjs",
+      "sha256": "6bb843b67b50b1c80bd0ea0e3a5861d322bc08d346424620143a6d97e62d3ac9"
+    },
+    {
+      "path": "harness/host-differences.cjs",
+      "sha256": "de4326dbed4ef879ef560cefe6ab009d48b145a39eda4ea32e5f33e3e75f8801"
+    },
+    {
+      "path": "harness/negative-one.cjs",
+      "sha256": "f67e3240d902d9f3cbcb8118e586c97a0e9b558f51c7bd7e2109f4d838dff249"
+    },
+    {
+      "path": "harness/ownership.cjs",
+      "sha256": "500ed56ffa2cb40996f222a2a4ee463d721c57f959e3f05cf7d94a2a1532e49f"
+    },
+    {
+      "path": "harness/phase.cjs",
+      "sha256": "e52ea0f9bdc41fba5cb02867ee7e9f1a2b0bd980b1168f7598bed0963862ffcb"
+    },
+    {
+      "path": "harness/replay-default.cjs",
+      "sha256": "3312824544d6954becab1b7fe2bb963a8f5c880f17c6b41924789a0428bd84de"
+    },
+    {
+      "path": "harness/replay-gate.cjs",
+      "sha256": "e441bf1bb403d1d87777ba54ebd1518b90de6af8e5587599e1829f9900df8df9"
+    },
+    {
+      "path": "harness/replay-null.cjs",
+      "sha256": "fde13ad6393872567c45548a9734af6463387ac90598495153dcd02a7c3ab3bf"
+    },
+    {
+      "path": "harness/replay.cjs",
+      "sha256": "d8d050d9f118d3c0da26ca1a2f114776a3aa5f86a44b252656caeef65ac9999d"
+    },
+    {
+      "path": "harness/semantic-investigation.cjs",
+      "sha256": "2fc89590348fc5927923f5af103636368cb8e44670e340493b0e09fe7548c106"
+    },
+    {
+      "path": "harness/semantic-probe-one.cjs",
+      "sha256": "bc3ebf2eebf45b1e317b0d9627fcf2f02de71b127607bf38c26bb29c1bdefcbe"
+    },
+    {
+      "path": "harness/semantic-probes.cjs",
+      "sha256": "df995a25b0ea1469d70bbda0f8047ba8db45aee1f3ccde162f79838201bc0cec"
+    },
+    {
+      "path": "harness/source-view-artifacts.cjs",
+      "sha256": "211611595367b680debd9922e2db9fccdea38b3da7242ed5c2381ae23c190be2"
+    },
+    {
+      "path": "harness/source-view.cjs",
+      "sha256": "56263137e7cd6a7e19aa011710cfd6574bf194dcc29eb73a259b94d29c8756c1"
+    },
+    {
+      "path": "harness/state-differences.cjs",
+      "sha256": "38bb6434cc6c822f7e6ce5f059a81165723266875d618ca0e4051a0324a9171b"
+    },
+    {
+      "path": "harness/wait-caller.cjs",
+      "sha256": "9a6b373fab8aab27dbb961f6505e4a7e3dc5b68c1a6ac4b93bd91a801fe247f8"
+    },
+    {
+      "path": "harness/wait-negative.cjs",
+      "sha256": "4907fd7fef65fb2ba24d9f88dd7ae3110317d164c6e07ee60eaeca7154707f00"
+    }
+  ]
+}
