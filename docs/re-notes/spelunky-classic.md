@@ -2991,3 +2991,208 @@ speedup is claimed. No Boat box was created: box ID/state/expiry/stop
 receipt are all null. Only this dated note is committed; collectors and
 run-dependent checks remain ignored, with recovery commands in the run's
 `README.md` and `result.json` written last.
+
+### Fold helpers inside uop programs: DOESNOTLAND (2026-12-15, worker6332)
+
+**No optimization landed.** This is the owner-authorized fold-specific
+program/return-chain experiment, replacing RTL fallback widening. The
+candidate executes validated Delphi helpers inside uop programs and avoids
+rechecking a DFOLD decline, but its source-isolated warmed CopyRecord
+workload regresses **3.42691% instructions:u**. Full cross-tier internal
+memory equality and an exact tutorial end-marker capture are also
+unqualified. The recoverable candidate remains ignored WIP, not a production
+commit. Earlier 6320/6324/6328 reports retain their original scope.
+
+Evidence is `scratch/runs/spelunky-fold-in-uop-20261215T6332/`, with
+`candidate-recovery.patch`, the exact-blob recovery recipe in
+`candidate-recovery.json`, `source-isolated-quiet-summary.json`, native
+captures, finite native receipts and a final SHA/length manifest. This is
+Windows 98 emulator compatibility/performance work; original guest bytes,
+input and memory were inspected solely to implement the emulated APIs and
+execution semantics.
+
+**Source pins and implementation.** The initial strict normal pull failed
+on somebody else's `lib/host-imports.js`; no foreign repair, stash, reset or
+rebase was attempted. Actual local HEAD then was
+`a08af4f680ff5e17db9acab4f49e66a5c0c89336`, separately from fetched origin
+`ab7db3e77b13a5601810c3de20e557300c7656a7`. All candidate WAT and original
+controls use the latter exact Git source through the maintained audited
+in-memory resolver, plus only this worker's candidate overlays. Shared
+production files were never edited. These are not builds of subsequently
+advanced shared main. Snapshot qualification uses six explicitly pinned
+published JS fixes from `7853a80dd06c92abf8d8e837dd965d8ee4f0cafd`, enumerated
+in `proper-route-config.json`, with the same ab7 WAT. The earlier run-local
+ESHAREDHEAP_TARGET workaround remains confined to its failed/old captures;
+it was not reapplied over the proper fixes.
+
+The candidate changes only `07d-uop-engine`, `07e-uop-compiler` and
+`10-helpers-delphi-fold`. It removes the fold-head compiler exclusion,
+admits a validated single-record fold program, and adds the decoder enter
+seam that folded blocks otherwise skip. DFOLD's execution result distinguishes
+native completion, an untouched admission-decline head, and an exact partial
+continuation. A decline executes the original first-instruction fallback
+prefix once through a shared macro, without calling the validator again.
+Last-reference/free continuations and CopyRecord's tail Move use the same
+partial contract and branch charge as the threaded helper. Native completion
+pops the actual return PC/ESP and uses the existing emitted return path and
+program-incarnation/epoch guards. No generic SEH, CALL/RET, PIC, indirect
+cache or generic program-link knob was changed. Production admission still
+validates helper signatures; the fixture's guest addresses are not new
+hardcoded compiler shortcuts. Original comments describing native-only
+service semantics still need correction before any future landing proposal.
+
+Raw candidate module SHA-256 is
+`47b262bfecacf4e51f7104fdc34e5c550581a01ab296f2f33f14f6c2ce87239a`.
+The original-source globals-export module used by the final synthetic
+control/null is
+`eeed53adeca9e242ca6f2d13eed4d4abe140c6092380565fa2357594c233b444`;
+candidate globals-export is
+`d8077dca7c7e5cb0e881170a031cfccc4bf416c65f84850bbe31f57620fc8ee4`.
+The shared-memory snapshot capture module is
+`92b1b605a1e4dfaa69b8602cef369348531cbeeebe95da19500dd2f779461296`.
+
+**Production differential evidence.** The original compiler fails the fold
+head admission probe. The corrected candidate executes CopyRecord at
+`0x40674c` inside a program and chains each of two actual return sites:
+one native DFOLD, one return chain, exactly one threaded program entry,
+with no threaded return bounce. The production fixture passes 375 selected
+cases and 8786 budget cuts, including alias/refcounts, last-reference/free,
+nested record/array handling, Init/Finalize shapes, malformed type information,
+FILD/Move64, all GPR/EFLAGS/ESP, branch work and nonzero dead stack bytes.
+A separate edge suite passes 2456 cuts across FP control words
+`027f/077f/0b7f/0f7f`, small/exhausted budgets, malformed typeinfo and
+fresh guest-store SMC of CopyRecord/Move. Twenty-eight return-edge cuts cover
+live code, invalidated return code, flush/recompile and a yield before the
+export. That last check is **not** asynchronous Worker-interrupt timing proof.
+
+A diagnostic overlap case is RED on original source: one service validator
+call followed by one threaded validator call. It is GREEN on the candidate:
+one service call and zero threaded calls. Valid Wasm mutants that pop the
+wrong ESP or repeat validation are rejected by the corresponding tests.
+Existing production `test-delphi-fold` passes its 445 available drivers and
+15639 branch-budget cuts; absent optional binary cases were not relabeled
+as passes. Fold priority, fast-entry state, compiler (both clocks), and
+same-block SMC smoke tests pass. Compiles were serialized under the build
+lock with Node 24.22.1; **this worker did not run or claim the full
+`tools/build.sh` gate**, and no code commit was made.
+
+Selected architectural state is exact in those fixtures. An additional
+unmasked audit hashes all 536870912 linear bytes and finds 280 differing
+bytes across 36 pages, entirely attributed to named tier/cache regions.
+The complete changed-page hashes are retained. This is **not** a complete
+semantic bijection and does not establish full raw C/V memory equality.
+No masks or progress forcing were used.
+
+**Qualified quiet synthetic measurement.** Both control and variant have
+DFOLD enabled, so this comparison isolates the source change rather than
+the entire pre-existing feature flag. Each executes the same guest CopyRecord
+loop, one million warmup trips before the window and one million measured
+trips. The caller is threaded; the continuation is a real uop program.
+Marks 10/11/12 include a real SNAP, full memory, every mutable global in
+every native instance, and FULLEND. Every trial passes those exact checks.
+The candidate records one million in-program folds in the measured window;
+the original records zero. Their guest code hash, registers, flags, stack,
+working memory and branch work agree. This workload does not establish the
+performance of a complete uop CALL-program → fold-head → return-program chain.
+
+On an otherwise quiet four-core AMD EPYC Boat box, Node 24.22.1/V8
+13.6.233.17-node.58 with `--predictable`, three rotations
+C/V/N, V/N/C, N/C/V give these actual user PMU instruction counts:
+
+| Arm | Three trials | Median |
+| --- | --- | --- |
+| Original DFOLD-on control | 3522055109, 3521927414, 3522073806 | 3522055109 |
+| Candidate DFOLD-on | 3642753457, 3642752791, 3642737054 | 3642752791 |
+| Repeated original null | 3522052484, 3522049630, 3522057687 | 3522052484 |
+
+Variant/control is **+3.42691%**, null/control **−0.0000745%**; the complete
+control/null range is 0.004157%. The real ELF perf 6.8.12 uses
+`instructions:u`, FIFO enable/disable and exact five-byte `ack\n\0` frames;
+all trials have 100% counter coverage. The separate warmed-Wasm outside-noise
+probe changes 356305658 to 356422313 instructions, while inside noise raises
+it to 706340521, passing exclusion/positive controls. PMU access worked;
+there is no EACCES excuse or CPU-time substitute.
+
+Matching x64 native captures exist for the exact measured modules in V8
+TurboFan and SpiderMonkey Ion (V8 15.7.57 / SM 158), plus Node 24's actual
+V8 13.6 TurboFan via validated jitdump. The raw candidate increases
+`uop_dfold` native size 2432→3072 bytes in V8 and 430→469 in Ion;
+`dfold_run` 18176→19392 and 2955→3918, respectively. The new fallback
+prefix helper is 7360/921 bytes. Existing return-chain code is unchanged.
+These are native-code observations, not ARM results or Ion PMU timings.
+
+**Real route and exactness limits.** One new ordinary production boot used
+the recovered rtd route, branch clock from boot, `--d3d9-gps=null`,
+1024×768 and batch size 100000. Later arms restore its exact-module saved
+28500 seed. Ordinary frozen `tools/ctl.js` input uses balanced right/UP
+pulses to enter the tutorial, then walking, turning and Z jumps, choosing
+**28500:29400 identically for all three arms**. The first hub-only 400-batch
+attempts are retained and explicitly disqualified as tutorial evidence.
+The corrected 900-batch window includes the hub-to-tutorial transition;
+it is not 900 batches of pure tutorial gameplay. Selected supplemental
+journal rendering shows actual tutorial terrain/HUD and “PRESS Z TO JUMP”.
+Its journal has resource-loss markers [1,3,4], so those images are not an
+exact graphics proof.
+
+Control, variant and null producers all close native 0/BOTH_EOF without
+leaks. Their producers did not separately observe every Worker terminate
+join; process closure is not promoted to that missing observation. Across
+all active instances, real API totals and presents agree (main 6944651
+calls / 4466 presents; music instance 3556 calls). Variant main records
+3177240 full native DFOLDs, 1125688 more return chains and 1518976 fewer
+threaded entries. These are whole-flag off/on/off effects in a common
+candidate module, **not source-isolated gain from this patch**. Counter
+141544 combines partial continuations with admission declines.
+
+The strict full-memory replay at mark 29400 fails even in control. A
+separate diagnostic, which is expressly forbidden as a qualifying runner,
+finds exactly one post-marker MEM write: byte 69014640, `$SERVICE_CLOCK+16`,
+changes 1→0 in every arm. After that write, the full footer hash matches
+the native end-boundary hash, and all native-instance mutable globals
+match. Original recorder `mark()` scans before the marker only in all/all
+sync mode; heavy mode drains that pending host byte in `finish()` after the
+marker. The raw marker FAIL remains FAIL; there is **no qualified tutorial
+PMU result**, no masked hash, and no claim that the diagnostic repaired
+the production recorder.
+
+The maintained 900-batch snapshot verifier passes independently for
+candidate DFOLD off and on with the proper published JS fixes and
+retranslation only when adapting the original seed. It compares all memory,
+all globals and all host parts using its checked complete shared-heap
+identity bijection. Raw origin/shared-heap UUID byte roundtrip remains
+**FAIL**, separate from that supplemental identity-aware PASS. In unmasked
+C/V/N END snapshot comparisons, control/null MEMM and GLOB agree; C/V tier
+memory/globals differ, and META/shared-heap identity bytes differ.
+All 20 other HOST chunks, including audio, input and renderer state, compare
+byte-for-byte across the three END snapshots. FP/global comparisons remain
+separate. Full ordered tutorial API-crossing equality is not qualified by
+the failed strict runner; there is no complete cross-tier gameplay state
+equivalence claim.
+
+An earlier snapshot-verifier scope received UNKNOWN incoming SIGTERM at
+02:19:01.533Z; sender remains unknown. Its failed prefix, downstream known
+cancellation and EOF cleanup are retained, and its endpoints were never
+reused. The original boot-recording scope also closed on a known controller
+65-second deadline at batch 28508. Other preguest harness failures,
+invalid no-SNAP warmup captures, the first noisy FIFO qualification and the
+cold/hub-only matrix remain labeled failures or superseded scopes. No
+unchanged failed endpoint was contacted. The old hub matrix's apparent
+−0.284% whole-flag count is not tutorial or patch-gain evidence.
+
+**Bench lifecycle.** Unique evidence was copied back and SHA/length checked
+before stopping each assigned box. All four are verified archived, not
+running; independent finite watchdogs and native custody receipts are
+retained. No other box was modified.
+
+| Box | Original expiry (UTC) | Verified archived (UTC) | Stop receipt |
+| --- | --- | --- | --- |
+| bx_vbhwt8ea | 2026-12-15 03:13:35.718 | 02:15:10.037 | stop_4359bee15eafd48b |
+| bx_ugaymmkf | 2026-12-15 03:16:47.471 | 02:17:18.299 | stop_39a202def0a9dc92 |
+| bx_ey9tdsxe | 2026-12-15 03:19:45.729 | 02:22:09.466 | stop_117e7fd4a88371bd |
+| bx_m4ycgx3d | 2026-12-15 04:00:29.297 | 03:01:15.395 | stop_55a0383500a9880e |
+
+This assignment stops with a recoverable, tested implementation experiment
+and a measured regression. Landing would require a faster candidate, full
+cross-tier state qualification, a corrected exact capture boundary and a
+fresh current-source build/test gate. Generic fallback widening and prior
+null generic levers were not substituted for the requested work.
