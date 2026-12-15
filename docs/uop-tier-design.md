@@ -9904,3 +9904,142 @@ reps, plus a null arm. Evidence: `scratch/runs/20261213-wt-land/`.
   - Each pixel is a byte load, a 16-bit table load and a 16-bit store, with
     no bounds checks and no calls.
   - The loop's only branch other than the back edge is the interrupt check.
+
+## 57. Spelunky's main thread after §39–§56: where the generic levers stand (census, no code change, 2026-12-15)
+
+Evidence: `scratch/runs/20261215T0040Z-spel-generic/` (`census/`, `prof/`,
+`result.json`). Base 6f13283c5, box (4 vCPU), `sp` route window 28500..28900
+from boot for the census (`--branch-clock`, `--handler-hist-thread=0`),
+28500..29400 from the 28300 snapshot for the A/B. Tools: `tools/uop-census.js`,
+`tools/interp-census.js`, `tools/uop-prog-dump-preload.cjs`, and the run's
+`scripts/` (`chainstat-preload.cjs` reads the tier's entry and chain counters
+over the window, `dumpstat.js` and `rangeops.js` read the program dump).
+
+### 57.1 Census (main thread, 400 batches, all arms 6,892,333 API calls)
+
+- **Guest instructions.** 198.5M, of which 59.0M (29.7%) run threaded.
+  Threaded by verdict: head-unsupported 44.1%, poor 42.5%, no verdict 10.1%,
+  no back edge 2.1%.
+- **Head-unsupported is Delphi fold heads.** `push r` 1.04M and op 31 0.58M
+  weight are CopyRecord `0x40674c` (8.4% of all guest instructions),
+  FinalizeRecord `0x4064e8` and InitializeRecord `0x406418`; then idiv 147k,
+  lea 121k, cmp 107k. The SEH forms are no longer refused: `64 8F /0`
+  (`pop fs:[0]`) has 296 weight. The SEH idiom is 2.9% of guest instructions
+  and all of it runs in programs.
+- **Program entries: 6.70M.**
+  - 2.54M (38%) are threaded enters.
+  - 2.85M (43%) are RET chains.
+  - 1.31M (19%) are CALL chains; the site cache hits 1.29M of them.
+  - 2.67M EXITC/EXITI leave at a CALL. 1.36M of those (51%) find no program
+    at the callee, because the callee is a fold head.
+  - Threaded enters by the block they come from: the RET of CopyRecord 25.5%,
+    InitializeRecord 10.1%, other fold helpers about 5%. So about 40% of
+    threaded enters are the return from a fold helper.
+- **µops.** 217.4M in 2.54M enters (85.5 per enter). Exits: EXITR 3.13M,
+  EXITC 2.47M, plain exit 0.90M, ICHK 0.28M, EXITI 0.20M. The GML runner's
+  programs (heads 0x5259f0..0x529400) are 54.3% of µops. Op mix there: MOV
+  16.2%, LDX32 14.1%, PUSH32 10.4%, ADDI 8.0%, POP32 5.8%.
+- **Indirect transfers.** 109 sites, 447k transfers (2.25k per M
+  instructions), entry-weighted top-1 81.3%. The two polymorphic sites
+  (`0x525df8 call ebx`, 23 targets; `0x52719c`, 40 targets) are 101k
+  together.
+
+### 57.2 Host profile (perf instructions:u, `--perf-basic-prof`, cooperative threads)
+
+| share of the process | what |
+|---|---|
+| 41.9% | `$uop_fast` |
+| ~25% | supersound's mixer thread: `$th_fpu_mem_ro` 14.3, `$th_fpu_reg` 4.4, `$gl32_native` 2.4, and 3.6 of `$gs32`'s 4.97 (call graph: its x87 stores) |
+| ~6.1% | enter and chain glue: `$th_uop_enter_opt` 1.90, `$th_uop_enter` 0.95, `$uop_run` self 1.44 (with the chains inlined), `$th_ret` 1.78 |
+| 5.3% | `$th_delphi_rtti` inclusive (the fold helpers) |
+| ~17% | the rest of threaded code, API dispatch, GM folds |
+
+So the glue a cheaper CALL/RET could save is at most ~8% of the main
+thread's host instructions, spread over 6.7M entries and chains. A lookup
+skipped per chain saves ~20 host instructions, about 0.01% of the window.
+
+### 57.3 The levers
+
+| lever | measured share | verdict |
+|---|---|---|
+| (a) SEH frame ops in the tier | `pop fs:[0]` is the only form still refused: 296 weight, 0.0005% of guest instructions | nothing left; 0x4000000 has been on since §39 |
+| (b) cheaper CALL/RET between programs | glue ≤ ~8% of main-thread host instructions. The RET chain's `$uop_map_get` and the call site cache already take 4.1M of the 6.7M entries | per-event savings are in the noise. §39 already halved enters (DFOLD) for +0.31% |
+| (b′) negative site cache for a callee with no program | 1.36M misses × one map lookup ≈ 0.01% | not built |
+| (c) polymorphic inline cache for indirect jmp/call | 447k transfers, top-1 81%. EXITI already keeps two targets; ICHK refuses 77k (thunks) | ceiling < 0.2% |
+| poor-retirement floor (`--uop-poor-work`, runtime knob) | 42.5% of threaded instructions are in poor programs | **null**, see 57.5 |
+
+### 57.4 The GML evaluator (`0x52786c`) levers the owner listed
+
+Facts from the window: 496k evaluations. Kinds: 7–8 (`0x527530`) 37%,
+1009 binary (`0x5277c0`) 29%, 5 (CopyRecord) 22%, 6 (`0x526fc0`) 10%,
+1008 2%. 21.1 instructions and 0.91 calls per evaluation.
+
+1. **Self-recursive calls reusing the resident program.** The recursion is
+   mutual, not direct: `0x52786c` → `0x5277c0` (145k) → `0x52786c` twice
+   (290k). Every step is already a chained CALL (site cache) and a chained
+   RET (map). The evaluator's call and RET events are about 1.0M of the 6.7M
+   entries, so its share of the glue is ≤ ~1.2% of main-thread host
+   instructions. The RET from `0x5278f4` has 10 targets (top-2 58%).
+2. **Prologue/epilogue push/pop in vregs.** The evaluator's 3 pushes and 3
+   pops are 3.0M µops, 1.4% of all µops. All PUSH32/POP32 in the runner's
+   programs are 8.8% of all µops. The stores must still reach memory, since
+   the memory hash is exact. The pops run in a different program from the
+   pushes (the epilogue `0x5278f4` is reached after the callee returns), so
+   store-to-load forwarding has no pair to forward within one program.
+   Ceiling ≈ the 1.5M pop loads, under 0.7% of µops.
+3. **The kind switch `0x527896`.** 336k traversals, 1.89 blocks each, top-1
+   54.3%, top-2 97.4%. In a program it is a chain of at most three compare
+   branches. A 2-target cache saves at most one compare per traversal:
+   about 0.5M µops, 0.2% of µops.
+4. **Inlining small leaf callees.** The hot leaves are fold heads.
+   CopyRecord (1.03M calls, 8.4% of guest instructions, 110k from the
+   evaluator) and Init/FinalizeRecord (4.3%) are head-unsupported (`why=3`,
+   the fold op). Inlining them is §39's DFOLD (+0.31%) and the Delphi RTL
+   fold-fallback work. That belongs to another lane, so it is not done here.
+   The non-fold leaves `0x4ad5e8` and `0x4afdb0` (9 instructions each, 2.2%
+   of guest instructions) are already live programs.
+
+### 57.5 Poor-retirement floor A/B (no code change)
+
+The window was 28500..29400 from the 28300 snapshot, `--predictable`,
+3 rotated reps, instructions:u medians. Arms: d and d2 (null), pw8 and pw2
+(`--uop-poor-work=8`, `=2`). Every arm ran 358,166,311 blocks and 7,223,957
+API calls, with the same end frame.
+
+| arm | median | vs d |
+|---|---|---|
+| d | 482.728G | |
+| d2 (null) | 482.518G | −0.04% |
+| pw8 | 482.610G | −0.02% |
+| pw2 | 482.774G | +0.01% |
+
+castle_gm5 (window 4600..5300 from the 4500 snapshot) gives the same
+result. Every arm ran 279,231,919 blocks and 10,352,132 API calls. Medians:
+d 182.161G, d2 182.158G, pw8 182.148G (−0.01%), pw2 182.186G (+0.01%).
+
+All the arms sit in the null band. The programs the poor rule retires are
+the return landings after a fold helper. They stay threaded because a
+threaded RET lands there, and the floor does not change which ones those
+are.
+
+### 57.6 castle_gm5: the rewritten AST page is not code churn
+
+The owner asked whether castle's hot AST page, rewritten about 17.5k times
+with no byte change (§31, B3), costs invalidations. Over window 4600..5300 it
+does not: `--trace-code-writes` totals at batch 4600 and 5300 differ by 5
+page invalidations and 5 dropped blocks, with 0 retiring guest code writes
+in either run. The page holds data, so each write costs only the code-page
+bitmap test and `$page_watch_write_one` (0.18% of Spelunky's profile). An
+exact "same bytes do not invalidate" check therefore has no share here.
+castle's census has the same shape as Spelunky's: threaded 26.8% of guest
+instructions, head-unsupported 34.5% (Delphi record helpers `0x405e4c` and
+`0x405be8`), poor 46.5%. Its evaluator `0x4b6b18` switch is top-2 97.9%.
+
+### 57.7 What would move the main thread
+
+The census points at the threaded RET out of a fold helper into a poor
+landing block. That is about 40% of threaded enters, and its glue is in
+57.2. Taking it needs the fold helpers to run inside the program, which is
+DFOLD's shape, without DFOLD's double-checked declines. That is the Delphi
+RTL fold-fallback work, which is another lane's. No generic lever measured
+here clears the null band. None was landed.

@@ -2237,3 +2237,29 @@ fold's Move-FILD fallback) depends on this. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): median 59.5 presents/s, p10 59.0 = 30 GM steps/s, so full speed; guest 10.6 ms/present, rpcWait 42 ms/s. Tutorial cave via the START door. Ready for desktop.
+
+## Generic µop levers: census and ceilings (2026-12-15, spel-generic, uop-tier-design §57)
+
+Window 28500..28900 (`sp` route, branch clock, main thread):
+
+- **Where the guest time is.** 29.7% of guest instructions run threaded:
+  - Delphi fold heads, head-unsupported: 44% of threaded (CopyRecord
+    `0x40674c` alone is 8.4% of all guest instructions).
+  - Poor return landings: 42%.
+- **SEH is done.** Only `pop fs:[0]` is still refused, with 296 weight.
+- **Program entries: 6.70M.** 38% are threaded enters, 43% RET chains and
+  19% CALL chains. About 40% of the threaded enters are the RET out of a
+  fold helper.
+- **The GML evaluator `0x52786c`.**
+  - The recursion is mutual with `0x5277c0` (binary node), not self-recursion.
+  - Kinds: 7–8 37%, binary 29%, CopyRecord 22%, kind 6 10%.
+  - The switch `0x527896` is top-2 97.4% but worth only about 0.2% of µops.
+  - Prologue/epilogue push/pop is 1.4% of µops, and the pops run in another
+    program.
+- **Host profile.** `$uop_fast` 41.9%, the mixer thread about 25%,
+  enter/chain glue about 6%, folds 5.3%.
+- **A/B.** `--uop-poor-work` 8 or 2 versus 16: null (±0.04%).
+- **castle_gm5.** The AST page rewrites cause 5 invalidations in 700
+  batches, so they cost nothing.
+- **Verdict.** No generic lever clears the null band. What remains is
+  running the fold helpers inside programs, which is the fold-fallback lane.
