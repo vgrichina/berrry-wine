@@ -142,3 +142,18 @@ promoted. No canonical HD pair or <=1% result exists, and the authentic perf
 suite has no HD directory. No current-source helper/game requalification,
 quiet box, fresh native/tier captures or CPU gain is claimed. Box ID/state/
 expiry/stop receipt are null. The folded-helper/return-chain goal remains open.
+
+## CPU6860 recorder completion repair (2026-12-16)
+
+The explicit producer finish/stop/actual-join repair is qualified by twelve
+real Worker controls, five real CLI controls, nine maintained focused tests,
+unit discovery and the required Node24 flock build. Both EOFs and all actual
+exit/terminate joins are checked; original final MARK is required and early/
+max-seconds/error/cancel remain failed. See the app's dated re-notes and
+`scratch/runs/spelunky-cpu-20261215T6860/` for scopes and retained failures.
+
+V16 remains unapplied. Current compiled caller checks do not constitute CPU
+qualification; both original game routes and native/measured-tier/quiet
+instructions:u C/V/EXACT-null gates remain in progress. Original endpoints,
+inputs, stock flags and every state/host/fault gate are unchanged. The real
+perf suite remains without an HD entry; no CPU gain or HD <=1% result is claimed.

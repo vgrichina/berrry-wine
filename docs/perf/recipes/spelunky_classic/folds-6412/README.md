@@ -193,3 +193,18 @@ perf-suite Classic recipe remains `game-preparation`, unchanged at SHA-256
 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.
 There is no strict gain over unchanged-null/spread or HD<=1% evidence, no
 new box, and no code landing. Box ID/state/expiry/stop receipt are null.
+
+## CPU6860 recorder completion repair (2026-12-16)
+
+The explicit producer finish/stop/actual-join repair is qualified by twelve
+real Worker controls, five real CLI controls, nine maintained focused tests,
+unit discovery and the required Node24 flock build. Both EOFs and all actual
+exit/terminate joins are checked; original final MARK is required and early/
+max-seconds/error/cancel remain failed. See the app's dated re-notes and
+`scratch/runs/spelunky-cpu-20261215T6860/` for scopes and retained failures.
+
+V16 remains unapplied. Current compiled caller checks do not constitute CPU
+qualification; both original game routes and native/measured-tier/quiet
+instructions:u C/V/EXACT-null gates remain in progress. Original endpoints,
+inputs, stock flags and every state/host/fault gate are unchanged. The real
+perf suite remains Classic game-preparation; no CPU gain or HD <=1% result is claimed.

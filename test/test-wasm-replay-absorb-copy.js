@@ -285,6 +285,10 @@ try {
       assert.equal(result.flushed, false);
       if (policy === 'full' && threads === 0) snapshots.push({ file, logBytes, optionsReplay, endpoints, report });
     }
+    // Serial/worker trace parity compares content statistics. Actual scanner
+    // retirement is exercised by test-spelunky-recorder-completion-6860.js.
+    assert.equal(report.scannerRows.length, threads, 'actual scanner inventory');
+    delete report.scannerRows;
     delete report.scanMs; delete report.snapMs;
     return { logBytes, report, endpoints };
   }

@@ -4047,3 +4047,49 @@ launched, no deadline changed, and no failed endpoint contacted. The original
 inside-uop helper/chained-return objective remains open for both apps; no
 generic/compiler/default/global/layout change is substituted. Box ID/state/
 expiry/stop receipt are null.
+
+## CPU6860 recorder completion repair (2026-12-16)
+
+The CLI now explicitly awaits recorder completion in its main promise's
+finally path: finish the original stream while scanners are alive, request
+scanner stop, await every actual exit (and any requested terminate promise),
+then allow process exit. The recorder refuses a missing scanner within a
+finite scan bound and has a finite exit-join bound. Repeated finish/close
+cannot rearm stopped scanners. Missing the original final MARK records an
+error; a valid partial END is not successful completion. Max-seconds remains
+failed even if an earlier recorder window completed.
+
+This repair has actual Node24.22.1 qualification in
+`scratch/runs/spelunky-cpu-20261215T6860/`: twelve real Worker controls cover
+raw/gzip success, early cutoff, producer error, cancellation, unstarted
+window and bounded missing-scanner refusal. Each observes four actual
+scanner exits; the forced arm awaits the actual terminate promise. Complete
+streams replay through FULL and guest checks. Five real CLI controls cover
+success, early cutoff, max-seconds, cancellation and producer error with six
+actual Worker exits and every requested termination joined. All scopes
+require actual close and both pipe EOFs. Referenced observer intervals
+recreate the diagnosed keepalive cycle; the four VM models remain simulated
+controls, not the qualification.
+
+The maintained real-Worker contract is discovered in the unit tier. All nine
+focused recorder tests and the required Node24 flock build passed under
+ordinary ALL3 admission after the GL capture closed. The first focused
+attempt failed because the absorb-copy test compared serial/worker scanner
+IDs as content statistics; its replacement asserts scanner inventory
+separately and retains all original WARP/memory/global/endpoint comparisons.
+Earlier authored fixture failures and their closed receipts are retained;
+they are not successful qualification. No historical final stack is inferred.
+
+The two V16 helper source files remain unapplied and stock. Fresh pinned-Git
+C/V compiles and the100+275 caller checks/21752 cuts pass, but these are not a
+CPU gain or a qualified original-game pair. The original fold-helper and
+chained-return goal, stock flags, full-state/crossing/fault/SMC/callback/Send/
+COM gates and strict quiet CPU/null/noise requirements remain in progress.
+No compiler-region widening, new global/layout or transport change is added.
+No benchmark box has been created at this stage (ID/state/expiry/stop receipt
+null), and there is no deployment.
+
+The original Classic29400..29700/300 batches/126-present historical result is
+not relabeled current. The authentic perf-suite recipe remains
+`game-preparation`, unchanged SHA-256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.

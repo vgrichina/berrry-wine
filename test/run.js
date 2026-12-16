@@ -1849,6 +1849,7 @@ function buildHandlerNameList() {
   return names;
 }
 
+let completeReplayRecorder = null;
 async function main() {
   return withCliFailureCleanup(async onFailure => {
   onFailure(() => require('../lib/thread-manager').ThreadManager.retireNamedEventInfrastructure());
@@ -6147,11 +6148,15 @@ async function main() {
     }),
   }) : null;
   if (replayRecorder) {
+    completeReplayRecorder = async () => {
+      try { await replayRecorder.close(); }
+      finally {
+        const report = replayRecorder.report();
+        fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(report, null, 1));
+        if (report.error || (report.to && !report.finalMark) || terminationSignal) process.exitCode = process.exitCode || 1;
+      }
+    };
     if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');
-    process.on('exit', () => {
-      replayRecorder.finish();
-      fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(replayRecorder.report(), null, 1));
-    });
   }
   if (HANDLER_HIST_ALL && cliObservation)
     throw new Error('all-instance counters require an in-process cooperative main instance');
@@ -9746,6 +9751,7 @@ async function main() {
     if (deadlineMs && Date.now() >= deadlineMs) {
       traceGateBatch = -1; // why the run stopped is not per-batch trace output
       console.log(`[max-seconds] stopping after ${MAX_SECONDS}s at batch ${batch}`);
+      if (replayRecorder) process.exitCode = process.exitCode || 1;
       if (tlsDeadlineState) {
         process.exitCode = 1; // An observed deadline remains a failure.
         const output = tlsDeadlineState.capture({ batch, memory, instance: rawInstance, threadManager,
@@ -15168,7 +15174,7 @@ if (VERBOSE) {
   });
 }
 
-main().catch(async e => {
+main().finally(() => completeReplayRecorder && completeReplayRecorder()).catch(async e => {
   memoryInput?.dispose();
   // A forked child's IPC channel keeps node alive: hang up, so the parent
   // sees it exit (a snapshot tree parent waits on it otherwise).

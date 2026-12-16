@@ -92,6 +92,10 @@ const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
   const { file, wasmBytes, memory } = opts;
+  const scanTimeoutMs = opts.scanTimeoutMs === undefined ? 30000 : opts.scanTimeoutMs;
+  const joinTimeoutMs = opts.joinTimeoutMs === undefined ? 5000 : opts.joinTimeoutMs;
+  for (const bound of [scanTimeoutMs, joinTimeoutMs])
+    if (!Number.isSafeInteger(bound) || bound <= 0) throw new Error('wasm-replay: invalid scanner timeout');
   const sync = opts.sync || 'exports';
   const PRESET = { all: ['all', 'all'], exports: ['all', 'impure'], heavy: ['heavy', 'impure'], none: ['none', 'none'] };
   if (!PRESET[sync]) throw new Error(`wasm-replay: --replay-sync=${sync}?`);
@@ -287,6 +291,13 @@ function create(opts) {
   const nChunks = mem.length / CHUNK;
   const nThreads = opts.scanThreads === undefined ? 4 : opts.scanThreads | 0;
   let workers = null, ctl = null, flags = null;
+  const scannerRows = [], scannerJoins = [];
+  let scannerFailure = null, stoppingScanners = false;
+  const stopScanners = () => {
+    if (!ctl || stoppingScanners) return;
+    stoppingScanners = true;
+    Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0);
+  };
   if (nThreads > 0) {
     const { Worker } = require('worker_threads');
     const ctlBuf = new SharedArrayBuffer(16 + nChunks * 4);
@@ -301,6 +312,17 @@ function create(opts) {
       const lo = Math.floor(nChunks * t / nThreads), hi = Math.floor(nChunks * (t + 1) / nThreads);
       const wk = new Worker(require('path').join(__dirname, 'scan-worker.js'),
         { workerData: { memBuf: memory.buffer, shadowBuf, ctlBuf, lo, hi, chunk: CHUNK } });
+      const row = { threadId: wk.threadId, code: null, joined: false };
+      scannerRows.push(row);
+      scannerJoins.push(new Promise(resolve => {
+        wk.once('error', error => { scannerFailure = error; });
+        wk.once('exit', code => {
+          row.code = code; row.joined = true;
+          if (!stoppingScanners || code !== 0)
+            scannerFailure ||= new Error('wasm-replay: scanner exited before successful retirement: ' + code);
+          resolve(row);
+        });
+      }));
       wk.unref();
       workers.push(wk);
     }
@@ -330,14 +352,24 @@ function create(opts) {
       visitDirtyChunks(mem, shadow, CHUNK, 0, nChunks, c => out.push(c));
       return out;
     }
+    if (scannerFailure) throw scannerFailure;
+    if (stoppingScanners || Atomics.load(ctl, 0) < 0)
+      throw new Error('wasm-replay: scanners already stopped');
     Atomics.store(ctl, 1, 0);
     Atomics.add(ctl, 0, 1);
     Atomics.notify(ctl, 0);
     const waitStage = progress && progress.begin('scan-wait', Atomics.load(ctl, 0));
+    const scanDeadline = performance.now() + scanTimeoutMs;
     for (;;) {
       const done = Atomics.load(ctl, 1);
       if (done === workers.length) break;
-      Atomics.wait(ctl, 1, done, 1000);
+      const remaining = scanDeadline - performance.now();
+      if (remaining <= 0 || Atomics.load(ctl, 0) < 0) {
+        scannerFailure = new Error('wasm-replay: scanner completion refused (' + done + '/' + workers.length + ')');
+        stopScanners();
+        throw scannerFailure;
+      }
+      Atomics.wait(ctl, 1, done, Math.min(remaining, 1000));
     }
     if (progress) progress.end(waitStage);
     for (let c = 0; c < nChunks; c++) if (flags[c]) { out.push(c); flags[c] = 0; }
@@ -430,7 +462,7 @@ function create(opts) {
   // their wasm stores (svc_flush from inside a host poll, StarCraft) are not
   // taken for the import's own writes and do not promote it.
   let probeCtx = null;
-  let finished = false;
+  let finished = false, finalMark = false, closing = null;
   // Window mode (opts.from > 0): nothing is logged or scanned until run.js's
   // batch `from` starts; there a SNAP carries memory + every mutable global
   // (the module must be gexport.js output). opts.to ends the log at batch `to`.
@@ -654,7 +686,7 @@ function create(opts) {
       }
       if (observeBoundary) observeBoundary();
     }
-    if (to && kind === L.MARK_BATCH && value === to) finish();
+    if (to && kind === L.MARK_BATCH && value === to) { finalMark = true; finish(); }
     if (progress) progress.end(stage);
     } catch (error) {
       if (progress) progress.end(stage, 'throw');
@@ -666,6 +698,7 @@ function create(opts) {
     const stage = progress && progress.begin('finish');
     try {
     if (!active) { finished = true; flush(); output.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
+    if (to && !finalMark) stats.error = `window final batch ${to} never reached`;
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
     const u32 = new Uint32Array(memory.buffer);
@@ -728,21 +761,51 @@ function create(opts) {
     if (compression === 'gzip') output.finish();
     finished = true;
     stats.hash = [h1, h2];
-    if (workers) { Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0); workers = null; }
+    stopScanners();
     if (progress) { progress.end(endStage); progress.end(stage); }
     } catch (error) {
       // A partial gzip member cannot be retried as another recorder flush.
       // Keep the incomplete files for diagnosis; no completion manifest exists.
-      if (compression === 'gzip') { finished = true; try { output.abort(); } catch (_) {} }
+      finished = true;
+      stats.error = String(error.message || error);
+      try { if (compression === 'gzip') output.abort(); else output.closeSync(fd); } catch (_) {}
       if (progress) progress.end(stage, 'throw');
       throw error;
-    }
+    } finally { stopScanners(); }
+  };
+  // Explicit producer completion must run while the scanners are alive. Keep
+  // them referenced until actual exit delivery, including the forced-stop arm.
+  const close = () => {
+    if (closing) return closing;
+    closing = (async () => {
+      let failure;
+      try { finish(); } catch (error) { failure = error; }
+      finally { stopScanners(); }
+      const all = workers || [];
+      for (const worker of all) worker.ref();
+      let timer;
+      try {
+        const joined = Promise.all(scannerJoins);
+        const timedOut = await Promise.race([joined.then(() => false),
+          new Promise(resolve => { timer = setTimeout(() => resolve(true), joinTimeoutMs); })]);
+        if (timedOut) {
+          failure ||= new Error('wasm-replay: scanner exit join deadline');
+          await Promise.all(all.map((worker, i) => scannerRows[i].joined ? null : worker.terminate()));
+          await joined;
+        }
+      } finally { clearTimeout(timer); }
+      failure ||= scannerFailure;
+      if (failure) { stats.error = String(failure.message || failure); throw failure; }
+      return report();
+    })();
+    return closing;
   };
   const report = () => ({
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
-    from, to, instances: instances.length, snapInstances: stats.snapInstances,
+    from, to, finalMark, finished, scannerRows: scannerRows.map(row => ({ ...row })),
+    instances: instances.length, snapInstances: stats.snapInstances,
     snapPages: stats.snapPages, snapMs: stats.snapMs,
     importsThatWrote: Object.fromEntries(stats.writersSeen),
     // pure imports a probe caught writing (call number): scanned from then
@@ -761,7 +824,7 @@ function create(opts) {
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });
-  const recorder = { instantiate, mark, finish, report, get depth() { return depth; } };
+  const recorder = { instantiate, mark, finish, close, report, get depth() { return depth; } };
   if (progress) recorder.progress = progress.descriptor;
   return recorder;
 }
