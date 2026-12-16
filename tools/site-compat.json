@@ -362,7 +362,8 @@
       "publisher": "Electronic Arts",
       "archive": "https://archive.org/details/american-mcgees-alice_2000",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "quakeEngine": "Quake III"
     },
     {
       "slug": "anachronox",
@@ -396,7 +397,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "anno-1602-creation-of-a-new-world",
@@ -1187,9 +1189,9 @@
       "year": 1992,
       "developer": "Epyx / Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 4
     },
     {
       "slug": "circus-linux",
@@ -1551,12 +1553,13 @@
           "screenshot": "screenshots/compat/cruel.png"
         }
       ],
-      "year": 1991,
+      "year": 1990,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 1,
+      "desktopVariant": "cruel"
     },
     {
       "slug": "crusaders-of-might-and-magic",
@@ -1621,7 +1624,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "dark-colony",
@@ -2864,7 +2868,9 @@
       "publisher": "Microsoft",
       "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 2,
+      "desktopVariant": "freecell"
     },
     {
       "slug": "fuji-golf",
@@ -2886,9 +2892,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 3
     },
     {
       "slug": "funtris-funpacknet",
@@ -3003,9 +3009,9 @@
       "year": 1992,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 4
     },
     {
       "slug": "grand-theft-auto-2",
@@ -3087,7 +3093,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "GoldSrc"
     },
     {
       "slug": "hellbender",
@@ -3137,7 +3144,8 @@
       "publisher": "Activision",
       "archive": "https://archive.org/details/HereticIIUSA",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "heroes-of-might-and-magic-ii",
@@ -3255,7 +3263,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake"
     },
     {
       "slug": "hitman-codename-47",
@@ -3571,7 +3580,7 @@
       "editions": [
         {
           "note": "jezzball",
-          "edition": "bundled",
+          "edition": "wep",
           "appIds": [
             "wep16_jezzball"
           ],
@@ -3593,9 +3602,9 @@
       "year": 1992,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 4
     },
     {
       "slug": "jigsawed",
@@ -3617,9 +3626,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 2
     },
     {
       "slug": "jigsawedme",
@@ -3700,7 +3709,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "klotski",
@@ -3722,9 +3732,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 3
     },
     {
       "slug": "lbreakout2",
@@ -3995,9 +4005,9 @@
       "year": 1992,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 4
     },
     {
       "slug": "mdk2",
@@ -4947,7 +4957,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "quake-iii-arena",
@@ -5000,7 +5011,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake III"
     },
     {
       "slug": "rage-of-mages",
@@ -5070,7 +5082,7 @@
       "editions": [
         {
           "note": "rattler-race",
-          "edition": "bundled",
+          "edition": "wep32",
           "appIds": [
             "snake"
           ],
@@ -5095,9 +5107,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 2
     },
     {
       "slug": "rayman-2-the-great-escape",
@@ -5306,9 +5318,9 @@
       "year": 1991,
       "developer": "Christopher Lee Fraley",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 2
     },
     {
       "slug": "rodents-revenge-2000",
@@ -5849,7 +5861,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "skifree",
@@ -5857,7 +5870,7 @@
       "editions": [
         {
           "note": "skifree",
-          "edition": "bundled",
+          "edition": "wep32",
           "appIds": [
             "ski32"
           ],
@@ -5883,9 +5896,9 @@
       "year": 1991,
       "developer": "Chris Pirih",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 3
     },
     {
       "slug": "slave-zero",
@@ -5986,7 +5999,8 @@
         }
       ],
       "kind": "game",
-      "archive": ""
+      "archive": "",
+      "quakeEngine": "Quake II"
     },
     {
       "slug": "solitaire",
@@ -6007,7 +6021,7 @@
         },
         {
           "note": "solitaire",
-          "edition": "bundled",
+          "edition": "wep32",
           "appIds": [
             "sol"
           ],
@@ -6248,7 +6262,7 @@
       "editions": [
         {
           "note": "taipei",
-          "edition": "bundled",
+          "edition": "wep32",
           "appIds": [
             "taipei"
           ],
@@ -6262,9 +6276,9 @@
       "year": 1990,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 1
     },
     {
       "slug": "tetravex",
@@ -6336,9 +6350,9 @@
       "year": 1990,
       "developer": "Spectrum HoloByte / Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 1
     },
     {
       "slug": "the-curse-of-monkey-island",
@@ -6560,9 +6574,9 @@
       "year": 1992,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 4
     },
     {
       "slug": "tile-world",
@@ -6772,9 +6786,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 3
     },
     {
       "slug": "turok-2-seeds-of-evil",
@@ -6831,9 +6845,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 2
     },
     {
       "slug": "ultima-iv-quest-of-the-avatar",
@@ -7136,9 +7150,9 @@
       "year": 1991,
       "developer": "Microsoft",
       "publisher": "Microsoft",
-      "bundled": "Windows",
       "verified": "2026-11-04",
-      "kind": "game"
+      "kind": "game",
+      "entertainmentPack": 3
     },
     {
       "slug": "wordzap-cwordzap-remake",

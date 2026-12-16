@@ -488,6 +488,7 @@ function appPageMd(app, siblings, qa, compat = null, hero = null) {
     L.push('');
     for (const p of [].concat(app.about)) { L.push(p); L.push(''); }
   }
+  if (app.collections?.length) L.push(collectionLinks(app.collections), '');
   L.push(...appCompatMd(compat, hero));
   L.push('## About this program');
   L.push('');
@@ -541,7 +542,7 @@ function appPageMd(app, siblings, qa, compat = null, hero = null) {
 
 const sectionId = title => title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-function appsIndexMd(apps) {
+function appsIndexMd(apps, collections) {
   const byGroup = new Map();
   for (const a of apps) {
     if (!byGroup.has(a.group)) byGroup.set(a.group, []);
@@ -550,8 +551,9 @@ function appsIndexMd(apps) {
   const L = [];
   L.push('# Windows 98 programs you can run in your browser');
   L.push('');
-  L.push(`Play StarCraft, Half-Life, Pinball and dozens more Windows 98 games and programs in your browser: free, with nothing to install.`);
+  L.push(`Play StarCraft, Half-Life, Pinball and dozens more Windows 98 games and programs in your browser. The collections also include games you can try with your own copy.`);
   L.push('');
+  if (collections.length) L.push(collectionLinks(collections), '');
   L.push(`<p class="app-jump">${[...byGroup.keys()].map(g => `<a href="#${sectionId(g)}">${esc(g)}</a>`).join(' ')}</p>`);
   L.push('');
   for (const [group, list] of byGroup) {
@@ -594,8 +596,13 @@ const COMPAT_STATUS = {
 const EDITION_LABEL = {
   demo: 'Demo', shareware: 'Shareware', trial: 'Trial', freeware: 'Freeware', retail: 'Full game',
   gog: 'GOG release', beta: 'Beta demo', installer: 'Installer', other: 'Other build',
-  wep: 'Entertainment Pack (16-bit)', bundled: 'Came with Windows',
+  wep: 'Entertainment Pack (16-bit)', wep32: 'Entertainment Pack (32-bit)', bundled: 'Came with Windows',
 };
+
+function editionLabel(t, e) {
+  if (e.edition === 'wep' && t.entertainmentPack) return `Windows Entertainment Pack ${t.entertainmentPack} (16-bit)`;
+  return EDITION_LABEL[e.edition] || e.edition;
+}
 
 // Per-edition fields, in the style of a WineHQ AppDB test report. Every one is
 // optional and null means "not measured": the page prints "—" for it, never a
@@ -679,6 +686,12 @@ function validateCompat(data) {
   if (!data || !Array.isArray(data.titles)) throw new Error(`${COMPAT_REL}: "titles" must be an array`);
   data.titles.forEach((t, ti) => {
     const editions = t.editions || [];
+    if (t.entertainmentPack != null && ![1, 2, 3, 4].includes(t.entertainmentPack)) {
+      throw new Error(`${COMPAT_REL}: ${t.slug}: invalid Entertainment Pack volume`);
+    }
+    if (t.quakeEngine && !QUAKE_ENGINES.includes(t.quakeEngine)) {
+      throw new Error(`${COMPAT_REL}: ${t.slug}: unknown Quake engine`);
+    }
     editions.forEach((e, ei) => {
       const where = `${t.slug || `titles[${ti}]`}.editions[${ei}]`;
       validateCompatEdition(e, where);
@@ -705,7 +718,7 @@ function loadCompat(desktopIds) {
     const hostId = (editions.find(e => e.playId) || {}).playId || null;
     const shots = editions.filter(e => e.screenshot).map(e => ({
       edition: e, file: e.screenshot, size: pngSize(path.join(ROOT, e.screenshot)),
-      label: e.screenshotEdition || EDITION_LABEL[e.edition] || e.edition,
+      label: e.screenshotEdition || editionLabel(t, e),
     }));
     const cover = shots.find(s => s.edition.playId && s.edition.playId === hostId)
       || shots.find(s => s.edition.status === best) || shots[0];
@@ -736,7 +749,7 @@ function compatTableMd(t) {
     const env = testedOnList(e)[0];
     const on = env ? envShort(env) : '';
     const tested = `${e.statusDate || '—'}${on ? `<br><small>on ${cell(on)}</small>` : ''}`;
-    L.push(`| ${cell(EDITION_LABEL[e.edition] || e.edition)} | ${es.mark} ${es.label} | ${tested} | ${cell(e.works)} | ${cell(e.issues)} |`);
+    L.push(`| ${cell(editionLabel(t, e))} | ${es.mark} ${es.label} | ${tested} | ${cell(e.works)} | ${cell(e.issues)} |`);
   }
   L.push('');
   L.push(...compatFactsMd(t));
@@ -764,7 +777,7 @@ function compatFactsMd(t) {
   const L = ['<dl class="ed-facts">'];
   for (const e of t.editions) {
     const f = e.facts || {};
-    const name = EDITION_LABEL[e.edition] || e.edition;
+    const name = editionLabel(t, e);
     // "Shareware 1.11a" already says both its version and its source.
     const said = name.toLowerCase();
     const ver = [
@@ -799,11 +812,10 @@ function bringYourOwnMd() {
   return [
     '## Bring your own copy',
     '',
-    `Have the CD or the installer? Drop the \`.iso\`, \`.zip\` or \`setup.exe\` on the [desktop](/), or use Start → Add a Game. ` +
-      `The disc stays in your browser and is never uploaded; only small save files can sync, and only if you sign in. ` +
-      `Retail discs are not hosted here, so this is how the full game is tried.`,
+    `Drop your game’s \`.exe\`, \`.zip\` or \`.iso\` on the [desktop](/), or use Start → Add a Game. ` +
+      `Include any DLLs and data files the game needs in the same ZIP. The game files stay in your browser.`,
     '',
-    `<a class="app-launch" href="/?add-game">Add your copy &rarr;</a>`,
+    `<a id="add-game" class="app-launch" href="/?add-game">Add your copy &rarr;</a>`,
     '',
   ];
 }
@@ -811,10 +823,11 @@ function bringYourOwnMd() {
 function whereToGetMd(t, affiliate) {
   const L = [];
   const stores = t.store || [];
-  if (!(stores.length || t.demo || t.archive || t.bundled)) return L;
+  if (!(stores.length || t.demo || t.archive || t.bundled || t.entertainmentPack)) return L;
   L.push(`## Where to get ${esc(t.title)}`);
   L.push('');
-  if (t.bundled) L.push(`- It came with ${esc(t.bundled)}.`);
+  if (t.entertainmentPack) L.push(`- Microsoft sold [Windows Entertainment Pack ${t.entertainmentPack}](/compat/windows-entertainment-pack.html#pack-${t.entertainmentPack}) separately from Windows. It included ${esc(t.title)}.`);
+  if (t.bundled) L.push(`- It ${t.entertainmentPack ? 'also ' : ''}came with ${esc(t.bundled)}.`);
   let sponsored = false;
   for (const s of stores) {
     const { href, sponsored: sp } = storeLink(s, affiliate);
@@ -837,8 +850,10 @@ function compatPageMd(t, affiliate) {
   L.push(`**${st.mark} ${st.label}.** ${esc(t.title)}${who ? ` (${esc(who)})` : ''} has been tried on Berrry Wine, a Windows 98 emulator that runs the original program in a browser tab. This is what was measured, edition by edition.`);
   L.push('');
   const play = t.editions.find(e => e.playId);
-  if (play) L.push(`<a class="app-launch" href="/apps/${play.playId}.html">Play the ${esc((EDITION_LABEL[play.edition] || 'hosted').toLowerCase())} here &rarr;</a>`);
+  if (play) L.push(`<a class="app-launch" href="/apps/${play.playId}.html">Play ${esc(t.title)} &rarr;</a>`);
+  if (t.desktopVariant) L.push(`[Play the 32-bit Entertainment Pack version](/apps/${t.desktopVariant}.html)`);
   L.push('');
+  if (t.collections.length) L.push(collectionLinks(t.collections), '');
   L.push(...compatShotsMd(t));
   L.push(...compatTableMd(t));
   L.push(...bringYourOwnMd());
@@ -872,7 +887,99 @@ function compatDescription(t) {
   return lead.length <= 158 ? lead : lead.slice(0, 157) + '…';
 }
 
-function compatIndexMd(titles) {
+const QUAKE_ENGINES = ['Quake', 'Quake II', 'Quake III', 'GoldSrc'];
+
+// Membership is per title. Keep launch links and test results tied to the
+// actual edition, especially when the desktop hosts a later 32-bit port.
+function gameCollections(titles) {
+  const games = titles.filter(t => t.kind === 'game');
+  const collections = [];
+  for (const t of titles) t.collections = [];
+  function add(slug, title, description, groups) {
+    const href = `/compat/${slug}.html`;
+    const sections = groups.filter(g => g.games.length);
+    if (!sections.length) return;
+    collections.push({ title, href, description, sections });
+    for (const section of sections) {
+      for (const t of section.games) {
+        t.collections.push({ title: section.link || title, href: href + '#' + section.id });
+      }
+    }
+  }
+  add('windows-entertainment-pack', 'Windows Entertainment Pack',
+    'Microsoft sold four collections of games for Windows. Browse the games tested here by original volume, including later 32-bit editions.',
+    [1990, 1991, 1991, 1992].map((year, i) => ({
+      id: `pack-${i + 1}`, heading: `Pack ${i + 1} · ${year}`, link: `Windows Entertainment Pack ${i + 1}`,
+      games: games.filter(t => t.entertainmentPack === i + 1),
+    })));
+  add('windows-games', 'Games bundled with Windows',
+    'Windows included different games over the years. FreeCell started in Entertainment Pack 2, while Space Cadet appeared in Microsoft Plus! before shipping with Windows XP.',
+    [{ id: 'games', heading: 'Games in the compatibility list', games: games.filter(t => t.bundled === 'Windows') }]);
+  add('quake-engine', 'Quake engine family',
+    'Follow the technology from Raven’s Hexen II to Quake III Arena and American McGee’s Alice. Valve developed the original Quake engine into GoldSrc for Half-Life.',
+    QUAKE_ENGINES.map(engine => {
+      const heading = engine === 'GoldSrc' ? 'GoldSrc' : engine + ' engine';
+      return { id: sectionId(engine), heading, link: heading, games: games.filter(t => t.quakeEngine === engine) };
+    }));
+  for (const role of ['developer', 'publisher']) {
+    const names = [...new Set(games.map(t => t[role]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const groups = names.map(name => ({
+      id: sectionId(name), heading: name, link: `${role === 'developer' ? 'Developed' : 'Published'} by ${name}`,
+      games: games.filter(t => t[role] === name),
+    })).filter(group => group.games.length > 1);
+    add('games-by-' + role, 'Games by ' + role,
+      `Browse ${role}s with two or more games in the compatibility list. Select a game to see the editions tested and how they run.`, groups);
+  }
+  return collections;
+}
+
+function collectionLinks(links) {
+  return '<p class="app-jump">' + links.map(link =>
+    `<a href="${esc(link.href)}">${esc(link.title)}</a>`).join(' ') + '</p>';
+}
+
+function collectionMd(collection, collections) {
+  const { title, sections, description } = collection;
+  const lines = ['# ' + title, '', description, ''];
+  if (sections.length > 1) {
+    if (sections.length > 8) lines.push('<details><summary>Jump to a section</summary>', '');
+    lines.push(collectionLinks(sections.map(s => ({
+      title: `${s.heading} (${s.games.length})`, href: '#' + s.id,
+    }))), '');
+    if (sections.length > 8) lines.push('</details>', '');
+  }
+  for (const section of sections) {
+    lines.push(`<h2 id="${section.id}">${esc(section.heading)}</h2>`, '', '<ul class="compat-list">');
+    for (const t of section.games) lines.push(compatRow(t, true));
+    lines.push('</ul>', '');
+  }
+  lines.push('## More collections', '', collectionLinks(collections.filter(c => c !== collection)), '',
+    '[All compatibility reports](/compat/) · [Apps you can launch](/apps/)');
+  return lines.join('\n');
+}
+
+function compatRow(t, showResults) {
+  const href = t.hostId ? `/apps/${t.hostId}.html` : `/compat/${t.slug}.html`;
+  const thumb = t.thumb ? `<img class="compat-thumb" src="/${t.thumb.file}" alt="" loading="lazy" decoding="async" ${sizeAttrs(t.thumb.size)}>` : '<span></span>';
+  const caption = t.cover && t.editions.length > 1 ? `<small>Screenshot (${esc(t.cover.label)})</small>` : '';
+  const title = `<a href="${href}">${esc(t.title)}</a>`;
+  let details;
+  if (showResults) {
+    details = t.editions.map(e => {
+      const status = COMPAT_STATUS[e.status] || COMPAT_STATUS.unknown;
+      const action = e.playId ? `<a href="/?app=${e.playId}">Play now</a>` : `<a href="${href}#add-game">Bring your own copy</a>`;
+      return `<small>${esc(editionLabel(t, e))} · ${status.mark} ${status.label} · ${action}</small>`;
+    }).join('');
+    if (t.desktopVariant) details += `<small><a href="/apps/${t.desktopVariant}.html">Play the 32-bit version</a></small>`;
+  } else {
+    const editions = t.editions.map(e => editionLabel(t, e)).join(', ');
+    details = `<small>${esc([t.year, editions].filter(Boolean).join(' · '))}</small>`;
+  }
+  const credit = showResults ? `<small>${esc([t.year, t.developer].filter(Boolean).join(' · '))}</small>` : '';
+  return `<li>${thumb}<div>${title}${!showResults && t.hostId ? ' ▶' : ''}${credit}${details}${caption}</div></li>`;
+}
+
+function compatIndexMd(titles, collections) {
   const L = [];
   L.push('# Windows games in the browser: compatibility list');
   L.push('<!-- description: Which Windows 95 and 98 games run in a browser tab on Berrry Wine, edition by edition, from measured runs: plays, reaches the menu or not yet. -->');
@@ -880,6 +987,7 @@ function compatIndexMd(titles) {
   L.push(`Every program Berrry Wine has been tried on, with what was measured, not hoped. ` +
     `Titles with a ▶ are hosted and start with one click; for the rest, [add your own copy](/?add-game) (an ISO, a zip or an installer), which stays in your browser.`);
   L.push('');
+  L.push(collectionLinks(collections), '');
   const legend = Object.values(COMPAT_STATUS).map(s => `${s.mark} ${s.label}`).join(' · ');
   L.push(`<small>${legend}</small>`);
   L.push('');
@@ -891,16 +999,7 @@ function compatIndexMd(titles) {
     L.push(`## ${st.mark} ${st.label} (${list.length})`);
     L.push('');
     L.push('<ul class="compat-list">');
-    for (const t of list) {
-      // A hosted title's page is its app page; compat/<slug>.html only points there.
-      const play = t.hostId ? ' ▶' : '';
-      const href = t.hostId ? `/apps/${t.hostId}.html` : `/compat/${t.slug}.html`;
-      const eds = t.editions.map(e => EDITION_LABEL[e.edition] || e.edition).join(', ');
-      const thumb = t.thumb ? `<img class="compat-thumb" src="/${t.thumb.file}" alt="" loading="lazy" decoding="async" ${sizeAttrs(t.thumb.size)}>` : '<span></span>';
-      const details = [t.year, eds].filter(Boolean).join(' · ');
-      const caption = t.cover && t.editions.length > 1 ? `<small>Screenshot (${esc(t.cover.label)})</small>` : '';
-      L.push(`<li>${thumb}<div><a href="${href}">${esc(t.title)}</a>${play}<small>${esc(details)}</small>${caption}</div></li>`);
-    }
+    for (const t of list) L.push(compatRow(t, false));
     L.push('</ul>', '');
   }
   return L.join('\n');
@@ -1017,7 +1116,13 @@ function generatePages({ progress = () => {} } = {}) {
   const blurbDates = { published: gitDate(APP_BLURBS_REL, 'first'), modified: gitDate(APP_BLURBS_REL) };
   const faq = fs.existsSync(path.join(ROOT, APP_FAQ_REL)) ? JSON.parse(fs.readFileSync(path.join(ROOT, APP_FAQ_REL), 'utf-8')) : {};
   const compat = loadCompat(new Set(apps.map(a => a.id)));
+  const collections = gameCollections(compat?.titles || []);
   for (const t of compat?.titles || []) {
+    if (t.desktopVariant) {
+      const app = apps.find(a => a.id === t.desktopVariant);
+      if (!app) throw new Error(`${t.slug}: missing desktop variant ${t.desktopVariant}`);
+      app.collections = [...t.collections, { title: 'Other editions', href: `/compat/${t.slug}.html` }];
+    }
     if (!t.cover) continue;
     const source = path.join(ROOT, t.cover.file);
     const card = `${OG_DIR}/compat/${t.slug}.png`;
@@ -1039,10 +1144,11 @@ function generatePages({ progress = () => {} } = {}) {
     const siblings = apps.filter(s => s.group === app.group && s.id !== app.id);
     const qa = appFaq(app, faq);
     const appCompat = compatFor.get(app.id);
+    if (appCompat) app.collections = appCompat.t.collections;
     const hero = appCompat?.t.shots.find(s => s.edition.playId === app.id);
     const md = appPageMd(app, siblings, qa, appCompat, hero);
     // Its compat data changes the page too: the later of the two edits.
-    const appDates = compatFor.has(app.id) && gitDate(COMPAT_REL) > (blurbDates.modified || "")
+    const appDates = app.collections && gitDate(COMPAT_REL) > (blurbDates.modified || "")
       ? { ...blurbDates, modified: gitDate(COMPAT_REL) } : blurbDates;
     // The app's own 1200x630 link-preview card, built from its screenshot.
     // Generated beside the pages (screenshots/og/ is not committed) and
@@ -1076,7 +1182,7 @@ function generatePages({ progress = () => {} } = {}) {
     });
     urls.push({ loc: `${SITE}/apps/${app.id}.html`, lastmod: appDates.modified, priority: '0.7', changefreq: 'monthly' });
   }
-  const appsIndex = appsIndexMd(apps);
+  const appsIndex = appsIndexMd(apps, collections);
   pages.push({
     name: 'apps/index.html',
     content: pageHtml({
@@ -1120,7 +1226,16 @@ function generatePages({ progress = () => {} } = {}) {
       });
       if (!host) urls.push({ loc: `${SITE}/compat/${t.slug}.html`, lastmod: compatDates.modified, priority: '0.6', changefreq: 'monthly' });
     }
-    const indexMd = compatIndexMd(compat.titles);
+    for (const collection of collections) {
+      const name = collection.href.slice(1);
+      pages.push({ name, content: pageHtml({
+        md: collectionMd(collection, collections), title: collection.title,
+        description: collection.description, urlPath: name, sourceRel: COMPAT_REL,
+        dates: { modified: compatDates.modified }, ldExtra: { '@type': 'CollectionPage' },
+      }) });
+      urls.push({ loc: SITE + collection.href, lastmod: compatDates.modified, priority: '0.7', changefreq: 'weekly' });
+    }
+    const indexMd = compatIndexMd(compat.titles, collections);
     pages.push({
       name: 'compat/index.html',
       content: pageHtml({
@@ -1270,7 +1385,7 @@ function writePages(pages) {
   }
 }
 
-module.exports = { generatePages, writePages, extractMeta, SITE, validateCompat, validateCompatEdition, compatTableMd };
+module.exports = { generatePages, writePages, extractMeta, SITE, validateCompat, validateCompatEdition, compatTableMd, gameCollections };
 
 if (require.main === module) {
   const pages = generatePages();

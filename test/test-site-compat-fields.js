@@ -4,7 +4,7 @@
 // not tested yet, never as a guess.
 'use strict';
 const assert = require('assert');
-const { validateCompat, validateCompatEdition, compatTableMd } = require('../tools/gen-site-pages.js');
+const { validateCompat, validateCompatEdition, compatTableMd, gameCollections } = require('../tools/gen-site-pages.js');
 
 const ok = {
   edition: 'Demo', appIds: ['x'], status: 'playable', statusDate: '2026-11-16',
@@ -54,4 +54,20 @@ assert.doesNotMatch(md, /scratch\/runs/, 'evidence path is stored, not printed')
 
 const real = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../tools/site-compat.json'), 'utf8'));
 validateCompat(real);
+const collections = gameCollections(real.titles);
+function memberships(slug) {
+  return real.titles.find(t => t.slug === slug).collections.map(link => link.href);
+}
+const packPage = '/compat/windows-entertainment-pack.html';
+assert.strictEqual(collections.find(c => c.href === packPage).sections.length, 4);
+assert(memberships('tuts-tomb').includes(packPage + '#pack-2'));
+assert(memberships('freecell').includes(packPage + '#pack-2'));
+assert(memberships('freecell').includes('/compat/windows-games.html#games'));
+assert(memberships('hexen-ii').includes('/compat/quake-engine.html#quake'));
+assert(memberships('hexen-ii').includes('/compat/games-by-developer.html#raven-software'));
+assert(memberships('quake-ii').includes('/compat/games-by-developer.html#id-software'));
+for (const slug of ['jezzball', 'rattler-race', 'skifree', 'taipei', 'tuts-tomb']) {
+  const game = real.titles.find(t => t.slug === slug);
+  assert(!game.bundled && !game.editions.some(e => e.edition === 'bundled'), slug);
+}
 console.log(`PASS site-compat fields: ${Object.keys(bad).length} rejections, ${real.titles.length} titles validate`);
