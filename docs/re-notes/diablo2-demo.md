@@ -2211,3 +2211,23 @@ matched slow-scene evidence. No runtime fix or timing result accompanies
 these measurements. See the run's `REPORT.md`, `counts.json`,
 `cache-occupancy.json`, `field-modules.json`, `snapshot-verdict.json` and
 `NEON-CHECK.md`.
+
+## 2026-12-16: indexed decoded textures and 1,024 D3DIM entries
+
+D3DIM now looks up decoded textures through the DirectDraw surface index.
+Each bucket can contain several surfaces, so the producer still checks the
+full surface identity, texture signature, and watched page generations.
+Glide uses the shared index with its TMU address, unit, and palette key,
+and retains its 512 entries. The 32 MiB per-producer decoded byte budget
+and LRU and pin rules still apply. D3DIM adds 140 KiB of cache metadata,
+including the index. Glide adds 2 KiB.
+
+In the original demo, the gate walk and Blood Moor entry fell from 817 to
+250 fills and from 15,601,664 to 3,710,976 uploaded bytes in 41 presents.
+Fills repeating recently evicted content fell from 488 to 37. The west walk
+fell from 248 to 90 fills in 22 presents, with no repeats of recently evicted
+content after the change. The seven-present camp idle window still recorded
+73 fills. All 70 presented RGBA frames and the five PNG checkpoints matched
+byte for byte. These are fixed-work counts from the software GPU-stream
+executor. The replay inputs, capacity curve, and per-present counters are in
+`scratch/runs/20261215-d2-speed/REPORT.md` and its `followup/` directory.

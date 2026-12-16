@@ -1284,9 +1284,23 @@
     (local $c i32)
     (local.set $c (i32.load offset=6656 (local.get $pb)))
     (if (i32.eqz (local.get $c)) (then
-      (local.set $c (call $gtc_create (global.get $GTC_SLOTS) (i32.const 256) (global.get $GTC_BUDGET)))
+      (local.set $c (call $gtc_create (global.get $GTC_D3DIM_SLOTS) (i32.const 256) (global.get $GTC_BUDGET)))
       (i32.store offset=6656 (local.get $pb) (local.get $c))))
     (local.get $c))
+
+  ;; At most one cached descriptor belongs to a surface. The hash bucket
+  ;; may also hold other surfaces, so compare the full object entry.
+  (func $d3g_tex_lookup (param $c i32) (param $entry i32) (result i32)
+    (local $ref i32) (local $i i32) (local $e i32)
+    (local.set $ref (call $gtc_head (local.get $c) (call $dx_slot_of (local.get $entry))))
+    (block $miss (loop $chain
+      (br_if $miss (i32.eqz (local.get $ref)))
+      (local.set $i (i32.sub (local.get $ref) (i32.const 1)))
+      (local.set $e (call $gtc_entry (local.get $c) (local.get $i)))
+      (if (i32.eq (i32.load (local.get $e)) (local.get $entry)) (then (return (local.get $e))))
+      (local.set $ref (call $gtc_next (local.get $c) (local.get $i)))
+      (br $chain)))
+    (i32.const 0))
 
   (func $d3g_tex_free (param $pb i32) (param $e i32)
     (local $i i32) (local $r i32)
@@ -1298,7 +1312,8 @@
       (call $page_watch_release (i32.load (local.get $r)) (i32.load offset=4 (local.get $r)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $ranges)))
-    (call $gtc_drop (call $d3g_tc (local.get $pb)) (call $d3g_td_slot (local.get $pb) (local.get $e)))
+    (call $gtc_drop (call $d3g_tc (local.get $pb)) (call $d3g_td_slot (local.get $pb) (local.get $e))
+      (call $dx_slot_of (i32.load (local.get $e))))
     (memory.fill (local.get $e) (i32.const 0) (i32.const 256)))
 
   ;; A watched range's pages split in two: interior pages lie wholly inside
@@ -1505,11 +1520,9 @@
     ;; One texture per draw: the previous lookup's pin ends here.
     (local.set $c (call $d3g_tc (local.get $pb)))
     (call $gtc_unpin (local.get $c))
-    (local.set $i (i32.const 0))
-    (local.set $slot (i32.const 0))
-    (loop $scan
-      (local.set $e (call $gtc_entry (local.get $c) (local.get $i)))
-      (if (i32.eq (i32.load (local.get $e)) (i32.load (local.get $lv))) (then
+    (local.set $slot (call $d3g_tex_lookup (local.get $c) (i32.load (local.get $lv))))
+    (if (local.get $slot) (then
+        (local.set $e (local.get $slot))
         (if (i32.and (i32.and (i32.eq (i32.load offset=20 (local.get $e)) (local.get $sig))
                               (i32.ne (i32.load offset=24 (local.get $e)) (i32.const 0)))
                      (call $d3g_watch_ok))
@@ -1521,7 +1534,7 @@
                 (local.set $g (call $d3g_tex_gen (local.get $e) (i32.const 1)))
                 (if (i64.eq (local.get $g) (i64.load offset=240 (local.get $e)))
                   (then
-                    (call $gtc_use (local.get $c) (local.get $i))
+                    (call $gtc_use (local.get $c) (call $d3g_td_slot (local.get $pb) (local.get $e)))
                     (call $gps_td_use (call $d3g_h) (call $d3g_td_slot (local.get $pb) (local.get $e)))
                     (return (i32.load offset=4 (local.get $e)))))
                 ;; Only edge pages moved: a neighbour's write, unless the
@@ -1531,12 +1544,9 @@
                   (then
                     (i64.store offset=240 (local.get $e) (local.get $g))
                     (i32.store offset=23348 (local.get $pb) (i32.add (i32.load offset=23348 (local.get $pb)) (i32.const 1)))
-                    (call $gtc_use (local.get $c) (local.get $i))
+                    (call $gtc_use (local.get $c) (call $d3g_td_slot (local.get $pb) (local.get $e)))
                     (call $gps_td_use (call $d3g_h) (call $d3g_td_slot (local.get $pb) (local.get $e)))
-                    (return (i32.load offset=4 (local.get $e)))))))))
-        (local.set $slot (local.get $e))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $scan (i32.lt_u (local.get $i) (call $gtc_slots (local.get $c)))))
+                    (return (i32.load offset=4 (local.get $e)))))))))))
     (call $d3g_stat (local.get $pb) (i32.const 8) (i32.const 1))
     (local.set $diag (call $gps_td (call $d3g_h)))
     (if (local.get $slot)
@@ -1564,7 +1574,8 @@
     (local.set $id (i32.load offset=4 (local.get $slot)))
     (if (i32.eqz (i32.load (local.get $slot))) (then
       (local.set $id (call $d3g_new_id (local.get $pb)))
-      (call $gtc_claim (local.get $c) (call $d3g_td_slot (local.get $pb) (local.get $slot)) (local.get $bytes))
+      (call $gtc_claim (local.get $c) (call $d3g_td_slot (local.get $pb) (local.get $slot))
+        (local.get $bytes) (call $dx_slot_of (i32.load (local.get $lv))))
       (call $d3g_create (local.get $id) (global.get $GPS_KIND_TEX2D) (global.get $GPS_FMT_A8B8G8R8)
         (local.get $n) (i32.load offset=4 (local.get $lv)) (i32.load offset=8 (local.get $lv)))
       (i32.store (local.get $slot) (i32.load (local.get $lv)))
@@ -3455,7 +3466,7 @@
   ;; Final release of surface $entry: drop its GPU resources (the caller has
   ;; already fenced, so nothing is read back here).
   (func $d3dim_gps_forget (param $entry i32)
-    (local $pb i32) (local $t i32) (local $i i32) (local $e i32)
+    (local $pb i32) (local $t i32) (local $i i32) (local $e i32) (local $c i32)
     (local.set $pb (i32.load offset=8 (global.get $D3DIM_GPS)))
     (if (i32.eqz (local.get $pb)) (then (return)))
     (call $lock_acquire (global.get $D3DIM_GPS))
@@ -3477,14 +3488,12 @@
         (i32.store (local.get $e) (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $depth (i32.lt_u (local.get $i) (i32.const 32))))
-    (local.set $i (i32.const 0))
-    (if (i32.load offset=6656 (local.get $pb)) (then (loop $tex
-      (local.set $e (call $gtc_entry (call $d3g_tc (local.get $pb)) (local.get $i)))
-      (if (i32.eq (i32.load (local.get $e)) (local.get $entry)) (then
-        (call $gps_td_drop (call $d3g_h) (local.get $i) (global.get $GPS_TD_RELEASE))
-        (call $d3g_tex_free (local.get $pb) (local.get $e))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $tex (i32.lt_u (local.get $i) (call $gtc_slots (call $d3g_tc (local.get $pb))))))))
+    (local.set $c (i32.load offset=6656 (local.get $pb)))
+    (if (local.get $c) (then
+      (local.set $e (call $d3g_tex_lookup (local.get $c) (local.get $entry)))
+      (if (local.get $e) (then
+        (call $gps_td_drop (call $d3g_h) (call $gtc_index (local.get $c) (local.get $e)) (global.get $GPS_TD_RELEASE))
+        (call $d3g_tex_free (local.get $pb) (local.get $e))))))
     (if (i32.eq (i32.load offset=188 (local.get $pb)) (local.get $entry))
       (then (call $d3g_park_drop (local.get $pb))))
     (call $lock_release (global.get $D3DIM_GPS)))
