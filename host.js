@@ -8481,10 +8481,20 @@ class WineAssembly {
       const elapsed = Math.max(0, now() - before);
       blocks += ran;
       remaining -= ran;
-      if (!this._frozen && !capped && ran >= quantum && elapsed > 0) {
+      if (!this._frozen && !capped && ran >= quantum) {
         // Target roughly 1ms per quantum; limit growth after a cheap phase.
-        this._cooperativeQuantumBlocks = Math.max(1,
-          Math.min(2048, quantum * 2, Math.floor(ran / elapsed)));
+        // The rate is taken over at least 4ms of quanta, never over one:
+        // Safari's clock (and Firefox's, when the page is not isolated) ticks
+        // in whole ms, so one quantum reads 0 or 1. Sizing from single
+        // readings could only shrink it there, down to 1 block per run() for
+        // good, where the µop tier never starts a program.
+        this._quantumRateBlocks = (this._quantumRateBlocks || 0) + ran;
+        this._quantumRateMs = (this._quantumRateMs || 0) + elapsed;
+        if (this._quantumRateMs >= 4) {
+          this._cooperativeQuantumBlocks = Math.max(1,
+            Math.min(2048, quantum * 2, Math.floor(this._quantumRateBlocks / this._quantumRateMs)));
+          this._quantumRateBlocks = this._quantumRateMs = 0;
+        }
       }
       if (!ran || remaining <= 0 || !ex.get_last_run_halt ||
           ex.get_last_run_halt() !== 1 ||

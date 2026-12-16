@@ -5,8 +5,8 @@
       "file": "lib/guest-worker.js",
       "name": "host-file",
       "baseSHA256": "7f16a07b42f6f9b5c7375a73e883e55a766aea253d446df87d345deca06571a0",
-      "sha256": "773b2151d0c7eae84410e122f046378fe5ed0032206251c5aa685b788d79ec9d",
-      "reason": "6344: readExports publishes its scalar values/sequence reply only after executeCommand finally releases the existing writer lock and busy bit. The single pending reply lives only within that serialized command; it retains no guest memory view, guest callback, function pointer, or transport target beyond the current worker. No guest reentry or yield is added, no callback invocation ownership is granted, and the strict snapshot native-CPU custody=2 guard remains unchanged. Actual native 5700/5716/5728/5740 serial+parallel and 5752 lifecycle/negative suites pass; a real Worker sender held 100ms after posting proves current ordering passes full FIFO+11 rollback cases in both modes while exact old-order source fails physical-custody validation. General callback ownership remains pending."
+      "sha256": "84188bfc6791a76490e785fd01fd553e0b7a071b0ad18097b0896dc524feb577",
+      "reason": "6344: readExports publishes its scalar values/sequence reply only after executeCommand finally releases the existing writer lock and busy bit. The single pending reply lives only within that serialized command; it retains no guest memory view, guest callback, function pointer, or transport target beyond the current worker. No guest reentry or yield is added, no callback invocation ownership is granted, and the strict snapshot native-CPU custody=2 guard remains unchanged. Actual native 5700/5716/5728/5740 serial+parallel and 5752 lifecycle/negative suites pass; a real Worker sender held 100ms after posting proves current ordering passes full FIFO+11 rollback cases in both modes while exact old-order source fails physical-custody validation. General callback ownership remains pending. Run-quantum sizing now averages at least 4ms of quanta (whole-ms clocks); two scalars, no callback, guest reentry or yield added."
     },
     {
       "file": "lib/apps.js",
@@ -19,8 +19,8 @@
       "file": "host.js",
       "name": "host-file",
       "baseSHA256": "f6ac09f112be409a1c8fc1cb13b7f53645af39186d4196cf1773e248c53ad421",
-      "sha256": "532c1848a6f1ae4517d4ab4d6e002af554e973050ef7b3c6bf34dfa40f37220c",
-      "reason": "2026-12-14 release-elma: WasmHost.stop() reads the input-idle scalar only when the SharedArrayBuffer global exists. On a page that is not cross-origin isolated the bare instanceof threw a ReferenceError and aborted every stop(), so a failed launch never showed its error card (test-web-direct-launch 5 FAILs). Guard only; same read, same order, no callback, frame, scheduling or lifetime change."
+      "sha256": "7f4da2c79121871c636c4c5853f2c1f8779dfab6622132eaaab0024493a6a597",
+      "reason": "2026-12-14 release-elma: WasmHost.stop() reads the input-idle scalar only when the SharedArrayBuffer global exists. On a page that is not cross-origin isolated the bare instanceof threw a ReferenceError and aborted every stop(), so a failed launch never showed its error card (test-web-direct-launch 5 FAILs). Guard only; same read, same order, no callback, frame, scheduling or lifetime change. Run-quantum sizing now averages at least 4ms of quanta (whole-ms clocks); two scalars, no callback, guest reentry or yield added."
     }
   ]
 }

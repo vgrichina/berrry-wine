@@ -10,12 +10,12 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'host.js'), 'utf8'
   '\n;globalThis.WineAssembly = WineAssembly;', context);
 
 function fixture({ cost = 0.02, halt = 1, yieldReason = 0, frozen = false,
-  retired = n => n } = {}) {
+  retired = n => n, tick = 0 } = {}) {
   let now = 0, last = 0;
   const calls = [];
   const wine = Object.create(context.WineAssembly.prototype);
   wine._frozen = frozen;
-  wine._audioSchedulerNow = () => now;
+  wine._audioSchedulerNow = () => tick ? Math.floor(now / tick) * tick : now;
   wine.instance = { exports: {
     run(n) { calls.push(n); last = retired(n); now += cost * n; },
     get_last_run_blocks: () => last,
@@ -70,5 +70,13 @@ for (const options of [{ halt: 3 }, { halt: 5 }, { yieldReason: 1 },
   assert.strictEqual(wine._runCooperativeSlice(10000).blocks, 7,
     'account retired blocks, never the requested budget');
   assert.strictEqual(calls.length, 1);
+}
+// Safari's clock ticks in whole ms. The quantum must settle near 1ms of work
+// as it does on a fine clock, not ratchet down to one block per run().
+for (const tick of [0, 1]) {
+  const { wine, calls } = fixture({ cost: 0.0013, tick });
+  for (let i = 0; i < 50; i++) wine._runCooperativeSlice(500000);
+  const tail = calls.slice(-200), mean = tail.reduce((a, b) => a + b, 0) / tail.length;
+  assert(mean > 500 && mean < 1200, `tick ${tick}ms: ${mean} blocks per run(), want about 770`);
 }
 console.log('PASS cooperative wall budget, actual work, yields, and frozen stepping');
