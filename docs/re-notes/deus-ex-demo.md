@@ -2244,3 +2244,22 @@ slice ceiling at 3 of 8 probes in that room. The room results identify
 the workload and pacing problem without isolating the cost of the
 different draw streams. Raw timing, counters, load and pictures are in
 `scratch/runs/20261215-deus-speed/REPORT.md` and `browser-summary.json`.
+
+### Diablo II indexed cache check in the first room
+
+The baseline `e17f992ad` and indexed-cache `7e2c4e6dd` modules ran
+matched headless Training door/traversal/sweep inputs from independently
+booted snapshots. Stock D3DIM peaked at 428/512 entries and 8.37/32 MiB.
+Both modules had zero capacity evictions and zero eviction repeats.
+The 211-present turn had 258 fills, 188 write invalidations, 429 uploads
+(1,989,056 bytes), and 229,742 submitted draws in each arm. Upload hashes
+and sampler roles matched, as did the offline entry and end PNGs.
+
+The headless segment aligned to input moves 39–64 of the previous browser
+burst had 147 uploads: 57 byte changes on existing stage-0 levels, 35
+first uploads for stage-1 lightmap levels, and 55 first uploads for other
+stage-0 levels. A larger cache could not remove the observed burst.
+The browser's 235 uploads were aggregate counters, so the headless
+classification applies to its own input-aligned window. With no
+capacity repeats, no browser cache comparison ran. Indexed lookup time
+was not benchmarked. Evidence: `scratch/runs/20261215-deus-speed/cache-check/`.
