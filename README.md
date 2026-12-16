@@ -54,10 +54,10 @@ The guest is linked into a 10.8 MB kernel image with bounds-checked memory, beca
 
 | Project | What it does | Berrry Wine |
 |---|---|---|
-| **[v86](https://copy.sh/v86/)** | Full PC emulator that boots a whole operating system from a disk image | Skips BIOS, kernel and disk: loads the PE file directly, so an app starts in seconds instead of booting Windows |
+| **[v86](https://copy.sh/v86/)** | Full PC emulator that boots a whole operating system from a disk image | Skips BIOS, kernel and disk: loads the PE file directly, so an app starts from its own files with no Windows image |
 | **[98.js](https://98.js.org/)** | Pixel-faithful JavaScript recreation of the Windows 98 desktop | Runs the actual `mspaint.exe` and `notepad.exe` that shipped with Windows 98, not a rewrite |
 | **[Webamp](https://webamp.org/)** | Winamp 2 reimplemented in HTML5 | Runs the actual `winamp.exe`, plus a hundred other unmodified binaries |
-| **[js-dos](https://js-dos.com/)** | DOSBox compiled to WebAssembly with Emscripten | Targets Win32 and Win16 rather than DOS, and is written in WAT by hand rather than compiled from C |
+| **[js-dos](https://js-dos.com/)** | DOSBox and DOSBox-X compiled to WebAssembly; runs DOS games, and Windows 95/98 games inside a Windows image | Runs Win32 and Win16 programs directly, with no Windows image to start, and is written in WAT rather than compiled from C++ |
 | **[Wine](https://www.winehq.org/)** | Win32 API on Linux and macOS, native CPU | The same idea, in a browser tab: the Win32 API is reimplemented, but the x86 code is interpreted in WebAssembly |
 
 ## How it works
