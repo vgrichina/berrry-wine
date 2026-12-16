@@ -442,16 +442,16 @@ const ARTICLE_FOR_FORMAT = {
 
 // A hosted title's compat data lives on its app page: the app page is the one
 // answer to "does X run in the browser", and compat/<slug>.html only points
-// at it (see generatePages). `compat` is { t, affiliate } or null.
+// at it (see generatePages). The hosted build can differ from the best edition.
 function appCompatMd(compat, hero) {
   if (!compat) return [];
-  const { t, affiliate } = compat;
-  const st = COMPAT_STATUS[t.status] || COMPAT_STATUS.unknown;
+  const { t, affiliate, edition } = compat;
+  const st = COMPAT_STATUS[edition.status] || COMPAT_STATUS.unknown;
   const L = [];
   L.push(`## Does ${esc(t.title)} run in the browser?`);
   L.push('');
   const who = [t.developer, t.year].filter(Boolean).join(', ');
-  L.push(`**${st.mark} ${st.label}.** ${esc(t.title)}${who ? ` (${esc(who)})` : ''}, measured edition by edition:`);
+  L.push(`**${st.mark} ${st.label}.** Hosted edition of ${esc(t.title)}${who ? ` (${esc(who)})` : ''} · ${esc(editionLabel(t, edition))}`);
   L.push('');
   L.push(...compatShotsMd(t, hero));
   L.push(...compatTableMd(t));
@@ -1135,7 +1135,7 @@ function generatePages({ progress = () => {} } = {}) {
   const compatFor = new Map();
   for (const t of (compat ? compat.titles : [])) {
     for (const e of t.editions) {
-      if (e.playId && !compatFor.has(e.playId)) compatFor.set(e.playId, { t, affiliate: compat.affiliate });
+      if (e.playId && !compatFor.has(e.playId)) compatFor.set(e.playId, { t, edition: e, affiliate: compat.affiliate });
     }
   }
   for (const app of apps) {
