@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Per-edition compat fields (testedOn / notTested / facts / version / source):
-// the generator rejects unknown keys and wrong types, and renders null facts as
-// "—" plus a legend, never as a guess.
+// the generator rejects unknown keys and wrong types, and names null facts as
+// not tested yet, never as a guess.
 'use strict';
 const assert = require('assert');
 const { validateCompat, validateCompatEdition, compatTableMd } = require('../tools/gen-site-pages.js');
@@ -34,11 +34,15 @@ for (const [name, e] of Object.entries(bad)) {
 }
 assert.throws(() => validateCompat({ titles: [{ slug: 't', editions: [bad['unknown facts key']] }] }), /t\.editions\[0\]/);
 
-const md = compatTableMd({ slug: 't', title: 'T', editions: [{ ...ok, facts: { installs: null, audio: null, saves: null, multiplayer: null, touchPlayable: null, phoneFps: null } }] }).join('\n');
+const table = e => compatTableMd({ slug: 't', title: 'T', editions: [e] }).join('\n');
+const none = { installs: null, audio: null, saves: null, multiplayer: null, touchPlayable: null, phoneFps: null };
+const md = table({ ...ok, facts: { ...none, audio: true, multiplayer: 'untested' } });
 assert.match(md, /on iPhone, Chrome 157/, 'Tested cell names the device');
-assert.match(md, /Sound <b>—<\/b>|Sound:? —/, 'null audio renders as an em dash');
-assert.match(md, /Phone FPS:? (<b>)?—/, 'null phoneFps renders as an em dash');
-assert.match(md, /means not tested yet/, 'legend line present');
+assert.match(md, /Sound: yes/);
+assert.match(md, /Not tested yet: installs, saves, multiplayer, touch controls, phone speed</, 'null facts are named once');
+assert.doesNotMatch(table({ ...ok, playId: 'x' }), /Not tested yet:[^<]*installs/, 'a hosted edition has no installer');
+assert.doesNotMatch(table({ edition: 'Bare', status: 'playable', statusDate: '', facts: none }), /ed-facts/, 'an edition with nothing recorded has no facts block');
+assert.match(table({ ...ok, edition: 'Shareware 1.0' }), /<dt>Shareware 1\.0<\/dt>/, 'version and source are not repeated');
 assert.doesNotMatch(md, /scratch\/runs/, 'evidence path is stored, not printed');
 
 const real = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../tools/site-compat.json'), 'utf8'));

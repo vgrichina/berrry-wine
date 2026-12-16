@@ -39,6 +39,15 @@
   "aoe1": "The mouse does most of it: left-click a unit to select it, right-click the ground to move it or a tree to cut wood, and pick buildings from the command panel at the bottom. The arrow keys scroll the map and F10 opens the game menu. On a phone, dragging scrolls the map and a Menu button stands in for F10.",
   "wep16_jezzball": "Left-click on the field to start a wall from that point; right-click switches between horizontal and vertical walls. A wall the atoms hit before it is finished costs a life.",
   "_sound_comment": "Per-app answer to 'Does sound work?'. Measured 2026-09-06 by a headless sweep (pe-imports + --trace-api on the audio APIs) and a read of lib/host-audio.js: the wave, DirectSound, MCI and MIDI paths all reach Web Audio; PlaySoundA only plays SND_RESOURCE sounds. Apps not listed get the generic wave/DirectSound sentence.",
+  "_phone": {
+    "elasto_mania_sw": "Yes. Lean left and right sit under your left thumb, gas, brake and turn under your right, and a tap on the picture is Enter. The keyboard button at the top left is for typing your name. It has been played on an iPhone 13 mini."
+  },
+  "_saves": {
+    "elasto_mania_sw": "Yes, if you leave through the game: press Esc until it asks whether you want to quit, then choose Yes. That is when it writes your name and best times, and they are kept in this browser. If you only close the tab, what you did since the last quit can be lost. The phone buttons have no Esc yet, so this needs a keyboard."
+  },
+  "_multiplayer": {
+    "elasto_mania_sw": "Yes, two players on one keyboard with a split screen: choose Options, then Play mode, then Multiplayer. The first rider uses the arrow keys, the second the number pad with Num Lock on."
+  },
   "_sound": {
     "notepad": "Notepad has no sound of its own; the original only beeps on an error, and that beep is played.",
     "calc": "Calculator has no sound of its own; the original only beeps on an error, and that beep is played.",
@@ -80,5 +89,6 @@
     "aoe1": "Not verified yet. The title music (open.mid) is opened and played through the MCI sequencer, which feeds a General MIDI synthesizer built into the page, and the page's audio output runs during play (2026-11-15), but nobody has yet listened for it, so this page does not claim sound works.",
     "wep16_jezzball": "Its effects are WAV files (bounce, level won, game lost and others) that ship beside it here, and the 16-bit sndPlaySound call that plays them is routed to Web Audio. That path has not yet been traced in a running game."
   },
+  "elasto_mania_sw": "Up is the throttle and Down the brake. Left and Right lean the bike, and Space turns it around. Enter selects in menus and Esc leaves a level. V shows or hides the map and T the clock. In two-player games the second rider uses the number pad with Num Lock on: 5 throttle, 2 brake, 1 and 3 lean, 0 turns around. All keys can be changed under Options, Customize Controls. On a phone there are buttons for lean left, lean right, gas, brake and turn; tap the picture for Enter.",
   "bricks": "Drag a brick with the mouse toward the space it should fill; the red block has to reach the exit at the bottom. Shift+S toggles sound and the other letters in the left column are Shift shortcuts too. The buttons on the right undo, replay and change level."
 }

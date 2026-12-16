@@ -2446,11 +2446,16 @@
             "elasto_mania_sw"
           ],
           "status": "playable",
-          "statusDate": "2026-12-14",
-          "works": "Name prompt, menus and levels work: the bike is ridden through Warm Up with the keyboard, and game sound plays in the browser.",
-          "issues": "",
+          "statusDate": "2026-12-15",
+          "works": "Menus, levels and sound work, with the keyboard or with on-screen buttons on a phone. Two players can ride in a split screen on one keyboard.",
+          "issues": "Times are saved only when you quit from the game's own menu, and the phone buttons have no Esc for that yet.",
           "version": "1.11a",
-          "source": "shareware"
+          "source": "shareware",
+          "testedOn": [
+            { "build": "fa0966b3f", "browser": "Chrome 152", "device": "Mac", "date": "2026-12-15", "evidence": "scratch/runs/20261215-elma-page" },
+            { "build": "fa0966b3f", "browser": "Safari", "device": "iPhone 13 mini", "os": "iOS 17.6.1", "date": "2026-12-15", "evidence": "scratch/runs/20261215-elma-loading" }
+          ],
+          "facts": { "installs": null, "audio": true, "saves": true, "multiplayer": "works", "touchPlayable": true, "phoneFps": null }
         }
       ],
       "year": 2000,
