@@ -182,6 +182,21 @@ function pageHtml({ md, title, description, urlPath, sourceRel, nav = NAV, dates
   // so what search engines already indexed transfers instead of competing.
   const canonicalUrl = canonical ? `${SITE}/${canonical}` : url;
   let body = rewriteMdLinks(marked.parse(md, { gfm: true, breaks: false }), sourceRel);
+  if (sourceRel === 'PROJECT_STORY.md') {
+    // Keep prose in Markdown and expose complete chapters even without JavaScript.
+    body = body.replace(/<h2>(.*?)<\/h2>([\s\S]*?)(?=<h2>|$)/g, (_, title, content) => {
+      const act = title.match(/^Act ([IVXLCDM]+) — (.*) \(([^()]+)\)$/);
+      const notes = title.match(/^[2-6]\. (.*)$/);
+      if (act || notes) {
+        const label = act
+          ? `<b>${act[1]}</b> ${act[2].replace(/&quot;/g, '')} <small>${act[3]}</small>`
+          : notes[1];
+        return `<details><summary>${label}</summary>${content.replace(/<hr>\s*$/, '')}</details>\n`;
+      }
+      const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      return `<h2 id="${id}">${title}</h2>${content}`;
+    });
+  }
   // ```mermaid fences: GitHub renders them in the .md; here they become
   // <pre class="mermaid"> and the page loads mermaid only when it has one.
   // marked's entity escaping is fine, mermaid reads the element's textContent.
@@ -229,7 +244,16 @@ function pageHtml({ md, title, description, urlPath, sourceRel, nav = NAV, dates
   <meta name="theme-color" content="#008080">
   <link rel="icon" href="${SITE}/icons/icon-192.png">
   <script type="application/ld+json">${JSON.stringify(ld)}</script>${ldMore.map(x => `\n  <script type="application/ld+json">${JSON.stringify(x)}</script>`).join('')}${extraHead || ''}${mermaidHead}
-  <style>${STYLE}  </style>
+  <style>${STYLE}${sourceRel === 'PROJECT_STORY.md' ? `
+    article { overflow-wrap: anywhere; line-height: 1.65; }
+    article details { border-bottom: 1px solid #d8d2c4; }
+    article summary { cursor: pointer; color: #075b59; padding: 11px 0; font-weight: 600; }
+    article summary:hover { text-decoration: underline; }
+    article summary b { display: inline-block; min-width: 3em; font-variant-numeric: tabular-nums; }
+    article summary small { color: #59534a; white-space: nowrap; font-weight: 400; margin-left: .5em; }
+    article details[open] > summary { background: #e3eeea; }
+    article h2 { scroll-margin-top: 16px; }
+` : ''}  </style>
 </head>
 <body>
   <div class="wrap">

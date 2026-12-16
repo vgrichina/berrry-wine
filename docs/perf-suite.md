@@ -39,8 +39,8 @@ so boot is never counted. Each perf command waits for perf's ack. No line of
 release onward.
 
 **Primary metric: native instructions retired (`instructions:u`) in the window.**
-- They do not depend on box load or on what else runs at the same time, so lanes
-  run in parallel and two reps resolve about 0.1%.
+- Counts tend to vary less with load than timings, but scheduling and background
+  compilation can change which instructions run inside the window.
 - Regression: delta > max(1%, 2 x band). The band is the larger rep-to-rep
   spread, max-min over median, of either build.
 
@@ -291,7 +291,7 @@ all the way back.
 
 Box: AMD EPYC (4 vCPU), Node v24.22.1, V8 13.6.233.17-node.58. Baseline `0b9673de5`, candidate `2a2222d8c`. 2 reps per build, suite wall time 5.1 min.
 
-Lower is better everywhere. **Instructions** = native instructions retired (perf `instructions:u`) inside the fixed measured window; they do not move with box load, so a change past max(1%, 2x noise band) is real. **CPU** = task-clock ms in the same window, the noisier secondary signal (threshold max(3%, 2x band)). Micro rows are native instructions per guest x86 instruction. "void" means the work was not identical (reps disagreed, or the candidate produced different output), so no delta is claimed.
+Compare runs with equivalent work and output. **Instructions** counts native user-space instructions retired. A drop alone cannot establish a speedup because instruction costs vary. **CPU** measures processor time across threads. The suite flags changes beyond twice the noise band with a minimum threshold of 1% for instructions and 3% for CPU time. Micro rows are native instructions per guest x86 instruction. "void" means the work was not identical (reps disagreed, or the candidate produced different output), so no delta is claimed.
 
 | workload | primary | baseline | candidate | delta | band | CPU delta | verdict |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -330,7 +330,7 @@ Lower is better everywhere. **Instructions** = native instructions retired (perf
 Wasm: 2026-11-25 2471 KB (build ? s) -> main@2a2222d8c 2671 KB (build 18.3 s).
 
 Read with care:
-- **api_storm +407%** is real and load-proof. It is the same 1.33M GetTickCount/PeekMessageA calls in the same blocks, at 4.9k -> 24.7k
+- **api_storm +407%** is an increase in instructions per call. It is the same 1.33M GetTickCount/PeekMessageA calls in the same blocks, at 4.9k -> 24.7k
   native instructions per call.
 - **x87_chain +170%** is the x87 fuse pass being off on main (x87-refold is restoring it).
 - jazz2 / moorhuhn / quake2 drop 30-88%, but each ends on a different frame than the release. Part of that is behaviour, not speed, so

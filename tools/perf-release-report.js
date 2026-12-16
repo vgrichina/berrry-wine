@@ -6,8 +6,7 @@
 // story section. No I/O here, so test/test-perf-release-report.js covers it.
 //
 // Metric policy (docs/perf-suite.md):
-//   primary  instructions:u retired inside the measured window. Load-proof, so
-//            1-2 reps resolve ~0.1%; regression = delta > max(1%, 2 x band).
+//   primary  instructions:u retired inside the measured window. Regression = delta > max(1%, 2 x band).
 //   cpu      task-clock ms inside the window (all threads). Moves with box
 //            load; regression = delta > max(3%, 2 x band).
 //   band     the larger max-min spread (as % of median) of either build's reps.
@@ -226,8 +225,7 @@ function summaryMarkdown(result) {
     `Baseline \`${b.commit.slice(0, 9)}\`, candidate \`${c.commit.slice(0, 9)}\`. ` +
     `${result.reps} reps per build, suite wall time ${(result.wallSeconds / 60).toFixed(1)} min.`);
   L.push('');
-  L.push('Lower is better everywhere. **Instructions** = native instructions retired (perf `instructions:u`) inside the fixed measured window; ' +
-    'they do not move with box load, so a change past max(1%, 2x noise band) is real. **CPU** = task-clock ms in the same window, the noisier secondary signal (threshold max(3%, 2x band)). ' +
+  L.push('Compare runs with equivalent work and output. **Instructions** counts native user-space instructions retired. A drop alone cannot establish a speedup because instruction costs vary. **CPU** measures processor time across threads. The suite flags changes beyond twice the noise band with a minimum threshold of 1% for instructions and 3% for CPU time. ' +
     'Micro rows are native instructions per guest x86 instruction. "void" means the work was not identical (reps disagreed, or the candidate produced different output), so no delta is claimed.');
   L.push('');
   L.push('| workload | primary | baseline | candidate | delta | band | CPU delta | verdict |');
@@ -236,7 +234,7 @@ function summaryMarkdown(result) {
     const p = s.primary;
     const bv = s.builds.baseline?.metrics?.[p]?.median, cv = s.builds.candidate?.metrics?.[p]?.median;
     const cmp = s.compare?.[p];
-    const cpu = s.compare?.cpuMs || s.compare?.cpuNsPerInsn;
+    const cpu = s.compare?.cpuMsPerStep || s.compare?.cpuMs || s.compare?.cpuNsPerInsn;
     let verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
     if (s.work && s.verdict !== 'void') verdict += s.work === 'exact' ? ' (exact work)'
       : ` (equivalent work: guest branches ${s.branchDeltaPct >= 0 ? '+' : ''}${s.branchDeltaPct.toFixed(1)}%)`;
@@ -313,6 +311,7 @@ function history(runs, { boxCpu } = {}) {
         const prev = e.points.get(build.commit);
         e.points.set(build.commit, { commit: build.commit, label: build.label, date: build.commitDate, value: val,
           cpuMs: m.metrics?.cpuMs?.median ?? m.metrics?.cpuNsPerInsn?.median ?? null, runId: run.runId,
+          ...(Number.isFinite(m.metrics?.cpuMsPerStep?.median) ? { cpuMsPerStep: m.metrics.cpuMsPerStep.median } : {}),
           workChanged: changed || (role === 'baseline' && !!prev?.workChanged),
           // Step-pinned rows: 'exact' or 'equivalent' work against the run's other build.
           ...(s.work ? { work: s.work, class: s.class } : {}) });
@@ -328,6 +327,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 function scaleLabel(primary) {
   if (primary === 'instructions') return { div: 1e9, unit: 'G instructions' };
   if (primary === 'instructionsPerStep') return { div: 1e6, unit: 'M instructions per game step' };
+  if (primary === 'cpuMsPerStep') return { div: 1, unit: 'CPU ms per game step' };
   if (primary === 'ratio') return { div: 1, unit: 'vs first' };
   if (primary === 'cpuMs') return { div: 1, unit: 'CPU ms' };
   return { div: 1, unit: 'native insn / x86 insn' };
@@ -345,28 +345,33 @@ function svgChart(h, { width = 320, height = 170 } = {}) {
   const X = i => L + (pts.length === 1 ? (width - L - R) / 2 : (i * (width - L - R)) / (pts.length - 1));
   const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (height - T - B);
   const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+  const name = ({ jazz2_steps: 'Jazz Jackrabbit 2', moorhuhn_steps: 'Moorhuhn', starcraft_steps: 'StarCraft' })[h.id] || h.id;
+  const readings = pts.map((p, i) => p.label + ' ' + fmt(vals[i]) + (p.workChanged ? ' (work or output changed)' : ''));
   const parts = [];
-  parts.push(`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(`${h.id}: ${unit} per release, lower is better`)}" style="width:100%;height:auto;display:block">`);
-  parts.push(`<text x="${L}" y="13" font-size="11" fill="#333">${esc(h.id)} <tspan fill="#777">(${esc(unit)}, lower is better)</tspan></text>`);
+  parts.push(`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(`${name}: ${unit} per release. ${readings.join(", ")}`)}" style="width:100%;height:auto;display:block">`);
+  parts.push(`<text x="${L}" y="13" font-size="11" fill="#333">${esc(name)} <tspan fill="#595959">(${esc(unit)})</tspan></text>`);
   for (const v of [y0, (y0 + y1) / 2, y1]) {
     parts.push(`<line x1="${L}" x2="${width - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#d8d2c4" stroke-width="1"/>`);
-    parts.push(`<text x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" fill="#777" text-anchor="end">${fmt(v)}</text>`);
+    parts.push(`<text x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" fill="#595959" text-anchor="end">${fmt(v)}</text>`);
   }
   for (let i = 1; i < pts.length; i++) {
     const dash = pts[i].workChanged ? ' stroke-dasharray="3 3"' : '';
     parts.push(`<line x1="${X(i - 1).toFixed(1)}" y1="${Y(vals[i - 1]).toFixed(1)}" x2="${X(i).toFixed(1)}" y2="${Y(vals[i]).toFixed(1)}" stroke="#008080" stroke-width="2"${dash}/>`);
   }
   pts.forEach((p, i) => {
-    const note = p.workChanged ? ' (did not do the same guest work as the release before: not a pure speed change)' : '';
+    const note = p.workChanged ? ' (work or output changed)' : '';
     const fill = p.workChanged ? 'fill="#fff" stroke="#008080" stroke-width="1.5"' : 'fill="#008080"';
     parts.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="3" ${fill}><title>${esc(`${p.label} (${p.commit.slice(0, 9)}): ${fmt(vals[i])} ${unit}${note}`)}</title></circle>`);
     const anchor = pts.length === 1 ? 'middle' : i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle';
+    if (pts.length <= 4 && h.primary.endsWith('PerStep')) {
+      parts.push(`<text x="${X(i).toFixed(1)}" y="${(Y(vals[i]) - 6).toFixed(1)}" font-size="10" text-anchor="${anchor}" fill="#085755" stroke="white" stroke-width="3" paint-order="stroke">${fmt(vals[i])}</text>`);
+    }
     // Short labels ("11-25", "main 2a2222d"); every other one drops a line when crowded.
     const lab = String(p.label).replace(/^20\d\d-/, '').replace(/^main@(\w{7})\w*/, 'main $1');
     const yl = height - 22 + (pts.length > 3 && i % 2 ? 9 : 0);
     parts.push(`<text x="${X(i).toFixed(1)}" y="${yl}" font-size="9" fill="#555" text-anchor="${anchor}">${esc(lab)}</text>`);
   });
-  parts.push(`<text x="${L}" y="${height - 4}" font-size="9" fill="#999">x: release / commit, oldest left</text>`);
+  parts.push(`<text x="${L}" y="${height - 4}" font-size="9" fill="#636363">x: release / commit, oldest left</text>`);
   parts.push('</svg>');
   return parts.join('');
 }
@@ -392,8 +397,20 @@ function microGeomean(hist) {
 }
 
 function chartGrid(hists) {
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:12px 0">` +
-    hists.filter(h => h && h.points.length).map(h => `<figure style="margin:0;background:#fff;border:1px solid #d8d2c4;border-radius:6px;padding:6px">${svgChart(h)}</figure>`).join('') +
+  const pairs = [], singles = [];
+  for (const h of hists) {
+    if (!h?.points.length) continue;
+    if (h.primary === 'instructionsPerStep' && h.points.every(p => Number.isFinite(p.cpuMsPerStep))) {
+      const cpu = { ...h, primary: 'cpuMsPerStep', points: h.points.map(p => ({ ...p, value: p.cpuMsPerStep })) };
+      pairs.push(grid([h, cpu]));
+    } else singles.push(h);
+  }
+  return pairs.join('') + (singles.length ? grid(singles) : '');
+}
+
+function grid(hists) {
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:12px 0">` +
+    hists.map(h => `<figure style="margin:0;background:#fff;border:1px solid #d8d2c4;border-radius:6px;padding:6px">${svgChart(h)}</figure>`).join('') +
     '</div>';
 }
 
@@ -418,24 +435,25 @@ function storyBlock(data) {
   return [
     '<!-- perf-history:start (generated by tools/perf-release-suite.js --publish from the perf-history branch; edit the generator, not this block) -->',
     '',
-    `Every release is measured by the same suite on one benchmark machine (${esc(data.box || 'unknown box')}), ` +
-    'against the release before it, replaying the same scripted input. The charts show native **instructions retired** ' +
-    '(Linux `perf`, user space), a count that does not move with machine load. **Lower is better.** ' +
-    'Charts marked *per game step* (`_steps`) measure a window pinned to the game\'s own logic ticks, the same span of play on every build, ' +
-    'and show instructions per tick; a hollow dot on a dashed segment marks a release whose guest work over that window ' +
-    'did not match the release before it (guest branches per tick more than 5% apart). ' +
-    'The other game charts are a fixed window of emulator batches, which builds that boot or wait differently fill with different play: ' +
-    'there a hollow dot on a dashed segment means the release ended the window on a different frame, so the step is not a pure speed change. ' +
-    'Why and how: [docs/perf-comparable-design.md](docs/perf-comparable-design.md). ' +
-    `The x-axis is releases, oldest on the left (${releases} measured so far). ` +
-    'CPU time per window and the raw numbers are in the [perf-history branch](https://github.com/vgrichina/berrry-wine/tree/perf-history); ' +
-    'the method is in [docs/perf-suite.md](docs/perf-suite.md).',
+    '**How much CPU time does one game step take?** We replay the same input and count ticks of the game’s own clock. CPU milliseconds per step add up processor time across threads. A drop means less CPU time for comparable work. Frame rate also depends on rendering and waits.',
     '',
-    chartGrid([...games, ...startup, geo]),
+    'The companion chart counts native instructions retired in user space. Instructions vary in cost, so a build can execute fewer of them and still use more CPU time. Background activity such as compilation can also change the count.',
     '',
-    `<p style="font-size:13px;color:#555">Updated ${esc(String(data.generatedAt).slice(0, 10))}. Startup charts count the whole process (Node, wasm compile, boot). ` +
-    'The micro chart is the geometric mean, over synthetic x86 hot loops (ALU, branches, calls, memory, string ops, x87, MMX, SSE, self-modifying code), ' +
-    `of native instructions per emulated x86 instruction, relative to the first release measured (${esc(geo?.base || 'none yet')} = 1.0).</p>`,
+    `**Read left to right** across ${releases} builds. A hollow dot and dashed line mean the work or output changed. Skip that comparison when judging speed.`,
+    '',
+    chartGrid(games.filter(h => h.primary.endsWith('PerStep'))),
+    '',
+    '<details><summary>More benchmarks · fixed windows, startup and x86 loops</summary>',
+    '',
+    'The remaining games run for a fixed number of emulator batches. They can reach different frames. Startup includes Node, WebAssembly compilation and boot.',
+    '',
+    chartGrid([...games.filter(h => !h.primary.endsWith('PerStep')), ...startup, geo]),
+    '',
+    `The loop chart shows the geometric mean of native instructions per emulated x86 instruction, relative to the first build (${esc(geo?.base || 'none yet')} = 1.0).`,
+    '',
+    '</details>',
+    '',
+    `Measured on ${esc(data.box || 'unknown box')} · Updated ${esc(String(data.generatedAt).slice(0, 10))} · [Method](docs/perf-suite.md) · [Comparing game steps](docs/perf-comparable-design.md) · [Raw data](https://github.com/vgrichina/berrry-wine/tree/perf-history)`,
     '',
     '<!-- perf-history:end -->',
   ].join('\n');
@@ -455,9 +473,9 @@ function historyPage(data, runsIndex) {
 <style>body{background:#f5f2ea;color:#1a1a1a;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0}
 .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}table{border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #d8d2c4;padding:4px 8px;text-align:left}</style></head>
 <body><div class="wrap"><h1>Berrry Wine performance history</h1>
-<p>Generated ${esc(data.generatedAt)} by <code>tools/perf-release-suite.js --publish</code>. Box: ${esc(data.box || 'unknown')}. Lower is better.
-Games and startup: native instructions retired (perf <code>instructions:u</code>) in a fixed window; <code>_steps</code> rows per game step over a step-pinned window. Micro: native instructions per emulated x86 instruction, or CPU ms for the rasterizer/GDI primitives.
-A hollow dot on a dashed segment: that release ended the window on a different frame than the release before it, so the step is not a pure speed change.
+<p>Generated ${esc(data.generatedAt)} by <code>tools/perf-release-suite.js --publish</code>. Box: ${esc(data.box || 'unknown')}.</p>
+<p>Compare equivalent work. Fewer native instructions can still take more CPU time. Paired game charts show both measurements per game step. Skip hollow dots with dashed lines when judging speed because the work or output changed.</p>
+<p>Other games use a fixed batch window. Startup includes the whole process. Micro charts show instructions per emulated x86 instruction or CPU milliseconds.
 Method: <a href="https://github.com/vgrichina/berrry-wine/blob/main/docs/perf-suite.md">docs/perf-suite.md</a>.</p>
 ${sections}
 <h2>Runs</h2><table><tr><th>finished</th><th>baseline</th><th>candidate</th><th>regressed</th><th>improved</th><th>void</th><th></th></tr>
