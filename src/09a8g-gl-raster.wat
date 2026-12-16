@@ -3740,8 +3740,7 @@
     (local.set $threshold (f32.const 0))
     (local.set $linear (i32.and (local.get $flags) (i32.const 1)))
     ;; GL1.1 3.8.2 c=1/2 for linear MAG and nearest-in-level mip MIN.
-    (if (i32.and (local.get $linear) (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
-        (i32.eqz (i32.and (local.get $flags) (i32.const 64))))) (then (local.set $threshold (f32.const 0.5))))
+    (if (i32.eq (i32.and (local.get $flags) (i32.const 97)) (i32.const 33)) (then (local.set $threshold (f32.const 0.5))))
     (if (f32.gt (local.get $lod) (local.get $threshold)) (then
       (local.set $linear (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0)))
       (if (i32.and (local.get $flags) (i32.const 32)) (then
