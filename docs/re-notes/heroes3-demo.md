@@ -1404,3 +1404,14 @@ sample setup. The 80 ms condition demonstrated the cold-read pause during
 map setup. The tested walking route did not reproduce a new-sound I/O pause.
 
 Run evidence and limitations are in `scratch/runs/20261215-h3-walk-sound/`.
+
+### Explicit background warmup
+
+The manifest now schedules the full 13,215,944-byte sound archive after the
+guest starts on Range-capable hosts. The four chunks identified by the map-entry,
+walking and chest reads go first, then the rest of the archive, one low-priority
+request at a time. The measured route previously fetched 11,118,792 distinct
+archive bytes, so a complete warmup adds 2,097,152 bytes of transfer and
+chunk residency for that route. The map-entry reads were parkable and are
+eligible to join a warmup if they arrive before it completes. See
+[manifest loading](../manifest-loading.md) for declaration and sizing rules.
