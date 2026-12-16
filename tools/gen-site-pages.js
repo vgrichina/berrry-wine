@@ -89,6 +89,15 @@ const STYLE = `
     .app-launch { display: inline-block; background: #008080; color: #fff !important; text-decoration: none; padding: 9px 16px; border-radius: 4px; font-weight: 600; margin: 0.4em 0 1em; }
     .app-launch:hover { background: #006666; }
     .app-shot { border: 1px solid #d8d2c4; }
+    .compat-shot { margin: 1em 0; }
+    .compat-shot img { display: block; }
+    .compat-shot figcaption { color: #555; font-size: 0.85em; }
+    .compat-list { list-style: none; padding: 0; }
+    .compat-list li { display: grid; grid-template-columns: 80px minmax(0, 1fr);
+      align-items: center; gap: 12px; margin: 0;
+      padding: 6px 0; border-bottom: 1px solid #d8d2c4; overflow-wrap: anywhere; }
+    .compat-thumb { width: 80px; height: 60px; object-fit: contain; }
+    .compat-list small { display: block; color: #555; }
     .ed-facts { margin: 0.6em 0 1.2em; font-size: 0.9em; }
     .ed-facts dt { font-weight: 600; margin-top: 0.7em; }
     .ed-facts dd { margin: 0.15em 0 0 0; color: #333; }
@@ -262,7 +271,7 @@ const NAV = [NAV_HOME, NAV_APPS, NAV_DESIGN, NAV_STORY, NAV_REPO].join(' ');
 const APP_BLURBS_REL = 'tools/site-app-blurbs.json';
 const APP_FAQ_REL = 'tools/site-app-faq.json';
 const OG_DIR = 'screenshots/og';
-const { ogCard } = require('./gen-og-images');
+const { ogCard, thumbnail } = require('./gen-og-images');
 // Sections of /apps/, in page order, come from `_sections` in
 // tools/site-app-blurbs.json: what a visitor is looking for, best known first,
 // rather than which disc a binary came from. A desktop app in no section, or
@@ -434,7 +443,7 @@ const ARTICLE_FOR_FORMAT = {
 // A hosted title's compat data lives on its app page: the app page is the one
 // answer to "does X run in the browser", and compat/<slug>.html only points
 // at it (see generatePages). `compat` is { t, affiliate } or null.
-function appCompatMd(app, compat) {
+function appCompatMd(compat, hero) {
   if (!compat) return [];
   const { t, affiliate } = compat;
   const st = COMPAT_STATUS[t.status] || COMPAT_STATUS.unknown;
@@ -444,6 +453,7 @@ function appCompatMd(app, compat) {
   const who = [t.developer, t.year].filter(Boolean).join(', ');
   L.push(`**${st.mark} ${st.label}.** ${esc(t.title)}${who ? ` (${esc(who)})` : ''}, measured edition by edition:`);
   L.push('');
+  L.push(...compatShotsMd(t, hero));
   L.push(...compatTableMd(t));
   const unhosted = t.editions.some(e => !e.playId) || (t.store || []).length;
   if (unhosted) {
@@ -454,7 +464,7 @@ function appCompatMd(app, compat) {
   return L;
 }
 
-function appPageMd(app, siblings, qa, compat = null) {
+function appPageMd(app, siblings, qa, compat = null, hero = null) {
   const L = [];
   L.push(`# ${appHeading(app)}`);
   L.push('');
@@ -462,7 +472,9 @@ function appPageMd(app, siblings, qa, compat = null) {
   L.push('');
   L.push(`<a class="app-launch" href="/?app=${app.id}">Launch ${app.name} &rarr;</a>`);
   L.push('');
-  if (app.shot) {
+  if (hero) {
+    L.push(...compatShotsMd(compat.t, null, [hero]));
+  } else if (app.shot) {
     L.push(`<img class="app-shot" src="/${app.shot}" alt="${esc(app.name)} running in Berrry Wine" ${sizeAttrs(app.shotSize)}>`);
     L.push('');
   }
@@ -476,7 +488,7 @@ function appPageMd(app, siblings, qa, compat = null) {
     L.push('');
     for (const p of [].concat(app.about)) { L.push(p); L.push(''); }
   }
-  L.push(...appCompatMd(app, compat));
+  L.push(...appCompatMd(compat, hero));
   L.push('## About this program');
   L.push('');
   L.push('| Detail | |');
@@ -596,6 +608,8 @@ const EDITION_LABEL = {
 //   facts     {installs, audio, saves, touchPlayable: bool; multiplayer:
 //             none|lobby|works|untested; phoneFps: number}
 //   version, source  which build of the game was tested and where it came from.
+//   screenshot       reviewed PNG for this edition, shipped with the site.
+//   screenshotEdition  display name when the edition would be ambiguous.
 const COMPAT_MULTIPLAYER = ['none', 'lobby', 'works', 'untested'];
 const COMPAT_FACT_TYPES = {
   installs: 'boolean', audio: 'boolean', saves: 'boolean', touchPlayable: 'boolean',
@@ -605,7 +619,7 @@ const COMPAT_TESTED_ON_KEYS = ['build', 'browser', 'device', 'os', 'date', 'evid
 const COMPAT_EDITION_TYPES = {
   note: 'string', edition: 'string', appIds: 'strings', status: 'status', statusDate: 'date',
   works: 'string', issues: 'string', notTested: 'string', version: 'string', source: 'string',
-  testedOn: 'testedOn', facts: 'facts',
+  testedOn: 'testedOn', facts: 'facts', screenshot: 'screenshot', screenshotEdition: 'string',
 };
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -621,6 +635,14 @@ function validateCompatEdition(e, where) {
       case 'strings': if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) fail(`"${k}" must be an array of strings`); break;
       case 'status': if (!COMPAT_STATUS[v]) fail(`"status" "${v}" is not one of ${Object.keys(COMPAT_STATUS).join('/')}`); break;
       case 'date': if (v !== '' && !isDate(v)) fail(`"${k}" must be YYYY-MM-DD or "" (unknown)`); break;
+      case 'screenshot': {
+        if (typeof v !== 'string' || !/^screenshots\/(apps|compat)\/[a-zA-Z0-9_-]+\.png$/.test(v)) {
+          fail('"screenshot" must name a PNG in screenshots/apps or screenshots/compat');
+        }
+        const file = path.join(ROOT, v);
+        if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) fail(`screenshot is missing: ${v}`);
+        break;
+      }
       case 'testedOn': {
         const list = Array.isArray(v) ? v : [v];
         if (!list.length) fail('"testedOn" is an empty array; use null');
@@ -650,12 +672,20 @@ function validateCompatEdition(e, where) {
     }
   }
   if (typeof e.edition !== 'string') fail('"edition" is required');
+  if (e.screenshotEdition && !e.screenshot) fail('"screenshotEdition" requires a screenshot');
 }
 
 function validateCompat(data) {
   if (!data || !Array.isArray(data.titles)) throw new Error(`${COMPAT_REL}: "titles" must be an array`);
   data.titles.forEach((t, ti) => {
-    (t.editions || []).forEach((e, ei) => validateCompatEdition(e, `${t.slug || `titles[${ti}]`}.editions[${ei}]`));
+    const editions = t.editions || [];
+    editions.forEach((e, ei) => {
+      const where = `${t.slug || `titles[${ti}]`}.editions[${ei}]`;
+      validateCompatEdition(e, where);
+      if (e.screenshot && !e.screenshotEdition && editions.some(other => other !== e && other.edition === e.edition)) {
+        throw new Error(`${COMPAT_REL}: ${where}: "screenshotEdition" must identify this edition`);
+      }
+    });
   });
   return data;
 }
@@ -673,7 +703,13 @@ function loadCompat(desktopIds) {
     const best = editions.reduce((b, e) => (COMPAT_STATUS[e.status] || COMPAT_STATUS.unknown).rank > (COMPAT_STATUS[b] || COMPAT_STATUS.unknown).rank ? e.status : b, 'unknown');
     // The desktop app whose page stands for the whole title, if the site hosts one.
     const hostId = (editions.find(e => e.playId) || {}).playId || null;
-    return { ...t, editions, status: best, hostId };
+    const shots = editions.filter(e => e.screenshot).map(e => ({
+      edition: e, file: e.screenshot, size: pngSize(path.join(ROOT, e.screenshot)),
+      label: e.screenshotEdition || EDITION_LABEL[e.edition] || e.edition,
+    }));
+    const cover = shots.find(s => s.edition.playId && s.edition.playId === hostId)
+      || shots.find(s => s.edition.status === best) || shots[0];
+    return { ...t, editions, status: best, hostId, shots, cover };
   });
   titles.sort((a, b) => a.title.localeCompare(b.title));
   return { affiliate: data._affiliate || {}, titles };
@@ -803,6 +839,7 @@ function compatPageMd(t, affiliate) {
   const play = t.editions.find(e => e.playId);
   if (play) L.push(`<a class="app-launch" href="/apps/${play.playId}.html">Play the ${esc((EDITION_LABEL[play.edition] || 'hosted').toLowerCase())} here &rarr;</a>`);
   L.push('');
+  L.push(...compatShotsMd(t));
   L.push(...compatTableMd(t));
   L.push(...bringYourOwnMd());
   L.push(...whereToGetMd(t, affiliate));
@@ -815,6 +852,14 @@ function compatPageMd(t, affiliate) {
   }
   L.push('See the [whole compatibility list](/compat/) or the [programs on the desktop](/apps/).');
   return L.join('\n');
+}
+
+function compatShotsMd(t, skip = null, shots = t.shots) {
+  return shots.filter(s => s !== skip).flatMap(s => {
+    const caption = `${t.title} (${s.label})`;
+    const lazy = s === t.cover ? '' : ' loading="lazy"';
+    return [`<figure class="compat-shot"><img src="/${s.file}" alt="${esc(caption)} running in Berrry Wine" ${sizeAttrs(s.size)}${lazy}><figcaption>${esc(caption)}</figcaption></figure>`, ''];
+  });
 }
 
 function compatDescription(t) {
@@ -845,16 +890,18 @@ function compatIndexMd(titles) {
     const st = COMPAT_STATUS[key];
     L.push(`## ${st.mark} ${st.label} (${list.length})`);
     L.push('');
-    L.push('| Game | Year | Tested editions |');
-    L.push('|---|---|---|');
+    L.push('<ul class="compat-list">');
     for (const t of list) {
       // A hosted title's page is its app page; compat/<slug>.html only points there.
       const play = t.hostId ? ' ▶' : '';
       const href = t.hostId ? `/apps/${t.hostId}.html` : `/compat/${t.slug}.html`;
       const eds = t.editions.map(e => EDITION_LABEL[e.edition] || e.edition).join(', ');
-      L.push(`| [${esc(t.title)}](${href})${play} | ${t.year || ''} | ${esc(eds)} |`);
+      const thumb = t.thumb ? `<img class="compat-thumb" src="/${t.thumb.file}" alt="" loading="lazy" decoding="async" ${sizeAttrs(t.thumb.size)}>` : '<span></span>';
+      const details = [t.year, eds].filter(Boolean).join(' · ');
+      const caption = t.cover && t.editions.length > 1 ? `<small>Screenshot (${esc(t.cover.label)})</small>` : '';
+      L.push(`<li>${thumb}<div><a href="${href}">${esc(t.title)}</a>${play}<small>${esc(details)}</small>${caption}</div></li>`);
     }
-    L.push('');
+    L.push('</ul>', '');
   }
   return L.join('\n');
 }
@@ -970,6 +1017,15 @@ function generatePages({ progress = () => {} } = {}) {
   const blurbDates = { published: gitDate(APP_BLURBS_REL, 'first'), modified: gitDate(APP_BLURBS_REL) };
   const faq = fs.existsSync(path.join(ROOT, APP_FAQ_REL)) ? JSON.parse(fs.readFileSync(path.join(ROOT, APP_FAQ_REL), 'utf-8')) : {};
   const compat = loadCompat(new Set(apps.map(a => a.id)));
+  for (const t of compat?.titles || []) {
+    if (!t.cover) continue;
+    const source = path.join(ROOT, t.cover.file);
+    const card = `${OG_DIR}/compat/${t.slug}.png`;
+    const thumb = `${OG_DIR}/compat-thumbs/${t.slug}.png`;
+    ogCard(source, path.join(ROOT, card));
+    t.ogImage = `${SITE}/${card}`;
+    t.thumb = { file: thumb, size: thumbnail(source, path.join(ROOT, thumb)) };
+  }
   // Every desktop app that plays an edition of a compat title carries that
   // title's status, own-copy route and store links on its own page.
   const compatFor = new Map();
@@ -982,7 +1038,9 @@ function generatePages({ progress = () => {} } = {}) {
     app.controls = faq[app.id] || null;
     const siblings = apps.filter(s => s.group === app.group && s.id !== app.id);
     const qa = appFaq(app, faq);
-    const md = appPageMd(app, siblings, qa, compatFor.get(app.id) || null);
+    const appCompat = compatFor.get(app.id);
+    const hero = appCompat?.t.shots.find(s => s.edition.playId === app.id);
+    const md = appPageMd(app, siblings, qa, appCompat, hero);
     // Its compat data changes the page too: the later of the two edits.
     const appDates = compatFor.has(app.id) && gitDate(COMPAT_REL) > (blurbDates.modified || "")
       ? { ...blurbDates, modified: gitDate(COMPAT_REL) } : blurbDates;
@@ -990,9 +1048,11 @@ function generatePages({ progress = () => {} } = {}) {
     // Generated beside the pages (screenshots/og/ is not committed) and
     // uploaded by deploy-berrry.js with the other binary directories.
     let ogImage = OG_IMAGE;
-    if (app.shot) {
+    if (appCompat?.t.hostId === app.id && appCompat.t.ogImage) {
+      ogImage = appCompat.t.ogImage;
+    } else if (hero || app.shot) {
       const card = `${OG_DIR}/${app.id}.png`;
-      ogCard(path.join(ROOT, app.shot), path.join(ROOT, card));
+      ogCard(path.join(ROOT, hero?.file || app.shot), path.join(ROOT, card));
       ogImage = `${SITE}/${card}`;
     }
     pages.push({
@@ -1010,7 +1070,7 @@ function generatePages({ progress = () => {} } = {}) {
         ldExtra: {
           '@type': 'WebPage',
           about: { '@type': 'SoftwareApplication', name: app.name, operatingSystem: 'Windows 98', applicationCategory: app.group },
-          ...(app.shot ? { image: [ogImage, `${SITE}/${app.shot}`] } : {}),
+          ...(hero || app.shot ? { image: [ogImage, `${SITE}/${hero?.file || app.shot}`] } : {}),
         },
       }),
     });
@@ -1045,6 +1105,7 @@ function generatePages({ progress = () => {} } = {}) {
           description: compatDescription(t),
           urlPath: `compat/${t.slug}.html`, sourceRel: COMPAT_REL,
           dates: compatDates,
+          ogImage: t.ogImage,
           ...(host ? { canonical: host, extraHead: `\n  <meta http-equiv="refresh" content="0; url=/${host}">` } : {}),
           ldExtra: {
             '@type': 'WebPage',
