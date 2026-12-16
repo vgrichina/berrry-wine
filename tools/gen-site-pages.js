@@ -548,7 +548,7 @@ function appsIndexMd(apps) {
     L.push('</div>');
     L.push('');
   }
-  L.push(`These are the original Windows programs, not remakes; many of the bigger games are the publisher's own demo. Looking for another one, or have your own disc? See the [compatibility list](/compat/).`);
+  L.push(`These are the original Windows programs, not remakes; many of the bigger games are the publisher's own demo. Looking for another one, or have your own disc? See the [compatibility list](/compat/), or [other ways to play old Windows games in a browser](/articles/play-old-windows-games-in-your-browser.html).`);
   L.push('');
   return L.join('\n');
 }

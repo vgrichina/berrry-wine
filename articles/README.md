@@ -38,9 +38,11 @@ Berrry Wine runs real Windows 98 programs in the browser: an x86 interpreter, a 
 
 ## Compared with other emulators
 
+- [How to play old Windows games in your browser: four ways compared](/articles/play-old-windows-games-in-your-browser.md)  
+  <small>Berrry Wine, js-dos, v86 and Boxedwine in one table: which games, how much to download, phones and saves.</small>
 - [Berrry Wine vs v86](/articles/wine-assembly-vs-v86.md)  
   <small>A whole PC that boots a Windows 98 image, against a Win32 layer that runs the program directly.</small>
 - [Berrry Wine vs Boxedwine](/articles/wine-assembly-vs-boxedwine.md)  
   <small>Wine compiled to WebAssembly, against a Windows layer written in WebAssembly Text from scratch.</small>
 - [Berrry Wine vs DOSBox and js-dos](/articles/wine-assembly-vs-dosbox.md)  
-  <small>DOS programs on an emulated PC, against Windows programs with no operating system; where the toy VM fits.</small>
+  <small>DOS games, and Windows 95 games inside a real Windows, against Windows games with no operating system.</small>
