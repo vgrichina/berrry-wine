@@ -2,14 +2,27 @@
   "_comment": "One or two sentences per desktop app id (DESKTOP_APPS in lib/apps.js), read by tools/gen-site-pages.js for the per-app pages (apps/<id>.html). Only the desktop set gets a page; candidates, SDK samples and demos do not. Keep these factual: what the program is and, where known, how far it runs here.",
   "_skip_comment": "Desktop ids that get no page yet: they are not on the production desktop (wine-assembly.berrry.app/lib/apps.js) or have no usable screenshot. Remove an id from here, add its blurb, and shoot it with tools/screenshot-registry.sh when it ships.",
   "_skip": [],
-  "_not_games_comment": "Desktop ids outside the Win98 Accessories group that are not games: their page title says '<name> in your browser' rather than 'Play <name> in your browser'.",
-  "_not_games": ["winamp"],
+  "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
+  "_sections": [
+    { "title": "Strategy and simulation", "ids": ["starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
+    { "title": "Racing", "ids": ["elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
+    { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo"] },
+    { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
+    { "title": "Puzzles and board games", "ids": ["winmine_wep", "wep16_rodent", "taipei", "marbles", "reversi", "tictac", "pegged", "funtris", "bricks", "empipe", "fourstones", "cwordzap"] },
+    { "title": "Card games", "ids": ["sol", "freecell", "spider", "golf", "cruel", "pyramid", "peaks", "qblackjack"] },
+    { "title": "Windows 98 programs", "games": false, "ids": ["mspaint98", "winamp", "notepad", "calc", "wordpad", "sndrec32_98", "screensavers", "regedit", "taskman"] }
+  ],
   "_titles_comment": "Page name for an id whose short desktop label is not what people search for. Used in the title, H1, FAQ and JSON-LD; the desktop icon keeps its label.",
   "_titles": { "pinball": "3D Pinball Space Cadet" },
   "_opengl_comment": "Desktop ids whose 3D goes through the emulator's OpenGL frontend; their 'How it runs here' says so instead of crediting the software GDI with every pixel.",
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "elasto_mania_sw": [
+      "Elasto Mania is a motorbike game built on a physics model: the wheels hang on springy suspension, and leaning the bike matters as much as the throttle. Each level asks for the same thing: eat all the apples, then touch the flower. If your head hits the ground, or a wheel touches a killer object, you start the level again.",
+      "This is the 1.11a shareware by Balázs Rózsa, whose readme lets anyone pass it on unchanged. It has 18 levels and two tutorials, keeps the ten best times for each level, and lets you save and replay your rides.",
+      "Two people can ride at once: choose Options, then Play mode, then Multiplayer for a split screen on one keyboard."
+    ],
     "hexen2_demo": [
       "Hexen II is the third game in Raven Software's Heretic and Hexen series, published by Activision in 1997 and built on a modified Quake engine. Where Quake was a straight run-and-gun, Hexen II adds character classes that level up, an inventory of artifacts to carry and use, and hubs of levels you travel back and forth between to solve their puzzles.",
       "This is the official 1.11 demo, running `glh2.exe`, the game's OpenGL build. Its data holds three single-player levels and a deathmatch map, and the models for all four classes: Paladin, Crusader, Necromancer and Assassin. The Paladin is the class tested here, from New Mission through first-person play with the full HUD.",
@@ -70,6 +83,7 @@
   "nfs2se_glide_demo": "Electronic Arts' Need for Speed II Special Edition demo from 1997, racing on its 3dfx Glide renderer, which the emulator implements itself.",
   "nfs3_glide_demo": "The September 1998 Need for Speed III: Hot Pursuit demo, a Corvette on Rocky Pass, drawn by its 3dfx Glide renderer on the emulator's own Glide.",
   "simcity2000_demo": "Maxis's SimCity 2000 interactive demo for Windows 95: load the demo city or start a new one. As in the original demo, there is no saving and it ends after 30 minutes.",
+  "screensavers": "Screen savers of the Windows 98 era in one list: pick Water Waves, Falling Leaves, Architecture or another and press Preview.",
   "elasto_mania_sw": "Balázs Rózsa's 2000 motorbike physics game: lean, accelerate and flip an elastic bike over hills and loops to eat every apple and touch the flower without landing on your head. This is the freely distributable 1.11a shareware, with its 18 internal levels and two tutorials.",
   "gta2_demo": "The 1999 Windows demo of Grand Theft Auto 2, DMA Design's top-down crime game: you arrive in Anywhere City with a bellyful of explosives and six minutes to live, so steal cars, run from the cops and cause as much chaos as you can before the clock runs out.",
   "red_alert_95_demo": "Westwood's 1997 Windows 95 demo of Command & Conquer: Red Alert, the real-time strategy game of an alternate Second World War: pick a difficulty, take the Allied side and lead a squad and an MCV through the demo's first snow-covered mission.",

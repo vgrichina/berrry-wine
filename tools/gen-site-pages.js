@@ -75,13 +75,17 @@ const STYLE = `
     .docs-index small { color: #666; display: block; }
     pre.mermaid { background: #fff; color: #222; border: 1px solid #d8d2c4; text-align: center; overflow-x: auto; padding: 10px 6px; }
     pre.mermaid svg { max-width: 100%; height: auto; }
-    .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin: 0.8em 0 1.6em; }
-    .app-card { display: block; text-decoration: none; color: inherit; background: #fff; border: 1px solid #d8d2c4; border-radius: 6px; overflow: hidden; }
+    .app-jump a { display: inline-block; margin: 0 6px 8px 0; padding: 6px 12px; background: #fff; border: 1px solid #d8d2c4; border-radius: 16px; font-size: 14px; text-decoration: none; }
+    .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 45%), 1fr)); gap: 14px; margin: 0.8em 0 1.6em; }
+    .app-card { display: flex; flex-direction: column; background: #fff; border: 1px solid #d8d2c4; border-radius: 6px; overflow: hidden; }
     .app-card:hover { border-color: #0645ad; }
+    .app-card > a { text-decoration: none; color: inherit; }
+    .app-card > a.app-play { margin-top: auto; padding: 9px; border-top: 1px solid #ebe7dc; color: #006666; font-size: 14px; font-weight: 600; }
+    .app-card > a.app-play:hover { background: #ebe7dc; }
     .app-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #008080; }
     .app-shot { max-width: 100%; height: auto; }
     .app-card span { display: block; padding: 6px 9px; font-size: 14px; font-weight: 600; }
-    .app-card small { display: block; padding: 0 9px 8px; font-size: 12px; color: #666; font-weight: 400; }
+    .app-card small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0 9px 9px; font-size: 12px; color: #666; font-weight: 400; }
     .app-launch { display: inline-block; background: #008080; color: #fff !important; text-decoration: none; padding: 9px 16px; border-radius: 4px; font-weight: 600; margin: 0.4em 0 1em; }
     .app-launch:hover { background: #006666; }
     .app-shot { border: 1px solid #d8d2c4; }
@@ -89,7 +93,6 @@ const STYLE = `
     .ed-facts dt { font-weight: 600; margin-top: 0.7em; }
     .ed-facts dd { margin: 0.15em 0 0 0; color: #333; }
     .ed-facts dd span { white-space: nowrap; margin-right: 0.9em; }
-    .ed-legend { color: #666; }
 `;
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -260,15 +263,22 @@ const APP_BLURBS_REL = 'tools/site-app-blurbs.json';
 const APP_FAQ_REL = 'tools/site-app-faq.json';
 const OG_DIR = 'screenshots/og';
 const { ogCard } = require('./gen-og-images');
-// The selector's groups are about where a binary came from; the pages group
-// by what a visitor is looking for, so a few labels fold together.
-const GROUP_LABELS = {
-  'Other': 'Games and players',
-  'Local Candidates': 'Games and players',
-  'DirectX Shareware': 'Games and players',
-  'Entertainment Pack 2 (16-bit)': 'Entertainment Pack',
-};
-const NO_GROUP = 'More games';
+// Sections of /apps/, in page order, come from `_sections` in
+// tools/site-app-blurbs.json: what a visitor is looking for, best known first,
+// rather than which disc a binary came from. A desktop app in no section, or
+// in two, stops the build: the old fallback group sat at the top of the page.
+function sectionByApp(sections, ids) {
+  const map = new Map();
+  for (const s of sections || []) {
+    for (const id of s.ids) {
+      if (map.has(id)) throw new Error(`${APP_BLURBS_REL}: _sections lists "${id}" twice`);
+      map.set(id, s);
+    }
+  }
+  const missing = ids.filter(id => !map.has(id));
+  if (missing.length) throw new Error(`${APP_BLURBS_REL}: add to _sections: ${missing.join(', ')}`);
+  return map;
+}
 
 // Width/height straight from the PNG's IHDR, so the <img> attributes match
 // the file: the captures are cropped to the window by tools/png-crop-desktop.js
@@ -290,24 +300,27 @@ const sizeAttrs = s => s ? `width="${s.width}" height="${s.height}"` : '';
 // controls line in tools/site-app-faq.json. Nothing here claims a feature the
 // program has not been seen to use.
 function appFaq(app, faq) {
+  // `_phone`, `_saves`, `_sound`, `_multiplayer`: a per-app answer that replaces
+  // the general one when the program behaves differently.
+  const own = key => faq[key] && faq[key][app.id];
   const qa = [];
   qa.push([`How do I play ${app.name} in my browser?`,
     `Open the ${app.name} page and click Launch. The program's files are fetched from this site and run inside the tab as WebAssembly; nothing is installed and nothing is uploaded.`]);
   qa.push([`What are the controls for ${app.name}?`,
-    faq[app.id] || `${app.name} is played with the mouse and the same keyboard shortcuts as the original Windows 98 program; its menus list them.`]);
+    app.controls || `${app.name} is played with the mouse and the same keyboard shortcuts as the original Windows 98 program; its menus list them.`]);
   qa.push([`Does ${app.name} work on a phone?`,
-    app.touch
+    own('_phone') || (app.touch
       ? `Yes. On a phone the desktop scales to the screen and ${app.name} gets on-screen controls for the keys it needs, plus a keyboard button for anything else.`
-      : `It loads in mobile Safari and Chrome and the desktop scales to the screen, but ${app.name} was made for a mouse and a keyboard, so it plays best on a desktop browser. Taps act as clicks.`]);
+      : `It loads in mobile Safari and Chrome and the desktop scales to the screen, but ${app.name} was made for a mouse and a keyboard, so it plays best on a desktop browser. Taps act as clicks.`)]);
   qa.push([`Are my scores and settings saved?`,
-    `Whatever ${app.name} writes to the Windows registry or to its INI file is kept in this browser's local storage, so it is there next time on the same device and browser.` +
+    own('_saves') || `Whatever ${app.name} writes to the Windows registry or to its INI file is kept in this browser's local storage, so it is there next time on the same device and browser.` +
     (app.persist.length ? ` So are the files it writes to ${app.persist.map(p => '`' + p + '`').join(' and ')}, which is where it keeps its ${/\.cfg$/i.test(app.persist[0]) ? 'settings' : 'saved games'}.` : '') +
     ` Clearing site data removes it.`]);
   qa.push([`Does ${app.name} have sound here?`,
-    (faq._sound && faq._sound[app.id])
+    own('_sound')
       || `Yes. Sound the program plays through the Windows wave and DirectSound APIs is routed to the browser's Web Audio. Browsers only allow audio after a click or a key press, so it starts with your first input.`]);
-  if (app.lan) qa.push([`Can I play ${app.name} against someone else?`,
-    `Yes, over the emulator's virtual LAN: two copies of the game on the same page share a network segment, so one can host and the other join as the original did on a 1990s LAN.`]);
+  if (app.lan || own('_multiplayer')) qa.push([`Can I play ${app.name} against someone else?`,
+    own('_multiplayer') || `Yes, over the emulator's virtual LAN: two copies of the game on the same page share a network segment, so one can host and the other join as the original did on a 1990s LAN.`]);
   qa.push([`Is this the real ${app.name} or a remake?`,
     `It is the original ${app.format || 'Windows'} executable${app.exe ? ` (${app.exe})` : ''}, run instruction by instruction by an x86 interpreter written in WebAssembly Text. The emulator provides the Windows API underneath it, not a rewrite of the program.`]);
   return qa;
@@ -332,22 +345,6 @@ function appDescription(app) {
 // Searches for these pages are "play X online" / "X in browser": a game's
 // title and H1 lead with the verb. Accessories and players keep the plain form.
 const appHeading = app => `${app.game ? 'Play ' : ''}${app.name} in your browser`;
-
-function dropdownGroups() {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
-  const start = html.indexOf('id="app-select"');
-  const end = html.indexOf('</select>', start);
-  const map = new Map();
-  if (start < 0 || end < 0) return map;
-  let group = 'Win98 Accessories';
-  const re = /<optgroup label="([^"]*)"|<option value="([^"]*)"/g;
-  let m;
-  while ((m = re.exec(html.slice(start, end)))) {
-    if (m[1]) group = m[1];
-    else map.set(m[2], GROUP_LABELS[group] || group);
-  }
-  return map;
-}
 
 function exeFormat(rel) {
   try {
@@ -378,7 +375,6 @@ function manifestFileCount(app) {
 function loadDesktopApps() {
   const { APPS, DESKTOP_APPS, appFileUrl } = require(path.join(ROOT, 'lib', 'apps.js'));
   const blurbs = JSON.parse(fs.readFileSync(path.join(ROOT, APP_BLURBS_REL), 'utf-8'));
-  const groups = dropdownGroups();
   const reDir = path.join(ROOT, 'docs', 're-notes');
   const reNotes = fs.existsSync(reDir)
     ? fs.readdirSync(reDir).filter(f => f.endsWith('.md') && f !== 'README.md')
@@ -388,9 +384,11 @@ function loadDesktopApps() {
   // desktop yet, or no usable screenshot. The live site's lib/apps.js is the
   // reference for "production desktop", not this checkout's.
   const skip = new Set(blurbs._skip || []);
-  const notGames = new Set(blurbs._not_games || []);
   const titles = blurbs._titles || {};
-  return DESKTOP_APPS.filter(([id]) => !skip.has(id)).map(([id, desktopName, emoji]) => {
+  const shown = DESKTOP_APPS.filter(([id]) => !skip.has(id));
+  const sections = sectionByApp(blurbs._sections, shown.map(([id]) => id));
+  const order = new Map([...sections.keys()].map((id, i) => [id, i]));
+  return shown.sort((a, b) => order.get(a[0]) - order.get(b[0])).map(([id, desktopName, emoji]) => {
     const name = titles[id] || desktopName;
     const app = APPS[id] || {};
     const exe = app.exe || '';
@@ -398,12 +396,12 @@ function loadDesktopApps() {
     const notes = reNotes
       .filter(n => n.md.includes('`' + id + '`') || n.md.includes(`--app=${id}`))
       .map(n => ({ rel: n.rel, title: extractMeta(n.md).title }));
-    const group = groups.get(id) || NO_GROUP;
+    const section = sections.get(id);
     return {
       id, name, emoji,
       blurb: blurbs[id] || `${name}, one of the programs on the Berrry Wine desktop.`,
-      group,
-      game: group !== 'Win98 Accessories' && !notGames.has(id),
+      group: section.title,
+      game: section.games !== false,
       persist: app.persistFiles || [],
       exe: exe ? path.posix.basename(exe) : null,
       format: exe ? exeFormat(exe) : null,
@@ -461,6 +459,9 @@ function appPageMd(app, siblings, qa, compat = null) {
     L.push(`<img class="app-shot" src="/${app.shot}" alt="${esc(app.name)} running in Berrry Wine" ${sizeAttrs(app.shotSize)}>`);
     L.push('');
   }
+  // A player wants the keys before the history. With no line of its own the
+  // general answer stays in Questions below.
+  if (app.controls) L.push('## Controls', '', app.controls, '');
   // `_about` in site-app-blurbs.json: a few paragraphs on what the program
   // is and what this copy contains, for titles a one-line blurb undersells.
   if (app.about) {
@@ -480,7 +481,6 @@ function appPageMd(app, siblings, qa, compat = null) {
   if (app.args) L.push(`| Command line | \`${app.args.replace(/\|/g, '\\|')}\` |`);
   if (app.lan) L.push('| Network | plays over the emulator\'s virtual LAN |');
   if (app.touch) L.push('| Phones | on-screen controls in single-app mode |');
-  L.push(`| Desktop group | ${app.group} |`);
   L.push('');
   L.push('## How it runs here');
   L.push('');
@@ -503,13 +503,14 @@ function appPageMd(app, siblings, qa, compat = null) {
   L.push('## Questions');
   L.push('');
   for (const [q, a] of qa) {
+    if (a === app.controls) continue;
     L.push(`### ${q}`);
     L.push('');
     L.push(a);
     L.push('');
   }
   if (siblings.length) {
-    L.push(`## Also under "${app.group}"`);
+    L.push(`## More: ${app.group}`);
     L.push('');
     L.push(siblings.map(s => `[${s.name}](/apps/${s.id}.html)`).join(' · '));
     L.push('');
@@ -518,6 +519,8 @@ function appPageMd(app, siblings, qa, compat = null) {
   L.push('');
   return L.join('\n');
 }
+
+const sectionId = title => title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 function appsIndexMd(apps) {
   const byGroup = new Map();
@@ -528,23 +531,25 @@ function appsIndexMd(apps) {
   const L = [];
   L.push('# Windows 98 programs you can run in your browser');
   L.push('');
-  L.push(`Every icon on the Berrry Wine desktop, with a page each: what the program is, a picture of it running here, and a link that starts it. ` +
-    `They are real Windows 98 executables, not ports; the emulator underneath is an x86 interpreter and Win32 layer written in WebAssembly Text. ` +
-    `Programs the site cannot redistribute (game demos, shareware installers, the DirectX SDK samples) are in the debug dropdown on the [main page](/?debug) instead. ` +
-    `For everything else the emulator has been tried on, and how to run your own copy, see the [compatibility list](/compat/).`);
+  L.push(`Play StarCraft, Half-Life, Pinball and dozens more Windows 98 games and programs in your browser: free, with nothing to install.`);
+  L.push('');
+  L.push(`<p class="app-jump">${[...byGroup.keys()].map(g => `<a href="#${sectionId(g)}">${esc(g)}</a>`).join(' ')}</p>`);
   L.push('');
   for (const [group, list] of byGroup) {
-    L.push(`## ${group}`);
+    L.push(`<h2 id="${sectionId(group)}">${esc(group)}</h2>`);
     L.push('');
     L.push('<div class="app-grid">');
     for (const a of list) {
       const img = a.shot ? `<img src="/${a.shot}" alt="" loading="lazy" ${sizeAttrs(a.shotSize)}>` : '';
       const first = a.blurb.split(/(?<=\.)\s/)[0];
-      L.push(`<a class="app-card" href="/apps/${a.id}.html">${img}<span>${esc(a.name)}</span><small>${esc(first)}</small></a>`);
+      L.push(`<div class="app-card"><a href="/apps/${a.id}.html">${img}<span>${esc(a.name)}</span><small>${esc(first)}</small></a>` +
+        `<a class="app-play" href="/?app=${a.id}" aria-label="${a.game ? 'Play' : 'Open'} ${esc(a.name)}">${a.game ? 'Play' : 'Open'} &rarr;</a></div>`);
     }
     L.push('</div>');
     L.push('');
   }
+  L.push(`These are the original Windows programs, not remakes; many of the bigger games are the publisher's own demo. Looking for another one, or have your own disc? See the [compatibility list](/compat/).`);
+  L.push('');
   return L.join('\n');
 }
 
@@ -705,32 +710,44 @@ function envShort(env) {
   if (env.os && !parts.some(p => p.includes(env.os))) parts.push(env.os);
   return parts.join(', ');
 }
-const yesNo = v => v === true ? 'yes' : v === false ? 'no' : '—';
-const MULTIPLAYER_LABEL = { none: 'none', lobby: 'lobby only', works: 'works', untested: '—' };
+const yesNo = v => v == null ? null : v ? 'yes' : 'no';
+const MULTIPLAYER_LABEL = { none: 'none', lobby: 'lobby only', works: 'works', untested: null };
 
 // The AppDB-style facts under the table: one entry per edition, with the
 // yes/no facts, what has not been tried, and every environment it was tested
-// in. Null is printed as "—" and the legend says that means untested.
+// in. A null fact is never guessed: it is named once as not tested yet, and an
+// edition with nothing recorded is left out, since its table row says it all.
 function compatFactsMd(t) {
   const L = ['<dl class="ed-facts">'];
   for (const e of t.editions) {
     const f = e.facts || {};
     const name = EDITION_LABEL[e.edition] || e.edition;
-    const ver = [e.version ? `version ${e.version}` : null, e.source].filter(Boolean).join(', ');
-    L.push(`<dt>${esc(name)}${ver ? ` <small>(${esc(ver)})</small>` : ''}</dt>`);
+    // "Shareware 1.11a" already says both its version and its source.
+    const said = name.toLowerCase();
+    const ver = [
+      e.version && !said.includes(e.version.toLowerCase()) ? `version ${e.version}` : null,
+      e.source && !said.includes(e.source.toLowerCase()) ? e.source : null,
+    ].filter(Boolean).join(', ');
     const facts = [
-      ['Installs', yesNo(f.installs)], ['Sound', yesNo(f.audio)], ['Saves', yesNo(f.saves)],
-      ['Multiplayer', f.multiplayer == null ? '—' : MULTIPLAYER_LABEL[f.multiplayer]],
-      ['Touch', yesNo(f.touchPlayable)], ['Phone FPS', f.phoneFps == null ? '—' : `about ${f.phoneFps}`],
+      // A hosted edition starts straight from its files; there is no installer.
+      ...(e.playId && f.installs == null ? [] : [['Installs', yesNo(f.installs)]]),
+      ['Sound', yesNo(f.audio)], ['Saves', yesNo(f.saves)],
+      ['Multiplayer', f.multiplayer == null ? null : MULTIPLAYER_LABEL[f.multiplayer]],
+      ['Touch controls', yesNo(f.touchPlayable)],
+      ['Phone speed', f.phoneFps == null ? null : `about ${f.phoneFps} fps`],
     ];
-    L.push(`<dd>${facts.map(([k, v]) => `<span>${k}: ${esc(v)}</span>`).join(' ')}</dd>`);
+    const known = facts.filter(([, v]) => v != null);
+    const unknown = facts.filter(([, v]) => v == null).map(([k]) => k.toLowerCase());
+    if (!known.length && !e.notTested && !testedOnList(e).length) continue;
+    L.push(`<dt>${esc(name)}${ver ? ` <small>(${esc(ver)})</small>` : ''}</dt>`);
+    if (known.length) L.push(`<dd>${known.map(([k, v]) => `<span>${k}: ${esc(v)}</span>`).join(' ')}</dd>`);
+    if (known.length && unknown.length) L.push(`<dd>Not tested yet: ${esc(unknown.join(', '))}</dd>`);
     if (e.notTested) L.push(`<dd>Not tested: ${esc(e.notTested)}</dd>`);
     const envs = testedOnList(e).map(env => [env.date, envShort(env), env.build ? `build ${env.build}` : null].filter(Boolean).join(' · '));
     if (envs.length) L.push(`<dd>Tested on: ${envs.map(esc).join('; ')}</dd>`);
   }
+  if (L.length === 1) return [];
   L.push('</dl>');
-  L.push('');
-  L.push('<p class="ed-legend"><small>“—” means not tested yet: a fact is filled in only from a recorded test run, never guessed.</small></p>');
   L.push('');
   return L;
 }
@@ -955,6 +972,7 @@ function generatePages({ progress = () => {} } = {}) {
     }
   }
   for (const app of apps) {
+    app.controls = faq[app.id] || null;
     const siblings = apps.filter(s => s.group === app.group && s.id !== app.id);
     const qa = appFaq(app, faq);
     const md = appPageMd(app, siblings, qa, compatFor.get(app.id) || null);
