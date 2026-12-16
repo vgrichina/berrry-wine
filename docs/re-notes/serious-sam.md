@@ -1668,3 +1668,105 @@ ARCHIVED at2026-12-16T04:05:15.901Z; server expiry05:52:24.574Z,
 stop receipt `stop_23e7c956d9041025` completed, delete time null. Independent
 finite sibling watchdog/custodian actual joins and BOTH_EOF are retained.
 No peer interruption, closed endpoint reuse or deployment occurred.
+
+### 2026-12-16 — SeriousSamCPU6872 packed x87 memory dispatch
+
+Qualified and adopted one integer dispatch specialization in `fx-mem-arms`.
+The memory handlers use the already-packed group/reg nibbles as the jump-table
+index instead of reconstructing `(group*8)|reg`. The 96-entry table preserves
+all old high-reg aliases and the unsupported-group default; its shared macro
+requires the corresponding operand at both188 and190 callers. No arm body,
+FP arithmetic, operand access, fault, pop, MMX pending guard, redirect or
+steps/history/budget ordering changes. Only compiled functions1093/1094 differ.
+No rejected bilerp, floor, reciprocal, CLZ, generic uop or renderer lever changes.
+This is original-game Win98 emulator compatibility/performance engineering.
+
+The immutable Karnak6520 original450 interval19251..19701, branch clock and
+all34 recovery inputs remain authoritative. Current162 compiler inputs match
+published6812 control. Preselection uses Git83b5fb8bc82b055db261c196b99ad4f323008de7;
+candidate Gitb2687ae1217903d754ba0e46883d81a35bbcccba has the same compiler closure.
+The original host gate deliberately keeps its pinned runtime, so intervening
+peer recorder changes do not replace the original oracle. The historical6712
+6.96% exclusive profile was a lead only. A fresh same-module original450
+Node24.18.1 profile gives6.548654% exclusive samples, also not a gain estimate.
+
+A diagnostic-only census on the complete original450 route observes243,441,849
+handler calls,242,511,123 fast completions and930,726 slow fallbacks (99.6177%
+fast). Leading opcodes are D9/0 FLD m32 92,826,021, D8/1 FMUL61,817,532,
+D9/3 FSTP46,593,700, D8/0 FADD21,588,788 and D8/4 FSUB14,270,182.
+Fast-arm selections: arithmetic98,108,248, load92,969,821, store49,109,837,
+compare390,531, FILD1,834,198, FIST103,012. All11,565 MMX-pending encounters
+have the original closed direct guard; no entry redirect was observed.
+The instrumented census itself matches original complete512MiB/all-global
+endpoints and exact work. Its accumulated stage-marker total is not call count.
+
+Fresh V8-15.7.57 TurboFan and SpiderMonkey-C158.0 Ion captures authenticate
+same-capture segment tables, module pre/post hashes and complete native images.
+V8 entry-through-jump static instructions fall40->39; SM linear entry70->66
+contains identical cold stubs (actual fast path60->56). Those are source/native
+leads, not measured gains. Separate original450 captures on the actual measured
+Node24.22.1 / V8-13.6.233.17-node.58 executable observe BOTH Liftoff and TurboFan.
+TurboFan removes LEA(group*8) plus OR, with one extra move to preserve the packed
+word:45->44 entry instructions. Its larger table grows code8512->8896 bytes;
+Liftoff grows8896->9664 and no baseline-tier saving is claimed. These captures
+are unmeasured diagnostics, not invented per-PMU-process tier attribution.
+
+The discovered unit test invokes production1094, preserves raw operands inside
+Wasm, and covers1,800 literal/category cases: zeros/subnormals/infinities/qNaNs/
+sNaNs/raw payloads, PC/RC/status/tags/images, all opcode/unsupported forms, MMX
+pending/redirect guards, real unmapped faults and original pop ordering,
+base/displacement wrapping and steps/history/budget continuation. Complete512MiB
+and all5,150 original raw mutable globals match C/V (the snapshot adds its
+existing wrapper global). All1,606 executed table entries count two index numeric
+operators for C and one for V: original cost assertion RED, candidate GREEN.
+These are executed Wasm operators, not a native instruction benchmark.
+
+Eight original image/status/MMX/precision callers pass for both modules.
+The original400-case fast-versus-slow fuzz test exposes one PREEXISTING control
+failure at case376/seed1144999785 in MMX/FPU slot state; the failed scope is
+retained. A fresh ordinary scope reproduces identical failure rows for C and V,
+then compares all400 original generated cases C/V independently with fast arms
+on and off: zero differences in either mode. The derived run-only drivers alter
+only those mode flags; the generator/reset/full digest are original. No case is
+excluded and the baseline arithmetic discrepancy is not fixed or hidden.
+
+Required Node24 `flock /tmp/wine-build.lock bash tools/build.sh`, load-PE caller
+check and actual unit-tier discovery pass. Full450 C/V/EXACTnull replay preserves
+FULL/GHASH/END, all512MiB/every mutable global and work8,908 calls/84,654,105
+retired blocks/128 presentations. Original two-batch qualification preserves all99
+floating globals at16,110 actual call/return/throw crossings, with zero NaNs and
+identical raw finite words. Strict original crossbuild boundary qualification
+and native-host C/V/null compare every24 non-META snapshot chunks, API/GPS/raw
+globals/per-TID work and exact PNG MD5`75f8f9a83fd36d10139bcedd4834cff1`.
+Actual Worker exits/terminate promises, BOTH_EOF and process absence are retained.
+All local heavy phases acquire ALL3 normally with unchanged RAM/disk guards and
+finite independent custody; admitted peer captures are never interrupted.
+
+The owned quiet AMD EPYC4-core box measures genuine `instructions:u`, original
+full450 fixed work, predictable engine, actual PID/start identity, real five-byte
+FIFO ACKs and equal positive enabled/running times. Null is byte-identical C in
+fresh processes; all9 samples qualify complete state and work.
+
+| Round/order | C instructions | V instructions | EXACT N instructions |
+| --- | ---: | ---: | ---: |
+| C/V/N |572093895576|571382619999|572092246522|
+| V/N/C |572078981284|571364293236|572081742802|
+| N/C/V |572083220107|571371912658|572080976562|
+
+Median instruction reduction is0.124336359%; null displacement is-0.000258233%.
+Within-arm ranges: C0.002607014%, V0.003207502%, N0.001969991%. V beats C and
+N in EVERY round, and median gain exceeds absolute null and largest spread.
+The predeclared strict policy passes without resampling or candidate retuning.
+This is a fixed-work x64 Node instruction result, not browser/ARM/FPS evidence.
+
+Recovery and receipts are in ignored
+`scratch/runs/serious-sam-cpu-20261216T6872/`: pinned Git source plus
+`dispatch-overlay.cjs`, exact compiled modules, new-file/binary/source patches,
+all failed and successful scope receipts and the strict acceptance policy.
+Git remains the source archive; no source tree or media bundle is retained.
+Node24 authentic perf-suite validation still finds one case, targetMet:false,
+with unchanged transport/native-shell integration limits. Owned box
+`bx_ejrv9wmm` was SHA-backcopied before verified ARCHIVED at10:29:16.806Z;
+server expiry2026-12-16T12:14:16.156Z, completed stop`stop_86b55ccae42213fe`,
+delete time null. Independent finite watchdog/custodian joins and BOTH_EOF pass.
+No closed endpoint contact, foreign/frozen overwrite or deployment occurred.

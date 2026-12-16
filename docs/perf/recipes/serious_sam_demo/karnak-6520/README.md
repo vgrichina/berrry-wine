@@ -265,3 +265,55 @@ limits. Box `bx_27vn2w3d` has verified SHA backcopy, actual independent custody
 joins/BOTH_EOF and ARCHIVED stop `stop_23e7c956d9041025`; server expiry
 2026-12-16T05:52:24.574Z, deletion null. Historical box IDs are receipts, never
 endpoints. Preserve foreign/frozen bytes; no deployment.
+
+### 2026-12-16 — SeriousSamCPU6872 exact packed x87 dispatch
+
+Qualified and adopted. Keep immutable6520 e164 recovery.json, full450 interval
+19251..19701, branch clock, all14 gzip WARP segments and34 input hashes.
+Git83b5fb8bc82b055db261c196b99ad4f323008de7 preselection/control and
+Gitb2687ae1217903d754ba0e46883d81a35bbcccba candidate have identical162 compiler
+inputs and match published6812 control. Recover the one `fx-mem-arms` index/table
+change from `dispatch-overlay.cjs` and pinned control/variant-source configs in
+ignored`scratch/runs/serious-sam-cpu-20261216T6872/`. Only1093/1094 change; no
+FP/guard/access/pop semantics change. The dated game note records actual243.4M
+call census, fresh both-engine optimized images, actual matching Node tiers,
+1,800 production literal controls and executed oldRED/newGREEN cost assertion.
+
+`prepare-replay.cjs` creates the original cumulative correctness descriptor and
+exact C/V/null modules without changing capture metadata. Replay C/N SHA256 is
+`a3b5697653b91a1fccff96849f47b0c38cf12e0913671a25bb52437e4f1e7c19`;
+V is`ed26737f6c2db5ec897ba616e4f845782803d26e1625bc601a172b151ec9f4df`.
+Git is the source archive; retain unique modules/inputs and recovery scripts,
+not source copies or media bundles. The shared-main build/ownedSources view
+preserves frozen foreign WIP. `original-callers-v2.cjs` preserves the original
+400-case C fast/slow baseline discrepancy(case376 seed1144999785), verifies V
+has the same discrepancy, and independently compares C/V in both modes with no
+differences. Keep the failed initial caller scope; do not omit the case or claim
+the original fast/slow oracle is wholly green. Eight original callers pass C/V.
+
+`phase.cjs`/`job.cjs` use unchanged ALL3 RAM/disk floors and independent finite
+custody; proof prerequisites sequence original callers, full Node24 flock-build,
+99rawFP/16110 crossings, native host and strict original boundaries. Their actual
+joins/EOF receipts establish completion. Full450512MiB/everyglobal/FULL/GHASH/END,
+API/GPS/PNG/native-host and exact8,908/84,654,105/128 work gates remain required.
+Duplicate endpoint snapshots recover from host-v4-snapshot-recovery.json and
+the immutable original after exact chunk/hash comparison; retain one named PNG.
+
+`setup-quiet.cjs` and the preregistered acceptance-policy-before-pmu.json define
+three interleaved C/V/EXACT-byte-identical N rounds. A new reproduction needs its
+own owned wine-bench box, two-running fleet limit,6900s TTL and independent
+finite watchdog; never reuse historical endpoints. Keep original predictable
+Node engine, instructions:u, PID/start/FIFO ACK/enabled-running proofs, full
+state/work and fresh actual matching-engine tiers. SHA-backcopy all unique
+evidence before verified archive. `analyze-quiet.cjs`/`decide-acceptance.cjs`
+require all-round wins and median above absolute null and largest spread.
+The dated0.124336359% reduction is not inherited by a reproduction. Actual
+Node24.22.1 observes both Liftoff and TurboFan; only optimized entry instruction
+count falls, and larger tables are retained in native evidence.
+
+Node24 metadata validation remains one authentic case, targetMet:false, with
+unchanged transport/native-shell integration limits. Own historical box
+`bx_ejrv9wmm` has SHA backcopy, actual independent custody joins/BOTH_EOF and
+verified ARCHIVED stop`stop_86b55ccae42213fe`; server expiry
+2026-12-16T12:14:16.156Z, deletion null. These are receipts, not live endpoints.
+No renderer/default/generic-uop change or deployment.

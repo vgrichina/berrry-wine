@@ -1646,22 +1646,25 @@
   ;; before its store, FIST's status and pop after its -- and a load that
   ;; redirects $eip writes nothing, as $fpu_set and $fpu_push return early
   ;; then. Falls out of its $slow block to the caller's 06 call.
-  (defmacro (fx-mem-arms)
+  (defmacro (fx-mem-arms $INDEX)
     (block $slow
       ;; closed while MMX writes are pending ($mmx_pend), and by --no-fpu-direct
       (br_if $slow (i32.eqz (global.get $fpu_direct)))
       (br_if $slow (global.get $eip_redirected))
       (local.set $t (global.get $fpu_top))
       (block $fist (block $fild (block $cmp (block $st (block $ld (block $arith
+        ;; $INDEX retains the packed group/reg nibble pair. High reg bits
+        ;; deliberately retain the old (group*8)|reg alias for unsupported
+        ;; encodings; groups >=6 still select $slow.
         (br_table
-          $arith $arith $cmp  $cmp  $arith $arith $slow $slow    ;; D8 m32
-          $ld    $slow  $st   $st   $slow  $slow  $slow $slow    ;; D9 m32
-          $slow  $slow  $slow $slow $slow  $slow  $slow $slow    ;; DA
-          $fild  $slow  $fist $fist $slow  $slow  $slow $slow    ;; DB m32 integer
-          $arith $arith $cmp  $cmp  $arith $arith $slow $slow    ;; DC m64
-          $ld    $slow  $st   $st   $slow  $slow  $slow $slow    ;; DD m64
+          $arith $arith $cmp $cmp $arith $arith $slow $slow $ld $slow $st $st $slow $slow $slow $slow ;; D8 packed reg 0..15
+          $ld $slow $st $st $slow $slow $slow $slow $ld $slow $st $st $slow $slow $slow $slow ;; D9 packed reg 0..15
+          $slow $slow $slow $slow $slow $slow $slow $slow $fild $slow $fist $fist $slow $slow $slow $slow ;; DA packed reg 0..15
+          $fild $slow $fist $fist $slow $slow $slow $slow $fild $slow $fist $fist $slow $slow $slow $slow ;; DB packed reg 0..15
+          $arith $arith $cmp $cmp $arith $arith $slow $slow $ld $slow $st $st $slow $slow $slow $slow ;; DC packed reg 0..15
+          $ld $slow $st $st $slow $slow $slow $slow $ld $slow $st $st $slow $slow $slow $slow ;; DD packed reg 0..15
           $slow
-          (i32.or (i32.shl (local.get $g) (i32.const 3)) (local.get $r))))
+          $INDEX))
         ;; ---- FADD / FMUL / FSUB / FSUBR m32 (D8), m64 (DC): ST(0) op= operand
         (local.set $v
           (if (result f64) (local.get $g)
@@ -1776,7 +1779,7 @@
       (then (local.set $addr (global.get $ea_temp))))
     (local.set $g (i32.shr_u (local.get $op) (i32.const 4)))
     (local.set $r (i32.and (local.get $op) (i32.const 0xF)))
-    (fx-mem-arms)
+    (fx-mem-arms (local.get $op))
     (call $fpu_exec_mem (local.get $g) (local.get $r) (local.get $addr))
     (dispatch-next))
 
@@ -1791,7 +1794,7 @@
                               (read-thread-word)))
     (local.set $g (i32.shr_u (local.get $op) (i32.const 8)))
     (local.set $r (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF)))
-    (fx-mem-arms)
+    (fx-mem-arms (i32.shr_u (local.get $op) (i32.const 4)))
     (call $fpu_exec_mem (local.get $g) (local.get $r) (local.get $addr))
     (dispatch-next))
 
