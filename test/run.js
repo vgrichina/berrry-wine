@@ -7344,7 +7344,9 @@ async function main() {
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
             lazyCacheOpts);
           let preloaded = 'no preload ranges';
-          if (item.preloadRanges && !NO_PRELOAD_RANGES) {
+          if (item.preloadRanges?.when === 'background') {
+            preloaded = 'background ranges reserved for the browser HTTP Range loader';
+          } else if (item.preloadRanges && !NO_PRELOAD_RANGES) {
             const r = await cache.preload(bp.preloadRangesFor(item.preloadRanges, cache.size));
             preloaded = `preloaded ${r.chunks} chunks (${r.bytes} bytes)`;
           } else if (item.preloadRanges) {

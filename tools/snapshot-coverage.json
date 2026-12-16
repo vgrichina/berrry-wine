@@ -28,6 +28,7 @@
   "lib/byte-provider.js#_pendingParts": "unclassified",
   "lib/byte-provider.js#_pinned": "vfs",
   "lib/byte-provider.js#_used": "vfs",
+  "lib/byte-provider.js#foregroundRanges": "transient",
   "lib/byte-provider.js#pages": "unclassified",
   "lib/byte-provider.js#ranges": "unclassified",
   "lib/byte-provider.js#set": "unclassified",

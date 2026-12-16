@@ -4908,9 +4908,8 @@ class WineAssembly {
     }
   }
 
-  // Background is an explicit prefix warmup, never an eager whole-tree load.
-  // It starts after run(), is bounded to eight 64KiB prefixes, and its errors
-  // remain retryable through the ordinary parked-read UI.
+  // Explicit prefix or measured-range warmup after run(). One job at a time;
+  // a failure leaves the ordinary on-demand read path available.
   startBackgroundAssets() {
     if (this._backgroundAssetsPromise) return this._backgroundAssetsPromise;
     const jobs = (this._backgroundAssetJobs || []).splice(0, 8);
@@ -4919,11 +4918,17 @@ class WineAssembly {
     this._backgroundAssetsPromise = (async () => {
       for (const job of jobs) {
         if (signal && signal.aborted) { state.cancelled = true; break; }
-        try { await job.cache.fill(0, Math.min(65536, job.cache.size)); state.completed++; }
+        try {
+          if (job.ranges) await job.cache.preload(job.ranges, {
+            signal, concurrency: 1, retries: 0, background: true,
+          });
+          else await job.cache.fill(0, Math.min(65536, job.cache.size));
+          state.completed++;
+        }
         catch (error) {
           if (signal && signal.aborted) { state.cancelled = true; break; }
           state.failed.push({ url: job.url, reason: String(error && error.message || error) });
-          console.warn('[files] background prefix failed; guest read can retry: ' + job.url);
+          console.warn('[files] background load failed; guest read can retry: ' + job.url);
         }
       }
       return state;
@@ -4956,7 +4961,9 @@ class WineAssembly {
       if (!['required', 'lazy', 'background'].includes(item.loadMode)) throw new Error('Invalid asset loadMode: ' + item.loadMode);
       if (item.loadMode === 'required' && item.optional) throw new Error('Required manifest asset cannot be optional: ' + item.url);
       if (!Number.isSafeInteger(item.size) || item.size < 0) throw new Error('Invalid manifest size: ' + item.url);
-      if (item.loadMode !== 'required' && (item.decodeImage || item.preloadRanges)) throw new Error('Lazy manifest cannot require synchronous image decode or preload ranges: ' + item.url);
+      if (item.loadMode !== 'required' && (item.decodeImage ||
+          (item.preloadRanges && item.preloadRanges.when !== 'background')))
+        throw new Error('Lazy manifest cannot require synchronous image decode or preload ranges: ' + item.url);
       const identity = item.loadMode + ':' + item.size;
       if (declarations.has(item.url) && declarations.get(item.url) !== identity) throw new Error('Conflicting manifest declarations: ' + item.url);
       declarations.set(item.url, identity);
@@ -5009,6 +5016,7 @@ class WineAssembly {
         // read on a cache miss and fetches only the needed HTTP byte range.
         // Duplicate URL aliases share one load and one cache.
         const sizedRange = !!(item && ['lazy', 'background'].includes(item.loadMode));
+        const backgroundRanges = item?.preloadRanges?.when === 'background';
         const rangeAvailable = typeof window !== 'undefined' && window.byteProvider && vfs.setProviderFile;
         if (sizedRange && !rangeAvailable) throw new Error('Manifest requires range-capable VFS: ' + url);
         const useRange = !!(rangeAvailable && (sizedRange || (item && item.httpRange && item.loadMode !== 'required')));
@@ -5017,8 +5025,9 @@ class WineAssembly {
           assetLoads.set(key, (async () => {
             if (useRange) {
               try {
-                if (sizedRange && (!this._manifestAssetAbort || this._manifestAssetAbort.signal.aborted)) this._manifestAssetAbort = new AbortController();
-                const lifetimeSignal = sizedRange ? this._manifestAssetAbort.signal : null;
+                const ownsLifetime = sizedRange || backgroundRanges;
+                if (ownsLifetime && (!this._manifestAssetAbort || this._manifestAssetAbort.signal.aborted)) this._manifestAssetAbort = new AbortController();
+                const lifetimeSignal = ownsLifetime ? this._manifestAssetAbort.signal : null;
                 const rangeOptions = {
                   partSize: WineAssembly.ASSET_PART_SIZE,
                   partUrl: WineAssembly._assetPartUrl,
@@ -5054,7 +5063,7 @@ class WineAssembly {
                 // read-ahead/prefetch only while reads are sequential
                 // (lib/byte-provider.js ChunkCache), bounded per file.
                 const cache = window.byteProvider.cached(provider);
-                if (item.loadMode === 'background') {
+                if (item.loadMode === 'background' && !backgroundRanges) {
                   if (!this._backgroundAssetJobs) this._backgroundAssetJobs = [];
                   if (this._backgroundAssetJobs.length < 8) this._backgroundAssetJobs.push({url, cache});
                   else this._backgroundAssetDeferred = (this._backgroundAssetDeferred || 0) + 1;
@@ -5072,10 +5081,26 @@ class WineAssembly {
                     ranges = window.byteProvider.preloadRangesFor(item.preloadRanges, provider.size);
                   } catch (error) {
                     // Measured on other bytes: the ranges would pin the wrong
-                    // data, so take the whole file, as before ranges existed.
-                    console.warn(`[files] ${url}: ${error.message}; loading the whole file`);
+                    // data. Background hints can simply leave the file lazy.
+                    console.warn(`[files] ${url}: ${error.message}; ${backgroundRanges ? 'skipping background preload' : 'loading the whole file'}`);
+                    if (backgroundRanges) return { provider: cache };
                   }
                   if (!ranges) return { data: await fetchWithRetry(url) };
+                  if (backgroundRanges) {
+                    // A static whole-file provider cannot honor a bounded
+                    // measured preload. Leave it on the ordinary lazy path.
+                    if (!provider.readRangeBackground) return { provider: cache };
+                    const jobs = this._backgroundAssetJobs ||= [];
+                    const chunks = cache.chunksFor(ranges);
+                    const bytes = chunks.reduce((sum, idx) =>
+                      sum + Math.min(cache.chunkSize, cache.size - idx * cache.chunkSize), 0);
+                    const queuedBytes = jobs.reduce((sum, job) => sum + (job.bytes || 0), 0);
+                    const cap = window.byteProvider.DEFAULT_CHUNK_SIZE * window.byteProvider.DEFAULT_MAX_CHUNKS;
+                    if (jobs.length < 8 && chunks.length <= cache.maxChunks && queuedBytes + bytes <= cap) {
+                      if (bytes) jobs.push({ url, cache, ranges, bytes });
+                    } else this._backgroundAssetDeferred = (this._backgroundAssetDeferred || 0) + 1;
+                    return { provider: cache };
+                  }
                   const transfer = WineAssembly._beginTransfer(url,
                     { ...transferOpts, transferId: ++WineAssembly._transferSeq });
                   try {
