@@ -363,15 +363,15 @@ function svgChart(h, { width = 320, height = 170 } = {}) {
     const fill = p.workChanged ? 'fill="#fff" stroke="#008080" stroke-width="1.5"' : 'fill="#008080"';
     parts.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="3" ${fill}><title>${esc(`${p.label} (${p.commit.slice(0, 9)}): ${fmt(vals[i])} ${unit}${note}`)}</title></circle>`);
     const anchor = pts.length === 1 ? 'middle' : i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle';
-    if (pts.length <= 4 && h.primary.endsWith('PerStep')) {
+    if (pts.length <= 6 && h.primary.endsWith('PerStep')) {
       parts.push(`<text x="${X(i).toFixed(1)}" y="${(Y(vals[i]) - 6).toFixed(1)}" font-size="10" text-anchor="${anchor}" fill="#085755" stroke="white" stroke-width="3" paint-order="stroke">${fmt(vals[i])}</text>`);
     }
     // Short labels ("11-25", "main 2a2222d"); every other one drops a line when crowded.
     const lab = String(p.label).replace(/^20\d\d-/, '').replace(/^main@(\w{7})\w*/, 'main $1');
-    const yl = height - 22 + (pts.length > 3 && i % 2 ? 9 : 0);
+    const yl = height - 24 + (pts.length > 3 && i % 2 ? 10 : 0);
     parts.push(`<text x="${X(i).toFixed(1)}" y="${yl}" font-size="9" fill="#555" text-anchor="${anchor}">${esc(lab)}</text>`);
   });
-  parts.push(`<text x="${L}" y="${height - 4}" font-size="9" fill="#636363">x: release / commit, oldest left</text>`);
+  parts.push(`<text x="${L}" y="${height - 3}" font-size="9" fill="#636363">x: release / commit, oldest left</text>`);
   parts.push('</svg>');
   return parts.join('');
 }
