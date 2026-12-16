@@ -4048,6 +4048,7 @@ inside-uop helper/chained-return objective remains open for both apps; no
 generic/compiler/default/global/layout change is substituted. Box ID/state/
 expiry/stop receipt are null.
 
+
 ## CPU6860 recorder completion repair (2026-12-16)
 
 The CLI now explicitly awaits recorder completion in its main promise's
@@ -4093,3 +4094,49 @@ The original Classic29400..29700/300 batches/126-present historical result is
 not relabeled current. The authentic perf-suite recipe remains
 `game-preparation`, unchanged SHA-256
 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.
+
+## Safari slow windows and repeated presents (2026-12-15)
+
+Evidence: `scratch/runs/20261215-spel-safari/REPORT.md`. The owner’s target is
+steady **30 GM steps/s**. The original runner submits twice per step. One
+visible update per step suffices if game-step cadence and frame output hold.
+
+- The retained Dec 12 first-cave fix has a three-second nearest-rank p10 of
+  **24.3 inferred steps/s** and a worst window of **23.8** in Playwright
+  WebKit (18 windows), against **29.3** for both in Chrome (9 windows).
+  A separate WebKit run that stayed on bitmap reached **18.0**. These are
+  historical attribution windows. The matched worst WebKit window needs
+  about **4.3 ms less elapsed time per raw present** to achieve 30 steps/s.
+  Main guest slices cost 15.9–18.3 ms/present, including 1.8–2.0 ms of page
+  RPC and 0–0.43 ms of GPU wait. Render work overlaps the guest. Earlier
+  bitmap sync waits account for much of the original apparent 1.7× slice
+  gap. The fresh bounded headless WebKit and Chrome runs from `e17f992ad`
+  stayed in loading, so current Safari p10 and later scenes are unmeasured.
+- Both instrumented browsers fetched the tail-call artifact under localhost
+  isolation. A current loading WARP (batches 600–640, zero presents) passed
+  full verification in d8 and JSC with shared memory. A strict index-only
+  WARP adaptation for compatibility dispatch passed the same full and guest
+  digests. Compatibility dispatch was faster on this loading window in JSC.
+  The prior gameplay results and artifact selection remain the relevant
+  gameplay evidence. Forced JSC native diagnostics compiled `$uop_fast`
+  (18,478 Wasm bytes) in BBQ and OMG with the default candidate size limit.
+  Shared fast memory generated less BBQ code than forced explicit bounds.
+  Bulk CPU includes setup and hash verification. Background shell policy
+  enlarged elapsed time on this loaded M1, with Safari Worker QoS unobserved.
+- Live cave hashes show three adjacent equal pairs within eight sampled
+  presents in each browser. A separate playable title-room GPSD provides
+  the full draw split: all 49 complete even→odd pairs in a 100-present
+  window match by pixel hash. The even present has two draws and the odd
+  present has 432–433 draws into an offscreen target consumed by the next
+  even present. Both presents copy the same source to the presentation
+  target. A general coalescing proposal must preserve the offscreen work and
+  guest Present semantics while proving the output image stays reusable.
+- Rank worst-window work first: verify isolated launch and whether auto
+  falls into bitmap at the slow moments, then attribute RPC and page handoff
+  in slow pixel-mode windows. The transport re-probe historically had
+  roughly 350 ms of extra render work over 30 bitmap trial frames. That is
+  a cost ceiling for the probe, with its current Safari cadence effect
+  unmeasured. Sustained interpreter work remains the largest serial cost
+  after the renderer stabilizes. No production change qualified. The h3-walk
+  clock and sound lane and d2-speed texture lane stay separate.
+
