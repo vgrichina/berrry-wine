@@ -55,3 +55,7 @@ Not the cause, ruled out:
   `claude/deltaforce-20261006` (spin work threshold) is not needed.
 - The 6.7M code-page invalidations at exit come from T1's per-mix patching;
   they cost time but drop few blocks (3825 retired).
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

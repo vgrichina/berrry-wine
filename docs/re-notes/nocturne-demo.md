@@ -228,3 +228,7 @@ Node24 PATH locked full build, original recovery verification, Worker input
 focus, host terminal Stop, and check-load-pe-callers passed. Notes only are
 published; exact CI status is recorded separately and is not assumed passed.
 No Boat box was created (box ID/state/expiry/stop receipt all null).
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

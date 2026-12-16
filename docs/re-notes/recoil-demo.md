@@ -286,3 +286,7 @@ renderer. A source download for the next title overlapped on the same boat,
 so this observation is not a controlled performance benchmark. Raw counters,
 build log, route, source identity and reviewed screenshots are in the run.
 Audio, WebKit and a physical phone remain unverified.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

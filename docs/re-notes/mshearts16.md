@@ -23,3 +23,7 @@ Win16 calls are invisible to `--trace-api`; use `--trace-win16` or the
 `GetDC`/`ReleaseDC` direct draws, with 672 `BitBlt` and 209 memory DCs for card
 compositing and ~3.8k `SetPixel`/`GetPixel` for the rounded card corners. There
 is no frame loop to measure.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

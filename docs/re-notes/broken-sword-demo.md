@@ -96,3 +96,7 @@ the software cursor's composite (`0x4147b9`/`0x41484e`) and restore
 presents. That is ~7.4 frames per 100,000-block batch, ~13.5k guest blocks per
 frame. `--frame-stats` records each Flip twice (kinds 5 and 6), so halve its
 raw series.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

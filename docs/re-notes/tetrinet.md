@@ -148,3 +148,7 @@ LAN wire/RTC/star, Worker input slots, foreground public/thread routes,
 deadline/input/service clocks and both LoadPE caller guards) all passed.
 The screenshot-shape/translation, unchanged background, pinned originals,
 published delivery equivalence and both-scope cleanup checks also passed.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

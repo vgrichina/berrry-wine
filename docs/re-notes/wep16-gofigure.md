@@ -57,3 +57,7 @@ Final verification: normal and compatibility builds pass
 (`/private/tmp/wa-gofigure-exposure-build.log`), as does the current-source far
 regression (`wa-gofigure-exposure-contract.log`). After build completion, the
 shipping artifact passes Go Figure and Rodent/Rattler gameplay again.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

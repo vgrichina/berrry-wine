@@ -245,3 +245,7 @@ its build was not used and no clean physical-source identity is claimed.
 No Windows, CI, hardware-GPU, performance or full audio-parity claim follows.
 
 Evidence: `scratch/runs/requiem-default-miles-opening-gameplay-20261213T5260/`.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

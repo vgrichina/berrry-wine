@@ -70,3 +70,7 @@ does DefDlgProc's erase through the paint DC (re-exposing native controls). Unit
 The small uploads at dialog-surface y 357-370 (x 39..179 step 20) seen in --trace-gdi were not the cause: the
 thumbnail uploads land at the right client offset (3,23). What draws those small strips was not identified.
 Note `[gdi]` and `[win16]` trace lines come from different streams, so their order in one log is not reliable.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

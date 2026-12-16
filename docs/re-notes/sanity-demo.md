@@ -386,3 +386,7 @@ disassembly/dump/patch or Boat box was used. Node 24 locked full build,
 load-PE caller gate, split-commit, unaligned-commit and terminal-stop checks
 passed. Publication and bounded CI status are recorded in the run result;
 this note closes the task unresolved at the frozen boundary.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

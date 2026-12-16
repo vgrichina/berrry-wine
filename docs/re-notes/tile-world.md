@@ -229,3 +229,7 @@ were not reached. All supervised processes and finite watchdog joined;
 private profile/display/socket/auth were removed. No remote box was created.
 The next authorized attempt must restore the exact accepted startup helper
 and preflight the complete helper dependency closure before launching.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

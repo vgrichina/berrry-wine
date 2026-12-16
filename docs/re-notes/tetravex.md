@@ -31,3 +31,7 @@ erase (`$windowpos_expose_vacated`), unless SWP_NOREDRAW / MoveWindow
 bRepaint FALSE. `test/test-child-move-exposes-vacated.js`. Evidence:
 `scratch/runs/20261010T0740Z-tetravex-prop-atom-drag-w6` (before),
 `scratch/runs/20261010T0800Z-tetravex-vacated-repaint-w6` (after).
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

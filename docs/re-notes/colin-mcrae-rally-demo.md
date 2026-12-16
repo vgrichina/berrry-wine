@@ -82,3 +82,7 @@ this preflight. Those acknowledgements and box lifecycle fields remain null.
 Shared main has unrelated unpublished WIP; this note makes no clean published
 build identity claim. Resume the browser task only as a fresh authorized scope
 after the exact media closure is restored and verified.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.
