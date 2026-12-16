@@ -2218,3 +2218,29 @@ Evidence and candidate ceilings are in
 highest-priority browser comparison is branch clock against stock policy
 with an identical turn. An exact entry-overhead reduction may help, but
 the busy turn needs a much larger cut than one dispatch optimization.
+
+### Browser follow-up, Chrome 159 on the M1
+
+Matched headful muted D3D32 Threads runs used the same 160-move lobby turn,
+in A–B–B–A order with branch clock opt-in only for B. Rolling one-second
+p10 rose from 23 to 25 and from 17 to 19 presents/s in the two pairings.
+The corresponding worst rolling seconds were 21 to 22 and 16 to 15.
+All four took every input and p90 queue age stayed at 1.53–1.54 ms. The
+adaptive main slice stayed below its ceiling at all sampled times in the
+lobby. Neither clock kept the turn above 30.
+
+One separate launch each with detail textures off and decals off gave
+p10 22 and 21, within the two stock runs' spread. Both settings applied
+only at those launches. The route produced no new bullet marks, so the
+decals result covers existing scene work.
+
+A separate stock/branch pair reached the first red-floored room through
+the unlocked door. Both had rolling p10 22. Worst rolling seconds were
+19 / 20 and p99 present gaps were 68 / 139 ms. Their room traversal
+positions differed slightly and draws averaged 559 / 693 per present.
+Around the slow stretch the two arms issued 235 / 289 render uploads
+over roughly two seconds, with zero readbacks. Branch clock reached the
+slice ceiling at 3 of 8 probes in that room. The room results identify
+the workload and pacing problem without isolating the cost of the
+different draw streams. Raw timing, counters, load and pictures are in
+`scratch/runs/20261215-deus-speed/REPORT.md` and `browser-summary.json`.
