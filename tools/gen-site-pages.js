@@ -967,8 +967,8 @@ function compatRow(t, showResults) {
   if (showResults) {
     details = t.editions.map(e => {
       const status = COMPAT_STATUS[e.status] || COMPAT_STATUS.unknown;
-      const action = e.playId ? `<a href="/?app=${e.playId}">Play now</a>` : `<a href="${href}#add-game">Bring your own copy</a>`;
-      return `<small>${esc(editionLabel(t, e))} · ${status.mark} ${status.label} · ${action}</small>`;
+      const action = e.playId ? ` · <a href="/?app=${e.playId}">Play now</a>` : '';
+      return `<small>${esc(editionLabel(t, e))} · ${status.mark} ${status.label}${action}</small>`;
     }).join('');
     if (t.desktopVariant) details += `<small><a href="/apps/${t.desktopVariant}.html">Play the 32-bit version</a></small>`;
   } else {
@@ -984,8 +984,7 @@ function compatIndexMd(titles, collections) {
   L.push('# Windows games in the browser: compatibility list');
   L.push('<!-- description: Which Windows 95 and 98 games run in a browser tab on Berrry Wine, edition by edition, from measured runs: plays, reaches the menu or not yet. -->');
   L.push('');
-  L.push(`Every program Berrry Wine has been tried on, with what was measured, not hoped. ` +
-    `Titles with a ▶ are hosted and start with one click; for the rest, [add your own copy](/?add-game) (an ISO, a zip or an installer), which stays in your browser.`);
+  L.push('Select a title to see tested editions, screenshots and known issues. A ▶ marks games you can play here.');
   L.push('');
   L.push(collectionLinks(collections), '');
   const legend = Object.values(COMPAT_STATUS).map(s => `${s.mark} ${s.label}`).join(' · ');
