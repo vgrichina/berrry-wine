@@ -335,6 +335,7 @@ const faqLd = qa => ({
 // when a one-line blurb leaves room for it; a long blurb is cut at a
 // sentence end rather than padded.
 function appDescription(app) {
+  if (app.seo) return app.seo.description;
   const tail = ` Runs in your browser on ${SITE_NAME}, a Windows 98 emulator in WebAssembly.`;
   const short = app.game ? ' Plays in your browser, no install.' : ' Runs in your browser, no install.';
   const base = app.blurb.length <= DESC_MAX ? app.blurb : extractMeta(app.blurb).description;
@@ -344,6 +345,7 @@ function appDescription(app) {
 
 // Searches for these pages are "play X online" / "X in browser": a game's
 // title and H1 lead with the verb. Accessories and players keep the plain form.
+const appTitle = app => app.seo ? app.seo.title : appHeading(app);
 const appHeading = app => `${app.game ? 'Play ' : ''}${app.name} in your browser`;
 
 function exeFormat(rel) {
@@ -387,6 +389,10 @@ function loadDesktopApps() {
   const titles = blurbs._titles || {};
   const shown = DESKTOP_APPS.filter(([id]) => !skip.has(id));
   const sections = sectionByApp(blurbs._sections, shown.map(([id]) => id));
+  for (const [id, s] of Object.entries(blurbs._seo || {})) {
+    if (!sections.has(id)) throw new Error(`${APP_BLURBS_REL}: _seo names "${id}", which is not on the desktop`);
+    if (!s.title || !s.description || s.description.length > DESC_MAX) throw new Error(`${APP_BLURBS_REL}: _seo.${id} needs a title and a description of at most ${DESC_MAX} characters`);
+  }
   const order = new Map([...sections.keys()].map((id, i) => [id, i]));
   return shown.sort((a, b) => order.get(a[0]) - order.get(b[0])).map(([id, desktopName, emoji]) => {
     const name = titles[id] || desktopName;
@@ -402,6 +408,7 @@ function loadDesktopApps() {
       blurb: blurbs[id] || `${name}, one of the programs on the Berrry Wine desktop.`,
       group: section.title,
       game: section.games !== false,
+      seo: (blurbs._seo && blurbs._seo[id]) || null,
       persist: app.persistFiles || [],
       exe: exe ? path.posix.basename(exe) : null,
       format: exe ? exeFormat(exe) : null,
@@ -992,7 +999,7 @@ function generatePages({ progress = () => {} } = {}) {
       name: `apps/${app.id}.html`,
       content: pageHtml({
         md,
-        title: appHeading(app),
+        title: appTitle(app),
         // The blurb is the description; the boilerplate sentence after it
         // in the page body only pads a snippet.
         description: appDescription(app),

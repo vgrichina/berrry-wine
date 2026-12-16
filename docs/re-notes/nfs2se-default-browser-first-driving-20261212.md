@@ -99,3 +99,11 @@ path. Authored Worker controls pass on numeric CLI and trusted DOM routes,
 including a control showing both callbacks can precede a zero held-state
 sample. The original race's table-read timing remains unobserved; no new
 original run or production fix was made.
+
+## Update 2026-12-15: the car drives on the live site
+
+A headless Chrome run of `https://berrry.wine/?app=nfs2se_glide_demo` waited at
+HUD 0 until `0:44.82`, then held ArrowUp: 63 mph in gear 3 at `0:55.03`, and
+still 64 at `1:10.14`. The release included `db32b6ae2` (process-wide
+`WH_KEYBOARD` hooks). The run did not test whether that commit is what changed
+the result. Evidence: `scratch/runs/20261215-site-search-titles/`.
