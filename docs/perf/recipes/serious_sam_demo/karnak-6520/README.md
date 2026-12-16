@@ -317,3 +317,14 @@ unchanged transport/native-shell integration limits. Own historical box
 verified ARCHIVED stop`stop_86b55ccae42213fe`; server expiry
 2026-12-16T12:14:16.156Z, deletion null. These are receipts, not live endpoints.
 No renderer/default/generic-uop change or deployment.
+
+
+### 2026-12-16 — SeriousSamCPU6880: current-source negative, no adoption
+
+One exact MAG filter predicate candidate, (flags&97)==33, was measured on published6872 Git bd14661c07223493588aff45a5fb5a794cf2144b. Recover that historical cohort with the pinned Git source configs, filter-overlay.cjs, exact owned/binary/new-file patches and unique modules under ignored scratch/runs/serious-sam-cpu-20261216T6880/. Keep original6520 e164 recovery.json, full450 interval19251..19701, branch clock, all14 retained WARP segments/all34 input hashes and unchanged module/snapshot/restore guards. No baseline or endpoint mutation is authorized.
+
+Historical replay C/N SHA256 ed26737f6c2db5ec897ba616e4f845782803d26e1625bc601a172b151ec9f4df; V c608ea656cce4eb65482b65f8023bd034ebcdf8511d7052b3fddbc9deeebe8a0. Full450 state/work, literal/fault oldRED/newGREEN, original callers, honest case376/all400 independent C/V both-mode comparisons and Node24 flock build/discovery passed. Three actual instructions:u interleaved C/V/EXACT-null rounds met the preregistered thresholds (median0.162950900%, absnull0.008520954%, maximum arm range0.014288699%); measured Node tiers plus fresh V8/SM native are retained. No inherited gain is claimed.
+
+Current origin62f95dfd99f9d0dc2b0e13fac9cea70b09356acd adds13 functions/net global and incompatible indexed texture/attachment state. The original code-only non-code/layout guard therefore cannot qualify this cohort as current; current-origin runtime was not tested. See current-origin-source-negative.json, source diff and noncode-source-theorem.json: unchanged compiler/guard plus explicit declaration count changes force unequal non-code sections3/6 without claiming current execution. FP99/16110-crossing/native HOST/API/GPS/PNG/boundary phases never admitted and remain UNKNOWN; canceled own queue actual joins/bothEOF are retained. This concrete source negative ends the one candidate without production/test adoption or replacement baseline. The recipe remains one authentic case,targetMet:false with existing integration limits.
+
+Owned quiet bx_7usgm7sj: unique evidence SHA-backcopied before verified ARCHIVED2026-12-16T12:00:05.416Z; server expiry2026-12-16T13:43:28.867Z; completed stopstop_dfda84d1a26643b6, delete=null. Finite independent custody joins/EOF pass. Historical endpoints are receipts only. No deployment.
