@@ -1366,11 +1366,11 @@
           "appIds": [
             "red_alert_95_demo"
           ],
-          "status": "issues",
-          "statusDate": "2026-10-06",
-          "works": "The first Allied mission starts from the main menu, and units can be selected and ordered to move.",
-          "issues": "Mouse clicks land offset from where they appear on screen.",
-          "notTested": "Sound and the browser have not been checked.",
+          "status": "playable",
+          "statusDate": "2026-12-12",
+          "works": "The first Allied mission starts from the main menu. Clicking a vehicle in the browser selects it where it appears on screen. Separate gameplay tests confirmed movement orders.",
+          "issues": "",
+          "notTested": "Sound has not been checked.",
           "screenshot": "screenshots/apps/red_alert_95_demo.png"
         }
       ],
@@ -3051,7 +3051,7 @@
           "status": "issues",
           "statusDate": "2026-09-29",
           "works": "The installer and launcher work, New Game on Easy gets into the first corridor with textures and the HUD, and you can walk and look around with the OpenGL, Direct3D and software renderers.",
-          "issues": "Switching the renderer from inside the game freezes it for good, and the software renderer is very slow in the browser.",
+          "issues": "Software rendering is slow in the browser. Switching renderers worked in a November test after earlier freezes. Repeated switches on the current release are unverified.",
           "source": "1999 standalone Uplink demo",
           "testedOn": [
             {
@@ -3160,7 +3160,7 @@
           "status": "issues",
           "statusDate": "2026-10-04",
           "works": "You can start a standard game, open the hero screen and walk your hero across the adventure map while the camera scrolls.",
-          "issues": "In the browser the hero walks about five times slower than it should, and the map can flash a stretched picture for a moment while scrolling.",
+          "issues": "In the October browser test, a four-tile walk took about six seconds. The map could briefly stretch while scrolling.",
           "notTested": "Battles have not been tested.",
           "screenshot": "screenshots/compat/heroes-of-might-and-magic-ii.png"
         }
