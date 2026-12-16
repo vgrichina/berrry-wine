@@ -4140,3 +4140,21 @@ visible update per step suffices if game-step cadence and frame output hold.
   after the renderer stabilizes. No production change qualified. The h3-walk
   clock and sound lane and d2-speed texture lane stay separate.
 
+### Isolated transport and geometry sizing (2026-12-16)
+
+Evidence: `scratch/runs/20261215-spel-safari/followup-sizing/REPORT.md`.
+Removing the clock-only `SLOT.GEN` advance in a diagnostic broker cut
+720 of 960 geometry calls in a tick-only schedule and zero when another
+blocking import preceded each query pair. A page-side move and resize then
+returned stale rect and screen values until a normal state publish. The
+newer historical Chrome census caps all remaining RPC waits at 26 ms/s,
+or 0.57 ms per present. The current Safari geometry share is unmeasured.
+
+In an isolated WebKit 26 Worker, transport p90 was 9 ms per two 960×720
+submissions, 4 ms with a known duplicate omitted, and 5 ms with two
+640×480 readbacks scaled on the page. Skipping the known duplicate left the
+sampled image byte-identical. Page scaling changed 69,291 channel bytes by
+one. Wrapping the transferred buffer in `ImageData` at full resolution
+preserved the sampled pixels and removed 0.60 ms of mean page work per pair,
+with page p90 holding at 2 ms. These are synthetic transport measurements.
+Exact output provenance and a game-step p10 improvement remain to be proven.
