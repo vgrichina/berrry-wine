@@ -1324,30 +1324,16 @@ function generatePages({ progress = () => {} } = {}) {
   const articlesBody = fs.existsSync(path.join(ROOT, articlesIndexRel))
     ? fs.readFileSync(path.join(ROOT, articlesIndexRel), 'utf-8').replace(/^[\s\S]*?(?=^## )/m, '').replace(/^## /gm, '### ')
     : '';
-  const designMd = `# How Berrry Wine works: articles, design docs and reverse-engineering notes\n\n` +
-    `Berrry Wine runs real Windows 98 programs in the browser: an x86 interpreter, a Win32 API layer, ` +
-    `a software GDI, DirectX and a 16-bit loader, all written directly in WebAssembly Text. ` +
-    `The articles below each answer one question about how that is built and are the place to start; ` +
-    `the design docs and per-application reverse-engineering notes after them are the working record ` +
-    `the articles are drawn from. [The story](/story.html) tells it in order.\n\n` +
-    `## Start here\n\n` +
-    `Five pages that cover the whole idea, in the order they build on each other:\n\n` +
-    `1. [How to write an x86 interpreter in raw WebAssembly Text](/articles/x86-interpreter-in-webassembly-text.html), the machine everything else runs on.\n` +
-    `2. [Implementing the Win32 API in WebAssembly](/articles/win32-api-in-webassembly.html), the operating system the program thinks it is talking to.\n` +
-    `3. [A software GDI in WebAssembly](/articles/software-gdi-in-webassembly.html), how pixels get from the program to the canvas.\n` +
-    `4. [Berrry Wine vs v86](/articles/wine-assembly-vs-v86.html), what this approach gives up and gains against booting a real Windows 98.\n` +
-    `5. [Building an emulator with AI coding agents](/articles/building-an-emulator-with-ai-coding-agents.html), how it was actually written.\n\n` +
-    `## Articles\n\n` + articlesBody.trim() + `\n\n` +
-    `## Design docs and reverse-engineering notes\n\n` + docsIntro + `\n\n` + docsSections.replace(/^## /gm, '### ');
+  const designPage = require('./site-design');
   pages.push({
     name: 'design/index.html',
     content: pageHtml({
-      md: designMd,
-      title: 'How Berrry Wine works: articles, design docs and reverse-engineering notes',
-      description: 'How a Windows 98 emulator in WebAssembly Text works: articles on the x86 interpreter, lazy flags, DLLs, GDI, DirectX and Win16, plus design docs and RE notes.',
+      ...designPage(articlesBody, [...articles, ...design, ...re], collectionLinks(collections)),
+      title: 'How Berrry Wine works',
+      description: 'Explore the x86 interpreter, Windows APIs and graphics behind Berrry Wine. Search technical articles and reverse-engineering notes by game or topic.',
       urlPath: 'design/', sourceRel: 'articles/README.md',
       dates: { modified: today },
-    }).replace('class="wrap"', 'class="wrap docs-index"'),
+    }),
   });
   urls.push({ loc: `${SITE}/design/`, priority: '0.8', changefreq: 'weekly' });
 
