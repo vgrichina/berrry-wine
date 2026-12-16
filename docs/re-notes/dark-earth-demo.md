@@ -119,3 +119,7 @@ Optional `stdole2.tlb`, unrelated desktop assets, and deployment/auth/bundle
 URLs returned 404 on the scoped private server; fonts loaded individually and
 no target fixture request failed. No observed guest/runtime blocker on this
 route. Audio, combat, FPS, completion, and sustained play remain untested.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

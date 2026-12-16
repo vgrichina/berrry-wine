@@ -76,3 +76,7 @@ blocks, mouse and cats were all visually inspected.
 - **msvbvm60's `jmp [eax+edx]` delegator** (`+0x66105dfa`) jumps to
   per-object heap thunks, which `tools/call-form-weighted.js` now labels
   `anon:`.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

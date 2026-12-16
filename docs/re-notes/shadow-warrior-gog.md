@@ -104,3 +104,7 @@ screen and initialized input. Raising the fixed cycle target from 50,000 to
 500,000 only reduced host throughput, and substituting Daggerfall's newer GOG
 DOSBox 0.74-2.1 did not advance farther. The title's original DOSBox 0.74 with
 `core=dynamic`, 50,000 fixed cycles, and real ticks remains the canonical path.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

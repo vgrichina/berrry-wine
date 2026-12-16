@@ -453,3 +453,7 @@ intentional stop or a saved wrapper terminal status; the cause and remote
 supervisor's raw exit status remain unknown. This monitoring limitation is
 preserved rather than inferred away. The independent live disk guard stayed
 running throughout transfer/runtime/retrieval, with no observed floor breach.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

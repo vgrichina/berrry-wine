@@ -131,3 +131,7 @@ passing receipts. `REPORT.md`, `input-audit.json`, `closure.json`, pins,
 relevant Git diffs and owned-helper recovery patch retain the details. Frozen
 GetCaps WIP, current module and AoW work were untouched; no tracked code/build
 change was made. Box ID/expiry/stop receipt are null; no box was created.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

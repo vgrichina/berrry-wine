@@ -131,3 +131,7 @@ browser profile was removed, and no keys remained held. Guest natural exit
 is unknown: the controller closed the browser after the neutral confirmation.
 Evidence retrieval, delegated own-boat shutdown and publication records are
 in the run's `result.json`, `final.txt`, and `RECOVERY.md`.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

@@ -72,3 +72,7 @@ The `--threads` browser probe also shows the splash
 1, confirming that visibility no longer waits for EndPaint. The separate
 `test/test-winrar-file-drop-web.js` passes with real Worker-mode WM_DROPFILES.
 Both browser tools required approval to bind their local HTTP servers.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

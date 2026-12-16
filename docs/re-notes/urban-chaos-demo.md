@@ -1872,3 +1872,7 @@ with nonforced completed stop `stop_e1eefccb1f4c2c2b` at
 exited unfired with actual wait 0 and both EOFs. No box remains running or held.
 The assigned player-control-plus-consequence goal is complete; a later arrest
 or mission-completion route would be additional work.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

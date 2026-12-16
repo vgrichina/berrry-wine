@@ -147,3 +147,7 @@ See [onward Scout exploration](alpha-centauri-onward-scout-exploration-20261205.
 ## 2026-12-05 turn-renewal attempt closed at fixture prerequisite
 
 See [turn renewal prerequisite failure](alpha-centauri-turn-renewed-exploration-20261205.md): wrong fixture click coordinate produced no consumed button edges. Worker detected this after mistakenly launching the single exact normal S3331 restore, then quit it ordinarily without gameplay input or advancement. No new turn or movement proved, no emulator defect established. Personally viewed restored Mission Year 2102, Scout (46,22), Moves 1 and TURN COMPLETE; next boundary remains ordinary turn completion and prompt inspection. All media/module/snapshot pins preserved; no retry.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

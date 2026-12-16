@@ -98,3 +98,7 @@ DISPLAY=:0 node test/run.js --app=driver_demo --headless-gl --quiet-api \
   real black frame (a 2061-byte PNG), not a capture bug: frozen captures match
   unfrozen ones once the work is done (+80k batches). Step at least 80k after
   Escape. Evidence: `scratch/runs/20261010T2150Z-ctl-frozen-png-glide-d10ba697`.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

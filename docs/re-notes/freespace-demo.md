@@ -294,3 +294,7 @@ runtime dependency release, an independent actual-process/ports/profile/FD9
 gate, focused tests and the locked canonical build should the six original
 operations be applied and joined against the package hashes. Original-game
 startup must then capture its first actual failure before any override or retry.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

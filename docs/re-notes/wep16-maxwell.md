@@ -48,3 +48,7 @@ text). Over batches 300..400:
 The rate is timer-paced: about 18 Hz, a ~55 ms timer. It is not
 interpreter-bound. At the 200 ms default only one WM_TIMER is delivered per
 batch, so use 20 ms/batch or less for anything timed.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

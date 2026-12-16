@@ -121,3 +121,7 @@ Node 24 full locked published-main build, DirectInput granularity,
 terminal-stop, forced-retirement and LoadPE caller checks passed. The initial
 plain shared-tree build failed the other agents' in-progress callback census;
 that failure is retained separately from the published runtime identity.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

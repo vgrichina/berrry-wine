@@ -24,3 +24,7 @@ guest-second** is the game's own clock. The head `BitBlt` (`0x01003be2`) and
 The erase is skipped while the snake is still growing, so the count runs a
 little low right after a (re)spawn.
 Evidence: `scratch/runs/20261010T0630Z-snake-control-steps`.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

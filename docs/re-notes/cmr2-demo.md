@@ -127,3 +127,7 @@ surface-format table (`$DX_SURF_FMT`, kinds 5 = ARGB8888, 6 = XRGB8888) held
 
 - The inflate page `0x4c3000` is rewritten while it runs: 6927 page
   invalidations, 4435 of which retired a block (a cost, not a correctness issue).
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

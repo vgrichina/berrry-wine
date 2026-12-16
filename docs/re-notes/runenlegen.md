@@ -98,3 +98,7 @@ Frame counter: painting is event-driven (`InvalidateRect` -> `BeginPaint` ->
 `BitBlt`). Idle: 0 paint cycles over 1000 batches. One placement: 3 paint
 cycles, 14 blits. Frames per second is not a meaningful unit for this game.
 Evidence `scratch/runs/20261010T0730Z-runenlegen-minmax-fix-frames-w6`.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

@@ -262,3 +262,7 @@ fixture checks, trusted input/HTTP records and `full-release-final.json`.
 Next boundary is confirmed targeted enemy damage or native objective progress;
 if investigating restart specifically, close the recorded capture gap and
 identify its native transition before proposing an emulator repair.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed menu frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

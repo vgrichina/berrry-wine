@@ -19,3 +19,7 @@ follow input: over 80 batches there are 7 host flushes idle and 20 with the
 move.
 
 Evidence: `scratch/runs/20261010T0700Z-freecell16-home-move`.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses the reviewed gameplay frame. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

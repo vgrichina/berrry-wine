@@ -1016,7 +1016,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The original installer completes, the opening movie plays, and in the café scene the cursor changes over hotspots and clicking walks George around the square.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/broken-sword-the-shadow-of-the-templars.png"
         }
       ],
       "year": 1996,
@@ -1228,7 +1229,8 @@
           "statusDate": "2026-10-06",
           "works": "Goes from the options screen through the service area into the Corrigin stage, where the stage clock runs and the car accelerates and steers from the keyboard.",
           "issues": null,
-          "notTested": "Sound and the browser version have not been checked."
+          "notTested": "Sound and the browser version have not been checked.",
+          "screenshot": "screenshots/compat/colin-mcrae-rally.png"
         }
       ],
       "year": 1998,
@@ -1659,7 +1661,8 @@
           "statusDate": "2026-10-06",
           "works": "Installed from the demo CD, it goes through the settings screens and main menu into a new game, where Arkhan can be walked out of his room into the domed hall.",
           "issues": null,
-          "notTested": "Sound, speed and the browser route have not been checked."
+          "notTested": "Sound, speed and the browser route have not been checked.",
+          "screenshot": "screenshots/compat/dark-earth.png"
         }
       ],
       "year": 1997,
@@ -1803,7 +1806,8 @@
           "statusDate": "2026-10-10",
           "works": "With the software renderer, the demo goes through soldier selection and the main menu into mission 1, where the player can look around, walk past the first checkpoint and get shot by enemies.",
           "issues": null,
-          "notTested": "Speed in the browser has not been measured."
+          "notTested": "Speed in the browser has not been measured.",
+          "screenshot": "screenshots/compat/delta-force.png"
         }
       ],
       "year": 1998,
@@ -1866,7 +1870,8 @@
           "statusDate": "2026-10-11",
           "works": "You can make a pilot, walk from the main hall into the ready room, launch the first training mission and fly it with voice playing, and targeting works.",
           "issues": null,
-          "notTested": "Frame rate and the browser version have not been checked yet."
+          "notTested": "Frame rate and the browser version have not been checked yet.",
+          "screenshot": "screenshots/compat/descent-freespace-the-great-war.png"
         }
       ],
       "year": 1998,
@@ -2850,7 +2855,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "F2 deals a new game, and clicking a card and then a home cell moves it there.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/freecell.png"
         }
       ],
       "year": 1991,
@@ -2990,7 +2996,8 @@
           "status": "playable",
           "statusDate": "2026-09-20",
           "works": "Puzzles display with readable score, timer and target fields, and the puzzle buttons work.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/go-figure.png"
         }
       ],
       "year": 1992,
@@ -3708,7 +3715,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "Puzzle selection works, the board appears, and blocks slide when dragged with the mouse.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/klotski.png"
         }
       ],
       "year": 1991,
@@ -3980,7 +3988,8 @@
           "status": "playable",
           "statusDate": "",
           "works": "The chamber starts with bouncing balls, clicking moves the gate, and balls pass through the opening.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/maxwells-maniac.png"
         }
       ],
       "year": 1992,
@@ -4122,7 +4131,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "An offline game against three computer players can be dealt, cards passed and tricks played.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/microsoft-hearts-network.png"
         }
       ],
       "year": 1992,
@@ -5078,7 +5088,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The snake steers with the arrow keys and mouse clicks, and steering saves it from hitting the wall.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/rattler-race.png"
         }
       ],
       "year": 1991,
@@ -5312,7 +5323,8 @@
           "status": "playable",
           "statusDate": "2026-09-29",
           "works": "The remake starts, deals a level from its bundled level files, and the mouse moves around the board with the keyboard, also in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/rodents-revenge-2000.png"
         }
       ],
       "year": 2002,
@@ -5576,7 +5588,8 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "The 100-turn demo reaches Quick Start, founds the first base and units can be moved on the map.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/sid-meiers-alpha-centauri-alpha-centauri-demo.png"
         },
         {
           "note": "alpha-centauri",
@@ -5817,7 +5830,8 @@
           "statusDate": "2026-10-11",
           "works": "The log-on screen, menus and intro maps play, and on the first rooftop the player walks and turns.",
           "issues": null,
-          "notTested": "Browser, combat and sound have not been checked."
+          "notTested": "Browser, combat and sound have not been checked.",
+          "screenshot": "screenshots/compat/sin.png"
         }
       ],
       "year": 1998,
@@ -6242,7 +6256,7 @@
           "statusDate": "2026-10-10",
           "works": "A game deals, matching tile pairs are removed by clicking, and Autoplay works.",
           "issues": "",
-          "screenshot": "screenshots/apps/taipei.png"
+          "screenshot": "screenshots/compat/taipei.png"
         }
       ],
       "year": 1990,
@@ -6265,7 +6279,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A new game starts and tiles can be dragged from the supply into the grid, with the board redrawing correctly.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/tetravex.png"
         }
       ],
       "year": 2007,
@@ -6562,7 +6577,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The level set picker works and level 1 loads; Chip walks, collects chips and the timer runs.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/tile-world.png"
         }
       ],
       "year": 2001,
@@ -7113,7 +7129,8 @@
           "status": "playable",
           "statusDate": "2026-09-20",
           "works": "The splash screen shows and the letter-rack game works, also in the browser.",
-          "issues": "In the browser the splash screen's copyright line is clipped."
+          "issues": "In the browser the splash screen's copyright line is clipped.",
+          "screenshot": "screenshots/compat/wordzap.png"
         }
       ],
       "year": 1991,

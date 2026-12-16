@@ -310,3 +310,7 @@ no retry or second scope. Prior clean5436 remains the checkpoint; stopped-live
 exports are evidence only, never reusable level/locks. All 13 media/config,
 160 compiler inputs and 420 served pins match; qualified and final identities
 remain separate. Evidence: `scratch/runs/nethack-west-door-next-room-20261213T5444/`.
+
+## Compatibility list screenshot (2026-12-15)
+
+The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.

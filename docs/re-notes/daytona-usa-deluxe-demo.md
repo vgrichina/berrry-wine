@@ -93,3 +93,7 @@ zero originals were launched. A run-only authored production-interpreter matrix
 passed 3,584 unaligned/cross-page watched-write cases across actual TIDs 1–16.
 That does not reproduce or resolve the historical December 10 Daytona trap.
 No engine change or new driving qualification is claimed.
+
+## Compatibility list screenshot (2026-12-15)
+
+This edition still has no picture in the compatibility list. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.
