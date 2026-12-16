@@ -2163,3 +2163,51 @@ this worker changed only these notes. No fresh clean-own-commit runtime claim
 is made. Evidence retains the exact module, source recovery, originals,
 selected stage screenshots, route audit and native signal receipts. No Boat
 box was created: ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-15: texture-cache slot pressure at the town exit
+
+Run `scratch/runs/20261215-d2-speed/`, source `e17f992ad`. Created a
+Barbarian in the original demo, reached Rogue Encampment, and walked through
+the gate to the Blood Moor. The CLI used deterministic batch-clock input and
+the software GPU-stream executor. Repeating the town and outdoor measurement
+windows after loading their snapshots matched all captured pixels and recorded
+boundary counters. Chrome Threads reached the title menu, with three guest
+Workers and a WebGL renderer. No quiet CPU or gameplay p10 result was earned.
+
+| D3DIM window | Presents | Texture fills per present | Upload bytes per present | Fills matching recently evicted content per present |
+|---|---:|---:|---:|---:|
+| Camp, idle | 7 | 10.4 | 406,089 | 0 |
+| Westward camp walk with automap | 22 | 11.3 | 200,518 | 4.7 |
+| Gate approach and Blood Moor entry with automap | 41 | 19.9 | 380,528 | 11.9 |
+| Just outside the gate, automap off | 10 | 5.1 | 64,307 | 0.1 |
+
+The west-walk cache held 512 of 512 entries at both checkpoints and consumed
+only 10.0–11.4 MiB of its 32 MiB byte limit. The gate interval had 817 capacity
+drops with 488 subsequent fills matching recently evicted bytes. The D3DIM
+windows reported zero GPU readbacks and zero new main clock-spin parks. The
+west-walk call trace showed 90 surface locks and 90 texture loads, with no
+observed surface creation or final-release API among the selected variants.
+Sampled stacks contained texture lookup and decode. Neither
+`dx_alloc_locked` nor `dx_surface_storage_peer` appeared in those stacks.
+
+The restored outdoor guest block histogram loses the runtime-loaded
+`d2direct3d.dll` in its JS module list and can attribute its hot addresses to
+`fog.dll`. Recover the loaded base from the saved DLL table and check the
+executable PE sections. The observed D2Direct3D hot blocks at preferred
+`0x10006bfc` and `0x1000ad50` perform x87 conversion work. The three most
+frequent Storm blocks in that histogram walk a decoding tree and read bits.
+
+At the starting camp, matched seven-present idle windows yielded 85,650
+upload bytes per present for Glide and 406,089 for Direct3D. The same
+automap walk yielded 90,240 and 196,608 respectively over 12 presents per
+arm. Glide emitted fewer draw records in both arms. Its per-triangle WebGL
+coverage cost was outside these software-executor measurements.
+
+The 25 fps goal is a steady 40 ms frame budget. Prioritize indexed D3DIM lookup
+and slot pressure at the gate and during movement before raising cache
+capacity. The byte cap alone leaves the measured slot limit intact. The
+release scans, tier policy, and first-use sound or archive stalls still need
+matched slow-scene evidence. No runtime fix or timing result accompanies
+these measurements. See the run's `REPORT.md`, `counts.json`,
+`cache-occupancy.json`, `field-modules.json`, `snapshot-verdict.json` and
+`NEON-CHECK.md`.
