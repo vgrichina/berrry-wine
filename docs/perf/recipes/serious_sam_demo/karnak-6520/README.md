@@ -219,3 +219,49 @@ peer capture. No RED/GREEN, caller, build or original runtime gate is claimed
 rerun; every full-state/crossing/native-host/work gate remains required for
 adoption. Node24 metadata validation remains one authentic case, targetMet:false,
 with the existing integration limits. Box ID/state/expiry/stop receipt are null.
+
+
+### 2026-12-16 — SeriousSamCPU6852 exact zero-lane input candidate
+
+Measured negative; no production/test adoption. The sole overlay replaces four
+packed input splats with zero-vector lane0 insertion before identical widening.
+All f32 arithmetic/order/output truncation/signed-input narrows/all-equal and
+caller/read behavior remain unchanged. The dated Serious Sam note records the
+42,162 compiled literal/raw-category cases, executed C-cost RED/V-cost GREEN,
+fresh paired V8+SM native and actual measured-engine Liftoff/TurboFan captures.
+Actual Node24.22.1 emits four separate zero/insert pairs, unlike the one shared
+zero in the fresh V8-15.7.57/SM-C158 shells; shell savings are not Node savings.
+
+Recover from Git `c2087663a6064c062373c2761227906e55f51cc2` plus
+`unpack-overlay.cjs` and pinned control/variant-source configs in ignored
+`scratch/runs/serious-sam-cpu-20261215T6852/`. Git remains the source archive;
+no checkout snapshot or game/media bundle is needed. `compile-native.cjs`
+retains same-capture segment maps, pre/post module/image hashes and original
+function-prefix proof. Controller preload/post-receipt corrections, the initial
+source-model reversal error, native-analysis conversion-zero classification
+correction and profile JSON inspection correction are retained, not runtime
+candidate failures. Raw shell images are losslessly compressed with SHA checks.
+
+All34 immutable Karnak6520 recovery inputs, original full450 interval19251..19701,
+branch clock, FULL/GHASH/END and work8,908/84,654,105/128 remain authoritative.
+`pmu-plan.json`, prepared quiet closure and `acceptance-policy-before-pmu.json`
+pin the original inputs and strict acceptance requirements before allocation.
+Replay C/null SHA256 is
+`a3b5697653b91a1fccff96849f47b0c38cf12e0913671a25bb52437e4f1e7c19`;
+V is `300a0b613d2d1972db349de1b113487f9ff3181141172b1f9caa56b584f079c5`.
+Fresh9 interleaved C/V/EXACT-byte-identical N samples qualify actual PID/FIFO/
+counter times and complete memory/global endpoints. Median apparent reduction
+0.002648358% is below max spread0.004803610%, and V loses to N in round2.
+`acceptance.json` rejects solely on these necessary measured performance gates.
+No post-observation retries or broader exact-unpack conclusion are justified.
+
+Local compile/focused ALL3 scopes actually completed normally; the unadmitted
+profile queue was intentionally closed only after the measured rejection.
+Original caller/discovery/full Node24 flock-build,99rawFP/16110 original
+crossings and native-host/API/GPS/PNG remain adoption requirements, not earned
+by this negative. Prepared gate scripts are not receipts. Metadata validation
+still finds one authentic recipe, targetMet:false, with unchanged integration
+limits. Box `bx_27vn2w3d` has verified SHA backcopy, actual independent custody
+joins/BOTH_EOF and ARCHIVED stop `stop_23e7c956d9041025`; server expiry
+2026-12-16T05:52:24.574Z, deletion null. Historical box IDs are receipts, never
+endpoints. Preserve foreign/frozen bytes; no deployment.

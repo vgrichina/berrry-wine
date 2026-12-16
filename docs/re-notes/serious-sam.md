@@ -1584,3 +1584,87 @@ for any future admitted candidate. This is a docs-only negative publication.
 Node24 perf-suite metadata validation finds one authentic recipe, targetMet:false,
 with its existing transport/native-shell limits. Box ID/state/expiry/stop receipt
 are null. No closed endpoint, forbidden earlier lever or deployment is used.
+
+
+### 2026-12-16 — SeriousSamCPU6852 exact zero-lane bilerp: measured negative
+
+One exact candidate was compiled and measured; production remains unchanged.
+Only the four packed-input splats in `d3dim_bilerp` were replaced by lane0
+insertion into a zero vector before the same two unsigned widenings. The four
+consumed channel lanes therefore remain identical for every packed input.
+All nine original f32 interpolation operations/order, unsigned trunc_sat,
+signed-input unsigned saturating narrows, all-equal shortcut, callers and
+shared reads/faults remain verbatim. This is emulator compatibility/performance
+engineering. No unsafe output shuffle, common-row/endpoint skip, earlier
+span/floor/CLZ/alpha lever or generic renderer/default change was investigated.
+
+Ignored `scratch/runs/serious-sam-cpu-20261215T6852/` retains source pins at
+`c2087663a6064c062373c2761227906e55f51cc2`, overlay/recovery scripts, exact
+modules and fresh native evidence. All162 compiler inputs match the published6812
+control; the compiled C is byte-identical to that published module. Only
+function9399 changes. Snapshot preparation preserves all original function
+bodies/indexes and appends its existing run wrapper. The source proof covers
+8,192 consumed-lane checks and the unchanged expression for all raw factor bits.
+Compiled production tests pass42,162 literal/category/random/lane cases, both
+signs of zero/subnormal/normal/infinity/qNaN/sNaN, all256 exponent fields and
+sNaN bits reinterpreted inside Wasm. Complete512MiB memory/exported-global state
+and pixel digests match. The executed input-replication counter is4 for C and0
+for V; the same cost assertion is RED on C and GREEN on V. That instrumentation
+counts Wasm construction sites, not executed native instructions.
+
+Fresh V8-15.7.57 TurboFan and SpiderMonkey-C158.0 Ion captures authenticate the
+same module, post-read hashes, compiler name/index, segment table and full image.
+Both controls retain four move/broadcast pairs; each candidate uses one shared
+zero and four inserts. V8 raw leaf sizes are320/320 bytes including padding;
+SM sizes are410/401. These shell observations do not establish Node cost.
+Separate original450 C/V captures on the actual measured Node24.22.1,
+V8-13.6.233.17-node.58 executable (SHA256
+`e32e2d16081cf644f88392934288086e7662529d0d43277c34f7aad2207cfafb`)
+observe BOTH Liftoff and TurboFan. Each Node tier materializes four separate
+zero/insert pairs, replacing four move/broadcast pairs without reducing the
+eight input instructions. Raw tier sizes remain832/832 and320/320. These are
+separate unmeasured captures, not per-PMU-process tier attribution. The saved
+original450 profile also observes the named helper.
+
+Nine quiet `instructions:u` samples use the immutable Karnak6520 original
+full450 interval19251..19701, branch clock, predictable engine and unchanged
+work:8,908 run calls,84,654,105 retired blocks,128 presentations. All original
+FULL/GHASH/END checks and complete512MiB/every-global endpoint comparisons
+match; real5-byte FIFO ACKs, actual target PID/start identity, equal positive
+counter enabled/running times and target absence qualify every sample. N is
+EXACTLY C bytes in a fresh process, with no layout perturbation.
+
+| Round/order | C instructions | V instructions | N instructions |
+| --- | ---: | ---: | ---: |
+| C/V/N |572095903876|572076626577|572086668595|
+| V/N/C |572093874490|572090504426|572099022188|
+| N/C/V |572084204648|572078723398|572071541376|
+
+The median apparent reduction is0.002648358%; null displacement is-0.001259565%.
+Within-arm ranges are C0.002044984%, V0.002425864%, N0.004803610%. V loses to N
+in the final round, and median gain is below the largest spread. Both predeclared
+necessary performance checks fail. No extra sample/candidate was tried after
+observation. This is a concrete measured negative for this one design under
+this policy, not proof against every exact unpack design or a browser/ARM gain.
+
+Local compile/native and focused scopes acquired ALL3 normally after the peer HL
+capture ended; both scopes closed normally with BOTH_EOF. Remote measurements
+then ran on an owned quiet box while a fresh peer GL capture held local slots;
+only idle API/custody controllers ran locally. The still-UNADMITTED local profile
+queue was cancelled through maintained supervision AFTER the measured rejection,
+with BOTH_EOF/no leaks; no engine had started. Its dependent pipeline exits143
+at that phase (pipeline status1), an intentional cancellation retained in evidence.
+The busy slot is not rejection evidence. Additional original caller/discovery,
+full Node24 flock-build, two-batch99rawFP/16110-crossing and native-host/API/GPS/
+PNG gates remain unearned and required for any code adoption. No helper or
+maintained regression code is published, so no complete qualification is claimed.
+
+All34 original recovery inputs rehash unchanged. Node24 authentic perf-suite
+metadata validation finds one recipe and targetMet:false, retaining existing
+transport/native-shell integration limits. Intervening be37715c2 browser/host
+changes are outside this pinned experiment; no old receipt is relabeled.
+Owned box `bx_27vn2w3d` (AMD EPYC,4 cores) was SHA-backcopied before verified
+ARCHIVED at2026-12-16T04:05:15.901Z; server expiry05:52:24.574Z,
+stop receipt `stop_23e7c956d9041025` completed, delete time null. Independent
+finite sibling watchdog/custodian actual joins and BOTH_EOF are retained.
+No peer interruption, closed endpoint reuse or deployment occurred.
