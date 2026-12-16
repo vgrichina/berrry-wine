@@ -1375,3 +1375,32 @@ The adventure map's frame rate is set by the game, in three separate loops. Rate
 - **PALF (`?uop-opt2=0x39`, §56 bit on top of the default 0x19) does not touch the walk.** On the box the walk window reported `palette-span32=0 palette-counted=0`. Pan is already game-paced (30 fps on the PALF arm too), so PALF cannot raise it either. PALF numbers were taken at load 20-50, so they show behaviour only, not timing.
 - **Host overhead found and fixed.** In Threads mode each final LeaveCriticalSection made a synchronous `cs_released` round trip to the page. H3's wait loop takes the cursor-manager section every poll (0x4e390e), so that was about 3,000 RPCs a second, 125 ms/s of rpcWait, and every answer was 0. A worker-backed ThreadManager never hands off a section (`criticalSectionReleased` returns 0). GuestThreadHost now marks `cs_released` constant 0, so the Worker answers it without a round trip. Idle results: rpcSync 3,277 → 217 /s, rpcWait 125 → 23 ms/s, idle fps unchanged at 5.65 (it is game-paced). This saves CPU on the main thread and the page thread, not frames.
 - **What would move walk fps:** cheaper map redraw (µop tier on 0x40e4e0's traverse and the 608x544 blit). No timer, wait or Win32 pacing fix applies: the deadline and wait loop behave as on Win98.
+
+## Walk redraw and early sound loads (2026-12-15)
+
+From the same adventure-map snapshot, two chest approach runs hit three
+`0x474850` substep entries, two completed screen updates, and produced the
+same final frame. A main-thread count probe put the two complete substep
+intervals at approximately 2.205M and 2.170M blocks, with 503 and 428 block
+cache stores. These are diagnostic counts at slice granularity. The traversal
+return, screen update, primary Blt return and following substep sometimes
+shared one slice. A separate µop census charged 5.754M tier blocks and
+156,138 threaded entries in its startup-and-first-substep window. Both
+`0x4714bc` and the jump-table arm at `0x47229d` installed in that census.
+The legacy zero-PALF result does not test those paths with the branch-clock
+gate open.
+
+The local archive has 898 RIFF/WAVE entries, all with format tag 17 (IMA
+ADPCM). Headful Threads mode read the hoof set before the first walk. At map
+entry, first reads of `HORSE00`, `LOOPFALL` and `NEWDAY` parked T0 while
+the corresponding chunks filled. Adding 80 ms per Range request increased
+the first-pass browser miss-to-retry intervals from 11.5/6.0/14.2 ms to
+93.0/85.6/89.9 ms. Headless replay of the same map-load snapshot isolated
+~79 ms extra fill time on each of the three. The first local sample on a
+resident chunk can be cheap: the browser's first observed `LOOPLUMB`
+read during a walk returned 33,764 bytes without parking in every arm,
+and headless `CHEST` returned 47,620 bytes without parking before Miles
+sample setup. The 80 ms condition demonstrated the cold-read pause during
+map setup. The tested walking route did not reproduce a new-sound I/O pause.
+
+Run evidence and limitations are in `scratch/runs/20261215-h3-walk-sound/`.
