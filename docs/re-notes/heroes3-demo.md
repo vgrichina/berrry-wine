@@ -1415,3 +1415,12 @@ archive bytes, so a complete warmup adds 2,097,152 bytes of transfer and
 chunk residency for that route. The map-entry reads were parkable and are
 eligible to join a warmup if they arrive before it completes. See
 [manifest loading](../manifest-loading.md) for declaration and sizing rules.
+
+The matched Chrome Threads A/B/B/A capture from the same saved tile route
+found worst intervals of 59.43/50.78/50.02/50.26 ms. Each arm supplied only
+two intervals. The branch-clock arm always reported 50 guest ms between
+deadline-start markers, while the first block-clock arm reported 51/59 ms.
+Every interval advanced the detected main Worker frame-end counter once.
+The two clock settings charge different boundary units, so their raw
+budget counts are not directly comparable. No clock default changed.
+Evidence is in `scratch/runs/20261215-h3-walk-sound/followup-abba.json`.
