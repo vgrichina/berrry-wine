@@ -2174,3 +2174,92 @@ docs/uop-tier-design.md §51; evidence
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): Training (Esc, Down x3, Enter): median 36.7 fps, p10 31.0; guest 25.7 ms/present, main 943 ms/s (interpreter-bound), other threads 1973 ms/s. Variable timestep, so real time. Ready for desktop.
 
 2026-12-15 D3D vs GL (Training, window 1600..1990, null executors): GL takes 132.9M instructions and 3487 API calls per frame and is CPU bound. D3D takes 97.2M and 749 per Flip, and idles. Most of the difference is OpenGLDrv's immediate mode; our GL front end is 5.3% against D3D's 1.1%. Details and proposals: [d3d-gl-discrepancy-20261215.md](d3d-gl-discrepancy-20261215.md).
+
+## 2026-12-16: Training speed against a steady 30 fps
+
+The owner's acceptance target is consistent performance above 30 fps in busy
+views. The 2026-12-11 quiet Chrome Training turn was 23.8 presents/s, which
+requires a 20.7% cut in time per present. The later December 14 Chrome sweep
+had 31 fps p10 across two-second intervals. Its three slowest full intervals
+averaged 28.6 presents/s and took 33.3 ms of guest Worker time per present
+against 25.4 ms across the other 22. Those intervals retired 662k versus 427k
+guest blocks and issued 219 versus 94 WebGL stream draws per present. Render
+drain stayed near 38 ms/s, page gap fell from 39 to 31 ms/s and RPC wait fell
+from 10 to 8 ms/s. These aggregates establish a guest work bottleneck in the
+observed tail. An individual-frame or module-level browser CPU profile is
+still unavailable.
+
+On detached `e17f992ad`, a bounded staged boot recreated the 6308
+D3D32 Training checkpoint at batch 1452. Cooperative branch-clock,
+640×480 and a null D3DIM executor followed the 6308 configuration. Menu
+inputs used the original batches and the turn used relative mouse input
+because the new controls bind C to crouch. In 80 batches walking and the
+following 80 with turn input, respectively, the fast tier charged 51.82M
+of 60.03M retired blocks and 47.31M of 55.49M. Core supplied 5.43M / 6.67M
+of the desk entries, Render 2.54M / 1.32M, Engine 1.89M / 1.49M, D3DDrv
+0.69M / 0.60M and Galaxy 0.49M / 1.12M. The desk histogram includes
+program-entry heads. In a separate 24-batch walk census, Render program
+heads accounted for 86.14M of 146.82M assigned fast visits. This establishes
+work counts on the new CLI route. Its turn-input segment does not reproduce
+the slow view from the older browser turn.
+
+Of 15.30M threaded MMX instructions, T2 ran 4.59M, T3 ran 10.71M and T0 ran
+zero. T0 remains the busy browser Worker. Cold retranslation had 986
+installs during the walk and 25 in the turn-input segment, with zero
+arena evictions in those windows. D3DIM fences fell from 81 to 3 while
+re-guards rose from 810k to 1.16M. XLDOP, tested with the existing
+off-by-default bit, reduced dispatch visits 1.72% in the short walk and
+1.31% in the turn window, with matching API and frame-end counts in each
+comparison. Its stock guest hash differed and the null executor provided
+no pixel comparison. No runtime change qualified.
+
+Evidence and candidate ceilings are in
+`scratch/runs/20261215-deus-speed/REPORT.md` and its adjacent counts. The
+highest-priority browser comparison is branch clock against stock policy
+with an identical turn. An exact entry-overhead reduction may help, but
+the busy turn needs a much larger cut than one dispatch optimization.
+
+### Browser follow-up, Chrome 159 on the M1
+
+Matched headful muted D3D32 Threads runs used the same 160-move lobby turn,
+in A–B–B–A order with branch clock opt-in only for B. Rolling one-second
+p10 rose from 23 to 25 and from 17 to 19 presents/s in the two pairings.
+The corresponding worst rolling seconds were 21 to 22 and 16 to 15.
+All four took every input and p90 queue age stayed at 1.53–1.54 ms. The
+adaptive main slice stayed below its ceiling at all sampled times in the
+lobby. Neither clock kept the turn above 30.
+
+One separate launch each with detail textures off and decals off gave
+p10 22 and 21, within the two stock runs' spread. Both settings applied
+only at those launches. The route produced no new bullet marks, so the
+decals result covers existing scene work.
+
+A separate stock/branch pair reached the first red-floored room through
+the unlocked door. Both had rolling p10 22. Worst rolling seconds were
+19 / 20 and p99 present gaps were 68 / 139 ms. Their room traversal
+positions differed slightly and draws averaged 559 / 693 per present.
+Around the slow stretch the two arms issued 235 / 289 render uploads
+over roughly two seconds, with zero readbacks. Branch clock reached the
+slice ceiling at 3 of 8 probes in that room. The room results identify
+the workload and pacing problem without isolating the cost of the
+different draw streams. Raw timing, counters, load and pictures are in
+`scratch/runs/20261215-deus-speed/REPORT.md` and `browser-summary.json`.
+
+### Diablo II indexed cache check in the first room
+
+The baseline `e17f992ad` and indexed-cache `7e2c4e6dd` modules ran
+matched headless Training door/traversal/sweep inputs from independently
+booted snapshots. Stock D3DIM peaked at 428/512 entries and 8.37/32 MiB.
+Both modules had zero capacity evictions and zero eviction repeats.
+The 211-present turn had 258 fills, 188 write invalidations, 429 uploads
+(1,989,056 bytes), and 229,742 submitted draws in each arm. Upload hashes
+and sampler roles matched, as did the offline entry and end PNGs.
+
+The headless segment aligned to input moves 39–64 of the previous browser
+burst had 147 uploads: 57 byte changes on existing stage-0 levels, 35
+first uploads for stage-1 lightmap levels, and 55 first uploads for other
+stage-0 levels. A larger cache could not remove the observed burst.
+The browser's 235 uploads were aggregate counters, so the headless
+classification applies to its own input-aligned window. With no
+capacity repeats, no browser cache comparison ran. Indexed lookup time
+was not benchmarked. Evidence: `scratch/runs/20261215-deus-speed/cache-check/`.

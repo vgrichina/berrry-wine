@@ -2163,3 +2163,100 @@ this worker changed only these notes. No fresh clean-own-commit runtime claim
 is made. Evidence retains the exact module, source recovery, originals,
 selected stage screenshots, route audit and native signal receipts. No Boat
 box was created: ID/state/expiry/create/delete/stop receipt are all null.
+
+## 2026-12-15: texture-cache slot pressure at the town exit
+
+Run `scratch/runs/20261215-d2-speed/`, source `e17f992ad`. Created a
+Barbarian in the original demo, reached Rogue Encampment, and walked through
+the gate to the Blood Moor. The CLI used deterministic batch-clock input and
+the software GPU-stream executor. Repeating the town and outdoor measurement
+windows after loading their snapshots matched all captured pixels and recorded
+boundary counters. Chrome Threads reached the title menu, with three guest
+Workers and a WebGL renderer. No quiet CPU or gameplay p10 result was earned.
+
+| D3DIM window | Presents | Texture fills per present | Upload bytes per present | Fills matching recently evicted content per present |
+|---|---:|---:|---:|---:|
+| Camp, idle | 7 | 10.4 | 406,089 | 0 |
+| Westward camp walk with automap | 22 | 11.3 | 200,518 | 4.7 |
+| Gate approach and Blood Moor entry with automap | 41 | 19.9 | 380,528 | 11.9 |
+| Just outside the gate, automap off | 10 | 5.1 | 64,307 | 0.1 |
+
+The west-walk cache held 512 of 512 entries at both checkpoints and consumed
+only 10.0–11.4 MiB of its 32 MiB byte limit. The gate interval had 817 capacity
+drops with 488 subsequent fills matching recently evicted bytes. The D3DIM
+windows reported zero GPU readbacks and zero new main clock-spin parks. The
+west-walk call trace showed 90 surface locks and 90 texture loads, with no
+observed surface creation or final-release API among the selected variants.
+Sampled stacks contained texture lookup and decode. Neither
+`dx_alloc_locked` nor `dx_surface_storage_peer` appeared in those stacks.
+
+The restored outdoor guest block histogram loses the runtime-loaded
+`d2direct3d.dll` in its JS module list and can attribute its hot addresses to
+`fog.dll`. Recover the loaded base from the saved DLL table and check the
+executable PE sections. The observed D2Direct3D hot blocks at preferred
+`0x10006bfc` and `0x1000ad50` perform x87 conversion work. The three most
+frequent Storm blocks in that histogram walk a decoding tree and read bits.
+
+At the starting camp, matched seven-present idle windows yielded 85,650
+upload bytes per present for Glide and 406,089 for Direct3D. The same
+automap walk yielded 90,240 and 196,608 respectively over 12 presents per
+arm. Glide emitted fewer draw records in both arms. Its per-triangle WebGL
+coverage cost was outside these software-executor measurements.
+
+The 25 fps goal is a steady 40 ms frame budget. Prioritize indexed D3DIM lookup
+and slot pressure at the gate and during movement before raising cache
+capacity. The byte cap alone leaves the measured slot limit intact. The
+release scans, tier policy, and first-use sound or archive stalls still need
+matched slow-scene evidence. No runtime fix or timing result accompanies
+these measurements. See the run's `REPORT.md`, `counts.json`,
+`cache-occupancy.json`, `field-modules.json`, `snapshot-verdict.json` and
+`NEON-CHECK.md`.
+
+## 2026-12-16: indexed decoded textures and 1,024 D3DIM entries
+
+D3DIM now looks up decoded textures through the DirectDraw surface index.
+Each bucket can contain several surfaces, so the producer still checks the
+full surface identity, texture signature, and watched page generations.
+Glide uses the shared index with its TMU address, unit, and palette key,
+and retains its 512 entries. The 32 MiB per-producer decoded byte budget
+and LRU and pin rules still apply. D3DIM adds 140 KiB of cache metadata,
+including the index. Glide adds 2 KiB.
+
+In the original demo, the gate walk and Blood Moor entry fell from 817 to
+250 fills and from 15,601,664 to 3,710,976 uploaded bytes in 41 presents.
+Fills repeating recently evicted content fell from 488 to 37. The west walk
+fell from 248 to 90 fills in 22 presents, with no repeats of recently evicted
+content after the change. The seven-present camp idle window still recorded
+73 fills. All 70 presented RGBA frames and the five PNG checkpoints matched
+byte for byte. These are fixed-work counts from the software GPU-stream
+executor. The replay inputs, capacity curve, and per-present counters are in
+`scratch/runs/20261215-d2-speed/REPORT.md` and its `followup/` directory.
+
+## 2026-12-16: Chrome town-walk limiter
+
+The cache candidate `7e2c4e6dd` was measured in muted headful Chrome with
+Threads and a repeatable eight-second Rogue Encampment walk. With the
+automap on, Direct3D produced 14.60–15.22 presents/s on average, 12.72–13.74
+p10, and 10–12 presents in the worst rolling second. With it off, average
+rose to 26.57–27.69, p10 to 22.47–22.57, and the worst second to 22–24.
+Draw records fell from about 1,100 to 293 per present.
+
+The main guest Worker spent about 60 ms/present within its slice, excluding
+about 1 ms of blocking page RPC. The render Worker drained at about
+3.5 ms/present and observed no sync kicks or readbacks on this path.
+A matching Chrome V8 profile with the histogram off attributed
+38.85 ms/present to `$d3g_draw` self samples when the map was on and
+10.35 ms when it was off. Most of the extra draw records were triangle
+lists. D2Direct3D's x87 blocks at preferred VAs 0x10006bfc and 0x1000ad50
+also appear near the top of the threaded hot-block histogram. The
+dynamic library base came from an owning Worker DLL-table read.
+
+Glide with the map on averaged about 30 presents/s, with 21.73–22.38 p10
+and 23–24 in the worst second. It traded approximately 40 ms/present
+of Direct3D main-guest slice time for 13–15 ms/present more render-Worker
+drain time. Its WebGL profile was dominated by triangle draw submission,
+including buffer and uniform calls. The opt-in branch clock left the
+Direct3D p10 effectively flat in one pair. Neither renderer sustained
+the 25 fps target in the slow moments. This was measurement only.
+See `scratch/runs/20261215-d2-speed/REPORT.md` and `limiter/` for the
+profile, route images, counters, and load.

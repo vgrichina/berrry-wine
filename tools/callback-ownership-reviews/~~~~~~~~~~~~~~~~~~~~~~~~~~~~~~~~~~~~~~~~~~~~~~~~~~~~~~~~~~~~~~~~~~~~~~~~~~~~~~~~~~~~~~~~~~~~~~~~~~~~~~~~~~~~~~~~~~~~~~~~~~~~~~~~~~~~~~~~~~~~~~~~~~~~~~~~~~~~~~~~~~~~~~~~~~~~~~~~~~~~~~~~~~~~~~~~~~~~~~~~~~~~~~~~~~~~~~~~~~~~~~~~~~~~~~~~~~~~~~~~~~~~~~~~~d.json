@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "cb340b4ef060a0cc8cebdadc0492527719d4927be4ad1081c1bedfde69b9c44e",
+      "sha256": "70487c9e320250fd18e1d11612a92e13f51e7865394c0f9686c0e935ee8891e5",
+      "reason": "The page isolation guard is cancelled before the existing browser-shell launch entry. It touches only a page promise and listener cleanup and leaves callback ownership, guest state, dispatch, and launcher admission unchanged."
+    }
+  ]
+}
