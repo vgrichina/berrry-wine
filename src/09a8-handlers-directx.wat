@@ -359,6 +359,8 @@
   ;;   +24       primary palette WASM address
   ;;   +32       D3D9 windowed HWND
   ;;   +36       D3D8/9 synchronous API state/capture lock
+  ;;   +40       D3D8/9 producer pointer
+  ;;   +44       DirectDraw attachment index backing, protected by LOCK_DX
   (global $DX_PROCESS_STATE i32 (region.addr $DX_PROCESS_STATE 0))
   (global $DX_PROCESS_STATE_SIZE i32 (region.size $DX_PROCESS_STATE))
 
@@ -771,6 +773,62 @@
   (func $dx_surf_meta_ptr (param $entry_wa i32) (result i32)
     (i32.add (global.get $DX_SURF_META)
       (i32.shl (call $dx_slot_of (local.get $entry_wa)) (i32.const 4))))
+
+  ;; Reverse index of explicit AddAttachedSurface links. A slot stores the
+  ;; first child and the next sibling as slot + 1, with zero ending a list.
+  ;; Keep siblings ordered by slot to preserve the original scan's choice
+  ;; when several attached surfaces satisfy a query.
+  ;; 0: no explicit attachment has been added. -1: allocation failed;
+  ;; readers use the original scan. Otherwise this is the WASM table base.
+  (global $DX_SURF_ATTACH_BASE i32 (region.addr $DX_PROCESS_STATE 44))
+  (func $dx_attachment_head (param $base i32) (param $parent i32) (result i32)
+    (i32.add (local.get $base)
+      (i32.shl (i32.sub (local.get $parent) (i32.const 1)) (i32.const 2))))
+
+  (func $dx_attachment_next (param $base i32) (param $child i32) (result i32)
+    (i32.add (call $dx_attachment_head (local.get $base) (local.get $child)) (i32.const 2)))
+
+  ;; Find the link to $child, or the insertion point if it is absent.
+  (func $dx_attachment_link (param $base i32) (param $parent i32) (param $child i32) (result i32)
+    (local $link i32) (local $next i32)
+    (local.set $link (call $dx_attachment_head (local.get $base) (local.get $parent)))
+    (block $found (loop $siblings
+      (local.set $next (i32.load16_u (local.get $link)))
+      (br_if $found (i32.or (i32.eqz (local.get $next)) (i32.ge_u (local.get $next) (local.get $child))))
+      (local.set $link (call $dx_attachment_next (local.get $base) (local.get $next)))
+      (br $siblings)))
+    (local.get $link))
+
+  (func $dx_surface_set_parent (param $entry i32) (param $parent i32)
+    (local $meta i32) (local $previous i32) (local $child i32)
+    (local $link i32) (local $sibling i32) (local $base i32) (local $guest i32)
+    (call $lock_acquire (global.get $LOCK_DX))
+    (local.set $meta (call $dx_surf_meta_ptr (local.get $entry)))
+    (local.set $previous (i32.load offset=4 (local.get $meta)))
+    (if (i32.ne (local.get $previous) (local.get $parent)) (then
+      (local.set $base (i32.atomic.load (global.get $DX_SURF_ATTACH_BASE)))
+      (if (i32.eqz (local.get $base)) (then
+        (local.set $guest (call $dib_alloc (i32.shl (global.get $DX_MAX) (i32.const 2))))
+        (local.set $base (select
+          (i32.add (global.get $DIB_BACKING_BASE) (i32.sub (local.get $guest) (global.get $DIB_GUEST_BASE)))
+          (i32.const -1) (local.get $guest)))
+        (i32.atomic.store (global.get $DX_SURF_ATTACH_BASE) (local.get $base))))
+      (if (i32.ne (local.get $base) (i32.const -1)) (then
+        (local.set $child (i32.add (call $dx_slot_of (local.get $entry)) (i32.const 1)))
+        (local.set $sibling (call $dx_attachment_next (local.get $base) (local.get $child)))
+        (if (local.get $previous) (then
+          (local.set $link (call $dx_attachment_link
+            (local.get $base) (local.get $previous) (local.get $child)))
+          (if (i32.ne (i32.load16_u (local.get $link)) (local.get $child)) (then (unreachable)))
+          (i32.store16 (local.get $link) (i32.load16_u (local.get $sibling)))))
+        (i32.store16 (local.get $sibling) (i32.const 0))
+        (if (local.get $parent) (then
+          (local.set $link (call $dx_attachment_link
+            (local.get $base) (local.get $parent) (local.get $child)))
+          (i32.store16 (local.get $sibling) (i32.load16_u (local.get $link)))
+          (i32.store16 (local.get $link) (local.get $child))))))
+      (i32.store offset=4 (local.get $meta) (local.get $parent))))
+    (call $lock_release (global.get $LOCK_DX)))
 
   ;; +0 source high, +4 destination low, +8 destination high, +12 presence:
   ;; bit 0 = explicit source high, bit 1 = destination key. Surface creation
@@ -1699,6 +1757,7 @@
         (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)))))
     (if (i32.eq (local.get $type) (i32.const 2))
       (then (call $dx_surf_note_write (local.get $entry_wa))
+        (call $dx_surface_set_parent (local.get $entry_wa) (i32.const 0))
         (call $dx_surf_pal_detach (local.get $entry_wa))))
     (if (i32.and (i32.eq (local.get $type) (i32.const 7))
           (i32.eq (load.field DxObject misc0 (local.get $entry_wa)) (i32.const 1)))
@@ -5813,7 +5872,7 @@
           (i32.eq (load.field DxObject type (local.get $parent)) (i32.const 2))
           (i32.eq (i32.load (local.get $child)) (i32.const 2)))
       (then
-        (i32.store offset=4 (call $dx_surf_meta_ptr (local.get $child))
+        (call $dx_surface_set_parent (local.get $child)
           (i32.add (call $dx_slot_of (local.get $parent)) (i32.const 1)))
         (i32.store offset=4 (local.get $child)
           (i32.add (i32.load offset=4 (local.get $child)) (i32.const 1)))))
@@ -7173,7 +7232,7 @@
               (local.get $parent_id))
           (then (return (i32.const 0x887601CC)))) ;; DDERR_SURFACENOTATTACHED
         ;; Clear first: final Release may recycle this slot.
-        (i32.store offset=4 (call $dx_surf_meta_ptr (local.get $child)) (i32.const 0))
+        (call $dx_surface_set_parent (local.get $child) (i32.const 0))
         (drop (call $dx_surface_release (local.get $child_guest)))
         (return (i32.const 0)))) ;; DD_OK
     (block $done (loop $scan
@@ -7185,7 +7244,7 @@
             (i32.eq (i32.load offset=4 (call $dx_surf_meta_ptr (local.get $child)))
               (local.get $parent_id)))
         (then
-          (i32.store offset=4 (call $dx_surf_meta_ptr (local.get $child)) (i32.const 0))
+          (call $dx_surface_set_parent (local.get $child) (i32.const 0))
           (drop (call $dx_surface_release
             (call $w2g (i32.add (global.get $COM_WRAPPERS)
               (i32.shl (local.get $slot) (i32.const 3))))))))

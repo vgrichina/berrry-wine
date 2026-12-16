@@ -2260,3 +2260,27 @@ Direct3D p10 effectively flat in one pair. Neither renderer sustained
 the 25 fps target in the slow moments. This was measurement only.
 See `scratch/runs/20261215-d2-speed/REPORT.md` and `limiter/` for the
 profile, route images, counters, and load.
+
+## December 16 Direct3D draw follow-up
+
+Each Diablo II town draw reached the end of the 16,384-slot DirectDraw
+table while looking for an explicit depth attachment. The Chrome profile
+with Wasm inlining disabled attributed 70.63 µs/draw to that lookup and
+its descendants, out of 72.21 µs/draw in `$d3g_draw`. The regular inlined
+profile had measured about 36 µs/draw for the whole function. The loop
+counter includes one terminating check and 16,383 candidate visits.
+
+The shared DirectDraw attachment index gives each parent a list of its
+explicit children in object-slot order. D3DIM checks the same caps,
+dimensions, format and backing on each child. Attach, detach and retirement
+update the list. Processes with no explicit attachments allocate nothing.
+The first attachment reserves 64 KiB, and allocation failure retains the
+full scan.
+
+The fixed-input Diablo II gate replay used the same 28,535,231 guest
+blocks, 53,735 draw records and 41 presents in each arm. With raster draw
+execution excluded, median process CPU time fell from 5.290 s to 3.309 s
+over three interleaved runs per arm. These are laptop smoke numbers. All
+70 captured software presents and the five exported PNGs matched across
+the idle, west and gate routes. The decoded record streams matched in
+each window.
