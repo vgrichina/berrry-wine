@@ -2231,3 +2231,32 @@ content after the change. The seven-present camp idle window still recorded
 byte for byte. These are fixed-work counts from the software GPU-stream
 executor. The replay inputs, capacity curve, and per-present counters are in
 `scratch/runs/20261215-d2-speed/REPORT.md` and its `followup/` directory.
+
+## 2026-12-16: Chrome town-walk limiter
+
+The cache candidate `7e2c4e6dd` was measured in muted headful Chrome with
+Threads and a repeatable eight-second Rogue Encampment walk. With the
+automap on, Direct3D produced 14.60–15.22 presents/s on average, 12.72–13.74
+p10, and 10–12 presents in the worst rolling second. With it off, average
+rose to 26.57–27.69, p10 to 22.47–22.57, and the worst second to 22–24.
+Draw records fell from about 1,100 to 293 per present.
+
+The main guest Worker spent about 60 ms/present within its slice, excluding
+about 1 ms of blocking page RPC. The render Worker drained at about
+3.5 ms/present and observed no sync kicks or readbacks on this path.
+A matching Chrome V8 profile with the histogram off attributed
+38.85 ms/present to `$d3g_draw` self samples when the map was on and
+10.35 ms when it was off. Most of the extra draw records were triangle
+lists. D2Direct3D's x87 blocks at preferred VAs 0x10006bfc and 0x1000ad50
+also appear near the top of the threaded hot-block histogram. The
+dynamic library base came from an owning Worker DLL-table read.
+
+Glide with the map on averaged about 30 presents/s, with 21.73–22.38 p10
+and 23–24 in the worst second. It traded approximately 40 ms/present
+of Direct3D main-guest slice time for 13–15 ms/present more render-Worker
+drain time. Its WebGL profile was dominated by triangle draw submission,
+including buffer and uniform calls. The opt-in branch clock left the
+Direct3D p10 effectively flat in one pair. Neither renderer sustained
+the 25 fps target in the slow moments. This was measurement only.
+See `scratch/runs/20261215-d2-speed/REPORT.md` and `limiter/` for the
+profile, route images, counters, and load.
