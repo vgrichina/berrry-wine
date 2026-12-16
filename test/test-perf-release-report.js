@@ -74,7 +74,7 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.deepEqual(g.points.map(p => p.value), [1000e6, 900e6, 800e6]);
   const svg = R.svgChart(g);
   assert.match(svg, /^<svg viewBox=/);
-  assert.match(svg, /lower is better/);
+  assert.doesNotMatch(svg, /lower is better/i);
   assert.equal((svg.match(/<circle/g) || []).length, 3);
   assert.ok(!g.points.some(p => p.workChanged));
   const D = { commit: 'd'.repeat(40), label: 'next', commitDate: '2026-12-05' };
@@ -139,6 +139,12 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   const other = { id: 'h', group: 'game', primary: 'instructions', points: batch.points };
   assert.deepEqual(R.storyGames([batch, other, ...hs]).map(x => x.id), ['g_steps', 'h']);
   const sb = R.storyBlock({ generatedAt: '2026-12-10', box: 'X', series: [batch, other, ...hs] });
+  assert.deepEqual(hs[0].points.map(q => q.cpuMsPerStep), [0.1, 0.1]);
+  assert.match(sb, /CPU ms per game step/);
+  assert.equal((sb.match(/stroke-dasharray/g) || []).length, 2);
+  assert.doesNotMatch(sb, /lower is better|<img/i);
+  const legacy = { ...hs[0], points: hs[0].points.map(({ cpuMsPerStep, ...p }) => p) };
+  assert.doesNotMatch(R.storyBlock({ series: [legacy] }), /CPU ms per game step/);
   assert.match(sb, /M instructions per game step/);
   assert.doesNotMatch(sb, /aria-label="g: /);
 }

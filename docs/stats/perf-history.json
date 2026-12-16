@@ -1187,6 +1187,7 @@
      "value": 13760270.38273453,
      "cpuMs": 676.81,
      "runId": "20261210T111520Z",
+     "cpuMsPerStep": 0.6754590818363273,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1198,6 +1199,7 @@
      "value": 13175467.176823176,
      "cpuMs": 665.6,
      "runId": "20261210T111520Z",
+     "cpuMsPerStep": 0.6649350649350649,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1209,6 +1211,7 @@
      "value": 13848430.353792414,
      "cpuMs": 752.25,
      "runId": "20261210T110815Z",
+     "cpuMsPerStep": 0.750748502994012,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1220,6 +1223,7 @@
      "value": 16719695.495,
      "cpuMs": 888.34,
      "runId": "20261210T105521Z",
+     "cpuMsPerStep": 0.88834,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1241,6 +1245,7 @@
      "value": 189378402.56433332,
      "cpuMs": 13206.08,
      "runId": "20261210T111520Z",
+     "cpuMsPerStep": 8.804053333333332,
      "workChanged": false,
      "work": "different",
      "class": "gameplay"
@@ -1252,6 +1257,7 @@
      "value": 264446042.84133333,
      "cpuMs": 18021.68,
      "runId": "20261210T111520Z",
+     "cpuMsPerStep": 12.014453333333334,
      "workChanged": true,
      "work": "different",
      "class": "gameplay"
@@ -1263,6 +1269,7 @@
      "value": 217004353.92000002,
      "cpuMs": 16619.235,
      "runId": "20261210T110815Z",
+     "cpuMsPerStep": 11.07949,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1274,6 +1281,7 @@
      "value": 218530912.15466666,
      "cpuMs": 16276.244999999999,
      "runId": "20261210T110513Z",
+     "cpuMsPerStep": 10.85083,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1430,6 +1438,7 @@
      "value": 36591165.79833333,
      "cpuMs": 6885.945,
      "runId": "20261210T172955Z",
+     "cpuMsPerStep": 4.590630000000001,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1441,6 +1450,7 @@
      "value": 39668472.082666665,
      "cpuMs": 5683.975,
      "runId": "20261210T180123Z",
+     "cpuMsPerStep": 3.7893166666666662,
      "workChanged": false,
      "work": "exact",
      "class": "gameplay"
@@ -1452,6 +1462,7 @@
      "value": 42218816.92333333,
      "cpuMs": 4087.695,
      "runId": "20261210T181924Z",
+     "cpuMsPerStep": 2.72513,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
@@ -1463,6 +1474,7 @@
      "value": 38025461.99733333,
      "cpuMs": 4005.87,
      "runId": "20261210T181924Z",
+     "cpuMsPerStep": 2.67058,
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
