@@ -46,7 +46,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.claude', 'scratch', 'tools'
 // deploy. What the page fetches from build/ is named in BUILD_OUTPUTS, and
 // registry-mounted assets there (the NFS II SE demo) come in through
 // desktopAssetPaths like any other app file.
-const BINARY_DIRS = ['binaries', 'icons', 'screenshots/apps', 'screenshots/og'];
+const BINARY_DIRS = ['binaries', 'icons', 'screenshots/apps', 'screenshots/compat', 'screenshots/og'];
 const BUILD_OUTPUTS = ['build/wine-assembly.wasm', 'build/wine-assembly.compat.wasm'];
 
 // berrry rejects any single file over this with HTTP 400. Oversized binary
@@ -475,7 +475,9 @@ function collectBinaries() {
     for (const f of found) {
       if (seen.has(f.rel)) continue;
       const stat = fs.statSync(f.full);
-      if (stat.size > (f.rel.startsWith(OG_CARD_DIR) ? MAX_OG_CARD_SIZE : MAX_BINARY_SIZE) &&
+      // Compatibility captures are referenced directly by generated pages.
+      if (!f.rel.startsWith('screenshots/compat/') &&
+          stat.size > (f.rel.startsWith(OG_CARD_DIR) ? MAX_OG_CARD_SIZE : MAX_BINARY_SIZE) &&
           !LARGE_OK.has(path.basename(f.full).toLowerCase()) &&
           !LARGE_OK_PATHS.has(f.rel)) {
         console.log('  SKIP (too large): ' + f.rel + ' (' + (stat.size / 1024).toFixed(0) + 'KB)');

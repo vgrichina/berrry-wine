@@ -15,6 +15,7 @@ const ok = {
 validateCompatEdition(ok, 't[0]');
 validateCompatEdition({ ...ok, testedOn: [ok.testedOn, { device: 'desktop Chrome' }] }, 't[0]');
 validateCompatEdition({ edition: 'Bare', status: 'playable', statusDate: '' }, 't[0]');
+validateCompatEdition({ ...ok, screenshot: 'screenshots/apps/pinball.png' }, 't[0]');
 
 const bad = {
   'unknown top-level key': { ...ok, fps: 30 },
@@ -28,11 +29,17 @@ const bad = {
   'empty testedOn array': { ...ok, testedOn: [] },
   'notTested as array': { ...ok, notTested: ['sound'] },
   'missing edition': { status: 'playable' },
+  'missing screenshot': { ...ok, screenshot: 'screenshots/compat/does-not-exist.png' },
+  'screenshot outside deploy directories': { ...ok, screenshot: 'screenshots/apps/../readme/sol.png' },
+  'screenshot edition without a picture': { ...ok, screenshotEdition: 'Early demo' },
 };
 for (const [name, e] of Object.entries(bad)) {
   assert.throws(() => validateCompatEdition(e, 't[0]'), /site-compat\.json: t\[0\]/, `should reject: ${name}`);
 }
 assert.throws(() => validateCompat({ titles: [{ slug: 't', editions: [bad['unknown facts key']] }] }), /t\.editions\[0\]/);
+assert.throws(() => validateCompat({ titles: [{ slug: 't', editions: [
+  { ...ok, screenshot: 'screenshots/apps/pinball.png' }, { ...ok },
+] }] }), /screenshotEdition.*identify/);
 
 const table = e => compatTableMd({ slug: 't', title: 'T', editions: [e] }).join('\n');
 const none = { installs: null, audio: null, saves: null, multiplayer: null, touchPlayable: null, phoneFps: null };

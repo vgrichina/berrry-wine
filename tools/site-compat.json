@@ -45,7 +45,8 @@
           "statusDate": "2026-10-10",
           "works": "The table loads, the plunger launches the ball, both flippers respond, and the score goes up.",
           "issues": "",
-          "source": "Windows XP and Microsoft Plus! 95 copies"
+          "source": "Windows XP and Microsoft Plus! 95 copies",
+          "screenshot": "screenshots/apps/pinball.png"
         }
       ],
       "year": 1995,
@@ -85,7 +86,8 @@
             "multiplayer": "lobby",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/age-of-empires.png"
         }
       ],
       "year": 1997,
@@ -114,7 +116,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "The trial reaches Random Map gameplay in the browser, keyboard commands work (select the Town Center, train a villager), and LAN games can be joined.",
-          "issues": "It runs slowly, under 3 frames per second on the test machine."
+          "issues": "It runs slowly, under 3 frames per second on the test machine.",
+          "screenshot": "screenshots/compat/age-of-empires-ii-the-age-of-kings.png"
         }
       ],
       "year": 1999,
@@ -171,7 +174,8 @@
           "statusDate": "2026-10-06",
           "works": "The beta demo installs, starts the 'First Conflict' scenario, and a party can be selected and moved across the map.",
           "issues": null,
-          "notTested": "Sound has not been confirmed working and the browser route and speed have not been checked."
+          "notTested": "Sound has not been confirmed working and the browser route and speed have not been checked.",
+          "screenshot": "screenshots/compat/age-of-wonders.png"
         }
       ],
       "year": 1999,
@@ -205,7 +209,8 @@
           "statusDate": "2026-10-10",
           "works": "The beta demo reaches the world map in the browser and armies can be selected and moved; the map no longer draws over the bottom panel.",
           "issues": "It only reaches the menu in the browser's threaded mode.",
-          "notTested": "Sound and frame rate have not been checked."
+          "notTested": "Sound and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/age-of-wonders-ii-the-wizards-throne.png"
         }
       ],
       "year": 2002,
@@ -239,7 +244,8 @@
           "statusDate": "2026-10-08",
           "works": "In the browser the game reaches Mission 01, where the soldier moves with the arrow keys and aims with the mouse.",
           "issues": "",
-          "source": "Reflexive archived Windows build"
+          "source": "Reflexive archived Windows build",
+          "screenshot": "screenshots/compat/alien-shooter.png"
         }
       ],
       "year": 2003,
@@ -276,7 +282,9 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "The Alien demo reaches the menu, loads the colony level, and the Alien turns and walks through the corridors.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/aliens-versus-predator.png",
+          "screenshotEdition": "Alien demo"
         },
         {
           "note": "avp-marine-demo",
@@ -287,7 +295,9 @@
           "status": "playable",
           "statusDate": "",
           "works": "The Marine demo loads the Invasion level, aliens attack, and the pulse rifle fires with the mouse.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/aliens-versus-predator-avp-marine-demo.png",
+          "screenshotEdition": "Marine demo"
         }
       ],
       "year": 1999,
@@ -321,7 +331,8 @@
           "statusDate": "2026-10-18",
           "works": "The original launcher starts the single-player demo, the menus work, and the Marine mission plays in the browser with textured scenery, the HUD and working movement controls; game audio is produced.",
           "issues": "It is not on the public desktop.",
-          "notTested": "Frame rate and audio quality have not been checked yet."
+          "notTested": "Frame rate and audio quality have not been checked yet.",
+          "screenshot": "screenshots/compat/aliens-versus-predator-2.png"
         }
       ],
       "year": 2001,
@@ -366,7 +377,8 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "The demo reaches the main menu, plays the opening dialogue and cutscene, and Boots can then be walked up the street.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/anachronox.png"
         }
       ],
       "year": 2001,
@@ -399,7 +411,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The demo starts a new game and the player's ship can be selected and sailed with the mouse; a black screen in the browser was fixed.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/anno-1602-creation-of-a-new-world.png"
         }
       ],
       "year": 1998,
@@ -428,7 +441,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "In the browser the demo reaches the crash site, the gnome dialogue works, and the character can be walked around with the mouse.",
-          "issues": "Loading is very slow and the game updates only a few frames per second."
+          "issues": "Loading is very slow and the game updates only a few frames per second.",
+          "screenshot": "screenshots/compat/arcanum-of-steamworks-and-magick-obscura.png"
         }
       ],
       "year": 2001,
@@ -550,7 +564,8 @@
           "status": "ingame",
           "statusDate": "",
           "works": "The demo reaches its menu, opens the ship-deck scene, and the view turns with the mouse.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/atlantis-the-lost-tales.png"
         }
       ],
       "year": 1997,
@@ -579,7 +594,8 @@
           "status": "playable",
           "statusDate": "2026-09-22",
           "works": "The June 1997 demo plays matches in the browser (move, drop bombs, explosions) and two-player network games over the virtual LAN.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/atomic-bomberman.png"
         }
       ],
       "year": 1997,
@@ -604,7 +620,9 @@
           "status": "playable",
           "statusDate": "2026-08-29",
           "works": "Both playable previews (the interactive demo and the Chapters I and II preview) go through character creation and reach Candlekeep with the created character in the world; the non-interactive demo plays its cinematic.",
-          "issues": "Two loading waits in each preview need a small built-in workaround, and only the start of play has been tested."
+          "issues": "Two loading waits in each preview need a small built-in workaround, and only the start of play has been tested.",
+          "screenshot": "screenshots/compat/baldurs-gate.png",
+          "screenshotEdition": "Chapters 1 and 2 demo"
         }
       ],
       "year": 1998,
@@ -638,7 +656,8 @@
           "statusDate": "2026-10-10",
           "works": "In the browser you can create a character, watch the opening scene, talk with Imoen and move your character around the first dungeon with the mouse.",
           "issues": "It is not on the public desktop.",
-          "notTested": "Sound quality and frame rate have not been checked."
+          "notTested": "Sound quality and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/baldurs-gate-ii-shadows-of-amn.png"
         }
       ],
       "year": 2000,
@@ -699,7 +718,8 @@
           "statusDate": "2026-10-11",
           "works": "From the main menu you can launch the first moon mission and drive and steer the tank with the keyboard.",
           "issues": null,
-          "notTested": "Sound, the cutscene videos, multiplayer and the base-building commands have not been checked yet."
+          "notTested": "Sound, the cutscene videos, multiplayer and the base-building commands have not been checked yet.",
+          "screenshot": "screenshots/compat/battlezone.png"
         }
       ],
       "year": 1998,
@@ -830,7 +850,8 @@
             "os": null,
             "date": "2026-10-23",
             "evidence": "scratch/runs/20261023T1030Z-black_white_2_demo-claudea7d5-goldscroll"
-          }
+          },
+          "screenshot": "screenshots/compat/black-and-white-2.png"
         }
       ],
       "year": 2005,
@@ -881,7 +902,8 @@
             "multiplayer": "works",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/blobby-volley.png"
         }
       ],
       "year": 2000,
@@ -908,7 +930,8 @@
           "statusDate": "2026-10-06",
           "works": "The main menu works and the first demo level plays: you can walk, turn and shoot, and enemies fight back.",
           "issues": null,
-          "notTested": "Sound, the original launcher and the browser have not been checked."
+          "notTested": "Sound, the original launcher and the browser have not been checked.",
+          "screenshot": "screenshots/compat/blood-ii-the-chosen.png"
         }
       ],
       "year": 1998,
@@ -942,7 +965,8 @@
           "statusDate": "2026-10-06",
           "works": "The demo installs, plays its intro movies and mission briefing, and the battle runs with units selectable by mouse (software renderer).",
           "issues": "It is not on the public desktop.",
-          "notTested": "Battle speed in the browser has not been checked."
+          "notTested": "Battle speed in the browser has not been checked.",
+          "screenshot": "screenshots/compat/braveheart.png"
         }
       ],
       "year": 1999,
@@ -965,7 +989,8 @@
           "status": "playable",
           "statusDate": "2026-09-10",
           "works": "The sliding-block puzzle starts, blocks can be dragged with the mouse, moves are counted and the sound toggle shortcut works, in the browser too.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/bricks.png"
         }
       ],
       "year": 1998,
@@ -1028,7 +1053,8 @@
           "status": "ingame",
           "statusDate": "2026-09-30",
           "works": "From the title screen you can start a new game, type your governor's name, read the first assignment and reach the live city.",
-          "issues": "The automated check stops once the city is live; building and later play are not separately recorded."
+          "issues": "The automated check stops once the city is live; building and later play are not separately recorded.",
+          "screenshot": "screenshots/compat/caesar-iii.png"
         }
       ],
       "year": 1998,
@@ -1061,7 +1087,8 @@
           "status": "playable",
           "statusDate": "2026-09-04",
           "works": "The original installer runs, and from the main menu you can start Demo Level 1 (La Roca) and move Claw through the level with the arrow keys.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/captain-claw.png"
         }
       ],
       "year": 1997,
@@ -1152,7 +1179,8 @@
           "status": "playable",
           "statusDate": "2026-10-13",
           "works": "Chip moves through the level with the arrow keys, and the background music option plays.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/chips-challenge.png"
         }
       ],
       "year": 1992,
@@ -1269,7 +1297,8 @@
           "statusDate": "2026-10-01",
           "works": "In the browser the game plays through 180 clicks to level 2 with no crash.",
           "issues": "The frame rate is low and uneven, and the game needs an 800x600 screen.",
-          "source": "Reflexive archived Windows build"
+          "source": "Reflexive archived Windows build",
+          "screenshot": "screenshots/compat/collapse-crunch.png"
         }
       ],
       "kind": "game"
@@ -1312,7 +1341,8 @@
           "statusDate": "2026-10-10",
           "works": "Goes through the pilot and mission menus to the briefing, launches the mission, and the helicopter lifts off and climbs under keyboard control, both headless and in the browser page.",
           "issues": "Mission loading takes a long time.",
-          "notTested": "Combat and finishing a mission were not tested."
+          "notTested": "Combat and finishing a mission were not tested.",
+          "screenshot": "screenshots/compat/comanche-gold.png"
         }
       ],
       "year": 1998,
@@ -1336,7 +1366,8 @@
           "statusDate": "2026-10-06",
           "works": "The first Allied mission starts from the main menu, and units can be selected and ordered to move.",
           "issues": "Mouse clicks land offset from where they appear on screen.",
-          "notTested": "Sound and the browser have not been checked."
+          "notTested": "Sound and the browser have not been checked.",
+          "screenshot": "screenshots/apps/red_alert_95_demo.png"
         }
       ],
       "year": 1996,
@@ -1393,7 +1424,8 @@
           "statusDate": "2026-10-06",
           "works": "Reaches the main menu and the first mission briefing with voice-over; in the mission a commando can be selected and walked across the map with the mouse, and the music plays at the data level.",
           "issues": null,
-          "notTested": "The browser version, real audio output and frame rate have not been checked."
+          "notTested": "The browser version, real audio output and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/commandos-behind-enemy-lines.png"
         }
       ],
       "year": 1998,
@@ -1513,7 +1545,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "A deal fills the maximized window, cards can be moved, and Deal regathers the piles.",
-          "issues": "The Game menu's shortcut labels show garbled characters."
+          "issues": "The Game menu's shortcut labels show garbled characters.",
+          "screenshot": "screenshots/compat/cruel.png"
         }
       ],
       "year": 1991,
@@ -1537,7 +1570,8 @@
           "statusDate": "2026-10-10",
           "works": "With the software renderer the title and menus draw correctly, New Game loads the first level, and the hero turns and walks from the keyboard.",
           "issues": null,
-          "notTested": "Only the software renderer and the start of the level were tested; sound was not checked."
+          "notTested": "Only the software renderer and the start of the level were tested; sound was not checked.",
+          "screenshot": "screenshots/compat/crusaders-of-might-and-magic.png"
         }
       ],
       "year": 1999,
@@ -1566,7 +1600,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The installed demo boots to the main menu, picking a difficulty loads the first swamp level, and the player can walk forward and pick up a weapon, in the browser as well.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/daikatana.png"
         }
       ],
       "year": 2000,
@@ -1648,7 +1683,8 @@
           "statusDate": "2026-10-12",
           "works": "After networking fixes the demo starts, passes its graphics and network checks and loads its menu shell for 30 seconds without crashing.",
           "issues": null,
-          "notTested": "The menu has not been shown working with input and no mission has been played."
+          "notTested": "The menu has not been shown working with input and no mission has been played.",
+          "screenshot": "screenshots/compat/dark-reign-2.png"
         }
       ],
       "year": 2000,
@@ -1677,7 +1713,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The demo reaches the main menu and loads the Training 2 mission, where the briefing can be closed and units selected and ordered with the mouse.",
-          "issues": "Multiplayer is untried."
+          "issues": "Multiplayer is untried.",
+          "screenshot": "screenshots/compat/dark-reign-the-future-of-war.png"
         }
       ],
       "year": 1997,
@@ -1707,7 +1744,8 @@
           "statusDate": "2026-10-17",
           "works": "Character creation leads into Town, where the camera can be turned and the hero walked by clicking; two-player games over the virtual LAN also reach Town together.",
           "issues": "The WebGL and software renderers draw some scenes differently, with a black wedge in the lower-left of the view.",
-          "notTested": "Combat, sound and speed are untested."
+          "notTested": "Combat, sound and speed are untested.",
+          "screenshot": "screenshots/compat/darkstone.png"
         }
       ],
       "year": 1999,
@@ -1862,7 +1900,8 @@
           "statusDate": "2026-10-11",
           "works": "With Direct3D picked in the startup dialog, the demo reaches the menus and a full race where the car accelerates and overtakes, on desktop and on an iPhone.",
           "issues": "The default 3Dfx Glide option in the startup dialog crashes, so Direct3D has to be chosen by hand.",
-          "notTested": "Firing has not been confirmed."
+          "notTested": "Firing has not been confirmed.",
+          "screenshot": "screenshots/compat/dethkarz.png"
         }
       ],
       "year": 1998,
@@ -1905,7 +1944,8 @@
             "os": null,
             "date": "2026-10-22",
             "evidence": "scratch/runs/20261022-deus-ex-native-support-training"
-          }
+          },
+          "screenshot": "screenshots/compat/deus-ex.png"
         }
       ],
       "year": 2000,
@@ -1969,7 +2009,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "The August 1996 demo goes from New Game through class and name selection into Tristram, where the warrior walks on click and the inventory opens.",
-          "issues": "In the browser, Backspace cannot edit the hero name."
+          "issues": "In the browser, Backspace cannot edit the hero name.",
+          "screenshot": "screenshots/compat/diablo.png"
         },
         {
           "note": "diablo-retail",
@@ -2008,7 +2049,8 @@
               "date": "2026-10-14",
               "evidence": "scratch/runs/20261014-diablo-live-cooperative-retry"
             }
-          ]
+          ],
+          "screenshot": "screenshots/compat/diablo-diablo-shareware.png"
         }
       ],
       "year": 1996,
@@ -2061,7 +2103,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/diablo-ii.png"
         }
       ],
       "year": 2000,
@@ -2125,7 +2168,8 @@
           "statusDate": "2026-10-10",
           "works": "Starting a new game on Easy goes through loading and the intro into the first level, where you can walk and look around with the full HUD.",
           "issues": "It runs slowly.",
-          "notTested": "Only tested from the command line so far; the browser version, frame rate and sound have not been checked."
+          "notTested": "Only tested from the command line so far; the browser version, frame rate and sound have not been checked.",
+          "screenshot": "screenshots/compat/die-hard-nakatomi-plaza.png"
         }
       ],
       "year": 2002,
@@ -2148,7 +2192,8 @@
           "status": "playable",
           "statusDate": "2026-10-19",
           "works": "In the browser you can start a quest, select your leader and move him across the map at about 27 frames per second, with music and sound playing.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/disciples-ii-dark-prophecy.png"
         }
       ],
       "year": 2002,
@@ -2186,7 +2231,8 @@
           "statusDate": "2026-10-06",
           "works": "The intro and main menu work, and a new saga can be started through race and lord choice to the adventure map and city screen.",
           "issues": null,
-          "notTested": "In the browser only the main menu has been checked; sound, frame rate, battles and multiplayer have not been tested."
+          "notTested": "In the browser only the main menu has been checked; sound, frame rate, battles and multiplayer have not been tested.",
+          "screenshot": "screenshots/compat/disciples-sacred-lands.png"
         }
       ],
       "year": 1999,
@@ -2244,7 +2290,8 @@
           "statusDate": "2026-10-10",
           "works": "The attract mode, front end and the 'Lose the tail!' chase work, and the car can be driven out of the garage using the 3dfx Glide renderer.",
           "issues": "Needs the game's Config to be run once first and only the Glide option is offered.",
-          "notTested": "The browser version and frame rate have not been checked."
+          "notTested": "The browser version and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/driver.png"
         }
       ],
       "year": 1999,
@@ -2268,7 +2315,8 @@
           "statusDate": "2026-10-10",
           "works": "The logos and main menu work, the cursor can be moved, and Start New Game enters the first dungeon with its tutorial panel.",
           "issues": "Quick single mouse jumps can occasionally be missed.",
-          "notTested": "Actually playing the level has not been tested."
+          "notTested": "Actually playing the level has not been tested.",
+          "screenshot": "screenshots/compat/dungeon-keeper.png"
         }
       ],
       "year": 1997,
@@ -2383,7 +2431,8 @@
           "statusDate": "2026-10-06",
           "works": "In the browser the launcher, main menu and character setup work, and the hero can be walked around the first dungeon level with the arrow keys.",
           "issues": null,
-          "notTested": "Only a short stretch of play has been tested; sound quality and frame rate have not been checked."
+          "notTested": "Only a short stretch of play has been tested; sound quality and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/dungeons-of-dredmor.png"
         }
       ],
       "year": 2011,
@@ -2422,7 +2471,8 @@
             "os": "iOS 17.6.1",
             "date": "2026-09-10",
             "evidence": "docs/re-notes/dxball.md"
-          }
+          },
+          "screenshot": "screenshots/compat/dx-ball.png"
         }
       ],
       "year": 1996,
@@ -2452,10 +2502,31 @@
           "version": "1.11a",
           "source": "shareware",
           "testedOn": [
-            { "build": "fa0966b3f", "browser": "Chrome 152", "device": "Mac", "date": "2026-12-15", "evidence": "scratch/runs/20261215-elma-page" },
-            { "build": "fa0966b3f", "browser": "Safari", "device": "iPhone 13 mini", "os": "iOS 17.6.1", "date": "2026-12-15", "evidence": "scratch/runs/20261215-elma-loading" }
+            {
+              "build": "fa0966b3f",
+              "browser": "Chrome 152",
+              "device": "Mac",
+              "date": "2026-12-15",
+              "evidence": "scratch/runs/20261215-elma-page"
+            },
+            {
+              "build": "fa0966b3f",
+              "browser": "Safari",
+              "device": "iPhone 13 mini",
+              "os": "iOS 17.6.1",
+              "date": "2026-12-15",
+              "evidence": "scratch/runs/20261215-elma-loading"
+            }
           ],
-          "facts": { "installs": null, "audio": true, "saves": true, "multiplayer": "works", "touchPlayable": true, "phoneFps": null }
+          "facts": {
+            "installs": null,
+            "audio": true,
+            "saves": true,
+            "multiplayer": "works",
+            "touchPlayable": true,
+            "phoneFps": null
+          },
+          "screenshot": "screenshots/apps/elasto_mania_sw.png"
         }
       ],
       "year": 2000,
@@ -2501,7 +2572,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/empipe.png"
         }
       ],
       "year": 1999,
@@ -2528,7 +2600,8 @@
           "statusDate": "",
           "works": "The main menu, team selection and mission briefing all work, and the first jungle mission loads with the squad views and radar showing.",
           "issues": "The level takes a long time to load.",
-          "notTested": "Moving and shooting in the mission has not been tested, and sound and the video clips have not been checked."
+          "notTested": "Moving and shooting in the mission has not been tested, and sound and the video clips have not been checked.",
+          "screenshot": "screenshots/compat/evolva.png"
         }
       ],
       "year": 2000,
@@ -2561,7 +2634,8 @@
           "status": "issues",
           "statusDate": "2026-10-11",
           "works": "From the launcher and main menu you can start the first mission, spawn your soldier and walk him down the street until an enemy shows up.",
-          "issues": "After a few minutes of play the game drops back to the main menu, probably because the level timer runs out, and nobody has looked into it yet."
+          "issues": "After a few minutes of play the game drops back to the main menu, probably because the level timer runs out, and nobody has looked into it yet.",
+          "screenshot": "screenshots/compat/expendable.png"
         }
       ],
       "year": 1999,
@@ -2595,7 +2669,8 @@
           "statusDate": "2026-09-28",
           "works": "You can start a new game as Max Stone, walk around the first map, open the inventory and equip items, aim and fire a weapon in combat, and this was also tested in the browser.",
           "issues": "Some spots on the map you click could not be walked to (not yet known whether that is the game or the emulator).",
-          "notTested": "Conversations, full combat rounds and sound have not been checked."
+          "notTested": "Conversations, full combat rounds and sound have not been checked.",
+          "screenshot": "screenshots/compat/fallout.png"
         }
       ],
       "year": 1997,
@@ -2629,7 +2704,8 @@
           "statusDate": "2026-10-18",
           "works": "In the browser you can go through the menus, set up the keyboard as a controller and start a friendly England v Italy match, and the selected player moves when you press the arrow keys.",
           "issues": "There is no touch layout.",
-          "notTested": "Controls have only been partly checked, and sound and frame rate have not been checked."
+          "notTested": "Controls have only been partly checked, and sound and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/fifa-road-to-world-cup-98.png"
         }
       ],
       "year": 1997,
@@ -2662,7 +2738,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The intro, cutscenes and the first room play; hovering shows action hints and clicking walks Joe around the room.",
-          "issues": "The newer GOG ScummVM build does not start."
+          "issues": "The newer GOG ScummVM build does not start.",
+          "screenshot": "screenshots/compat/flight-of-the-amazon-queen.png"
         }
       ],
       "year": 1995,
@@ -2700,7 +2777,8 @@
           "statusDate": "2026-10-11",
           "works": "You can start a single-player game and fly into the Volcano level with the full HUD, and firing the main weapon works.",
           "issues": "The intro and menu screens look heavily washed out to white.",
-          "notTested": "Most of the movement controls have not been tested."
+          "notTested": "Most of the movement controls have not been tested.",
+          "screenshot": "screenshots/compat/forsaken.png"
         }
       ],
       "year": 1998,
@@ -2733,7 +2811,8 @@
           "status": "playable",
           "statusDate": "2026-09-10",
           "works": "You can start a game and drop a stone, and the computer answers with its own move.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/fourstones.png"
         }
       ],
       "year": 2000,
@@ -2818,7 +2897,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "New Game starts dropping pieces at the game's normal speed, and the arrow keys move the falling piece.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/funtris-funpacknet.png"
         }
       ],
       "year": 2000,
@@ -2848,7 +2928,8 @@
           "works": "You can pick a driver and a track, start a time-trial race and drive the car with the arrow keys.",
           "issues": "The race takes a long time to load, and the game runs slowly enough that a quick key tap can get missed.",
           "version": "1.05",
-          "source": "freeware release"
+          "source": "freeware release",
+          "screenshot": "screenshots/compat/generally.png"
         }
       ],
       "year": 2002,
@@ -2933,7 +3014,8 @@
           "statusDate": "2026-09-29",
           "works": "The original installer runs to completion, and the game gets into the Wild Demo level with the player, the HUD and the opening tutorial message on screen, at about 30 fps in a browser benchmark.",
           "issues": "The installer has to be run as separate steps because the emulator does not launch its child programs.",
-          "notTested": "Driving or walking around the level has not been tested."
+          "notTested": "Driving or walking around the level has not been tested.",
+          "screenshot": "screenshots/apps/gta2_demo.png"
         }
       ],
       "year": 1999,
@@ -2983,7 +3065,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": 14.5
-          }
+          },
+          "screenshot": "screenshots/apps/halflife_uplink.png"
         }
       ],
       "year": 1998,
@@ -3013,7 +3096,8 @@
           "statusDate": "2026-10-11",
           "works": "From the setup screen you can start a new game, load the first mission and fly down the canyon with the cockpit HUD and radar, banking with the arrow keys.",
           "issues": "The setup screen keeps redrawing itself and burns CPU, and its buttons show magenta corners.",
-          "notTested": "Sound and the Direct3D mode have not been checked."
+          "notTested": "Sound and the Direct3D mode have not been checked.",
+          "screenshot": "screenshots/compat/hellbender.png"
         }
       ],
       "year": 1996,
@@ -3037,7 +3121,8 @@
           "statusDate": "2026-10-11",
           "works": "A new game starts from the main menu, and you can walk Corvus around the first area and turn him with the arrow keys.",
           "issues": null,
-          "notTested": "Combat, later levels, sound and the browser version have not been tested."
+          "notTested": "Combat, later levels, sound and the browser version have not been tested.",
+          "screenshot": "screenshots/compat/heretic-ii.png"
         }
       ],
       "year": 1998,
@@ -3061,7 +3146,8 @@
           "statusDate": "2026-10-04",
           "works": "You can start a standard game, open the hero screen and walk your hero across the adventure map while the camera scrolls.",
           "issues": "In the browser the hero walks about five times slower than it should, and the map can flash a stretched picture for a moment while scrolling.",
-          "notTested": "Battles have not been tested."
+          "notTested": "Battles have not been tested.",
+          "screenshot": "screenshots/compat/heroes-of-might-and-magic-ii.png"
         }
       ],
       "year": 1996,
@@ -3091,7 +3177,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The demo reaches the adventure map, where clicking moves the hero, opens a treasure chest and collecting the gold updates the treasury.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/heroes-of-might-and-magic-iii.png"
         }
       ],
       "year": 1999,
@@ -3138,7 +3225,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/hexen2_demo.png"
         }
       ],
       "year": 1997,
@@ -3183,7 +3271,8 @@
             "os": null,
             "date": "2026-11-16",
             "evidence": "scratch/runs/20261115-hitman-glide"
-          }
+          },
+          "screenshot": "screenshots/compat/hitman-codename-47.png"
         }
       ],
       "year": 2000,
@@ -3216,7 +3305,8 @@
           "status": "ingame",
           "statusDate": "2026-10-11",
           "works": "The demo installs, starts a single-player mission past the intro, and the Mothership can be selected on the battlefield with the mouse.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/homeworld.png"
         }
       ],
       "year": 1999,
@@ -3251,7 +3341,8 @@
           "statusDate": "2026-10-11",
           "works": "A new game starts from the title menu and the knight walks around the 3D street under keyboard control.",
           "issues": "Gameplay is CPU-heavy and may run slowly.",
-          "notTested": "Level completion and sound quality were not checked."
+          "notTested": "Level completion and sound quality were not checked.",
+          "screenshot": "screenshots/compat/hype-the-time-quest.png"
         }
       ],
       "year": 1999,
@@ -3275,7 +3366,8 @@
           "statusDate": "2026-09-29",
           "works": "From the original install, a character can be created, the first tavern area reached, the character walked around, and a quicksave written and reloaded.",
           "issues": "The chapter narration text is blank.",
-          "notTested": "Play from the original install has not yet been confirmed in the browser."
+          "notTested": "Play from the original install has not yet been confirmed in the browser.",
+          "screenshot": "screenshots/compat/icewind-dale.png"
         }
       ],
       "year": 2000,
@@ -3310,7 +3402,8 @@
           "status": "playable",
           "statusDate": "2026-09-03",
           "works": "The original installer runs, the title menu starts a game, and Harold moves on the tower with the arrow keys.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/icy-tower.png"
         }
       ],
       "year": 2001,
@@ -3336,7 +3429,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The 3D menu leads through the mission briefing into the first gun-turret phase, where the turret turns and fires, including with touch controls in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/incoming.png"
         }
       ],
       "year": 1998,
@@ -3359,7 +3453,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "In the browser the demo mission loads into the cockpit and the car drives and fires.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/interstate-76-arsenal.png"
         }
       ],
       "year": 1998,
@@ -3389,7 +3484,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The original installer runs, a new game starts on Level 1, and the paddle follows the mouse and launches the ball, at about 60 frames per second.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/jardinains.png"
         }
       ],
       "year": 2001,
@@ -3440,7 +3536,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/jazz-jackrabbit-2.png"
         }
       ],
       "year": 1998,
@@ -3482,7 +3579,8 @@
             "os": null,
             "date": "2026-10-14",
             "evidence": "scratch/runs/20261014-release-deploy"
-          }
+          },
+          "screenshot": "screenshots/apps/wep16_jezzball.png"
         }
       ],
       "year": 1992,
@@ -3551,7 +3649,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The main menu and first level work; Anne turns, walks and sidesteps, and the level also loads in the browser.",
-          "issues": "Running straight into crates can tip the camera over, possibly the game's own physics."
+          "issues": "Running straight into crates can tip the camera over, possibly the game's own physics.",
+          "screenshot": "screenshots/compat/jurassic-park-trespasser.png"
         }
       ],
       "year": 1998,
@@ -3575,7 +3674,8 @@
           "statusDate": "2026-10-11",
           "works": "The demo starts a new game from the menu, plays its intro cut-scene and lets you walk and turn in the first level.",
           "issues": "The first level takes a very long time to load.",
-          "notTested": "Combat and sound have not been checked."
+          "notTested": "Combat and sound have not been checked.",
+          "screenshot": "screenshots/compat/kingpin-life-of-crime.png"
         }
       ],
       "year": 1999,
@@ -3667,7 +3767,8 @@
             "multiplayer": "lobby",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/liquid-war-5.png"
         }
       ],
       "year": 1998,
@@ -3694,7 +3795,8 @@
           "status": "issues",
           "statusDate": "2026-10-11",
           "works": "The original installer completes, and a VS fight can be set up from the menus and played with movement and attacks.",
-          "issues": "Only a reduced set of three fighters fits in memory, and switching to fullscreen with Alt+Enter crashes the game, so use the page's fullscreen button."
+          "issues": "Only a reduced set of three fighters fits in memory, and switching to fullscreen with Alt+Enter crashes the game, so use the page's fullscreen button.",
+          "screenshot": "screenshots/compat/little-fighter-2.png"
         }
       ],
       "year": 1999,
@@ -3721,7 +3823,8 @@
           "statusDate": "2026-10-18",
           "works": "The game opens its tutorial board, and you can select a marble with the mouse and move it with the arrow keys.",
           "issues": "The game window is slightly larger than the screen, so its right and bottom edges are cut off.",
-          "notTested": "Sound is unchecked."
+          "notTested": "Sound is unchecked.",
+          "screenshot": "screenshots/compat/lmarbles.png"
         }
       ],
       "year": 2000,
@@ -3797,7 +3900,8 @@
             "multiplayer": null,
             "touchPlayable": true,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/marbles.png"
         }
       ],
       "year": 1998,
@@ -3849,7 +3953,8 @@
           "status": "fails",
           "statusDate": "2026-10-19",
           "works": "",
-          "issues": "The game stops during startup before opening a window because a bundled library needs system functions that are not available yet."
+          "issues": "The game stops during startup before opening a window because a bundled library needs system functions that are not available yet.",
+          "screenshot": "screenshots/compat/mad-bomber.png"
         }
       ],
       "year": 1999,
@@ -3899,7 +4004,8 @@
           "statusDate": "2026-10-11",
           "works": "The menu, a new game, the intro and the tutorial level render and respond to keyboard and mouse in the browser.",
           "issues": "Skipping the long intro is unreliable from run to run.",
-          "notTested": "Jumping has not been seen working in play."
+          "notTested": "Jumping has not been seen working in play.",
+          "screenshot": "screenshots/compat/mdk2.png"
         }
       ],
       "year": 2000,
@@ -3932,7 +4038,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "You can create a pilot, go through Instant Action and deploy into a mission with the cockpit view running.",
-          "issues": "In the browser the mission runs at only about five frames per second."
+          "issues": "In the browser the mission runs at only about five frames per second.",
+          "screenshot": "screenshots/compat/mechwarrior-3.png"
         }
       ],
       "year": 1999,
@@ -3956,7 +4063,8 @@
           "statusDate": "",
           "works": "The player starts and opens its main window.",
           "issues": null,
-          "notTested": "Playing media has not been checked."
+          "notTested": "Playing media has not been checked.",
+          "screenshot": "screenshots/compat/media-player.png"
         }
       ],
       "year": 1998,
@@ -3980,7 +4088,8 @@
           "statusDate": "2026-10-12",
           "works": "The main menu, new game and difficulty screens work and the first level plays with keyboard and on-screen touch controls in the browser.",
           "issues": "The game reports it cannot read the audio CD, so music is missing.",
-          "notTested": "Speed has not been measured."
+          "notTested": "Speed has not been measured.",
+          "screenshot": "screenshots/compat/messiah.png"
         }
       ],
       "year": 2000,
@@ -4043,7 +4152,8 @@
           "statusDate": "2026-10-11",
           "works": "All seven 3D screensavers draw their animated scenes, including lighting, textures and translucent shadows.",
           "issues": "Organic Art spends most of its time loading the next scene.",
-          "notTested": "The browser's hardware-accelerated mode has not been rechecked since September."
+          "notTested": "The browser's hardware-accelerated mode has not been rechecked since September.",
+          "screenshot": "screenshots/compat/microsoft-plus-98-direct3d-screensavers.png"
         }
       ],
       "year": 1998,
@@ -4069,7 +4179,9 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "All four screensavers show their photo slideshows with slides and crossfades, both from the command line and in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/microsoft-plus-98-directanimation-theme-screensavers.png",
+          "screenshotEdition": "Travel theme"
         }
       ],
       "year": 1998,
@@ -4098,7 +4210,9 @@
           "status": "starts",
           "statusDate": "",
           "works": "The savers start and show their background picture.",
-          "issues": "The animated 3D scene is never drawn, so the picture stays still."
+          "issues": "The animated 3D scene is never drawn, so the picture stays still.",
+          "screenshot": "screenshots/compat/microsoft-plus-98-organic-art-screensavers.png",
+          "screenshotEdition": "Sci-Fi theme"
         }
       ],
       "year": 1998,
@@ -4121,7 +4235,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The menus work and a Quick Race in Chicago can be started and driven with the mouse to the first checkpoint.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/midtown-madness.png"
         }
       ],
       "year": 1999,
@@ -4188,7 +4303,9 @@
           "works": "Moorhuhn 1, 2 and Winter Edition reach a shooting round in the browser, and aimed shots score points.",
           "issues": "",
           "version": "1.0",
-          "source": "Phenomedia promotional freeware (2000-05-02 files)"
+          "source": "Phenomedia promotional freeware (2000-05-02 files)",
+          "screenshot": "screenshots/compat/moorhuhn.png",
+          "screenshotEdition": "Moorhuhn Winter"
         }
       ],
       "year": 1999,
@@ -4212,7 +4329,8 @@
           "statusDate": "2026-10-13",
           "works": "Starts, takes a player name (including Backspace), walks through the menus and loads the Stunt Quarry race with rider, terrain and HUD drawn.",
           "issues": "Loading the race takes about a minute.",
-          "notTested": "Riding the bike during a race has not been checked yet."
+          "notTested": "Riding the bike during a race has not been checked yet.",
+          "screenshot": "screenshots/compat/motocross-madness.png"
         }
       ],
       "year": 1998,
@@ -4235,7 +4353,8 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "Both the demo and the retail CD reach a 3D level where units can be selected and moved, with music and in-level sound, running at the game's 30 frames per second cap.",
-          "issues": "Key and mouse presses have to be held for a moment to register."
+          "issues": "Key and mouse presses have to be held for a moment to register.",
+          "screenshot": "screenshots/compat/myth-the-fallen-lords.png"
         }
       ],
       "year": 1997,
@@ -4268,7 +4387,8 @@
             "os": null,
             "date": "2026-11-16",
             "evidence": "scratch/runs/20261115-nfs2se-black"
-          }
+          },
+          "screenshot": "screenshots/apps/nfs2se_glide_demo.png"
         }
       ],
       "year": 1998,
@@ -4301,7 +4421,8 @@
             "os": null,
             "date": "2026-10-20",
             "evidence": "scratch/runs/20261020-nfs3-pool-webgl-verified"
-          }
+          },
+          "screenshot": "screenshots/apps/nfs3_glide_demo.png"
         }
       ],
       "kind": "game"
@@ -4319,7 +4440,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A new character starts in the tiled dungeon, walks with the number keys, picks up items and turns advance.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/nethack.png"
         }
       ],
       "year": 1987,
@@ -4379,7 +4501,8 @@
           "status": "playable",
           "statusDate": "2026-10-12",
           "works": "Chapter 6 loads; the player can walk, draw a weapon and fire with keyboard or on-screen touch controls, and brightness keys work.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/nocturne.png"
         }
       ],
       "year": 1999,
@@ -4402,7 +4525,8 @@
           "status": "playable",
           "statusDate": "2026-10-13",
           "works": "Through the menus a local network game can be hosted on the Bunker map, and the Conjurer moves around the arena with the mouse.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/nox.png"
         }
       ],
       "year": 2000,
@@ -4431,7 +4555,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The demo installs from its original package, reaches the animated menu, and Abe can be walked through the first RuptureFarms rooms with the keyboard, including in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/oddworld-abes-oddysee.png"
         }
       ],
       "year": 1997,
@@ -4468,7 +4593,8 @@
           "status": "menus",
           "statusDate": "2026-10-11",
           "works": "Shows the Bungie intro and the fully drawn main menu in the browser.",
-          "issues": "Starting a new game crashes while the level loads."
+          "issues": "Starting a new game crashes while the level loads.",
+          "screenshot": "screenshots/compat/oni.png"
         }
       ],
       "year": 2001,
@@ -4491,7 +4617,8 @@
           "status": "playable",
           "statusDate": "2026-10-12",
           "works": "The demo world renders and Cutter walks around with the arrow keys or the on-screen touch pad in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/outcast.png"
         }
       ],
       "year": 1999,
@@ -4538,7 +4665,8 @@
           "status": "issues",
           "statusDate": "2026-10-11",
           "works": "Reaches the main menu, briefing and loadout, and launches a single mission where the marine moves under player control; sound effects play.",
-          "issues": "A CD-audio error box appears at start and must be cancelled, so there is no CD music."
+          "issues": "A CD-audio error box appears at start and must be cancelled, so there is no CD music.",
+          "screenshot": "screenshots/compat/outwars.png"
         }
       ],
       "year": 1998,
@@ -4588,7 +4716,8 @@
           "status": "playable",
           "statusDate": "2026-09-19",
           "works": "Drawing, flood fill, airbrush, brushes and the tool and color boxes work, including hiding and showing the docked toolbars.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/mspaint98.png"
         }
       ],
       "year": 1998,
@@ -4611,7 +4740,8 @@
           "status": "playable",
           "statusDate": "2026-09-22",
           "works": "The chessboard draws, a piece can be dragged to make a move, and the engine replies.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/pawn.png"
         }
       ],
       "year": 2011,
@@ -4637,7 +4767,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The demo campaign starts from the title menu, and building roads and housing by dragging works in the browser, with immigrants moving in and the population growing.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/pharaoh.png"
         }
       ],
       "year": 1999,
@@ -4671,7 +4802,8 @@
           "status": "issues",
           "statusDate": "2026-09-15",
           "works": "The original installer runs, and the game reaches Target Practice, where firing a shot works and sound effects play.",
-          "issues": "The music does not play."
+          "issues": "The music does not play.",
+          "screenshot": "screenshots/compat/pocket-tanks.png"
         }
       ],
       "year": 2001,
@@ -4705,7 +4837,8 @@
           "statusDate": "2026-10-06",
           "works": "From the main menu a new game starts, and after the opening flyby the player controls the level and can rotate the camera.",
           "issues": "A leftover mouse cursor stays in the corner of the menu.",
-          "notTested": "Sound, the browser version and a full level have not been checked."
+          "notTested": "Sound, the browser version and a full level have not been checked.",
+          "screenshot": "screenshots/compat/populous-the-beginning.png"
         }
       ],
       "year": 1998,
@@ -4738,7 +4871,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A game deals, and clicking a matching pair removes both cards and updates the score.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/pyramid.png"
         }
       ],
       "year": 2000,
@@ -4784,7 +4918,8 @@
             "multiplayer": "works",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/quake2_demo.png"
         }
       ],
       "year": 1997,
@@ -4836,7 +4971,8 @@
             "multiplayer": "works",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/quake3_demo.png"
         }
       ],
       "year": 1999,
@@ -4870,7 +5006,8 @@
           "statusDate": "2026-10-12",
           "works": "A new game starts, the opening dialogue can be clicked through, and selecting and moving the wizard works with both mouse and touch in the browser.",
           "issues": null,
-          "notTested": "Sound, speed and combat have not been checked."
+          "notTested": "Sound, speed and combat have not been checked.",
+          "screenshot": "screenshots/compat/rage-of-mages.png"
         }
       ],
       "year": 1998,
@@ -4900,7 +5037,8 @@
           "statusDate": "2026-10-12",
           "works": "A new game starts, and selecting a character and ordering it to move works with both mouse and touch in the browser.",
           "issues": null,
-          "notTested": "Sound, speed and combat have not been checked."
+          "notTested": "Sound, speed and combat have not been checked.",
+          "screenshot": "screenshots/compat/rage-of-mages-ii-necromancer.png"
         }
       ],
       "year": 1999,
@@ -5051,7 +5189,8 @@
           "statusDate": "2026-10-11",
           "works": "A new game reaches the sewer level, where walking, turning and firing work from both keyboard and browser touch controls.",
           "issues": null,
-          "notTested": "Sound, mouse look and the other renderers have not been checked."
+          "notTested": "Sound, mouse look and the other renderers have not been checked.",
+          "screenshot": "screenshots/compat/requiem-avenging-angel.png"
         }
       ],
       "year": 1999,
@@ -5084,7 +5223,8 @@
           "status": "playable",
           "statusDate": "2026-10-09",
           "works": "In the browser a vehicle deploys and drives across the terrain with correct colours, and sound plays.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/return-fire.png"
         }
       ],
       "year": 1996,
@@ -5107,7 +5247,8 @@
           "status": "playable",
           "statusDate": "2026-09-29",
           "works": "Round 1-1 plays in the browser: the mouse moves the shield, a click launches the ball, and bricks break for points.",
-          "issues": "The first start is slow while the game unpacks its assets."
+          "issues": "The first start is slow while the game unpacks its assets.",
+          "screenshot": "screenshots/compat/ricochet-xtreme.png"
         }
       ],
       "year": 2001,
@@ -5147,7 +5288,8 @@
             "multiplayer": null,
             "touchPlayable": true,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/wep16_rodent.png"
         }
       ],
       "year": 1991,
@@ -5192,7 +5334,8 @@
           "status": "playable",
           "statusDate": "2026-10-11",
           "works": "The setup screen launches the game; menus, car and track selection work, and a race was driven at full speed with the keyboard.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/rollcage.png"
         }
       ],
       "year": 1999,
@@ -5215,7 +5358,8 @@
           "status": "playable",
           "statusDate": "2026-10-15",
           "works": "The title park and the Forest Frontiers scenario load in the browser; the park simulates and the construction panels open from the toolbar.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/rollercoaster-tycoon.png"
         }
       ],
       "year": 1999,
@@ -5271,7 +5415,8 @@
           "status": "ingame",
           "statusDate": "2026-10-13",
           "works": "The main menu works, the first tutorial world loads, and the wizard walks forward when W is held.",
-          "issues": "Only forward movement in the tutorial has been checked; not yet set up as a ready-to-launch app."
+          "issues": "Only forward movement in the tutorial has been checked; not yet set up as a ready-to-launch app.",
+          "screenshot": "screenshots/compat/sacrifice.png"
         }
       ],
       "year": 2000,
@@ -5335,7 +5480,8 @@
             "os": null,
             "date": "2026-10-15",
             "evidence": "scratch/runs/20261015-sam-local-gpu"
-          }
+          },
+          "screenshot": "screenshots/compat/serious-sam-the-first-encounter.png"
         }
       ],
       "year": 2001,
@@ -5396,7 +5542,8 @@
           "statusDate": "2026-10-11",
           "works": "Main menu, new game and the first mission load; the mech walks forward and takes enemy fire.",
           "issues": "Very slow: reaching and playing the first mission takes many minutes; starting through the demo's own launcher stalls on the splash.",
-          "notTested": "Firing and mouse look have not been tested."
+          "notTested": "Firing and mouse look have not been tested.",
+          "screenshot": "screenshots/compat/shogo-mobile-armor-division.png"
         }
       ],
       "year": 1998,
@@ -5438,7 +5585,8 @@
           "status": "issues",
           "statusDate": "",
           "works": "The Windows 95 CD with the official v4 patch runs in the browser through Quick Start, base founding and full turns on the map.",
-          "issues": "End-of-turn processing is slow, with multi-second pauses and only a few screen updates per second while the turn runs."
+          "issues": "End-of-turn processing is slow, with multi-second pauses and only a few screen updates per second while the turn runs.",
+          "screenshot": "screenshots/compat/sid-meiers-alpha-centauri.png"
         }
       ],
       "year": 1999,
@@ -5481,7 +5629,8 @@
             "multiplayer": "lobby",
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/sid-meiers-civilization-ii-multiplayer-gold-edition.png"
         }
       ],
       "year": 1998,
@@ -5515,7 +5664,8 @@
             "os": "macOS",
             "date": "2026-10-02",
             "evidence": "scratch/runs/20261001-pirates-worker-sailing-after"
-          }
+          },
+          "screenshot": "screenshots/compat/sid-meiers-pirates.png"
         }
       ],
       "year": 2004,
@@ -5612,7 +5762,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/apps/simcity2000_demo.png"
         }
       ],
       "year": 1993,
@@ -5699,7 +5850,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "Skiing by mouse, F2 for a new game and the 'f' speed key all work, at about 20 frames per second in Chrome.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/ski32.png"
         },
         {
           "note": "wep16-ski",
@@ -5710,7 +5862,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The skier heads downhill with the arrow keys, the scenery scrolls, and the slalom timer runs when the course is entered.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/skifree.png"
         }
       ],
       "year": 1991,
@@ -5734,7 +5887,8 @@
           "statusDate": "",
           "works": "Reaches the front-end menu.",
           "issues": "An intermittent 'AudBuffer error in lock' message box can appear.",
-          "notTested": "Gameplay has not been verified."
+          "notTested": "Gameplay has not been verified.",
+          "screenshot": "screenshots/compat/slave-zero.png"
         }
       ],
       "year": 1999,
@@ -5768,7 +5922,8 @@
           "status": "playable",
           "statusDate": "",
           "works": "The original installer runs to completion, and a Medium board can be played with the mouse, with sound effects.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/snood.png"
         }
       ],
       "year": 1999,
@@ -5802,7 +5957,8 @@
           "statusDate": "",
           "works": "The first demo map loads after its intro, and the player walks forward in first person, also in the browser.",
           "issues": "Slow to start: about five minutes from launch to first person in the browser.",
-          "notTested": "Combat has not been tested."
+          "notTested": "Combat has not been tested.",
+          "screenshot": "screenshots/compat/soldier-of-fortune.png"
         }
       ],
       "year": 2000,
@@ -5831,7 +5987,9 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "Cards deal and can be dragged between columns, and the game timer keeps correct time.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/solitaire.png",
+          "screenshotEdition": "Windows 98 Solitaire (16-bit)"
         },
         {
           "note": "solitaire",
@@ -5851,7 +6009,9 @@
             "os": "iOS 17.6.1",
             "date": null,
             "evidence": "docs/re-notes/solitaire.md"
-          }
+          },
+          "screenshot": "screenshots/apps/sol.png",
+          "screenshotEdition": "Entertainment Pack Solitaire (32-bit)"
         }
       ],
       "year": 1990,
@@ -5922,7 +6082,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/starcraft.png"
         }
       ],
       "year": 1998,
@@ -6011,7 +6172,8 @@
           "statusDate": "2026-10-11",
           "works": "The game reaches the training level and the player walks with W, also in the browser.",
           "issues": null,
-          "notTested": "Sound has not been verified."
+          "notTested": "Sound has not been verified.",
+          "screenshot": "screenshots/compat/system-shock-2.png"
         }
       ],
       "year": 1999,
@@ -6045,7 +6207,8 @@
           "statusDate": "2026-10-11",
           "works": "Menus, pilot creation, the intro, the starbase and ship launch work, and the training flight begins.",
           "issues": "The game's 800x600 menu setting makes clicks miss, so the app uses 640x480.",
-          "notTested": "Flying the ship has not been tested."
+          "notTested": "Flying the ship has not been tested.",
+          "screenshot": "screenshots/compat/tachyon-the-fringe.png"
         }
       ],
       "year": 2000,
@@ -6078,7 +6241,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A game deals, matching tile pairs are removed by clicking, and Autoplay works.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/taipei.png"
         }
       ],
       "year": 1990,
@@ -6123,7 +6287,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "Two players can play a match over the virtual network, and the arrow keys and Space control the falling pieces.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/tetrinet.png"
         }
       ],
       "year": 1997,
@@ -6149,7 +6314,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A game starts with F2, pieces fall, and Down drops them.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/tetris-for-windows.png"
         }
       ],
       "year": 1990,
@@ -6173,7 +6339,8 @@
           "statusDate": "2026-10-10",
           "works": "The launcher shows its artwork and menu, and in the game Guybrush walks where you click, the inventory chest opens and the verb coin appears.",
           "issues": null,
-          "notTested": "Using verbs and finishing the demo's puzzle have not been verified."
+          "notTested": "Using verbs and finishing the demo's puzzle have not been verified.",
+          "screenshot": "screenshots/compat/the-curse-of-monkey-island.png"
         }
       ],
       "year": 1997,
@@ -6241,7 +6408,8 @@
           "statusDate": "2026-10-05",
           "works": "In the browser it reaches the title, starts a new game, accepts a character name and lets you walk forward and back on the prison ship.",
           "issues": "It needs your own disc, extra memory and a long load.",
-          "notTested": "Play beyond the first moves has not been checked."
+          "notTested": "Play beyond the first moves has not been checked.",
+          "screenshot": "screenshots/compat/the-elder-scrolls-iii-morrowind.png"
         }
       ],
       "year": 2002,
@@ -6336,7 +6504,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/thief-ii-the-metal-age.png"
         }
       ],
       "year": 2000,
@@ -6369,7 +6538,8 @@
           "status": "issues",
           "statusDate": "2026-10-10",
           "works": "Balls drop into columns by drag and drop, two-player games work, and the computer takes its turn.",
-          "issues": "The game's sound effects do not play."
+          "issues": "The game's sound effects do not play.",
+          "screenshot": "screenshots/compat/tic-tac-drop.png"
         }
       ],
       "year": 1992,
@@ -6427,7 +6597,8 @@
             "os": null,
             "date": "2026-11-14",
             "evidence": "scratch/runs/20261114-tr-perf"
-          }
+          },
+          "screenshot": "screenshots/compat/tomb-raider-ii.png"
         }
       ],
       "year": 1997,
@@ -6464,7 +6635,8 @@
           "status": "issues",
           "statusDate": "2026-10-06",
           "works": "The setup dialogs, title ring and Jungle level work, also in the browser, and Lara runs forward.",
-          "issues": "The passport menu pages draw without textures, and the loading picture lingers over the start of the level."
+          "issues": "The passport menu pages draw without textures, and the loading picture lingers over the start of the level.",
+          "screenshot": "screenshots/compat/tomb-raider-iii-adventures-of-lara-croft.png"
         }
       ],
       "year": 1998,
@@ -6519,7 +6691,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/tony-hawks-pro-skater-2.png"
         }
       ],
       "year": 2000,
@@ -6542,7 +6715,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The original installer runs, the first Arm campaign mission starts, and units can be selected and ordered to move.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/total-annihilation.png"
         }
       ],
       "year": 1997,
@@ -6600,7 +6774,8 @@
           "statusDate": "2026-10-11",
           "works": "With Direct3D chosen in the demo's video settings, New Game starts and the player moves, also in the browser.",
           "issues": "The default Glide video setting does not work.",
-          "notTested": "Sound and frame rate have not been checked."
+          "notTested": "Sound and frame rate have not been checked.",
+          "screenshot": "screenshots/compat/turok-2-seeds-of-evil.png"
         }
       ],
       "year": 1998,
@@ -6633,7 +6808,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "The pyramid deals in the right place, and clicking a card moves it to the discard pile and updates the score.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/tuts-tomb.png"
         }
       ],
       "year": 1991,
@@ -6691,7 +6867,9 @@
           "statusDate": "2026-10-13",
           "works": "Unreal Tournament (1999) plays a practice match with walking and mouse look, UT2004 reaches a DeathMatch with the player spawned, and Unreal shows its title flyby.",
           "issues": "UT2003 currently fails to start its renderer.",
-          "notTested": "Sound and the browser are largely unchecked."
+          "notTested": "Sound and the browser are largely unchecked.",
+          "screenshot": "screenshots/compat/unreal-and-unreal-tournament.png",
+          "screenshotEdition": "Unreal Tournament 348 demo"
         }
       ],
       "year": 1998,
@@ -6821,7 +6999,8 @@
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
-          }
+          },
+          "screenshot": "screenshots/compat/warcraft-iii-reign-of-chaos.png"
         }
       ],
       "year": 2002,
@@ -6907,7 +7086,8 @@
           "status": "playable",
           "statusDate": "2026-10-06",
           "works": "The chessboard opens, a human move is accepted and GNU Chess replies, also in the browser.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/winboard.png"
         }
       ],
       "year": 2003,
@@ -6956,7 +7136,8 @@
           "status": "playable",
           "statusDate": "2026-10-10",
           "works": "A round starts, letters can be clicked to spell a word, valid words are accepted and invalid ones rejected, and pause works.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/apps/cwordzap.png"
         }
       ],
       "developer": "Michael F. C. Crick",
@@ -6981,7 +7162,8 @@
           "status": "playable",
           "statusDate": "",
           "works": "The original installer runs, a two-player match starts, and the worm walks with the arrow keys, with sound effects.",
-          "issues": ""
+          "issues": "",
+          "screenshot": "screenshots/compat/worms-2.png"
         }
       ],
       "year": 1997,
@@ -7011,7 +7193,8 @@
           "statusDate": "2026-10-13",
           "works": "Menus and a Quick Game against the computer work, and on the player's turn the worm aims with the arrow keys.",
           "issues": null,
-          "notTested": "Walking, firing and a full match have not been tested yet."
+          "notTested": "Walking, firing and a full match have not been tested yet.",
+          "screenshot": "screenshots/compat/worms-armageddon.png"
         }
       ],
       "year": 1999,
@@ -7045,7 +7228,8 @@
           "statusDate": "2026-10-10",
           "works": "Adventure level 1-1 starts, aiming follows the mouse, and shots pop matching balls for points.",
           "issues": "",
-          "source": "Reflexive archived Windows build"
+          "source": "Reflexive archived Windows build",
+          "screenshot": "screenshots/compat/zuma-deluxe.png"
         }
       ],
       "kind": "game"

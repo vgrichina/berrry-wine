@@ -180,7 +180,17 @@ function ogCard(shotFile, outFile) {
   return { from: `${shot.width}x${shot.height}`, placed: `${img.width}x${img.height}`, kind: windowed ? "desktop" : "game" };
 }
 
-module.exports = { ogCard, W, H };
+function thumbnail(shotFile, outFile) {
+  const shot = PNG.sync.read(fs.readFileSync(shotFile));
+  const scale = Math.min(1, 160 / shot.width, 120 / shot.height);
+  const width = Math.max(1, Math.round(shot.width * scale));
+  const height = Math.max(1, Math.round(shot.height * scale));
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.writeFileSync(outFile, PNG.sync.write(downscale(shot, width, height), { colorType: 2 }));
+  return { width, height };
+}
+
+module.exports = { ogCard, thumbnail, W, H };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
