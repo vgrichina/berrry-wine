@@ -76,3 +76,13 @@ No qualified `d3d-null` recipe is published. Preserve the concrete original fail
 No qualified `gl-null` recipe is published. Preserve the concrete original failure in the run; prepared jobs or incomplete prefixes are not corpus entries.
 
 See [dated findings](../../../../re-notes/ut348-tier-a-fresh-6908-20261216.md) for all actual gates, the disqualified extra software capture, tests, and limits. Git supplies production sources at the pinned commit. Retain the selected named PNGs, unique module/input/snapshot/WARP bytes, their raw logs and `retained-artifacts.json`; do not bundle source trees or game media. No old6644 state, producer or layout proof is promoted.
+
+The [6924 recorder-contract recovery note](../recorder-contract-6924/README.md)
+documents a separate diagnosis of the original strict MARK1200 failure.
+The original records remain immutable and unqualified. The two byte-identical
+SOFTWARE frame comparisons remain visible evidence only; neither substitutes
+for a successful strict NULL replay or earns a performance recipe.
+6924 retained a concrete negative: D3D's new byte diagnostic isolates the late
+clock byte, but its proposed old-RED test failed for a different observer-view
+reason; GL full byte diagnosis was withdrawn before admission. No recorder
+change, fresh repair qualification or qualified recipe resulted.
