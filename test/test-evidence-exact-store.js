@@ -55,6 +55,46 @@ async function main() {
     assert(compared.everyByteCompared && E.equal(compared, pin(target)) && compared.close.actualAwaitedClose);
     await assert.rejects(C.compare(store, t.recipeFile, Readable.from([target.subarray(0, target.length - 1)])), /comparison/);
     assert(!fs.existsSync(root + '/store/work/active'));
+    if (typeof zlib.createZstdDecompress === 'function') {
+      const historicalManifest = fs.readFileSync(root + '/store/store.json');
+      const memoryOptions = { ...options, decoder: 'memory', decoderMemoryBytes: 200 * 1048576 };
+      const memory = E.Store.open(root + '/store', memoryOptions);
+      const writeStream = fs.createWriteStream;
+      fs.createWriteStream = (file, ...args) => {
+        assert(!String(file).endsWith('/base.raw'), 'memory review must never materialize a base');
+        return writeStream(file, ...args);
+      };
+      try {
+        const result = await C.compare(memory, t.recipeFile, Readable.from([target]));
+        assert(result.everyByteCompared && result.close.pipelineJoined && result.close.decoderClosed && result.close.inputClosed && result.close.readableEOF);
+        assert.equal(result.close.dictionaryBytes, base.length);
+        assert.equal(memory.baseReservation(r), 0);
+        assert.equal(store.baseReservation(r), base.length, 'legacy reservation unchanged');
+        assert.equal(result.close.reservedBytes, 128 * 1048576 + 16 * E.HWM + 2 * base.length);
+        const newPath = root + '/memory-recovered';
+        assert((await memory.recover(t.recipeFile, newPath)).actualNewPath);
+        assert.deepEqual(fs.readFileSync(newPath), target); fs.unlinkSync(newPath);
+        await assert.rejects(C.consume(memory, t.recipeFile, () => { throw Error('memory consumer interrupted'); }), /memory consumer interrupted/);
+        await assert.rejects(C.compare(memory, t.recipeFile, Readable.from([target.subarray(1)])), /comparison/);
+        const lowMemory = E.Store.open(root + '/store', { ...memoryOptions, decoderMemoryBytes: 1 });
+        await assert.rejects(C.consume(lowMemory, t.recipeFile), /decoder memory budget/);
+        const cap = memory.options.totalCap;
+        memory.options.totalCap = E.allocated(root) + memory.options.reserveBytes + 1;
+        await assert.rejects(C.consume(memory, t.recipeFile), /TOTAL/);
+        memory.options.totalCap = cap;
+        const minimum = memory.options.minimumFreeBytes;
+        memory.options.minimumFreeBytes = Number.MAX_SAFE_INTEGER;
+        await assert.rejects(C.consume(memory, t.recipeFile), /owner disk floor/);
+        memory.options.minimumFreeBytes = minimum;
+        // A held sink is aborted and all streams are joined on the finite deadline.
+        const timed = E.Store.open(root + '/store', { ...memoryOptions, timeoutMs: 20 });
+        await assert.rejects(C.consume(timed, t.recipeFile, () => new Promise(() => {})), /abort/i);
+        assert(!fs.existsSync(root + '/store/work/active'));
+      } finally { fs.createWriteStream = writeStream; }
+      assert.deepEqual(fs.readFileSync(root + '/store/store.json'), historicalManifest);
+      assert.throws(() => E.Store.open(root + '/store', { ...memoryOptions, decoderMemoryBytes: Infinity }), /bounded Node/);
+      assert.throws(() => E.Store.open(root + '/store', { ...memoryOptions, decoder: 'unknown' }), /decoder/);
+    }
     const out = await store.recover(t.recipeFile, root + '/output'); assert.deepEqual(fs.readFileSync(out.path), target);
     assert(out.close.actualAwaitedClose && out.close.stdoutEOF && out.close.stderrEOF);
     fs.unlinkSync(out.path);
@@ -82,6 +122,11 @@ async function main() {
     const gz2 = zlib.gzipSync(Buffer.concat([Buffer.from('native-prefix'), binary]), { level: 6 });
     const g2 = await store.ingest(open(gz2), pin(gz2), { group: 'native', gzip: true, provenance: { authored: true } });
     await store.recover(g2.recipeFile, root + '/native'); assert.deepEqual(fs.readFileSync(root + '/native'), gz2); fs.unlinkSync(root + '/native');
+    if (typeof zlib.createZstdDecompress === 'function') {
+      const memory = E.Store.open(root + '/store', { ...options, decoder: 'memory', decoderMemoryBytes: 200 * 1048576 });
+      assert.deepEqual((await C.read(memory, g2.recipeFile)).data, gz2);
+      await C.compare(memory, g2.recipeFile, Readable.from([gz2]));
+    }
     // A failed native first pass must not strand an ambiguous object. A fresh
     // attempt reopens the complete source and proves its exact original bytes.
     const retry = zlib.gzipSync(Buffer.concat([Buffer.from('retry-native'), binary]), { level: 6 });
@@ -108,10 +153,12 @@ async function main() {
     assert.equal(fs.readFileSync(root + '/keep', 'utf8'), 'peer');
     const basePath = root + '/store/bases/' + r.base.id + '.json', baseBytes = fs.readFileSync(basePath);
     fs.chmodSync(basePath, 0o600); fs.writeFileSync(basePath, JSON.stringify({ object: '0'.repeat(64), raw: r.base.raw }));
+    if (typeof zlib.createZstdDecompress === 'function') await assert.rejects(C.consume(E.Store.open(root + '/store', { ...options, decoder: 'memory', decoderMemoryBytes: 200 * 1048576 }), t.recipeFile), /wrong base/);
     await assert.rejects(store.verify(t.recipeFile), /wrong base/); fs.writeFileSync(basePath, baseBytes);
     const payload = path.dirname(t.recipeFile) + '/payload.zst', saved = fs.readFileSync(payload);
     fs.chmodSync(payload, 0o600);
     fs.writeFileSync(payload, saved.subarray(0, saved.length - 1));
+    if (typeof zlib.createZstdDecompress === 'function') await assert.rejects(C.consume(E.Store.open(root + '/store', { ...options, decoder: 'memory', decoderMemoryBytes: 200 * 1048576 }), t.recipeFile), /corruption/);
     await assert.rejects(store.verify(t.recipeFile), /corruption/); fs.writeFileSync(payload, saved);
     const manifestBytes = fs.readFileSync(t.recipeFile), wrong = JSON.parse(manifestBytes); wrong.raw.sha256 = '0'.repeat(64);
     fs.chmodSync(t.recipeFile, 0o600); fs.writeFileSync(t.recipeFile, JSON.stringify(wrong));
@@ -119,6 +166,13 @@ async function main() {
     // Correctly repinned truncation reaches the actual decoder and fails there.
     const cut = saved.subarray(0, saved.length - 1), truncated = JSON.parse(manifestBytes); truncated.payload = pin(cut);
     fs.writeFileSync(payload, cut); fs.writeFileSync(t.recipeFile, JSON.stringify(truncated));
+    if (typeof zlib.createZstdDecompress === 'function') {
+      const memory = E.Store.open(root + '/store', { ...options, decoder: 'memory', decoderMemoryBytes: 200 * 1048576 });
+      await assert.rejects(C.consume(memory, t.recipeFile));
+      await assert.rejects(memory.recover(t.recipeFile, root + '/partial-memory'));
+      assert(!fs.existsSync(root + '/partial-memory'));
+      assert(!fs.existsSync(root + '/store/work/active'));
+    }
     await assert.rejects(store.verify(t.recipeFile)); fs.writeFileSync(payload, saved); fs.writeFileSync(t.recipeFile, manifestBytes);
     const before = store.check(), originalCap = store.options.totalCap; store.options.totalCap = before.used + store.options.reserveBytes + 1;
     await assert.rejects(store.recover(t.recipeFile, root + '/overflow'), /TOTAL/); assert(!fs.existsSync(root + '/overflow'));

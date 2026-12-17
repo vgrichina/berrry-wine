@@ -2,14 +2,18 @@
 
 // Literal evidence transport. JSON is opaque bytes. Gzip is an optional,
 // independently proved reversible transform, never a normalization policy.
+// Review-only opt-in: decoder:'memory', decoderMemoryBytes:<finite budget>.
+// This needs Node's zstd dictionary API. Omission retains the CLI format/path;
+// compression and permanent independent base objects remain unchanged.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
 const { Readable, Transform, Writable } = require('node:stream');
-const { pipeline } = require('node:stream/promises');
+const { pipeline, finished } = require('node:stream/promises');
 const HWM = 65536, MAX = 32 * 1048576, LEVEL = 19;
+const WINDOW = 128 * 1048576, DECODER_BUFFERS = 16 * HWM;
 const equal = (a, b) => a && b && a.bytes === b.bytes && a.sha256 === b.sha256;
 const digest = () => crypto.createHash('sha256');
 function pin(p) {
@@ -110,6 +114,9 @@ class Store {
     if (!o || !Number.isSafeInteger(o.totalCap) || o.totalCap <= 0 || !Number.isSafeInteger(o.reserveBytes) || o.reserveBytes < HWM || o.reserveBytes >= o.totalCap ||
         !path.isAbsolute(o.scopeRoot) || !this.root.startsWith(path.resolve(o.scopeRoot) + '/') ||
         !Number.isSafeInteger(o.minimumFreeBytes) || o.minimumFreeBytes < 1500000000 || !Number.isSafeInteger(o.timeoutMs) || o.timeoutMs < 1 || o.timeoutMs > 60000) throw Error('finite scope/cap/floor/deadline required');
+    if (o.decoder !== undefined && !['cli', 'memory'].includes(o.decoder)) throw Error('decoder required');
+    if (o.decoder === 'memory' && (typeof zlib.createZstdDecompress !== 'function' ||
+        !Number.isSafeInteger(o.decoderMemoryBytes) || o.decoderMemoryBytes < 1 || o.decoderMemoryBytes > 512 * 1048576)) throw Error('bounded Node zstd decoder required');
   }
   static open(root, recoveryOptions) {
     const s = Object.create(Store.prototype); s.root = path.resolve(root);
@@ -156,7 +163,15 @@ class Store {
     if (r.base && (!/^[a-f0-9]{64}$/.test(r.base.id) || !equal(pin(r.base.raw), r.base.raw))) throw Error('base identity');
     return r;
   }
-  async baseFile(base, dir) {
+  baseReservation(r) { return this.options.decoder === 'memory' ? 0 : (r.base?.raw.bytes || 0); }
+  memoryReservation(r) {
+    // The native decoder copies the supplied dictionary. Keep one JS buffer,
+    // one native dictionary, a capped window, and bounded stream buffers.
+    const bytes = 2 * (r.base?.raw.bytes || 0) + WINDOW + DECODER_BUFFERS;
+    if (bytes > this.options.decoderMemoryBytes) throw Error('decoder memory budget');
+    return bytes;
+  }
+  async baseRecipe(base) {
     const file = this.root + '/bases/' + base.id + '.json';
     regular(file); if (fs.statSync(file).size > HWM) throw Error('base receipt bound');
     const b = JSON.parse(fs.readFileSync(file));
@@ -165,13 +180,55 @@ class Store {
     if (r.base || !equal(r.raw, base.raw)) throw Error('base must be permanent independent object');
     const payload = path.dirname(rfile) + '/payload.zst';
     if (!equal(await hash(payload), r.payload)) throw Error('base corruption');
+    return { r, payload };
+  }
+  async baseFile(base, dir) {
+    const { r, payload } = await this.baseRecipe(base);
     const dest = dir + '/base.raw';
     await command(['-q', '-d', '-c', '--memory=128MB', payload], null, this.writer(dest, r.raw), this.options.timeoutMs);
     sync(dest); return dest;
   }
+  async memoryDecode(payload, expected, dictionary, sink) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(Error('zstd deadline')), this.options.timeoutMs);
+    let input, decoder;
+    try {
+      decoder = zlib.createZstdDecompress({ dictionary, chunkSize: HWM,
+        params: { [zlib.constants.ZSTD_d_windowLogMax]: 27 } });
+      input = fs.createReadStream(payload, { highWaterMark: HWM });
+      await pipeline(input, decoder, meter(expected), ...sink, { signal: controller.signal });
+      // These are actual joined Node streams, not fabricated child/pipe EOFs.
+      return { decoder: 'node-zstd', node: process.version, zstd: process.versions.zstd,
+        windowLimitBytes: WINDOW, streamChunkBytes: HWM, pipelineJoined: true,
+        inputClosed: input.closed, decoderClosed: decoder.closed, readableEOF: decoder.readableEnded };
+    } finally {
+      clearTimeout(timer);
+      const streams = [input, decoder].filter(Boolean);
+      const joined = streams.map(s => finished(s, { cleanup: true }).catch(() => {}));
+      for (const s of streams) s.destroy();
+      await Promise.all(joined);
+    }
+  }
+  async decodeMemory(r, payload, sink) {
+    const reservedBytes = this.memoryReservation(r);
+    let dictionary;
+    if (r.base) {
+      const base = await this.baseRecipe(r.base);
+      dictionary = Buffer.allocUnsafe(base.r.raw.bytes); let offset = 0;
+      await this.memoryDecode(base.payload, base.r.raw, undefined, [new Writable({ highWaterMark: HWM,
+        write(b, enc, cb) { b.copy(dictionary, offset); offset += b.length; cb(); } })]);
+      if (offset !== dictionary.length) throw Error('base length');
+    }
+    const transforms = [];
+    if (r.transform === 'gzip6') transforms.push(zlib.createGzip({ level: 6, chunkSize: HWM }));
+    transforms.push(meter(r.pin), ...sink);
+    const close = await this.memoryDecode(payload, r.raw, dictionary, transforms);
+    return { ...close, reservedBytes, dictionaryBytes: dictionary?.length || 0 };
+  }
   async decode(recipeFile, dir, sink) {
     const r = this.recipe(recipeFile), payload = path.dirname(recipeFile) + '/payload.zst';
     if (!equal(await hash(payload), r.payload)) throw Error('payload corruption/identity');
+    if (this.options.decoder === 'memory') return this.decodeMemory(r, payload, sink);
     const base = r.base ? await this.baseFile(r.base, dir) : null;
     const transforms = [meter(r.raw)];
     if (r.transform === 'gzip6') transforms.push(zlib.createGzip({ level: 6 }));
@@ -186,7 +243,7 @@ class Store {
     if (!path.resolve(output).startsWith(this.options.scopeRoot + '/') || fs.realpathSync(path.dirname(output)) !== path.resolve(path.dirname(output)) || fs.existsSync(output)) throw Error('exclusive owned new output required');
     return this.exclusive(async dir => {
       try {
-        const r = this.recipe(recipeFile); this.check(r.pin.bytes + (r.base?.raw.bytes || 0) + HWM);
+        const r = this.recipe(recipeFile); this.check(r.pin.bytes + this.baseReservation(r) + HWM);
         const close = await this.decode(recipeFile, dir, this.writer(output, r.pin)); sync(output);
         if (!equal(await hash(output), r.pin)) throw Error('durable recovered identity');
         return { path: output, ...r.pin, actualNewPath: true, close };

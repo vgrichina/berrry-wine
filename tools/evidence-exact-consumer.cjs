@@ -10,7 +10,7 @@ const E = require('./evidence-exact-store.cjs');
 async function consume(store, recipeFile, write) {
   return store.exclusive(async dir => {
     const r = store.recipe(recipeFile);
-    store.check((r.base?.raw.bytes || 0) + E.HWM);
+    store.check(store.baseReservation(r) + E.HWM);
     const hash = crypto.createHash('sha256'); let bytes = 0;
     const sink = new Writable({ highWaterMark: E.HWM, write(b, enc, cb) {
       bytes += b.length;
