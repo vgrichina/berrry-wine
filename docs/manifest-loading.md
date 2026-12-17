@@ -33,8 +33,10 @@ on demand. Measured jobs request one low-priority chunk at a time. They let
 outstanding foreground HTTP ranges settle before starting another request.
 A guest read can start its own range immediately or join the same in-flight
 chunk, and can retry a failed speculative request. Stop aborts the warmup.
-Static whole-file providers and CLI local-file mounts keep their ordinary
-on-demand behavior for this hint.
+Static hosts only warm an archive if the list explicitly includes a range
+from zero to the exact file size. The same budget applies. One low-priority
+GET shares its result with guest reads. Split parts load serially. Partial
+hints on static hosts and CLI local-file mounts remain on demand.
 
 ## Auditing installed games
 

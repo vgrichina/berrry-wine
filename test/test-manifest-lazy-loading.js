@@ -211,3 +211,27 @@ test('a warmup rejects a whole response before reading the body', async () => {
   assert.equal(bodies,1,'on-demand whole-body compatibility is retained');
   assert.deepEqual([...cache.tryRead(0,4)],[11,22,33,44]);
 });
+
+test('static warmup shares a full GET with a racing read and skips partial hints', async () => {
+  const size = byteProvider.DEFAULT_CHUNK_SIZE + 17;
+  const calls = [];
+  let finish;
+  const {wine,vfs} = fixture((url,init) => {
+    calls.push([url,init.priority,init.headers?.Range]);
+    return new Promise(resolve => { finish = () => resolve({status:200,
+      arrayBuffer:async()=>new Uint8Array(size).fill(42).buffer}); });
+  });
+  const file = (url,end) => ({url,size,httpRange:true,preloadRanges:{
+    schemaVersion:1,size,when:'background',ranges:[[2,4],[0,end]]}});
+  await wine.loadFiles([file('partial',size-1),file('full',size)]);
+  assert.equal(calls.length,0);
+  const background = wine.startBackgroundAssets();
+  const cache = vfs.files.get('c:\\full')._provider;
+  const race = cache.fill(0,1);
+  assert.deepEqual(calls,[['full','low',undefined]]);
+  finish();
+  await race;
+  assert.equal((await background).completed,1);
+  assert.equal(cache.tryRead(size-1,1)[0],42);
+  assert.equal(calls.length,1);
+});
