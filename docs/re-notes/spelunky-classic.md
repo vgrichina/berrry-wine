@@ -4665,3 +4665,91 @@ No maintained code/test change or full build is claimed. Classic stays
 historical `game-preparation`; HD remains absent. Recovery/control recipes and
 exact missing proof are retained in the run. Box ID/state/expiry/stop receipt
 are null; protected modules, snapshots, recovery bases and peer WIP remain.
+
+## 2026-12-17 — CPU7248: retained-original source/ABI reuse blocker
+
+Run: `scratch/runs/spelunky-original-reuse-cpu-20261217T7248/`. SAME6984 remains
+**eligible and unapplied**; no semantic or measured CPU rejection was earned.
+This is Windows98 emulator CPU/memory compatibility/performance work only.
+Strict pull preceded work; no workers were spawned, peer WIP was edited,
+protected input was changed, or spent runtime endpoint was contacted.
+
+The concrete final6860 lead was authenticated rather than confused with the
+older top-level6860 module. All1,903 retained6984/7148/7184/7228 inventory
+entries and final6860's result-pinned evidence authenticate. Independent
+maintained grammar audits of the actual finalff8 control recordings pass
+Classic29400..29700/300 (301marks,3,477,335exports,6,367imports,4instances)
+and HD214550..240550/26000 (26,001marks,4,367,373exports,81,868imports,
+3instances), complete original FULL/hash and actualEND at EOF. Original
+source snapshots, host-only capsules, separate raw global/native records,
+FP99 receipts and all8 actual producer Worker exits/awaited joins/BOTH_EOF
+are pinned. This is authentication of earned6860 evidence, not fresh execution.
+
+The named sibling SHA`b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8`
+passes unchanged `Q.compatible` against6984 named control with sole8335.
+Actual compiler facts identify8335 as `$gl_sw_lod_sample`; SAME6984 changes
+14629, `$th_delphi_rtti`. Named sibling→candidate therefore changes8335+14629.
+But original `command.json`, WASNAP META and WARP pin the **unnamed** raw
+module SHA`11649e90405f0c425ab17327bc5cc9c1b7f18ce6e3ccbd99594d7702dfbe6b1f`
+and exact recorded twin
+SHA`36db6dd941a4166020d10cd1dfd9c3b53c989567e428eb32f87b6d4d6a24cb01`.
+The named sibling has identical code but additional identity metadata; it is
+not the recorded byte source and fails maintained snapshot source/schema checks.
+Original baseline identity follows the existing byte-equality branch, never
+`compatible(original,original)`.
+
+Exact failed invariants are retained in `structural-gates-v2.json` and
+`module-relationships-v2.json`. The maintained `loadInputs` prerequisite
+`prepareModuleBytes(originalBase).equals(originalTwin)` is **false**:
+current preparation adds1,852 actual immutable-cell read-only exports in section7.
+Original twin has7,003 cells but exports only5,151 mutable cells. The maintained
+read-only observation transform produces exactly the new prepared bytes; no
+immutable aliases were removed. Actual original raw→6984 C/V refuses for missing
+complete function/global identity names; direct twins refuse section7. Even
+read-only-observed original→prepared C/V still refuses missing identities.
+Across269 frozen original host paths, six current files differ: `host.js`,
+`lib/apps.js`, `lib/byte-provider.js`, `lib/cli-recorder.js`,
+`lib/snapshot/wasm-state.js`, `test/run.js`. This identifies concrete source,
+ABI and host-contract blockers, not a successful loadInputs/qualification.
+No new original, META remap, name insertion, index guess, hash/fingerprint
+rewrite, expected-state alteration or Q exception was attempted.
+
+The coordinator's H3-7200 lead was also implemented in fresh authored controls:
+exact SHA-authenticated binary proof omits only memory-independent LIGHT
+exports, all imports scan, every unproved export fully synchronizes512MiB
+**before consumption**, including unknown/nested consumers. Six authored
+controls pass: delegated retained alias, prewindow allocation, missing mapping
+endpoint, arena transient/persistent reuse/overflow, unknown host write and a
+deliberately rejected missing-import omission. Proof-unit positives/negatives
+and four existing focused recorder suites pass. These controls do not establish
+complete game lifetime coverage or a selective arena/clock write authority.
+
+On the actual CLOSED PARTIAL7184 census, this proof omits only1,090 of108,505
+exports;107,415 remain full-scanned, including71,786 `svc_flush` calls. The
+full512MiB596-call weighted authored sample records all1,195scans/12,546scan-ms
+versus conservative1,033/10,322; each sample joins all4 actual scanner Workers.
+These are local recorder instrumentation observations, not game performance,
+a whole-route fit estimate, or permission to spend another original. A useful
+bounded producer still needs more efficient, source/owner-bound complete
+consumer/writer authority for service-clock/render-arena/ring effects and
+conservative unknown-before-consume fallback with nested/lifetime/overflow
+controls. No unsupported ranges-heavy, pure-import trust or guessed arena
+range was adopted. The7228 negatives remain intact.
+
+Ordinary own caller errors remain oldRED: native HOST-only containers were
+mistakenly read as META/GLOB; one H3 inventory lookup used a basename; a focused
+command used `.js` for the historical `.cjs` mark-sync test. Fresh finite
+scopes repair the callers, preserve original failed outputs and reuse no stale
+endpoints. Preliminary read-only display/probe errors are described honestly
+in `metadata-probe-errata.json` and `preparation.json`.
+
+No new original/C/V game qualification, actual game LF/hotTF/native acceptance,
+quiet interleaved C/V/exact-byte-null timing, gain or HD<=1% verdict was earned.
+Prior7148's scoped178 outgoing SendMessageA/vblank proof remains historical;
+source/state match to the authenticated6860 originals was not established.
+Maintained code/tests and candidate remain unchanged, so no full build or
+code adoption is claimed. Only these dated app notes are published. Classic
+stays historical `game-preparation`; HD stays absent. Original14:13:29Z cap,
+finite bounds, ALL3/floors and global+sampled3500ms handoff remain unchanged.
+Evidence, caller repairs, cleanup and recovery recipes stay ignored; result.json
+is written last. No quiet box: ID/state/expiry/stop receipt are null.

@@ -1009,3 +1009,43 @@ regression claim. All own scopes closed with actual EOF/cleanup receipts,
 unchanged bounds/floors and fair ALL3 handoff. No evidence unlink or old
 endpoint reuse; protected modules/snapshots/recovery bases and peers remain.
 No Boat box: ID/state/expiry/stop receipt null.
+
+## 2026-12-17 — CPU7248: original6860 reuse blocked before game execution
+
+Run: `scratch/runs/spelunky-original-reuse-cpu-20261217T7248/`. See the CPU7248
+section in [spelunky-classic.md](spelunky-classic.md) for exact identities,
+failed maintained invariants, conservative recorder controls and custody.
+SAME6984 remains **eligible and unapplied**, with no candidate semantic or
+performance rejection.
+
+The genuine finalff8 HD214550..240550/26000 control capsule authenticates:
+maintained WARP grammar audit finds26,001contiguous marks,4,367,373exports,
+81,868imports,3instances,originalFULL/hash and completeEND at EOF. Its original
+seed WASNAP, separate native START/MARK/actualEND host/global records, FP99
+receipts and all8 actual producer Worker exits/joins/BOTH_EOF are pinned.
+This is retained original authentication, not a fresh HD replay.
+
+The recorded base/twin are unnamed SHA11649e90405f…/36db6dd941a4…;
+final6860's named sibling b2b5733c5f21… is only the static lead. Unchanged
+preparation adds1,852 immutable-cell exports and fails exact recorded-twin
+derivation; raw C/V general edits lack original identity names, direct twins
+mismatch export7, and the named sibling fails original WASNAP source/schema.
+Six frozen host paths also differ. No identity/export/fingerprint/META/state
+migration, checker weakening or new original was used to bypass these gates.
+
+A fresh implementation of H3's conservative exact-module LIGHT proof passes
+authored full512MiB alias/nested/allocation/arena/overflow/unknown-write
+controls and a deliberate missing-import rejection. Four existing focused
+suites pass after preserved caller repairs. Actual Spelunky names still force
+107,415 of the closed partial7184's108,505 exports to full scans. The authored
+512MiBsample reduces1,195scans/12,546scan-ms to1,033/10,322; this is recorder
+instrumentation only, not whole-route feasibility or HD CPU evidence. No HD
+original was spent on an unproved efficient policy. More precise complete
+source/owner-bound authority and unknown-before-consume fallback remain work.
+
+Required current full7,003-cell/every-crossing/FP99+raw80 qualification, actual
+game native tiers and both-engine quiet C/V/exact-null gates remain unearned.
+Prior7148 scoped native evidence was not promoted without source/state match.
+No maintained code/test change, full build, adoption, perf-suite promotion,
+deployment or DESKTOP_APPS change. Box ID/state/expiry/stop receipt are null.
+Only dated existing app notes are published; evidence/result.json remains last.
