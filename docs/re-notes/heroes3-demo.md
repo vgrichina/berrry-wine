@@ -1375,3 +1375,8 @@ The adventure map's frame rate is set by the game, in three separate loops. Rate
 - **PALF (`?uop-opt2=0x39`, §56 bit on top of the default 0x19) does not touch the walk.** On the box the walk window reported `palette-span32=0 palette-counted=0`. Pan is already game-paced (30 fps on the PALF arm too), so PALF cannot raise it either. PALF numbers were taken at load 20-50, so they show behaviour only, not timing.
 - **Host overhead found and fixed.** In Threads mode each final LeaveCriticalSection made a synchronous `cs_released` round trip to the page. H3's wait loop takes the cursor-manager section every poll (0x4e390e), so that was about 3,000 RPCs a second, 125 ms/s of rpcWait, and every answer was 0. A worker-backed ThreadManager never hands off a section (`criticalSectionReleased` returns 0). GuestThreadHost now marks `cs_released` constant 0, so the Worker answers it without a round trip. Idle results: rpcSync 3,277 → 217 /s, rpcWait 125 → 23 ms/s, idle fps unchanged at 5.65 (it is game-paced). This saves CPU on the main thread and the page thread, not frames.
 - **What would move walk fps:** cheaper map redraw (µop tier on 0x40e4e0's traverse and the 608x544 blit). No timer, wait or Win32 pacing fix applies: the deadline and wait loop behave as on Win98.
+
+On the static Berrry deployment a two-byte request returned HTTP 200 instead
+of 206. Because the list includes the exact whole archive, the static loader
+can start one low-priority GET after guest start. Foreground reads share it.
+An early read can still wait for completion. MP3s keep their existing policy.

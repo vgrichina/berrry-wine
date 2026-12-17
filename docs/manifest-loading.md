@@ -6,9 +6,37 @@ A schemaVersion1 local browser manifest may give each entry a safe integer `size
 - `lazy`: mount an HTTP range provider with its declared size. Mounting performs no HEAD or GET. A guest read fetches the missing 1 MiB cache chunk through the existing parked-read Loading/Retry/Quit UI. No eager fallback is hidden behind this mode.
 - `background`: mount identically, then after the guest starts warm the initial cache chunk of up to eight explicitly marked files, serially. Remaining files stay on demand and are counted as deferred. Errors are recorded on `wine.backgroundAssets`; later guest reads retain retry behavior. Stopping the app aborts pending range requests and prevents further warmup jobs. Background is not a whole-file or whole-tree prefetch.
 
-`required` with `optional:true` is contradictory and rejected. Background startup is idempotent within one running-host lifetime. A load after stop creates a fresh lifetime and warmup queue; old providers retain their cancelled signal. Legacy entries without loadMode keep their existing behavior. Existing `httpRange` discovery and measured `preloadRanges` are unchanged. Explicit lazy/background modes cannot also request synchronous image decoding or launch preloads. Aliases of the same URL share one provider; contradictory size/mode declarations fail validation. A provider's lifetime signal is separate from the launch download signal.
+`required` with `optional:true` is contradictory and rejected. Background startup is idempotent within one running-host lifetime. A load after stop creates a fresh lifetime and warmup queue; old providers retain their cancelled signal. Legacy entries without loadMode keep their existing behavior. Explicit lazy/background modes cannot request synchronous image decoding or launch preloads. Aliases of the same URL share one provider; contradictory size/mode declarations fail validation. A provider's lifetime signal is separate from the launch download signal.
 
 Candidate preparation (`tools/fetch-candidate-corpus.js --id=ID --prepare`) emits exact stat sizes. A candidate's browser policy can set `defaultLoadMode` and per-relative-path `fileLoadModes`. Regardless of a lazy default, EXE/DLL/OCX/VBX/DRV/TTF/TTC/FON stay required. Both Dredmor candidates opt in; no game bytes are committed. Regenerate the ignored local manifests when changing policy or fixture contents. Wine Ops explicitly advertises byte-range capability in its private emulator entry. Its sized files use validated HTTP 206 responses and the bounded VFS chunk cache, so a small read does not download a complete large archive. An ignored Range request can fall back only when the server returns the complete body with the expected decoded length; concurrent first reads share that probe. Other/static hosts retain ordinary full GETs for individual files or Berrry deployment parts. For split releases, only the parts intersecting the guest read are downloaded; unrelated parts remain unloaded. No HEAD is needed for a known size.
+
+## Marking archive ranges
+
+Use `--trace-fs` on the routes you care about and pass the log to
+`tools/io-range-census.js --path=archive.ext --split=BATCH1,BATCH2 --chunk=1048576`.
+Each range is an inclusive start and exclusive end. Use the exact archive
+length and preserve the read order that matters to gameplay. Ranges that the
+guest reads inside synchronous callbacks still belong in a launch-time
+`preloadRanges` declaration (omit `when`).
+
+For a browser Range mount with parkable reads, set
+`preloadRanges: { schemaVersion: 1, size: 3245660, ranges: [[1250000, 1254800], [0, 3245660]], when: 'background' }`.
+The first range requests its containing 1 MiB chunk ahead of the other chunks
+in the file. Overlapping entries coalesce. The pinned byte cost is the sum
+of those chunks, including only the actual bytes in a short final chunk.
+Omit the whole-file tail when just a few marked chunks are sufficient.
+
+The warmup starts after the guest starts. The host queues at most eight jobs,
+with at most 16 MiB of measured chunks per app and no more than the cache
+chunk limit for any one job. An oversize or stale declaration leaves the file
+on demand. Measured jobs request one low-priority chunk at a time. They let
+outstanding foreground HTTP ranges settle before starting another request.
+A guest read can start its own range immediately or join the same in-flight
+chunk, and can retry a failed speculative request. Stop aborts the warmup.
+Static hosts only warm an archive if the list explicitly includes a range
+from zero to the exact file size. The same budget applies. One low-priority
+GET shares its result with guest reads. Split parts load serially. Partial
+hints on static hosts and CLI local-file mounts remain on demand.
 
 ## Auditing installed games
 
