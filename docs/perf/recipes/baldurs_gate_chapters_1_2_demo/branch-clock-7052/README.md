@@ -1,0 +1,9 @@
+# Chapters I-II branch-clock7052 preparation
+
+The controller cadence repair is demonstrated:30exclusive requests/246actual ctl exits within the unchanged240s guard, ordinary Candlekeep route and six reviewed walking legs, normal Quit. Snapshot11349 and continuation12069 pass the maintained verifier and separate all7003raw-cell/five-instance audit. This is **preparation, not a qualified WARP corpus**.
+
+The corrected strict all-sync native capture closed on its unchanged finite bound before a qualifying MARK12069/actual END and completed WARP were earned. START and partial output are retained; strict FULL/GHASH, complete raw FP/endpoints, native HOST/API/GPS/PNG/fixed work, >=8000 actual guest milliseconds and authentic completed DD acceptance remain unqualified. No replay, new boot, deadline extension, counter reduction or stale contact follows.
+
+[Recipe](baldurs_gate_chapters_1_2_demo/recipe.json) accepts preparation only; measurement admission is refused. [Recovery](recovery.json) pins exact bytes, source/module/owned controller, actual route and closed scopes. [Dated note](../../../../re-notes/baldurs-gate-controller-corpus-7052-20261217.md) gives causal controls and limitations. Retained inputs are hard links under `scratch/perf-suite/baldurs_gate_chapters_1_2_demo/branch-clock-7052/`; unique run evidence remains in `scratch/runs/bg-controller-corpus-20261217T7052/`. No source tree or media copy was made.
+
+S2 is lossless encoded-container storage against protected rawS, checked byte-for-byte before retiring its duplicate; recovery verifies the original length/hash. The failed recorder setup and later closed scope are never reopened. Fourteen exact2340 originals remain absent, comparison UNKNOWN. No CPU/FPS, benchmark box, optimization or default change is claimed; box ID/state/expiry/stop receipt are null.
