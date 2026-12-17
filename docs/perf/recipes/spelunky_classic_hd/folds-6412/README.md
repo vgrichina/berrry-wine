@@ -343,3 +343,22 @@ Earned perf-suite status is unchanged: Classic remains historical
 has no perf-suite directory. These run-local qualifications do not promote
 either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
 failed scopes and final `result.json` stay ignored in the run.
+## CPU6984 unchanged HD status (2026-12-17)
+
+The authentic perf suite still has no HD entry. CPU6984's sole reachable
+CopyRecord continuation is unapplied; positive Classic seam/caller coverage and
+forced native captures do not establish HD neutrality. See the
+[dated HD note](../../../../re-notes/spelunky-classic-hd.md).
+
+Current compatibility checks refused old CPU6860 fixtures. A genuinely fresh
+named control ran the original HD214550..240550/26000-batch route, batch1000/tick5
+and original input, but its enclosing finite scope hit the original1700000000B
+disk guard at1677893632B and closed SIGTERM/BOTH_EOF/no leaks. Partial A/C/R state
+files are retained, not qualified; no final accepted Worker-join/game proof or
+fresh WARP/FP99/every-crossing pair exists. The closed endpoint remains closed.
+
+`scratch/runs/spelunky-cpu-20261217T6984/RECOVERY.md` pins source/modules/owned
+patches and exact closed-duplicate recovery. No guard was reduced, metadata
+rewritten, route shortened or peer interrupted. Actual measured Node tiers and
+quiet instructions:u C/V/exact-null gates were not run; HD<=1% remains unearned.
+Classic stays game-preparation. Box ID/state/expiry/stop receipt are null.

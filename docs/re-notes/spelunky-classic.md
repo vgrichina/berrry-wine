@@ -4376,3 +4376,91 @@ Earned perf-suite status is unchanged: Classic remains historical
 has no perf-suite directory. These run-local qualifications do not promote
 either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
 failed scopes and final `result.json` stay ignored in the run.
+## 2026-12-17 — CPU6984: reachable continuation, qualification incomplete
+
+Run: `scratch/runs/spelunky-cpu-20261217T6984/`. The one candidate remains
+**unapplied and CPU-unqualified**. The final HD verification scope stopped on
+its original disk guard; this is a resource stop, not a semantic counterexample
+or measured performance negative. No second optimization, quiet box or PMU
+trial was started. This work concerns the Windows98 emulator; guest code,
+input and memory observations establish how the original game runs.
+
+Discovery preceded design. `reachable-before-design.json` seals the original
+29400..29700 gameplay route and observer before candidate selection. It observes
+406463 CopyRecord destinations with a live map after the original RET branch
+resolution effects, including an actual `bx_hot_bump` age decrement. This does
+not retry CPU6948's impossible no-bump/live-map conjunction or force its bits.
+The sole patch expands the original successful CopyRecord dispatch, RET and
+`branch_end_at(0,0,0)` transition once, preserving their guards, counter, page,
+access, history, quantum and pending callback effects. Only the final resolved
+opcode470 tail directly calls the original `th_uop_enter`, retaining that
+owner's generation, start, EIP, tier, stamp, variant and window checks. Declines
+and partial folds retain their original single body attempt and dispatch.
+Generic CALL/RET, SEH and program links are unchanged.
+
+The actual source is pinned Git plus explicit own transforms, excluding foreign
+WIP: discovery `876c5a4039ac2efc309bd71eb11b43ce90717585`, candidate compile
+`1ef245e65ef2a5797f0546cc2a80e5604140f5bf`. Forward proofs identify later
+documentation and recorder changes separately; fresh named verification uses
+`8f35a35e485e39090e8ce5e356d670e456f422b7`, including canonical endpoint-drain
+fix `ed3a520eb`. Raw C/V SHA256 are
+`7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6` /
+`8e80feead9ef073ffd0db7ce3f916ed03c3e7523e67527b1963cb26d0a2132f5`.
+Only existing function14629 (`th_delphi_rtti`) changes; every non-code section,
+index and local layout is exact. Named compiler output has separately recorded
+identities and identical code; no snapshot/module metadata is relabeled.
+
+Positive natural caller tests pass 718 complete512MiB/all7002-actual-global
+comparisons, with 3680 committed markers and actual FP reads. Completed fresh
+Classic gameplay records 405177 eligible continuation markers and 28812
+recycled-header declines at the candidate seam. Control and trace-candidate
+complete END memory and every7003 actual global across four instances match,
+including the appended snapshot run-depth cell; this is END preflight, not
+complete replay qualification. Both scopes exit0 with both EOFs and four actual
+Worker exits/awaited joins each. The diagnostic module is not a timed variant.
+
+Focused history, SMC, actual active COM caller, production Send-frame methods,
+return observers and real RTTI/return-stack faults pass their scoped controls.
+The fresh quantum-boundary unit passes315 full-state cuts for common postfold
+seeds[-1,0,1,2,256]; these are explicitly controlled unit seeds, not natural
+quantum-zero game coverage. Full SendMessage/vblank integration is not claimed.
+`lifetime-review-before-implementation.md` anchors write/target/lifetime owners;
+the run-local census shape revision has positive and18 rejection controls,
+maintained review-chain controls and unit discovery. Ownership stays pending.
+Node24 flock full build and the complete canonical Delphi-fold suite pass for
+the exact candidate. The WAT, checker, review and test remain unapplied.
+
+Forced V8 TurboFan and SpiderMonkey Ion captures retain the candidate. Helper
+code grows21056→22720 /5923→7537 bytes; the SpiderMonkey frame grows96→112 bytes.
+Its catalog maps the direct original uop-enter tail and preserved hot-bump call.
+V8 concatenated capture displacements cannot support external-target attribution.
+These are structural observations, not actual measured Node tiers or CPU gain.
+No actual-game Node tier capture or interleaved instructions:u C/V/exact-null
+qualification was completed, and no HD<=1% claim is earned.
+
+Old CPU6860 fixtures were refused before execution because module/export and
+HOST/importer compatibility changed. Genuinely fresh named Classic control A/C/R
+verification passes the original300-batch/126-new-present window, all512MiB,
+all7003 globals in all four instances, HOST/GPS/API/PNG, every META field's stated
+rule, and12 actual Worker exits plus12 awaited joins. Actual wall-time/physical
+identities are explicitly checked, never rewritten. This is a control snapshot
+proof, not a C/V WARP or FP99/every-crossing proof. No fresh WARP was executed;
+START/MARK/actualEND/FULL/GHASH and both games' full crossing proofs remain open.
+
+At06:23:46 UTC, `native-followup-v1` hit its unchanged1700000000-byte disk guard
+at1677893632 bytes during HD control A/C/R. The group closed SIGTERM, both EOFs,
+no leaks; all23 tracked PIDs were subsequently absent. Partial HD files are
+retained but unqualified, and the closed endpoint was not contacted again.
+Earlier failed harness scopes remain failed. `fault-report-collision.json`
+records an accidental overwrite of RTTIv2's detailed JSON; its original hash,
+setup/stdout/closure survive, and a fresh exclusive-output RTTIv3 passes15 cuts.
+No reconstructed report is substituted for the lost bytes.
+
+`RECOVERY.md`, exact own patches, source/module pins, scope closures and storage
+roundtrip proofs live in the run. Only own closed duplicate outputs were
+losslessly encoded, with actual-file SHA/byte roundtrips before retirement;
+original inputs/modules and recovery bases remain. Box ID/state/expiry/stop
+receipt are null. Classic's earned perf-suite status remains `game-preparation`
+at recipe SHA256 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+HD remains absent. Reachability is earned; two-game acceptance and CPU benefit
+are still unproven.

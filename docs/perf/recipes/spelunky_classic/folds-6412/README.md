@@ -394,3 +394,25 @@ Earned perf-suite status is unchanged: Classic remains historical
 has no perf-suite directory. These run-local qualifications do not promote
 either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
 failed scopes and final `result.json` stay ignored in the run.
+## CPU6984 reachable seam, incomplete qualification (2026-12-17)
+
+This recipe remains historical `game-preparation`, SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.
+CPU6984 proves a naturally reachable post-hot-bump CopyRecord continuation before
+designing one scoped patch. Natural callers and a fresh original Classic game
+seam execute it; complete END memory/raw-global preflight matches. The exact
+candidate passes focused controls, both forced native engines and Node24 flock
+full build, but remains unapplied. See the [dated Classic note](../../../../re-notes/spelunky-classic.md).
+
+Old fixture reuse was refused for current compatibility changes. A fresh named
+Classic control A/C/R passes the original300-batch/126-present window, all512MiB,
+all7003 actual globals/four instances, full native HOST and12 actual Worker
+exits/awaited joins. This is not a new qualified C/V replay recipe. The subsequent
+HD scope hit its unchanged disk guard and closed failed, both EOFs/no leaks.
+Neither fresh WARP/FP99/every-crossing acceptance nor measured Node tiers/quiet
+instructions:u was completed. No CPU or HD-neutral claim follows.
+
+Recovery: `scratch/runs/spelunky-cpu-20261217T6984/RECOVERY.md`, exact Git plus
+owned patches, pinned modules and closed-output SHA/byte roundtrip manifests.
+Do not rerun spent output names or contact closed endpoints. Original input and
+recovery bases remain protected. Box ID/state/expiry/stop receipt are null.

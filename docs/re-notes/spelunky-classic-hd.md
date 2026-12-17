@@ -841,3 +841,47 @@ Earned perf-suite status is unchanged: Classic remains historical
 has no perf-suite directory. These run-local qualifications do not promote
 either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
 failed scopes and final `result.json` stay ignored in the run.
+## 2026-12-17 — CPU6984: HD verification resource stop
+
+Run: `scratch/runs/spelunky-cpu-20261217T6984/`. The one CopyRecord continuation
+candidate remains **unapplied and CPU-unqualified**. Its positive natural caller
+and actual Classic seam coverage, anchored callback/write/target review, focused
+controls, forced V8/SM native captures and passing exact-candidate Node24 flock
+build are described in [the Classic dated note](spelunky-classic.md). This is
+Windows98 emulator compatibility/performance work; original guest behavior is
+observed only to implement the emulator. No second candidate was attempted.
+
+CPU6860 fixture reuse was refused before execution: current module/export and
+HOST/importer compatibility differed. Fresh control named-module verification
+therefore booted the original HD route, with unchanged214550..240550 window,
+26000 batches, batch1000/tick5, stock0x666ffdb7 and original balanced input.
+Its canonical source is Git `8f35a35e485e39090e8ce5e356d670e456f422b7`, including
+recorder endpoint-drain fix `ed3a520eb`; foreign WIP was excluded. Named module
+SHA256 is `225c6d8279a5e95b89492ebf487bad873df234c769fa3c255a17bbc568abcb7d`.
+Compiler-name output and raw modules have separate pinned identities. No
+fingerprint, layout, importer, executor or META substitution was made.
+
+The enclosing `native-followup-v1` scope was admitted06:20:10.750 UTC with its
+original5800-second bound, ALL3 custody,4500MiB/1850MB admission and2500MiB/
+1700MB continuous floors. At06:23:46.064 its disk guard measured1677893632 free
+bytes, below1700000000, and terminated the process group. Both EOFs, SIGTERM,
+no leaks and subsequent absence of all23 tracked PIDs are retained. The HD A/C/R
+partial output files and raw all7003-global observations survive, but the outer
+scope lacks normal completion, final verification verdict and accepted complete
+Worker-join proof. They do **not** qualify the game or a replay input. No stale
+endpoint was contacted, bound extended, guard lowered or peer interrupted.
+
+The successful earlier named Classic control snapshot proof is not an HD result
+or C/V acceptance. Neither a fresh WARP nor START/MARK/actualEND/FULL/GHASH,
+FP99/every-original-crossing two-game proof was completed here. Actual measured
+Node tiers and all36 quiet interleaved instructions:u C/V/exact-byte-null samples
+remain unperformed. Forced native code size is not a CPU result. There is no
+new semantic counterexample, measured instruction regression or HD<=1% claim.
+
+Only own closed HD duplicate outputs S2/C-end were losslessly encoded against
+retained S/A-end bases, with actual-file SHA and byte roundtrips before retirement.
+This storage proof does not promote the failed scope. Original inputs/modules,
+unique output and recovery bases remain. `RECOVERY.md`, owned patches and
+`disk-guard-bounded-closure.json` preserve recovery and the exact missing gates.
+No box was created: ID/state/expiry/stop receipt are null. The authentic perf
+suite still has no HD entry; Classic remains historical game-preparation.
