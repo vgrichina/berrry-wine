@@ -1257,3 +1257,60 @@ Node24 LF/hotTF, measured V8/SM lowering, and quiet interleaved C/V/exact-byte-n
 CPU/gain/HD-regression gates remain OPEN. No maintained code, tracked test or
 CPU optimization is adopted; no full-build claim, old7332 probe replay,
 second CPU lever, benchmark box or deployment. Box fields are null.
+
+
+### 2026-12-17 — actual helper and shared fixture, ordinary authority still open (SPELUNKY-CPU7444)
+
+Evidence: `scratch/runs/spelunky-authority-integration-cpu-20261217T7444/`.
+Fresh scopes preserve the sealed7416 failures and expired queues. Worker
+error/exit listeners now attach before bind/await; created/error/exit and the
+separate awaited join are appended and fsynced. Fresh1's actual failed writer
+exit1/join and four scanner joins survive its pre-bind error. Earlier missing
+joins are not reconstructed from supervisor closure.
+
+Node24 makes Wasm SAB wrappers non-extensible, so direct prototype replacement
+fails. A privileged V8 helper now creates the realm-local JS wrapper around
+the SAME BackingStore, without a new mapping, copy or memory.grow. Its small
+control proves shared writes, microtask drain, stable parent buffer and actual
+join. The failed grow-zero/first-getter alternatives remain retained; two
+failed small wrapper probes lack awaited-join receipts and remain unqualified.
+A fresh intentional post-wrapper failure persists exit1 plus awaited join.
+Fresh4 hit the unchanged15000ms evaluation cap; fresh5 retains the same cap
+and operations but evaluates the synchronous fixture one instance at a time.
+
+All four production-module arms (C/V x full/selective sync) pass strict FULL,
+additive GHASH, full512/all7003 raw globals across four instances, FP99/raw
+images and all400 crossing observations. Each arm retains two actual writer
+exits0/awaited joins and four scanner joins. Every writer uses the corrected
+WATX runtimeBuiltins:false helper, parsed0globals, SHA425e06067e933cfb8c9d65490a940efa9d193a82ea3b95644247434d7b708aca.
+The marks-only negative passes FULL/GHASH but fails the independent400-crossing
+chain, preserving the old-RED boundary. Each selective arm avoids356 full-range
+scans in364 queries; eight transitions retain full synchronization. Selected
+64KiB chunks total339874 (C) and239634 (V), plus65536 fallback chunks per arm,
+versus2981888 for all364 full scans.
+These are actual fixture scan counts, not CPU measurements or original games.
+
+Whole-route authority and fit remain NOT ESTABLISHED. Ordinary test/run.js
+ctx._memory, h.memory/getMemory, Host and guest Worker constructors still
+retain raw aliases outside this construction domain. A closed-loader probe
+of the actual60 source bodies refuses an uncovered asynchronous import in
+GuestThreadHost; the Host-only probe reaches an uncovered TextDecoder bridge.
+These are integration probes, not evidence that Spelunky executes a Drakan
+diagnostic. Actual native callback/data bridges, ordinary context creation,
+Worker mapping generations/quiescence and retirement remain unimplemented.
+No raw-memory broker, source-hash authority, caller opt-in or SAB-guard removal
+was adopted; unknown coverage must full-sync BEFORE consumption.
+
+SAME6984 remains authenticated/eligible/unapplied. New unchanged Classic300
+and HD26000 windows, actual-game Node24/V8/SM native tiers, and quiet complete
+interleaved C/V/exact-byte-null instruction, spread, gain and HD regression
+gates remain OPEN. No maintained code, tracked regression-suite addition,
+full-build claim, second CPU lever, benchmark box or deployment. Box
+ID/state/expiry/stop receipt are null; parent stays OPEN.
+
+The separate actual production unknown/generation/failed-Worker negative phase
+expired unadmitted at15:04:47Z: disk samples were below the unchanged2100000000B
+entry floor. It created no program child; those negatives remain UNEARNED.
+The small actual alias and failed-Worker lifecycle controls passed separately.
+All admitted fresh5 supervisor/pipe closure receipts are retained; unadmitted
+queues have actual launcher exits but no separate per-pipe EOF receipt.
