@@ -1,0 +1,37 @@
+{
+  "task": "BG-CHAPTERS-TIER-A7000",
+  "run": "scratch/runs/bg-chapters-tier-a-20261217T7000",
+  "source": "a3c1f0502734561988bcc9d52e067bd834729898",
+  "sourceOverlay": [],
+  "module": {
+    "path": "scratch/runs/bg-chapters-tier-a-20261217T7000/current-main.wasm",
+    "bytes": 2871885,
+    "sha256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6"
+  },
+  "facts": {
+    "path": "scratch/runs/bg-chapters-tier-a-20261217T7000/current-main.watx-facts.json",
+    "bytes": 3712233,
+    "sha256": "74cc8ea1745ac1484657ad53256cf01bcfe46be01d3e92dac9af0e0b097efce6"
+  },
+  "compilerCommand": "scratch/runs/bg-chapters-tier-a-20261217T7000/compile.job.json",
+  "sourceResolver": "scratch/runs/bg-chapters-tier-a-20261217T7000/source-view.cjs",
+  "actualReadAudit": "scratch/runs/bg-chapters-tier-a-20261217T7000/source-audit.json",
+  "foreignWIPExcluded": "scratch/runs/bg-chapters-tier-a-20261217T7000/foreign-wip.patch",
+  "mediaInventory": "scratch/runs/bg-chapters-tier-a-20261217T7000/preflight.json",
+  "mediaAfter": "scratch/runs/bg-chapters-tier-a-20261217T7000/preflight-after.json",
+  "historicalMissing": "scratch/runs/bg-chapters-tier-a-20261217T7000/preflight.json",
+  "route": "scratch/runs/bg-chapters-tier-a-20261217T7000/ctl-commands.jsonl",
+  "closure": "scratch/runs/bg-chapters-tier-a-20261217T7000/game-close.json",
+  "failure": "scratch/runs/bg-chapters-tier-a-20261217T7000/game-failure.json",
+  "freshGameScopeClosed": true,
+  "noResumeOrRetry": true,
+  "requiredNext": "Separate authorized fresh ordinary route; preserve original guards and frozen scopes. Revalidate exact source/media; finish creation, AREA2600, Prologue Done and visually reviewed six walking legs; earn quiet WASNAP and maintained full verification, then predeclare/capture >=8000 actual guestms authentic completed DD window and strict full512/all-instance raw-global START/originalMARK/actualEND/FULL/GHASH/rawFP/HOST/API/GPS/PNG/fixed-work/Worker joins. Do not waive clocks or reconstruct missing old evidence.",
+  "snapshot": null,
+  "warp": null,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

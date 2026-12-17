@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "baldurs_gate_chapters_1_2_demo",
+  "commit": "a3c1f0502734561988bcc9d52e067bd834729898",
+  "limitations": [
+    "BG7000 failed before gameplay at character-generation batch3488: unchanged 240-second review deadline expired; request9 was written after closure and never sent. No emulator regression is established.",
+    "No gameplay snapshot, snapshot-verify proof, active WARP, full-state endpoint qualification, CPU/FPS or accepted measurement exists. A separately authorized fresh route must finish ordinary creation/AREA2600/Prologue Done and six visually reviewed ground-click walking legs under branch-clock from boot.",
+    "Historical2340 comparison UNKNOWN: 14 exact selected artifacts absent. Its abstract service5000 retired-block timing is not a branch-clock baseline; no2088/interactive/BG2 substitutions or historical evidence reconstruction."
+  ]
+}
