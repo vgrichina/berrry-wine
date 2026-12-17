@@ -1988,3 +1988,14 @@ All unique setup+11-triplet evidence (556 regular-file checks/99 metadata rows)
 was verified before both actual task boxes were archived. The live watchdog
 joined1/BOTH_EOF/absent with `pass:false, cleaned:true`, preserving the failed
 recovery. No old samples, boxes or UNKNOWN signal diagnoses were reused.
+
+### 2026-12-17 — sole1094 preparation and recovery admission failure, CPU7752
+
+[CPU7752 detail](serious-sam-cpu-complete-ab-7752-20261217.md) records exact
+candidate source/module authentication and a passing locked Node24 build.
+The published recovery guard refuses allocation; a complete read-only decode
+of all43 permanent bases finds no zero pages for sparse recovery to save.
+No complete fresh60 batch is admitted, no performance result is added and no
+CPU source is adopted. The note preserves the author's scheduling error: the
+scan/build preceded explicit handoff, and the build caused Spel's lock refusal.
+No box is created; ID/state/expiry/stop receipt are null. Old7704 remains closed.
