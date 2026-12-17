@@ -109,6 +109,12 @@ const PROBE_FIRST = 4;
 const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
+  const sparseSnapshotShadow = opts.snapshotShadow === 'sparse-zero-pages';
+  if (opts.snapshotShadow !== undefined && !sparseSnapshotShadow)
+    throw new Error('wasm-replay: invalid snapshot shadow initialization');
+  if (sparseSnapshotShadow && !((opts.from | 0) > 0 && opts.completeEffects === true &&
+      opts.completeEffectsSerializedWriters === true))
+    throw new Error('wasm-replay: sparse snapshot shadow needs a future complete exclusive snapshot');
   const { file, memory } = opts;
   if (opts.boundaryGlobalsCompression &&
       (opts.boundaryGlobalsCompression !== 'gzip' || !opts.boundaryGlobals))
@@ -739,7 +745,15 @@ function create(opts) {
       tag(L.T_PAGES); w(0);
     }
     const copyStage = progress && progress.begin('snapshot-copy');
-    mem.copy(shadow); // the replay's memory equals ours from here
+    if (sparseSnapshotShadow) {
+      // A future first SNAP has never synchronized this freshly zeroed SAB.
+      // Only initialization avoids writing already-zero pages. Every original
+      // byte is checked below, and every later crossing keeps the full scan.
+      if (stats.diffs || stats.absorbs)
+        throw new Error('wasm-replay: sparse snapshot shadow baseline already used');
+      for (const pg of pages) mem.copy(shadow, pg * L.PAGE, pg * L.PAGE, (pg + 1) * L.PAGE);
+      if (!mem.equals(shadow)) throw new Error('wasm-replay: sparse snapshot shadow exact baseline');
+    } else mem.copy(shadow); // the replay's memory equals ours from here
     startPageObserver();
     if (progress) progress.end(copyStage);
     stats.snapPages = pages.length;
@@ -915,6 +929,7 @@ function create(opts) {
     return closing;
   };
   const report = () => ({
+    ...(sparseSnapshotShadow ? { snapshotShadow: 'sparse-zero-pages' } : {}),
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
     completeEffects: completeEffects ? completeEffects.report : null,
     completeEffectsObservers: completeEffects ? completeEffectsObservers : null,

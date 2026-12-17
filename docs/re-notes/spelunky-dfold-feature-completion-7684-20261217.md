@@ -346,3 +346,99 @@ HD26000, both actual native tiers and quiet CPU/instruction/null-spread
 qualification remain open; the DFOLD engine changes are uncommitted.
 
 Native counter plumbing: physical Node 24 seven focused controls and locked full build passed in `native-plumbing-focus-build-v3` (actual exit 0, both EOF, no leaks). Counted mode enables perf only between acknowledged MARK/END_READY and validates nonmultiplexed instructions/cycles/task-clock; actual original-game native measurements remain open. The authored trailing-write fixture now writes after the final MARK pre-observer, preserving strict END-flush checks. Bounded retention positives explicitly use the owner floor; a separate downward-only statfs control proves the omitted stricter production default still refuses. Earlier default-guard refusal remains failed.
+
+The first cold Classic WARP attempt was stopped after an authored inherited-worker
+probe exposed a run-local audit bug: workers and their parent share a PID, so
+PID-only exit receipt names collided. That scope closed after SIGTERM/SIGKILL
+with both EOF and no leaks; its partial recording is failed, never accepted.
+The audit now uses PID plus actual worker thread ID. A parent/three-worker
+control and a full512/four-scanner control passed with distinct authenticated
+receipts. A separate read-only diagnostic worker observes only the maintained
+recorder progress SAB. Ring overwrites are explicitly diagnostic loss, not
+accepted trace evidence. The fresh original v3 attempt uses the same earned
+repaired source-compatible snapshot and maintained retranslation. Its fixed
+finite deadline and original full-memory/crossing checks remain unchanged.
+
+A capture-only sparse first-shadow proposal is still unapplied to the active
+recorder. In-memory authored controls pass every original WARP byte, END, full
+replay, event counts, both instances/raw FP, initially zero unknown writes,
+nested reentry and serial/joined scanner behavior. Invalid, nonfuture or
+nonexclusive options refuse before opening output. A separate32MiB authored
+OS observation retained less anonymous memory with the same complete WARP
+hash. That observation establishes neither original capture fit nor emulator
+speed. The proposal copies every existing nonzero SNAP page into the fresh
+zero shadow, checks every baseline byte, and preserves every subsequent full
+comparison. It grants no range, writer, module or flag authority.
+
+Six closed reports have exact zstd recovery recipes against the stable stock
+A-parts report. Each was independently restored to a new path in a fresh
+process and compared byte for byte before retirement of its old physical
+copy. Historical source and runtime status remain unchanged. The original
+1137443 bytes are represented by54453 bytes of patches plus sealed recipes;
+this is evidence storage only. The active capture's fixed storage cap was
+not enlarged or recomputed from that saving.
+
+A later strict per-instance flag admission found that the earlier common766
+restore was only766 on main: three restored cooperative instances retained
+666. The cold repaired v3 START independently has the same mixed policy,
+whereas the separately earned warm repaired run has766 on all four actual
+instances. Thus the previous common-control A/C/R success is not a qualified
+all766 accounting comparison with the warm candidate. The cold v3 recording
+was closed for this actual policy fidelity failure: SIGTERM followed by
+bounded SIGKILL, both EOF, no leaks, all slots released. It has no final MARK,
+END, native acceptance or gain claim. No stored flags/counters were corrected.
+
+The maintained source investigation points to ThreadManager's cooperative
+snapshot creation: unlike normal spawning, it does not apply the inherited
+setter table before the session captures this run's translation policy.
+A narrow proposal reuses the normal spawn inheritance function before memory
+and saved globals are restored. An authored native save/load regression is
+prepared for all instances, including reused-TID incarnations, same/changed
+flags and forced/inferred retranslation, with every semantic memory byte and
+saved global preserved. Original snapshots, META and fingerprints stay intact.
+Physical source edits and tests are pending the queued correctness handoff.
+
+The queued policy correctness phase now ran. Published ThreadManager was
+causally RED; applying its existing inherited setter table before cooperative
+initialization is GREEN for all four actual native instances, including reused
+TIDs. The final regression also checks what initialization observes: requested
+policy and a non-translation inherited value must already be present. The prior
+post-initialization proposal is independently RED at that hook assertion.
+Maintained restore still restores every original memory byte and saved semantic
+global; original source snapshots and META are unchanged. The callback review
+covers only this ordering of existing setters, without new callback authority.
+
+The opt-in sparse first-shadow initializer is now physical source. It requires
+a future first snapshot and existing complete, serialized writer admission.
+It copies all initially nonzero pages into the fresh zero shadow and compares
+every baseline byte. Defaults and all subsequent complete crossing scans remain
+unchanged. Authored serial and joined-scanner tests pass every original WARP
+byte, END and replay, raw FP/instances, unknown initially zero writes, reentry
+and invalid/nonexclusive admission controls. This is capture plumbing, not an
+emulator performance result or original-game fit claim.
+
+Focused-v3 passes the two new discovered UNIT tests and five relevant maintained
+controls. Focused-v1 remains failed because the existing Boids integration
+fixture is absent before guest launch; that integration is unexecuted.
+Focused-v2 remains failed at a foreign untracked parked constructor-cleanup
+fixture expecting an unpublished READY protocol. Neither test was edited or
+claimed passing. Build-v1 stopped before compilation because the changed
+ThreadManager needed a callback review; after the narrow review, physical
+Node24 locked build-v2 passes all gates and reproduces the same f9b0d18f module.
+The prior shared canonical module is independently recoverable byte for byte.
+
+Strict capture admission now checks the requested policy on every actual
+instance at both endpoints. New diagnostic MARK progress is separate from
+guest state and records actual started/completed batches with joined-worker
+receipts. No original-game/performance qualification follows from these controls;
+the previously failed cold recordings remain failed. Full original Classic and
+HD capture/native-tier/fixed-work/null controls and any adoption remain pending.
+
+Full512 capture-fixture-v8 also passes under fresh source pin v14: every logical
+raw and gzip segment identity and every WARP byte matches retained actual v7,
+including SNAP and END. All three native instances (including a distinct
+foreign module), raw FP, full512 endpoint hashes, Host references,16 endpoint
+negative controls, unknown last-page writes and nested reentry pass. Four
+scanner exits and the diagnostic worker are joined with distinct source-audit
+receipts; exactly two actual MARK calls complete. This remains authored capture
+coverage only, without original-game/native-tier/fixed-work acceptance or gain.
