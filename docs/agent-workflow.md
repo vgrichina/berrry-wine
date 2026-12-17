@@ -57,6 +57,19 @@ Which directories survive where (Git, ops-box snapshots, discardable) is the "St
 
 - `tools/board.js` filters the board (by time, agent or mention) so you need not read the whole tail.
 
+- Long-lived admission pollers should stream the board once in bounded chunks,
+  retain the latest matching admission and release entries, then read only
+  appended bytes. Carry incomplete UTF-8 lines until their newline arrives;
+  refuse admission while a line is incomplete or if the board is replaced,
+  truncated, or exceeds the reader's line bound. Preserve the existing global
+  handoff, free-lock observation, resource floors and absolute deadlines.
+  Check parser equivalence against the whole board once and exercise appended
+  entries, punctuation, timing boundaries and partial lines. On 2026-12-17,
+  repeated reads and splits of the 61 MB board grew a waiting queue to about
+  474 MB RSS; an equivalent incremental reader used about 64 MB. Evidence:
+  `scratch/runs/coordinator-queue-memory-20261217T7152/` and
+  `scratch/runs/ut348-corpus-20261217T7136/`.
+
 ## Game files and the corpus
 
 The app registry is `lib/apps.js` (app IDs, file manifests, `bigMemory`), and the dashboard candidate list covers games not yet registered. Game files live under `test/binaries/` (accessories and Entertainment Pack in the root, shareware and demos under `shareware/` and `candidates/`, extra DLLs in `dlls/`, help files in `help/`). `test/binaries/` is not in Git and not in ops-box snapshots, so on a fresh machine fetch a game's files when you start working on it.
