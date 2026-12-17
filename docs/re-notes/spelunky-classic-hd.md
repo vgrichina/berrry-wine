@@ -940,3 +940,39 @@ WARP/FULL/GHASH/FP99/every-original-crossing qualification, actual game Node tie
 and quiet C/V/exact-byte-null CPU measurements remain missing. No HD<=1% claim
 is earned. No Boat box: ID/state/expiry/stop receipt null. The perf suite still
 has no HD entry; Classic remains historical `game-preparation`.
+
+## 2026-12-17 — CPU7184: harness repaired, Classic time bound (HD not run)
+
+Run: `scratch/runs/spelunky-canonical-capture-cpu-20261217T7184/`. See the CPU7184 section in
+[spelunky-classic.md](spelunky-classic.md) for the complete scoped outcome.
+The same sole6984 continuation remains unapplied and eligible. CPU7148's
+canonical-constructor rejection of unsupported `ranges-heavy` stays preserved
+as a pre-START/SNAP harness error, not a semantic/CPU rejection.
+
+New run-local canonical all/all drivers passed actual constructor oldRED/newGREEN,
+full512MiB nested import/export change and missing-sync/coverage controls, plus
+existing retained-input and ROOT7088/ed3 MARK/END/clock regressions, before any
+original. The fresh Classic control START matched the authenticated7148 native
+full512MiB/all7003raw x4 proof exactly. The declared2300-second CLI bound stopped
+at29408 rather than the required29700; exit1/no signal/no supervisor cause/no
+leaks/BOTH_EOF,8 actual Worker exits and8 actual joins. Original MARK/actualEND
+were absent. Partial FULL/GHASH values, crossings and the terminal29408 PNG do
+not qualify that original300-batch window. No capture configuration or bound
+was changed, and no retry followed the actual stop.
+
+**No fresh HD capture was launched.** Prepared HD214550..240550/26000 drivers,
+with fixed7200-second outer bound and2200000000B entry for transient output,
+remain unexecuted proposals. The earlier7148 native HD A/C/R/full512MiB/all7003
+x3/HOST/API/GPS/PNG/META/24actualWorker-join proof retains its original scope;
+source/input/module fingerprints are retained and it is not relabeled as WARP,
+FP99/all crossings, game-trained tier or timing acceptance. Old partialHD and
+all earlier failures remain unqualified and closed.
+
+`capture-stop-disposition-v2.json` and `RECOVERY.md` retain actual receipts,
+original scripts, the explicit launcher-summary metadata correction, source pins
+and recovery recipes. All protected inputs/modules/raw bases and foreign WIP
+remain; no evidence or media was retired. Missing original exactness, focused
+caller/fault/history/SMC, actual game Node/native and quiet C/V/null CPU gates
+remain unearned. No maintained code/test patch or new full build, no CPU gain
+or HD<=1% claim, no perf-suite HD entry, no deployment/DESKTOP_APPS change.
+No Boat box was created: ID/state/expiry/stop receipt are null.

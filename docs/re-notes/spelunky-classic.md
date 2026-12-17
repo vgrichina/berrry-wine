@@ -4542,3 +4542,56 @@ No Boat box was created: ID/state/expiry/stop receipt are null. Classic's earned
 perf-suite status remains historical `game-preparation`, recipe SHA256
 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
 HD remains absent. No CPU gain or HD<=1% regression claim is earned.
+
+## 2026-12-17 — CPU7184: canonical controls, bounded capture stop
+
+Run: `scratch/runs/spelunky-canonical-capture-cpu-20261217T7184/`. The sole CPU6984 CopyRecord-to-uop continuation remains **unapplied and eligible**. No semantic or measured CPU rejection was established.
+
+CPU7148's failed attempt is preserved: its inherited experimental
+`ranges-heavy` setting was rejected by the canonical recorder before START/SNAP.
+A new driver removes inherited replay options and uses supported canonical
+`sync=all, syncExports=all, syncImports=all`, without an alias, projection,
+mask, reset, allocator guess or checker waiver. Before any original game,
+Node24 actual-constructor oldRED/newGREEN, nested import/export memory changes,
+missing-import/export negatives and unconsumed-region coverage negative/positive
+controls passed. Existing export-ranges, retained-input, MARK-sync and
+ROOT7088/ed3 service-clock MARK/END regressions also passed. These are harness
+controls, not game equivalence.
+
+The fresh original Classic control scope loaded the retained batch29400 snapshot.
+Its complete512MiB SHA and all7003 actual raw globals in all4 instances at START
+exactly match the inventory-authenticated7148 native START proof. The actual
+original right-arrow event reached the guest input path. The declared CLI
+2300-second limit then stopped the run at **batch29408**, before29700; the
+recorder reports `window final batch 29700 never reached`. The scope closed
+09:36:29 UTC, exit1/no signal/no supervisor cause/no leaks/BOTH_EOF. All8 actual
+Workers exited and joined:4 fulfilled IPC termination promises and4 canonical
+scanner joins. The partial recorder reports210 imports/108505 exports. Those
+counts and its terminal FULL/GHASH values are stopped-scope evidence, not the
+required original-window endpoint, crossing or timing acceptance. The named
+terminal PNG is from29408. Original MARK and actualEND remain absent.
+
+Admission held ALL3 with sampled-free3560ms and global-release7452ms,
+5045.5MiB/2131791872B entry. Continuous minima were3386.3MiB/2037915648B,
+with neither resource guard triggered. The outer2400-second bound was fixed
+before launch and unchanged. Canonical source documents all/all as calibration
+with full-memory scans at crossings; it also warns that blindly switching to
+heavy can miss nested light-export consumers. No alternative policy was tried.
+This is an actual bounded capture stop, not an emulator/candidate negative.
+
+Source/input/module pins, raw START transfer, Worker events, closure and the
+corrected summary are in `capture-stop-disposition-v2.json`. The first summary
+and its wrong literal launcher token remain alongside the receipt-authenticated
+metadata correction; no runtime was repeated. Earlier pre-runtime preparation
+schema/path errors and their separate repairs also remain honest. All old
+6860/6948/6984/7148 inputs, modules and recovery bases, and foreign WIP, remain.
+`RECOVERY.md` retains the exact recipes; every runtime path here is spent and
+closed. Partial output must not be replayed as an eligible original corpus.
+
+Candidate/HD captures, complete WARP/FULL/GHASH/FP99/every-original-crossing
+qualification, fresh focused caller/fault/history/SMC runs, actual game-trained
+Node LF/hotTF and V8/SM review, and quiet interleaved C/V/exact-byte-null timing
+were not launched. No maintained code/test change or full build is claimed.
+Classic remains historical perf-suite `game-preparation`; HD remains absent.
+No CPU gain or HD<=1% claim is earned. No Boat box: ID/state/expiry/stop receipt
+are null. No deployment or DESKTOP_APPS change.
