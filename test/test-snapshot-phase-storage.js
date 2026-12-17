@@ -33,6 +33,18 @@ async function main() {
     const receipt = await store.restore(m, file('recovered'), options);
     assert.equal(receipt.code, 0);
     assert.deepEqual(fs.readFileSync(file('recovered')), source, 'actual new-file exact recovery');
+    const pieces = [source.subarray(0, 3), Buffer.alloc(0), source.subarray(3, 1048577), source.subarray(1048577)];
+    const inbound = await store.archiveChunks(pieces, file('base'), file('inbound'), options);
+    assert.deepEqual(store.readBuffer(inbound), source, 'streamed pieces recover complete opaque source without a full input file');
+    assert(inbound.encode.stdoutEOF && inbound.encode.stderrEOF && inbound.decode.stdoutEOF && inbound.decode.stderrEOF);
+    assert.throws(() => store.readBuffer({ ...inbound, original: { ...inbound.original, sha256: '0'.repeat(64) } }), /complete decoded bytes/);
+    assert.throws(() => store.readBuffer({ ...inbound, original: { ...inbound.original, bytes: 1 } }), /decoder failed|complete decoded bytes/);
+    await assert.rejects(store.archiveChunks(pieces, file('base'), file('inbound-cap'), { ...options, maxOutputBytes: 1 }), /cap exceeded/);
+    absent('inbound-cap');
+    await assert.rejects(store.archiveChunks(pieces, file('base'), file('inbound-floor'), { ...options, minimumFreeBytes: Number.MAX_SAFE_INTEGER }), /free disk/);
+    absent('inbound-floor');
+    await assert.rejects(store.archiveChunks(pieces, file('base'), file('inbound'), options), /EEXIST/);
+    assert.deepEqual(store.readBuffer(inbound), source, 'failed overwrite preserves sealed recovery');
     await assert.rejects(store.restore(m, file('recovered'), options), /EEXIST/);
     assert.deepEqual(fs.readFileSync(file('recovered')), source);
     await assert.rejects(store.archive(file('source'), file('base'), file('delta'), options), /EEXIST/);
@@ -46,6 +58,7 @@ async function main() {
     await assert.rejects(store.restore(wrong, file('wrong'), options), /restored bytes differ/);
     absent('wrong');
     fs.writeFileSync(file('base'), Buffer.from('drift'));
+    assert.throws(() => store.readBuffer(inbound), /input drift/);
     await assert.rejects(store.restore(m, file('drift'), options), /input drift/);
     absent('drift');
     fs.writeFileSync(file('base'), base);

@@ -1193,9 +1193,30 @@ This avoids retaining a large plain report first. Report comparison, full-state
 capsule checks and PNG checks are unchanged.
 
 With an earned compatible seed exactly at `--at`, add `--reuse-from-snapshot`
-to `--from-snapshot=FILE` to use that unique raw S directly in A/C/R. A writes
+to `--from-snapshot=FILE` to use that unique S directly in A/C/R. A writes
 only its endpoint; it does not duplicate S. Strict session source/configuration
 admission and the complete C-end and S2 comparisons still run. Reuse refuses a
 different seed batch, slide options or `--expect-live`: those require a newly
 observed save point. A failed earlier scope stays failed even if its completed,
 SHA-authenticated save becomes a valid input to a fresh ordinary verification.
+
+When encoded chunks themselves differ, `--delta-snapshots=RAW_BASE` instead
+streams each save's ordinary encoded bytes into `zstd --patch-from` before
+writing a full capsule. Use the same explicit compact output/disk bounds. All
+four saves use the immutable base independently; no reference chains are made.
+The session flags are `--snapshot-save-delta-base=RAW_BASE`,
+`--snapshot-save-delta-max-bytes=N`, and
+`--snapshot-save-delta-min-free-bytes=N`. Delta and encoded-span reference modes
+are mutually exclusive. Each output is a small JSON receipt plus `.patch.zst`.
+The output cap includes both; each encoder/decoder has a finite 60-second limit.
+
+The existing exact recovery path independently decodes and compares every byte
+against the paused save's encoded buffers before publishing the receipt. The
+reader authenticates the raw base and patch, reconstructs all original bytes in
+bounded memory, verifies their length/SHA-256 and then runs the ordinary WASNAP
+parser. Base bytes are only a compression dictionary, even when their source
+module differs: the decoded snapshot's original META/module/configuration and
+all state remain authoritative. No metadata is rewritten. Retain the pinned
+base and patch; `snapshot-phase-storage.restore(receipt, NEW_PATH, limits)` can
+also recover the exact full file when actual disk headroom permits it. A small
+fixture or prior delta size never proves that a future game save will fit.

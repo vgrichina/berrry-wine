@@ -123,3 +123,15 @@ maintained session. Authored reuse/routing/refusal tests and the physical Node24
 locked build pass. During the closed-scope fix, the unused 80 MiB reservation was
 explicitly replaced with measured retained allocation plus 8 MiB of source work,
 allowing one serialized Sam storage-only fixture before fresh Classic admission.
+
+The earned 13,361,916-byte S also passed the existing exact zstd recovery path
+against a SHA-pinned older raw Classic capsule used solely as a dictionary.
+The actual 3,373,841-byte patch independently decoded byte-for-byte; both
+subprocesses closed normally with both EOF. This is storage evidence only.
+Inbound delta saves now feed the ordinary encoded buffers directly into that
+same recovery path, avoiding a temporary full file before compression. The
+receipt reader reconstructs the complete original bytes before ordinary parsing
+and strict module/configuration admission. Maintained session tests cover
+changed memory/Host, actual restore and source/configuration rejection; verifier
+fixtures retain complete MEMM/HOST negative comparisons. No future HD fit or
+original-game acceptance is inferred from this preparation.

@@ -17,7 +17,7 @@ async function main() {
     const preload = path.join(dir, 'adapter.cjs');
     fs.writeFileSync(preload, `
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),z=require('node:zlib');
-const F=require(${JSON.stringify(require.resolve('../lib/snapshot/format'))});
+const formatPath=${JSON.stringify(require.resolve('../lib/snapshot/format'))},F=require(formatPath);
 const actual=cp.spawnSync;let phase=0;
 cp.spawnSync=function(exe,args,opts){
  if(!args[0].endsWith('/test/run.js'))return actual.apply(this,arguments);
@@ -34,9 +34,15 @@ cp.spawnSync=function(exe,args,opts){
   const payload=Buffer.alloc(131072);payload.writeUInt32LE(batch,4);
   if(name==='C'&&bad==='memory')payload[0]=1;
   const host=Buffer.from(name==='C'&&bad==='host'?'different host':'complete host state');
-  F.writeSnapshot(file,[{tag:'META',data:Buffer.from(JSON.stringify({batch,savedAt:name,identity:name}))},
+  const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({batch,savedAt:name,identity:name}))},
    {tag:'MEMM',data:payload,compress:true},{tag:'GLOB',data:Buffer.from('raw FP words and ALL instance globals'),compress:true},
-   {tag:'HOST',id:'fixture',data:host,compress:true}],get('snapshot-save-reference-base')?{base:get('snapshot-save-reference-base'),maxOutputBytes:+get('snapshot-save-reference-max-bytes'),minimumFreeBytes:+get('snapshot-save-reference-min-free-bytes')}:undefined);
+   {tag:'HOST',id:'fixture',data:host,compress:true}];
+  if(get('snapshot-save-delta-base')){
+   const options={kind:'delta',base:get('snapshot-save-delta-base'),maxOutputBytes:+get('snapshot-save-delta-max-bytes'),minimumFreeBytes:+get('snapshot-save-delta-min-free-bytes')};
+   const code='const fs=require("node:fs"),F=require('+JSON.stringify(formatPath)+');const v=JSON.parse(fs.readFileSync(0));F.writeSnapshot(v.file,v.chunks.map(c=>({...c,data:Buffer.from(c.data.data)})),v.options).catch(e=>{console.error(e);process.exitCode=1;});';
+   const w=actual(process.execPath,['-e',code],{input:JSON.stringify({file,chunks,options}),encoding:'utf8',timeout:10000});
+   if(w.status!==0)throw Error(w.stderr);
+  }else F.writeSnapshot(file,chunks,get('snapshot-save-reference-base')?{base:get('snapshot-save-reference-base'),maxOutputBytes:+get('snapshot-save-reference-max-bytes'),minimumFreeBytes:+get('snapshot-save-reference-min-free-bytes')}:undefined);
   log+='[snapshot] saved batch '+batch+'\\n';
  }
  const verify=get('snapshot-verify-at');if(verify){const at=verify.indexOf(':'),batch=+verify.slice(0,at),out=verify.slice(at+1);
@@ -48,20 +54,29 @@ cp.spawnSync=function(exe,args,opts){
  return{status:0,signal:null,stdout:log,stderr:''};
 };
 `);
-    for (const mode of ['ordinary', 'compact', 'reference', 'reference-memory', 'reference-host', 'gzip', 'gzip-memory', 'gzip-host', 'memory', 'host']) {
+    for (const mode of ['ordinary', 'compact', 'reference', 'reference-memory', 'reference-host', 'gzip', 'gzip-memory', 'gzip-host', 'memory', 'host', 'delta', 'delta-memory', 'delta-host']) {
       const out = path.join(dir, mode), compact = mode === 'compact';
       const reference = mode.startsWith('reference');
       const gzip = mode.startsWith('gzip');
-      const extra = gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
+      const delta = mode.startsWith('delta'), negative = /(?:^|-)(memory|host)$/.test(mode);
+      const extra = delta ? ['--delta-snapshots='+path.join(dir,'ordinary/S.wasnap'),'--compact-min-free-bytes=1500000000','--compact-max-bytes=1048576'] : gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
       const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
         '--out=' + out, '--at=10', '--k=3', ...extra, '--', '--no-build'], {
         encoding: 'utf8', timeout: 30000,
-        env: { ...process.env, PHASE_COMPACT: compact ? '1' : '0', PHASE_NEGATIVE: mode.replace(/^(reference|gzip)-/, '') },
+        env: { ...process.env, PHASE_COMPACT: compact ? '1' : '0', PHASE_NEGATIVE: mode.replace(/^(reference|gzip|delta)-/, '') },
       });
-      assert.equal(result.status, ['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode) ? 1 : 0, result.stdout + result.stderr);
+      assert.equal(result.status, negative ? 1 : 0, result.stdout + result.stderr);
       const verdict = JSON.parse(fs.readFileSync(path.join(out, 'verdict.json')));
-      assert.equal(verdict.status, ['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode) ? 'FAIL' : 'PASS');
-      if (['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode)) assert(verdict.diffs.some(d => d.includes(mode.endsWith('memory') ? 'MEMM' : 'HOST')));
+      assert.equal(verdict.status, negative ? 'FAIL' : 'PASS');
+      if (negative) assert(verdict.diffs.some(d => d.includes(mode.endsWith('memory') ? 'MEMM' : 'HOST')));
+      if(delta){
+        assert.equal(verdict.deltaSnapshots,path.join(dir,'ordinary/S.wasnap'));
+        for(const name of ['S.wasnap','A-end.wasnap','C-end.wasnap','S2.wasnap']){
+          const m=JSON.parse(fs.readFileSync(path.join(out,name)));
+          assert.equal(m.kind,'exact-snapshot-zstd-delta');assert(m.encode.stdoutEOF&&m.decode.stderrEOF);
+          assert(F.readSnapshot(path.join(out,name)).some(c=>c.tag==='MEMM'));
+        }
+      }
       if (reference) {
         assert.equal(verdict.referenceSnapshots, true);
         for (const name of ['C-end.wasnap', 'S2.wasnap']) {

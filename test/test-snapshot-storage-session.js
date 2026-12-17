@@ -32,6 +32,20 @@ async function main(){
   const badConfig=make({'snapshot-load':reference},{fingerprint:['--authored=two']});
   await assert.rejects(badConfig.s.restoreAtStart(),/run-config fingerprint differs/);
   assert.equal(badConfig.memory[123],0);badConfig.s.finish();
+  const delta=path.join(dir,'delta.wasnap'),c=make({'snapshot-save':'9:'+delta,
+   'snapshot-save-delta-base':base,'snapshot-save-delta-max-bytes':65536,'snapshot-save-delta-min-free-bytes':1500000000});
+  c.memory.set(a.memory);c.memory[65000]=177;c.state.value=38;await c.s.atLoopTop(9);c.s.finish();
+  assert.equal(JSON.parse(fs.readFileSync(delta)).kind,'exact-snapshot-zstd-delta');
+  const deltaChunks=F.readSnapshot(delta);assert(deltaChunks.some(x=>x.tag==='MEMM'));
+  const deltaLoad=make({'snapshot-load':delta});assert.equal(await deltaLoad.s.restoreAtStart(),9);
+  assert.deepEqual(deltaLoad.memory,c.memory);assert.equal(deltaLoad.state.value,38);deltaLoad.s.finish();
+  const deltaSource=make({'snapshot-load':delta},{bytes:Buffer.concat([source,Buffer.from([0,2,1,120])])});
+  await assert.rejects(deltaSource.s.restoreAtStart(),/module sha256 .*different build/);
+  assert.equal(deltaSource.memory[123],0);deltaSource.s.finish();
+  const deltaConfig=make({'snapshot-load':delta},{fingerprint:['--authored=two']});
+  await assert.rejects(deltaConfig.s.restoreAtStart(),/run-config fingerprint differs/);
+  assert.equal(deltaConfig.memory[123],0);deltaConfig.s.finish();
+  assert.throws(()=>make({'snapshot-save':'9:'+delta,'snapshot-save-reference-base':base,'snapshot-save-delta-base':base}),/choose reference or delta/);
   const reports=[];
   for(const suffix of ['.json','.json.gz']){
    const file=path.join(dir,'report'+suffix),m=make({'snapshot-verify-at':'2:'+file});

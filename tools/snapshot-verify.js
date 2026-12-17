@@ -35,8 +35,10 @@ const opt = (name, dflt) => {
 };
 const flag = name => own.includes(`--${name}`);
 const references = flag('reference-snapshots');
+const deltaBase = opt('delta-snapshots', null);
+if (references && deltaBase) throw Error('choose reference or delta snapshot storage');
 const gzipReports = flag('gzip-reports');
-const compact = flag('compact-snapshots') || references;
+const compact = flag('compact-snapshots') || references || !!deltaBase;
 const compactLimits = compact ? {
   minimumFreeBytes: +opt('compact-min-free-bytes', 'NaN'),
   maxOutputBytes: +opt('compact-max-bytes', 'NaN'), timeoutMs: 60000,
@@ -69,14 +71,14 @@ if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
   process.exit(3);
 }
 fs.mkdirSync(out, { recursive: true });
-if (references && fs.readdirSync(out).length) throw Error('--reference-snapshots requires a fresh output directory; retained base dependencies must not be overwritten');
+if ((references || deltaBase) && fs.readdirSync(out).length) throw Error('compact inbound snapshots require a fresh output directory; retained base dependencies must not be overwritten');
 const snapFile = reuseSeed ? path.resolve(seed) : path.join(out, 'S.wasnap');
 const reportFile = name => path.join(out, name + '.json' + (gzipReports ? '.gz' : ''));
 const readReport = file => JSON.parse(gzipReports ? require('node:zlib').gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8'));
-const referenceArgs = base => !references ? [] : [
-  '--snapshot-save-reference-base=' + base,
-  '--snapshot-save-reference-max-bytes=' + compactLimits.maxOutputBytes,
-  '--snapshot-save-reference-min-free-bytes=' + compactLimits.minimumFreeBytes,
+const referenceArgs = base => !references && !deltaBase ? [] : [
+  `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-base=` + (deltaBase ? path.resolve(deltaBase) : base),
+  `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-max-bytes=` + compactLimits.maxOutputBytes,
+  `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-min-free-bytes=` + compactLimits.minimumFreeBytes,
 ];
 // This tool's own outputs from an earlier run must not pass for this one's.
 for (const f of ['S.wasnap', 'S2.wasnap', 'A-end.wasnap', 'C-end.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C.parts.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
@@ -99,9 +101,9 @@ const run = (name, extra) => {
 const pngArgs = name => flag('no-png') ? [] : [`--png=${path.join(out, name + '.png')}`, '--no-close'];
 
 const xlog = name => flag('xlog') ? [`--snapshot-crossing-log=${path.join(out, name + '.xlog')}`] : [];
-const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, gzipReports, reusedEarnedSeed: reuseSeed };
+const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, deltaSnapshots: deltaBase ? path.resolve(deltaBase) : null, gzipReports, reusedEarnedSeed: reuseSeed };
 const compactSnapshot = async (file, base) => {
-  if (!compact || references) return;
+  if (!compact || references || deltaBase) return;
   const storage = require('./snapshot-phase-storage.cjs');
   const record = await storage.archive(file, base, file + '.patch.zst', compactLimits);
   const manifest = file + '.recovery.json', fd = fs.openSync(manifest, 'wx');
@@ -125,6 +127,7 @@ const finish = (status, detail) => {
 // A
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
 const A = run('A', [`--snapshot-save=${reuseSeed ? '' : `${at}${slide}:${snapFile},`}${at + k}:${path.join(out, 'A-end.wasnap')}`,
+  ...(deltaBase ? referenceArgs(deltaBase) : []),
   ...(seed ? [`--snapshot-load=${path.resolve(seed)}`] : []),
   `--snapshot-verify-at=${at + k}:${reportFile('A')}`, ...pngArgs('A'), ...xlog('A')]);
 if (seed) verdict.seed = { path: path.resolve(seed), bytes: fs.statSync(seed).size,
