@@ -7,6 +7,7 @@ const R=require('../tools/perf-readonly-endpoint.cjs'),C=require('../tools/perf-
 const W=require('../lib/snapshot/wasm-state.js'),F=require('../lib/snapshot/format.js'),codec=require('../lib/snapshot/codec.js');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atomic-load-observation-'));
+const readonlyRecorder=process.argv.includes('--readonly-recorder');
 let checks=0;
 const scanCounts=[];
 function run(eager,kind,record=false){
@@ -54,9 +55,14 @@ function run(eager,kind,record=false){
    sourceFiles:['host.js','test/run.js','lib/snapshot/session.js'].map(f=>path.resolve(__dirname,'..',f))});
  }finally{R.create=create;}
  const rec=record?require('../tools/wasm-replay/record.js').create({file:root+'/window.warp.gz',wasmBytes:wasm,memory,
-   maxPages:2,from:2,to:3,sync:'all',scanThreads:0,compression:'gzip',outputBudget:1048576,segmentBytes:1024,guest:null}):null;
+   maxPages:2,from:2,to:3,sync:'all',scanThreads:0,compression:'gzip',outputBudget:1048576,segmentBytes:1024,guest:null,
+   ...(readonlyRecorder?{completeEffects:true,completeEffectsObservers:'crossings',completeEffectsSerializedWriters:true}:{})}):null;
  const rows=[];let nested=0;
- const instantiate=rec?{instantiate:(m,h)=>rec.instantiate(m,h)}:{};
+ // Both fixture modules come from the locally authored exact `wasm` above.
+ // Explicitly instantiate the recorder's compile, as the cooperative CLI does.
+ // Never install a wrapper which substitutes arbitrary foreign Modules.
+ const recordedModule=readonlyRecorder&&rec?rec.compileModule():null;
+ const instantiate=rec?{instantiate:(m,h)=>rec.instantiate(recordedModule||m,h)}:{};
  for(let i=0;i<2;i++)rows.push(bridge.instantiate({host:{memory,input(){
    // Unknown Host writes must be seen at the nested getter, including a write
    // reverted before the outer API returns. The real Host invokes four nested
@@ -89,7 +95,7 @@ function run(eager,kind,record=false){
   if(rec){const parsed=C.audit(root+'/window.warp.gz',wasm,1024);assert.deepEqual(parsed.inputCoverage,proof.inputCoverage);assert.equal(proof.crossings.events,2*(parsed.counts.xcalls+parsed.counts.icalls));}
   const hintIndex=require('../tools/wasm-replay/wasm-sigs.js').parse(wasm).exports.find(e=>e.name==='fixture_hint').index;
   return {proof:Object.fromEntries(['endpoints','crossings','inputCoverage'].map(k=>[k,proof[k]])),scans:after.scans-before.scans,nested:measuredNested,hintIndex,
-   imports:proof.producer.imports,exports:proof.producer.exports};
+   imports:proof.producer.imports,exports:proof.producer.exports,readonlyAbsorbs:rec?.report().readonlyAbsorbs||0};
  }finally{B.createNode=block;}
 }
 try{
@@ -106,7 +112,7 @@ try{
   else if(kind==='reentrant')assert.equal(a.scans-b.scans,b.nested,'only the nested pure counter saves a return scan');
   else assert.equal(b.scans,a.scans,'unknown/reentrant/trapping writer keeps full scans');checks++;
   if(kind==='reentrant')assert(b.nested>0);
-  scanCounts.push({kind,eager:a.scans,proved:b.scans,imports:b.imports,exports:b.exports});
+  scanCounts.push({kind,eager:a.scans,proved:b.scans,imports:b.imports,exports:b.exports,readonlyAbsorbs:b.readonlyAbsorbs});
  }
  // A proved atomic LOAD may still trap. The consumer must perform the full
  // after scan on throw, including all globals changed before the exception.

@@ -8,9 +8,17 @@ function globalExports(bytes) {
   const m = S.parse(bytes);
   if (m.imports.some(i => i.kind === 'global'))
     throw new Error('observer: imported globals require an explicit census');
+  // The binary export table is immutable metadata. Index it once rather
+  // than reflecting the complete table for every one of thousands of cells.
+  // Keep the original export order and EVERY alias, including immutable cells.
+  const byIndex = new Map();
+  for (const e of m.exports) if (e.kind === 'global') {
+    if (!byIndex.has(e.index)) byIndex.set(e.index, []);
+    byIndex.get(e.index).push(e.name);
+  }
   return m.globals.map(g => {
-    const aliases = m.exports.filter(e => e.kind === 'global' && e.index === g.index).map(e => e.name);
-    if (!aliases.length) throw new Error(`observer: global ${g.index} has no export`);
+    const aliases = byIndex.get(g.index);
+    if (!aliases?.length) throw new Error(`observer: global ${g.index} has no export`);
     return { ...g, name: aliases[0], aliases };
   });
 }

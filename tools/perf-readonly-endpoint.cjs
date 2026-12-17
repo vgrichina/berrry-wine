@@ -13,14 +13,19 @@ function create(WA, effects) {
     const bytes = new Uint8Array(source); // never compile a mutable caller alias
     const report = effects.analyze(bytes);
     const module = new WA.Module(bytes);
-    modules.set(module, report);
+    modules.set(module, {report, decisions: new Map()});
     return module;
   }
   function eligible(module, name, args) {
-    const report = modules.get(module);
+    const binding = modules.get(module);
     // Native Wasm coercion of objects can run arbitrary host/reentrant writes.
-    if (!report || args.some(v => typeof v !== 'number' && typeof v !== 'bigint')) return false;
-    return !!effects.readonlyExportProof(report, name, report.module.sha256);
+    if (!binding || args.some(v => typeof v !== 'number' && typeof v !== 'bigint')) return false;
+    // The report is immutable and belongs to these privately copied compile
+    // bytes. Cache only the static decision, including refusals. Never cache
+    // arguments, observed memory/globals, custody or a call's return digest.
+    if (!binding.decisions.has(name)) binding.decisions.set(name,
+      !!effects.readonlyExportProof(binding.report, name, binding.report.module.sha256));
+    return binding.decisions.get(name);
   }
   return Object.freeze({compile, eligible});
 }

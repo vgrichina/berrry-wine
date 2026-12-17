@@ -147,7 +147,7 @@ function analyze(bytes, memoryBytes) {
 // A Module cannot be serialized or byte-compared by JS. Only modules compiled
 // here from our private byte copy carry authority. ABI/name equality and caller
 // labels cannot bind a different module or instance to this proof.
-function create(bytes, memory) {
+function create(bytes, memory, { readonlyReturns = false } = {}) {
   const nativeBuffer = Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get;
   const getBuffer = () => nativeBuffer.call(memory);
   const source = Buffer.from(bytes), size = getBuffer().byteLength;
@@ -156,8 +156,12 @@ function create(bytes, memory) {
   catch (e) { proof = { report: { refusal: e.message }, effects: new Map() }; }
   const modules = new WeakSet();
   const captured = new WeakSet();
+  // Separate read-only proof: unlike the bounded footprint grammar above it
+  // includes scalar/atomic loads, but refuses every imported/reentrant call,
+  // store and unknown instruction. Bind to the SAME private compiled bytes.
+  const readonly = readonlyReturns ? require('../perf-readonly-endpoint.cjs').create(WebAssembly) : null;
   return {
-    compileModule() { const module = new WebAssembly.Module(source); modules.add(module); return module; },
+    compileModule() { const module = readonly ? readonly.compile(source) : new WebAssembly.Module(source); modules.add(module); return module; },
     captureImports(module, imports) {
       const descriptors = WebAssembly.Module.imports(module), names = new Set();
       // Repeated import names can be backed by effectful getters yielding
@@ -190,6 +194,12 @@ function create(bytes, memory) {
       return captured.has(imports) && modules.has(module) && imp && imports[imp.module]?.[imp.name] === memory && getBuffer().byteLength === size
         ? name => getBuffer().byteLength === size ? proof.effects.get(name) : undefined
         : () => undefined;
+    },
+    bindReadonly(module, imports) {
+      const imp = proof.memoryImport;
+      const bound = readonly && captured.has(imports) && modules.has(module) && imp &&
+        imports[imp.module]?.[imp.name] === memory && getBuffer().byteLength === size;
+      return name => !!bound && getBuffer().byteLength === size && readonly.eligible(module, name, []);
     },
     report: proof.report,
   };

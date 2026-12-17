@@ -6130,6 +6130,9 @@ async function main() {
   const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
     // A snapshot run compiles the gexport twin; the log names that module.
     file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
+    // Only this CLI's exclusive cooperative writer path can authorize a
+    // read-only return. Render/guest/tile Workers retain full synchronization.
+    completeEffectsSerializedWriters: !cliObservation && !WORKER_THREADS && !D3D_WORKER && !process.env.WA_RASTER_TILES_HELPERS,
     boundaryGlobals: getArg('replay-record', null) + '.globals.jsonl',
     sync: getArg('replay-sync', 'exports'),
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
@@ -6194,8 +6197,11 @@ async function main() {
       throw new Error('production original observation requires exclusive cooperative execution');
     perfProduction.attach({ sourceBytes: wasmBytes, memory, ctx, base, renderer, registry: ctx.snapshot, exe: EXE_PATH, executableBytes: exeBytes, inputSpec: INPUT_SPEC });
   }
+  // The recorder's effect proof belongs to its private compile of the exact
+  // captured bytes. Preserve foreign Module identities at cooperative crossings.
+  const recordedModule = replayRecorder?.compileModule ? replayRecorder.compileModule() : wasmModule;
   const rawInstance = perfProduction ? perfProduction.instantiate(wasmModule, imports)
-    : replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
+    : replayRecorder ? replayRecorder.instantiate(recordedModule, imports)
     : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
   snap.addInstance(rawInstance.exports, 'main', 0);
@@ -6918,7 +6924,7 @@ async function main() {
       const observed = perfProduction.instantiate(module, imports);
       return serviceClock ? batchClock.wrapInstance(observed) : observed;
     } : replayRecorder ? (module, imports) => {
-      const recorded = replayRecorder.instantiate(module, imports);
+      const recorded = replayRecorder.instantiate(module === wasmModule ? recordedModule : module, imports);
       return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
     } : cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);

@@ -54,15 +54,21 @@
 //              Observed MARKs and END still publish pending host bytes.
 //
 // opts.completeEffects=true overrides the crossing policies conservatively:
-// imports/nested exports/unproved bodies scan all memory. At outer exports a
-// binary-proved complete read+write footprint can bound both pre-diff and
-// post-absorb. Use recorder.compileModule() for the actual module passed to
+// imports/nested exports/unproved bodies use complete memory synchronization.
+// In MARK-only mode an outer export's binary-proved complete read+write
+// footprint can bound pre-diff and post-absorb. Use recorder.compileModule()
+// for the actual module passed to
 // instantiate(); every other Module object falls back to full synchronization.
 // No range, allocator contract, export name or pure-import label is authority.
 // Complete mode defaults to full-state crossing observers: these read EVERY
 // byte, so an unknown outside host alias requires a full pre-diff/post-absorb.
 // completeEffectsObservers=marks explicitly describes a MARK-only observer
 // scope; its bounded crossings are not full-state crossing qualification.
+// completeEffectsSerializedWriters=true additionally declares sole synchronous
+// writer custody for the whole call. A privately bound binary read-only export
+// can then reuse its full before-scan shadow on successful return. Every entry
+// still scans ALL bytes (including arbitrary retained Host aliases); traps,
+// unknown bodies and reentrant imports retain the ordinary full after scan.
 //
 // Instances. Each guest thread is its own instance on the shared memory, so
 // every ICALL/XCALL names its instance (0 = main, then creation order). A
@@ -157,8 +163,15 @@ function create(opts) {
   // belongs only to a module compiled by this recorder from its private bytes,
   // and to the exact memory imported by each actual instance. Unknowns use all.
   const completeEffects = opts.completeEffects === true
-    ? require('./complete-effects.cjs').create(wasmBytes, memory) : null;
+    ? require('./complete-effects.cjs').create(wasmBytes, memory, {readonlyReturns:
+      opts.completeEffectsSerializedWriters === true &&
+      (!opts.completeEffectsObservers || opts.completeEffectsObservers === 'crossings')}) : null;
   const completeEffectsObservers = opts.completeEffectsObservers || 'crossings';
+  if (opts.completeEffectsSerializedWriters !== undefined &&
+      typeof opts.completeEffectsSerializedWriters !== 'boolean')
+    throw new Error('wasm-replay: boolean serialized writer custody required');
+  const readonlyAbsorb = !!completeEffects && completeEffectsObservers === 'crossings' &&
+    opts.completeEffectsSerializedWriters === true;
   if (completeEffects && !['crossings', 'marks'].includes(completeEffectsObservers))
     throw new Error('wasm-replay: invalid complete-effects observer scope');
   if (opts.pageObserver !== undefined && (typeof opts.pageObserver !== 'string' ||
@@ -321,7 +334,7 @@ function create(opts) {
       pageObserver = require('./page-observer.cjs').create(memory, mem, opts.pageObserver);
   };
   const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
-    provedExports: 0, fullEffectExports: 0,
+    provedExports: 0, fullEffectExports: 0, readonlyAbsorbs: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
@@ -586,7 +599,7 @@ function create(opts) {
     return host;
   };
 
-  const wrapExports = (native, inst, effectFor) => {
+  const wrapExports = (native, inst, effectFor, isReadonly) => {
     const exports = {};
     sigs.exports.forEach((ex, id) => {
       const fn = native[ex.name];
@@ -613,8 +626,9 @@ function create(opts) {
         // Full-scanned imports retain full nested scans. Otherwise bounded mode emits
         // host writes BEFORE entry and absorbs this export's stores on exit,
         // including throw paths, without changing any crossing in the log.
-        // A nested/probed crossing remains full, even if its own body could
-        // be bounded. Never absorb an outside chunk: pending host aliases in
+        // A nested/probed crossing selects the full range, even if its own
+        // body could be bounded. Readonly return reuse below never removes
+        // its full entry scan. Never absorb an outside chunk: pending host aliases in
         // it must survive until the next full consumer or observed MARK.
         const range = completeEffects
           ? (completeEffectsObservers === 'marks' && !probed && !depth && !inHost ? effectFor(ex.name) : undefined)
@@ -623,6 +637,10 @@ function create(opts) {
           if (Array.isArray(range)) stats.provedExports++; else stats.fullEffectExports++;
         }
         if (sc && scan(true, range) && probed) probed.wrote = true;
+        // Arguments have already been coerced; the exact synchronous body has
+        // no imports or other writer. Do not retain this proof across calls.
+        const reuseAbsorb = readonlyAbsorb && isReadonly(ex.name);
+        const callBuffer = reuseAbsorb ? memoryBuffer() : null;
         // A MIDI completion can notify a callback which enters another VM,
         // whose imports/exports may themselves write. Keep that whole nested
         // tree fully synchronized, including light exports and ranged imports.
@@ -640,7 +658,10 @@ function create(opts) {
         inHost = wasHost;
         probeCtx = probed;
         if (!live()) { completed = true; return r; }
-        if (sc) scan(false, range);
+        if (sc) {
+          if (reuseAbsorb && callBuffer === memoryBuffer()) stats.readonlyAbsorbs++;
+          else scan(false, range);
+        }
         observeAllocation(ex.name, conv, r);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
@@ -662,6 +683,7 @@ function create(opts) {
     try {
     const nativeImports = completeEffects ? completeEffects.captureImports(module, imports) : imports;
     const effectFor = completeEffects ? completeEffects.bind(module, nativeImports) : () => undefined;
+    const isReadonly = completeEffects ? completeEffects.bindReadonly(module, nativeImports) : () => false;
     wrapImports(nativeImports.host, inst);
     if (live()) { scan(true); tag(L.T_INST); w(inst); }
     const nativeStage = progress && live() && progress.begin('native-call');
@@ -672,7 +694,7 @@ function create(opts) {
     if (live()) scan(false);
     instances.push(native.exports);
     completed = true;
-    return { exports: wrapExports(native.exports, inst, effectFor) };
+    return { exports: wrapExports(native.exports, inst, effectFor, isReadonly) };
     } finally { if (crossing) progress.end(crossing, completed ? 'complete' : 'throw'); }
   };
 
@@ -877,6 +899,7 @@ function create(opts) {
     completeEffectsObservers: completeEffects ? completeEffectsObservers : null,
     pageObserver: pageObserver ? { ...pageObserver.report } : null,
     provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
+    readonlyAbsorbs: stats.readonlyAbsorbs,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
     from, to, finalMark, finished, scannerRows: scannerRows.map(row => ({ ...row })),
