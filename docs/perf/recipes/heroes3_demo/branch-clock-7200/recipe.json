@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualified-gameplay-corpus",
+  "app": "heroes3_demo",
+  "task": "HEROES3-BRANCH-CLOCK-CORPUS7200",
+  "source": "b9e4a2f2fa92284855885d66dbde3697530996f8",
+  "productionOverlay": [],
+  "freshNamedModule": {
+    "sha256": "225c6d8279a5e95b89492ebf487bad873df234c769fa3c255a17bbc568abcb7d",
+    "bytes": 3412606
+  },
+  "exactRecordedSnapshotTwin": {
+    "sha256": "7712222ef9379cc58279ba2c648f8ab67052bbe376ce87543016195cc06b1fc1",
+    "bytes": 3502501
+  },
+  "retainedDirectory": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo",
+  "recipe": {
+    "path": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo/recipe.json",
+    "sha256": "c65c096bf792cbd3181d77a7943bfcd8ed9c28881e3e921ac85ff6f036746865"
+  },
+  "recovery": {
+    "path": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo/recovery-files.json",
+    "sha256": "3ea8cf944ca633fc8329a8299a0088a0fd87e280ea21aecf827df9bd3e6ebb16"
+  },
+  "snapshot": {
+    "path": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo/gameplay.wasnap",
+    "sha256": "109df5fae99c0103fdeccdf52b2967771856c48287f1edebd40e17f060224789"
+  },
+  "warp": {
+    "path": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo/window.warp.gz",
+    "sha256": "9824c7953aff2fd47e71db98c32eb4ed784c9a3f834554ea063659a211c09828"
+  },
+  "warpTransport": {
+    "path": "scratch/perf-suite/heroes3_demo/branch-clock-7200/heroes3_demo/window.warp.gz.transport.json",
+    "sha256": "be6c27c287c3e53c1142471d5242086c1068ac8a1f73dd214725819383a7ab66"
+  },
+  "work": {
+    "startBatch": 2025,
+    "endBatch": 2145,
+    "replayCalls": 360,
+    "guestMilliseconds": 12000,
+    "presentedFrames": 13,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "strictProof": {
+    "path": "scratch/runs/heroes3-branch-clock-corpus-20261217T7200/record/strict-replay.json",
+    "sha256": "7cd8d5d29ecf5d20f8c52bf297a30411c42faff881b349ee29b63e27d5e6e4e1"
+  },
+  "nativeProof": {
+    "path": "scratch/runs/heroes3-branch-clock-corpus-20261217T7200/native-comparison.json",
+    "sha256": "872a5c6767a089d271ed2cc36eddda8cc767dda4c739d3cd79441a47ae02b923"
+  },
+  "snapshotProof": {
+    "path": "scratch/runs/heroes3-branch-clock-corpus-20261217T7200/verify2025/verdict.json",
+    "sha256": "85117c53c512bfe1b8d46a94068216a459eaff6af9dcbdb011ee05b5d1246198"
+  },
+  "validation": {
+    "path": "scratch/runs/heroes3-branch-clock-corpus-20261217T7200/suite-validation.json",
+    "sha256": "02d8c697ec15615197150182464d506cfacc29951915ac5de1cf3207e0c31063"
+  },
+  "cpu": null,
+  "fps": null,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

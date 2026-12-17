@@ -1455,3 +1455,12 @@ On the static Berrry deployment a two-byte request returned HTTP 200 instead
 of 206. Because the list includes the exact whole archive, the static loader
 can start one low-priority GET after guest start. Foreground reads share it.
 An early read can still wait for completion. MP3s keep their existing policy.
+
+
+## Fresh branch-clock gameplay corpus, 7200 (2026-12-17)
+
+The [7200 recipe and recovery](../perf/recipes/heroes3_demo/branch-clock-7200/README.md) retain one genuinely fresh current-main gameplay set from canonical Git b9e4a2f2fa92284855885d66dbde3697530996f8, with a new named build and no production overlays or foreign WIP. All 24 registered media inputs were present, but no earlier H3 snapshot/WARP recovery bytes were found. This entry does not adopt historical performance prose as evidence.
+
+The maintained ordinary frozen-control route selected Tyris, dismissed the objective and visibly moved the owned hero away from the castle; reviewed camera/pan displacement is retained. The actual first save was 2025. Maintained A/C/R verification passes 2025..2160. Original WARP 2025..2145 covers 12000 actual guest milliseconds and 13 actual presentation events. Strict FULL/GHASH, all 121 marks, complete 512MiB, all 7003 raw globals in 8 actual instances, FP/raw80 at actual crossings, independent complete native HOST/API/GPS/PNG/fixed work and actual exit/await proofs pass. Maintained perf-suite validation counts 1 measurement/0 preparations.
+
+The initial wrong-batch verifier and preSTART Worker-log filename collision remain preserved closed failures; corrected invocation/helper outputs passed without checker waivers or a replacement failed gameplay window. Source and exact native/recorded module identities are catalogued separately. No production code change, local timing/FPS, CPU adoption, quiet box, deployment or parent Tier-A sweep-complete claim. Box ID/state/expiry/stop receipt are all null.
