@@ -3,6 +3,19 @@
 Test binary provenance is recorded below; most fixtures come from publicly
 archived software on archive.org.
 
+## Heroes of Might and Magic III demo (2026-12-16)
+
+The owner requested the original 1999 Restoration of Erathia demo on the
+desktop, with a link to the paid Complete edition on GOG. The [archived
+installer](https://archive.org/details/HeroesOfMightAndMagicIiiTheRestorationOfErathia)
+has SHA-1 `8d44f794a3fe80bea524f90b38fed3325ca3d1cb`. Only files mounted
+by `heroes3_demo` from `installed-extracted/Program_Files/` ship. The
+installer, setup engine and retail game stay outside the deployment.
+
+The demo's own License.txt in Disk1/_user1.cab, section 2, restricts
+sharing installed copies and third-party access. No separate distribution
+grant was found. The deployment decision is the site owner's.
+
 ## Need for Speed Windows demos
 
 Local candidate fixtures (original demo executables, no binary patches):

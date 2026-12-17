@@ -4,7 +4,7 @@
   "_skip": [],
   "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
   "_sections": [
-    { "title": "Strategy and simulation", "ids": ["starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
+    { "title": "Strategy and simulation", "ids": ["heroes3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
     { "title": "Racing", "ids": ["elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
     { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo"] },
     { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
@@ -16,6 +16,7 @@
   "_titles": { "pinball": "3D Pinball Space Cadet" },
   "_seo_comment": "Search title and description for pages whose desktop name is not what people type (\"nfs 2\", \"diablo 1\"). Search results and link previews only; the H1 keeps the program's name. Description at most 158 characters, or the build stops. Say demo, shareware or trial in one of the two.",
   "_seo": {
+    "heroes3_demo": { "title": "Play Heroes of Might and Magic III in your browser | Demo", "description": "Play the original Heroes III demo online. Explore Dead and Buried, collect treasure and fight tactical battles over 28 turns. No install needed." },
     "starcraft_shareware": { "title": "Play StarCraft in your browser: free 1998 demo", "description": "Play Blizzard's original StarCraft demo free in your browser: real-time strategy with Terrans, Zerg and Protoss, from the first Terran mission. No install." },
     "red_alert_95_demo": { "title": "Play Red Alert in your browser: free C&C demo", "description": "Play the original 1997 Command & Conquer: Red Alert demo free in your browser. Take the Allied side and lead the first snow-covered mission. No install." },
     "aoe1": { "title": "Play Age of Empires 1 in your browser: free trial", "description": "Play Microsoft's 1997 Age of Empires trial free in your browser: gather food and wood, build a town and play the Hittites campaign. Nothing to install." },
@@ -48,6 +49,10 @@
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "heroes3_demo": [
+      "Choose New Game to start Dead and Buried. You have four weeks (28 turns) to explore the map, collect resources and lead your army into battle.",
+      "For the full campaign and expansions, [buy Heroes of Might and Magic III Complete on GOG](https://www.gog.com/en/game/heroes_of_might_and_magic_3_complete_edition)."
+    ],
     "elasto_mania_sw": [
       "Elasto Mania is a motorbike game built on a physics model: the wheels hang on springy suspension, and leaning the bike matters as much as the throttle. Each level asks for the same thing: eat all the apples, then touch the flower. If your head hits the ground, or a wheel touches a killer object, you start the level again.",
       "This is the 1.11a shareware by Balázs Rózsa, whose readme lets anyone pass it on unchanged. It has 18 levels and two tutorials, keeps the ten best times for each level, and lets you save and replay your rides.",
@@ -103,6 +108,7 @@
   "blobby_volley": "Blobby Volley, the freeware volleyball game where two blobs keep a ball off their side of the net, against a friend on the same keyboard or the computer.",
   "winamp": "Winamp 2.91, extracted from its installer. The skinned main window, playlist and equalizer draw through SetWindowRgn, and MP3 playback runs the real in_mp3 decoder on its own thread.",
   "heroes2_demo": "The Heroes of Might and Magic II demo from New World Computing: turn-based fantasy strategy with heroes, towns and tactical battles.",
+  "heroes3_demo": "Play the original 1999 Heroes of Might and Magic III demo from New World Computing. Ride out from your castle, open treasure chests and face the Gnolls guarding the Ore Pit.",
   "rct": "RollerCoaster Tycoon, Chris Sawyer's 1999 theme-park simulator written in assembly language: build coasters, run the park and keep the guests happy.",
   "starcraft_shareware": "Blizzard's 1998 StarCraft shareware demo, the real-time strategy game of Terrans, Zerg and Protoss. It opens on the first Terran mission briefing.",
   "diablo_shareware": "Blizzard's 1996 Diablo shareware: create a Warrior and walk into Tristram, the town above the dungeon. Characters are saved in this browser.",
