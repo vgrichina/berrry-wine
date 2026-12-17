@@ -629,3 +629,7 @@ helper retirement ACKs remain unrecorded. All 89 PIDs recorded across five nativ
 runs were no longer live, and the slot, server and temporary profile were released.
 No box was created (ID/state/expiry/stop receipt all null). Selected named PNGs,
 exact identities, patches, receipts and final `result.json` are in the run.
+
+## Branch-clock6932 observer prerequisite negative, 2026-12-16 task
+
+[Fresh6932 bounded negative](diablo-branch-clock-6932-20261216.md) stopped before any original: maintained lifecycle controls, unit checks and Node24 locked build passed, but the sole authored raw-global observer failed before START. Its missing Worker exit/join evidence is retained explicitly. No repair, retry, new snapshot/WARP or branch-clock qualification followed; batch-clock6276 and closed UNKNOWN6288 remain unchanged.
