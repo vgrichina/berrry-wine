@@ -4929,3 +4929,53 @@ exact-null CPU gates all remain OPEN. Prior7332/7352/7372 scopes remain
 readonly; no retired probe or private-memory detour was used. The14:13:29Z
 admission cap, ALL3 resource floors and global+sampled3500ms handoff remain
 unchanged. Box ID/state/expiry/stop receipt are null.
+
+### 2026-12-17 — birth-bound shared authority prototype (SPELUNKY-CPU7416)
+
+Evidence: `scratch/runs/spelunky-shared-authority-cpu-20261217T7416/`.
+The new run-local implementation constructs shared512 memory before producers
+exist. Realm-created production clock/GPU/ring code receives CPU capabilities;
+the external controller accepts and returns scalar values only. Actual writer
+Workers must attest the same backing address/extent and reach an acknowledged
+quiescent state. Creation, retirement, failed/unjoined Workers and changed
+native memory generations force full synchronization before consumption.
+Native page observations accumulate across consumers; an observation does not
+revoke existing aliases. The maintained observer's SAB refusal is unchanged.
+
+Node24 native-versus-realm evaluation controls pass, including the actual
+clock/GPU/ring producer bodies. The first heavy phase failed before memory
+construction because --expose-gc installed a nonconfigurable gc function;
+that closed scope is retained. A fresh semantics control explicitly revokes
+its writable function value before producers exist and passes with the actual
+Node24 executable/version recorded. The prior7384 result's Node20 sealing
+field versus its pinned Node24 job remains a recorded discrepancy.
+
+The later actual initialization scope refused a missing beep lifecycle import.
+A fresh version executes the original audio host and relative project sources
+inside the realm; its small-memory lifecycle control passes without native
+capabilities. The next actual run initializes all four production instances
+then refuses its writer helper's two WATX implicit runtime globals before
+binding. A fresh WATX runtimeBuiltins:false helper validates with zero globals,
+but its ordinary ALL3 admission expires at14:37:30Z without a child.
+Dependent negative/summary queues are cancelled unadmitted and drained.
+The expected old-RED comparison, complete shared C/V correctness and genuine
+scan savings remain UNEARNED. Scanner exit/join receipts are retained; the
+failed writer's individual exit receipt was not persisted, so its lifecycle
+acceptance is also UNEARNED despite the awaited close implementation.
+
+Whole-route authority is NOT ESTABLISHED: the ordinary CLI exposes memory
+through ctx._memory, host getMemory callbacks and GuestThreadHost/Worker data.
+Those recipients can retain raw aliases outside this new construction domain;
+their mapping creation, reuse and writer lifetime are not attested by it.
+Passing them through this prototype would break the closed-authority premise.
+Unknown coverage must therefore retain full synchronization. A restricted
+fixture cannot establish authority for that existing host/Worker contract.
+
+SAME6984 source/history and7148/178 SendMessage proof were authenticated before
+reuse; the candidate remains eligible/unapplied. The14:13:29Z original admission
+cap passed with zero new originals. All unchanged Classic300/HD26000 original
+MARK/END/FULL/GHASH, HOST/API/GPS/PNG/work/raw-global/FP99/raw80, actual-game
+Node24 LF/hotTF, measured V8/SM lowering, and quiet interleaved C/V/exact-byte-null
+CPU/gain/HD-regression gates remain OPEN. No maintained code, tracked test or
+CPU optimization is adopted; no full-build claim, old7332 probe replay,
+second CPU lever, benchmark box or deployment. Box fields are null.
