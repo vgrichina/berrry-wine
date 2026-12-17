@@ -976,3 +976,36 @@ caller/fault/history/SMC, actual game Node/native and quiet C/V/null CPU gates
 remain unearned. No maintained code/test patch or new full build, no CPU gain
 or HD<=1% claim, no perf-suite HD entry, no deployment/DESKTOP_APPS change.
 No Boat box was created: ID/state/expiry/stop receipt are null.
+
+## 2026-12-17 — CPU7228: capture coverage prerequisite, no HD execution
+
+Run: `scratch/runs/spelunky-feasible-capture-cpu-20261217T7228/`. See the
+CPU7228 section in [spelunky-classic.md](spelunky-classic.md) for controls,
+source review, recorder-cost sample and preserved caller repairs. The same
+sole reachable6984 continuation remains eligible/unapplied, with no semantic
+or measured CPU rejection. This is Windows98 emulator CPU/input/memory work.
+
+All retained6984/7148 and7184 inventory entries authenticated; the relevant
+source owners match the retained canonical producer. Prior7148's native HD
+C/V A/C/R remains scoped native evidence. It does not become fresh WARP,
+START/MARK/actualEND/FULL/GHASH/FP99/every-crossing or game-tier qualification.
+No original HD process was launched, and214550..240550/26000, original input,
+clock and module identities were not changed.
+
+Fresh full512MiB authored negatives show why neither heavy/all-imports nor
+guest-allocation ranges are automatically complete: nested LIGHT/alias
+consumers, direct render-arena reuse/overflow, pre-window retained storage,
+one-endpoint mappings and unknown writers require coverage before use.
+Matching full-all positives pass. Existing guest-allocation mapping excludes
+the actual two-parameter direct arena allocator. Complete lifetime/write-set
+authority plus conservative full fallback for unknowns remains missing.
+No arbitrary range, experimental alias, unknown-writer trust or hash/checker
+weakening was selected. This is a bounded capture-infrastructure blocker;
+it does not assert that every possible supported configuration is infeasible.
+
+Original two-game exactness/native and quiet C/V/exact-byte-null CPU gates
+remain unearned. No code/test adoption, full build, suite promotion or CPU/HD
+regression claim. All own scopes closed with actual EOF/cleanup receipts,
+unchanged bounds/floors and fair ALL3 handoff. No evidence unlink or old
+endpoint reuse; protected modules/snapshots/recovery bases and peers remain.
+No Boat box: ID/state/expiry/stop receipt null.

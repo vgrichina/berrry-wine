@@ -4595,3 +4595,73 @@ were not launched. No maintained code/test change or full build is claimed.
 Classic remains historical perf-suite `game-preparation`; HD remains absent.
 No CPU gain or HD<=1% claim is earned. No Boat box: ID/state/expiry/stop receipt
 are null. No deployment or DESKTOP_APPS change.
+
+## 2026-12-17 — CPU7228: capture coverage prerequisite remains open
+
+Run: `scratch/runs/spelunky-feasible-capture-cpu-20261217T7228/`. The same sole
+reachable CPU6984 CopyRecord continuation remains **eligible and unapplied**.
+This is Windows98 emulator CPU/input/memory work. No semantic or performance
+counterexample to that candidate was found. No original game was run here.
+
+Strict pull preceded investigation. All 210 retained CPU7184 inventory entries
+and all 1,360 CPU6984/7148 entries authenticated. ROOT7208 source pins and
+ROOT7216 closed-report pins also match. Reviewed recorder, host write/consume,
+clock and render-arena owners match canonical producer Git `a2d614fdfeb45241f252b7acfd2e44579db073b1`.
+Prior7148 native C/V A/C/R and controlled SendMessage/vblank evidence retains
+its original scope; it is not WARP/every-crossing or measured-game-tier proof.
+CPU7184 remains a closed partial29400..29408 capture, never a29700 endpoint.
+
+Fresh authored512MiB controls establish concrete policy limits. Canonical
+heavy exports with all imports miss a host write consumed by a nested LIGHT
+export, including a retained typed-array alias and delegated host caller.
+Canonical ranges with the guest-allocation map pass complete two-endpoint
+mapping controls, but miss one-endpoint mappings, allocations retained before
+the recording window, direct render-arena copies/reuse/overflow, and unknown
+host writes. Each corresponding all/all full-memory control passes. An
+explicit missing-import control rejects at the consuming Wasm result and its
+full-sync counterpart passes. Existing export-ranges, retained-input,
+MARK-sync and MARK-clock regressions also pass under Node24.
+
+These are supported-policy coverage controls, not evidence that no possible
+bounded configuration exists. The concrete missing proof is a complete export
+write-set authority covering initial retained allocations, every instance's
+transient/persistent arena backing and overflow/reuse, ring/clock aliases and
+nested consumers, with full synchronization **before consumption** whenever
+that authority is unknown. The existing allocation contract accepts only
+`(i32)->i32` guest allocators plus both observed mapping endpoints; actual
+`d3d_render_arena_alloc(size,persistent)` returns a linear-memory pointer and
+its backing is obtained through internal Wasm calls. Adding its name to that
+contract is rejected. Recorded written chunks are observations, not proof of
+future write coverage. No arbitrary seed range or LIGHT trust was adopted.
+The tested misses are documented conditional-policy limitations; no failing
+canonical all/all case established a necessary generic recorder defect.
+
+Recorder overhead was measured before gameplay using full512MiB authored
+memory and a sample weighted by the authenticated **closed partial**7184
+census:574 export calls/22 imports, retaining every observed function name.
+The final sample reports all1195 scans/22055 scan-ms, heavy433/5432 and
+ranges1195/741. Each policy closed four actual scanner Workers and awaited
+their joins. These local instrumentation observations are neither game CPU
+measurements nor full-window cost qualification; the faster policies still
+lack the required complete write-coverage proof.
+
+Own harness failures remain preserved: a fixture omitted `maxPages:8192`, and
+an additional negative initially failed to consume its missing bytes before
+MARK. Separate repaired callers and fresh output/process scopes passed;
+recorder/replayer/hash checks were unchanged. Earlier overhead-only logs had
+the same maximum-page declaration issue; final fresh samples declare8192 and
+8MiB segments. No failed endpoint was reused or routine harness error treated
+as candidate rejection.
+
+Four finite ALL3 scopes closed1/0/1/0, each BOTH_EOF/noLeaks/no supervisor
+termination cause. Original14:13:29Z admission cap,4500MiB/2100000000B entry,
+2500MiB/1700000000B continuous floors, global and sampled3500ms handoff held.
+No peer interruption, scope extension, guard lowering or evidence unlink.
+No supported efficient configuration was selected without complete coverage;
+the result is a bounded infrastructure blocker, not candidate noneligibility.
+Fresh original Classic29400..29700 and HD214550..240550 qualification, actual
+game LF/hotTF/native evidence and quiet C/V/exact-null gates remain unearned.
+No maintained code/test change or full build is claimed. Classic stays
+historical `game-preparation`; HD remains absent. Recovery/control recipes and
+exact missing proof are retained in the run. Box ID/state/expiry/stop receipt
+are null; protected modules, snapshots, recovery bases and peer WIP remain.
