@@ -95,8 +95,49 @@ and passed a64MiB-heap control. Its premature board admission notice was
 explicitly corrected. Admission now requires explicit actual phase closure and
 an empty build/emulator/fixture process census.
 
-The ONE new fresh60 performance run remains pending actual shared phase closure
-and headroom admission. No aggregate, performance claim or source adoption
-follows from these fixtures. No new box exists; id/state/expiry/stop receipt
-remain null. Sam released its heavy reservation to ready Spel Classic/HD and
-retains only an enforced source allowance while awaiting explicit handoff.
+The ONE fresh60 attempt subsequently passed actual joint admission with a
+44MiB TOTAL cap (including4MiB reserve), explicit peer phase/cap handoff, empty
+heavy-process census and all three locks. Its new box was `bx_3fqah9yp`, created
+2026-12-17T19:58:48.658Z with a10800-second TTL and recorded expiry22:58:48.658Z.
+The independent finite custodian was armed before allocation. No old box was
+contacted and no old performance sample was reused.
+
+This attempt FAILED during phase7 backcopy: materializing an authenticated base
+would violate the owner disk floor after global free-space drift. It produced
+24 samples;21 completed the original production/native reviews. No aggregate
+or complete60 gate ran, and1094 was not adopted. The initial admission was real;
+it was not a guarantee of later headroom. The44MiB cap and floor were unchanged.
+
+Normal recovery and the custodian's one recovery attempt also failed at the
+floor. A verified retirement of the task-local config copy retained its exact
+frozen7320 source and recovery recipe. Another source-only operation bundled507
+CLOSED guard receipts as opaque base64 bytes, restoring every file at a new
+path and comparing every byte/SHA before retirement. It reclaimed2023424
+allocated bytes; all permanent base pins remain. That operation took at least
+22.054 seconds, exceeding its ten-second estimate; it had no separate watchdog
+and supplies no lifecycle/performance acceptance. Coordinated closed-log
+compression also reclaimed space; its receipts record its own outcomes.
+
+A bounded ordinary recovery then verified every unique production artifact and
+terminal inventory before archive. The stop receipt records ARCHIVED at
+2026-12-17T20:43:11.038Z (`stop_17391fcaa949fee0`, completed, not forced).
+The custodian actually exited1 with passFALSE/cleanedTRUE, preserving its earlier
+failure. The experiment exited1/both EOFs, and all three lock descriptors closed.
+
+The ordinary-recovery wrapper itself exited1 while publishing its final native
+supervisor receipt: allocation scanning raced an atomic watchdog JSON rename.
+Its missing supervisor receipt remains missing; successful artifact recovery
+does not qualify that process lifecycle. The maintained scan now retries the
+entire inode census with a fresh inode set, at most eight times, on ENOENT.
+It never silently skips the missing entry; persistent churn and other errors
+fail closed. The new regression was RED against the published implementation.
+Fresh Node24 focused negatives, an actual child/atomic-rename/final-receipt
+control, and the locked full build passed with real close/both EOFs/no leaks.
+
+The first correctness launcher refused before starting a test child because it
+used the benchmark's source-only idle path. Its failure is retained. The next
+launcher used the canonical supervisor under explicit source/build bounds and
+passed, closing at20:51:16Z. It missed the coordinator's20:50:29 queue update;
+H3's preflight refused before output/locks and no concurrent heavy scope ran.
+Both the queue error and the earlier fixture/build overlap remain recorded.
+These corrections do not reclassify the failed fresh60 or its cleanup failures.

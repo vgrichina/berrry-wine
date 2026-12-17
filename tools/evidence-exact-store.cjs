@@ -24,14 +24,24 @@ async function hash(file) {
   return { bytes, sha256: h.digest('hex') };
 }
 function sync(file) { const fd = fs.openSync(file, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
-function allocated(root, seen = new Set()) {
+function allocationWalk(root, seen) {
   const s = fs.lstatSync(root), id = s.dev + ':' + s.ino;
   // Whole-scope custody may retain FIFO/socket/symlink metadata. Count lstat
   // blocks without following or opening any such endpoint.
   if (seen.has(id)) return 0;
   seen.add(id); let n = s.blocks * 512;
-  if (s.isDirectory()) for (const name of fs.readdirSync(root)) n += allocated(path.join(root, name), seen);
+  if (s.isDirectory()) for (const name of fs.readdirSync(root)) n += allocationWalk(path.join(root, name), seen);
   return n;
+}
+function allocated(root) {
+  // Atomic JSON publication may rename a temporary entry between readdir and
+  // lstat. Rescan from the root with a fresh inode set, rather than silently
+  // skipping an entry and undercounting its replacement. Persistent churn and
+  // every other filesystem error still fail closed.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try { return allocationWalk(root, new Set()); }
+    catch (e) { if (e.code !== 'ENOENT' || attempt === 7) throw e; }
+  }
 }
 function meter(expected, done) {
   const h = digest(); let bytes = 0;

@@ -15,6 +15,33 @@ async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-exact-'));
   const options = { scopeRoot: root, totalCap: 24 * 1048576, reserveBytes: 65536, minimumFreeBytes: 1500000000, timeoutMs: 10000 };
   try {
+    // An atomic receipt publication can invalidate a name already returned by
+    // readdir. Restart the whole inode census; never omit the vanished entry.
+    const race = root + '/allocation-race'; fs.mkdirSync(race);
+    fs.writeFileSync(race + '/stable', Buffer.alloc(4096));
+    fs.linkSync(race + '/stable', race + '/alias');
+    fs.writeFileSync(race + '/receipt.json', Buffer.alloc(4096));
+    fs.writeFileSync(race + '/receipt.tmp', Buffer.alloc(8192));
+    const lstat = fs.lstatSync; let renamed = false;
+    try {
+      fs.lstatSync = (file, ...args) => {
+        if (file === race + '/receipt.tmp' && !renamed) {
+          renamed = true; fs.renameSync(file, race + '/receipt.json');
+        }
+        return lstat(file, ...args);
+      };
+      assert.equal(E.allocated(race), lstat(race).blocks * 512 +
+        lstat(race + '/stable').blocks * 512 + lstat(race + '/receipt.json').blocks * 512);
+      assert(renamed);
+      let attempts = 0;
+      fs.lstatSync = file => { attempts++; throw Object.assign(Error('continuous publication'), { code: 'ENOENT' }); };
+      assert.throws(() => E.allocated(race), /continuous publication/);
+      assert.equal(attempts, 8, 'persistent uncertainty must fail closed after bounded retries');
+      attempts = 0;
+      fs.lstatSync = file => { attempts++; throw Object.assign(Error('access denied'), { code: 'EACCES' }); };
+      assert.throws(() => E.allocated(race), /access denied/); assert.equal(attempts, 1);
+    } finally { fs.lstatSync = lstat; }
+    fs.rmSync(race, { recursive: true });
     const store = new E.Store(root + '/store', options);
     // Whitespace, duplicate JSON keys, negative zero and unknown fields survive.
     const base = Buffer.from(' {"duplicate":1,"duplicate":2,"negative":-0,"all":"' + 'literal unknown data '.repeat(40000) + '"}\n');
