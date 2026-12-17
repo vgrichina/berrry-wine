@@ -92,6 +92,26 @@ possible gameplay.
 
 ## Usage
 
+### Original baseline identity
+
+`Q.compatible(sourceBytes, candidateBytes)` classifies a **distinct** code-only
+edit. Identical buffers deliberately raise `distinct code bodies required`.
+For the unchanged original baseline, the maintained `loadInputs` caller checks
+complete byte equality separately. After normal original-capsule authentication
+and module-validity checks, callers handling both cases use the same pattern:
+
+```js
+const compatibility = candidateBytes.equals(sourceBytes)
+  ? { kind: 'identity', changedFunctions: [] }
+  : Q.compatible(sourceBytes, candidateBytes);
+```
+
+Identity describes the module relationship. Original source, host and snapshot
+pins, strict replay, complete state and crossing checks still apply. Distinct
+modules retain every compatibility check above. An original-self caller error
+before replay establishes a harness failure; it supplies no semantic or CPU
+verdict about the candidate.
+
 ### Compiler-emitted identities for new baselines
 
 Build new named artifacts with:
