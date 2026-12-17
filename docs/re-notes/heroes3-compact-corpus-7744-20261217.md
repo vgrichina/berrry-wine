@@ -45,9 +45,28 @@ this is storage evidence, not game qualification.
 
 The unchanged 2025..2145 route is prepared with full512/all7003 actual-instance
 globals and raw FP/crossings, HOST/API/blocks/PNG/work and lifecycle requirements.
-Its finite outer2400/inner2350-second deadline is unchanged. The Node 24 focused checks and locked full build pass. Current canonical
-named compilation, actual full512 reference controls and fresh joint admission
-still precede any new original.
+Its finite outer2400/inner2350-second deadline is unchanged. Four Node 24
+focused/discovered checks and the locked full build pass; the maintained change
+was published as `69e2b7e7c33eded400e21173b701a3d1b2f59155`.
+
+Independent compilation from that published canonical source compared every
+native named-module byte (SHA-256 `225c6d8279a5e95b89492ebf487bad873df234c769fa3c255a17bbc568abcb7d`)
+and prepared recorded-module byte (SHA-256 `7712222ef9379cc58279ba2c648f8ab67052bbe376ce87543016195cc06b1fc1`)
+with authenticated existing bytes. The old 7200 source remains unchanged and is
+never relabeled current. The actual old full512 END versus START control used
+299 literal chunks and 2448786 compressed bytes; independent cold restoration
+from a NEW manifest recovered all 536870912 bytes and SHA-256
+`a4f15fab5acc5c4b995eee76b65231acd2a42bee84d0ad2bd6c4602b78691384`.
+This correctness scope closed in 85.701 seconds within its 300-second bound:
+code 0, both EOFs, no leaks, all tracked identities absent, and all three locks
+independently reacquired and released. It proves transport correctness only.
+
+The source-only actual-original resource plan accounts for every artifact
+family, encoded snapshot deltas, literal journals, exact memory references,
+WARP with its mandatory sidecar, and bounded recovery buffers. A new original
+still requires separate current joint-cap/RAM/lock/queue admission. Existing
+ordinary WARP gzip size is a measured old artifact, not an irreducible runtime
+requirement. Unpublished peer transport and engine work are not adopted.
 
 No new original, recorded/BOTH-native/fullstate/work/lifecycle qualification or
 perf-suite entry is claimed by this preparation. Old7200 is unchanged. The
@@ -55,3 +74,12 @@ closed7408 deadline failure and 7724 extra cross-engine whole-proof failure
 remain preserved; raw V8 `unreachable` and SpiderMonkey `unreachable executed`
 messages are not normalized. The passing per-engine full-reference controls do
 not establish cross-engine agreement. No performance gain or box is claimed.
+
+Owner-authorized closed artifact maintenance subsequently reclaimed42487808
+allocated data bytes while retaining every original body/path and the literal
+7200 inventory/7408 failed result. Protected donors, pre-mutation recipes,
+privileged descriptor checks, all-byte comparisons and an actual NEW independent
+file recovery are documented in
+[the recovery recipe](../recovery/heroes3-proof-memory-aliases-7744-20261217.md).
+The resulting copies are shared. This is storage evidence only; new-original
+admission and the original game proofs remain separate requirements.

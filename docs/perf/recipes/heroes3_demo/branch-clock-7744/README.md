@@ -22,3 +22,9 @@ actual disk above1500000000 bytes, available RAM, actual process census and all
 emulator locks. No source/media copies, missing proof objects, edited META,
 weaker state domains, count adjustment or trap-message normalization are allowed.
 Box ID/state/expiry/stop receipt are null.
+
+Published repair69e2b7e7c passed the focused/discovered checks, locked build,
+fresh canonical compile and actual full512 NEW-manifest recovery. See the
+[exact artifact recovery recipe](../../../../recovery/heroes3-proof-memory-aliases-7744-20261217.md)
+for the subsequent42487808-byte data reclamation. Every old body/path remains;
+post-maintenance copies are shared. Neither result creates a new measurement.
