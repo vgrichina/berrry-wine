@@ -161,6 +161,9 @@ function create(opts) {
   const completeEffectsObservers = opts.completeEffectsObservers || 'crossings';
   if (completeEffects && !['crossings', 'marks'].includes(completeEffectsObservers))
     throw new Error('wasm-replay: invalid complete-effects observer scope');
+  if (opts.pageObserver !== undefined && (typeof opts.pageObserver !== 'string' ||
+      !completeEffects || completeEffectsObservers !== 'crossings'))
+    throw new Error('wasm-replay: page observer requires complete crossing observations and a native library path');
   // No diagnostic buffer, clock reads, logging or per-call tokens unless armed.
   // Descriptor SABs can be transferred to a reader that runs while we block.
   const progress = opts.progress === true ? require('./progress.js').create(sigs) : null;
@@ -309,6 +312,14 @@ function create(opts) {
   // replay memory starts zeroed too; shared so scan workers can read it
   const shadowBuf = new SharedArrayBuffer(mem.length);
   const shadow = Buffer.from(shadowBuf);
+  let pageObserver = null;
+  // Only install after an exact full baseline. A shared buffer or unsupported
+  // platform retains the original full comparison at every crossing. This is
+  // independent of binary footprints: ANY actual host alias must be visible.
+  const startPageObserver = () => {
+    if (opts.pageObserver && !pageObserver)
+      pageObserver = require('./page-observer.cjs').create(memory, mem, opts.pageObserver);
+  };
   const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
     provedExports: 0, fullEffectExports: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
@@ -371,7 +382,8 @@ function create(opts) {
   })() : null;
   const dirtyChunks = only => {
     const out = [];
-    const chunks = Array.isArray(only) ? only : only ? onlyChunks : null;
+    const chunks = Array.isArray(only) ? only : only ? onlyChunks :
+      pageObserver ? pageObserver.candidates() : null;
     if (chunks) {
       for (const c of chunks) {
         const off = c * CHUNK;
@@ -452,6 +464,7 @@ function create(opts) {
     stats.scanMs += performance.now() - t0;
     if (progress) progress.end(diffStage);
     if (emit) stats.diffs++; else stats.absorbs++;
+    startPageObserver();
     if (!emit || !runs.length) { if (progress) progress.end(stage); return runs.length; }
     const bufferStage = progress && progress.begin('mem-buffer');
     for (const [a] of runs) { const c = Math.floor(a / CHUNK); stats.writtenChunks.set(c, (stats.writtenChunks.get(c) || 0) + 1); }
@@ -699,6 +712,7 @@ function create(opts) {
     }
     const copyStage = progress && progress.begin('snapshot-copy');
     mem.copy(shadow); // the replay's memory equals ours from here
+    startPageObserver();
     if (progress) progress.end(copyStage);
     stats.snapPages = pages.length;
     stats.snapInstances = instances.length;
@@ -834,7 +848,10 @@ function create(opts) {
     closing = (async () => {
       let failure;
       try { finish(); } catch (error) { failure = error; }
-      finally { stopScanners(); }
+      finally {
+        stopScanners();
+        if (pageObserver) pageObserver.close();
+      }
       const all = workers || [];
       for (const worker of all) worker.ref();
       let timer;
@@ -858,6 +875,7 @@ function create(opts) {
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
     completeEffects: completeEffects ? completeEffects.report : null,
     completeEffectsObservers: completeEffects ? completeEffectsObservers : null,
+    pageObserver: pageObserver ? { ...pageObserver.report } : null,
     provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,

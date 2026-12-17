@@ -4839,3 +4839,53 @@ publication scope; Node24 focused regressions and locked full build are required
 Original14:13:29Z cap, finite ALL3 phases, resource floors and global plus sampled
 3500ms handoff remain unchanged. Recovery/corpus recipe and result.json LAST
 are retained in the run.
+
+### 2026-12-17 — CPU7304 private-page observer; actual shared route still blocked
+
+Windows98 emulator compatibility/performance work only. Evidence and recovery:
+`scratch/runs/spelunky-complete-writer-cpu-20261217T7304/`. SAME6984 remains the
+only eligible candidate, unapplied; no semantic or CPU rejection is earned.
+
+The recorder has an optional Linux native page observer bound by N-API to the
+actual private/unshared Memory backing store, after an exact full baseline.
+It compares the union of every soft-dirty chunk at every crossing; it never
+consumes dirty hints or trusts writer ranges. New baselines invalidate earlier
+epochs before resetting process-wide bits. A process-unique abstract socket
+refuses another physical native-library copy. Missing support, changed bindings,
+invalidated epochs and shared memories retain full scans before consumption.
+The normal recorder has no native dependency or runtime compiler invocation.
+
+The discovered unit test and identical512MiB fixture compare exact WARP bytes,
+the unchanged complete crossing observer, FULL and GHASH over every byte, two
+instances and raw floating globals. Retained/late aliases, Buffer/DataView,
+kernel copies, coercions, nested imports, throws, reused ranges, overlapping
+observers and growth are covered. The fresh MARK-only negative retains equal
+endpoints but different crossing state. Shared scanner Workers actually exit
+and are awaited. These authored fixtures are not the games/all7003 acceptance.
+
+A native counterexample changes shared bytes through a second mapping while
+the primary mapping's PTE stays clean. Primary-PTE tracking therefore supplies
+no complete shared writer/mapping authority. Both authenticated actual6984
+modules require shared Memory, and production Host creates shared memory even
+in cooperative mode. This implementation deliberately cannot accelerate their
+crossings. Whole-original feasibility remains NOT ESTABLISHED; private fixture
+scan reduction is not a fit claim. No Classic300 or HD26000 original was admitted.
+
+The first lifecycle assertion failure and its causal epoch repair are retained
+in fresh finite scopes. An unrelated untracked scanner-READY test also fails
+against canonical Git recorder source; its failure/control are retained without
+editing that test. The maintained focused regressions and Node24 locked build
+are the publication checks; their actual receipts live in this run.
+
+Historical7148 native A/C/R endpoint and178 SendMessageA/vblank proofs and the
+synthetic native-tier disassembly bytes were authenticated, not promoted into
+new original acceptance. Old6860 identities,7184 partial capture, failed scopes,
+7280 crossing counterexample and recovery bases remain unchanged. Exact original
+arguments/clocks/source identities and absence of snapshot-retranslate remain
+pinned. Complete shared authority/whole-window fit, original START/every MARK/
+actual END, full512/all7003 every instance, FP99/raw80 every crossing, native
+HOST/API/GPS/PNG/work/Worker joins, caller/fault/history/SMC/source/tier gates,
+actual-game Node24 LF/hotTF and V8/SM, and quiet interleaved C/V/exact-null CPU
+gates ALL remain OPEN. No gain, adoption, perf-suite promotion or deployment.
+Box ID/state/expiry/stop receipt are null. Original14:13:29Z admission cap,
+ALL3/floors/global+sampled3500ms remain unchanged; result.json is written LAST.
