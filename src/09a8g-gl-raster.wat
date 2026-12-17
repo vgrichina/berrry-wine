@@ -3693,12 +3693,142 @@
       (local.set $e (i32.add (global.get $gl_2d_draw_slots) (i32.add (i32.mul (local.get $unit) (i32.const 360)) (i32.const 56))))
       (local.set $w (i32.sub (local.get $w) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))
       (local.set $h (i32.sub (local.get $h) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))))
-    (local.set $rho (call $gl_sw_lod_rho
-      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u1a)) (global.get $gl_sw_lod_u1b)) (global.get $gl_sw_lod_u1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u0a)) (global.get $gl_sw_lod_u0b)) (global.get $gl_sw_lod_u0c))))
-      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v1a)) (global.get $gl_sw_lod_v1b)) (global.get $gl_sw_lod_v1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v0a)) (global.get $gl_sw_lod_v0b)) (global.get $gl_sw_lod_v0c))))
-      (if (result v128) (local.get $unit) (then (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c))) (else (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c))))
-      (f32.convert_i32_u (local.get $w)) (f32.convert_i32_u (local.get $h))
-      (f32.convert_i32_s (local.get $x)) (f32.convert_i32_s (local.get $y))))
+    ;; Scalar raw-bit transport in dead locals; original U/V/Q reads and f32 order.
+    (if
+      (local.get $unit)
+      (then
+        (local.set $e (i32.reinterpret_f32 (global.get $gl_sw_lod_u1a)))
+        (local.set $last (i32.reinterpret_f32 (global.get $gl_sw_lod_u1b)))
+        (local.set $level (i32.reinterpret_f32 (global.get $gl_sw_lod_u1c))))
+      (else
+        (local.set $e (i32.reinterpret_f32 (global.get $gl_sw_lod_u0a)))
+        (local.set $last (i32.reinterpret_f32 (global.get $gl_sw_lod_u0b)))
+        (local.set $level (i32.reinterpret_f32 (global.get $gl_sw_lod_u0c)))))
+    (if
+      (local.get $unit)
+      (then
+        (local.set $linear (i32.reinterpret_f32 (global.get $gl_sw_lod_v1a)))
+        (local.set $color (i32.reinterpret_f32 (global.get $gl_sw_lod_v1b)))
+        (local.set $au (i32.reinterpret_f32 (global.get $gl_sw_lod_v1c))))
+      (else
+        (local.set $linear (i32.reinterpret_f32 (global.get $gl_sw_lod_v0a)))
+        (local.set $color (i32.reinterpret_f32 (global.get $gl_sw_lod_v0b)))
+        (local.set $au (i32.reinterpret_f32 (global.get $gl_sw_lod_v0c)))))
+    (if
+      (local.get $unit)
+      (then
+        (local.set $av (i32.reinterpret_f32 (global.get $gl_sw_lod_q1a)))
+        (local.set $border (i32.reinterpret_f32 (global.get $gl_sw_lod_q1b)))
+        (local.set $rho (global.get $gl_sw_lod_q1c)))
+      (else
+        (local.set $av (i32.reinterpret_f32 (global.get $gl_sw_lod_q0a)))
+        (local.set $border (i32.reinterpret_f32 (global.get $gl_sw_lod_q0b)))
+        (local.set $rho (global.get $gl_sw_lod_q0c))))
+    (local.set $lod (f32.convert_i32_u (local.get $w)))
+    (local.set $threshold (f32.convert_i32_u (local.get $h)))
+    (local.set $frac (f32.convert_i32_s (local.get $x)))
+    (local.set $x (i32.reinterpret_f32 (local.get $rho)))
+    (local.set $rho (f32.convert_i32_s (local.get $y)))
+    (local.set $rho
+      (block $lr_done
+        (result f32)
+        (local.set $y
+          (i32.reinterpret_f32
+            (f32.add
+              (f32.reinterpret_i32 (local.get $x))
+              (f32.add
+                (f32.mul (f32.reinterpret_i32 (local.get $av)) (local.get $frac))
+                (f32.mul (f32.reinterpret_i32 (local.get $border)) (local.get $rho))))))
+        (if (f32.le (f32.reinterpret_i32 (local.get $y)) (f32.const 0)) (then (br $lr_done (f32.const 0))))
+        (local.set $level
+          (i32.reinterpret_f32
+            (f32.div
+              (f32.add
+                (f32.reinterpret_i32 (local.get $level))
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (local.get $frac))
+                  (f32.mul (f32.reinterpret_i32 (local.get $last)) (local.get $rho))))
+              (f32.reinterpret_i32 (local.get $y)))))
+        (local.set $au
+          (i32.reinterpret_f32
+            (f32.div
+              (f32.add
+                (f32.reinterpret_i32 (local.get $au))
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $linear)) (local.get $frac))
+                  (f32.mul (f32.reinterpret_i32 (local.get $color)) (local.get $rho))))
+              (f32.reinterpret_i32 (local.get $y)))))
+        (local.set $e
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $lod)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $e))
+                  (f32.mul (f32.reinterpret_i32 (local.get $level)) (f32.reinterpret_i32 (local.get $av))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $last
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $lod)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $last))
+                  (f32.mul
+                    (f32.reinterpret_i32 (local.get $level))
+                    (f32.reinterpret_i32 (local.get $border))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $linear
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $threshold)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $linear))
+                  (f32.mul (f32.reinterpret_i32 (local.get $au)) (f32.reinterpret_i32 (local.get $av))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $color
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $threshold)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $color))
+                  (f32.mul (f32.reinterpret_i32 (local.get $au)) (f32.reinterpret_i32 (local.get $border))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (if
+          (global.get $gl_sw_lod_line_on)
+          (then
+            (local.set $e
+              (i32.reinterpret_f32
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (global.get $gl_sw_lod_line_x))
+                  (f32.mul (f32.reinterpret_i32 (local.get $last)) (global.get $gl_sw_lod_line_y)))))
+            (local.set $linear
+              (i32.reinterpret_f32
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $linear)) (global.get $gl_sw_lod_line_x))
+                  (f32.mul (f32.reinterpret_i32 (local.get $color)) (global.get $gl_sw_lod_line_y)))))
+            (br $lr_done
+              (f32.sqrt
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (f32.reinterpret_i32 (local.get $e)))
+                  (f32.mul
+                    (f32.reinterpret_i32 (local.get $linear))
+                    (f32.reinterpret_i32 (local.get $linear))))))))
+        (f32.sqrt
+          (f32.max
+            (f32.add
+              (f32.mul (f32.reinterpret_i32 (local.get $e)) (f32.reinterpret_i32 (local.get $e)))
+              (f32.mul (f32.reinterpret_i32 (local.get $linear)) (f32.reinterpret_i32 (local.get $linear))))
+            (f32.add
+              (f32.mul (f32.reinterpret_i32 (local.get $last)) (f32.reinterpret_i32 (local.get $last)))
+              (f32.mul (f32.reinterpret_i32 (local.get $color)) (f32.reinterpret_i32 (local.get $color))))))))
+    (local.set $last (i32.const 0))
+    (local.set $level (i32.const 0))
+    (local.set $lod (f32.const 0))
+    (local.set $threshold (f32.const 0))
+    (local.set $frac (f32.const 0))
     ;; The existing pure log2 cannot exceed either MAG threshold for
     ;; finite rho in [0, 0.5]. For 0<rho<0.5 its exponent is <=-2;
     ;; bounding all positive Horner coefficients by 1, with each f32 round,

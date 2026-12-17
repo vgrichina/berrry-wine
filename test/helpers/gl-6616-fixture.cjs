@@ -1,5 +1,6 @@
 'use strict';
 // Instrument the compiled production functions; no retained-run inputs.
+const {walkCode}=require('../../tools/wasm-abi-diff');
 const a=require('assert/strict'),c=require('crypto'),S=require('../../tools/wasm-replay/wasm-sigs'),Q=require('../../tools/perf-crossbuild-qualify.cjs'),{gexport}=require('../../tools/wasm-replay/gexport');
 const leb=n=>{const out=[];do{const x=n&127;n=Math.floor(n/128);out.push(x|(n?128:0));}while(n);return Buffer.from(out)},uint=(b,p)=>{let n=0,s=0,x;do{x=b[p.i++];n+=(x&127)*2**s;s+=7;}while(x&128);return n;},cat=(...xs)=>Buffer.concat(xs.map(x=>typeof x==='number'?Buffer.from([x]):x));
 function instrument(raw,facts,{synthetic=true}={}){
@@ -8,6 +9,11 @@ function instrument(raw,facts,{synthetic=true}={}){
  const log2=index('$d3d_shader_vm_log2'),logBody=bs[log2-sigs.funcImports.length],p={i:0},n=uint(logBody,p);for(let i=0;i<n;i++){uint(logBody,p);p.i++;}bs[log2-sigs.funcImports.length]=cat(logBody.subarray(0,p.i),get('calls'),Buffer.from([0x41,1,0x6a]),set('calls'),logBody.subarray(p.i));
  if(synthetic){replace('$gl_sw_bound_slot',ret(get('slot')));replace('$gl_sw_draw_flags',ret(get('flags')));replace('$gl_sw_lod_rho',ret(get('rho'),0xbe));replace('$gl_sw_draw_border',ret(get('border')));
  replace('$gl_sw_lod_texel',ret(Buffer.from([0x20,1]),set('level'),Buffer.from([0x20,6]),set('linear'),Buffer.from([0x20,2,0xbc]),set('u'),Buffer.from([0x20,3,0xbc]),set('v'),get('texels'),Buffer.from([0x41,1,0x6a]),set('texels'),Buffer.from([0x41,0x33])));}
+ // Synthetic callers explicitly supply rho, independently of whether the
+ // production sampler calls or inlines its derivative helper. Inject that
+ // same private raw word at the original post-rho guard boundary. All earlier
+ // production reads/faults still execute; non-synthetic fixtures are unchanged.
+ if(synthetic){const ix=index('$gl_sw_lod_sample')-sigs.funcImports.length,b=bs[ix],rd={buf:b,pos:0,byte(){return this.buf[this.pos++];},u32(){const q={i:this.pos},v=uint(this.buf,q);this.pos=q.i;return v;},skipLeb(){while(this.byte()&128){}},bytes(n){const v=this.buf.subarray(this.pos,this.pos+n);this.pos+=n;return v;}};const ng=rd.u32();for(let i=0;i<ng;i++){rd.u32();rd.byte();}const ops=[];while(rd.pos<b.length){const start=rd.pos;walkCode(rd,start+1,[],index('$gl_sw_lod_sample'));ops.push({start,end:rd.pos,op:b[start]});}const matches=[];for(let i=0;i+7<ops.length;i++){const os=ops.slice(i,i+8);if(os.map(o=>o.op).join(',')!=='32,67,96,32,67,95,113,4')continue;if(b.readUInt32LE(os[1].start+1)!==0||b.readUInt32LE(os[4].start+1)!==0x3f000000)continue;const q0={i:os[0].start+1},q1={i:os[3].start+1},r0=uint(b,q0),r1=uint(b,q1);if(r0===r1)matches.push({offset:os[0].start,rhoLocal:r0});}a.equal(matches.length,1,'unique original post-rho log2 guard');const m=matches[0];bs[ix]=cat(b.subarray(0,m.offset),get('rho'),0xbe,0x21,leb(m.rhoLocal),b.subarray(m.offset));}
  // New scalar bridge to the unmodified arithmetic of the SIMD function.
  const type=sigs.exports.find(x=>x.kind==='func'&&x.params.length===1&&x.params[0]===0x7f&&x.results.length===1&&x.results[0]===0x7f);a(type);const typeIndex=sigs.funcTypes?.[type.index];
  const bridge=ret(Buffer.from([0x20,0,0xbe,0xfd]),leb(19),0x10,leb(log2),0xfd,leb(31),0,0xbc),bridgeIndex=sigs.funcImports.length+bs.length;
