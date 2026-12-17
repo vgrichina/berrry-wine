@@ -1,0 +1,69 @@
+# Spelunky DFOLD feature completion, CPU7684
+
+Evidence: `scratch/runs/spelunky-dfold-feature-completion-cpu-20261217T7684/`.
+Guest bytes and tracing serve emulator compatibility and performance only.
+The actual DFOLD engine/compiler/helper change remains inherited, uncommitted
+WIP. No Classic/HD acceptance or CPU gain is claimed here.
+
+The released7648 source and exact modules authenticate. The unchanged strong
+test still passes seven cases and423 budget cuts. The separate fresh-instance
+test passes105 cuts,14 long calls and42 resumed slices. Original Delphi and
+compiler tests pass. Executing-program counters4/5/6 remain distinct from
+compile/seam counters; actual-game per-thread acceptance is still required.
+
+A run-local observer is tested with the exact repaired module and a real
+compiled CopyRecord fixture: it records3 accepted executing services and3
+semantic attempts in one instance, with full512 memory and all7,010 actual
+global cells unchanged by observation. That count includes the snapshot
+twin's depth cell. This validates observer plumbing only; one fixture instance
+does not stand in for per-thread gameplay proof.
+
+The retained Classic/HD7148 saves and their exact source modules authenticate.
+Four actual maintained `restoreFrom` calls, with retranslation requested,
+refuse those saves against both7648 modules with source-SHA mismatches before
+guest STEP. No fingerprint or META was rewritten. New source-specific earned
+saves are required. Once earned, each source's save can be reused across
+translation-only flags, with retranslation in every arm.
+
+The same0x766 old/new module control remains solely an accounting-repair
+comparison. Whole-feature measurement must separately compare the shipped
+stock0x666 control against that SAME repaired candidate with DFOLD0x766,
+plus an exact-byte stock null. The0x10000000 flag difference is explicitly
+part of this one DFOLD feature lever. No default/app policy is changed.
+
+## Storage progress
+
+The verifier now supports a source-compatible seed and optional bounded exact
+delta storage. Full A/C endpoint comparison precedes R. Only the recoverable
+C-end duplicate is retired before R creates its capsule. Full S/S2 comparison
+precedes S2 retirement; unique S and A-end remain. No comparison range, full
+memory/instance/Host assertion or snapshot admission rule is weakened.
+
+The helper streams existing zstd patch encoding and independently decoded
+comparison. It retains exact original/base/patch pins and checks finite
+subprocess closure and both EOFs. Authored discovered UNIT tests cover actual
+new-file recovery, corruption, input drift, overwrite refusal, byte caps,
+disk floor, phase order, full MEMM/HOST mismatch detection and seed routing.
+These are tooling tests, not game acceptance.
+
+A bounded storage-only control also recovers the retained exact Classic
+C-end capsule through its original encoded-spans representation, encodes it
+against its read-only retained A-end, then restores a new file. Its full
+13,377,247 bytes and SHA match. The parsed capsule contains full512 memory,
+four actual saved instances and21 Host parts. Only one full temporary capsule
+exists at a time; both materializations are removed after verification. The
+measured minimum free disk was1,710,125,056 bytes, while preserving Sam's
+then-confirmed198,377,472-byte remaining reservation above the1.5GB floor.
+This establishes actual bounded storage recovery, not future pipeline fit.
+
+Node24 locked build passes. Unchanged complete-effects controls, including
+unknown writers, nested reentry and the failing marks-only crossing control,
+pass; complete-END has51 passing checks. An additional old translation-flags
+integration test exits1 before guest execution because boids.exe is missing;
+its failure log is retained, and it is not reported as passing.
+
+Sam's explicit serialization remains active. Fresh Classic300/HD26000,
+source-specific original/WARP/full512/raw FP/Host/API/block/PNG/work proof,
+actual V8/SpiderMonkey tiers and quiet fixed-work instruction/null/spread/gain
+gates including HD <=1% remain open. No benchmark box was created; box ID,
+state, expiry and stop receipt are null.

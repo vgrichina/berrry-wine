@@ -195,6 +195,35 @@ Evidence, raw maintained verdicts, commands, source/media/module identities
 and recovery recipes are retained in
 `scratch/runs/snapshot-shared-heap-fix-20261215T6344/`.
 
+### Compact verifier storage and compatible seeds
+
+`tools/snapshot-verify.js --from-snapshot=FILE` starts its A run from an
+already earned snapshot at or before `--at`. C and R load A's newly saved S.
+The actual session still validates the exact source-module hash, execution
+fingerprint, schema and complete restore; this does not enable cross-build
+loads. Use `--snapshot-retranslate` in every translation-policy arm, including
+the arm whose flags match the save. Incompatible source modules require a
+legitimately earned save from the intended source, without META edits.
+
+Optional `--compact-snapshots --compact-min-free-bytes=N --compact-max-bytes=M`
+compares the complete A/C endpoint before R runs. It then stores C-end as a
+zstd delta against retained A-end; after the full round-trip comparison it
+stores S2 against retained S. `N` includes the owner disk floor plus the
+**remaining unallocated** peer reservations; allocated peer bytes are already
+in the free-disk measurement. `M` bounds each patch output. These bounds cover
+storage conversion, not admission of a new game or its whole capture pipeline.
+Retain the normal outer resource guards and serialize with peer captures.
+
+`*.wasnap.recovery.json` pins the exact original bytes, retained base and
+patch. `tools/snapshot-phase-storage.cjs` uses the existing
+`zstd --patch-from` path with bounded streams, a finite subprocess deadline,
+normal close and both pipe EOF checks. An independent decoder compares every
+byte against the original before its retirement. Recover into a **new** path
+with `restore(manifest, newPath, {maxOutputBytes, minimumFreeBytes})`; this checks
+the complete original length and SHA-256. Neither snapshot fields nor raw FP,
+Host or instance state are canonicalized. Missing/drifted bases, corruption,
+existing output paths and exceeded bounds reject recovery.
+
 ## Flags
 
 | flag | what it does |

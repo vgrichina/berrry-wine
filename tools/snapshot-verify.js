@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const format = require('../lib/snapshot/format');
 
+async function main() {
 const ROOT = path.join(__dirname, '..');
 const argv = process.argv.slice(2);
 const dash = argv.indexOf('--');
@@ -33,10 +34,28 @@ const opt = (name, dflt) => {
   return a ? a.slice(name.length + 3) : dflt;
 };
 const flag = name => own.includes(`--${name}`);
+const compact = flag('compact-snapshots');
+const compactLimits = compact ? {
+  minimumFreeBytes: +opt('compact-min-free-bytes', 'NaN'),
+  maxOutputBytes: +opt('compact-max-bytes', 'NaN'), timeoutMs: 60000,
+} : null;
+if (compact && (!Number.isSafeInteger(compactLimits.minimumFreeBytes) || compactLimits.minimumFreeBytes < 1500000000 ||
+  !Number.isSafeInteger(compactLimits.maxOutputBytes) || compactLimits.maxOutputBytes <= 0))
+  throw Error('--compact-snapshots requires explicit --compact-min-free-bytes (including peer reservations) and --compact-max-bytes');
 const out = opt('out', null);
 const at = +opt('at', 'NaN');
 const k = +opt('k', '20');
 const timeoutS = +opt('timeout', '300');
+const seed = opt('from-snapshot', null);
+if (runArgs.some(a => a.startsWith('--snapshot-load=')))
+  throw Error('use verifier --from-snapshot=FILE so only A loads the seed and C/R load their own earned S');
+if (seed) {
+  const chunks = format.readSnapshot(seed), metas = chunks.filter(c => c.tag === 'META');
+  if (metas.length !== 1 || JSON.parse(metas[0].data).batch > at)
+    throw Error('--from-snapshot must contain one META at or before --at');
+  // The actual session still authenticates exact module, fingerprint, schema,
+  // all state and restore admission. This option never rewrites the seed.
+}
 if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
   console.error('usage: snapshot-verify.js --out=DIR --at=N [--k=K] [--slide[=M]] [--no-png] -- <run.js args>');
   process.exit(3);
@@ -65,6 +84,20 @@ const pngArgs = name => flag('no-png') ? [] : [`--png=${path.join(out, name + '.
 
 const xlog = name => flag('xlog') ? [`--snapshot-crossing-log=${path.join(out, name + '.xlog')}`] : [];
 const verdict = { at, k, args: runArgs, runs: {} };
+const compactSnapshot = async (file, base) => {
+  if (!compact) return;
+  const storage = require('./snapshot-phase-storage.cjs');
+  const record = await storage.archive(file, base, file + '.patch.zst', compactLimits);
+  const manifest = file + '.recovery.json', fd = fs.openSync(manifest, 'wx');
+  try { fs.writeFileSync(fd, JSON.stringify(record, null, 2) + '\n'); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+  const dir = fs.openSync(path.dirname(manifest), 'r');
+  try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+  storage.verified(record.original); storage.verified(record.base); storage.verified(record.patch);
+  fs.unlinkSync(file);
+  (verdict.compactSnapshots ||= []).push({ manifest, original: record.original, patch: record.patch,
+    recovery: 'snapshot-phase-storage.restore(manifest, NEW_PATH, explicit output/disk limits); exact original SHA256 and length checked' });
+};
 const finish = (status, detail) => {
   Object.assign(verdict, { status }, detail || {});
   fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify(verdict, null, 1));
@@ -76,7 +109,10 @@ const finish = (status, detail) => {
 // A
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
 const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile},${at + k}:${path.join(out, 'A-end.wasnap')}`,
+  ...(seed ? [`--snapshot-load=${path.resolve(seed)}`] : []),
   `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
+if (seed) verdict.seed = { path: path.resolve(seed), bytes: fs.statSync(seed).size,
+  sha256: crypto.createHash('sha256').update(fs.readFileSync(seed)).digest('hex') };
 verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||
   /^\[snapshot\] batch \d+ not quiet \((.*)\); sliding/m.exec(A.text) && !fs.existsSync(snapFile) &&
@@ -113,15 +149,10 @@ if (!fs.existsSync(path.join(out, 'C.json'))) {
   finish('FAIL', { reason: `run C produced no report (exit ${C.status}): ${err ? err[0] : ''}; log ${C.log}` });
 }
 
-// R: round trip
-const S2 = path.join(out, 'S2.wasnap');
-const R = run('R', [`--snapshot-load=${snapFile}`, `--snapshot-save=${savedAt}:${S2}`, '--snapshot-save-exit']);
-verdict.runs.R = { status: R.status, ms: R.ms };
-
 const a = JSON.parse(fs.readFileSync(path.join(out, 'A.json'), 'utf8'));
 const c = JSON.parse(fs.readFileSync(path.join(out, 'C.json'), 'utf8'));
 const diffs = [];
-if (A.status !== 0 || C.status !== 0 || R.status !== 0) diffs.push('a verifier run did not exit successfully');
+if (A.status !== 0 || C.status !== 0) diffs.push('a continuation verifier run did not exit successfully');
 if (a.instances !== c.instances || JSON.stringify(a.globals) !== JSON.stringify(c.globals) || !a.globals)
   diffs.push('all-instance mutable globals differ or are absent');
 try {
@@ -142,6 +173,9 @@ try {
   verdict.continuation = { chunks: left.length, instances: a.instances, globalsPerInstance: a.globals.map(g => g.length),
     fullMemory: true, allGlobals: true, allHostParts: true };
 } catch (error) { diffs.push(`continuation: full endpoint unavailable: ${error.message}`); }
+// Compare the complete endpoint first, then retire only the recoverable C
+// duplicate before R creates another full capsule. S and A-end stay retained.
+if (!diffs.length) await compactSnapshot(path.join(out, 'C-end.wasnap'), path.join(out, 'A-end.wasnap'));
 if (a.memHash.join() !== c.memHash.join()) diffs.push(`memory hash ${a.memHash.join(':')} != ${c.memHash.join(':')}`);
 if (a.crossings !== c.crossings) diffs.push(`crossings ${a.crossings} != ${c.crossings}`);
 if (a.crossingDigest.join() !== c.crossingDigest.join()) diffs.push('import-crossing digest differs');
@@ -160,6 +194,11 @@ if (!flag('no-png')) {
   verdict.png = { A: pa, C: pc };
   if (pa !== pc) diffs.push(`end PNG ${pa} != ${pc}`);
 }
+// R: round trip. Every comparison below still runs on actual full snapshots.
+const S2 = path.join(out, 'S2.wasnap');
+const R = run('R', [`--snapshot-load=${snapFile}`, `--snapshot-save=${savedAt}:${S2}`, '--snapshot-save-exit']);
+verdict.runs.R = { status: R.status, ms: R.ms };
+if (R.status !== 0) diffs.push('round-trip verifier run did not exit successfully');
 if (!fs.existsSync(S2)) diffs.push(`round trip: no S' (exit ${R.status}); log ${R.log}`);
 else {
   const c1 = format.readSnapshot(snapFile), c2 = format.readSnapshot(S2);
@@ -180,6 +219,7 @@ else {
   }
   if (c1.length !== c2.length) diffs.push(`round trip: ${c1.length} chunks != ${c2.length}`);
 }
+if (!diffs.length) await compactSnapshot(S2, snapFile);
 if (flag('xlog') && diffs.length) {
   const xa = fs.readFileSync(path.join(out, 'A.xlog'), 'utf8').split('\n');
   const xc = fs.readFileSync(path.join(out, 'C.xlog'), 'utf8').split('\n');
@@ -206,3 +246,5 @@ function compareHeapChunks(a, b) {
   const compared = compareSnapshotStates(source.state, target.state);
   return { ...compared, equal: codec.digest(source.header) === codec.digest(target.header) && compared.equal };
 }
+}
+main().catch(error => { console.error(error.stack || error); process.exitCode = 3; });

@@ -1,0 +1,85 @@
+'use strict';
+// Authored subprocess adapter exercises verifier phase order and exact storage.
+// No guest game, actual-game capsule or performance acceptance is inferred.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const F = require('../lib/snapshot/format');
+const storage = require('../tools/snapshot-phase-storage.cjs');
+const root = path.resolve(__dirname, '..');
+
+async function main() {
+  if (cp.spawnSync('zstd', ['--version']).error) { console.log('SKIP: zstd not installed'); process.exitCode = 77; return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-verify-phases-'));
+  try {
+    const preload = path.join(dir, 'adapter.cjs');
+    fs.writeFileSync(preload, `
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const F=require(${JSON.stringify(require.resolve('../lib/snapshot/format'))});
+const actual=cp.spawnSync;let phase=0;
+cp.spawnSync=function(exe,args,opts){
+ if(!args[0].endsWith('/test/run.js'))return actual.apply(this,arguments);
+ const name=['A','C','R'][phase++],get=n=>args.find(a=>a.startsWith('--'+n+'='))?.split('=').slice(1).join('=');
+ const save=get('snapshot-save'),folder=path.dirname(save.split(':').slice(1).join(':').split(',')[0]);
+ fs.appendFileSync(path.join(folder,'adapter.jsonl'),JSON.stringify({name,args})+'\\n');
+ if(name==='R'&&process.env.PHASE_COMPACT==='1'){
+  if(fs.existsSync(path.join(folder,'C-end.wasnap'))||!fs.existsSync(path.join(folder,'C-end.wasnap.recovery.json')))throw Error('C duplicate still retained before R');
+ }
+ const bad=process.env.PHASE_NEGATIVE;
+ let log='';
+ for(const s of save.split(',')){
+  const at=s.indexOf(':'),batch=+s.slice(0,at),file=s.slice(at+1);
+  const payload=Buffer.alloc(131072);payload.writeUInt32LE(batch,4);
+  if(name==='C'&&bad==='memory')payload[0]=1;
+  const host=Buffer.from(name==='C'&&bad==='host'?'different host':'complete host state');
+  F.writeSnapshot(file,[{tag:'META',data:Buffer.from(JSON.stringify({batch,savedAt:name,identity:name}))},
+   {tag:'MEMM',data:payload,compress:true},{tag:'GLOB',data:Buffer.from('raw FP words and ALL instance globals'),compress:true},
+   {tag:'HOST',id:'fixture',data:host,compress:true}]);
+  log+='[snapshot] saved batch '+batch+'\\n';
+ }
+ const verify=get('snapshot-verify-at');if(verify){const at=verify.indexOf(':'),batch=+verify.slice(0,at),out=verify.slice(at+1);
+  fs.writeFileSync(out,JSON.stringify({instances:2,globals:[[0,-0],[17,19]],memHash:[1,2],crossings:100,crossingDigest:[3,4],parts:{fixture:'same-report-digest'}}));
+  fs.writeFileSync(out.replace(/\\.json$/,'' )+'.parts.json',JSON.stringify({fixture:{json:{complete:true},blobs:[]}}));
+ }
+ const png=get('png');if(png)fs.writeFileSync(png,Buffer.from('authored same PNG bytes'));
+ return{status:0,signal:null,stdout:log,stderr:''};
+};
+`);
+    for (const mode of ['ordinary', 'compact', 'memory', 'host']) {
+      const out = path.join(dir, mode), compact = mode === 'compact';
+      const extra = compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
+      const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
+        '--out=' + out, '--at=10', '--k=3', ...extra, '--', '--no-build'], {
+        encoding: 'utf8', timeout: 30000,
+        env: { ...process.env, PHASE_COMPACT: compact ? '1' : '0', PHASE_NEGATIVE: mode },
+      });
+      assert.equal(result.status, ['memory', 'host'].includes(mode) ? 1 : 0, result.stdout + result.stderr);
+      const verdict = JSON.parse(fs.readFileSync(path.join(out, 'verdict.json')));
+      assert.equal(verdict.status, ['memory', 'host'].includes(mode) ? 'FAIL' : 'PASS');
+      if (['memory', 'host'].includes(mode)) assert(verdict.diffs.some(d => d.includes(mode === 'memory' ? 'MEMM' : 'HOST')));
+      if (compact) {
+        assert.equal(verdict.compactSnapshots.length, 2);
+        for (const name of ['C-end.wasnap', 'S2.wasnap']) {
+          assert.equal(fs.existsSync(path.join(out, name)), false);
+          const m = JSON.parse(fs.readFileSync(path.join(out, name + '.recovery.json')));
+          await storage.restore(m, path.join(out, name + '.new'), { maxOutputBytes: 1 << 20, minimumFreeBytes: 1500000000 });
+          assert.equal(storage.identity(path.join(out, name + '.new')).sha256, m.original.sha256);
+          const meta = JSON.parse(F.readSnapshot(path.join(out, name + '.new')).find(c => c.tag === 'META').data);
+          assert.equal(meta.identity, name === 'S2.wasnap' ? 'R' : 'C', 'distinct raw META preserved');
+        }
+      }
+    }
+    // A compatible seed is passed to A only. C and R use the newly earned S.
+    const seed = path.join(dir, 'ordinary/S.wasnap'), out = path.join(dir, 'seeded');
+    const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
+      '--out=' + out, '--at=10', '--k=3', '--from-snapshot=' + seed, '--', '--no-build'], { encoding: 'utf8', timeout: 30000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const calls = fs.readFileSync(path.join(out, 'adapter.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert(calls[0].args.includes('--snapshot-load=' + seed));
+    for (const call of calls.slice(1)) assert(call.args.includes('--snapshot-load=' + path.join(out, 'S.wasnap')));
+    console.log('PASS snapshot verifier phases: compare before compact/R, exact recovery, full MEMM/HOST negatives, seed routing');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
