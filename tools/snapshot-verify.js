@@ -36,6 +36,8 @@ const opt = (name, dflt) => {
 const flag = name => own.includes(`--${name}`);
 const references = flag('reference-snapshots');
 const deltaBase = opt('delta-snapshots', null);
+const deltaEndBase = opt('delta-end-base', deltaBase);
+if (deltaEndBase && !deltaBase) throw Error('--delta-end-base requires --delta-snapshots');
 if (references && deltaBase) throw Error('choose reference or delta snapshot storage');
 const gzipReports = flag('gzip-reports');
 const compact = flag('compact-snapshots') || references || !!deltaBase;
@@ -75,8 +77,8 @@ if ((references || deltaBase) && fs.readdirSync(out).length) throw Error('compac
 const snapFile = reuseSeed ? path.resolve(seed) : path.join(out, 'S.wasnap');
 const reportFile = name => path.join(out, name + '.json' + (gzipReports ? '.gz' : ''));
 const readReport = file => JSON.parse(gzipReports ? require('node:zlib').gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8'));
-const referenceArgs = base => !references && !deltaBase ? [] : [
-  `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-base=` + (deltaBase ? path.resolve(deltaBase) : base),
+const referenceArgs = (base, end = false) => !references && !deltaBase ? [] : [
+  `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-base=` + (deltaBase ? path.resolve(end ? deltaEndBase : deltaBase) : base),
   `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-max-bytes=` + compactLimits.maxOutputBytes,
   `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-min-free-bytes=` + compactLimits.minimumFreeBytes,
 ];
@@ -128,6 +130,7 @@ const finish = (status, detail) => {
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
 const A = run('A', [`--snapshot-save=${reuseSeed ? '' : `${at}${slide}:${snapFile},`}${at + k}:${path.join(out, 'A-end.wasnap')}`,
   ...(deltaBase ? referenceArgs(deltaBase) : []),
+  ...(deltaBase && deltaEndBase !== deltaBase ? [`--snapshot-save-delta-base-at=${at + k}:${path.resolve(deltaEndBase)}`] : []),
   ...(seed ? [`--snapshot-load=${path.resolve(seed)}`] : []),
   `--snapshot-verify-at=${at + k}:${reportFile('A')}`, ...pngArgs('A'), ...xlog('A')]);
 if (seed) verdict.seed = { path: path.resolve(seed), bytes: fs.statSync(seed).size,
@@ -159,7 +162,7 @@ if (!fs.existsSync(reportFile('A')))
   finish('ERROR', { reason: `run A never reached batch ${at + k}; log ${A.log}` });
 
 // C
-const C = run('C', [`--snapshot-load=${snapFile}`, ...referenceArgs(path.join(out, 'A-end.wasnap')),
+const C = run('C', [`--snapshot-load=${snapFile}`, ...referenceArgs(path.join(out, 'A-end.wasnap'), true),
   `--snapshot-save=${at + k}:${path.join(out, 'C-end.wasnap')}`,
   `--snapshot-verify-at=${at + k}:${reportFile('C')}`, ...pngArgs('C'), ...xlog('C')]);
 verdict.runs.C = { status: C.status, ms: C.ms };

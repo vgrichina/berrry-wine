@@ -38,7 +38,8 @@ cp.spawnSync=function(exe,args,opts){
    {tag:'MEMM',data:payload,compress:true},{tag:'GLOB',data:Buffer.from('raw FP words and ALL instance globals'),compress:true},
    {tag:'HOST',id:'fixture',data:host,compress:true}];
   if(get('snapshot-save-delta-base')){
-   const options={kind:'delta',base:get('snapshot-save-delta-base'),maxOutputBytes:+get('snapshot-save-delta-max-bytes'),minimumFreeBytes:+get('snapshot-save-delta-min-free-bytes')};
+   const atBases=(get('snapshot-save-delta-base-at')||'').split(',').filter(Boolean).map(s=>[+s.slice(0,s.indexOf(':')),s.slice(s.indexOf(':')+1)]);
+   const options={kind:'delta',base:atBases.find(v=>v[0]===batch)?.[1]||get('snapshot-save-delta-base'),maxOutputBytes:+get('snapshot-save-delta-max-bytes'),minimumFreeBytes:+get('snapshot-save-delta-min-free-bytes')};
    const code='const fs=require("node:fs"),F=require('+JSON.stringify(formatPath)+');const v=JSON.parse(fs.readFileSync(0));F.writeSnapshot(v.file,v.chunks.map(c=>({...c,data:Buffer.from(c.data.data)})),v.options).catch(e=>{console.error(e);process.exitCode=1;});';
    const w=actual(process.execPath,['-e',code],{input:JSON.stringify({file,chunks,options}),encoding:'utf8',timeout:10000});
    if(w.status!==0)throw Error(w.stderr);
@@ -59,7 +60,7 @@ cp.spawnSync=function(exe,args,opts){
       const reference = mode.startsWith('reference');
       const gzip = mode.startsWith('gzip');
       const delta = mode.startsWith('delta'), negative = /(?:^|-)(memory|host)$/.test(mode);
-      const extra = delta ? ['--delta-snapshots='+path.join(dir,'ordinary/S.wasnap'),'--compact-min-free-bytes=1500000000','--compact-max-bytes=1048576'] : gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
+      const extra = delta ? ['--delta-snapshots='+path.join(dir,'ordinary/S.wasnap'),'--delta-end-base='+path.join(dir,'ordinary/A-end.wasnap'),'--compact-min-free-bytes=1500000000','--compact-max-bytes=1048576'] : gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
       const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
         '--out=' + out, '--at=10', '--k=3', ...extra, '--', '--no-build'], {
         encoding: 'utf8', timeout: 30000,
@@ -74,6 +75,7 @@ cp.spawnSync=function(exe,args,opts){
         for(const name of ['S.wasnap','A-end.wasnap','C-end.wasnap','S2.wasnap']){
           const m=JSON.parse(fs.readFileSync(path.join(out,name)));
           assert.equal(m.kind,'exact-snapshot-zstd-delta');assert(m.encode.stdoutEOF&&m.decode.stderrEOF);
+          assert.equal(m.base.path,path.join(dir,'ordinary',name==='S.wasnap'||name==='S2.wasnap'?'S.wasnap':'A-end.wasnap'));
           assert(F.readSnapshot(path.join(out,name)).some(c=>c.tag==='MEMM'));
         }
       }

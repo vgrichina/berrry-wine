@@ -135,3 +135,14 @@ and strict module/configuration admission. Maintained session tests cover
 changed memory/Host, actual restore and source/configuration rejection; verifier
 fixtures retain complete MEMM/HOST negative comparisons. No future HD fit or
 original-game acceptance is inferred from this preparation.
+
+A later actual dictionary comparison uses the retained raw batch-29400 capsule
+as a storage dictionary and recovers the identical 13,361,916-byte earned S from
+2,138 patch bytes. Complete independent byte comparison and ordinary chunk
+parsing pass before retiring the earlier redundant patch. The readable input
+is now `earned-start-S.wasnap`; the earlier receipts remain historical and the
+retirement mapping is in `earned-start-dictionary-control.json`. No source,
+fingerprint or metadata byte changes. The verifier can now select separate
+immutable start/endpoint dictionaries; authored routing/refusal tests and the
+physical Node24 locked build pass. This remains storage work, with no game gain
+or feature adoption claimed.

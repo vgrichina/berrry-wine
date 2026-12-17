@@ -1220,3 +1220,10 @@ all state remain authoritative. No metadata is rewritten. Retain the pinned
 base and patch; `snapshot-phase-storage.restore(receipt, NEW_PATH, limits)` can
 also recover the exact full file when actual disk headroom permits it. A small
 fixture or prior delta size never proves that a future game save will fit.
+
+Optionally add verifier `--delta-end-base=RAW_END` to use a separate dictionary
+for A/C endpoints while S/S2 use `--delta-snapshots=RAW_START`. The session's
+`--snapshot-save-delta-base-at=B:RAW[,B:RAW]` selects a dictionary at unique exact
+save batches; a default delta base is required and sliding selectors refuse.
+Only compression changes. Every save retains its original batch, source,
+metadata and complete encoded bytes, regardless of dictionary choice.

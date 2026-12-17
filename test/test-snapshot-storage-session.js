@@ -46,6 +46,15 @@ async function main(){
   await assert.rejects(deltaConfig.s.restoreAtStart(),/run-config fingerprint differs/);
   assert.equal(deltaConfig.memory[123],0);deltaConfig.s.finish();
   assert.throws(()=>make({'snapshot-save':'9:'+delta,'snapshot-save-reference-base':base,'snapshot-save-delta-base':base}),/choose reference or delta/);
+  const alternate=path.join(dir,'alternate.wasnap');
+  const selected=make({'snapshot-save':'9:'+alternate,'snapshot-save-delta-base':path.join(dir,'missing-base'),
+   'snapshot-save-delta-base-at':'9:'+base,'snapshot-save-delta-max-bytes':65536,'snapshot-save-delta-min-free-bytes':1500000000});
+  selected.memory.set(c.memory);selected.state.value=38;await selected.s.atLoopTop(9);selected.s.finish();
+  assert.equal(JSON.parse(fs.readFileSync(alternate)).base.path,base);
+  assert.deepEqual(F.readSnapshot(alternate).filter(c=>c.tag!=='META'),deltaChunks.filter(c=>c.tag!=='META'));
+  assert.throws(()=>make({'snapshot-save':'9:'+alternate,'snapshot-save-delta-base-at':'9:'+base}),/requires default/);
+  assert.throws(()=>make({'snapshot-save':'9:'+alternate,'snapshot-save-delta-base':base,'snapshot-save-delta-base-at':'9+:'+base}),/unique exact batches/);
+  assert.throws(()=>make({'snapshot-save':'9:'+alternate,'snapshot-save-delta-base':base,'snapshot-save-delta-base-at':'9:'+base+',9:'+base}),/unique exact batches/);
   const reports=[];
   for(const suffix of ['.json','.json.gz']){
    const file=path.join(dir,'report'+suffix),m=make({'snapshot-verify-at':'2:'+file});
