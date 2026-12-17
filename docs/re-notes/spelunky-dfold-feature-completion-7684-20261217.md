@@ -252,3 +252,95 @@ unknown memory/Host writes and cold recovery controls remain mandatory.
 Common-766 old/repaired controls, HD26000, both native actual tiers, quiet
 fixed-work/instructions, stock null spread and the HD regression gate remain
 outstanding. Neither DFOLD defaults nor application policy have been adopted.
+
+Source-only diagnostics subsequently authenticated every 512 MiB byte at both
+Classic endpoints against the independent native observations. Stock666 and
+repaired766 have 3,599,487 differing bytes at S and 3,599,184 at END, in eleven
+declared cache/compiler/scratch regions. The two bytes in BX_RG_BASE are the
+shared BX_HOT_EPOCH word at offset0x4000. Every difference remains a difference;
+this classification neither masks a range nor grants whole-state acceptance.
+All 434/439 raw-global differences across the four actual instances are
+retained separately. All 99 raw floating-point cells per instance match.
+The full lossless memory-difference report exceeded the original128KiB cap;
+those attempts remain closed failures. Retaining it is deferred until actual
+joint headroom and the existing whole-root allowance admit a new bounded phase.
+
+The inherited module-pair Git binary patch is now stored by exact recovery
+recipe rather than a duplicate1,027,395-byte gzip payload. Git2.43.0 diff
+--no-index --binary over the immutable7648 control/candidate pair reproduces
+all1,265,620 original patch bytes, and physical Node24 default gzip reproduces
+every stored byte. A durable pinned recipe and independent decoder precede
+retirement. Its1,019,904-byte physical savings were released from our TOTAL;
+the remaining source allowance was not increased.
+
+An optional counted mode is being added to the existing native WARP collector.
+It uses the same full-memory/raw-mutable-global/all-instance endpoint checks,
+actual module and native-tier bindings, and acknowledged MARK handshake as the
+sampled mode. perf stat counts instructions:u, cycles:u and task-clock only
+inside that interval; wait4 user/system CPU remains separately labelled as
+whole-engine-process CPU. Missing, invalid, duplicate or multiplexed counters
+refuse acceptance. Source-only command/parser controls pass and the new
+test-wasm-replay-profile-counters.js is discovered in UNIT. Actual native
+counter runs and a fresh locked build remain pending; this plumbing is not a
+game qualification or a speed claim. Sam holds the runtime slots, followed by
+H3's bounded validation phase before our remaining game phases.
+
+The recorder now has a task-local optional prepared-module recovery recipe.
+Both actual maintained prepared modules reconstruct exactly from immutable7648
+module dictionaries: control2,964,084 bytes in23,284 patch bytes and repaired
+2,965,845 bytes in23,663 patch bytes. Independent recovery compares EVERY byte;
+the wrapper authenticates the pinned recipe again and gives the recorder the
+unchanged original bytes. Source controls cover digest/drift/mismatch refusal,
+both real recovered modules with a mocked recorder, and no duplicate raw module.
+These controls compile no WASM, allocate no guest memory, and earn no game
+acceptance. Prepared Classic capture configs point at these recipes; fresh
+source/peer admission and full512 runtime controls still precede launches.
+
+A standalone independent WDF1 decoder now streams the original lossless
+diagnostic JSON back, checks its complete byte count/SHA, and refuses truncated,
+trailing, unordered, tampered or empty difference maps. Authored edge-page/rawFP/
+Host controls and the retained exact self-control pass without new report output.
+The cross-source full512 difference reports remain unretained cap failures.
+No region exclusion or equivalence claim follows from the diagnostic.
+
+The Classic common766 accounting baseline has now independently passed the
+original29400..29700 A/C/R window with immutable3bd control bytes. It matches
+the separately earned repaired-f9 run's6367 crossings, PNG, and per-instance
+blocks/API/present deltas. Only f9 has the executing-counter schema: its main
+instance accepts659304 helpers, the other three accept zero. These are separate
+source-compatible starts, not a cross-module full-state equality or gain claim.
+The stock666 versus same repaired766 feature comparison remains required;
+its0x10000000 flag difference is explicitly part of the one DFOLD lever.
+
+Optional physical gzip storage now uses snapshotGzipDictionary, an exact
+phase-storage identity of an existing raw WASNAP. It indexes that authenticated
+MEMM chunk as opaque bytes and retains every unmatched byte in bounded1MiB
+gzip members. The envelope independently recovers EVERY original WARP byte
+and EVERY original standard-gzip byte; transport digests and semantic WARP
+events remain identical to ordinary gzip. The maintained reader and NEW-path
+recovery verify the complete original segment identities and chain. Shared
+OutputBudget charges actual stored bytes once. Dictionary framing, aggregate
+decoded sizes, spans, literals, compressor version and footer are bounded;
+drift, truncation, corruption, missing inputs and incomplete outputs refuse.
+No storage dictionary grants a guest-range, writer, or source-compatibility
+waiver. Default recording bytes and app flags are unchanged.
+
+Physical Node24 passed seven focused storage/reader/recorder-journal/budget
+tests and the locked full build. The new transport test compares ordinary and
+compact recordings byte for byte and independently replays the full event
+stream to check the recorder's emitted MEM/event counts. Those counts describe
+WARP serialization; no guest DFOLD or accounting counter is adjusted.
+Authored full512 three-instance controls also passed with exact rawFP words,
+foreign-module identity, unknown outside writes, nested reentry, authentic
+module recipes and cold transport recovery. Earlier fixture assertions,
+preflight lock refusals and real disk-floor failures remain recorded.
+These fixtures and plumbing establish no original-game speed or capture fit.
+
+The separate counted native collector remains WIP. Its profile, endpoint,
+postprocessor and export controls pass; the existing retention test still
+requires its unchanged1.56GB disk guard and could not run at current headroom.
+The END-flush fixture failed identically with the published recorder because
+it wrote before MARK; its authored write is now in the maintained MARK callback
+and its assertions pass. Neither change is part of this storage publication.
+HD26000, both actual native tiers and quiet CPU/instruction/null-spread
+qualification remain open; the DFOLD engine changes are uncommitted.

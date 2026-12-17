@@ -32,6 +32,8 @@ class GzipTransport {
   constructor(file, opts = {}) {
     this.file = file; this.rows = []; this.current = null;
     this.budget = asOutputBudget(opts.outputBudget);
+    this.snapshotDictionary = opts.snapshotDictionary === undefined ? null :
+      require('./snapshot-gzip-store.cjs').dictionary(opts.snapshotDictionary);
     check(!fs.existsSync(file + '.transport.json'), 'destination manifest exists');
   }
   openSync(file) {
@@ -39,8 +41,10 @@ class GzipTransport {
     const index = this.rows.length;
     check(file === (index ? L.segmentPath(this.file, index) : this.file), 'segment order');
     guard(file, 0);
-    const fd = fs.openSync(file, 'wx', 0o600);
-    this.current = { fd, file, index, bytes: 0, gzipBytes: 0, raw: hash(), packed: hash() };
+    const stored = this.snapshotDictionary ? new (require('./snapshot-gzip-store.cjs').Writer)(file,
+      this.snapshotDictionary, { outputBudget: this.budget || undefined }) : null;
+    const fd = stored ? stored.fd : fs.openSync(file, 'wx', 0o600);
+    this.current = { fd, stored, file, index, bytes: 0, gzipBytes: 0, raw: hash(), packed: hash() };
     return fd;
   }
   writeSync(fd, bytes) {
@@ -48,14 +52,18 @@ class GzipTransport {
     for (let at = 0; at < bytes.length; at += CHUNK) {
       const raw = bytes.subarray(at, at + CHUNK);
       const packed = zlib.gzipSync(raw, { level: 9 });
-      guard(s.file, packed.length); writeAll(fd, packed, this.budget);
+      if (s.stored) s.stored.member(raw, packed);
+      else { guard(s.file, packed.length); writeAll(fd, packed, this.budget); }
       s.raw.update(raw); s.packed.update(packed);
       s.bytes += raw.length; s.gzipBytes += packed.length;
     }
   }
   closeSync(fd) {
     const s = this.current; check(s && s.fd === fd, 'close descriptor');
-    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); this.current = null; }
+    try {
+      if (s.stored) s.stored.close();
+      else { try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+    } finally { if (s.stored && !s.stored.closed) s.stored.abort(); this.current = null; }
     this.rows.push({ index: s.index, bytes: s.bytes, gzipBytes: s.gzipBytes,
       sha256: s.raw.digest('hex'), gzipSha256: s.packed.digest('hex') });
   }
@@ -68,8 +76,8 @@ class GzipTransport {
   }
   abort() {
     if (this.current) {
-      const fd = this.current.fd; this.current = null;
-      fs.closeSync(fd);
+      const s = this.current; this.current = null;
+      if (s.stored) s.stored.abort(); else fs.closeSync(s.fd);
     }
   }
 }
@@ -99,11 +107,14 @@ async function recover(file, output, opts = {}) {
         Number.isSafeInteger(row.gzipBytes) && row.gzipBytes > 0 &&
         /^[0-9a-f]{64}$/.test(row.sha256) && /^[0-9a-f]{64}$/.test(row.gzipSha256), 'segment metadata');
       const source = i ? L.segmentPath(file, i) : file, dest = i ? L.segmentPath(output, i) : output;
-      check(fs.statSync(source).size === row.gzipBytes, 'compressed size ' + i);
+      const store = require('./snapshot-gzip-store.cjs');
+      if (!store.isStored(source)) check(fs.statSync(source).size === row.gzipBytes, 'compressed size ' + i);
       // Check compressed bytes BEFORE decompression (including gzip trailers).
-      const packed = hash();
-      for await (const b of fs.createReadStream(source, { highWaterMark: CHUNK })) packed.update(b);
-      check(packed.digest('hex') === row.gzipSha256, 'compressed digest ' + i);
+      const packed = hash(); let packedBytes = 0;
+      for await (const b of store.stream(source)) {
+        packedBytes += b.length; check(packedBytes <= row.gzipBytes, 'compressed size ' + i); packed.update(b);
+      }
+      check(packedBytes === row.gzipBytes && packed.digest('hex') === row.gzipSha256, 'compressed digest ' + i);
       let bytes = 0, head = Buffer.alloc(0), tail = Buffer.alloc(0); const raw = hash();
       const verify = new Transform({ transform(b, enc, cb) {
         try {
@@ -117,7 +128,7 @@ async function recover(file, output, opts = {}) {
           cb(null, b);
         } catch (e) { cb(e); }
       } });
-      await pipeline(fs.createReadStream(source, { highWaterMark: CHUNK }), zlib.createGunzip({ chunkSize: 64 * 1024 }),
+      await pipeline(store.stream(source), zlib.createGunzip({ chunkSize: 64 * 1024 }),
         verify, fs.createWriteStream(dest, { flags: 'wx', mode: 0o600 }));
       check(bytes === row.bytes && raw.digest('hex') === row.sha256, 'decoded digest/size ' + i);
       if (!i) {

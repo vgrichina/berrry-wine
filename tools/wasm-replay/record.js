@@ -256,7 +256,9 @@ function create(opts) {
   if (!['none', 'gzip'].includes(compression)) throw new Error('wasm-replay: unknown compression ' + compression);
   if (compression === 'gzip' && (legacy || opts.pageHashes)) throw new Error('wasm-replay: gzip requires v3 and no pageHashes raw diagnostics');
   if (opts.outputBudget !== undefined && compression !== 'gzip') throw new Error('wasm-replay: outputBudget requires gzip');
-  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file, { outputBudget: opts.outputBudget }) : fs;
+  if (opts.snapshotGzipDictionary !== undefined && compression !== 'gzip') throw new Error('wasm-replay: snapshotGzipDictionary requires gzip');
+  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file,
+    { outputBudget: opts.outputBudget, snapshotDictionary: opts.snapshotGzipDictionary }) : fs;
   if (opts.version !== undefined && !legacy && opts.version !== L.VERSION) throw new Error(`wasm-replay: cannot record WARP v${opts.version}`);
   const memChunk = legacy ? Infinity : MEM_CHUNK;
   const segmentBytes = legacy ? 0 : opts.segmentBytes === undefined ? L.DEFAULT_SEGMENT_BYTES : Math.max(0, Math.floor(+opts.segmentBytes) || 0);
@@ -336,7 +338,7 @@ function create(opts) {
     if (opts.pageObserver && !pageObserver)
       pageObserver = require('./page-observer.cjs').create(memory, mem, opts.pageObserver);
   };
-  const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
+  const stats = { diffs: 0, absorbs: 0, memEvents: 0, memRuns: 0, memBytes: 0, scanMs: 0,
     provedExports: 0, fullEffectExports: 0, readonlyAbsorbs: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
@@ -493,6 +495,7 @@ function create(opts) {
       let j = i, bytes = 0;
       while (j < pieces.length && (j === i || bytes + pieces[j][1] - pieces[j][0] <= memChunk)) { bytes += pieces[j][1] - pieces[j][0]; j++; }
       tag(L.T_MEM); w(j - i);
+      stats.memEvents++;
       for (let k = i; k < j; k++) {
         const [a, b] = pieces[k], len = b - a;
         w(a); w(len);
@@ -921,6 +924,9 @@ function create(opts) {
     readonlyAbsorbs: stats.readonlyAbsorbs,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
+    counts: { xcalls: stats.xcalls, icalls: stats.icalls, mem: stats.memEvents,
+      memBytes: stats.memBytes, insts: instances.length },
+    ...(opts.snapshotGzipDictionary ? { gzipStorage: 'exact-snapshot-gzip-members' } : {}),
     from, to, finalMark, finished, scannerRows: scannerRows.map(row => ({ ...row })),
     instances: instances.length, snapInstances: stats.snapInstances,
     snapPages: stats.snapPages, snapMs: stats.snapMs,
