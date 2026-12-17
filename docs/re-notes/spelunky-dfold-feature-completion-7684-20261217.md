@@ -146,3 +146,109 @@ fingerprint or metadata byte changes. The verifier can now select separate
 immutable start/endpoint dictionaries; authored routing/refusal tests and the
 physical Node24 locked build pass. This remains storage work, with no game gain
 or feature adoption claimed.
+
+Fresh Classic stock666 A/C/R completed the unchanged batch-29400..29700
+window: 6,367 crossings, all four actual instances and all 7,003 raw cells
+per instance, full512 endpoint, all 21 Host chunks and matching PNG. This is
+control evidence only. The first enabled766 candidate boot then exited at
+21030 before S. The old exact paired module with the same766 flag and input
+prefix completed21031 with an active guest and758 presents, so the candidate
+boot differential remains open. The ordinary hidden "Error Messages" startup
+title alone is not evidence of an exception; no exception is inferred from it.
+All scopes closed with both EOF, no leaks and all slot descriptors released.
+
+An authored probe isolated a functional defect in the inherited candidate:
+MOV EAX,-1 / ADD EAX,1 / JMP next / ADC EBX,0 / DEC ECX / JNZ head repeats
+1,000 times. Threaded EBX=1000 but candidate EBX=993, both charging exactly
+2,001 blocks. The new in-program quantum checkpoint returned without running
+an exit stub, leaving deferred flags unpublished. The first attempted repair
+materialized state at every block entry and passed the new 20 cuts/resumes,
+unchanged 7 cases/423 cuts, 105 fresh/14 long/42 resumes, stock comparison and
+Delphi tests, plus a physical Node24 locked build. The broader enabled compiler
+suite exposed eight new C3 fusion failures; that implementation was revised.
+The immutable candidate separately reproduces a poor-program retirement failure.
+
+The current source instead uses existing pre-transfer flag/stack spill stubs
+before quantum exhaustion, preserving normal block-entry liveness and fusion.
+A separate synchronous exit kind records the real target and one charged
+transfer. Both enter handlers perform their existing poor-program test before
+these exits. WAT fragment and callback-boundary checks pass; this revision
+awaits a fresh serialized build and runtime tests after Sam's active storage
+validation closes. test-uop-dfold-checkpoint.js is discovered in UNIT. None of
+these authored fixtures is a game acceptance or speed claim. The immutable
+7648 module pair remains unchanged, including the failing candidate.
+
+The revised single-transfer implementation builds with physical Node24 and the
+lock. All 20 checkpoint cuts/resumes pass, as do the unchanged 423 cuts, 105
+fresh/14 long/42 resumes, stock comparison, Delphi tests, and the complete
+enabled compiler suite (including C3 fusion and poor-program retirement). The
+artifact is f9b0d18fd8f8bd3536da4b71f71f723995013d65021f60da9806885a7c1ac18a;
+its exact recovery patch is 663 bytes against immutable ac54. Only the two
+owned engine/compiler inputs differ from 7648. Runtime qualification remains
+open. The repaired Classic job is prepared, not admitted, while Sam validates.
+
+HD retained S214550 was authenticated (80,574,403 bytes, SHA
+56dea2cdc8e3bd552618a3c35c5bb79fa37df4b76633bdf798f5f964d53fd26b).
+The maintained loader actually refuses it for both current paired modules:
+its module is 225c6d8279a5e95b89492ebf487bad873df234c769fa3c255a17bbc568abcb7d.
+No fingerprint or META edit is permissible. A new source-compatible save must
+be earned through the maintained path; the retained input can serve solely as
+a pinned compression dictionary. Actual original-media manifests and every
+registered media file were independently hashed with bounded reads.
+
+Closed fixture files were deduplicated only after exact byte equality, with
+all paths retained as hardlinks. Closed JSON facts retain every original byte
+in authenticated gzip archives and a recovery recipe. These storage operations
+are preparation, not game or performance evidence.
+
+The repaired original Classic boot reached S29400 under f9/766 and continued
+through the route's input at 29655. Saving the endpoint hit the actual disk
+floor write guard; the closed scope is ERROR, code3/BOTH_EOF/no leaks. Its
+source-compatible S is retained with exact recovery (original 13,378,486 bytes,
+SHA 28ae4dca5d3e55fb65913b075cf59af2d9835531fd592b00427a790591073ad2).
+The earlier ac54 exit21030 is no longer reproduced, but the 300-batch comparison
+is not accepted. The next investigation can resume this earned S.
+
+At S29400 every instance's blocks/API/presents match the stock save. The actual
+main native instance reports 15,814,969 executing CopyRecord attempts,
+15,355,280 accepted and 459,689 fallbacks. Each of the three other actual
+instances reports zero; their identities and all 7,010 raw native cells are
+retained independently. These cumulative startup counters are not window
+coverage, native-tier evidence, or a speed claim.
+
+New page-delta storage is being implemented because an encoded compressed
+MEMM change consumed 6,684,222 bytes even with the whole-capsule dictionary.
+It references unchanged actual virtual pages and streams changed pages into a
+compressed payload. Recovery must reconstruct the original encoded capsule,
+including the original codec bytes, length and SHA, before storage replacement.
+No META, fingerprint, raw page, Host part or global is changed or ignored.
+This storage path and an authenticated resume remain under validation.
+
+The subsequent earned-S investigation accepted the repaired Classic window
+29400..29700: A/C/R PASS, 6,367 crossings, all 512 MiB, all instance mutable
+state and Host parts, and the same endpoint PNG as stock
+(`9631b8b16dc5975ba9bd8fd112b3f3f0`). Independent observations retain all
+7,010 raw native cells for each of four actual instances. Main-thread window
+executing deltas are 676,476 attempts, 659,304 accepted, 17,172 fallback;
+the other actual instances have zero executing helper deltas. Main work is
+122,836,658 blocks, 195,413 APIs and 126 presents. This is original-route
+correctness and executing coverage, not timing or native-tier qualification.
+The earlier endpoint-storage failure remains ERROR in its own closed scope.
+
+The earned S now occupies 1,554,786 bytes using authenticated page storage;
+every original encoded byte and raw chunk was compared before retiring the
+old 6,684,222-byte patch. The closed continuation and round-trip payloads also
+share authenticated gzip dictionaries through exact raw-payload spans. Their
+479 and 1,213 differing bytes reconstruct the original gzip bytes, then every
+original WSNP byte, including unchanged META and fingerprint data. Recovery
+receipts precede retirement; no full capsule is copied to disk. A bounded
+compressed-gzip patch attempt first failed its cap and changed no input.
+
+`--page-delta-snapshots=RAW` selects this storage in the maintained verifier;
+`--share-page-payloads` retires recoverable duplicate payloads only after full
+continuation/round-trip comparisons. It preserves all existing comparisons.
+Codec, source/fingerprint, dictionary drift, span ordering/bounds/tampering,
+unknown memory/Host writes and cold recovery controls remain mandatory.
+Common-766 old/repaired controls, HD26000, both native actual tiers, quiet
+fixed-work/instructions, stock null spread and the HD regression gate remain
+outstanding. Neither DFOLD defaults nor application policy have been adopted.

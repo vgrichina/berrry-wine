@@ -35,7 +35,11 @@ const opt = (name, dflt) => {
 };
 const flag = name => own.includes(`--${name}`);
 const references = flag('reference-snapshots');
-const deltaBase = opt('delta-snapshots', null);
+const pageDeltaBase = opt('page-delta-snapshots', null);
+const sharePagePayloads = flag('share-page-payloads');
+if (sharePagePayloads && !pageDeltaBase) throw Error('--share-page-payloads requires --page-delta-snapshots');
+if (pageDeltaBase && opt('delta-snapshots', null)) throw Error('choose encoded or decoded-page delta storage');
+const deltaBase = opt('delta-snapshots', pageDeltaBase);
 const deltaEndBase = opt('delta-end-base', deltaBase);
 if (deltaEndBase && !deltaBase) throw Error('--delta-end-base requires --delta-snapshots');
 if (references && deltaBase) throw Error('choose reference or delta snapshot storage');
@@ -78,6 +82,7 @@ const snapFile = reuseSeed ? path.resolve(seed) : path.join(out, 'S.wasnap');
 const reportFile = name => path.join(out, name + '.json' + (gzipReports ? '.gz' : ''));
 const readReport = file => JSON.parse(gzipReports ? require('node:zlib').gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8'));
 const referenceArgs = (base, end = false) => !references && !deltaBase ? [] : [
+  ...(pageDeltaBase ? ['--snapshot-save-delta-pages'] : []),
   `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-base=` + (deltaBase ? path.resolve(end ? deltaEndBase : deltaBase) : base),
   `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-max-bytes=` + compactLimits.maxOutputBytes,
   `--snapshot-save-${deltaBase ? 'delta' : 'reference'}-min-free-bytes=` + compactLimits.minimumFreeBytes,
@@ -103,7 +108,7 @@ const run = (name, extra) => {
 const pngArgs = name => flag('no-png') ? [] : [`--png=${path.join(out, name + '.png')}`, '--no-close'];
 
 const xlog = name => flag('xlog') ? [`--snapshot-crossing-log=${path.join(out, name + '.xlog')}`] : [];
-const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, deltaSnapshots: deltaBase ? path.resolve(deltaBase) : null, gzipReports, reusedEarnedSeed: reuseSeed };
+const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, deltaSnapshots: deltaBase ? path.resolve(deltaBase) : null, pageDeltaSnapshots: !!pageDeltaBase, gzipReports, reusedEarnedSeed: reuseSeed };
 const compactSnapshot = async (file, base) => {
   if (!compact || references || deltaBase) return;
   const storage = require('./snapshot-phase-storage.cjs');
@@ -197,7 +202,14 @@ try {
 } catch (error) { diffs.push(`continuation: full endpoint unavailable: ${error.message}`); }
 // Compare the complete endpoint first, then retire only the recoverable C
 // duplicate before R creates another full capsule. S and A-end stay retained.
-if (!diffs.length) await compactSnapshot(path.join(out, 'C-end.wasnap'), path.join(out, 'A-end.wasnap'));
+if (!diffs.length) {
+  await compactSnapshot(path.join(out, 'C-end.wasnap'), path.join(out, 'A-end.wasnap'));
+  if (sharePagePayloads) {
+    const base = JSON.parse(fs.readFileSync(path.join(out, 'A-end.wasnap'))).payload.path;
+    (verdict.sharedPagePayloads ||= []).push(require('../lib/snapshot/page-delta').compactPayload(
+      path.join(out, 'C-end.wasnap'), base, { ...compactLimits, maximumRawBytes: 536870912 }));
+  }
+}
 if (a.memHash.join() !== c.memHash.join()) diffs.push(`memory hash ${a.memHash.join(':')} != ${c.memHash.join(':')}`);
 if (a.crossings !== c.crossings) diffs.push(`crossings ${a.crossings} != ${c.crossings}`);
 if (a.crossingDigest.join() !== c.crossingDigest.join()) diffs.push('import-crossing digest differs');
@@ -241,7 +253,14 @@ else {
   }
   if (c1.length !== c2.length) diffs.push(`round trip: ${c1.length} chunks != ${c2.length}`);
 }
-if (!diffs.length) await compactSnapshot(S2, snapFile);
+if (!diffs.length) {
+  await compactSnapshot(S2, snapFile);
+  if (sharePagePayloads) {
+    const base = JSON.parse(fs.readFileSync(snapFile)).payload.path;
+    (verdict.sharedPagePayloads ||= []).push(require('../lib/snapshot/page-delta').compactPayload(
+      S2, base, { ...compactLimits, maximumRawBytes: 536870912 }));
+  }
+}
 if (flag('xlog') && diffs.length) {
   const xa = fs.readFileSync(path.join(out, 'A.xlog'), 'utf8').split('\n');
   const xc = fs.readFileSync(path.join(out, 'C.xlog'), 'utf8').split('\n');

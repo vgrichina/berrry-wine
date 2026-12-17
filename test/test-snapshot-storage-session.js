@@ -7,7 +7,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'snapshot-storage-session-'));
 const listeners=new Set(process.listeners('exit'));
 const base=path.join(dir,'base.wasnap'),reference=path.join(dir,'reference.wasnap');
 function make(args,{fingerprint=['--authored=one'],bytes=source}={}){
- const s=createSnapshotSession({getArg:(n,d)=>Object.hasOwn(args,n)?args[n]:d,hasFlag:()=>false,log:()=>{},fingerprint});
+ const s=createSnapshotSession({getArg:(n,d)=>Object.hasOwn(args,n)?args[n]:d,hasFlag:n=>args[n]===true,log:()=>{},fingerprint});
  s.prepareBytes(bytes);const memory=new WebAssembly.Memory({initial:1});s.bindMemory(memory);
  const state={value:0};s.registry.register({id:'authored-storage',version:1,quiesce:()=>null,
   save:()=>({json:{value:state.value,all:'complete authored Host state'},blobs:[Uint8Array.of(7,8,9)]}),
@@ -45,6 +45,18 @@ async function main(){
   const deltaConfig=make({'snapshot-load':delta},{fingerprint:['--authored=two']});
   await assert.rejects(deltaConfig.s.restoreAtStart(),/run-config fingerprint differs/);
   assert.equal(deltaConfig.memory[123],0);deltaConfig.s.finish();
+  const page=path.join(dir,'page.wasnap'),pg=make({'snapshot-save':'9:'+page,
+   'snapshot-save-delta-pages':true,'snapshot-save-delta-base':base,
+   'snapshot-save-delta-max-bytes':65536,'snapshot-save-delta-min-free-bytes':1500000000});
+  pg.memory.set(c.memory);pg.state.value=38;await pg.s.atLoopTop(9);pg.s.finish();
+  assert.equal(JSON.parse(fs.readFileSync(page)).kind,'exact-snapshot-page-delta');
+  const pageLoad=make({'snapshot-load':page});assert.equal(await pageLoad.s.restoreAtStart(),9);
+  assert.deepEqual(pageLoad.memory,pg.memory);assert.equal(pageLoad.state.value,38);pageLoad.s.finish();
+  for(const override of [{bytes:Buffer.concat([source,Buffer.from([0,2,1,120])])},{fingerprint:['--authored=two']}]){
+   const refused=make({'snapshot-load':page},override);
+   await assert.rejects(refused.s.restoreAtStart(),override.bytes?/module sha256 .*different build/:/run-config fingerprint differs/);
+   assert.equal(refused.memory[123],0);refused.s.finish();
+  }
   assert.throws(()=>make({'snapshot-save':'9:'+delta,'snapshot-save-reference-base':base,'snapshot-save-delta-base':base}),/choose reference or delta/);
   const alternate=path.join(dir,'alternate.wasnap');
   const selected=make({'snapshot-save':'9:'+alternate,'snapshot-save-delta-base':path.join(dir,'missing-base'),
