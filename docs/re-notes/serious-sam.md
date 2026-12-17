@@ -1975,3 +1975,16 @@ A separate finite synthetic writer is stopped by an authored resource veto durin
 Ten finite storage samples and the earlier queue receipts are retained in `storage-admission.json` and `controls-admission{,-v2}/`; their earlier control-unexecuted label is historical. `pipeline-control-summary.json` and actual supervisor receipts establish the subsequent control results. Actual disk remains below the unchanged2100000000B benchmark entry floor. Continuous2500MiB/1610612736B, ALL3 custody, global plus sampled3500ms handoff and the old local-original cap remain unchanged for actual heavy phases. Parser/write/concurrency ceilings are recorded as implementation limits, not a sustainable complete60 bound. CPU7460's exact21-file recovery and56.6% representation reduction retain their original scope; its extrapolated60 remains explicitly not a bound. Headroom7476's separately owned artifacts and claims are untouched.
 
 Consequently no benchmark box, sample, guest original, adoption build or deployment is launched. The complete wholly fresh60, sustainable full-run storage plus transient recovery/evidence, fresh source/prerequisite authentication, actual measured native lowering, exactness, gain/null/every-spread/every-V/no->1%-regression and physical adopted-source Node24 flock build gates remain **OPEN**. Remote production/native-review integration and independent finite box watchdog/backcopy remain unexecuted. Node24 syntax checks cover all new run-local helpers; no maintained code/test change, unit-discovery claim or full-build claim follows. Only this dated documentation append is published. Box ID/state/expiry/stop receipt are null; recovery notes, exact own helper patches, queue failures/joins, Telegram receipt, watcher close, inventory and `result.json` LAST preserve the task's actual outcome.
+
+### 2026-12-17 — durable command/terminal recovery and bounded fresh-run failure, CPU7644
+
+[CPU7644 detail](serious-sam-durable-recovery-7644-20261217.md) records published
+`4c7da2105` command identity/disposition custody, terminal-publication waiting,
+unique regular-file plus endpoint-metadata recovery, and finite watchdog failure
+semantics with real controlled-child production-seam tests. The wholly fresh
+experiment stopped at the frozen80MiB retained-store guard:30 reviewed/33
+produced samples, no complete60 qualification, gain calculation or1094 adoption.
+All unique setup+11-triplet evidence (556 regular-file checks/99 metadata rows)
+was verified before both actual task boxes were archived. The live watchdog
+joined1/BOTH_EOF/absent with `pass:false, cleaned:true`, preserving the failed
+recovery. No old samples, boxes or UNKNOWN signal diagnoses were reused.

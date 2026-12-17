@@ -11,7 +11,11 @@ if (process.argv[2] === 'publisher') {
   (async () => {
     const root = process.argv[3];
     process.stdout.write('started\n'); process.stderr.write('owned child\n');
-    await delay(180);
+    const deadline = Date.now() + 3000;
+    while (!fs.existsSync(path.dirname(root) + '/publish-release')) {
+      assert(Date.now() < deadline, 'finite controlled publication gate');
+      await delay(10);
+    }
     fs.writeFileSync(root + '/unique.bin', Buffer.from([0, 255, 7, 0, 128]));
     cp.execFileSync('mkfifo', [root + '/endpoint']);
     const rows = await R.inventory(root);
@@ -19,7 +23,7 @@ if (process.argv[2] === 'publisher') {
   })().catch(e => { console.error(e); process.exitCode = 1; });
 } else if (process.argv[2] === 'waiter') {
   const command = new R.Command(process.argv[3], {
-    history: async () => { await delay(60000); return []; }
+    status: async () => { process.stdout.write('waiting\n'); await delay(60000); }
   });
   command.wait(Date.now() + 60000).catch(() => { process.exitCode = 1; });
 } else if (process.argv[2] === 'custodian') {
@@ -65,8 +69,17 @@ if (process.argv[2] === 'publisher') {
       assert.equal(R.read(file).started.processId, actual.child.pid);
       assert(!fs.existsSync(source + '/publication.json'), 'pin absent at start');
       // Kill the LOCAL waiter while the independently owned producer continues.
-      const waiter = spawn(['waiter', file]); await delay(40); waiter.child.kill('SIGTERM');
+      const waiter = spawn(['waiter', file]);
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('waiter ready deadline')), 3000);
+        waiter.child.stdout.on('data', b => {
+          if (b.toString().includes('waiting')) { clearTimeout(timer); resolve(); }
+        });
+      });
+      assert(!fs.existsSync(source + '/publication.json'), 'producer gated while waiter is cancelled');
+      waiter.child.kill('SIGTERM');
       const stopped = await waiter.joined; assert.equal(stopped.signal, 'SIGTERM');
+      fs.writeFileSync(root + '/publish-release', 'publish');
       const fresh = new R.Command(file, transport);
       const final = await fresh.wait(Date.now() + 3000, 10);
       assert.equal(final.exitCode, 0); assert(final.stdout.includes('started'));
