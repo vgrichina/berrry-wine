@@ -4464,3 +4464,9 @@ receipt are null. Classic's earned perf-suite status remains `game-preparation`
 at recipe SHA256 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
 HD remains absent. Reachability is earned; two-game acceptance and CPU benefit
 are still unproven.
+
+Final custody review also finds a harness limitation: `scope.cjs` retries at
+3500ms but does not enforce a global post-release3500ms cooldown. The final
+focused unit scope admitted668ms after ROOT7088's recorded release. Exclusive
+ALL3/floors/deadlines held, but fair-handoff compliance is not earned for that
+scope. `handoff-custody-limitation.json` records it; no old receipt is rewritten.

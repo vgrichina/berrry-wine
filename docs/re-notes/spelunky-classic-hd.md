@@ -885,3 +885,8 @@ unique output and recovery bases remain. `RECOVERY.md`, owned patches and
 `disk-guard-bounded-closure.json` preserve recovery and the exact missing gates.
 No box was created: ID/state/expiry/stop receipt are null. The authentic perf
 suite still has no HD entry; Classic remains historical game-preparation.
+
+The final custody review separately records a668ms peer handoff for the earlier
+focused unit scope: its3500ms retry loop lacked an explicit post-release cooldown.
+That scope does not earn fair3500ms compliance. No completed receipt/script is
+rewritten or CPU qualification inferred from its passing unit comparisons.
