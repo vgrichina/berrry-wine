@@ -22,7 +22,9 @@ function writeJSON(file, value) { fs.writeFileSync(file, JSON.stringify(value, n
 // Keep the launcher alive until its direct child is reaped, but bound a
 // cancellation even when that child ignores the forwarded signal. Child.kill
 // checks the ChildProcess exit state; never signal a remembered numeric PGID.
-function cancellation(child, onCancel) {
+function cancellation(child, onCancel, auditFile, auditBinary) {
+  let audit;
+  let signalAudit = {status: 'UNKNOWN', source: 'Linux SA_SIGINFO', receiverPID: process.pid, reason: 'audit unavailable'};
   let timer;
   const forward = signal => {
     onCancel(new Error('launcher cancelled by ' + signal));
@@ -32,13 +34,23 @@ function cancellation(child, onCancel) {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       }, 2000);
     }
+    audit?.flush();
   };
   const term = () => forward('SIGTERM'), interrupt = () => forward('SIGINT');
   process.on('SIGTERM', term); process.on('SIGINT', interrupt);
-  return () => {
+  // Install only after Node owns both dispositions. Audit failure is passive.
+  try { audit = require('../../tools/launcher-signal-audit.cjs').startAudit({file: auditFile, binary: auditBinary}); }
+  catch (error) {
+    try { fs.appendFileSync(auditFile, JSON.stringify({event: 'unknown', status: 'UNKNOWN', receiverPID: process.pid, reason: error.message}) + '\n', {mode: 0o600}); } catch {}
+  }
+  signalAudit = audit?.summary || signalAudit;
+  const dispose = () => {
+    audit?.dispose();
     clearTimeout(timer);
     process.removeListener('SIGTERM', term); process.removeListener('SIGINT', interrupt);
   };
+  dispose.signalAudit = signalAudit;
+  return dispose;
 }
 // Header discovery is bounded independently of total event-stream size.
 function headerReader(onThread) {
@@ -113,7 +125,7 @@ async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
     writer = fs.createWriteStream(eventPath, {fd, autoClose: false, emitClose: false});
     writer.once('finish', () => { writerFinished = true; writerFinishedAt = new Date().toISOString(); });
     child = cp.spawn(codexBin, args, {cwd: ROOT, stdio: ['pipe', 'pipe', errorFD]});
-    disposeCancellation = cancellation(child, error => { failure ||= error; });
+    disposeCancellation = cancellation(child, error => { failure ||= error; }, path.join(outputDirectory, 'launcher-signals.jsonl'));
     closed = new Promise(resolve => {
       child.once('error', fail);
       child.once('close', (code, signal) => { childClose = {pid: child.pid ?? null, code, signal, closed: true, closedAt: new Date().toISOString()}; resolve(); });
@@ -138,7 +150,7 @@ async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
   }
   return {
     exitCode: failure ? 1 : (Number.isInteger(childClose?.code) ? childClose.code : 1),
-    ...(failure ? {launcherError: failure.message} : {}), workerId, childClose, workerArgs: args,
+    ...(failure ? {launcherError: failure.message} : {}), workerId, childClose, workerArgs: args, launcherSignalAudit: disposeCancellation?.signalAudit || {status: 'UNKNOWN', reason: 'audit not installed'},
     eventLog: {path: eventPath, compression: 'gzip', uncompressedBytes: bytes, uncompressedSHA256: hash.digest('hex'), writerFinished, writerFinishedAt, fsynced, fsyncedAt, complete: !failure && writerFinished && fsynced && !!childClose?.closed}
   };
 }
@@ -152,7 +164,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
   const legacySchedule = taskFile.replace(/\.[^.]*$/, '.runtime.json');
   if (fs.existsSync(legacySchedule)) throw new Error('Legacy runtime schedule present; retire its obsolete gates before dispatch');
   fs.mkdirSync(outputDirectory); // Existing outputs are immutable; never overwrite them.
-  let exitCode = 1, stage = 'ref-digest', launcherError, streamedResult;
+  let exitCode = 1, stage = 'ref-digest', launcherError, streamedResult, launcherSignalAudit = {status: 'UNKNOWN', reason: 'audit not installed'};
   try {
     writeJSON(path.join(outputDirectory, 'root-ref-digest.json'), await digestRefs(refCommand));
     stage = 'worker';
@@ -161,7 +173,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
       try {
         const args = ['exec', '--profile', 'wine-worker', '-c', 'model_auto_compact_token_limit=200000', '-c', 'model_auto_compact_token_limit_scope="total"', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="medium"', '--json', '--output-last-message', path.join(outputDirectory, 'final.txt'), '-'];
         streamedResult = await gzipWorker(codexBin, args, body + '\n' + POLICY, outputDirectory, errorFD);
-        exitCode = streamedResult.exitCode; launcherError = streamedResult.launcherError;
+        exitCode = streamedResult.exitCode; launcherError = streamedResult.launcherError; launcherSignalAudit = streamedResult.launcherSignalAudit;
       } finally { fs.closeSync(errorFD); }
     } else {
     const eventFD = fs.openSync(path.join(outputDirectory, 'events.jsonl'), 'wx');
@@ -171,7 +183,8 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
         const args = ['exec', '--profile', 'wine-worker', '-c', 'model_auto_compact_token_limit=200000', '-c', 'model_auto_compact_token_limit_scope="total"', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="medium"', '--json', '--output-last-message', path.join(outputDirectory, 'final.txt'), '-'];
         const child = cp.spawn(codexBin, args, {cwd: ROOT, stdio: ['pipe', eventFD, errorFD]});
         let cancelled = false;
-        const disposeCancellation = cancellation(child, error => { cancelled = true; launcherError ||= error.message; });
+        const disposeCancellation = cancellation(child, error => { cancelled = true; launcherError ||= error.message; }, path.join(outputDirectory, 'launcher-signals.jsonl'));
+        launcherSignalAudit = disposeCancellation.signalAudit;
         child.stdin.on('error', error => { if (error.code !== 'EPIPE') launcherError = error.message; });
         child.once('error', error => { launcherError = error.message; });
         child.once('close', (code, signal) => {
@@ -184,7 +197,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
     } finally { fs.closeSync(eventFD); fs.closeSync(errorFD); }
     }
   } catch (error) { launcherError = error.message; if (eventCompression === 'gzip') exitCode = 1; }
-  writeJSON(path.join(outputDirectory, 'result.json'), {exitCode, taskFile, profile: 'wine-worker', autoCompact: 200000, ...(streamedResult ? {eventLog: streamedResult.eventLog, childClose: streamedResult.childClose, workerArgs: streamedResult.workerArgs} : {}), ...(launcherError ? {launcherError, stage} : {})});
+  writeJSON(path.join(outputDirectory, 'result.json'), {exitCode, taskFile, launcherSignalAudit, profile: 'wine-worker', autoCompact: 200000, ...(streamedResult ? {eventLog: streamedResult.eventLog, childClose: streamedResult.childClose, workerArgs: streamedResult.workerArgs} : {}), ...(launcherError ? {launcherError, stage} : {})});
   let workerId = streamedResult?.workerId || null;
   if (!workerId) { try { workerId = await threadId(path.join(outputDirectory, eventCompression === 'gzip' ? 'events.jsonl.gz' : 'events.jsonl')); } catch {} }
   const eventId = 'worker-completion:' + (workerId || path.basename(outputDirectory));
@@ -207,7 +220,7 @@ function assertWorkerLaunchAllowed({availableMB, liveCount, workerTarget = 2}) {
   if (!Number.isFinite(availableMB) || availableMB < 2500) throw new Error('Owner RAM launch gate: available ' + availableMB + ' MB; require at least 2500 MB');
   if (liveCount >= workerTarget) throw new Error('Owner worker cap: ' + liveCount + ' workers already live; target ' + workerTarget);
 }
-module.exports = {launchWorker, threadId, POLICY, assertWorkerLaunchAllowed};
+module.exports = {cancellation, launchWorker, threadId, POLICY, assertWorkerLaunchAllowed};
 if (require.main === module) {
   if (process.argv.length !== 4) { console.error('usage: start-worker.cjs TASK_FILE OUTPUT_DIRECTORY'); process.exitCode = 2; }
   else {
