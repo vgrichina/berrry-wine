@@ -109,7 +109,6 @@ const expectedLocalCandidates = new Map([
   ['nethack_win32', 'test/binaries/candidates/nethack-win32/installed/NetHackW.exe'],
   ['jazz2_demo', 'test/binaries/candidates/jazz-jackrabbit-2-demo-installer/installed/jazz2.exe'],
   ['quake2_demo_installer', 'test/binaries/candidates/quake-2-demo-installer/q2-314-demo-x86.exe'],
-  ['heroes3_demo', 'test/binaries/candidates/heroes-3-demo-installer/installed-extracted/Program_Files/h3demo.exe'],
   ['heroes3_demo_installer', 'test/binaries/candidates/heroes-3-demo-installer/installer-engine/_ins5576._mp'],
   ['diablo2_demo', 'test/binaries/candidates/diablo-2-demo-installer/installed-extracted/diablo ii.exe'],
   ['diablo2_demo_installer', 'test/binaries/candidates/diablo-2-demo-installer/DiabloIIDemo.exe'],
@@ -126,6 +125,7 @@ for (const [id, exe] of expectedLocalCandidates) {
 // owning its deploy; the Half-Life Uplink demo beside the Quake demos). Each
 // must be on exactly one list and still launch the pinned payload.
 const expectedDesktopPromotions = new Map([
+  ['heroes3_demo', 'test/binaries/candidates/heroes-3-demo-installer/installed-extracted/Program_Files/h3demo.exe'],
   ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
   ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
   // The only one of the fps sweep's seven ready games the owner shipped on

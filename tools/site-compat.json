@@ -3190,8 +3190,8 @@
             "heroes3_demo_installer"
           ],
           "status": "playable",
-          "statusDate": "2026-10-10",
-          "works": "The demo reaches the adventure map, where clicking moves the hero, opens a treasure chest and collecting the gold updates the treasury.",
+          "statusDate": "2026-12-16",
+          "works": "The Dead and Buried demo supports adventure-map movement, treasure collection, ending turns and tactical combat. The scenario lasts up to 28 turns.",
           "issues": "",
           "screenshot": "screenshots/compat/heroes-of-might-and-magic-iii.png"
         }

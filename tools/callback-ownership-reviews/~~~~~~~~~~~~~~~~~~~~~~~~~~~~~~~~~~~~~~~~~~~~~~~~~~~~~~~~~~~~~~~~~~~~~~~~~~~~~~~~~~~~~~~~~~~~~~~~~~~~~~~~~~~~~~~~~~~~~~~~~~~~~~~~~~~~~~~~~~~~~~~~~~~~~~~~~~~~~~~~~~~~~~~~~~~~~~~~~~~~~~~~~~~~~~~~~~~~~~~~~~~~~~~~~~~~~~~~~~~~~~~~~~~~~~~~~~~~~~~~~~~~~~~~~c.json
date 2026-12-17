@@ -12,8 +12,8 @@
       "file": "lib/apps.js",
       "name": "host-file",
       "baseSHA256": "e4c5b0c42a484b501e7c4fc66b6f54894fc7d6dcc0ba135acf972703125612b2",
-      "sha256": "4f9d24b99144ba873b25b4853cde9f8d913c71571441de0c77cf87bce8d49bbc",
-      "reason": "Heroes III metadata names a verified-size read-only archive and requests bounded post-start pinning. The declaration adds no guest entry or callback producer."
+      "sha256": "30ecf153643a68d4bc330f90873e2c4e2cf77d63e13695a23a30ef45a818912a",
+      "reason": "Heroes III demo moves from the local list to the desktop with no callback changes. Heroes III metadata names a verified-size read-only archive and requests bounded post-start pinning. The declaration adds no guest entry or callback producer. Spelunky Classic (Dec 16) adds only the GM step address as perf metadata. The existing logical-frame marker handles counting and optional pacing with no new callback or lifetime change."
     },
     {
       "file": "lib/browser-shell.js",

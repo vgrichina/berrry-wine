@@ -1,5 +1,31 @@
 # Heroes of Might and Magic III Demo
 
+## Frozen adventure-map recording (2026-12-16)
+
+The original 20 ms per batch capture had 76 distinct RGB images in 1,121
+samples. The map often held an image for 15–16 batches (300–320 ms).
+The [walk loop](heroes3-walk-clock-dependency-diagnosis-20261203.md)
+starts a fresh deadline on each substep, so charging an entire tick for
+every early yield can stretch the walk.
+
+For this demo, use [guest present recording](../design-frozen-recording.md#headless-cli-recording-at-guest-presents)
+with `--clock=service --cpu-blocks-per-second=50000000 --batch-size=150000
+--thread-slices=1`. At 50 million blocks/s, the two-target walk from the
+castle captured 45 presentations in 2.193 guest seconds. The file has 47
+frames including the initial and terminal screens, with 40 distinct RGB
+hashes. Walking substeps recur around 50 ms apart. There are also same-ms
+bursts and idle map updates around 180 ms apart.
+
+Replaying the same batch inputs from the same scenario snapshot at 150
+million blocks/s reached the same destination with 40 presentations in
+1.457 guest seconds. The walking intervals still include 49–51 ms gaps.
+The different CPU rates also change the guest duration of a button hold
+scheduled in batches. These are recording checks, not host FPS benchmarks.
+
+Local evidence lives in `scratch/runs/20261216-heroes3-video/` (old take),
+`scratch/runs/20261216-heroes3-service/` (scenario.wasnap, short.ndjson,
+short-lossless.mp4) and `scratch/runs/20261216-h3-clock/` (rate150.mp4).
+
 - [2026-12-12 default browser: owned Christian selected; primary SIGTERM before destination input](heroes3-browser-first-hero-movement-20261212.md).
 
 ## Browser audio delivery: graph output and repeated menu refill observed (2026-12-11)

@@ -20,6 +20,8 @@ const iconManifest = require('../lib/app-icon-manifest.json');
 const ROOT = path.join(__dirname, '..');
 const C = 'test/binaries/candidates/';
 const GAMES = [
+  // Additional desktop release on 2026-12-16. Exclude the installer tree.
+  ['heroes3_demo', C + 'heroes-3-demo-installer/installed-extracted/Program_Files/', C + 'heroes-3-demo-installer/'],
   ['elasto_mania_sw', C + 'elasto-mania-sw/', C + 'elasto-mania-sw/'],
 ];
 // Postponed by the owner 2026-12-14.
