@@ -1999,3 +1999,13 @@ No complete fresh60 batch is admitted, no performance result is added and no
 CPU source is adopted. The note preserves the author's scheduling error: the
 scan/build preceded explicit handoff, and the build caused Spel's lock refusal.
 No box is created; ID/state/expiry/stop receipt are null. Old7704 remains closed.
+
+### 2026-12-17 — bounded exact review decoder, CPU7760
+
+[CPU7760 detail](serious-sam-streaming-review-cpu-7760-20261217.md) records the
+published opt-in Node dictionary decoder, complete378-object/43-base cold
+byte/SHA recovery, measured working buffers, focused controls and locked build.
+Review avoids the raw disk base; ingestion retains its original donor temporary.
+Fresh CPU preflight refuses the unchanged2.1GB entry floor. No fresh60, box,
+performance result or1094 adoption follows; both author caller failures remain
+preserved alongside the successful correctness evidence.
