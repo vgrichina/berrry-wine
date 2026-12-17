@@ -4753,3 +4753,71 @@ stays historical `game-preparation`; HD stays absent. Original14:13:29Z cap,
 finite bounds, ALL3/floors and global+sampled3500ms handoff remain unchanged.
 Evidence, caller repairs, cleanup and recovery recipes stay ignored; result.json
 is written last. No quiet box: ID/state/expiry/stop receipt are null.
+
+
+### 2026-12-17 — CPU7280 binary memory effects and complete observer fallback
+
+Windows98 emulator CPU/memory compatibility and recording work only. Evidence:
+`scratch/runs/spelunky-bounded-clock-recorder-cpu-20261217T7280/`.
+The SAME6984 reachable CopyRecord inside-uop continuation remains eligible and
+unapplied. There is no candidate semantic or CPU rejection and no replacement.
+Prior6984/7148/7184/7228/7248 inventories were authenticated before reuse;
+ROOT7272 supplied a source lead, not binary authority. The7248 unnamed-original
+preparation/export7/complete-name/six-host-source failures remain unchanged.
+
+The maintained recorder now has a closed binary complete read+write proof.
+It checks actual transitive direct callees/opcodes, module-defined immutable
+initializer, atomic width/alignment/bounds and the actual imported Memory.
+The production svc_flush closure has scalar global arithmetic/updates and one
+aligned64-bit atomic RMW at the compiler SERVICE_CLOCK, with no imported callee.
+Unknown instructions/imports/indirect calls/mutable bases/nesting/probes use full
+synchronization. Only recorder-owned compilation from private exact bytes gets
+bounded authority; same-byte external Modules do not. Import accessors resolve
+once into the actual engine bindings. The native Memory buffer getter avoids
+an overridable .buffer spoof. Numeric argument/result conversion now matches
+native ToNumber/ToBigInt, runs once and publishes its JS effects in order.
+
+A required counterexample changed the observation contract: actual2 C/V each
+had344 full-state crossing events with different full-all vs bounded chains,
+despite identical MARKs/END. A retained outside host alias is pending before
+svc_flush; its binary footprint cannot publish that byte for a full-state
+observer. Complete mode therefore defaults to full-memory synchronization at
+EVERY crossing. This is the sound fallback for unknown complete host writes.
+Explicit MARK-only observation can use the binary footprint, and its crossing
+chain mismatch is a retained negative; it cannot qualify a whole original.
+Every observed MARK drains pending writes. No canonical comparator was weakened.
+
+The authored full512 matrix covers aliases, middleMARK, nested/import/MIDI,
+throw and coercion paths, ring consumer atomics, arena lifetime/overflow/reuse,
+wrong module, mutable base, extra opcode and binding/native-buffer authority.
+Deliberate missing-sync/incorrect-footprint controls reject. Numeric controls
+compare112 native outcomes and8 exactly-once conversions. Actual scanner Workers
+exit AND are awaited. Authenticated7228 controls were reauthored on this recorder
+and compared with fresh full-all. Old preguest caller failures, coercion rows,
+resourceguard v5 closure and its old endpoints remain retained with errata.
+
+Current authored production C/V all+complete-mode acceptance uses four actual
+instances, the active service-clock facade, real ring consumer and actual
+transient/persistent arenas, overflow, reuse and retirement. It compares native
+and replay full512/all7003 raw cells at all344 actual crossing events, alongside
+the unchanged maintained crossing comparator and flat512MiB SHA at three MARKs.
+All four arms agree, with four actual scanner exits/awaited joins per recording.
+These are production-module fixtures, not the requested game originals. The
+ordinary snapshot preparation (standard run-depth global/wrapper plus exported
+globals) is separately fingerprinted and is never called original identity or used to repair an old META/export/source gate.
+
+The closed7184-weighted full512 census still needs full scans at every observed
+crossing in complete mode. MARK-only scan reduction cannot demonstrate feasible
+full-state original capture. No new Classic300/HD26000 original was admitted;
+the exact routes and ORIGINAL absence of snapshot-retranslate remain pinned.
+Authenticated7148 native C/V A/C/R and scoped178 SendMessageA/vblank proofs stay
+historical. Current whole-original START/MARK/actualEND, FP99/raw80 EVERY actual
+crossing, complete HOST/API/GPS/PNG/work, actual-game Node24 LF/hotTF and V8/SM
+native disassembly, and quiet interleaved C/V/exact-null gates remain unearned.
+No fold adoption, game CPU/FPS claim, NaN waiver, reset, forced-tier substitute,
+perf-suite promotion, DESKTOP_APPS change or deployment. Box ID/state/expiry/
+stop receipt are null. Generic recorder/tests and these dated notes are the
+publication scope; Node24 focused regressions and locked full build are required.
+Original14:13:29Z cap, finite ALL3 phases, resource floors and global plus sampled
+3500ms handoff remain unchanged. Recovery/corpus recipe and result.json LAST
+are retained in the run.

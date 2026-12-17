@@ -51,6 +51,18 @@
 //              reads before the next scanned crossing is missed (and caught by
 //              the replay's checks); everything else lands in time.
 //   'none'     no scans after SNAP: counts crossings and log size only.
+//              Observed MARKs and END still publish pending host bytes.
+//
+// opts.completeEffects=true overrides the crossing policies conservatively:
+// imports/nested exports/unproved bodies scan all memory. At outer exports a
+// binary-proved complete read+write footprint can bound both pre-diff and
+// post-absorb. Use recorder.compileModule() for the actual module passed to
+// instantiate(); every other Module object falls back to full synchronization.
+// No range, allocator contract, export name or pure-import label is authority.
+// Complete mode defaults to full-state crossing observers: these read EVERY
+// byte, so an unknown outside host alias requires a full pre-diff/post-absorb.
+// completeEffectsObservers=marks explicitly describes a MARK-only observer
+// scope; its bounded crossings are not full-state crossing qualification.
 //
 // Instances. Each guest thread is its own instance on the shared memory, so
 // every ICALL/XCALL names its instance (0 = main, then creation order). A
@@ -91,7 +103,14 @@ const PROBE_FIRST = 4;
 const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
-  const { file, wasmBytes, memory } = opts;
+  const { file, memory } = opts;
+  // Parse and compile one private byte snapshot for complete authority.
+  const wasmBytes = opts.completeEffects === true ? Buffer.from(opts.wasmBytes) : opts.wasmBytes;
+  // The engine imports a Memory's internal data, not an overridable JS
+  // .buffer property. Complete authority must scan that same native buffer.
+  const nativeBuffer = opts.completeEffects === true
+    ? Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get : null;
+  const memoryBuffer = nativeBuffer ? () => nativeBuffer.call(memory) : () => memory.buffer;
   const scanTimeoutMs = opts.scanTimeoutMs === undefined ? 30000 : opts.scanTimeoutMs;
   const joinTimeoutMs = opts.joinTimeoutMs === undefined ? 5000 : opts.joinTimeoutMs;
   for (const bound of [scanTimeoutMs, joinTimeoutMs])
@@ -110,7 +129,7 @@ function create(opts) {
     const chunks = new Set();
     for (const range of opts.exportScanRanges) {
       if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) ||
-          range[0] < 0 || range[1] <= range[0] || range[1] > memory.buffer.byteLength)
+          range[0] < 0 || range[1] <= range[0] || range[1] > memoryBuffer().byteLength)
         throw new Error('wasm-replay: invalid --replay-export-scan-ranges (expected in-memory LO-HI byte ranges)');
       for (let c = Math.floor(range[0] / CHUNK); c * CHUNK < range[1]; c++) chunks.add(c);
     }
@@ -134,13 +153,21 @@ function create(opts) {
   // (StarCraft: 165 scanned exports a batch, 24 s a batch).
   const light = opts.light || LIGHT;
   const sigs = WasmSigs.parse(wasmBytes);
+  // Complete-effects mode has no caller range/pure-import authority. A proof
+  // belongs only to a module compiled by this recorder from its private bytes,
+  // and to the exact memory imported by each actual instance. Unknowns use all.
+  const completeEffects = opts.completeEffects === true
+    ? require('./complete-effects.cjs').create(wasmBytes, memory) : null;
+  const completeEffectsObservers = opts.completeEffectsObservers || 'crossings';
+  if (completeEffects && !['crossings', 'marks'].includes(completeEffectsObservers))
+    throw new Error('wasm-replay: invalid complete-effects observer scope');
   // No diagnostic buffer, clock reads, logging or per-call tokens unless armed.
   // Descriptor SABs can be transferred to a reader that runs while we block.
   const progress = opts.progress === true ? require('./progress.js').create(sigs) : null;
   // Optional allocator contract: alloc(size)->guest pointer, map(pointer)->
   // linear-memory byte offset. Follow BOTH observed mapping endpoints before
   // extending the bounded scan. No guest calls or guessed address arithmetic.
-  const allocationMap = opts.exportAllocationMap;
+  const allocationMap = completeEffects ? null : opts.exportAllocationMap;
   if (allocationMap) {
     const names = allocationMap.allocators;
     if (syncExports !== 'ranges' || !Array.isArray(names) || !names.length ||
@@ -270,26 +297,30 @@ function create(opts) {
   // JS -> wasm conversion of a value, as the engine does it at the boundary.
   const coerce = (t, v) => {
     switch (t) {
-      case 0x7f: return Number(v) | 0;
-      case 0x7e: return BigInt.asIntN(64, BigInt(v));
-      case 0x7d: return Math.fround(Number(v));
-      case 0x7c: return Number(v);
+      case 0x7f: return v | 0;
+      case 0x7e: return BigInt.asIntN(64, v);
+      case 0x7d: return Math.fround(v);
+      case 0x7c: return +v;
     }
     throw new Error(`wasm-replay: cannot coerce type 0x${t.toString(16)}`);
   };
 
-  const mem = Buffer.from(memory.buffer);
+  const mem = Buffer.from(memoryBuffer());
   // replay memory starts zeroed too; shared so scan workers can read it
   const shadowBuf = new SharedArrayBuffer(mem.length);
   const shadow = Buffer.from(shadowBuf);
   const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
+    provedExports: 0, fullEffectExports: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
   // that many worker threads (a 512 MB compare is ~70-100 ms on one core,
   // and the recorder does two per synced crossing).
   const nChunks = mem.length / CHUNK;
-  const nThreads = opts.scanThreads === undefined ? 4 : opts.scanThreads | 0;
+  // ArrayBuffers are cloned by worker transport. Use the actual live bytes
+  // serially in complete mode if the imported memory is not shared.
+  const nThreads = completeEffects && !(memoryBuffer() instanceof SharedArrayBuffer) ? 0
+    : opts.scanThreads === undefined ? 4 : opts.scanThreads | 0;
   let workers = null, ctl = null, flags = null;
   const scannerRows = [], scannerJoins = [];
   let scannerFailure = null, stoppingScanners = false;
@@ -311,7 +342,7 @@ function create(opts) {
     for (let t = 0; t < nThreads; t++) {
       const lo = Math.floor(nChunks * t / nThreads), hi = Math.floor(nChunks * (t + 1) / nThreads);
       const wk = new Worker(require('path').join(__dirname, 'scan-worker.js'),
-        { workerData: { memBuf: memory.buffer, shadowBuf, ctlBuf, lo, hi, chunk: CHUNK } });
+        { workerData: { memBuf: memoryBuffer(), shadowBuf, ctlBuf, lo, hi, chunk: CHUNK } });
       const row = { threadId: wk.threadId, code: null, joined: false };
       scannerRows.push(row);
       scannerJoins.push(new Promise(resolve => {
@@ -378,6 +409,8 @@ function create(opts) {
 
   // Compare memory with the shadow. emit=true logs changed runs as one MEM.
   const scan = (emit, only) => {
+    if (completeEffects && memoryBuffer().byteLength !== mem.length)
+      throw new Error('wasm-replay: complete-effects memory size changed');
     const stage = progress && progress.begin('scan', emit ? 1 : 0);
     try {
     const t0 = performance.now();
@@ -451,7 +484,7 @@ function create(opts) {
 
   // header
   if (!sigs.imports.find(x => x.kind === 'memory')) throw new Error('wasm-replay: module imports no memory');
-  w(L.MAGIC); w(legacy ? 2 : L.VERSION); w(memory.buffer.byteLength / 65536); w(opts.maxPages || 32768);
+  w(L.MAGIC); w(legacy ? 2 : L.VERSION); w(memoryBuffer().byteLength / 65536); w(opts.maxPages || 32768);
   wasmFnv = L.fnvBytes(wasmBytes);
   w(sigs.funcImports.length); w(sigs.exports.length); w(wasmBytes.length); w(wasmFnv);
 
@@ -476,14 +509,14 @@ function create(opts) {
       if (imp.module !== 'host') throw new Error(`wasm-replay: import module ${imp.module}`);
       const fn = host[imp.name];
       if (typeof fn !== 'function') return; // instantiate will complain, not us
-      const isPure = syncImports === 'impure' && pure.has(imp.name);
-      const always = syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name)) ||
+      const isPure = !completeEffects && syncImports === 'impure' && pure.has(imp.name);
+      const always = !!completeEffects || syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name)) ||
         (syncImports === 'impure' && !isPure);
       // Calibration cannot bound future file buffers or byte-count outputs.
       const fullRead = FILE_READ_WRITERS.includes(imp.name);
       const fullMidi = imp.name === 'midi_stream_service';
       // opts.scanWriters: only these other writer imports use the scan ranges
-      const ranged0 = !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
+      const ranged0 = !completeEffects && !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
       host[imp.name] = function (...args) {
         // inHost: a host function calling another instance's (wrapped) host
         // function directly is not a wasm crossing -- a thread's host object
@@ -499,7 +532,7 @@ function create(opts) {
         const probing = isPure && probe && !promoted.has(imp.name) && (nth <= PROBE_FIRST || (nth & (nth - 1)) === 0);
         // A live declaration applies only to the exact owning service, never
         // an import name, saved snapshot, decorator or forwarding thread host.
-        const emptyMidi = isEmptyService(fn, imp.name, memory);
+        const emptyMidi = !completeEffects && isEmptyService(fn, imp.name, memory);
         const inheritedMidi = !!(probeCtx && probeCtx.fullMidi);
         const writes = !emptyMidi && (always || probing || promoted.has(imp.name) || inheritedMidi);
         const ranged = ranged0 && !probing && !fullMidi && !inheritedMidi;
@@ -515,7 +548,13 @@ function create(opts) {
           ? { wrote: false, fullMidi: (fullMidi || inheritedMidi) && writes } : null;
         probeCtx = ctx;
         const nativeStage = progress && progress.begin('native-call');
-        try { r = fn.apply(this, args); } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
+        try {
+          r = fn.apply(this, args);
+          // A host result's coercion is part of the import: its JS effects
+          // must be published before the suspended Wasm consumer resumes.
+          if (imp.results.length === 1) r = coerce(imp.results[0], r);
+          else if (imp.results.length > 1) throw new Error(`wasm-replay: multi-value import ${imp.name}`);
+        } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
         if (progress) progress.end(nativeStage);
         inHost = false;
         probeCtx = outerProbe;
@@ -525,8 +564,7 @@ function create(opts) {
           if (isPure && !promoted.has(imp.name)) promoted.set(imp.name, nth);
         }
         tag(L.T_IRET);
-        if (imp.results.length === 1) { r = coerce(imp.results[0], r); val(imp.results[0], r); }
-        else if (imp.results.length > 1) throw new Error(`wasm-replay: multi-value import ${imp.name}`);
+        if (imp.results.length === 1) val(imp.results[0], r);
         completed = true;
         return r;
         } finally { if (progress) progress.end(crossing, completed ? 'complete' : 'throw'); }
@@ -535,7 +573,7 @@ function create(opts) {
     return host;
   };
 
-  const wrapExports = (native, inst) => {
+  const wrapExports = (native, inst, effectFor) => {
     const exports = {};
     sigs.exports.forEach((ex, id) => {
       const fn = native[ex.name];
@@ -544,6 +582,11 @@ function create(opts) {
       const scans = syncExports === 'all' || syncExports === 'ranges' || (syncExports === 'heavy' && (heavy.has(ex.name) || !light.test(ex.name)));
       exports[ex.name] = function (...args) {
         if (!live()) return fn.apply(this, args);
+        // ToNumber/ToBigInt can execute caller JS, including retained-alias
+        // writes, nested exports and throws. Resolve exactly once BEFORE the
+        // synchronization and XCALL, as the engine does before Wasm entry.
+        const conv = ex.params.map((t, i) => coerce(t, args[i]));
+        if (!live()) return fn.apply(this, conv);
         const crossing = progress && progress.begin('crossing', 0, 'export', id, inst);
         let completed = false;
         try {
@@ -553,18 +596,25 @@ function create(opts) {
         // to that import (and must reach nested consumers before entry), and
         // this export's own stores are absorbed after it
         const probed = probeCtx;
-        const sc = scans || !!probed;
+        const sc = !!completeEffects || scans || !!probed;
         // Full-scanned imports retain full nested scans. Otherwise bounded mode emits
         // host writes BEFORE entry and absorbs this export's stores on exit,
         // including throw paths, without changing any crossing in the log.
-        const range = !probed && syncExports === 'ranges' ? exportChunks : null;
+        // A nested/probed crossing remains full, even if its own body could
+        // be bounded. Never absorb an outside chunk: pending host aliases in
+        // it must survive until the next full consumer or observed MARK.
+        const range = completeEffects
+          ? (completeEffectsObservers === 'marks' && !probed && !depth && !inHost ? effectFor(ex.name) : undefined)
+          : !probed && syncExports === 'ranges' ? exportChunks : null;
+        if (completeEffects) {
+          if (Array.isArray(range)) stats.provedExports++; else stats.fullEffectExports++;
+        }
         if (sc && scan(true, range) && probed) probed.wrote = true;
         // A MIDI completion can notify a callback which enters another VM,
         // whose imports/exports may themselves write. Keep that whole nested
         // tree fully synchronized, including light exports and ranged imports.
         probeCtx = probed && probed.fullMidi ? probed : null;
         tag(L.T_XCALL); w(id); w(inst);
-        const conv = ex.params.map((t, i) => coerce(t, args[i]));
         for (let i = 0; i < ex.params.length; i++) val(ex.params[i], conv[i]);
         depth++;
         const wasHost = inHost;
@@ -597,17 +647,19 @@ function create(opts) {
     const crossing = progress && live() && progress.begin('crossing', 0, 'instantiate', -1, inst);
     let completed = false;
     try {
-    wrapImports(imports.host, inst);
+    const nativeImports = completeEffects ? completeEffects.captureImports(module, imports) : imports;
+    const effectFor = completeEffects ? completeEffects.bind(module, nativeImports) : () => undefined;
+    wrapImports(nativeImports.host, inst);
     if (live()) { scan(true); tag(L.T_INST); w(inst); }
     const nativeStage = progress && live() && progress.begin('native-call');
     let native;
-    try { native = new WebAssembly.Instance(module, imports); }
+    try { native = new WebAssembly.Instance(module, nativeImports); }
     catch (e) { if (nativeStage) progress.end(nativeStage, 'throw'); throw e; }
     if (nativeStage) progress.end(nativeStage);
     if (live()) scan(false);
     instances.push(native.exports);
     completed = true;
-    return { exports: wrapExports(native.exports, inst) };
+    return { exports: wrapExports(native.exports, inst, effectFor) };
     } finally { if (crossing) progress.end(crossing, completed ? 'complete' : 'throw'); }
   };
 
@@ -625,7 +677,7 @@ function create(opts) {
         w(g.index); w(g.type); val(g.type, obj.value);
       }
     }
-    const u32 = new Uint32Array(memory.buffer);
+    const u32 = new Uint32Array(memoryBuffer());
     const PW = L.PAGE / 4;
     const pages = [];
     for (let pg = 0; pg < u32.length / PW; pg++) {
@@ -667,11 +719,11 @@ function create(opts) {
     if (!active) return;
     const stage = progress && progress.begin('mark', value);
     try {
-    // Every loop endpoint includes host writes since the last export, even
+    // Every observed state cut includes host writes since the last export, even
     // when light getters skip scans. In particular, an outer service-clock
     // facade decrements its active count after the export wrapper absorbs.
-    // Drain before the original MARK; finish still drains observer writes.
-    if (kind === L.MARK_BATCH && (value === from || value === to)) scan(true);
+    // Drain before EVERY original MARK; finish still drains observer writes.
+    scan(true);
     tag(L.T_MARK); w(kind); w(value);
     if (kind === L.MARK_BATCH && (value === from || value === to)) {
       if (opts.boundaryGlobals) {
@@ -680,9 +732,9 @@ function create(opts) {
         const rows = instances.map((native, instance) => ({ instance,
           globals: gl.map(g => ({ name: '__wrg' + g.index,
             words: L.valueWords(g.type, native['__wrg' + g.index].value) })) }));
-        const u32 = new Uint32Array(memory.buffer);
+        const u32 = new Uint32Array(memoryBuffer());
         fs.appendFileSync(opts.boundaryGlobals, JSON.stringify({ schemaVersion: 1,
-          batch: value, memoryBytes: memory.buffer.byteLength,
+          batch: value, memoryBytes: memoryBuffer().byteLength,
           memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n');
         if (progress) progress.end(hashStage);
       }
@@ -703,7 +755,7 @@ function create(opts) {
     if (to && !finalMark) stats.error = `window final batch ${to} never reached`;
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
-    const u32 = new Uint32Array(memory.buffer);
+    const u32 = new Uint32Array(memoryBuffer());
     const hashStage = progress && progress.begin('full-hash');
     const [h1, h2] = L.hashWords(u32, 0, u32.length);
     if (progress) progress.end(hashStage);
@@ -804,6 +856,9 @@ function create(opts) {
   };
   const report = () => ({
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
+    completeEffects: completeEffects ? completeEffects.report : null,
+    completeEffectsObservers: completeEffects ? completeEffectsObservers : null,
+    provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
     from, to, finalMark, finished, scannerRows: scannerRows.map(row => ({ ...row })),
@@ -827,6 +882,7 @@ function create(opts) {
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });
   const recorder = { instantiate, mark, finish, close, report, get depth() { return depth; } };
+  if (completeEffects) recorder.compileModule = () => completeEffects.compileModule();
   if (progress) recorder.progress = progress.descriptor;
   return recorder;
 }
