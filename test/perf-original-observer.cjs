@@ -137,6 +137,12 @@ function fixture(){
     const r=originalExecution('record',path.join(root,'boundary-host-record'),{boundaryHostMemory:true});
     for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(o.observation[key],r.observation[key]);
     assert.deepEqual(C.audit(path.join(root,'boundary-host-record/window.warp.gz'),wasm,1024*1024).inputCoverage,o.observation.inputCoverage);
+    const eager=originalExecution('observe',path.join(root,'boundary-host-eager'),{boundaryHostMemory:true},false);
+    const blocks=originalExecution('observe',path.join(root,'boundary-host-blocks'),{boundaryHostMemory:true},true,true);
+    for(const key of ['endpoints','inputCoverage']){
+      assert.deepEqual(o.observation[key],eager.observation[key]);assert.deepEqual(blocks.observation[key],eager.observation[key]);
+    }
+    assert.notEqual(o.observation.inputCoverage.sha256,original.observation.inputCoverage.sha256);
   });
   const current=C.observer;
   // Historical canonical serializer is an independent byte-format oracle;

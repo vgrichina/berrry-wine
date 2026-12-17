@@ -126,7 +126,7 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
       return {exports:out};
     }};
   return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes,...(adjacent?{adjacentFullHashes,...(importReturnFullHashes?{importReturnFullHashes}: {})}: {})}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
-      if(!batches||batches.includes(batch))endpoints.push({batch,...state()});},
+      if(!batches||batches.includes(batch)){const live=state();endpoints.push({batch,...live});return live;}},
     finish(){return {endpoints,marks,crossings:{encoding,events,sha256:chain}};}};
 }
 

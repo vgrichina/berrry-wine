@@ -61,6 +61,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
     p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
   const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
     require.resolve('./perf-active-window.cjs'),require.resolve('../lib/midi-service-write-set.js'),
+    require.resolve('./perf-full-state-blocks.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js'),
@@ -69,7 +70,6 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   if(isD3dim)originalTools.push(...require('./perf-original-d3dim-adapter.cjs').toolFiles);
   if(isOpenGL)originalTools.push(...require('./perf-original-opengl-adapter.cjs').toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
-  if(/^compressed-full-block(?:-packed)?-crossings-sha256-v1$/.test(inputs.original.crossings.encoding))originalTools.push(require.resolve('./perf-full-state-blocks.cjs'));
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));

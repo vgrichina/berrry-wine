@@ -45,7 +45,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
-  if(blockCrossings)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
+  if(optimized)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
   if(costFile)toolFiles.push(require.resolve('./perf-observer-cost.cjs'));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
@@ -96,15 +96,6 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
         let j=i+1,gap=0;while(j<end&&gap<16){gap=b[j]===prior[j-bank]?gap+1:0;j++;}
         const stop=j-gap;coverage.update(JSON.stringify(['mem',i,stop-i]));coverage.update(b.subarray(i,stop));i=j;
       }copyBank(b,bank,end);}}
-  function memoryReader(){let copy=null,digest=null;return {fullHex(){const b=bytes();
-    let changed=!copy||copy.length!==b.length;
-    if(!changed)for(let i=0;i<b.length;i+=65536){const end=Math.min(i+65536,b.length);
-      // Do not stop on the first mismatch: compare the entire memory even on
-      // misses, then hash every byte before publishing a new private copy.
-      if(!b.subarray(i,end).equals(copy.subarray(i,end)))changed=true;}
-    if(changed){digest=sha(b);if(!copy||copy.length!==b.length)copy=Buffer.allocUnsafe(b.length);b.copy(copy);}
-    return digest;
-  }};}
   const value=(types,values)=>types.flatMap((t,i)=>L.valueWords(t,values[i]));
   function coerced(t,v){if(t===0x7f)return Number(v)|0;if(t===0x7e)return BigInt.asIntN(64,BigInt(v));if(t===0x7d)return Math.fround(Number(v));if(t===0x7c)return Number(v);throw Error('unsupported value');}
   function register(row,index){
@@ -155,14 +146,13 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
       const row=rows[next++];row.host=i.host;return row.native;
     }};
-    function reader(m){const r=blockCrossings?(blockReader=require('./perf-full-state-blocks.cjs').createNode(m)):memoryReader();
+    function reader(m){const r=blockReader=require('./perf-full-state-blocks.cjs').createNode(m,{flatCrossings:!blockCrossings});
       if(cost)for(const name of ['fullHex','crossHex','coverageScan','coverageAfter','globalsHash'])if(r[name]){
         const fn=r[name];r[name]=(...args)=>timed('reader',name,()=>fn(...args));}
       return r;}
     o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],optimized?reader:undefined,readonlyCalls);new o.webAssembly.Memory({});
     for(const [i,row] of rows.entries())register(row,i);
     shadow=optimized?{length:memory.buffer.byteLength,banks:new Array(memory.buffer.byteLength/65536).fill(zeroBank)}:Buffer.from(new Uint8Array(memory.buffer));
-    if(optimized)absorb();
     coverage=crypto.createHash('sha256');coverage.update('compressed-input-coverage-v1\0');state='observing';
   }
   function boundary({batch,snapshot,boundary}){return guard(()=>{
@@ -172,11 +162,18 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     check(lastBatch===null||batch===lastBatch+1,'missing/duplicate/out-of-order loop top');lastBatch=batch;
     check(batch<=endBatch,'past end boundary');
     cost?.mark(batch);
-    if(batch===endBatch)diff();
-    o.mark(1,batch);marks++;
+    // The recorder drains host writes before EVERY MARK. A host may write at
+    // an intermediate loop top and overwrite those bytes before the next
+    // export; delaying the diff would silently lose that coverage event.
+    marks++;
     if(batch===startBatch||batch===endBatch){
       check(snapshot&&boundary,'original endpoint snapshot and boundary required');identities();
-      const saved=Q.snapshot(snapshot,source,true),live=o.state();
+      // Parse/validate external data first, then sample the actual endpoint
+      // once. The mark and the snapshot comparison share this exact parked
+      // state; no guest/Host call occurs between its production and use.
+      const saved=Q.snapshot(snapshot,source,true);
+      if(batch===startBatch)absorb();else diff();
+      const live=o.mark(1,batch);
       if(firstMeta)check(equal(firstMeta.instances,saved.meta.instances)&&equal(firstMeta.fingerprint,saved.meta.fingerprint),'original snapshot instance/fingerprint drift');else firstMeta=saved.meta;
       check(saved.meta.batch===batch&&saved.memorySha256===live.memorySha256&&saved.meta.instances.length===rows.length,'snapshot full memory/instance endpoint');
       check(saved.meta.schema===schema&&equal(saved.meta.parts,parts.map(p=>p.id)),'exact complete canonical host schema');
@@ -205,7 +202,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       const observedBoundary=structuredClone(boundary);
       if(displayObserver)observedBoundary.presentation[displayKind==='gdi'?'gdiDisplay':displayKind]=displayObserver.endpoint(batch,snapshot);
       boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
-    }
+    }else{diff();o.mark(1,batch);}
     if(batch===endBatch){state='ended';shadow=null;}
   });}
   function finish(){return guard(()=>{
