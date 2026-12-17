@@ -12,7 +12,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy,captureSegment=false}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy,captureSegment=false,costFile=null}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
@@ -46,6 +46,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
   if(blockCrossings)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
+  if(costFile)toolFiles.push(require.resolve('./perf-observer-cost.cjs'));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
@@ -60,7 +61,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     instances:()=>rows.map(r=>({get_present_frame_ends:()=>r.native.exports['__wrg'+displayPresentGlobal].value})),
     identity:{schemaVersion:1,session:crypto.randomUUID(),
       input:inputPin,sourceSha256:sha(source),wasmSha256:sha(wasm),sources,startBatch,endBatch}}):null;
-  function fail(error){state='failed';shadow=null;throw error;}
+  const cost=costFile?require('./perf-observer-cost.cjs').create(costFile):null;
+  const timed=(phase,name,fn)=>cost?cost.measure(phase,name,fn):fn();
+  function fail(error){state='failed';shadow=null;try{cost?.close();}finally{throw error;}}
   function guard(fn){try{return fn();}catch(e){return fail(e);}}
   function identities(){check(Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'observer/tool drift');check(equal(descriptors(),parts),'live host schema drift');for(const p of [inputPin,...sources])check(sha(fs.readFileSync(p.path))===p.sha256,'input/source drift');}
   const bytes=()=>Buffer.from(memory.buffer);
@@ -116,7 +119,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     for(const f of sigs.funcImports){
       check(f.results.length<=1,'multi-result host import unsupported');
       const original=row.original[f.name];check(typeof original==='function','missing original host function '+f.name);
-      row.original[f.name]=(...args)=>{const r=original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
+      row.original[f.name]=(...args)=>{const r=state==='observing'?timed('host-body',f.name,()=>original(...args)):original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
         return f.results.length?coerced(f.results[0],r):undefined;};
       importOwners.set(row.original[f.name],original);
     }
@@ -125,10 +128,10 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       const fn=row.original[f.name];check(typeof fn==='function','missing original host function '+f.name);
       host[f.name]=function(...args){check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');if(state!=='observing')return fn(...args);
         return guard(()=>{check(depth>0,'host delegation is not a guest crossing');
-          absorb();coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
-          let result;try{result=row.host[f.name](...args);}finally{hostDepth--;}
+          timed('coverage','absorb',()=>absorb());coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
+          let result;try{result=timed('host',f.name,()=>row.host[f.name](...args));}finally{hostDepth--;}
           check(!result||typeof result.then!=='function','async host import unsupported');
-          diff(true);coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
+          timed('coverage','diff-return',()=>diff(true));coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
         });};
     }
     const raw=nativeInstantiate?nativeInstantiate(module,{host}):new WebAssembly.Instance(module,{host});
@@ -138,9 +141,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       ex[f.name]=function(...args){return guard(()=>{
         check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');
         if(state!=='observing')return v(...args);
-        const values=f.params.map((t,i)=>coerced(t,args[i]));diff();exports++;depth++;let result;
-        try{result=row.observed[f.name](...values);}finally{depth--;}
-        absorb(true);return result;
+        const values=f.params.map((t,i)=>coerced(t,args[i]));timed('coverage','diff',()=>diff());exports++;depth++;let result;
+        try{result=timed('export',f.name,()=>row.observed[f.name](...values));}finally{depth--;}
+        timed('coverage','absorb-return',()=>absorb(true));return result;
       });};}
     return {exports:ex};
   });}
@@ -152,7 +155,11 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
       const row=rows[next++];row.host=i.host;return row.native;
     }};
-    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],blockCrossings?m=>(blockReader=require('./perf-full-state-blocks.cjs').createNode(m)):optimized?memoryReader:undefined,readonlyCalls);new o.webAssembly.Memory({});
+    function reader(m){const r=blockCrossings?(blockReader=require('./perf-full-state-blocks.cjs').createNode(m)):memoryReader();
+      if(cost)for(const name of ['fullHex','crossHex','coverageScan','coverageAfter','globalsHash'])if(r[name]){
+        const fn=r[name];r[name]=(...args)=>timed('reader',name,()=>fn(...args));}
+      return r;}
+    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],optimized?reader:undefined,readonlyCalls);new o.webAssembly.Memory({});
     for(const [i,row] of rows.entries())register(row,i);
     shadow=optimized?{length:memory.buffer.byteLength,banks:new Array(memory.buffer.byteLength/65536).fill(zeroBank)}:Buffer.from(new Uint8Array(memory.buffer));
     if(optimized)absorb();
@@ -164,6 +171,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     if(state==='boot'){check(batch===startBatch,'start boundary missing');begin();}
     check(lastBatch===null||batch===lastBatch+1,'missing/duplicate/out-of-order loop top');lastBatch=batch;
     check(batch<=endBatch,'past end boundary');
+    cost?.mark(batch);
     if(batch===endBatch)diff();
     o.mark(1,batch);marks++;
     if(batch===startBatch||batch===endBatch){
@@ -224,7 +232,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   });}
   function release(){
     check(state==='closed','finish the observation before releasing original execution');
-    displayObserver?.release();state='released';
+    displayObserver?.release();cost?.close();state='released';
   }
   return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,release,get state(){return state;}};
 }

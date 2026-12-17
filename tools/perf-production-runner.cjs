@@ -16,6 +16,7 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
+  check(c.observerCost===undefined||typeof c.observerCost==='boolean','boolean observer cost diagnostics');
   const continuation=c.captureSegment?require('./perf-capture-continuation.cjs'):null;
   if(continuation)check(c.presentation==='directdraw'&&c.quitBatch===undefined&&c.captureSegment.phase===(recording?'record':'original'),
     'explicit DirectDraw segment phase without post-window guest work required');
@@ -126,6 +127,7 @@ function configure(args){
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
       startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,captureSegment:!!continuation,
+      costFile:c.observerCost?path.join(dir,'observer-cost.jsonl'):null,
       display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
