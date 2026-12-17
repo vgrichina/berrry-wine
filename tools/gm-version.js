@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // gm-version.js -- identify the Game Maker runner generation of a game file.
 //
-// Usage: node tools/gm-version.js [--json] PATH...
+// Usage: node tools/gm-version.js [--json] [--step] PATH...
+// --step locates the FPS accumulator increment in known Delphi runners.
+// Verify a candidate against gameplay before adding it to lib/apps.js.
 //
 //   PATH  a Game Maker exe (the Delphi runner of GM 5-8.1 with the game
 //         appended) or a GameMaker:Studio data.win / game.win (IFF "FORM").
@@ -80,12 +82,37 @@ function readExe(buf) {
   return out;
 }
 
+// Match the room-speed division and the subsequent FPS publish/reset/increment
+// in the same code section. Never search appended game data for code.
+function findStep(buf) {
+  const pe = require('../lib/pe').readPE(buf);
+  const rate = Buffer.from('ff7008b840420f005a8bca99', 'hex');
+  const patterns = [
+    // GM5 counts in EBX. GM7, GM8 and GM8.1 use [ebp-0x24].
+    { body: '891833db8b0424894424188b4424048944241c', inc: '43833eff' },
+    { body: '8b55dc891033c08945dc8b45f88945e08b45fc8945e4', inc: 'ff45dca1' },
+  ];
+  const hits = [];
+  for (const s of pe.sections.filter(s => s.isCode)) {
+    const code = buf.subarray(s.rawOff, s.rawOff + Math.min(s.rawSize, s.vsize));
+    for (const { body, inc } of patterns) {
+      const bytes = Buffer.from(body + inc, 'hex');
+      for (let i = code.indexOf(bytes); i >= 0; i = code.indexOf(bytes, i + 1)) {
+        if (i < 5 || code[i - 5] !== 0xa1 || !code.subarray(Math.max(0, i - 384), i - 5).includes(rate)) continue;
+        hits.push({ address: s.va + i + body.length / 2, fpsPointer: code.readUInt32LE(i - 4) });
+      }
+    }
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const json = args.includes('--json');
-  const paths = args.filter(a => a !== '--json');
+  const step = args.includes('--step');
+  const paths = args.filter(a => a !== '--json' && a !== '--step');
   if (!paths.length) {
-    console.error('usage: node tools/gm-version.js [--json] PATH...');
+    console.error('usage: node tools/gm-version.js [--json] [--step] PATH...');
     process.exit(2);
   }
   for (const path of paths) {
@@ -93,6 +120,7 @@ function main() {
     const r = buf.toString('latin1', 0, 4) === 'FORM' ? readDataWin(buf) : readExe(buf);
     r.path = path;
     r.size = buf.length;
+    if (step) r.step = r.kind === 'exe' && buf.toString('ascii', 0, 2) === 'MZ' ? findStep(buf) : null;
     if (json) { console.log(JSON.stringify(r)); continue; }
     if (r.kind === 'data.win') {
       console.log(`${path} | ${r.size} | ${r.runner} bytecode=${r.bytecode} ide=${r.ide} ` +
@@ -100,9 +128,11 @@ function main() {
     } else {
       const m = r.magics.map(x => `0x${x.off.toString(16)}:${x.ver}`).join(' ') || 'none';
       console.log(`${path} | ${r.size} | ${r.runner || 'no GM5-8.0 magic'} magic=${m}` +
-        (r.studioStrings ? ' studio-strings' : ''));
+        (r.studioStrings ? ' studio-strings' : '') +
+        (!step ? '' : r.step ? ` step=0x${r.step.address.toString(16)} fpsPointer=0x${r.step.fpsPointer.toString(16)}` : ' step=unknown'));
     }
   }
 }
 
-main();
+module.exports = { findStep };
+if (require.main === module) main();

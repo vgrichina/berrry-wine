@@ -5,6 +5,38 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Counting GameMaker steps (2026-12-16)
+
+Open `?app=spelunky_classic&threads&perf` and read **GM STEP** for completed
+runner steps per wall second. **PRESENT** counts guest graphics submissions.
+Neither measures distinct images or physical display refreshes. In four
+headless Chrome samples of the moonlit intro, GM STEP was 30.0/s while
+PRESENT was 60.1–60.3/s and canvas uploads were 29.5–30.0/s.
+
+In the headless WebKit tutorial cave, three six-second windows averaged
+24.2, 30.5 and 27.8 presents/s. At the end of each window the HUD's
+rolling two-second GM STEP readings were 12.1, 15.2 and 7.9/s respectively
+(`webkit/win{1,2,3}.json`, `b.perf.logicalFps.fps`). Other Safari tabs
+and a video encode were active. Use this run to interpret the counters,
+not as a clean browser comparison.
+
+In the GM8 loop, `0x53e8b8` calls the step/draw routine and `0x53e90a`
+uses the room speed to calculate the step period. Once per guest second
+the code at `0x53ea1f` publishes the count through the pointer stored at
+`0x58f3d8` and resets the local accumulator. Both paths reach
+`0x53ea3a inc dword [ebp-0x24]`. Counting visits to the increment avoids
+mixing guest and wall clocks. The CLI branch-clock probe counted 220
+increments between steps 10 and 230. Evidence is under
+`scratch/runs/20261216-spel-tick/` (pin.json, trace.txt, browser.png).
+An explicit present cap uses the logical marker for pacing.
+
+Run `node tools/gm-version.js --step PATH.exe` to find candidate addresses.
+The signature also matched Viriax at the same address, Castle's GM5 and
+GM7 builds at `0x4cb772` and `0x540bb6`, and EFMB, Hydorah and Verminest
+at `0x607a90`. Only Spelunky was verified at runtime here. Check each
+binary before enabling its marker. Unknown or ambiguous signatures yield
+no address.
+
 ## WebKit level: render Worker presentation (2026-12-12)
 
 Evidence: `scratch/runs/20261212T1040Z-spel-webkit/`. In Playwright WebKit on
