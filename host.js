@@ -4919,7 +4919,8 @@ class WineAssembly {
       for (const job of jobs) {
         if (signal && signal.aborted) { state.cancelled = true; break; }
         try {
-          if (job.ranges) await job.cache.preload(job.ranges, {
+          if (job.whole) await job.whole.warmWhole();
+          else if (job.ranges) await job.cache.preload(job.ranges, {
             signal, concurrency: 1, retries: 0, background: true,
           });
           else await job.cache.fill(0, Math.min(65536, job.cache.size));
@@ -5087,9 +5088,12 @@ class WineAssembly {
                   }
                   if (!ranges) return { data: await fetchWithRetry(url) };
                   if (backgroundRanges) {
-                    // A static whole-file provider cannot honor a bounded
-                    // measured preload. Leave it on the ordinary lazy path.
-                    if (!provider.readRangeBackground) return { provider: cache };
+                    // Static downloads must never expand a partial hint to a whole file.
+                    const whole = !provider.readRangeBackground;
+                    if (whole && (!provider.warmWhole ||
+                        !ranges.some(([start, end]) => start === 0 && end === provider.size))) {
+                      return { provider: cache };
+                    }
                     const jobs = this._backgroundAssetJobs ||= [];
                     const chunks = cache.chunksFor(ranges);
                     const bytes = chunks.reduce((sum, idx) =>
@@ -5097,7 +5101,7 @@ class WineAssembly {
                     const queuedBytes = jobs.reduce((sum, job) => sum + (job.bytes || 0), 0);
                     const cap = window.byteProvider.DEFAULT_CHUNK_SIZE * window.byteProvider.DEFAULT_MAX_CHUNKS;
                     if (jobs.length < 8 && chunks.length <= cache.maxChunks && queuedBytes + bytes <= cap) {
-                      if (bytes) jobs.push({ url, cache, ranges, bytes });
+                      if (bytes) jobs.push(whole ? { url, whole: provider, bytes } : { url, cache, ranges, bytes });
                     } else this._backgroundAssetDeferred = (this._backgroundAssetDeferred || 0) + 1;
                     return { provider: cache };
                   }

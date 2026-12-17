@@ -1450,3 +1450,8 @@ Every interval advanced the detected main Worker frame-end counter once.
 The two clock settings charge different boundary units, so their raw
 budget counts are not directly comparable. No clock default changed.
 Evidence is in `scratch/runs/20261215-h3-walk-sound/followup-abba.json`.
+
+On the static Berrry deployment a two-byte request returned HTTP 200 instead
+of 206. Because the list includes the exact whole archive, the static loader
+can start one low-priority GET after guest start. Foreground reads share it.
+An early read can still wait for completion. MP3s keep their existing policy.
