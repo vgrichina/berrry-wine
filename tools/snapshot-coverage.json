@@ -61,6 +61,7 @@
   "lib/cli-observation-lease.js#pending": "unclassified",
   "lib/cli-public-input-trace.js#seen": "unclassified",
   "lib/cli-recorder.js#audioChunks": "unclassified",
+  "lib/cli-recorder.js#presentTimes": "diagnostic",
   "lib/com-automation-contracts.js#leases": "unclassified",
   "lib/com-automation-contracts.js#methods": "unclassified",
   "lib/com-automation-contracts.js#remote": "unclassified",

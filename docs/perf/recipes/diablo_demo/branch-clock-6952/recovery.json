@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "task": "DIABLO-GLOBAL-OBSERVATION6952",
+  "status": "qualified original branch-clock 3100..3280",
+  "runDirectory": "scratch/runs/diablo-global-observation-20261217T6952",
+  "retainedDirectory": "scratch/perf-suite/diablo_demo/branch-clock-6952-20261217",
+  "source": {
+    "canonicalGit": "a54f781bb3a432edfce037521ca70dcf737ab8e2",
+    "overlay": [
+      {
+        "file": "tools/wasm-replay/observe-globals.cjs",
+        "bytes": 1985,
+        "sha256": "843210af046082ae904dfd59130a659a6119c7701b74cee23a6602c0cc707ff0"
+      },
+      {
+        "file": "lib/snapshot/wasm-state.js",
+        "bytes": 10799,
+        "sha256": "e9819d77a1241ce3f53e83f64d20ac26c5688aaa4e6310b899cc5da353e17607"
+      },
+      {
+        "file": "test/test-wasm-replay-global-observation.js",
+        "bytes": 5569,
+        "sha256": "416b3b20414ad88e38bb7c856a69a906b5cf758e04d240e684f29a2878e0e1cd"
+      },
+      {
+        "file": "test/test-wasm-replay-observer-state.js",
+        "bytes": 4154,
+        "sha256": "50431d61cc73693e9b4739dcb2b3f8168d95551bbc779d41e52782b39cbb45b6"
+      },
+      {
+        "file": "tools/callback-ownership-reviews/~snapshot-global-observation-6952.json",
+        "bytes": 1014,
+        "sha256": "efe7f33705c23aba36d3128d3f8d9ff30e0c6bcea71e7886bbdd18148f08b570"
+      }
+    ],
+    "selection": "scratch/runs/diablo-global-observation-20261217T6952/source-view.cjs",
+    "patch": "scratch/runs/diablo-global-observation-20261217T6952/owned-source.diff",
+    "foreignWIPInherited": false,
+    "node": "v24.22.1",
+    "module": {
+      "path": "module.wasm",
+      "bytes": 2871885,
+      "sha256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6"
+    },
+    "snapshotWrapper": {
+      "path": "snapshot-wrapper.wasm",
+      "bytes": 2961739,
+      "sha256": "4ede8a3d32cabd5656056ee231090613af12a4c8efb4b876ef20b7e8d44c1037"
+    }
+  },
+  "inputs": [
+    {
+      "file": "test/binaries/candidates/diablo/DIABLO.EXE",
+      "bytes": 58586610,
+      "sha256": "656a2d4be482d57300f09eaa95db1c8e820590140181e98eae71299950c239a2"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/DIABLO.TXT",
+      "bytes": 848,
+      "sha256": "f6a326015986968e0c49d8da996a503fc3be70c54ff3efa4253da98dde827487"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/DIABDEMO.EXE",
+      "bytes": 835584,
+      "sha256": "a3fa860165b4fe1add7b89f46173328e33b251087e7b240268f62c13fab0c872"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/STORM.DLL",
+      "bytes": 157696,
+      "sha256": "19b6fd07a3ce20e0ff7aa8ef1f37f3f8e3589bae74f25412277fc6f30f3d0f7e"
+    }
+  ],
+  "inputRecovery": "Existing paths pinned below; source and extraction recipes in test/binaries/SOURCES.md and docs/re-notes/diablo-demo.md. No game media copies retained.",
+  "route": {
+    "app": "diablo_demo",
+    "snapshotRequested": 3100,
+    "snapshotSlide": 20,
+    "endpoint": 3280,
+    "input": "3100:mousemove:450:240,3100:mousedown:450:240,3105:mouseup:450:240,3140:mousemove:520:280,3140:mousedown:520:280,3145:mouseup:520:280,3180:mousemove:400:300,3180:mousedown:400:300,3185:mouseup:400:300,3220:mousemove:280:260,3220:mousedown:280:260,3225:mouseup:280:260",
+    "branchClockFromBoot": true,
+    "clock": "batch",
+    "tickMillisecondsPerBatch": 50,
+    "interpretation": "branch charging is fingerprinted independently from legacy batch guest-time source",
+    "sync": "all",
+    "cpuMilliseconds": null,
+    "fps": null,
+    "chosenAt": "2026-12-17T00:54:56.329Z",
+    "task": "6952",
+    "route": "Fresh New Game -> Warrior -> GAL, ordinary control-frozen input; then four balanced walking clicks in Tristram at 3100/3140/3180/3220; original endpoint 3280",
+    "nativeObservation": [
+      "trace-input-dispatch",
+      "trace-api-counts",
+      "host-census=1000000000",
+      "WARP raw crossings and boundary presentation getters",
+      "maintained HOST/GPS endpoint parts"
+    ],
+    "reusedSnapshot": null,
+    "snapshotSHA256": "b6aaa27468b498cc1c466fb8d9fd54b8c0006a54117c7df39ba22d09d3febeb5",
+    "requirements": "original endpoints 3100..3280, original input; reuse only after binary/layout/importer and maintained verification PASS",
+    "freshRoute": true,
+    "priorSnapshot": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/fresh-gameplay.wasnap",
+    "reason": "current canonical a54 source has new executable GL helper bytes and module identity; use fresh same route, no META relabel"
+  },
+  "qualification": "scratch/runs/diablo-global-observation-20261217T6952/qualification-pass.json",
+  "snapshotVerification": {
+    "maintained": "scratch/runs/diablo-global-observation-20261217T6952/verify-fresh/verdict.json",
+    "actualCells": "scratch/runs/diablo-global-observation-20261217T6952/verify-actual-cells-proof.json"
+  },
+  "recovery": {
+    "source": "Git canonical commit plus exact owned overlay diff/pins; no source tree copy",
+    "build": "scratch/runs/diablo-global-observation-20261217T6952/build.cjs (Node24 flock /tmp/wine-build.lock bash tools/build.sh under source-view and ordinary admission)",
+    "boot": {
+      "script": "scratch/runs/diablo-global-observation-20261217T6952/boot.cjs",
+      "command": "scratch/runs/diablo-global-observation-20261217T6952/boot-command.json",
+      "receipts": "scratch/runs/diablo-global-observation-20261217T6952/boot-commands.jsonl"
+    },
+    "verify": {
+      "script": "scratch/runs/diablo-global-observation-20261217T6952/verify-fresh.cjs",
+      "command": "scratch/runs/diablo-global-observation-20261217T6952/verify-fresh-command.json"
+    },
+    "capture": {
+      "script": "scratch/runs/diablo-global-observation-20261217T6952/capture-config-fixed.cjs",
+      "command": "scratch/runs/diablo-global-observation-20261217T6952/capture-config-fixed-command.json"
+    },
+    "strictReplay": {
+      "script": "scratch/runs/diablo-global-observation-20261217T6952/strict-replay-config-fixed.cjs",
+      "jobs": [
+        "scratch/runs/diablo-global-observation-20261217T6952/replay-full.job.json",
+        "scratch/runs/diablo-global-observation-20261217T6952/replay-guest.job.json"
+      ],
+      "scope": "scratch/runs/diablo-global-observation-20261217T6952/scope.cjs"
+    },
+    "standardReplay": [
+      "node tools/wasm-replay.js replay --log=scratch/perf-suite/diablo_demo/branch-clock-6952-20261217/window.warp.gz --log-compression=gzip --wasm=scratch/perf-suite/diablo_demo/branch-clock-6952-20261217/snapshot-wrapper.wasm --engine=node --hash=full",
+      "same command with --hash=guest"
+    ],
+    "warning": "Recovery commands describe completed work; they do not authorize repeating a closed original scope or taking final performance numbers on this ops box."
+  },
+  "historical": {
+    "old6276_6288_6932_6940": "sealed; preservation audit in run",
+    "old6288Sender": "UNKNOWN",
+    "qualificationTransferred": false
+  },
+  "cpuMilliseconds": null,
+  "fps": null,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

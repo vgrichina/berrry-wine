@@ -14,7 +14,7 @@ const {compile}=require('../tools/watx.js'),state=require('../lib/snapshot/wasm-
  // observer must refuse an unexported immutable as well, never silently filter
  // it out or substitute its initializer for an actual instance observation.
  const constantSource='(global $constant i32 (i32.const 123)) (func (export "run") (effects))';
- const hiddenConstant=state.prepareModuleBytes(compile(constantSource,new Map(),{mode:'production'}).wasmBinary);
+ const hiddenConstant=require('../tools/wasm-replay/gexport.js').gexport(state.addRunDepth(compile(constantSource,new Map(),{mode:'production'}).wasmBinary)).bytes;
  a.throws(()=>O.globalExports(hiddenConstant),/global 2 has no export/);
  const visibleConstant=state.prepareModuleBytes(compile(constantSource+' (export "constant" (global $constant))',new Map(),{mode:'production'}).wasmBinary);
  const constantRows=O.readRows([new WebAssembly.Instance(new WebAssembly.Module(visibleConstant)).exports],O.globalExports(visibleConstant));

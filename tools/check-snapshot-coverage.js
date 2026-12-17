@@ -14,6 +14,8 @@
 //               derived        rebuilt from memory or other saved state
 //               transient      empty at every loop top (asserted by a part's
 //                              quiesce or by construction)
+//               diagnostic     output-only observation history; never guest
+//                              authority or a required restore input
 //               unclassified   pre-gate inventory (ratchet: may only shrink)
 //   FAIL when: a holder is missing from the file (new state: classify it),
 //              a listed key no longer exists (stale: delete it),
@@ -29,7 +31,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const LIST = path.join(__dirname, 'snapshot-coverage.json');
-const FIXED = new Set(['wiring', 'derived', 'transient', 'unclassified']);
+const FIXED = new Set(['wiring', 'derived', 'transient', 'diagnostic', 'unclassified']);
 
 function closure(entry) {
   const seen = new Set();

@@ -916,11 +916,21 @@ Every match must be classified in `tools/snapshot-coverage.json` as one of:
 - `wiring`;
 - `derived`;
 - `transient`;
+- `diagnostic` (output-only observation history, never guest authority or a
+  required restore input);
 - `unclassified` (the pre-gate inventory, which is a ratchet: it may only
   shrink).
 
 A new holder fails the build until it is classified. `--write` adds new
 holders and drops stale ones; `--stats` prints the counts.
+
+`CliVideoRecorder.presentTimes` is diagnostic recording history. It orders
+the output frames and their final encoding; it does not drive guest execution
+or participate in restoring the guest. The journal remains populated while
+recording, so it is not classified as loop-top-empty `transient` state. Live
+present recording must stop before a control snapshot load, as enforced by
+the existing CLI. This classification does not resume a video encoder or its
+output journal from a guest snapshot.
 
 ## Wasm globals that are process state (S12)
 
