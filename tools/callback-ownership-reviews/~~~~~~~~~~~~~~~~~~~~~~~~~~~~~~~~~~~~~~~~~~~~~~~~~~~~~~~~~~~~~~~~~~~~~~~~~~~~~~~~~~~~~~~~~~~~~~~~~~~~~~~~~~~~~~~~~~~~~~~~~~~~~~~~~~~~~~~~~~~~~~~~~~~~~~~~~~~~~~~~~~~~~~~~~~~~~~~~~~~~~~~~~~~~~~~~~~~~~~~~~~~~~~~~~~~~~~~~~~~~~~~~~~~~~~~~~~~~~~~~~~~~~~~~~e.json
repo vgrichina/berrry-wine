@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "a10ad96df874d591b9e8a0a7d18c5ebe1786ff0f694881d3a39b4ea4b50e4639",
+      "sha256": "591f54b80b755c088ba73746ed2a319560332960196d983c14070c131d5ed0a6",
+      "reason": "Review 6976 of committed 96a9fff90 static whole-archive warmup: existing post-run serial background queue now retains the original provider only for an explicitly declared zero-to-exact-size range, within the unchanged eight-job/chunk/byte budget. warmWhole joins the provider opening/part promises; split parts load serially at low priority, publish only provider-owned bytes, and share in-flight data with guest reads. The provider retains the load lifetime signal and private close controller; Stop aborts the same lifetime and clears queued jobs; a new load creates a new controller rather than reviving old providers. Failed speculation leaves ordinary reads retryable. No guest export, callback admission, EIP/context write, continuation or snapshot restore is added. Existing general invocation ownership remains pending. test-manifest-lazy-loading covers static shared GET/racing read/partial-hint exclusion, measured budgets, cancellation and demand retry. Priority current-main build repair; run diablo-uopgate-20261217T6976."
+    }
+  ]
+}
