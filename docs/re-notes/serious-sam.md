@@ -1883,3 +1883,16 @@ Evidence and recovery: ignored `scratch/runs/serious-sam-cpu-20261217T6960/`. `c
 Focused checks retain exact C/V raw outcomes, all512MiB and all5150 original mutable-global words within each of Liftoff-only and TurboFan modes:102824 cases and3 eager faults per arm/tier, all literal and zero-packing/call assertions pass. The first aggregate mistakenly demanded cross-tier equality after all four children passed; the control already has different raw outcome hashes between tiers. That failed, closed/BOTH_EOF scope remains. A fresh metadata-only review compares the complete existing C/V records separately in each unchanged tier, without rerunning tests or projecting/canonicalizing outcomes. Three existing GL callers and eight x87/MMX callers pass both arms. All400 original generated cases compare C/V independently in each original mode; preexisting baseline case376/seed1144999785 is unchanged and remains disclosed, with no new bug inference. Actual unit-tier discovery and the Node24 flock full build pass; generated raw bytes equal the census control. All183 historical full-content rows and frozen continuation/capsule hashes pass, and the original metadata validator reports one authentic recipe with targetMet:false. Finite ordinaryALL3 phases keep the resource floors and3500ms handoff unchanged; no peer interruption. Only this dated note and the existing recipe README are published. Telegram delivery, ownership release/STOP and final lifecycle audit precede result.json, written last.
 
 Strict publication pull advanced main through peer changes to CLI/recorder/application inputs while src/ stayed unchanged. `late-publication-source-provenance.json` records the exact source/read-input delta. Every census, native image, original control/HOST check and build retains its measured canonical a54f781bb identity. The later CLI source is not relabeled as tested, and no new-head runtime, candidate or PMU qualification is inferred. Foreign WIP remains untouched.
+
+### 2026-12-17 — existing-local IP bookkeeping, CPU7176
+
+[CPU7176 evidence and recovery](serious-sam-existing-local-cpu-7176-20261217.md):
+the sole existing-`$g` encoding passes maintained sole1094 compatibility with
+identical8i32+2f64 and fresh matched game-trained Node24 LF19→15/hotTF11→10
+entry lowering; all400 x87 and both-arm production fault/raw/caller controls
+pass. The full exactness harness then incorrectly self-compares the original
+with `Q.compatible`, which requires distinct bodies, and closes1 before any
+WARP/guest instantiation. No retry or adoption follows; complete original450
+raw/internal-checkpoint/native lifecycle gates and quiet CPU measurements
+remain unearned. This is bounded harness nonadoption, not a semantic or CPU
+negative. Physical source is unchanged and no box was allocated.
