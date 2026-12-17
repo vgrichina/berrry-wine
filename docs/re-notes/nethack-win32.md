@@ -1,5 +1,11 @@
 # NetHack 3.4.3 for Windows
 
+2026-12-17: [7712 producer repair](nethack-producer-causal-repair-7712-20261217.md)
+authenticated 7692's actual block reader and added strict atomic-load effect
+proofs, with full-512-MiB V8/SpiderMonkey controls. The fresh same-input S145
+original still failed 180 seconds at input batch 147 and closed without leaks;
+record/native/full-state/work/perf-suite remain uncompleted. No CPU gain claim.
+
 2026-12-13: [5436 west-corridor continuation](nethack-authentic-first-new-room-5436-20261213.md)
 left the starting room from the clean 5428 Save, revealed the west corridor,
 and stopped at another closed door after 11 individual movement commands and
