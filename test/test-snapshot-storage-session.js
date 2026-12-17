@@ -1,0 +1,49 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),z=require('node:zlib');
+const {createSnapshotSession}=require('../lib/snapshot/session'),F=require('../lib/snapshot/format');
+const source=Buffer.from([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,
+ 6,6,1,127,1,65,0,11,7,7,1,3,114,117,110,0,0,10,4,1,2,0,11]);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'snapshot-storage-session-'));
+const listeners=new Set(process.listeners('exit'));
+const base=path.join(dir,'base.wasnap'),reference=path.join(dir,'reference.wasnap');
+function make(args,{fingerprint=['--authored=one'],bytes=source}={}){
+ const s=createSnapshotSession({getArg:(n,d)=>Object.hasOwn(args,n)?args[n]:d,hasFlag:()=>false,log:()=>{},fingerprint});
+ s.prepareBytes(bytes);const memory=new WebAssembly.Memory({initial:1});s.bindMemory(memory);
+ const state={value:0};s.registry.register({id:'authored-storage',version:1,quiesce:()=>null,
+  save:()=>({json:{value:state.value,all:'complete authored Host state'},blobs:[Uint8Array.of(7,8,9)]}),
+  restore:({json,blobs})=>{assert.deepEqual(blobs,[Uint8Array.of(7,8,9)]);state.value=json.value;}});
+ return{s,memory:new Uint8Array(memory.buffer),state};
+}
+async function main(){
+ try{
+  const a=make({'snapshot-save':'9:'+base});a.memory[123]=91;a.state.value=37;
+  await a.s.atLoopTop(9);a.s.finish();
+  const b=make({'snapshot-save':'9:'+reference,'snapshot-save-reference-base':base,
+   'snapshot-save-reference-max-bytes':65536,'snapshot-save-reference-min-free-bytes':1500000000});
+  b.memory.set(a.memory);b.state.value=37;await b.s.atLoopTop(9);b.s.finish();
+  assert.equal(JSON.parse(fs.readFileSync(reference)).kind,'exact-snapshot-encoded-spans');
+  const x=F.readSnapshot(base),y=F.readSnapshot(reference);
+  assert.deepEqual(x.filter(c=>c.tag!=='META'),y.filter(c=>c.tag!=='META'));
+  const loaded=make({'snapshot-load':reference});assert.equal(await loaded.s.restoreAtStart(),9);
+  assert.deepEqual(loaded.memory,a.memory);assert.equal(loaded.state.value,37);loaded.s.finish();
+  const badSource=make({'snapshot-load':reference},{bytes:Buffer.concat([source,Buffer.from([0,2,1,120])])});
+  await assert.rejects(badSource.s.restoreAtStart(),/module sha256 .*different build/);
+  assert.equal(badSource.memory[123],0);badSource.s.finish();
+  const badConfig=make({'snapshot-load':reference},{fingerprint:['--authored=two']});
+  await assert.rejects(badConfig.s.restoreAtStart(),/run-config fingerprint differs/);
+  assert.equal(badConfig.memory[123],0);badConfig.s.finish();
+  const reports=[];
+  for(const suffix of ['.json','.json.gz']){
+   const file=path.join(dir,'report'+suffix),m=make({'snapshot-verify-at':'2:'+file});
+   m.memory[123]=91;m.state.value=37;assert.equal(await m.s.atLoopTop(2),'stop');m.s.finish();
+   const read=p=>suffix.endsWith('.gz')?z.gunzipSync(fs.readFileSync(p)):fs.readFileSync(p);
+   reports.push([read(file),read(path.join(dir,'report.parts'+suffix))]);
+  }
+  assert.deepEqual(reports[1],reports[0],'gzip reconstructs exact complete report/parts bytes');
+  console.log('PASS maintained snapshot session: exact reference save/restore, source/config refusal before state, complete gzip report bytes');
+ }finally{
+  for(const l of process.listeners('exit'))if(!listeners.has(l))process.removeListener('exit',l);
+  fs.rmSync(dir,{recursive:true,force:true});
+ }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

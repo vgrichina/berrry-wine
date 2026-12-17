@@ -1164,3 +1164,30 @@ A local software GPU-stream presenter can retain a frame after its window disapp
 This adds optional data to GPS part version 2. Existing valid window-owned snapshots remain readable. Older windowless software snapshots omitted the pixels and were already unable to pass the restored digest; they now fail read-only admission with a recapture diagnostic before memory or host restore begins. Their missing pixels are not synthesized. Capture a fresh snapshot with the corrected serializer. Malformed dimensions, byte counts and roles also fail admission; a later part failure rolls the saved software surface and its aliases back with the other host state.
 
 Validation is retained in `scratch/runs/snapshot-gps-windowless-20261215T6550/`: the full Node 24 build, focused old-code RED/new-code GREEN, software dump-tee and transparent-RGBA coverage, existing GPS browser-route/journal tests, admission controls and rollback all pass. The original Deus Ex failure case saved at 1580 and continued 410 batches restores all memory, all 5,150 globals in each of four instances, all host parts, crossing counts and the identical final PNG; its saved payload contains the real windowless executor canvas and nonzero pixels. That checkpoint is already at an out-of-memory dialog: this proves failure-state restoration, not healthy gameplay or a fix for the game's allocation failure. The separate Boids dump-resume integration test could not start because its registered SDK executable is missing; it is not reported as passing.
+
+For tighter disk bounds, `snapshot-verify.js --reference-snapshots` uses the same
+explicit `--compact-max-bytes` and `--compact-min-free-bytes` limits, but writes
+C-end and S2 directly as exact encoded-span envelopes. It never writes their
+full duplicate capsules first. S and A-end remain ordinary WASNAP files. Every
+referenced encoded chunk must match byte for byte; offsets may slide when META
+length changes. Unequal small chunks are retained inline and unequal large
+chunks in a bounded `.payload` sibling. A large mismatch can exhaust the cap and
+refuse; this mode is not a prediction that a later capture will fit.
+
+The maintained session options are `--snapshot-save-reference-base=RAW_WASNAP`,
+`--snapshot-save-reference-max-bytes=N`, and
+`--snapshot-save-reference-min-free-bytes=N`. They change storage only. The exact
+raw base and optional payload are pinned by absolute path, byte length and
+SHA-256. `require('./lib/snapshot/references').read(FILE)` reconstructs the exact
+original encoded WASNAP bytes in memory, checking every span and the complete
+length/SHA; `format.readSnapshot(FILE)` then applies the normal full-state parser.
+Keep the unique pinned base and payload. No chains, META edits, execution option
+changes, module-identity bypasses or state masks are permitted. These per-output
+bounds supplement a separately enforced whole-task retained/transient cap.
+
+`--gzip-reports` on `snapshot-verify.js` requests complete `A.json.gz`,
+`C.json.gz` and `.parts.json.gz` reports. A session writes gzip directly whenever
+its `--snapshot-verify-at` destination ends in `.gz`; decompression reproduces
+the exact original JSON bytes, including every saved instance and Host field.
+This avoids retaining a large plain report first. Report comparison, full-state
+capsule checks and PNG checks are unchanged.

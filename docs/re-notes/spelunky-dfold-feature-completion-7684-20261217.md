@@ -67,3 +67,35 @@ source-specific original/WARP/full512/raw FP/Host/API/block/PNG/work proof,
 actual V8/SpiderMonkey tiers and quiet fixed-work instruction/null/spread/gain
 gates including HD <=1% remain open. No benchmark box was created; box ID,
 state, expiry and stop receipt are null.
+
+The inbound reference extension now avoids the third full capsule before it is
+written: one byte-identical encoder supplies ordinary WASNAP output or exact
+encoded spans against a raw pinned base. Changed chunks consume a bounded
+payload; large differences refuse the real cap. The reference reader checks all
+span hashes plus the complete reconstructed encoded length/SHA before invoking
+the unchanged state parser. This does not bypass source SHA, fingerprint,
+retranslation, raw FP, Host or execution admission. Authored memory/Host negative
+controls remain red when changed. The new test is in UNIT.
+
+A retained HD storage control reconstructed the exact 80,607,302-byte C-end
+(SHA 714f2d48af75791b2c748e26a6b8404141e0acbb25770fdd1be3f5439c482b27)
+from 6,914 bytes of references and the existing pinned raw base, then used the
+maintained sparse-memory restore to recover all 512 MiB, three instances and
+21 Host chunks. Zero duplicate full capsules were written. The first parser
+control wrongly asserted sparse MEMM payload length equaled memory size; that
+assertion failed and its log is retained. The corrected control calls the actual
+memory restore. Both are storage checks on inherited evidence, with no new game
+acceptance or performance claim.
+
+The whole-task guard control checks actual fd writeFileSync/writeSync writes,
+pre-write synchronous cap rejection and a stream cap rejection with observed
+close. A finite native-supervise launcher and stock666/control versus repaired766
+Classic commands are prepared; they remain unlaunched pending NetHack's explicit
+scope closure/release. NetHack has priority under the coordinator's 17:41 handoff.
+The inherited common766 module pair remains unchanged for accounting repair.
+
+The maintained session storage test also exercises a real reference save and
+restore, changed module and fingerprint refusals before memory mutation, and
+exact decompressed report/parts bytes. The verifier adapter covers gzip output
+and complete MEMM/HOST mismatch negatives as well as ordinary/reference modes.
+Whole-task bounds remain required independently of the per-output limits.

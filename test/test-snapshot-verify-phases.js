@@ -16,7 +16,7 @@ async function main() {
   try {
     const preload = path.join(dir, 'adapter.cjs');
     fs.writeFileSync(preload, `
-const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),z=require('node:zlib');
 const F=require(${JSON.stringify(require.resolve('../lib/snapshot/format'))});
 const actual=cp.spawnSync;let phase=0;
 cp.spawnSync=function(exe,args,opts){
@@ -36,29 +36,42 @@ cp.spawnSync=function(exe,args,opts){
   const host=Buffer.from(name==='C'&&bad==='host'?'different host':'complete host state');
   F.writeSnapshot(file,[{tag:'META',data:Buffer.from(JSON.stringify({batch,savedAt:name,identity:name}))},
    {tag:'MEMM',data:payload,compress:true},{tag:'GLOB',data:Buffer.from('raw FP words and ALL instance globals'),compress:true},
-   {tag:'HOST',id:'fixture',data:host,compress:true}]);
+   {tag:'HOST',id:'fixture',data:host,compress:true}],get('snapshot-save-reference-base')?{base:get('snapshot-save-reference-base'),maxOutputBytes:+get('snapshot-save-reference-max-bytes'),minimumFreeBytes:+get('snapshot-save-reference-min-free-bytes')}:undefined);
   log+='[snapshot] saved batch '+batch+'\\n';
  }
  const verify=get('snapshot-verify-at');if(verify){const at=verify.indexOf(':'),batch=+verify.slice(0,at),out=verify.slice(at+1);
-  fs.writeFileSync(out,JSON.stringify({instances:2,globals:[[0,-0],[17,19]],memHash:[1,2],crossings:100,crossingDigest:[3,4],parts:{fixture:'same-report-digest'}}));
-  fs.writeFileSync(out.replace(/\\.json$/,'' )+'.parts.json',JSON.stringify({fixture:{json:{complete:true},blobs:[]}}));
+  const write=(f,v)=>fs.writeFileSync(f,f.endsWith('.gz')?z.gzipSync(Buffer.from(JSON.stringify(v))):JSON.stringify(v));
+  write(out,{instances:2,globals:[[0,-0],[17,19]],memHash:[1,2],crossings:100,crossingDigest:[3,4],parts:{fixture:'same-report-digest'}});
+  write(out.replace(/\\.json(?:\\.gz)?$/,'' )+'.parts.json'+(out.endsWith('.gz')?'.gz':''),{fixture:{json:{complete:true},blobs:[]}});
  }
  const png=get('png');if(png)fs.writeFileSync(png,Buffer.from('authored same PNG bytes'));
  return{status:0,signal:null,stdout:log,stderr:''};
 };
 `);
-    for (const mode of ['ordinary', 'compact', 'memory', 'host']) {
+    for (const mode of ['ordinary', 'compact', 'reference', 'reference-memory', 'reference-host', 'gzip', 'gzip-memory', 'gzip-host', 'memory', 'host']) {
       const out = path.join(dir, mode), compact = mode === 'compact';
-      const extra = compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
+      const reference = mode.startsWith('reference');
+      const gzip = mode.startsWith('gzip');
+      const extra = gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
       const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
         '--out=' + out, '--at=10', '--k=3', ...extra, '--', '--no-build'], {
         encoding: 'utf8', timeout: 30000,
-        env: { ...process.env, PHASE_COMPACT: compact ? '1' : '0', PHASE_NEGATIVE: mode },
+        env: { ...process.env, PHASE_COMPACT: compact ? '1' : '0', PHASE_NEGATIVE: mode.replace(/^(reference|gzip)-/, '') },
       });
-      assert.equal(result.status, ['memory', 'host'].includes(mode) ? 1 : 0, result.stdout + result.stderr);
+      assert.equal(result.status, ['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode) ? 1 : 0, result.stdout + result.stderr);
       const verdict = JSON.parse(fs.readFileSync(path.join(out, 'verdict.json')));
-      assert.equal(verdict.status, ['memory', 'host'].includes(mode) ? 'FAIL' : 'PASS');
-      if (['memory', 'host'].includes(mode)) assert(verdict.diffs.some(d => d.includes(mode === 'memory' ? 'MEMM' : 'HOST')));
+      assert.equal(verdict.status, ['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode) ? 'FAIL' : 'PASS');
+      if (['memory', 'host', 'reference-memory', 'reference-host', 'gzip-memory', 'gzip-host'].includes(mode)) assert(verdict.diffs.some(d => d.includes(mode.endsWith('memory') ? 'MEMM' : 'HOST')));
+      if (reference) {
+        assert.equal(verdict.referenceSnapshots, true);
+        for (const name of ['C-end.wasnap', 'S2.wasnap']) {
+          const m = JSON.parse(fs.readFileSync(path.join(out, name)));
+          assert.equal(m.kind, 'exact-snapshot-encoded-spans');
+          assert.equal(m.parts.find(p => p.key === 'MEMM/').length > 0, true);
+          const meta = JSON.parse(F.readSnapshot(path.join(out, name)).find(c => c.tag === 'META').data);
+          assert.equal(meta.identity, name === 'S2.wasnap' ? 'R' : 'C');
+        }
+      }
       if (compact) {
         assert.equal(verdict.compactSnapshots.length, 2);
         for (const name of ['C-end.wasnap', 'S2.wasnap']) {

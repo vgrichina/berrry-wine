@@ -34,7 +34,9 @@ const opt = (name, dflt) => {
   return a ? a.slice(name.length + 3) : dflt;
 };
 const flag = name => own.includes(`--${name}`);
-const compact = flag('compact-snapshots');
+const references = flag('reference-snapshots');
+const gzipReports = flag('gzip-reports');
+const compact = flag('compact-snapshots') || references;
 const compactLimits = compact ? {
   minimumFreeBytes: +opt('compact-min-free-bytes', 'NaN'),
   maxOutputBytes: +opt('compact-max-bytes', 'NaN'), timeoutMs: 60000,
@@ -61,7 +63,15 @@ if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
   process.exit(3);
 }
 fs.mkdirSync(out, { recursive: true });
+if (references && fs.readdirSync(out).length) throw Error('--reference-snapshots requires a fresh output directory; retained base dependencies must not be overwritten');
 const snapFile = path.join(out, 'S.wasnap');
+const reportFile = name => path.join(out, name + '.json' + (gzipReports ? '.gz' : ''));
+const readReport = file => JSON.parse(gzipReports ? require('node:zlib').gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8'));
+const referenceArgs = base => !references ? [] : [
+  '--snapshot-save-reference-base=' + base,
+  '--snapshot-save-reference-max-bytes=' + compactLimits.maxOutputBytes,
+  '--snapshot-save-reference-min-free-bytes=' + compactLimits.minimumFreeBytes,
+];
 // This tool's own outputs from an earlier run must not pass for this one's.
 for (const f of ['S.wasnap', 'S2.wasnap', 'A-end.wasnap', 'C-end.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C.parts.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
   fs.rmSync(path.join(out, f), { force: true });
@@ -83,9 +93,9 @@ const run = (name, extra) => {
 const pngArgs = name => flag('no-png') ? [] : [`--png=${path.join(out, name + '.png')}`, '--no-close'];
 
 const xlog = name => flag('xlog') ? [`--snapshot-crossing-log=${path.join(out, name + '.xlog')}`] : [];
-const verdict = { at, k, args: runArgs, runs: {} };
+const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, gzipReports };
 const compactSnapshot = async (file, base) => {
-  if (!compact) return;
+  if (!compact || references) return;
   const storage = require('./snapshot-phase-storage.cjs');
   const record = await storage.archive(file, base, file + '.patch.zst', compactLimits);
   const manifest = file + '.recovery.json', fd = fs.openSync(manifest, 'wx');
@@ -110,7 +120,7 @@ const finish = (status, detail) => {
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
 const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile},${at + k}:${path.join(out, 'A-end.wasnap')}`,
   ...(seed ? [`--snapshot-load=${path.resolve(seed)}`] : []),
-  `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
+  `--snapshot-verify-at=${at + k}:${reportFile('A')}`, ...pngArgs('A'), ...xlog('A')]);
 if (seed) verdict.seed = { path: path.resolve(seed), bytes: fs.statSync(seed).size,
   sha256: crypto.createHash('sha256').update(fs.readFileSync(seed)).digest('hex') };
 verdict.runs.A = { status: A.status, ms: A.ms };
@@ -136,21 +146,21 @@ if (expectLive) {
   if (!m || !new RegExp(expectLive).test(m[1]))
     finish('ERROR', { reason: `save at ${savedAt} was not taken while /${expectLive}/ was live (live: ${verdict.live || 'none'})` });
 }
-if (!fs.existsSync(path.join(out, 'A.json')))
+if (!fs.existsSync(reportFile('A')))
   finish('ERROR', { reason: `run A never reached batch ${at + k}; log ${A.log}` });
 
 // C
-const C = run('C', [`--snapshot-load=${snapFile}`,
+const C = run('C', [`--snapshot-load=${snapFile}`, ...referenceArgs(path.join(out, 'A-end.wasnap')),
   `--snapshot-save=${at + k}:${path.join(out, 'C-end.wasnap')}`,
-  `--snapshot-verify-at=${at + k}:${path.join(out, 'C.json')}`, ...pngArgs('C'), ...xlog('C')]);
+  `--snapshot-verify-at=${at + k}:${reportFile('C')}`, ...pngArgs('C'), ...xlog('C')]);
 verdict.runs.C = { status: C.status, ms: C.ms };
-if (!fs.existsSync(path.join(out, 'C.json'))) {
+if (!fs.existsSync(reportFile('C'))) {
   const err = /(snapshot[^\n]*|Error[^\n]*)/.exec(C.text.split('\n').filter(l => /Error|snapshot/.test(l)).join('\n'));
   finish('FAIL', { reason: `run C produced no report (exit ${C.status}): ${err ? err[0] : ''}; log ${C.log}` });
 }
 
-const a = JSON.parse(fs.readFileSync(path.join(out, 'A.json'), 'utf8'));
-const c = JSON.parse(fs.readFileSync(path.join(out, 'C.json'), 'utf8'));
+const a = readReport(reportFile('A'));
+const c = readReport(reportFile('C'));
 const diffs = [];
 if (A.status !== 0 || C.status !== 0) diffs.push('a continuation verifier run did not exit successfully');
 if (a.instances !== c.instances || JSON.stringify(a.globals) !== JSON.stringify(c.globals) || !a.globals)
@@ -183,8 +193,8 @@ for (const id of new Set([...Object.keys(a.parts), ...Object.keys(c.parts)])) {
   if (a.parts[id] === c.parts[id]) continue;
   let where = '';
   try {
-    const pa = JSON.parse(fs.readFileSync(path.join(out, 'A.parts.json'), 'utf8'))[id];
-    const pc = JSON.parse(fs.readFileSync(path.join(out, 'C.parts.json'), 'utf8'))[id];
+    const pa = readReport(reportFile('A.parts'))[id];
+    const pc = readReport(reportFile('C.parts'))[id];
     where = ' at ' + require('../lib/snapshot/session').firstDiff(pa, pc, '$');
   } catch (_) { /* no part dump */ }
   diffs.push(`part ${id} digest differs${where}`);
@@ -196,7 +206,7 @@ if (!flag('no-png')) {
 }
 // R: round trip. Every comparison below still runs on actual full snapshots.
 const S2 = path.join(out, 'S2.wasnap');
-const R = run('R', [`--snapshot-load=${snapFile}`, `--snapshot-save=${savedAt}:${S2}`, '--snapshot-save-exit']);
+const R = run('R', [`--snapshot-load=${snapFile}`, ...referenceArgs(snapFile), `--snapshot-save=${savedAt}:${S2}`, '--snapshot-save-exit']);
 verdict.runs.R = { status: R.status, ms: R.ms };
 if (R.status !== 0) diffs.push('round-trip verifier run did not exit successfully');
 if (!fs.existsSync(S2)) diffs.push(`round trip: no S' (exit ${R.status}); log ${R.log}`);
