@@ -3602,6 +3602,34 @@ async function main() {
     presentDxIfDirty(0);
     if (renderer && typeof renderer.repaint === 'function') renderer.repaint();
   };
+  const captureGuestPresent = () => {
+    const at = batchClock.batchTicks();
+    presentForRead();
+    videoRecorder.capturePresent(renderer.canvas, at);
+  };
+  const attachPresentRecorder = (owner, imports, gdi) => {
+    if (!CONTROL_FROZEN_START || WORKER_THREADS) return;
+    const previous = owner.onGuestFrame;
+    owner.onGuestFrame = frame => {
+      if (previous) previous(frame);
+      // CPU DirectDraw is handled below, including when tracing replaces
+      // the normal host callback. GPU and GDI publish through this hook.
+      if (videoRecorder?.capturesPresents && (frame.kind !== 'directdraw' || frame.gpu))
+        captureGuestPresent();
+    };
+    const dxTrace = imports.dx_trace;
+    if (!dxTrace) return;
+    imports.dx_trace = (kind, ...args) => {
+      const result = dxTrace(kind, ...args);
+      if (kind === 5 && videoRecorder?.capturesPresents) {
+        // The presenting thread owns its surface table. Publish before
+        // another call can reuse the primary, even inside this same batch.
+        if (owner !== ctx) gdi.presentBestDxOffscreen(true);
+        captureGuestPresent();
+      }
+      return result;
+    };
+  };
   if (skipIntroByPresent.length) {
     const prevFrameHook = ctx.onGuestFrame;
     ctx.onGuestFrame = frame => {
@@ -3663,6 +3691,7 @@ async function main() {
       return rawDxTrace(kind, ...a);
     };
   }
+  attachPresentRecorder(ctx, h, base.gdi);
   // Keep the CLI harness instantiable while optional host-side font resource
   // loading is unavailable; browser/full hosts can provide the real loader.
   if (!h.add_font_resource) h.add_font_resource = () => 0;
@@ -6521,6 +6550,7 @@ async function main() {
     });
     const workerBase = createHostImports(workerCtx);
     const wh = workerBase.host;
+    attachPresentRecorder(workerCtx, wh, workerBase.gdi);
     wh.memory = memory;
     // Every thread in the process schedules against one ThreadManager. The
     // list is shared, and adopting a name the main table does not implement
@@ -9267,6 +9297,7 @@ async function main() {
       if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
       if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
       if (cmd.action === 'snapshot-load') {
+        if (videoRecorder?.capturesPresents) throw new Error('stop present recording before loading a snapshot');
         return ctx.snapshotControl.load(cmd.path).then(loaded => {
           restoreWatchpoint(loaded.batch);
           return loaded;
@@ -9327,6 +9358,7 @@ async function main() {
     if (cmd.action === 'frozen') {
       const mode = cmd.mode || 'on';
       if (mode !== 'on' && mode !== 'off') throw new Error("frozen needs mode 'on' or 'off'");
+      if (mode === 'off' && videoRecorder?.capturesPresents) throw new Error('stop present recording before unfreezing');
       controlFrozen = mode === 'on';
       if (!controlFrozen) {
         controlRunCredits = 0;
@@ -9380,7 +9412,7 @@ async function main() {
       if (!['on', 'off', 'status'].includes(mode)) throw new Error("record needs mode 'on', 'off', or 'status'");
       if (mode === 'status') {
         return videoRecorder
-          ? { recording: true, ...videoRecorder.summary(), everyNSteps: videoEvery }
+          ? { recording: true, ...videoRecorder.summary(batchClock.batchTicks()), everyNSteps: videoEvery }
           : { recording: false };
       }
       if (mode === 'off') {
@@ -9388,28 +9420,38 @@ async function main() {
         const recorder = videoRecorder;
         for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
         videoRecorder = null;
-        return recorder.finish().then(summary => ({ recording: false, ...summary, everyNSteps: videoEvery }));
+        return recorder.finish(batchClock.batchTicks()).then(summary => ({ recording: false, ...summary, everyNSteps: videoEvery }));
       }
       if (!controlFrozen) throw new Error('live CLI recording requires frozen mode so agent think-time is absent');
       if (!renderer) throw new Error('CLI recording requires the renderer (remove --no-renderer)');
       if (videoRecorder) throw new Error('a CLI recording is already active');
+      if (cmd.timing !== undefined && !['batch', 'present'].includes(cmd.timing))
+        throw new Error('unknown recording timing');
+      if (cmd.timing === 'present') {
+        if (!serviceClock) throw new Error('present recording requires --clock=service');
+        if (!CONTROL_FROZEN_START || WORKER_THREADS)
+          throw new Error('present recording requires --frozen and cooperative threads');
+        if (cmd.everyNSteps !== undefined) throw new Error('present recording cannot use --every');
+      }
       const every = cmd.everyNSteps === undefined ? 1 : Number(cmd.everyNSteps);
       if (!Number.isInteger(every) || every < 1) throw new Error('record everyNSteps must be a positive integer');
       const rawName = String(cmd.name || new Date().toISOString().replace(/[:.]/g, '-'));
       const hasVideoExt = /\.(?:mp4|webm)$/i.test(rawName);
       const safeName = rawName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'recording';
       const out = hasVideoExt ? path.resolve(rawName) : path.resolve('recordings', `${safeName}.mp4`);
-      videoEvery = every;
+      videoEvery = cmd.timing === 'present' ? null : every;
       videoStartBatch = tickState.batch | 0;
       const tickMs = batchClock.getTickMsPerBatch();
       const derivedFps = tickMs > 0 ? 1000 / (tickMs * every) : VIDEO_FPS;
       videoRecorder = new CliVideoRecorder(renderer.canvas, {
         path: out,
+        timing: cmd.timing,
         fps: derivedFps,
         ffmpeg: FFMPEG_PATH,
         startGuestMs: batchClock.batchTicks(),
         scale: cmd.scale === undefined ? 1 : Number(cmd.scale),
       });
+      if (videoRecorder.capturesPresents) captureGuestPresent();
       return { recording: true, ...videoRecorder.summary(), everyNSteps: videoEvery };
     }
     const entry = String(cmd.cmd || '');
@@ -12900,7 +12942,11 @@ async function main() {
         && (REPAINT_EVERY === 1 || batch % REPAINT_EVERY === 0)) {
       renderer.flushRepaint();
     }
-    if (videoRecorder && batch >= videoStartBatch
+    // Audio keeps playing while the screen is static. Drain at batch
+    // boundaries even when video is captured inside the present import.
+    if (videoRecorder?.capturesPresents) {
+      for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
+    } else if (videoRecorder && batch >= videoStartBatch
         && ((batch - videoStartBatch) % videoEvery) === 0) {
       for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
       presentDxIfDirty(0);   // a recorded frame is a capture, not a live view
@@ -13926,9 +13972,9 @@ if (VERBOSE) {
 
   if (videoRecorder) {
     for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
-    const video = await videoRecorder.finish();
+    const video = await videoRecorder.finish(batchClock.batchTicks());
     console.log(`[video] wrote ${video.path}: ${video.frames} frames, ` +
-      `${video.width}x${video.height} at ${video.fps}fps (${video.duration.toFixed(2)}s)`);
+      `${video.width}x${video.height} at ${video.timing === 'present' ? 'variable frame rate' : video.fps + 'fps'} (${video.duration.toFixed(2)}s)`);
   }
 
   console.log(`\nStats: ${apiTotal()} API calls, ${batchesRun} batches`

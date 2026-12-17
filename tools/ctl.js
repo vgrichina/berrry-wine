@@ -18,6 +18,7 @@
 //   node tools/ctl.js frozen on                   # stop the world (browser or CLI session)
 //   node tools/ctl.js step 400                    # run 400 steps, repaint, stop again
 //   node tools/ctl.js record on                   # record the stepped session
+//   node tools/ctl.js -s :8926 record on walk.mp4 --present --scale=2  # CLI service clock
 //   node tools/ctl.js record off                  # ...then tools/frozen-video.js
 //
 // Frozen mode is the browser twin of the headless CLI: nothing runs between
@@ -258,6 +259,10 @@ async function main() {
       fail("record needs 'on' (arm), 'off' (stop and print the session dir) or 'status'", 2);
     }
     commands = { action: 'record', mode };
+    if (argv.includes('--present')) {
+      if (target.kind !== 'direct' || mode !== 'on') fail('--present requires direct CLI record on', 2);
+      commands.timing = 'present';
+    }
     if (positional[2]) commands.name = positional[2];
     const every = process.argv.find(a => a.startsWith('--every='));
     if (every) commands.everyNSteps = parseInt(every.slice(8), 10);
