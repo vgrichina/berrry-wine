@@ -768,3 +768,76 @@ HD has no perf-suite directory. These qualified run-local replays and CPU-negati
 measurements do not silently promote either suite. Recovery recipes and exact Git
 plus relevant binary diffs/new-file patches remain with the run; no binary or run
 artifact is committed.
+
+
+## 2026-12-17 — CPU6948: CopyRecord continuation bounded negative
+
+Run: `scratch/runs/spelunky-cpu-20261217T6948/`. This is Windows98 emulator
+compatibility/performance work; guest code/input/memory observations establish
+how the original game runs. The sole new candidate is **unapplied**. V16 remains
+a measured CPU negative (+0.281150% Classic all / +0.480757% main instructions),
+not an accepted baseline. No second optimization was attempted.
+
+Canonical experiment source is Git `a7e8c94e1f655bea8476d2faae22612799aa7fff`,
+strictly pulled before work, plus only the owned explicit patch. Foreign WIP was
+excluded by the sealed Git source loader. Later peer main changes are not claimed
+as measured. Only `$th_delphi_rtti` changed: successful CopyRecord would return
+directly into an existing cached opcode-470 uop head, avoiding the threaded RET
+and its second dispatch. No new globals/helpers or broad entry/exit probes.
+
+**Why it fails:** the safety check requires the page's settled no-bump bit and
+then a live opcode-470 destination. The only stock `page_nobump_mark` caller
+marks nonzero `uop_try` verdicts (settled declines/dead heads); a live map or
+successful install returns zero. Installation retires the page entry. The
+original Classic300 diagnostic recorded **0 committed continuations**.
+Of 760999 probes reaching destination checks, 405771 fail no-bump; the remaining
+355228 pass opcode470 but fail the live map lookup. No committed continuation
+remains. Detailed stage counts and exact-state receipt are in `trace-coverage.json`;
+`causal-review.json` retains canonical source excerpts and hashes. The fresh
+natural caller coverage test also failed: all 509 surviving lookups declined at
+the no-bump gate, with no committed continuation. Its 738 full-memory/raw-global
+comparisons passed, but that is **not positive path coverage**. The earlier 1856
+zero-coverage caller comparisons are likewise not seam acceptance. Failed scope
+closed exit1 with both EOFs; no old endpoint was reused. No bit, flag, budget or
+hotness counter was forced to manufacture coverage.
+
+All four current C/V replays qualify the original CPU6860 Classic 29400..29700
+(batch 100000) and HD 214550..240550 (batch 1000/tick5) unchanged inputs. Every
+original START/MARK/complete-END/FULL/GHASH, complete 512MiB, every 5151 raw global
+in all 4 Classic / 3 HD instances, all original FP crossings, work and API deltas
+match. Classic retires 206733083 blocks / 126 presents; HD 191641709 / 107. Original
+native HOST/API/GPS/PNG and all original 8-Worker actual exits/awaited joins were
+authenticated separately; these are reused producer proofs, not new replay
+Workers. Recovery recipes and exact input/module pins remain in the run.
+
+Matching local V8 TurboFan and SpiderMonkey Ion captures precede any performance
+claim: helper code grows 21056→21952 / 5923→6450 bytes; entry handlers and RET stay
+unchanged. Separate ordinary Node24 `--predictable` C/V captures on both exact
+game routes retain **actual** observed tiers, code and spills in
+`manual-native-review.json`. Classic actually materializes this helper in Liftoff (9088→10432 bytes)
+and TurboFan (15680→15808); HD never materializes it in either arm. Entry/opt-entry,
+RET and branch-end code sizes match between C/V in each game. Local forced
+engines are V8 15.7.57 and SpiderMonkey JavaScript-C158.0; actual Node is
+v24.22.1 / V8 13.6.233.17-node.58. Forced tiers are not actual-tier evidence. Static
+size and local wall times are not dynamic CPU results. No quiet box or PMU trial
+was allocated: box ID/state/expiry/stop receipt are all null. Thus this is a
+coverage/causal negative, not a new measured instruction-regression claim.
+
+The full canonical `test/test-delphi-fold.js` suite passes, including cold,
+partial and SMC cases; unit discovery passes. Node24 flock `tools/build.sh`
+compiled the candidate, then stopped at callback-census because the changed
+helper's lifetime/writes/targets require review (38 later steps not started).
+This failed build is retained honestly; no code or test is landed from it.
+
+Next causal target for a separate assignment: inspect the existing
+`bx_hot_bump/uop_try` transition **after** its original hotness/page-resolution
+effects, and prove a real live destination before designing a fold return
+continuation. Do not retry this gate, drop its effects, repeat V16, or infer a
+CPU gain from endpoint equality.
+
+Earned perf-suite status is unchanged: Classic remains historical
+`game-preparation` (recipe SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`); HD
+has no perf-suite directory. These run-local qualifications do not promote
+either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
+failed scopes and final `result.json` stay ignored in the run.
