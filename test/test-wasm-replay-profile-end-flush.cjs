@@ -34,8 +34,7 @@ try {
   const expected = [];
   for (let b = 0; b <= 4; b++) {
     // Host writes after the last export are only recorded by finish() after MARK.
-    if (b === 4) new Uint32Array(memory.buffer)[7] = 0x12345678;
-    rec.mark(1, b);
+    rec.mark(1, b, b === 4 ? () => { new Uint32Array(memory.buffer)[7] = 0x12345678; } : undefined);
     if (b === 2 || b === 4) expected.push({ memory: { bytes: 65536, hash: L.hashWords(new Uint32Array(memory.buffer), 0, 16384) }, globals: instances.map(i => sigs.globals.filter(g => g.mutable).map(g => ({ index: g.index, type: g.type, words: L.valueWords(g.type, i.exports['__wrg' + g.index].value) }))) });
     if (b < 4) instances.forEach(i => i.exports.run());
   }

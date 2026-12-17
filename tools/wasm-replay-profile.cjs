@@ -326,9 +326,40 @@ function sampledCommand({ ctl, ack, output, counter, executable, engineFlags, fr
   return ['-n', 'perf', 'record', '-e', 'cpu-clock:u', '-F', String(frequency), '--clockid', 'mono', '--call-graph', 'fp', '--delay=-1', '--control=fifo:' + ctl + ',' + ack, '-o', path.join(output, 'perf.data'), '--', 'setpriv', '--reuid=' + process.getuid(), '--regid=' + process.getgid(), '--init-groups', 'env', ...assignments, counter, executable, ...engineFlags, path.join(output, 'replay.js')];
 }
 
+// Reuse the same privilege drop, engine environment and wait4 child. The
+// counter blocks in wait4 throughout the measured MARK interval. Restoration,
+// compilation and both full endpoint observers remain outside this interval.
+function countedCommand(options) {
+  const command = sampledCommand(options);
+  return ['-n', 'perf', 'stat', '-x,', '-e', 'instructions:u,cycles:u,task-clock',
+    '--delay=-1', '--control=fifo:' + options.ctl + ',' + options.ack,
+    '-o', path.join(options.output, 'perf-stat.csv'), ...command.slice(command.indexOf('--'))];
+}
+
+function parsePerfCounters(text) {
+  const wanted = new Map([['instructions:u', ''], ['cycles:u', ''], ['task-clock', 'msec']]);
+  const rows = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith('#')) continue;
+    const fields = line.split(',').map(s => s.trim());
+    if (!wanted.has(fields[2])) continue;
+    const event = fields[2], value = Number(fields[0]), runtime = Number(fields[3]), percent = Number(fields[4]);
+    check(!rows.has(event) && fields[0] !== '' && fields[3] !== '' && fields[4] !== '' &&
+      fields[1] === wanted.get(event) && Number.isFinite(value) && value > 0 &&
+      Number.isSafeInteger(runtime) && runtime > 0 && percent === 100 &&
+      (event === 'task-clock' || Number.isSafeInteger(value)), 'invalid, unavailable or multiplexed perf counter: ' + event);
+    rows.set(event, { event, value, unit: fields[1], runtimeNanoseconds: runtime, runningPercent: percent });
+  }
+  check(rows.size === wanted.size, 'missing required perf counters');
+  return { instructions: rows.get('instructions:u').value, cycles: rows.get('cycles:u').value,
+    taskClockMilliseconds: rows.get('task-clock').value, raw: [...rows.values()],
+    scope: 'perf command tree inside acknowledged first-to-last MARK window; wait4 counter blocked, engine threads inherited; full observers excluded' };
+}
+
 async function collect(config) {
   const { engine, executable, flags = [], environment = {}, wasm, log, start, end, output, counter, mode = 'sampled', frequency = 997 } = config;
-  check(['plain', 'maps', 'sampled'].includes(mode), 'invalid mode');
+  check(['plain', 'maps', 'sampled', 'counted'].includes(mode), 'invalid mode');
+  const controlled = mode === 'sampled' || mode === 'counted';
   check(Number.isInteger(frequency) && frequency > 0 && frequency <= 4000, 'invalid frequency');
   check(config.endpoints?.length === 2 && config.expected && config.executableSha256 && config.engineVersion && config.moduleSha256 && config.logSha256 && Array.isArray(config.segmentSha256), 'both endpoint expectations, final counts and pinned engine required');
   fs.mkdirSync(output, { recursive: false });
@@ -352,12 +383,13 @@ async function collect(config) {
   if (mode === 'plain' && engine === 'sm') { delete env.IONPERF; delete env.PERF_SPEW_DIR; }
   const ctl = path.join(output, 'control'), ack = path.join(output, 'ack');
   let ctlfd, ackfd;
-  if (mode === 'sampled') {
+  if (controlled) {
     cp.execFileSync('mkfifo', [ctl, ack]); ctlfd = fs.openSync(ctl, 'r+'); ackfd = fs.openSync(ack, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
   }
-  const command = mode === 'sampled' ? 'sudo' : counter;
+  const command = controlled ? 'sudo' : counter;
   const engineEnvironment = { ...environment, ...(engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}) };
-  const args = mode === 'sampled' ? sampledCommand({ ctl, ack, output, counter, executable, engineFlags, frequency, engineEnvironment }) : [executable, ...engineFlags, script];
+  const commandOptions = { ctl, ack, output, counter, executable, engineFlags, frequency, engineEnvironment };
+  const args = controlled ? (mode === 'counted' ? countedCommand : sampledCommand)(commandOptions) : [executable, ...engineFlags, script];
   const child = cp.spawn(command, args, { cwd: output, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const boundaries = [], custody = []; let stdout = '', stderr = '', pending = '', failure = null, enginePid = null;
   const terminate = () => { try { cp.spawnSync('sudo', ['-n', 'kill', '-KILL', '--', '-' + child.pid], { timeout: 5000 }); } catch {} };
@@ -386,7 +418,7 @@ async function collect(config) {
     identify();
     // Stop sampling before the end observer scans memory and globals.
     const before = process.hrtime.bigint().toString();
-    if (boundaries.length && mode === 'sampled') {
+    if (boundaries.length && controlled) {
       fs.writeSync(ctlfd, 'disable\n');
       await readPerfAck((b,a,n) => fs.readSync(ackfd,b,a,n,null), { interrupted: () => !!failure });
     }
@@ -410,7 +442,7 @@ async function collect(config) {
     if (!boundaries.length) retainMaps();
     const action = boundaries.length ? 'disable' : 'enable';
     const before = process.hrtime.bigint().toString();
-    if (mode === 'sampled' && !boundaries.length) {
+    if (controlled && !boundaries.length) {
       fs.writeSync(ctlfd, action + '\n');
       // perf 6.8 sends the terminating NUL too. Consume it before the next
       // command, and handle short pipe reads without confusing the two ACKs.
@@ -477,7 +509,14 @@ async function collect(config) {
   }
   const cpu = /^CPURUN (\d+) (\d+) 0$/m.exec(stderr); check(cpu, 'missing whole-process wait4 receipt');
   if (mode === 'sampled') cp.execFileSync('sudo', ['-n', 'chmod', 'a+r', path.join(output, 'perf.data')]);
+  let counters = null;
+  if (mode === 'counted') {
+    const file = path.join(output, 'perf-stat.csv');
+    cp.execFileSync('sudo', ['-n', 'chmod', 'a+r', file]);
+    counters = parsePerfCounters(fs.readFileSync(file, 'utf8'));
+  }
   const result = { config, segmentIdentities, completeEnd: true, executableSha256, moduleSha256, logSha256, scriptSha256: sha(fs.readFileSync(script)), collectorSha256: sha(fs.readFileSync(__filename)), flags: engineFlags, nativeRangeCount: nativeRanges.length, engineVersion: config.engineVersion, endpointObserver: 'both full memory hashes and raw words of all mutable globals in every actual instance; outside sampled interval', profilerEnvironment: mode !== 'plain' && engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}, enginePid, boundaries, custody, replay, cpu: { source: 'wait4 engine child all threads', userMicroseconds: +cpu[1], systemMicroseconds: +cpu[2], scope: 'whole-process including compile restore verification; not fixed-window normalization' }, pureDiagnostics: 'disabled (now returns zero); runMs/importMs/pureMs are not CPU measurements', samplingScope: 'cpu-clock:u all inherited engine threads; first-to-last MARK, handshake tails included; kernel CPU excluded', termination };
+  if (counters) { result.counters = counters; result.samplingScope = null; }
   write(path.join(output, 'receipt.json'), result); return result;
 }
 
@@ -615,4 +654,4 @@ if (require.main === module) {
   }
   else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID | retain CONFIG.json | verify-retained CONFIG.json'); process.exitCode = 2; }
 }
-module.exports = { packClosedEvidence, verifyRetainedEvidence, sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, bindV8Ranges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
+module.exports = { packClosedEvidence, verifyRetainedEvidence, sampledCommand, countedCommand, parsePerfCounters, observeEndpoint, parseJitdump, bindSmRanges, bindV8Ranges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };

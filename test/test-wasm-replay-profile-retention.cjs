@@ -22,7 +22,17 @@ try {
   source('empty', Buffer.alloc(0));
   source('profile', Buffer.from('unique sample period\n'.repeat(10000)));
   const output = path.join(root, 'closed.wce');
-  const config = { files: entries, output, maxBytes: 2000000 };
+  const config = { files: entries, output, maxBytes: 2000000, guardBytes: 1500000000 };
+  // Isolate bounded codec-positive fixtures at the owner floor. Separately
+  // prove that omitting the option retains the stricter production default.
+  const actualStatfs = fs.statfsSync;
+  fs.statfsSync = function(...args) {
+    const disk = actualStatfs(...args);
+    return { ...disk, bavail: Math.min(disk.bavail, Math.floor(1530000000 / disk.bsize)) };
+  };
+  try { assert.throws(() => packClosedEvidence({ ...config, guardBytes: undefined }), /disk guard/); }
+  finally { fs.statfsSync = actualStatfs; }
+  assert(!fs.existsSync(output));
   const report = packClosedEvidence(config);
   assert.equal(report.complete, true);
   assert.equal(report.manifest.files.length, 5);

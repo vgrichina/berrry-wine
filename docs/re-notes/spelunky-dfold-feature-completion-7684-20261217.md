@@ -344,3 +344,5 @@ it wrote before MARK; its authored write is now in the maintained MARK callback
 and its assertions pass. Neither change is part of this storage publication.
 HD26000, both actual native tiers and quiet CPU/instruction/null-spread
 qualification remain open; the DFOLD engine changes are uncommitted.
+
+Native counter plumbing: physical Node 24 seven focused controls and locked full build passed in `native-plumbing-focus-build-v3` (actual exit 0, both EOF, no leaks). Counted mode enables perf only between acknowledged MARK/END_READY and validates nonmultiplexed instructions/cycles/task-clock; actual original-game native measurements remain open. The authored trailing-write fixture now writes after the final MARK pre-observer, preserving strict END-flush checks. Bounded retention positives explicitly use the owner floor; a separate downward-only statfs control proves the omitted stricter production default still refuses. Earlier default-guard refusal remains failed.
