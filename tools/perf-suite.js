@@ -81,11 +81,16 @@ const RECIPE_SCHEMA = {
   }),
 };
 // Optional consumer transport, separate from the unchanged decoded WARP ABI.
-// replay.sha256 names segment zero's COMPRESSED bytes; the pinned manifest
-// names both compressed and decoded identities/lengths for the entire chain.
+// replay.sha256 pins the retained physical file. Normally those are gzip
+// bytes. Exact snapshot storage explicitly pins its recovered gzip identity
+// separately; the mandatory manifest still authenticates the whole chain.
 RECIPE_SCHEMA.properties.replayTransport = object({
   compression: { const: 'gzip' }, manifest: artifactSchema,
   maxSegmentBytes: integer(32), cpuScope: { anyOf: [{const:'transport-host-and-native-shell'},{const:'engine-process'}] },
+});
+RECIPE_SCHEMA.properties.replayTransport.properties.physicalStorage = object({
+  kind: { const: 'exact-snapshot-gzip-members' },
+  gzipSha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 });
 RECIPE_SCHEMA.properties.windowPolicy={const:require('./perf-active-window.cjs').POLICY};
 // An inventory note is deliberately a separate schema. The commit identifies
@@ -184,10 +189,20 @@ function replayTransport(directory, recipe) {
   const reader = require('./wasm-replay/gzip-reader.cjs').createGzipReader(log,
     { maxSegmentBytes: t.maxSegmentBytes });
   // Resolve every segment inside the recipe root before the decoder opens it.
-  for (let i = 0; i < reader.segments; i++)
-    containedFile(directory, recipe.replay.path + (i ? '.s' + i : ''));
+  const store = require('./wasm-replay/snapshot-gzip-store.cjs');
+  for (let i = 0; i < reader.segments; i++) {
+    const file = containedFile(directory, recipe.replay.path + (i ? '.s' + i : ''));
+    check(store.isStored(file) === !!t.physicalStorage,
+      'exact gzip storage requires matching explicit physicalStorage for every segment');
+  }
   check(!fs.existsSync(log + '.s' + reader.segments), 'unmanifested gzip segment');
-  check(manifest.segments[0].gzipSha256 === recipe.replay.sha256, 'gzip replay identity mismatch');
+  if (t.physicalStorage) {
+    check(t.cpuScope === 'transport-host-and-native-shell',
+      'exact gzip storage has no engine-process measurement integration');
+    verifyArtifact(directory, recipe.replay);
+    check(manifest.segments[0].gzipSha256 === t.physicalStorage.gzipSha256,
+      'recovered gzip replay identity mismatch');
+  } else check(manifest.segments[0].gzipSha256 === recipe.replay.sha256, 'gzip replay identity mismatch');
   reader.verifyAll();
   verifyArtifact(directory, t.manifest);
   return { ...t, manifest };

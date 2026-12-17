@@ -32,7 +32,7 @@ try{
  const header=JSON.parse(original.subarray(12,12+original.readUInt32LE(8))),changed={...header,gzip:{...header.gzip,zlib:'wrong'}};
  const hb=Buffer.from(JSON.stringify(changed)),prefix=Buffer.from(original.subarray(0,12));prefix.writeUInt32LE(hb.length,8);
  refuses(Buffer.concat([prefix,hb,original.subarray(12+original.readUInt32LE(8))]),/compressor version/);
- const symlink=dir+'/link';fs.symlinkSync(base,symlink);assert.throws(()=>S.dictionary({...pin,path:symlink}),/ELOOP/);
+ const symlink=dir+'/link';fs.symlinkSync(base,symlink);assert.throws(()=>S.dictionary({...pin,path:symlink}),/ELOOP/);fs.unlinkSync(symlink);
  const missing=dir+'/missing';assert.throws(()=>S.dictionary({...pin,path:missing}),/ENOENT/);
  assert.throws(()=>S.dictionary(pin,{tag:'HOST'}),/unique dictionary chunk/);
  const env=dir+'/envelope';fs.writeFileSync(env,'{"kind":"exact-snapshot-zstd-delta"}');assert.throws(()=>S.dictionary(P.identity(env)),/raw version1/);
