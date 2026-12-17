@@ -49,12 +49,18 @@ const at = +opt('at', 'NaN');
 const k = +opt('k', '20');
 const timeoutS = +opt('timeout', '300');
 const seed = opt('from-snapshot', null);
+const reuseSeed = flag('reuse-from-snapshot');
+let seedBatch;
+if (reuseSeed && !seed) throw Error('--reuse-from-snapshot requires --from-snapshot');
 if (runArgs.some(a => a.startsWith('--snapshot-load=')))
   throw Error('use verifier --from-snapshot=FILE so only A loads the seed and C/R load their own earned S');
 if (seed) {
   const chunks = format.readSnapshot(seed), metas = chunks.filter(c => c.tag === 'META');
   if (metas.length !== 1 || JSON.parse(metas[0].data).batch > at)
     throw Error('--from-snapshot must contain one META at or before --at');
+  seedBatch = JSON.parse(metas[0].data).batch;
+  if (reuseSeed && (seedBatch !== at || flag('slide') || opt('slide', null) !== null || opt('expect-live', null)))
+    throw Error('--reuse-from-snapshot needs the exact --at batch, without slide or expect-live; the actual session must still admit the source');
   // The actual session still authenticates exact module, fingerprint, schema,
   // all state and restore admission. This option never rewrites the seed.
 }
@@ -64,7 +70,7 @@ if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
 }
 fs.mkdirSync(out, { recursive: true });
 if (references && fs.readdirSync(out).length) throw Error('--reference-snapshots requires a fresh output directory; retained base dependencies must not be overwritten');
-const snapFile = path.join(out, 'S.wasnap');
+const snapFile = reuseSeed ? path.resolve(seed) : path.join(out, 'S.wasnap');
 const reportFile = name => path.join(out, name + '.json' + (gzipReports ? '.gz' : ''));
 const readReport = file => JSON.parse(gzipReports ? require('node:zlib').gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8'));
 const referenceArgs = base => !references ? [] : [
@@ -93,7 +99,7 @@ const run = (name, extra) => {
 const pngArgs = name => flag('no-png') ? [] : [`--png=${path.join(out, name + '.png')}`, '--no-close'];
 
 const xlog = name => flag('xlog') ? [`--snapshot-crossing-log=${path.join(out, name + '.xlog')}`] : [];
-const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, gzipReports };
+const verdict = { at, k, args: runArgs, runs: {}, referenceSnapshots: references, gzipReports, reusedEarnedSeed: reuseSeed };
 const compactSnapshot = async (file, base) => {
   if (!compact || references) return;
   const storage = require('./snapshot-phase-storage.cjs');
@@ -118,7 +124,7 @@ const finish = (status, detail) => {
 
 // A
 const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
-const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile},${at + k}:${path.join(out, 'A-end.wasnap')}`,
+const A = run('A', [`--snapshot-save=${reuseSeed ? '' : `${at}${slide}:${snapFile},`}${at + k}:${path.join(out, 'A-end.wasnap')}`,
   ...(seed ? [`--snapshot-load=${path.resolve(seed)}`] : []),
   `--snapshot-verify-at=${at + k}:${reportFile('A')}`, ...pngArgs('A'), ...xlog('A')]);
 if (seed) verdict.seed = { path: path.resolve(seed), bytes: fs.statSync(seed).size,
@@ -134,7 +140,7 @@ if (!fs.existsSync(snapFile)) {
   finish('ERROR', { reason: `run A saved nothing (exit ${A.status}${A.signal ? ' ' + A.signal : ''})` +
     (err ? ': ' + err[0] : '') + `; log ${A.log}` });
 }
-const savedAt = +/^\[snapshot\] saved batch (\d+)/m.exec(A.text)[1];
+const savedAt = reuseSeed ? seedBatch : +/^\[snapshot\] saved batch (\d+)/m.exec(A.text)[1];
 verdict.savedAt = savedAt;
 // --expect-live=REGEX: the row exists to save WHILE some host state is live
 // (a pending host request, a parked read, a watch); the save's live notes

@@ -1191,3 +1191,11 @@ its `--snapshot-verify-at` destination ends in `.gz`; decompression reproduces
 the exact original JSON bytes, including every saved instance and Host field.
 This avoids retaining a large plain report first. Report comparison, full-state
 capsule checks and PNG checks are unchanged.
+
+With an earned compatible seed exactly at `--at`, add `--reuse-from-snapshot`
+to `--from-snapshot=FILE` to use that unique raw S directly in A/C/R. A writes
+only its endpoint; it does not duplicate S. Strict session source/configuration
+admission and the complete C-end and S2 comparisons still run. Reuse refuses a
+different seed batch, slide options or `--expect-live`: those require a newly
+observed save point. A failed earlier scope stays failed even if its completed,
+SHA-authenticated save becomes a valid input to a fresh ordinary verification.

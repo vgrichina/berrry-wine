@@ -92,6 +92,19 @@ cp.spawnSync=function(exe,args,opts){
     const calls = fs.readFileSync(path.join(out, 'adapter.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
     assert(calls[0].args.includes('--snapshot-load=' + seed));
     for (const call of calls.slice(1)) assert(call.args.includes('--snapshot-load=' + path.join(out, 'S.wasnap')));
+    const reused = path.join(dir, 'reused');
+    const reuseArgs = ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
+      '--out=' + reused, '--at=10', '--k=3', '--from-snapshot=' + seed, '--reuse-from-snapshot',
+      '--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576', '--', '--no-build'];
+    const reuse = cp.spawnSync(process.execPath, reuseArgs, {encoding:'utf8',timeout:30000});
+    assert.equal(reuse.status, 0, reuse.stdout + reuse.stderr);
+    assert(!fs.existsSync(path.join(reused, 'S.wasnap')), 'earned S must not be copied');
+    const reusedCalls = fs.readFileSync(path.join(reused, 'adapter.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert(reusedCalls.every(c => c.args.includes('--snapshot-load=' + seed)));
+    assert.equal(reusedCalls[0].args.find(a => a.startsWith('--snapshot-save=')), '--snapshot-save=13:' + path.join(reused, 'A-end.wasnap'));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(reused,'verdict.json'))).reusedEarnedSeed, true);
+    const mismatch = cp.spawnSync(process.execPath, reuseArgs.map(a => a === '--at=10' ? '--at=11' : a), {encoding:'utf8',timeout:30000});
+    assert.notEqual(mismatch.status,0); assert.match(mismatch.stderr,/exact --at batch/);
     console.log('PASS snapshot verifier phases: compare before compact/R, exact recovery, full MEMM/HOST negatives, seed routing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

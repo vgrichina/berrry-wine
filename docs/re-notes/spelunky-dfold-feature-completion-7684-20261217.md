@@ -99,3 +99,27 @@ restore, changed module and fingerprint refusals before memory mutation, and
 exact decompressed report/parts bytes. The verifier adapter covers gzip output
 and complete MEMM/HOST mismatch negatives as well as ordinary/reference modes.
 Whole-task bounds remain required independently of the per-output limits.
+
+The first new Classic stock-control scope earned a complete S at batch 29400,
+then failed in the run-local observer: the original paired control module does
+not export the candidate-only `delphi_copy_attempts`. The scope closed with
+actual exit3, both EOF, no leaks and all three slot descriptors released. This
+attempt is unqualified; no endpoint, native acceptance or gain is claimed.
+The saved S remains an authentic completed maintained save and can be admitted
+as an input to a fresh ordinary check without replaying boot.
+
+The observer now matches each session facade to the actual native instance by
+the shared run-depth Global object's identity, reads every raw cell there, and
+declares the original control's unavailable counter schema explicitly. A fixture
+with diagnostic functions hidden by a facade still records three actual accepted
+candidate helper services and three semantic attempts, with full512/all7010
+purity; this is fixture coverage only. No unavailable control counter is invented.
+
+`--reuse-from-snapshot` now lets the verifier use an exact-batch earned seed
+itself as S in all three children, without writing another full S first. It
+refuses mismatched batches, slides and expect-live requests, and leaves actual
+module/fingerprint admission and every full endpoint/roundtrip comparison in the
+maintained session. Authored reuse/routing/refusal tests and the physical Node24
+locked build pass. During the closed-scope fix, the unused 80 MiB reservation was
+explicitly replaced with measured retained allocation plus 8 MiB of source work,
+allowing one serialized Sam storage-only fixture before fresh Classic admission.
