@@ -1249,3 +1249,7 @@ Same blocks (40424146) and API calls in every arm. The headless frame is
 the `--d3d9-gps=null` one (no pixels), so Mode B's evidence here is the
 identical work, not a picture. Evidence:
 `scratch/runs/20261213T2040Z-x87-compact/`.
+
+## Local recovery for redundant extracted retail assets (2026-12-17, 7204)
+
+The three unregistered extracted retail assets `models/gta3.img`, `audio/sfx.RAW` and `anim/cuts.img` have verified exact recovery donors in the retained portable installation. Their [checksum-pinned recovery helper](gta3-local-cache-recovery-7204-20261217.md) is published before retirement. Both executables, the complete registered portable tree and original install-disc/CAB/README/license files remain unchanged. Consult the recovery note before using the older extracted retail layout. This is storage work, with no new game or performance result.
