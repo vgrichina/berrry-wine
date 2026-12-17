@@ -4889,3 +4889,43 @@ actual-game Node24 LF/hotTF and V8/SM, and quiet interleaved C/V/exact-null CPU
 gates ALL remain OPEN. No gain, adoption, perf-suite promotion or deployment.
 Box ID/state/expiry/stop receipt are null. Original14:13:29Z admission cap,
 ALL3/floors/global+sampled3500ms remain unchanged; result.json is written LAST.
+
+### 2026-12-17 — actual shared Host journal prototype (SPELUNKY-CPU7384)
+
+Evidence: `scratch/runs/spelunky-shared-journal-cpu-20261217T7384/`.
+This bounded prototype instruments the actual batch-clock, GPU consumer,
+generated GPU consumer and ring-fixture source, bound to the real shared
+WebAssembly.Memory and native view/method identities. It records 312 writes
+in each C/V journal arm. Unknown callbacks, operations and retained external
+aliases keep full synchronization BEFORE consumption; source hashes and
+observed writes confer no closed-producer authority.
+
+All four production-module comparisons (C/V, baseline/journal) pass strict
+FULL plus additive GHASH and independent full512/all7003 raw globals across
+four actual instances, FP99/raw80 and all384 observed crossings. Actual arena
+reuse/overflow/retirement, rings and clock are exercised. The deliberately
+unsafe pending-outside arm passes FULL/GHASH but fails the independent
+384-crossing chain, preserving the old-RED/new-GREEN boundary. These are
+production-module fixtures, not Classic/HD original-window qualification.
+Coercion, property evaluation, exceptions and reentrancy have native versus
+instrumented focused controls. Initial caller/observer/source-grammar failures
+and their repairs are retained rather than promoted into candidate failures.
+An optional offline independent raw-MARK negative comparison was cancelled
+while still awaiting resource admission; that additional check is UNEARNED.
+
+Every journal plan still falls back (172/172); all arms perform348 scans,
+so zero scans are saved. The authenticated historical full-route census and
+local shared-fixture instrumentation give only a planning estimate, not final
+CPU timing or proof of fit. Whole-route fit is NOT ESTABLISHED. The useful
+unsuccessful mechanism remains run-local; no maintained recorder, producer
+or fold change is adopted. SAME6984 remains eligible/unapplied.
+
+No new original, native-tier measurement, quiet benchmark or deployment was
+admitted. Unchanged Classic300/HD26000 identities/args/clocks, original
+START/every MARK/actual END, all-instance/raw-global/FP/every-crossing,
+HOST/API/GPS/PNG/work/Worker joins, caller/fault/history/SMC/source/tier,
+actual-game Node24 LF/hotTF and measured V8/SM, and quiet interleaved C/V/
+exact-null CPU gates all remain OPEN. Prior7332/7352/7372 scopes remain
+readonly; no retired probe or private-memory detour was used. The14:13:29Z
+admission cap, ALL3 resource floors and global+sampled3500ms handoff remain
+unchanged. Box ID/state/expiry/stop receipt are null.
