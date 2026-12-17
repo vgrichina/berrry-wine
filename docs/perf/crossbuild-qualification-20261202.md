@@ -112,6 +112,25 @@ modules retain every compatibility check above. An original-self caller error
 before replay establishes a harness failure; it supplies no semantic or CPU
 verdict about the candidate.
 
+### Native baseline translation settings
+
+Reproducing a retained native endpoint also requires its exact original load
+arguments, including translation policy and the presence or absence of
+`--snapshot-retranslate`. The maintained snapshot loader forces retranslation
+when that flag is present or the saved and current translation policies differ.
+After restoring memory and globals, it calls `xlat_reset` and rebuilds µop
+programs, verdicts, the hot table and decode caches. This can change full memory
+and raw globals even when a final image and guest-work counters agree.
+
+Authenticate the original capture command before running the native baseline.
+Keep a retranslated performance experiment explicit; its endpoint does not
+establish reproduction of an older capture with different translation settings.
+An argument mismatch requires a corrected caller and fresh process scope under
+the existing limits. Preserve the earlier failure and every original expected
+hash; do not mask cache state or infer a candidate failure from the mismatched
+baseline. Matching arguments alone still requires all existing state, crossing,
+host, lifecycle and source checks.
+
 ### Compiler-emitted identities for new baselines
 
 Build new named artifacts with:
