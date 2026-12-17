@@ -47,7 +47,7 @@ const base=Buffer.from(compile(`
  (func (export "get_tick_count") (result i32) (global.get $tick))
  (func (export "get_present_frame_ends") (result i32) (global.get $present))
  (func (export "consume") (param $k i32) (effects) (result i32)
-   (i32.load8_u (i32.const 65536)))
+   (i32.atomic.load8_u (i32.const 65536)))
  (func (export "run") (effects)
    (global.set $tick (i32.add (global.get $tick) (i32.const 5000)))
    (global.set $present (i32.add (global.get $present) (i32.const 1)))

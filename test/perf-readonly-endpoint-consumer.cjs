@@ -32,7 +32,8 @@ function fixture(pages,shared,start=false) {
     ['transitive',1,[0x10,1]],
     ['startwrite',0,[...ic(0),...ic(13),0x3a,0,0]],
   ];
-  if(shared)funcs.push(['atomic',0,[...ic(0),0xfe,0x10,2,0,0x1a]]);
+  if(shared)funcs.push(['atomic',0,[[0x10,2],[0x11,3],[0x12,0],[0x13,1],[0x14,0],[0x15,1],[0x16,2]]
+    .flatMap(([opcode,align])=>[...ic(4),0xfe,opcode,align,0xfc,1,0x1a])]);
   funcs.push(['setall',0,[0x42,...si(123456789012345n),0x24,1,
     0x43,0,0,0xc0,0x3f,0x24,2,0x44,0,0,0,0,0,0,0x02,0x40,0x24,3]]);
   const globals=Array.from({length:786},(_,i)=>[0x7f,1,...ic(i===785?77:i),0x0b]);
@@ -80,6 +81,7 @@ function controls(C, S, L, library, Helper, codes, fixtures, expected, hash, lar
     if(big){
       b[b.length-1]=18;check(call('read')===18,'512MiB host write');
       b[b.length-1]=19;call('store',23);check(call('read')===23,'512MiB guest store');
+      if(shared)call('atomic');
       call('trap');
     }else{
       call('setall');
@@ -132,7 +134,8 @@ function controls(C, S, L, library, Helper, codes, fixtures, expected, hash, lar
       let refused=false;try{library.effects.readonlyExportProof(bad,'read',sha);}catch(e){refused=true;}check(refused,'forged/JSON report refused');
     }
     let refused=false;try{library.effects.readonlyExportProof(report,'read','0'.repeat(64));}catch(e){refused=true;}check(refused,'wrong exact module SHA refused');
-    for(const name of ['store','imported','grow','storetrap',...(shared?['atomic']:[])])
+    if(shared)check(!!library.effects.readonlyExportProof(report,'atomic',sha),'all seven actual atomic loads proved');
+    for(const name of ['store','imported','grow','storetrap'])
       check(!library.effects.readonlyExportProof(report,name,sha),'unproved '+name);
     const policy=library.create(WebAssembly,library.effects),copy=new Uint8Array(bytes),module=policy.compile(copy);
     copy[0]^=1;check(policy.eligible(module,'read',[]),'mutable caller bytes copied');
@@ -142,7 +145,7 @@ function controls(C, S, L, library, Helper, codes, fixtures, expected, hash, lar
     check(same(reference.proof,candidate.proof),'ENTIRE proof/endpoint/chain equality');
     check(same(reference.states,candidate.states),'EVERY crossing/full-memory/all-global state equality');
     const avoided=reference.hashes-candidate.hashes;
-    check(avoided===(large?6:14),'actual avoided hashes '+avoided);
+    check(avoided===((large?6:14)+(shared?1:0)),'actual avoided hashes '+avoided);
     check(candidate.hashes===candidate.proof.crossings.events+(large?2:3)-avoided,'remaining observations counted');
     output.push({shared,memoryBytes:large?536870912:65536,finalMemoryBytes:large?536870912:131072,globalsPerInstance:786,
       crossings:candidate.proof.crossings.events,endpoints:large?2:3,referenceHashes:reference.hashes,actualHashes:candidate.hashes,

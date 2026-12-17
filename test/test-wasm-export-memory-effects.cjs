@@ -192,10 +192,27 @@ async function main() {
   for (const code of ['(drop (v128.const i32x4 18 19 252 253))', '(drop (v128.load (i32.const 0)))',
     '(v128.store (i32.const 0) (v128.const i32x4 1 2 3 4))', '(v128.store8_lane 0 (i32.const 0) (v128.const i32x4 1 2 3 4))'])
     classify(`(module (memory 1) (func (export "f") ${code}))`, false, 'SIMD');
-  for (const code of ['(drop (i32.atomic.load (i32.const 0)))', '(i32.atomic.store (i32.const 0) (i32.const 1))',
+  for (const name of ['i32.atomic.load', 'i64.atomic.load', 'i32.atomic.load8_u', 'i32.atomic.load16_u',
+    'i64.atomic.load8_u', 'i64.atomic.load16_u', 'i64.atomic.load32_u'])
+    classify(`(module (memory 1 1 shared) (func (export "f") (drop (${name} offset=252 (i32.const 0)))))`, true);
+  for (const [type,widths] of [['i32',['','8','16']],['i64',['','8','16','32']]])for(const width of widths){
+    classify(`(module (memory 1 1 shared) (func (export "f")
+      (${type}.atomic.store${width} (i32.const 0) (${type}.const 1))))`, false, 'atomic');
+    const narrow=width?'_u':'';
+    classify(`(module (memory 1 1 shared) (func (export "f")
+      (drop (${type}.atomic.rmw${width}.add${narrow} (i32.const 0) (${type}.const 1)))))`, false, 'atomic');
+  }
+  for (const code of ['(i32.atomic.store (i32.const 0) (i32.const 1))',
     '(drop (i32.atomic.rmw.add (i32.const 0) (i32.const 1)))', '(drop (i32.atomic.rmw.cmpxchg (i32.const 0) (i32.const 1) (i32.const 2)))',
     '(drop (memory.atomic.notify (i32.const 0) (i32.const 0)))', '(atomic.fence)'])
     classify(`(module (memory 1 1 shared) (func (export "f") ${code}))`, false, 'atomic');
+  // Decode the COMPLETE memarg, then continue scanning real instructions.
+  classify('(module (memory 1 1 shared) (func (export "f") (drop (i32.atomic.load offset=252 (i32.const 4))) (i32.store8 (i32.const 0) (i32.const 1))))', false, 'store');
+  for(const ops of [
+    [0x41,0,0xfe,0x10,0,0,0x1a], // invalid natural alignment
+    [0x41,0,0xfe,0x10,2,0x80], // truncated offset, END is not an instruction here
+    [0x41,0,0xfe,0x7f,2,0,0x1a], // unknown atomic subopcode
+  ])check(!Effects.analyze(rawMemoryFunction(ops,{shared:true})).supported,'invalid atomic encoding refused');
   rawRefusal([0x41,0,0xd0,0x70,0x26,0], { table: true }, 'unsupported'); // ref.null/table.set
 
   // Unknown, malformed and unsupported input cannot yield even one proof.
