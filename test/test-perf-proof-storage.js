@@ -17,6 +17,48 @@ async function main(){
  await assert.rejects(P.recover({source:file,destination:path.join(root,'bad-length'),...receipt,plainBytes:3}),/length/);
  const corrupt=path.join(root,'corrupt.gz');const b=fs.readFileSync(file);b[b.length-5]^=1;fs.writeFileSync(corrupt,b);
  assert.throws(()=>P.read(corrupt));await assert.rejects(P.recover({source:corrupt,destination:path.join(root,'bad-crc'),...receipt}));
+ for(const name of ['bad-hash','bad-length','bad-crc'])assert(!fs.existsSync(path.join(root,name)),'failed recovery is removed');
+ const literal=Buffer.from(' {"rawTrap":"unreachable executed", "FP":[4294967295,2147483648]}\r\n\t😀\n');
+ const journal=path.join(root,'literal.gz'),j=P.journal(journal);
+ j.append(literal.subarray(0,7));j.append(literal.subarray(7));assert(!fs.existsSync(journal),'partial is not published');
+ const jr=j.close();assert.throws(()=>j.append('late'),/closed/);assert.throws(()=>j.close(),/closed/);
+ assert.deepEqual(zlib.gunzipSync(fs.readFileSync(journal)),literal);
+ assert.equal(jr.plainSha256,crypto.createHash('sha256').update(literal).digest('hex'));
+ const partial=P.journal(path.join(root,'partial.gz'));partial.append('prefix');partial.abort();partial.abort();
+ const emptyFile=path.join(root,'empty.gz'),empty=P.journal(emptyFile).close();
+ await P.recover({source:emptyFile,destination:path.join(root,'NEW-empty'),...empty});assert.equal(fs.statSync(path.join(root,'NEW-empty')).size,0);
+ assert(!fs.existsSync(path.join(root,'partial.gz'))&&!fs.existsSync(path.join(root,'partial.gz.partial')));
+ const failing=P.journal(path.join(root,'limited.gz'),{maxPlainBytes:4});
+ assert.throws(()=>failing.append('overflow'),/cap/);assert(!fs.existsSync(path.join(root,'limited.gz.partial')));
+ const ctx={source:'a'.repeat(40),moduleSha256:'b'.repeat(64)},hash=b=>({bytes:b.length,sha256:crypto.createHash('sha256').update(b).digest('hex')});
+ const original=crypto.randomBytes(131073),packed=zlib.gzipSync(original),basePath=path.join(root,'base.gz');fs.writeFileSync(basePath,packed);
+ const base={path:basePath,codec:'gzip',encoded:hash(packed),decoded:hash(original)};
+ const changed=Buffer.from(original);changed[0]^=1;changed[65537]^=128;changed[changed.length-1]^=255;
+ const m=P.referencedBuffer(path.join(root,'reference.gz'),changed,base,ctx);
+ assert.deepEqual(m.chunks.map(r=>r.offset),[0,65536,131072]);
+ assert.deepEqual(P.restoreReference(JSON.parse(JSON.stringify(m)),ctx),changed);
+ assert.deepEqual(P.restoreReference(P.referencedBuffer(path.join(root,'same.gz'),original,base,ctx),ctx),original);
+ for(const bad of [{...ctx,source:'c'.repeat(40)},{...ctx,moduleSha256:'d'.repeat(64)}])assert.throws(()=>P.restoreReference(m,bad),/identity/);
+ const tamper=structuredClone(m);tamper.chunks.reverse();assert.throws(()=>P.restoreReference(tamper,ctx),/order/);
+ const truncated=fs.readFileSync(m.payload.path);fs.writeFileSync(m.payload.path,truncated.subarray(0,truncated.length-1));
+ assert.throws(()=>P.restoreReference(m,ctx),/bound/);fs.writeFileSync(m.payload.path,truncated);
+ const corruptBase=Buffer.from(packed);corruptBase[20]^=1;fs.writeFileSync(basePath,corruptBase);assert.throws(()=>P.restoreReference(m,ctx),/base identity/);fs.writeFileSync(basePath,packed);
+ assert.throws(()=>P.referencedBuffer(path.join(root,'badref.gz'),changed,base,ctx,{maxStoredBytes:1}),/cap/);
+ assert(!fs.existsSync(path.join(root,'badref.gz'))&&!fs.existsSync(path.join(root,'badref.gz.partial')));
+ // The OS closes an interrupted writer, but no final artifact is published.
+ const crash=path.join(root,'crash.gz'),cp=require('node:child_process');
+ const child=cp.spawnSync(process.execPath,['-e',`const p=require(${JSON.stringify(require.resolve('../tools/perf-proof-storage.cjs'))});p.journal(process.argv[1]).append('literal prefix');process.exit(23)`,crash],{timeout:5000});
+ assert.equal(child.status,23);assert(!fs.existsSync(crash));assert(fs.existsSync(crash+'.partial'));
+ assert.throws(()=>P.journal(crash),/EEXIST/,'interrupted scope cannot be silently resumed');
+ const oldWrite=fs.writeSync;fs.writeSync=function(fd,b,at,n){return oldWrite.call(this,fd,b,at,Math.min(11,n));};
+ try{const short=P.journal(path.join(root,'short.gz'));short.append(literal);short.close();}finally{fs.writeSync=oldWrite;}
+ assert.deepEqual(zlib.gunzipSync(fs.readFileSync(path.join(root,'short.gz'))),literal,'short writes retain every byte');
+ const brokenSync=path.join(root,'fsync.gz'),syncJournal=P.journal(brokenSync);syncJournal.append(literal);
+ const oldSync=fs.fsyncSync;fs.fsyncSync=()=>{throw Error('authored fsync failure');};
+ try{assert.throws(()=>syncJournal.close(),/authored fsync failure/);}finally{fs.fsyncSync=oldSync;}
+ assert(!fs.existsSync(brokenSync)&&!fs.existsSync(brokenSync+'.partial'));
+ const race=path.join(root,'race.gz'),racing=P.journal(race);racing.append(literal);fs.writeFileSync(race,'existing peer bytes');
+ assert.throws(()=>racing.close(),/EEXIST/);assert.equal(fs.readFileSync(race,'utf8'),'existing peer bytes');assert(!fs.existsSync(race+'.partial'));
  assert.throws(()=>P.write(path.join(root,'plain-cap'),value,{maxPlainBytes:100}),/plain cap/);
  assert.throws(()=>P.write(path.join(root,'stored-cap'),value,{maxStoredBytes:1}),/stored cap/);
  assert.throws(()=>P.read(file,{maxPlainBytes:100}));assert.throws(()=>P.read(file,{maxStoredBytes:1}),/cap/);

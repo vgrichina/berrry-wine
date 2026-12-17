@@ -110,6 +110,9 @@ const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
   const { file, memory } = opts;
+  if (opts.boundaryGlobalsCompression &&
+      (opts.boundaryGlobalsCompression !== 'gzip' || !opts.boundaryGlobals))
+    throw new Error('wasm-replay: unsupported boundary globals compression or absent path');
   // Parse and compile one private byte snapshot for complete authority.
   const wasmBytes = opts.completeEffects === true ? Buffer.from(opts.wasmBytes) : opts.wasmBytes;
   // The engine imports a Memory's internal data, not an overridable JS
@@ -748,7 +751,11 @@ function create(opts) {
   // The observer runs after SNAP/first MARK and before END. Its real export
   // calls therefore belong to the log at BOTH endpoints. Raw globals come
   // directly from every native instance, including retired guest threads.
-  if (opts.boundaryGlobals) fs.writeFileSync(opts.boundaryGlobals, '');
+  const compressedGlobals = opts.boundaryGlobalsCompression === 'gzip';
+  // Open lazily at the first actual boundary, after recorder construction.
+  // A constructor refusal cannot strand a journal descriptor or partial file.
+  let boundaryJournal, boundaryReceipt;
+  if (opts.boundaryGlobals && !compressedGlobals) fs.writeFileSync(opts.boundaryGlobals, '');
   const mark = (kind, value, observeBoundary) => {
     if (finished) return;
     if (!active && kind === L.MARK_BATCH && value === from) { active = true; snapshot(); }
@@ -769,9 +776,14 @@ function create(opts) {
           globals: gl.map(g => ({ name: '__wrg' + g.index,
             words: L.valueWords(g.type, native['__wrg' + g.index].value) })) }));
         const u32 = new Uint32Array(memoryBuffer());
-        fs.appendFileSync(opts.boundaryGlobals, JSON.stringify({ schemaVersion: 1,
+        const literal = JSON.stringify({ schemaVersion: 1,
           batch: value, memoryBytes: memoryBuffer().byteLength,
-          memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n');
+          memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n';
+        if (compressedGlobals) {
+          boundaryJournal ||= require('../perf-proof-storage.cjs').journal(opts.boundaryGlobals, opts.boundaryGlobalsStorage);
+          boundaryJournal.append(literal);
+        }
+        else fs.appendFileSync(opts.boundaryGlobals, literal);
         if (progress) progress.end(hashStage);
       }
       if (observeBoundary) observeBoundary();
@@ -779,6 +791,7 @@ function create(opts) {
     if (to && kind === L.MARK_BATCH && value === to) { finalMark = true; finish(); }
     if (progress) progress.end(stage);
     } catch (error) {
+      if (boundaryJournal) boundaryJournal.abort();
       if (progress) progress.end(stage, 'throw');
       throw error;
     }
@@ -787,7 +800,7 @@ function create(opts) {
     if (finished) return;
     const stage = progress && progress.begin('finish');
     try {
-    if (!active) { finished = true; flush(); output.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
+    if (!active) { finished = true; flush(); output.closeSync(fd); if (boundaryJournal) boundaryJournal.abort(); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
     if (to && !finalMark) stats.error = `window final batch ${to} never reached`;
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
@@ -849,6 +862,10 @@ function create(opts) {
     flush();
     output.closeSync(fd);
     if (compression === 'gzip') output.finish();
+    if (boundaryJournal) {
+      if (stats.error) boundaryJournal.abort();
+      else boundaryReceipt = boundaryJournal.close();
+    }
     finished = true;
     stats.hash = [h1, h2];
     stopScanners();
@@ -858,6 +875,7 @@ function create(opts) {
       // Keep the incomplete files for diagnosis; no completion manifest exists.
       finished = true;
       stats.error = String(error.message || error);
+      if (boundaryJournal) boundaryJournal.abort();
       try { if (compression === 'gzip') output.abort(); else output.closeSync(fd); } catch (_) {}
       if (progress) progress.end(stage, 'throw');
       throw error;
@@ -897,6 +915,7 @@ function create(opts) {
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
     completeEffects: completeEffects ? completeEffects.report : null,
     completeEffectsObservers: completeEffects ? completeEffectsObservers : null,
+    ...(compressedGlobals ? { boundaryGlobalsStorage: boundaryReceipt || null } : {}),
     pageObserver: pageObserver ? { ...pageObserver.report } : null,
     provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
     readonlyAbsorbs: stats.readonlyAbsorbs,
