@@ -2009,3 +2009,12 @@ Review avoids the raw disk base; ingestion retains its original donor temporary.
 Fresh CPU preflight refuses the unchanged2.1GB entry floor. No fresh60, box,
 performance result or1094 adoption follows; both author caller failures remain
 preserved alongside the successful correctness evidence.
+
+### 2026-12-17 — source-offload recovery prerequisite unavailable, CPU7772
+
+[CPU7772 detail](serious-sam-cpu-headroom-and-ab-7772-20261217.md) records the
+retained296,049,152-byte UT2004 KEEP source, unavailable Mac mirror transport
+and unearned independent NEW restore/authorization. Its restore exceeds the
+initial512KiB SOURCEONLY allowance; H3 then Spel heavy priority is preserved.
+Existing proposed fallback targets remain protected or unknown. No headroom
+operation, fresh60, box, performance qualification or1094 adoption occurs.
