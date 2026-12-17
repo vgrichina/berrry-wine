@@ -1,0 +1,417 @@
+{
+  "schemaVersion": 1,
+  "kind": "bounded-negative-recovery",
+  "task": "DIABLO-BRANCH-CLOCK6932",
+  "status": "STOP:first-authored-observer-gate",
+  "run": "scratch/runs/diablo-branch-clock-20261216T6932",
+  "source": {
+    "head": "45c73fef35c438144bf1655b91e0ceafa6a68b38",
+    "module": {
+      "file": "/home/user/wine-assembly/scratch/runs/diablo-branch-clock-20261216T6932/current-source.wasm",
+      "bytes": 2871717,
+      "sha256": "375deb3825565d79ba79c3f2dd3ad69f584f227eb3a0597f88f8bbe622954903"
+    },
+    "patch": {
+      "path": "/home/user/wine-assembly/scratch/runs/diablo-branch-clock-20261216T6932/build-source.patch",
+      "sha256": "7cc962eb0761363c02d0a978076576f1ebd51e734412b998e93c6a23357c6b5d"
+    },
+    "changedMaintainedSource": [
+      {
+        "commit": "2da9200cf407b80ca53a678360143837ca261b3d",
+        "subject": "Fix recorder producer completion before scanner retirement; Node24 build and 9 focused tests pass (spelunky-cpu-20261215T6860)",
+        "included": true
+      },
+      {
+        "commit": "4a5f584a01a298e54764b5781a1da20a0652d679",
+        "subject": "Expose verified WARP END observer; test 51 cases, boundary/settings callers and full build (replay-complete-endpoint-20261215T6684)",
+        "included": true
+      },
+      {
+        "commit": "1cdc14ad962c7f0bd3b949c51ab34f4e963345de",
+        "subject": "Restore owned populated bootstrap heaps transactionally; verify six apps, native Worker suites and Node24 build (snapshot-shared-heap-fix-20261215T6344)",
+        "included": true
+      }
+    ],
+    "guestWorkerReadExports": "Current custody ordering retained and pinned in prerequisite-pins.json; no old qualification transferred."
+  },
+  "failure": {
+    "at": "2026-12-17T00:11:58.969Z",
+    "phase": "harness-producer",
+    "error": "TypeError: Cannot read properties of undefined (reading value)",
+    "site": "observe.cjs raw-global save before first START mark",
+    "nativeExit": 1,
+    "signal": null,
+    "startedOriginal": false,
+    "workerExitEvidence": {
+      "pass": false,
+      "recorderCreated": true,
+      "nativeExit": 1,
+      "workers": 4,
+      "exits": 0,
+      "terminationCalls": 0,
+      "awaitedJoins": 0,
+      "events": [
+        {
+          "at": "2026-12-17T00:11:58.871Z",
+          "event": "create",
+          "id": 0,
+          "threadId": 1,
+          "entry": "/home/user/wine-assembly/tools/wasm-replay/scan-worker.js"
+        },
+        {
+          "at": "2026-12-17T00:11:58.872Z",
+          "event": "create",
+          "id": 1,
+          "threadId": 2,
+          "entry": "/home/user/wine-assembly/tools/wasm-replay/scan-worker.js"
+        },
+        {
+          "at": "2026-12-17T00:11:58.872Z",
+          "event": "create",
+          "id": 2,
+          "threadId": 3,
+          "entry": "/home/user/wine-assembly/tools/wasm-replay/scan-worker.js"
+        },
+        {
+          "at": "2026-12-17T00:11:58.873Z",
+          "event": "create",
+          "id": 3,
+          "threadId": 4,
+          "entry": "/home/user/wine-assembly/tools/wasm-replay/scan-worker.js"
+        }
+      ]
+    },
+    "repaired": false,
+    "retried": false
+  },
+  "controls": [
+    {
+      "mode": "success",
+      "expectedNativeExit": 0,
+      "actualWorkerExits": 4,
+      "terminateCalls": 0,
+      "awaitedTerminationJoins": 0
+    },
+    {
+      "mode": "cancel",
+      "expectedNativeExit": 1,
+      "actualWorkerExits": 4,
+      "terminateCalls": 0,
+      "awaitedTerminationJoins": 0
+    },
+    {
+      "mode": "missing-scanner",
+      "expectedNativeExit": 1,
+      "actualWorkerExits": 4,
+      "terminateCalls": 1,
+      "awaitedTerminationJoins": 1
+    }
+  ],
+  "checks": {
+    "focused": {
+      "pass": true,
+      "tests": [
+        "test-spelunky-recorder-completion-6860.js",
+        "test-wasm-replay-complete-endpoint.js"
+      ],
+      "node": "v24.22.1"
+    },
+    "discovery": {
+      "exports": [
+        "E2E_EXCEPTIONS",
+        "E2E_PATTERNS",
+        "QUARANTINE_REASONS",
+        "SMOKE_TESTS",
+        "TEST_NAME",
+        "UNIT_EXCEPTIONS",
+        "classifyTest",
+        "conventionTier",
+        "discoverTests",
+        "normalizeTestName",
+        "validateTiers"
+      ],
+      "tests": [
+        "test-spelunky-recorder-completion-6860.js",
+        "test-wasm-replay-complete-endpoint.js"
+      ],
+      "classification": [
+        {
+          "file": "test-spelunky-recorder-completion-6860.js",
+          "tier": "unit"
+        },
+        {
+          "file": "test-wasm-replay-complete-endpoint.js",
+          "tier": "unit"
+        }
+      ]
+    },
+    "lockedBuild": {
+      "pass": true,
+      "at": "2026-12-17T00:10:37.686Z",
+      "head": "45c73fef35c438144bf1655b91e0ceafa6a68b38",
+      "node": "v24.22.1",
+      "nodePath": "/opt/actions-runner/externals/node24/bin/node",
+      "module": {
+        "file": "/home/user/wine-assembly/scratch/runs/diablo-branch-clock-20261216T6932/current-source.wasm",
+        "bytes": 2871717,
+        "sha256": "375deb3825565d79ba79c3f2dd3ad69f584f227eb3a0597f88f8bbe622954903"
+      },
+      "sourcePatch": {
+        "path": "/home/user/wine-assembly/scratch/runs/diablo-branch-clock-20261216T6932/build-source.patch",
+        "sha256": "7cc962eb0761363c02d0a978076576f1ebd51e734412b998e93c6a23357c6b5d"
+      },
+      "source": "maintained shared working tree; foreign WIP explicitly retained, not a clean-HEAD claim"
+    }
+  },
+  "plan": {
+    "app": "diablo_demo",
+    "snapshotRequested": 3100,
+    "snapshotSlide": 20,
+    "endpoint": 3280,
+    "input": "3100:mousemove:450:240,3100:mousedown:450:240,3105:mouseup:450:240,3140:mousemove:520:280,3140:mousedown:520:280,3145:mouseup:520:280,3180:mousemove:400:300,3180:mousedown:400:300,3185:mouseup:400:300,3220:mousemove:280:260,3220:mousedown:280:260,3225:mouseup:280:260",
+    "branchClockFromBoot": true,
+    "clock": "batch",
+    "tickMillisecondsPerBatch": 50,
+    "interpretation": "branch charging is fingerprinted independently from legacy batch guest-time source",
+    "sync": "all",
+    "cpuMilliseconds": null,
+    "fps": null,
+    "status": "chosen before launch; entirely unexecuted game plan"
+  },
+  "actualGameWork": null,
+  "actualGamePresentations": null,
+  "cpuMilliseconds": null,
+  "fps": null,
+  "previous": {
+    "corpus6276": "untouched batch-clock; cannot be relabeled branch-clock",
+    "scope6288": "closed UNKNOWN; not replayed/retried/contacted; sender unknown"
+  },
+  "custody": {
+    "path": "scratch/runs/diablo-branch-clock-20261216T6932/custody-summary.json",
+    "bytes": 15005,
+    "sha256": "be97f7b8375f9864a6cf47053bd52261214edd58d2ef7b4682523034e23bf473"
+  },
+  "resources": {
+    "path": "scratch/runs/diablo-branch-clock-20261216T6932/resource-summary.json",
+    "bytes": 2305,
+    "sha256": "a78e8c54e26d5cbd58a40dbc28566531e339e5b24a494d3b0ada2e7739bc6d96"
+  },
+  "media": {
+    "path": "scratch/runs/diablo-branch-clock-20261216T6932/media-before.json",
+    "bytes": 786,
+    "sha256": "6dd3fea5784a9b53a15b7b8b1afa3e1f6e1cf1192db9e1994f9851770374ff45"
+  },
+  "artifacts": [
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/entry.json",
+      "bytes": 548,
+      "sha256": "8d0b57b4e411d5983c02cd77ee2b3137d70a338244690cc4399fb6af6092b7bd"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/changed-source-ancestry.json",
+      "bytes": 944,
+      "sha256": "3c3290ca9eaf89a44efaf4bd237750ddaf0418a5c1451b3e1fe393ac7c1940fb"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/prerequisite-pins.json",
+      "bytes": 1085,
+      "sha256": "8f06941fb9dacc65f31d757764be230109c484c4eec9b73c4d910feba6e9aba1"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/initial.patch",
+      "bytes": 94174,
+      "sha256": "6f0ace9763cfd3f71f6dbf8593ee7a078e9d193174f4d2a4f9ea5eaab2ca82c8"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/build-source.patch",
+      "bytes": 11313,
+      "sha256": "7cc962eb0761363c02d0a978076576f1ebd51e734412b998e93c6a23357c6b5d"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/owned-new-files.patch",
+      "bytes": 60407,
+      "sha256": "8ec52cd47866e563a69343230e48aa6e91052adcd3b81fa70d1fc635f8fd72e2"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/prerequisites-pass.json",
+      "bytes": 305,
+      "sha256": "46777a6ed3f047aa27129fedc6222dd340db8ccfedba4ea70e1efe243f85318e"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/observer-prerequisites-negative.json",
+      "bytes": 353,
+      "sha256": "342c8ac90ae7e4243e8f5a430d3491fcfda03833af0e42876b6caf3e5219c666"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness-producer.stderr.log",
+      "bytes": 895,
+      "sha256": "8b0c69e2fc7ea855a4643463a2f1252d56ebbb1653ba31aa2c0de97890ae84c4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness/native-original.snapshot.wasm",
+      "bytes": 184,
+      "sha256": "a1193a466fc7dbd89152a86d5862493b3c949e1018c8baf04dd9c0bd46006d7b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness/native-original.lifecycle.json",
+      "bytes": 915,
+      "sha256": "6ca7b7749fb4741803b0ad0148e6192e001c5f9e7192f7c55e0949505152b656"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness/native-original.loaded-source-pins.json",
+      "bytes": 1397,
+      "sha256": "96ce97b1c53cfb6dd329134e3b5c1b0f86f23a8fc19b77cd92d7bcc02bf8fa45"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/window-plan.json",
+      "bytes": 631,
+      "sha256": "e58a5096e5614b8736b932d51e8d2c408873e7b6bf851d60df6c975ad97413a5"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/build-closure.json",
+      "bytes": 2521,
+      "sha256": "7ac14d389accd809302be93d984e0d05c34626595e61143d4c2ec0923870405d"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/build-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/build-outer-closure.json",
+      "bytes": 2622,
+      "sha256": "af1bf6a4d47f41693ef7dea867f96c4b8a93c6bbcc9e1b8e51965726815b2834"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/build-outer-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-cancel-closure.json",
+      "bytes": 2110,
+      "sha256": "f4d5065d4bc32965c152347ef807df217dd54a9c4905aefeee5c3c19b68af3e8"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-cancel-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-cancel-outer-closure.json",
+      "bytes": 1931,
+      "sha256": "3c39e72c751a1e0c88ececf37d5c4bd8b2e2d09572477670a15786e3df24092a"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-cancel-outer-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-missing-scanner-closure.json",
+      "bytes": 2156,
+      "sha256": "7857dc9b957eb26c32fa27610db9e58fe5900adec5b89685d9ac91fd2c16beea"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-missing-scanner-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-missing-scanner-outer-closure.json",
+      "bytes": 1958,
+      "sha256": "7109b6fdd3bffb073b146264c0731df3f5c4312cd20249b45aebe5559db30f62"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-missing-scanner-outer-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-success-closure.json",
+      "bytes": 2115,
+      "sha256": "b3484fe1edd4f2e9fae953a0b3f90e78639f04b3f9200e23a8890ba68240cd45"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-success-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-success-outer-closure.json",
+      "bytes": 1927,
+      "sha256": "a040335e695347241a7a55b112f67c735444fcd1f3c98ce1726a9486c60d4485"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/control-success-outer-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/focused-closure.json",
+      "bytes": 2018,
+      "sha256": "22903189b45196ac0b1734897e0738fe0764fad8b0208118971809b33ca7fcb7"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/focused-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/focused-outer-closure.json",
+      "bytes": 2077,
+      "sha256": "428c2d50db0e2f4486300e3a1eacf0baa70141559c94916bcab9982456c604fd"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/focused-outer-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness-producer-closure.json",
+      "bytes": 1906,
+      "sha256": "504d7480d9f7d68c180b27839092df29c1a717a4d74d59890de81e3f1faafd7a"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness-producer-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness-producer-outer-closure.json",
+      "bytes": 1972,
+      "sha256": "e1d3ebd3495489f3393504c26632c30a96279dc1530087dde59b635354bf1247"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/harness-producer-outer-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/observer-sequence-closure.json",
+      "bytes": 1573,
+      "sha256": "141f0ba334ac3ee686bf6946ee9f8af36c2de3866c3e1d108bc9d7049db7779f"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/observer-sequence-eof.json",
+      "bytes": 96,
+      "sha256": "202881f6e07cd39d0943709ab6c153a517628fcfb4dda88734122be82bebf89b"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/sequence-closure.json",
+      "bytes": 2542,
+      "sha256": "e17e7f0d9c8c68ac529c7967afd6a98895c48f24d1b724463d9e340dd9e8153d"
+    },
+    {
+      "path": "scratch/runs/diablo-branch-clock-20261216T6932/sequence-eof.json",
+      "bytes": 96,
+      "sha256": "b277fbbfbb55c6337254a1c5726b801ad07a64df94c85fc85487d7d9b73523a4"
+    }
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "diablo_demo",
+  "commit": "45c73fef35c438144bf1655b91e0ceafa6a68b38",
+  "limitations": [
+    "6932 bounded negative: the sole authored current-source observer fixture failed before START with TypeError reading undefined.value while retaining every mutable global. No repair or retry followed.",
+    "No Diablo original was launched: no new gameplay snapshot, maintained snapshot verification, original WARP, full/GHASH replay, observed fixed guest work or presentations were earned.",
+    "Fresh maintained normal/cancel/missing-scanner controls, two discovered unit tests and Node24 flock build passed; these do not qualify the failed observer or an original.",
+    "The retained 6276 corpus remains batch-clock. Old6288 UNKNOWN scope remains closed; its signal sender is unknown and no old qualification is transferred.",
+    "CPU/FPS are null; no quiet benchmark box, gate sweep or app/default/deployment change."
+  ]
+}

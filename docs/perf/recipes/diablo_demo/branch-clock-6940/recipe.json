@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "preparation",
+  "app": "diablo_demo",
+  "task": 6940,
+  "source": "f5aae6eddd8add911cf757f2a5463d1c13bcf28c",
+  "sourceOverlay": "explicit owned observer files only",
+  "branchClockFromBoot": true,
+  "snapshotVerified": true,
+  "batch": 3100,
+  "endBatch": 3280,
+  "artifacts": [
+    {
+      "path": "fresh-gameplay.wasnap",
+      "bytes": 16094269,
+      "sha256": "b6aaa27468b498cc1c466fb8d9fd54b8c0006a54117c7df39ba22d09d3febeb5"
+    },
+    {
+      "path": "verified.wasnap",
+      "bytes": 16094501,
+      "sha256": "9ff87ad5e2bdfd265d6883e8d225d374c505887e51a4e8a156c0f9545351565b"
+    },
+    {
+      "path": "module.wasm",
+      "bytes": 2871576,
+      "sha256": "4193db7f421ae12754bcbaaa07f3e6a255ee1bfab96feeb01cebecb2e42111f5"
+    },
+    {
+      "path": "module.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "ed7229a1286fd3a19b88be784640be50dbd3ea49b026ae2d48d82e671828a661"
+    },
+    {
+      "path": "fresh-town.png",
+      "bytes": 609747,
+      "sha256": "cc7e78b3affd6666ef9982f5df6f1ba465321a3b7127243b05d91c09f296f692"
+    },
+    {
+      "path": "walk-end.png",
+      "bytes": 607984,
+      "sha256": "c355ec442302689002a08d1dc8b9eb68915d88a3530f9711c1f5b2a1e60617ee"
+    }
+  ],
+  "replay": null,
+  "gateSweepEligible": false,
+  "cpuMilliseconds": null,
+  "fps": null,
+  "blocker": "all-global capture setup rejects 1852 immutable globals not exported by the unchanged standard wrapper; closed original capture is not retried",
+  "retainedDirectory": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217",
+  "status": "snapshot-only; active WARP blocked"
+}

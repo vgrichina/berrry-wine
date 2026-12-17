@@ -1,0 +1,3 @@
+6932 stopped at the first authored observer prerequisite, before any Diablo original. This is a bounded negative, not an earned branch-clock corpus. The observer failed retaining a mutable global before START; its four Workers have no observed exit/join evidence. Fresh maintained lifecycle controls, discovered unit checks and the Node24 locked build passed. No repair or retry followed.
+
+See [dated evidence](../../../../re-notes/diablo-branch-clock-6932-20261216.md) and [recovery.json](recovery.json). Evidence stays in `scratch/runs/diablo-branch-clock-20261216T6932/`; original commands in that closed run are retained history, not a retry recipe. Existing [6276](../README.md) remains batch-clock; old6288 remains closed UNKNOWN. CPU/FPS are null.

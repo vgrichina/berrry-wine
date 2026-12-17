@@ -208,3 +208,116 @@ qualification; both original game routes and native/measured-tier/quiet
 instructions:u C/V/EXACT-null gates remain in progress. Original endpoints,
 inputs, stock flags and every state/host/fault gate are unchanged. The real
 perf suite remains Classic game-preparation; no CPU gain or HD <=1% result is claimed.
+
+
+### CPU6860 fresh Classic pair and HD preparation (2026-12-16)
+
+The genuinely fresh source cohort is pinned to
+`ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c`; subsequent shared-main
+commits are not relabeled as this cohort. Classic's original29400..29700
+C/V300-batch pair now passes both complete native producers, real Worker
+exit/terminate joins and both EOFs, full replay, all512MiB/every raw global,
+FP/FULL/GHASH/END, host effects, original crossings/work, grammar and all25
+fold-counter-writer gates. Both produce126 new presents and identical final
+PNG. Fresh original-payload tracing proves618720 return-helper executions
+(instance0/thread1); the untraced control records zero markers. The trace
+changes only that helper body and preserves every non-code section and
+complete replay state. This is coverage, not timing or proof of every next
+S1 selection. Evidence: `fresh-source-ff8f0f9eb993/original-classic-pair-qualified.json`
+and `current-canonical-trace-continuation-qualified-v1.json` beneath
+`scratch/runs/spelunky-cpu-20261215T6860/`.
+
+All four HD full/bounded four-batch calibration producers and both same-arm
+strict comparisons also pass. The original HD control26000-batch producer
+was admitted at18:03:46 UTC with its predeclared21400-second native and
+21000-second guest bounds; its complete pair remains pending. Original
+214550..240550, batch1000/tick5/input, every state/host/fault/SMC/callback/
+Send/COM gate and the separate failed historical8000-second cutoff remain
+unchanged. No shortened route, deadline extension or old endpoint reuse
+is accepted.
+
+V16 is still unapplied. Both original games, native and actual measured-tier
+evidence and quiet interleaved instructions:u C/V/EXACT unchanged-null with
+strict gain/noise and exact HD<=1% gates are required before a CPU outcome.
+No quiet box has been created at this stage (ID/state/expiry/stop receipt
+null). The authentic perf-suite Classic entry is still game-preparation at
+SHA-256 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+the HD directory remains absent. These observations do not promote either
+recipe or claim CPU-time/FPS gain.
+
+### CPU6860 completed recorder repair and helper CPU qualification (2026-12-17)
+
+Run: `scratch/runs/spelunky-cpu-20261215T6860/`. Recorder repair published as
+`2da9200cf` (strict pull/push merge `b2687ae12`). The producer now completes the
+original final MARK/hash/GHASH/END before scanner retirement, awaits actual scanner
+exit and terminate promises, and only then permits process exit. Twelve real Worker
+controls (success/early cutoff/error/cancel/unstarted/missing scanner, raw/gzip), six
+real CLI controls, discovered unit coverage, nine focused tests and the full Node24
+flock build pass. Incomplete/max-seconds scopes remain failed even if a prefix END
+exists. The historical final native stack was not observed; the old four VM models
+remain simulated controls, not repair qualification.
+
+Fresh C/V builds and both games were genuinely re-booted at sealed source
+`ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c`, with stock `0x666ffdb7`. This is the
+experiment's exact source, not a claim that later shared-main commits were measured.
+All 375 caller cases/21,752 natural cuts, original fault/SMC/callback/Send-frame/COM
+gates, FP observers and 25 guarded counter writers pass; full SendMessage/vblank
+integration is not claimed. Classic retains original 29400..29700, 300 batches of
+100000 and 126 new presents. HD retains original 214550..240550, 26000 batches of
+1000, tick5, original input and 107 new presents. Every original crossing, full
+512MiB, every raw global (5151 per instance: Classic4/HD3), FP, HOST, fixed work,
+grammar, END/FULL/GHASH and matching named end PNG pass in both C/V pairs. Each
+original producer joins all eight actual Workers (four scanner natural exits and
+four actual terminate promises), both EOFs, normal0 and no leaks. The earlier HD
+8000s/19606-batch cutoff stays failed and separate from the cleanup defect.
+
+The canonical trace-only helper module records 618720 return-helper entries
+(diagnostic activity key `0:1`: 618720), with exact final state. This is coverage, not CPU
+evidence or proof of a subsequent S1 pick. V16 changes neither globals/layout,
+compiler regions nor pending transport.
+
+All 36 predeclared quiet instructions:u samples completed in their original
+interleaved C/V/EXACT order: three rotated repetitions for each game and all/main
+scope, unchanged-null module and replay. Eight real complete-END local trials were
+used only to plan finite bounds. Nine-sample grouping was refused before allocation;
+the new twelve three-sample jobs were sealed before launch (90s sample, 550s batch,
+600s API; no extension, prefix acceptance or accepted-batch repetition). Raw PMU
+receipts prove actual Node PID/start/euid, FIFO ACK, inherited user-only counting,
+at least 99.99% running and exact original END/full state/work. Local wall and incidental CPU
+fields are not final performance evidence.
+
+| Game | Scope | V16 instruction gain | EXACT-null delta | Largest arm range |
+|---|---|---:|---:|---:|
+| classic | all | -0.281150% | 0.017247% | 0.042249% |
+| classic | main | -0.480757% | 0.019670% | 0.075587% |
+| hd | all | -0.016564% | 0.002532% | 0.062531% |
+| hd | main | 0.043221% | -0.145973% | 0.277640% |
+
+Strict Classic above-noise/every-round acceptance: **FAIL**.
+HD exact-state <=1% every-round/median regression gate: **PASS**.
+This is a genuine fixed-work performance negative; **V16 remains unapplied**.
+The recorder repair is retained. No CPU-time, FPS, browser or ARM gain is inferred.
+
+Native evidence contains all six fresh forced captures (Node24/V8 TurboFan and
+SpiderMonkey Ion, both C/V) and four separate original-game measured-Node captures
+with actual observed tiers. Classic return-helper materialized only Liftoff; HD
+materialized no new helper functions. Actual entry/opt-entry code grows128 bytes
+in both games; these static observations do not assign the measured CPU delta.
+Manual native findings are in `manual-native-review-v1.json`;
+module hashes, engine versions, code/tier offsets, commands and complete custody
+receipts are retained. Forced engine versions: node24 Node v24.22.1 / V8 13.6.233.17-node.58; v8 V8 version 16.2.39; sm JavaScript-C163.0.
+
+Owned quiet box `bx_4ef8k42f` (AMD EPYC,
+4 cores) has verified API creation 2026-12-17T00:20:35.970Z, expiry
+2026-12-17T03:20:35.970Z, and was verified **archived** at 2026-12-17T00:41:18.557Z, after
+SHA/length-verified unique evidence backcopy. Stop receipt: `stop_591896af73027066`.
+Independent detached watchdog actually joined with both EOFs and no surviving
+process. No foreign box was acted on.
+
+Authentic perf-suite status is unchanged: Classic still has only its historical
+`game-preparation` recipe (SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`);
+HD has no perf-suite directory. These qualified run-local replays and CPU-negative
+measurements do not silently promote either suite. Recovery recipes and exact Git
+plus relevant binary diffs/new-file patches remain with the run; no binary or run
+artifact is committed.

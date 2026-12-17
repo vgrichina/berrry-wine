@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "task": "DIABLO-OBSERVER-FIX6940",
+  "status": "verified-fresh-snapshot; active-WARP-blocked",
+  "runDirectory": "scratch/runs/diablo-observer-fix-20261217T6940",
+  "retainedDirectory": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217",
+  "source": {
+    "canonicalGit": "f5aae6eddd8add911cf757f2a5463d1c13bcf28c",
+    "overlay": [
+      {
+        "path": "tools/wasm-replay/observe-state.cjs",
+        "bytes": 2641,
+        "sha256": "9c05af05a3547f962bfc9223b380bb8468e29f720a20c938cb6294fbba57e6bf"
+      },
+      {
+        "path": "test/test-wasm-replay-observer-state.js",
+        "bytes": 4103,
+        "sha256": "a0c68a8301df889b8789c637fffe662e5840de9148291de498cc18f7db2fc7bc"
+      },
+      {
+        "path": "test/helpers/wasm-replay-observer-state.cjs",
+        "bytes": 3201,
+        "sha256": "79de9c5db8467910a6c26f766c622faa0510937a0d951ad87ade6998828b3c0e"
+      }
+    ],
+    "selection": "scratch/runs/diablo-observer-fix-20261217T6940/source-view.cjs",
+    "foreignWIPInherited": false,
+    "node": "v24.22.1",
+    "module": {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/module.wasm",
+      "bytes": 2871576,
+      "sha256": "4193db7f421ae12754bcbaaa07f3e6a255ee1bfab96feeb01cebecb2e42111f5"
+    },
+    "facts": {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/module.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "ed7229a1286fd3a19b88be784640be50dbd3ea49b026ae2d48d82e671828a661"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/current-wrapper-fixture-proof.json",
+      "bytes": 2574999,
+      "sha256": "bbf3f3975ca54b23984b673b44cb8f3b13ee7d2c0cbf1d26cc2f00f63d14737b"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/fresh-gameplay.wasnap",
+      "bytes": 16094269,
+      "sha256": "b6aaa27468b498cc1c466fb8d9fd54b8c0006a54117c7df39ba22d09d3febeb5"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/fresh-town.png",
+      "bytes": 609747,
+      "sha256": "cc7e78b3affd6666ef9982f5df6f1ba465321a3b7127243b05d91c09f296f692"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/module.wasm",
+      "bytes": 2871576,
+      "sha256": "4193db7f421ae12754bcbaaa07f3e6a255ee1bfab96feeb01cebecb2e42111f5"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/module.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "ed7229a1286fd3a19b88be784640be50dbd3ea49b026ae2d48d82e671828a661"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/recipe.json",
+      "bytes": 1491,
+      "sha256": "201f0377568e5c3ce2f6fc5bc5a9b594a799897c02b68e4009d821aff7b52314"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/snapshot-native-work.json",
+      "bytes": 17555,
+      "sha256": "018dcafdc3c972929bc6ce366ed5489f78e5d58dbeafbc218f864c06df18f952"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/verdict.json",
+      "bytes": 1376,
+      "sha256": "0a61d40c4b84595ae7c25545c4fc3313c531dea23c7811918c998823a4f4c4bf"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/verified.wasnap",
+      "bytes": 16094501,
+      "sha256": "9ff87ad5e2bdfd265d6883e8d225d374c505887e51a4e8a156c0f9545351565b"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/walk-end.png",
+      "bytes": 607984,
+      "sha256": "c355ec442302689002a08d1dc8b9eb68915d88a3530f9711c1f5b2a1e60617ee"
+    },
+    {
+      "path": "scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/window-plan.json",
+      "bytes": 1075,
+      "sha256": "a5addb183e8a785a38e1c268fd2ce1a1dd44dd98202bc4955a5b4b7b9203eb71"
+    }
+  ],
+  "inputs": [
+    {
+      "file": "test/binaries/candidates/diablo/DIABLO.EXE",
+      "bytes": 58586610,
+      "sha256": "656a2d4be482d57300f09eaa95db1c8e820590140181e98eae71299950c239a2"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/DIABLO.TXT",
+      "bytes": 848,
+      "sha256": "f6a326015986968e0c49d8da996a503fc3be70c54ff3efa4253da98dde827487"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/DIABDEMO.EXE",
+      "bytes": 835584,
+      "sha256": "a3fa860165b4fe1add7b89f46173328e33b251087e7b240268f62c13fab0c872"
+    },
+    {
+      "file": "test/binaries/candidates/diablo/STORM.DLL",
+      "bytes": 157696,
+      "sha256": "19b6fd07a3ce20e0ff7aa8ef1f37f3f8e3589bae74f25412277fc6f30f3d0f7e"
+    }
+  ],
+  "route": {
+    "app": "diablo_demo",
+    "snapshotRequested": 3100,
+    "snapshotSlide": 20,
+    "endpoint": 3280,
+    "input": "3100:mousemove:450:240,3100:mousedown:450:240,3105:mouseup:450:240,3140:mousemove:520:280,3140:mousedown:520:280,3145:mouseup:520:280,3180:mousemove:400:300,3180:mousedown:400:300,3185:mouseup:400:300,3220:mousemove:280:260,3220:mousedown:280:260,3225:mouseup:280:260",
+    "branchClockFromBoot": true,
+    "clock": "batch",
+    "tickMillisecondsPerBatch": 50,
+    "interpretation": "branch charging is fingerprinted independently from legacy batch guest-time source",
+    "sync": "all",
+    "cpuMilliseconds": null,
+    "fps": null,
+    "chosenAt": "2026-12-17T00:25:34.340Z",
+    "task": "6940",
+    "route": "Fresh New Game -> Warrior -> GAL, ordinary control-frozen input; then four balanced walking clicks in Tristram at 3100/3140/3180/3220; original endpoint 3280",
+    "nativeObservation": [
+      "trace-input-dispatch",
+      "trace-api-counts",
+      "host-census=1000000000",
+      "WARP raw crossings and boundary presentation getters",
+      "maintained HOST/GPS endpoint parts"
+    ]
+  },
+  "verification": {
+    "verdict": {
+      "path": "scratch/runs/diablo-observer-fix-20261217T6940/verify-fresh/verdict.json",
+      "bytes": 1376,
+      "sha256": "0a61d40c4b84595ae7c25545c4fc3313c531dea23c7811918c998823a4f4c4bf"
+    },
+    "scope": "three actual instances, full512MiB and all saved mutable globals/HOST, not an all-global WARP verdict",
+    "actualSave": 3100,
+    "endpoint": 3280,
+    "rawCrossings": 26006
+  },
+  "nativeWork": {
+    "path": "scratch/runs/diablo-observer-fix-20261217T6940/snapshot-native-work.json",
+    "delta": {
+      "batches": 180,
+      "apiCount": 3016,
+      "blocks": [
+        25095099,
+        5040,
+        3453213
+      ],
+      "presentations": [
+        161,
+        0,
+        0
+      ]
+    },
+    "scope": "maintained snapshot continuation only"
+  },
+  "blocker": {
+    "phase": "capture setup before recorder/guest creation",
+    "error": "observer: global 0 has no export",
+    "allGlobals": 7003,
+    "mutableGlobals": 5151,
+    "unexportedImmutableGlobals": 1852,
+    "wrapperSHA256": "398dd97e66a36e49a1d41eb21f69d951f1b033d0fec76e14e51ac5b98715a7d2",
+    "proof": {
+      "path": "scratch/runs/diablo-observer-fix-20261217T6940/current-wrapper-fixture-proof.json",
+      "bytes": 2574999,
+      "sha256": "bbf3f3975ca54b23984b673b44cb8f3b13ee7d2c0cbf1d26cc2f00f63d14737b"
+    },
+    "captureClosed": true,
+    "retried": false,
+    "warp": null,
+    "originalSTART_MARK_END": null
+  },
+  "prerequisites": {
+    "unit": "scratch/runs/diablo-observer-fix-20261217T6940/unit-immutable.stdout.log",
+    "unitDiscovery": "tools/test-tiers.js unit includes test-wasm-replay-observer-state.js; canonical build gates passed",
+    "endpointChecks": 51,
+    "full512": "scratch/runs/diablo-observer-fix-20261217T6940/observer-prerequisites-pass.json",
+    "lifecycle": "scratch/runs/diablo-observer-fix-20261217T6940/lifecycle-controls-pass.json",
+    "finalNode24FlockBuild": "scratch/runs/diablo-observer-fix-20261217T6940/build-final-pass.json"
+  },
+  "recovery": {
+    "sourceArchive": "Git plus explicit owned-file pins/patches; no source tree copy",
+    "build": [
+      "Use the retained lazy canonical source view pinned to the stated Git commit, with only the three overlay files above.",
+      "Run Node24 flock /tmp/wine-build.lock bash tools/build.sh under the retained ALL3 scope; build-final.cjs records the exact command and module identity."
+    ],
+    "snapshotPreparation": {
+      "bootScript": "scratch/runs/diablo-observer-fix-20261217T6940/boot.cjs",
+      "bootCommand": "scratch/runs/diablo-observer-fix-20261217T6940/boot-command.json",
+      "bootJob": "scratch/runs/diablo-observer-fix-20261217T6940/boot.job.json",
+      "inputReceipts": "scratch/runs/diablo-observer-fix-20261217T6940/boot-commands.jsonl",
+      "snapshotVerifier": "scratch/runs/diablo-observer-fix-20261217T6940/verify-fresh.cjs",
+      "verifierCommand": "scratch/runs/diablo-observer-fix-20261217T6940/verify-fresh-command.json",
+      "verifierJob": "scratch/runs/diablo-observer-fix-20261217T6940/verify-fresh.job.json",
+      "warning": "These are recovery records of the completed authorized route, not authorization to retry a closed original scope."
+    },
+    "capture": {
+      "script": "scratch/runs/diablo-observer-fix-20261217T6940/capture-fresh.cjs",
+      "job": "scratch/runs/diablo-observer-fix-20261217T6940/capture-fresh.job.json",
+      "outcome": "closed negative, no WARP; no unchanged retry"
+    },
+    "recipe": "recipe.json in retained capsule lists unique snapshots, module and selected PNGs; hashes above verify recovery"
+  },
+  "historical": {
+    "unchanged": "scratch/runs/diablo-observer-fix-20261217T6940/historical-preservation-after.json",
+    "old6288Sender": "UNKNOWN",
+    "qualificationTransferred": false,
+    "legacyAudit": "scratch/runs/diablo-observer-fix-20261217T6940/legacy6276-6288-preservation.json",
+    "legacyAuditMeaning": "Present files match hashes; observed absent old retention files are listed without reconstruction. Historical paths were read only."
+  },
+  "cpuMilliseconds": null,
+  "fps": null,
+  "gateSweepEligible": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
