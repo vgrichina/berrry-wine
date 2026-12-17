@@ -17,7 +17,19 @@ if(out)fs.mkdirSync(root); // NEW only; preserve every historical failure.
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 let checks=0;
 function test(name,fn){fn();checks++;console.log('PASS '+name);}
-const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2));
+const replace=(file,bytes)=>{const tmp=file+'.new-'+crypto.randomUUID();fs.writeFileSync(tmp,bytes,{flag:'wx'});fs.renameSync(tmp,file);};
+const write=(file,value)=>replace(file,JSON.stringify(value,null,2));
+const snapshotDonors=new Map();
+function snapshotWrite(file,chunks){
+  F.writeSnapshot(file,chunks);
+  // Storage reuse only, after the full writer closed. All equality checks
+  // below still parse/read the exact independent bytes from their own path.
+  const bytes=fs.readFileSync(file),key=bytes.length+':'+hash(bytes),donor=snapshotDonors.get(key);
+  if(donor&&fs.existsSync(donor)&&fs.readFileSync(donor).equals(bytes)){
+    const tmp=file+'.same-'+crypto.randomUUID();fs.linkSync(donor,tmp);fs.renameSync(tmp,file);
+    assert(fs.readFileSync(file).equals(bytes));
+  }else snapshotDonors.set(key,file);
+}
 const pin=(base,name)=>({path:name,sha256:hash(fs.readFileSync(path.join(base,name)))});
 if(process.argv.includes('--empty-midi')) {
   try {emptyMidiMain();}finally{if(!out)fs.rmSync(root,{recursive:true,force:true});}
@@ -57,7 +69,7 @@ function saveSnapshot(dir,b,memory,inst){
   const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch:b,moduleSha:hash(base),gexport:1,schema:codec.digest(hostParts.map(p=>[p.id,p.version])),parts:hostParts.map(p=>p.id),instances,fingerprint:['SYNTHETIC TWO INSTANCE ONLY']}))},
     {tag:'MEMM',data:saved.memory},{tag:'GLOB',data:Buffer.from(JSON.stringify(saved.globals))}];
   for(const p of hostParts){const enc=codec.encode(p.id==='clock'?clock:{scheduledInputs:[],heldKeys:[]});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
-  const file=path.join(dir,b===2?'start.wasnap':'end.wasnap');F.writeSnapshot(file,chunks);return {file,saved};
+  const file=path.join(dir,b===2?'start.wasnap':'end.wasnap');snapshotWrite(file,chunks);return {file,saved};
 }
 function originalExecution(mode,dir,transient=null,optimized=true,blockCrossings=false) {
   fs.mkdirSync(dir);const memory=new Native.Memory({initial:2,maximum:2,shared:true}),bytes=new Uint8Array(memory.buffer),inst=[];
@@ -111,6 +123,17 @@ function fixture(){
   const dir=path.join(root,'fixture');fs.mkdirSync(dir);
   const raw=originalExecution('raw',path.join(root,'raw-original'));
   const original=originalExecution('observe',path.join(root,'observed-original'));
+  test('compact original evidence preserves complete live proof and cannot grant recovered authority',()=>{
+    const P=require('../tools/perf-proof-storage.cjs'),directory=path.join(root,'compact-evidence');
+    O.writeEvidence(directory,original.observation,{compact:true});
+    const disk=P.read(path.join(directory,'original.json.gz'));
+    assert.deepEqual(disk,original.observation);O.authenticate(original.observation);
+    assert.throws(()=>O.authenticate(disk),/live original/);
+    const receipt=JSON.parse(fs.readFileSync(path.join(directory,'original.json.gz.recovery.json')));
+    assert.equal(receipt.plainBytes,Buffer.byteLength(JSON.stringify(disk)+'\n'));
+    assert.equal(receipt.plainSha256,hash(Buffer.from(JSON.stringify(disk)+'\n')));
+    assert.equal(receipt.source.sha256,hash(fs.readFileSync(receipt.source.path)));
+  });
   const recorded=originalExecution('record',path.join(root,'recorded-original'));
   const unoptimized=originalExecution('observe',path.join(root,'unoptimized-original'),null,false);
   for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(original.observation[key],unoptimized.observation[key]);
@@ -169,7 +192,7 @@ function fixture(){
     const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch:b,moduleSha:hash(base),gexport:1,schema,parts:hostParts.map(p=>p.id),instances,fingerprint:['SYNTHETIC TWO INSTANCE ONLY']}))},
       {tag:'MEMM',data:original.saved[n].memory},{tag:'GLOB',data:Buffer.from(JSON.stringify(original.saved[n].globals))}];
     for(const p of hostParts){const enc=codec.encode(p.id==='clock'?clock:{scheduledInputs:[],heldKeys:[]});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
-    F.writeSnapshot(path.join(dir,n?'end.wasnap':'start.wasnap'),chunks);
+    snapshotWrite(path.join(dir,n?'end.wasnap':'start.wasnap'),chunks);
   }
   const parsed=C.audit(path.join(dir,'window.warp.gz'),wasm,65536), work={startBatch:2,endBatch:4,replayCalls:4,guestMilliseconds:10000,presentedFrames:4,guestClock:'virtual',presentSource:'presentation-events'};
   const originalObservation={schemaVersion:1,kind:'original-full-state-observation',inputSha256:pin(dir,'input.json').sha256,...original.observation};
@@ -193,7 +216,9 @@ function fixture(){
 }
 let mutation=0;
 function fresh(f,edit){const d=path.join(root,'mutation-'+mutation++);fs.mkdirSync(d);const dir=path.join(d,'fixture');fs.mkdirSync(dir);
-  for(const n of fs.readdirSync(f.dir))fs.copyFileSync(path.join(f.dir,n),path.join(dir,n));
+  // Immutable fixture inputs are shared. Every mutation below replaces its
+  // own pathname atomically, so no write can modify the donor or another case.
+  for(const n of fs.readdirSync(f.dir))fs.linkSync(path.join(f.dir,n),path.join(dir,n));
   const r=JSON.parse(fs.readFileSync(path.join(dir,'recipe.json'))),e=JSON.parse(fs.readFileSync(path.join(dir,'capture.json'))),q=structuredClone(f.request);q.recipeDirectory=dir;
   const api={dir,r,e,q,edit(name,fn){const file=path.join(dir,name),v=JSON.parse(fs.readFileSync(file));fn(v);write(file,v);
     for(const x of e.logs)if(x.path===name)x.sha256=pin(dir,name).sha256;
@@ -205,6 +230,13 @@ function fresh(f,edit){const d=path.join(root,'mutation-'+mutation++);fs.mkdirSy
 async function main(){
   for(const n of [0,1,55,56,63,64,65,257,131072])test('portable SHA256 byte length '+n,()=>{const b=Buffer.alloc(n);for(let i=0;i<n;i++)b[i]=(i*73+19)&255;assert.equal(C.portableSha(b),hash(b));});
   const f=fixture();
+  test('compressed original request consumes identical complete proof and retains its exact pin',()=>{
+    const request=fresh(f,a=>{
+      const file=path.join(a.dir,'original.json.gz');require('../tools/perf-proof-storage.cjs').write(file,f.originalObservation);
+      const compressed=pin(a.dir,'original.json.gz');a.e.logs=a.e.logs.map(p=>p.path==='original.json'?compressed:p);a.q.originalObservation=compressed;
+    });
+    const inputs=C.loadRequest(request);assert.deepEqual(inputs.original,f.originalObservation);C.observeNode(inputs);
+  });
   test('valid multi-instance full memory/globals independent original execution',()=>{const i=C.loadRequest(f.request);C.observeNode(i);assert.equal(i.parsed.counts.insts,2);assert.ok(JSON.parse(fs.readFileSync(path.join(f.dir,'window.warp.gz.transport.json'))).segments.length>1);});
   for(const at of [0,1]){
     test('memory endpoint '+at,()=>assert.throws(()=>C.loadRequest(fresh(f,a=>a.edit('original.json',v=>{v.endpoints[at].memorySha256='0'.repeat(64);}))),/memory/));
@@ -214,7 +246,7 @@ async function main(){
     ['duration outside 8..12sec',a=>{a.r.work.guestMilliseconds=7999;},/integer/],
     ['valid-range duration tampering',a=>{a.r.work.guestMilliseconds=9000;},/duration/],
     ['presentation denominator tampering',a=>{a.r.work.presentedFrames++;},/denominator/],
-    ['input artifact tampering',a=>fs.writeFileSync(path.join(a.dir,'input.json'),'[1]'),/SHA-256/],
+    ['input artifact tampering',a=>replace(path.join(a.dir,'input.json'),'[1]'),/SHA-256/],
     ['input coverage tampering',a=>a.edit('original.json',v=>{v.inputCoverage.sha256='0'.repeat(64);}),/coverage/],
     ['evidence crossing tampering',a=>{a.e.replayWindow.counts.icalls++;},/audit/],
     ['marks tampering',a=>{a.e.replayWindow.lastMark++;},/audit/],
@@ -226,17 +258,17 @@ async function main(){
   ];
   for(const [name,edit,error] of changes)test(name,()=>assert.throws(()=>C.loadRequest(fresh(f,edit)),error));
   test('presentation instance omitted',()=>assert.throws(()=>C.loadRequest(fresh(f,a=>{
-    const file=path.join(a.dir,'boundaries.log');let text=fs.readFileSync(file,'utf8').replace(/,"T7":\{"frameEnds":0\}/,'');fs.writeFileSync(file,text);
+    const file=path.join(a.dir,'boundaries.log');let text=fs.readFileSync(file,'utf8').replace(/,"T7":\{"frameEnds":0\}/,'');replace(file,text);
     a.e.logs.find(p=>p.path==='boundaries.log').sha256=pin(a.dir,'boundaries.log').sha256;a.q.boundaryLog=pin(a.dir,'boundaries.log');
   })),/presentation/));
   for(const [name,change,error] of [
     ['missing segment',(m,p)=>fs.unlinkSync(p+'.s1'),/ENOENT/],
-    ['truncated segment',(m,p)=>{const s=m.segments.at(-1),file=s.index?p+'.s'+s.index:p;fs.truncateSync(file,s.gzipBytes-3);},/file size/],
+    ['truncated segment',(m,p)=>{const s=m.segments.at(-1),file=s.index?p+'.s'+s.index:p;replace(file,fs.readFileSync(file).subarray(0,s.gzipBytes-3));},/file size/],
     ['extra segment',(m,p)=>fs.writeFileSync(p+'.s'+m.segments.length,'extra'),/unmanifested/],
     ['extra nonconsecutive segment',(m,p)=>fs.writeFileSync(p+'.s999','extra'),/extra/],
     ['decoded digest',(m)=>{m.segments.at(-1).sha256='0'.repeat(64);},/decoded digest/],
     ['length cap',(m)=>{m.segments.at(-1).bytes=65540;},/size limit/],
-    ['chain link',(m,p)=>{const row=m.segments[1],file=p+'.s1',b=zlib.gunzipSync(fs.readFileSync(file));b.writeUInt32LE(99,4);const packed=zlib.gzipSync(b);fs.writeFileSync(file,packed);Object.assign(row,{sha256:hash(b),gzipSha256:hash(packed),gzipBytes:packed.length});},/linkage/],
+    ['chain link',(m,p)=>{const row=m.segments[1],file=p+'.s1',b=zlib.gunzipSync(fs.readFileSync(file));b.writeUInt32LE(99,4);const packed=zlib.gzipSync(b);replace(file,packed);Object.assign(row,{sha256:hash(b),gzipSha256:hash(packed),gzipBytes:packed.length});},/linkage/],
   ])test(name,()=>assert.throws(()=>C.loadRequest(fresh(f,a=>{
     const p=path.join(a.dir,'window.warp.gz'),file=p+'.transport.json',m=JSON.parse(fs.readFileSync(file));change(m,p);write(file,m);a.r.replayTransport.manifest=pin(a.dir,'window.warp.gz.transport.json');
   })),error));
@@ -255,9 +287,9 @@ async function main(){
     ['host schema',({registry})=>{registry.get('run-loop').version++;},/schema/],
     ['independent input',({input})=>fs.writeFileSync(input,'[1]'),/input.*source/],
     ['GDI unsupported',({bd})=>{if(bd.boundary)bd.boundary.presentation.gdiDisplay={changes:1};},/GDI unsupported/],
-    ['memory bank omitted',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),m=c.find(c=>c.tag==='MEMM'),copy=new WebAssembly.Memory({initial:2,maximum:2,shared:true});W.restoreMemory(copy,m.data);new Uint8Array(copy.buffer)[copy.buffer.byteLength-1]=0;m.data=W.saveMemory(copy).data;F.writeSnapshot(snap.file,c);}},/memory/],
-    ['HOST version',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),p=c.find(c=>c.tag==='HOST'&&c.id==='run-loop'),z=p.data.indexOf(0);p.data=Buffer.concat([Buffer.from('{"v":9}\0'),p.data.subarray(z+1)]);F.writeSnapshot(snap.file,c);}},/version/],
-    ['global omitted',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),g=c.find(c=>c.tag==='GLOB');const v=JSON.parse(g.data);v[1].pop();g.data=Buffer.from(JSON.stringify(v));F.writeSnapshot(snap.file,c);}},/global/],
+    ['memory bank omitted',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),m=c.find(c=>c.tag==='MEMM'),copy=new WebAssembly.Memory({initial:2,maximum:2,shared:true});W.restoreMemory(copy,m.data);new Uint8Array(copy.buffer)[copy.buffer.byteLength-1]=0;m.data=W.saveMemory(copy).data;snapshotWrite(snap.file,c);}},/memory/],
+    ['HOST version',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),p=c.find(c=>c.tag==='HOST'&&c.id==='run-loop'),z=p.data.indexOf(0);p.data=Buffer.concat([Buffer.from('{"v":9}\0'),p.data.subarray(z+1)]);snapshotWrite(snap.file,c);}},/version/],
+    ['global omitted',({snap})=>{if(snap){const c=F.readSnapshot(snap.file),g=c.find(c=>c.tag==='GLOB');const v=JSON.parse(g.data);v[1].pop();g.data=Buffer.from(JSON.stringify(v));snapshotWrite(snap.file,c);}},/global/],
   ])test('LIVE original refuses '+name,()=>assert.throws(()=>originalExecution('observe',path.join(root,'negative-'+mutation++),{edit}),error));
   for(const key of ['missingMark','duplicateMark'])test('LIVE original refuses '+key,()=>assert.throws(()=>originalExecution('observe',path.join(root,'negative-'+mutation++),{[key]:true}),/loop top/));
   for(const delta of [-2,2,-1])test('original crossing missing/duplicate/truncated '+delta,()=>assert.throws(()=>C.loadRequest(fresh(f,a=>a.edit('original.json',v=>{v.crossings.events+=delta;}))),/crossings/));
@@ -385,7 +417,7 @@ function emptyMidiMain(){
         const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch,moduleSha:hash(base),gexport:1,schema:codec.digest(parts.map(p=>[p.id,p.version])),parts:parts.map(p=>p.id),instances:identities,fingerprint:['EMPTY MIDI FIXTURE']}))},
           {tag:'MEMM',data:W.saveMemory(memory).data},{tag:'GLOB',data:Buffer.from(JSON.stringify(W.saveGlobals(inst.map(x=>x.exports),gl)))}];
         parts.forEach((p,i)=>{const enc=codec.encode(i?hostValues[i]:clock);chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(enc.json,enc.blobs)])});});
-        snapshot=dir+'/'+batch+'.wasnap';F.writeSnapshot(snapshot,chunks);
+        snapshot=dir+'/'+batch+'.wasnap';snapshotWrite(snapshot,chunks);
         boundary={batch,guestMilliseconds:(batch-1)*5000,presentation:{guestMs:(batch-1)*5000,logical:null,
           rows:{main:{frameEnds:batch===2?0:calls},T7:{frameEnds:batch===2?0:calls}}}};
       }
@@ -518,7 +550,7 @@ async function interpreterMain(){
       const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch,moduleSha:hash(base),gexport:1,schema:codec.digest(actualParts.map(p=>[p.id,p.version])),parts:actualParts.map(p=>p.id),instances:identities,fingerprint:['AUTHORED PE TEST DATA ONLY']}))},
         {tag:'MEMM',data:W.saveMemory(memory).data},{tag:'GLOB',data:Buffer.from(JSON.stringify(W.saveGlobals(raw,baseGl)))}];
       for(const p of actualParts){const enc=p.id==='clock'?codec.encode(c):gdiMode?registry.get(p.id).save():codec.encode({authoredFixture:true});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
-      const file=path.join(dir,batch===2?'start.wasnap':'end.wasnap');F.writeSnapshot(file,chunks);snapshots.push(file);
+      const file=path.join(dir,batch===2?'start.wasnap':'end.wasnap');snapshotWrite(file,chunks);snapshots.push(file);
       const p=QPresent();const b={batch,guestMilliseconds:(batch-1)*10000,presentation:{guestMs:(batch-1)*10000,logical:null,rows:{main:{frameEnds:p[0]},T7:{frameEnds:p[1]}}}};
       if(bridge)bridge.boundary({batch,snapshot:file,boundary:b});if(recorder)recorder.mark(1,batch);
     }
@@ -598,9 +630,9 @@ async function interpreterMain(){
       ['input drift',a=>a.replace('original/input.json',Buffer.from('[1]\n')),/input identity/],
       ['original event forgery with new disk hashes',a=>{const o=structuredClone(originalObservation);o.producer.gdi.events[0].changed=false;a.replace(names.originalObservation,Buffer.from(JSON.stringify(o)));},/capability/],
       ['missing original evidence pin',a=>a.e.logs.pop(),/pin/],
-      ['missing full global',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.tag==='GLOB'),v=JSON.parse(c.data);v[1].pop();c.data=Buffer.from(JSON.stringify(v));const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/global/],
-      ['missing host part',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)).filter(c=>c.id!=='gdi');const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/host[ -]part/],
-      ['canonical renderer drift with matching cursor',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.id==='renderer'),z=c.data.indexOf(0),enc=F.decodeHost(c.data.subarray(z+1));enc.json.$o._nextZ++;c.data=Buffer.concat([c.data.subarray(0,z+1),F.encodeHost(enc.json,enc.blobs)]);const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/renderer endpoint/],
+      ['missing full global',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.tag==='GLOB'),v=JSON.parse(c.data);v[1].pop();c.data=Buffer.from(JSON.stringify(v));const file=path.join(a.dir,'new-snapshot.wasnap');snapshotWrite(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/global/],
+      ['missing host part',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)).filter(c=>c.id!=='gdi');const file=path.join(a.dir,'new-snapshot.wasnap');snapshotWrite(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/host[ -]part/],
+      ['canonical renderer drift with matching cursor',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.id==='renderer'),z=c.data.indexOf(0),enc=F.decodeHost(c.data.subarray(z+1));enc.json.$o._nextZ++;c.data=Buffer.concat([c.data.subarray(0,z+1),F.encodeHost(enc.json,enc.blobs)]);const file=path.join(a.dir,'new-snapshot.wasnap');snapshotWrite(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/renderer endpoint/],
     ])test('actual GDI request refuses '+name,()=>{assert.throws(()=>G.loadRequest(variant(edit),originalObservation),error);if(global.gc)global.gc();});
     test('modified live original capability refuses then exact original remains valid',()=>{
       originalObservation.producer.gdi.events[0].changed=!originalObservation.producer.gdi.events[0].changed;

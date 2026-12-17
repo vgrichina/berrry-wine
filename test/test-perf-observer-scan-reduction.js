@@ -56,5 +56,5 @@ assert.notEqual(fused.proof.crossings.sha256,observe(true,false).proof.crossings
 // This discovered entry also exercises the actual adapter, independent WARP
 // coverage audit, intermediate MARK writes and reverted all-instance globals.
 const child=cp.spawnSync(process.execPath,[path.join(__dirname,'perf-original-observer.cjs')],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024});
-assert.equal(child.status,0,child.stdout+'\n'+child.stderr);assert.match(child.stdout,/"checks":108/);checks++;
-console.log(JSON.stringify({checks,adapterChecks:108,sameBoundaryScanFusion:true,unknownAliasReentryTrap:true,cpu:null}));
+assert.equal(child.status,0,child.stdout+'\n'+child.stderr);assert.match(child.stdout,/"checks":110/);checks++;
+console.log(JSON.stringify({checks,adapterChecks:110,sameBoundaryScanFusion:true,unknownAliasReentryTrap:true,cpu:null}));

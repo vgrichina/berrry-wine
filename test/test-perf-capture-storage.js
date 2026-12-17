@@ -1,0 +1,28 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{pipeline}=require('node:stream/promises'),{Readable}=require('node:stream');
+const B=require('../tools/perf-capture-storage.cjs');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'perf-capture-storage-')),peer=fs.mkdtempSync(path.join(os.tmpdir(),'perf-peer-storage-'));let g;
+(async()=>{
+ fs.writeFileSync(path.join(root,'one'),Buffer.alloc(4096));const before=B.allocated(root);fs.linkSync(path.join(root,'one'),path.join(root,'two'));assert.equal(B.allocated(root),before);
+ const cap=before+65536+8192;g=B.install({root,totalBytes:cap,reserveBytes:65536});
+ const peerFile=path.join(peer,'peer');fs.writeFileSync(peerFile,Buffer.alloc(20000));assert.equal(fs.statSync(peerFile).size,20000);
+ assert.throws(()=>fs.writeFileSync(path.join(root,'oversize'),Buffer.alloc(10000)),/TOTAL/);assert(!fs.existsSync(path.join(root,'oversize')));
+ const fd=fs.openSync(path.join(root,'fd'),'wx');assert.throws(()=>fs.writeFileSync(fd,Buffer.alloc(10000)),/TOTAL/);assert.throws(()=>fs.writeSync(fd,Buffer.alloc(10000)),/TOTAL/);fs.closeSync(fd);
+ await assert.rejects(pipeline(Readable.from([Buffer.alloc(10000)]),fs.createWriteStream(path.join(root,'stream'))),/TOTAL/);
+ fs.writeFileSync(path.join(root,'small'),Buffer.alloc(100));assert(B.allocated(root)<=cap);
+ g.uninstall();g=null;
+ const closed=path.join(root,'closed');fs.mkdirSync(closed);fs.writeFileSync(path.join(closed,'proof'),Buffer.alloc(4096));
+ fs.linkSync(path.join(closed,'proof'),path.join(root,'alias'));
+ const actual=B.allocated(root);g=B.install({root,totalBytes:2*1024*1024,reserveBytes:65536,frozenDirectories:[closed]});
+ assert.equal(g.budget.admit().actualAllocated,actual);
+ assert.throws(()=>fs.writeFileSync(path.join(closed,'proof'),'mutation'),/frozen/);
+ assert.throws(()=>fs.appendFileSync(path.join(root,'alias'),'mutation'),/frozen/);
+ assert.throws(()=>fs.rmSync(closed,{recursive:true}),/frozen/);
+ assert.throws(()=>fs.rmSync(root,{recursive:true}),/frozen/);
+ fs.writeFileSync(path.join(root,'fresh'),'new');assert.equal(g.budget.admit().actualAllocated,B.allocated(root));
+ g.uninstall();g=null;
+ assert.throws(()=>B.budget({root,totalBytes:2*1024*1024,minimumFreeBytes:Number.MAX_SAFE_INTEGER,reserveBytes:65536}).admit(),/disk floor/);
+ fs.symlinkSync(peerFile,path.join(root,'escape'));assert.throws(()=>B.allocated(root),/symlink/);fs.unlinkSync(path.join(root,'escape'));
+ const T=require('../tools/test-tiers.js');assert(T.discoverTests().includes('test/test-perf-capture-storage.js'));assert.equal(T.conventionTier('test-perf-capture-storage.js'),'unit');
+ console.log('PASS TOTAL allocated retained/transient guard, immutable hardlink credit, sync/fd/stream writes, peer preservation, floor/symlink controls and UNIT discovery');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{g?.uninstall();fs.rmSync(root,{recursive:true,force:true});fs.rmSync(peer,{recursive:true,force:true});});

@@ -8,6 +8,7 @@ const C=require('./perf-compressed-endpoint-consumer.cjs');
 const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
 const W=require('../lib/snapshot/wasm-state.js'),Q=require('./perf-crossbuild-qualify.cjs');
 const codec=require('../lib/snapshot/codec.js');
+const proofStorage=require('./perf-proof-storage.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
@@ -35,7 +36,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(gl.length&&gl.every(g=>[0x7f,0x7e,0x7d,0x7c].includes(g.type)),'unsupported mutable global type');
   const inputPin=pin(input),sources=sourceFiles.map(pin);
   const toolFiles=[__filename,require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
-    require.resolve('./perf-active-window.cjs'),
+    require.resolve('./perf-active-window.cjs'),require.resolve('./perf-proof-storage.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
@@ -233,12 +234,17 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   }
   return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,release,get state(){return state;}};
 }
-function writeEvidence(directory,observation){
+function writeEvidence(directory,observation,{compact=false}={}){
   check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation))&&observation?.producer?.mode==='live-original-import-export-hooks-v1','original adapter output required');
   fs.mkdirSync(directory); // NEW only. Never upgrade historical evidence.
-  const files={'original.json':observation,'host-schema.json':observation.producer.hostSchema,
+  const files={[compact?'original.json.gz':'original.json']:observation,'host-schema.json':observation.producer.hostSchema,
     'source.json':observation.producer.sources.map(p=>({path:path.relative(path.resolve(__dirname,'..'),p.path),sha256:p.sha256}))};
-  for(const [name,value] of Object.entries(files)){const fd=fs.openSync(path.join(directory,name),'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+  let recovery=null;
+  for(const [name,value] of Object.entries(files)){
+    if(name.endsWith('.gz')){const receipt=proofStorage.write(path.join(directory,name),value);recovery={schemaVersion:1,kind:'exact-proof-gzip',source:pin(path.join(directory,name)),...receipt};continue;}
+    const fd=fs.openSync(path.join(directory,name),'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+  if(recovery){const name='original.json.gz.recovery.json';files[name]=recovery;const fd=fs.openSync(path.join(directory,name),'wx');
+    try{fs.writeFileSync(fd,JSON.stringify(recovery)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
   const file=path.join(directory,'boundaries.log'),fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,observation.producer.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   const directoryFd=fs.openSync(directory,'r');try{fs.fsyncSync(directoryFd);}finally{fs.closeSync(directoryFd);}
   return Object.fromEntries([...Object.keys(files),'boundaries.log'].map(n=>[n,{path:n,sha256:sha(fs.readFileSync(path.join(directory,n)))}]));
