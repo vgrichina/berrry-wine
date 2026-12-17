@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "kind": "current-source-regression-partial-corpus",
+  "task": "UT348-CURRENT-MAIN-REGRESSION7256",
+  "status": "partial",
+  "source": "e57e15336113eff290ac24647f1652ac94b80868",
+  "foreignWIPExcluded": true,
+  "sourceOverlays": [],
+  "freshCanonicalWATX": true,
+  "modules": {
+    "pass": true,
+    "canonicalSHA256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6",
+    "namedSHA256": "225c6d8279a5e95b89492ebf487bad873df234c769fa3c255a17bbc568abcb7d",
+    "exactExceptNameSection": true,
+    "scope": "Every original executable/data/global/export/region custom section byte retained; names emitted by actual current compiler, never added to historical module."
+  },
+  "old7136ModuleSubstituted": false,
+  "frames": [
+    {
+      "renderer": "d3d",
+      "comparison": {
+        "route": "d3d",
+        "pass": true,
+        "rows": [
+          {
+            "batch": 600,
+            "reference": "/home/user/wine-assembly/scratch/perf-suite/ut348_demo/corpus-7136-20261217/d3d-null/suite/ut348_demo/proof/paired-software-start.png",
+            "current": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d/verify600/R.png",
+            "referenceSHA256": "8a2ee3b877bc9c9d913befa53e5009bdd21f268b8ea807e1392fae1b6a5eaefa",
+            "currentSHA256": "8a2ee3b877bc9c9d913befa53e5009bdd21f268b8ea807e1392fae1b6a5eaefa",
+            "bytesExact": true,
+            "pixelsExact": true,
+            "changedPixels": 0,
+            "maxChannelDifference": 0,
+            "totalAbsoluteChannelDifference": 0
+          },
+          {
+            "batch": 1200,
+            "reference": "/home/user/wine-assembly/scratch/perf-suite/ut348_demo/corpus-7136-20261217/d3d-null/suite/ut348_demo/proof/paired-software-end.png",
+            "current": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d/verify600/A.png",
+            "referenceSHA256": "7717ab3a0ed59c87e1f201aefa7c96327a83bf46a6bd2635ca24cd45053113f7",
+            "currentSHA256": "7717ab3a0ed59c87e1f201aefa7c96327a83bf46a6bd2635ca24cd45053113f7",
+            "bytesExact": true,
+            "pixelsExact": true,
+            "changedPixels": 0,
+            "maxChannelDifference": 0,
+            "totalAbsoluteChannelDifference": 0
+          }
+        ],
+        "capturePath": "Same maintained --png direct-surface exit path as accepted7136; ctl.canvas images retained separately as caller diagnostics",
+        "historicalD3D580": "UNKNOWN original absent"
+      }
+    },
+    {
+      "renderer": "gl",
+      "comparison": {
+        "route": "gl",
+        "pass": true,
+        "rows": [
+          {
+            "batch": 600,
+            "reference": "/home/user/wine-assembly/scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo/proof/paired-software-start.png",
+            "current": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/gl/verify600/R.png",
+            "referenceSHA256": "02859d9be9351a1fc0069d80e72b294067cb3ed75a8e966dacb3382bc1ccf7cf",
+            "currentSHA256": "02859d9be9351a1fc0069d80e72b294067cb3ed75a8e966dacb3382bc1ccf7cf",
+            "bytesExact": true,
+            "pixelsExact": true,
+            "changedPixels": 0,
+            "maxChannelDifference": 0,
+            "totalAbsoluteChannelDifference": 0
+          },
+          {
+            "batch": 1200,
+            "reference": "/home/user/wine-assembly/scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo/proof/paired-software-end.png",
+            "current": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/gl/verify600/A.png",
+            "referenceSHA256": "2d7a304dd389b53900bc92090b985cd9ee6a1b9f0a19dd48e47ec46d59c796b8",
+            "currentSHA256": "2d7a304dd389b53900bc92090b985cd9ee6a1b9f0a19dd48e47ec46d59c796b8",
+            "bytesExact": true,
+            "pixelsExact": true,
+            "changedPixels": 0,
+            "maxChannelDifference": 0,
+            "totalAbsoluteChannelDifference": 0
+          }
+        ],
+        "capturePath": "Same maintained --png direct-surface exit path as accepted7136; ctl.canvas images retained separately as caller diagnostics",
+        "historicalD3D580": "UNKNOWN original absent"
+      }
+    }
+  ],
+  "d3d": {
+    "qualified": true,
+    "retainedDirectory": "scratch/perf-suite/ut348_demo/current-main-7256-20261217/d3d-null/suite/ut348_demo",
+    "recipe": "scratch/perf-suite/ut348_demo/current-main-7256-20261217/d3d-null/suite/ut348_demo/recipe.json",
+    "recovery": "scratch/perf-suite/ut348_demo/current-main-7256-20261217/d3d-null/suite/ut348_demo/recovery-files.json",
+    "work": {
+      "startBatch": 600,
+      "endBatch": 1200,
+      "replayCalls": 5650,
+      "guestMilliseconds": 32367,
+      "presentedFrames": 1052,
+      "guestClock": "virtual",
+      "presentSource": "presentation-events"
+    },
+    "artifacts": {
+      "input": {
+        "path": "input.txt",
+        "sha256": "6574403df4779bc82be0b18062def69b5004a9406e9f61816d402ab9baec1dca"
+      },
+      "snapshot": {
+        "path": "gameplay.wasnap",
+        "sha256": "ebe15c6ae3ac163a775844cd95a7c00c4f996f5e447affb848e4f94e805b63e9"
+      },
+      "wasm": {
+        "path": "module.wasm",
+        "sha256": "7712222ef9379cc58279ba2c648f8ab67052bbe376ce87543016195cc06b1fc1"
+      },
+      "replay": {
+        "path": "window.warp.gz",
+        "sha256": "ad6c1333582b697b81ccf5258780573ffd6395f4070bad5b035721b156989d26"
+      },
+      "manifest": {
+        "path": "window.warp.gz.transport.json",
+        "sha256": "8308ef96bbe901103343f0e490d89f5ac97e0df0af9bb4d93c8a01b33801eccc"
+      }
+    }
+  },
+  "gl": {
+    "qualified": false,
+    "status": "failed-unqualified",
+    "cause": "Required continuous2500MiB guard triggered at2481.0234375MiB; original killed, no qualified END/complete WARP.",
+    "proof": "scratch/runs/ut348-current-main-regression-20261217T7256/gl-original-failure.json",
+    "sha256": "ddfe923bd17092e5406811128d71c95d5504d00ae3b529b2f240318852b34023",
+    "retry": false
+  },
+  "responsibleLever": null,
+  "historicalD3D580": "Absent/UNKNOWN; no substitution",
+  "cpuMilliseconds": null,
+  "fps": null,
+  "productionCodeChanges": false,
+  "fullBuildClaim": false,
+  "parent": "Both broader coordinator rows remain open; GL current-source corpus row remains open.",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
