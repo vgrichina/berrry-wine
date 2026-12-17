@@ -890,3 +890,53 @@ The final custody review separately records a668ms peer handoff for the earlier
 focused unit scope: its3500ms retry loop lacked an explicit post-release cooldown.
 That scope does not earn fair3500ms compliance. No completed receipt/script is
 rewritten or CPU qualification inferred from its passing unit comparisons.
+
+## 2026-12-17 — CPU7148: fresh native C/V passes; no replay/CPU qualification
+
+Run: `scratch/runs/spelunky-cpu-20261217T7148/`. The same sole reachable6984
+CopyRecord continuation remains **unapplied and CPU-unqualified**. This work
+observes original guest behavior to implement the Windows98 emulator; no second
+candidate, generic CALL/RET/SEH/PIC edit or6948/V16 retry was attempted.
+
+Fresh HD control and candidate native A/C/R verification passes the original
+214550..240550/26000 window, batch1000/tick5, branch clock, stock0x666ffdb7 and
+original input. Canonical Git source
+`a2d614fdfeb45241f252b7acfd2e44579db073b1` includes recorder `ed3a520eb`, excludes
+foreign WIP and is compatible with the separately pinned6984 modules. This is a
+fresh boot/capture/restore proof, not reuse of CPU6984's failed partial HD scope.
+
+Both arms compare all512MiB and every7003 actual mutable/immutable global cell
+across three actual instances at START and actualEND, snapshot restore and
+roundtrip, original work, META, HOST/GPS and PNG. Complete physical shared-heap
+authority graphs have a checked identity bijection; their identity bytes are not
+asserted equal or rewritten. Actual A/C API sequences each match C/V byte for
+byte:2571386 bytes/89660 lines, SHA256
+`f8e97084badaa4e2bfa9c2a81a17b4c64b01ac5ca1c5424bf63a6dcaa7b6c7aa`.
+All24 actual Worker exits and24 awaited joins complete; outer exit0, both EOFs,
+no leaks. Correct ALL3 admission was07:50:29.399 UTC, release07:59:53.374;
+entry5237.75MiB/2293387264 bytes, fixed5800s bound, minimum sampled disk1872125952
+bytes above the unchanged1700000000-byte guard. The original CPU6984 HD
+partial remains permanently unqualified and is not a semantic/performance negative.
+
+The separate real outgoing SendMessageA/CopyRecord/vblank integration passes
+all178 actual crossings in its two-instance controlled caller, with full memory
+and actual raw cells including99 FP globals. Synthetic Node automatic LF/TF and
+forced V8/SM disassembly also complete; neither substitutes for actual HD game
+crossings or measured game tiers. Details and limits are in the Classic7148 note.
+
+Before any HD WARP was launched, the fresh Classic control recorder failed:
+inherited6860 `--replay-sync-exports=ranges-heavy` is unsupported by the canonical
+recorder. Exit1/BOTH_EOF/noLeaks and PID absence are preserved. Preflight checked
+source/module hashes but missed recorder command-grammar incompatibility. No
+START/MARK/actualEND WARP boundary was produced. The sole candidate stopped
+without retry or adoption; prepared dependent drivers were never executed.
+This setup failure supplies no candidate semantic or performance counterexample.
+
+Own closed duplicate envelopes/reports were compacted only after exact-byte
+recovery into new files and SHA checks. Raw control recovery bases and protected
+old inputs/modules remain; nested recipes are in `RECOVERY.md`. No maintained
+code or test changed and no new full build is claimed. Full two-game
+WARP/FULL/GHASH/FP99/every-original-crossing qualification, actual game Node tiers
+and quiet C/V/exact-byte-null CPU measurements remain missing. No HD<=1% claim
+is earned. No Boat box: ID/state/expiry/stop receipt null. The perf suite still
+has no HD entry; Classic remains historical `game-preparation`.

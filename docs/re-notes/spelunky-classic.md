@@ -4470,3 +4470,75 @@ Final custody review also finds a harness limitation: `scope.cjs` retries at
 focused unit scope admitted668ms after ROOT7088's recorded release. Exclusive
 ALL3/floors/deadlines held, but fair-handoff compliance is not earned for that
 scope. `handoff-custody-limitation.json` records it; no old receipt is rewritten.
+
+## 2026-12-17 — CPU7148: two-game native checks, recorder setup failure
+
+Run: `scratch/runs/spelunky-cpu-20261217T7148/`. The sole reachable CPU6984
+CopyRecord continuation remains **unapplied and CPU-unqualified**. This is
+Windows98 emulator compatibility/performance work; guest code, input and memory
+observations establish emulator behavior. No CPU6948/V16 retry, second candidate
+or generic CALL/RET, SEH or PIC change was attempted.
+
+Strict initial pull succeeded while preserving peer WIP. Transferred inputs and
+modules were checked against the sealed CPU6984 inventory; 238 media/bootstrap
+pins were streamed and verified. Git source `a2d614fdfeb45241f252b7acfd2e44579db073b1`
+includes canonical recorder `ed3a520eb`. Relevant compiler/WAT code matches the
+candidate base. Run-local source loading excludes foreign WIP. The original
+single CopyRecord fold and resolved470 `th_uop_enter` tail are unchanged.
+
+Fresh native control/candidate A/C/R checks pass the original Classic
+29400..29700/300 and HD214550..240550/26000 windows. Each game has 24 actual
+Worker exits and 24 awaited joins across both arms, normal exit0, both EOFs and
+no leaks. Comparisons cover complete512MiB and all7003 actual mutable/immutable
+global cells across four Classic or three HD instances at START and actualEND,
+restore/roundtrip snapshots, original work, GPS, PNG, META and HOST parts. Physical
+shared-heap identities are checked through the complete original authority graph
+bijection; their bytes are not asserted identical or rewritten. Actual A/C API
+sequences are byte-equal C/V: Classic222600 bytes/6367 lines per sequence;
+HD2571386 bytes/89660 lines. These are native snapshot/endpoint proofs, not
+WARP, MARK, FULL/GHASH or every-game-crossing acceptance.
+
+The missing SendMessage/vblank control now passes in scope: real x86
+SendMessageA yield10 from a second actual WASM instance, production cooperative
+routing, original CopyRecord WndProc, DirectDraw vblank park, two early reentries,
+completion and both context restorations. C/V compare six full512MiB/raw-global
+cuts and all178 actual import/export entry/return/throw events, reading every
+memory byte and all7002 cells including99 FP globals in both instances. The
+separate receiving control observes two positive live470 markers. This synthetic
+caller integration does not establish complete game crossing coverage.
+
+Ordinary Node24 automatic Liftoff/hot-TurboFan and forced V8/SM native disassembly
+were collected using a synthetic original CopyRecord caller. Helper sizes are
+9088→11776 (LF),13824→15424 (automatic TF),21056→22720 (forced V8) and5923→7537
+(SM); only SM's frame grows96→112 bytes. These observations are not actual game
+measured-tier or CPU results. The incremental queue has tested global
+peer-release3500ms and sampled ALL3-free3500ms admission, finite21600s deadlines,
+4500MiB/2100000000-byte floors (HD used2200000000 bytes) and continuous
+2500MiB/1700000000-byte guards. Old6984's668ms handoff remains invalid.
+
+The fresh Classic control recorder scope failed at08:03:02 UTC, exit1 with both
+EOFs, no leaks and all tracked PIDs subsequently absent. Its inherited6860
+command retained experimental `--replay-sync-exports=ranges-heavy`; the canonical
+recorder rejects that mode at `tools/wasm-replay/record.js:104`. Hash/source
+preflight missed this command-grammar incompatibility. No START, MARK or
+actualEND observation was produced. `capture-failure-disposition.json` pins the
+command, canonical source and original stderr. This is a setup failure, **not**
+a semantic or measured performance negative. The scope was closed without retry;
+dependent captures/replays and prepared v2 drivers were never launched.
+
+The earlier observer unit's unsigned-word expectation failure is retained;
+corrected signed-word and actual immutable-cell controls pass47 checks. An
+initial unadmitted queue was administratively retired to replace its costly
+whole-board reader, preserving its original deadline. CPU6984 failures, lost
+report limits and permanently unqualified partialHD remain unchanged. Only own
+closed duplicate outputs were losslessly archived after actual-new-file recovery
+and SHA/byte checks; protected old inputs/modules and raw control recovery bases
+remain. `RECOVERY.md` describes nested recovery dependencies.
+
+No maintained code/checker/test patch was applied, and no new full build was
+claimed. Full two-game WARP/FULL/GHASH/FP99/every-crossing qualification, actual
+game Node tiers and quiet interleaved C/V/exact-byte-null timing remain missing.
+No Boat box was created: ID/state/expiry/stop receipt are null. Classic's earned
+perf-suite status remains historical `game-preparation`, recipe SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+HD remains absent. No CPU gain or HD<=1% regression claim is earned.
