@@ -4754,6 +4754,24 @@ finite bounds, ALL3/floors and global+sampled3500ms handoff remain unchanged.
 Evidence, caller repairs, cleanup and recovery recipes stay ignored; result.json
 is written last. No quiet box: ID/state/expiry/stop receipt are null.
 
+### Main Worker slice target in the tutorial cave (2026-12-16)
+
+A muted isolated Playwright WebKit 26 run reached the tutorial cave with
+Threads and Apple GPU. In the same stationary room, four windows per arm
+counted 120–121 actual GM steps, alternating the stock 12 ms adaptive
+main Worker target with an 18 ms diagnostic target. The stock median
+was 29.79 GM steps/s (29.40–30.16), versus 29.86 (29.34–29.98) at 18 ms.
+The longer target reduced the median from 1.89 to 1.46 Worker slices per
+game step and reduced Worker round-trip overhead from 0.50 to 0.38 ms
+per step. The median main Worker interval was roughly 17.6 ms per step in
+both arms. All windows used `auto:pixels` and 6.86–7.76 one-minute load.
+Across the eight windows, `get_screen_size` and `get_window_rect` together
+charged 0.25 ms of main Worker RPC wait per GM step. No target change was
+made. This is an idle-room cadence diagnostic, with no active gameplay,
+high-load, real Safari, or CPU-replay qualification. Measurements and
+the browser-only scheduler probe are in
+`scratch/runs/20261216-spel-cadence/`.
+
 
 ### 2026-12-17 — CPU7280 binary memory effects and complete observer fallback
 
