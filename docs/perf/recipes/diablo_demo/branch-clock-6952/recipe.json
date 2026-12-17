@@ -220,5 +220,54 @@
   "cpuMilliseconds": null,
   "fps": null,
   "gateSweepPerformed": false,
-  "appDefaultsChanged": false
+  "appDefaultsChanged": false,
+  "followUp6976": {
+    "task": "DIABLO-UOPGATE6976",
+    "date": "2026-12-17",
+    "status": "UNQUALIFIED; unclassified semantic residuals; no PMU or gate adoption",
+    "canonicalSource": "876c5a4039ac2efc309bd71eb11b43ce90717585",
+    "publicationBuildRepair": "1ef245e65ef2a5797f0546cc2a80e5604140f5bf",
+    "originalModuleAndWrapperByteExact": true,
+    "originalStrictFULLAndGHASH": true,
+    "currentImporterAndActualCells": true,
+    "originalQualificationUnchanged": true,
+    "policy": {
+      "age": 524288,
+      "arenaMb": 12
+    },
+    "arms": [
+      "default",
+      "null",
+      "gate"
+    ],
+    "allOriginalWorkExact": true,
+    "defaultNullAllRawStateExact": true,
+    "gateEND": {
+      "unequalBytes": 1084446,
+      "unequalInstanceGlobals": 150,
+      "unclassifiedGlobals": [
+        "$op_index_n",
+        "$dbg_prev_eip",
+        "$dbg_prev2_eip",
+        "$flag_a",
+        "$flag_b",
+        "$ea_temp",
+        "$loop_selfloop_blocks",
+        "$tree_decl_uop",
+        "$tree_decl_uop_fn",
+        "$tree_decl_eip",
+        "$tu_fn"
+      ]
+    },
+    "PMUSamples": [],
+    "gateAdopted": false,
+    "box": {
+      "id": null,
+      "state": null,
+      "expiry": null,
+      "stopReceipt": null
+    },
+    "evidence": "scratch/runs/diablo-uopgate-20261217T6976",
+    "note": "docs/re-notes/diablo-uopgate-6976-20261217.md"
+  }
 }

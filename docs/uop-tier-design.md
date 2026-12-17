@@ -8889,6 +8889,33 @@ quiet PMU result, app gate or performance/FPS claim, and no bench box was
 created. [Recovery](perf/recipes/captain_claw_demo/current-main-6512/README.md)
 pins the current default input; historical 6396 evidence is not relabeled.
 
+### 51.7 Diablo current-source gate is unqualified (2026-12-17)
+
+[Diablo6976](re-notes/diablo-uopgate-6976-20261217.md) proves canonical module/layout
+identity, original6952 full512/all7003x3 strict FULL/GHASH replay, and current
+production-importer A/C/R plus actual-cell verification before one policy A/B.
+Fresh default, exact null and gate `{age:524288,arenaMb:12}` all retranslate the
+original branch-clock snapshot and perform 180 batches/1,432 run calls, blocks
+[25095099,5040,3453213], 161 main presents and 3,016 API calls. PNG, GPS and all
+21 actual HOST parts/blobs match across arms. Every Worker and process scope
+closes with awaited joins and BOTH_EOF.
+
+Default/null match all raw state. Gate differs at END in 1,084,446 bytes and 150
+instance/global values; eleven main globals remain outside the maintained
+translation classification, including previous callers, effective-address state,
+raw lazy-flag operands and compiler/loop temporaries. REGFILE/x87/XMM images match,
+but `$flag_a/$flag_b` are 1/1 versus 0/0. Three explicit age-policy returns also
+differ. GHASH includes 655,813 unequal bytes, including the actual private arena;
+that known coverage issue alone does not establish a game failure. No residual
+mask, new classification or ownership/caller/liveness exemption was added. Old
+Claw sensitivity negatives stay closed.
+
+**No Diablo gate is adopted.** Semantic prerequisites fail, so there is no PMU or
+quiet-box sample, instruction-win/loss/noise number, engine-policy change or FPS
+claim. This is UNQUALIFIED, not a game-regression finding. The original6952
+qualification remains pinned to its original source; new cold-capture crossing
+and run-loop differences are retained separately.
+
 ## 52. Per-iteration bookkeeping: the budget check fused into its branch, seams, and indirect-call guards (2026-12-13)
 
 Three kinds of bookkeeping µops run inside hot loops and do no guest work:
