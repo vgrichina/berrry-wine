@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualified-gameplay-corpus",
+  "app": "ut348_demo",
+  "task": "UT348-CORPUS7136",
+  "status": "fresh original 600..1200 captures qualified under maintained snapshot identity semantics",
+  "canonicalHostRecorder": "1112032c394fbad4ceca5900c186c6c69bc72cee",
+  "sourceOverlay": [],
+  "evidence": [
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/source-audit-proof.json",
+      "sha256": "de2ab66ff09214fd8e3a9824c4f941dde2decce7c6e52c21c7513f80e4d6ac29"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/final-protected-identities.json",
+      "sha256": "e4b53964463fe2b2abde5501e58a788e7cf97aea4c2be456629f5f5ff5aa34e6"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/final-custody-proof.json",
+      "sha256": "224af0d2909cd0d45c0e15497de38acc19e98c16541459808cb7dc9692d82dc7"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/fp-layout-proof.json",
+      "sha256": "db6eaa4409501c707b28250a9e2a411cd4b16a70f61a9bf95dd591f05ffb8740"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/module-binary-diff.json",
+      "sha256": "9e90072d4e866b8c507c64cd3b10ee40a363e2f18f376dd88a7e344cd9379603"
+    }
+  ],
+  "retainedModuleSource": "ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c",
+  "retainedModule": {
+    "path": "/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm",
+    "sha256": "b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8"
+  },
+  "preparation": "Compared with the retained legacy snapshot twin, only appended read-only immutable exports; declarations, indices, initialization, executable bytes and all non-export sections exact.",
+  "routes": [
+    {
+      "route": "d3d-null",
+      "retainedDirectory": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/d3d-null/suite/ut348_demo",
+      "recipe": {
+        "path": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/d3d-null/suite/ut348_demo/recipe.json",
+        "sha256": "08032565809b7ad73a1d57dde693ac64afe593a9da4f3063beb9b161206b29b8"
+      },
+      "artifacts": {
+        "input": {
+          "path": "input.txt",
+          "sha256": "6574403df4779bc82be0b18062def69b5004a9406e9f61816d402ab9baec1dca"
+        },
+        "snapshot": {
+          "path": "gameplay.wasnap",
+          "sha256": "5bd9ce2e83cab57f4f54e08c820561bed28aabd272e2596e07092048334b2e97"
+        },
+        "wasm": {
+          "path": "module.wasm",
+          "sha256": "a79df464bfc9b17ff5544e78e1d3b52896409c3f635b82b3593103c640465a07"
+        },
+        "replay": {
+          "path": "window.warp.gz",
+          "sha256": "c427baadfd560d589c2ee324f734171b91c3f348637a7edfb27e5b52aa68d16c"
+        },
+        "manifest": {
+          "path": "window.warp.gz.transport.json",
+          "sha256": "cced94d091440346a292103775423aeb575b7388f87272d4842fde66e0ac5361"
+        }
+      },
+      "work": {
+        "startBatch": 600,
+        "endBatch": 1200,
+        "replayCalls": 5650,
+        "guestMilliseconds": 32367,
+        "presentedFrames": 1052,
+        "guestClock": "virtual",
+        "presentSource": "presentation-events"
+      },
+      "rawGlobalCount": 7003,
+      "instances": 4,
+      "memoryBytes": 536870912,
+      "marks": 601,
+      "full": {
+        "recorded": [
+          275220518,
+          1420456815
+        ],
+        "replayed": [
+          275220518,
+          1420456815
+        ],
+        "ok": true
+      },
+      "ghash": {
+        "recorded": [
+          4019457907,
+          4171951362
+        ],
+        "replayed": [
+          4019457907,
+          4171951362
+        ],
+        "ok": true,
+        "spans": 9,
+        "globals": 1,
+        "getters": [
+          "get_eip",
+          "get_eflags",
+          "get_fpu_sw",
+          "get_fpu_top",
+          "get_fpu_tags"
+        ]
+      },
+      "fp": {
+        "events": 977648,
+        "nans": 0,
+        "instances": 4,
+        "fpPerInstance": [
+          99,
+          99,
+          99,
+          99
+        ],
+        "sha256": "f4475c1ae0ebf4bb5a4a0e6c325d94171568f417c5b4d701ac87a7937b1f8a99",
+        "policy": "non-NaN IEEE bits at actual native import/export call/return/throw; any NaN fails closed"
+      },
+      "hostPolicy": "Every raw chunk/field significant. META identities retained without reinterpreting layout. Shared-heap physical authority identities use only the maintained complete importer-validated bijection. No unknown-field masks.",
+      "acceptedSoftware": {
+        "renderer": "d3d",
+        "start": {
+          "pass": true,
+          "route": "d3d",
+          "batch": 600,
+          "prior": {
+            "path": "/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/d3d/verified-start.png",
+            "bytes": 335799,
+            "sha256": "8a2ee3b877bc9c9d913befa53e5009bdd21f268b8ea807e1392fae1b6a5eaefa"
+          },
+          "fresh": {
+            "path": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/R.png",
+            "bytes": 335799,
+            "sha256": "8a2ee3b877bc9c9d913befa53e5009bdd21f268b8ea807e1392fae1b6a5eaefa"
+          },
+          "bytesExact": true,
+          "pixelsExact": true,
+          "changedPixels": 0,
+          "maxChannelDifference": 0,
+          "scope": "Exact SOFTWARE renderer/scene at600; no580 substitution or NULL executor acceptance transfer."
+        },
+        "end": {
+          "renderer": "d3d",
+          "originalWindow": [
+            600,
+            1200
+          ],
+          "historicalMedia": {
+            "path": "scratch/runs/d3d-tex-20261215T6644/routes/ut-d3d-software/host-current4-control/end.png",
+            "bytes": 339730,
+            "sha256": "7717ab3a0ed59c87e1f201aefa7c96327a83bf46a6bd2635ca24cd45053113f7"
+          },
+          "currentMedia": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/A.png",
+          "historicalMD5": "b53875ece1ded5a866bd2a21eb04cca0",
+          "currentMD5": "b53875ece1ded5a866bd2a21eb04cca0",
+          "currentSHA256": "7717ab3a0ed59c87e1f201aefa7c96327a83bf46a6bd2635ca24cd45053113f7",
+          "bytesExact": true,
+          "pixelsExact": true,
+          "width": 640,
+          "height": 480,
+          "changedPixels": 0,
+          "maxChannelDifference": 0,
+          "totalAbsoluteChannelDifference": 0,
+          "requiresFourLeverBisect": false,
+          "limits": "Frame-only regression comparison; native host/state, exact restore and WARP qualification are separate gates."
+        }
+      }
+    },
+    {
+      "route": "gl-null",
+      "retainedDirectory": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo",
+      "recipe": {
+        "path": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo/recipe.json",
+        "sha256": "c2f90fe1ddd7ba88f807bfdd921a3d019c6b1f9bcbb1b4e43a36ca175ed2c65d"
+      },
+      "artifacts": {
+        "input": {
+          "path": "input.txt",
+          "sha256": "6574403df4779bc82be0b18062def69b5004a9406e9f61816d402ab9baec1dca"
+        },
+        "snapshot": {
+          "path": "gameplay.wasnap",
+          "sha256": "c844c064a638b21b550ede29aaf70eed13cf0271dc2e1aeeae231fb34a24c896"
+        },
+        "wasm": {
+          "path": "module.wasm",
+          "sha256": "a79df464bfc9b17ff5544e78e1d3b52896409c3f635b82b3593103c640465a07"
+        },
+        "replay": {
+          "path": "window.warp.gz",
+          "sha256": "c1aa63263e415df8c32a9faaf7881df6c8295600d163532feb28fe13ae956fbd"
+        },
+        "manifest": {
+          "path": "window.warp.gz.transport.json",
+          "sha256": "00f14a5f66db26b95fbe02ca0ffc926fdc6286cce70cf31d1ba31ff9a6a6dde7"
+        }
+      },
+      "work": {
+        "startBatch": 600,
+        "endBatch": 1200,
+        "replayCalls": 5645,
+        "guestMilliseconds": 32281,
+        "presentedFrames": 1085,
+        "guestClock": "virtual",
+        "presentSource": "presentation-events"
+      },
+      "rawGlobalCount": 7003,
+      "instances": 4,
+      "memoryBytes": 536870912,
+      "marks": 601,
+      "full": {
+        "recorded": [
+          837466725,
+          3380802100
+        ],
+        "replayed": [
+          837466725,
+          3380802100
+        ],
+        "ok": true
+      },
+      "ghash": {
+        "recorded": [
+          3705525517,
+          2089456932
+        ],
+        "replayed": [
+          3705525517,
+          2089456932
+        ],
+        "ok": true,
+        "spans": 9,
+        "globals": 1,
+        "getters": [
+          "get_eip",
+          "get_eflags",
+          "get_fpu_sw",
+          "get_fpu_top",
+          "get_fpu_tags"
+        ]
+      },
+      "fp": {
+        "events": 742384,
+        "nans": 0,
+        "instances": 4,
+        "fpPerInstance": [
+          99,
+          99,
+          99,
+          99
+        ],
+        "sha256": "056e8092c60caf7902380ec433aba64ec751387b1686a84b021956b97f039a0a",
+        "policy": "non-NaN IEEE bits at actual native import/export call/return/throw; any NaN fails closed"
+      },
+      "hostPolicy": "Every raw chunk/field significant. META identities retained without reinterpreting layout. Shared-heap physical authority identities use only the maintained complete importer-validated bijection. No unknown-field masks.",
+      "acceptedSoftware": {
+        "renderer": "gl",
+        "start": {
+          "pass": true,
+          "route": "gl",
+          "batch": 600,
+          "prior": {
+            "path": "/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/gl/verified-start.png",
+            "bytes": 448046,
+            "sha256": "02859d9be9351a1fc0069d80e72b294067cb3ed75a8e966dacb3382bc1ccf7cf"
+          },
+          "fresh": {
+            "path": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl/verify600/R.png",
+            "bytes": 448046,
+            "sha256": "02859d9be9351a1fc0069d80e72b294067cb3ed75a8e966dacb3382bc1ccf7cf"
+          },
+          "bytesExact": true,
+          "pixelsExact": true,
+          "changedPixels": 0,
+          "maxChannelDifference": 0,
+          "scope": "Exact SOFTWARE renderer/scene at600; no580 substitution or NULL executor acceptance transfer."
+        },
+        "end": {
+          "renderer": "gl",
+          "originalWindow": [
+            600,
+            1200
+          ],
+          "historicalMedia": {
+            "path": "scratch/runs/d3d-tex-20261215T6644/routes/ut-gl-software/host-current4-control/end.png",
+            "bytes": 448754,
+            "sha256": "2d7a304dd389b53900bc92090b985cd9ee6a1b9f0a19dd48e47ec46d59c796b8"
+          },
+          "currentMedia": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl/verify600/A.png",
+          "historicalMD5": "ea68bb3a9d6de41a91abac625b7f202f",
+          "currentMD5": "ea68bb3a9d6de41a91abac625b7f202f",
+          "currentSHA256": "2d7a304dd389b53900bc92090b985cd9ee6a1b9f0a19dd48e47ec46d59c796b8",
+          "bytesExact": true,
+          "pixelsExact": true,
+          "width": 640,
+          "height": 480,
+          "changedPixels": 0,
+          "maxChannelDifference": 0,
+          "totalAbsoluteChannelDifference": 0,
+          "requiresFourLeverBisect": false,
+          "limits": "Frame-only regression comparison; native host/state, exact restore and WARP qualification are separate gates."
+        }
+      }
+    }
+  ],
+  "cpuMilliseconds": null,
+  "fps": null,
+  "gateSweepPerformed": false,
+  "appDefaultsChanged": false,
+  "historicalD3D580": "UNKNOWN: original PNG absent; never substituted",
+  "old6908And6924": "UNQUALIFIED unchanged",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

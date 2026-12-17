@@ -1,0 +1,1661 @@
+{
+  "schemaVersion": 1,
+  "kind": "corpus-recovery",
+  "source": {
+    "hostRecorder": "1112032c394fbad4ceca5900c186c6c69bc72cee",
+    "retainedModule": "ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c",
+    "nodePath": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "nodeSHA256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+  },
+  "retainedRawBases": [
+    {
+      "path": "scratch/runs/tier-a-ut348-20261216T6908/d3d-null/verify600/A-end.wasnap",
+      "bytes": 37378976,
+      "sha256": "46b1646bb511694481c2b53fccfeabe9ef64fa2d8638fa78579e2b820172a07b"
+    },
+    {
+      "path": "scratch/runs/tier-a-ut348-20261216T6908/d3d-null/verify600/C-end.wasnap",
+      "bytes": 37378977,
+      "sha256": "ce9bb010d3ddba55e75d2487eebe4dd5015dae96e63876af5b5d4303ff135d80"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/S.wasnap",
+      "bytes": 36572591,
+      "sha256": "5bd9ce2e83cab57f4f54e08c820561bed28aabd272e2596e07092048334b2e97"
+    },
+    {
+      "path": "scratch/runs/tier-a-ut348-20261216T6908/gl-null/verify600/A-end.wasnap",
+      "bytes": 31231133,
+      "sha256": "b83be83ae0cbc70a0025075619f8c39647c7955b11a793865cb88a341a3b2cd4"
+    },
+    {
+      "path": "scratch/runs/tier-a-ut348-20261216T6908/gl-null/verify600/C-end.wasnap",
+      "bytes": 31231134,
+      "sha256": "43b372a35071e483c2c8f3d90b51d00cf2ac2325c533fe5242802709a5bfdf32"
+    },
+    {
+      "path": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/S.wasnap",
+      "bytes": 30390346,
+      "sha256": "c844c064a638b21b550ede29aaf70eed13cf0271dc2e1aeeae231fb34a24c896"
+    }
+  ],
+  "routes": [
+    {
+      "route": "d3d-null",
+      "retainedDirectory": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/d3d-null/suite/ut348_demo",
+      "files": [
+        {
+          "path": "input.txt",
+          "bytes": 41,
+          "sha256": "6574403df4779bc82be0b18062def69b5004a9406e9f61816d402ab9baec1dca",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/input.txt"
+        },
+        {
+          "path": "gameplay.wasnap",
+          "bytes": 36572591,
+          "sha256": "5bd9ce2e83cab57f4f54e08c820561bed28aabd272e2596e07092048334b2e97",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/S.wasnap"
+        },
+        {
+          "path": "module.wasm",
+          "bytes": 3502202,
+          "sha256": "a79df464bfc9b17ff5544e78e1d3b52896409c3f635b82b3593103c640465a07",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.recorded.wasm"
+        },
+        {
+          "path": "window.warp.gz",
+          "bytes": 8504527,
+          "sha256": "c427baadfd560d589c2ee324f734171b91c3f348637a7edfb27e5b52aa68d16c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz"
+        },
+        {
+          "path": "window.warp.gz.transport.json",
+          "bytes": 1904,
+          "sha256": "cced94d091440346a292103775423aeb575b7388f87272d4842fde66e0ac5361",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.transport.json"
+        },
+        {
+          "path": "window.warp.gz.s1",
+          "bytes": 3633809,
+          "sha256": "6ac12e015a57b95d62a16c1d01adc534b8fd0da74881c17f353cc4b11f792bf1",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s1"
+        },
+        {
+          "path": "window.warp.gz.s2",
+          "bytes": 8743648,
+          "sha256": "bb39c4118923af9f3edc1c5f1ca57f95b8e440591054a558fe218ef3e9eaf731",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s2"
+        },
+        {
+          "path": "window.warp.gz.s3",
+          "bytes": 5840900,
+          "sha256": "a31b899cbcefdb44a88209163952b39709a31d6d4a6398d4db2314c86242b536",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s3"
+        },
+        {
+          "path": "window.warp.gz.s4",
+          "bytes": 3922201,
+          "sha256": "903af2aec98c172d188ee4fc2a4fb32ce28c702c8201efd9eef72387c4b733f5",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s4"
+        },
+        {
+          "path": "window.warp.gz.s5",
+          "bytes": 2765378,
+          "sha256": "507604270d665e0188d9ad3a77b51ef01fd53d0e86f001bef4080181d0557fb6",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s5"
+        },
+        {
+          "path": "window.warp.gz.s6",
+          "bytes": 2086955,
+          "sha256": "ff2b761c9008029dbe318a88dd912c5fd044896df11fcb2dfd30cc0b735e9c48",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s6"
+        },
+        {
+          "path": "window.warp.gz.s7",
+          "bytes": 961864,
+          "sha256": "303446e71a2df78303ac4bbaa98fceebc1215931cbac4f916fcb5b58a803e34c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s7"
+        },
+        {
+          "path": "window.warp.gz.s8",
+          "bytes": 386068,
+          "sha256": "37d7386cbc73e885683f25f62897ca12d172b9d02a7fbf86aa4ad281075184fa",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.s8"
+        },
+        {
+          "path": "original-cli.named.wasm",
+          "bytes": 3412307,
+          "sha256": "b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8",
+          "recoverySource": "scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm"
+        },
+        {
+          "path": "proof/source-context.json",
+          "bytes": 618,
+          "sha256": "9a01aa91a650f9ece72e8c0ca2617c8724351077d280058af2565680af7f1b90",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/source.json"
+        },
+        {
+          "path": "proof/module-identity.json",
+          "bytes": 1976,
+          "sha256": "841cb903bf59fd279e59e72f737cdd60d54fd56dfb554fb25fa90030070c4587",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/module-proof.json"
+        },
+        {
+          "path": "proof/original-meta-identities.json",
+          "bytes": 8351,
+          "sha256": "ed8755d12733cec0be3132bbd294df6aa482068fe601f1ae6eb14c027606501c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/snapshot-preflight.json"
+        },
+        {
+          "path": "proof/accepted-frames.json",
+          "bytes": 1289,
+          "sha256": "0d6f2eae40d81d857c0e9559f088f1b6f5c95459d6ae24abeded2051747f5f03",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/accepted-frame-identities.json"
+        },
+        {
+          "path": "proof/accepted-start-frames.json",
+          "bytes": 1146,
+          "sha256": "a3439082363bc3a9b7738bd51524f894da494353b0005e96ec754aa084b3e3dc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/accepted-start-frame-identities.json"
+        },
+        {
+          "path": "proof/paired-software-accepted-start-comparison.json",
+          "bytes": 699,
+          "sha256": "f80454ad817329a91e8a80ca141aeaf6099c69b118f609f36b91a2e7be20ba19",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/start-frame-comparison.json"
+        },
+        {
+          "path": "proof/media-identities.json",
+          "bytes": 149795,
+          "sha256": "0f1a18f29345fc75e50fab22033ad6db850ac5dbae52128ebcf3e3f780ca3ced",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/media-identities.json"
+        },
+        {
+          "path": "proof/focused-result.json",
+          "bytes": 15457,
+          "sha256": "3153f27aaeca54a32477dbf9e2b7be657ff5398466104b6598868cce267cf0c3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/focused-result.json"
+        },
+        {
+          "path": "proof/fp-controls.json",
+          "bytes": 5479,
+          "sha256": "a71854390a4604f670f838da41ac1b1bf1abdc5fbbd1937d4cfd45d6e18ee209",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp-controls.json"
+        },
+        {
+          "path": "proof/fp32-controls.json",
+          "bytes": 5479,
+          "sha256": "ac0d00ff84030f5927b43d0b9edb1d7c0ebe5784d9430ada35c5f88a6affa60e",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp32-controls.json"
+        },
+        {
+          "path": "record/job.json",
+          "bytes": 3013,
+          "sha256": "e0ceed0ea09d2f03dff1c010024fd70bcc63557738f7590b0c1bb46d84655cc4",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-d3d-null-record.json"
+        },
+        {
+          "path": "record/stdout.log",
+          "bytes": 10611,
+          "sha256": "8f7a1fb40b8f9b4351b7f965682038c18b28f7c1c241a96a83dba5531d449112",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-d3d-null-record.stdout.log"
+        },
+        {
+          "path": "record/stderr.log",
+          "bytes": 876,
+          "sha256": "064a2357b20956fc045ebb48f102207202c3447611e250d1955741f7be6f6590",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-d3d-null-record.stderr.log"
+        },
+        {
+          "path": "record/child-closure.json",
+          "bytes": 5966,
+          "sha256": "8c808f7f41bb1a1e7adeeb9c7d326fef6ce719506db388dcfebc91eafeeb0293",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null-record-closure.json"
+        },
+        {
+          "path": "record/child-eof.json",
+          "bytes": 97,
+          "sha256": "1b91b453a9c47ea7e5c67cea31199789fc414ca8c3dae6d6e9d3fc4fa7e56509",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null-record-eof.json"
+        },
+        {
+          "path": "record/worker-joins.json",
+          "bytes": 5116,
+          "sha256": "a2c5c81bdb004d9ac217f1b57812008adda342e9b6893b0cb04336f09c91be38",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null-record-close-audit.json"
+        },
+        {
+          "path": "proof/replay-joins.json",
+          "bytes": 1005,
+          "sha256": "ad033c8ff8d17be65be89852ff49ce655846aafcdeab71838571a467de9d0a60",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null-strict-close-audit.json"
+        },
+        {
+          "path": "proof/native-comparison-joins.json",
+          "bytes": 971,
+          "sha256": "0baa6510ccac2ddf36776c3b190dc6b89ceb516e29041dfb0d1bbafc0f20083f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null-native-close-audit.json"
+        },
+        {
+          "path": "record/report.json",
+          "bytes": 4620,
+          "sha256": "4a1858c397af5860ae6e0ceed06cdffb97397c2b7fe328344db084dc7ecad41a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.json"
+        },
+        {
+          "path": "record/raw-mutable-boundaries.jsonl",
+          "bytes": 1383217,
+          "sha256": "88245991a5a030922f871ff8faacf55ce4c639d99c95843090f61d28433ed0d8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.globals.jsonl"
+        },
+        {
+          "path": "record/original-native-end.json",
+          "bytes": 691793,
+          "sha256": "0eb2f469bd42dac6b5664fad5d2f84dda6a133586ce13bfbed19fff45f1adf4d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz.end-native.json"
+        },
+        {
+          "path": "proof/native-fp.json",
+          "bytes": 294,
+          "sha256": "a422a0f223a4b45d9dd3854a47af6e8e6e649e4f27a096dc0c9b8a6187055c0c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/fp-native-window.json"
+        },
+        {
+          "path": "proof/strict-replay.json",
+          "bytes": 2330,
+          "sha256": "528d8b9b05f763808b4d8d493ae2dc19e0124e24070d79a26a851fc0aad3b961",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/strict-replay.json"
+        },
+        {
+          "path": "proof/recorder-close-awaited.json",
+          "bytes": 3870,
+          "sha256": "c055f1c66c0d8edebcca4de3517c3e3d0e01aba443ba9fea3f7c16613fe36615",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/recorder-close-awaited.json"
+        },
+        {
+          "path": "proof/native-comparison.json",
+          "bytes": 23360,
+          "sha256": "817e5bf52f0a8ffafd57bbb64a0ed406d6bcd98c77018ee692bce649c49f2850",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/baseline-native-comparison.json"
+        },
+        {
+          "path": "proof/fixed-work.json",
+          "bytes": 5276,
+          "sha256": "521437de35587b573314ee14d149d8874835655447b92546450d237422e55a4d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/fixed-work.json"
+        },
+        {
+          "path": "proof/snapshot-verdict.json",
+          "bytes": 5776,
+          "sha256": "deb0a1c14bd9243c5e686014d8eb2139322e848411ec4a8a31dba3ccec182203",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/verdict.json"
+        },
+        {
+          "path": "proof/snapshot-all-raw-cells.json",
+          "bytes": 1100,
+          "sha256": "ddf0ffba2598b3d5b38ff59245d5405bc7ebc673f9bd9afc5ea5136797ed1347",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/actual-cells-proof.json"
+        },
+        {
+          "path": "proof/snapshot-joins.json",
+          "bytes": 20149,
+          "sha256": "b7f130a063f67c03b9c6d81a7367e2ae0a478917bcb5e5b739c50774147a5513",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600-close-audit.json"
+        },
+        {
+          "path": "proof/paired-software-start.png",
+          "bytes": 335799,
+          "sha256": "8a2ee3b877bc9c9d913befa53e5009bdd21f268b8ea807e1392fae1b6a5eaefa",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/R.png"
+        },
+        {
+          "path": "proof/paired-software-end.png",
+          "bytes": 339730,
+          "sha256": "7717ab3a0ed59c87e1f201aefa7c96327a83bf46a6bd2635ca24cd45053113f7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/A.png"
+        },
+        {
+          "path": "proof/paired-software-start-review.json",
+          "bytes": 636,
+          "sha256": "5c39ecaa2afbfab970f0220366503d46ee7c83f80c0d29e6023e90d063b3ca2b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/start-review.json"
+        },
+        {
+          "path": "proof/paired-software-end-review.json",
+          "bytes": 682,
+          "sha256": "368885d1e1833550b98caa5ee320c9807c5a95adf6317607b16b4d244fda123d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/end-review.json"
+        },
+        {
+          "path": "proof/paired-software-accepted-end-comparison.json",
+          "bytes": 930,
+          "sha256": "5f34c78dfa382ff5772161f2251b1ec49beaafbb95b1fc2ab94a05898b45c354",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/A.historical-comparison.json"
+        },
+        {
+          "path": "proof/paired-software-snapshot-verdict.json",
+          "bytes": 5772,
+          "sha256": "2f814d4b89e4365d128d8d01aa9d1bc8ceefa443aed6ea999899c3f65f1711d7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/verdict.json"
+        },
+        {
+          "path": "proof/paired-software-snapshot-joins.json",
+          "bytes": 19947,
+          "sha256": "39e2d809112fdda2b5df37e148e2c72a8a758265dde645e4e47145118cb4a8a8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600-close-audit.json"
+        },
+        {
+          "path": "proof/native-executor-end.png",
+          "bytes": 2064,
+          "sha256": "742669c143cbfd410f1486c68301ee039c0a8ff1c9a57a9fe5d8d57bea964915",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.png"
+        },
+        {
+          "path": "proof/all-raw-START.json",
+          "bytes": 1100007,
+          "sha256": "56f11b9296765777f8911b4392616f035eaf7b351ca7ab1b5a98797d722139a7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-START.json"
+        },
+        {
+          "path": "proof/all-memory-START.gz",
+          "bytes": 39921001,
+          "sha256": "e0a015b258b68dd63fc5d903731305a37b7e88e70db30b0cbe9cf8af484e5149",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-START.mem.gz"
+        },
+        {
+          "path": "proof/all-raw-MARK.json",
+          "bytes": 1100062,
+          "sha256": "20e108e3b4e4e5f72985694a54ed155221170d44055fa86a13c0d9c7a973c427",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-MARK.json"
+        },
+        {
+          "path": "proof/all-memory-MARK.gz",
+          "bytes": 39916578,
+          "sha256": "83185e28054e07b3bc4a5bc0f78d9089d2fb6389963f6f2d345de0f58dd2dafc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-MARK.mem.gz"
+        },
+        {
+          "path": "proof/all-raw-END.json",
+          "bytes": 1100061,
+          "sha256": "a8a6d5c674130ec8b08a8a10658a311d63fbf4d64f7305209ae17812569bbf1f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-END.json"
+        },
+        {
+          "path": "proof/all-memory-END.gz",
+          "bytes": 39916578,
+          "sha256": "83185e28054e07b3bc4a5bc0f78d9089d2fb6389963f6f2d345de0f58dd2dafc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/native-END.mem.gz"
+        },
+        {
+          "path": "proof/helpers/source-view.cjs",
+          "bytes": 6999,
+          "sha256": "44f9804995221104b80edd971ac4722e51429769612bf5cf0f303ae250f12f09",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/source-view.cjs"
+        },
+        {
+          "path": "proof/helpers/control-source.json",
+          "bytes": 75,
+          "sha256": "49dbb91355fdab7c4b8422c3f11400a6e61f3a219f239185079ffe98f3f92227",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/control-source.json"
+        },
+        {
+          "path": "proof/helpers/observe-verify.cjs",
+          "bytes": 763,
+          "sha256": "727d79f81e02e17993c15ab9d44f43ba9b0879d846e88f654c7e4eb48d0c0b46",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/observe-verify.cjs"
+        },
+        {
+          "path": "proof/helpers/record-null-preload.cjs",
+          "bytes": 2694,
+          "sha256": "81e82edd55d8fcf54ab0a87d56e4b7e04349f53f931e881bd746a6ff10e22f78",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/record-null-preload.cjs"
+        },
+        {
+          "path": "proof/helpers/strict-replay.cjs",
+          "bytes": 5286,
+          "sha256": "ac91f6894c1a3dc997b3501069790b1833a3a5fa6b5d3323b1d3c8a9c4c09fe3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/strict-replay.cjs"
+        },
+        {
+          "path": "proof/helpers/fp-live.cjs",
+          "bytes": 3652,
+          "sha256": "dfa4d08bc9679df3639cc8f22aa28f1426c02f9d971db120dd139a0d733a02c6",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs"
+        },
+        {
+          "path": "proof/helpers/ghash.cjs",
+          "bytes": 1984,
+          "sha256": "84305cc1b7f5b67c1bc966991e6bc835940b40c761b6f66245f82b0e02c0eb49",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/ghash.cjs"
+        },
+        {
+          "path": "proof/helpers/baseline-native-compare.cjs",
+          "bytes": 4678,
+          "sha256": "b3959365a5c2869ef75acfca12fca0fc6692787f79d3480d4945b667f95a8d42",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/baseline-native-compare.cjs"
+        },
+        {
+          "path": "proof/helpers/verify-cells.cjs",
+          "bytes": 2235,
+          "sha256": "6fc62195d378bd1a3f6eca919b9196be19cce210d4707f80c2df05888a9e57ee",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/verify-cells.cjs"
+        },
+        {
+          "path": "proof/helpers/fixed-work.cjs",
+          "bytes": 2713,
+          "sha256": "204ae0ef652d81f2950b6fd79ae893dd6f30c4766a9eae3a533717aa0cc6c1c3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fixed-work.cjs"
+        },
+        {
+          "path": "proof/helpers/register-suite.cjs",
+          "bytes": 10501,
+          "sha256": "0a7bc7b68323bc74f1f2c4c75f65b451228c18c7c529cbfc4ae309ff14bcc32a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/register-suite.cjs"
+        },
+        {
+          "path": "proof/helpers/recover-duplicates.cjs",
+          "bytes": 3585,
+          "sha256": "7ae024d63a89a58e050055a04297ac365b23b6c47aa28358d00fc4510807895d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/recover-duplicates.cjs"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/A-end.wasnap.delta.gz",
+          "bytes": 1597,
+          "sha256": "2b44b1fc82dbc71053c5697e9021dabb752a43d2a62823edfea17bb8cfd7fe69",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/A-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/A-end.wasnap.recovery.json",
+          "bytes": 2550,
+          "sha256": "61c67fa9d582a75e556ddc319eacc00f8ad99741d5e9b847e9d2260821d52199",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/A-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/C-end.wasnap.delta.gz",
+          "bytes": 1601,
+          "sha256": "32fdde02e2df6e8e382f98e2165d3c66325553324368120f2f8dbde9e61b561e",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/C-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/C-end.wasnap.recovery.json",
+          "bytes": 2550,
+          "sha256": "235d6ec2fafee6251395ba93ee535ebd088a19e483373efd2a1a6cb3cfb8aff1",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/C-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/S2.wasnap.delta.gz",
+          "bytes": 1592,
+          "sha256": "e1042956b46732f76f6c2d118202dc11bcd954751d9bd7992863f602fcd3e09b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/S2.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/S2.wasnap.recovery.json",
+          "bytes": 2540,
+          "sha256": "4a93bd302cd192c1efa89ed517e0d7f5eb22460f5d3a645ee5c7ce380340dc55",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/S2.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/actual-cells-1280055.jsonl.gz",
+          "bytes": 437300,
+          "sha256": "67b90e4c425bd177c6fa81554da5325c6247ab735813f64b9f4293f7950b0248",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/actual-cells-1280055.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/actual-cells-1281308.jsonl.gz",
+          "bytes": 334419,
+          "sha256": "c0650cb28f0e59814d21fbc17d1dbbf8fb10d36ba5c82e9fc925ccfef46be99a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/actual-cells-1281308.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/actual-cells-1282615.jsonl.gz",
+          "bytes": 231412,
+          "sha256": "8380a38057a880155b706ea3ba5443c3eb67acc5b01f54a5c3315e0526fdb6fb",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/actual-cells-1282615.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/duplicate-recovery-proof.json",
+          "bytes": 471,
+          "sha256": "1d1d3e3ef0c0da1881c5d606c5b5faef75be6abdaac504593ec3005d892fae59",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/duplicate-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/newpath-recovery-proof.json",
+          "bytes": 742,
+          "sha256": "3e4b818b87d867ea2e0929e8ff5241683f5babb20d8c3c0fa92dc7acac0cd71b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/newpath-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/closed-endpoint-recovery-proof.json",
+          "bytes": 1093,
+          "sha256": "149fe91e12f71c799746621f95dc775a156a526b5575f57005ba10ffdf173ec3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/closed-endpoint-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d-null/closed-endpoint-newpath-proof.json",
+          "bytes": 1409,
+          "sha256": "9ad0b828a5bcec15e6e9a3adf1edeb9f6d98b0572233e7b92e1e7569b5e3ff71",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/closed-endpoint-newpath-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/A-end.wasnap.delta.gz",
+          "bytes": 1601,
+          "sha256": "673831903b762d18647e591d774bf89356f955d0106eb13dfe8228ef5e87d2f3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/A-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/A-end.wasnap.recovery.json",
+          "bytes": 2537,
+          "sha256": "ca8fb4bdcb51bcf4a0303c83ee8e05c5404725104e6fb1004fad1b0e702b59be",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/A-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/C-end.wasnap.delta.gz",
+          "bytes": 1606,
+          "sha256": "50d53ff760aafcd664a975c6041b663f40d6dca6d7b4f27dad14fec73b1ad002",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/C-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/C-end.wasnap.recovery.json",
+          "bytes": 2537,
+          "sha256": "553418ef6de761e4e38b24cc73ef322ac23dd42a3c17939fc2b7780dff07e184",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/C-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/S.wasnap.delta.gz",
+          "bytes": 1596,
+          "sha256": "5accd9043e0a21cea78686fbca657d3b02cb42d7772d8f1800c49fafc30c96ee",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/S.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/S.wasnap.recovery.json",
+          "bytes": 2525,
+          "sha256": "0c832882a6b1aef63f5f7387c1c429ec3281e76203931a00c1bba2b7901cfd4f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/S.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/S2.wasnap.delta.gz",
+          "bytes": 1603,
+          "sha256": "0b78c426b495a40ad37246303feb3c55bfaad135d0bbf06cde58cada1eddf451",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/S2.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/S2.wasnap.recovery.json",
+          "bytes": 2527,
+          "sha256": "e7eb1af6dbea92b23976e5ecae3593927c83ab656cdad8e21985e8536f618d52",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/S2.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/actual-cells-1243338.jsonl.gz",
+          "bytes": 437556,
+          "sha256": "6b75bf0ea3a6c55a7506215feec5660806ff20f04faab71ea40f9ba8a53bf071",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/actual-cells-1243338.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/actual-cells-1245854.jsonl.gz",
+          "bytes": 334605,
+          "sha256": "8bc86d9dcb90b9931c5033f460a3e57e9cbffd06e8bf29a70503c740faa051a4",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/actual-cells-1245854.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/actual-cells-1248339.jsonl.gz",
+          "bytes": 231538,
+          "sha256": "8e89a8b2f65dbdfc27826d120254c2e075b04aeffc79ac2716bbae80abfab3dc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/actual-cells-1248339.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/duplicate-recovery-proof.json",
+          "bytes": 1737,
+          "sha256": "d9fbd9c30ee45dc74840a440dfe9cf407f448515433938b853cf15d08cb14c31",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/duplicate-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/d3d/newpath-recovery-proof.json",
+          "bytes": 2639,
+          "sha256": "4863313d2a14762f43bde8b8641f938a3ba10efd0832b17945450dd790252c38",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d/verify600/newpath-recovery-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/closed-record-snapshot-recovery-proof.json",
+          "bytes": 1149,
+          "sha256": "b6caaa0cd7a9f871d8cbe9bedb637a914bb97d02790b8bbcd2862bdcd650484f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/closed-record-snapshot-recovery-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/record-snapshot-newpath-proof.json",
+          "bytes": 1366,
+          "sha256": "610ac1992b6d5198f4f558c03ed8be8469b791d8064e7fe1431972d882d21074",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/record-snapshot-newpath-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/start.wasnap.recovery.json",
+          "bytes": 2540,
+          "sha256": "c92134b50a49d95d8ca55ddf916fb5b5aeac22fe58496fc2dfeea387a6d5b7a9",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/start.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/start.wasnap.delta.gz",
+          "bytes": 1593,
+          "sha256": "8ee8048fb70c0380afcbf20e82b47016293b6f001a3353ddbcec37b405ef2129",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/start.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/end.wasnap.recovery.json",
+          "bytes": 2540,
+          "sha256": "745a7eff6aec55b35f7f8eef3aa1d9d1ca10abe3312a08bb32694ff314a5715c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/end.wasnap.delta.gz",
+          "bytes": 1587,
+          "sha256": "1399d0d5548c408e7f83534b567acd0accddcdc900908d9bbd4ee20bc755156a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/helpers/recover-envelope.cjs",
+          "bytes": 1244,
+          "sha256": "33f61aeef32590a6e44875dd7f7da7911f7afa27c98cc331da640dd79170d5a8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/recover-envelope.cjs"
+        },
+        {
+          "path": "proof/helpers/ensure-native-reference.cjs",
+          "bytes": 1706,
+          "sha256": "aee42b263fb3f001338e4b5be81f5d40fe16e8bb67caf540af7cdaf0113278cd",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/ensure-native-reference.cjs"
+        },
+        {
+          "path": "proof/helpers/verify-close-audit.cjs",
+          "bytes": 2412,
+          "sha256": "0c6fbd94ff0bc68b72e9fcdee06d62a5bf3fd73298fcdc1a6b63d11bc1f9fdc9",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/verify-close-audit.cjs"
+        },
+        {
+          "path": "proof/helpers/close-audit.cjs",
+          "bytes": 1777,
+          "sha256": "5fe6dd8fb87a4ad5c225639c0cf652ad880b0e176d2ed42021df80a84bbc3633",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/close-audit.cjs"
+        },
+        {
+          "path": "proof/closed-text-recovery.json",
+          "bytes": 7965,
+          "sha256": "c880d91b7a051565e4cd3696ae2793b9a1e725f96c7f4ae9aca4a0b9393242e3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/closed-text-retirement-proof.json"
+        },
+        {
+          "path": "evidence.json",
+          "bytes": 23098,
+          "sha256": "7b69c54a3d3a75150d6288b4472f4fdc747cf93ff009bd5f3746d95b1bb96401",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/suite-evidence.json"
+        },
+        {
+          "path": "recipe.json",
+          "bytes": 1436,
+          "sha256": "08032565809b7ad73a1d57dde693ac64afe593a9da4f3063beb9b161206b29b8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/d3d-null/suite-recipe.json"
+        }
+      ],
+      "originalCaptureJob": {
+        "weight": 3,
+        "seconds": 1800,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/record-null-preload.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs",
+          "test/run.js",
+          "--no-build",
+          "--wasm=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm",
+          "--app=ut348_demo",
+          "--quiet-api",
+          "--quiet-blocks",
+          "--no-close",
+          "--branch-clock",
+          "--entropy-seed=42",
+          "--screen=640x480",
+          "--stuck-after=0",
+          "--present-frames=600",
+          "--input-file=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/input.txt",
+          "--batch-size=200000",
+          "--clock=service",
+          "--cpu-blocks-per-second=15000000",
+          "--args=DM-MorpheusDEMO -window",
+          "--d3dim-renderer=null",
+          "--snapshot-load=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600/S.wasnap",
+          "--max-batches=1201",
+          "--max-seconds=1740",
+          "--replay-record=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/window.warp.gz",
+          "--replay-window=600:1200",
+          "--replay-compression=gzip",
+          "--replay-segment-mb=8",
+          "--replay-sync=heavy",
+          "--replay-facts=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.watx-facts.json",
+          "--snapshot-save=600:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/start.wasnap,1200:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.wasnap",
+          "--snapshot-save-exit",
+          "--snapshot-verify-at=1200:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.json",
+          "--png=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/end.png",
+          "--cpu-window=600:1200"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "P6464_GAME": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/game.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs --require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record",
+          "UT6908_FP_BOUNDARY": "1",
+          "UT6908_FP_WINDOW_OUT": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record/fp-native-window.json",
+          "UT7136_ROUTE": "d3d-null"
+        }
+      },
+      "snapshotVerificationJob": {
+        "weight": 3,
+        "seconds": 1700,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/verify-preload.cjs",
+          "tools/snapshot-verify.js",
+          "--out=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600",
+          "--at=600",
+          "--k=600",
+          "--timeout=500",
+          "--",
+          "--no-build",
+          "--wasm=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm",
+          "--app=ut348_demo",
+          "--quiet-api",
+          "--quiet-blocks",
+          "--no-close",
+          "--branch-clock",
+          "--entropy-seed=42",
+          "--screen=640x480",
+          "--stuck-after=0",
+          "--present-frames=600",
+          "--input-file=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/d3d-null/input.txt",
+          "--batch-size=200000",
+          "--clock=service",
+          "--cpu-blocks-per-second=15000000",
+          "--args=DM-MorpheusDEMO -window",
+          "--d3dim-renderer=null",
+          "--snapshot-load=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/d3d-null/verify600/S.wasnap",
+          "--max-seconds=460"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "P6464_GAME": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/game.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs --require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "UT6908_VERIFY_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/verify600"
+        }
+      },
+      "strictReplayJob": {
+        "weight": 3,
+        "seconds": 650,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/strict-replay.cjs",
+          "d3d-null"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "UT6908_FP_BOUNDARY": "1",
+          "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/d3d-null/record"
+        }
+      },
+      "nativeComparisonJob": {
+        "weight": 3,
+        "seconds": 180,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/ensure-native-reference.cjs",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/baseline-native-compare.cjs",
+          "d3d-null"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs"
+        },
+        "requiresFiles": [
+          "d3d-null/record/strict-replay.json",
+          "d3d-null-strict-close-audit.json"
+        ]
+      }
+    },
+    {
+      "route": "gl-null",
+      "retainedDirectory": "scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo",
+      "files": [
+        {
+          "path": "input.txt",
+          "bytes": 41,
+          "sha256": "6574403df4779bc82be0b18062def69b5004a9406e9f61816d402ab9baec1dca",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/input.txt"
+        },
+        {
+          "path": "gameplay.wasnap",
+          "bytes": 30390346,
+          "sha256": "c844c064a638b21b550ede29aaf70eed13cf0271dc2e1aeeae231fb34a24c896",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/S.wasnap"
+        },
+        {
+          "path": "module.wasm",
+          "bytes": 3502202,
+          "sha256": "a79df464bfc9b17ff5544e78e1d3b52896409c3f635b82b3593103c640465a07",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.recorded.wasm"
+        },
+        {
+          "path": "window.warp.gz",
+          "bytes": 8701716,
+          "sha256": "c1aa63263e415df8c32a9faaf7881df6c8295600d163532feb28fe13ae956fbd",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz"
+        },
+        {
+          "path": "window.warp.gz.transport.json",
+          "bytes": 1493,
+          "sha256": "00f14a5f66db26b95fbe02ca0ffc926fdc6286cce70cf31d1ba31ff9a6a6dde7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.transport.json"
+        },
+        {
+          "path": "window.warp.gz.s1",
+          "bytes": 3247236,
+          "sha256": "220685f2c30d6a1fb85565a8215e388439260c58bd50b7acce2fc9ee5da4b023",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s1"
+        },
+        {
+          "path": "window.warp.gz.s2",
+          "bytes": 8758522,
+          "sha256": "a41249fb0616ccc4b63674c689b59d9d9d505c85b5106b05d3c310ddff4396a0",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s2"
+        },
+        {
+          "path": "window.warp.gz.s3",
+          "bytes": 5229880,
+          "sha256": "c9feb8a8505dcf3f2b9ffaf7f02faeb8f97391a5f2283040b69bc2bbe2aab469",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s3"
+        },
+        {
+          "path": "window.warp.gz.s4",
+          "bytes": 2828188,
+          "sha256": "ee1a84ca333d768772832fdfc165fbcd0acf3f03ce14ce12a0ac9b094212085b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s4"
+        },
+        {
+          "path": "window.warp.gz.s5",
+          "bytes": 1083017,
+          "sha256": "14c78c99a665b4b8f74183a94f3c1570a900dd649f40f0f00329add2d64adb21",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s5"
+        },
+        {
+          "path": "window.warp.gz.s6",
+          "bytes": 59195,
+          "sha256": "5f08ffb3da3f669c648d9359a844f8f342a2fd1968fbb53eae5d4b97b16fadde",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.s6"
+        },
+        {
+          "path": "original-cli.named.wasm",
+          "bytes": 3412307,
+          "sha256": "b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8",
+          "recoverySource": "scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm"
+        },
+        {
+          "path": "proof/source-context.json",
+          "bytes": 618,
+          "sha256": "9a01aa91a650f9ece72e8c0ca2617c8724351077d280058af2565680af7f1b90",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/source.json"
+        },
+        {
+          "path": "proof/module-identity.json",
+          "bytes": 1976,
+          "sha256": "841cb903bf59fd279e59e72f737cdd60d54fd56dfb554fb25fa90030070c4587",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/module-proof.json"
+        },
+        {
+          "path": "proof/original-meta-identities.json",
+          "bytes": 8351,
+          "sha256": "ed8755d12733cec0be3132bbd294df6aa482068fe601f1ae6eb14c027606501c",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/snapshot-preflight.json"
+        },
+        {
+          "path": "proof/accepted-frames.json",
+          "bytes": 1289,
+          "sha256": "0d6f2eae40d81d857c0e9559f088f1b6f5c95459d6ae24abeded2051747f5f03",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/accepted-frame-identities.json"
+        },
+        {
+          "path": "proof/accepted-start-frames.json",
+          "bytes": 1146,
+          "sha256": "a3439082363bc3a9b7738bd51524f894da494353b0005e96ec754aa084b3e3dc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/accepted-start-frame-identities.json"
+        },
+        {
+          "path": "proof/paired-software-accepted-start-comparison.json",
+          "bytes": 696,
+          "sha256": "04947c27d5fa396dc677c2fab6af0efe35fd8d95f52f6cd0dbfe99b2a3c44e98",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/start-frame-comparison.json"
+        },
+        {
+          "path": "proof/media-identities.json",
+          "bytes": 149795,
+          "sha256": "0f1a18f29345fc75e50fab22033ad6db850ac5dbae52128ebcf3e3f780ca3ced",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/media-identities.json"
+        },
+        {
+          "path": "proof/focused-result.json",
+          "bytes": 15457,
+          "sha256": "3153f27aaeca54a32477dbf9e2b7be657ff5398466104b6598868cce267cf0c3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/focused-result.json"
+        },
+        {
+          "path": "proof/fp-controls.json",
+          "bytes": 5479,
+          "sha256": "a71854390a4604f670f838da41ac1b1bf1abdc5fbbd1937d4cfd45d6e18ee209",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp-controls.json"
+        },
+        {
+          "path": "proof/fp32-controls.json",
+          "bytes": 5479,
+          "sha256": "ac0d00ff84030f5927b43d0b9edb1d7c0ebe5784d9430ada35c5f88a6affa60e",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp32-controls.json"
+        },
+        {
+          "path": "record/job.json",
+          "bytes": 2994,
+          "sha256": "6dffe08915ed1fc2d868fd0b7ec4cca5dfc02bbe94b49025ed76266ea5bd06a8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-gl-null-record.json"
+        },
+        {
+          "path": "record/stdout.log",
+          "bytes": 9988,
+          "sha256": "7b848378706666d4641e75ad74d5d1351bfc2cf7182f563e6fa490aafe319f92",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-gl-null-record.stdout.log"
+        },
+        {
+          "path": "record/stderr.log",
+          "bytes": 876,
+          "sha256": "064a2357b20956fc045ebb48f102207202c3447611e250d1955741f7be6f6590",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/job-gl-null-record.stderr.log"
+        },
+        {
+          "path": "record/child-closure.json",
+          "bytes": 5922,
+          "sha256": "04ab6d5a91d0be7e287e4d11dac88ef015c64224428c31cebff28d570d304288",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null-record-closure.json"
+        },
+        {
+          "path": "record/child-eof.json",
+          "bytes": 97,
+          "sha256": "1b91b453a9c47ea7e5c67cea31199789fc414ca8c3dae6d6e9d3fc4fa7e56509",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null-record-eof.json"
+        },
+        {
+          "path": "record/worker-joins.json",
+          "bytes": 4995,
+          "sha256": "68c7010b43cf8de019efa6baea427d2976f9d689af930e65af3bcc86a1c5c3e2",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null-record-close-audit.json"
+        },
+        {
+          "path": "proof/replay-joins.json",
+          "bytes": 968,
+          "sha256": "576be46529c7af7fb056a02c825b54699b00bcd8c7c9df824dad1628d8a93588",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null-strict-close-audit.json"
+        },
+        {
+          "path": "proof/native-comparison-joins.json",
+          "bytes": 1003,
+          "sha256": "b6494a2ab5b8ce9055babcb1a0260c4e8cfd362c2c70d8b92622e476bc045874",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null-native-close-audit.json"
+        },
+        {
+          "path": "record/report.json",
+          "bytes": 4577,
+          "sha256": "80beb9ca2717facfc3b857e9895ef2f7698c1b448f08b946a3231ea5c7820b7b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.json"
+        },
+        {
+          "path": "record/raw-mutable-boundaries.jsonl",
+          "bytes": 1383787,
+          "sha256": "efa9ed10703cb25420def329c4c445c5f9620749a262da9e6778a1e0bf38e503",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.globals.jsonl"
+        },
+        {
+          "path": "record/original-native-end.json",
+          "bytes": 692112,
+          "sha256": "b24f84ac9597e91cfa90b8ff7a493579325b73d652b8e39e35b5a9b25c76c4aa",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz.end-native.json"
+        },
+        {
+          "path": "proof/native-fp.json",
+          "bytes": 294,
+          "sha256": "be0dff5279e75f7f2c0e663fb10929a9bda54cdc2e3c0ef35aa137663ff7ef79",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/fp-native-window.json"
+        },
+        {
+          "path": "proof/strict-replay.json",
+          "bytes": 2330,
+          "sha256": "6a6a2774858e475ade03d930e0f9aa8c4da732856ffe8553e1671139043ff58f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/strict-replay.json"
+        },
+        {
+          "path": "proof/recorder-close-awaited.json",
+          "bytes": 3831,
+          "sha256": "9c1f42b1dbdc510728b3cd1a73270d18d078a9a463ee8bc4ec2e98cfaff378b5",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/recorder-close-awaited.json"
+        },
+        {
+          "path": "proof/native-comparison.json",
+          "bytes": 22407,
+          "sha256": "04181db78391e9026a6b38629d381e06ecb48c9ad5078f0e1b0062dec43df0d8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/baseline-native-comparison.json"
+        },
+        {
+          "path": "proof/fixed-work.json",
+          "bytes": 4819,
+          "sha256": "e30b69a713e9287c042ba7da733542008544fbaee74533ca469f14100d13d1a7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/fixed-work.json"
+        },
+        {
+          "path": "proof/snapshot-verdict.json",
+          "bytes": 5765,
+          "sha256": "45405cf7d801eb7ac9d977d84d417395d3e4cb64d21232540c04456364c4c76d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/verdict.json"
+        },
+        {
+          "path": "proof/snapshot-all-raw-cells.json",
+          "bytes": 1099,
+          "sha256": "425efe94c33187aefdf5bcf8a22bce255f7afc3449ee5f1d067de831c035833b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/actual-cells-proof.json"
+        },
+        {
+          "path": "proof/snapshot-joins.json",
+          "bytes": 19955,
+          "sha256": "3046a2dda5d51ceef09a57b2fe51e5db85db541e3c307cf2cf6bce517e667955",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600-close-audit.json"
+        },
+        {
+          "path": "proof/paired-software-start.png",
+          "bytes": 448046,
+          "sha256": "02859d9be9351a1fc0069d80e72b294067cb3ed75a8e966dacb3382bc1ccf7cf",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/R.png"
+        },
+        {
+          "path": "proof/paired-software-end.png",
+          "bytes": 448754,
+          "sha256": "2d7a304dd389b53900bc92090b985cd9ee6a1b9f0a19dd48e47ec46d59c796b8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/A.png"
+        },
+        {
+          "path": "proof/paired-software-start-review.json",
+          "bytes": 617,
+          "sha256": "d78fcf53d7c4d43ce11b295d7b661a57c5ae209ca0919957dd2a67fdb4b07101",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/start-review.json"
+        },
+        {
+          "path": "proof/paired-software-end-review.json",
+          "bytes": 673,
+          "sha256": "9e142c54a06aa4b30737cdc702f7fd5be9866fa6479a1e64feb97b8abcd29b9a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/end-review.json"
+        },
+        {
+          "path": "proof/paired-software-accepted-end-comparison.json",
+          "bytes": 927,
+          "sha256": "f2d328daa411210048283544d459e4fdd844640caef2243c8b3ffc15f4252f0b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/A.historical-comparison.json"
+        },
+        {
+          "path": "proof/paired-software-snapshot-verdict.json",
+          "bytes": 5761,
+          "sha256": "68afe5f6691fd4c5cea0fe0822e86724a665dec9047ba6fb18a1a2f11c33fda7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/verdict.json"
+        },
+        {
+          "path": "proof/paired-software-snapshot-joins.json",
+          "bytes": 19883,
+          "sha256": "f4429be4f2c7d1e23a7011fe1f75e19462487a9eae12a53bd4da23393366132b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600-close-audit.json"
+        },
+        {
+          "path": "proof/native-executor-end.png",
+          "bytes": 2061,
+          "sha256": "8cc941f9dfaac83bcbc2ddb58618780e5892fec818d76739f6cb558fa35ce46d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.png"
+        },
+        {
+          "path": "proof/all-raw-START.json",
+          "bytes": 1100258,
+          "sha256": "a4717f0f456dd63a7ac62cc47a34a3a3905a95adba2213d393e47559319d1658",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-START.json"
+        },
+        {
+          "path": "proof/all-memory-START.gz",
+          "bytes": 32572754,
+          "sha256": "add49ab6cd96e0767c118e0c7d643050e355a48b8ba99f4b60ef408a8f6feadb",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-START.mem.gz"
+        },
+        {
+          "path": "proof/all-raw-MARK.json",
+          "bytes": 1100381,
+          "sha256": "243865efe325728a35f80c6d0c2ac25449f72e44e4ca0aead060a7c83d279391",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-MARK.json"
+        },
+        {
+          "path": "proof/all-memory-MARK.gz",
+          "bytes": 33173521,
+          "sha256": "f1cee82df314b91efd8a36615d164cc3b9c724924e3106baf328ae994c0b1232",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-MARK.mem.gz"
+        },
+        {
+          "path": "proof/all-raw-END.json",
+          "bytes": 1100380,
+          "sha256": "5e807f782da89e91aa02021b085fbedcc3f58d4ca3edb517c05ed981a372e44b",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-END.json"
+        },
+        {
+          "path": "proof/all-memory-END.gz",
+          "bytes": 33173521,
+          "sha256": "f1cee82df314b91efd8a36615d164cc3b9c724924e3106baf328ae994c0b1232",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/native-END.mem.gz"
+        },
+        {
+          "path": "proof/helpers/source-view.cjs",
+          "bytes": 6999,
+          "sha256": "44f9804995221104b80edd971ac4722e51429769612bf5cf0f303ae250f12f09",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/source-view.cjs"
+        },
+        {
+          "path": "proof/helpers/control-source.json",
+          "bytes": 75,
+          "sha256": "49dbb91355fdab7c4b8422c3f11400a6e61f3a219f239185079ffe98f3f92227",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/control-source.json"
+        },
+        {
+          "path": "proof/helpers/observe-verify.cjs",
+          "bytes": 763,
+          "sha256": "727d79f81e02e17993c15ab9d44f43ba9b0879d846e88f654c7e4eb48d0c0b46",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/observe-verify.cjs"
+        },
+        {
+          "path": "proof/helpers/record-null-preload.cjs",
+          "bytes": 2694,
+          "sha256": "81e82edd55d8fcf54ab0a87d56e4b7e04349f53f931e881bd746a6ff10e22f78",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/record-null-preload.cjs"
+        },
+        {
+          "path": "proof/helpers/strict-replay.cjs",
+          "bytes": 5286,
+          "sha256": "ac91f6894c1a3dc997b3501069790b1833a3a5fa6b5d3323b1d3c8a9c4c09fe3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/strict-replay.cjs"
+        },
+        {
+          "path": "proof/helpers/fp-live.cjs",
+          "bytes": 3652,
+          "sha256": "dfa4d08bc9679df3639cc8f22aa28f1426c02f9d971db120dd139a0d733a02c6",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs"
+        },
+        {
+          "path": "proof/helpers/ghash.cjs",
+          "bytes": 1984,
+          "sha256": "84305cc1b7f5b67c1bc966991e6bc835940b40c761b6f66245f82b0e02c0eb49",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/ghash.cjs"
+        },
+        {
+          "path": "proof/helpers/baseline-native-compare.cjs",
+          "bytes": 4678,
+          "sha256": "b3959365a5c2869ef75acfca12fca0fc6692787f79d3480d4945b667f95a8d42",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/baseline-native-compare.cjs"
+        },
+        {
+          "path": "proof/helpers/verify-cells.cjs",
+          "bytes": 2235,
+          "sha256": "6fc62195d378bd1a3f6eca919b9196be19cce210d4707f80c2df05888a9e57ee",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/verify-cells.cjs"
+        },
+        {
+          "path": "proof/helpers/fixed-work.cjs",
+          "bytes": 2713,
+          "sha256": "204ae0ef652d81f2950b6fd79ae893dd6f30c4766a9eae3a533717aa0cc6c1c3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/fixed-work.cjs"
+        },
+        {
+          "path": "proof/helpers/register-suite.cjs",
+          "bytes": 10501,
+          "sha256": "0a7bc7b68323bc74f1f2c4c75f65b451228c18c7c529cbfc4ae309ff14bcc32a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/register-suite.cjs"
+        },
+        {
+          "path": "proof/helpers/recover-duplicates.cjs",
+          "bytes": 3585,
+          "sha256": "7ae024d63a89a58e050055a04297ac365b23b6c47aa28358d00fc4510807895d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/recover-duplicates.cjs"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/A-end.wasnap.delta.gz",
+          "bytes": 1593,
+          "sha256": "8e280295ef95d70347073192b9a0c757c4f8a80d198508d268064811f8781919",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/A-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/A-end.wasnap.recovery.json",
+          "bytes": 2546,
+          "sha256": "ea32814f323529bc1e570fee1a83275a8399cdbe5e6e5d4d8e2c2344f78e7e16",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/A-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/C-end.wasnap.delta.gz",
+          "bytes": 1593,
+          "sha256": "3923f083948b3ae079f4a40f34f03330541a8dcac442b6b6259a20a531c41cad",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/C-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/C-end.wasnap.recovery.json",
+          "bytes": 2546,
+          "sha256": "ff58379501640d9e24a083b88324cf4945130a8589ca11a6e456671825993b41",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/C-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/S2.wasnap.delta.gz",
+          "bytes": 1590,
+          "sha256": "b7d3737953a7a35deff5647a1df7141558d6e40eec31f3448cbe0cf1ad159bf4",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/S2.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/S2.wasnap.recovery.json",
+          "bytes": 2536,
+          "sha256": "2ab831aec85919fffc2594c59a5d419fa201d659e35020a05d310db7a45ef35f",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/S2.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/actual-cells-1337168.jsonl",
+          "bytes": 4675541,
+          "sha256": "dab6f956974b09c5e4b3b925521ec743dce7476501dc167713e39eecfa764fe7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/actual-cells-1337168.jsonl"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/actual-cells-1338233.jsonl",
+          "bytes": 3575393,
+          "sha256": "0aeff48097ffe838e33f3a6d1c6ca9d822cdd4d268991c36b5dcfdc7ad95fcd1",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/actual-cells-1338233.jsonl"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/actual-cells-1339047.jsonl",
+          "bytes": 2474999,
+          "sha256": "41b93bbbe494df018f0c6e7c718a91de43838d964db0a08c3f148636e5f5dc4d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/actual-cells-1339047.jsonl"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/duplicate-recovery-proof.json",
+          "bytes": 468,
+          "sha256": "608ce16a714b805a7fe91524e0ea42c6f3a000e0bdcac1b3f1713bdc9b2d7c80",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/duplicate-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/newpath-recovery-proof.json",
+          "bytes": 738,
+          "sha256": "ef38b61f6cecd6c5f9ced08fec04a5d14ca8cc5b36caefd3de862a351b5638e0",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/newpath-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/closed-endpoint-recovery-proof.json",
+          "bytes": 1086,
+          "sha256": "754752ff845c9c93cfa2c2532b1a7253b1edc2b6d244ae9b28f42fa3c50416b1",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/closed-endpoint-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl-null/closed-endpoint-newpath-proof.json",
+          "bytes": 1402,
+          "sha256": "5c9209f22c3aa4faff3321fe9597adabec0702ada43275f64aeb70d106ce3e15",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/closed-endpoint-newpath-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/A-end.wasnap.delta.gz",
+          "bytes": 1606,
+          "sha256": "c1eaefc5ae91b1fa015b05503ad4acf649de2b88a59aee2bc482884e740096b8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/A-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/A-end.wasnap.recovery.json",
+          "bytes": 2533,
+          "sha256": "1b7ce3ca1a833d4a8f45b216e1c6d6fd4d917dd5020fce4d6476f37f1ca233a4",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/A-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/C-end.wasnap.delta.gz",
+          "bytes": 1600,
+          "sha256": "bb1704ba6e94c322b4663922281432b86d626e66b598d72524fa9eec05ed69b7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/C-end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/C-end.wasnap.recovery.json",
+          "bytes": 2533,
+          "sha256": "2cd8d6f6c55f82068455303133f404d458cd3217d5aeac99792fb999246898e7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/C-end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/S.wasnap.delta.gz",
+          "bytes": 1603,
+          "sha256": "65aa6c769a92397389a597968ddfd72b9dcc020ac97d5f8b5d32f23d3f712b68",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/S.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/S.wasnap.recovery.json",
+          "bytes": 2521,
+          "sha256": "9160710473a0a613cf7d95ce5165640bcd39f458d7fd754ef9e7cd0d3d0995c0",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/S.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/S2.wasnap.delta.gz",
+          "bytes": 1594,
+          "sha256": "4eb5ce5f337373e61e8645c7711064715ccb1c3740b72ec9852dbb6a074dead7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/S2.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/S2.wasnap.recovery.json",
+          "bytes": 2523,
+          "sha256": "f5cb253e226172309ff12bccdcf33680fa7556f493e5142a2744d026d3b0a8dc",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/S2.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/actual-cells-1273405.jsonl.gz",
+          "bytes": 438405,
+          "sha256": "f2db6153e7577c243bf70b960314d2703feab15f0289c2b951eaf4b779e33a85",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/actual-cells-1273405.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/actual-cells-1275940.jsonl.gz",
+          "bytes": 335247,
+          "sha256": "28769d6828b85069e861c581e5c73a48fe37ce909992af4501b26f7bee9add5e",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/actual-cells-1275940.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/actual-cells-1278496.jsonl.gz",
+          "bytes": 231918,
+          "sha256": "b44dfbc16603e86c9b8c9b63689b02960b39eb0e4b395caa48223404d4838d77",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/actual-cells-1278496.jsonl.gz"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/duplicate-recovery-proof.json",
+          "bytes": 1725,
+          "sha256": "e928fd259d80ba96ee8f7f86eba97a74a7c9276dfbaa9064d89a9e671a989692",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/duplicate-recovery-proof.json"
+        },
+        {
+          "path": "proof/snapshot-raw/gl/newpath-recovery-proof.json",
+          "bytes": 2626,
+          "sha256": "a58421d3a8d1727b25340307a6383e2913554ab337cb252e9568e7d60dde0ed0",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl/verify600/newpath-recovery-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/closed-record-snapshot-recovery-proof.json",
+          "bytes": 1142,
+          "sha256": "a11c38a516e0a1808d9fd9a887c92a2ef9f179b55b16671830b6c4baff8091c7",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/closed-record-snapshot-recovery-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/record-snapshot-newpath-proof.json",
+          "bytes": 1364,
+          "sha256": "9b9bf179ad562609d16d1f33ba13cc8977d5efbf5dcc8fb77ec4b15dd5487530",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/record-snapshot-newpath-proof.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/start.wasnap.recovery.json",
+          "bytes": 2536,
+          "sha256": "c7f2a96481ea25be55355a4373d0b8288e0c98be8e51ba68faa2d97f6634408d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/start.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/start.wasnap.delta.gz",
+          "bytes": 1588,
+          "sha256": "bd814518ceddb07762db833b43921258bacab1e7d3206ebe86b4c33919476f4d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/start.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/end.wasnap.recovery.json",
+          "bytes": 2536,
+          "sha256": "f8f949fb7605d457ffa4c3381115e68805fce4513ee4d33230bb0b79c0fed8c5",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.wasnap.recovery.json"
+        },
+        {
+          "path": "proof/record-snapshot-recovery/end.wasnap.delta.gz",
+          "bytes": 1589,
+          "sha256": "56b5ce2d8668dd92ec89d78f88fe3eaafe3530e46d5f664a412be92a9a76a639",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.wasnap.delta.gz"
+        },
+        {
+          "path": "proof/helpers/recover-envelope.cjs",
+          "bytes": 1244,
+          "sha256": "33f61aeef32590a6e44875dd7f7da7911f7afa27c98cc331da640dd79170d5a8",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/recover-envelope.cjs"
+        },
+        {
+          "path": "proof/helpers/ensure-native-reference.cjs",
+          "bytes": 1706,
+          "sha256": "aee42b263fb3f001338e4b5be81f5d40fe16e8bb67caf540af7cdaf0113278cd",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/ensure-native-reference.cjs"
+        },
+        {
+          "path": "proof/helpers/verify-close-audit.cjs",
+          "bytes": 2412,
+          "sha256": "0c6fbd94ff0bc68b72e9fcdee06d62a5bf3fd73298fcdc1a6b63d11bc1f9fdc9",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/verify-close-audit.cjs"
+        },
+        {
+          "path": "proof/helpers/close-audit.cjs",
+          "bytes": 1777,
+          "sha256": "5fe6dd8fb87a4ad5c225639c0cf652ad880b0e176d2ed42021df80a84bbc3633",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/close-audit.cjs"
+        },
+        {
+          "path": "proof/closed-text-recovery.json",
+          "bytes": 7965,
+          "sha256": "c880d91b7a051565e4cd3696ae2793b9a1e725f96c7f4ae9aca4a0b9393242e3",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/closed-text-retirement-proof.json"
+        },
+        {
+          "path": "evidence.json",
+          "bytes": 23043,
+          "sha256": "a3dbab9eb5cd52e5f6166625428ea7a6d3da2f35a0bc34cbfc3f5471a9d6882a",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/suite-evidence.json"
+        },
+        {
+          "path": "recipe.json",
+          "bytes": 1436,
+          "sha256": "c2f90fe1ddd7ba88f807bfdd921a3d019c6b1f9bcbb1b4e43a36ca175ed2c65d",
+          "recoverySource": "scratch/runs/ut348-corpus-20261217T7136/gl-null/suite-recipe.json"
+        }
+      ],
+      "originalCaptureJob": {
+        "weight": 3,
+        "seconds": 1800,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/record-null-preload.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs",
+          "test/run.js",
+          "--no-build",
+          "--wasm=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm",
+          "--app=ut348_demo",
+          "--quiet-api",
+          "--quiet-blocks",
+          "--no-close",
+          "--branch-clock",
+          "--entropy-seed=42",
+          "--screen=640x480",
+          "--stuck-after=0",
+          "--present-frames=600",
+          "--input-file=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/input.txt",
+          "--batch-size=200000",
+          "--clock=service",
+          "--cpu-blocks-per-second=15000000",
+          "--args=DM-MorpheusDEMO -window",
+          "--gl-gps=null",
+          "--snapshot-load=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600/S.wasnap",
+          "--max-batches=1201",
+          "--max-seconds=1740",
+          "--replay-record=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/window.warp.gz",
+          "--replay-window=600:1200",
+          "--replay-compression=gzip",
+          "--replay-segment-mb=8",
+          "--replay-sync=heavy",
+          "--replay-facts=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.watx-facts.json",
+          "--snapshot-save=600:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/start.wasnap,1200:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.wasnap",
+          "--snapshot-save-exit",
+          "--snapshot-verify-at=1200:/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.json",
+          "--png=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/end.png",
+          "--cpu-window=600:1200"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "P6464_GAME": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/game.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs --require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record",
+          "UT6908_FP_BOUNDARY": "1",
+          "UT6908_FP_WINDOW_OUT": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record/fp-native-window.json",
+          "UT7136_ROUTE": "gl-null"
+        }
+      },
+      "snapshotVerificationJob": {
+        "weight": 3,
+        "seconds": 1700,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/verify-preload.cjs",
+          "tools/snapshot-verify.js",
+          "--out=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600",
+          "--at=600",
+          "--k=600",
+          "--timeout=500",
+          "--",
+          "--no-build",
+          "--wasm=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/current-control.named.wasm",
+          "--app=ut348_demo",
+          "--quiet-api",
+          "--quiet-blocks",
+          "--no-close",
+          "--branch-clock",
+          "--entropy-seed=42",
+          "--screen=640x480",
+          "--stuck-after=0",
+          "--present-frames=600",
+          "--input-file=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/gl-null/input.txt",
+          "--batch-size=200000",
+          "--clock=service",
+          "--cpu-blocks-per-second=15000000",
+          "--args=DM-MorpheusDEMO -window",
+          "--gl-gps=null",
+          "--snapshot-load=/home/user/wine-assembly/scratch/runs/tier-a-ut348-20261216T6908/gl-null/verify600/S.wasnap",
+          "--max-seconds=460"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "P6464_GAME": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/game.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs --require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/private-game.cjs",
+          "UT6908_VERIFY_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/verify600"
+        }
+      },
+      "strictReplayJob": {
+        "weight": 3,
+        "seconds": 650,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/fp-live.cjs",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/strict-replay.cjs",
+          "gl-null"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "UT6908_FP_BOUNDARY": "1",
+          "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/gl-null/record"
+        }
+      },
+      "nativeComparisonJob": {
+        "weight": 3,
+        "seconds": 180,
+        "admissionSeconds": 21600,
+        "minMemoryMiB": 4500,
+        "minDiskBytes": 2100000000,
+        "command": [
+          "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+          "--predictable",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs",
+          "--require",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/ensure-native-reference.cjs",
+          "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/baseline-native-compare.cjs",
+          "gl-null"
+        ],
+        "env": {
+          "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/control-source.json",
+          "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-corpus-20261217T7136/source-view.cjs"
+        }
+      }
+    }
+  ],
+  "media": {
+    "identityManifest": "scratch/runs/ut348-corpus-20261217T7136/media-identities.json",
+    "sha256": "0f1a18f29345fc75e50fab22033ad6db850ac5dbae52128ebcf3e3f780ca3ced",
+    "files": 607,
+    "reacquire": "Registered ut348_demo sources with tools/app-files-feed.js; verify every original hash. No media or source-tree bundles."
+  },
+  "envelopes": {
+    "tool": "scratch/runs/ut348-corpus-20261217T7136/recover-envelope.cjs",
+    "toolSHA256": "33f61aeef32590a6e44875dd7f7da7911f7afa27c98cc331da640dd79170d5a8",
+    "command": "node recover-envelope.cjs EXACT.wasnap.recovery.json NEW_DESTINATION.wasnap",
+    "policy": "Keep every raw base. Verify base/literal/target hashes and exact whole-file reconstruction, including original META. Never overwrite a base. Text .gz files gunzip exactly; closed-text-retirement-proof.json pins original and compressed bytes."
+  },
+  "scope": "Recovery of retained bytes only. All original process scopes are closed. Job files do not authorize repeating failed scopes or contacting stale endpoints; any future authorized producer needs distinct outputs, finite ordinary admission and full current-source verification. Git is the production source archive; task helper new-file patches and exact run evidence remain in the ignored run."
+}
