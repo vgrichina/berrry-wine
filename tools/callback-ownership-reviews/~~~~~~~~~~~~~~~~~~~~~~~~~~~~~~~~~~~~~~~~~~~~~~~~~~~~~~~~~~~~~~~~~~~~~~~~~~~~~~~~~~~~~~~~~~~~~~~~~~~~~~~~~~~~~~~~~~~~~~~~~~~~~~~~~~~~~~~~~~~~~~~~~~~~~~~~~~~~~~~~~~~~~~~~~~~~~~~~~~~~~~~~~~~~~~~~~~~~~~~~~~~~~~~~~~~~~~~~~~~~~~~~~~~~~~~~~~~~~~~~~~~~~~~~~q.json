@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "af906580f9635e19afec702ee90674c6d800c5d73a6aa45c7387a29531c412cc",
+      "sha256": "c5cecc8ec6d87ab6e2f40366a704d38ab4610f674fd1af4b53028d34da2429c1",
+      "reason": "Moto8352: maintained Win16 owner-thread send carries full window generation plus original and resolved procedure identity across root/nested/cooperative/Worker copies. Receiver validates lifetime, creator and procedures immediately before entry; retained dialog FAR runs on receiver DS/SS. Each existing callback frame snapshots/restores all Win16 segments on completion/abort, without changing frame tokens, wait ownership or depth rules. Broadcast uses original synchronous transport and FAR continuation; no sender-context foreign callback or fabricated ACK. Foreign birth/join WIP excluded. Native NE and original installer validation in moto-racer-broadcast-8352-20261218; broader invocation ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "50402b294f2aadfa21da607b7ee591aa6cdde33a33ca6f2c0584010398e64a7f",
+      "sha256": "4643d32a830be2af124c7ae318d16bb397404bd5a08dd05128810841987b79ae",
+      "reason": "Moto8352: maintained Win16 owner-thread send carries full window generation plus original and resolved procedure identity across root/nested/cooperative/Worker copies. Receiver validates lifetime, creator and procedures immediately before entry; retained dialog FAR runs on receiver DS/SS. Each existing callback frame snapshots/restores all Win16 segments on completion/abort, without changing frame tokens, wait ownership or depth rules. Broadcast uses original synchronous transport and FAR continuation; no sender-context foreign callback or fabricated ACK. Foreign birth/join WIP excluded. Native NE and original installer validation in moto-racer-broadcast-8352-20261218; broader invocation ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "d9e714a741213a37ca97507402fca5bcbc7c4da6456298ac0169665eb7286db9",
+      "sha256": "0fa5fce877ac6393dc8dfc50fef713d10ee0c69b82f4f8d5b202b5abb7b7a921",
+      "reason": "Moto8352: maintained Win16 owner-thread send carries full window generation plus original and resolved procedure identity across root/nested/cooperative/Worker copies. Receiver validates lifetime, creator and procedures immediately before entry; retained dialog FAR runs on receiver DS/SS. Each existing callback frame snapshots/restores all Win16 segments on completion/abort, without changing frame tokens, wait ownership or depth rules. Broadcast uses original synchronous transport and FAR continuation; no sender-context foreign callback or fabricated ACK. Foreign birth/join WIP excluded. Native NE and original installer validation in moto-racer-broadcast-8352-20261218; broader invocation ownership remains pending."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_thread_send_park",
+      "baseSHA256": "2ffcd9bbd85dc3bfa474bea3c9b44402fc6fe4d5590aebd90b1f45d36ce8675e",
+      "sha256": "49d94b920e2ede09c15365614f8ac3c7b34ba09c89c1a78bb1b7b361f305866a",
+      "reason": "Moto8352: maintained Win16 owner-thread send carries full window generation plus original and resolved procedure identity across root/nested/cooperative/Worker copies. Receiver validates lifetime, creator and procedures immediately before entry; retained dialog FAR runs on receiver DS/SS. Each existing callback frame snapshots/restores all Win16 segments on completion/abort, without changing frame tokens, wait ownership or depth rules. Broadcast uses original synchronous transport and FAR continuation; no sender-context foreign callback or fabricated ACK. Foreign birth/join WIP excluded. Native NE and original installer validation in moto-racer-broadcast-8352-20261218; broader invocation ownership remains pending."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:thread_send_begin",
+      "baseSHA256": "1a2c7db88cd60089df3e2b3f2185e6d30f2256850a7cf900a59e05087967e969",
+      "sha256": "274c9e47a47b5bb62df4906c6d9bfff0e393b0b89ec6be6de8ee91b130ea3849",
+      "reason": "Moto8352: maintained Win16 owner-thread send carries full window generation plus original and resolved procedure identity across root/nested/cooperative/Worker copies. Receiver validates lifetime, creator and procedures immediately before entry; retained dialog FAR runs on receiver DS/SS. Each existing callback frame snapshots/restores all Win16 segments on completion/abort, without changing frame tokens, wait ownership or depth rules. Broadcast uses original synchronous transport and FAR continuation; no sender-context foreign callback or fabricated ACK. Foreign birth/join WIP excluded. Native NE and original installer validation in moto-racer-broadcast-8352-20261218; broader invocation ownership remains pending."
+    }
+  ]
+}

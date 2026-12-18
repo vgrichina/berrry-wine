@@ -10089,8 +10089,46 @@
   ;; record of the segment registers the interrupted message call had.
   (global $WIN16_THREAD_SEND_PARK i32 (i32.const 0xFFDC))
   (global $WIN16_THREAD_SEND_RET i32 (i32.const 0xFFE0))
+  (global $win16_send_generation (mut i64) (i64.const 0))
+  (global $win16_send_proc (mut i32) (i32.const 0))
+  (global $win16_send_wndproc (mut i32) (i32.const 0))
+
+  ;; A delayed send names a window lifetime AND both procedure identities.
+  ;; These values travel with the ordinary scheduler request, including nests.
+  (func (export "get_send_win16_identity") (param $part i32) (result i32)
+    (if (i32.or (i32.eqz (global.get $is_win16)) (i32.ne (global.get $eip) (i32.add (call $win16_seg_base (call $win16_sel_to_index (global.get $WIN16_THUNK_SEL))) (global.get $WIN16_THREAD_SEND_PARK)))) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $part))
+      (then (return (i32.wrap_i64 (global.get $win16_send_generation)))))
+    (if (i32.eq (local.get $part) (i32.const 1))
+      (then (return (i32.wrap_i64 (i64.shr_u (global.get $win16_send_generation) (i64.const 32))))))
+    (if (i32.eq (local.get $part) (i32.const 2))
+      (then (return (global.get $win16_send_proc))))
+    (global.get $win16_send_wndproc))
+
+  ;; Restore the interrupted receiver even when guest code never RETFs.
+  ;; JS keeps one segment tuple per maintained callback frame, not per task.
+  (func (export "restore_thread_send_segments")
+    (param $es i32) (param $cs i32) (param $ss i32)
+    (param $ds i32) (param $fs i32) (param $gs i32)
+    (if (i32.eqz (global.get $is_win16)) (then (return)))
+    (call $win16_set_sreg (i32.const 0) (local.get $es))
+    (call $win16_set_sreg (i32.const 1) (local.get $cs))
+    (call $win16_set_sreg (i32.const 2) (local.get $ss))
+    (call $win16_set_sreg (i32.const 3) (local.get $ds))
+    (call $win16_set_sreg (i32.const 4) (local.get $fs))
+    (call $win16_set_sreg (i32.const 5) (local.get $gs)))
+
+  (func $win16_send_resolved_proc (param $hwnd i32) (result i32)
+    (local $proc i32)
+    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+      (then (return (call $dialog_proc_get (local.get $hwnd)))))
+    (local.get $proc))
 
   (func $win16_thread_send_park
+    (global.set $win16_send_generation (call $wnd_lookup_generation (global.get $send_hwnd)))
+    (global.set $win16_send_wndproc (call $wnd_table_get (global.get $send_hwnd)))
+    (global.set $win16_send_proc (call $win16_send_resolved_proc (global.get $send_hwnd)))
     (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
     (global.set $eip (i32.add (global.get $seg_base_cs) (global.get $WIN16_THREAD_SEND_PARK)))
     (global.set $yield_reason (i32.const 10))
@@ -10103,7 +10141,7 @@
         (param $wparam i32) (param $lparam i32) (result i32)
     (local $proc i32)
     (if (i32.eqz (global.get $is_win16)) (then (return (i32.const 0))))
-    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (local.set $proc (call $win16_send_resolved_proc (local.get $hwnd)))
     (if (i32.or (i32.eqz (i32.shr_u (local.get $proc) (i32.const 16)))
                 (i32.ge_u (local.get $proc) (i32.const 0xFFFE0000)))
       (then (return (i32.const 0))))
@@ -11990,7 +12028,7 @@
       (i32.shr_u (local.get $ret) (i32.const 16))
       (i32.and (local.get $ret) (i32.const 0xFFFF))))
 
-  ;; Synchronous local broadcast: snapshot live nonchild identities, including
+  ;; Synchronous broadcast: snapshot live nonchild identities, including
   ;; hidden, disabled and owned windows. Keep the walk on the caller's stack
   ;; across FAR callbacks and nested broadcasts. Revalidate generations so a
   ;; recipient cannot redirect a pending send by destroying/replacing a HWND.
@@ -12016,6 +12054,21 @@
       (local.set $proc (call $wnd_table_get (local.get $h)))
       (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
         (then (local.set $proc (call $dialog_proc_get (local.get $h)))))
+      ;; Native recipients also belong to their receiver. Park with our FAR
+      ;; continuation and let the existing owner dispatcher enter that task.
+      (if (i32.and (i32.ne (call $wnd_get_thread (local.get $h)) (i32.const 0))
+            (i32.ne (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id)))
+        (then
+          (call $win16_push16 (global.get $WIN16_THUNK_SEL))
+          (call $win16_push16 (global.get $WIN16_CONT_BROADCAST))
+          (global.set $send_target_tid (call $wnd_get_thread (local.get $h)))
+          (global.set $send_hwnd (local.get $h))
+          (global.set $send_msg (local.get $msg))
+          (global.set $send_wparam (local.get $wp))
+          (global.set $send_lparam (local.get $lp))
+          (global.set $send_post_kind (i32.const 0))
+          (call $win16_thread_send_park)
+          (return)))
       (if (call $win16_is_far_proc (local.get $proc))
         (then
           (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $h))
@@ -12050,11 +12103,6 @@
           (i32.and (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
             (i32.ne (call $wnd_get_parent (local.get $h)) (i32.const -3))))
         (then
-          ;; Cross-thread FAR entry needs a task switch; never execute that
-          ;; procedure under the sender's DS/stack. Refuse before any delivery.
-          (if (i32.ne (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id))
-            (then (call $heap_free (local.get $snapshot))
-              (call $crash_unimplemented (i32.const 0))))
           (local.set $p (call $g2w (i32.add (local.get $snapshot) (i32.mul (local.get $n) (i32.const 16)))))
           (i32.store (local.get $p) (local.get $h))
           (i64.store offset=8 (local.get $p) (call $wnd_lookup_generation (local.get $h)))
@@ -12093,7 +12141,7 @@
     (if (i32.eq (local.get $hwnd16) (i32.const 0xFFFF))
       (then (call $win16_broadcast_start (local.get $msg) (local.get $wp) (local.get $lp)) (return)))
     (local.set $hwnd (call $win16_h32 (local.get $hwnd16)))
-    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (local.set $proc (call $win16_send_resolved_proc (local.get $hwnd)))
     (if (i32.eq (local.get $msg) (i32.const 0x21))
       (then
         (call $win16_mouseactivate_start (local.get $hwnd)
