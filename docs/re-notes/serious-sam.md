@@ -2018,3 +2018,14 @@ and unearned independent NEW restore/authorization. Its restore exceeds the
 initial512KiB SOURCEONLY allowance; H3 then Spel heavy priority is preserved.
 Existing proposed fallback targets remain protected or unknown. No headroom
 operation, fresh60, box, performance qualification or1094 adoption occurs.
+
+### 2026-12-17–18 — bounded dictionary ingestion trial, CPU7784 (unadopted)
+
+[CPU7784 detail](serious-sam-ingest-dictionary-cpu-7784-20261217.md) records real
+Node24 dictionary compression, expanded focused controls, unchanged historical
+defaults and a complete378-object/43-base production-path allocation census.
+The fresh ingestion/cold-recovery run reaches its fixed300-second deadline:
+293 objects have both cold every-byte/SHA receipts; full378 remains unproven.
+The implementation stays uncommitted and unadopted, with all failed/partial
+evidence retained. No author locked build, CPU adoption, fresh60, box or cleanup
+follows. Candidate1094 remains unadopted; Mac5607/5608 remain pending.
