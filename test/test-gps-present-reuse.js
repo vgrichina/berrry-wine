@@ -32,6 +32,7 @@ copy(); present(); copy(); present();
 assert.deepEqual(recorded, [['full', 2], ['reused', 4, 2]]);
 assert.equal(copies.length, 2, 'the repeated copy keeps its execution and ordering');
 assert.equal(glCalls.filter(name => name === 'present').length, 1, 'duplicate avoids the final draw/transfer');
+assert.equal(glCalls.filter(name => name === 'flush').length, 1, 'duplicate still flushes preceding GPU work');
 assert.equal(glCalls.filter(name => name === 'errors').length, 2);
 assert.equal(executor.stats().presents, 2);
 
