@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "dafd36983f14b3617f3565a61789f62f93e415f2eb6f62be5ed9765d6681f8c2",
+      "sha256": "217f8ae1c64c0cd49c6a0fb6a549cd41dfe9a4971e426db7d70881c3af549344",
+      "reason": "Moto8376: DOS AH=43h read now preserves DIRECTORY bit 10h in returned CX, while still excluding Win32 NORMAL bit 80h. The existing call32 bridge, carry/error path, caller register and selector ownership, callback and wait lifetimes are unchanged. Public authored NE DOS3Call/INT21 regression baselineFAIL/fixedPASS and original installer traced in moto-racer-error112-8376-20261218."
+    }
+  ]
+}

@@ -4650,7 +4650,7 @@
             (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
               (then (call $dos_set_ax (i32.const 2)) (call $dos_cf (i32.const 1)))
               (else
-                (i32.store offset=4 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0x27)))
+                (i32.store offset=4 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0x37))) ;; DOS includes DIRECTORY (10h), excludes Win32 NORMAL (80h).
                 (call $dos_cf (i32.const 0)))))
           ;; Setting attributes has nowhere to go — the VFS keeps none — and
           ;; saying so is better than reporting a change that did not happen.
