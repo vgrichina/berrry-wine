@@ -4000,6 +4000,8 @@
       ;;               decoder as MOV; register-based 16-bit EAs still trap.
       ;;   0x80/81/83  Group 1 immediate ALU — same register/disp16 decoder.
       ;;   0xFF /6     PUSH r/m — same EA decoder, existing stack-width logic.
+      ;;   0x8F /0     POP r/m — same EA/segment decoder; address size does
+      ;;               not change the operand-sized stack read/increment.
       (if (i32.and (local.get $prefix_67) (i32.eqz (global.get $code16)))
         (then
           (if (i32.or
@@ -4015,8 +4017,11 @@
                     (i32.and (i32.ge_u (local.get $op) (i32.const 0x88)) (i32.le_u (local.get $op) (i32.const 0x8B)))
                     (i32.or
                       (i32.and (i32.ge_u (local.get $op) (i32.const 0xA0)) (i32.le_u (local.get $op) (i32.const 0xA3)))
-                      (i32.and (i32.eq (local.get $op) (i32.const 0xFF))
-                        (i32.eq (i32.and (call $gl8 (global.get $d_pc)) (i32.const 0x38)) (i32.const 0x30)))))))
+                      (i32.or
+                        (i32.and (i32.eq (local.get $op) (i32.const 0xFF))
+                          (i32.eq (i32.and (call $gl8 (global.get $d_pc)) (i32.const 0x38)) (i32.const 0x30)))
+                        (i32.and (i32.eq (local.get $op) (i32.const 0x8F))
+                          (i32.eqz (i32.and (call $gl8 (global.get $d_pc)) (i32.const 0x38)))))))))
             (then) ;; allow — handled below
             (else
               (call $host_log_i32 (i32.const 0xCA5E0067))
