@@ -45,7 +45,7 @@ preload excludes foreign WIP. Locked build output `control.wasm` SHA-256 is
 Rebuild that Git source with the owned patch through the locked build; compare
 the module digest. Do not copy the shared dirty tree as a recovery source.
 
-The final fresh canonical route is `game8`, pinned entirely to Git
+The 8120 fresh canonical route was `game8`, pinned entirely to Git
 `6ad4330a797f962a50bfdc63b00c972f39a86884`: original main menu rendered, but
 absolute/relative/DirectInput/keyboard input did not visibly navigate it.
 Host pointer state changed; the keeper hand/selection did not. No local
@@ -56,6 +56,33 @@ this is harness closure. Earlier failed/UNKNOWN scopes are terminal.
 Retarget `game8-driver.cjs`, queue names, source-log prefix and watchdogs into
 a fresh owned run before further ordinary API/input diagnosis. The real-ticks
 configuration is not snapshot eligible; no refusal was bypassed.
+
+## Input repair, 8152 (2026-12-18)
+
+Read [the input findings](../../../../re-notes/dungeon-keeper2-input-8152-20261218.md).
+Recovery evidence is `scratch/runs/dk2-input-8152-20261218/`; continue to reuse
+the unchanged 8120 installation and registry directly. The host now selects a
+DirectInput notification event without falsely signaling it at registration.
+That premature wake killed the original input worker before acquisition.
+Rebuild pinned Git `bc0c4c770972095a721b78d023647b3f8d87afa5` plus the
+published 8152 paths; the module digest above remains unchanged because the
+repair is host JavaScript. Retained actual-source manifests exclude foreign WIP.
+
+Original `game2` verifies Options → Back and Multiplayer → Select Service →
+TCP/IP. Clicking local Create hits unimplemented `WSOCK32.dll.#00103`; the
+failed scope is closed and must not be reused. No map or keeper actions are
+earned. Readme sections 3.i/viii/x document 2–4 players, ready ticks and maps
+filtered by player count. Actual lone-host map/start behavior remains unknown
+behind this API blocker; no live-service requirement is established.
+
+Fresh `game4` initializes the normal pointer origin (`mousemove:320:255`),
+then moves to Quit (`320:320`), clicks, and confirms with the tick (`608:448`).
+Separate the movement and button edges so the game observes them. This avoids
+mistaking the first relative-pointer origin for movement. `game4-driver.cjs`
+uses the existing controller's natural-exit mode: original ExitProcess(0),
+process exit 0, all guest threads exited, EOF/fsynced logs and no descendants.
+Do not substitute control Quit for this proof. Retarget all controller names,
+queues and finite deadlines before any further fresh run.
 
 This is **UNREADY for performance**: no earned gameplay WASNAP/WARP,
 restore verification or CPU timings. No benchmark box was created; box
