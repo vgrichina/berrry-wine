@@ -1826,21 +1826,21 @@
       (br $scan))
     (i32.const 0))
 
-  ;; Four legacy identity slots also have explicit native-loadable policy.
+  ;; Legacy identity slots can also have explicit native-loadable policy.
   ;; KERNEL32 has its own identity/export image rather than a static slot.
   (func $loadlib_builtin_only (param $name i32) (result i32)
     (if (call $dll_name_match (local.get $name) "kernel32.dll")
       (then (return (i32.const 1))))
     (if (i32.eqz (call $guest_name_is_static_system_dll (local.get $name)))
       (then (return (i32.const 0))))
-    ;; COMCTL32 is not exempt: its controls are WAT wndprocs and the real PE
-    ;; is no longer loadable (lib/dll-registry.js), so a LoadLibrary of it --
-    ;; WinHelp's, after it SearchPathA's the placeholder file -- takes the
-    ;; builtin handle instead of a native map the loader refuses.
+    ;; Match lib/dll-registry.js native policy for these identity slots.
+    ;; Supplied IMAGEHLP executes its genuine symbol-handler implementation;
+    ;; merely recognizing a system name must not hide that PE's exports.
     (i32.eqz (i32.or
       (call $dll_name_match (local.get $name) "ole32.dll")
       (i32.or (call $dll_name_match (local.get $name) "d3drm.dll")
-              (call $dll_name_match (local.get $name) "oleaut32.dll")))))
+        (i32.or (call $dll_name_match (local.get $name) "oleaut32.dll")
+                (call $dll_name_match (local.get $name) "imagehlp.dll"))))))
 
   ;; Optional modules a stock Win98 box does not have, by bare name. Each one
   ;; must fail to load with ERROR_MOD_NOT_FOUND rather than take the
@@ -1948,6 +1948,18 @@
             (call $lock_release (global.get $DLL_LOAD_LOCK))
             (call $freelib_mark_loaded (i32.load (global.get $reg_base)))
             (return)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
+    ;; Basename/catalog aliases in has_dll_file must not admit a missing
+    ;; qualified private path, even when that basename is native-capable.
+    (if (i32.and (call $loadlib_name_is_qualified (local.get $arg0))
+          (i32.and (i32.eqz (call $loadlib_path_in_system_dirs (local.get $arg0)))
+            (i32.eq (call $host_fs_get_file_attributes
+              (call $g2w (local.get $arg0)) (i32.const 0)) (i32.const -1))))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (global.set $last_error (i32.const 126))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))

@@ -1,19 +1,24 @@
 # Original MechCommander demo preparation
 
-**UNREADY for gameplay/performance. Normal installation now completes.**
+**UNREADY for performance. Normal installation, mission action and Quit work.**
 The normal browser launches original AUTORUN/SETUP, passes license and default
 dependency screens, copies the installed workspace, accepts restart later and
 exits setup 0 after its final completion message. The 17 recovered destinations
 in [verified-source-names.json](verified-source-names.json) are proved original
 names with independently byte-identical ZIP payloads. All 17 installed outputs
 were hashed and equal those original ZIP members. There is no filesystem alias
-rule or alternate RAR asset import. The real installed session shortcut launches MECHCMDR.EXE, which stops at
-its original IMAGEHLP fatal dialog: builtin-only imagehlp has no SymInitialize
-export. Mission, owned-mech movement/fire, normal
-game Quit, gameplay WASNAP and WARP remain unearned. No runnable benchmark or
-CPU/FPS claim.
+rule or alternate RAR asset import. The real installed session shortcut launches
+MECHCMDR.EXE. The native IMAGEHLP loader correction passes its original symbol
+initialization and reaches MIS0101 with three deployed owned mechs following
+movement orders and firing in combat. The original statistics credit Hitman,
+Ronin and Rooster with 1, 2 and 3 enemy kills respectively. After Abort Mission,
+Replay Mission returns to Logistics; Main Menu → Quit calls ExitProcess(0),
+with all four guest hosts naturally retired and no forced worker retirement.
+No mission win is claimed. Gameplay WASNAP and WARP remain unearned. No runnable
+benchmark or CPU/FPS claim.
 
-See the [current original-install investigation](../../../../re-notes/mechcommander-verified-install-8240-20261218.md),
+See the [current native-loader investigation](../../../../re-notes/mechcommander-imagehlp-8264-20261218.md),
+[original-install investigation](../../../../re-notes/mechcommander-verified-install-8240-20261218.md),
 [filename proof](../../../../re-notes/mechcommander-filename-recovery-20261218.md),
 [modal input correction](../../../../re-notes/mechcommander-browser-8216-20261218.md)
 and [earlier CLI result](../../../../re-notes/mechcommander-original-8200-20261218.md).
@@ -77,12 +82,30 @@ The actual installed-prefix census before final setup acknowledgement was
 generated/modified files (DEISL1.ISU, PREFS.CFG, SYSTEM.CFG). Preserve the real
 installed session and launch its created .lnk through the ordinary UI. The
 first successful-install harness closed on setup's natural exit before game
-launch. A fresh scope kept the shell alive and launched the actual installed
-icon, reaching the original IMAGEHLP fatal dialog. The production-source
-loader probe confirms the missing builtin SymInitialize export while the
-unchanged original DLL exports it. Native cleanup required forced retirement
-for the stopped game worker; it is not normal game Quit.
+launch. The predecessor's later original IMAGEHLP fatal dialog and forced
+cleanup are historical failures, not normal Quit. The corrected registry and
+WAT policy execute the genuine supplied 106256-byte DLL through the existing
+native loader. Actual original-runtime function pointers equal its exported
+RVAs plus its loaded module base, including SymInitialize and SymCleanup.
+No success stub, fabricated export or guest patch is introduced. The first
+fixed run reaches mission movement, but its finite driver deadline closes it
+before firing/normal Quit are established. A second scope's author inspection
+path error also closes it. Both endpoints remain closed. Fresh scope3 earns
+movement, combat and normal guest Quit as described above. Afterwards its outer
+tool session ends 143 before the browser-close receipt: native outcome UNKNOWN.
+Verified owned process-group cleanup with an independent finite watchdog
+removes the remaining Chrome processes/profile without contacting stale
+endpoints. That cleanup interruption does not replace the earlier natural
+guest retirement evidence. See the dated note for exact receipts.
 
-Earn actual mission input and normal game Quit before saving/verifying a
-gameplay snapshot or capturing fixed WARP work. Final CPU comparisons require
+The retained ordinary route uses the original three ready-area units, dragged
+into Force Group 1, then Begin Mission. Select F1 and move/run toward the marked
+Camp Alpha approach; actual combat, rather than a menu image, is required.
+The normal failure/abort statistics record actual named-unit kill counts.
+Use the game's controls above to Quit; Stop All or forced host retirement does
+not qualify. Harness input receipts and selected screenshots live in the current
+run; settle the pointer before held presses on this polling game.
+
+Actual mission input and normal Quit are now earned. Save and verify a gameplay
+snapshot before capturing fixed WARP work. Final CPU comparisons require
 a quiet benchmark box. None was created: box ID/state/expiry/stop receipt null.

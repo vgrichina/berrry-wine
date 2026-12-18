@@ -191,6 +191,27 @@ async function main() {
     assert.equal(e.yielded(),5,name+' available qualified vendor retains native route');
   }
   const requested=[];
+  // IMAGEHLP is a redistributable symbol engine. When supplied by an app,
+  // execute that PE's exports; the synthetic system identity cannot replace
+  // its process/session state or manufacture a SymInitialize implementation.
+  vfs.files.set('c:\\imagehlp.dll',{data:original,attrs:0x20});
+  for (const name of ['imagehlp.dll', '.\\IMAGEHLP.DLL', 'C:\\IMAGEHLP.DLL']) {
+    e.load(write(name),0);
+    assert.equal(e.yielded(),5,name+' supplied symbol engine takes native route');
+  }
+  assert.equal(e.load(write('C:\\missing\\imagehlp.dll'),0),0);
+  assert.equal(e.error(),126,'missing qualified IMAGEHLP remains missing');
+  assert(registry.isLoadableDll('IMAGEHLP.DLL'));
+  assert(!registry.isBuiltinOnlyDll('imagehlp.dll'));
+  assert.equal(registry.dllPath('imagehlp.dll'),null,'no implicit redistributable');
+  vfs.files.delete('c:\\imagehlp.dll');
+  const absentImagehlp=e.load(write('imagehlp.dll'),0)>>>0;
+  assert(absentImagehlp && e.yielded()===0,'absent bare system dependency retains builtin identity');
+  assert.equal(e.proc(absentImagehlp,write('SymInitialize')),0,'absence never fabricates a symbol handler');
+  await boot.resolveDllGraph({exeBytes:importPe('imagehlp.dll'),detectRequiredDlls:loader.detectRequiredDlls,
+    loadSpec:async n=>{requested.push(n);return null;}});
+  assert.deepEqual(requested,['imagehlp.dll'],'startup also requests supplied symbol engine');
+  requested.length=0;
   await boot.resolveDllGraph({exeBytes:importPe('d3d8.dll'), detectRequiredDlls:loader.detectRequiredDlls,
     loadSpec:async n=>{requested.push(n);return null;}});
   assert.deepEqual(requested,[],'startup keeps builtin imports');
