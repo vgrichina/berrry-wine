@@ -534,6 +534,8 @@
   ;; fs_volume_size(rootWA, isWide) → the mounted volume's total size in
   ;; 2048-byte logical blocks (an ISO's own volumeSpaceSize field), or 0 when
   ;; no mounted media claims the letter.
+  (import "host" "fs_fixed_disk_free_clusters" (func $host_fs_fixed_disk_free_clusters (param i32 i32) (result i32)))
+  ;; Usable 4-KiB clusters left on the virtual fixed disk after VFS files.
   (import "host" "fs_search_path" (func $host_fs_search_path (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; fs_search_path(pathWA, fileNameWA, extWA, bufLen, bufGA, filePartPtrGA, isWide) → len or 0
   (import "host" "fs_get_short_path_name" (func $host_fs_get_short_path_name (param i32 i32 i32 i32) (result i32)))
@@ -684,6 +686,11 @@
   ;; carries a vector, 6 cone angles, 11 cone volume, 12/13 distances, 14 mode.
   (import "host" "voice_3d_set" (func $host_voice_3d_set (param i32 i32 i32 i32 i32)))
   (import "host" "voice_3d_get" (func $host_voice_3d_get (param i32 i32) (result i32)))
+  ;; DirectSound FX chain (IDirectSoundBuffer8::SetFX), one effect kind per
+  ;; nibble, first effect in the low nibble, at standard DSFX defaults:
+  ;; 1 gargle 2 chorus 3 flanger 4 echo 5 distortion 6 compressor 7 ParamEq
+  ;; 8 I3DL2 reverb 9 Waves reverb. 0 = no effects.
+  (import "host" "voice_set_fx" (func $host_voice_set_fx (param i32 i32)))
 
   ;; --- Virtual LAN wire (docs/virtual-lan-party.md) ---------------------
   ;; The room switch lives in WAT; the host only carries opaque vln/1 frames
@@ -1679,6 +1686,9 @@
   ;; 4 blocking-wait $yield_reason, 5 a debug facility (watchpoint/breakpoint).
   (global $last_run_blocks (mut i32) (i32.const 0))
   (global $last_run_halt   (mut i32) (i32.const 0))
+  ;; api_id of the latest ordinal/COM dispatch (name_ptr "<ord>"), so an
+  ;; unimplemented COM method's crash can be named (get_ord_api_id).
+  (global $ord_api_id      (mut i32) (i32.const -1))
 
   ;; Where to pick a block up when its step quantum ran out part-way through.
   ;; $next returns without dispatching once $steps hits zero, leaving $ip on the
@@ -1753,9 +1763,6 @@
   ;; pending WM_NC* messages that GetMessageA synthesises before WM_PAINT).
   (global $NC_FLAGS      i32 (region.addr $NC_FLAGS 0))
   (global $NC_FLAGS_SIZE i32 (region.size $NC_FLAGS))
-  ;; NC_FLAGS_COUNT: running count of slots with any bit set, so the
-  ;; per-GetMessageA-call scan can early-out when the table is empty.
-  (global $nc_flags_count (mut i32) (i32.const 0))
   ;; Sysbutton press state for non-client area chrome. While the user holds
   ;; LMB on a title-bar button (close/min/max), $nc_pressed_hwnd holds that
   ;; window's hwnd and $nc_pressed_hit holds the HT* code (HTCLOSE=20,
@@ -2108,7 +2115,7 @@
   ;; table size in 02-thread-table.wat -- $handler_hist_record drops any pair
   ;; involving a handler at or above it, so a stale cap silently hides every
   ;; fused superinstruction from the very table used to pick the next fusion.
-  ;; tools/check-handler-count.js enforces this. 515*515*4 fits the page-aligned 0x104000-byte pair region.
+  ;; tools/check-handler-count.js enforces this. 516*516*4 fits the page-aligned 0x105000-byte pair region.
   (global $HANDLER_HIST_COUNTS i32 (region.addr $HANDLER_HIST_COUNTS 0))
   (global $HANDLER_HIST_COUNTS_SIZE i32 (region.size $HANDLER_HIST_COUNTS))
   ;; Decode-time op-start index (see docs/loop-idiom-superops-design.md 6.1).
@@ -2144,7 +2151,7 @@
   (global $CODE_PAGE_BITMAP_PAGES i32 (i32.const 65536))
   (global $HANDLER_PAIR_HIST_COUNTS i32 (region.addr $HANDLER_PAIR_HIST_COUNTS 0))
   (global $HANDLER_PAIR_HIST_COUNTS_SIZE i32 (region.size $HANDLER_PAIR_HIST_COUNTS))
-  (global $HANDLER_HIST_COUNT i32 (i32.const 515))
+  (global $HANDLER_HIST_COUNT i32 (i32.const 516))
   (global $BRANCH_CMP_JCC_HIST i32 (region.addr $BRANCH_CMP_JCC_HIST 0))
   (global $BRANCH_CMP_JCC_HIST_SIZE i32 (region.size $BRANCH_CMP_JCC_HIST))
   (global $BRANCH_TEST_JCC_HIST i32 (region.addr $BRANCH_TEST_JCC_HIST 0))

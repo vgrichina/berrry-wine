@@ -42053,8 +42053,7 @@
     "name": "IDirectMusicPathBuffer8_SetFX",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 3738328362,
-    "handler": "ftm_unimplemented"
+    "hash": 3738328362
   },
   {
     "id": 4985,
@@ -42807,5 +42806,26 @@
     "convention": "cdecl",
     "hash": 3999052140,
     "handler": "iswctype"
+  },
+  {
+    "id": 5038,
+    "name": "FindFirstFileExW",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 4131032924
+  },
+  {
+    "id": 5039,
+    "name": "WSAAsyncGetHostByName",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1834724666
+  },
+  {
+    "id": 5040,
+    "name": "WSACancelAsyncRequest",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4084317733
   }
 ]

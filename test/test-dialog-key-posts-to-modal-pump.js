@@ -31,7 +31,7 @@ const extraWat = String.raw`
     ;; Start at the keyboard queue boundary with paint already drained.
     (block $done (loop $paint
       (br_if $done (i32.eqz (call $paint_flag_take))) (br $paint)))
-    (global.set $nc_flags_count (i32.const 0))
+    (call $nc_flags_clear (global.get $dlg_pump_hwnd) (i32.const 3))
     (drop (call $post_queue_push (local.get $hwnd) (i32.const 0x100) (local.get $vk) (i32.const 0)))
     (call $win32_dispatch (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (local.get $saved_esp))

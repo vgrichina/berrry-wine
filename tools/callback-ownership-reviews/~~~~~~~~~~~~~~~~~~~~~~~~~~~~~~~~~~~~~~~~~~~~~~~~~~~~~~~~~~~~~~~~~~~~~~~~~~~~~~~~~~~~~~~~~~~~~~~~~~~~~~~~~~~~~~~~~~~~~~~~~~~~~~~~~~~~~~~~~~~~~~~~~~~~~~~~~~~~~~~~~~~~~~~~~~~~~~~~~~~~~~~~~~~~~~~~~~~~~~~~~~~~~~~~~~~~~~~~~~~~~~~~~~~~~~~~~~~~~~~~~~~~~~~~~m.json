@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "a6369cbdfeda1186a13d1387e41e04ee3d77916210c7dd13f3622242f6849338",
+      "sha256": "23be3ba5bf3d875948e08c241104fab2d6ee94620129738b3a80dba117323bae",
+      "reason": "RAINBOW8088: static local-only original-demo APPS entry selects the existing bigMemory launch policy and required unchanged installer-derived file/registry manifest at the original guest destination. No public desktop row, callbacks, listeners, timers, guest EIP/stack writes, launchPrefs, input fences, renderer or invocation lifetime changes. General callback ownership remains pending."
+    }
+  ]
+}

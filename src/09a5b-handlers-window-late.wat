@@ -1372,7 +1372,13 @@
             (local.get $arg0) (i32.const 0) (local.get $left) (local.get $top)
             (i32.sub (local.get $right) (local.get $left))
             (i32.sub (local.get $bottom) (local.get $top))
-            (i32.const 0x14) (i32.const 0)))
+            ;; A 0x0 normal rect keeps the window's own: WordPad's ActivateFrame
+            ;; passes one on its first run (no WM_SIZE yet), and the min-track
+            ;; clamp made that a 112x27 stub. 0x17 adds SWP_NOSIZE|SWP_NOMOVE.
+            (select (i32.const 0x17) (i32.const 0x14)
+              (i32.and (i32.eq (local.get $left) (local.get $right))
+                       (i32.eq (local.get $top) (local.get $bottom))))
+            (i32.const 0)))
           (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
       (then
         ;; CHANGING or CHANGED (including derived MOVE/SIZE) can destroy it.

@@ -1,6 +1,6 @@
 # Berrry Wine: run real Windows 98 apps and games in your browser
 
-**[Try it now → berrry.wine](https://berrry.wine)** · [Apps you can run](https://berrry.wine/apps/) · [Compatibility list: 228 games tested, bring your own copy](https://berrry.wine/compat/) · [The story of how it was built](https://berrry.wine/story.html) · [How it works: articles, design docs & reverse-engineering notes](https://berrry.wine/design/)
+**[Try it now → berrry.wine](https://berrry.wine)** · [Launch an app](https://berrry.wine/apps/) · [Browse game screenshots and compatibility](https://berrry.wine/compat/) · [The project story](https://berrry.wine/story.html) · [Design docs and reverse-engineering notes](https://berrry.wine/design/)
 
 [![3D Pinball Space Cadet, SkiFree, Solitaire and other Windows 98 programs running in a browser tab](icons/og-image.png)](https://berrry.wine)
 
@@ -12,24 +12,26 @@ Large parts of the reverse engineering, implementation, testing, and documentati
 
 ## What runs
 
+Click a screenshot to launch the original program in your browser.
+
 | | | | |
 |:-:|:-:|:-:|:-:|
-| [![Solitaire](screenshots/readme/sol.png)](https://berrry.wine/?app=sol) | [![Chip's Challenge, 16-bit](screenshots/readme/wep16_chips.png)](https://berrry.wine/?app=wep16_chips) | [![SkiFree](screenshots/readme/ski32.png)](https://berrry.wine/?app=ski32) | [![Winamp 2.91](screenshots/readme/winamp.png)](https://berrry.wine/?app=winamp) |
-| Solitaire | Chip's Challenge (Win16) | SkiFree | Winamp 2.91 |
-| [![Diablo shareware](screenshots/readme/diablo_shareware.png)](https://berrry.wine/?app=diablo_shareware) | [![Marbles, DirectDraw](screenshots/readme/marbles.png)](https://berrry.wine/?app=marbles) | [![WordPad](screenshots/readme/wordpad.png)](https://berrry.wine/?app=wordpad) | [![Paint](screenshots/readme/mspaint.png)](https://berrry.wine/?app=mspaint) |
-| Diablo shareware | Marbles (DirectDraw) | WordPad | Paint |
+| [![Solitaire](screenshots/readme/sol.png)](https://berrry.wine/?app=sol) | [![JezzBall, 16-bit](screenshots/apps/wep16_jezzball.png)](https://berrry.wine/?app=wep16_jezzball) | [![SkiFree](screenshots/readme/ski32.png)](https://berrry.wine/?app=ski32) | [![Winamp 2.91](screenshots/readme/winamp.png)](https://berrry.wine/?app=winamp) |
+| Solitaire | JezzBall (Win16) | SkiFree | Winamp 2.91 |
+| [![Diablo shareware](screenshots/readme/diablo_shareware.png)](https://berrry.wine/?app=diablo_shareware) | [![Quake III Arena demo](screenshots/apps/quake3_demo.png)](https://berrry.wine/?app=quake3_demo) | [![Elasto Mania shareware](screenshots/apps/elasto_mania_sw.png)](https://berrry.wine/?app=elasto_mania_sw) | [![Paint](screenshots/apps/mspaint98.png)](https://berrry.wine/?app=mspaint98) |
+| Diablo shareware | Quake III Arena demo | Elasto Mania shareware | Paint |
 
-Every tile links to that app on the live site. All screenshots are the emulator's own output, captured headlessly from the real binaries.
+The [compatibility gallery](https://berrry.wine/compat/) shows screenshots, tested editions and known issues. A ▶ marks games the site hosts. For other titles, [add your own copy](https://berrry.wine/?add-game).
 
-- **Games:** 3D Pinball Space Cadet, SkiFree, Solitaire, FreeCell, Minesweeper (Win98 and XP), the Windows Entertainment Pack (Golf, Reversi, Pegged, Taipei, TicTactics, Rattler Race, Cruel), Chip's Challenge, Rodent's Revenge, Icy Tower, DX-Ball, Marbles, and the 16-bit Windows 3.1 originals of the Entertainment Pack
+- **Windows classics** include Solitaire, FreeCell and Minesweeper.
+- **Microsoft Windows Entertainment Packs** were sold separately from Windows. [Pack 2](https://www.mobygames.com/game/10926/microsoft-entertainment-pack-2/) (1991) included [Rodent's Revenge](https://berrry.wine/?app=wep16_rodent) and [Tut's Tomb](https://berrry.wine/compat/tuts-tomb.html). Pack 4 included [JezzBall](https://berrry.wine/?app=wep16_jezzball) and [Chip's Challenge](https://berrry.wine/compat/chips-challenge.html). You can launch Rodent's Revenge and JezzBall directly. Tut's Tomb and Chip's Challenge require your own copy.
+- **Other games** include 3D Pinball Space Cadet, DX-Ball, Marbles and Icy Tower.
 - **Windows 98 accessories:** Notepad, WordPad, Calculator (standard and scientific), Paint with all 16 tools, RegEdit, Sound Recorder with microphone capture, Volume Control, Task Manager, the WinHelp viewer
 - **Winamp 2.91 and 2.95:** skinned multi-window UI, MP3 playback, visualization, and the NSIS installers themselves
 - **DirectDraw, Direct3D, DirectSound, DirectInput:** the DirectX 5 SDK samples, Plus! 98 screensavers, and startup or gameplay paths for Diablo, Age of Empires, RollerCoaster Tycoon, Caesar III, Heroes of Might and Magic II, Jazz Jackrabbit 2, Quake II and other demos
 - **Real DLLs:** msvcrt.dll, mfc42u.dll, comctl32.dll, RichEdit and other Win32 libraries load with relocations, so MFC applications run against the real runtime
 - **Networking:** a virtual LAN where two browser tabs, or two emulator processes, play Hearts and Liquid War against each other over Winsock and DDEML
 - **Agents and recording:** Start → Connect Agent… hands the running game to an AI agent on another machine over WebRTC, with the person able to watch, pause or take back control at any time; Start → Record Screen saves the game window as video
-
-The smoke matrix tracks 114 binaries. Its latest recorded complete run reported 81 PASS, 29 WARN/known-limited, 4 expected 16-bit skips, and no unexpected crashes. Focused tests go much deeper than that startup gate for the apps above.
 
 ## Beyond the browser: native and bare metal
 
@@ -76,13 +78,14 @@ The guest is linked into a 10.8 MB kernel image with bounds-checked memory, beca
 
 ### Browser
 
+With Node.js and Bash installed, run these commands from the repository root.
+
 ```bash
 bash tools/build.sh
-python3 -m http.server 8080
-# Open http://localhost:8080/index.html
+node tools/dev-server.js --isolate
 ```
 
-Select an application from the dropdown and click Launch, or double-click a desktop icon. `?app=ID` deep-links straight into one app, for example `?app=pinball`.
+Open [the desktop](http://127.0.0.1:8080/) and double-click an icon, or go straight to [Solitaire](http://127.0.0.1:8080/?app=sol). The `--isolate` flag serves the headers browsers require for shared WebAssembly memory and worker threads.
 
 On iPhone and iPad, open the live demo in Safari and use **Share → Add to Home Screen** to run it as a standalone web app. Touch input maps to the Windows 98 mouse, and a hidden keyboard proxy lets the iOS keyboard type into canvas-backed controls.
 
@@ -99,7 +102,7 @@ node test/run.js --exe=test/binaries/entertainment-pack/freecell.exe   # any PE
 node test/run.js --app=freecell --no-close --png=out.png               # render the final frame
 ```
 
-A fresh clone carries the freely redistributable binaries only; registry apps whose files are not in the repository (Pinball, the demos) need their files placed under `test/binaries/` first.
+Solitaire and FreeCell are included in a fresh clone. For apps that need additional files, check the manifest in [lib/apps.js](lib/apps.js) and place the files under `test/binaries/`.
 
 Key flags: `--trace-api` logs every Win32 call, `--trace-gdi` every drawing primitive, `--break=0xADDR` and `--break-api=Name` pause the emulator, `--input=BATCH:ACTION:ARGS` injects keys and clicks, `--threads` gives each guest thread a real worker. [docs/tracing.md](docs/tracing.md) documents the full tracing and debugging toolkit, and [docs/cli-run.md](docs/cli-run.md) the runner.
 
@@ -111,20 +114,20 @@ Requires Node.js. The source is written in WATX, WebAssembly Text extended with 
 bash tools/build.sh
 ```
 
-The build runs the gates listed in [docs/build.md](docs/build.md), then compiles the include closure rooted at `src/main.watx` into `build/wine-assembly.wasm` and `build/wine-assembly.compat.wasm`, about 2.6 MB each.
+The build runs the checks in [docs/build.md](docs/build.md) and compiles [src/main.watx](src/main.watx) and its included files into `build/wine-assembly.wasm` and `build/wine-assembly.compat.wasm`.
 
 The public site, [berrry.wine](https://berrry.wine), is published on [Berrry](https://berrry.app), a platform for hosted web apps. Agents that publish or update Berrry apps follow [berrry.app/skill.md](https://berrry.app/skill.md).
 
 ## Architecture
 
-Everything that is the emulator is WAT: x86 decoding, memory management, PE, DLL and NE loading, the Win32 API, COM/OLE, DirectX, structured exception handling, window and control logic, menus, dialogs, fonts and the software rasterizer. That is about 420,000 lines across 152 source parts. The host, in JavaScript for the browser and Node.js, provides canvas presentation, file and network I/O, audio output, input and timers, and about 270,000 lines of tests and tooling.
+The WAT core handles x86 decoding, memory management, PE, DLL and NE loading, the Win32 API, COM/OLE, DirectX, structured exception handling, window and control logic, menus, dialogs, fonts and software rasterization. The JavaScript host provides file and network I/O, audio, input and timers. In the browser, it also presents windows on a canvas and runs the [WebGL rendering backend](docs/gpu-stream-v2.md).
 
 ```
 src/                WAT source; src/main.watx lists the compile order
 src/api_table.json  Win32 API name -> handler ID mapping
 lib/                Host libraries: renderer, DLL loader, filesystem, threads
 index.html, host.js Browser frontend
-test/               CLI runner, test binaries, ~850 regression tests
+test/               CLI runner, test binaries, regression tests
 tools/              Build, code generators, disassembler, PE tools, profilers
 docs/               Memory map, design notes, per-app reverse-engineering notes
 ```
@@ -138,10 +141,10 @@ No. Nothing from Windows is booted. The program's own x86 code is interpreted, a
 Yes. Drop a Win32 or Win16 executable, a ZIP, or a CD image onto the desktop. Applications that only use APIs already implemented run; an unimplemented API stops with a message naming it.
 
 **Is it fast?**
-It is an interpreter, so roughly a 1997-class machine on a modern laptop. Pinball, Winamp and the DirectDraw games run at full speed; heavier 3D titles do not yet.
+Speed varies by game, scene, browser and device. To see frame times as you play, add `&debug&perf` to a launch URL, for example [Quake III Arena with performance counters](https://berrry.wine/?app=quake3_demo&debug&perf). See [browser performance](docs/browser-perf.md) for measurement details.
 
 **Why WAT instead of compiling an emulator from C or Rust?**
-Because the goal was to find out what a WebAssembly-native emulator looks like: no toolchain between the design and the bytes the engine runs, and every byte of the 1 MB module accounted for.
+Writing the interpreter directly in WAT gives us control over how x86 instructions map to WebAssembly operations, from lazy flag updates to the tail calls that dispatch the next instruction.
 
 ## License
 

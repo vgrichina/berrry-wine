@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 322,
+  "count": 324,
   "sigs": {
     "log": {
       "params": [
@@ -2132,6 +2132,15 @@
         "i32"
       ]
     },
+    "fs_fixed_disk_free_clusters": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
     "fs_search_path": {
       "params": [
         "i32",
@@ -2908,6 +2917,13 @@
       "results": [
         "i32"
       ]
+    },
+    "voice_set_fx": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": []
     },
     "net_frame_send": {
       "params": [

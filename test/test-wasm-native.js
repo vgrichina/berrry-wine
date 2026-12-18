@@ -68,6 +68,42 @@ console.log(process.env.DISASM);
     if (!passed) failures.push(label);
     return r;
   }
+  // Help and an absent selector must not start a shell or keep a native image.
+  // The authored shell records every invocation; these controls need no JIT.
+  for (const engine of ['sm', 'v8']) {
+    for (const help of ['--help', '-h', null]) {
+      const label = `${engine}-${help || 'missing-selector'}`;
+      const marker = path.join(dir, label + '.engine');
+      const out = path.join(dir, label + '.bin');
+      const r = run(label, ['--engine=' + engine, '--out=' + out,
+        ...(help ? [help] : [])], { ENGINE_MARKER: marker }, !!help, false);
+      assert.equal(fs.existsSync(marker), false, label + ': must not invoke an engine');
+      assert.equal(fs.existsSync(out), false, label + ': must not write native code');
+      if (help) {
+        assert.equal(r.status, 0);
+        assert.match(r.stdout, /^Usage:.*wasm-native\.js/m);
+        assert.equal(r.stderr, '');
+      } else {
+        assert.notEqual(r.status, 0);
+        assert.match(r.stderr, /give --func=.*--index=.*--top=/);
+      }
+    }
+  }
+  // Help also works without a build, valid engine options, or installed tools.
+  const missing = path.join(dir, 'missing');
+  const help = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/wasm-native.js'),
+    '--help', '--engine=missing', '--tier=missing', '--wasm=' + missing,
+    '--wat=' + missing, '--out=' + path.join(dir, 'help-output.bin')], {
+    encoding: 'utf8', timeout: 5000,
+    env: { ...process.env, SM: missing, D8: missing, OBJDUMP: missing },
+  });
+  assert.ifError(help.error);
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^Usage:.*wasm-native\.js/m);
+  assert.equal(help.stderr, '');
+  assert.equal(fs.existsSync(path.join(dir, 'help-output.bin')), false);
+  console.log('PASS help and missing-selector CLI controls without native extraction');
+
   run('SM valid', [], {}, true);
   run('SM baseline valid', ['--tier=baseline'], {}, true);
   run('V8 valid', ['--engine=v8'], {}, true);

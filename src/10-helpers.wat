@@ -1223,6 +1223,9 @@
     ;; record's end, so the walk is monotone.
     (local.set $cand (call $virtual_backing_ext_base))
     (block $found (loop $gap
+      (local.set $k_end (call $uop_private_skip (local.get $cand) (local.get $size)))
+      (if (i32.ne (local.get $k_end) (local.get $cand))
+        (then (local.set $cand (local.get $k_end)) (local.set $i (i32.const 0))))
       (if (i32.gt_u (local.get $size) (i32.sub (local.get $end) (local.get $cand)))
         (then (return (i32.const 0))))
       (br_if $found (i32.ge_u (local.get $i) (local.get $count)))
@@ -1252,6 +1255,8 @@
   (func $virtual_backing_conflicts
       (param $backing i32) (param $size i32) (param $count i32) (result i32)
     (local $i i32) (local $rec i32) (local $k i32)
+    (if (i32.ne (call $uop_private_skip (local.get $backing) (local.get $size)) (local.get $backing))
+      (then (return (i32.const 1))))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE)
@@ -1523,8 +1528,12 @@
         (local.set $backing_ptr (global.get $VIRTUAL_BACKING_BASE))
         (local.set $i (i32.const 0))
         (block $gap_found (loop $gap
-          (if (i32.gt_u (local.get $size)
-                (i32.sub (region.end $VIRTUAL_BACKING_BASE) (local.get $backing_ptr)))
+          (local.set $best (call $uop_private_skip (local.get $backing_ptr) (local.get $size)))
+          (if (i32.ne (local.get $best) (local.get $backing_ptr))
+            (then (local.set $backing_ptr (local.get $best)) (local.set $i (i32.const 0))))
+          (if (i32.or (i32.gt_u (local.get $backing_ptr) (region.end $VIRTUAL_BACKING_BASE))
+                (i32.gt_u (local.get $size)
+                  (i32.sub (region.end $VIRTUAL_BACKING_BASE) (local.get $backing_ptr))))
             (then
               ;; The primary pool has no room for this request in one piece.
               ;; Before halving it across two extents, spend the extension
@@ -7888,8 +7897,6 @@
   ;; All three are indexed by the WND_RECORDS slot (0..MAX_WINDOWS-1).
   ;; Values are kept in sync with the wnd slot lifecycle.
 
-  ;; $nc_flags_set(hwnd, bits): OR $bits into the slot's flag word.
-  ;; Bumps $nc_flags_count if the slot transitions from 0 → non-zero.
   ;; One counted bit transition of an NC_FLAGS word: +1 when $bit went 0->1,
   ;; -1 when it went 1->0, into PAINT_WORK_COUNTS+$cell.
   (func $nc_flags_note_bit (param $old i32) (param $new i32) (param $bit i32) (param $cell i32)
@@ -7906,8 +7913,9 @@
   ;; $nc_flags_xchg(addr, new) -> old: THE writer of an NC_FLAGS word. Stores
   ;; $new exactly as the plain store it replaces did, and counts every bit
   ;; 0..3 transition into the shared per-bit counts ($nc_flags_bits_pending).
-  ;; $nc_flags_count keeps its historical per-instance meaning; callers still
-  ;; maintain it themselves from the returned old value.
+  ;; These counts are the only "is any NC work pending" answer: a guest
+  ;; Worker and the page each run their own wasm instance over this memory,
+  ;; so nothing kept in a global can see bits the other instance set.
   ;; Bit 4 (16, internal WM_PAINT pending) is counted too, at +20, so the
   ;; paint selector can skip its walk when no window anywhere owes one.
   (func $nc_flags_xchg (param $addr i32) (param $new i32) (result i32)
@@ -7979,6 +7987,7 @@
       (then (local.set $bad (i32.or (local.get $bad) (i32.const 32)))))
     (local.get $bad))
 
+  ;; $nc_flags_set(hwnd, bits): OR $bits into the slot's flag word.
   (func $nc_flags_set (param $hwnd i32) (param $bits i32)
     (local $idx i32) (local $addr i32) (local $old i32) (local $tid i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
@@ -7990,23 +7999,16 @@
       (then
         (local.set $tid (call $wnd_get_thread (local.get $hwnd)))
         (if (local.get $tid)
-          (then (drop (call $user_queue_arrived (local.get $tid) (i32.const 16)))))))
-    (if (i32.and (i32.eqz (local.get $old))
-                 (i32.ne (i32.load (local.get $addr)) (i32.const 0)))
-      (then (global.set $nc_flags_count (i32.add (global.get $nc_flags_count) (i32.const 1))))))
+          (then (drop (call $user_queue_arrived (local.get $tid) (i32.const 16))))))))
 
-  ;; $nc_flags_clear(hwnd, bits): clear the specified bits; adjust count.
+  ;; $nc_flags_clear(hwnd, bits): clear the specified bits.
   (func $nc_flags_clear (param $hwnd i32) (param $bits i32)
-    (local $idx i32) (local $addr i32) (local $old i32) (local $new i32)
+    (local $idx i32) (local $addr i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
     (if (i32.eq (local.get $idx) (i32.const -1)) (then (return)))
     (local.set $addr (i32.add (global.get $NC_FLAGS) (i32.mul (local.get $idx) (i32.const 4))))
-    (local.set $old (i32.load (local.get $addr)))
-    (local.set $new (i32.and (local.get $old) (i32.xor (local.get $bits) (i32.const -1))))
-    (drop (call $nc_flags_xchg (local.get $addr) (local.get $new)))
-    (if (i32.and (i32.ne (local.get $old) (i32.const 0))
-                 (i32.eqz (local.get $new)))
-      (then (global.set $nc_flags_count (i32.sub (global.get $nc_flags_count) (i32.const 1))))))
+    (drop (call $nc_flags_xchg (local.get $addr)
+      (i32.and (i32.load (local.get $addr)) (i32.xor (local.get $bits) (i32.const -1))))))
 
   ;; $nc_flags_test(hwnd) → i32 flag word (0 if slot missing).
   (func $nc_flags_test (param $hwnd i32) (result i32)
@@ -8018,12 +8020,12 @@
   ;; $nc_flags_scan(mask) → hwnd of first slot with any $mask bit set, else 0.
   (func $nc_flags_scan (param $mask i32) (result i32)
     (local $i i32) (local $ptr i32) (local $flags i32) (local $hwnd i32) (local $new i32) (local $owner i32)
-    (if (i32.eqz (global.get $nc_flags_count)) (then (return (i32.const 0))))
-    ;; $nc_flags_count is per instance and routinely stays non-zero while no
-    ;; window holds a $mask bit (a retained erase bit, or a flag set on one
-    ;; thread and cleared on another). The shared per-bit counts are exact:
-    ;; when none of $mask is held anywhere, the walk below would find nothing
-    ;; and change nothing.
+    ;; The shared per-bit counts are exact across every wasm instance over
+    ;; this memory: when none of $mask is held anywhere, the walk below would
+    ;; find nothing and change nothing. (A per-instance count used to gate
+    ;; this too; in browser Threads mode the page's instance sets the bits for
+    ;; a window it creates or shows, so the guest Worker's count stayed 0 and
+    ;; LF2's WM_NCCALCSIZE/WM_NCPAINT were never delivered: blank caption.)
     (if (i32.eqz (call $nc_flags_bits_pending (local.get $mask)))
       (then (return (i32.const 0))))
     (local.set $i (i32.const 0))
@@ -8060,14 +8062,9 @@
               (local.set $new (i32.or
                 (i32.and (local.get $flags) (i32.const 2))
                 (i32.and (local.get $flags) (i32.xor (local.get $mask) (i32.const -1)))))
-              (drop (call $nc_flags_xchg (local.get $ptr) (local.get $new)))
-              (if (i32.and (i32.eqz (local.get $new))
-                           (i32.gt_u (global.get $nc_flags_count) (i32.const 0)))
-                (then (global.set $nc_flags_count (i32.sub (global.get $nc_flags_count) (i32.const 1))))))
+              (drop (call $nc_flags_xchg (local.get $ptr) (local.get $new))))
             (else
-              (drop (call $nc_flags_xchg (local.get $ptr) (i32.const 0)))
-              (if (i32.gt_u (global.get $nc_flags_count) (i32.const 0))
-                (then (global.set $nc_flags_count (i32.sub (global.get $nc_flags_count) (i32.const 1)))))))))
+              (drop (call $nc_flags_xchg (local.get $ptr) (i32.const 0)))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
     (i32.const 0))
@@ -8077,9 +8074,7 @@
     (local $addr i32)
     (local.set $addr (i32.add (global.get $NC_FLAGS) (i32.mul (local.get $slot) (i32.const 4))))
     (if (i32.load (local.get $addr))
-      (then
-        (drop (call $nc_flags_xchg (local.get $addr) (i32.const 0)))
-        (global.set $nc_flags_count (i32.sub (global.get $nc_flags_count) (i32.const 1))))))
+      (then (drop (call $nc_flags_xchg (local.get $addr) (i32.const 0))))))
 
   ;; $title_table_set(hwnd, wa_ptr, len): copy title bytes into a heap buffer
   ;; and store ptr/len in the slot. Frees any prior heap buffer. wa_ptr=0
@@ -12264,6 +12259,7 @@
     (local $cand i32) (local $i i32) (local $rec i32) (local $base i32) (local $end i32)
     (local.set $cand (local.get $lo))
     (loop $again
+      (local.set $cand (call $uop_private_skip (local.get $cand) (local.get $size)))
       (if (i32.or (i32.gt_u (local.get $cand) (local.get $hi))
         (i32.gt_u (local.get $size) (i32.sub (local.get $hi) (local.get $cand))))
         (then (return (i32.const 0))))

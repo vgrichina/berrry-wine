@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "30ecf153643a68d4bc330f90873e2c4e2cf77d63e13695a23a30ef45a818912a",
+      "sha256": "ab3a9850c7e5607538a3b987e0f417fe15ad362aa8dc15ee4adb11bb2cc91873",
+      "reason": "Published 770f789273 only relocates the unchanged Caesar III demo array row from debug to strategy listings. Removing that one identical row from both complete published sources leaves byte-identical code; no callback entry, invocation ownership, lifetime or exception path changes. Ownership remains pending."
+    }
+  ]
+}

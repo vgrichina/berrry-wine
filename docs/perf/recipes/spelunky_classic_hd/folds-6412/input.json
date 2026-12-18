@@ -1,0 +1,15 @@
+{
+  "flags": [
+    "--app=spelunky_classic_hd",
+    "--d3d9-gps=software",
+    "--screen=1024x768",
+    "--batch-size=1000",
+    "--tick-ms-per-batch=5",
+    "--branch-clock",
+    "--entropy-seed=6412"
+  ],
+  "events": "112000:keydown:13,112060:keyup:13,131000:keydown:37,160000:keyup:37,160200:keydown:39,162700:keyup:39,163200:keydown:39,163900:keyup:39,164300:keydown:38,164700:keyup:38,207550:keydown:37,208350:keydown:90,209050:keyup:90,209050:keyup:37,209350:keydown:88,209850:keyup:88,210550:keydown:39,211350:keydown:90,212050:keyup:90,212050:keyup:39,212350:keydown:88,212850:keyup:88",
+  "at": 213550,
+  "k": 1000,
+  "provenance": "documented level1-1 route; current branch-clock fresh boot must verify actual level/PNG"
+}

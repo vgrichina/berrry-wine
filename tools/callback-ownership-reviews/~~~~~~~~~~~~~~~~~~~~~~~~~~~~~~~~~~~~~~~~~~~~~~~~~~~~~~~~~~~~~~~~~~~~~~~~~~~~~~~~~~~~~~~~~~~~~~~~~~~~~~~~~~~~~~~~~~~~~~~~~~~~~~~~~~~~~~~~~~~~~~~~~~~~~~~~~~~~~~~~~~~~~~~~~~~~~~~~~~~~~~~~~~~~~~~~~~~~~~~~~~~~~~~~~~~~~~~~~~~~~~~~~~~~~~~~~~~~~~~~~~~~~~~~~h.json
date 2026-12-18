@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "dc273441c2aa52286d64f3f9c81d93b501119b73b7680850e9bb3b2b69569187",
+      "sha256": "d9e714a741213a37ca97507402fca5bcbc7c4da6456298ac0169665eb7286db9",
+      "reason": "7684: snapshotCreateInstances applies the existing declarative inherited process setter list after instance attachment and before cooperative initialization, matching normal spawn. Maintained restore later overwrites semantic memory and non-translation globals; requested translation policy remains per actual native instance, including retired/reused TIDs. Existing initialize hook, instance ordering/map and snapshot session remain authoritative. No new callback, guest entry, EIP/frame/invocation or native authority path. Actual native four-page regression covers every semantic memory byte, guest globals, same/changed policy, inferred/forced retranslation, unchanged source/META bytes, and hook observation of policy/nontranslation inheritance. Published RED and previous post-init RED controls retained; general callback ownership remains pending. Run spelunky-dfold-feature-completion-cpu-20261217T7684."
+    }
+  ]
+}

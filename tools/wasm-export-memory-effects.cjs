@@ -126,9 +126,23 @@ function scan(body, functionCount, globalCount) {
         if (sub <= 7) continue; // scalar saturating float-to-int conversions
         return fail(at('unproved bulk/table opcode 0xfc:' + sub));
       }
-      // All SIMD/atomic operations are refused, including their stores/RMWs.
+      // The seven threads-proposal atomic LOADS have only a memarg and do
+      // not write memory. Engine validation above checks their exact natural
+      // alignment and shared-memory typing; still decode both immediates here
+      // so an offset byte can never masquerade as an instruction. This proof
+      // grants only synchronous return reuse, never custody across host calls.
+      if (op === 0xfe) {
+        const sub = r.u32();
+        if (sub >= 0x10 && sub <= 0x16) {
+          const align = r.u32();
+          if (align & 0x40) throw Error('unsupported multi-memory atomic load');
+          r.u32(); continue;
+        }
+        return fail(at('unproved atomic opcode 0xfe:' + sub));
+      }
+      // SIMD operations remain refused, including their stores.
       // Never assume an unknown prefixed opcode has no immediate/effect.
-      if (op === 0xfd || op === 0xfe) return fail(at('unproved SIMD/atomic opcode 0x' + op.toString(16)));
+      if (op === 0xfd) return fail(at('unproved SIMD opcode 0xfd'));
       return fail(at('unsupported opcode 0x' + op.toString(16)));
     }
     throw Error('missing function end');

@@ -1,0 +1,600 @@
+{
+  "schemaVersion": 1,
+  "kind": "existing-historical-corpus-recovery-metadata",
+  "artifactPathBase": "repository-root",
+  "canonicalRecipeRoot": "scratch/perf-suite/kknd2_demo",
+  "originalRecipe": {
+    "path": "scratch/perf-suite/kknd2_demo/recipe.json",
+    "bytes": 1262,
+    "sha256": "6460be54100d905bd442dfcccc57c8f1a71cbb2a24bba1516a9f78d10c6fd207"
+  },
+  "originalHostCommit": "aa84037fb2598997eb806642c9008b3f3f642e20",
+  "originalModuleBuildCommit": "12dc039295a454419820a391a10554f00d963e36",
+  "encodedSnapshot": {
+    "bytes": 8982959,
+    "sha256": "8f98ebd2b56832e4797b1eb72e7573b0b876f38b330d1d7bdd80bf958351d327"
+  },
+  "work": {
+    "startBatch": 90251,
+    "endBatch": 90282,
+    "replayCalls": 31,
+    "guestMilliseconds": 6200000,
+    "presentedFrames": 106,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "sourceRecoveryProof": "scratch/runs/kknd2-uopgate-20261218T8024/original-source-authentication.json",
+  "moduleRecoveryProof": "scratch/runs/kknd2-uopgate-20261218T8024/original-module-recovery.json",
+  "currentMainQualification": false,
+  "logicalRecoveredPayloads": [
+    {
+      "envelope": "scratch/perf-suite/kknd2_demo/snapshot-verify/C-end.wasnap",
+      "logicalOriginalPayload": {
+        "path": "/home/user/wine-assembly/scratch/runs/kknd2-gameplay-corpus-20261218T7952/paused-verify/C-end.wasnap.payload.gz",
+        "bytes": 607652,
+        "sha256": "1faebc50bbc1e1e03f92610dd1ab4741271f80bede7b6fa6e2d734bd9dc7ec60"
+      },
+      "physicalOriginalPathExists": false,
+      "exactEncodedPayloadVerifiedByMaintainedDecoder": true,
+      "representation": "payloadSpans"
+    },
+    {
+      "envelope": "scratch/perf-suite/kknd2_demo/snapshot-verify/S2.wasnap",
+      "logicalOriginalPayload": {
+        "path": "/home/user/wine-assembly/scratch/runs/kknd2-gameplay-corpus-20261218T7952/paused-verify/S2.wasnap.payload.gz",
+        "bytes": 638400,
+        "sha256": "b9b743a9612af612e49af9dd1a99bd5e7c5891a195d3836a7131b7786e31c740"
+      },
+      "physicalOriginalPathExists": false,
+      "exactEncodedPayloadVerifiedByMaintainedDecoder": true,
+      "representation": "payloadSpans"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/MARK-all-raw-globals.json.gz",
+      "bytes": 49368,
+      "sha256": "8982f0c225f87219e2596fac9450dd7fa6888a3c9c3002f03bdb6ce38bae2dd7"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/MARK-host.wasnap",
+      "bytes": 9128,
+      "sha256": "59b3e579d7884ce2983f45c3363a462525cf61b8c04b045b3938960e98b000a6"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/MARK-work.json.literal.gz",
+      "bytes": 2023,
+      "sha256": "dce4740d681f5494d8ce824a4a419c57bf572b7a3495d3ea9443c19bbf941de5"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/MARK-work.json.recovery.json",
+      "bytes": 1113,
+      "sha256": "ed13cdaec2077e27cedf713d1da9cd9fbdff312abea12a9ef1fb48b33dd89c36"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/START-all-raw-globals.json.gz",
+      "bytes": 49355,
+      "sha256": "917fe93ac96f7021ee0d6e170f09a23e86288da6fcba5001a78a3955d3ea25ee"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/START-host.wasnap",
+      "bytes": 9132,
+      "sha256": "c68fce72b5de1e28371aa8d9b82108817a963cd4c360af502527724a2c1fa41a"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/START-work.json.literal.gz",
+      "bytes": 2007,
+      "sha256": "bf2a3eeea2c2c6e01a6635c6d4d5697d7ee13ec59d77ef773cfce35e32b93794"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/START-work.json.recovery.json",
+      "bytes": 1117,
+      "sha256": "6f67187236b5da35ba81583cd5861a4528e8d2ff0cf37e5b8a1b2b1304e33b8d"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/actualEND-all-raw-globals.json.gz",
+      "bytes": 49368,
+      "sha256": "8982f0c225f87219e2596fac9450dd7fa6888a3c9c3002f03bdb6ce38bae2dd7"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/actualEND-host.wasnap",
+      "bytes": 9128,
+      "sha256": "59b3e579d7884ce2983f45c3363a462525cf61b8c04b045b3938960e98b000a6"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/actualEND-work.json.literal.gz",
+      "bytes": 2023,
+      "sha256": "016dd6b33339a9275eb10fc9db97843161d2ffe98d8951ba515122bcfbcbc013"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/actualEND-work.json.recovery.json",
+      "bytes": 1133,
+      "sha256": "1cced610085e13c6c340602f9f8c0658bd55567e700cd6c2738ac7e4cfa6c760"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/end-state.json.gz",
+      "bytes": 3647,
+      "sha256": "faf4b87e60ef6d7281ef2e63545ea30f74d7c0067d955ebf1c3df3e62877dc3b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/end-state.parts.json.gz",
+      "bytes": 13777,
+      "sha256": "b2f148b67e6738cd66cfaf795a9b6f8fbc1f99aed2728318d0769b695fed7097"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/end.png",
+      "bytes": 554710,
+      "sha256": "97d4c0bf9a773e13d5b2902ce79ebb0d8ee41e500d504507037d811e25f68ed6"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot-closure.json",
+      "bytes": 302,
+      "sha256": "001f8a35c5f3e27582380a233395e63a139dfd4eff35fbbff62b3bb07239c132"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot-config.json",
+      "bytes": 9998,
+      "sha256": "df3ac43c03d451f26e8e7501e0519faf59f5831d6c6986a9b5dd34e700bdab5e"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot-inputs.jsonl",
+      "bytes": 87,
+      "sha256": "b12c32e61614a9fdc2316ea4376d07197681777386c7be554f50843287505517"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot-source.diff.gz",
+      "bytes": 3772,
+      "sha256": "4b3ac3c1ce649ebae1f4333946121e61f5785a6ca7812c72c9fdad5d9280fb22"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot-start.json",
+      "bytes": 360,
+      "sha256": "21997272a4f1e13d8294a49c765fd7cab9158574e6982a3043369e6668035707"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot.log",
+      "bytes": 4668,
+      "sha256": "4be2631002f041d1e4c6b8eaf20ee8e47f792d191b3da5efa7e0dbd79aa033ce"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/first-boot.stderr",
+      "bytes": 48793,
+      "sha256": "639e913df4a49d5ddf344a78ccc1b026175640872ec1ccce9e67a5da6fbafda8"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/loaded-js.json",
+      "bytes": 33443,
+      "sha256": "51d59036c41244e9e465fe1816b39885fad8f5cd8a1c7e69c8541430fe0c14d1"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/resource.jsonl",
+      "bytes": 21432,
+      "sha256": "c96e0fde9c537d6e1c39df71a6aa643459de47d4508a45c03bb89ed03d371bfe"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/scanner-joins.json.literal.gz",
+      "bytes": 300263,
+      "sha256": "53ec48ab3f1e32d86cd1d411a096ab5b0e7af93ac64cc2abec04f45797428e15"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/scanner-joins.json.recovery.json",
+      "bytes": 1141,
+      "sha256": "9bbf2e62c8e29d5eecce384336b594fed5b4f057b4209df7a816f79262f896b0"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.globals.jsonl",
+      "bytes": 347432,
+      "sha256": "4376e25f5de5989a4176d3cda02876171c462d0c0e2d71c9b9bea8869c0d5f8d"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.gz",
+      "bytes": 538744,
+      "sha256": "59521228674cc8a23b35130328529561a0d1145a38afedc05f340c9a7f09799b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.gz.globals.jsonl.gz",
+      "bytes": 32175,
+      "sha256": "c38036b1fd2b6f185a23cfcc0cccb018e50244661c8a3b794214d48494b3b38a"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.gz.json.literal.gz",
+      "bytes": 148940,
+      "sha256": "26e5962aa67f4e65b295e702fbac4d8926ecbded17dc946f58f72554ffa9e781"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.gz.json.recovery.json",
+      "bytes": 1145,
+      "sha256": "ee0a6e4105a2100c563e40a3a51504bda3cd934434ab1edb37cc18be09df3048"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture-logs/window.warp.gz.transport.json",
+      "bytes": 268,
+      "sha256": "27eb4f933ca03a90a2c10664fc73587b9fa2a0ef397cf3aeee14a96cab454716"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/capture.json",
+      "bytes": 15912,
+      "sha256": "a785669468e75e7d4bee6d709466856fd160bbaaec871e3d54063f08dae63846"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/compiled-module-original/config.json",
+      "bytes": 9156,
+      "sha256": "379dbc76f274dcc5d132eaf5eb877c4bf16491a6aeb52e22bc3a05424b08e104"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/compiled-module-original/source.diff.gz",
+      "bytes": 16941,
+      "sha256": "a4c71c238683c2372039c31625ec5f6e99801893b22593e92ee9a065761b0b30"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/authenticate-original.cjs",
+      "bytes": 10272,
+      "sha256": "ec8784964cc3d448b9c17c16d53c6a27e90e2e35b9779656823d1d29f9a7a20c"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/aux-bound3.cjs",
+      "bytes": 2776,
+      "sha256": "bf5467e263c6288311ea2ea7fcf7746e7bb73fac5c8a952b188bc91bba4610d3"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/capture3.cjs",
+      "bytes": 2271,
+      "sha256": "2d75075c642f6f2d5175d973306f8caede34857d065af8996614b20a31bcd838"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/controller3.cjs",
+      "bytes": 9467,
+      "sha256": "23452088d7547eaba127253d6f858f90610a9aaa7afea141acd26836dadb1df2"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/decoded-identity.json",
+      "bytes": 744,
+      "sha256": "6e33d145b852538d769a1af6f69dfa66c4f8076117eaf0bfb9a6c70df3616e49"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/earned-seed-authentication.json",
+      "bytes": 932,
+      "sha256": "37b8719faaa84028440bff6a6b433892aa8058931d3b23a9d28b4205d1b53d6f"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/gameplay.wasnap",
+      "bytes": 8939940,
+      "sha256": "c1575da78031fdfc19188405cabd6dab0d31aeda40edfa58d6654aa3b08f4b64"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/guard3.cjs",
+      "bytes": 1201,
+      "sha256": "efbd715c64ad03832ed70300c7b4e424711868eec5a1a682651d28523ffcc114"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/loaded-source3.cjs",
+      "bytes": 803,
+      "sha256": "d8be2a66258d5f6a6c4ce7c2289d5324249996805269cab1dbe4a5185bdd0598"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/native-global-proof.json",
+      "bytes": 306,
+      "sha256": "aa6b69008c40971d4d34b0e71f615e7bceb13f89d7d8c112e4634cdcad32d3ed"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/native-globals.cjs",
+      "bytes": 1321,
+      "sha256": "fb96f5ab13a61849b608f6769740ee767a7dca3d654c0a9b7b252ffe96c69216"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/original-artifact-proof.json",
+      "bytes": 68042,
+      "sha256": "38101da28c99914d12604fe3b9c1ca307499c96fdfc8298a7f2f15b5eb930117"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/original-source-recovery.patch.gz",
+      "bytes": 14665,
+      "sha256": "fa32b7ba3bc2075fccf676238b25ee972cff7ca0d38263e1ae8fbad42b6afeb6"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/paused-gameplay.wasnap.payload.gz",
+      "bytes": 638404,
+      "sha256": "441376abdc6143a00f86dfaa0d044a2f74f5feadb0ec70b65b34f57a49f01282"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/proof.json",
+      "bytes": 913,
+      "sha256": "7c492ef237e8f6420759afcafba6fa6c299818c450757129c49bd6af9f284179"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/source-recovery-roundtrip.json",
+      "bytes": 157,
+      "sha256": "c4a385dc30119c1c3c95ab1b44f58da437f29129099d66382d9f9876c1172b33"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/dependencies/verify-source-recovery.cjs",
+      "bytes": 2441,
+      "sha256": "79a6f365b907e1162498c53ed5ce9bb247865e4a84f236d26db92f3154fdf357"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/gameplay.wasnap",
+      "bytes": 21667,
+      "sha256": "87ae2a5d27ae7005bf61efb58a073ba25399fe216d1a6a51b463b77d056d468d"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/input.jsonl",
+      "bytes": 87,
+      "sha256": "b12c32e61614a9fdc2316ea4376d07197681777386c7be554f50843287505517"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/advance-south.png",
+      "bytes": 598361,
+      "sha256": "0d6bfb58d9c183732e49be9a3e5093334a4c14bee966f6ea1170fb6b08ccfa9b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/first-boot-closure.json",
+      "bytes": 272,
+      "sha256": "b8d758d74b095ddb5de849ff729054ecd1af6eb8b9ea91d66c66f1df70cc48af"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/first-boot-inputs.jsonl",
+      "bytes": 5317,
+      "sha256": "5ec0838eb3534e1cdc2cb67fd0af06d0fe832da4efca15c6542c28cc2d80e5a6"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/force-attack-review.png",
+      "bytes": 591515,
+      "sha256": "e6932ae5d85641c6ccdc27c297d18a9c3cff21fcde298bc33240e23d9904200f"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/mission-continued.png",
+      "bytes": 591766,
+      "sha256": "057e33f980affbef5cf578ade48ed9071449d0167164c938d3e27fe36e9f5aab"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/owned-review/squad-marching.png",
+      "bytes": 638719,
+      "sha256": "8243e02b0378708ca4ed781b088f4486d92a4a1bac93cb689a26a3f62922dc9c"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/recipe.json",
+      "bytes": 1262,
+      "sha256": "6460be54100d905bd442dfcccc57c8f1a71cbb2a24bba1516a9f78d10c6fd207"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/recorded.wasm",
+      "bytes": 2965845,
+      "sha256": "bb9e38f8e0ada23a0fb884575d61923ba7d0373ebff6bf4aa3de7118fbe76bfd"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A-end.wasnap",
+      "bytes": 20972,
+      "sha256": "14d7e680aabce7f46563bb395312360a19a8efc4dadbb329aeaa21f812df10a7"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A-end.wasnap.payload.gz",
+      "bytes": 607649,
+      "sha256": "0ee197c29eb1a2140c32cdeeb9018e514f57d0ed2b2354d1f000af5388fcbf9c"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A.json.gz",
+      "bytes": 3631,
+      "sha256": "0303ec3d8011942504e604555c004ff78d85111b88e44f9fe3b5928a4a29cc4b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A.log",
+      "bytes": 4534,
+      "sha256": "a3ea8ecdeadc0346f9842795e48b976f9f4a0dbaafc65ab8220a91f50d8cc1d5"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A.parts.json.gz",
+      "bytes": 13778,
+      "sha256": "e018ba236f2d71e15045b3c7f190be747d95c526fbca9a4f2f9f56ff2b2d25cb"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/A.png",
+      "bytes": 558430,
+      "sha256": "80ece517f4f632366fb72688ff8c3355ce040af464f8fa245432db5536a3a99b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C-end.wasnap",
+      "bytes": 21538,
+      "sha256": "277b1b865146998821631410f179fe97c4402b445c5121d07dc30aafd7073f80"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C-end.wasnap.payload-spans-recovery.json",
+      "bytes": 866,
+      "sha256": "744a797a58e5d6f1ed3f41cd6b88cc410e2e7350a5a186be64c2f0df1b7d3af8"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C.json.gz",
+      "bytes": 3631,
+      "sha256": "0303ec3d8011942504e604555c004ff78d85111b88e44f9fe3b5928a4a29cc4b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C.log",
+      "bytes": 4534,
+      "sha256": "f0e91662f277775c622487c968e07bd6f4d5051fce10af86f6d6b01a6d472a01"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C.parts.json.gz",
+      "bytes": 13778,
+      "sha256": "e018ba236f2d71e15045b3c7f190be747d95c526fbca9a4f2f9f56ff2b2d25cb"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/C.png",
+      "bytes": 558430,
+      "sha256": "80ece517f4f632366fb72688ff8c3355ce040af464f8fa245432db5536a3a99b"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/R.log",
+      "bytes": 4255,
+      "sha256": "883a9e849c1819574590e7c01a5a9e9ca3e7c0302154abe31242e8eebb2ca694"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/S2.wasnap",
+      "bytes": 22230,
+      "sha256": "b9443de8b1675e0f1931da9d74b7dc3e9128b52851b71ad95e48fb2f02d2aaf8"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/S2.wasnap.payload-spans-recovery.json",
+      "bytes": 860,
+      "sha256": "b07580dcceeda524653a87f8953e5e434960fa132228db1c742c8ad6b2dc6191"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/snapshot-verify/verdict.json",
+      "bytes": 2098,
+      "sha256": "47398bf8a13e36878d036d979514fdff8ebab48debb80e3c4361340fd6f8b099"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/source.diff.gz",
+      "bytes": 3772,
+      "sha256": "4b3ac3c1ce649ebae1f4333946121e61f5785a6ca7812c72c9fdad5d9280fb22"
+    },
+    {
+      "path": "scratch/perf-suite/kknd2_demo/window.warp",
+      "bytes": 28327356,
+      "sha256": "8e34baed407d68a96562e657690e91e31c6b12a47559e2d748aa671996e35271"
+    },
+    {
+      "path": "scratch/runs/kknd2-gameplay-corpus-20261218T7952/gameplay.wasnap",
+      "bytes": 8939940,
+      "sha256": "c1575da78031fdfc19188405cabd6dab0d31aeda40edfa58d6654aa3b08f4b64"
+    },
+    {
+      "path": "scratch/runs/kknd2-gameplay-corpus-20261218T7952/paused-gameplay.wasnap.payload.gz",
+      "bytes": 638404,
+      "sha256": "441376abdc6143a00f86dfaa0d044a2f74f5feadb0ec70b65b34f57a49f01282"
+    },
+    {
+      "path": "scratch/runs/kknd2-gameplay-corpus-20261218T7952/paused-verify/A-end.wasnap.payload.gz",
+      "bytes": 607649,
+      "sha256": "0ee197c29eb1a2140c32cdeeb9018e514f57d0ed2b2354d1f000af5388fcbf9c"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/original-artifact-proof.json",
+      "bytes": 68042,
+      "sha256": "38101da28c99914d12604fe3b9c1ca307499c96fdfc8298a7f2f15b5eb930117"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/original-source-recovery.patch.gz",
+      "bytes": 14665,
+      "sha256": "fa32b7ba3bc2075fccf676238b25ee972cff7ca0d38263e1ae8fbad42b6afeb6"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/source-recovery-roundtrip.json",
+      "bytes": 157,
+      "sha256": "c4a385dc30119c1c3c95ab1b44f58da437f29129099d66382d9f9876c1172b33"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/capture3-failed-END-proof.json",
+      "bytes": 913,
+      "sha256": "7c492ef237e8f6420759afcafba6fa6c299818c450757129c49bd6af9f284179"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/earned-seed-authentication.json",
+      "bytes": 932,
+      "sha256": "37b8719faaa84028440bff6a6b433892aa8058931d3b23a9d28b4205d1b53d6f"
+    },
+    {
+      "path": "scratch/runs/kknd2-active-corpus-20261218T8008/result.json",
+      "bytes": 5497,
+      "sha256": "bb8380eb79b0e7a15b6bd7d3b4b8bf86a286b58cb52b6918920c93a4a04da7f2"
+    },
+    {
+      "path": "scratch/runs/kknd2-install-gameplay-20261218T7908/first-boot.wasm",
+      "bytes": 2875900,
+      "sha256": "f9b0d18fd8f8bd3536da4b71f71f723995013d65021f60da9806885a7c1ac18a"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/Kknd2.exe",
+      "bytes": 892928,
+      "sha256": "2b902dcc4b5b9f2d5bd1034e61d05b75ec48907577f4f41199435c542f984812"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/readme.txt",
+      "bytes": 24876,
+      "sha256": "72dd3f7316595af7bea06390c5b07e7236a0d1757369fb98f8f99e7d3193be46"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/matset1.mpk",
+      "bytes": 57074,
+      "sha256": "7fb78f1b5c1990e1d68b4786bd2b876e12888881b9466969a92dd06e3b268c33"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/blit.pal",
+      "bytes": 1536,
+      "sha256": "5c8f6d55db0bfdac27dc3a0a6e6c9a83369b2b64c2d8c7723fdbb93efaebdc0e"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/spriteb.pal",
+      "bytes": 12288,
+      "sha256": "99182c446168a08aebfb1eafc3034734f09621d74f766bea90e8648b4ca67884"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/spritet.pal",
+      "bytes": 3072,
+      "sha256": "d3f68a068de467f84db5317043c4c7074e6d8cda82304cfbea96551604872edb"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/mute_02.lps",
+      "bytes": 803443,
+      "sha256": "9337ecf046f737d5464a4161d3a058ed4851075f33cb4026fe7f5b33a2f00e14"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/mute_02.mis",
+      "bytes": 42700,
+      "sha256": "b724a8c47c1132dbd85f11de621fdb02bbb1697909973049d2c9342e37650546"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/glue.bpk",
+      "bytes": 9351,
+      "sha256": "440aba91602383c7fff7b544ecaefa416ecc236b2fb6809ddabecd885d4309fd"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/fmv_ser9.lpk",
+      "bytes": 156503,
+      "sha256": "953241cddea30554b14e913d061cf6e2c40ae1337b20bdcd15823298bb1a485e"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/fmv_surv.lpk",
+      "bytes": 164342,
+      "sha256": "f560055b0bd8f916833689d05918f8530555242fdb9a8614f6ee5dbb4a51c2d4"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/gamesprt.lpk",
+      "bytes": 6142650,
+      "sha256": "bd763c559013efb68c60319f3a77eedce148158b35d9087b14879e1ec1a3a396"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/glue.lpk",
+      "bytes": 270238,
+      "sha256": "689922fbb720a0689b701ecd7be1e8fd502234dfa5ac240e3d89eb8098e23fee"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/gluesprt.lpk",
+      "bytes": 393350,
+      "sha256": "a3713faed91edd1fb655256e686654f6e1634019fa9b92aa1d95d6d20b7626fc"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/super.spk",
+      "bytes": 26534,
+      "sha256": "85a829279f67536a68d0a07d929cdc169b93e885951a2e092fff8f9bf6e51e62"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/fmv_mute.lpk",
+      "bytes": 202546,
+      "sha256": "3d3c0037da46358f5e39ab8a4dc8d09eeee76aa565dc6918502cd97ae95f74fb"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/mute.spk",
+      "bytes": 1600140,
+      "sha256": "f366b68fecfec122260def78ba835e9f15a2c5adfc42f0eeb1891703bb79b041"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/LEVELS/english/mute.bpk",
+      "bytes": 75633,
+      "sha256": "969f277c189b4720de8b4feb9c070bcb2bb9564d5ee6548bd3e9802a144a70d5"
+    },
+    {
+      "path": "scratch/game-media/kknd2-demo-20261218/installed/UCONFIG/units.cfg",
+      "bytes": 17144,
+      "sha256": "8ec863b5317e3ba58c924b26d8b38624ce3d63a67a2c7d684babaa52df16e0dc"
+    }
+  ]
+}

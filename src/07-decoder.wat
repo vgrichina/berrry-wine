@@ -3996,13 +3996,27 @@
       ;;   0x88..0x8B  MOV r/m,r and MOV r,r/m — $decode_modrm handles the
       ;;               16-bit form and traps on the ones it cannot model.
       ;;   0xA0..0xA3  MOV AL/eAX ↔ moffs — the offset itself becomes 16-bit.
+      ;;   0x00..0x3B  Basic ALU ModRM forms — use the same register/disp16
+      ;;               decoder as MOV; register-based 16-bit EAs still trap.
+      ;;   0x80/81/83  Group 1 immediate ALU — same register/disp16 decoder.
+      ;;   0xFF /6     PUSH r/m — same EA decoder, existing stack-width logic.
       (if (i32.and (local.get $prefix_67) (i32.eqz (global.get $code16)))
         (then
           (if (i32.or
                 (i32.and (i32.ge_u (local.get $op) (i32.const 0xE0)) (i32.le_u (local.get $op) (i32.const 0xE3)))
                 (i32.or
-                  (i32.and (i32.ge_u (local.get $op) (i32.const 0x88)) (i32.le_u (local.get $op) (i32.const 0x8B)))
-                  (i32.and (i32.ge_u (local.get $op) (i32.const 0xA0)) (i32.le_u (local.get $op) (i32.const 0xA3)))))
+                  (i32.or
+                    (i32.and (i32.lt_u (local.get $op) (i32.const 0x40))
+                      (i32.lt_u (i32.and (local.get $op) (i32.const 7)) (i32.const 4)))
+                    (i32.or (i32.eq (local.get $op) (i32.const 0x80))
+                      (i32.or (i32.eq (local.get $op) (i32.const 0x81))
+                              (i32.eq (local.get $op) (i32.const 0x83)))))
+                  (i32.or
+                    (i32.and (i32.ge_u (local.get $op) (i32.const 0x88)) (i32.le_u (local.get $op) (i32.const 0x8B)))
+                    (i32.or
+                      (i32.and (i32.ge_u (local.get $op) (i32.const 0xA0)) (i32.le_u (local.get $op) (i32.const 0xA3)))
+                      (i32.and (i32.eq (local.get $op) (i32.const 0xFF))
+                        (i32.eq (i32.and (call $gl8 (global.get $d_pc)) (i32.const 0x38)) (i32.const 0x30)))))))
             (then) ;; allow — handled below
             (else
               (call $host_log_i32 (i32.const 0xCA5E0067))
@@ -4843,16 +4857,13 @@
                   (then (call $emit_push_m16))
                   (else (call $emit_push_m32)))))
               (br $decode)))
-          (if (i32.eq (global.get $mr_reg) (i32.const 7)) ;; POP r/m32 (or r/m16 with 66h)
+          ;; Group 5 /7 is reserved, not POP (which is opcode 8F /0).
+          ;; Raise only when executed, with the original instruction address;
+          ;; a guest SEH handler may inspect it and resume a different EIP.
+          (if (i32.eq (global.get $mr_reg) (i32.const 7))
             (then
-              (if (i32.eq (global.get $mr_mod) (i32.const 3))
-                (then (if (local.get $prefix_66)
-                  (then (call $te (i32.const 182) (global.get $mr_val)))
-                  (else (call $te (i32.const 33) (global.get $mr_val)))))
-                (else (if (local.get $prefix_66)
-                  (then (local.set $a (call $emit_sib_or_abs)) (call $te (i32.const 268) (i32.const 0)) (call $te_raw (local.get $a)))
-                  (else (call $emit_pop_m32)))))
-              (br $decode)))
+              (call $te (i32.const 515) (local.get $insn_start))
+              (local.set $done (i32.const 1)) (br $decode)))
           ;; Unhandled FF variant
           (call $te (i32.const 45) (global.get $d_pc))
           (local.set $done (i32.const 1)) (br $decode)))
@@ -5061,6 +5072,19 @@
               (call $te (i32.const 371) (call $d_fetch16)) (local.set $done (i32.const 1)) (br $decode)))
 
       ;; ---- JMP rel8 (0xEB) / JMP rel32 (0xE9) ----
+      ;; A loader helper can rewrite this very displacement earlier in the
+      ;; same block. Retirement removes cached entries, but the active stream
+      ;; still holds the old target. Check the branch's continuation before
+      ;; consuming that decoded immediate; re-enter at the instruction start
+      ;; if its bytes were retired. Read-only blocks need no checkpoint, and
+      ;; per-store SMC mode already emitted one at this instruction boundary.
+      (if (i32.and (i32.eqz (global.get $smc_same_block))
+            (i32.or (i32.eq (local.get $op) (i32.const 0xEB))
+                    (i32.eq (local.get $op) (i32.const 0xE9))))
+        (then
+          (if (i32.or (global.get $op_index_poison)
+                      (i32.eqz (call $decode_block_readonly)))
+            (then (call $te (i32.const 501) (local.get $insn_start))))))
       (if (i32.eq (local.get $op) (i32.const 0xEB))
         (then (local.set $disp (call $sign_ext8 (call $d_fetch8)))
               (call $te (i32.const 43) (i32.const 0)) (call $te_raw (call $branch_target (local.get $disp)))
@@ -6675,6 +6699,28 @@
   ;; *targets* are still compiled on demand, as their own runs appended to the
   ;; same chunk -- that is section 3.2, and it is why a run stops the moment it
   ;; reaches code that has been decoded once already.
+  ;;
+  ;; A writing block may materialize its own fall-through bytes (for example,
+  ;; a byte-add loop). Do not decode those bytes before the writes execute:
+  ;; an unsupported old encoding would trap even while the branch is taken.
+  ;; Reuse the conservative handler effects used by store checkpoints; unknown
+  ;; handlers refuse speculation too. This does not suppress an error when the
+  ;; guest actually enters the successor.
+  (func $decode_block_readonly (result i32)
+    (local $i i32) (local $p i32)
+    (loop $ops
+      (if (i32.ge_u (local.get $i) (global.get $op_index_n))
+        (then (return (i32.const 1))))
+      (local.set $p
+        (i32.load (i32.add (global.get $OP_INDEX)
+          (i32.shl (local.get $i) (i32.const 2)))))
+      (if (i32.eqz (call $decode_handler_readonly
+            (i32.load (local.get $p)) (i32.load offset=4 (local.get $p))))
+        (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $ops))
+    (i32.const 0))
+
   (func $decode_run (param $start_eip i32) (result i32)
     (local $t0 i32) (local $page i32) (local $n i32)
     (local $alloc i32) (local $jfn i32) (local $fall i32) (local $prev_end i32)
@@ -6718,6 +6764,7 @@
       (local.set $jfn (i32.load (local.get $optr)))
       (br_if $stop (i32.lt_u (local.get $jfn) (i32.const 307)))
       (br_if $stop (i32.gt_u (local.get $jfn) (i32.const 322)))
+      (br_if $stop (i32.eqz (call $decode_block_readonly)))
       (local.set $fall (i32.load offset=8 (local.get $optr)))
       ;; One page per run: the index, the chunk and $invalidate_page are all
       ;; per-page, so a run that wandered into the next page would be indexed

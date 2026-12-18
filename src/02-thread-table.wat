@@ -11,7 +11,7 @@
   ;; For byte regs: 0=al,1=cl,2=dl,3=bl,4=ah,5=ch,6=dh,7=bh
 
   (type $handler_t (func (param i32)))
-  (table $handlers 515 funcref)
+  (table $handlers 516 funcref)
 
   (elem (i32.const 0)
     ;; -- Core --
@@ -584,4 +584,5 @@
     $th_decimal_adjust        ;; 512: DAA/DAS, operand 0=add 1=subtract
     $th_ascii_adjust          ;; 513: AAA/AAS, operand 0=add 1=subtract
     $th_aad                   ;; 514: AAD imm8
+    $th_illegal_instruction   ;; 515: architectural #UD, operand = fault EIP
   )

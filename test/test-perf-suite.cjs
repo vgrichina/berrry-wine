@@ -188,7 +188,12 @@ test('pairing rejects missing, duplicate, extra, and mixed environment receipts'
 
 function diskFixture(t) {
   // Disk-backed task-owned temp, even if the caller's TMPDIR points to shm.
-  const root = fs.mkdtempSync(path.join('/tmp', 'perf-suite-synthetic-'));
+  const configured = process.env.TMPDIR && fs.existsSync(process.env.TMPDIR)
+    ? fs.realpathSync(process.env.TMPDIR) : '';
+  const memoryFilesystems = new Set([0x01021994, 0x858458f6]); // tmpfs / ramfs
+  const tempRoot = configured && !memoryFilesystems.has(fs.statfsSync(configured).type)
+    ? configured : '/tmp';
+  const root = fs.mkdtempSync(path.join(tempRoot, 'perf-suite-synthetic-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const app = 'synthetic-game', directory = path.join(root, app);
   fs.mkdirSync(directory);

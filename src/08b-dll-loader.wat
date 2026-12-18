@@ -943,6 +943,11 @@
         (local.set $num_entries (i32.shr_u (i32.sub (local.get $block_size) (i32.const 8)) (i32.const 1)))
         ;; A block lies inside the image, which is mapped as one span.
         (local.set $block_wa (call $g2w (i32.add (local.get $load_addr) (local.get $pos))))
+        ;; A repeated block is applied once; see $reloc_block_repeats.
+        (if (i32.and (i32.eq (local.get $pass) (i32.const 1))
+              (call $reloc_block_repeats (local.get $load_addr) (local.get $reloc_rva)
+                (local.get $pos) (local.get $block_size)))
+          (then (local.set $num_entries (i32.const 0))))
         (local.set $j (i32.const 0))
         (block $ed (loop $el
           (br_if $ed (i32.ge_u (local.get $j) (local.get $num_entries)))
@@ -1004,6 +1009,38 @@
       (local.set $pass (i32.add (local.get $pass) (i32.const 1)))
       (br_if $passes (i32.lt_u (local.get $pass) (i32.const 2))))
     (i32.const 1))
+
+  ;; 1 when the relocation block at RVA $pos (SizeOfBlock $block_size, page
+  ;; RVA included) is byte-identical to a block earlier in the directory.
+  ;; Hydorah's saudio.dll (MinGW ld, preferred base 0x6a380000) carries its
+  ;; whole .reloc table twice. Windows maps it at that free preferred base and
+  ;; never reads the table; this loader always rebases, and adding the delta
+  ;; twice sent its constructor list into garbage, so DllMain never returned.
+  ;; Two identical fixups of one slot are never meaningful, so the repeat is
+  ;; skipped instead of compounding the delta. Only runs on a rebasing pass.
+  (func $reloc_block_repeats (param $load_addr i32) (param $reloc_rva i32)
+      (param $pos i32) (param $block_size i32) (result i32)
+    (local $p i32) (local $size i32) (local $a i32) (local $b i32) (local $k i32)
+    (local.set $b (call $g2w (i32.add (local.get $load_addr) (local.get $pos))))
+    (local.set $p (local.get $reloc_rva))
+    (block $none (loop $scan
+      (br_if $none (i32.ge_u (local.get $p) (local.get $pos)))
+      (local.set $a (call $g2w (i32.add (local.get $load_addr) (local.get $p))))
+      (local.set $size (i32.load offset=4 (local.get $a)))
+      (br_if $none (i32.lt_u (local.get $size) (i32.const 8)))
+      (if (i32.and (i32.eq (local.get $size) (local.get $block_size))
+            (i32.eq (i32.load (local.get $a)) (i32.load (local.get $b))))
+        (then
+          (local.set $k (i32.const 8))
+          (block $differs (loop $cmp
+            (if (i32.ge_u (local.get $k) (local.get $size)) (then (return (i32.const 1))))
+            (br_if $differs (i32.ne (i32.load16_u (i32.add (local.get $a) (local.get $k)))
+              (i32.load16_u (i32.add (local.get $b) (local.get $k)))))
+            (local.set $k (i32.add (local.get $k) (i32.const 2)))
+            (br $cmp)))))
+      (local.set $p (i32.add (local.get $p) (local.get $size)))
+      (br $scan)))
+    (i32.const 0))
 
   ;; Parse export directory and store metadata in DLL_TABLE entry
   (func $parse_exports (param $tbl_ptr i32) (param $load_addr i32) (param $export_rva i32)
@@ -1257,6 +1294,8 @@
         (if (i32.eq (local.get $ordinal) (i32.const 5))    (then (return (call $lookup_api_id "getpeername"))))
         (if (i32.eq (local.get $ordinal) (i32.const 57))   (then (return (call $lookup_api_id "gethostname"))))
         (if (i32.eq (local.get $ordinal) (i32.const 101))  (then (return (call $lookup_api_id "WSAAsyncSelect"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 103))  (then (return (call $lookup_api_id "WSAAsyncGetHostByName"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 108))  (then (return (call $lookup_api_id "WSACancelAsyncRequest"))))
         (if (i32.eq (local.get $ordinal) (i32.const 1001)) (then (return (call $lookup_api_id "WsControl"))))
       ))
     ;; WINMM. Welcome98 imports PlaySound purely by ordinal; the name is

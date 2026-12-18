@@ -158,8 +158,8 @@ function describe(file) {
 
   if (Buffer.isBuffer(root.value) && root.value.length >= 52 &&
       root.value.readUInt32LE(0) === 0xfeef04bd) {
-    out.fileVersion = verStr(root.value.readUInt32LE(8), root.value.readUInt32LE(4));
-    out.productVersion = verStr(root.value.readUInt32LE(16), root.value.readUInt32LE(12));
+    out.fileVersion = verStr(root.value.readUInt32LE(8), root.value.readUInt32LE(12));
+    out.productVersion = verStr(root.value.readUInt32LE(16), root.value.readUInt32LE(20));
   }
   for (const sfi of root.children) {
     if (sfi.key !== 'StringFileInfo') continue;

@@ -21,7 +21,7 @@ const helpers = ['win16_dll_rec','win16_dll_path_id_valid','win16_handle_table',
   'win16_arena_take','win16_arena_give','win16_arena_free_head','win16_alloc_segment','win16_arena_slot_base',
   'win16_gseg_field','win16_gseg_store','win16_gseg_count','win16_seg_set','win16_seg_base','win16_seg_limit',
   'win16_sel_to_index','win16_index_to_sel','win16_seg_is_big','win16_set_sreg','esp_arch',
-  'win16_call32_begin','win16_call32_arg','win16_call32_end','win16_call32_waited',
+  'win16_standalone_scratch_top','win16_scratch_segment','win16_call32_begin','win16_call32_arg','win16_call32_end','win16_call32_waited',
   'lock_owner_id','lock_acquire','lock_release','zero_memory','win16_process_arena_release',
   'sync_depth_enter','sync_depth_leave','thread_spill_can_recycle','win16_push16','th_retf16',
   'virtual_map_lease_page_owned','virtual_map_lease_record'];
@@ -140,7 +140,11 @@ const a=first.win16_bridge_frame_begin();first.win16_bridge_stack_enter(a);first
 seed(second,0x11223344);const other=cpu(second),foreign=second.win16_bridge_frame_begin();assert(foreign);
 assert.equal(first.win16_bridge_abort(),2);assert.deepEqual(cpu(first),original);assert.equal(view.getUint32(shared+36,true),1);
 assert.equal(second.win16_bridge_frame_end(foreign),1);assert.deepEqual(cpu(second),other);assert.equal(view.getUint32(shared+36,true),0);
-first.win16_call32_begin(1);assert.equal(view.getUint32(first.get_reg_base()+16,true),fixture.GUEST_STACK+fixture.GUEST_STACK_SIZE-8,'pure legacy scratch location unchanged');first.win16_call32_end();
+const standaloneSp=view.getUint32(first.get_reg_base()+16,true);
+first.win16_call32_begin(1);const standaloneScratch=view.getUint32(first.get_reg_base()+16,true);
+assert(standaloneScratch<fixture.GUEST_STACK||standaloneScratch>=fixture.GUEST_STACK+fixture.GUEST_STACK_SIZE,'standalone NE owns scratch outside the shared main stack');
+assert(bytes.subarray(fixture.GUEST_STACK,fixture.GUEST_STACK+fixture.GUEST_STACK_SIZE).every(v=>v===0x5b),'standalone bridge preserves main stack canary');
+first.win16_call32_end();assert.equal(view.getUint32(first.get_reg_base()+16,true),standaloneSp,'standalone Pascal stack restored');
 const calls=ensureCalls;first.set_is_win16(1);assert.equal(first.win16_bridge_frame_begin(),0n);assert.equal(ensureCalls,calls,'pure NE cannot activate Win32 bridge');first.set_is_win16(0);
 // Exhaust actual selector allocator without an available free run.
 for(let i=1;i<943;i++)view.setUint32(fixture.WIN16_SEG_TABLE+i*16+8,0,true);

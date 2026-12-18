@@ -52,6 +52,22 @@ These are its records:
 | PAGES | (v3) SNAP's pages in chunks of 4096 (16 MB); a SNAP whose page count is `0xffffffff` is followed by PAGES events up to an empty one |
 | SEG | (v3) this file ends here; the log continues in segment file `LOG.s<n>` |
 
+### Programmatic observers
+
+Programmatic callers of `WarpReplay.run` can supply
+`onComplete(u32, instances, counts)` to inspect memory and each instance's
+exported globals at the actual END. It runs once, synchronously, after END
+framing and the selected FULL or guest hash have passed. It is skipped on
+divergence and when no selected hash was recorded. `instances` contains export
+objects; observers must only read these arguments, never call guest exports or
+mutate memory, globals or counters. Observer exceptions propagate to the caller.
+Its cost is excluded from reported replay timings.
+
+`onEndpoint(kind, value, u32)` still observes MARK records. MARK bounds the timed
+window; it need not describe END state, because recorded host writes and export
+calls can follow the last MARK. Compare native END captures with `onComplete`,
+and retain MARK observers for measurements at batch boundaries.
+
 ### Long logs: segments (v3)
 
 A v3 log is a chain of files: `R.warp` (header and events), then `R.warp.s1`,

@@ -1,5 +1,87 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-18: current-main browser tutorial movement and firing work
+
+Run `scratch/runs/mdk2-playable-20261218T8056/` freshly boots the registered
+original and reaches **controllable Kurt in the tutorial**, rather than the
+autonomous attract demo. Canonical Git `4152cce28d61613c7016ef59574ac4d2845124d4`
+compiles to module SHA-256
+`abfdc0b628e0760f934b660823da4d72ba866855bb1270f8104f2889dae8cd9d`.
+The existing FPC Git source-view helper excludes shared unadopted CPU/runtime
+WIP; no emulator or game code is changed. The compiler-only locked build and
+eight existing menu-helper checks pass; this is not a full-build claim.
+
+The ordinary browser route uses the original 88-byte launcher configuration,
+640x480, default clocks, sound and both guest Workers. WebGL is unavailable on
+this box, so the maintained renderer automatically selects its software executor.
+The video-card guard count remains zero. All 29 installed-file/inventory pins
+are checked; no installer, alternate driver, hardware claim, clock patch, Lua
+edit or executable patch is needed. `MDK2.exe` remains the configuration launcher;
+the registered route runs `mdk2Main.exe` from `c:\mdk2demo`.
+
+Use the actual **New Game** selection, then **Select Difficulty / Medium**.
+The owning main Worker's original Lua state confirms `current=diff`, menu
+scheme and `showmenu=1`. A 50-ms confirmation can miss a DirectInput poll;
+the observed 400-ms balanced Enter hold starts the normal loading comic.
+Balanced Escape presses skip the comic, Jim Dandy scene and launch cinematic.
+Wait for the tutorial's "Use your directional keys to move around" prompt.
+The original state is `file=l1`, scheme `game`, `showmenu=0`, `loadFlag=0` and
+no pending scheme. Do not count the menu idle timer's autonomous demo as play.
+
+`browser-v2/tutorial-before-movement.png` and
+`browser-v2/16-forward-movement.png` show a one-second Up hold moving Kurt
+forward from the circular pad onto the grating. A one-second ordinary Mouse1
+hold produces the raised firing arm and blue discharge in
+`browser-v2/17-ordinary-fire.png`; `settled-after-fire.png` shows the neutral
+pose after release. HP remains 100. No target hit, kill or completed tutorial
+is claimed. Final native renderer state has no keys down, buttons zero and
+an empty input queue. AudioContext runs; audible quality is unverified.
+
+The browser and native supervisor exit zero, both browser pipes reach EOF,
+guest/render retirement completes and memory is released. Explicit
+`stop({releaseNow:true})` reports forced guest retirement; this is host Stop,
+not an original-game Quit or proof that forced retirement was unnecessary.
+The first scope is retained separately: a run-local server omitted Worker
+isolation headers, fell back to cooperative execution, then received an
+unattributed SIGTERM before its deadline. It earns no default-Worker gameplay
+credit. The fresh scope restores the maintained server headers and stays live
+through the verified input outcomes and closure.
+
+This establishes current browser playability without inventing a production
+fix. The separate default CLI service-clock video-card failure, historical
+cancellations and rejected/unknown scopes below remain unchanged. CPU/FPS,
+browser-to-CLI parity and quiet-box performance are not established. No box
+is created (ID, state, expiry and stop receipt are null).
+
+The fresh CLI follow-up also boots the original through New Game / Medium,
+comic and two cinematic skips to the directional-key tutorial at batch 6969.
+It uses the previously accepted explicit `--gl-gps=software
+--batch-size=100000 --tick-ms-per-batch=20` route, not default service-clock
+startup. Balanced Up for 40 batches moves Kurt onto the pad and changes the
+instruction to mouse look (`cli/13-tutorial-forward.png`). Ordinary Mouse1
+for 40 batches raises the firing arm with discharge/casing visible
+(`cli/14-ordinary-fire.png`). After release and 20 neutral batches,
+`cli/gameplay.wasnap` saves at 7081 without refusal: 46,067,445 bytes,
+SHA-256 `14e64642b53ffc86196f778d4c85054b59e4fd01b8cea28f14bd6152af6f36e6`.
+The control Quit is acknowledged, child/native exits are zero, both compressed
+log pipes finish and no native process leaks. This does not claim an in-game
+Quit or exact browser/CLI trajectory parity. Recovery commands and complete
+original-file pins are in the run's `RECOVERY.md`, `media-before.json` and
+`media-after.json`; the installed payload is complete and no re-download is
+needed. Use Node 24 for this zstd-compressed snapshot (Node 20 cannot read it).
+
+The maintained `tools/snapshot-verify.js` seed-reuse check passes all three
+fresh processes: 7081 + 40 continuation, complete memory, all 5,150 mutable
+globals in each of two instances, all host parts, equal final PNGs and exact
+save/load round trip. `verify2/output/verdict.json` retains the literal PASS;
+reference capsules preserve the complete comparison while avoiding duplicate
+large snapshots. The first verifier invocation exited 3 before guest boot
+because its output directory contained the launch logs; it remains recorded
+under `verify/`. No input-bearing WARP or quiet-engine CPU measurement is
+claimed. The suite preparation entry is
+`scratch/perf-suite/mdk2_demo/current-main-playable-20261218T8056.json`;
+it points to the earned seed and keeps numeric measurement admission open.
+
 ### 2026-12-12: authored GL checks do not reproduce the historical export blocker
 
 Run `next-tier-game-visible-blocker-fix-20261212T4580` passes the existing

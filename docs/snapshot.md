@@ -195,6 +195,35 @@ Evidence, raw maintained verdicts, commands, source/media/module identities
 and recovery recipes are retained in
 `scratch/runs/snapshot-shared-heap-fix-20261215T6344/`.
 
+### Compact verifier storage and compatible seeds
+
+`tools/snapshot-verify.js --from-snapshot=FILE` starts its A run from an
+already earned snapshot at or before `--at`. C and R load A's newly saved S.
+The actual session still validates the exact source-module hash, execution
+fingerprint, schema and complete restore; this does not enable cross-build
+loads. Use `--snapshot-retranslate` in every translation-policy arm, including
+the arm whose flags match the save. Incompatible source modules require a
+legitimately earned save from the intended source, without META edits.
+
+Optional `--compact-snapshots --compact-min-free-bytes=N --compact-max-bytes=M`
+compares the complete A/C endpoint before R runs. It then stores C-end as a
+zstd delta against retained A-end; after the full round-trip comparison it
+stores S2 against retained S. `N` includes the owner disk floor plus the
+**remaining unallocated** peer reservations; allocated peer bytes are already
+in the free-disk measurement. `M` bounds each patch output. These bounds cover
+storage conversion, not admission of a new game or its whole capture pipeline.
+Retain the normal outer resource guards and serialize with peer captures.
+
+`*.wasnap.recovery.json` pins the exact original bytes, retained base and
+patch. `tools/snapshot-phase-storage.cjs` uses the existing
+`zstd --patch-from` path with bounded streams, a finite subprocess deadline,
+normal close and both pipe EOF checks. An independent decoder compares every
+byte against the original before its retirement. Recover into a **new** path
+with `restore(manifest, newPath, {maxOutputBytes, minimumFreeBytes})`; this checks
+the complete original length and SHA-256. Neither snapshot fields nor raw FP,
+Host or instance state are canonicalized. Missing/drifted bases, corruption,
+existing output paths and exceeded bounds reject recovery.
+
 ## Flags
 
 | flag | what it does |
@@ -916,11 +945,21 @@ Every match must be classified in `tools/snapshot-coverage.json` as one of:
 - `wiring`;
 - `derived`;
 - `transient`;
+- `diagnostic` (output-only observation history, never guest authority or a
+  required restore input);
 - `unclassified` (the pre-gate inventory, which is a ratchet: it may only
   shrink).
 
 A new holder fails the build until it is classified. `--write` adds new
 holders and drops stale ones; `--stats` prints the counts.
+
+`CliVideoRecorder.presentTimes` is diagnostic recording history. It orders
+the output frames and their final encoding; it does not drive guest execution
+or participate in restoring the guest. The journal remains populated while
+recording, so it is not classified as loop-top-empty `transient` state. Live
+present recording must stop before a control snapshot load, as enforced by
+the existing CLI. This classification does not resume a video encoder or its
+output journal from a guest snapshot.
 
 ## Wasm globals that are process state (S12)
 
@@ -1082,3 +1121,109 @@ The underlying queue word and wait retry frame already belong to memory and
 mutable-global capture. Qualification covers this revision's save/restore;
 cross-revision snapshot compatibility is not claimed. No refusal or
 non-hermetic-state exception is added.
+
+## Private resized µop arena (6420, 2026-12-15)
+
+`set_uop_arena_mb` now owns sparse **physical** backing through the shared
+`UOP_PRIVATE_OWNER` region (`{wasm base, byte size}`), under
+`LOCK_VIRTUAL_MAP`. It does not create guest VA, reservations, mapped views,
+PTEs, or protection entries. The owner occupies an allocator-placed alignment
+gap; existing region bases stay unchanged. New extents are sought from the
+high end of the primary window, then the optional extension, preserving normal
+low-to-high guest backing placement while space permits. Physical exhaustion
+remains real: private bytes cannot also back a guest allocation.
+
+MEMM saves the shared owner and the entire private byte span; GLOB saves the
+main instance's arena base, home arena and layout. Restore must retain both,
+using the ordinary complete memory/global restore. No reconstruction from a
+guest mapping, new host part, snapshot exception or comparison mask is used.
+`xlat_reset` keeps private ownership/capacity and discards translations in that
+arena. Guest Workers retain their fixed per-thread arenas and consult the same
+shared owner during guest backing allocation. Snapshot capture still requires
+the ordinary quiet/parked-instance boundary.
+
+The setter validates sizes before mutation, supports in-place shrink/grow or
+relocation, and leaves the previous owner, bytes and layout intact on allocation
+failure. Successful switches flush translations; zero restores the saved region
+arena, scrubs the private bytes and releases ownership. Every physical placement
+path excludes the owner, including stale holes/cursors and gap scans with no
+live guest records. Guest allocation and old-heap retirement semantics remain
+unchanged.
+
+`test/test-uop-private-arena.js` is a CI-discovered unit regression. It checks
+actual VirtualAlloc/VirtualQuery/VirtualFree results, complete guest registry
+and PTE bytes, real 12-MiB capacity, exhausted resize atomicity, primary and
+extension placement, concurrent shared-memory Worker allocation and natural
+Worker exit, repeated release/reuse, and the production full memory/global
+codec round trip into a fresh instance followed by cold retranslation.
+
+## Windowless software presenter surfaces (2026-12-15)
+
+A local software GPU-stream presenter can retain a frame after its window disappears, or before it has a window. The renderer part has no window layer through which to save that canvas, and the software executor treats its canvas as construction wiring. The GPS part therefore saves the complete CPU pixel surface, dimensions, and its presenter-owned, executor-owned or separate identity for these windowless frames. Restore rebuilds the surface and relinks the presenter without presenting a new frame or changing its counters. Ordinary window-owned and journal-backed payloads keep their existing representation. This change adds no new windowless guarantee for remote render-owner or render-endpoint routes.
+
+This adds optional data to GPS part version 2. Existing valid window-owned snapshots remain readable. Older windowless software snapshots omitted the pixels and were already unable to pass the restored digest; they now fail read-only admission with a recapture diagnostic before memory or host restore begins. Their missing pixels are not synthesized. Capture a fresh snapshot with the corrected serializer. Malformed dimensions, byte counts and roles also fail admission; a later part failure rolls the saved software surface and its aliases back with the other host state.
+
+Validation is retained in `scratch/runs/snapshot-gps-windowless-20261215T6550/`: the full Node 24 build, focused old-code RED/new-code GREEN, software dump-tee and transparent-RGBA coverage, existing GPS browser-route/journal tests, admission controls and rollback all pass. The original Deus Ex failure case saved at 1580 and continued 410 batches restores all memory, all 5,150 globals in each of four instances, all host parts, crossing counts and the identical final PNG; its saved payload contains the real windowless executor canvas and nonzero pixels. That checkpoint is already at an out-of-memory dialog: this proves failure-state restoration, not healthy gameplay or a fix for the game's allocation failure. The separate Boids dump-resume integration test could not start because its registered SDK executable is missing; it is not reported as passing.
+
+For tighter disk bounds, `snapshot-verify.js --reference-snapshots` uses the same
+explicit `--compact-max-bytes` and `--compact-min-free-bytes` limits, but writes
+C-end and S2 directly as exact encoded-span envelopes. It never writes their
+full duplicate capsules first. S and A-end remain ordinary WASNAP files. Every
+referenced encoded chunk must match byte for byte; offsets may slide when META
+length changes. Unequal small chunks are retained inline and unequal large
+chunks in a bounded `.payload` sibling. A large mismatch can exhaust the cap and
+refuse; this mode is not a prediction that a later capture will fit.
+
+The maintained session options are `--snapshot-save-reference-base=RAW_WASNAP`,
+`--snapshot-save-reference-max-bytes=N`, and
+`--snapshot-save-reference-min-free-bytes=N`. They change storage only. The exact
+raw base and optional payload are pinned by absolute path, byte length and
+SHA-256. `require('./lib/snapshot/references').read(FILE)` reconstructs the exact
+original encoded WASNAP bytes in memory, checking every span and the complete
+length/SHA; `format.readSnapshot(FILE)` then applies the normal full-state parser.
+Keep the unique pinned base and payload. No chains, META edits, execution option
+changes, module-identity bypasses or state masks are permitted. These per-output
+bounds supplement a separately enforced whole-task retained/transient cap.
+
+`--gzip-reports` on `snapshot-verify.js` requests complete `A.json.gz`,
+`C.json.gz` and `.parts.json.gz` reports. A session writes gzip directly whenever
+its `--snapshot-verify-at` destination ends in `.gz`; decompression reproduces
+the exact original JSON bytes, including every saved instance and Host field.
+This avoids retaining a large plain report first. Report comparison, full-state
+capsule checks and PNG checks are unchanged.
+
+With an earned compatible seed exactly at `--at`, add `--reuse-from-snapshot`
+to `--from-snapshot=FILE` to use that unique S directly in A/C/R. A writes
+only its endpoint; it does not duplicate S. Strict session source/configuration
+admission and the complete C-end and S2 comparisons still run. Reuse refuses a
+different seed batch, slide options or `--expect-live`: those require a newly
+observed save point. A failed earlier scope stays failed even if its completed,
+SHA-authenticated save becomes a valid input to a fresh ordinary verification.
+
+When encoded chunks themselves differ, `--delta-snapshots=RAW_BASE` instead
+streams each save's ordinary encoded bytes into `zstd --patch-from` before
+writing a full capsule. Use the same explicit compact output/disk bounds. All
+four saves use the immutable base independently; no reference chains are made.
+The session flags are `--snapshot-save-delta-base=RAW_BASE`,
+`--snapshot-save-delta-max-bytes=N`, and
+`--snapshot-save-delta-min-free-bytes=N`. Delta and encoded-span reference modes
+are mutually exclusive. Each output is a small JSON receipt plus `.patch.zst`.
+The output cap includes both; each encoder/decoder has a finite 60-second limit.
+
+The existing exact recovery path independently decodes and compares every byte
+against the paused save's encoded buffers before publishing the receipt. The
+reader authenticates the raw base and patch, reconstructs all original bytes in
+bounded memory, verifies their length/SHA-256 and then runs the ordinary WASNAP
+parser. Base bytes are only a compression dictionary, even when their source
+module differs: the decoded snapshot's original META/module/configuration and
+all state remain authoritative. No metadata is rewritten. Retain the pinned
+base and patch; `snapshot-phase-storage.restore(receipt, NEW_PATH, limits)` can
+also recover the exact full file when actual disk headroom permits it. A small
+fixture or prior delta size never proves that a future game save will fit.
+
+Optionally add verifier `--delta-end-base=RAW_END` to use a separate dictionary
+for A/C endpoints while S/S2 use `--delta-snapshots=RAW_START`. The session's
+`--snapshot-save-delta-base-at=B:RAW[,B:RAW]` selects a dictionary at unique exact
+save batches; a default delta base is required and sliding selectors refuse.
+Only compression changes. Every save retains its original batch, source,
+metadata and complete encoded bytes, regardless of dictionary choice.

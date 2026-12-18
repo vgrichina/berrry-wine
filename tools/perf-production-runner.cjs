@@ -6,6 +6,7 @@ const cp=require('node:child_process'),zlib=require('node:zlib');
 const {pipeline}=require('node:stream/promises');
 const {isDeepStrictEqual:equal}=require('node:util');
 const O=require('./perf-original-observer.cjs');
+const proofStorage=require('./perf-proof-storage.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('production observation: '+m);};
 const write=(file,value)=>{const fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}};
@@ -16,6 +17,8 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
+  check(c.observerCost===undefined||typeof c.observerCost==='boolean','boolean observer cost diagnostics');
+  check(c.compactProofs===undefined||typeof c.compactProofs==='boolean','boolean compact proof storage');
   const continuation=c.captureSegment?require('./perf-capture-continuation.cjs'):null;
   if(continuation)check(c.presentation==='directdraw'&&c.quitBatch===undefined&&c.captureSegment.phase===(recording?'record':'original'),
     'explicit DirectDraw segment phase without post-window guest work required');
@@ -126,6 +129,7 @@ function configure(args){
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
       startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,captureSegment:!!continuation,
+      costFile:c.observerCost?path.join(dir,'observer-cost.jsonl'):null,
       display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
@@ -162,7 +166,7 @@ function configure(args){
     // No guest getter calls are introduced at the recording boundaries.
     bridge.boundary(packet);recorder?.mark(1,batch);
     if(batch===c.endBatch){
-      observation=bridge.finish();O.writeEvidence(path.join(dir,'evidence'),observation);
+      observation=bridge.finish();O.writeEvidence(path.join(dir,'evidence'),observation,{compact:c.compactProofs===true});
       if(recorder){recorder.finish();check(!recorder.report().error,recorder.report().error);write(path.join(dir,'recorder.json'),recorder.report());}
       bridge.release();
     }
@@ -194,7 +198,7 @@ function configure(args){
     O.authenticate(observation);
     const childArgs=executionArgs.concat('--perf-record='+configFile);
     await runRecording(path.join(repoRoot(),'test/run.js'),childArgs,path.join(root,'record-child'),c.recordTimeoutMs??c.timeoutMs);
-    const recorded=JSON.parse(fs.readFileSync(path.join(root,'record/evidence/original.json')));
+    const recorded=proofStorage.read(path.join(root,'record/evidence/original.json'+(c.compactProofs?'.gz':'')));
     if(load)check(equal(JSON.parse(fs.readFileSync(path.join(root,'original/load-proof.json'))),
       JSON.parse(fs.readFileSync(path.join(root,'record/load-proof.json')))),'separate recording load proof differs');
     for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
@@ -208,8 +212,8 @@ function configure(args){
       const scriptDirectory=path.join(root,engine);fs.mkdirSync(scriptDirectory);
       const q=await require('./perf-compressed-projection.cjs').qualifyNative({request,engine,executable:c.engines?.[engine],scriptDirectory,
         timeoutMs:c.timeoutMs,memoryReader:c.memoryReader,originalObservation:observation});
-      const file=path.join(root,engine+'-qualification.json.gz'),fd=fs.openSync(file,'wx');
-      try{fs.writeFileSync(fd,zlib.gzipSync(Buffer.from(JSON.stringify(q))));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+      const file=path.join(root,engine+'-qualification.json.gz'),receipt=proofStorage.write(file,q);
+      write(file+'.recovery.json',{schemaVersion:1,kind:'exact-proof-gzip',source:pin(root,file),...receipt});
       qualifications.push(q);
     }
     const projection=require('./perf-suite.js').projectCompressedQualification({request,qualifications,originalObservation:observation});
@@ -229,6 +233,7 @@ async function runRecording(runner,args,prefix,timeoutMs){
   for(const name of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[name];
   const nodeArgs=[...process.execArgv,runner,...args];
   const child=cp.spawn(process.execPath,nodeArgs,{stdio:['ignore','pipe','pipe'],env});
+  const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
   let bytes=0,overflow=false;
   const timer=setTimeout(()=>{overflow=true;child.kill('SIGTERM');},timeoutMs);
   const drains=['stdout','stderr'].map(async name=>{
@@ -239,7 +244,7 @@ async function runRecording(runner,args,prefix,timeoutMs){
     return {name,eof:child[name].readableEnded,finish:out.writableFinished,fsync:true};
   });
   const joined=Promise.allSettled(drains);
-  const closure=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
+  const closure=await closed;
   const streams=await joined;clearTimeout(timer);
   write(prefix+'.closure.json',{pid:child.pid,args,nodeArgs,...closure,streams,bytes,overflow});
   check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
@@ -258,7 +263,7 @@ function makeRequest({root,c,observation,command,wasm}){
     snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
   recipe.sourcePatch=fs.existsSync(path.join(root,'source.patch'))?pin(root,path.join(root,'source.patch')):null;
   const names={sourceBase:'base.wasm',endSnapshot:'original/end.wasnap',sourceManifest:'original/evidence/source.json',
-    hostSchema:'original/evidence/host-schema.json',originalObservation:'original/evidence/original.json',boundaryLog:'original/evidence/boundaries.log'};
+    hostSchema:'original/evidence/host-schema.json',originalObservation:'original/evidence/original.json'+(c.compactProofs?'.gz':''),boundaryLog:'original/evidence/boundaries.log'};
   // These are the frozen consumer's capture vocabulary. The explicit fixture
   // label remains in the invocation, reviewer, app and projection sidecar;
   // this never grants game corpus credit or performance admission.

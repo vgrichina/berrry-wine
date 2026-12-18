@@ -122,15 +122,17 @@ the page HUD reads `gps_stat_active/frames/readbacks/uploads` and shows
 readbacks and uploads per frame for the API that presented last.
 
 **Texture cache.** Glide and D3DIM keep decoded textures in one shared
-`$gtc_*` slot cache (`09a8gu-gps-tex-cache.wat`): 512 slots per producer,
-least-recently-used eviction under a 32 MB byte budget, and pinning — an
-entry looked up since the producer's last `$gtc_unpin` (Glide: the pipeline
+`$gtc_*` slot cache (`09a8gu-gps-tex-cache.wat`): 1,024 slots for D3DIM,
+512 for Glide, least-recently-used eviction under a 32 MiB byte budget per
+producer, and pinning. The bucket heads and links add four bytes per slot.
+An entry looked up since the producer's last `$gtc_unpin` (Glide: the pipeline
 being built; D3DIM: the draw's texture) is never named a victim. The cache
 only does bookkeeping: each producer keeps its own key and validity in its
 slot payload (Glide: TMU range, descriptor and the palette content key for
 P8/AP88, released on an overlapping TMU write; D3DIM: surface identity,
-signature and page-watch generations) and evicts through its own RELEASE
-path, so GPU-side ids stay per ring. Diablo II's town (~200 textures per
+signature and page-watch generations). The bucket selects candidate slots
+and the producer compares the full identity. Eviction uses the producer's
+RELEASE path, so GPU-side ids stay per ring. Diablo II's town (~200 textures per
 frame) went from ~198 uploads per frame on the old 64-slot round robin to
 ~12 (run 20261121-gps-plumbing).
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "baseSHA256": "2e163314177a3a845d36575169843f701837a13d7ac9e87f87396b495d3c0512",
+      "sha256": "e9819d77a1241ce3f53e83f64d20ac26c5688aaa4e6310b899cc5da353e17607",
+      "reason": "Reviewed synchronous byte construction only: after the unchanged run-depth wrapper and mutable export transform, append exports of previously hidden actual immutable global cells. Every non-export section is copied byte-for-byte; original export entries, global indices/types/mutability/initialization and all run-depth code remain unchanged. No guest calls, asynchronous work, retained callback context, invocation ownership, leases, cancellation or error-settlement behavior changes. Snapshot save/restore mutable sets and original-module fingerprint remain unchanged. Original export identities and awaited recorder cleanup remain in effect. Broader callback invocation ownership remains pending."
+    }
+  ]
+}

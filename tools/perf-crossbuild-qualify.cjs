@@ -15,7 +15,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const pin = f => ({ path: fs.realpathSync(f), sha256: sha(fs.readFileSync(f)) });
 function verified(a) { check(a && path.isAbsolute(a.path) && pin(a.path).sha256 === a.sha256, 'artifact hash drift'); return a.path; }
-const producer = () => [__filename,'perf-service-clock.cjs','perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs','../lib/cli-child-observation.js', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
+const producer = () => [__filename,'perf-service-clock.cjs','perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs','../lib/cli-child-observation.js', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js','wasm-replay/gzip-reader.cjs','wasm-replay/gzip-transport.cjs','wasm-replay/output-budget.cjs'].map(f => pin(path.resolve(__dirname,f)));
 function uint(b, state) {
   let n=0, shift=0, v;
   do { check(state.p < b.length && shift < 35, 'invalid u32'); v=b[state.p++]; n+=(v&127)*2**shift; shift+=7; } while(v&128);
@@ -103,17 +103,34 @@ function getterGlobal(bytes, name) {
   }
 }
 function words(file) { const b=fs.readFileSync(file); check(b.length%4===0,'unaligned WARP'); return new Uint32Array(b.buffer,b.byteOffset,b.length/4); }
+// Authenticate stored bytes first, then decode one segment in RAM. The gzip
+// reader also checks decoded hashes, sizes, order and WARP segment linkage.
+function replayInput(file, segmentPins) {
+  const files=[pin(file),...segmentPins];
+  for(let i=0;i<files.length;i++) {
+    check(files[i].path===fs.realpathSync(i?file+'.s'+i:file),'noncontiguous input segments');
+    verified(files[i]);
+  }
+  const fd=fs.openSync(file,'r'),magic=Buffer.alloc(2);
+  try { check(fs.readSync(fd,magic,0,2,0)===2,'short replay input'); } finally { fs.closeSync(fd); }
+  if(magic[0]!==0x1f||magic[1]!==0x8b)return n=>words(verified(files[n]));
+  const reader=require('./wasm-replay/gzip-reader.cjs').createGzipReader(file);
+  check(reader.segments===files.length,'gzip segment pin count');
+  reader.verifyAll();
+  return n=>{verified(files[n]);return reader.segment(n);};
+}
 // Independent bounded grammar walk: END must be at EOF, nested calls balanced,
 // no unconsumed segment or trailing events, full hashes only, one initial SNAP.
 function audit(logFile, wasm, segmentPins) {
   const m=S.parse(wasm), logs=[pin(logFile),...segmentPins], counts={xcalls:0,icalls:0,mem:0,memBytes:0,insts:0};
-  let w=words(logFile), p=8, segment=0, snaps=0, hashes=0, lastTag=null, expectedHash=null, marks=[], stack=[], runCalls=0;
+  const input=replayInput(logFile,segmentPins);
+  let w=input(0), p=8, segment=0, snaps=0, hashes=0, lastTag=null, expectedHash=null, marks=[], stack=[], runCalls=0;
   check(w[0]===L.MAGIC && w[1]>=1 && w[1]<=3 && w[4]===m.funcImports.length && w[5]===m.exports.length && w[6]===wasm.length && w[7]===L.fnvBytes(wasm),'original WARP/module fingerprint mismatch');
   const fnv=w[7], pages=w[2];
   const take=()=>{check(p<w.length,'truncated WARP');return w[p++];};
   const skip=n=>{check(Number.isSafeInteger(n)&&n>=0&&p+n<=w.length,'truncated WARP payload');p+=n;};
   for(;;){ const t=take();
-    if(t===L.T_SEG){check(take()===++segment && segment<logs.length && p===w.length,'segment chain mismatch');w=words(verified(logs[segment]));p=3;check(w[0]===L.SEG_MAGIC&&w[1]===segment&&w[2]===fnv,'segment header mismatch');continue;}
+    if(t===L.T_SEG){check(take()===++segment && segment<logs.length && p===w.length,'segment chain mismatch');w=input(segment);p=3;check(w[0]===L.SEG_MAGIC&&w[1]===segment&&w[2]===fnv,'segment header mismatch');continue;}
     if(t===L.T_SNAP){check(++snaps===1 && !marks.length && !counts.xcalls,'SNAP must precede fixed work');const ni=take(),ng=take();counts.insts=ni;for(let i=0;i<ni*ng;i++){take();const ty=take();skip(S.words(ty));}const np=take();if(np!==L.SNAP_PAGES_FOLLOW)skip(np*1025);}
     else if(t===L.T_PAGES)skip(take()*1025);
     else if(t===L.T_MEM){counts.mem++;const nr=take();for(let i=0;i<nr;i++){take();const n=take();counts.memBytes+=n;skip(Math.ceil(n/4));}}
@@ -196,6 +213,7 @@ function fullMemoryObserver() {
 }
 function observe({wasm,log,segments,snapshotState}) {
   const bytes=fs.readFileSync(wasm), source=fs.readFileSync(snapshotState.sourceWasm), instances=[], memories=[];
+  const input=replayInput(log,segments);
   const counters={clock:getterGlobal(bytes,'get_tick_count'),present:getterGlobal(bytes,'get_present_frame_ends')};
   const gl=S.parse(bytes).globals.filter(g=>g.mutable);
   const globalRefs=[];
@@ -228,7 +246,7 @@ function observe({wasm,log,segments,snapshotState}) {
     }}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8'),context);
   const marks=[];let initial;
-  const result=context.WarpReplay.run({wasm:bytes,log:words(log),segment:n=>words(verified(segments[n-1])),WasmSigs:S,WarpLog:L,logWasm:source,now:()=>0,hash:'full',onMark:(kind,batch)=>{
+  const result=context.WarpReplay.run({wasm:bytes,log:input(0),segment:input,WasmSigs:S,WarpLog:L,logWasm:source,now:()=>0,hash:'full',onMark:(kind,batch)=>{
     if(!marks.length)initial={memorySha256:sha(Buffer.from(memories[0].buffer)),globals:values()};
     marks.push({batch,clock:instances[0]['__wrg'+counters.clock].value>>>0,present:instances.map(ex=>ex['__wrg'+counters.present].value>>>0)});
   }});

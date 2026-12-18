@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "caesar3_demo",
+  "commit": "e84b294570bcb2116e1d4e6c867d110fe9dd8a42",
+  "limitations": [
+    "UNQUALIFIED: genuine fresh branch-clock boot stopped at Assignment1 briefing batch1338 before city entry.",
+    "Third native scope received incoming SIGTERM at2026-12-17T13:07:02.928Z; sender UNKNOWN, finite deadlines/resource floors not triggered.",
+    "First two scopes preserve separate caller defects and offline causal controls; no closed endpoint retried.",
+    "No gameplay snapshot, A/C/R verification, WARP, full-state original/native qualification or authentic gameplay presentation count.",
+    "Current-main regression UNKNOWN; historical2320/2392 service-clock route supplies no comparable branch-clock baseline.",
+    "No CPU/FPS/uop attribution or quiet-box sample; parent COORD-PERF-SUITE-TIER-A-20261214 OPEN.",
+    "Original failure, recovery inventory and custody retained in scratch/runs/caesar3-branch-clock-corpus-20261217T7360; box ID/state/expiry/stop receipt null."
+  ]
+}

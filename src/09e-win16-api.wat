@@ -226,6 +226,8 @@
   ;; anything below the base passes through untouched for the 32-bit side to
   ;; read under the same convention.
   (func $win16_h32 (param $h16 i32) (result i32)
+    (if (call $win16_metafile_stream (call $win16_metafile_h32 (local.get $h16)))
+      (then (call $crash_unimplemented (i32.const 0))))
     (local.set $h16 (i32.and (local.get $h16) (i32.const 0xFFFF)))
     (if (i32.eqz (local.get $h16)) (then (return (i32.const 0))))
     ;; 0xFFFF is a sentinel in more places than it is a handle (HWND_BROADCAST,
@@ -682,7 +684,7 @@
   (func $win16_bridge_scratch_top (param $argc i32) (result i32)
     (local $frame i32)
     (if (i64.eqz (global.get $win16_bridge_frame))
-      (then (return (i32.add (global.get $GUEST_STACK) (global.get $GUEST_STACK_SIZE)))))
+      (then (return (call $win16_standalone_scratch_top (local.get $argc)))))
     (if (i32.or (i32.gt_u (local.get $argc) (i32.const 16127))
                 (i32.eqz (call $win16_bridge_frame_valid (global.get $win16_bridge_frame))))
       (then (unreachable)))
@@ -4532,6 +4534,18 @@
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
 
+    ;; 3305h Get Boot Drive (DOS 4+): DL is one-based, A=1. The emulated
+    ;; Windows system boots from C:, independent of the application's cwd.
+    ;; Only DL is an output; preserve DH, the other registers and flags.
+    ;; Other AH=33h subfunctions still reach the unsupported-service trap.
+    (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF))
+                (i32.const 0x3305))
+      (then
+        (i32.store offset=8 (global.get $reg_base)
+          (i32.or (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFFFF00))
+                  (i32.const 3)))
+        (return)))
+
     ;; 3Dh open, AL = access mode, DS:DX = path.
     (if (i32.eq (local.get $ah) (i32.const 0x3D))
       (then
@@ -4636,7 +4650,7 @@
             (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
               (then (call $dos_set_ax (i32.const 2)) (call $dos_cf (i32.const 1)))
               (else
-                (i32.store offset=4 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0x27)))
+                (i32.store offset=4 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0x37))) ;; DOS includes DIRECTORY (10h), excludes Win32 NORMAL (80h).
                 (call $dos_cf (i32.const 0)))))
           ;; Setting attributes has nowhere to go — the VFS keeps none — and
           ;; saying so is better than reporting a change that did not happen.
@@ -4906,7 +4920,20 @@
     (if (i32.eq (local.get $ah) (i32.const 0x4C))
       (then
         (global.set $yield_reason (i32.const 2))
-        (call $host_exit (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF)))
+        ;; The initial NE task is independent of tasks it launched too.
+        ;; An installer bootstrap may WinExec its real installer and exit
+        ;; before that task gets its first slice. Retire only the primary
+        ;; execution owner while an occupied task start record remains;
+        ;; the existing last-thread lifecycle ends the host afterwards.
+        (local.set $n (i32.const 0))
+        (block $no_tasks (loop $tasks
+          (br_if $no_tasks (i32.ge_u (local.get $n) (global.get $WIN16_TASK_SLOTS)))
+          (br_if $no_tasks (i32.load (call $win16_task_start_slot (local.get $n))))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))
+          (br $tasks)))
+        (if (i32.lt_u (local.get $n) (global.get $WIN16_TASK_SLOTS))
+          (then (call $host_exit_thread (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF))))
+          (else (call $host_exit (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF)))))
         (global.set $eip (i32.const 0))
         (global.set $steps (i32.const 0))
         (return)))
@@ -9281,7 +9308,22 @@
         (call $gs16 (i32.add (local.get $p) (i32.const 2)) (global.get $caret_y))))
     (call $win16_api_return (i32.const 4)))
 
+  ;; USER.284 GetFreeSystemResources(UINT): free GDI/USER percentage, or
+  ;; their minimum for GFSR_SYSTEMRESOURCES. Share the existing RSRC32 model
+  ;; of our bounded resource tables; never invent a constant availability.
+  (func $win16_GetFreeSystemResources
+    (local $kind i32)
+    (local.set $kind (call $win16_arg16 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 1))
+    (call $handle__MyGetFreeSystemResources32@4 (local.get $kind)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (call $win16_local_identity (i32.const 2)
+      (i32.load (global.get $reg_base))))
+
   (func $win16_user (param $ordinal i32) (result i32)
+    (if (i32.eq (local.get $ordinal) (i32.const 284))
+      (then (call $win16_GetFreeSystemResources) (return (i32.const 1))))
     (local $arg i32) (local $arg2 i32) (local $arg3 i32)
     ;; USER.13 GetTickCount and USER.15 GetCurrentTime are the same clock; the
     ;; second name is the Windows 2.x spelling that survived into 3.x headers.
@@ -9793,8 +9835,12 @@
       (then (call $win16_DialogBoxIndirect (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 239))
       (then (call $win16_DialogBox (i32.const 1) (i32.const 0)) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 240))
+      (then (call $win16_DialogBoxIndirectCore (i32.const 0) (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 241))
       (then (call $win16_DialogBox (i32.const 1) (i32.const 1)) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 242))
+      (then (call $win16_DialogBoxIndirectCore (i32.const 1) (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 88))
       (then (call $win16_EndDialog) (return (i32.const 1))))
     ;; IsDialogMessage(hDlg, lpMsg). The shared USER policy leaves dialog
@@ -9867,7 +9913,7 @@
       (then (call $win16_window_long (i32.const 0) (i32.const 0)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 136))
       (then (call $win16_window_long (i32.const 1) (i32.const 0)) (return (i32.const 1))))
-    (i32.const 0))
+    (if (i32.eq (local.get $ordinal) (i32.const 161)) (then (call $win16_GetMenuString) (return (i32.const 1)))) (i32.const 0))
 
   ;; ---- Windows ----
 
@@ -10043,8 +10089,46 @@
   ;; record of the segment registers the interrupted message call had.
   (global $WIN16_THREAD_SEND_PARK i32 (i32.const 0xFFDC))
   (global $WIN16_THREAD_SEND_RET i32 (i32.const 0xFFE0))
+  (global $win16_send_generation (mut i64) (i64.const 0))
+  (global $win16_send_proc (mut i32) (i32.const 0))
+  (global $win16_send_wndproc (mut i32) (i32.const 0))
+
+  ;; A delayed send names a window lifetime AND both procedure identities.
+  ;; These values travel with the ordinary scheduler request, including nests.
+  (func (export "get_send_win16_identity") (param $part i32) (result i32)
+    (if (i32.or (i32.eqz (global.get $is_win16)) (i32.ne (global.get $eip) (i32.add (call $win16_seg_base (call $win16_sel_to_index (global.get $WIN16_THUNK_SEL))) (global.get $WIN16_THREAD_SEND_PARK)))) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $part))
+      (then (return (i32.wrap_i64 (global.get $win16_send_generation)))))
+    (if (i32.eq (local.get $part) (i32.const 1))
+      (then (return (i32.wrap_i64 (i64.shr_u (global.get $win16_send_generation) (i64.const 32))))))
+    (if (i32.eq (local.get $part) (i32.const 2))
+      (then (return (global.get $win16_send_proc))))
+    (global.get $win16_send_wndproc))
+
+  ;; Restore the interrupted receiver even when guest code never RETFs.
+  ;; JS keeps one segment tuple per maintained callback frame, not per task.
+  (func (export "restore_thread_send_segments")
+    (param $es i32) (param $cs i32) (param $ss i32)
+    (param $ds i32) (param $fs i32) (param $gs i32)
+    (if (i32.eqz (global.get $is_win16)) (then (return)))
+    (call $win16_set_sreg (i32.const 0) (local.get $es))
+    (call $win16_set_sreg (i32.const 1) (local.get $cs))
+    (call $win16_set_sreg (i32.const 2) (local.get $ss))
+    (call $win16_set_sreg (i32.const 3) (local.get $ds))
+    (call $win16_set_sreg (i32.const 4) (local.get $fs))
+    (call $win16_set_sreg (i32.const 5) (local.get $gs)))
+
+  (func $win16_send_resolved_proc (param $hwnd i32) (result i32)
+    (local $proc i32)
+    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+      (then (return (call $dialog_proc_get (local.get $hwnd)))))
+    (local.get $proc))
 
   (func $win16_thread_send_park
+    (global.set $win16_send_generation (call $wnd_lookup_generation (global.get $send_hwnd)))
+    (global.set $win16_send_wndproc (call $wnd_table_get (global.get $send_hwnd)))
+    (global.set $win16_send_proc (call $win16_send_resolved_proc (global.get $send_hwnd)))
     (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
     (global.set $eip (i32.add (global.get $seg_base_cs) (global.get $WIN16_THREAD_SEND_PARK)))
     (global.set $yield_reason (i32.const 10))
@@ -10057,7 +10141,7 @@
         (param $wparam i32) (param $lparam i32) (result i32)
     (local $proc i32)
     (if (i32.eqz (global.get $is_win16)) (then (return (i32.const 0))))
-    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (local.set $proc (call $win16_send_resolved_proc (local.get $hwnd)))
     (if (i32.or (i32.eqz (i32.shr_u (local.get $proc) (i32.const 16)))
                 (i32.ge_u (local.get $proc) (i32.const 0xFFFE0000)))
       (then (return (i32.const 0))))
@@ -11729,10 +11813,15 @@
   ;; WM_INITMENU and WM_INITMENUPOPUP carry an HMENU the same way, and a task
   ;; compares it against what CreateMenu/GetSubMenu handed it.
   (func $win16_msg_wparam_is_handle (param $message i32) (result i32)
+    (i32.or
+      ;; Every legacy DDE message carries the sending window, never an atom,
+      ;; in wParam. Its packed lParam remains in the Win16 DDE namespace.
+      (i32.and (i32.ge_u (local.get $message) (i32.const 0x03E0))
+               (i32.le_u (local.get $message) (i32.const 0x03E8)))
     (i32.or (i32.eq (local.get $message) (i32.const 0x0014))
       (i32.or (i32.eq (local.get $message) (i32.const 0x0027))
         (i32.or (i32.eq (local.get $message) (i32.const 0x0116))
-          (i32.eq (local.get $message) (i32.const 0x0117))))))
+          (i32.eq (local.get $message) (i32.const 0x0117)))))))
 
   (func $win16_msg_wparam32 (param $message i32) (param $wparam i32) (result i32)
     (if (i32.or (call $win16_msg_wparam_is_handle (local.get $message))
@@ -11746,7 +11835,7 @@
     (if (i32.and (i32.ge_u (local.get $message) (i32.const 0x03BB))
                  (i32.le_u (local.get $message) (i32.const 0x03BD)))
       (then (return (call $win16_h16 (local.get $wparam)))))
-    (if (call $win16_msg_wparam_is_handle (local.get $message))
+    (if (i32.or (call $win16_msg_wparam_is_handle (local.get $message)) (i32.eq (local.get $message) (i32.const 0x0030)))
       (then
         ;; The DC in one of these can have started life on this side of the
         ;; fence: a 16-bit task that erases its own background hands its DC to
@@ -11926,7 +12015,8 @@
       (then
         (call $win16_call32_begin (i32.const 4))
         (i32.store offset=0 (global.get $reg_base) (call $wnd_send_message
-          (local.get $hwnd) (local.get $message) (local.get $wparam) (local.get $lparam)))
+          (local.get $hwnd) (local.get $message)
+          (call $win16_msg_wparam32 (local.get $message) (local.get $wparam)) (local.get $lparam)))
         (call $win16_call32_end)
         (i32.store offset=8 (global.get $reg_base) (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 16)))
         (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
@@ -11937,6 +12027,98 @@
       (local.get $message) (local.get $wparam) (local.get $lparam)
       (i32.shr_u (local.get $ret) (i32.const 16))
       (i32.and (local.get $ret) (i32.const 0xFFFF))))
+
+  ;; Synchronous broadcast: snapshot live nonchild identities, including
+  ;; hidden, disabled and owned windows. Keep the walk on the caller's stack
+  ;; across FAR callbacks and nested broadcasts. Revalidate generations so a
+  ;; recipient cannot redirect a pending send by destroying/replacing a HWND.
+  (global $WIN16_CONT_BROADCAST i32 (i32.const 0xFFE8))
+  (func $win16_broadcast_continue
+    (local $sp i32) (local $snapshot i32) (local $n i32) (local $i i32)
+    (local $p i32) (local $h i32) (local $proc i32)
+    (local $msg i32) (local $wp i32) (local $lp i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $snapshot (call $gl32 (local.get $sp)))
+    (local.set $n (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (local.set $msg (call $gl32 (i32.add (local.get $sp) (i32.const 12))))
+    (local.set $wp (call $gl32 (i32.add (local.get $sp) (i32.const 16))))
+    (local.set $lp (call $gl32 (i32.add (local.get $sp) (i32.const 20))))
+    (block $done (loop $next
+      (local.set $i (call $gl32 (i32.add (local.get $sp) (i32.const 8))))
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (i32.add (local.get $i) (i32.const 1)))
+      (local.set $p (call $g2w (i32.add (local.get $snapshot) (i32.mul (local.get $i) (i32.const 16)))))
+      (local.set $h (i32.load (local.get $p)))
+      (br_if $next (call $wnd_lookup_retired (local.get $h)))
+      (br_if $next (i64.ne (i64.load offset=8 (local.get $p)) (call $wnd_lookup_generation (local.get $h))))
+      (local.set $proc (call $wnd_table_get (local.get $h)))
+      (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+        (then (local.set $proc (call $dialog_proc_get (local.get $h)))))
+      ;; Native recipients also belong to their receiver. Park with our FAR
+      ;; continuation and let the existing owner dispatcher enter that task.
+      (if (i32.and (i32.ne (call $wnd_get_thread (local.get $h)) (i32.const 0))
+            (i32.ne (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id)))
+        (then
+          (call $win16_push16 (global.get $WIN16_THUNK_SEL))
+          (call $win16_push16 (global.get $WIN16_CONT_BROADCAST))
+          (global.set $send_target_tid (call $wnd_get_thread (local.get $h)))
+          (global.set $send_hwnd (local.get $h))
+          (global.set $send_msg (local.get $msg))
+          (global.set $send_wparam (local.get $wp))
+          (global.set $send_lparam (local.get $lp))
+          (global.set $send_post_kind (i32.const 0))
+          (call $win16_thread_send_park)
+          (return)))
+      (if (call $win16_is_far_proc (local.get $proc))
+        (then
+          (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $h))
+            (local.get $msg) (local.get $wp) (local.get $lp)
+            (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_BROADCAST))
+          (return)))
+      (call $win16_call32_begin (i32.const 4))
+      (drop (call $wnd_send_message (local.get $h)
+        (call $win16_ctrl_msg32 (local.get $h) (local.get $msg))
+        (call $win16_msg_wparam32 (local.get $msg) (local.get $wp))
+        (call $win16_ctrl_lparam32 (call $ctrl_table_get_class (local.get $h)) (local.get $msg) (local.get $lp))))
+      (call $win16_call32_end)
+      (br $next)))
+    (call $heap_free (local.get $snapshot))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 24)))
+    (call $win16_cont_resume))
+
+  (func $win16_broadcast_start (param $msg i32) (param $wp i32) (param $lp i32)
+    (local $snapshot i32) (local $i i32) (local $n i32) (local $h i32) (local $p i32)
+    (local $sp i32) (local $ret i32)
+    (local.set $snapshot (call $heap_alloc (i32.mul (global.get $MAX_WINDOWS) (i32.const 16))))
+    (if (i32.eqz (local.get $snapshot))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 10)) (return)))
+    (block $done (loop $collect
+      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and (i32.and (i32.ne (local.get $h) (i32.const 0))
+            (i32.eqz (call $wnd_lookup_retired (local.get $h))))
+          (i32.and (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
+            (i32.ne (call $wnd_get_parent (local.get $h)) (i32.const -3))))
+        (then
+          (local.set $p (call $g2w (i32.add (local.get $snapshot) (i32.mul (local.get $n) (i32.const 16)))))
+          (i32.store (local.get $p) (local.get $h))
+          (i64.store offset=8 (local.get $p) (call $wnd_lookup_generation (local.get $h)))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $collect)))
+    (local.set $ret (call $win16_take_return (i32.const 10)))
+    (call $win16_cont_push (local.get $ret) (i32.const 1))
+    (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (call $gs32 (local.get $sp) (local.get $snapshot))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $n))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 12)) (local.get $msg))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (local.get $wp))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (local.get $lp))
+    (call $win16_broadcast_continue))
 
   ;; USER.111 SendMessage(hWnd, wMsg, wParam, lParam) -> LONG.
   ;;
@@ -11956,8 +12138,10 @@
     (local.set $msg (call $win16_arg16 (i32.const 3)))
     (local.set $wp (call $win16_arg16 (i32.const 2)))
     (local.set $lp (call $win16_arg32 (i32.const 0)))
+    (if (i32.eq (local.get $hwnd16) (i32.const 0xFFFF))
+      (then (call $win16_broadcast_start (local.get $msg) (local.get $wp) (local.get $lp)) (return)))
     (local.set $hwnd (call $win16_h32 (local.get $hwnd16)))
-    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (local.set $proc (call $win16_send_resolved_proc (local.get $hwnd)))
     (if (i32.eq (local.get $msg) (i32.const 0x21))
       (then
         (call $win16_mouseactivate_start (local.get $hwnd)
@@ -13367,7 +13551,8 @@
     (call $handle_PostMessageA (local.get $hwnd) (local.get $msg)
       (local.get $wp) (local.get $lp) (i32.const 0) (i32.const 0))
     (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.ne (i32.load (global.get $reg_base)) (i32.const 0)))
     (call $win16_api_return (i32.const 10)))
 
   ;; Insert-after is an HWND except for the four positioning pseudo-handles.
@@ -15413,6 +15598,184 @@
     (i32.store offset=0 (global.get $reg_base) (call $win16_h16 (i32.load offset=0 (global.get $reg_base))))
     (call $win16_api_return (i32.const 2)))
 
+  ;; Metafile APIs accept invalid WORD handles as ordinary failures. Unlike
+  ;; win16_h32's internal ABI assertion, this lookup must not trap on a value
+  ;; which was never allocated. Do not pass small integers through as DCs.
+  (func $win16_metafile_h32 (param $h i32) (result i32)
+    (local.set $h (i32.and (local.get $h) (i32.const 0xFFFF)))
+    (if (i32.or (i32.le_u (local.get $h) (global.get $WIN16_HANDLE_BASE))
+          (i32.ge_u (local.get $h)
+            (i32.add (global.get $WIN16_HANDLE_BASE) (global.get $WIN16_HANDLE_MAX))))
+      (then (return (i32.const 0))))
+    (if (i32.gt_u (i32.sub (local.get $h) (global.get $WIN16_HANDLE_BASE))
+          (call $win16_handle_next_get)) (then (return (i32.const 0))))
+    (i32.load (i32.add (call $win16_handle_table)
+      (i32.shl (i32.sub (local.get $h) (global.get $WIN16_HANDLE_BASE)) (i32.const 2)))))
+
+  ;; Win16 memory recording stores genuine WMF records. Attribute-only files
+  ;; must not paint a white 640x480 snapshot over the destination. The buffer
+  ;; owns 16 bookkeeping bytes then a standard METAHEADER and records. Its
+  ;; finite 64 KiB capacity is explicit; overflow and unsupported forms trap.
+  (func $win16_metafile_stream (param $dc i32) (result i32)
+    (local $meta i32)
+    (if (i32.or (i32.lt_u (local.get $dc) (global.get $GDI_DC_HANDLE_FIRST))
+          (i32.ge_u (local.get $dc) (global.get $GDI_DC_HANDLE_LIMIT)))
+      (then (return (i32.const 0))))
+    (local.set $meta (call $gdi_dc_meta_entry (local.get $dc) (i32.const 0)))
+    (if (local.get $meta)
+      (then (return (i32.load offset=44 (local.get $meta)))))
+    (i32.const 0))
+
+  (func $win16_metafile_append (param $stream i32) (param $fn i32)
+        (param $words i32) (result i32)
+    (local $p i32) (local $n i32) (local $record i32)
+    (local.set $p (call $g2w (local.get $stream)))
+    (local.set $n (i32.load (local.get $p)))
+    ;; Leave six bytes for META_EOF.
+    (if (i32.gt_u (i32.add (local.get $n) (i32.shl (local.get $words) (i32.const 1)))
+          (i32.const 65514)) (then (call $crash_unimplemented (i32.const 0))))
+    (local.set $record (i32.add (i32.add (local.get $p) (i32.const 16)) (local.get $n)))
+    (i32.store (local.get $record) (local.get $words))
+    (i32.store16 offset=4 (local.get $record) (local.get $fn))
+    (i32.store (local.get $p) (i32.add (local.get $n) (i32.shl (local.get $words) (i32.const 1))))
+    (if (i32.gt_u (local.get $words) (i32.load offset=4 (local.get $p)))
+      (then (i32.store offset=4 (local.get $p) (local.get $words))))
+    (local.get $record))
+
+  (func $win16_CreateMetaFile
+    (local $off i32) (local $sel i32) (local $stream i32) (local $p i32)
+    (local $dc i32) (local $meta i32)
+    (local.set $off (call $win16_arg16 (i32.const 0)))
+    (local.set $sel (call $win16_arg16 (i32.const 1)))
+    (if (i32.or (local.get $off) (local.get $sel))
+      (then
+        (drop (call $win16_far_to_guest (local.get $sel) (local.get $off)))
+        (call $crash_unimplemented (i32.const 0))))
+    (local.set $stream (call $heap_alloc (i32.const 65536)))
+    (if (local.get $stream)
+      (then
+        (local.set $dc (call $gdi_dc_alloc))
+        (local.set $meta (call $gdi_dc_meta_entry (local.get $dc) (i32.const 1)))
+        (if (i32.eqz (local.get $meta))
+          (then
+            (if (local.get $dc) (then (drop (call $gdi_dc_delete (local.get $dc)))))
+            (call $heap_free (local.get $stream)) (local.set $dc (i32.const 0)))
+          (else
+            (local.set $p (call $g2w (local.get $stream)))
+            (memory.fill (local.get $p) (i32.const 0) (i32.const 65536))
+            (i32.store (local.get $p) (i32.const 18))
+            (i32.store16 offset=16 (local.get $p) (i32.const 1))
+            (i32.store16 offset=18 (local.get $p) (i32.const 9))
+            (i32.store16 offset=20 (local.get $p) (i32.const 0x300))
+            (i32.store offset=44 (local.get $meta) (local.get $stream))))))
+    (i32.store (global.get $reg_base) (call $win16_h16 (local.get $dc)))
+    (call $win16_api_return (i32.const 4)))
+
+  ;; Only supported recording forms reach this path. All other adapters use
+  ;; win16_h32, which refuses a recording DC so nothing can succeed unrecorded.
+  (func $win16_metafile_record_call (param $ord i32) (result i32)
+    (local $count i32) (local $fn i32) (local $dc i32) (local $stream i32)
+    (local $p i32) (local $record i32) (local $i i32) (local $object i32)
+    (local $type i32) (local $index i32) (local $handle i32) (local $style i32)
+    (if (i32.or (i32.eq (local.get $ord) (i32.const 1))
+          (i32.eq (local.get $ord) (i32.const 9)))
+      (then (local.set $count (i32.const 2))
+        (local.set $fn (select (i32.const 0x0201) (i32.const 0x0209)
+          (i32.eq (local.get $ord) (i32.const 1))))))
+    (if (i32.eq (local.get $ord) (i32.const 2))
+      (then (local.set $count (i32.const 1)) (local.set $fn (i32.const 0x0102))))
+    (if (i32.eq (local.get $ord) (i32.const 31))
+      (then (local.set $count (i32.const 4)) (local.set $fn (i32.const 0x041F))))
+    (if (i32.eq (local.get $ord) (i32.const 27))
+      (then (local.set $count (i32.const 4)) (local.set $fn (i32.const 0x041B))))
+    (if (i32.eq (local.get $ord) (i32.const 45))
+      (then (local.set $count (i32.const 1)) (local.set $fn (i32.const 0x012D))))
+    (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
+    (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (local.get $count))))
+    (local.set $stream (call $win16_metafile_stream (local.get $dc)))
+    (if (i32.eqz (local.get $stream)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $ord) (i32.const 45))
+      (then
+        (local.set $handle (call $win16_h32 (call $win16_arg16 (i32.const 0))))
+        (local.set $object (call $gdi_object_record (local.get $handle)))
+        (local.set $type (call $gdi_object_type (local.get $handle)))
+        (if (i32.or (i32.eqz (local.get $object))
+              (i32.and (i32.ne (local.get $type) (i32.const 1))
+                (i32.ne (local.get $type) (i32.const 2))))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $style (load.field.memarg GdiPenBrush style (local.get $object)))
+        (if (i32.and (i32.eq (local.get $type) (i32.const 2))
+              (i32.gt_u (local.get $style) (i32.const 2)))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $p (call $g2w (local.get $stream)))
+        (local.set $index (i32.load offset=8 (local.get $p)))
+        (if (i32.ge_u (local.get $index) (global.get $GDI_OBJECT_COUNT))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (select (i32.const 0x02FA) (i32.const 0x02FC) (i32.eq (local.get $type) (i32.const 1)))
+          (select (i32.const 8) (i32.const 7) (i32.eq (local.get $type) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (local.get $style))
+        (if (i32.eq (local.get $type) (i32.const 1))
+          (then
+            (i32.store16 offset=8 (local.get $record) (load.field.memarg GdiPen width (local.get $object)))
+            (i32.store offset=12 (local.get $record) (load.field.memarg GdiPen color (local.get $object))))
+          (else
+            (i32.store offset=8 (local.get $record) (load.field.memarg GdiBrush color (local.get $object)))
+            (i32.store16 offset=12 (local.get $record) (load.field.memarg GdiBrush hatch (local.get $object)))))
+        (i32.store offset=8 (local.get $p) (i32.add (local.get $index) (i32.const 1)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (local.get $fn) (i32.const 4)))
+        (i32.store16 offset=6 (local.get $record) (local.get $index)))
+      (else
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (local.get $fn) (i32.add (local.get $count) (i32.const 3))))
+        (loop $params
+          (i32.store16 offset=6 (i32.add (local.get $record) (i32.shl (local.get $i) (i32.const 1)))
+            (call $win16_arg16 (local.get $i)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $params (i32.lt_u (local.get $i) (local.get $count))))))
+    ;; Windows documents TRUE for successfully recorded output functions.
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (call $win16_api_return (i32.shl (i32.add (local.get $count) (i32.const 1)) (i32.const 1)))
+    (i32.const 1))
+
+  (func $win16_metafile (param $ordinal i32)
+    (local $h i32) (local $dc i32) (local $result i32) (local $stream i32)
+    (local $p i32) (local $n i32)
+    (local.set $h (call $win16_metafile_h32 (call $win16_arg16 (i32.const 0))))
+    (if (i32.eq (local.get $ordinal) (i32.const 126))
+      (then
+        (local.set $stream (call $win16_metafile_stream (local.get $h)))
+        (if (local.get $stream)
+          (then
+            (drop (call $win16_metafile_append (local.get $stream) (i32.const 0) (i32.const 3)))
+            (local.set $p (call $g2w (local.get $stream)))
+            (local.set $n (i32.load (local.get $p)))
+            (i32.store offset=22 (local.get $p) (i32.shr_u (local.get $n) (i32.const 1)))
+            (i32.store16 offset=26 (local.get $p) (i32.load offset=8 (local.get $p)))
+            (i32.store offset=28 (local.get $p) (i32.load offset=4 (local.get $p)))
+            (local.set $result (call $gdi_metafile_create (i32.const 6)
+              (i32.add (local.get $p) (i32.const 16)) (local.get $n)))
+            (drop (call $gdi_dc_delete (local.get $h)))
+            (call $win16_h16_forget (local.get $h))
+            (local.set $result (call $win16_h16 (local.get $result))))))
+      (else
+        (if (i32.eq (local.get $ordinal) (i32.const 127))
+          (then
+            (if (call $gdi_metafile_record (local.get $h) (i32.const 6))
+              (then
+                (local.set $result (call $gdi_object_delete_full (local.get $h)))
+                (if (local.get $result) (then (call $win16_h16_forget (local.get $h)))))))
+          (else
+            (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 1))))
+            (if (call $win16_metafile_stream (local.get $dc))
+              (then (call $crash_unimplemented (i32.const 0))))
+            (if (i32.ne (local.get $dc) (i32.const 0))
+              (then (local.set $result (call $gdi_metafile_play_wmf (local.get $dc) (local.get $h)
+                (i32.const 0) (i32.const 0) (i32.const 0)))))))))
+    (i32.store (global.get $reg_base) (local.get $result))
+    (call $win16_api_return
+      (select (i32.const 4) (i32.const 2) (i32.eq (local.get $ordinal) (i32.const 123)))))
+
   (func $win16_CreateIC
     (call $win16_call32_begin (i32.const 1))
     (call $handle_CreateCompatibleDC (i32.const 0)
@@ -15725,12 +16088,39 @@
   ;; GDI.33 TextOut(hDC, X, Y, lpString, nCount).
   (func $win16_TextOut
     (local $hdc i32) (local $x i32) (local $y i32) (local $s i32) (local $n i32)
-    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 5))))
+    (local $stream i32) (local $record i32) (local $padded i32)
+    (local.set $hdc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 5))))
     (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 4))))
     (local.set $y (call $win16_coord (call $win16_arg16 (i32.const 3))))
-    (local.set $s (call $win16_far_to_guest
-      (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1))))
     (local.set $n (call $win16_coord (call $win16_arg16 (i32.const 0))))
+    (if (i32.lt_s (local.get $n) (i32.const 0))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 12)) (return)))
+    (if (local.get $n)
+      (then
+        (local.set $s (call $win16_far_to_guest
+          (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1))))))
+    (local.set $stream (call $win16_metafile_stream (local.get $hdc)))
+    (if (local.get $stream)
+      (then
+        ;; META_TEXTOUT stores a counted ANSI byte string (no terminator),
+        ;; padded to a WORD, followed by signed y and x. Copy now: the caller
+        ;; may reuse/free its selector before CloseMetaFile or playback.
+        (local.set $padded (i32.and (i32.add (local.get $n) (i32.const 1)) (i32.const -2)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x0521)
+          (i32.add (i32.const 6) (i32.shr_u (local.get $padded) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (local.get $n))
+        (if (local.get $n)
+          (then (call $memcpy (i32.add (local.get $record) (i32.const 8))
+            (call $g2w (local.get $s)) (local.get $n))))
+        (if (i32.ne (local.get $n) (local.get $padded))
+          (then (i32.store8 offset=8 (i32.add (local.get $record) (local.get $n)) (i32.const 0))))
+        (i32.store16 offset=8 (i32.add (local.get $record) (local.get $padded)) (local.get $y))
+        (i32.store16 offset=10 (i32.add (local.get $record) (local.get $padded)) (local.get $x))
+        (i32.store (global.get $reg_base) (i32.const 1))
+        (call $win16_api_return (i32.const 12)) (return)))
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 5))))
     (call $win16_call32_begin (i32.const 5))
     (call $win16_call32_arg (i32.const 4) (local.get $n))
     (call $handle_TextOutA (local.get $hdc) (local.get $x) (local.get $y)
@@ -15738,6 +16128,64 @@
     (call $win16_call32_end)
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (call $win16_api_return (i32.const 12)))
+
+  ;; Stock objects have no allocated GdiObject record. Serialize their actual
+  ;; LOGPEN/LOGBRUSH/LOGFONT values into standard WMF creation records, then
+  ;; select the newly occupied object-table index. This also records the
+  ;; caller restoring a stock brush after drawing on a recording DC.
+  (func $win16_metafile_record_stock (param $ord i32) (result i32)
+    (local $dc i32) (local $stream i32) (local $handle i32) (local $type i32)
+    (local $record i32) (local $tmp i32) (local $p i32) (local $index i32) (local $i i32)
+    (if (i32.ne (local.get $ord) (i32.const 45)) (then (return (i32.const 0))))
+    (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 1))))
+    (local.set $stream (call $win16_metafile_stream (local.get $dc)))
+    (if (i32.eqz (local.get $stream)) (then (return (i32.const 0))))
+    (local.set $handle (call $win16_metafile_h32 (call $win16_arg16 (i32.const 0))))
+    (if (i32.or (i32.lt_u (local.get $handle) (i32.const 0x30010))
+          (i32.gt_u (local.get $handle) (i32.const 0x30021)))
+      (then (return (i32.const 0))))
+    (local.set $type (call $gdi_object_type (local.get $handle)))
+    (if (i32.and (i32.ne (local.get $type) (i32.const 1))
+          (i32.and (i32.ne (local.get $type) (i32.const 2))
+            (i32.ne (local.get $type) (i32.const 4))))
+      (then (return (i32.const 0))))
+    (local.set $p (call $g2w (local.get $stream)))
+    (local.set $index (i32.load offset=8 (local.get $p)))
+    (if (i32.ge_u (local.get $index) (global.get $GDI_OBJECT_COUNT))
+      (then (call $crash_unimplemented (i32.const 0))))
+    (local.set $tmp (call $g2w (global.get $GUEST_STACK)))
+    (if (i32.eq (local.get $type) (i32.const 4))
+      (then
+        (drop (call $gdi_font_write_logfont (local.get $handle) (local.get $tmp) (i32.const 60) (i32.const 0)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x02FB) (i32.const 28)))
+        ;; LOGFONT16 has five signed WORDs where LOGFONTA has five LONGs.
+        (loop $font_words
+          (i32.store16 offset=6 (i32.add (local.get $record) (i32.shl (local.get $i) (i32.const 1)))
+            (i32.load (i32.add (local.get $tmp) (i32.shl (local.get $i) (i32.const 2)))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $font_words (i32.lt_u (local.get $i) (i32.const 5))))
+        (call $memcpy (i32.add (local.get $record) (i32.const 16))
+          (i32.add (local.get $tmp) (i32.const 20)) (i32.const 40)))
+      (else
+        (drop (call $gdi_object_write_pen_brush (local.get $handle) (local.get $tmp) (i32.const 16)))
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (select (i32.const 0x02FA) (i32.const 0x02FC) (i32.eq (local.get $type) (i32.const 1)))
+          (select (i32.const 8) (i32.const 7) (i32.eq (local.get $type) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (i32.load (local.get $tmp)))
+        (if (i32.eq (local.get $type) (i32.const 1))
+          (then
+            (i32.store16 offset=8 (local.get $record) (i32.load offset=4 (local.get $tmp)))
+            (i32.store16 offset=10 (local.get $record) (i32.load offset=8 (local.get $tmp)))
+            (i32.store offset=12 (local.get $record) (i32.load offset=12 (local.get $tmp))))
+          (else
+            (i32.store offset=8 (local.get $record) (i32.load offset=4 (local.get $tmp)))
+            (i32.store16 offset=12 (local.get $record) (i32.load offset=8 (local.get $tmp)))))))
+    (i32.store offset=8 (local.get $p) (i32.add (local.get $index) (i32.const 1)))
+    (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x012D) (i32.const 4)))
+    (i32.store16 offset=6 (local.get $record) (local.get $index))
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (call $win16_api_return (i32.const 4))
+    (i32.const 1))
 
   ;; GDI.351 ExtTextOut(hDC, X, Y, wOptions, lpRect, lpString, nCount, lpDx).
   ;;
@@ -17288,6 +17736,14 @@
     (global.set $steps (i32.const 0)))
 
   (func $win16_gdi (param $ordinal i32) (result i32)
+    (if (call $win16_metafile_record_stock (local.get $ordinal)) (then (return (i32.const 1))))
+    (if (call $win16_metafile_record_call (local.get $ordinal)) (then (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 125))
+      (then (call $win16_CreateMetaFile) (return (i32.const 1))))
+    (if (i32.or (i32.eq (local.get $ordinal) (i32.const 123))
+          (i32.or (i32.eq (local.get $ordinal) (i32.const 126))
+            (i32.eq (local.get $ordinal) (i32.const 127))))
+      (then (call $win16_metafile (local.get $ordinal)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 3))
       (then (call $win16_SetMapMode) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 6))
@@ -18773,7 +19229,23 @@
       (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 14)))
 
+  (func $win16_GetKeyboardType
+    (local $kind i32)
+    (local.set $kind (i32.extend16_s (call $win16_arg16 (i32.const 0))))
+    (call $win16_call32_begin (i32.const 1))
+    (call $handle_GetKeyboardType (local.get $kind)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (call $win16_local_identity (i32.const 2)
+      (i32.load (global.get $reg_base))))
+
   (func $win16_keyboard (param $ordinal i32) (result i32)
+    ;; KEYBOARD.130 GetKeyboardType(int): the same emulated enhanced keyboard
+    ;; as Win32, with a signed WORD selector and Pascal stack cleanup.
+    (if (i32.eq (local.get $ordinal) (i32.const 130))
+      (then
+        (call $win16_GetKeyboardType)
+        (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 4))
       (then (call $win16_ToAscii) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 5))
@@ -19162,6 +19634,8 @@
       (then (call $win16_defer_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_DEFPOS))
       (then (call $win16_defpos_continue) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_BROADCAST))
+      (then (call $win16_broadcast_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_WINDOWPOS))
       (then (call $win16_windowpos_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_UPDATE))
@@ -19530,3 +20004,39 @@
   (func (export "win16_last_ordinal") (result i32) (global.get $win16_last_ordinal))
   (func (export "win16_last_is_name") (result i32) (global.get $win16_last_is_name))
   (func (export "win16_res_len") (result i32) (global.get $win16_res_len))
+
+  ;; Standalone NE tasks execute on sibling CPUs sharing memory. The fixed
+  ;; main stack aliases a four-argument sibling's return slot with _lread's
+  ;; three-argument output count. USER's existing task-owned scratch selector
+  ;; uses only its bottom bytes; put call32 at its top, disjoint from peers.
+  (func $win16_standalone_scratch_top (param $argc i32) (result i32)
+    (if (i32.gt_u (local.get $argc) (i32.const 16127)) (then (unreachable)))
+    (if (i32.eqz (global.get $win16_scratch_seg))
+      (then
+        ;; Publish a distinct selector while holding the loader's allocator
+        ;; lock; siblings can make their first call32 at the same time.
+        (call $lock_acquire (global.get $DLL_LOAD_LOCK))
+        (drop (call $win16_scratch_segment))
+        (call $lock_release (global.get $DLL_LOAD_LOCK))))
+    (i32.add (call $win16_seg_base (global.get $win16_scratch_seg)) (i32.const 0x10000)))
+
+  ;; USER.161 GetMenuString(HMENU, WORD, LPSTR, int, WORD). Keep the public
+  ;; twelve-byte Pascal frame and translate its independent far output before
+  ;; opening the Win32 bridge. cchMax is a signed Win16 int. The existing
+  ;; menu implementation owns lookup, truncation, NUL and writeback behavior.
+  (func $win16_GetMenuString
+    (local $menu i32) (local $item i32) (local $out i32)
+    (local $count i32) (local $flags i32)
+    (local.set $flags (call $win16_arg16 (i32.const 0)))
+    (local.set $count (i32.extend16_s (call $win16_arg16 (i32.const 1))))
+    (local.set $out (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 3)) (call $win16_arg16 (i32.const 2))))
+    (local.set $item (call $win16_arg16 (i32.const 4)))
+    (local.set $menu (call $win16_h32 (call $win16_arg16 (i32.const 5))))
+    (call $win16_call32_begin (i32.const 5))
+    (call $handle_GetMenuStringA (local.get $menu) (local.get $item)
+      (local.get $out) (local.get $count) (local.get $flags) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store (global.get $reg_base)
+      (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 12)))

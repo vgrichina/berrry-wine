@@ -478,6 +478,7 @@ function appCompatMd(compat, hero) {
   L.push(`**${st.mark} ${st.label}.** Hosted edition of ${esc(t.title)}${who ? ` (${esc(who)})` : ''} · ${esc(editionLabel(t, edition))}`);
   L.push('');
   L.push(...compatShotsMd(t, hero));
+  L.push(...gameRequests(t));
   L.push(...compatTableMd(t));
   const unhosted = t.editions.some(e => !e.playId) || (t.store || []).length;
   if (unhosted) {
@@ -865,6 +866,26 @@ function whereToGetMd(t, affiliate) {
   return L;
 }
 
+function gameRequests(t) {
+  const title = t ? esc(t.title) : '';
+  return [
+    '<link rel="stylesheet" href="/lib/game-requests.css">',
+    `<details id="requests" data-title="${title}">`,
+    `<summary>${t ? 'Vote for better support' : 'Request a game or vote'}</summary>`,
+    '<div class="request-panel">',
+    '<p>Votes and game titles are public under your Berrry profile. Never include personal details or download links.</p>',
+    t ? '<a href="/compat/#requests">Request another game</a>' :
+      '<label>Game title <input type="search" maxlength="100" placeholder="Find a game or enter a new title" disabled></label>',
+    '<div class="request-account"></div>',
+    '<div class="request-list"></div>',
+    '<div role="status"></div>',
+    '<noscript>Enable JavaScript to vote and request games.</noscript>',
+    '</div></details>',
+    '<script defer src="/lib/game-requests.js"></script>',
+    '',
+  ];
+}
+
 function compatPageMd(t, affiliate) {
   const st = COMPAT_STATUS[t.status] || COMPAT_STATUS.unknown;
   const L = [];
@@ -878,6 +899,7 @@ function compatPageMd(t, affiliate) {
   if (t.desktopVariant) L.push(`[Play the 32-bit Entertainment Pack version](/apps/${t.desktopVariant}.html)`);
   L.push('');
   if (t.collections.length) L.push(collectionLinks(t.collections), '');
+  L.push(...gameRequests(t));
   L.push(...compatShotsMd(t));
   L.push(...compatTableMd(t));
   L.push(...bringYourOwnMd());
@@ -1010,6 +1032,7 @@ function compatIndexMd(titles, collections) {
   L.push('');
   L.push('Select a title to see tested editions, screenshots and known issues. A ▶ marks games you can play here.');
   L.push('');
+  L.push(...gameRequests());
   L.push(collectionLinks(collections), '');
   const legend = Object.values(COMPAT_STATUS).map(s => `${s.mark} ${s.label}`).join(' · ');
   L.push(`<small>${legend}</small>`);

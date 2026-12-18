@@ -9,7 +9,7 @@ const { createGzipReader } = require('./wasm-replay/gzip-reader.cjs');
 const { runNative, shellReader } = require('./wasm-replay/gzip-native.cjs');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const check = (v, m) => { if (!v) throw Error('compressed endpoints: ' + m); };
-const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const read = f => f.endsWith('.gz')?require('./perf-proof-storage.cjs').read(f):JSON.parse(fs.readFileSync(f, 'utf8'));
 
 // Portable bounded-space SHA-256, serialized into native shells. No guest
 // function, memory write, dirty hint or selected-memory sample is involved.
@@ -126,7 +126,7 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
       return {exports:out};
     }};
   return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes,...(adjacent?{adjacentFullHashes,...(importReturnFullHashes?{importReturnFullHashes}: {})}: {})}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
-      if(!batches||batches.includes(batch))endpoints.push({batch,...state()});},
+      if(!batches||batches.includes(batch)){const live=state();endpoints.push({batch,...live});return live;}},
     finish(){return {endpoints,marks,crossings:{encoding,events,sha256:chain}};}};
 }
 

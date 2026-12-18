@@ -1265,6 +1265,7 @@
 
   (func (export "get_last_run_blocks") (result i32) (global.get $last_run_blocks))
   (func (export "get_last_run_halt")   (result i32) (global.get $last_run_halt))
+  (func (export "get_ord_api_id")      (result i32) (global.get $ord_api_id))
   (func (export "get_block_budget")    (result i32) (global.get $block_budget))
   ;; End the current run() at the next block boundary, as if its budget had
   ;; run out, without claiming the unspent blocks: the start moves down by
@@ -3526,8 +3527,42 @@
   ;; thunk and is driven by the worker until EIP becomes zero.
   (func (export "thread_send_begin")
     (param $hwnd i32) (param $msg i32) (param $wparam i32) (param $lparam i32)
+    (param $generation_lo i32) (param $generation_hi i32)
+    (param $expected_proc i32) (param $expected_wndproc i32)
     (result i32)
     (local $wp i32)
+    ;; Optional identity belongs to the maintained Win16 send request. Check
+    ;; on the receiver immediately before entry, after any transport delay.
+    (if (i32.or
+          (i32.or (i32.ne (local.get $generation_lo) (i32.const 0))
+                  (i32.ne (local.get $generation_hi) (i32.const 0)))
+          (i32.or (i32.ne (local.get $expected_proc) (i32.const 0))
+                  (i32.ne (local.get $expected_wndproc) (i32.const 0))))
+      (then
+        (if (i32.or
+              (i32.or (call $wnd_lookup_retired (local.get $hwnd))
+                (i32.ne (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id)))
+              (i32.or
+                (i64.ne (call $wnd_lookup_generation (local.get $hwnd))
+                  (i64.or (i64.extend_i32_u (local.get $generation_lo))
+                    (i64.shl (i64.extend_i32_u (local.get $generation_hi)) (i64.const 32))))
+                (i32.or
+                  (i32.ne (call $wnd_table_get (local.get $hwnd)) (local.get $expected_wndproc))
+                  (i32.ne (call $win16_send_resolved_proc (local.get $hwnd)) (local.get $expected_proc)))))
+          (then (i32.store (global.get $reg_base) (i32.const 0)) (return (i32.const 0))))
+        ;; Native controls still require the Win16 argument/stack bridge,
+        ;; executed here in the receiver task rather than in the sender.
+        (if (i32.eqz (call $win16_is_far_proc (local.get $expected_proc)))
+          (then
+            (local.set $lparam (call $win16_ctrl_lparam32 (call $ctrl_table_get_class (local.get $hwnd))
+              (local.get $msg) (local.get $lparam)))
+            (local.set $wparam (call $win16_msg_wparam32 (local.get $msg) (local.get $wparam)))
+            (local.set $msg (call $win16_ctrl_msg32 (local.get $hwnd) (local.get $msg)))
+            (call $win16_call32_begin (i32.const 4))
+            (i32.store (global.get $reg_base) (call $wnd_send_message
+              (local.get $hwnd) (local.get $msg) (local.get $wparam) (local.get $lparam)))
+            (call $win16_call32_end)
+            (return (i32.const 0))))))
     (global.set $cross_thread_send_depth
       (i32.add (global.get $cross_thread_send_depth) (i32.const 1)))
     (if (call $win16_thread_send_begin (local.get $hwnd) (local.get $msg)

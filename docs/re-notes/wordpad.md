@@ -39,3 +39,13 @@ markers `CSZE`/`CMOV`); `test/test-create-window-failure.js` asserts the order.
   2026-11-12 `maximizeForSingleApp` (`lib/browser-shell.js`) starts its budget
   only once a top-level window is visible, and watches for ~2 s afterwards,
   maximizing again (at most twice) if the app restores itself.
+
+## First-run window size (2026-12-18)
+
+On a first run WordPad's `ActivateFrame` calls `SetWindowPlacement` with a 0x0
+normal rectangle: it records that rectangle in `OnSize`, and since 3ab982f2d a
+hidden overlapped window gets no creation-time `WM_SIZE`. The minimum track size
+then turned it into a 112x27 stub. An empty rectangle now keeps the window's own
+size and position, so WordPad opens at 400x300, at (20,20) on a 640x480 desktop.
+Check: `test/test-setwindowplacement-length.js`. Evidence:
+`scratch/runs/20261218-wordpad-size/both.png`.

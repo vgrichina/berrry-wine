@@ -2377,6 +2377,7 @@
     { "name": "OpenEventW", "api": "OpenEventW", "ordinal": 658 },
     { "name": "OpenSemaphoreW", "api": "OpenSemaphoreW", "ordinal": 659 },
     { "name": "GetHandleInformation", "api": "GetHandleInformation", "ordinal": 660 },
-    { "name": "SetHandleInformation", "api": "SetHandleInformation", "ordinal": 661 }
+    { "name": "SetHandleInformation", "api": "SetHandleInformation", "ordinal": 661 },
+    { "name": "FindFirstFileExW", "api": "FindFirstFileExW", "ordinal": 662 }
   ]
 }

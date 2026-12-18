@@ -73,7 +73,24 @@ const extensible = riff([chunk('fmt ', [...le16(0xfffe), ...le16(1), ...le32(800
   ...le16(2), ...le16(16), ...le16(22), ...le16(16), ...le32(4),
   ...le32(1), ...le32(0x00100000), ...le32(0xaa000080), ...le32(0x719b3800)]),
 chunk('data', Array(1600).fill(0))]);
-const adpcm = riff([fmt({ tag: 2, ch: 1, rate: 22050, bits: 4 }), chunk('data', Array(64).fill(0))]);
+// MS-ADPCM without its coefficient extension is malformed.
+const adpcmBad = riff([fmt({ tag: 2, ch: 1, rate: 22050, bits: 4 }), chunk('data', Array(64).fill(0))]);
+// Well-formed MS-ADPCM mono, nBlockAlign 32 -> (32 - 7) * 2 + 2 = 52 samples
+// per block, the 7 standard coefficient pairs. Two blocks plus a 5-byte tail.
+// Block 0: predictor 0 (256, 0), delta 16, sample1 1000, sample2 500, all
+// nibbles 0, so every later sample predicts sample1: 500, 1000 x 51.
+// Block 1: predictor 1 (512, -256), delta 16, s1 100, s2 50: 50, 100, then
+// 2*s1 - s2 extrapolates by +50 per sample: 150, 200, ...
+const msCoefs = [[256, 0], [512, -256], [0, 0], [192, 64], [240, 0], [460, -208], [392, -232]];
+const adpcmFmt = chunk('fmt ', [...le16(2), ...le16(1), ...le32(22050), ...le32(11025 * 32 / 52 | 0),
+  ...le16(32), ...le16(4), ...le16(32), ...le16(52), ...le16(7),
+  ...msCoefs.flatMap(([a, b]) => [...le16(a & 0xffff), ...le16(b & 0xffff)])]);
+const msBlock = (pred, s1, s2) => [pred, ...le16(16), ...le16(s1), ...le16(s2), ...Array(25).fill(0)];
+const adpcm = riff([adpcmFmt, chunk('data', [...msBlock(0, 1000, 500), ...msBlock(1, 100, 50), 1, 2, 3, 4, 5])]);
+const adpcmPcm = Buffer.alloc(52 * 2 * 2);
+for (let i = 0; i < 52; i++) adpcmPcm.writeInt16LE(i === 0 ? 500 : 1000, i * 2);
+for (let i = 0; i < 52; i++) adpcmPcm.writeInt16LE(Math.min(32767, 50 * (i + 1)), 104 + i * 2);
+const mp3 = riff([fmt({ tag: 0x55, ch: 1, rate: 22050, bits: 0 }), chunk('data', Array(64).fill(0))]);
 const noData = riff([fmt({ ch: 1, rate: 22050, bits: 16 })]);
 const zeroRate = riff([fmt({ ch: 1, rate: 0, bits: 16 }), chunk('data', [0, 0])]);
 const bits24 = riff([fmt({ ch: 1, rate: 8000, bits: 24 }), chunk('data', [0, 0, 0])]);
@@ -105,6 +122,7 @@ async function main() {
     voice_close: id => { rec('close', id); return 0; },
     voice_set_volume_linear: (id, v) => { rec('vol', id, v); },
     voice_set_pan: (id, pan) => { rec('pan', id, pan); },
+    voice_set_fx: (id, chain) => { rec('fx', id, chain); },
     voice_write_stream: () => { throw new Error('a WAVE segment must not stream'); },
   });
   const { instance } = await WebAssembly.instantiate(wasm, imports);
@@ -165,7 +183,7 @@ async function main() {
   const L = { Release: 2, GetObject: 3, ReleaseObjectByUnknown: 13 };
   const S = { Release: 2, GetLength: 3, SetRepeats: 6, SetParam: 19, Download: 29, Unload: 30 };
   const A = { Release: 2, GetObjectInPath: 3, SetVolume: 5 };
-  const B = { QI: 0, AddRef: 1, Release: 2, GetVolume: 6, GetPan: 7, SetVolume: 15, SetPan: 16 };
+  const B = { QI: 0, AddRef: 1, Release: 2, GetVolume: 6, GetPan: 7, SetVolume: 15, SetPan: 16, SetFX: 21 };
 
   const live0 = e.test_dm_live();
   e.test_dm_cocreate(clsidPerf, iidPerf8, out, esp);
@@ -214,6 +232,15 @@ async function main() {
     vcall(s, S.Release);
     return ok;
   })(), u32(out2));
+  check('an MS-ADPCM WAVE loads; two whole 52-sample blocks at 22050 Hz round up to 5 ms', (() => {
+    const r = loadDesc(adpcm);
+    const ok = r.hr === 0 && u32(out) !== 0 && vcall(u32(out), S.GetLength, out2).hr === 0 &&
+      u32(out2) === Math.floor(5 * 768 / 500);
+    return ok;
+  })(), u32(out2));
+  const adpcmSeg = u32(out);
+  check('a malformed MS-ADPCM format is DMUS_E_INVALIDFILE',
+    loadDesc(adpcmBad).hr === 0x88781200 && u32(out) === 0);
   check('a WAVE with no data chunk is DMUS_E_INVALIDFILE',
     loadDesc(noData).hr === 0x88781200 && u32(out) === 0);
   check('a WAVE with a zero sample rate is DMUS_E_INVALIDFILE',
@@ -230,11 +257,23 @@ async function main() {
   const voice1 = nextVoice;
   const played = calls.slice(mark);
   check('the instance opens one 22050 Hz mono 16-bit host voice at full volume, centre pan, then plays once',
-    js(since(mark)) === js([['open', 22050, 1, 16], ['vol', voice1, 65535], ['pan', voice1, 0],
+    js(since(mark)) === js([['open', 22050, 1, 16], ['vol', voice1, 65535], ['pan', voice1, 0], ['fx', voice1, 0],
       ['play', voice1, 22050, 0, 0]]), js(since(mark)));
   check('the voice gets exactly the PCM samples, trailing odd byte trimmed',
-    played[3] && played[3].pcm.equals(pcm16.subarray(0, 22050)));
+    played[4] && played[4].pcm.equals(pcm16.subarray(0, 22050)));
   check('IsPlaying(segment) is S_OK while it plays', vcall(perf, P.IsPlaying, seg, 0).hr === 0);
+  {
+    const m = calls.length;
+    vcall(perf, P.PlaySegmentEx, adpcmSeg, 0, 0, 0x80, 0, 0, 0, 0, path);
+    const v = nextVoice;
+    const p = calls.slice(m).find(c => c[0] === 'play');
+    check('the MS-ADPCM segment plays as 22050 Hz mono 16-bit PCM decoded the way msadp32 does',
+      calls[m] && calls[m][0] === 'open' && calls[m][1] === 22050 && calls[m][2] === 1 && calls[m][3] === 16 &&
+      p && p.pcm.equals(adpcmPcm), p && js([...new Int16Array(p.pcm.buffer.slice(p.pcm.byteOffset, p.pcm.byteOffset + 16))]));
+    vcall(perf, P.StopEx, adpcmSeg, 0, 0, 0);
+    vcall(loader, L.ReleaseObjectByUnknown, adpcmSeg);
+    check('the MS-ADPCM segment releases to zero', vcall(adpcmSeg, S.Release).hr === 0 && v > 0);
+  }
   const state1 = u32(pState);
   now = 1499; e.test_dm_service();
   check('IsPlaying(NULL, state) is still S_OK at 499 ms', vcall(perf, P.IsPlaying, 0, state1).hr === 0);
@@ -274,12 +313,12 @@ async function main() {
   dv.setInt32(wa(out2), -2000, true);
   vcall(perf, P.SetGlobalParam, guidMasterVolume, out2, 4);
   check('-20 dB master volume sets the voice to 10% linear',
-    js(since(mark)) === js([['vol', voice3, 6553], ['pan', voice3, 0]]), js(since(mark)));
+    js(since(mark)) === js([['vol', voice3, 6553], ['pan', voice3, 0], ['fx', voice3, 0]]), js(since(mark)));
   mark = calls.length;
   vcall(path, A.SetVolume, -1000 >>> 0, 0);
   const g30 = Math.trunc(Math.fround(Math.pow(10, -3000 / 2000)) * 65535);
   check('master + audiopath -30 dB sets the voice gain to 10^-1.5',
-    since(mark).length === 2 && since(mark)[0][0] === 'vol' && Math.abs(since(mark)[0][2] - g30) <= 1,
+    since(mark).length === 3 && since(mark)[0][0] === 'vol' && Math.abs(since(mark)[0][2] - g30) <= 1,
     js(since(mark)));
 
   // GM's sound_pan: GetObjectInPath(DMUS_PCHANNEL_ALL, DMUS_PATH_BUFFER, 0,
@@ -311,6 +350,36 @@ async function main() {
   check('buffer SetVolume(-1000) adds to master + path: -40 dB',
     since(mark).some(c => c[0] === 'vol' && c[1] === voice3 && Math.abs(c[2] - g40) <= 1), js(since(mark)));
   check('GetVolume reads -1000 back', vcall(buf, B.GetVolume, out2).hr === 0 && dv.getInt32(wa(out2), true) === -1000);
+  // GM8.1 sound_effect_set: SetFX on the sound's audiopath buffer.
+  const fxDesc = alloc(64);
+  const codes = alloc(8);
+  const putDesc = (i, words, flags = 0) => {
+    dv.setUint32(wa(fxDesc) + i * 32, 32, true);
+    dv.setUint32(wa(fxDesc) + i * 32 + 4, flags, true);
+    words.forEach((w, k) => dv.setUint32(wa(fxDesc) + i * 32 + 8 + k * 4, w >>> 0, true));
+    dv.setUint32(wa(fxDesc) + i * 32 + 24, 0, true);
+    dv.setUint32(wa(fxDesc) + i * 32 + 28, 0, true);
+  };
+  const chorus = [0xEFE6629C, 0x428181F7, 0xD6C991BD, 0xF65AA904];
+  const echo = [0xEF3E932C, 0x4F51D40B, 0x983FCF8C, 0x5D9DB2F1];
+  vcall(buf, B.AddRef);
+  putDesc(0, chorus); putDesc(1, echo);
+  mark = calls.length;
+  check('SetFX(chorus, echo) succeeds, pops 20, reports DSFXR_LOCSOFTWARE for each', (() => {
+    const s = vcall(buf, B.SetFX, 2, fxDesc, codes);
+    return s.hr === 0 && s.pop === 20 && u32(codes) === 2 && u32(codes + 4) === 2;
+  })());
+  check('the chain reaches the playing voice: chorus (2) then echo (4), one nibble each',
+    since(mark).some(c => c[0] === 'fx' && c[1] === voice3 && c[2] === 0x42), js(since(mark)));
+  putDesc(1, [1, 2, 3, 4]);
+  mark = calls.length;
+  check('an unknown effect GUID is REGDB_E_CLASSNOTREG with result DSFXR_UNKNOWN, chain unchanged',
+    vcall(buf, B.SetFX, 2, fxDesc, codes).hr === 0x80040154 && u32(codes + 4) === 5 &&
+    !since(mark).some(c => c[0] === 'fx'), js(since(mark)));
+  check('SetFX(0, NULL) clears the chain',
+    vcall(buf, B.SetFX, 0, 0, 0).hr === 0 && since(mark).some(c => c[0] === 'fx' && c[1] === voice3 && c[2] === 0));
+  check('SetFX(1, NULL) is E_INVALIDARG', vcall(buf, B.SetFX, 1, 0, 0).hr === 0x80070057);
+  vcall(buf, B.Release);
   vcall(buf, B.SetVolume, 0);
   check('releasing the buffer frees it and drops its path reference',
     vcall(buf, B.Release).hr === 0 && e.test_dm_refcount(path) === pathRefs);
@@ -368,8 +437,8 @@ async function main() {
     dv.setUint32(wa(desc) + 0x348, bytes(buf), true);
     vcall(loader2, L.GetObject, desc, iidSegment8, out);
   };
-  assert.throws(() => trapLoad(adpcm), WebAssembly.RuntimeError);
-  check('a compressed (ADPCM) WAVE segment traps instead of loading silently', true);
+  assert.throws(() => trapLoad(mp3), WebAssembly.RuntimeError);
+  check('a compressed WAVE segment other than ADPCM (MP3) traps instead of loading silently', true);
   assert.throws(() => trapLoad(bits24), WebAssembly.RuntimeError);
   check('a 24-bit WAVE segment traps', true);
 

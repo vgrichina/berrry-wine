@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "1ac02c6f0196ec9da1a49194e99ea78d372ed8d3dbbd2f0041367d8b3e726167",
+      "sha256": "1cecedccff70490f40bf433065a6a0307967801978f63f3e6bc3d7e5bb4adcc0",
+      "reason": "DK2 8152: SetEventNotification selects a handle without signaling it. Existing renderer device-change signaling and event lifetime stay intact. Removes one synchronous registration-time SetEvent; no guest callback, retained continuation, EIP, pump, scheduling or restoration boundary added. Public COM/event and worker RPC regression plus original menu validation in dk2-input-8152-20261218; general invocation ownership remains pending."
+    }
+  ]
+}

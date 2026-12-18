@@ -46,6 +46,19 @@ function check(label, fn) {
   console.log(`PASS ${label}`);
 }
 
+check('retail play discs use fixture-local ISO mounts and retain audio cues', () => {
+  for (const id of ['heroes-1', 'heroes-4', 'might-magic-6', 'might-magic-7', 'might-magic-8', 'might-magic-9']) {
+    const candidate = manifest.candidates.find(c => c.id === id);
+    assert(candidate.localOnly && !candidate.packages.length);
+    assert(candidate.manualMedia.every(file => file.size > 0 && /^[a-f0-9]{40}$/.test(file.sha1)));
+    const args = launchWith(candidate);
+    assert(args.includes('--iso=' + path.join('/fixture', candidate.cli.iso)));
+    if (candidate.cli.cue) assert(args.includes('--cue=' + path.join('/fixture', candidate.cli.cue)));
+    assert.throws(() => launchWith(candidate, { exists: () => false }), e => e.media === candidate.cli.iso);
+  }
+  assert.throws(() => launchWith({ id: 'bad', cli: { iso: '../disc.iso' } }), /fixture root/);
+});
+
 check('silver-demo manifest keeps the documented dual mount', () => {
   const candidate = manifest.candidates.find(entry => entry.id === 'silver-demo');
   assert(candidate, 'silver-demo stays a manifest candidate');

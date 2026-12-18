@@ -1849,6 +1849,7 @@ function buildHandlerNameList() {
   return names;
 }
 
+let completeReplayRecorder = null;
 async function main() {
   return withCliFailureCleanup(async onFailure => {
   onFailure(() => require('../lib/thread-manager').ThreadManager.retireNamedEventInfrastructure());
@@ -3601,6 +3602,34 @@ async function main() {
     presentDxIfDirty(0);
     if (renderer && typeof renderer.repaint === 'function') renderer.repaint();
   };
+  const captureGuestPresent = () => {
+    const at = batchClock.batchTicks();
+    presentForRead();
+    videoRecorder.capturePresent(renderer.canvas, at);
+  };
+  const attachPresentRecorder = (owner, imports, gdi) => {
+    if (!CONTROL_FROZEN_START || WORKER_THREADS) return;
+    const previous = owner.onGuestFrame;
+    owner.onGuestFrame = frame => {
+      if (previous) previous(frame);
+      // CPU DirectDraw is handled below, including when tracing replaces
+      // the normal host callback. GPU and GDI publish through this hook.
+      if (videoRecorder?.capturesPresents && (frame.kind !== 'directdraw' || frame.gpu))
+        captureGuestPresent();
+    };
+    const dxTrace = imports.dx_trace;
+    if (!dxTrace) return;
+    imports.dx_trace = (kind, ...args) => {
+      const result = dxTrace(kind, ...args);
+      if (kind === 5 && videoRecorder?.capturesPresents) {
+        // The presenting thread owns its surface table. Publish before
+        // another call can reuse the primary, even inside this same batch.
+        if (owner !== ctx) gdi.presentBestDxOffscreen(true);
+        captureGuestPresent();
+      }
+      return result;
+    };
+  };
   if (skipIntroByPresent.length) {
     const prevFrameHook = ctx.onGuestFrame;
     ctx.onGuestFrame = frame => {
@@ -3662,6 +3691,7 @@ async function main() {
       return rawDxTrace(kind, ...a);
     };
   }
+  attachPresentRecorder(ctx, h, base.gdi);
   // Keep the CLI harness instantiable while optional host-side font resource
   // loading is unavailable; browser/full hosts can provide the real loader.
   if (!h.add_font_resource) h.add_font_resource = () => 0;
@@ -4873,7 +4903,9 @@ async function main() {
     }
     if (!guestExe) {
       console.log(`[spawn] CreateProcess "${cmd}": ${name} is not in the VFS`);
-      if (CHILD_TRANSPORT === 'memory') throw new Error('memory child executable not found: ' + name);
+      // Missing optional programs are ordinary launch failures in either
+      // transport. Let the existing shell path report ERROR_FILE_NOT_FOUND
+      // to the guest rather than aborting this process and losing its VFS.
       return 0;
     }
     const os = require('os');
@@ -6100,6 +6132,9 @@ async function main() {
   const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
     // A snapshot run compiles the gexport twin; the log names that module.
     file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
+    // Only this CLI's exclusive cooperative writer path can authorize a
+    // read-only return. Render/guest/tile Workers retain full synchronization.
+    completeEffectsSerializedWriters: !cliObservation && !WORKER_THREADS && !D3D_WORKER && !process.env.WA_RASTER_TILES_HELPERS,
     boundaryGlobals: getArg('replay-record', null) + '.globals.jsonl',
     sync: getArg('replay-sync', 'exports'),
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
@@ -6147,11 +6182,15 @@ async function main() {
     }),
   }) : null;
   if (replayRecorder) {
+    completeReplayRecorder = async () => {
+      try { await replayRecorder.close(); }
+      finally {
+        const report = replayRecorder.report();
+        fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(report, null, 1));
+        if (report.error || (report.to && !report.finalMark) || terminationSignal) process.exitCode = process.exitCode || 1;
+      }
+    };
     if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');
-    process.on('exit', () => {
-      replayRecorder.finish();
-      fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(replayRecorder.report(), null, 1));
-    });
   }
   if (HANDLER_HIST_ALL && cliObservation)
     throw new Error('all-instance counters require an in-process cooperative main instance');
@@ -6160,8 +6199,11 @@ async function main() {
       throw new Error('production original observation requires exclusive cooperative execution');
     perfProduction.attach({ sourceBytes: wasmBytes, memory, ctx, base, renderer, registry: ctx.snapshot, exe: EXE_PATH, executableBytes: exeBytes, inputSpec: INPUT_SPEC });
   }
+  // The recorder's effect proof belongs to its private compile of the exact
+  // captured bytes. Preserve foreign Module identities at cooperative crossings.
+  const recordedModule = replayRecorder?.compileModule ? replayRecorder.compileModule() : wasmModule;
   const rawInstance = perfProduction ? perfProduction.instantiate(wasmModule, imports)
-    : replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
+    : replayRecorder ? replayRecorder.instantiate(recordedModule, imports)
     : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
   snap.addInstance(rawInstance.exports, 'main', 0);
@@ -6516,6 +6558,7 @@ async function main() {
     });
     const workerBase = createHostImports(workerCtx);
     const wh = workerBase.host;
+    attachPresentRecorder(workerCtx, wh, workerBase.gdi);
     wh.memory = memory;
     // Every thread in the process schedules against one ThreadManager. The
     // list is shared, and adopting a name the main table does not implement
@@ -6883,7 +6926,7 @@ async function main() {
       const observed = perfProduction.instantiate(module, imports);
       return serviceClock ? batchClock.wrapInstance(observed) : observed;
     } : replayRecorder ? (module, imports) => {
-      const recorded = replayRecorder.instantiate(module, imports);
+      const recorded = replayRecorder.instantiate(module === wasmModule ? recordedModule : module, imports);
       return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
     } : cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);
@@ -7548,7 +7591,7 @@ async function main() {
     }
 
     if (CHILD_MEMORY) {
-      memoryChild.restore(ctx.vfs, require('../lib/storage'), memoryLaunch.snapshot);
+      memoryChild.restore(ctx.vfs, require('../lib/storage'), memoryLaunch.snapshot, { adoptBytes: true });
       memoryBefore = memoryChild.baseline(memoryLaunch.snapshot);
       // Release the received file buffers after adopting the private VFS.
       memoryLaunch.snapshot = null;
@@ -9262,6 +9305,7 @@ async function main() {
       if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
       if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
       if (cmd.action === 'snapshot-load') {
+        if (videoRecorder?.capturesPresents) throw new Error('stop present recording before loading a snapshot');
         return ctx.snapshotControl.load(cmd.path).then(loaded => {
           restoreWatchpoint(loaded.batch);
           return loaded;
@@ -9322,6 +9366,7 @@ async function main() {
     if (cmd.action === 'frozen') {
       const mode = cmd.mode || 'on';
       if (mode !== 'on' && mode !== 'off') throw new Error("frozen needs mode 'on' or 'off'");
+      if (mode === 'off' && videoRecorder?.capturesPresents) throw new Error('stop present recording before unfreezing');
       controlFrozen = mode === 'on';
       if (!controlFrozen) {
         controlRunCredits = 0;
@@ -9375,7 +9420,7 @@ async function main() {
       if (!['on', 'off', 'status'].includes(mode)) throw new Error("record needs mode 'on', 'off', or 'status'");
       if (mode === 'status') {
         return videoRecorder
-          ? { recording: true, ...videoRecorder.summary(), everyNSteps: videoEvery }
+          ? { recording: true, ...videoRecorder.summary(batchClock.batchTicks()), everyNSteps: videoEvery }
           : { recording: false };
       }
       if (mode === 'off') {
@@ -9383,28 +9428,38 @@ async function main() {
         const recorder = videoRecorder;
         for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
         videoRecorder = null;
-        return recorder.finish().then(summary => ({ recording: false, ...summary, everyNSteps: videoEvery }));
+        return recorder.finish(batchClock.batchTicks()).then(summary => ({ recording: false, ...summary, everyNSteps: videoEvery }));
       }
       if (!controlFrozen) throw new Error('live CLI recording requires frozen mode so agent think-time is absent');
       if (!renderer) throw new Error('CLI recording requires the renderer (remove --no-renderer)');
       if (videoRecorder) throw new Error('a CLI recording is already active');
+      if (cmd.timing !== undefined && !['batch', 'present'].includes(cmd.timing))
+        throw new Error('unknown recording timing');
+      if (cmd.timing === 'present') {
+        if (!serviceClock) throw new Error('present recording requires --clock=service');
+        if (!CONTROL_FROZEN_START || WORKER_THREADS)
+          throw new Error('present recording requires --frozen and cooperative threads');
+        if (cmd.everyNSteps !== undefined) throw new Error('present recording cannot use --every');
+      }
       const every = cmd.everyNSteps === undefined ? 1 : Number(cmd.everyNSteps);
       if (!Number.isInteger(every) || every < 1) throw new Error('record everyNSteps must be a positive integer');
       const rawName = String(cmd.name || new Date().toISOString().replace(/[:.]/g, '-'));
       const hasVideoExt = /\.(?:mp4|webm)$/i.test(rawName);
       const safeName = rawName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'recording';
       const out = hasVideoExt ? path.resolve(rawName) : path.resolve('recordings', `${safeName}.mp4`);
-      videoEvery = every;
+      videoEvery = cmd.timing === 'present' ? null : every;
       videoStartBatch = tickState.batch | 0;
       const tickMs = batchClock.getTickMsPerBatch();
       const derivedFps = tickMs > 0 ? 1000 / (tickMs * every) : VIDEO_FPS;
       videoRecorder = new CliVideoRecorder(renderer.canvas, {
         path: out,
+        timing: cmd.timing,
         fps: derivedFps,
         ffmpeg: FFMPEG_PATH,
         startGuestMs: batchClock.batchTicks(),
         scale: cmd.scale === undefined ? 1 : Number(cmd.scale),
       });
+      if (videoRecorder.capturesPresents) captureGuestPresent();
       return { recording: true, ...videoRecorder.summary(), everyNSteps: videoEvery };
     }
     const entry = String(cmd.cmd || '');
@@ -9748,6 +9803,7 @@ async function main() {
     if (deadlineMs && Date.now() >= deadlineMs) {
       traceGateBatch = -1; // why the run stopped is not per-batch trace output
       console.log(`[max-seconds] stopping after ${MAX_SECONDS}s at batch ${batch}`);
+      if (replayRecorder) process.exitCode = process.exitCode || 1;
       if (tlsDeadlineState) {
         process.exitCode = 1; // An observed deadline remains a failure.
         const output = tlsDeadlineState.capture({ batch, memory, instance: rawInstance, threadManager,
@@ -12894,7 +12950,11 @@ async function main() {
         && (REPAINT_EVERY === 1 || batch % REPAINT_EVERY === 0)) {
       renderer.flushRepaint();
     }
-    if (videoRecorder && batch >= videoStartBatch
+    // Audio keeps playing while the screen is static. Drain at batch
+    // boundaries even when video is captured inside the present import.
+    if (videoRecorder?.capturesPresents) {
+      for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
+    } else if (videoRecorder && batch >= videoStartBatch
         && ((batch - videoStartBatch) % videoEvery) === 0) {
       for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
       presentDxIfDirty(0);   // a recorded frame is a capture, not a live view
@@ -13920,9 +13980,9 @@ if (VERBOSE) {
 
   if (videoRecorder) {
     for (const pump of audioTapPumps) { try { pump(); } catch (_) {} }
-    const video = await videoRecorder.finish();
+    const video = await videoRecorder.finish(batchClock.batchTicks());
     console.log(`[video] wrote ${video.path}: ${video.frames} frames, ` +
-      `${video.width}x${video.height} at ${video.fps}fps (${video.duration.toFixed(2)}s)`);
+      `${video.width}x${video.height} at ${video.timing === 'present' ? 'variable frame rate' : video.fps + 'fps'} (${video.duration.toFixed(2)}s)`);
   }
 
   console.log(`\nStats: ${apiTotal()} API calls, ${batchesRun} batches`
@@ -14394,6 +14454,16 @@ if (VERBOSE) {
     const pad = String(calls[0] ? calls[0].count : 0).length;
     for (const c of calls.slice(0, 20)) {
       console.log(`  ${String(c.count).padStart(pad)}  T${c.slot}  ${c.name}`);
+    }
+    // What those blocking calls cost each Worker: [calls, ms in Atomics.wait].
+    if (threadManager && threadManager.threads) {
+      for (const [, t] of threadManager.threads) {
+        const byName = t.link && t.link.sliceStats && t.link.sliceStats.rpcByName;
+        if (!byName) continue;
+        const rows = Object.entries(byName).sort((a, b) => b[1][1] - a[1][1]).slice(0, 12);
+        console.log(`  T${t.tid} slot ${t.link.slot} blocking waits: `
+          + rows.map(([n, [c, ms]]) => `${n} ${c}x/${ms.toFixed(1)}ms`).join(', '));
+      }
     }
   }
   if (apiCounts) {
@@ -15137,7 +15207,10 @@ if (VERBOSE) {
   await ThreadManager.retireNamedEventInfrastructure();
   if (CHILD_MEMORY) {
     if (!terminationSignal && hostExitRequested && !memoryInput.error) {
-      const snapshot = memoryChild.capture(ctx.vfs, require('../lib/storage'));
+      // Guest execution, workers and descendant hosts have all retired above.
+      // Keep these terminal bytes alive through send without copying the full
+      // VFS again just to discard unchanged files when constructing the delta.
+      const snapshot = memoryChild.capture(ctx.vfs, require('../lib/storage'), { borrowBytes: true });
       await memoryChild.send(process, CHILD_STATE_TOKEN, 'completion', {
         normalExit: true, exitCode: memoryGuestExitCode,
         delta: memoryChild.delta(memoryBefore, snapshot),
@@ -15160,7 +15233,7 @@ if (VERBOSE) {
   });
 }
 
-main().catch(async e => {
+main().finally(() => completeReplayRecorder && completeReplayRecorder()).catch(async e => {
   memoryInput?.dispose();
   // A forked child's IPC channel keeps node alive: hang up, so the parent
   // sees it exit (a snapshot tree parent waits on it otherwise).

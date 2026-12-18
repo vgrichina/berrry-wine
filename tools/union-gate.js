@@ -189,19 +189,26 @@ const UNIONS = {
     // the three places where the union is visible inside a single stack frame,
     // and are the reason a per-function map is not enough.
     bySite: {
+      // Win16 SelectObject recording validates type 1|2 before the shared style,
+      // then branches explicitly on type == 1 to copy the pen or brush data.
+      '09e-win16-api.wat:15706': 'GdiPenBrush',
+      '09e-win16-api.wat:15720': 'GdiPen',
+      '09e-win16-api.wat:15721': 'GdiPen',
+      '09e-win16-api.wat:15723': 'GdiBrush',
+      '09e-win16-api.wat:15724': 'GdiBrush',
       // $gdi_object_delete_full (10e:2576) — the union's own dispatch. Each arm
       // is guarded by an explicit `+4 == N` and frees a different +24.
-      '10e-gdi-metafile.wat:2845': 'GdiBitmap',    // bits,        under `type == 3`
-      '10e-gdi-metafile.wat:2846': 'GdiBitmap',    // flags,       under `type == 3`
-      '10e-gdi-metafile.wat:2847': 'GdiBitmap',    // self_handle, under `type == 3`
-      '10e-gdi-metafile.wat:2851': 'GdiPalette',   // storage,     under `type == 5`
-      '10e-gdi-metafile.wat:2852': 'GdiPalette',   // flags,       under `type == 5`
-      '10e-gdi-metafile.wat:2869': 'GdiFont',      // face,        under `type == 4`
-      '10e-gdi-metafile.wat:2873': 'GdiMetafile',  // bits,        under `type == 6|7`
-      '10e-gdi-metafile.wat:2874': 'GdiMetafile',  // flags,       under `type == 6|7`
-      '10e-gdi-metafile.wat:2876': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2877': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2878': 'GdiBrush',     // pattern_bitmap, style is 3|6
+      '10e-gdi-metafile.wat:2854': 'GdiBitmap',    // bits,        under `type == 3`
+      '10e-gdi-metafile.wat:2855': 'GdiBitmap',    // flags,       under `type == 3`
+      '10e-gdi-metafile.wat:2856': 'GdiBitmap',    // self_handle, under `type == 3`
+      '10e-gdi-metafile.wat:2860': 'GdiPalette',   // storage,     under `type == 5`
+      '10e-gdi-metafile.wat:2861': 'GdiPalette',   // flags,       under `type == 5`
+      '10e-gdi-metafile.wat:2878': 'GdiFont',      // face,        under `type == 4`
+      '10e-gdi-metafile.wat:2882': 'GdiMetafile',  // bits,        under `type == 6|7`
+      '10e-gdi-metafile.wat:2883': 'GdiMetafile',  // flags,       under `type == 6|7`
+      '10e-gdi-metafile.wat:2885': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2886': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2887': 'GdiBrush',     // pattern_bitmap, style is 3|6
 
       // $gdi_object_write_pen_brush (10f:877) — style and flags are read BEFORE
       // the pen/brush branch, which is precisely why the GdiPenBrush view
@@ -215,12 +222,12 @@ const UNIONS = {
       // that the site at each new line still does what its comment says (the
       // pre-branch pair, then the `type == 1` arm, then the else arm) and
       // renumber; do NOT delete the entry to make the gate pass.
-      '10f-gdi-dc.wat:1003': 'GdiPenBrush',         // style, pre-branch
-      '10f-gdi-dc.wat:1004': 'GdiPenBrush',         // flags, pre-branch
-      '10f-gdi-dc.wat:1007': 'GdiPen',              // width, in the `type == 1` arm
-      '10f-gdi-dc.wat:1008': 'GdiPen',              // color, in the `type == 1` arm
-      '10f-gdi-dc.wat:1010': 'GdiBrush',            // color, in the `type == 2` arm
-      '10f-gdi-dc.wat:1011': 'GdiBrush',           // hatch, in the `type == 2` arm
+      '10f-gdi-dc.wat:1006': 'GdiPenBrush',         // style, pre-branch
+      '10f-gdi-dc.wat:1007': 'GdiPenBrush',         // flags, pre-branch
+      '10f-gdi-dc.wat:1010': 'GdiPen',              // width, in the `type == 1` arm
+      '10f-gdi-dc.wat:1011': 'GdiPen',              // color, in the `type == 1` arm
+      '10f-gdi-dc.wat:1013': 'GdiBrush',            // color, in the `type == 2` arm
+      '10f-gdi-dc.wat:1014': 'GdiBrush',           // hatch, in the `type == 2` arm
 
       // $gdi_brush_sample (10g:775) holds a brush record AND the record of the
       // bitmap named by brush.pattern_bitmap, in one frame, and reads +16 from

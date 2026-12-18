@@ -1,0 +1,273 @@
+{
+  "schemaVersion": 1,
+  "kind": "qualified-gameplay-corpus",
+  "app": "diablo_demo",
+  "task": 6952,
+  "status": "qualified original branch-clock 3100..3280",
+  "source": "a54f781bb3a432edfce037521ca70dcf737ab8e2",
+  "sourceOverlay": [
+    {
+      "file": "tools/wasm-replay/observe-globals.cjs",
+      "bytes": 1985,
+      "sha256": "843210af046082ae904dfd59130a659a6119c7701b74cee23a6602c0cc707ff0"
+    },
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "bytes": 10799,
+      "sha256": "e9819d77a1241ce3f53e83f64d20ac26c5688aaa4e6310b899cc5da353e17607"
+    },
+    {
+      "file": "test/test-wasm-replay-global-observation.js",
+      "bytes": 5569,
+      "sha256": "416b3b20414ad88e38bb7c856a69a906b5cf758e04d240e684f29a2878e0e1cd"
+    },
+    {
+      "file": "test/test-wasm-replay-observer-state.js",
+      "bytes": 4154,
+      "sha256": "50431d61cc73693e9b4739dcb2b3f8168d95551bbc779d41e52782b39cbb45b6"
+    },
+    {
+      "file": "tools/callback-ownership-reviews/~snapshot-global-observation-6952.json",
+      "bytes": 1014,
+      "sha256": "efe7f33705c23aba36d3128d3f8d9ff30e0c6bcea71e7886bbdd18148f08b570"
+    }
+  ],
+  "branchClockFromBoot": true,
+  "snapshotVerified": true,
+  "batch": 3100,
+  "endBatch": 3280,
+  "retainedDirectory": "scratch/perf-suite/diablo_demo/branch-clock-6952-20261217",
+  "artifacts": [
+    {
+      "path": "module.wasm",
+      "bytes": 2871885,
+      "sha256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6"
+    },
+    {
+      "path": "module.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "74cc8ea1745ac1484657ad53256cf01bcfe46be01d3e92dac9af0e0b097efce6"
+    },
+    {
+      "path": "snapshot-wrapper.wasm",
+      "bytes": 2961739,
+      "sha256": "4ede8a3d32cabd5656056ee231090613af12a4c8efb4b876ef20b7e8d44c1037"
+    },
+    {
+      "path": "fresh-gameplay.wasnap",
+      "bytes": 16094269,
+      "sha256": "78663329ea9feb947d58f68d92584edd8200c4f6d192c56ce01b707404e3a883"
+    },
+    {
+      "path": "verified.wasnap",
+      "bytes": 16094501,
+      "sha256": "5093f4209616aa7d0e4fce3d9e99baea67838dd643c7ace09082fbadfcf5beac"
+    },
+    {
+      "path": "verified-end.wasnap",
+      "bytes": 16293570,
+      "sha256": "9062810de424bb372cf3f8c87c01657168181982d1a29b6bdeb65167aca1b5c3"
+    },
+    {
+      "path": "fresh-town.png",
+      "bytes": 609747,
+      "sha256": "cc7e78b3affd6666ef9982f5df6f1ba465321a3b7127243b05d91c09f296f692"
+    },
+    {
+      "path": "walk-end.png",
+      "bytes": 607984,
+      "sha256": "c355ec442302689002a08d1dc8b9eb68915d88a3530f9711c1f5b2a1e60617ee"
+    },
+    {
+      "path": "verdict.json",
+      "bytes": 1382,
+      "sha256": "a569fa241818521f16bfe568b4d25d49b067558fd5d4c4b120f3064615f60e8b"
+    },
+    {
+      "path": "verify-actual-cells-proof.json",
+      "bytes": 681,
+      "sha256": "d9945b81dadfe2cbc06f356ab407b8f75f9718641cef55c3a79255ba6a0c70e2"
+    },
+    {
+      "path": "qualification-pass.json",
+      "bytes": 14993,
+      "sha256": "3afa51d0e32ecfcd6e4f5534bfa940e64f61cc2a3569b757328630c94657a893"
+    },
+    {
+      "path": "window-plan.json",
+      "bytes": 1592,
+      "sha256": "693c9965d5ece9be7f1cdb69a2013affc78bb46ec9a4e21c637c6c75ed71c141"
+    },
+    {
+      "path": "snapshot-native-work.json",
+      "bytes": 17573,
+      "sha256": "e62035936268f2f52f0bdaa759a91bb624c81f0f3238b6fd1f07f677725af882"
+    },
+    {
+      "path": "endpoint.json",
+      "bytes": 104577,
+      "sha256": "3b0444adf178d133b2338a018cd7c18b712195e9800895949972c906eb8dbd3c"
+    },
+    {
+      "path": "endpoint.parts.json",
+      "bytes": 75630,
+      "sha256": "fe27c693de35d43bfbd2c5bc64bbacb5a31a64339651fa95e69b1062db2b7fe2"
+    },
+    {
+      "path": "native.crossings.json",
+      "bytes": 122,
+      "sha256": "60a80fb9e0af831d20b64307cdd9d24e00359b4580354629c350f3e56bfdd2f5"
+    },
+    {
+      "path": "native.lifecycle.json",
+      "bytes": 3977,
+      "sha256": "636b9ee1de71b5fc6a51c1f3f3f467fe318efe88dff642837de9544e395ae597"
+    },
+    {
+      "path": "native.START.json",
+      "bytes": 2479684,
+      "sha256": "06ab3d954d8293c73acef31c4016d612b84f843dfa7be04d0ba78d63b5c98b73"
+    },
+    {
+      "path": "native.START.mem.gz",
+      "bytes": 20124140,
+      "sha256": "58d6e4c89c3b1e16c60ee6efd64f05a2c40555ab89cf5480fa611a4f56065c53"
+    },
+    {
+      "path": "native.MARK.json",
+      "bytes": 2479743,
+      "sha256": "9525cf8d80f0f1dade213b747e69dcc933fbfe6fff07d95c7c44acdb375f689d"
+    },
+    {
+      "path": "native.MARK.mem.gz",
+      "bytes": 20223926,
+      "sha256": "866b3147845f90bd34ab45dc3dee3c7d8063ea5ec1838aeb2e6e76d06dd247f3"
+    },
+    {
+      "path": "native.END.json",
+      "bytes": 2479742,
+      "sha256": "7e86cdf331b92bce7ac3b71a487568c6519293704c9f1ed94498346f0afd563a"
+    },
+    {
+      "path": "native.END.mem.gz",
+      "bytes": 20223926,
+      "sha256": "866b3147845f90bd34ab45dc3dee3c7d8063ea5ec1838aeb2e6e76d06dd247f3"
+    },
+    {
+      "path": "window.warp.gz",
+      "bytes": 12072225,
+      "sha256": "528120ae6fe3b03ddce92cc2981c1f199264c691cfc0a9993d351d75496f934d"
+    },
+    {
+      "path": "window.warp.gz.globals.jsonl",
+      "bytes": 1036826,
+      "sha256": "446988543c0346c4e9f4117abf2400501518bdfff73dff2acbb114419f8a8ee7"
+    },
+    {
+      "path": "window.warp.gz.json",
+      "bytes": 5490,
+      "sha256": "c2fc68bb02617338ac311f10b485dbe67a95fae9590c490a6d1e5e05909bd9ed"
+    },
+    {
+      "path": "window.warp.gz.s1",
+      "bytes": 5930912,
+      "sha256": "c54180b8dbb7ff9be8e1420d0e406228683e9938ec8adbb54aad46749d901594"
+    },
+    {
+      "path": "window.warp.gz.transport.json",
+      "bytes": 474,
+      "sha256": "7f73c617379e960acada0ef6d97ed30b4b9b336aa3421ab3b9f0fc5759f4d6ca"
+    }
+  ],
+  "replay": {
+    "file": "window.warp.gz",
+    "module": "snapshot-wrapper.wasm",
+    "compression": "gzip",
+    "sync": "all",
+    "hashes": [
+      "FULL",
+      "GHASH"
+    ],
+    "exactEndpoints": [
+      "START",
+      "original MARK",
+      "actual END"
+    ],
+    "memoryBytes": 536870912,
+    "instances": 3,
+    "actualGlobalsPerInstance": 7003
+  },
+  "qualification": "scratch/runs/diablo-global-observation-20261217T6952/qualification-pass.json",
+  "rawNativeCrossings": {
+    "events": 148202,
+    "rawFpEvents": 0,
+    "sha256": "d0ff9c6ce9cf6c4c86b726334b79cda222d411e3ffdfd20e5a2bc1a27c20d491"
+  },
+  "nativeWork": {
+    "batches": 180,
+    "blocks": [
+      25095099,
+      5040,
+      3453213
+    ],
+    "presentations": [
+      161,
+      0,
+      0
+    ],
+    "apiCount": 3016
+  },
+  "cpuMilliseconds": null,
+  "fps": null,
+  "gateSweepPerformed": false,
+  "appDefaultsChanged": false,
+  "followUp6976": {
+    "task": "DIABLO-UOPGATE6976",
+    "date": "2026-12-17",
+    "status": "UNQUALIFIED; unclassified semantic residuals; no PMU or gate adoption",
+    "canonicalSource": "876c5a4039ac2efc309bd71eb11b43ce90717585",
+    "publicationBuildRepair": "1ef245e65ef2a5797f0546cc2a80e5604140f5bf",
+    "originalModuleAndWrapperByteExact": true,
+    "originalStrictFULLAndGHASH": true,
+    "currentImporterAndActualCells": true,
+    "originalQualificationUnchanged": true,
+    "policy": {
+      "age": 524288,
+      "arenaMb": 12
+    },
+    "arms": [
+      "default",
+      "null",
+      "gate"
+    ],
+    "allOriginalWorkExact": true,
+    "defaultNullAllRawStateExact": true,
+    "gateEND": {
+      "unequalBytes": 1084446,
+      "unequalInstanceGlobals": 150,
+      "unclassifiedGlobals": [
+        "$op_index_n",
+        "$dbg_prev_eip",
+        "$dbg_prev2_eip",
+        "$flag_a",
+        "$flag_b",
+        "$ea_temp",
+        "$loop_selfloop_blocks",
+        "$tree_decl_uop",
+        "$tree_decl_uop_fn",
+        "$tree_decl_eip",
+        "$tu_fn"
+      ]
+    },
+    "PMUSamples": [],
+    "gateAdopted": false,
+    "box": {
+      "id": null,
+      "state": null,
+      "expiry": null,
+      "stopReceipt": null
+    },
+    "evidence": "scratch/runs/diablo-uopgate-20261217T6976",
+    "note": "docs/re-notes/diablo-uopgate-6976-20261217.md"
+  }
+}

@@ -1,0 +1,289 @@
+{
+ "schemaVersion": 1,
+ "id": "privateer2-demo",
+ "gameDir": "test/binaries/dos-games/privateer2-demo/P2DEMO",
+ "files": [
+  {
+   "path": "1024.GUS",
+   "size": 265,
+   "sha256": "7c5c8ac0705ab45b17519ac565f6babb6b35fca53ed645914bafa44430663ce4",
+   "load": "preload"
+  },
+  {
+   "path": "AILDRVR.LST",
+   "size": 17342,
+   "sha256": "a5fcd0cc69b4e9cfccc0a10c4ca8b83a20b19f8dab473dcec7af86f1f1eedfff",
+   "load": "preload"
+  },
+  {
+   "path": "BOOTDISK.EXE",
+   "size": 61280,
+   "sha256": "efe1ec3644c69e67906d8b55cb570dbb83cd2c7555e02d6a88eb2a5f1fd2e1f8",
+   "load": "preload"
+  },
+  {
+   "path": "CD.DAT",
+   "size": 3,
+   "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+   "load": "preload"
+  },
+  {
+   "path": "DANI.BIG",
+   "size": 397849,
+   "sha256": "60c6f9e63e3c1f426a49cbafb7d28d67d624dcf93203e6938938466208050494",
+   "load": "preload"
+  },
+  {
+   "path": "DOS4GW.EXE",
+   "size": 265420,
+   "sha256": "dd9f4f342533f99570475b62e53231a468de2e3d83e4fc31e80c27d3a7d6b49c",
+   "load": "preload"
+  },
+  {
+   "path": "GAMEFLOW.IFF",
+   "size": 17220,
+   "sha256": "e9de4aeee9ef23804be14c7a5f0c44e362f1ffab268e1900e6e3d63afbfee421",
+   "load": "preload"
+  },
+  {
+   "path": "INSERT.SHP",
+   "size": 299330,
+   "sha256": "ae3ee1ea2aca06f86f4f2f534b2dd297d31bed40aeb3105835857274427634c9",
+   "load": "preload"
+  },
+  {
+   "path": "INSTALL.EXE",
+   "size": 368359,
+   "sha256": "eec0a9696b9c1cbfa30bfaa2d0a108e8b8933fb04587183224b4b3e3df5f424e",
+   "load": "preload"
+  },
+  {
+   "path": "INSTALL.IFF",
+   "size": 883862,
+   "sha256": "a0a9907aa6a10ad0595570c970106ac6ee696d27c62ae576d26c82f656ecd781",
+   "load": "preload"
+  },
+  {
+   "path": "MISSIONR.IFF",
+   "size": 18770,
+   "sha256": "4c6eeecd542cfeab96c8b57e8c1d262672a8fbf3073e842640af6a4205216d37",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES.IFF",
+   "size": 1700,
+   "sha256": "a1e34a35251095d6ac5d48772f0a3afd6d39c4a4e80f4598d9c808b5bcb9e35b",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/1_S.TGV",
+   "size": 27063435,
+   "sha256": "c6822e799a4a0c0145b12e3ecf005cd7034fc0fd6bdc095b317383a3b0122ccb",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/85_S.TGV",
+   "size": 3591045,
+   "sha256": "07ee1a256944c6ad848980a536b87c27136c05e77a97ae53e08b93cb5c410ded",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/86_S.TGV",
+   "size": 3803580,
+   "sha256": "77f22196c7da7283320c49d6bf75ab8e409b60761c9342e82e81a94084d6efb0",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/HERMES_L.TGV",
+   "size": 4011720,
+   "sha256": "ceac89e7e13bab32c73aeffdcc31735eed49c6eea90631fce91a0c004a5d8400",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/INTEL_S.TGV",
+   "size": 646640,
+   "sha256": "bc095488297d746a1d6c070e80144c8df5529ac8f07a1157d8aa5c5039766e04",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/ORIGIN.TGV",
+   "size": 3306620,
+   "sha256": "7a438c0b0400dae105aa836361a7cab1bdaa1bb06df0c488700f42c589681daa",
+   "load": "preload"
+  },
+  {
+   "path": "MOVIES/SINN_S.TGV",
+   "size": 2223607,
+   "sha256": "1c6a2c47419f706816868f665fd292c7a284c04ba2a1288d83a6ec8c35e49a0c",
+   "load": "preload"
+  },
+  {
+   "path": "MPU401.MDI",
+   "size": 1915,
+   "sha256": "a8d2aa84b8ffc7d5f7313c244ca45d632d748e19370c4744788818ab1b4b4b67",
+   "load": "preload"
+  },
+  {
+   "path": "MUSIC.IFF",
+   "size": 19150,
+   "sha256": "aa0c5c902825531a3c4507231b160cd0e47aafaab21428b2d983b45cf4ed2a38",
+   "load": "preload"
+  },
+  {
+   "path": "P2DEMO.EXE",
+   "size": 874810,
+   "sha256": "fce307ce34ae9db1342d0b2acc6ccedcbbc9e02da86241a002f8dac911233c4f",
+   "load": "preload"
+  },
+  {
+   "path": "PAS.MDI",
+   "size": 15425,
+   "sha256": "a4e458908be7f51fbefbafdcbe52a918b2bca2933e58469fe27f6cd346181aae",
+   "load": "preload"
+  },
+  {
+   "path": "PASPLUS.MDI",
+   "size": 16458,
+   "sha256": "db6d71b5d197b23755470044adb62f1ca21d0687b8e915286d20dd220e3db6d9",
+   "load": "preload"
+  },
+  {
+   "path": "PILOTS.BIG",
+   "size": 626414,
+   "sha256": "b42896b08b69b1bead2632e6837c6ca15e376ca0ea022c83e8a878090f74cb1f",
+   "load": "preload"
+  },
+  {
+   "path": "PROAUDIO.DIG",
+   "size": 2127,
+   "sha256": "63cc6ba6c0bebf80ebb073cfbef2b0de1ce508d006a94180095a0223ac4bb33c",
+   "load": "preload"
+  },
+  {
+   "path": "README.TXT",
+   "size": 26454,
+   "sha256": "c97204a201c81b2271ccb0507087d794b5f1ab27af44bd088eb095a9b6f00979",
+   "load": "preload"
+  },
+  {
+   "path": "SAMPLE.AD",
+   "size": 3242,
+   "sha256": "8568b9f370be9f7d4016d2142df8857f801e7d11828849e1bb6e72c178f905af",
+   "load": "preload"
+  },
+  {
+   "path": "SAMPLE.OPL",
+   "size": 3242,
+   "sha256": "8568b9f370be9f7d4016d2142df8857f801e7d11828849e1bb6e72c178f905af",
+   "load": "preload"
+  },
+  {
+   "path": "SB16.DIG",
+   "size": 2836,
+   "sha256": "c8a1e7a0e14c8b696e665520e338711e4c20cc3bb4733f83527add41dd6f6b38",
+   "load": "preload"
+  },
+  {
+   "path": "SBAWE32.MDI",
+   "size": 32694,
+   "sha256": "6d299d03d34919500b91bd9df87d6c13c7164f14ed00b9ab175bfa6110610c6a",
+   "load": "preload"
+  },
+  {
+   "path": "SBLASTER.DIG",
+   "size": 2914,
+   "sha256": "16bf4c0911f6ac6591ebf57eea77c209b22a4033e42b764b01708f4538ee4381",
+   "load": "preload"
+  },
+  {
+   "path": "SBLASTER.MDI",
+   "size": 15118,
+   "sha256": "41191272282f2a88b3d3769c7c0aafab318e214afd393363b12834e9cbf19bc9",
+   "load": "preload"
+  },
+  {
+   "path": "SBPRO.DIG",
+   "size": 2763,
+   "sha256": "250c3afdb960a8b3c6fb268e7e610db4a2a43f626c0e1ddee7ff952150a94dae",
+   "load": "preload"
+  },
+  {
+   "path": "SBPRO1.MDI",
+   "size": 15471,
+   "sha256": "a08018190b4a4d34b5ca07323be1d5563275b8d0f2d080bb7211c94938fb2a41",
+   "load": "preload"
+  },
+  {
+   "path": "SBPRO2.MDI",
+   "size": 16541,
+   "sha256": "2aa48568783f6c41df8dfb7e699181299e306fa330415a178fc48b23036c9a77",
+   "load": "preload"
+  },
+  {
+   "path": "SETS.IFF",
+   "size": 2609530,
+   "sha256": "7089af78bb24175ff6887552b75e4b1940bb1c6495198447443c7cfcaf68f574",
+   "load": "preload"
+  },
+  {
+   "path": "SETSOUND.EXE",
+   "size": 251826,
+   "sha256": "1c3d5c5f41b94ac99a07a6a0d3e62a2a56e81144823df3305cdc20bd099dd6bb",
+   "load": "preload"
+  },
+  {
+   "path": "SNDSCAPE.DIG",
+   "size": 4171,
+   "sha256": "a1459763f2fdcb1ada4f9fc6d28c9ea33077c00dad91b5809ee899f5a1b6c05c",
+   "load": "preload"
+  },
+  {
+   "path": "SNDSCAPE.MDI",
+   "size": 2971,
+   "sha256": "f541a45fc4f5c4c9a5f68c6addcd451a261b0b4b20a00239d4c8e47320ff31c0",
+   "load": "preload"
+  },
+  {
+   "path": "SPACE.IFF",
+   "size": 1580900,
+   "sha256": "008acf977aaf3938353ec2b270214f3f8d7ce5a338134d529f238bfd3d418a26",
+   "load": "preload"
+  },
+  {
+   "path": "SPACEGEO.IFF",
+   "size": 2639786,
+   "sha256": "54545a6db4249c2ce943eca45cc7b09da7daa072477c7fe9b9fa7075bc98bdd4",
+   "load": "preload"
+  },
+  {
+   "path": "SPACETEX.IFF",
+   "size": 1166170,
+   "sha256": "8e8ec88832f76a4528ec0549799344163f58b264671210e33d20c99fc8f14e81",
+   "load": "preload"
+  },
+  {
+   "path": "SPEECH.BIG",
+   "size": 5212143,
+   "sha256": "605df99a34a54b6e6aee40edc4fd6a4250b6bceb16bd1d3cfabf2648011e6f73",
+   "load": "preload"
+  },
+  {
+   "path": "ULTRA.DIG",
+   "size": 9478,
+   "sha256": "4e63a94e272f37907910cc2a73120d2d21f3651a66bd06fcac7e80c93af55478",
+   "load": "preload"
+  },
+  {
+   "path": "ULTRA.MDI",
+   "size": 49672,
+   "sha256": "e7034fb38cd05821bb0960537745db75348c193c7a9889373bbcc86eb1cac17f",
+   "load": "preload"
+  },
+  {
+   "path": "UNIV.IFF",
+   "size": 74720,
+   "sha256": "38b10270de8db63fd8423e049d619b27810b51635c013a521fab56d038d7f579",
+   "load": "preload"
+  }
+ ]
+}

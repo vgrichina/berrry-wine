@@ -34,7 +34,7 @@ const seq = [
   '90:dump-windows:final',
   '92:dump-toolbar:final',
   `94:png:${PNG_OUT}`,
-  '110:click:10:48',
+  '110:click:30:68',
   '150:dump-windows:after-click',
   `154:png:${PNG_CLICK_OUT}`,
   '170:stop',

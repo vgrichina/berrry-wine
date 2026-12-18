@@ -143,6 +143,16 @@ async function main() {
       check(label+' unrelated canary',()=>assert.deepEqual(read(other,80),otherBefore));
       // Observed only: Microsoft does not specify a numeric Win98 error here.
     }
+    // An empty normal rectangle keeps the window's own size and position.
+    // WordPad passes one on its first run; clamping it to the minimum track
+    // size opened a 112x27 stub.
+    for(const [kind,style]of [['hidden',0x80cf0000],['visible',0x90cf0000]]){
+      const hwnd=create(style),w=renderer.windows[hwnd],was=[w.x,w.y,w.w,w.h],p=alloc(44);
+      write(p,Buffer.from([44,0,1,0,0,0,0,0,0,0,0].flatMap(u32)));
+      check(kind+' empty rectangle BOOL',()=>assert.equal(api('SetWindowPlacement',hwnd,p),1));
+      check(kind+' empty rectangle keeps geometry',()=>assert.deepEqual([w.x,w.y,w.w,w.h],was));
+      check(kind+' empty rectangle shows',()=>assert.equal(!!api('IsIconic',hwnd)||!w.visible,false));
+    }
     // CHANGING overwrites every consumed field while still allocated, frees
     // that caller-owned shared block, then reenters with invalid and valid
     // placements. The outer invocation must retain its entry snapshot.

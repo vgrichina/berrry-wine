@@ -87,8 +87,9 @@ async function run(){
    const got=e[name](s===null?0:p,...ptrs),last=e.error();
    const actual=Array.from({length:35},(_,i)=>e.guest_read8(out-1+i));
    const expected=new Array(35).fill(0xcc),cd=label.startsWith('cd');
-   const values=ex?(cd?[0n,251904n,0n]:[1073737728n,2147479552n,1073737728n]):
-    (cd?[1n,2048n,0n,123n]:[8n,512n,262143n,524287n]);
+   const freeClusters = ['mounted-file-root','readonly-mounted-root'].includes(label) ? 524287n : 524285n;
+   const values=ex?(cd?[0n,251904n,0n]:[freeClusters*4096n,2147479552n,freeClusters*4096n]):
+    (cd?[1n,2048n,0n,123n]:[8n,512n,freeClusters,524287n]);
    if(want) values.forEach((value,i)=>{if(ptrs[i]) for(let j=0;j<stride;j++)
     expected[1+i*stride+j]=Number(value>>BigInt(j*8)&255n);});
    const row={name,label,mask,got,last};results.push(row);

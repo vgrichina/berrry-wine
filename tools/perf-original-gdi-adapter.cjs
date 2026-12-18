@@ -115,7 +115,7 @@ module.exports={attach,validateChain,rendererState,toolFiles};
 // frozen legacy consumer stays read-only and continues to reject this kind.
 const C=require('./perf-compressed-endpoint-consumer.cjs'),Q=require('./perf-crossbuild-qualify.cjs');
 const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
-const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+const read=f=>f.endsWith('.gz')?require('./perf-proof-storage.cjs').read(f):JSON.parse(fs.readFileSync(f,'utf8'));
 const audit=C.audit;
 function loadRequest(request,liveOriginal) {
   require('./perf-original-observer.cjs').authenticate(liveOriginal);
@@ -205,7 +205,11 @@ function loadRequest(request,liveOriginal) {
   check(parsed.firstMark===r.work.startBatch&&parsed.lastMark===r.work.endBatch&&parsed.runCalls===r.work.replayCalls&&
     endpoints.every(b=>b.memoryBytes===parsed.memoryBytes),'fixed work/full memory size mismatch');
   check(equal(parsed.inputCoverage,original.inputCoverage),'original input coverage mismatch');
-  const c=original.crossings;check(c?.encoding==='compressed-full-crossings-sha256-v1'&&c.events===2*(parsed.counts.xcalls+parsed.counts.icalls)&&/^[a-f0-9]{64}$/.test(c.sha256),'complete original crossings proof');
+  // The live producer and native consumer already implement these distinct
+  // complete crossing grammars. Endpoint memory SHA, every global, live
+  // capability, independent input coverage and exact native chain equality
+  // remain mandatory for each grammar.
+  const c=original.crossings;check(['compressed-full-crossings-sha256-v1','compressed-full-block-crossings-sha256-v1','compressed-full-block-packed-crossings-sha256-v1'].includes(c?.encoding)&&c.events===2*(parsed.counts.xcalls+parsed.counts.icalls)&&/^[a-f0-9]{64}$/.test(c.sha256),'complete original crossings proof');
   return {loaded,files,original,parsed,clock,present,identities:{recipeSha256:loaded.recipeSha256,
     ...Object.fromEntries(Object.entries(files).map(([k,f])=>[k,sha(fs.readFileSync(f))]))}};
 }

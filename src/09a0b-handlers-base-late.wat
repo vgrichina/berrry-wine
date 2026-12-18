@@ -511,8 +511,9 @@
   ;; era CD checks read exactly these numbers (Diablo XOR-folds BytesPerSector
   ;; with the drive type and the filesystem name and compares the fold against
   ;; a constant, so 512-byte sectors here read as "not a CD"). Other valid media use
-  ;; the fixed disk: just under 1GB free of just under 2GB at 8 sectors/cluster,
-  ;; 512 bytes/sector. Keep both byte products below INT32_MAX: some Win95-era
+  ;; the fixed disk: just under 2GB at 8 sectors/cluster, 512 bytes/sector,
+  ;; with free clusters accounted from VFS file lengths. Keep both byte products
+  ;; below INT32_MAX: some Win95-era
   ;; installers multiply this legacy geometry with signed 32-bit arithmetic.
   ;; Identity providers read at most 16 TCHARs. Gather through their bounded
   ;; NUL (including a split WCHAR), and refresh for each call: earlier scalar
@@ -532,9 +533,11 @@
         (br $scan)))
       (local.set $bytes (i32.shl (local.get $n) (local.get $wide)))
       (local.set $wa (call $guest_span_in (local.get $root) (local.get $bytes)))))
-    (local.set $result (if (result i32) (local.get $size)
-      (then (call $host_fs_volume_size (local.get $wa) (local.get $wide)))
-      (else (call $host_fs_drive_type (local.get $wa) (local.get $wide)))))
+    (local.set $result (if (result i32) (i32.eq (local.get $size) (i32.const 2))
+      (then (call $host_fs_fixed_disk_free_clusters (local.get $wa) (local.get $wide)))
+      (else (if (result i32) (local.get $size)
+        (then (call $host_fs_volume_size (local.get $wa) (local.get $wide)))
+        (else (call $host_fs_drive_type (local.get $wa) (local.get $wide)))))))
     (call $guest_span_release (local.get $wa) (local.get $bytes))
     (local.get $result))
 
@@ -561,6 +564,7 @@
 
   (func $disk_free_space (param $root i32) (param $spc i32) (param $bps i32)
                          (param $free i32) (param $total i32) (param $wide i32)
+    (local $fixed_free i32)
     (if (i32.eq (call $disk_space_provider (local.get $root) (local.get $wide) (i32.const 0))
                 (i32.const 5)) ;; DRIVE_CDROM
       (then
@@ -571,9 +575,13 @@
           (then (call $disk_space_store32 (local.get $total)
             (call $disk_space_provider (local.get $root) (local.get $wide) (i32.const 1))))))
       (else
+        ;; Capture the selected drive before an aliased output overwrites root.
+        (if (local.get $free) (then (local.set $fixed_free
+          (call $disk_space_provider (local.get $root) (local.get $wide) (i32.const 2)))))
         (if (local.get $spc) (then (call $disk_space_store32 (local.get $spc) (i32.const 8))))
         (if (local.get $bps) (then (call $disk_space_store32 (local.get $bps) (i32.const 512))))
-        (if (local.get $free) (then (call $disk_space_store32 (local.get $free) (i32.const 262143))))
+        (if (local.get $free) (then (call $disk_space_store32 (local.get $free)
+          (local.get $fixed_free))))
         (if (local.get $total) (then (call $disk_space_store32 (local.get $total) (i32.const 524287)))))))
 
   (func $disk_path_valid (param $root i32) (param $wide i32) (param $directory i32) (result i32)

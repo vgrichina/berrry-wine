@@ -43,7 +43,11 @@ const GAME_PORT = 8035;
 
 async function main() {
   const root = path.join(__dirname, '..');
-  const wasm = compileSrcWasm((file, source) => file === '13-exports.wat' ? source + String.raw`
+  // Test-only lookup names need more interned strings than the shipped module.
+  const wasm = compileSrcWasm((file, source) => file === '00-regions.wat'
+    ? source.replace('(region.declare $WATX_STRING_POOL (size 0x00002420)',
+      '(region.declare $WATX_STRING_POOL (size 0x00002800)')
+    : file === '13-exports.wat' ? source + String.raw`
     (func (export "test_raw_seed") (param $local i32) (param $remote i32) (param $type i32) (result i32)
       (local $i i32) (local $r i32)
       (local.set $i (call $vsock_alloc)) (local.set $r (call $vsock_rec (local.get $i)))
@@ -1496,11 +1500,12 @@ async function main() {
       'a writer whose peer ring is full must not be write-ready');
   });
 
-  check('select ignores handles that are not sockets', () => {
+  check('select rejects handles that are not sockets without rewriting the set', () => {
     wat.test_vsock_reset();
     const set = fdset([0x70000002, 0, 0x53000030]);
-    assert.strictEqual(wat.test_call_select(0, set, 0, 0, timeval(0, 0)) | 0, 0);
-    assert.deepStrictEqual(fdsetList(set), []);
+    assert.strictEqual(wat.test_call_select(0, set, 0, 0, timeval(0, 0)) | 0, -1);
+    assert.strictEqual(wat.test_call_WSAGetLastError(), 10038);
+    assert.deepStrictEqual(fdsetList(set), [0x70000002, 0, 0x53000030]);
   });
 
   // ---- socket options ---------------------------------------------------

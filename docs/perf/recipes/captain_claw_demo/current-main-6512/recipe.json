@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-measurement",
+  "app": "captain_claw_demo",
+  "commit": "09b71d87342b4eadb58c032db3757ed2259963b8",
+  "sourcePatch": null,
+  "batch": {
+    "requested": 1500,
+    "slide": 0,
+    "actual": 1500
+  },
+  "input": {
+    "path": "input.json",
+    "sha256": "4acdbd0a0c9bbb96e40ae747ed189497df694da7e3a69ab745807d22e88b4eeb"
+  },
+  "snapshot": {
+    "path": "verify/S.wasnap",
+    "sha256": "204f1549455e9c98d317b0ad8b647caed36050db67fbd8f5b316250b8f5bf349"
+  },
+  "wasm": {
+    "path": "current.snapshot.wasm",
+    "sha256": "9d15c9ef5394715f7955ee45375283171ab5518fed397654539717d58bdd9c17"
+  },
+  "replay": {
+    "path": "window.warp",
+    "sha256": "fe9d3b12df53a12bc01445deb17b656043f1a65591855f2447da5531ad50f745"
+  },
+  "evidence": {
+    "path": "capture.json",
+    "sha256": "218e944c6d2d7d27724252b75e39287c4c12359c3778f4ee6086b82c2b8f0c9e"
+  },
+  "work": {
+    "startBatch": 1500,
+    "endBatch": 1548,
+    "replayCalls": 384,
+    "guestMilliseconds": 10329,
+    "presentedFrames": 73,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  }
+}

@@ -1,0 +1,31 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-4",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM4/Xeen",
+ "files": [
+  {
+   "path": "Install.exe",
+   "size": 19501,
+   "sha256": "12d497aed76f73946baf59fdea086efd4d2a745a0bb45a216c5622d0fd5f4fff",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.CC",
+   "size": 13435646,
+   "sha256": "f8a00fa2c75799c131ed62057c7c3b61e8afbc292db7d6d53264e7a41ec46636",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.DAT",
+   "size": 155414,
+   "sha256": "97a74f25d668e5634d2195cb10d6d95be0cc49485ef0d60e319e2c7c252092d5",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.EXE",
+   "size": 38225,
+   "sha256": "baa7c4be1e976f84ba7f35bba9faebea91a3339c2f621ee597980b0d39a50db1",
+   "load": "preload"
+  }
+ ]
+}

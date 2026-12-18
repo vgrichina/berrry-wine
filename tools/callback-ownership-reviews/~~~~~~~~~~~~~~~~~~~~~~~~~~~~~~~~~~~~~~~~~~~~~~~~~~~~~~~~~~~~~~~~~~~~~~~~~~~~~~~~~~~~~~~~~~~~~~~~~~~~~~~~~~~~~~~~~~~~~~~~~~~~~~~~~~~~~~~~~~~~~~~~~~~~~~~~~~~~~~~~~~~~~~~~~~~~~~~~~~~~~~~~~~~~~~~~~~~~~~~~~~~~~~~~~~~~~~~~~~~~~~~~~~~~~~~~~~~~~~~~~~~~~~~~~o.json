@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "151281e948a20c52c370bc67e1772fe8792b0eedffc30d30aa26cf201ce88203",
+      "sha256": "f178047f4737bfdd0b370d678c952816b61874c8f1578150032bf9654768593c",
+      "reason": "MYST 8160: primary NE DOS AH=4Ch termination uses existing host_exit_thread intent when a pending/live NE task start record exists. Existing scheduler retirement and last-thread completion own teardown. Standalone primary process exit and launched-task unload stay unchanged. No added EIP write, callback reentry or retained invocation; general ownership remains pending. Focused task/standalone tests and original installer handoff in myst-8160-20261218."
+    }
+  ]
+}

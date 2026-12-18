@@ -32,7 +32,7 @@ async function qualifyNative(options){
   const inputs=load(options.request,options.originalObservation),timeoutMs=options.timeoutMs??120000;
   const maximum=options.request?.kind==='compressed-gdi-endpoint-request'?900000:300000;
   check(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=maximum,'finite native timeout <= '+maximum+'ms');
-  const files=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
+  const files=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-proof-storage.cjs'),executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
     ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
   const memoryReader=options.memoryReader ? C.pinnedMemoryReader(options.memoryReader) : null;
@@ -60,7 +60,8 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
     p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
   const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
-    require.resolve('./perf-active-window.cjs'),require.resolve('../lib/midi-service-write-set.js'),
+    require.resolve('./perf-active-window.cjs'),require.resolve('./perf-proof-storage.cjs'),require.resolve('../lib/midi-service-write-set.js'),
+    require.resolve('./perf-full-state-blocks.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js'),
@@ -69,7 +70,6 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   if(isD3dim)originalTools.push(...require('./perf-original-d3dim-adapter.cjs').toolFiles);
   if(isOpenGL)originalTools.push(...require('./perf-original-opengl-adapter.cjs').toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
-  if(/^compressed-full-block(?:-packed)?-crossings-sha256-v1$/.test(inputs.original.crossings.encoding))originalTools.push(require.resolve('./perf-full-state-blocks.cjs'));
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));
@@ -88,7 +88,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
       typeof n.executable==='string'&&fs.realpathSync(n.executable)===n.executable&&
       n.executableSha256===tools?.[n.executable]&&sha(fs.readFileSync(n.executable))===n.executableSha256&&
       (q.engine==='d8'?/^V8 version [0-9]/.test(n.version):/^JavaScript-C[0-9]/.test(n.version)),'native executable/family identity');
-    const nativeTools=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),n.executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
+    const nativeTools=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-proof-storage.cjs'),n.executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
       ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
       ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
     if(isGdi)nativeTools.push(...G.toolFiles);

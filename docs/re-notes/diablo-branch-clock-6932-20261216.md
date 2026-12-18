@@ -1,0 +1,27 @@
+# Diablo branch-clock6932: bounded observer prerequisite negative
+
+Task DIABLO-BRANCH-CLOCK6932 stopped on its first failed authored prerequisite at 2026-12-17T00:11:58.969Z. No Diablo original, gameplay snapshot, snapshot verification or WARP capture launched. COORD-PERF-SUITE-TIER-A-20261214 remains open for a genuinely earned branch-clock Diablo entry.
+
+This work concerns original-game Windows98 emulator compatibility and performance. Planned guest memory/input observations served only that purpose. The initial strict origin/main pull passed on shared main at `45c73fef35c438144bf1655b91e0ceafa6a68b38`. No agents, extra checkouts or branches were created.
+
+## Changed maintained source and fresh controls
+
+Current source includes recorder `2da9200cf407b80ca53a678360143837ca261b3d` (producer completion before scanner retirement), complete-END consumer `4a5f584a01a298e54764b5781a1da20a0652d679` and shared-heap restore `1cdc14ad962c7f0bd3b949c51ab34f4e963345de`, plus current guest-worker readExports custody ordering. These are changed source, not inherited original qualification. Exact ancestry and current file hashes are retained. The old6288 sender remains unknown; that closed UNKNOWN scope was not replayed, retried or contacted. All old artifacts remain, including the distinct batch-clock6276 recipe.
+
+Fresh normal, cancel and missing-scanner controls used the maintained generic authored producer helper (whose filename contains spelunky; no Spelunky game or repair ran). Each observed four actual Worker exits: twelve total. Normal/cancel had no termination calls; missing-scanner observed one termination call, actual Worker exit and awaited termination join. Their intended native exits were 0/1/1, each with independent inner/outer native closure, BOTH_EOF and no tracked leaks. Cancellation was explicitly self-generated in the new control; it identifies no historical sender.
+
+`test-spelunky-recorder-completion-6860.js` and `test-wasm-replay-complete-endpoint.js` passed under Node24.22.1 and were confirmed discovered in the unit tier (the latter reports51 cases). The required `flock /tmp/wine-build.lock bash tools/build.sh` passed. Current module SHA-256 is `375deb3825565d79ba79c3f2dd3ad69f584f227eb3a0597f88f8bbe622954903` (2871717 bytes). Build HEAD is `45c73fef35c438144bf1655b91e0ceafa6a68b38`; relevant foreign source WIP is explicitly pinned by `build-source.patch` SHA-256 `7cc962eb0761363c02d0a978076576f1ebd51e734412b998e93c6a23357c6b5d`. This is not a clean-HEAD build claim.
+
+## First failed gate
+
+The sole authored fixture requested two real instances, full512MiB memory, full import/export scans, distinct START/original MARK/actual END retention and raw floating-point crossing checks. At the first START save its raw-global observer attempted `ex['__wrg' + g.index].value` and threw `TypeError: Cannot read properties of undefined (reading 'value')`. The exact stack is retained in `harness-producer.stderr.log`. No START/MARK/END memory evidence or fixture FULL/GHASH replay was earned. No root cause beyond this failed observer lookup is established.
+
+The failing fixture created four scanner Workers but observed zero Worker exit events, zero termination calls and zero awaited joins. Its lifecycle receipt is explicitly false. Process closure cannot replace those missing events. The fixture and enclosing owner exited1 without a signal or supervisor termination, with stdout/stderr EOF and no tracked leaks. The metadata watcher also closed1/BOTH_EOF. Across the completed task phases and two metadata watchers, fourteen native receipts and independent recorded-PID absence checks are retained in `custody-summary.json`. No fixture repair, second candidate, unchanged retry or subsequent original followed.
+
+## Unexecuted route and retained limits
+
+Authentic existing four-file media identities matched the maintained recovery record. Before any original, the plan fixed branch charging from boot, ordinary control-frozen New Game/Warrior/GAL input, batch budget200000, 50ms batch ticks, a quiet snapshot request3100+20 and endpoint3280. No old snapshot or recipe was relabeled. That plan was never run: actual fixed game work and presentations are unavailable, rather than fabricated from the planned batches. Native HOST/API/GPS/PNG, complete512MiB, every original raw global, original END/FULL/GHASH and raw FP equality have no earned original row in this task. No masks, projections, END-for-MARK replacement, skipped events/counters, executor/META swaps or reduced guards were used to turn this negative into a pass.
+
+Each admitted emulator/compiler/full-state phase used ordinary ALL3, at least3500ms fair handoff, admission RAM4500MiB/disk2100000000B and runtime floors2500MiB/1610612736B. Resource samples and native deadlines are retained; peers were not interrupted. No public deployment, app/default change, gate sweep or performance/FPS claim occurred. No remote box was created: id/state/expiry/stop receipt are all null.
+
+Evidence: `scratch/runs/diablo-branch-clock-20261216T6932/`. [Preparation recipe and recovery](../perf/recipes/diablo_demo/branch-clock-6932/README.md) retain source/module/media identities, failed observer and closure receipts. The preparation is deliberately ineligible as a game-measurement. The foreign TODO paragraphs are preserved; the task's own dated update remains unstaged with an isolated patch, as requested by the shared-tree coordinator.

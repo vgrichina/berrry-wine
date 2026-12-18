@@ -8,11 +8,12 @@ const C=require('./perf-compressed-endpoint-consumer.cjs');
 const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
 const W=require('../lib/snapshot/wasm-state.js'),Q=require('./perf-crossbuild-qualify.cjs');
 const codec=require('../lib/snapshot/codec.js');
+const proofStorage=require('./perf-proof-storage.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy,captureSegment=false}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy,captureSegment=false,costFile=null}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
@@ -35,7 +36,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(gl.length&&gl.every(g=>[0x7f,0x7e,0x7d,0x7c].includes(g.type)),'unsupported mutable global type');
   const inputPin=pin(input),sources=sourceFiles.map(pin);
   const toolFiles=[__filename,require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
-    require.resolve('./perf-active-window.cjs'),
+    require.resolve('./perf-active-window.cjs'),require.resolve('./perf-proof-storage.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
@@ -45,7 +46,8 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
-  if(blockCrossings)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
+  if(optimized)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
+  if(costFile)toolFiles.push(require.resolve('./perf-observer-cost.cjs'));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
@@ -60,7 +62,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     instances:()=>rows.map(r=>({get_present_frame_ends:()=>r.native.exports['__wrg'+displayPresentGlobal].value})),
     identity:{schemaVersion:1,session:crypto.randomUUID(),
       input:inputPin,sourceSha256:sha(source),wasmSha256:sha(wasm),sources,startBatch,endBatch}}):null;
-  function fail(error){state='failed';shadow=null;throw error;}
+  const cost=costFile?require('./perf-observer-cost.cjs').create(costFile):null;
+  const timed=(phase,name,fn)=>cost?cost.measure(phase,name,fn):fn();
+  function fail(error){state='failed';shadow=null;try{cost?.close();}finally{throw error;}}
   function guard(fn){try{return fn();}catch(e){return fail(e);}}
   function identities(){check(Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'observer/tool drift');check(equal(descriptors(),parts),'live host schema drift');for(const p of [inputPin,...sources])check(sha(fs.readFileSync(p.path))===p.sha256,'input/source drift');}
   const bytes=()=>Buffer.from(memory.buffer);
@@ -93,15 +97,6 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
         let j=i+1,gap=0;while(j<end&&gap<16){gap=b[j]===prior[j-bank]?gap+1:0;j++;}
         const stop=j-gap;coverage.update(JSON.stringify(['mem',i,stop-i]));coverage.update(b.subarray(i,stop));i=j;
       }copyBank(b,bank,end);}}
-  function memoryReader(){let copy=null,digest=null;return {fullHex(){const b=bytes();
-    let changed=!copy||copy.length!==b.length;
-    if(!changed)for(let i=0;i<b.length;i+=65536){const end=Math.min(i+65536,b.length);
-      // Do not stop on the first mismatch: compare the entire memory even on
-      // misses, then hash every byte before publishing a new private copy.
-      if(!b.subarray(i,end).equals(copy.subarray(i,end)))changed=true;}
-    if(changed){digest=sha(b);if(!copy||copy.length!==b.length)copy=Buffer.allocUnsafe(b.length);b.copy(copy);}
-    return digest;
-  }};}
   const value=(types,values)=>types.flatMap((t,i)=>L.valueWords(t,values[i]));
   function coerced(t,v){if(t===0x7f)return Number(v)|0;if(t===0x7e)return BigInt.asIntN(64,BigInt(v));if(t===0x7d)return Math.fround(Number(v));if(t===0x7c)return Number(v);throw Error('unsupported value');}
   function register(row,index){
@@ -116,7 +111,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     for(const f of sigs.funcImports){
       check(f.results.length<=1,'multi-result host import unsupported');
       const original=row.original[f.name];check(typeof original==='function','missing original host function '+f.name);
-      row.original[f.name]=(...args)=>{const r=original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
+      row.original[f.name]=(...args)=>{const r=state==='observing'?timed('host-body',f.name,()=>original(...args)):original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
         return f.results.length?coerced(f.results[0],r):undefined;};
       importOwners.set(row.original[f.name],original);
     }
@@ -125,10 +120,10 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       const fn=row.original[f.name];check(typeof fn==='function','missing original host function '+f.name);
       host[f.name]=function(...args){check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');if(state!=='observing')return fn(...args);
         return guard(()=>{check(depth>0,'host delegation is not a guest crossing');
-          absorb();coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
-          let result;try{result=row.host[f.name](...args);}finally{hostDepth--;}
+          timed('coverage','absorb',()=>absorb());coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
+          let result;try{result=timed('host',f.name,()=>row.host[f.name](...args));}finally{hostDepth--;}
           check(!result||typeof result.then!=='function','async host import unsupported');
-          diff(true);coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
+          timed('coverage','diff-return',()=>diff(true));coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
         });};
     }
     const raw=nativeInstantiate?nativeInstantiate(module,{host}):new WebAssembly.Instance(module,{host});
@@ -138,9 +133,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       ex[f.name]=function(...args){return guard(()=>{
         check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');
         if(state!=='observing')return v(...args);
-        const values=f.params.map((t,i)=>coerced(t,args[i]));diff();exports++;depth++;let result;
-        try{result=row.observed[f.name](...values);}finally{depth--;}
-        absorb(true);return result;
+        const values=f.params.map((t,i)=>coerced(t,args[i]));timed('coverage','diff',()=>diff());exports++;depth++;let result;
+        try{result=timed('export',f.name,()=>row.observed[f.name](...values));}finally{depth--;}
+        timed('coverage','absorb-return',()=>absorb(true));return result;
       });};}
     return {exports:ex};
   });}
@@ -152,10 +147,13 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
       const row=rows[next++];row.host=i.host;return row.native;
     }};
-    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],blockCrossings?m=>(blockReader=require('./perf-full-state-blocks.cjs').createNode(m)):optimized?memoryReader:undefined,readonlyCalls);new o.webAssembly.Memory({});
+    function reader(m){const r=blockReader=require('./perf-full-state-blocks.cjs').createNode(m,{flatCrossings:!blockCrossings});
+      if(cost)for(const name of ['fullHex','crossHex','coverageScan','coverageAfter','globalsHash'])if(r[name]){
+        const fn=r[name];r[name]=(...args)=>timed('reader',name,()=>fn(...args));}
+      return r;}
+    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],optimized?reader:undefined,readonlyCalls);new o.webAssembly.Memory({});
     for(const [i,row] of rows.entries())register(row,i);
     shadow=optimized?{length:memory.buffer.byteLength,banks:new Array(memory.buffer.byteLength/65536).fill(zeroBank)}:Buffer.from(new Uint8Array(memory.buffer));
-    if(optimized)absorb();
     coverage=crypto.createHash('sha256');coverage.update('compressed-input-coverage-v1\0');state='observing';
   }
   function boundary({batch,snapshot,boundary}){return guard(()=>{
@@ -164,11 +162,19 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     if(state==='boot'){check(batch===startBatch,'start boundary missing');begin();}
     check(lastBatch===null||batch===lastBatch+1,'missing/duplicate/out-of-order loop top');lastBatch=batch;
     check(batch<=endBatch,'past end boundary');
-    if(batch===endBatch)diff();
-    o.mark(1,batch);marks++;
+    cost?.mark(batch);
+    // The recorder drains host writes before EVERY MARK. A host may write at
+    // an intermediate loop top and overwrite those bytes before the next
+    // export; delaying the diff would silently lose that coverage event.
+    marks++;
     if(batch===startBatch||batch===endBatch){
       check(snapshot&&boundary,'original endpoint snapshot and boundary required');identities();
-      const saved=Q.snapshot(snapshot,source,true),live=o.state();
+      // Parse/validate external data first, then sample the actual endpoint
+      // once. The mark and the snapshot comparison share this exact parked
+      // state; no guest/Host call occurs between its production and use.
+      const saved=Q.snapshot(snapshot,source,true);
+      if(batch===startBatch)absorb();else diff();
+      const live=o.mark(1,batch);
       if(firstMeta)check(equal(firstMeta.instances,saved.meta.instances)&&equal(firstMeta.fingerprint,saved.meta.fingerprint),'original snapshot instance/fingerprint drift');else firstMeta=saved.meta;
       check(saved.meta.batch===batch&&saved.memorySha256===live.memorySha256&&saved.meta.instances.length===rows.length,'snapshot full memory/instance endpoint');
       check(saved.meta.schema===schema&&equal(saved.meta.parts,parts.map(p=>p.id)),'exact complete canonical host schema');
@@ -197,7 +203,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       const observedBoundary=structuredClone(boundary);
       if(displayObserver)observedBoundary.presentation[displayKind==='gdi'?'gdiDisplay':displayKind]=displayObserver.endpoint(batch,snapshot);
       boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
-    }
+    }else{diff();o.mark(1,batch);}
     if(batch===endBatch){state='ended';shadow=null;}
   });}
   function finish(){return guard(()=>{
@@ -224,16 +230,21 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   });}
   function release(){
     check(state==='closed','finish the observation before releasing original execution');
-    displayObserver?.release();state='released';
+    displayObserver?.release();cost?.close();state='released';
   }
   return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,release,get state(){return state;}};
 }
-function writeEvidence(directory,observation){
+function writeEvidence(directory,observation,{compact=false}={}){
   check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation))&&observation?.producer?.mode==='live-original-import-export-hooks-v1','original adapter output required');
   fs.mkdirSync(directory); // NEW only. Never upgrade historical evidence.
-  const files={'original.json':observation,'host-schema.json':observation.producer.hostSchema,
+  const files={[compact?'original.json.gz':'original.json']:observation,'host-schema.json':observation.producer.hostSchema,
     'source.json':observation.producer.sources.map(p=>({path:path.relative(path.resolve(__dirname,'..'),p.path),sha256:p.sha256}))};
-  for(const [name,value] of Object.entries(files)){const fd=fs.openSync(path.join(directory,name),'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+  let recovery=null;
+  for(const [name,value] of Object.entries(files)){
+    if(name.endsWith('.gz')){const receipt=proofStorage.write(path.join(directory,name),value);recovery={schemaVersion:1,kind:'exact-proof-gzip',source:pin(path.join(directory,name)),...receipt};continue;}
+    const fd=fs.openSync(path.join(directory,name),'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+  if(recovery){const name='original.json.gz.recovery.json';files[name]=recovery;const fd=fs.openSync(path.join(directory,name),'wx');
+    try{fs.writeFileSync(fd,JSON.stringify(recovery)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
   const file=path.join(directory,'boundaries.log'),fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,observation.producer.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   const directoryFd=fs.openSync(directory,'r');try{fs.fsyncSync(directoryFd);}finally{fs.closeSync(directoryFd);}
   return Object.fromEntries([...Object.keys(files),'boundaries.log'].map(n=>[n,{path:n,sha256:sha(fs.readFileSync(path.join(directory,n)))}]));

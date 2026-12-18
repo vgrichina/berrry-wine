@@ -1,0 +1,219 @@
+{
+  "task": "BG-CONTROLLER-CORPUS7052",
+  "run": "scratch/runs/bg-controller-corpus-20261217T7052",
+  "status": "verified snapshot and controller preparation; no qualified WARP",
+  "source": "8efb99f714d39edca47503f089e99da518142198",
+  "sourceOverlay": [],
+  "canonicalModule": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/current-main.wasm",
+    "bytes": 2871885,
+    "sha256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6"
+  },
+  "actualTwin": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/boot-observed.twin.wasm",
+    "bytes": 2961739,
+    "sha256": "4ede8a3d32cabd5656056ee231090613af12a4c8efb4b876ef20b7e8d44c1037"
+  },
+  "compilerFacts": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/current-main.watx-facts.json",
+    "bytes": 3712233,
+    "sha256": "74cc8ea1745ac1484657ad53256cf01bcfe46be01d3e92dac9af0e0b097efce6"
+  },
+  "controller": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/controller.cjs",
+    "bytes": 5241,
+    "sha256": "1b50484900adbf6193a8ed2e730bb60aeb58fb1b53122674a88ef23b4dd5c9ec"
+  },
+  "controls": [
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/qualified-matrix/controls.json",
+      "bytes": 1315,
+      "sha256": "5ce13c85a01e9b252f41b27c56898319ebbe27fb1a9d50676745ca8de76dbf4f"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/save-controls-v2.json",
+      "bytes": 447,
+      "sha256": "b96d135ee5123eb38e845d0e18df0848bbb3fe9de4d5d05907fc5e100bed085c"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/old-red-new-green-v2.json",
+      "bytes": 1119,
+      "sha256": "1f99d6789829a73673dd17ef19a89a7e2eb7cff1ea8e0ad1e8b6e1fb0a8c7635"
+    }
+  ],
+  "controlsScope": "actual extracted old loop virtual clock negative predates final pipe/Quit amendments; final normal/early/closed/fake-progress matrix and save pipe controls ran before original on final controller bytes",
+  "sourceAudit": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/actual-source-audit-final.json",
+    "bytes": 255636,
+    "sha256": "02301a5a82d6087aa2b65679bc910cad3b10d8c3b0aed07e2a9eb14b7bd89b1e"
+  },
+  "ownedRunLocalArchive": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/run-local-new-files.patch",
+    "bytes": 189777,
+    "sha256": "5eae480855734ac81c37e1b4cd6b69a7f8d9663c21b9e6dcaf894cb856573529"
+  },
+  "ownedRunLocalManifest": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/owned-source-manifest.json",
+    "bytes": 17582,
+    "sha256": "c0f8cfa7029607d42e2343a79d813b67798974cfd5b878330ca610029af71438"
+  },
+  "inputRoute": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/commands.jsonl",
+    "bytes": 60046,
+    "sha256": "44ca34f62cca7c5e60f02bb5aa8f0991e86ce9c3ca935cc37a2e01247dd6c649"
+  },
+  "routeReceipts": "request-1..30.json and receipt-1..30.json in scratch/runs/bg-controller-corpus-20261217T7052",
+  "snapshot": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/fresh-gameplay.wasnap",
+    "bytes": 52581045,
+    "sha256": "7b081a2343c10b6fc81fe7ddf20aef9491c040c3d2df674ca63c46054745410a"
+  },
+  "verifiedSnapshot": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-fresh/S.wasnap",
+    "bytes": 52581283,
+    "sha256": "6f0556218ac5114672b3f4d7496a2d1654b192092e3b254d84c140a38355f97d"
+  },
+  "snapshotVerified": true,
+  "restore": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-complete-proof.json",
+    "bytes": 8837,
+    "sha256": "7b0acff03a6124a0f859cb93068f037167c0dc123e3c0de2bc50d2aa0bd5ad43"
+  },
+  "allRawCells": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-actual-cells-proof.json",
+    "bytes": 868,
+    "sha256": "7ab76269b541e4b38d58d30762f0681e11b1e6f7806cdcbf7a2d6e07cad9dba8"
+  },
+  "verifiedFullHostEnd": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-fresh/A-end.wasnap",
+    "bytes": 53352871,
+    "sha256": "58faaf482482c496a07ada506c706108cf617c612d77020b51b4687cc9bb4287"
+  },
+  "warpQualified": false,
+  "partialWarpDirectory": "scratch/runs/bg-controller-corpus-20261217T7052/capture-fixed/",
+  "windowPlan": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/window-plan.json",
+    "bytes": 1151,
+    "sha256": "65961db1a37f76f12283b06cd71490ec0de89b1894adf33f19528962a9a64b63"
+  },
+  "capturePolicy": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/capture-policy.json",
+    "bytes": 671,
+    "sha256": "5dfcbde73fc38641ad00a103a88aded4d746f7f4512252fcb9bf481f96e57df3"
+  },
+  "selectedWalkingFrames": [
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/24-leg1.png",
+      "bytes": 638497,
+      "sha256": "6dd5ca853877bfa345d43abf0179f8bfff097dd997bd7ce92ac9a2fd2260ff2e"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/25-leg2.png",
+      "bytes": 665041,
+      "sha256": "f8c4d607a5a1bd675e61a891749edd493537563cd4ba9217b0f0cddd553b4135"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/26-leg3.png",
+      "bytes": 638678,
+      "sha256": "afeacdf5f499ec918ea16337b075ec1c18ecf91f60299d129a7e32e56a4871de"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/27-leg4.png",
+      "bytes": 666108,
+      "sha256": "831a62ea28b65be7aedd03ab3a301ec61eb315834812aa927694f57a310cae0e"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/28-leg5.png",
+      "bytes": 634132,
+      "sha256": "44d1d1804561f8415856283510762846c97ca210c21afb97c42c6eb66553a7d0"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/29-leg6.png",
+      "bytes": 655035,
+      "sha256": "b8e453ca1220626cfd1f8290b8ad3e4bbec3c639e3064a7aa3b718cbc8a37b4c"
+    }
+  ],
+  "closure": [
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/game-close.json",
+      "bytes": 170,
+      "sha256": "017135ae75e42c197424b330bf19a6a5a8f7d4554b2ebbc5d3b25b3277f0379a"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/boot-observed.lifecycle.json",
+      "bytes": 2191,
+      "sha256": "b5889988beef81b1be3b975900ae89a0b937630a6a05cf851b9edb3357045f1c"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/boot-closure.json",
+      "bytes": 6071,
+      "sha256": "9de155ededd8ad91fda7cae250f652b2ab2380fa8347ac6145221a287438e6f4"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-normal-closure.json",
+      "bytes": 2791,
+      "sha256": "5e2a0e6ca6d5ad0f6012e346d1bb040eeb4a62e064ae6e8fa82bea90b7684493"
+    },
+    {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/capture-fixed-closure.json",
+      "bytes": 2691,
+      "sha256": "4f7c51de6eec044676f4981d766607f006c603ab44ac39f8da56fee0553185f2"
+    }
+  ],
+  "blocker": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/final-blocker.json",
+    "bytes": 2669,
+    "sha256": "ecc1c71d6ac22ecae4ff2089bb36eb3a69f752f001c09fcb7ddfe915cf57c68e"
+  },
+  "old7000Preservation": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/7000-after-proof.json",
+    "bytes": 2752,
+    "sha256": "fc41ca10e81b77a8b7638a87aa5aa2024c91ecc75396abdb69d2d061163bc68d"
+  },
+  "comparison": {
+    "status": "UNKNOWN",
+    "missing2340": 14,
+    "crossClock": "UNKNOWN",
+    "substitution": false,
+    "reconstruction": false
+  },
+  "noOldEndpointContact": true,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "storage": {
+    "receipt": {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/own-storage-proof.json",
+      "bytes": 482,
+      "sha256": "40841e152551d249aa8c889078b740a60a754bd468244743bf53bfc5efd703a7"
+    },
+    "S2Storage": {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-fresh/S2.wasnap.storage.json",
+      "bytes": 4410,
+      "sha256": "e1c9efb1fe01a41ff78ce9244c6070a2f7221aa639765707e6cfdebf127c490f"
+    },
+    "rawBase": {
+      "path": "scratch/runs/bg-controller-corpus-20261217T7052/verify-fresh/S.wasnap",
+      "bytes": 52581283,
+      "sha256": "6f0556218ac5114672b3f4d7496a2d1654b192092e3b254d84c140a38355f97d"
+    },
+    "restore": "container-storage.cjs read(storage JSON) returns hash-checked exact original encoded bytes; write only to a NEW task-owned path. This is lossless storage of own completed verifier, not a rebuilt or relabeled old artifact."
+  },
+  "execution": {
+    "boot": "scratch/runs/bg-controller-corpus-20261217T7052/boot-command.json",
+    "observedIdentity": "scratch/runs/bg-controller-corpus-20261217T7052/executed-identity.json",
+    "firstFailedRecorder": "scratch/runs/bg-controller-corpus-20261217T7052/capture-fresh-command.json",
+    "causeControl": "scratch/runs/bg-controller-corpus-20261217T7052/fingerprint-controls.json",
+    "correctedRecorder": "scratch/runs/bg-controller-corpus-20261217T7052/capture-fixed-command.json",
+    "strictReplayPreparedNotEarned": "scratch/runs/bg-controller-corpus-20261217T7052/strict-replay-fixed.cjs"
+  },
+  "requiredNext": "Keep verified branch-clock checkpoint and old scopes protected. Qualification is NOT earned. Any future causal repair/investigation needs its own authorization and new bounded scope; never resume/contact these closed originals. Preserve strict START/MARK/actualEND/FULL/GHASH, complete512MiB/all raw globals/all instances, raw FP/native HOST/API/GPS/PNG/fixed work and real Worker/EOF closure. No optimizer/gate change.",
+  "nativeLogPrefix": {
+    "path": "scratch/runs/bg-controller-corpus-20261217T7052/recording-boundary-proof.json",
+    "scope": "Exact retained native log prefix only; last logged input is not a last actual executed batch or endpoint. No duration/presentation/fixed-work acceptance inferred.",
+    "actualLastBatch": "UNKNOWN"
+  }
+}

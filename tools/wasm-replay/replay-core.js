@@ -383,6 +383,11 @@ var WarpReplay = (function () {
     var t1 = now();
     if (hashMode === 'guest' && !ghashResult) throw new ReplayDivergence('--hash=guest: the log has no GHASH (a v1 log, or recorded with --replay-no-guest-hash); re-record it');
     if (hashMode === 'guest') hashResult = ghashResult;
+    // MARK bounds timing, but recorded observer work may follow the last MARK.
+    // Inspect the actual END only after its framing and selected hash passed.
+    // Read-only observer: do not call exports or mutate memory/globals/counts.
+    // Keep its cost outside replay timings; observer errors propagate directly.
+    if (hashResult && hashResult.ok && opts.onComplete) opts.onComplete(u32, instances, counts);
     var windowMs = marks.length >= 2 ? marks[marks.length - 1][2] - marks[0][2] : t1 - t0;
     return { ok: !!(hashResult && hashResult.ok), hash: hashResult, windowMs: windowMs, totalMs: t1 - t0,
       marks: marks.length, firstMark: marks.length ? marks[0][1] : null, lastMark: marks.length ? marks[marks.length - 1][1] : null,

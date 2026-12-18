@@ -1347,7 +1347,7 @@
         ;; on the edit hwnd) would cause us to draw a 3D edge + title bar
         ;; for the edit's rect, leaving a spurious chrome fragment on the
         ;; dialog back-canvas.
-        (if (global.get $nc_flags_count)
+        (if (call $nc_flags_bits_pending (i32.const 3))
           (then
             (local.set $arg1 (call $nc_flags_test (global.get $dlg_pump_hwnd)))
             ;; WM_NCPAINT (bit 0)
@@ -1933,6 +1933,7 @@
     (if (i32.and (local.get $name_rva) (i32.const 0x80000000))
       (then
         (local.set $name_ptr (i32.const 0x2E0))
+        (global.set $ord_api_id (local.get $api_id))
         ;; Emit COM-marker BEFORE the name so JS can substitute the real
         ;; method name in $lastApiName before --trace-api filtering and
         ;; --trace-stack walking happen on the entry log.

@@ -38,6 +38,20 @@ function runtimeManifest(){
   return {node:{...pin(process.execPath),version:process.version,execArgv:process.execArgv,nodeOptions:process.env.NODE_OPTIONS||null},
     regionMap:process.env.WINE_REGION_MAP?pin(process.env.WINE_REGION_MAP):null,files:runtimeFiles().map(pin)};
 }
+// File admission checks internal consistency. Only the restoring process's
+// actual registry can establish the current canonical IDs and versions; prove
+// checks it before any state callbacks or guest STEP can run.
+function validateHostSchema(hosts,recipeSchema,meta,registry){
+  const schema=hosts.map(p=>({id:p.id,version:p.version}));
+  check(schema.length>0&&schema.every(p=>typeof p.id==='string'&&p.id.length&&Number.isInteger(p.version))&&
+    new Set(schema.map(p=>p.id)).size===schema.length,'unique versioned host parts required');
+  check(equal(meta.parts,schema.map(p=>p.id))&&equal(recipeSchema,schema)&&
+    codec.digest(schema.map(p=>[p.id,p.version]))===meta.schema,'host recipe/schema drift');
+  if(registry){
+    const canonical=registry.ids().map(id=>({id,version:registry.get(id).version}));
+    check(equal(schema,canonical)&&meta.schema===registry.schemaHash(),'current canonical host schema drift');
+  }
+}
 function open({recipePin,source,args,startBatch}){
   const recipe=JSON.parse(fs.readFileSync(verified(recipePin)));
   check(recipe.schemaVersion===1&&recipe.kind==='earned-snapshot-load-recipe','recipe version');
@@ -61,9 +75,7 @@ function open({recipePin,source,args,startBatch}){
     const z=c.data.indexOf(0);check(z>0,'host header');
     return {id:c.id,version:JSON.parse(c.data.subarray(0,z)).v,...F.decodeHost(c.data.subarray(z+1))};
   });
-  check(hosts.length===19&&new Set(hosts.map(p=>p.id)).size===19,'all 19 canonical host parts required');
-  check(equal(recipe.hostSchema,hosts.map(p=>({id:p.id,version:p.version})))&&
-    codec.digest(recipe.hostSchema.map(p=>[p.id,p.version]))===saved.meta.schema,'host recipe drift');
+  validateHostSchema(hosts,recipe.hostSchema,saved.meta);
   check(chunks.filter(c=>c.tag==='DIGS').length===1,'one saved host digest set');
   const digs=JSON.parse(chunks.find(c=>c.tag==='DIGS').data);
   check(equal(Object.keys(digs).sort(),hosts.map(p=>p.id).sort()),'complete host digest set');
@@ -78,6 +90,9 @@ function open({recipePin,source,args,startBatch}){
     check(bootSource,'actual loaded executable must be admitted');
     check(!proved&&batch===saved.meta.batch&&equal(snap.loadedMeta(),saved.meta),'actual loaded metadata');
     identities();
+    check(snap.registry&&typeof snap.registry.ids==='function'&&typeof snap.registry.get==='function'&&
+      typeof snap.registry.schemaHash==='function','live canonical host registry required');
+    validateHostSchema(hosts,recipe.hostSchema,saved.meta,snap.registry);
     check(memory.buffer.byteLength===536870912,'full512 actual memory');
     // Collect host callbacks first. Even an unintended save/digest side effect
     // must be visible to the memory/global comparisons below, before resume.
@@ -105,18 +120,29 @@ function open({recipePin,source,args,startBatch}){
     }
     check(equal(actual.map(p=>({id:p.id,version:p.version})),recipe.hostSchema),'actual canonical host schema');
     const hostDigests={};
+    let sharedHeapIdentityMapping=[];
     for(const p of actual){
       const expected=hosts.find(h=>h.id===p.id);
-      check(equal(p.json,expected.json)&&p.blobs.length===expected.blobs.length&&p.blobs.every((b,i)=>Buffer.from(b).equals(expected.blobs[i])),'preSTEP canonical host part '+p.id);
+      if(p.id==='shared-heap'){
+        // Use VERIFY's complete, bidirectionally importer-validated policy.
+        // Physical authority identities must be fresh; every other envelope
+        // field and backing byte remains significant. DIGS is checked below.
+        const compared=require('../lib/snapshot/shared-heap-part').compareSnapshotStates(
+          codec.decode(expected.json,expected.blobs),codec.decode(p.json,p.blobs));
+        check(compared.equal,'preSTEP canonical host part '+p.id);
+        sharedHeapIdentityMapping=compared.mapping;
+      }else{
+        check(equal(p.json,expected.json)&&p.blobs.length===expected.blobs.length&&p.blobs.every((b,i)=>Buffer.from(b).equals(expected.blobs[i])),'preSTEP canonical host part '+p.id);
+      }
       hostDigests[p.id]=codec.digestEncoded(p);
     }
     check(equal(actualDigests,digs),'preSTEP all host digests');
     proved=true;
     return {schemaVersion:1,kind:'earned-snapshot-pre-step-proof',recipe:recipePin,snapshot:recipe.snapshot,executable:recipe.executable,
       batch,guestMilliseconds:saved.hostClock.publishedMilliseconds,memoryBytes:bytes.length,memorySha256:saved.memorySha256,
-      zeroPagesIncluded:true,instances:saved.meta.instances,globalsPerInstance:gl.length,hostSchema:recipe.hostSchema,hostDigests};
+      zeroPagesIncluded:true,instances:saved.meta.instances,globalsPerInstance:gl.length,hostSchema:recipe.hostSchema,hostDigests,sharedHeapIdentityMapping};
   }
   return {prove,admitExecutable,clock:{mode:saved.hostClock.mode||'batch',
     ...(saved.hostClock.mode==='service'?{blocksPerSecond:saved.hostClock.blocksPerSecond}:{})},get proved(){return proved;}};
 }
-module.exports={open,runtimeFiles,runtimeManifest,pin};
+module.exports={open,runtimeFiles,runtimeManifest,pin,validateHostSchema};

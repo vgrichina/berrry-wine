@@ -52,7 +52,8 @@ function createGzipReader(file, opts = {}) {
   function segment(index) {
     check(index === next && index < manifest.segments.length, 'segment order ' + index);
     const row = manifest.segments[index], source = index ? L.segmentPath(file, index) : file;
-    const packed = readExact(source, row.gzipBytes);
+    const store = require('./snapshot-gzip-store.cjs');
+    const packed = store.isStored(source) ? store.readPacked(source, row.gzipBytes) : readExact(source, row.gzipBytes);
     check(sha(packed) === row.gzipSha256, 'compressed digest ' + index);
     // gunzip accepts concatenated members and validates their trailers. Its
     // output limit is the exact declared size, bounded above before any read.

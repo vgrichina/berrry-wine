@@ -1245,6 +1245,7 @@
           (i32.and (i32.eqz (global.get $win16_dde_users))
                    (i32.eqz (call $dpn_pumps_here))))
       (then (return)))
+    (call $vsock_lookup_pump)
     (call $vsock_pump_now))
 
   ;; The pump without the "does this process use the wire at all" gate. An
@@ -2742,11 +2743,38 @@
   (global $vsock_sel_waiting (mut i32) (i32.const 0))
   (global $vsock_sel_deadline (mut i32) (i32.const 0))
 
+  ;; Check every member before readiness can rewrite any of the caller's sets.
+  ;; This also runs on a parked call's retry: a closed socket cannot leave
+  ;; select waiting forever for readiness on an entry that no longer exists.
+  (func $vsock_set_has_invalid_socket (param $set_ga i32) (result i32)
+    (local $wa i32) (local $count i32) (local $i i32)
+    (if (i32.eqz (local.get $set_ga)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w (local.get $set_ga)))
+    (local.set $count (i32.load (local.get $wa)))
+    (if (i32.gt_u (local.get $count) (i32.const 64)) (then (local.set $count (i32.const 64))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (if (i32.lt_s (call $vsock_index (i32.load
+          (i32.add (local.get $wa) (i32.add (i32.const 4) (i32.shl (local.get $i) (i32.const 2))))))
+          (i32.const 0))
+        (then (return (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
   (func $handle_select (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
                        (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $total i32) (local $ms i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
     (call $vsock_pump)
+    (if (i32.or (call $vsock_set_has_invalid_socket (local.get $arg1))
+          (i32.or (call $vsock_set_has_invalid_socket (local.get $arg2))
+                  (call $vsock_set_has_invalid_socket (local.get $arg3))))
+      (then
+        (global.set $vsock_sel_waiting (i32.const 0))
+        (call $vsock_set_error (i32.const 10038)) ;; WSAENOTSOCK
+        (i32.store (global.get $reg_base) (i32.const -1))
+        (return)))
     (local.set $total (call $vsock_filter_set (local.get $arg1) (i32.const 0) (i32.const 0)))
     (local.set $total (i32.add (local.get $total)
       (call $vsock_filter_set (local.get $arg2) (i32.const 1) (i32.const 0))))
@@ -3317,14 +3345,11 @@
                               (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ip i32) (local $base i32) (local $base_wa i32) (local $i i32) (local $ch i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-    (local.set $ip (call $vsock_parse_ipv4 (local.get $arg0)))
+    (local.set $ip (call $vsock_resolve_name (local.get $arg0)))
     ;; Our own name resolves to our room address. Without this the
     ;; gethostname/gethostbyname pair an app uses to find its own address
     ;; fails, and the app reports 0.0.0.0 rather than the address anyone
     ;; could actually reach it on.
-    (if (i32.and (i32.lt_s (local.get $ip) (i32.const 0))
-                 (call $vsock_is_own_name (local.get $arg0)))
-      (then (local.set $ip (global.get $vsock_local_ip))))
     (if (i32.lt_s (local.get $ip) (i32.const 0))
       (then
         (call $vsock_set_error (i32.const 11001))          ;; WSAHOST_NOT_FOUND
@@ -3473,6 +3498,185 @@
   ;; on its main thread, accepts on its network thread, and never heard
   ;; FD_READ for the client's first packet. Returns a guest address.
   (global $VSOCK_ASYNC_REC i32 (i32.const 12))
+  ;; The same process-owned allocation also holds a sequence and sixteen
+  ;; pending hostname requests. No JS promise, host DNS or guest callback.
+  ;; +1536 sequence, +1540 pending count, +1544 sixteen 288-byte requests.
+  (global $VSOCK_ASYNC_SIZE i32 (i32.const 6152))
+
+  (layout WSAHostRequest
+    (field handle i32) (field hwnd i32) (field msg i32)
+    (field buffer i32) (field capacity i32) (field error i32)
+    (field length i32) (field reserved i32) (field name i32 64))
+
+  (func $vsock_resolve_name (param $name i32) (result i32)
+    (local $ip i32)
+    (local.set $ip (call $vsock_parse_ipv4 (local.get $name)))
+    (if (i32.and (i32.lt_s (local.get $ip) (i32.const 0))
+                 (call $vsock_is_own_name (local.get $name)))
+      (then (local.set $ip (global.get $vsock_local_ip))))
+    (local.get $ip))
+
+  (func $vsock_lookup_rec (param $base i32) (param $index i32) (result i32)
+    (call $g2w (i32.add (local.get $base)
+      (i32.add (i32.const 1544) (i32.mul (local.get $index) (i32.const 288))))))
+
+  ;; Called only under LOCK_SOCKET. Count lets ordinary socket pumps skip an
+  ;; empty request tail, including games that only use WSAAsyncSelect.
+  (func $vsock_lookup_release (param $base i32) (param $r i32)
+    (store.field WSAHostRequest handle (local.get $r) (i32.const 0))
+    (drop (i32.atomic.rmw.sub (call $g2w (i32.add (local.get $base) (i32.const 1540))) (i32.const 1))))
+
+  ;; Microsoft winsock.h: HWND, UINT, LPCSTR, char*, int; HANDLE result.
+  ;; A nonzero handle admits the operation, not its eventual lookup result.
+  (func $handle_WSAAsyncGetHostByName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $base i32) (local $i i32) (local $r i32) (local $seq i32)
+    (local $n i32) (local $ch i32) (local $error i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED))) (then
+      (call $vsock_set_error (i32.const 10093)) (return)))
+    (if (i32.eqz (call $vsock_async_rec (i32.const 0))) (then
+      (call $vsock_set_error (i32.const 10035)) (return))) ;; WSAEWOULDBLOCK
+    (local.set $base (i32.atomic.load (global.get $VSOCK_ASYNC_SHARED)))
+    (call $lock_acquire (global.get $LOCK_SOCKET))
+    (block $full (loop $find
+      (br_if $full (i32.ge_u (local.get $i) (i32.const 16)))
+      (local.set $r (call $vsock_lookup_rec (local.get $base) (local.get $i)))
+      (if (i32.eqz (load.field WSAHostRequest handle (local.get $r))) (then
+        (local.set $seq (call $gl32 (i32.add (local.get $base) (i32.const 1536))))
+        ;; Never recycle a handle while its completion may still be queued.
+        (br_if $full (i32.ge_u (local.get $seq) (i32.const 0xFFFFFF)))
+        (local.set $seq (i32.add (local.get $seq) (i32.const 1)))
+        (call $gs32 (i32.add (local.get $base) (i32.const 1536)) (local.get $seq))
+        (store.field WSAHostRequest hwnd (local.get $r) (local.get $arg0))
+        (store.field WSAHostRequest msg (local.get $r) (local.get $arg1))
+        (store.field WSAHostRequest buffer (local.get $r) (local.get $arg3))
+        (store.field WSAHostRequest capacity (local.get $r) (local.get $arg4))
+        ;; Copy the query now; later completion never retains the caller's
+        ;; input pointer. Validate every byte, including the terminating NUL.
+        (local.set $error (i32.const 10014))
+        (block $bad_name (loop $copy
+          (br_if $bad_name (i32.ge_u (local.get $n) (i32.const 256)))
+          (br_if $bad_name (i32.eqz (call $vsock_catalog_span_valid
+            (i32.add (local.get $arg2) (local.get $n)) (i32.const 1))))
+          (br_if $bad_name (call $ptr_range_access_bad
+            (i32.add (local.get $arg2) (local.get $n)) (i32.const 1) (i32.const 0)))
+          (local.set $ch (call $gl8 (i32.add (local.get $arg2) (local.get $n))))
+          (i32.store8 (i32.add (local.get $r) (i32.add (i32.const 32) (local.get $n))) (local.get $ch))
+          (if (i32.eqz (local.get $ch)) (then
+            (local.set $error (i32.const 0)) (br $bad_name)))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))
+          (br $copy)))
+        (if (i32.eq (local.get $n) (i32.const 256)) (then
+          (local.set $error (i32.const 11001)))) ;; exceeds hostname limit
+        (store.field WSAHostRequest length (local.get $r) (local.get $n))
+        (store.field WSAHostRequest error (local.get $r) (local.get $error))
+        (local.set $seq (i32.or (local.get $seq) (i32.const 0x54000000)))
+        (store.field WSAHostRequest handle (local.get $r) (local.get $seq))
+        (drop (i32.atomic.rmw.add (call $g2w (i32.add (local.get $base) (i32.const 1540))) (i32.const 1)))
+        (call $lock_release (global.get $LOCK_SOCKET))
+        (i32.store (global.get $reg_base) (local.get $seq)) (return)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $find)))
+    (call $lock_release (global.get $LOCK_SOCKET))
+    (call $vsock_set_error (i32.const 10035)))
+
+  (func $vsock_lookup_cancel (param $handle i32) (param $all i32) (result i32)
+    (local $base i32) (local $i i32) (local $r i32) (local $found i32)
+    (local.set $base (i32.atomic.load (global.get $VSOCK_ASYNC_SHARED)))
+    (if (i32.eqz (local.get $base)) (then (return (i32.const 0))))
+    (call $lock_acquire (global.get $LOCK_SOCKET))
+    (loop $scan
+      (local.set $r (call $vsock_lookup_rec (local.get $base) (local.get $i)))
+      (if (i32.and (i32.ne (load.field WSAHostRequest handle (local.get $r)) (i32.const 0))
+            (i32.or (local.get $all)
+              (i32.eq (load.field WSAHostRequest handle (local.get $r)) (local.get $handle))))
+        (then (call $vsock_lookup_release (local.get $base) (local.get $r))
+          (local.set $found (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $scan (i32.lt_u (local.get $i) (i32.const 16))))
+    (call $lock_release (global.get $LOCK_SOCKET))
+    (local.get $found))
+
+  (func $handle_WSACancelAsyncRequest (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+    (i32.store (global.get $reg_base) (i32.const -1))
+    (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED))) (then
+      (call $vsock_set_error (i32.const 10093)) (return)))
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+          (call $vsock_lookup_cancel (local.get $arg0) (i32.const 0)))
+      (then (i32.store (global.get $reg_base) (i32.const 0)))
+      (else (call $vsock_set_error (i32.const 10022))))) ;; WSAEINVAL
+
+  (func $vsock_lookup_pump
+    (local $base i32) (local $i i32) (local $r i32) (local $h i32)
+    (local $hwnd i32) (local $tid i32) (local $error i32) (local $ip i32)
+    (local $buf i32) (local $wa i32) (local $n i32) (local $size i32) (local $ok i32)
+    (local.set $base (i32.atomic.load (global.get $VSOCK_ASYNC_SHARED)))
+    (if (i32.eqz (local.get $base)) (then (return)))
+    (if (i32.eqz (i32.atomic.load (call $g2w (i32.add (local.get $base) (i32.const 1540)))))
+      (then (return)))
+    (call $lock_acquire (global.get $LOCK_SOCKET))
+    (loop $scan
+      (local.set $r (call $vsock_lookup_rec (local.get $base) (local.get $i)))
+      (local.set $h (load.field WSAHostRequest handle (local.get $r)))
+      (block $next
+        (br_if $next (i32.eqz (local.get $h)))
+        ;; Final WSACleanup cancels silently. A destroyed window cannot be
+        ;; notified and must not keep a buffer lease alive indefinitely.
+        (local.set $hwnd (load.field WSAHostRequest hwnd (local.get $r)))
+        (local.set $tid (call $wnd_get_thread (local.get $hwnd)))
+        (if (i32.or (i32.eqz (local.get $tid))
+              (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED))))
+          (then (call $vsock_lookup_release (local.get $base) (local.get $r)) (br $next)))
+        (local.set $error (load.field WSAHostRequest error (local.get $r)))
+        (local.set $size (i32.const 0))
+        (local.set $n (load.field WSAHostRequest length (local.get $r)))
+        (block $result
+          (br_if $result (local.get $error))
+          (local.set $ip (call $vsock_resolve_name
+            (call $w2g (i32.add (local.get $r) (i32.const 32)))))
+          (local.set $error (i32.const 11001))
+          (br_if $result (i32.lt_s (local.get $ip) (i32.const 0)))
+          (local.set $size (i32.add (i32.const 33) (local.get $n)))
+          (local.set $error (i32.const 10055))
+          (br_if $result (i32.lt_s (load.field WSAHostRequest capacity (local.get $r)) (local.get $size)))
+          (local.set $buf (load.field WSAHostRequest buffer (local.get $r)))
+          (local.set $error (i32.const 10014))
+          (br_if $result (i32.eqz (call $vsock_catalog_span_valid (local.get $buf)
+            (load.field WSAHostRequest capacity (local.get $r)))))
+          (br_if $result (call $ptr_range_access_bad (local.get $buf)
+            (load.field WSAHostRequest capacity (local.get $r)) (i32.const 1)))
+          (local.set $wa (call $g2w (local.get $buf)))
+          ;; All hostent pointers name the caller's buffer, including the
+          ;; empty alias list and both NULL terminators. in_addr is big endian.
+          (i32.store (local.get $wa) (i32.add (local.get $buf) (i32.const 32)))
+          (i32.store offset=4 (local.get $wa) (i32.add (local.get $buf) (i32.const 16)))
+          (i32.store16 offset=8 (local.get $wa) (i32.const 2))
+          (i32.store16 offset=10 (local.get $wa) (i32.const 4))
+          (i32.store offset=12 (local.get $wa) (i32.add (local.get $buf) (i32.const 20)))
+          (i32.store offset=16 (local.get $wa) (i32.const 0))
+          (i32.store offset=20 (local.get $wa) (i32.add (local.get $buf) (i32.const 28)))
+          (i32.store offset=24 (local.get $wa) (i32.const 0))
+          (i32.store offset=28 (local.get $wa) (call $bswap32 (local.get $ip)))
+          (memory.copy (i32.add (local.get $wa) (i32.const 32))
+            (i32.add (local.get $r) (i32.const 32)) (i32.add (local.get $n) (i32.const 1)))
+          (local.set $error (i32.const 0)))
+        (local.set $ok
+          (if (result i32) (i32.ne (local.get $tid) (global.get $current_thread_id))
+            (then (call $shared_post_queue_enqueue (local.get $hwnd)
+              (load.field WSAHostRequest msg (local.get $r)) (local.get $h)
+              (i32.or (i32.shl (local.get $error) (i32.const 16)) (local.get $size))))
+            (else (call $post_queue_push (local.get $hwnd)
+              (load.field WSAHostRequest msg (local.get $r)) (local.get $h)
+              (i32.or (i32.shl (local.get $error) (i32.const 16)) (local.get $size))))))
+        ;; A full queue is retried by the next ordinary pump; no lost success.
+        (if (local.get $ok) (then
+          (call $vsock_lookup_release (local.get $base) (local.get $r)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $scan (i32.lt_u (local.get $i) (i32.const 16))))
+    (call $lock_release (global.get $LOCK_SOCKET)))
 
   (func $vsock_async_rec (param $idx i32) (result i32)
     (local $i i32) (local $base i32) (local $won i32)
@@ -3480,12 +3684,10 @@
     (local.set $base (i32.atomic.load (global.get $VSOCK_ASYNC_SHARED)))
     (if (i32.eqz (local.get $base))
       (then
-        (local.set $base (call $heap_alloc
-          (i32.mul (global.get $VSOCK_MAX) (global.get $VSOCK_ASYNC_REC))))
+        (local.set $base (call $heap_alloc (global.get $VSOCK_ASYNC_SIZE)))
         (if (i32.eqz (local.get $base)) (then (return (i32.const 0))))
         (block $zdone (loop $z
-          (br_if $zdone (i32.ge_u (local.get $i)
-            (i32.mul (global.get $VSOCK_MAX) (global.get $VSOCK_ASYNC_REC))))
+          (br_if $zdone (i32.ge_u (local.get $i) (global.get $VSOCK_ASYNC_SIZE)))
           (call $gs32 (i32.add (local.get $base) (local.get $i)) (i32.const 0))
           (local.set $i (i32.add (local.get $i) (i32.const 4)))
           (br $z)))
@@ -3822,6 +4024,7 @@
       (br $retry)))
     (if (i32.eq (local.get $count) (i32.const 1))
       (then
+        (drop (call $vsock_lookup_cancel (i32.const 0) (i32.const 1)))
         (local.set $i (i32.const 0))
         (block $done (loop $scan
           (br_if $done (i32.ge_u (local.get $i) (global.get $VSOCK_MAX)))

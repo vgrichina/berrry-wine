@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "d810b3086e4e873bdaab196da66a89f17199683733192d57374734e7857f0084",
+      "sha256": "99c96ee39a06d68089ccabba4d6b9a810e08e7015d74fb4c1c9f9d4cc7155274",
+      "reason": "Broadcast FFE8 retains an invocation-owned 24-byte guest stack frame containing snapshot, count, cursor and message arguments above the six-byte FAR continuation. Advance before callback entry; nested broadcasts retain independent frames. Snapshot HWND generations prevent delivery to destroyed/replaced identities. Completion frees snapshot and pops 24 bytes before resume. No new EIP write or nonlocal API. Real NE regression covers synchronous initiate/ACK and nested broadcast Pascal stack restoration; broader ownership remains pending."
+    }
+  ]
+}

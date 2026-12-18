@@ -297,11 +297,11 @@ reruns after the two manifest fixes below).
 | App id | Game | Author | Runner | Licence | Size (zip) | Result (50 s headless) |
 |---|---|---|---|---|---|---|
 | `eightbit_killer_gm7` | 8bit Killer 1.2 (2008) | Locomalito | GM7.0 | CC BY-NC-ND 4.0 | 16.3 MB | intro: story text ("This is the story of their final mission") |
-| `iji_gm7` | Iji 1.7.2 (2008/2022) | Daniel Remar | GM7.0 | freeware, no bundling/sale | 46.8 MB | loading screen at 8.8K batches, no error; needs `bigMemory` |
+| `iji_gm7` | Iji 1.7.2 (2008/2022) | Daniel Remar | GM7.0 | freeware, no bundling/sale | 46.8 MB | loading screen at 8.8K batches, no error; needs `bigMemory`. Loading really ends at ~56.5K batches (about 5 min on a box) and needs `--headless-gl` for its D3D8 device: see "Unblocking Hydorah, Verminest, Iji" |
 | `viriax_gm8` | Viriax (2011) | Locomalito | GM8.0 | CC BY-NC-ND 4.0 | 2.7 MB | title screen |
 | `efmb_gm81` | Endless Forms Most Beautiful (2012) | Locomalito (remake of Dave Hughes) | GM8.1 | CC BY-NC-ND 4.0 | 24.2 MB | title attract ("Press Enter", bonus-item page) |
-| `hydorah_gm81` | Hydorah 1.1 (2010) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 86.3 MB | blocked: an extension DLL loaded after `saudio.dll` never returns from its initializer (`DLL initializer did not return: module=0x11eb000`, halt 2) at batch ~10045 |
-| `verminest_gm81` | They Came from Verminest (2012) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 21.2 MB | blocked: `UNIMPLEMENTED API: <ord>` (unresolved KERNEL32#18) at batch 5608, a COM vtable call `call [eax+0x54]` at 0x512772 |
+| `hydorah_gm81` | Hydorah 1.1 (2010) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 86.3 MB | was blocked at batch ~10045 (`DLL initializer did not return`); fixed 2026-12-15, plays: see "Unblocking Hydorah, Verminest, Iji" below |
+| `verminest_gm81` | They Came from Verminest (2012) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 21.2 MB | was blocked at batch 5608 on `<ord>`, really `IDirectSoundBuffer8::SetFX`; fixed 2026-12-15, plays: see below |
 | `verminian_trap_gms1` | Verminian Trap (2013) | Locomalito | GMS 1.x (bc 13) | CC BY-NC-ND 4.0 | 4.0 MB | title screen |
 | `gaurodan_gms1` | Gaurodan (2013 build, 2014) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 31.3 MB | intro cutscene (news report) |
 | `maldita_castilla_gms1` | Maldita Castilla (2015 cabinet build) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 48.5 MB | intro story (Moura panel) |
@@ -323,8 +323,92 @@ Two manifest fixes found on the way:
 
 Throughput note, not a measurement: the Delphi runners ran 43-193 batches/s
 at `--batch-size=100000`, the GMS1 runners 12-25, during loading/title.
-Not checked yet: input into gameplay for any of these; Hydorah's DLL name
-(extracted to temp by the GM8.1 extension loader); KERNEL32#18's caller.
+Not checked yet: input into gameplay for most of these. Hydorah's DLL and
+KERNEL32#18 are answered in the next section.
+
+## Unblocking Hydorah, Verminest, Iji (2026-12-15, run 20261215-gm-unblock)
+
+Evidence: `scratch/runs/20261215-gm-unblock/` (logs, PNGs, `result.json`).
+Headless throughput figures below are laptop smoke numbers, not
+measurements.
+
+**Verminest: "KERNEL32#18" was a COM method.** Win98 KERNEL32 ordinal 18 is
+`GetProcessDword`; Verminest imports it but never calls it. The crash
+message listed every unresolved ordinal import because COM methods dispatch
+through the same `<ord>` name. The call at 0x512772, `call [eax+0x54]`, is
+`IDirectSoundBuffer8::SetFX` on a DirectMusic audiopath buffer. GM8.1's
+`sound_effect_set` (exe 0x5124e8) calls it for every sound at load, with
+mask bits 1 chorus, 2 echo, 4 flanger, 8 gargle, 0x10 Waves reverb,
+0x20 compressor, 0x40 ParamEq. Fixes:
+
+- `crash_unimplemented` on `<ord>` now prints `dispatched as: NAME (api #id)`
+  (new export `get_ord_api_id`), so COM methods are named.
+- SetFX is implemented (`src/09a7m-directmusic.wat`). It handles the nine
+  standard DSFX GUIDs and stores the chain on the audiopath. The host
+  (`voice_set_fx`, `lib/host-audio.js`) splices one Web Audio stage per
+  effect, at DSFX default parameters, between the voice gain and its panner.
+  Snapshots keep the chain. Tests: `test/test-directmusic-wave-segments.js`,
+  `test/test-dsfx-voice-chain.js`.
+
+Result: title, then "START" stage, then the ship moves and fires (left + Z),
+at about 17.5K batches.
+
+**Hydorah: `saudio.dll` carries its relocation table twice.** The GM8.1
+extension loader writes `saudio.dll` (MinGW, preferred base 0x6a380000,
+19 exports) to `C:\windows\temp\gm_ttt_*\temp434\` and loads it. Its
+`.reloc` holds the same four blocks twice (0x2c0 bytes, 157 unique fixups,
+each listed twice). Windows maps the DLL at its free preferred base and never
+applies the table. We always rebase, so the delta was added twice. The
+constructor list at +0x3180 then pointed into nothing, and
+`DllMainCRTStartup` returned to EIP 0 with the wrong ESP.
+
+Fix: `$process_relocations` applies a byte-identical repeated block once
+(`$reloc_block_repeats`; test in `test/test-pe-section-bounds.js`).
+
+The next stop was a DirectMusic WAVE segment in MS-ADPCM (tag 2, 44.1 kHz
+mono, nBlockAlign 1024). `$dm_wave_record` now decodes MS-ADPCM and IMA ADPCM
+to 16-bit PCM through the ACM codecs' block decoders (`$dm_wave_adpcm`).
+Other compressed tags still crash.
+
+Result: loading bar, then the title "PRESS ENTER" at about 20K batches, then
+the menu, the Gate 08 launch cutscene, and gameplay ("OUTER WALL", the ship
+steered down). A title snapshot saved at batch 19800 makes reruns quick.
+
+**Iji: slow, not stuck.** The run was measured on a Boat box, alone (two
+2.4 GB iji runs on the 8 GB box get one OOM-killed), with `--batch-size=100000`.
+Loading ends at batch ~56.5K, about 5.3 min at 177-181 batches/s. Every
+batch before that spends its full block budget, and VirtualAlloc commits keep
+growing, so the game is working, not waiting.
+
+Most of the load time is GML compile-time identifier classification:
+0x51e18c, called once per identifier, asks several "find resource by name"
+functions in turn (0x4b1324 objects, 0x4a83a8, 0x4a9424, 0x48b7xx, 0x52cf5x,
+...). Each one walks every slot of its table with a `LStrCmp` (0x4053b4) and
+does not stop at the first match. That makes loading O(identifiers × resources).
+The Delphi memory manager (0x401cxx, 0x402xxx) is the other hot spot. The
+Delphi fold covers neither `LStrCmp` nor these loops. A fold for this
+"find by name" idiom is the obvious speed-up, but it is not done here.
+
+At the 50 s cap the game was only part-way through that load. Once loading
+finished, a run without `--headless-gl` ended on "Failed to initialize
+drawing surfaces". The cause is `IDirect3D8::CreateDevice` (0x4a3aea and
+0x4a3b1b, `call [eax+0x3c]` on the IDirect3D8 at [0x587a60]): it fails when
+no GL executor is open (`[d3d9-gps] opens=1 dead=1`). That is the CLI
+environment, not a bug. With `--headless-gl` the device comes up, and the
+"Press Enter to run Iji in fullscreen mode / Escape for windowed" screen
+appears at batch ~57.5K (`iji/ijg-60000.png`).
+
+Route to gameplay, from a snapshot saved at batch 58000 on that screen
+(`--snapshot-save=58000+4000:iji-choice.wasnap`; 903 MB, so it stays on the
+box). Escape (windowed) at 58200 gives the main menu (`ijk-59000`). Enter at
+60010 gives Select Difficulty (`ijk-60500`), and Enter at 61010 picks Normal
+and starts the intro dialogue. Enter every 250 batches from 62010 to 76000
+plays the dialogue through to the first sector (`ijn-77000`, HUD, shotgun).
+Right held 77000-78200 walks Iji to the next room, where the "Press Z to
+kick" tutorial text shows (`ijn-78000`). Left held 78300-79000 walks her back
+(`ijn-79000`). Box throughput from the snapshot was 346-422 batches/s
+(smoke, not a measurement).
+
 
 ## Seven-game GM desktop sweep (2026-12-14, run 20261214T2255Z-gm-sweep)
 
@@ -436,11 +520,13 @@ the GMS1.4 HD port is the slow one.
     A thread's locale changes only by its own SetThreadLocale, which drops the
     entry (lib/guest-rpc.js). Box Chrome: 16048 -> 1 sync calls in 30 s,
     rpcWait 4.8 -> 3.8 s.
-  - Open: reg_open_key of the missing HKCU\Control Panel\International from
+  - reg_open_key of the missing HKCU\Control Panel\International from
     `$locale_read_override` (src/09a0-handlers-base.wat) on every
-    LOCALE_SDECIMAL/STHOUSAND query. An exact cache needs a registry write
-    generation that the page publishes to Workers (other threads and
-    processes can create the key).
+    LOCALE_SDECIMAL/STHOUSAND query is now answered in the Worker while the
+    page's registry/INI store write generation (SLOT.REG_GEN, bumped by every
+    store write from any thread, process or tab) has not moved. Box Chrome
+    gameplay: 242.8 -> 0 calls/s, main Worker rpcWait 121 -> 32 ms/s
+    ([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
 - The owner's "low fps" report came while the laptop was at load 50-120. On
   the box the game keeps ~28-30 fps.
 - Quiet-laptop browser check (2026-12-14, run 20261215-browser-pass,

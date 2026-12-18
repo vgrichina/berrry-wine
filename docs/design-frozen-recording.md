@@ -174,7 +174,47 @@ node tools/frozen-video.js recordings/<session> --out=clip.mp4
 wall clock and `lib/recorder.js` is the right tool there. `GET /api/agent`
 documents all of this as plain text, so a handoff need only carry the link.
 
-### Headless CLI recording
+### Headless CLI recording at guest presents
+
+Use a cooperative frozen session with the service clock when the game can
+present several times per CPU batch or need many batches for a single draw.
+
+```sh
+node test/run.js --app=heroes3_demo --screen=800x600 --control=8926 --frozen \
+  --clock=service --cpu-blocks-per-second=50000000 --batch-size=150000 \
+  --quiet-api --quiet-blocks
+# In another shell, after driving the game to the desired starting point
+node tools/ctl.js -s :8926 record on adventure.mp4 --present --scale=2
+node tools/ctl.js -s :8926 step 100
+node tools/ctl.js -s :8926 record status
+node tools/ctl.js -s :8926 record off
+```
+
+The equivalent pipe command is
+`{"action":"record","mode":"on","timing":"present","name":"adventure.mp4","scale":2}`.
+The service clock charges retired blocks and advances through idle waits.
+The CPU rate sets the cost of guest work. The batch size controls how
+often the scheduler regains control. To tune the rate without changing the
+current guest timestamp, send `{"action":"cpu-rate","rate":50000000}`.
+
+The recorder captures the initial screen and synchronously saves a PNG at
+each guest presentation, including repeated images. CPU DirectDraw uses
+the primary present event (kind 5). Other frontends use the host frame
+callback, which is a flush proxy for GDI. This is a count of submissions,
+not a distinct-image count. The status field `presents` excludes the initial
+screen and the terminal repeat used to hold the last image. Presentations
+with the same guest millisecond occupy adjacent 0.1 ms slots. The next
+available guest timestamp restores the original timeline. A burst at
+stop can extend the final hold by a fraction of a millisecond per image.
+Allow temporary
+disk space for the PNGs until `record off` encodes the variable-rate MP4.
+Do not combine this mode with `--every`, worker threads or a batch clock.
+Use `-fps_mode passthrough` when extracting every frame with ffmpeg. The
+10,000 Hz timestamp grid can otherwise lead to thousands of duplicates.
+For a fixed-rate preview, explicitly select an output cadence with
+`-vf fps=60`.
+
+### Headless CLI recording at fixed intervals
 
 The direct CLI control channel supports the same play shape without a browser:
 

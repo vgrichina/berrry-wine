@@ -229,3 +229,5 @@ eval before launch. Three holds per arm, alternated, load 4-9.
   path no longer reads back. It needs a browser visual check.
 - **The generic CALL/RET and indirect-call levers** for the 56% of threaded
   instructions on the no-verdict path. That work belongs to spel-generic.
+
+2026-12-15 D3D vs GL: D3DDrv's extra brightness is authentic. D3DDrv sets a `pow(x, 0.8)` gamma ramp for Brightness 0.5, and 348 OpenGlDrv has no gamma code. From boot over 600..1200, D3D costs +2.9% instructions per frame (the snapshot window above gave −5.4%), so the two drivers cost about the same. Per-call and per-draw overheads that are ours, with proposals: [d3d-gl-discrepancy-20261215.md](d3d-gl-discrepancy-20261215.md).

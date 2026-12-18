@@ -130,8 +130,11 @@ function fixture(module, pid) {
     // A clobbered root therefore resolves against cwd for that final lookup.
     const refreshed = !ex && arg[0] && (['root-1', 'root-2', 'root-3', 'page-root-1'].includes(overlap)) && arg[overlap === 'page-root-1' ? 1 : Number(overlap.slice(5))];
     const total = refreshed ? BigInt(blocks) : BigInt(count);
-    const values = ex ? (cd ? [0n, BigInt(count) * 2048n, 0n] : [1073737728n, 2147479552n, 1073737728n]) :
-      (cd ? [1n, 2048n, 0n, total] : [8n, 512n, 262143n, 524287n]);
+    // The one-byte fixture consumes a cluster when its drive is changed to
+    // fixed media below. The other authored fixed drives contain no files.
+    const fixedFree = 524287n - (!(nulls & 1) && rootText.toLowerCase().startsWith(drive + ':') ? 1n : 0n);
+    const values = ex ? (cd ? [0n, BigInt(count) * 2048n, 0n] : [fixedFree * 4096n, 2147479552n, fixedFree * 4096n]) :
+      (cd ? [1n, 2048n, 0n, total] : [8n, 512n, fixedFree, 524287n]);
     if (!error) values.forEach((v, i) => { if (arg[i + 1]) write(arg[i + 1], v, ex ? 8 : 4); });
     for (const l of lanes) mem.fill(0xd3, l.spacer, l.spacer + 256);
     put(t, neighbor, Buffer.alloc(64, 0xb5));

@@ -651,3 +651,5 @@ PIDs. The owned browser profile is removed and both emulator slots are released.
 The run-local audit verifies media/source recovery, completion frontiers and
 closure. No new build, performance, replay or gameplay claim is made. Boat box
 ID/state/expiry/create/delete/stop receipt are all null.
+
+2026-12-17: [7428 production nested publisher/getter proof](../perf/civ2-nested-scan-corpus-7428-20261217.md) reproduces 598 full-memory scans per bounded publication and a causal alias-sync RED/GREEN. Binary effects leave callback/shared-producer coverage unproved; no runtime repair, fresh branch-clock capture or perf corpus promotion. Parent OPEN; 6276/6296 failed scopes preserved.

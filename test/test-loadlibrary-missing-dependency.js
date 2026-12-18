@@ -109,8 +109,9 @@ const world = makePe([
   { dll: 'IMAGEHLP.dll', names: ['StackWalk', 'SymInitialize'] },
 ]);
 r = walk(world, apiKnown, {});
-assert.deepStrictEqual(r, { deps: [], asked: [] },
-  'an unemulated Windows system DLL binds to the stubs instead of failing the load');
+assert.deepStrictEqual(r,
+  { deps: [{ fileName: 'imagehlp.dll', bytes: null, fatal: false }], asked: ['imagehlp.dll'] },
+  'request the native symbol engine, keeping an absent Windows system dependency nonfatal');
 assert.strictEqual(isWindowsSystemDll('IMAGEHLP.dll'), true);
 assert.strictEqual(isWindowsSystemDll('winspool.drv'), true);
 assert.strictEqual(isWindowsSystemDll('redline.dll'), false);

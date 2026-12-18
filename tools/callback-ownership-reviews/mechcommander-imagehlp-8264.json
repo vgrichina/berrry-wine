@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a0-handlers-base.wat",
+      "name": "$handle_LoadLibraryA",
+      "baseSHA256": "d2dda843e9101ac3badb2432f2ee6d3a269f5fda59e872bf8c1aad2adca1b404",
+      "sha256": "b4b58e80f2d73985404f9e704fa0b56ef80f51d25df014e937a2b09b39d10e09",
+      "reason": "Reject a missing qualified private DLL before basename/catalog aliases can request native mapping. IMAGEHLP native policy uses the existing yield-5 loader, DllMain transaction and original stdcall settlement. The new rejection synchronously writes NULL/ERROR_MOD_NOT_FOUND and consumes the original return/name frame once; it creates no guest callback, continuation, worker or retained context. No successful-load yield, EIP publication or lifetime changes. Covered by builtin/native/startup/missing-path execution-policy controls."
+    }
+  ]
+}

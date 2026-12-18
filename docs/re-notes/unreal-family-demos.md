@@ -3099,3 +3099,8 @@ base 953.403G: Mode A **-2.70%**, Mode B (`--x87-double`) -2.81%, null
 `scratch/runs/20261213T2040Z-x87-compact/`.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): ut348_demo (args "DM-MorpheusDEMO -window" set by eval before launch): median 30.0 fps, p10 19.1; guest 31.8 ms/present, main saturated 974 ms/s, other threads 1986 ms/s. Real-time engine. Borderline for desktop (p10).
+
+
+## UT348 fresh Tier A D3D and GL (2026-12-16, TIER-A-UT3486908)
+
+Fresh current-source software580+620 and600+600 A/C/R pass for both renderers; respective accepted END PNGs match byte for byte. D3D reproduces the accepted death camera and GL the accepted live world/HUD. Separately fresh NULL CPU route qualification: d3d UNQUALIFIED; gl UNQUALIFIED. No policy/performance or D3D texture adoption. [Per-game result](ut348-tier-a-fresh-6908-20261216.md) and [recovery](../perf/recipes/ut348_demo/tier-a-6908/README.md) retain concrete strict/source/custody findings.

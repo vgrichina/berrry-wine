@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09c3a-dialog-runtime.wat",
+      "name": "$modal_native_key",
+      "baseSHA256": "2755c628b9cc138f55c88758d940a0e47d14876b980071c2012d53fbb4e54174",
+      "sha256": "f84d6d6e974effe08bbee24929db38cdc0c4aec60d5dcf4e335c306c0594760b",
+      "reason": "Mouse input may target a hit native child before it gains focus; keyboard input still requires current focus. Same owning modal actor, live window generation, target thread, native wndproc, input token, invocation/root/depth/epoch and retained API continuation checks. Native BUTTON takes focus and completes MessageBox on matching release. No callback lifetime or general ownership claim changed."
+    }
+  ]
+}

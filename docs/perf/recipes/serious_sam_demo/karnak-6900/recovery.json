@@ -1,0 +1,615 @@
+{
+  "schemaVersion": 1,
+  "kind": "immutable-perf-suite-recovery",
+  "author": "SeriousSamCPU6900",
+  "authorRun": "scratch/runs/serious-sam-cpu-20261216T6900",
+  "canonicalEntry": "scratch/perf-suite/serious_sam_demo/karnak-6900-20261216/suite/serious_sam_demo",
+  "sourceHead": "ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c",
+  "outcome": {
+    "status": "qualified",
+    "at": "2026-12-16T16:49:49.870Z",
+    "summary": "The sole exact MAG/min integer predicate `(flags & 97) == 33` passes all fresh current-source semantic gates and three interleaved C/V/exact-byte-identical-null repetitions. Median instructions:u are C 571418674912, V 570550455541, N 571431222454: 0.151941021% fewer instructions, absolute null shift 0.002195858%; C/V/N spreads 0.005464321%/0.004926986%/0.002271558%. Every V sample beats every C and null sample. Actual measured Node24 Liftoff/TurboFan images pass the nine-process review; optimized V8/SpiderMonkey captures also match the intended predicate. Full current C/V/null END/512MiB/raw-global/GHASH/native HOST/API/GPS/PNG/blocks/presents checks pass, as do the fresh 16,110-crossing full-memory and 99-FP finite-word proofs, literal/fault/old-cost-RED/new-GREEN tests, existing GL/x87 callers and Node24 flock build. Original case376 remains unchanged in both modes. Actual USER+SYS medians C/V/N are 33147889 us/34689234 us/32564120 us with large spreads; they do not establish CPU-time or browser-FPS improvement. Own box bx_p766pyc6 is verified archived after unique SHA backcopy, and its independent watchdog has actually joined.",
+    "earnedProofs": [
+      "fresh-control-summary.json",
+      "compiled-control-proof.json",
+      "fresh-recipe-proof.json",
+      "fresh-recipe-validation-proof.json",
+      "snapshot-verify/verdict.json",
+      "strict-full/verdict.json",
+      "full-boundary-variant/qualification.json",
+      "raw-fp-calibration/verdict.json",
+      "host-current-arms.json",
+      "focused-pass.json",
+      "original-callers-proof.json",
+      "caller-suite-v2-pass.json",
+      "full-build-proof.json",
+      "fresh-census-proof.json",
+      "native-comparison.json",
+      "ops-native-environment-before.json",
+      "ops-native-environment-after.json",
+      "measured-native-review.json",
+      "acceptance.json",
+      "quiet/quiet-proof.json",
+      "quiet/stop-receipt.json",
+      "quiet/quiet-custodian-closure.json",
+      "preallocation-source-barrier.json",
+      "pre-adoption-source-equivalence.json",
+      "selection.json",
+      "production-adoption.json",
+      "final-immutable-rehash-v3.json"
+    ],
+    "sourceHead": "ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c",
+    "box": {
+      "id": "bx_p766pyc6",
+      "state": "archived",
+      "expiry": "2026-12-16T18:35:59.076Z",
+      "stopReceipt": {
+        "boxId": "bx_p766pyc6",
+        "requestedAt": "2026-12-16T16:47:10.491Z",
+        "verifiedAt": "2026-12-16T16:47:14.778Z",
+        "verifiedState": "archived",
+        "stop": {
+          "id": "stop_eec68271ff73f10d",
+          "status": "completed",
+          "requestedAt": null,
+          "lastAttemptAt": "2026-12-16T16:47:14.204Z",
+          "error": null,
+          "endedAt": "2026-12-16T16:47:14.204Z",
+          "forced": false
+        },
+        "createdAt": "2026-12-16T16:40:58.712Z",
+        "ttlSeconds": 6900
+      },
+      "delete": null
+    },
+    "scope": "Current-source fixed-work instructions:u qualification; no CPU-time or FPS improvement qualification.",
+    "disclosures": [
+      "Final metadata rehash v1 relative-path error and v2 absent-size-schema error closed with exit1; fresh v3 retains every recorded size equality and all65 original full-content SHA256 equalities and passes. No capsule input changed."
+    ]
+  },
+  "work": {
+    "startBatch": 19251,
+    "endBatch": 19701,
+    "replayCalls": 8908,
+    "guestMilliseconds": 16930821,
+    "presentedFrames": 128,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events",
+    "retiredBlocks": 84654105,
+    "runCalls": 8908,
+    "receipt": {
+      "path": "/home/user/wine-assembly/scratch/runs/serious-sam-cpu-20261216T6900/fresh-control-replay/receipt.json",
+      "sha256": "07ddd82fd8d0150c50c8a80a8824e8eb0b2035389c5076064a328a516601387a"
+    }
+  },
+  "controlAudit": {
+    "counts": {
+      "xcalls": 490232,
+      "icalls": 122034,
+      "mem": 21918,
+      "memBytes": 9913858,
+      "insts": 2
+    },
+    "hash": [
+      1057472958,
+      2766553269
+    ],
+    "firstMark": 19251,
+    "lastMark": 19701,
+    "marks": 451,
+    "pages": 8192,
+    "runCalls": 8908
+  },
+  "snapshot": "Genuinely fresh current-module Normal/Karnak boot, 18 balanced ACKed original-route controls. No historical snapshot, metadata migration, module/global-layout bypass or retired prototype.",
+  "producer": {
+    "route": {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/recovered-route.json",
+      "bytes": 3160,
+      "sha256": "bded4994b11cbaf5f00828c19f3713fc79ae90bd6c05fb2803b0101a4f040ef9"
+    },
+    "driver": {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/producer.cjs",
+      "bytes": 4037,
+      "sha256": "58c02e8075e63b7351e42afcd94b4b4d3306327bf4a19d49b1297864b8b9043d"
+    },
+    "source": {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/control-source.json",
+      "bytes": 75,
+      "sha256": "2175f11e3fbd9b941017956764bbf6b66ba947360d59297c1cd7e0f1c66a07ba"
+    },
+    "sourceReader": {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/source-view.cjs",
+      "bytes": 6211,
+      "sha256": "c3c98b95034029a9c0660a4a609361150b9c689987104f5b48448ea760e820e6"
+    },
+    "media": {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/media-identities.json",
+      "bytes": 36513,
+      "sha256": "8c7819eb303b9459f1f4a75a0acd9f012871ecd9292db15bc034ac5b893e8fae"
+    },
+    "limits": "Never contact a recorded closed/UNKNOWN endpoint. Fetch missing original media from its registered source and re-earn a separately labelled route; never use Wine reference behavior."
+  },
+  "retainedCLIAndReplayModules": [
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-control.wasm",
+      "bytes": 2871586,
+      "sha256": "11649e90405f0c425ab17327bc5cc9c1b7f18ce6e3ccbd99594d7702dfbe6b1f"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-control.named.wasm",
+      "bytes": 3412307,
+      "sha256": "b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-control.snapshot.wasm",
+      "bytes": 3478783,
+      "sha256": "92f82ed9942328a60c2c04ee382c7d35f5ff95fd44c23c18a3b96f95d1b9eded"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-control.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "f5d434c50a953b68f5e3f1deddab812ee4d64d48624b5fb9b8004aabe670ec71"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-karnak-left.wasnap",
+      "bytes": 61994569,
+      "sha256": "3d0fd43b38e810fe168bc0bb7efe3bb0e15c5b6e3b7b14673ea727d5bf9da1ea"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/full450/end.wasnap",
+      "bytes": 59980990,
+      "sha256": "c0b082137b7731459764e75541dd441fd7c698fc692cfaa624a680f1882ba631"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-variant.wasm",
+      "bytes": 2871576,
+      "sha256": "4193db7f421ae12754bcbaaa07f3e6a255ee1bfab96feeb01cebecb2e42111f5"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-variant.named.wasm",
+      "bytes": 3412297,
+      "sha256": "54c0367519ecad725d0cad4634f3aafe17ffc5cbbbe8a4930af34603a591211c"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-variant.snapshot.wasm",
+      "bytes": 3478773,
+      "sha256": "a630970e8df606ddf81f222962eaf68921151d4716382d6f912343743f8dec37"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-variant.watx-facts.json",
+      "bytes": 3712233,
+      "sha256": "ed7229a1286fd3a19b88be784640be50dbd3ea49b026ae2d48d82e671828a661"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/current-null.snapshot.wasm",
+      "bytes": 3478783,
+      "sha256": "92f82ed9942328a60c2c04ee382c7d35f5ff95fd44c23c18a3b96f95d1b9eded"
+    }
+  ],
+  "proofs": [
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/fresh-control-summary.json",
+      "bytes": 3353,
+      "sha256": "c83497e782fa422d3d51820368864f4ef095e0702cf0666c30523cae8d16e258"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/compiled-control-proof.json",
+      "bytes": 597,
+      "sha256": "03d64a30d4162e58f30db373c2fdbdc6bdcf9df09889717714a2467fc493f72e"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/fresh-recipe-proof.json",
+      "bytes": 6715,
+      "sha256": "2430e071c81061e93899bbf8a181cc8660b69e19ff23b05e2417ca07b62902f0"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/fresh-recipe-validation-proof.json",
+      "bytes": 501,
+      "sha256": "5b60133a999e4fe63155a2b7c978b4f48bbfe7134d6e3ce2330e3c177ec7d9a3"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/snapshot-verify/verdict.json",
+      "bytes": 1100,
+      "sha256": "d24e6750d157c991fab6f62bf863794caf83f9f101c17fcd3e23a3dc1ecb7124"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/strict-full/verdict.json",
+      "bytes": 8524,
+      "sha256": "a705938534db9be8411d7ff9537c3567bf3a5a1cecebba28518368b3970533cc"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/full-boundary-variant/qualification.json",
+      "bytes": 30263,
+      "sha256": "dff399f14ffa074baa07c051fbdd2f5dea1da1e0d98feabfb857980057584a00"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/raw-fp-calibration/verdict.json",
+      "bytes": 9942,
+      "sha256": "d8c2fe47ee7abb732bcef23bbf15ed70e5f80b8e9a743743dbf4f5a70fb0006d"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/host-current-arms.json",
+      "bytes": 1118883,
+      "sha256": "e2a30a3ab81381179122ce0dd928c8df6f7d7d22cae52e8a86e785fd06b93f0c"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/focused-pass.json",
+      "bytes": 2279,
+      "sha256": "b490c44af4d990838ae0933b18f7755a321ae1f9968bb533b66efede45ccafc8"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/original-callers-proof.json",
+      "bytes": 9481,
+      "sha256": "18a0243300ca09e79747b1bf745b0e28da9664a3a6a912ab37bad6c6c0dc631b"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/caller-suite-v2-pass.json",
+      "bytes": 10145,
+      "sha256": "68336fbc6c17c32166698f9051ab8f685c5fd166af420c3b4edacf694c8e1657"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/full-build-proof.json",
+      "bytes": 1024,
+      "sha256": "0ad6d2c4600e0bccf05217a53dca532cc98a0108d0861a6bda2c2204489c59d2"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/fresh-census-proof.json",
+      "bytes": 1464,
+      "sha256": "91a00551f283dcb2787a2dec0a0667a60d0871662a0a36e6297c6d6a434d885a"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/native-comparison.json",
+      "bytes": 51407,
+      "sha256": "eaa5233fc38e13651763a87b2739da00d699d8b0c9c7b33f26e16b19b6a8735d"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/ops-native-environment-before.json",
+      "bytes": 5756,
+      "sha256": "66605fc3b1d49f555da94477a5cc6538af54010c0f9d27c8f7d31cb0034639a9"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/ops-native-environment-after.json",
+      "bytes": 6513,
+      "sha256": "cb66d76742eb5b0fed3976d27e9aa7fdc0e7d69b04014e145c4a639cb7db20c3"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/measured-native-review.json",
+      "bytes": 56108,
+      "sha256": "23d9ebd1e18bc5a7af3e741a174cc02287b36e1e0bab5a36841d81eca7d5eec8"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/acceptance.json",
+      "bytes": 5363,
+      "sha256": "6be33294f0b63dd91821fccf75f4319f13dc591b5f7bccbb8efbee71ee216108"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/quiet/quiet-proof.json",
+      "bytes": 1374846,
+      "sha256": "b13de1b3b9d0895deb724066a763042ef9fbf2787d5a4dbba52ea497a94778ff"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/quiet/stop-receipt.json",
+      "bytes": 448,
+      "sha256": "8437b04d661e59fb6429d06d2508b9c905f1f6b87f5a21a76ebb3332729424ce"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/quiet/quiet-custodian-closure.json",
+      "bytes": 677,
+      "sha256": "9af23e816b28e75064962336f6868211f72ade5afbf683e2f51ff09d393575ef"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/preallocation-source-barrier.json",
+      "bytes": 1846227,
+      "sha256": "b913f4bc6aeecee984b5d9c9c9feaa673355ebf79f0a41f7c3b2086848c36401"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/pre-adoption-source-equivalence.json",
+      "bytes": 287,
+      "sha256": "e3f6e1c103abf4ea562b7ebaa45cf1826a4bf0b41e71ba75caef140661df3cac"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/selection.json",
+      "bytes": 874,
+      "sha256": "e121da50a1cc3b0f1c58481926abfba952bbdc3f843189770f8fd8874074632f"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/production-adoption.json",
+      "bytes": 347,
+      "sha256": "00a1629149cf2c0bd4163614e29f677297450f060769d417c8a227d347b57dc6"
+    },
+    {
+      "path": "scratch/runs/serious-sam-cpu-20261216T6900/final-immutable-rehash-v3.json",
+      "bytes": 26222,
+      "sha256": "e9970c5549053ed53e5f39a243b8b10f846cbc1ff263e738b1bb64dba731454d"
+    }
+  ],
+  "files": [
+    {
+      "path": "gameplay.wasnap",
+      "bytes": 61994569,
+      "sha256": "3d0fd43b38e810fe168bc0bb7efe3bb0e15c5b6e3b7b14673ea727d5bf9da1ea",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/current-karnak-left.wasnap"
+    },
+    {
+      "path": "module.wasm",
+      "bytes": 3478783,
+      "sha256": "92f82ed9942328a60c2c04ee382c7d35f5ff95fd44c23c18a3b96f95d1b9eded",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/current-control.snapshot.wasm"
+    },
+    {
+      "path": "window.warp.gz",
+      "bytes": 5834795,
+      "sha256": "ebc98716590a4d3bda09ffa52863eb7db71902ff96d68b696b8edf48e0cdcddb",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz"
+    },
+    {
+      "path": "window.warp.gz.transport.json",
+      "bytes": 2931,
+      "sha256": "e5a003cd3a57b46abe0e9efcf10250ec793dd80d53c5d5fdbe55abc2a927623f",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.transport.json"
+    },
+    {
+      "path": "window.warp.gz.s1",
+      "bytes": 7258690,
+      "sha256": "22f31b7f36517d1d3936f692e9ef9d5cc7b789db79c90528b5757c3dba66079c",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s1"
+    },
+    {
+      "path": "window.warp.gz.s2",
+      "bytes": 8012142,
+      "sha256": "df1f6c2ca13cdac2eac2a813b0265e7d7dc2fd2e9e2777160d32b7dbb79f9b0f",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s2"
+    },
+    {
+      "path": "window.warp.gz.s3",
+      "bytes": 5298136,
+      "sha256": "f1595462e5eb3795f432791cb176e49706fbb5c2b639a28a0d378271edca8822",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s3"
+    },
+    {
+      "path": "window.warp.gz.s4",
+      "bytes": 5209108,
+      "sha256": "f8ec37f092bca71b80f0d54a54827bbeeaf419a4b08f72d7266d6457c63a7b35",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s4"
+    },
+    {
+      "path": "window.warp.gz.s5",
+      "bytes": 9919531,
+      "sha256": "4423cf534bb482ded4bdf199c21f6c04dc3724f5ad99e66160720e3058d41420",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s5"
+    },
+    {
+      "path": "window.warp.gz.s6",
+      "bytes": 6980033,
+      "sha256": "729ee24d6dc5ce2be0aaac97647487cf75f90c9c9172f089a8cad66d46f90482",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s6"
+    },
+    {
+      "path": "window.warp.gz.s7",
+      "bytes": 5792685,
+      "sha256": "9486fffd0590588f7e778c132396c44c251c584d692ab24219cb043f46744610",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s7"
+    },
+    {
+      "path": "window.warp.gz.s8",
+      "bytes": 6604659,
+      "sha256": "e559260c1e047780aa585ed35399d744a0358046893c226aa09c5dba085e09f4",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s8"
+    },
+    {
+      "path": "window.warp.gz.s9",
+      "bytes": 818908,
+      "sha256": "2da40d192f7f3d6e85098bf94042f9eff1cc2b4e5049c11409851ba27d14f382",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s9"
+    },
+    {
+      "path": "window.warp.gz.s10",
+      "bytes": 3242468,
+      "sha256": "2d86008318bf39d3c03389bcd5bb5fe12733b5aa47d47b9fef8d33b822e047a1",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s10"
+    },
+    {
+      "path": "window.warp.gz.s11",
+      "bytes": 2169987,
+      "sha256": "29bc590579f129ca45b702470950edf72bfd62afe774cb8a8280955b98a006a9",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s11"
+    },
+    {
+      "path": "window.warp.gz.s12",
+      "bytes": 2406274,
+      "sha256": "b10a70718342f8f3ce700104bc5eaa1133046d1a0c1838e074f86e58be46acd6",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s12"
+    },
+    {
+      "path": "window.warp.gz.s13",
+      "bytes": 887218,
+      "sha256": "9971aaf9770b4d5bb218f40f1b2267881005babf69188002337d574377558fe5",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.s13"
+    },
+    {
+      "path": "record/stdout.log",
+      "bytes": 5608,
+      "sha256": "2e0f244bb8739d67c30a4b7af124ca7f7fae87d16819fbb085980ee640f1de77",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/stdout.log"
+    },
+    {
+      "path": "record/capture-command.json",
+      "bytes": 1385,
+      "sha256": "02d2a0a7e5338035ffd9e208dc0a5171eb933173cebee627e6fce770f08d6a26",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/capture-command.json"
+    },
+    {
+      "path": "record/capture-child-close.json",
+      "bytes": 93,
+      "sha256": "f5449820f8b790f5a4806232a21c23425df1a73cd1e151ce083c49471b090978",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/capture-child-close.json"
+    },
+    {
+      "path": "record/window.warp.gz.json",
+      "bytes": 5292,
+      "sha256": "0ebd689b0df52e90b5989ad0997961a12b0b716c6019076ca2a3d5879e1c75a4",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.json"
+    },
+    {
+      "path": "record/window.warp.gz.globals.jsonl",
+      "bytes": 693462,
+      "sha256": "e821cb0a2b46fe6957d9d289171b218da5fcedb1591c37d76f9849814fdb0a3f",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/full450/window.warp.gz.globals.jsonl"
+    },
+    {
+      "path": "proof/snapshot-verify.json",
+      "bytes": 1100,
+      "sha256": "d24e6750d157c991fab6f62bf863794caf83f9f101c17fcd3e23a3dc1ecb7124",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/snapshot-verify/verdict.json"
+    },
+    {
+      "path": "proof/strict-control.json",
+      "bytes": 3357,
+      "sha256": "1151a9525e98ae35120c6d2283c44ae812e1d6a59f09041140ffeb0317852919",
+      "from": "scratch/runs/serious-sam-cpu-20261216T6900/strict-control450/verdict.json"
+    }
+  ],
+  "canonicalFiles": [
+    {
+      "path": "evidence.json",
+      "bytes": 5837,
+      "sha256": "8d55658028935cb10496456ddd178ba86f152f86fa7db9a868b26268d879553b"
+    },
+    {
+      "path": "gameplay.wasnap",
+      "bytes": 61994569,
+      "sha256": "3d0fd43b38e810fe168bc0bb7efe3bb0e15c5b6e3b7b14673ea727d5bf9da1ea"
+    },
+    {
+      "path": "input.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "module.wasm",
+      "bytes": 3478783,
+      "sha256": "92f82ed9942328a60c2c04ee382c7d35f5ff95fd44c23c18a3b96f95d1b9eded"
+    },
+    {
+      "path": "proof/snapshot-verify.json",
+      "bytes": 1100,
+      "sha256": "d24e6750d157c991fab6f62bf863794caf83f9f101c17fcd3e23a3dc1ecb7124"
+    },
+    {
+      "path": "proof/strict-control.json",
+      "bytes": 3357,
+      "sha256": "1151a9525e98ae35120c6d2283c44ae812e1d6a59f09041140ffeb0317852919"
+    },
+    {
+      "path": "recipe.json",
+      "bytes": 1453,
+      "sha256": "ead1296d69181fb78896da1fd5c85d15b720b30dfb7cf52eb4bbbc4cb954537f"
+    },
+    {
+      "path": "record/capture-child-close.json",
+      "bytes": 93,
+      "sha256": "f5449820f8b790f5a4806232a21c23425df1a73cd1e151ce083c49471b090978"
+    },
+    {
+      "path": "record/capture-command.json",
+      "bytes": 1385,
+      "sha256": "02d2a0a7e5338035ffd9e208dc0a5171eb933173cebee627e6fce770f08d6a26"
+    },
+    {
+      "path": "record/stdout.log",
+      "bytes": 5608,
+      "sha256": "2e0f244bb8739d67c30a4b7af124ca7f7fae87d16819fbb085980ee640f1de77"
+    },
+    {
+      "path": "record/window.warp.gz.globals.jsonl",
+      "bytes": 693462,
+      "sha256": "e821cb0a2b46fe6957d9d289171b218da5fcedb1591c37d76f9849814fdb0a3f"
+    },
+    {
+      "path": "record/window.warp.gz.json",
+      "bytes": 5292,
+      "sha256": "0ebd689b0df52e90b5989ad0997961a12b0b716c6019076ca2a3d5879e1c75a4"
+    },
+    {
+      "path": "window.warp.gz",
+      "bytes": 5834795,
+      "sha256": "ebc98716590a4d3bda09ffa52863eb7db71902ff96d68b696b8edf48e0cdcddb"
+    },
+    {
+      "path": "window.warp.gz.s1",
+      "bytes": 7258690,
+      "sha256": "22f31b7f36517d1d3936f692e9ef9d5cc7b789db79c90528b5757c3dba66079c"
+    },
+    {
+      "path": "window.warp.gz.s10",
+      "bytes": 3242468,
+      "sha256": "2d86008318bf39d3c03389bcd5bb5fe12733b5aa47d47b9fef8d33b822e047a1"
+    },
+    {
+      "path": "window.warp.gz.s11",
+      "bytes": 2169987,
+      "sha256": "29bc590579f129ca45b702470950edf72bfd62afe774cb8a8280955b98a006a9"
+    },
+    {
+      "path": "window.warp.gz.s12",
+      "bytes": 2406274,
+      "sha256": "b10a70718342f8f3ce700104bc5eaa1133046d1a0c1838e074f86e58be46acd6"
+    },
+    {
+      "path": "window.warp.gz.s13",
+      "bytes": 887218,
+      "sha256": "9971aaf9770b4d5bb218f40f1b2267881005babf69188002337d574377558fe5"
+    },
+    {
+      "path": "window.warp.gz.s2",
+      "bytes": 8012142,
+      "sha256": "df1f6c2ca13cdac2eac2a813b0265e7d7dc2fd2e9e2777160d32b7dbb79f9b0f"
+    },
+    {
+      "path": "window.warp.gz.s3",
+      "bytes": 5298136,
+      "sha256": "f1595462e5eb3795f432791cb176e49706fbb5c2b639a28a0d378271edca8822"
+    },
+    {
+      "path": "window.warp.gz.s4",
+      "bytes": 5209108,
+      "sha256": "f8ec37f092bca71b80f0d54a54827bbeeaf419a4b08f72d7266d6457c63a7b35"
+    },
+    {
+      "path": "window.warp.gz.s5",
+      "bytes": 9919531,
+      "sha256": "4423cf534bb482ded4bdf199c21f6c04dc3724f5ad99e66160720e3058d41420"
+    },
+    {
+      "path": "window.warp.gz.s6",
+      "bytes": 6980033,
+      "sha256": "729ee24d6dc5ce2be0aaac97647487cf75f90c9c9172f089a8cad66d46f90482"
+    },
+    {
+      "path": "window.warp.gz.s7",
+      "bytes": 5792685,
+      "sha256": "9486fffd0590588f7e778c132396c44c251c584d692ab24219cb043f46744610"
+    },
+    {
+      "path": "window.warp.gz.s8",
+      "bytes": 6604659,
+      "sha256": "e559260c1e047780aa585ed35399d744a0358046893c226aa09c5dba085e09f4"
+    },
+    {
+      "path": "window.warp.gz.s9",
+      "bytes": 818908,
+      "sha256": "2da40d192f7f3d6e85098bf94042f9eff1cc2b4e5049c11409851ba27d14f382"
+    },
+    {
+      "path": "window.warp.gz.transport.json",
+      "bytes": 2931,
+      "sha256": "e5a003cd3a57b46abe0e9efcf10250ec793dd80d53c5d5fdbe55abc2a927623f"
+    }
+  ],
+  "commands": [
+    "Use Node24.18.1 with the retained source-view.cjs/config to read exact Git compiler/runtime inputs while preserving foreign physical WIP. Rebuild the control from its exact source pin in this shared checkout; authenticate the recorded module SHA before reuse.",
+    "node tools/perf-suite.js validate --suite=scratch/perf-suite/serious_sam_demo/karnak-6900-20261216/suite --required-apps=serious_sam_demo",
+    "Authenticate every listed SHA256 and recreate verified hardlinks from the author run if canonical paths are missing. If unique bytes are missing, re-earn a separately labelled capture; never relabel another run."
+  ],
+  "limits": "Control recipe metadata admission has transport-host-and-native-shell CPU scope, targetMet:false and no generic engine-process CPU integration guarantee. Optimization and quiet PMU results require their own current-source receipts."
+}

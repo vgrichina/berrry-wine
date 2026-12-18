@@ -159,6 +159,28 @@ function disassemble(objdump, bin, begin, end) {
 }
 
 function main() {
+  if (flag('help') || process.argv.slice(2).includes('-h')) {
+    console.log(`Usage: node tools/wasm-native.js (--func=NAME | --index=N | --top=N) [options]
+
+  --wasm=PATH          module (default: build/wine-assembly.wasm)
+  --wat=PATH           matching source and optional adjacent watx-facts.json
+  --engine=sm|v8       native compiler (default: sm)
+  --tier=ion|baseline  SpiderMonkey tier (V8 uses turbofan)
+  --limit=N            maximum printed instructions (default: 120)
+  --out=PATH           retain the extracted native code
+  --help, -h           show this help without loading a module or starting an engine
+
+SM, D8 and OBJDUMP override the engine and disassembler paths.`);
+    return;
+  }
+  const top = arg('top', null);
+  let index = arg('index', null);
+  const wanted = arg('func', null);
+  if (top === null && index === null && wanted === null) {
+    console.error('give --func=$name or --index=N (or --top=N)');
+    process.exitCode = 1;
+    return;
+  }
   const wasmPath = path.resolve(arg('wasm', DEFAULT_WASM));
   const engine = arg('engine', 'sm');
   if (!['sm', 'v8'].includes(engine)) { console.error(`--engine= is sm or v8, not ${engine}`); process.exit(1); }
@@ -168,7 +190,6 @@ function main() {
     throw Error(`invalid --tier for ${engine}`);
   }
   const limit = parseInt(arg('limit', '120'), 10);
-  const top = arg('top', null);
   const keep = arg('out', null);
 
   const shell = engine === 'v8'
@@ -208,12 +229,6 @@ function main() {
       return;
     }
 
-    let index = arg('index', null);
-    const wanted = arg('func', null);
-    if (index === null && wanted === null) {
-      console.error('give --func=$name or --index=N (or --top=N)');
-      process.exit(1);
-    }
     if (index === null) {
       const key = wanted.startsWith('$') ? wanted : `$${wanted}`;
       if (!names.byName.has(key)) {

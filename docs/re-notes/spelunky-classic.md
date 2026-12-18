@@ -5,6 +5,38 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Counting GameMaker steps (2026-12-16)
+
+Open `?app=spelunky_classic&threads&perf` and read **GM STEP** for completed
+runner steps per wall second. **PRESENT** counts guest graphics submissions.
+Neither measures distinct images or physical display refreshes. In four
+headless Chrome samples of the moonlit intro, GM STEP was 30.0/s while
+PRESENT was 60.1–60.3/s and canvas uploads were 29.5–30.0/s.
+
+In the headless WebKit tutorial cave, three six-second windows averaged
+24.2, 30.5 and 27.8 presents/s. At the end of each window the HUD's
+rolling two-second GM STEP readings were 12.1, 15.2 and 7.9/s respectively
+(`webkit/win{1,2,3}.json`, `b.perf.logicalFps.fps`). Other Safari tabs
+and a video encode were active. Use this run to interpret the counters,
+not as a clean browser comparison.
+
+In the GM8 loop, `0x53e8b8` calls the step/draw routine and `0x53e90a`
+uses the room speed to calculate the step period. Once per guest second
+the code at `0x53ea1f` publishes the count through the pointer stored at
+`0x58f3d8` and resets the local accumulator. Both paths reach
+`0x53ea3a inc dword [ebp-0x24]`. Counting visits to the increment avoids
+mixing guest and wall clocks. The CLI branch-clock probe counted 220
+increments between steps 10 and 230. Evidence is under
+`scratch/runs/20261216-spel-tick/` (pin.json, trace.txt, browser.png).
+An explicit present cap uses the logical marker for pacing.
+
+Run `node tools/gm-version.js --step PATH.exe` to find candidate addresses.
+The signature also matched Viriax at the same address, Castle's GM5 and
+GM7 builds at `0x4cb772` and `0x540bb6`, and EFMB, Hydorah and Verminest
+at `0x607a90`. Only Spelunky was verified at runtime here. Check each
+binary before enabling its marker. Unknown or ambiguous signatures yield
+no address.
+
 ## WebKit level: render Worker presentation (2026-12-12)
 
 Evidence: `scratch/runs/20261212T1040Z-spel-webkit/`. In Playwright WebKit on
@@ -3619,3 +3651,1388 @@ owned command scopes. All runtime fixtures use finite native supervision and
 SINGLE admission; the full build takes all three emulator slots. No Boat box
 is created: id/state/expiry/watchdog/stop receipt are all null. Foreign work
 and the frozen6360 rejected compound remain untouched.
+
+## Threads sync RPCs (2026-12-15)
+
+The IsIconic + GetClientRect pair per present was also ~153 page round trips
+a second in Threads mode. `$window_handle_valid` asked the renderer
+(`get_window_info/4`) even for a local window, because its `i32.or` evaluated
+the host call eagerly. Fixed: box Chrome gameplay went from 254 to 157
+blocking calls/s and from 99 to 26 ms/s of Worker wait
+([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
+
+## Fold heads and return landings, CPU6412 (2026-12-15; rejected)
+
+**The fold-service/return-retention prototype is rejected. No optimization or
+hash-policy change is enabled.** The source-isolated Classic comparison
+increased whole-window instructions by 2.126%, despite a 0.233% main-thread
+reduction. HD's main-thread reduction was only 0.133%, with a slower second
+variant repetition. These short gameplay assays do not establish a material
+two-game CPU improvement or a browser frame-rate gain.
+
+### Which control failed in 6332
+
+The earlier warmed, source-isolated synthetic control was valid: median
+instructions were 3,522,055,109 for C, 3,642,752,791 for V and 3,522,052,484 for
+N. **The candidate regressed +3.42691066%; the control did not fail.** That
+candidate's helper-program entry did not exercise an actual uop CALL → folded
+helper → uop RET chain. Its separate tutorial off/on/off comparison used the
+same candidate source, so could not isolate a source change, and failed the
+strict MARK check on a trailing `SERVICE_CLOCK+16` byte. Neither result is
+imported as a proven optimization. CPU6412 observes complete WARP END,
+including writes after MARK; the old mismatch remains a failure.
+
+### Implemented and tested, then left unlanded
+
+The new prototype admits a validated Delphi/GML helper head as a uop service
+program. A partial helper returns its precise continuation. An untouched
+decline has a distinct sentinel and executes the original first-instruction
+fallback once, avoiding repeated admission. Poor threaded-entry programs that
+have chain heat retain their covered code for CALL/RET, while their threaded
+entry is disabled. A sign marker in the strike field distinguishes these
+programs; counters and strike history are retained. The existing heat field
+also includes compiler links, so it is not an exclusive count of executed
+returns. Code guards, generation/stamp checks and SMC invalidation remain.
+This is emulator compatibility/performance work; original helper bytes and
+memory/input analysis are confined to the emulated guest.
+
+Fixtures passed 17,418 helper cases/cuts and 2,456 FP, partial-body,
+malformed-type and guest-write cases. A real indirect CALL → CopyRecord → RET
+fixture is old-code RED/new-code GREEN, including retirement after 256
+threaded entries, subsequent return chaining, exact guest architectural state
+and SMC invalidation. Twenty access/fault cases include nine actual unmapped
+traps and recovery. COM (60 pairs) and production Send frame-method (108
+pairs) boundary checks retain raw step inequalities. They prove exercised
+boundaries, not blanket inertness of `$steps`. Published NaN and FTOL
+scratch/flags fixes remain unchanged and pass their regression tests.
+
+### Actual two-game evidence
+
+All prototype modules and replay dependencies derive from Git
+`4bb8cd7f4ef55c45a031dace37a287e4f5df6d1b`, with source/module/media/input
+hashes retained in the ignored run. Both games earned fresh branch-clock
+snapshots with `tools/snapshot-verify.js`, for common-mask C/V and separate
+stock controls. No old snapshot fingerprint repair was used. Six complete
+captures and four common/stock cross-source comparisons passed the exercised
+contracts: same fixed work, complete API sequences, presents, PNG, HOST state
+(with an audited shared-reference bijection), register/FP images and every
+nonprivate byte of the 512 MiB guest projection at start and END. Each capsule
+also passes own-source FULL memory/original GHASH and all **5,149 prepared
+mutable globals per instance** through END. The raw module has 5,148 mutable
+globals; preparation adds one.
+
+This is **not raw cross-source 512 MiB/all-global equality**. Translation
+stores and compiler globals differ; Classic also retains differences in
+`$ip`, `$ea_temp` and raw `$steps`, whose real readers are inventoried. No
+counter was reset and no field was declared universally unobservable. The
+private-store diagnostics and prototype recorder changes are archived, not
+landed as a new acceptance policy.
+
+The quiet box used three interleaved C/V/N repetitions of `instructions:u`
+for each measured scope, actual perf 6.8 with authorized sudo and five-byte
+ACK, and at least 99.99% counter running time. Negative percentages mean
+fewer instructions. All accepted samples, including HD's modes, are retained.
+
+| Game/control | Whole window V/C | Main Win32 TID 1 V/C | Main null/C |
+|---|---:|---:|---:|
+| Classic, same explicit `0x766ffdb7` | +2.1258% | −0.2332% | +0.0026% |
+| HD, same explicit `0x766ffdb7` | −0.1225% | −0.1325% | +0.0390% |
+| Classic, stock C `0x666ffdb7`, V `0x766ffdb7` | −3.4319% | −0.8376% | +0.0104% |
+
+The stock Classic arm combines activation of the existing DFOLD bit with the
+new source. Its apparent improvement cannot rescue the isolated source
+regression. HD's stock PMU batch never started. HD whole-window C/N
+peak-to-peak spread is 0.6855%, and its second V main repetition is +0.7281%
+against its paired C; no outlier is discarded.
+
+Classic's 29,400..29,440 window contains 15,903,287 main blocks, 27,182 APIs
+and 18 presents. Its active music instance is **Win32 TID 3/internal 2**,
+with 11,418,400 blocks, 273 APIs and no presents. The historical inactive
+instance bearing the same TID is separately identified. Main uop blocks rise
+from 5,784,840 to 12,433,263 in the common comparison, but that coverage is
+not a material CPU win. Music uop entries rise from 638,235 to 813,585 while
+uop blocks fall slightly; retaining poor landings introduces churn. HD's
+213,550..214,550 window has 3,933,486 main blocks, 5,012 APIs and five
+presents; it executes **zero DFOLD services**, so tests return retention only.
+Its active audio is TID 2/internal 1; timer TID 3/internal 2 performs 200
+blocks. The main measurement suspends nested other-TID work instead of
+reporting audio as main CPU.
+
+Prepared named twins preserve measured standard module sections. Native V8
+and SpiderMonkey captures are retained, including Node 24's actual measured
+V8 version. Node 24 uop-run code grows 17,856→17,920 bytes, fold dispatch
+2,240→2,688, and threaded entry 9,856→10,304; return-retention checks also
+add entry work. This supports investigating transition/admission cost rather
+than equating fewer dispatch boundaries with a speedup. It is not a
+cross-engine timing result or a laptop ARM measurement.
+
+### Scope closure and reuse
+
+The local quiet driver hit its disk guard at 09:29:44 UTC. I missed that
+closure while reading completed progress files and corrected the earlier
+“still running” report. Two 18-sample common batches had verified backcopies
+and command receipts. A fresh **files-only cleanup** recovered the completed
+18-sample Classic stock batch, with every manifest SHA/length and native
+engine closure checked; its original command receipt is unavailable. Thus
+54 samples are retained, not the intended 72. No old command endpoint was
+queried, no cancelled benchmark was resumed, and HD stock remains unmeasured.
+The original child watchdog was also swept by native supervision; the server
+TTL remained its backup. The cleanup watchdog was launched independently.
+After all unique evidence was verified locally, owned box `bx_gkdakd8j` was
+archived at **09:44:51 UTC**, before its 10:22:09 expiry, with completed
+stop receipt `stop_c8580db5cd743e78`.
+
+Earlier failed capture/deadline/resource scopes and three build-loader inventory
+failures remain recorded. The final Node 24 locked full build on pinned main
+`09b71d87342b4eadb58c032db3757ed2259963b8` passes, as do the preparation
+schema checks and existing NaN (default/optimized) and FTOL regressions.
+Neither a frozen 6360 action nor a failed runtime
+endpoint was reconstructed. Prototype source and supporting-code patches are
+retained with hashes; all owned supporting-code changes were removed, and
+production WAT was never replaced. Evidence and recovery live in
+`scratch/runs/spelunky-cpu-20261215T6412/`, especially
+`quiet-bounded-negative-distribution.json`, the four gameplay comparison
+reports, `prepared-native-review.json` and `stop-receipt.json`.
+
+The reusable [Classic preparation](../perf/recipes/spelunky_classic/folds-6412/README.md)
+and [HD preparation](../perf/recipes/spelunky_classic_hd/folds-6412/README.md)
+retain earned routes and recovery instructions. They deliberately remain
+`game-preparation`: these 18/five-present windows do not meet the canonical
+measurement-window policy. Re-earn current-main identities before reuse.
+
+## 2026-12-15 CPU6596: caller-integrated fold rejected at the host-state gate
+
+No optimization or DFOLD flag activation landed. This is a bounded negative
+compatibility experiment, not a new performance measurement. All helper,
+input and memory analysis concerns original guest programs inside the emulator.
+
+CPU6596 first verified CPU6412's sealed inputs, source/layout, media and six
+paired native captures. New instruction-sampling diagnostics replayed the four
+original Classic/HD common-mask C/V capsules through their complete original
+END/FULL/GHASH with exact own-source state. These remain **4bb8cd7f** short
+assays, not current-main gameplay or canonical measurement windows. Their
+`instructions:u` samples were gathered on the busy ops box for attribution
+only, with exact five-byte perf ACKs; they provide no final timing comparison.
+
+The transition is caller → program admission/entry → `$uop_dfold` admission →
+`$dfold_run` → caller continuation/return program. A declined service previously
+returned to the threaded helper and validated again. CPU6412's recovery patch
+avoids that second validation but adds standalone service heads, ordinary-entry
+marker checks and retention machinery. Paired optimizing native code confirms
+that added structure: Node24 TurboFan `$uop_dfold` grows 2240→2688 bytes and
+29→36 static calls, `$dfold_run` 18048→19136 bytes and 279→315 calls;
+SpiderMonkey C158 Ion gives 451→487/4→5 and 2963→3929/90→126 respectively.
+`$uop_ret_chain` is unchanged in both engines. These static counts are not
+executed-call counts or a measured explanation of the entire regression.
+
+Actual Classic whole-window samples across all guest instances place
+`$uop_fast` at 23.03% self and the software
+renderer among the largest consumers. `$uop_dfold` self is only 0.05% control
+and 0.07% old variant; inclusive ancestry is 0.97%/2.08%, with different fold
+coverage and possible stale frame-pointer ancestry. Entry self is 0.78%/1.11%.
+Main threaded-uop entries fall 184967→139928, but the active music instance
+rises 638235→813585 while executing no folds. This supports investigating
+caller coverage without universal entry checks; it does not establish that
+all lost instructions came from validation, nor that more folds guarantee a win.
+
+The one new candidate keeps recognized Delphi CALLs inside the caller when
+`uc_nocall` retries would otherwise cut them. It uses existing in-region DFOLD
+emission and return continuation, plus native partial/untouched-decline recovery
+that validates once. It adds no standalone helper program, generic CALL/RET
+link change, ordinary-entry marker or GM evaluator extension. The source pair
+is pinned to **8d1d0dc9dec8999e51a44f52c1a33519696dd7c8**, through a Git-backed
+read overlay that excludes foreign/frozen WIP. Both modules have identical
+all-global declarations/initializers, allocated layout, and data segments.
+The first experiment accidentally inherited CPU6412's default-mask activation;
+its raw evidence is retained and excluded. Corrected v2 leaves the default
+unchanged and explicitly sets **0x766ffdb7 in both arms**. No stock/common
+comparison is used as a source gain.
+
+A large second callee forces the real compiler retry. Across 100 callable
+Delphi cases, v2 gains native service coverage in 78 cases and agrees on
+registers, EIP, flags, retired guest blocks, stack/buffer and raw FP state at
+**14,157 budget cuts**. The unchanged-source RED control fails the added
+coverage requirement. This is coverage/architectural evidence, not acceptance.
+
+The stricter proof compares all **512 MiB** and every mutable global at ten
+cuts without resets, normalization or a private-state mask. It retains every
+raw differing byte span and global word. Memory inequalities are confined to
+seven declared compiler/cache regions, including the fixed threaded cache;
+58 unequal global names are classified individually in the retained report.
+Live state is not equal: at the budget-3 decline/continuation cut inside the
+natural CopyRecord CALL/fold/return fixture,
+control/variant leave **steps 253/254**, and previous-caller history is
+**0x0040674c/0x009a0000**. All three production Send frame source methods save,
+serialize and restore those distinct raw bounds. Actual production
+`ComGuestContinuation.invoke` returns the same result and preserves the
+253/254 difference. Production `host._exitSiteText` prints the different caller
+before the callback. These are real host consumers, so a generic “private
+scratch” exemption would be false. The Send check exercises the actual frame
+methods, not a full SendMessage/vblank integration. This is a decisive failure
+of the requested strict host-state equality gate; no changed-game-output bug
+or eventual guest fault is inferred.
+
+A fresh current-source Classic boot reached batch 25040 before an incoming
+SIGTERM whose sender remains **UNKNOWN**; it produced no snapshot, PNG or
+qualified active window. The finite scope closed with both EOFs and no leaked
+child, without its own RAM/disk/deadline guard firing. It was not resumed or
+queried through an old endpoint. Coordinator diagnosis also found no sender
+proof. Its four created Workers have no JavaScript exit/join receipts after
+the forced process retirement; it is a failed scope, not a joined successful
+producer. Capture cost has therefore not been established as a producer bug.
+No range/purity workaround was introduced, no old snapshot/global ordinal was
+migrated, and no new canonical Classic or HD window was earned. The 237
+retained media pins match, but that alone does not qualify a new window.
+
+Exactness failed before candidate native/quiet qualification. No quiet box was
+created (box/state/expiry/stop receipt: **null**), no current-source C/V/N PMU
+batch ran, no per-app flag was activated, and no speedup is claimed. The
+[preparation recipe](../perf/recipes/spelunky_classic/folds-6412/README.md)
+remains preparation only. Recoverable patch, modules, original-capsule profiles,
+raw negatives and observer/state reports live in
+`scratch/runs/spelunky-cpu-20261215T6596/`; see
+`candidate-v2-archive.json`, `caller-integrated-v2.patch`,
+`causal-review.json`, `natural-observer-proof.json.gz` and
+`state-classification.json.gz`. CPU6596's `result.json` is sealed last.
+
+Focused Node24 checks pass on both actual C/v2 modules: the existing Delphi
+suite (native/partial/fallback, aliases/refcounts, malformed RTTI and SMC),
+24-value static FTOL, and x87 NaN/fault differentials with default and
+`--no-liftoff` compilation. The first full Delphi-suite attempt used stub host
+imports and failed shared-reader observations on unchanged control; that
+harness negative is retained, and the corrected checks use real host imports.
+No tracked regression test or production code changed. A new full build was
+not required for this documentation-only negative publication; compile-only
+C/v2 modules and focused checks are not relabeled as a full build.
+Both app registrations and existing test discovery pass; both preparation
+recipes validate and are correctly refused as canonical measurements. The
+closure audit finds all 93 tracked/receiver PIDs absent across 23 closed scopes.
+
+
+## CPU6632 accounting diagnosis and unpromoted counter experiment (2026-12-15)
+
+This bounded follow-up publishes evidence only. No emulator code, default,
+renderer or route registration changes. The callable-helper goal remains
+unearned. CPU6412's common-mask Classic **+2.1258% regression** and CPU6596's
+strict host-state rejection remain negative evidence.
+
+Pinned Git `70761e3b342fb9d8d3ca41e7788ed35afae34c2e` readers excluded foreign
+WIP. Diagnostic overlays use the existing log import without adding functions
+or globals. They reproduce integrated v2's real guest CopyRecord path; logging
+modules are not equality or timing modules. Evidence is under
+`scratch/runs/spelunky-cpu-20261215T6632/`, especially `diagnosis.json` and
+`transition-trace.json`.
+
+| Natural budget | Control / integrated v2 steps | Observed transition |
+| --- | --- | --- |
+| 2 | 256 / 256 | Cold helper entry reaches the outer loop, records helper history and refills the quantum. Service entry skips that history. |
+| 3 | 253 / 254 | Cached helper entry charges one dispatch step and history update in control. Both execute the untouched decline's first instruction once, then reach the same fallback and adjacent Jcc fall-through. |
+| 31 | 253 / 254 | One helper succeeds and returns; the repeated caller later reaches another cached partial helper entry. |
+| 66 and full | 216 / 217 | Both retire 65 blocks and reach the same final guest architecture; the natural residue still differs. |
+
+`steps` bounds threaded dispatch depth, not x86 instruction count. A successful
+threaded helper also returns through a caller landing that can refill 256 on a
+cold entry; an in-program service continues without that entry. Later cold
+entries erase earlier differences. A constant subtraction per helper call is
+therefore not a valid repair. Target resolution, hot probes, cache preparation,
+history and return landings must agree at the transition itself. No scalar
+correction, global mask, reset, weakened guard or repeated helper decline was
+accepted. The predecessor's seven private-region inequalities remain
+unaccepted; no missing hash span substitutes for their reader/owner proof.
+
+A separate CPU lever replaces only `dfold_tick`'s counter-selection ladder
+with `br_table` and stays **unpromoted**. Only this Wasm function body changes
+(706 to 644 bytes); every other function and section is byte-identical,
+including defaults, global initializers, imports, layout and data. There is no
+translation/private-state difference to exempt. `tick-owner-proof.json` retains
+all 42 counter owners/readers across the pinned WAT inventory. The changed
+function has no host call, memory access, FP operation, trap or suspension;
+exchanging the id29 and aggregate increments has no intermediate observer.
+Unknown ids still increment only the aggregate; all nonzero fallback selectors
+retain their meaning. No reader changes or counter resets were used.
+
+Real-host-import checks pass on both actual modules: 156 direct cases
+(including unknown/negative ids and noncanonical nonzero selectors), 100 caller
+cases/14,157 cuts, existing Delphi native/partial/fallback/RTTI/SMC tests,
+static FTOL and x87 NaN/fault checks with default and `--no-liftoff` compilation.
+The three existing focused tests remain discovered in the unit tier. At ten
+natural budgets every byte of 512 MiB and all 5,150 mutable globals match
+without normalization, alongside registers, flags and FP images. Three
+production Send frame source methods plus JSON roundtrip, actual COM callback
+invoke and actual host diagnostic text also match. These Send controls do not
+claim a full SendMessage/vblank integration test.
+
+Both engines' native disassembly is retained. The counter function grows from
+1088 to 1536 V8 bytes and 1093 to 1352 SM bytes despite the smaller Wasm body;
+code size is not a CPU result. CPU6596's preparation-only control profile had
+0.05% self samples in `dfold_tick`: weak prioritization evidence, not a current
+game ceiling or a measured gain. No canonical gameplay route, new snapshot,
+original END/FULL/GHASH gameplay qualification, quiet C/V/N interval or
+instructions:u result was earned. No Classic gain, HD-neutral result, ARM or
+browser FPS is claimed. No fresh producer or old failed endpoint was launched.
+
+Both admitted finite ALL3 scopes closed normally with stdout/stderr EOF and
+all tracked identities absent. Sampled RAM minima were 4238 MiB (trace) and
+4522 MiB (counter). An earlier avoidable `wasm-native --help` invocation
+unexpectedly extracted SM code outside ALL3, completed exit1 in 0.629s, and
+is retained as an admission/harness negative. Its own temporary binary was
+hashed and removed; it supplies no accepted native/perf evidence. CPU6596's
+incoming-SIGTERM scope, four unjoined Workers and UNKNOWN sender remain closed
+and unretried; all 325 sealed manifest artifacts rehash correctly. No CPU6632
+box exists: ID/state/expiry/stop receipt are null. Recovery is in the dated
+recipe addendum; `result.json` is sealed last. This docs-only negative does
+not claim another full build or an enabled optimization.
+
+## CPU6652: entry/return repair and exact Classic coverage (2026-12-15)
+
+The source experiment repairs the concrete entry/landing defect. It lets the
+original uop owner settle its accounting, then admits only an already cached
+Delphi helper with a known cached return landing and sufficient quantum. It
+performs the original page resolution, hotness, history, steps and budget
+events before one helper-body admission. Cold, unsupported and quantum-cut
+cases keep their original threaded path. Untouched declines execute their
+original first-instruction prefix once; partial continuations use the original
+branch end. Successful returns retain stack/fault order and revalidate the
+landing's current generation and owner before chaining. This calls the helper
+after `uop_run` returns, within its settled owner; it does not add a compiler
+opcode or broaden legacy opcode 151. No post-run correction is used.
+
+V16 uses Git `c6c8aee8a0a0c2582c0de85ba475e87955518a44` and the identical stock
+mask `0x666ffdb7` in both arms. Compiler, defaults, globals/layout and generic
+CALL/RET/SEH/PIC work are unchanged. The two-file candidate is retained in
+`scratch/runs/spelunky-cpu-20261215T6652/exit-v16-source.patch`. Original guards,
+callback/Send/COM behavior and cache/SMC ownership remain in scope. Natural
+budget 3 retains cold steps256 and warm steps253; a fixed minus-one is wrong.
+
+Both actual modules pass 375 caller cases and 21,752 natural cuts, including
+275 `_LStrCmp` cases. Twenty representative cuts compare every byte of 512 MiB
+and every raw global. Selected active, partial and actual chain states also
+match across production Send-frame methods/JSON, actual COM invoke and host
+diagnostics. These controls do not claim full SendMessage/vblank integration.
+The portable regression ran against both actual modules; tracked test discovery
+and the required code-publication build were not performed. `_LStrCmp` is
+helper29; GML record arrays belong to `_FinalizeArray` helper4. The new path
+admits Delphi IDs1..9/29; GML expression ID0x400 keeps its threaded path.
+
+Fresh independently supervised Classic C/V captures use the original
+100,000-block batches and route 29400..29700. Both close normally with both
+EOFs, eight actual Worker exits and four natural scanner joins. Both add 126
+presents with identical healthy tutorial PNG bytes. Main retires 122,836,658
+blocks; active music (Win32TID3/internal2, instance3) retires 83,896,425. An older
+inactive instance also carries TID3; attribution is per instance.
+
+Original END/FULL/GHASH, complete 512 MiB, every raw global, FP boundaries,
+architecture, API sequence and complete event grammar pass the strict source
+comparison. All 21 HOST components are raw-byte exact except the maintained
+shared-heap actor-incarnation mapping, checked with guest-byte and foreign-actor
+negatives. No guest/compiler memory is projected out. The separate diagnostic
+replay observes 618,720 new return-chain admissions; untraced control sees zero.
+This does not prove that every subsequent S1 pick succeeds. Qualification is
+recorded in `qualify-v16-300-source-qualified.json` and the canonical pair's
+comparison/grammar/activity reports.
+
+Matching x86-64 native captures exist for Node24 V8 TurboFan, V8 15.7.57
+TurboFan and JavaScript-C158.0 Ion. Added guards, calls and spills are visible;
+code size supplies no CPU result. Earlier cold/cached/budget, untouched-decline,
+even-EIP admission and V15 diagnostic-counter failures remain retained.
+
+The fresh HD control stopped at its original finite deadline before the required
+endpoint; the [HD dated section](spelunky-classic-hd.md) retains that negative.
+No HD variant, quiet fixed-work C/V/N, CPU gain or HD-neutral result was earned.
+This publication is documentation only: the source repair remains an ignored
+patch, with no production adoption or new full-build claim. The callable-helper
+performance objective remains open.
+
+Final closure audit finds 60 admitted scopes with receipts, 52 detached watchdog
+receipts, 1,793 recorded native PIDs absent and 529 recorded identities absent.
+Of 230 Worker creations, 24 historical scanner exit/join observations remain
+missing in `postboot-current`, `classic-cal-fullheavy-v4` and `preparation-v4`.
+Those negatives are retained; process absence does not retrospectively prove a
+join. Accepted Classic C/V and the latest incomplete HD control each have eight
+observed Worker exits. No CPU6652 box was created: ID/state/expiry/stop receipt
+are null. All earlier source and custody negatives remain evidence.
+
+## CPU6844 recorder lifecycle diagnosis, no CPU landing (2026-12-15)
+
+The [HD CPU6844 section](spelunky-classic-hd.md) identifies a producer
+finalization cycle: observer intervals wait for scanner exits, while the CLI
+defers the finish that stops those scanners to process exit. The8100-second
+cleanup then retires scanners before the exit handler's final scan. Exact
+historical loaded-source reconstruction and four Node24 source-only VM
+controls reproduce the ordering defect and the successful finish-before-join
+order. Native Worker/timer scheduling is simulated; no repaired producer is
+runtime-qualified or adopted.
+
+CPU6652's375 callers/21752 cuts and original29400..29700 Classic300-batch,
+126-present exact result remain historical evidence. CPU6844 verifies both
+physical helper files still match their pinned stock bytes and leaves V16
+unapplied. It does not requalify current-source callers, faults, SMC,
+callbacks/Send/COM or the original full-state game route, and claims no new
+native captures, actual measured tiers, quiet instructions:u, null/spread or
+gain. The authentic `scratch/perf-suite/spelunky_classic/recipe.json` still
+classifies its loader route as `game-preparation`; no suite entry was updated.
+
+Concrete negative findings are retained under
+`scratch/runs/spelunky-cpu-20261215T6844/`. All work stayed source-only behind
+the active D3DTex6644 capture. No compiler/guest/queue/benchmark box was
+launched, no deadline changed, and no failed endpoint contacted. The original
+inside-uop helper/chained-return objective remains open for both apps; no
+generic/compiler/default/global/layout change is substituted. Box ID/state/
+expiry/stop receipt are null.
+
+
+## CPU6860 recorder completion repair (2026-12-16)
+
+The CLI now explicitly awaits recorder completion in its main promise's
+finally path: finish the original stream while scanners are alive, request
+scanner stop, await every actual exit (and any requested terminate promise),
+then allow process exit. The recorder refuses a missing scanner within a
+finite scan bound and has a finite exit-join bound. Repeated finish/close
+cannot rearm stopped scanners. Missing the original final MARK records an
+error; a valid partial END is not successful completion. Max-seconds remains
+failed even if an earlier recorder window completed.
+
+This repair has actual Node24.22.1 qualification in
+`scratch/runs/spelunky-cpu-20261215T6860/`: twelve real Worker controls cover
+raw/gzip success, early cutoff, producer error, cancellation, unstarted
+window and bounded missing-scanner refusal. Each observes four actual
+scanner exits; the forced arm awaits the actual terminate promise. Complete
+streams replay through FULL and guest checks. Five real CLI controls cover
+success, early cutoff, max-seconds, cancellation and producer error with six
+actual Worker exits and every requested termination joined. All scopes
+require actual close and both pipe EOFs. Referenced observer intervals
+recreate the diagnosed keepalive cycle; the four VM models remain simulated
+controls, not the qualification.
+
+The maintained real-Worker contract is discovered in the unit tier. All nine
+focused recorder tests and the required Node24 flock build passed under
+ordinary ALL3 admission after the GL capture closed. The first focused
+attempt failed because the absorb-copy test compared serial/worker scanner
+IDs as content statistics; its replacement asserts scanner inventory
+separately and retains all original WARP/memory/global/endpoint comparisons.
+Earlier authored fixture failures and their closed receipts are retained;
+they are not successful qualification. No historical final stack is inferred.
+
+The two V16 helper source files remain unapplied and stock. Fresh pinned-Git
+C/V compiles and the100+275 caller checks/21752 cuts pass, but these are not a
+CPU gain or a qualified original-game pair. The original fold-helper and
+chained-return goal, stock flags, full-state/crossing/fault/SMC/callback/Send/
+COM gates and strict quiet CPU/null/noise requirements remain in progress.
+No compiler-region widening, new global/layout or transport change is added.
+No benchmark box has been created at this stage (ID/state/expiry/stop receipt
+null), and there is no deployment.
+
+The original Classic29400..29700/300 batches/126-present historical result is
+not relabeled current. The authentic perf-suite recipe remains
+`game-preparation`, unchanged SHA-256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`.
+
+## Safari slow windows and repeated presents (2026-12-15)
+
+Evidence: `scratch/runs/20261215-spel-safari/REPORT.md`. The owner’s target is
+steady **30 GM steps/s**. The original runner submits twice per step. One
+visible update per step suffices if game-step cadence and frame output hold.
+
+- The retained Dec 12 first-cave fix has a three-second nearest-rank p10 of
+  **24.3 inferred steps/s** and a worst window of **23.8** in Playwright
+  WebKit (18 windows), against **29.3** for both in Chrome (9 windows).
+  A separate WebKit run that stayed on bitmap reached **18.0**. These are
+  historical attribution windows. The matched worst WebKit window needs
+  about **4.3 ms less elapsed time per raw present** to achieve 30 steps/s.
+  Main guest slices cost 15.9–18.3 ms/present, including 1.8–2.0 ms of page
+  RPC and 0–0.43 ms of GPU wait. Render work overlaps the guest. Earlier
+  bitmap sync waits account for much of the original apparent 1.7× slice
+  gap. The fresh bounded headless WebKit and Chrome runs from `e17f992ad`
+  stayed in loading, so current Safari p10 and later scenes are unmeasured.
+- Both instrumented browsers fetched the tail-call artifact under localhost
+  isolation. A current loading WARP (batches 600–640, zero presents) passed
+  full verification in d8 and JSC with shared memory. A strict index-only
+  WARP adaptation for compatibility dispatch passed the same full and guest
+  digests. Compatibility dispatch was faster on this loading window in JSC.
+  The prior gameplay results and artifact selection remain the relevant
+  gameplay evidence. Forced JSC native diagnostics compiled `$uop_fast`
+  (18,478 Wasm bytes) in BBQ and OMG with the default candidate size limit.
+  Shared fast memory generated less BBQ code than forced explicit bounds.
+  Bulk CPU includes setup and hash verification. Background shell policy
+  enlarged elapsed time on this loaded M1, with Safari Worker QoS unobserved.
+- Live cave hashes show three adjacent equal pairs within eight sampled
+  presents in each browser. A separate playable title-room GPSD provides
+  the full draw split: all 49 complete even→odd pairs in a 100-present
+  window match by pixel hash. The even present has two draws and the odd
+  present has 432–433 draws into an offscreen target consumed by the next
+  even present. Both presents copy the same source to the presentation
+  target. A general coalescing proposal must preserve the offscreen work and
+  guest Present semantics while proving the output image stays reusable.
+- Rank worst-window work first: verify isolated launch and whether auto
+  falls into bitmap at the slow moments, then attribute RPC and page handoff
+  in slow pixel-mode windows. The transport re-probe historically had
+  roughly 350 ms of extra render work over 30 bitmap trial frames. That is
+  a cost ceiling for the probe, with its current Safari cadence effect
+  unmeasured. Sustained interpreter work remains the largest serial cost
+  after the renderer stabilizes. No production change qualified. The h3-walk
+  clock and sound lane and d2-speed texture lane stay separate.
+
+### Isolated transport and geometry sizing (2026-12-16)
+
+Evidence: `scratch/runs/20261215-spel-safari/followup-sizing/REPORT.md`.
+Removing the clock-only `SLOT.GEN` advance in a diagnostic broker cut
+720 of 960 geometry calls in a tick-only schedule and zero when another
+blocking import preceded each query pair. A page-side move and resize then
+returned stale rect and screen values until a normal state publish. The
+newer historical Chrome census caps all remaining RPC waits at 26 ms/s,
+or 0.57 ms per present. The current Safari geometry share is unmeasured.
+
+In an isolated WebKit 26 Worker, transport p90 was 9 ms per two 960×720
+submissions, 4 ms with a known duplicate omitted, and 5 ms with two
+640×480 readbacks scaled on the page. Skipping the known duplicate left the
+sampled image byte-identical. Page scaling changed 69,291 channel bytes by
+one. Wrapping the transferred buffer in `ImageData` at full resolution
+preserved the sampled pixels and removed 0.60 ms of mean page work per pair,
+with page p90 holding at 2 ms. These are synthetic transport measurements.
+Exact output provenance and a game-step p10 improvement remain to be proven.
+
+
+### CPU6860 fresh Classic pair and HD preparation (2026-12-16)
+
+The genuinely fresh source cohort is pinned to
+`ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c`; subsequent shared-main
+commits are not relabeled as this cohort. Classic's original29400..29700
+C/V300-batch pair now passes both complete native producers, real Worker
+exit/terminate joins and both EOFs, full replay, all512MiB/every raw global,
+FP/FULL/GHASH/END, host effects, original crossings/work, grammar and all25
+fold-counter-writer gates. Both produce126 new presents and identical final
+PNG. Fresh original-payload tracing proves618720 return-helper executions
+(instance0/thread1); the untraced control records zero markers. The trace
+changes only that helper body and preserves every non-code section and
+complete replay state. This is coverage, not timing or proof of every next
+S1 selection. Evidence: `fresh-source-ff8f0f9eb993/original-classic-pair-qualified.json`
+and `current-canonical-trace-continuation-qualified-v1.json` beneath
+`scratch/runs/spelunky-cpu-20261215T6860/`.
+
+All four HD full/bounded four-batch calibration producers and both same-arm
+strict comparisons also pass. The original HD control26000-batch producer
+was admitted at18:03:46 UTC with its predeclared21400-second native and
+21000-second guest bounds; its complete pair remains pending. Original
+214550..240550, batch1000/tick5/input, every state/host/fault/SMC/callback/
+Send/COM gate and the separate failed historical8000-second cutoff remain
+unchanged. No shortened route, deadline extension or old endpoint reuse
+is accepted.
+
+V16 is still unapplied. Both original games, native and actual measured-tier
+evidence and quiet interleaved instructions:u C/V/EXACT unchanged-null with
+strict gain/noise and exact HD<=1% gates are required before a CPU outcome.
+No quiet box has been created at this stage (ID/state/expiry/stop receipt
+null). The authentic perf-suite Classic entry is still game-preparation at
+SHA-256 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+the HD directory remains absent. These observations do not promote either
+recipe or claim CPU-time/FPS gain.
+
+### CPU6860 completed recorder repair and helper CPU qualification (2026-12-17)
+
+Run: `scratch/runs/spelunky-cpu-20261215T6860/`. Recorder repair published as
+`2da9200cf` (strict pull/push merge `b2687ae12`). The producer now completes the
+original final MARK/hash/GHASH/END before scanner retirement, awaits actual scanner
+exit and terminate promises, and only then permits process exit. Twelve real Worker
+controls (success/early cutoff/error/cancel/unstarted/missing scanner, raw/gzip), six
+real CLI controls, discovered unit coverage, nine focused tests and the full Node24
+flock build pass. Incomplete/max-seconds scopes remain failed even if a prefix END
+exists. The historical final native stack was not observed; the old four VM models
+remain simulated controls, not repair qualification.
+
+Fresh C/V builds and both games were genuinely re-booted at sealed source
+`ff8f0f9eb9931470e44a4f0ef75f785b28f5e38c`, with stock `0x666ffdb7`. This is the
+experiment's exact source, not a claim that later shared-main commits were measured.
+All 375 caller cases/21,752 natural cuts, original fault/SMC/callback/Send-frame/COM
+gates, FP observers and 25 guarded counter writers pass; full SendMessage/vblank
+integration is not claimed. Classic retains original 29400..29700, 300 batches of
+100000 and 126 new presents. HD retains original 214550..240550, 26000 batches of
+1000, tick5, original input and 107 new presents. Every original crossing, full
+512MiB, every raw global (5151 per instance: Classic4/HD3), FP, HOST, fixed work,
+grammar, END/FULL/GHASH and matching named end PNG pass in both C/V pairs. Each
+original producer joins all eight actual Workers (four scanner natural exits and
+four actual terminate promises), both EOFs, normal0 and no leaks. The earlier HD
+8000s/19606-batch cutoff stays failed and separate from the cleanup defect.
+
+The canonical trace-only helper module records 618720 return-helper entries
+(diagnostic activity key `0:1`: 618720), with exact final state. This is coverage, not CPU
+evidence or proof of a subsequent S1 pick. V16 changes neither globals/layout,
+compiler regions nor pending transport.
+
+All 36 predeclared quiet instructions:u samples completed in their original
+interleaved C/V/EXACT order: three rotated repetitions for each game and all/main
+scope, unchanged-null module and replay. Eight real complete-END local trials were
+used only to plan finite bounds. Nine-sample grouping was refused before allocation;
+the new twelve three-sample jobs were sealed before launch (90s sample, 550s batch,
+600s API; no extension, prefix acceptance or accepted-batch repetition). Raw PMU
+receipts prove actual Node PID/start/euid, FIFO ACK, inherited user-only counting,
+at least 99.99% running and exact original END/full state/work. Local wall and incidental CPU
+fields are not final performance evidence.
+
+| Game | Scope | V16 instruction gain | EXACT-null delta | Largest arm range |
+|---|---|---:|---:|---:|
+| classic | all | -0.281150% | 0.017247% | 0.042249% |
+| classic | main | -0.480757% | 0.019670% | 0.075587% |
+| hd | all | -0.016564% | 0.002532% | 0.062531% |
+| hd | main | 0.043221% | -0.145973% | 0.277640% |
+
+Strict Classic above-noise/every-round acceptance: **FAIL**.
+HD exact-state <=1% every-round/median regression gate: **PASS**.
+This is a genuine fixed-work performance negative; **V16 remains unapplied**.
+The recorder repair is retained. No CPU-time, FPS, browser or ARM gain is inferred.
+
+Native evidence contains all six fresh forced captures (Node24/V8 TurboFan and
+SpiderMonkey Ion, both C/V) and four separate original-game measured-Node captures
+with actual observed tiers. Classic return-helper materialized only Liftoff; HD
+materialized no new helper functions. Actual entry/opt-entry code grows128 bytes
+in both games; these static observations do not assign the measured CPU delta.
+Manual native findings are in `manual-native-review-v1.json`;
+module hashes, engine versions, code/tier offsets, commands and complete custody
+receipts are retained. Forced engine versions: node24 Node v24.22.1 / V8 13.6.233.17-node.58; v8 V8 version 16.2.39; sm JavaScript-C163.0.
+
+Owned quiet box `bx_4ef8k42f` (AMD EPYC,
+4 cores) has verified API creation 2026-12-17T00:20:35.970Z, expiry
+2026-12-17T03:20:35.970Z, and was verified **archived** at 2026-12-17T00:41:18.557Z, after
+SHA/length-verified unique evidence backcopy. Stop receipt: `stop_591896af73027066`.
+Independent detached watchdog actually joined with both EOFs and no surviving
+process. No foreign box was acted on.
+
+Authentic perf-suite status is unchanged: Classic still has only its historical
+`game-preparation` recipe (SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`);
+HD has no perf-suite directory. These qualified run-local replays and CPU-negative
+measurements do not silently promote either suite. Recovery recipes and exact Git
+plus relevant binary diffs/new-file patches remain with the run; no binary or run
+artifact is committed.
+
+
+## 2026-12-17 — CPU6948: CopyRecord continuation bounded negative
+
+Run: `scratch/runs/spelunky-cpu-20261217T6948/`. This is Windows98 emulator
+compatibility/performance work; guest code/input/memory observations establish
+how the original game runs. The sole new candidate is **unapplied**. V16 remains
+a measured CPU negative (+0.281150% Classic all / +0.480757% main instructions),
+not an accepted baseline. No second optimization was attempted.
+
+Canonical experiment source is Git `a7e8c94e1f655bea8476d2faae22612799aa7fff`,
+strictly pulled before work, plus only the owned explicit patch. Foreign WIP was
+excluded by the sealed Git source loader. Later peer main changes are not claimed
+as measured. Only `$th_delphi_rtti` changed: successful CopyRecord would return
+directly into an existing cached opcode-470 uop head, avoiding the threaded RET
+and its second dispatch. No new globals/helpers or broad entry/exit probes.
+
+**Why it fails:** the safety check requires the page's settled no-bump bit and
+then a live opcode-470 destination. The only stock `page_nobump_mark` caller
+marks nonzero `uop_try` verdicts (settled declines/dead heads); a live map or
+successful install returns zero. Installation retires the page entry. The
+original Classic300 diagnostic recorded **0 committed continuations**.
+Of 760999 probes reaching destination checks, 405771 fail no-bump; the remaining
+355228 pass opcode470 but fail the live map lookup. No committed continuation
+remains. Detailed stage counts and exact-state receipt are in `trace-coverage.json`;
+`causal-review.json` retains canonical source excerpts and hashes. The fresh
+natural caller coverage test also failed: all 509 surviving lookups declined at
+the no-bump gate, with no committed continuation. Its 738 full-memory/raw-global
+comparisons passed, but that is **not positive path coverage**. The earlier 1856
+zero-coverage caller comparisons are likewise not seam acceptance. Failed scope
+closed exit1 with both EOFs; no old endpoint was reused. No bit, flag, budget or
+hotness counter was forced to manufacture coverage.
+
+All four current C/V replays qualify the original CPU6860 Classic 29400..29700
+(batch 100000) and HD 214550..240550 (batch 1000/tick5) unchanged inputs. Every
+original START/MARK/complete-END/FULL/GHASH, complete 512MiB, every 5151 raw global
+in all 4 Classic / 3 HD instances, all original FP crossings, work and API deltas
+match. Classic retires 206733083 blocks / 126 presents; HD 191641709 / 107. Original
+native HOST/API/GPS/PNG and all original 8-Worker actual exits/awaited joins were
+authenticated separately; these are reused producer proofs, not new replay
+Workers. Recovery recipes and exact input/module pins remain in the run.
+
+Matching local V8 TurboFan and SpiderMonkey Ion captures precede any performance
+claim: helper code grows 21056→21952 / 5923→6450 bytes; entry handlers and RET stay
+unchanged. Separate ordinary Node24 `--predictable` C/V captures on both exact
+game routes retain **actual** observed tiers, code and spills in
+`manual-native-review.json`. Classic actually materializes this helper in Liftoff (9088→10432 bytes)
+and TurboFan (15680→15808); HD never materializes it in either arm. Entry/opt-entry,
+RET and branch-end code sizes match between C/V in each game. Local forced
+engines are V8 15.7.57 and SpiderMonkey JavaScript-C158.0; actual Node is
+v24.22.1 / V8 13.6.233.17-node.58. Forced tiers are not actual-tier evidence. Static
+size and local wall times are not dynamic CPU results. No quiet box or PMU trial
+was allocated: box ID/state/expiry/stop receipt are all null. Thus this is a
+coverage/causal negative, not a new measured instruction-regression claim.
+
+The full canonical `test/test-delphi-fold.js` suite passes, including cold,
+partial and SMC cases; unit discovery passes. Node24 flock `tools/build.sh`
+compiled the candidate, then stopped at callback-census because the changed
+helper's lifetime/writes/targets require review (38 later steps not started).
+This failed build is retained honestly; no code or test is landed from it.
+
+Next causal target for a separate assignment: inspect the existing
+`bx_hot_bump/uop_try` transition **after** its original hotness/page-resolution
+effects, and prove a real live destination before designing a fold return
+continuation. Do not retry this gate, drop its effects, repeat V16, or infer a
+CPU gain from endpoint equality.
+
+Earned perf-suite status is unchanged: Classic remains historical
+`game-preparation` (recipe SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`); HD
+has no perf-suite directory. These run-local qualifications do not promote
+either game. `RECOVERY.md`, owned source/new-file patches, relevant binary diff,
+failed scopes and final `result.json` stay ignored in the run.
+## 2026-12-17 — CPU6984: reachable continuation, qualification incomplete
+
+Run: `scratch/runs/spelunky-cpu-20261217T6984/`. The one candidate remains
+**unapplied and CPU-unqualified**. The final HD verification scope stopped on
+its original disk guard; this is a resource stop, not a semantic counterexample
+or measured performance negative. No second optimization, quiet box or PMU
+trial was started. This work concerns the Windows98 emulator; guest code,
+input and memory observations establish how the original game runs.
+
+Discovery preceded design. `reachable-before-design.json` seals the original
+29400..29700 gameplay route and observer before candidate selection. It observes
+406463 CopyRecord destinations with a live map after the original RET branch
+resolution effects, including an actual `bx_hot_bump` age decrement. This does
+not retry CPU6948's impossible no-bump/live-map conjunction or force its bits.
+The sole patch expands the original successful CopyRecord dispatch, RET and
+`branch_end_at(0,0,0)` transition once, preserving their guards, counter, page,
+access, history, quantum and pending callback effects. Only the final resolved
+opcode470 tail directly calls the original `th_uop_enter`, retaining that
+owner's generation, start, EIP, tier, stamp, variant and window checks. Declines
+and partial folds retain their original single body attempt and dispatch.
+Generic CALL/RET, SEH and program links are unchanged.
+
+The actual source is pinned Git plus explicit own transforms, excluding foreign
+WIP: discovery `876c5a4039ac2efc309bd71eb11b43ce90717585`, candidate compile
+`1ef245e65ef2a5797f0546cc2a80e5604140f5bf`. Forward proofs identify later
+documentation and recorder changes separately; fresh named verification uses
+`8f35a35e485e39090e8ce5e356d670e456f422b7`, including canonical endpoint-drain
+fix `ed3a520eb`. Raw C/V SHA256 are
+`7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6` /
+`8e80feead9ef073ffd0db7ce3f916ed03c3e7523e67527b1963cb26d0a2132f5`.
+Only existing function14629 (`th_delphi_rtti`) changes; every non-code section,
+index and local layout is exact. Named compiler output has separately recorded
+identities and identical code; no snapshot/module metadata is relabeled.
+
+Positive natural caller tests pass 718 complete512MiB/all7002-actual-global
+comparisons, with 3680 committed markers and actual FP reads. Completed fresh
+Classic gameplay records 405177 eligible continuation markers and 28812
+recycled-header declines at the candidate seam. Control and trace-candidate
+complete END memory and every7003 actual global across four instances match,
+including the appended snapshot run-depth cell; this is END preflight, not
+complete replay qualification. Both scopes exit0 with both EOFs and four actual
+Worker exits/awaited joins each. The diagnostic module is not a timed variant.
+
+Focused history, SMC, actual active COM caller, production Send-frame methods,
+return observers and real RTTI/return-stack faults pass their scoped controls.
+The fresh quantum-boundary unit passes315 full-state cuts for common postfold
+seeds[-1,0,1,2,256]; these are explicitly controlled unit seeds, not natural
+quantum-zero game coverage. Full SendMessage/vblank integration is not claimed.
+`lifetime-review-before-implementation.md` anchors write/target/lifetime owners;
+the run-local census shape revision has positive and18 rejection controls,
+maintained review-chain controls and unit discovery. Ownership stays pending.
+Node24 flock full build and the complete canonical Delphi-fold suite pass for
+the exact candidate. The WAT, checker, review and test remain unapplied.
+
+Forced V8 TurboFan and SpiderMonkey Ion captures retain the candidate. Helper
+code grows21056→22720 /5923→7537 bytes; the SpiderMonkey frame grows96→112 bytes.
+Its catalog maps the direct original uop-enter tail and preserved hot-bump call.
+V8 concatenated capture displacements cannot support external-target attribution.
+These are structural observations, not actual measured Node tiers or CPU gain.
+No actual-game Node tier capture or interleaved instructions:u C/V/exact-null
+qualification was completed, and no HD<=1% claim is earned.
+
+Old CPU6860 fixtures were refused before execution because module/export and
+HOST/importer compatibility changed. Genuinely fresh named Classic control A/C/R
+verification passes the original300-batch/126-new-present window, all512MiB,
+all7003 globals in all four instances, HOST/GPS/API/PNG, every META field's stated
+rule, and12 actual Worker exits plus12 awaited joins. Actual wall-time/physical
+identities are explicitly checked, never rewritten. This is a control snapshot
+proof, not a C/V WARP or FP99/every-crossing proof. No fresh WARP was executed;
+START/MARK/actualEND/FULL/GHASH and both games' full crossing proofs remain open.
+
+At06:23:46 UTC, `native-followup-v1` hit its unchanged1700000000-byte disk guard
+at1677893632 bytes during HD control A/C/R. The group closed SIGTERM, both EOFs,
+no leaks; all23 tracked PIDs were subsequently absent. Partial HD files are
+retained but unqualified, and the closed endpoint was not contacted again.
+Earlier failed harness scopes remain failed. `fault-report-collision.json`
+records an accidental overwrite of RTTIv2's detailed JSON; its original hash,
+setup/stdout/closure survive, and a fresh exclusive-output RTTIv3 passes15 cuts.
+No reconstructed report is substituted for the lost bytes.
+
+`RECOVERY.md`, exact own patches, source/module pins, scope closures and storage
+roundtrip proofs live in the run. Only own closed duplicate outputs were
+losslessly encoded, with actual-file SHA/byte roundtrips before retirement;
+original inputs/modules and recovery bases remain. Box ID/state/expiry/stop
+receipt are null. Classic's earned perf-suite status remains `game-preparation`
+at recipe SHA256 `42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+HD remains absent. Reachability is earned; two-game acceptance and CPU benefit
+are still unproven.
+
+Final custody review also finds a harness limitation: `scope.cjs` retries at
+3500ms but does not enforce a global post-release3500ms cooldown. The final
+focused unit scope admitted668ms after ROOT7088's recorded release. Exclusive
+ALL3/floors/deadlines held, but fair-handoff compliance is not earned for that
+scope. `handoff-custody-limitation.json` records it; no old receipt is rewritten.
+
+## 2026-12-17 — CPU7148: two-game native checks, recorder setup failure
+
+Run: `scratch/runs/spelunky-cpu-20261217T7148/`. The sole reachable CPU6984
+CopyRecord continuation remains **unapplied and CPU-unqualified**. This is
+Windows98 emulator compatibility/performance work; guest code, input and memory
+observations establish emulator behavior. No CPU6948/V16 retry, second candidate
+or generic CALL/RET, SEH or PIC change was attempted.
+
+Strict initial pull succeeded while preserving peer WIP. Transferred inputs and
+modules were checked against the sealed CPU6984 inventory; 238 media/bootstrap
+pins were streamed and verified. Git source `a2d614fdfeb45241f252b7acfd2e44579db073b1`
+includes canonical recorder `ed3a520eb`. Relevant compiler/WAT code matches the
+candidate base. Run-local source loading excludes foreign WIP. The original
+single CopyRecord fold and resolved470 `th_uop_enter` tail are unchanged.
+
+Fresh native control/candidate A/C/R checks pass the original Classic
+29400..29700/300 and HD214550..240550/26000 windows. Each game has 24 actual
+Worker exits and 24 awaited joins across both arms, normal exit0, both EOFs and
+no leaks. Comparisons cover complete512MiB and all7003 actual mutable/immutable
+global cells across four Classic or three HD instances at START and actualEND,
+restore/roundtrip snapshots, original work, GPS, PNG, META and HOST parts. Physical
+shared-heap identities are checked through the complete original authority graph
+bijection; their bytes are not asserted identical or rewritten. Actual A/C API
+sequences are byte-equal C/V: Classic222600 bytes/6367 lines per sequence;
+HD2571386 bytes/89660 lines. These are native snapshot/endpoint proofs, not
+WARP, MARK, FULL/GHASH or every-game-crossing acceptance.
+
+The missing SendMessage/vblank control now passes in scope: real x86
+SendMessageA yield10 from a second actual WASM instance, production cooperative
+routing, original CopyRecord WndProc, DirectDraw vblank park, two early reentries,
+completion and both context restorations. C/V compare six full512MiB/raw-global
+cuts and all178 actual import/export entry/return/throw events, reading every
+memory byte and all7002 cells including99 FP globals in both instances. The
+separate receiving control observes two positive live470 markers. This synthetic
+caller integration does not establish complete game crossing coverage.
+
+Ordinary Node24 automatic Liftoff/hot-TurboFan and forced V8/SM native disassembly
+were collected using a synthetic original CopyRecord caller. Helper sizes are
+9088→11776 (LF),13824→15424 (automatic TF),21056→22720 (forced V8) and5923→7537
+(SM); only SM's frame grows96→112 bytes. These observations are not actual game
+measured-tier or CPU results. The incremental queue has tested global
+peer-release3500ms and sampled ALL3-free3500ms admission, finite21600s deadlines,
+4500MiB/2100000000-byte floors (HD used2200000000 bytes) and continuous
+2500MiB/1700000000-byte guards. Old6984's668ms handoff remains invalid.
+
+The fresh Classic control recorder scope failed at08:03:02 UTC, exit1 with both
+EOFs, no leaks and all tracked PIDs subsequently absent. Its inherited6860
+command retained experimental `--replay-sync-exports=ranges-heavy`; the canonical
+recorder rejects that mode at `tools/wasm-replay/record.js:104`. Hash/source
+preflight missed this command-grammar incompatibility. No START, MARK or
+actualEND observation was produced. `capture-failure-disposition.json` pins the
+command, canonical source and original stderr. This is a setup failure, **not**
+a semantic or measured performance negative. The scope was closed without retry;
+dependent captures/replays and prepared v2 drivers were never launched.
+
+The earlier observer unit's unsigned-word expectation failure is retained;
+corrected signed-word and actual immutable-cell controls pass47 checks. An
+initial unadmitted queue was administratively retired to replace its costly
+whole-board reader, preserving its original deadline. CPU6984 failures, lost
+report limits and permanently unqualified partialHD remain unchanged. Only own
+closed duplicate outputs were losslessly archived after actual-new-file recovery
+and SHA/byte checks; protected old inputs/modules and raw control recovery bases
+remain. `RECOVERY.md` describes nested recovery dependencies.
+
+No maintained code/checker/test patch was applied, and no new full build was
+claimed. Full two-game WARP/FULL/GHASH/FP99/every-crossing qualification, actual
+game Node tiers and quiet interleaved C/V/exact-byte-null timing remain missing.
+No Boat box was created: ID/state/expiry/stop receipt are null. Classic's earned
+perf-suite status remains historical `game-preparation`, recipe SHA256
+`42a56e349ba6d8576623a73b77713088d6ba1308d07191b4a43f019a31f198a9`;
+HD remains absent. No CPU gain or HD<=1% regression claim is earned.
+
+## 2026-12-17 — CPU7184: canonical controls, bounded capture stop
+
+Run: `scratch/runs/spelunky-canonical-capture-cpu-20261217T7184/`. The sole CPU6984 CopyRecord-to-uop continuation remains **unapplied and eligible**. No semantic or measured CPU rejection was established.
+
+CPU7148's failed attempt is preserved: its inherited experimental
+`ranges-heavy` setting was rejected by the canonical recorder before START/SNAP.
+A new driver removes inherited replay options and uses supported canonical
+`sync=all, syncExports=all, syncImports=all`, without an alias, projection,
+mask, reset, allocator guess or checker waiver. Before any original game,
+Node24 actual-constructor oldRED/newGREEN, nested import/export memory changes,
+missing-import/export negatives and unconsumed-region coverage negative/positive
+controls passed. Existing export-ranges, retained-input, MARK-sync and
+ROOT7088/ed3 service-clock MARK/END regressions also passed. These are harness
+controls, not game equivalence.
+
+The fresh original Classic control scope loaded the retained batch29400 snapshot.
+Its complete512MiB SHA and all7003 actual raw globals in all4 instances at START
+exactly match the inventory-authenticated7148 native START proof. The actual
+original right-arrow event reached the guest input path. The declared CLI
+2300-second limit then stopped the run at **batch29408**, before29700; the
+recorder reports `window final batch 29700 never reached`. The scope closed
+09:36:29 UTC, exit1/no signal/no supervisor cause/no leaks/BOTH_EOF. All8 actual
+Workers exited and joined:4 fulfilled IPC termination promises and4 canonical
+scanner joins. The partial recorder reports210 imports/108505 exports. Those
+counts and its terminal FULL/GHASH values are stopped-scope evidence, not the
+required original-window endpoint, crossing or timing acceptance. The named
+terminal PNG is from29408. Original MARK and actualEND remain absent.
+
+Admission held ALL3 with sampled-free3560ms and global-release7452ms,
+5045.5MiB/2131791872B entry. Continuous minima were3386.3MiB/2037915648B,
+with neither resource guard triggered. The outer2400-second bound was fixed
+before launch and unchanged. Canonical source documents all/all as calibration
+with full-memory scans at crossings; it also warns that blindly switching to
+heavy can miss nested light-export consumers. No alternative policy was tried.
+This is an actual bounded capture stop, not an emulator/candidate negative.
+
+Source/input/module pins, raw START transfer, Worker events, closure and the
+corrected summary are in `capture-stop-disposition-v2.json`. The first summary
+and its wrong literal launcher token remain alongside the receipt-authenticated
+metadata correction; no runtime was repeated. Earlier pre-runtime preparation
+schema/path errors and their separate repairs also remain honest. All old
+6860/6948/6984/7148 inputs, modules and recovery bases, and foreign WIP, remain.
+`RECOVERY.md` retains the exact recipes; every runtime path here is spent and
+closed. Partial output must not be replayed as an eligible original corpus.
+
+Candidate/HD captures, complete WARP/FULL/GHASH/FP99/every-original-crossing
+qualification, fresh focused caller/fault/history/SMC runs, actual game-trained
+Node LF/hotTF and V8/SM review, and quiet interleaved C/V/exact-byte-null timing
+were not launched. No maintained code/test change or full build is claimed.
+Classic remains historical perf-suite `game-preparation`; HD remains absent.
+No CPU gain or HD<=1% claim is earned. No Boat box: ID/state/expiry/stop receipt
+are null. No deployment or DESKTOP_APPS change.
+
+## 2026-12-17 — CPU7228: capture coverage prerequisite remains open
+
+Run: `scratch/runs/spelunky-feasible-capture-cpu-20261217T7228/`. The same sole
+reachable CPU6984 CopyRecord continuation remains **eligible and unapplied**.
+This is Windows98 emulator CPU/input/memory work. No semantic or performance
+counterexample to that candidate was found. No original game was run here.
+
+Strict pull preceded investigation. All 210 retained CPU7184 inventory entries
+and all 1,360 CPU6984/7148 entries authenticated. ROOT7208 source pins and
+ROOT7216 closed-report pins also match. Reviewed recorder, host write/consume,
+clock and render-arena owners match canonical producer Git `a2d614fdfeb45241f252b7acfd2e44579db073b1`.
+Prior7148 native C/V A/C/R and controlled SendMessage/vblank evidence retains
+its original scope; it is not WARP/every-crossing or measured-game-tier proof.
+CPU7184 remains a closed partial29400..29408 capture, never a29700 endpoint.
+
+Fresh authored512MiB controls establish concrete policy limits. Canonical
+heavy exports with all imports miss a host write consumed by a nested LIGHT
+export, including a retained typed-array alias and delegated host caller.
+Canonical ranges with the guest-allocation map pass complete two-endpoint
+mapping controls, but miss one-endpoint mappings, allocations retained before
+the recording window, direct render-arena copies/reuse/overflow, and unknown
+host writes. Each corresponding all/all full-memory control passes. An
+explicit missing-import control rejects at the consuming Wasm result and its
+full-sync counterpart passes. Existing export-ranges, retained-input,
+MARK-sync and MARK-clock regressions also pass under Node24.
+
+These are supported-policy coverage controls, not evidence that no possible
+bounded configuration exists. The concrete missing proof is a complete export
+write-set authority covering initial retained allocations, every instance's
+transient/persistent arena backing and overflow/reuse, ring/clock aliases and
+nested consumers, with full synchronization **before consumption** whenever
+that authority is unknown. The existing allocation contract accepts only
+`(i32)->i32` guest allocators plus both observed mapping endpoints; actual
+`d3d_render_arena_alloc(size,persistent)` returns a linear-memory pointer and
+its backing is obtained through internal Wasm calls. Adding its name to that
+contract is rejected. Recorded written chunks are observations, not proof of
+future write coverage. No arbitrary seed range or LIGHT trust was adopted.
+The tested misses are documented conditional-policy limitations; no failing
+canonical all/all case established a necessary generic recorder defect.
+
+Recorder overhead was measured before gameplay using full512MiB authored
+memory and a sample weighted by the authenticated **closed partial**7184
+census:574 export calls/22 imports, retaining every observed function name.
+The final sample reports all1195 scans/22055 scan-ms, heavy433/5432 and
+ranges1195/741. Each policy closed four actual scanner Workers and awaited
+their joins. These local instrumentation observations are neither game CPU
+measurements nor full-window cost qualification; the faster policies still
+lack the required complete write-coverage proof.
+
+Own harness failures remain preserved: a fixture omitted `maxPages:8192`, and
+an additional negative initially failed to consume its missing bytes before
+MARK. Separate repaired callers and fresh output/process scopes passed;
+recorder/replayer/hash checks were unchanged. Earlier overhead-only logs had
+the same maximum-page declaration issue; final fresh samples declare8192 and
+8MiB segments. No failed endpoint was reused or routine harness error treated
+as candidate rejection.
+
+Four finite ALL3 scopes closed1/0/1/0, each BOTH_EOF/noLeaks/no supervisor
+termination cause. Original14:13:29Z admission cap,4500MiB/2100000000B entry,
+2500MiB/1700000000B continuous floors, global and sampled3500ms handoff held.
+No peer interruption, scope extension, guard lowering or evidence unlink.
+No supported efficient configuration was selected without complete coverage;
+the result is a bounded infrastructure blocker, not candidate noneligibility.
+Fresh original Classic29400..29700 and HD214550..240550 qualification, actual
+game LF/hotTF/native evidence and quiet C/V/exact-null gates remain unearned.
+No maintained code/test change or full build is claimed. Classic stays
+historical `game-preparation`; HD remains absent. Recovery/control recipes and
+exact missing proof are retained in the run. Box ID/state/expiry/stop receipt
+are null; protected modules, snapshots, recovery bases and peer WIP remain.
+
+## 2026-12-17 — CPU7248: retained-original source/ABI reuse blocker
+
+Run: `scratch/runs/spelunky-original-reuse-cpu-20261217T7248/`. SAME6984 remains
+**eligible and unapplied**; no semantic or measured CPU rejection was earned.
+This is Windows98 emulator CPU/memory compatibility/performance work only.
+Strict pull preceded work; no workers were spawned, peer WIP was edited,
+protected input was changed, or spent runtime endpoint was contacted.
+
+The concrete final6860 lead was authenticated rather than confused with the
+older top-level6860 module. All1,903 retained6984/7148/7184/7228 inventory
+entries and final6860's result-pinned evidence authenticate. Independent
+maintained grammar audits of the actual finalff8 control recordings pass
+Classic29400..29700/300 (301marks,3,477,335exports,6,367imports,4instances)
+and HD214550..240550/26000 (26,001marks,4,367,373exports,81,868imports,
+3instances), complete original FULL/hash and actualEND at EOF. Original
+source snapshots, host-only capsules, separate raw global/native records,
+FP99 receipts and all8 actual producer Worker exits/awaited joins/BOTH_EOF
+are pinned. This is authentication of earned6860 evidence, not fresh execution.
+
+The named sibling SHA`b2b5733c5f21d95700fde466d2b34d8195676d179b5994c7a70957d677a719f8`
+passes unchanged `Q.compatible` against6984 named control with sole8335.
+Actual compiler facts identify8335 as `$gl_sw_lod_sample`; SAME6984 changes
+14629, `$th_delphi_rtti`. Named sibling→candidate therefore changes8335+14629.
+But original `command.json`, WASNAP META and WARP pin the **unnamed** raw
+module SHA`11649e90405f0c425ab17327bc5cc9c1b7f18ce6e3ccbd99594d7702dfbe6b1f`
+and exact recorded twin
+SHA`36db6dd941a4166020d10cd1dfd9c3b53c989567e428eb32f87b6d4d6a24cb01`.
+The named sibling has identical code but additional identity metadata; it is
+not the recorded byte source and fails maintained snapshot source/schema checks.
+Original baseline identity follows the existing byte-equality branch, never
+`compatible(original,original)`.
+
+Exact failed invariants are retained in `structural-gates-v2.json` and
+`module-relationships-v2.json`. The maintained `loadInputs` prerequisite
+`prepareModuleBytes(originalBase).equals(originalTwin)` is **false**:
+current preparation adds1,852 actual immutable-cell read-only exports in section7.
+Original twin has7,003 cells but exports only5,151 mutable cells. The maintained
+read-only observation transform produces exactly the new prepared bytes; no
+immutable aliases were removed. Actual original raw→6984 C/V refuses for missing
+complete function/global identity names; direct twins refuse section7. Even
+read-only-observed original→prepared C/V still refuses missing identities.
+Across269 frozen original host paths, six current files differ: `host.js`,
+`lib/apps.js`, `lib/byte-provider.js`, `lib/cli-recorder.js`,
+`lib/snapshot/wasm-state.js`, `test/run.js`. This identifies concrete source,
+ABI and host-contract blockers, not a successful loadInputs/qualification.
+No new original, META remap, name insertion, index guess, hash/fingerprint
+rewrite, expected-state alteration or Q exception was attempted.
+
+The coordinator's H3-7200 lead was also implemented in fresh authored controls:
+exact SHA-authenticated binary proof omits only memory-independent LIGHT
+exports, all imports scan, every unproved export fully synchronizes512MiB
+**before consumption**, including unknown/nested consumers. Six authored
+controls pass: delegated retained alias, prewindow allocation, missing mapping
+endpoint, arena transient/persistent reuse/overflow, unknown host write and a
+deliberately rejected missing-import omission. Proof-unit positives/negatives
+and four existing focused recorder suites pass. These controls do not establish
+complete game lifetime coverage or a selective arena/clock write authority.
+
+On the actual CLOSED PARTIAL7184 census, this proof omits only1,090 of108,505
+exports;107,415 remain full-scanned, including71,786 `svc_flush` calls. The
+full512MiB596-call weighted authored sample records all1,195scans/12,546scan-ms
+versus conservative1,033/10,322; each sample joins all4 actual scanner Workers.
+These are local recorder instrumentation observations, not game performance,
+a whole-route fit estimate, or permission to spend another original. A useful
+bounded producer still needs more efficient, source/owner-bound complete
+consumer/writer authority for service-clock/render-arena/ring effects and
+conservative unknown-before-consume fallback with nested/lifetime/overflow
+controls. No unsupported ranges-heavy, pure-import trust or guessed arena
+range was adopted. The7228 negatives remain intact.
+
+Ordinary own caller errors remain oldRED: native HOST-only containers were
+mistakenly read as META/GLOB; one H3 inventory lookup used a basename; a focused
+command used `.js` for the historical `.cjs` mark-sync test. Fresh finite
+scopes repair the callers, preserve original failed outputs and reuse no stale
+endpoints. Preliminary read-only display/probe errors are described honestly
+in `metadata-probe-errata.json` and `preparation.json`.
+
+No new original/C/V game qualification, actual game LF/hotTF/native acceptance,
+quiet interleaved C/V/exact-byte-null timing, gain or HD<=1% verdict was earned.
+Prior7148's scoped178 outgoing SendMessageA/vblank proof remains historical;
+source/state match to the authenticated6860 originals was not established.
+Maintained code/tests and candidate remain unchanged, so no full build or
+code adoption is claimed. Only these dated app notes are published. Classic
+stays historical `game-preparation`; HD stays absent. Original14:13:29Z cap,
+finite bounds, ALL3/floors and global+sampled3500ms handoff remain unchanged.
+Evidence, caller repairs, cleanup and recovery recipes stay ignored; result.json
+is written last. No quiet box: ID/state/expiry/stop receipt are null.
+
+### Main Worker slice target in the tutorial cave (2026-12-16)
+
+A muted isolated Playwright WebKit 26 run reached the tutorial cave with
+Threads and Apple GPU. In the same stationary room, four windows per arm
+counted 120–121 actual GM steps, alternating the stock 12 ms adaptive
+main Worker target with an 18 ms diagnostic target. The stock median
+was 29.79 GM steps/s (29.40–30.16), versus 29.86 (29.34–29.98) at 18 ms.
+The longer target reduced the median from 1.89 to 1.46 Worker slices per
+game step and reduced Worker round-trip overhead from 0.50 to 0.38 ms
+per step. The median main Worker interval was roughly 17.6 ms per step in
+both arms. All windows used `auto:pixels` and 6.86–7.76 one-minute load.
+Across the eight windows, `get_screen_size` and `get_window_rect` together
+charged 0.25 ms of main Worker RPC wait per GM step. No target change was
+made. This is an idle-room cadence diagnostic, with no active gameplay,
+high-load, real Safari, or CPU-replay qualification. Measurements and
+the browser-only scheduler probe are in
+`scratch/runs/20261216-spel-cadence/`.
+
+
+### 2026-12-17 — CPU7280 binary memory effects and complete observer fallback
+
+Windows98 emulator CPU/memory compatibility and recording work only. Evidence:
+`scratch/runs/spelunky-bounded-clock-recorder-cpu-20261217T7280/`.
+The SAME6984 reachable CopyRecord inside-uop continuation remains eligible and
+unapplied. There is no candidate semantic or CPU rejection and no replacement.
+Prior6984/7148/7184/7228/7248 inventories were authenticated before reuse;
+ROOT7272 supplied a source lead, not binary authority. The7248 unnamed-original
+preparation/export7/complete-name/six-host-source failures remain unchanged.
+
+The maintained recorder now has a closed binary complete read+write proof.
+It checks actual transitive direct callees/opcodes, module-defined immutable
+initializer, atomic width/alignment/bounds and the actual imported Memory.
+The production svc_flush closure has scalar global arithmetic/updates and one
+aligned64-bit atomic RMW at the compiler SERVICE_CLOCK, with no imported callee.
+Unknown instructions/imports/indirect calls/mutable bases/nesting/probes use full
+synchronization. Only recorder-owned compilation from private exact bytes gets
+bounded authority; same-byte external Modules do not. Import accessors resolve
+once into the actual engine bindings. The native Memory buffer getter avoids
+an overridable .buffer spoof. Numeric argument/result conversion now matches
+native ToNumber/ToBigInt, runs once and publishes its JS effects in order.
+
+A required counterexample changed the observation contract: actual2 C/V each
+had344 full-state crossing events with different full-all vs bounded chains,
+despite identical MARKs/END. A retained outside host alias is pending before
+svc_flush; its binary footprint cannot publish that byte for a full-state
+observer. Complete mode therefore defaults to full-memory synchronization at
+EVERY crossing. This is the sound fallback for unknown complete host writes.
+Explicit MARK-only observation can use the binary footprint, and its crossing
+chain mismatch is a retained negative; it cannot qualify a whole original.
+Every observed MARK drains pending writes. No canonical comparator was weakened.
+
+The authored full512 matrix covers aliases, middleMARK, nested/import/MIDI,
+throw and coercion paths, ring consumer atomics, arena lifetime/overflow/reuse,
+wrong module, mutable base, extra opcode and binding/native-buffer authority.
+Deliberate missing-sync/incorrect-footprint controls reject. Numeric controls
+compare112 native outcomes and8 exactly-once conversions. Actual scanner Workers
+exit AND are awaited. Authenticated7228 controls were reauthored on this recorder
+and compared with fresh full-all. Old preguest caller failures, coercion rows,
+resourceguard v5 closure and its old endpoints remain retained with errata.
+
+Current authored production C/V all+complete-mode acceptance uses four actual
+instances, the active service-clock facade, real ring consumer and actual
+transient/persistent arenas, overflow, reuse and retirement. It compares native
+and replay full512/all7003 raw cells at all344 actual crossing events, alongside
+the unchanged maintained crossing comparator and flat512MiB SHA at three MARKs.
+All four arms agree, with four actual scanner exits/awaited joins per recording.
+These are production-module fixtures, not the requested game originals. The
+ordinary snapshot preparation (standard run-depth global/wrapper plus exported
+globals) is separately fingerprinted and is never called original identity or used to repair an old META/export/source gate.
+
+The closed7184-weighted full512 census still needs full scans at every observed
+crossing in complete mode. MARK-only scan reduction cannot demonstrate feasible
+full-state original capture. No new Classic300/HD26000 original was admitted;
+the exact routes and ORIGINAL absence of snapshot-retranslate remain pinned.
+Authenticated7148 native C/V A/C/R and scoped178 SendMessageA/vblank proofs stay
+historical. Current whole-original START/MARK/actualEND, FP99/raw80 EVERY actual
+crossing, complete HOST/API/GPS/PNG/work, actual-game Node24 LF/hotTF and V8/SM
+native disassembly, and quiet interleaved C/V/exact-null gates remain unearned.
+No fold adoption, game CPU/FPS claim, NaN waiver, reset, forced-tier substitute,
+perf-suite promotion, DESKTOP_APPS change or deployment. Box ID/state/expiry/
+stop receipt are null. Generic recorder/tests and these dated notes are the
+publication scope; Node24 focused regressions and locked full build are required.
+Original14:13:29Z cap, finite ALL3 phases, resource floors and global plus sampled
+3500ms handoff remain unchanged. Recovery/corpus recipe and result.json LAST
+are retained in the run.
+
+### 2026-12-17 — CPU7304 private-page observer; actual shared route still blocked
+
+Windows98 emulator compatibility/performance work only. Evidence and recovery:
+`scratch/runs/spelunky-complete-writer-cpu-20261217T7304/`. SAME6984 remains the
+only eligible candidate, unapplied; no semantic or CPU rejection is earned.
+
+The recorder has an optional Linux native page observer bound by N-API to the
+actual private/unshared Memory backing store, after an exact full baseline.
+It compares the union of every soft-dirty chunk at every crossing; it never
+consumes dirty hints or trusts writer ranges. New baselines invalidate earlier
+epochs before resetting process-wide bits. A process-unique abstract socket
+refuses another physical native-library copy. Missing support, changed bindings,
+invalidated epochs and shared memories retain full scans before consumption.
+The normal recorder has no native dependency or runtime compiler invocation.
+
+The discovered unit test and identical512MiB fixture compare exact WARP bytes,
+the unchanged complete crossing observer, FULL and GHASH over every byte, two
+instances and raw floating globals. Retained/late aliases, Buffer/DataView,
+kernel copies, coercions, nested imports, throws, reused ranges, overlapping
+observers and growth are covered. The fresh MARK-only negative retains equal
+endpoints but different crossing state. Shared scanner Workers actually exit
+and are awaited. These authored fixtures are not the games/all7003 acceptance.
+
+A native counterexample changes shared bytes through a second mapping while
+the primary mapping's PTE stays clean. Primary-PTE tracking therefore supplies
+no complete shared writer/mapping authority. Both authenticated actual6984
+modules require shared Memory, and production Host creates shared memory even
+in cooperative mode. This implementation deliberately cannot accelerate their
+crossings. Whole-original feasibility remains NOT ESTABLISHED; private fixture
+scan reduction is not a fit claim. No Classic300 or HD26000 original was admitted.
+
+The first lifecycle assertion failure and its causal epoch repair are retained
+in fresh finite scopes. An unrelated untracked scanner-READY test also fails
+against canonical Git recorder source; its failure/control are retained without
+editing that test. The maintained focused regressions and Node24 locked build
+are the publication checks; their actual receipts live in this run.
+
+Historical7148 native A/C/R endpoint and178 SendMessageA/vblank proofs and the
+synthetic native-tier disassembly bytes were authenticated, not promoted into
+new original acceptance. Old6860 identities,7184 partial capture, failed scopes,
+7280 crossing counterexample and recovery bases remain unchanged. Exact original
+arguments/clocks/source identities and absence of snapshot-retranslate remain
+pinned. Complete shared authority/whole-window fit, original START/every MARK/
+actual END, full512/all7003 every instance, FP99/raw80 every crossing, native
+HOST/API/GPS/PNG/work/Worker joins, caller/fault/history/SMC/source/tier gates,
+actual-game Node24 LF/hotTF and V8/SM, and quiet interleaved C/V/exact-null CPU
+gates ALL remain OPEN. No gain, adoption, perf-suite promotion or deployment.
+Box ID/state/expiry/stop receipt are null. Original14:13:29Z admission cap,
+ALL3/floors/global+sampled3500ms remain unchanged; result.json is written LAST.
+
+### 2026-12-17 — actual shared Host journal prototype (SPELUNKY-CPU7384)
+
+Evidence: `scratch/runs/spelunky-shared-journal-cpu-20261217T7384/`.
+This bounded prototype instruments the actual batch-clock, GPU consumer,
+generated GPU consumer and ring-fixture source, bound to the real shared
+WebAssembly.Memory and native view/method identities. It records 312 writes
+in each C/V journal arm. Unknown callbacks, operations and retained external
+aliases keep full synchronization BEFORE consumption; source hashes and
+observed writes confer no closed-producer authority.
+
+All four production-module comparisons (C/V, baseline/journal) pass strict
+FULL plus additive GHASH and independent full512/all7003 raw globals across
+four actual instances, FP99/raw80 and all384 observed crossings. Actual arena
+reuse/overflow/retirement, rings and clock are exercised. The deliberately
+unsafe pending-outside arm passes FULL/GHASH but fails the independent
+384-crossing chain, preserving the old-RED/new-GREEN boundary. These are
+production-module fixtures, not Classic/HD original-window qualification.
+Coercion, property evaluation, exceptions and reentrancy have native versus
+instrumented focused controls. Initial caller/observer/source-grammar failures
+and their repairs are retained rather than promoted into candidate failures.
+An optional offline independent raw-MARK negative comparison was cancelled
+while still awaiting resource admission; that additional check is UNEARNED.
+
+Every journal plan still falls back (172/172); all arms perform348 scans,
+so zero scans are saved. The authenticated historical full-route census and
+local shared-fixture instrumentation give only a planning estimate, not final
+CPU timing or proof of fit. Whole-route fit is NOT ESTABLISHED. The useful
+unsuccessful mechanism remains run-local; no maintained recorder, producer
+or fold change is adopted. SAME6984 remains eligible/unapplied.
+
+No new original, native-tier measurement, quiet benchmark or deployment was
+admitted. Unchanged Classic300/HD26000 identities/args/clocks, original
+START/every MARK/actual END, all-instance/raw-global/FP/every-crossing,
+HOST/API/GPS/PNG/work/Worker joins, caller/fault/history/SMC/source/tier,
+actual-game Node24 LF/hotTF and measured V8/SM, and quiet interleaved C/V/
+exact-null CPU gates all remain OPEN. Prior7332/7352/7372 scopes remain
+readonly; no retired probe or private-memory detour was used. The14:13:29Z
+admission cap, ALL3 resource floors and global+sampled3500ms handoff remain
+unchanged. Box ID/state/expiry/stop receipt are null.
+
+### 2026-12-17 — birth-bound shared authority prototype (SPELUNKY-CPU7416)
+
+Evidence: `scratch/runs/spelunky-shared-authority-cpu-20261217T7416/`.
+The new run-local implementation constructs shared512 memory before producers
+exist. Realm-created production clock/GPU/ring code receives CPU capabilities;
+the external controller accepts and returns scalar values only. Actual writer
+Workers must attest the same backing address/extent and reach an acknowledged
+quiescent state. Creation, retirement, failed/unjoined Workers and changed
+native memory generations force full synchronization before consumption.
+Native page observations accumulate across consumers; an observation does not
+revoke existing aliases. The maintained observer's SAB refusal is unchanged.
+
+Node24 native-versus-realm evaluation controls pass, including the actual
+clock/GPU/ring producer bodies. The first heavy phase failed before memory
+construction because --expose-gc installed a nonconfigurable gc function;
+that closed scope is retained. A fresh semantics control explicitly revokes
+its writable function value before producers exist and passes with the actual
+Node24 executable/version recorded. The prior7384 result's Node20 sealing
+field versus its pinned Node24 job remains a recorded discrepancy.
+
+The later actual initialization scope refused a missing beep lifecycle import.
+A fresh version executes the original audio host and relative project sources
+inside the realm; its small-memory lifecycle control passes without native
+capabilities. The next actual run initializes all four production instances
+then refuses its writer helper's two WATX implicit runtime globals before
+binding. A fresh WATX runtimeBuiltins:false helper validates with zero globals,
+but its ordinary ALL3 admission expires at14:37:30Z without a child.
+Dependent negative/summary queues are cancelled unadmitted and drained.
+The expected old-RED comparison, complete shared C/V correctness and genuine
+scan savings remain UNEARNED. Scanner exit/join receipts are retained; the
+failed writer's individual exit receipt was not persisted, so its lifecycle
+acceptance is also UNEARNED despite the awaited close implementation.
+
+Whole-route authority is NOT ESTABLISHED: the ordinary CLI exposes memory
+through ctx._memory, host getMemory callbacks and GuestThreadHost/Worker data.
+Those recipients can retain raw aliases outside this new construction domain;
+their mapping creation, reuse and writer lifetime are not attested by it.
+Passing them through this prototype would break the closed-authority premise.
+Unknown coverage must therefore retain full synchronization. A restricted
+fixture cannot establish authority for that existing host/Worker contract.
+
+SAME6984 source/history and7148/178 SendMessage proof were authenticated before
+reuse; the candidate remains eligible/unapplied. The14:13:29Z original admission
+cap passed with zero new originals. All unchanged Classic300/HD26000 original
+MARK/END/FULL/GHASH, HOST/API/GPS/PNG/work/raw-global/FP99/raw80, actual-game
+Node24 LF/hotTF, measured V8/SM lowering, and quiet interleaved C/V/exact-byte-null
+CPU/gain/HD-regression gates remain OPEN. No maintained code, tracked test or
+CPU optimization is adopted; no full-build claim, old7332 probe replay,
+second CPU lever, benchmark box or deployment. Box fields are null.
+
+
+### 2026-12-17 — actual helper and shared fixture, ordinary authority still open (SPELUNKY-CPU7444)
+
+Evidence: `scratch/runs/spelunky-authority-integration-cpu-20261217T7444/`.
+Fresh scopes preserve the sealed7416 failures and expired queues. Worker
+error/exit listeners now attach before bind/await; created/error/exit and the
+separate awaited join are appended and fsynced. Fresh1's actual failed writer
+exit1/join and four scanner joins survive its pre-bind error. Earlier missing
+joins are not reconstructed from supervisor closure.
+
+Node24 makes Wasm SAB wrappers non-extensible, so direct prototype replacement
+fails. A privileged V8 helper now creates the realm-local JS wrapper around
+the SAME BackingStore, without a new mapping, copy or memory.grow. Its small
+control proves shared writes, microtask drain, stable parent buffer and actual
+join. The failed grow-zero/first-getter alternatives remain retained; two
+failed small wrapper probes lack awaited-join receipts and remain unqualified.
+A fresh intentional post-wrapper failure persists exit1 plus awaited join.
+Fresh4 hit the unchanged15000ms evaluation cap; fresh5 retains the same cap
+and operations but evaluates the synchronous fixture one instance at a time.
+
+All four production-module arms (C/V x full/selective sync) pass strict FULL,
+additive GHASH, full512/all7003 raw globals across four instances, FP99/raw
+images and all400 crossing observations. Each arm retains two actual writer
+exits0/awaited joins and four scanner joins. Every writer uses the corrected
+WATX runtimeBuiltins:false helper, parsed0globals, SHA425e06067e933cfb8c9d65490a940efa9d193a82ea3b95644247434d7b708aca.
+The marks-only negative passes FULL/GHASH but fails the independent400-crossing
+chain, preserving the old-RED boundary. Each selective arm avoids356 full-range
+scans in364 queries; eight transitions retain full synchronization. Selected
+64KiB chunks total339874 (C) and239634 (V), plus65536 fallback chunks per arm,
+versus2981888 for all364 full scans.
+These are actual fixture scan counts, not CPU measurements or original games.
+
+Whole-route authority and fit remain NOT ESTABLISHED. Ordinary test/run.js
+ctx._memory, h.memory/getMemory, Host and guest Worker constructors still
+retain raw aliases outside this construction domain. A closed-loader probe
+of the actual60 source bodies refuses an uncovered asynchronous import in
+GuestThreadHost; the Host-only probe reaches an uncovered TextDecoder bridge.
+These are integration probes, not evidence that Spelunky executes a Drakan
+diagnostic. Actual native callback/data bridges, ordinary context creation,
+Worker mapping generations/quiescence and retirement remain unimplemented.
+No raw-memory broker, source-hash authority, caller opt-in or SAB-guard removal
+was adopted; unknown coverage must full-sync BEFORE consumption.
+
+SAME6984 remains authenticated/eligible/unapplied. New unchanged Classic300
+and HD26000 windows, actual-game Node24/V8/SM native tiers, and quiet complete
+interleaved C/V/exact-byte-null instruction, spread, gain and HD regression
+gates remain OPEN. No maintained code, tracked regression-suite addition,
+full-build claim, second CPU lever, benchmark box or deployment. Box
+ID/state/expiry/stop receipt are null; parent stays OPEN.
+
+The separate actual production unknown/generation/failed-Worker negative phase
+expired unadmitted at15:04:47Z: disk samples were below the unchanged2100000000B
+entry floor. It created no program child; those negatives remain UNEARNED.
+The small actual alias and failed-Worker lifecycle controls passed separately.
+All admitted fresh5 supervisor/pipe closure receipts are retained; unadmitted
+queues have actual launcher exits but no separate per-pipe EOF receipt.

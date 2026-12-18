@@ -3656,14 +3656,29 @@
     (if (local.get $p) (then (return (call $gl_2d_border_sample (local.get $p) (local.get $u) (local.get $v)
       (local.get $au) (local.get $av) (local.get $linear) (local.get $border)))))
     (local.set $bpp (load.field DxObject bpp (local.get $e)))
-    (call $gl_sw_sample_prepared
-      (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
-      (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
-      (call $dx_surf_fmt_get (local.get $e))
-      (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
-      (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
-      (local.get $au) (local.get $av)
-      (local.get $linear) (local.get $border) (i32.const 0) (i32.const 0)))
+    ;; The ordered search above has already missed. LOD resolves address
+    ;; modes before calling us: no 0x2d00/0x1d00 dispatcher tags reach here.
+    ;; Select the existing prepared sampler directly, retaining metadata and
+    ;; palette read order. No persistent lookup cache or extra guest store.
+    ;; Live surface/palette wrappers remain mapped during this synchronous
+    ;; draw; these getters neither yield nor invoke guest texture mutations.
+    (if (result i32) (i32.or (i32.eq (local.get $au) (i32.const 0x2900))
+                            (i32.eq (local.get $av) (i32.const 0x2900)))
+      (then (call $gl_sw_border_sample
+        (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
+        (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
+        (call $dx_surf_fmt_get (local.get $e))
+        (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
+        (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
+        (call $gl_sw_address_enum (local.get $au)) (call $gl_sw_address_enum (local.get $av))
+        (local.get $linear) (local.get $border)))
+      (else (call $d3dim_texture_sample_prepared
+        (load.field DxObject width (local.get $e)) (load.field DxObject height (local.get $e))
+        (local.get $bpp) (load.field DxObject pitch (local.get $e)) (load.field DxObject misc1 (local.get $e))
+        (call $dx_surf_fmt_get (local.get $e))
+        (if (result i32) (i32.eq (local.get $bpp) (i32.const 8)) (then (call $dx_surf_pal_get (local.get $e))) (else (i32.const 0)))
+        (call $dx_surf_pal_alpha (local.get $e)) (local.get $u) (local.get $v)
+        (local.get $au) (local.get $av) (local.get $linear)))))
 
   (func $gl_sw_lod_sample (param $unit i32) (param $x i32) (param $y i32) (param $u f32) (param $v f32) (result i32)
     (local $slot i32) (local $flags i32) (local $e i32) (local $w i32) (local $h i32)
@@ -3678,17 +3693,184 @@
       (local.set $e (i32.add (global.get $gl_2d_draw_slots) (i32.add (i32.mul (local.get $unit) (i32.const 360)) (i32.const 56))))
       (local.set $w (i32.sub (local.get $w) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))
       (local.set $h (i32.sub (local.get $h) (i32.shl (i32.load offset=8 (local.get $e)) (i32.const 1))))))
-    (local.set $rho (call $gl_sw_lod_rho
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u1a)) (global.get $gl_sw_lod_u1b)) (global.get $gl_sw_lod_u1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_u0a)) (global.get $gl_sw_lod_u0b)) (global.get $gl_sw_lod_u0c)) (local.get $unit))
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v1a)) (global.get $gl_sw_lod_v1b)) (global.get $gl_sw_lod_v1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_v0a)) (global.get $gl_sw_lod_v0b)) (global.get $gl_sw_lod_v0c)) (local.get $unit))
-      (select (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q1a)) (global.get $gl_sw_lod_q1b)) (global.get $gl_sw_lod_q1c)) (f32x4.replace_lane 2 (f32x4.replace_lane 1 (f32x4.splat (global.get $gl_sw_lod_q0a)) (global.get $gl_sw_lod_q0b)) (global.get $gl_sw_lod_q0c)) (local.get $unit))
-      (f32.convert_i32_u (local.get $w)) (f32.convert_i32_u (local.get $h))
-      (f32.convert_i32_s (local.get $x)) (f32.convert_i32_s (local.get $y))))
-    (local.set $lod (f32x4.extract_lane 0 (call $d3d_shader_vm_log2 (f32x4.splat (local.get $rho)))))
+    ;; Scalar raw-bit transport in dead locals; original U/V/Q reads and f32 order.
+    (if
+      (local.get $unit)
+      (then
+        (local.set $e (i32.reinterpret_f32 (global.get $gl_sw_lod_u1a)))
+        (local.set $last (i32.reinterpret_f32 (global.get $gl_sw_lod_u1b)))
+        (local.set $level (i32.reinterpret_f32 (global.get $gl_sw_lod_u1c))))
+      (else
+        (local.set $e (i32.reinterpret_f32 (global.get $gl_sw_lod_u0a)))
+        (local.set $last (i32.reinterpret_f32 (global.get $gl_sw_lod_u0b)))
+        (local.set $level (i32.reinterpret_f32 (global.get $gl_sw_lod_u0c)))))
+    (if
+      (local.get $unit)
+      (then
+        (local.set $linear (i32.reinterpret_f32 (global.get $gl_sw_lod_v1a)))
+        (local.set $color (i32.reinterpret_f32 (global.get $gl_sw_lod_v1b)))
+        (local.set $au (i32.reinterpret_f32 (global.get $gl_sw_lod_v1c))))
+      (else
+        (local.set $linear (i32.reinterpret_f32 (global.get $gl_sw_lod_v0a)))
+        (local.set $color (i32.reinterpret_f32 (global.get $gl_sw_lod_v0b)))
+        (local.set $au (i32.reinterpret_f32 (global.get $gl_sw_lod_v0c)))))
+    (if
+      (local.get $unit)
+      (then
+        (local.set $av (i32.reinterpret_f32 (global.get $gl_sw_lod_q1a)))
+        (local.set $border (i32.reinterpret_f32 (global.get $gl_sw_lod_q1b)))
+        (local.set $rho (global.get $gl_sw_lod_q1c)))
+      (else
+        (local.set $av (i32.reinterpret_f32 (global.get $gl_sw_lod_q0a)))
+        (local.set $border (i32.reinterpret_f32 (global.get $gl_sw_lod_q0b)))
+        (local.set $rho (global.get $gl_sw_lod_q0c))))
+    (local.set $lod (f32.convert_i32_u (local.get $w)))
+    (local.set $threshold (f32.convert_i32_u (local.get $h)))
+    (local.set $frac (f32.convert_i32_s (local.get $x)))
+    (local.set $x (i32.reinterpret_f32 (local.get $rho)))
+    (local.set $rho (f32.convert_i32_s (local.get $y)))
+    (local.set $rho
+      (block $lr_done
+        (result f32)
+        (local.set $y
+          (i32.reinterpret_f32
+            (f32.add
+              (f32.reinterpret_i32 (local.get $x))
+              (f32.add
+                (f32.mul (f32.reinterpret_i32 (local.get $av)) (local.get $frac))
+                (f32.mul (f32.reinterpret_i32 (local.get $border)) (local.get $rho))))))
+        (if (f32.le (f32.reinterpret_i32 (local.get $y)) (f32.const 0)) (then (br $lr_done (f32.const 0))))
+        (local.set $level
+          (i32.reinterpret_f32
+            (f32.div
+              (f32.add
+                (f32.reinterpret_i32 (local.get $level))
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (local.get $frac))
+                  (f32.mul (f32.reinterpret_i32 (local.get $last)) (local.get $rho))))
+              (f32.reinterpret_i32 (local.get $y)))))
+        (local.set $au
+          (i32.reinterpret_f32
+            (f32.div
+              (f32.add
+                (f32.reinterpret_i32 (local.get $au))
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $linear)) (local.get $frac))
+                  (f32.mul (f32.reinterpret_i32 (local.get $color)) (local.get $rho))))
+              (f32.reinterpret_i32 (local.get $y)))))
+        (local.set $e
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $lod)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $e))
+                  (f32.mul (f32.reinterpret_i32 (local.get $level)) (f32.reinterpret_i32 (local.get $av))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $last
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $lod)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $last))
+                  (f32.mul
+                    (f32.reinterpret_i32 (local.get $level))
+                    (f32.reinterpret_i32 (local.get $border))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $linear
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $threshold)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $linear))
+                  (f32.mul (f32.reinterpret_i32 (local.get $au)) (f32.reinterpret_i32 (local.get $av))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (local.set $color
+          (i32.reinterpret_f32
+            (f32.mul
+              (local.get $threshold)
+              (f32.div
+                (f32.sub
+                  (f32.reinterpret_i32 (local.get $color))
+                  (f32.mul (f32.reinterpret_i32 (local.get $au)) (f32.reinterpret_i32 (local.get $border))))
+                (f32.reinterpret_i32 (local.get $y))))))
+        (if
+          (global.get $gl_sw_lod_line_on)
+          (then
+            (local.set $e
+              (i32.reinterpret_f32
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (global.get $gl_sw_lod_line_x))
+                  (f32.mul (f32.reinterpret_i32 (local.get $last)) (global.get $gl_sw_lod_line_y)))))
+            (local.set $linear
+              (i32.reinterpret_f32
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $linear)) (global.get $gl_sw_lod_line_x))
+                  (f32.mul (f32.reinterpret_i32 (local.get $color)) (global.get $gl_sw_lod_line_y)))))
+            (br $lr_done
+              (f32.sqrt
+                (f32.add
+                  (f32.mul (f32.reinterpret_i32 (local.get $e)) (f32.reinterpret_i32 (local.get $e)))
+                  (f32.mul
+                    (f32.reinterpret_i32 (local.get $linear))
+                    (f32.reinterpret_i32 (local.get $linear))))))))
+        (f32.sqrt
+          (f32.max
+            (f32.add
+              (f32.mul (f32.reinterpret_i32 (local.get $e)) (f32.reinterpret_i32 (local.get $e)))
+              (f32.mul (f32.reinterpret_i32 (local.get $linear)) (f32.reinterpret_i32 (local.get $linear))))
+            (f32.add
+              (f32.mul (f32.reinterpret_i32 (local.get $last)) (f32.reinterpret_i32 (local.get $last)))
+              (f32.mul (f32.reinterpret_i32 (local.get $color)) (f32.reinterpret_i32 (local.get $color))))))))
+    (local.set $last (i32.const 0))
+    (local.set $level (i32.const 0))
+    (local.set $lod (f32.const 0))
+    (local.set $threshold (f32.const 0))
+    (local.set $frac (f32.const 0))
+    ;; The existing pure log2 cannot exceed either MAG threshold for
+    ;; finite rho in [0, 0.5]. For 0<rho<0.5 its exponent is <=-2;
+    ;; bounding all positive Horner coefficients by 1, with each f32 round,
+    ;; bounds the fractional term below 1.924. At 0.5 log2 is -1;
+    ;; either signed zero yields -inf. The following strict comparison is
+    ;; therefore false. Keep every original load and quotient operation;
+    ;; negative, NaN and infinite rho still take the original IEEE path.
+    (local.set $lod (if (result f32)
+      (i32.and (f32.ge (local.get $rho) (f32.const 0))
+               (f32.le (local.get $rho) (f32.const 0.5)))
+      (then (f32.const 0))
+      (else
+        ;; Lane zero of the pure SIMD log2, with the same f32 operation order.
+        ;; e/au/av are dead until replaced below; frac/threshold are restored
+        ;; to their entry zero after this expression. No shared state is cached.
+        (local.set $av (i32.reinterpret_f32 (f32.abs (local.get $rho))))
+        (local.set $rho (f32.reinterpret_i32 (local.get $av)))
+        (local.set $au (f32.lt (local.get $rho) (f32.const 1.1754943508222875e-38)))
+        (local.set $rho (select (f32.mul (local.get $rho) (f32.const 8388608)) (local.get $rho) (local.get $au)))
+        (local.set $e (i32.sub (i32.sub (i32.shr_u (i32.reinterpret_f32 (local.get $rho)) (i32.const 23)) (i32.const 127)) (i32.mul (local.get $au) (i32.const 23))))
+        (local.set $rho (f32.reinterpret_i32 (i32.or (i32.and (i32.reinterpret_f32 (local.get $rho)) (i32.const 0x007fffff)) (i32.const 0x3f800000))))
+        (local.set $lod (f32.div (f32.sub (local.get $rho) (f32.const 1)) (f32.add (local.get $rho) (f32.const 1))))
+        (local.set $frac (f32.mul (local.get $lod) (local.get $lod)))
+        (local.set $threshold (f32.const 0.058823529411764705))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.06666666666666667)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.07692307692307693)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.09090909090909091)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.1111111111111111)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.14285714285714285)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.2)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 0.3333333333333333)))
+        (local.set $threshold (f32.add (f32.mul (local.get $threshold) (local.get $frac)) (f32.const 1)))
+        (local.set $lod (f32.add (f32.convert_i32_s (local.get $e)) (f32.mul (f32.mul (local.get $lod) (local.get $threshold)) (f32.const 2.8853900817779268))))
+        (local.set $rho (f32.reinterpret_i32 (local.get $av)))
+        (local.set $lod (select (f32.const -inf) (local.get $lod) (f32.eq (local.get $rho) (f32.const 0))))
+        (local.set $lod (select (local.get $rho) (local.get $lod) (f32.eq (local.get $rho) (f32.const inf))))
+        (select (local.get $rho) (local.get $lod) (f32.ne (local.get $rho) (local.get $rho))))))
+    (local.set $frac (f32.const 0))
+    (local.set $threshold (f32.const 0))
     (local.set $linear (i32.and (local.get $flags) (i32.const 1)))
     ;; GL1.1 3.8.2 c=1/2 for linear MAG and nearest-in-level mip MIN.
-    (if (i32.and (local.get $linear) (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 32)) (i32.const 0))
-        (i32.eqz (i32.and (local.get $flags) (i32.const 64))))) (then (local.set $threshold (f32.const 0.5))))
+    (if (i32.eq (i32.and (local.get $flags) (i32.const 97)) (i32.const 33)) (then (local.set $threshold (f32.const 0.5))))
     (if (f32.gt (local.get $lod) (local.get $threshold)) (then
       (local.set $linear (i32.ne (i32.and (local.get $flags) (i32.const 64)) (i32.const 0)))
       (if (i32.and (local.get $flags) (i32.const 32)) (then
@@ -5218,9 +5400,12 @@
     (local $i i32) (local $p i32) (local $entry i32)
     (if (i32.eqz (global.get $gl_2d_draw_slots)) (then (return (i32.const 0))))
     (loop $records
-      (local.set $p (i32.add (global.get $gl_2d_draw_slots) (i32.add
-        (i32.mul (i32.div_u (local.get $i) (i32.const 12)) (i32.const 360))
-        (i32.add (i32.const 56) (i32.mul (i32.rem_u (local.get $i) (i32.const 12)) (i32.const 24))))))
+      ;; i is in 0..23: each unit has twelve 24-byte records, with
+      ;; 72 bytes between those record spans. Preserve the ordered loads,
+      ;; including re-reading the per-instance draw base on every iteration.
+      (local.set $p (i32.add (global.get $gl_2d_draw_slots)
+        (i32.add (i32.add (i32.const 56) (i32.mul (local.get $i) (i32.const 24)))
+          (select (i32.const 72) (i32.const 0) (i32.ge_u (local.get $i) (i32.const 12))))))
       (if (i32.and (i32.ne (i32.load (local.get $p)) (i32.const 0)) (i32.eq (i32.load offset=8 (local.get $p)) (i32.const 1))) (then
         (local.set $entry (call $dx_from_this (i32.load (local.get $p))))
         (if (i32.eq (load.field DxObject misc1 (local.get $entry)) (local.get $dib)) (then (return (local.get $p))))))
@@ -5292,6 +5477,31 @@
  (local $i i32) (local $sc i32) (local $dc i32) (local $sa i32) (local $da i32) (local $n i32) (local $out i32)
  (local.set $sa (i32.shr_u (local.get $src) (i32.const 24)))
  (local.set $da (i32.shr_u (local.get $dst) (i32.const 24)))
+ ;; Complementary alpha weights keep each packed u16 lane <= 65025.
+ ;; With rounding, n <= 65152 and n+1+(n>>8) <= 65407: no lane carry.
+ ;; The shift/add identity divides each lane by 255 exactly, including alpha.
+ (if (i32.and (i32.eq (local.get $sf) (i32.const 5))
+              (i32.eq (local.get $df) (i32.const 6))) (then
+  (local.set $da (i32.sub (i32.const 255) (local.get $sa)))
+  (local.set $sc (i32.and (local.get $src) (i32.const 0x00ff00ff)))
+  (local.set $dc (i32.and (local.get $dst) (i32.const 0x00ff00ff)))
+  (local.set $n (i32.add (i32.const 0x007f007f) (i32.add
+   (i32.mul (local.get $sc) (local.get $sa))
+   (i32.mul (local.get $dc) (local.get $da)))))
+  (local.set $out (i32.and (i32.shr_u
+   (i32.add (i32.add (local.get $n) (i32.const 0x00010001))
+    (i32.and (i32.shr_u (local.get $n) (i32.const 8)) (i32.const 0x00ff00ff)))
+   (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $sc (i32.and (i32.shr_u (local.get $src) (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $dc (i32.and (i32.shr_u (local.get $dst) (i32.const 8)) (i32.const 0x00ff00ff)))
+  (local.set $n (i32.add (i32.const 0x007f007f) (i32.add
+   (i32.mul (local.get $sc) (local.get $sa))
+   (i32.mul (local.get $dc) (local.get $da)))))
+  (return (i32.or (local.get $out) (i32.shl
+   (i32.and (i32.shr_u
+    (i32.add (i32.add (local.get $n) (i32.const 0x00010001))
+     (i32.and (i32.shr_u (local.get $n) (i32.const 8)) (i32.const 0x00ff00ff)))
+    (i32.const 8)) (i32.const 0x00ff00ff)) (i32.const 8))))))
  (loop $channels
   (local.set $sc (i32.and (i32.shr_u (local.get $src) (local.get $i)) (i32.const 255)))
   (local.set $dc (i32.and (i32.shr_u (local.get $dst) (local.get $i)) (i32.const 255)))

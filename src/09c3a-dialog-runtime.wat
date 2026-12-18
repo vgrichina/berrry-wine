@@ -1386,7 +1386,10 @@
     (call $modal_frame_invocation_check)
     (local.set $modal (global.get $modal_dlg_hwnd))
     (if (i32.or (i32.eqz (call $modal_frame_window_live))
-          (i32.or (i32.ne (local.get $hwnd) (global.get $focus_hwnd))
+          (i32.or (i32.and
+              (i32.and (i32.ge_u (local.get $msg) (i32.const 0x100))
+                (i32.le_u (local.get $msg) (i32.const 0x109)))
+              (i32.ne (local.get $hwnd) (global.get $focus_hwnd)))
             (i32.or (i32.ne (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id))
               (i32.or (i32.ne (call $wnd_top_level (local.get $hwnd)) (local.get $modal))
                 (i32.ne (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_CTRL_NATIVE))))))
@@ -1587,9 +1590,10 @@
                 (local.set $msg (i32.and (local.get $packed) (i32.const 0xFFFF)))
                 (local.set $wp (i32.shr_u (local.get $packed) (i32.const 16)))
                 (local.set $lp (global.get $pending_input_lparam))))))
-        ;; Only this modal's current native focus can receive the key. A
-        ;; routed foreign event, stale token or guest subclass cannot be
-        ;; converted into dialog traversal or a guarded native completion.
+        ;; Keys require the current focus. Mouse input targets the hit child:
+        ;; its native BUTTON procedure takes focus on WM_LBUTTONDOWN. Requiring
+        ;; focus before that dispatch discards clicks on every other button.
+        ;; Foreign windows, stale tokens and guest subclasses remain excluded.
         (if (i32.or
               (i32.ne (call $wnd_top_level (local.get $hwnd)) (global.get $modal_dlg_hwnd))
               (i32.ne (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_CTRL_NATIVE)))
@@ -1605,7 +1609,7 @@
             (if (i32.eqz (global.get $modal_dlg_hwnd)) (then (return (call $modal_resume_completed))))))))
     ;; Drain nc_flags for the dialog hwnd only: child controls have no
     ;; non-client chrome and would leave spurious fragments.
-    (if (global.get $nc_flags_count)
+    (if (call $nc_flags_bits_pending (i32.const 3))
       (then
         (local.set $flags (call $nc_flags_test (global.get $modal_dlg_hwnd)))
         (if (i32.and (local.get $flags) (i32.const 1))          ;; WM_NCPAINT

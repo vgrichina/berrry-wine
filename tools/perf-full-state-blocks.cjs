@@ -11,35 +11,46 @@ function root(hash,digests,length){
   const d=new DataView(b.buffer);d.setUint32(domain.length,length,true);d.setUint32(domain.length+4,65536,true);
   d.setUint32(domain.length+8,digests.length/32,true);b.set(digests,domain.length+12);return hash(b);
 }
-function createNode(memory){
+function createNode(memory,{flatCrossings=false}={}){
   const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
   const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
   const code=scanner(length,memory.buffer instanceof SharedArrayBuffer,true);
   // Older Node versions lack multi-memory. Preserve their exact bank scanner.
   const ex=WebAssembly.validate(code)?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
   const list=ex?new Uint32Array(ex.private.buffer,length,banks.length):null;
-  let current=root(sha,digests,length),primed=false,buffer=null,views=null;
+  let current=root(sha,digests,length),primed=false,buffer=null,views=null,revision=0,flatRevision=-1,flatDigest=null;
+  let scans=0,flatHashes=0;
   const size=()=>check(memory.buffer.byteLength===length,'memory size changed');
-  function scan(){size();const live=memory.buffer;
+  function scan(){size();scans++;const live=memory.buffer;
     if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
     if(!ex){let changed=false;
       for(let i=0;i<banks.length;i++){const b=views[i];if(!b.equals(banks[i])){
         banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
-      if(changed)current=root(sha,digests,length);return;}
+      if(changed){revision++;current=root(sha,digests,length);}return;}
     const count=ex.scan();
     for(let n=0;n<count;n++){const i=list[n]/BLOCK,b=views[i];
       banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);}
-    if(count)current=root(sha,digests,length);
+    if(count){revision++;current=root(sha,digests,length);}
   }
-  return {fullHex:()=>{size();return sha(new Uint8Array(memory.buffer));},crossHex:()=>{
+  function fullHex(){size();if(!flatCrossings){flatHashes++;return sha(new Uint8Array(memory.buffer));}
+    // Coverage and this crossing are the same synchronous parked boundary.
+    // Consume only its one-use scan. Otherwise scan EVERY byte, including
+    // unknown raw-alias writes; revisions come from exact bank comparison.
+    if(!primed)scan();primed=false;
+    if(flatRevision!==revision){const h=crypto.createHash('sha256');
+      for(const bank of banks)h.update(bank);flatDigest=h.digest('hex');flatRevision=revision;flatHashes++;}
+    return flatDigest;
+  }
+  return {fullHex,...(!flatCrossings?{crossHex:()=>{
     size();if(!primed)scan();primed=false;return current;
-  },
+  }}:{}),
     // Narrow original-observer handshake. A scan examines EVERY bank and
     // copies changed banks immutably. Only the immediately following observed
     // call may consume it. After its synchronous observed return, that same
     // private bank state supplies input coverage; no second guest scan needed.
     coverageScan(){scan();primed=true;return banks.slice();},
     coverageAfter(){size();check(!primed,'observed call did not consume full scan');return banks.slice();},
+    statistics:()=>({scans,scannedBytes:scans*length,flatHashes,flatHashedBytes:flatHashes*length}),
     crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
 }
 // Every integer global is freshly read by global.get into private memory;

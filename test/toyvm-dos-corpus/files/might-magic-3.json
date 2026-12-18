@@ -1,0 +1,31 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-3",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM3/MM3",
+ "files": [
+  {
+   "path": "Install.exe",
+   "size": 21650,
+   "sha256": "233b19b63b0ae283e252149b58921782ed0273ba18938e36fd0d212624a3d217",
+   "load": "preload"
+  },
+  {
+   "path": "MM3.CC",
+   "size": 3430389,
+   "sha256": "70819ccd54ea169ac62a2e6f663033f5f711818c3f935c3ae7cf6fd6ec9ff995",
+   "load": "preload"
+  },
+  {
+   "path": "MM3.EXE",
+   "size": 280032,
+   "sha256": "eb51f3f26a5176604f6dc12f31ff940309583b179404255864ccfd8313b36442",
+   "load": "preload"
+  },
+  {
+   "path": "Mm3.com",
+   "size": 776,
+   "sha256": "891b81f14be9ac1c3129f6adf93ec5380cd055f8391bd93ebfaf3511c8e820e4",
+   "load": "preload"
+  }
+ ]
+}

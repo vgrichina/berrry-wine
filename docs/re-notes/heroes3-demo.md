@@ -1,5 +1,31 @@
 # Heroes of Might and Magic III Demo
 
+## Frozen adventure-map recording (2026-12-16)
+
+The original 20 ms per batch capture had 76 distinct RGB images in 1,121
+samples. The map often held an image for 15–16 batches (300–320 ms).
+The [walk loop](heroes3-walk-clock-dependency-diagnosis-20261203.md)
+starts a fresh deadline on each substep, so charging an entire tick for
+every early yield can stretch the walk.
+
+For this demo, use [guest present recording](../design-frozen-recording.md#headless-cli-recording-at-guest-presents)
+with `--clock=service --cpu-blocks-per-second=50000000 --batch-size=150000
+--thread-slices=1`. At 50 million blocks/s, the two-target walk from the
+castle captured 45 presentations in 2.193 guest seconds. The file has 47
+frames including the initial and terminal screens, with 40 distinct RGB
+hashes. Walking substeps recur around 50 ms apart. There are also same-ms
+bursts and idle map updates around 180 ms apart.
+
+Replaying the same batch inputs from the same scenario snapshot at 150
+million blocks/s reached the same destination with 40 presentations in
+1.457 guest seconds. The walking intervals still include 49–51 ms gaps.
+The different CPU rates also change the guest duration of a button hold
+scheduled in batches. These are recording checks, not host FPS benchmarks.
+
+Local evidence lives in `scratch/runs/20261216-heroes3-video/` (old take),
+`scratch/runs/20261216-heroes3-service/` (scenario.wasnap, short.ndjson,
+short-lossless.mp4) and `scratch/runs/20261216-h3-clock/` (rate150.mp4).
+
 - [2026-12-12 default browser: owned Christian selected; primary SIGTERM before destination input](heroes3-browser-first-hero-movement-20261212.md).
 
 ## Browser audio delivery: graph output and repeated menu refill observed (2026-12-11)
@@ -1376,7 +1402,77 @@ The adventure map's frame rate is set by the game, in three separate loops. Rate
 - **Host overhead found and fixed.** In Threads mode each final LeaveCriticalSection made a synchronous `cs_released` round trip to the page. H3's wait loop takes the cursor-manager section every poll (0x4e390e), so that was about 3,000 RPCs a second, 125 ms/s of rpcWait, and every answer was 0. A worker-backed ThreadManager never hands off a section (`criticalSectionReleased` returns 0). GuestThreadHost now marks `cs_released` constant 0, so the Worker answers it without a round trip. Idle results: rpcSync 3,277 → 217 /s, rpcWait 125 → 23 ms/s, idle fps unchanged at 5.65 (it is game-paced). This saves CPU on the main thread and the page thread, not frames.
 - **What would move walk fps:** cheaper map redraw (µop tier on 0x40e4e0's traverse and the 608x544 blit). No timer, wait or Win32 pacing fix applies: the deadline and wait loop behave as on Win98.
 
+## Walk redraw and early sound loads (2026-12-15)
+
+From the same adventure-map snapshot, two chest approach runs hit three
+`0x474850` substep entries, two completed screen updates, and produced the
+same final frame. A main-thread count probe put the two complete substep
+intervals at approximately 2.205M and 2.170M blocks, with 503 and 428 block
+cache stores. These are diagnostic counts at slice granularity. The traversal
+return, screen update, primary Blt return and following substep sometimes
+shared one slice. A separate µop census charged 5.754M tier blocks and
+156,138 threaded entries in its startup-and-first-substep window. Both
+`0x4714bc` and the jump-table arm at `0x47229d` installed in that census.
+The legacy zero-PALF result does not test those paths with the branch-clock
+gate open.
+
+The local archive has 898 RIFF/WAVE entries, all with format tag 17 (IMA
+ADPCM). Headful Threads mode read the hoof set before the first walk. At map
+entry, first reads of `HORSE00`, `LOOPFALL` and `NEWDAY` parked T0 while
+the corresponding chunks filled. Adding 80 ms per Range request increased
+the first-pass browser miss-to-retry intervals from 11.5/6.0/14.2 ms to
+93.0/85.6/89.9 ms. Headless replay of the same map-load snapshot isolated
+~79 ms extra fill time on each of the three. The first local sample on a
+resident chunk can be cheap: the browser's first observed `LOOPLUMB`
+read during a walk returned 33,764 bytes without parking in every arm,
+and headless `CHEST` returned 47,620 bytes without parking before Miles
+sample setup. The 80 ms condition demonstrated the cold-read pause during
+map setup. The tested walking route did not reproduce a new-sound I/O pause.
+
+Run evidence and limitations are in `scratch/runs/20261215-h3-walk-sound/`.
+
+### Explicit background warmup
+
+The manifest now schedules the full 13,215,944-byte sound archive after the
+guest starts on Range-capable hosts. The four chunks identified by the map-entry,
+walking and chest reads go first, then the rest of the archive, one low-priority
+request at a time. The measured route previously fetched 11,118,792 distinct
+archive bytes, so a complete warmup adds 2,097,152 bytes of transfer and
+chunk residency for that route. The map-entry reads were parkable and are
+eligible to join a warmup if they arrive before it completes. See
+[manifest loading](../manifest-loading.md) for declaration and sizing rules.
+
+The matched Chrome Threads A/B/B/A capture from the same saved tile route
+found worst intervals of 59.43/50.78/50.02/50.26 ms. Each arm supplied only
+two intervals. The branch-clock arm always reported 50 guest ms between
+deadline-start markers, while the first block-clock arm reported 51/59 ms.
+Every interval advanced the detected main Worker frame-end counter once.
+The two clock settings charge different boundary units, so their raw
+budget counts are not directly comparable. No clock default changed.
+Evidence is in `scratch/runs/20261215-h3-walk-sound/followup-abba.json`.
+
 On the static Berrry deployment a two-byte request returned HTTP 200 instead
 of 206. Because the list includes the exact whole archive, the static loader
 can start one low-priority GET after guest start. Foreground reads share it.
 An early read can still wait for completion. MP3s keep their existing policy.
+
+
+## Fresh branch-clock gameplay corpus, 7200 (2026-12-17)
+
+The [7200 recipe and recovery](../perf/recipes/heroes3_demo/branch-clock-7200/README.md) retain one genuinely fresh current-main gameplay set from canonical Git b9e4a2f2fa92284855885d66dbde3697530996f8, with a new named build and no production overlays or foreign WIP. All 24 registered media inputs were present, but no earlier H3 snapshot/WARP recovery bytes were found. This entry does not adopt historical performance prose as evidence.
+
+The maintained ordinary frozen-control route selected Tyris, dismissed the objective and visibly moved the owned hero away from the castle; reviewed camera/pan displacement is retained. The actual first save was 2025. Maintained A/C/R verification passes 2025..2160. Original WARP 2025..2145 covers 12000 actual guest milliseconds and 13 actual presentation events. Strict FULL/GHASH, all 121 marks, complete 512MiB, all 7003 raw globals in 8 actual instances, FP/raw80 at actual crossings, independent complete native HOST/API/GPS/PNG/fixed work and actual exit/await proofs pass. Maintained perf-suite validation counts 1 measurement/0 preparations.
+
+The initial wrong-batch verifier and preSTART Worker-log filename collision remain preserved closed failures; corrected invocation/helper outputs passed without checker waivers or a replacement failed gameplay window. Source and exact native/recorded module identities are catalogued separately. No production code change, local timing/FPS, CPU adoption, quiet box, deployment or parent Tier-A sweep-complete claim. Box ID/state/expiry/stop receipt are all null.
+
+## uopGate7408: complete-observer capture deadline (2026-12-17)
+
+The [7408 follow-up](heroes3-uopgate-7408-20261217.md) authenticates retained7200 and independently passes original FULL/GHASH, full512MiB/all7003 globals in8instances and FP99/raw80 crossing checks. Fresh canonical task-start312d2d3f9 compilation independently reproduces native225c6d bytes; original sourceb9e4a2f2 and recorded771222 identities stay separate. Current default cold-retranslated capture under the maintained complete crossing observer hit its unchanged2400s deadline, then required SIGKILL after5s grace: outer137/BOTH_EOF/noLeaks/all10 tracked PIDs absent. Native END/FP/PNG/recorder-close and four actual Worker exit/awaited-join proofs are missing. Neither memory nor disk floor fired.
+
+Current exactness is not established. Null/gate remain unstarted; no concrete gate counterexample, policy/performance/regression/adoption or full-build claim. Original121marks/12000actualguestms/13presentations/360timedruns remain original denominators, not current work or FPS. Partial inputs and all old/failed/recovery reports are preserved in `scratch/runs/heroes3-uopgate-20261217T7408/`. Parent sweep stays open. No PMU or box; box ID/state/expiry/stop receipt null.
+
+## Complete-effects observer repair, 7724 (2026-12-17)
+
+The [7724 repair](heroes3-observer-corpus-repair-7724-20261217.md) removes repeated immutable proof/export-table reflection and redundant recorder return absorbs only for a privately bound read-only body under actual exclusive cooperative writer custody. Every entry remains fully synchronized; unknown/reentrant bodies, traps, foreign Modules and Worker configurations keep full synchronization. Node24 authored actual Host/GDI controls, full512MiB recorder equality, independent same-engine V8/SM controls and the locked full build pass. An extra cross-engine fixture-proof hash comparison failed; observed raw trap-message differences remain unnormalized and preserved.
+
+A genuine new 2025..2145 original is NOT STARTED because the complete-root storage reservation does not fit the unchanged disk floor/current task cap. No current-source corpus, new perf-suite measurement or performance gain is claimed. The [7724 prerequisite recipe](../perf/recipes/heroes3_demo/branch-clock-7724/README.md) preserves the exact requested route. Old7200 and failed7408 remain unchanged; all owned heavy scopes actually closed and released. Box ID/state/expiry/stop receipt null.

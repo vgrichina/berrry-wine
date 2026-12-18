@@ -1,0 +1,571 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-2",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM2/MM2",
+ "files": [
+  {
+   "path": "1MENU1.OVL",
+   "size": 3504,
+   "sha256": "ba8236cd0a900855fa078a5e9f7288d106f88ce310e49750640591e2a6073ea3",
+   "load": "preload"
+  },
+  {
+   "path": "1MENU2.OVL",
+   "size": 7280,
+   "sha256": "d71faac0ade8403000d45e56e93a851ab4ce731b466e80234b2e68aca8c38f7f",
+   "load": "preload"
+  },
+  {
+   "path": "1RETINN.OVL",
+   "size": 2784,
+   "sha256": "cdcb7b46b972d40b34afe14d6d009f6f4953e0e99d9354c84478121ba5ac4395",
+   "load": "preload"
+  },
+  {
+   "path": "2BRAIN.OVL",
+   "size": 5104,
+   "sha256": "4835c48cfc875a1035cf75a33d2780ca85a36a2d853e9292d17223881e90269b",
+   "load": "preload"
+  },
+  {
+   "path": "2CAST1.OVL",
+   "size": 4448,
+   "sha256": "36a1e4e0dafe4d9532cdcf111161cc523464f6eee4c26f6f9806eac841496309",
+   "load": "preload"
+  },
+  {
+   "path": "2CAST2.OVL",
+   "size": 4688,
+   "sha256": "bfd9018f62b0c4f01d312b86265625325335605cfd069216c27f9b799a274fd4",
+   "load": "preload"
+  },
+  {
+   "path": "2CAVES.OVL",
+   "size": 5488,
+   "sha256": "89dd421f2e87fffe1ca1015367490e0fc3dcad722c05d9893ed75fd5d60c9860",
+   "load": "preload"
+  },
+  {
+   "path": "2CMDS.OVL",
+   "size": 4432,
+   "sha256": "b745fa711f9e8d25e93da29c2f2579eec348c32500ba58d2514c9a1fdd4ec29a",
+   "load": "preload"
+  },
+  {
+   "path": "2COMBAT.OVL",
+   "size": 15952,
+   "sha256": "3832363354105accabaa18052c18d022662a222e414eece20a2e3a410823e173",
+   "load": "preload"
+  },
+  {
+   "path": "2MISC.OVL",
+   "size": 3808,
+   "sha256": "c8291896a6db9b34564f44ea904f647c03ef2d5d18d09ee13ea52152a32e8b9f",
+   "load": "preload"
+  },
+  {
+   "path": "2MISC2.OVL",
+   "size": 3968,
+   "sha256": "b86733fa5a9e732925b9c2211784b3705672ce86fc78c2e037f6801fdb3256f3",
+   "load": "preload"
+  },
+  {
+   "path": "2PLAY.OVL",
+   "size": 17184,
+   "sha256": "7078f30f87f9f25f8c296dc9207d70957c785b0ed83ad763e20e4012a82d2202",
+   "load": "preload"
+  },
+  {
+   "path": "2SMITH.OVL",
+   "size": 5920,
+   "sha256": "56d567d41661965877b4d09d0d030b115bec266b74d7951823e3af7862dbb6eb",
+   "load": "preload"
+  },
+  {
+   "path": "2TEMPLE.OVL",
+   "size": 3824,
+   "sha256": "d6c89a406c0a45a94e1ad60d7a9aaaa1f93284a786af0b57821f12a2017e7d74",
+   "load": "preload"
+  },
+  {
+   "path": "ATTRIB.DAT",
+   "size": 1768,
+   "sha256": "44df7345bed8d4c3582c37cf645dc320f088209003d5ac1505d29ad7dae62b2e",
+   "load": "preload"
+  },
+  {
+   "path": "BOOK.16",
+   "size": 3318,
+   "sha256": "c59d8b4b063ce73e59877adbd185643aad53b741df168c481946d7ba79c73dac",
+   "load": "preload"
+  },
+  {
+   "path": "BOOK.4",
+   "size": 2335,
+   "sha256": "21bd50d04a6b32697dc15314f5a31a31e76d6163cd6a239bc41df479ea07c38d",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLE.16",
+   "size": 16004,
+   "sha256": "a873ea1f3babb5e1fe64b9702af4df0e18cd2eb9dda4bb6de0916e21c92b946b",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLE.4",
+   "size": 9946,
+   "sha256": "2dc64e26ed7105752711f1a1ebf56d9203d40f6bc3eb293ccafb7d341387d169",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLEB.16",
+   "size": 812,
+   "sha256": "00ec449f8d63c0f0726c31b975a2360d39a9dda2810c13fb0456424af9f9b352",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLEB.4",
+   "size": 750,
+   "sha256": "59c0266d5d2f08e24d60a905accf5acdb183f3ef94ab9eb827c075e9a75d6948",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLEF.16",
+   "size": 530,
+   "sha256": "6ac9db9b28eec67053c25ba750b4fce899d14908369b719c6b49d0eae29bb071",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLEF.4",
+   "size": 496,
+   "sha256": "43ee7e8e3e64fa75e709ca822d440ec9b5cb321c4e27e033dc66af866171f2b6",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLET.16",
+   "size": 3888,
+   "sha256": "545665d6dbfb6d65e3c157ab2afd64dcf5e0ee9ad9a6f23c99ca9b4e73210f4b",
+   "load": "preload"
+  },
+  {
+   "path": "CASTLET.4",
+   "size": 2499,
+   "sha256": "6362fb464d5ee85814d6f7350eca3413106b2d30c061680c5f0076f424789969",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE.16",
+   "size": 21779,
+   "sha256": "04f0f18d171f767f75b496c58c3bdc7e0d2e2e102f651b86a974754e2411f029",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE.4",
+   "size": 14420,
+   "sha256": "f203005206ce743ab0abc4f976c29334cb86e6e6e8a20e47b8e94be1c7b20c21",
+   "load": "preload"
+  },
+  {
+   "path": "CAVEB.16",
+   "size": 810,
+   "sha256": "9b8b23360d045d3889b513ae1c79daee52d90fe4c2105d3f9ea5ff14a16dc311",
+   "load": "preload"
+  },
+  {
+   "path": "CAVEB.4",
+   "size": 641,
+   "sha256": "b62ab26e54263c3ea45f37be30785cb8816201914d9917bdd96a17d6c7d34f3c",
+   "load": "preload"
+  },
+  {
+   "path": "CAVEF.16",
+   "size": 1368,
+   "sha256": "3313bc6c2dc799ed23290e95abc7a9449b7d1b3b9dc238c0cd8572f5bdb1a65b",
+   "load": "preload"
+  },
+  {
+   "path": "CAVEF.4",
+   "size": 1383,
+   "sha256": "e228fde5bd5a507a62b1de588de64763817ad0a7098baf044ef7874bcc604ae6",
+   "load": "preload"
+  },
+  {
+   "path": "CAVET.16",
+   "size": 4028,
+   "sha256": "481ccd47da1c700246ab0137684e2307c7be4ceb8c153e67af74843d363215d8",
+   "load": "preload"
+  },
+  {
+   "path": "CAVET.4",
+   "size": 2624,
+   "sha256": "2c8647eff36b9990ab1f89529ef9ce81d2010ef292a891ee8a130fc9cbd9c889",
+   "load": "preload"
+  },
+  {
+   "path": "CGA.DRV",
+   "size": 3187,
+   "sha256": "0d547afed1224e3ced46969dab8f8d57527e2c2ea7d42d715ea5955d5c2ac8d0",
+   "load": "preload"
+  },
+  {
+   "path": "DEFAULT.DAT",
+   "size": 780,
+   "sha256": "fc4b102a31fccd74314ab551eb329448de5ad54267a649e9ca447637d869c382",
+   "load": "preload"
+  },
+  {
+   "path": "DESERT.16",
+   "size": 4871,
+   "sha256": "617cd6427951fc94a9f3f9cc74cddad1453a37ba0d497b53382905c996b9a616",
+   "load": "preload"
+  },
+  {
+   "path": "DESERT.4",
+   "size": 3554,
+   "sha256": "e1ec82cbf3c369258c698d6fcf004dfb8fb5575f97c22e7ab15996d509e0c768",
+   "load": "preload"
+  },
+  {
+   "path": "DISK.16",
+   "size": 724,
+   "sha256": "c4bc23b58ad929f3bf36ca1eed0508e012a951d5c40688be9c438e87f5e637e7",
+   "load": "preload"
+  },
+  {
+   "path": "DISK.4",
+   "size": 592,
+   "sha256": "b94420d70c8bd7843d197ab6301a8e0f6fa7048377e83df33be78cb5b58b3970",
+   "load": "preload"
+  },
+  {
+   "path": "EGA.DRV",
+   "size": 5601,
+   "sha256": "ee879d556334e2fd3252f84155bcfc6dee37ac48951686267dad108fd842be42",
+   "load": "preload"
+  },
+  {
+   "path": "ENDGAME.16",
+   "size": 6878,
+   "sha256": "0e133b604018cab18665988922472c7c7c956f0ae6dea8ca38f3a5af32d6224b",
+   "load": "preload"
+  },
+  {
+   "path": "ENDGAME.4",
+   "size": 4025,
+   "sha256": "3e7c2c9c1c7af11bfbb0b4d45b1a0c906a264d1b37ab9d0245c10e140c8f411c",
+   "load": "preload"
+  },
+  {
+   "path": "EVENTSI.DAT",
+   "size": 49609,
+   "sha256": "bcdef5461a55ee5c2232291f067368e4ce984510dfea9fd2bc4ba4df3ac53ca3",
+   "load": "preload"
+  },
+  {
+   "path": "EVENTSO.DAT",
+   "size": 25797,
+   "sha256": "d673917d6dbd3ecfcec99f63d37fed96549bfe396cec801101bf4a6382a9f35b",
+   "load": "preload"
+  },
+  {
+   "path": "GLOBE.16",
+   "size": 6733,
+   "sha256": "4341ad01f332bc817b9154e9f996cb17f8622d16a1e3326206d59e1eb351afc2",
+   "load": "preload"
+  },
+  {
+   "path": "GLOBE.4",
+   "size": 3816,
+   "sha256": "a9188cfded69b4007fc1e6b1ac4f6ae8f45213d627a1ffc7cef23adcfa17821d",
+   "load": "preload"
+  },
+  {
+   "path": "HGA.DRV",
+   "size": 3283,
+   "sha256": "ce35578b8b21c1155c96e3c7ac11c51c05dddd9283121bf2ecf57cd7e9248f0c",
+   "load": "preload"
+  },
+  {
+   "path": "ITEMS.DAT",
+   "size": 5120,
+   "sha256": "74e596b45654540f751d1a384ed721f7bb4d399cacf9f900fc332f8bd4e8ddf2",
+   "load": "preload"
+  },
+  {
+   "path": "MAP.DAT",
+   "size": 18748,
+   "sha256": "78bb61a3940e46f879664068b407a8f366f136a33199d931028805f1adac34d9",
+   "load": "preload"
+  },
+  {
+   "path": "MASTER.16",
+   "size": 18359,
+   "sha256": "ccd2830b81bc751f0bbfe2da8fdccd5df0dc1bfbfff663e0cd2d8d55d38adfa4",
+   "load": "preload"
+  },
+  {
+   "path": "MASTER.4",
+   "size": 14584,
+   "sha256": "b0dd60b0e35e7f598aea4641d6d35ecce2e6ec8d50327d70a5ab94557591d181",
+   "load": "preload"
+  },
+  {
+   "path": "MCGA.DRV",
+   "size": 3110,
+   "sha256": "b3e09986fc46138b7558d39d8cb0eb253bf7fea36b889ac925e38d1e8c73dde4",
+   "load": "preload"
+  },
+  {
+   "path": "MM2.CH",
+   "size": 1024,
+   "sha256": "840ebbfcc3330fc8d6c7c0e2e68a418a7c8b6fb83b32b9dff7ea6508f4d6da6a",
+   "load": "preload"
+  },
+  {
+   "path": "MM2.EXE",
+   "size": 77824,
+   "sha256": "631facb658a39e0d438c451f8a43c9f6e2aeb774fc3843c1a9bac1e14bf8c4d4",
+   "load": "preload"
+  },
+  {
+   "path": "MONSTERS.16",
+   "size": 168257,
+   "sha256": "943658705f6421f775381fc251152fab28051b5dee3821342aacad36751c798c",
+   "load": "preload"
+  },
+  {
+   "path": "MONSTERS.4",
+   "size": 124291,
+   "sha256": "8453636d9258173600ca0aea2f68af1362fe4846b04b5799b7ae720931c67ad5",
+   "load": "preload"
+  },
+  {
+   "path": "MONSTERS.DAT",
+   "size": 5702,
+   "sha256": "a7e7de0eeacc6c0bfc147c3688ce57497d4b0c35df7451fd19135e43ca78c83a",
+   "load": "preload"
+  },
+  {
+   "path": "NWCP.16",
+   "size": 2940,
+   "sha256": "d1edf44f5ae7ffb48a38e1e67e28546b5adf001a8c0339e08855eeea9c842114",
+   "load": "preload"
+  },
+  {
+   "path": "NWCP.4",
+   "size": 1865,
+   "sha256": "b8e3256b135cd9873e89a66c347cda5fbcf70562bbdd2ec89102113d791adc5d",
+   "load": "preload"
+  },
+  {
+   "path": "OCEAN.16",
+   "size": 7367,
+   "sha256": "0bc23bb6d15d14845eddaf8beb2ce2fa5e345c36eb73efc6baa0fd3548eab999",
+   "load": "preload"
+  },
+  {
+   "path": "OCEAN.4",
+   "size": 4901,
+   "sha256": "4527bda7e5d80389b604004c74db53c55dc39edb68c0467b78bc456b2fb84cfe",
+   "load": "preload"
+  },
+  {
+   "path": "OUTB.16",
+   "size": 2170,
+   "sha256": "956e8199bf6102660370296fc5dc1934c59724cdb8532d96c986f6f09b48ab57",
+   "load": "preload"
+  },
+  {
+   "path": "OUTB.4",
+   "size": 1478,
+   "sha256": "5dcdffe7d74fd4625ffd465d7636f75c4d011a31c89d812d4662b887a875738c",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR1.16",
+   "size": 5484,
+   "sha256": "f9223771ffea92159e538bf3b4f3078a5c5615fd4ede9657c16d7f02005c3ea9",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR1.4",
+   "size": 5334,
+   "sha256": "c9669d8262f36807eec7fe69c6a971e65986b564dfbce8aba04b62f5b44b8856",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR2.16",
+   "size": 10132,
+   "sha256": "c430aa604120cd5d9ebaace936cb66c401b418a63cdfb872c35e72311ab3dcb5",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR2.4",
+   "size": 7782,
+   "sha256": "e5758c7b1b724cd8202e96815135da2e1b73d8255a5ad9d0e17dd784dbc4f7e3",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR3.16",
+   "size": 8851,
+   "sha256": "1be848a555e9f54a2fde4f79aa431b2c1fd3f864b1605d2d2e74fb7b84d14468",
+   "load": "preload"
+  },
+  {
+   "path": "OUTDOOR3.4",
+   "size": 8319,
+   "sha256": "ffbbdf9f84e01d3d45247f6487471844f8871d6930719548c12a38391158167f",
+   "load": "preload"
+  },
+  {
+   "path": "OUTF.16",
+   "size": 2495,
+   "sha256": "f7afbf3f9b1d41995cebc40ed5b2621446af12a88f88a98e3deb046f215e69b6",
+   "load": "preload"
+  },
+  {
+   "path": "OUTF.4",
+   "size": 1338,
+   "sha256": "667c8dec90d1764490a4e7b9ea90ecfdacf249edc44f7ec6ddfafdd451b1fc47",
+   "load": "preload"
+  },
+  {
+   "path": "ROSTER.DAT",
+   "size": 8292,
+   "sha256": "4e103a548c7665290f48ed2c72185f73e927a4db1a5990db32677a43584011ac",
+   "load": "preload"
+  },
+  {
+   "path": "SKY.16",
+   "size": 1866,
+   "sha256": "9857e410614edc344aea6285dfe581a6386d40bfc6f87f91e14ab7220ce5f4b4",
+   "load": "preload"
+  },
+  {
+   "path": "SKY.4",
+   "size": 1467,
+   "sha256": "22c5342a94289b1aeed88f5ec45e42065ee66afd64b78ed4c025bd09bb13cfc1",
+   "load": "preload"
+  },
+  {
+   "path": "SPELLS.DAT",
+   "size": 192,
+   "sha256": "60b95d1c5fdf856c6c3e9b7081091839efa3717e2d6f3214e99efdcf813d61c0",
+   "load": "preload"
+  },
+  {
+   "path": "STR.DAT",
+   "size": 4700,
+   "sha256": "7682f5ada28351a08e67c16b76854c4aa82c0bb74844b82471da0b7621261145",
+   "load": "preload"
+  },
+  {
+   "path": "SWAMP.16",
+   "size": 5931,
+   "sha256": "eff720f03e0a1070fc6e031322c0654fd929622709dff27dc09db3cdf73a02c4",
+   "load": "preload"
+  },
+  {
+   "path": "SWAMP.4",
+   "size": 4622,
+   "sha256": "970955c0b63cd831caf1e3d2033d9e34042b6dd7f7eaa2568222260b62c7409e",
+   "load": "preload"
+  },
+  {
+   "path": "TGA.DRV",
+   "size": 3180,
+   "sha256": "15b89202c95a5b1097eb4c35def1713278be506a90f89d0255c24363746d5820",
+   "load": "preload"
+  },
+  {
+   "path": "THROW.16",
+   "size": 5639,
+   "sha256": "cb0ad6db090fa770532f3fac6fa0f3853d95d590724878f60bd803c92f43ce0b",
+   "load": "preload"
+  },
+  {
+   "path": "THROW.4",
+   "size": 4776,
+   "sha256": "48ae414b1774627b7d037b74cbc082ce251e505010e573d914d5b6eebc30bde7",
+   "load": "preload"
+  },
+  {
+   "path": "TIMER.DRV",
+   "size": 759,
+   "sha256": "d941fd9ec84aa48ed88fd0c337d7c01af2efddc93c90e941314b1a09c317b577",
+   "load": "preload"
+  },
+  {
+   "path": "TOWN.16",
+   "size": 23055,
+   "sha256": "bb676f2bb79944a18f7f6375e5288183d65f8ca2cae1108ab88bf45ff740a004",
+   "load": "preload"
+  },
+  {
+   "path": "TOWN.4",
+   "size": 13168,
+   "sha256": "dc828c1cd36b94f17d0b15523bd519bb6ad63497c581a156100557d5d515307a",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNB.16",
+   "size": 814,
+   "sha256": "84d2256e2c515133b73f9f1e8374d3b9b413013bed7dcde98dd92d8e22353858",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNB.4",
+   "size": 631,
+   "sha256": "2250a59dd51fd30979a64e1099a59821647b307008df11adade28c6531be6e83",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNF.16",
+   "size": 527,
+   "sha256": "6663148dc87465a9a834aa71117b3cc4bf92b48dffbc4c3e0d63d6514e53b635",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNF.4",
+   "size": 499,
+   "sha256": "485777b2b9438e3ed5b9688af7c3ef77b33c5d6e27a47e366fe5637f09c28acf",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNT.16",
+   "size": 4535,
+   "sha256": "9a01333a72a282d4ce1dc7ecec25e8294d0fc3ab94c21a01c13ac3523879356e",
+   "load": "preload"
+  },
+  {
+   "path": "TOWNT.4",
+   "size": 2603,
+   "sha256": "8c6d95d44aaeaeb0d34c02d89f47157851bf08e3e90fe03cf7077e32bb825f6b",
+   "load": "preload"
+  },
+  {
+   "path": "TUNDRA.16",
+   "size": 5699,
+   "sha256": "8e923d4ce013c5c0f125bd9d6b666e841b8640704fcca9071296dc0ffcba9331",
+   "load": "preload"
+  },
+  {
+   "path": "TUNDRA.4",
+   "size": 4818,
+   "sha256": "f3ead6516702982306c931061d7f5add88395a2d900f7eee8d85a6559f597350",
+   "load": "preload"
+  },
+  {
+   "path": "XFER.16",
+   "size": 2474,
+   "sha256": "6a9be3c3abf5cbbfa206e2edd8609201b5a6891cfafeb1b248cd01b0b753edec",
+   "load": "preload"
+  },
+  {
+   "path": "XFER.4",
+   "size": 1722,
+   "sha256": "f20b9753001c2789d93099159e8ac48a6492183b64045fdde092a0ed15bf8895",
+   "load": "preload"
+  }
+ ]
+}

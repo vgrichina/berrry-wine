@@ -12,6 +12,14 @@ build, route, and environment; keep unknown values explicit. Inspect evidence
 before marking it reviewed, and do not equate a screenshot with playability.
 Reference run IDs in task/investigation notes and your messageboard update.
 
+## Regression test discovery
+
+Name new standalone regression tests `test-*.js`, including CommonJS tests.
+The normal collector in `tools/test-tiers.js` does not discover `test-*.cjs`;
+running such a file directly does not add it to the automated suite. Helpers
+may use `.cjs`. Verify the new entry appears in its intended test tier before
+publishing it.
+
 ## Evidence storage
 
 Git is the source archive. Record the exact commit SHA and `git diff --binary` for relevant uncommitted changes; include owned new files as patches. Do not snapshot source trees into run archives. Never tar `scratch/`, `docs/`, or `test/binaries/` into evidence. Stage only small run-specific inputs, and reference game media by existing path and SHA-256 instead of copying it. Preserve unique run logs, captures and tested modules. Remove released source archives only after proving recovery from a recorded main commit plus recorded diff and retained non-Git inputs; leave a replacement note with commit, diff path, original SHA-256 and size. Keep anything whose recovery cannot be proved.
@@ -48,6 +56,19 @@ Which directories survive where (Git, ops-box snapshots, discardable) is the "St
   ```
 
 - `tools/board.js` filters the board (by time, agent or mention) so you need not read the whole tail.
+
+- Long-lived admission pollers should stream the board once in bounded chunks,
+  retain the latest matching admission and release entries, then read only
+  appended bytes. Carry incomplete UTF-8 lines until their newline arrives;
+  refuse admission while a line is incomplete or if the board is replaced,
+  truncated, or exceeds the reader's line bound. Preserve the existing global
+  handoff, free-lock observation, resource floors and absolute deadlines.
+  Check parser equivalence against the whole board once and exercise appended
+  entries, punctuation, timing boundaries and partial lines. On 2026-12-17,
+  repeated reads and splits of the 61 MB board grew a waiting queue to about
+  474 MB RSS; an equivalent incremental reader used about 64 MB. Evidence:
+  `scratch/runs/coordinator-queue-memory-20261217T7152/` and
+  `scratch/runs/ut348-corpus-20261217T7136/`.
 
 ## Game files and the corpus
 

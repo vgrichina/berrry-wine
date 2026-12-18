@@ -1826,21 +1826,21 @@
       (br $scan))
     (i32.const 0))
 
-  ;; Four legacy identity slots also have explicit native-loadable policy.
+  ;; Legacy identity slots can also have explicit native-loadable policy.
   ;; KERNEL32 has its own identity/export image rather than a static slot.
   (func $loadlib_builtin_only (param $name i32) (result i32)
     (if (call $dll_name_match (local.get $name) "kernel32.dll")
       (then (return (i32.const 1))))
     (if (i32.eqz (call $guest_name_is_static_system_dll (local.get $name)))
       (then (return (i32.const 0))))
-    ;; COMCTL32 is not exempt: its controls are WAT wndprocs and the real PE
-    ;; is no longer loadable (lib/dll-registry.js), so a LoadLibrary of it --
-    ;; WinHelp's, after it SearchPathA's the placeholder file -- takes the
-    ;; builtin handle instead of a native map the loader refuses.
+    ;; Match lib/dll-registry.js native policy for these identity slots.
+    ;; Supplied IMAGEHLP executes its genuine symbol-handler implementation;
+    ;; merely recognizing a system name must not hide that PE's exports.
     (i32.eqz (i32.or
       (call $dll_name_match (local.get $name) "ole32.dll")
       (i32.or (call $dll_name_match (local.get $name) "d3drm.dll")
-              (call $dll_name_match (local.get $name) "oleaut32.dll")))))
+        (i32.or (call $dll_name_match (local.get $name) "oleaut32.dll")
+                (call $dll_name_match (local.get $name) "imagehlp.dll"))))))
 
   ;; Optional modules a stock Win98 box does not have, by bare name. Each one
   ;; must fail to load with ERROR_MOD_NOT_FOUND rather than take the
@@ -1948,6 +1948,18 @@
             (call $lock_release (global.get $DLL_LOAD_LOCK))
             (call $freelib_mark_loaded (i32.load (global.get $reg_base)))
             (return)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
+    ;; Basename/catalog aliases in has_dll_file must not admit a missing
+    ;; qualified private path, even when that basename is native-capable.
+    (if (i32.and (call $loadlib_name_is_qualified (local.get $arg0))
+          (i32.and (i32.eqz (call $loadlib_path_in_system_dirs (local.get $arg0)))
+            (i32.eq (call $host_fs_get_file_attributes
+              (call $g2w (local.get $arg0)) (i32.const 0)) (i32.const -1))))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (global.set $last_error (i32.const 126))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
@@ -3885,24 +3897,38 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; FindFirstFileExA(lpFileName, fInfoLevelId, lpFindFileData, fSearchOp,
+  ;; FindFirstFileExA/W(lpFileName, fInfoLevelId, lpFindFileData, fSearchOp,
   ;; lpSearchFilter, dwAdditionalFlags). FindExInfoStandard (0) and
   ;; FindExInfoBasic (1, which only leaves cAlternateFileName empty) fill the
-  ;; same WIN32_FIND_DATAA as FindFirstFileA; FindExSearchLimitToDirectories
+  ;; same WIN32_FIND_DATA as FindFirstFile; FindExSearchLimitToDirectories
   ;; is advisory in Win32 and FindExSearchNameMatch is the plain search, so both
-  ;; take the FindFirstFileA path. Pocket Tanks calls this from its LAN Create
-  ;; Game screen. Other levels, search operations and filters fail loudly.
-  (func $handle_FindFirstFileExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  ;; take the ordinary search path. LARGE_FETCH (2) is a buffering hint:
+  ;; the VFS already gathers the complete enumeration. CASE_SENSITIVE and
+  ;; other flags require semantics the VFS does not supply and fail loudly.
+  (func $find_first_file_ex (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32) (param $wide i32)
+    (local $flags i32)
+    (local.set $flags (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (if (i32.or (i32.or (i32.gt_u (local.get $arg1) (i32.const 1))
                         (i32.gt_u (local.get $arg3) (i32.const 1)))
                 (i32.ne (local.get $arg4) (i32.const 0)))
       (then (call $crash_unimplemented (local.get $name_ptr))))
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_find_first_file
-      (call $g2w (local.get $arg0)) (local.get $arg2) (i32.const 0)))
+    (if (i32.ne (i32.and (local.get $flags) (i32.const -3)) (i32.const 0))
+      (then (call $crash_unimplemented (local.get $name_ptr))))
+    (i32.store offset=0 (global.get $reg_base) (call $find_first_file_mapped
+      (local.get $arg0) (local.get $arg2) (local.get $wide)))
     (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
   )
+
+  (func $handle_FindFirstFileExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $find_first_file_ex (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
+
+  (func $handle_FindFirstFileExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $find_first_file_ex (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
 
   ;; 16: FindClose(hFindFile) — 1 arg stdcall
   (func $handle_FindClose (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -6378,6 +6404,18 @@
   ;; Decommit and low/direct mappings need no backing operation here.
   (func $handle_VirtualFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
+    ;; Win98 supports exactly one free operation, without modern placeholder
+    ;; modifiers. Reject invalid flags before inspecting leases or changing
+    ;; mappings/backing: a mixed DECOMMIT/RELEASE must not partially free.
+    (if (i32.and
+          (i32.ne (local.get $arg2) (i32.const 0x4000))
+          (i32.ne (local.get $arg2) (i32.const 0x8000)))
+      (then
+        (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (local.set $result (i32.const 1))
     ;; The main stack has fixed backing, but a release/decommit request must
     ;; not claim to have freed its currently leased alias window either.

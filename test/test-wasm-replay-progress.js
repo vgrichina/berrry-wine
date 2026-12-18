@@ -33,7 +33,7 @@ function load(disabled = false) {
         this.exports = { work: x => imports.host.work(x), trap: () => { throw imports.host.error; } };
       }
     } };
-    if (name === 'worker_threads') return { Worker: class { unref() {} } };
+    if (name === 'worker_threads') return { Worker: class extends require('node:events').EventEmitter { unref() {} } };
     if (name === './progress.js' && disabled) throw new Error('disabled path loaded diagnostics');
     return originalRequire(name);
   };

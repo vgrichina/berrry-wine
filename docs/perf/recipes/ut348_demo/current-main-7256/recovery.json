@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "run": "scratch/runs/ut348-current-main-regression-20261217T7256",
+  "source": {
+    "head": "e57e15336113eff290ac24647f1652ac94b80868",
+    "at": "2026-12-17T10:30:19.773Z",
+    "node": "v24.18.1",
+    "nodePath": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "nodeSHA256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a",
+    "scope": "fresh current canonical WATX and host from exact Git blobs, foreign WIP excluded",
+    "admissionCap": "2026-12-17T15:15:00Z"
+  },
+  "qualifiedRoutes": [
+    "d3d-null"
+  ],
+  "unqualifiedRoutes": [
+    "gl-null"
+  ],
+  "canonicalRecovery": "Node recover-canonical.cjs NEW_PATH removes only the name section from retained current.named.wasm; exact fsynced NEW-path equality was proved before own canonical duplicate retirement. Compare module SHA values in recipe.json. Source remains archived in Git.",
+  "snapshotRecovery": "For retired own duplicates, wire-recovery.cjs.restore(JSON.parse(recipe)) reconstructs exact wire bytes from authenticated protected raw bases and literal.gz. Persist to NEW_PATH and check size/SHA/equality before reuse. No META/global remap. Qualified D3D gameplay.wasnap remains directly retained in the suite.",
+  "moduleUse": "Use original-cli.named.wasm for the qualified gameplay.wasnap and module.wasm for original WARP replay; both derive from the fresh current compilation.",
+  "d3d": {
+    "directory": "scratch/perf-suite/ut348_demo/current-main-7256-20261217/d3d-null/suite/ut348_demo",
+    "capture": {
+      "weight": 3,
+      "seconds": 1800,
+      "minMemoryMiB": 4500,
+      "minDiskBytes": 2100000000,
+      "command": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "--predictable",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/record-null-preload.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/private-game.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/fp-live.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/primitive-guard.cjs",
+        "test/run.js",
+        "--no-build",
+        "--wasm=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/current.named.wasm",
+        "--app=ut348_demo",
+        "--quiet-api",
+        "--quiet-blocks",
+        "--no-close",
+        "--branch-clock",
+        "--entropy-seed=42",
+        "--screen=640x480",
+        "--stuck-after=0",
+        "--present-frames=600",
+        "--input-file=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/input.txt",
+        "--batch-size=200000",
+        "--clock=service",
+        "--cpu-blocks-per-second=15000000",
+        "--args=DM-MorpheusDEMO -window",
+        "--d3dim-renderer=null",
+        "--snapshot-load=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/verify600/S.wasnap",
+        "--max-batches=1201",
+        "--max-seconds=1740",
+        "--replay-record=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/window.warp.gz",
+        "--replay-window=600:1200",
+        "--replay-compression=gzip",
+        "--replay-segment-mb=8",
+        "--replay-sync=heavy",
+        "--replay-facts=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/current.watx-facts.json",
+        "--snapshot-save=600:/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/start.wasnap,1200:/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/end.wasnap",
+        "--snapshot-save-exit",
+        "--snapshot-verify-at=1200:/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/end.json",
+        "--png=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/end.png"
+      ],
+      "env": {
+        "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/control-source.json",
+        "P6464_GAME": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/game.json",
+        "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs --require=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/private-game.cjs",
+        "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record",
+        "UT6908_FP_BOUNDARY": "1",
+        "UT6908_FP_WINDOW_OUT": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/fp-native-window.json",
+        "UT7136_ROUTE": "d3d-null",
+        "UT7256_FACTS": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/current.watx-facts.json",
+        "UT7256_PRIMITIVE_MODE": "record",
+        "UT7256_PRIMITIVE_OUT": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record/primitive-boundaries.json"
+      },
+      "admissionDeadlineMs": 1797520500000,
+      "requiresFiles": [
+        "d3d-null/verify600/verdict.json",
+        "d3d-null/primitive-preflight-proof.json"
+      ]
+    },
+    "strictReplay": {
+      "weight": 3,
+      "seconds": 650,
+      "admissionDeadlineMs": 1797520500000,
+      "minMemoryMiB": 4500,
+      "minDiskBytes": 2100000000,
+      "requiresFiles": [
+        "d3d-null/record/recorder-close-awaited.json"
+      ],
+      "command": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "--predictable",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/fp-live.cjs",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/strict-replay.cjs",
+        "d3d-null"
+      ],
+      "env": {
+        "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/control-source.json",
+        "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs",
+        "UT6908_FP_BOUNDARY": "1",
+        "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record",
+        "UT7256_FACTS": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/current.watx-facts.json"
+      }
+    },
+    "nativeComparison": {
+      "weight": 3,
+      "seconds": 180,
+      "admissionDeadlineMs": 1797520500000,
+      "minMemoryMiB": 4500,
+      "minDiskBytes": 2100000000,
+      "requiresFiles": [
+        "d3d-null/record/recorder-close-awaited.json"
+      ],
+      "command": [
+        "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "--predictable",
+        "--require",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs",
+        "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/baseline-native-compare.cjs",
+        "d3d-null"
+      ],
+      "env": {
+        "UT6908_CONFIG": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/control-source.json",
+        "NODE_OPTIONS": "--require=/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/source-view.cjs",
+        "UT6908_FP_BOUNDARY": "1",
+        "UT6908_FP_DIR": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/d3d-null/record",
+        "UT7256_FACTS": "/home/user/wine-assembly/scratch/runs/ut348-current-main-regression-20261217T7256/current.watx-facts.json"
+      }
+    }
+  },
+  "gl": "Partial capture and raw lifecycle/resource evidence are retained solely as failed/unqualified evidence. Never replay it as accepted original, contact its closed endpoint, or relabel the old7136 module. No retry occurred.",
+  "scope": "Historical original admission cap15:15Z is unchanged, not permission to rerun an expired/failed scope. New runtime work requires its own authorized fresh scope. Preserve7136/6908 capsule/source/expected hashes and prior failures."
+}

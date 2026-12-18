@@ -9,5 +9,34 @@
     "Two-batch calibration-heavy strict FULL verifies all5129 mutable globals in both instances and all512MiB endpoints but is no-input calibration, not gameplay measurement.",
     "Prerequisites: a separately authorized fresh ordinary healthy-map panning scope that closes normally, complete bounded WARP with final END and crossings, >=8000 actual guest milliseconds, authentic changed-GDI ledger endpoints and personally reviewed terrain displacement, then strict FULL replay/all-global/all-memory endpoints and maintained measurement-schema admission. Never reuse failed endpoints or retry a frozen/rejected continuation.",
     "Saved clock is batch20ms without branch-clock; separate gate sweep requires newly earned branch-clock inputs. CPU/FPS and quiet-host results remain null."
-  ]
+  ],
+  "nestedScanInvestigation7428": {
+    "run": "civ2-nested-scan-corpus-20261217T7428",
+    "status": "BLOCKED_NO_SAFE_REPAIR_OR_FRESH_CAPTURE",
+    "parent": "COORD-PERF-SUITE-TIER-A-20261214",
+    "parentStatus": "OPEN",
+    "note": "docs/perf/civ2-nested-scan-corpus-7428-20261217.md",
+    "source": "3d73d4ec73ec425cbf01d9c45ab420755f3b6848",
+    "fixtureModule": {
+      "path": "scratch/runs/civ2-nested-scan-corpus-20261217T7428/production-fixture.wasm",
+      "sha256": "141b4da2990204bd8aabe4f3bb7a5d1a7b46af9ba826b684b9834981c959b0d7",
+      "bytes": 3479192,
+      "kind": "production-with-explicit-test-entries-not-game-capture"
+    },
+    "productionPath": {
+      "exports": 294,
+      "imports": 5,
+      "fullMemoryBytes": 536870912,
+      "preDiffs": 299,
+      "absorbs": 299,
+      "scansSaved": 0
+    },
+    "controls": "Missing-sync alias consumer expected RED; full-sync strict FULL GREEN for plain, alias, host throw and reentrant store/throw. Heavy/complete WARP and global ledgers identical.",
+    "blocker": "Binary readonly/write effects do not establish complete dynamic read/JS-publisher/import-callback/shared-producer alias authority. Preserve all nested/full synchronization.",
+    "repairAdopted": false,
+    "originalRuns": 0,
+    "measurementPromoted": false,
+    "cpu": null,
+    "fps": null
+  }
 }

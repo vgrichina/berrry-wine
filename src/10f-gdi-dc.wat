@@ -459,6 +459,7 @@
     (local $i i32) (local $p i32) (local $meta_g i32) (local $meta i32)
     (local $node_g i32) (local $next_g i32) (local $recording_bitmap i32)
     (local $profile_g i32)
+    (local $win16_wmf_g i32)
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $GDI_DC_SAVE_COUNT)))
       (local.set $p (i32.add (global.get $GDI_DC_SAVE_TABLE)
@@ -475,6 +476,7 @@
         (if (i32.eq (i32.load offset=20 (local.get $meta)) (i32.const 0x4D464443))
           (then (local.set $recording_bitmap (i32.load offset=24 (local.get $meta)))))
         (local.set $profile_g (i32.load offset=32 (local.get $meta)))
+        (local.set $win16_wmf_g (i32.load offset=44 (local.get $meta)))
         (local.set $node_g (i32.load offset=4 (local.get $meta)))
         (block $freed (loop $free
           (br_if $freed (i32.eqz (local.get $node_g)))
@@ -483,6 +485,7 @@
           (local.set $node_g (local.get $next_g))
           (br $free)))
         (if (local.get $profile_g) (then (call $heap_free (local.get $profile_g))))
+        (if (local.get $win16_wmf_g) (then (call $heap_free (local.get $win16_wmf_g))))
         (call $heap_free (local.get $meta_g))))
     (i64.store (local.get $p) (i64.const 0))
     (if (local.get $recording_bitmap)

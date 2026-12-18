@@ -292,3 +292,12 @@ up in any 12-14 capture.
 Evidence: `scratch/runs/20261214-icy-colors/` (`result.json`, `art/` decoded
 assets, `cmp-pal.js`, `png-idx.js`, `sprite-find.js`, `instr-match.js`,
 `wall.png`).
+
+## Threads sync RPCs (2026-12-15)
+
+Each sound effect sets volume, pan and frequency, ~32/s of each in the main
+Worker, and each was a blocking page round trip. Volume and pan now ride the
+async batch (exact: values only, applied in order before the next blocking
+call). Frequency stays blocking because it re-bases the guest-clock cursor.
+Box Chrome: main Worker wait went from 145 to 15 ms/s
+([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).

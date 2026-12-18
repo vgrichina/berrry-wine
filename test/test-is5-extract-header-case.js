@@ -29,3 +29,16 @@ try {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 console.log('PASS  is5-extract finds a cab\'s header whatever its case');
+
+// MM8 spans several intermediate cabinets with no first-file descriptor.
+{
+  const { extractFile } = require('../tools/is5-extract');
+  const file = { name: 'split', flags: 1, index: 4, compressed: 6, expanded: 6 };
+  const volumes = [
+    { firstIndex: 1, lastIndex: 4, lastOffset: 1, lastCompressed: 2, buf: Buffer.from('_ab') },
+    { firstIndex: 4, lastIndex: 4, firstCompressed: 0, lastOffset: 1, lastCompressed: 2, buf: Buffer.from('_cd') },
+    { firstIndex: 4, lastIndex: 5, firstOffset: 1, firstCompressed: 2, buf: Buffer.from('_ef') },
+  ];
+  assert.equal(extractFile(file, volumes).toString(), 'abcdef');
+  assert.throws(() => extractFile(file, volumes.slice(0, 2)), /incomplete split/);
+}

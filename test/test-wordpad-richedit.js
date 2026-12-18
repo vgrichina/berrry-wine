@@ -173,8 +173,9 @@ function countChromeBluePixelsInToolbarBand(pngPath) {
   // strip. Real toolbar bitmap icons also contain dark-blue glyph pixels, so
   // only count long same-row blue runs that indicate copied chrome rather than
   // small icon clusters.
-  const x0 = 0, x1 = Math.min(390, png.width);
-  const y0 = 38, y1 = Math.min(130, png.height);
+  // The frame opens at (20,20), 400 wide: its title and menu end at y=60.
+  const x0 = 20, x1 = Math.min(410, png.width);
+  const y0 = 60, y1 = Math.min(150, png.height);
   for (let y = y0; y < y1; y++) {
     let run = 0;
     for (let x = x0; x < x1; x++) {

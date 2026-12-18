@@ -208,13 +208,13 @@ function extractArchive(archive, destination, options = {}) {
   throw new Error(`archive extraction failed (${primary}; ${secondary})${detail ? `:\n${detail}` : ''}${hint}`);
 }
 
-function extractRawCd(image, destination, mode = 1) {
+function extractRawCd(image, destination, mode = 1, writeIso = false, expectedBlankSectors = 0) {
   if (mode !== 1 && mode !== 2) throw new Error('Unsupported raw CD sector mode');
   const RAW_SECTOR_SIZE = 2352;
   const ISO_SECTOR_SIZE = 2048;
   const USER_DATA_OFFSET = mode === 2 ? 24 : 16;
   const sectorsPerChunk = 128;
-  const size = fs.statSync(image).size;
+  let size = fs.statSync(image).size;
   if (!size || size % RAW_SECTOR_SIZE !== 0) {
     throw new Error(`${image} is not a whole-sector MODE${mode}/2352 image`);
   }
@@ -227,6 +227,20 @@ function extractRawCd(image, destination, mode = 1) {
     const cooked = Buffer.allocUnsafe(ISO_SECTOR_SIZE * sectorsPerChunk);
     try {
       let position = 0;
+      let blankSectors = 0;
+      if (writeIso) {
+        // A mixed-mode play disc can have audio after its ISO volume.
+        // Read the volume length in both byte orders before touching audio.
+        const pvd = Buffer.alloc(ISO_SECTOR_SIZE);
+        const bytes = fs.readSync(input, pvd, 0, pvd.length, 16 * RAW_SECTOR_SIZE + USER_DATA_OFFSET);
+        const blocks = pvd.readUInt32LE(80);
+        if (bytes !== pvd.length || pvd[0] !== 1 || pvd.toString('ascii', 1, 6) !== 'CD001' ||
+            blocks <= 16 || blocks !== pvd.readUInt32BE(84) || blocks * RAW_SECTOR_SIZE > size ||
+            pvd.readUInt16LE(128) !== ISO_SECTOR_SIZE || pvd.readUInt16BE(130) !== ISO_SECTOR_SIZE) {
+          throw new Error(`Invalid ISO volume descriptor in ${image}`);
+        }
+        size = blocks * RAW_SECTOR_SIZE;
+      }
       while (position < size) {
         const bytes = fs.readSync(input, raw, 0, Math.min(raw.length, size - position), position);
         if (!bytes || bytes % RAW_SECTOR_SIZE !== 0) {
@@ -235,6 +249,14 @@ function extractRawCd(image, destination, mode = 1) {
         const sectors = bytes / RAW_SECTOR_SIZE;
         for (let sector = 0; sector < sectors; sector++) {
           const rawOffset = sector * RAW_SECTOR_SIZE;
+          // Some archived play discs contain explicitly zero-filled sectors.
+          // Preserve those bytes only for recipes pinning the expected count.
+          if (writeIso && expectedBlankSectors && raw[rawOffset + 15] === 0 &&
+              !raw.subarray(rawOffset, rawOffset + RAW_SECTOR_SIZE).some(Boolean)) {
+            blankSectors++;
+            cooked.fill(0, sector * ISO_SECTOR_SIZE, (sector + 1) * ISO_SECTOR_SIZE);
+            continue;
+          }
           if (raw[rawOffset] !== 0 || raw[rawOffset + 11] !== 0 || raw[rawOffset + 15] !== mode) {
             throw new Error(`${image} contains a non-MODE${mode} sector at ${position / RAW_SECTOR_SIZE + sector}`);
           }
@@ -249,11 +271,17 @@ function extractRawCd(image, destination, mode = 1) {
         fs.writeSync(output, cooked, 0, sectors * ISO_SECTOR_SIZE);
         position += bytes;
       }
+      if (blankSectors !== expectedBlankSectors) throw new Error(`Unexpected blank sector count in ${image}`);
     } finally {
       fs.closeSync(input);
       fs.closeSync(output);
     }
-    extractArchive(iso, destination);
+    if (writeIso) {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(iso, destination);
+    } else {
+      extractArchive(iso, destination);
+    }
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -396,6 +424,10 @@ function runPostExtract(candidate, destination) {
       const into = path.join(destination, step.into);
       fs.mkdirSync(path.dirname(into), { recursive: true });
       fs.copyFileSync(from, into);
+    } else if (step.type === 'writeDataTrackIso') {
+      assertSafeRelative(step.image, `${candidate.id}.postExtract[${index}].image`);
+      assertSafeRelative(step.into, `${candidate.id}.postExtract[${index}].into`);
+      extractRawCd(path.join(destination, step.image), path.join(destination, step.into), step.mode, true, step.expectedBlankSectors);
     } else if (step.type === 'extractRawMode1Cd' || step.type === 'extractRawMode2Cd') {
       assertSafeRelative(step.image, `${candidate.id}.postExtract[${index}].image`);
       assertSafeRelative(step.into, `${candidate.id}.postExtract[${index}].into`);
@@ -877,6 +909,18 @@ function journalPublication(candidate, finalDestination, staging, destination) {
   publicationSync(parent);
 }
 
+// Verify the complete set before post-extraction replaces any existing trees.
+async function verifyManualMedia(candidate, destination) {
+  for (const media of candidate.manualMedia || []) {
+    assertSafeRelative(media.path, candidate.id + '.manualMedia');
+    const file = path.join(destination, media.path);
+    if (fs.statSync(file).size !== media.size) throw new Error(`Wrong media size: ${file}`);
+    const hash = crypto.createHash('sha1');
+    for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+    if (hash.digest('hex') !== media.sha1) throw new Error(`Wrong media SHA-1: ${file}`);
+  }
+}
+
 async function fetchCandidate(candidate) {
   const fixture = fixtureId(candidate);
   assertSafeRelative(fixture, `${candidate.id}.fixture`);
@@ -892,6 +936,7 @@ async function fetchCandidate(candidate) {
     if (!fs.existsSync(destination)) {
       throw new Error(`cannot prepare missing candidate fixture: ${path.relative(ROOT, destination)}`);
     }
+    await verifyManualMedia(candidate, destination);
     runPostExtract(candidate, destination);
     writeBrowserManifest(candidate, destination);
     console.log(`PREP   ${candidate.id}: ${path.relative(ROOT, destination)}`);

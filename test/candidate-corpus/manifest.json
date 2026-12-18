@@ -5415,6 +5415,524 @@
       "packages": [],
       "manual": "Requested via Telegram inbox 135 on 2026-10-30. Locate an authorized original demo or owner-supplied installation and record source, hashes, executable and complete assets before adding a launch route.",
       "notes": "Requested, untested catalog entry. No executable or game assets acquired; no runtime or gameplay qualification. See docs/re-notes/tzar-the-burden-of-the-crown.md."
+    },
+    {
+      "id": "magic-the-gathering-demo",
+      "name": "Magic: The Gathering",
+      "kind": "game",
+      "version": "MicroProse Windows duel demo (December 1996 build, 1997 release)",
+      "executables": [
+        "game/DEMO.EXE"
+      ],
+      "sourcePage": "https://www.dosgamesarchive.com/file/magic-the-gathering/mtgdemo",
+      "license": "Commercial demo for local compatibility testing only. No redistribution grant verified.",
+      "localOnly": true,
+      "packages": [
+        {
+          "url": "https://www.dosgamesarchive.com/file.php?id=478",
+          "sha1": "e7bd177ed2d82caae6c761e34360c6e776afc8c4",
+          "type": "archive",
+          "into": "source"
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/mtgdemo.exe",
+          "into": "game"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\DEMO.EXE",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000
+      },
+      "notes": "Extract the self-extractor without running it. Keep DUEL.EXE and the companion data together. This demo does not establish Shandalar campaign coverage."
+    },
+    {
+      "id": "imperium-galactica",
+      "kind": "game",
+      "name": "Imperium Galactica",
+      "version": "1997 German DOS two-disc edition",
+      "executables": [],
+      "sourcePage": "https://archive.org/details/Imperium_Galactica_1997_GT_Interactive_DE",
+      "license": "Retail game. Local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Supply IMP1 and IMP2 as source/disc1.iso and source/disc2.iso. Verify against docs/re-notes/imperium-galactica.md before using --prepare. DOS only.",
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/disc1.iso",
+          "into": "disc1"
+        },
+        {
+          "type": "extractArchive",
+          "archive": "source/disc2.iso",
+          "into": "disc2"
+        }
+      ]
+    },
+    {
+      "id": "heroes-1",
+      "kind": "game",
+      "name": "Heroes of Might and Magic: A Strategic Quest",
+      "version": "DOS and Windows CD (1997 build)",
+      "executables": [
+        "cd/HEROES/HEROESW.EXE"
+      ],
+      "sourcePage": "https://archive.org/details/HOMMCDROM",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/HOMMCDROM.ISO",
+          "sha1": "ed8c0dbffcb10cfbcd3b52166c738a53f72c69a0",
+          "size": 155492352
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/HOMMCDROM.ISO",
+          "into": "cd"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\HEROESW.EXE",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "source/HOMMCDROM.ISO"
+      }
+    },
+    {
+      "id": "might-magic-classics",
+      "kind": "game",
+      "name": "Might and Magic Classics",
+      "version": "DOS compilation",
+      "executables": [],
+      "sourcePage": "https://archive.org/details/might-magic-classics",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/Might & Magic Classics.bin",
+          "sha1": "adb0ce961591566227367c3f120863605a85e267",
+          "size": 211592976
+        },
+        {
+          "path": "source/Might & Magic Classics.cue",
+          "sha1": "0e8734bb2fd628aa940811f0d4b3984243382a9f",
+          "size": 88
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractRawMode1Cd",
+          "image": "source/Might & Magic Classics.bin",
+          "into": "cd"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "MM1",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "MM2",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "MM3",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "MM4",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "MM5",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/SETUP/data1.cab",
+          "group": "Swords",
+          "into": "groups"
+        }
+      ]
+    },
+    {
+      "id": "heroes-4",
+      "kind": "game",
+      "name": "Heroes of Might and Magic IV",
+      "version": "Windows retail CD",
+      "executables": [
+        "groups/Program_Files/heroes4.exe"
+      ],
+      "sourcePage": "https://archive.org/details/heroes-iv-cd-1",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/HEROES IV CD1.ISO",
+          "sha1": "f2d37ac2e863febd7c10192ea159feaf0a649f20",
+          "size": 662495232
+        },
+        {
+          "path": "source/HEROES IV CD2.ISO",
+          "sha1": "0d67549620d768d49bea71ddd7a927cd55527c5a",
+          "size": 168769536
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/HEROES IV CD1.ISO",
+          "into": "cd"
+        },
+        {
+          "type": "extractArchive",
+          "archive": "source/HEROES IV CD2.ISO",
+          "into": "cd2"
+        },
+        {
+          "type": "copyFile",
+          "from": "cd2/_setup/data2.cab",
+          "into": "cd/_setup/data2.cab"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_setup/data1.cab",
+          "group": "Program Files",
+          "into": "groups"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\heroes4.exe",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "source/HEROES IV CD2.ISO"
+      }
+    },
+    {
+      "id": "might-magic-8",
+      "kind": "game",
+      "name": "Might and Magic VIII: Day of the Destroyer",
+      "version": "Windows retail CD",
+      "executables": [
+        "groups/Program_Files/mm8.exe"
+      ],
+      "sourcePage": "https://archive.org/details/might-magic-viii-day-destroyer-iso",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/Might_&_Magic_VIII_CD1.rar",
+          "sha1": "0ab08c68a86ae83087da782313139db48fa182fc",
+          "size": 624752711
+        },
+        {
+          "path": "source/Might_&_Magic_VIII_CD2.rar",
+          "sha1": "0c339e36cd383a7dea9d9a6f47a3e936c9cdb9d6",
+          "size": 435254832
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/Might_&_Magic_VIII_CD1.rar",
+          "into": "disc1"
+        },
+        {
+          "type": "extractArchive",
+          "archive": "source/Might_&_Magic_VIII_CD2.rar",
+          "into": "disc2"
+        },
+        {
+          "type": "extractRawMode1Cd",
+          "image": "disc1/MM8_Disk1.img",
+          "into": "cd"
+        },
+        {
+          "type": "writeDataTrackIso",
+          "image": "disc2/MM8_Disk2.img",
+          "mode": 1,
+          "into": "play.iso"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_setup/data1.cab",
+          "group": "Program Files",
+          "into": "groups"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\mm8.exe",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "play.iso"
+      }
+    },
+    {
+      "id": "might-magic-6",
+      "kind": "game",
+      "name": "Might and Magic VI: The Mandate of Heaven",
+      "version": "Windows retail CD",
+      "executables": [
+        "groups/Minimum/mm6.exe"
+      ],
+      "sourcePage": "https://archive.org/details/might_and_magic_vi_202209",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/MMagicVI_1.bin",
+          "sha1": "322627894102cb7826ffd5a889e64045158de465",
+          "size": 543921168
+        },
+        {
+          "path": "source/MMagicVI_1.cue",
+          "sha1": "57ad5e2df6dc2ac2c4f25eb638830484052c0a59",
+          "size": 76
+        },
+        {
+          "path": "source/MMagicVI_2.bin",
+          "sha1": "9208191b69f21902a51f48ce99e5eb02423890ff",
+          "size": 781670736
+        },
+        {
+          "path": "source/MMagicVI_2.cue",
+          "sha1": "8cfa9177c9dc94ce444a0895ac60b59be1af023b",
+          "size": 691
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractRawMode1Cd",
+          "image": "source/MMagicVI_1.bin",
+          "into": "cd"
+        },
+        {
+          "type": "writeDataTrackIso",
+          "image": "source/MMagicVI_2.bin",
+          "mode": 1,
+          "into": "play.iso"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_setup/data1.cab",
+          "group": "Minimum",
+          "into": "groups"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_setup/data1.cab",
+          "group": "SpritesHI",
+          "into": "groups"
+        },
+        {
+          "type": "copyTree",
+          "from": "groups/SpritesHI",
+          "into": "groups/Minimum"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\mm6.exe",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "play.iso",
+        "cue": "source/MMagicVI_2.cue"
+      }
+    },
+    {
+      "id": "might-magic-7",
+      "kind": "game",
+      "name": "Might and Magic VII: For Blood and Honor",
+      "version": "Windows retail CD",
+      "executables": [
+        "groups/Program_Files/MM7.exe"
+      ],
+      "sourcePage": "https://archive.org/details/mmvii",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/MM7_Disk1.bin",
+          "sha1": "5b9151137c6ac758262913e3f0838b65c5f7cf42",
+          "size": 772709616
+        },
+        {
+          "path": "source/MM7_Disk1.cue",
+          "sha1": "d3ae3bc56c8469cfa388e1566c1f4ccb3e0ed32d",
+          "size": 75
+        },
+        {
+          "path": "source/Mm7_disk2.bin",
+          "sha1": "b80e8508cafb21ef7cab1f20fe7647fb52431235",
+          "size": 717708096
+        },
+        {
+          "path": "source/Mm7_disk2.cue",
+          "sha1": "a286c05f879e795c84bfe82d655b03327efb16fd",
+          "size": 875
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "writeDataTrackIso",
+          "image": "source/MM7_Disk1.bin",
+          "mode": 2,
+          "into": "install.iso"
+        },
+        {
+          "type": "extractArchive",
+          "archive": "install.iso",
+          "into": "cd"
+        },
+        {
+          "type": "writeDataTrackIso",
+          "image": "source/Mm7_disk2.bin",
+          "mode": 2,
+          "into": "play.iso"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_SETUP/DATA1.CAB",
+          "group": "Program Files",
+          "into": "groups"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\MM7.exe",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "play.iso",
+        "cue": "source/Mm7_disk2.cue"
+      }
+    },
+    {
+      "id": "might-magic-9",
+      "kind": "game",
+      "name": "Might and Magic IX",
+      "version": "Windows retail CD",
+      "executables": [
+        "groups/Program_Files/mm9.exe"
+      ],
+      "sourcePage": "https://archive.org/details/migh-and-magic-ix-2002",
+      "license": "Retail media for local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Place the listed media under source/ and run --prepare with this ID. See docs/re-notes/might-magic-corpus.md.",
+      "manualMedia": [
+        {
+          "path": "source/MM9_DISK1.ISO",
+          "sha1": "b057d3110ff4efef270221c591cae413e08ce63b",
+          "size": 662085632
+        },
+        {
+          "path": "source/MM9_DISK2.BIN",
+          "sha1": "b4fe8f5354fda55143969b37fc4725a13c0a128a",
+          "size": 638429232
+        },
+        {
+          "path": "source/MM9_DISK2.CUE",
+          "sha1": "6d2695959574281314949a2831eaf5985afc86e5",
+          "size": 1048
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/MM9_DISK1.ISO",
+          "into": "cd"
+        },
+        {
+          "type": "writeDataTrackIso",
+          "image": "source/MM9_DISK2.BIN",
+          "mode": 1,
+          "into": "play.iso",
+          "expectedBlankSectors": 579
+        },
+        {
+          "type": "extractArchive",
+          "archive": "play.iso",
+          "into": "cd2"
+        },
+        {
+          "type": "copyFile",
+          "from": "cd2/_setup/data2.cab",
+          "into": "cd/_setup/data2.cab"
+        },
+        {
+          "type": "unshield",
+          "cab": "cd/_setup/data1.cab",
+          "group": "Program Files",
+          "into": "groups"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\mm9.exe",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000,
+        "iso": "play.iso",
+        "cue": "source/MM9_DISK2.CUE"
+      }
     }
   ]
 }

@@ -67,7 +67,11 @@ const {startStaticServer,closeServer}=require('./static-server');
             port.request=async message=>{kicks.push(message);return request(message);};
             return port;
           },
-          onPresent(layer){presented.push([...layer.canvas.getContext('2d').getImageData(2,2,1,1).data]);}});
+          onPresent(layer, frame){
+            const context = layer.canvas.getContext('2d');
+            presented.push({ pixel: [...context.getImageData(2,2,1,1).data],
+              image: [...context.getImageData(0,0,16,16).data], reusedFrom: frame.reusedFrom });
+          }});
         const clear=rgba=>p.emit('CLEAR',{mask:C.CLEAR_COLOR,colormask:15,rgba,z:1,left:0,top:0,right:16,bottom:16});
         const read=async expected=>{
           const pitch=16*4+8,bytes=pitch*16+16,dst=p.arenaAlloc(bytes);
@@ -92,7 +96,10 @@ const {startStaticServer,closeServer}=require('./static-server');
           await read([255,255,255,255]);
           if(backend==='webgl'&&!bridge.device.glRenderer)throw new Error('Glide GPU unexpectedly fell back to software');
           await present();
-          same(presented.at(-1),[255,255,255,255],backend+' Glide white presentation');
+          same(presented.at(-1).pixel,[255,255,255,255],backend+' Glide white presentation');
+          await present();
+          same(presented.at(-1).image,presented.at(-2).image,backend+' Glide repeated picture');
+          same(presented.at(-1).reusedFrom !== undefined,backend==='webgl',backend+' Glide reuse decision');
           // LFB write: top-down RGBA rows uploaded into the RT.
           const rows=new Uint8Array(16*16*4);for(let i=0;i<256;i++)rows.set([0,255,0,255],i*4);
           const src=p.arenaAlloc(rows.length);p.arenaView(src,rows.length).set(rows);
@@ -100,7 +107,8 @@ const {startStaticServer,closeServer}=require('./static-server');
           same(bridge.kick(base,C.KICK_ASYNC),1,'Glide LFB upload early ACK');
           await read([0,255,0,255]);
           await present();
-          same(presented.at(-1),[0,255,0,255],backend+' Glide LFB green presentation');
+          same(presented.at(-1).pixel,[0,255,0,255],backend+' Glide LFB green presentation');
+          same(presented.at(-1).reusedFrom,undefined,backend+' Glide LFB forces payload');
           if(kicks.some(k=>k.t!=='gps-kick'||k.ring!==base))throw new Error('Glide kicks must name the one shared ring');
           same(await bridge.kick(base,C.KICK_CLOSE),1,backend+' Glide close kick');
           if(bridge.endpoint||renderer.windows[7]._gpuFrameLayer||adoptions||terminations)
@@ -127,7 +135,7 @@ const {startStaticServer,closeServer}=require('./static-server');
     });
     assert.strictEqual(result.workers,1);assert.strictEqual(result.adoptions,result.heapHead?1:0);
     assert.deepStrictEqual(result.glide.map(run=>[run.backend,run.kicks,run.readbacks,run.presents,run.doorbells]),
-      [['webgl',8,2,2,1],['software',8,2,2,1]]);
+      [['webgl',9,2,3,1],['software',9,2,3,1]]);
     console.log('PASS actual shared worker Glide WebGL/native software:',JSON.stringify(result));
   }finally{if(browser)await browser.close();await closeServer(server);}
 })().catch(error=>{console.error(error);process.exitCode=1;});

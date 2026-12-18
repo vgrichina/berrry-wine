@@ -4,8 +4,10 @@
 // private to these children: no endpoints, raw files, caches or shell decoders.
 // Only one verified segment and one 16 KiB hex chunk are transferred at once.
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const { createGzipReader, MAX_SEGMENT_BYTES } = require('./gzip-reader.cjs');
 const accounting = require('./native-accounting.cjs');
+const exactReference = require('./native-reference-pipe.cjs');
 // Full endpoints retain every global in every interpreter instance. Heroes
 // has >35,000 mutable-global rows per endpoint. Keep a finite stdout budget
 // large enough for that proof; diagnostics retain the smaller stderr budget.
@@ -34,9 +36,11 @@ function __gzipSegment(n) {
 }
 `;
 
-async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 900000, counter, engineIdentity }) {
+async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 900000, counter, engineIdentity,
+  references = [], referenceIdentity }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2700000)
     throw Error('gzip native invalid deadline');
+  const transfer = exactReference.create(references, referenceIdentity);
   const due = Date.now() + timeoutMs;
   const reader = createGzipReader(log, { maxSegmentBytes });
   reader.verifyAll(() => { if (Date.now() >= due) throw Error('gzip native preflight deadline'); });
@@ -48,17 +52,41 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   counter = counter || accounting.counterPath();
   const child = spawn(counter, [identity.realpath, ...args], { detached: grouped, env:{...process.env,...identity.environment}, stdio: ['pipe', 'pipe', 'pipe'] });
   let stdout = '', stderr = '', lines = '', requested = 0, done = false;
+  let requestedReferences = 0;
   let failure = null, chain = Promise.resolve(), queued = 0;
-  let stdoutBytes = 0, stderrBytes = 0, killTimer;
+  let stdoutBytes = 0, stderrBytes = 0, terminateTimer, killTimer;
   const signal = name => {
     try { if (grouped && child.pid) process.kill(-child.pid, name); else child.kill(name); }
     catch (e) { if (e.code !== 'ESRCH') throw e; }
+  };
+  const stopEngine = () => {
+    // Keep wait4 alive to reap its child and close the CPU scope. Killing the
+    // whole group first can orphan an exited engine (including a zombie).
+    // Independent accounting still observes identity/descendants and decides
+    // custody; this check only chooses the immediate shutdown recipient.
+    if (process.platform !== 'linux' || !child.pid) return false;
+    try {
+      const ids = fs.readFileSync('/proc/'+child.pid+'/task/'+child.pid+'/children','utf8')
+        .trim().split(/\s+/).filter(Boolean).map(Number);
+      if (!ids.length) return true; // wait4 is already finishing
+      if (ids.length !== 1) return false;
+      const pid=ids[0], raw=fs.readFileSync('/proc/'+pid+'/stat','utf8');
+      const fields=raw.slice(raw.lastIndexOf(')')+2).split(/\s+/);
+      if (+fields[1] !== child.pid || +fields[2] !== child.pid ||
+          fs.realpathSync('/proc/'+pid+'/exe') !== identity.realpath) return false;
+      process.kill(pid,'SIGTERM');
+      return true;
+    } catch (e) { return e.code === 'ENOENT' || e.code === 'ESRCH'; }
   };
   const fail = e => {
     if (failure) return;
     failure = e;
     child.stdin.destroy();
-    signal('SIGTERM');
+    // EOF normally unwinds a shell blocked in readline. Let that exception
+    // drain before sending a signal (d8's fatal signal handler may itself
+    // block while flushing diagnostics). The original hard escalation stays
+    // at one second, including this short graceful interval.
+    terminateTimer = setTimeout(() => { if (!stopEngine()) signal('SIGTERM'); }, 100);
     killTimer = setTimeout(() => signal('SIGKILL'), 1000);
   };
   // An adapter timeout must drain its separately grouped engine before the
@@ -89,8 +117,19 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
         await write('WARP-GZIP-END ' + n + '\n');
         queued--;
       }).catch(fail);
+    } else if (/^WARP-GZIP-REF ([0-9]+)$/.test(s)) {
+      const n = Number(s.slice('WARP-GZIP-REF '.length));
+      if (done || n !== requestedReferences++ || n >= transfer.length || queued >= 2)
+        return fail(Error('gzip native reference order/limit'));
+      queued++;
+      chain = chain.then(async () => {
+        if (failure) return;
+        await transfer.send(n, write, () => !!failure);
+        queued--;
+      }).catch(fail);
     } else if (s === 'WARP-GZIP-DONE') {
-      if (done || requested !== reader.segments) return fail(Error('gzip native incomplete chain'));
+      if (done || requested !== reader.segments || requestedReferences !== transfer.length)
+        return fail(Error('gzip native incomplete chain'));
       done = true;
       chain = chain.then(() => child.stdin.end()).catch(fail);
     } else if (s.startsWith('WARP-GZIP')) fail(Error('gzip native protocol'));
@@ -114,17 +153,21 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   // this process (and wait4 scope) until the child and transfer have drained.
   const closed = await new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
   await chain;
-  clearTimeout(timer); clearTimeout(killTimer);
+  if (!transfer.complete()) failure ||= Error('gzip native incomplete reference transfer');
+  clearTimeout(timer); clearTimeout(terminateTimer); clearTimeout(killTimer);
   process.off('SIGTERM',interrupted);process.off('SIGINT',interrupted);
   if (lines) stdout += lines;
   const closure = { ...closed, stdoutEOF: child.stdout.readableEnded,
-    stderrEOF: child.stderr.readableEnded, requested, segments: reader.segments, done };
+    stderrEOF: child.stderr.readableEnded, requested, segments: reader.segments, done,
+    ...(transfer.length ? { requestedReferences, references: transfer.length,
+      referencesComplete: transfer.complete() } : {}) };
   const custody = finishCustody();
   let cpu = null;
   try { cpu = accounting.accept(stderr, closure, custody); } catch(e) { failure ||= e; }
   const error = failure || (closed.code !== 0 || closed.signal || !done ||
     !closure.stdoutEOF || !closure.stderrEOF ? Error('gzip native child/closure failure') : null);
-  return { stdout, stderr, closure, custody, cpu, error: error?.message || null };
+  return { stdout, stderr, closure, custody, cpu, error: error?.message || null,
+    ...(transfer.length ? { references: transfer.receipts } : {}) };
 }
 
 module.exports = { runNative, shellReader };

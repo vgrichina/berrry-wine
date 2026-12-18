@@ -1015,14 +1015,16 @@
   ;; owned by another process through the shared renderer are the three valid
   ;; HWND domains. Keep this predicate shared so geometry APIs and IsWindow do
   ;; not drift on cross renderer-only windows.
+  ;; The renderer is asked only when the first two domains miss: i32.or would
+  ;; evaluate the host call every time, and under Threads that is a blocking
+  ;; page round trip on every GetClientRect/GetWindowRect of a local window
+  ;; (Spelunky Classic, ~180/s; worker-sync-rpc-census-20261215.md).
   (func $window_handle_valid (param $hwnd i32) (result i32)
-    (i32.and
-      (i32.ne (local.get $hwnd) (i32.const 0))
-      (i32.or
-        (i32.eq (local.get $hwnd) (i32.const 0x10000))
-        (i32.or
-          (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
-          (call $host_get_window_info (local.get $hwnd) (i32.const 4))))))
+    (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $hwnd) (i32.const 0x10000)) (then (return (i32.const 1))))
+    (if (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
+      (then (return (i32.const 1))))
+    (i32.ne (call $host_get_window_info (local.get $hwnd) (i32.const 4)) (i32.const 0)))
 
   ;; A shared LONG can span adjacent live allocations. Admit all four bytes
   ;; before storing any, retaining per-DWORD failure atomicity and allowing

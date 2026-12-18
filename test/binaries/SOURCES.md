@@ -1245,3 +1245,89 @@ and the URL.
 - `bass` `d0bac1bd61747a67e885fa44b78c78887bf2b15d3dfa2790c483fad651078818` 7675813 ScummVM `BASS-Floppy-1.3.zip` (freeware full game; data only, no DOS executable, unused)
 - `daggerfall-demo` `9ba100b933b34651316834e6782a6fd4372de8a7e462248d6fa3a21176096643` 10107250 https://archive.org/download/TheElderScrollsDaggerfall_1020/dagdemo.ZIP (The Elder Scrolls II: Daggerfall demo, Bethesda)
 - `cc-demo` `29d33849cb450a87262426cc59b25baa5e033b94c2e3495ec94f813f3bc09f87` 9367945 https://archive.org/download/CommandConquerDemo/cc1demo1.zip (Command & Conquer DOS demo, Westwood)
+
+## SimCity 3000 original Windows demo (December 18, 2026)
+
+Reuse `scratch/runs/coordinator-sc3000-package-20261218T1814Z/sc3000_demo.zip`;
+do not download a duplicate or expand its full host media tree. Recovery URL
+if lost: `https://www.classicdosgames.com/files/games/maxis/sc3000_demo.zip`.
+Require 123,939,643 bytes, MD5 `b5fe863a81c03ff3ff3247106dbd1d47`, SHA-256
+`3d8f1e949a171487b4827d18c723c5ab37b7084cda81cd33f886a7b1496928be`.
+Both independent 7z and existing ZIP extraction checked all 1,073 file CRCs;
+the retained `files.json` records every file SHA-256. Full tree: 1,123 ZIP
+entries/50 directories/170,635,876 expanded bytes. This is an unpacked demo,
+with **no installer** and one EXE: `SC3/sc3demo.exe`, 1,139,712 bytes, Maxis
+1.0.553, SHA-256
+`eafc6ef62a3b2e78ec00f580a8b66f2ae28c85aff0ecfd818afef2ffff61d07f`.
+Mount intact at `C:\SC3` and direct-launch with that cwd. CLI PE loading needs
+only the exact original EXE and adjacent DLLs staged; use the complete lazy ZIP
+mount for guest assets. `--zip-exe` currently expands all 170 MB onto host disk.
+Original README/INI/SC3 and DLL family remain unchanged. Preserve notices;
+private compatibility use only, no public asset deployment. Mirror identity is
+verified; byte equivalence to the period publisher package remains unverified.
+See `docs/re-notes/simcity3000-gameplay-8288-20261218.md` for current runtime,
+construction, exit limitations and evidence. No global app registration or
+performance-ready capsule follows merely from this recovery entry.
+
+## Moto Racer BMG original demo (December 18, 2026)
+
+Reuse `scratch/runs/coordinator-motoracer-intake-20261218T1825Z/MOTORACE.rar`.
+Recovery URL if lost: `https://archive.org/download/MOTORACE/MOTORACE.rar`.
+Require 20,090,906 bytes, MD5 `b6dc81c3845cc98171085e7e787deede`, SHA-1
+`84d38bd53f996700989d02a16c8bc861d278f3ef`, SHA-256
+`1bf14dcf7ceb162a18ba5944ddaeef084437fef844af59e6dcd9906021c9dc33`.
+All 16 outer CRCs pass `lsar`; use `unar` because this box's 7-Zip cannot
+decode 14 members. Stage only those 16 original setup members/21,031,020 bytes.
+Do not expand the full 27-file/34,304,512-byte DATA.Z payload on the host or
+bypass the original installer. Intake `files.json` retains every inner hash.
+NE SETUP.EXE: 47,616 bytes, SHA-256
+`321f5230b44b427cf691254f16e8b96c9828c39b016d94ee8084b8bdadb8c723`.
+Mount all original companions at `C:\MOTOSET`, normal-launch SETUP.EXE there,
+then follow its own installed icon and verify installed files against intake.
+Actual README identifies BMG/Delphine Speed Bay/Dirt Arena demo, not EA's later
+Fun Fair/Sea of Sand package. Mirror integrity is verified; publisher wrapper
+provenance remains unresolved. Preserve original notices; local compatibility
+use only, no public asset deployment. Keep stale SETUP.PKG FallDemo names
+unchanged. Normal setup currently blocks at 81%: Win16 USER.111 SendMessage
+broadcast to another task hits the explicit cross-task broadcast refusal.
+See `docs/re-notes/moto-racer-original-8296-20261218.md`. No installation,
+solo racing, normal Quit, global app registration or performance readiness is
+claimed.
+
+Moto broadcast follow-up (8320): the actual first foreign recipient is the
+SETUP task's HWND 00010001/thread 1, native DIALOG marker FFFF0004 retaining
+Win16 FAR DLGPROC 000f:3684; next qualifying HWND 00010009 has FAR WNDPROC
+000f:0096. Fresh normal Chrome still stops at preparation 81%. Genuine
+loader-created two-task NE controls prove ordinary foreign FAR delivery but
+expose missing receiver DLGPROC entry, delayed identity transport and failure
+segment cleanup. No production repair or fixed-PASS is claimed. Reuse the
+same RAR and 16 original setup members; see
+`docs/re-notes/moto-racer-broadcast-8320-20261218.md`. Installation/racing/Quit
+and performance readiness remain unverified.
+
+## Jagged Alliance 2 original English demo (December 18, 2026)
+
+Reuse the single verified `scratch/runs/ja2-original-8328-20261218/ja2demo.zip`.
+It is a critical donor for recovery of the predecessor's retired partial prefix.
+Recovery URL if lost: `https://archive.org/download/JaggedAlliance2_1020/ja2demo.zip`.
+Require 62,733,966 bytes, SHA-1 `819475ff74b25e61af8fccc576c5aee050833bc3`,
+MD5 `609984299a3b91419f43c2fc403ab57f`, computed SHA-256
+`81199cb869caadfd4dce12972365a0bffc13d95d21a2e794856572b2c0fa0675`.
+Whole CRC32 `502dc807` and all 15 member CRCs/lengths/safe paths pass.
+Archive retained-file identity is verified; no publisher signature is inferred.
+The original English README describes a beta-stage tactical demo; DATA.TAG
+names Sirtech Canada Ltd. Original license.txt is a 21-byte placeholder,
+retained literally; no public redistribution grant or deployment is inferred.
+Cabinet `ja2.exe`: 2,433,024 bytes, SHA-256
+`1514c873cbfd8242b8f7783c100b80326fb614c1f6f252288da4d6ae604a8f34`,
+file/product version **1.0.0.1**, distinct from Sir-Tech's **1.0.0.6** listing.
+This is package metadata; installed version remains unobserved. Keep the
+original 15-member setup set together, mount at `C:\JA2SET`, normal-launch
+actual SETUP.EXE and follow its created icon/path only. Avoid host cabinet or
+installed-tree expansion. Normal visible launch currently fails before guest
+entry: browser ChunkCache's 16-chunk LRU evicts required chunks of the 60-chunk
+compressed data1.cab read. The exact original-range reproducer confirms the
+failure; independent ZIP extraction/CRC succeeds. No completed installation,
+tactical action/consequence, normal Quit, app registration or performance
+readiness is claimed. See `docs/re-notes/jagged-alliance2-original-8328-20261218.md`.
+

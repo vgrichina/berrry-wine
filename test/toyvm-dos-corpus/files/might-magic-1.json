@@ -1,0 +1,445 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-1",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM1/MM1",
+ "files": [
+  {
+   "path": "ALAMAR.OVR",
+   "size": 2073,
+   "sha256": "0cf4b37f000293e8f8ece105e0d7a3283a155d56e70aa5b68521a1564a97ff7e",
+   "load": "preload"
+  },
+  {
+   "path": "ALGARY.OVR",
+   "size": 2141,
+   "sha256": "e4f67b2b5c5ce9f0da3bd6797957e54359e1612e354ab7c88418a58c1b9087d4",
+   "load": "preload"
+  },
+  {
+   "path": "AREAA1.OVR",
+   "size": 1015,
+   "sha256": "0111899a46f8d5ab1779033ea11deb3a22111b6a674ad4ca430083dfd623f89d",
+   "load": "preload"
+  },
+  {
+   "path": "AREAA2.OVR",
+   "size": 1227,
+   "sha256": "b70132c8aba16e0e7b94bc3e1d4338d2ed4ffa20ac7dcb516ca2b5e79b4225ff",
+   "load": "preload"
+  },
+  {
+   "path": "AREAA3.OVR",
+   "size": 1277,
+   "sha256": "8391b0870a791485aa33087e992f5a25a74030df7eaeb2eff1f61ff130dd265d",
+   "load": "preload"
+  },
+  {
+   "path": "AREAA4.OVR",
+   "size": 1151,
+   "sha256": "93cb72269ee0ce82f64be649304d6698e571293098067b7a6fdc1bf9470b6f17",
+   "load": "preload"
+  },
+  {
+   "path": "AREAB1.OVR",
+   "size": 1293,
+   "sha256": "0d513654fde1a09be4af9845457b7850c155c68380e835da1cf899f35b9b67ac",
+   "load": "preload"
+  },
+  {
+   "path": "AREAB2.OVR",
+   "size": 1131,
+   "sha256": "8d7762ac011a9b234c7674ede921160d216cc07ef6e4a924f1102b2133cb2eb3",
+   "load": "preload"
+  },
+  {
+   "path": "AREAB3.OVR",
+   "size": 1348,
+   "sha256": "d9867a2209da16e002dfa648bc838ca2264ec2036636eca093efcba0b14ab39c",
+   "load": "preload"
+  },
+  {
+   "path": "AREAB4.OVR",
+   "size": 1250,
+   "sha256": "9fdfbbff752713df9f87944093f5165d0216e3085c0814b18f48606af596699f",
+   "load": "preload"
+  },
+  {
+   "path": "AREAC1.OVR",
+   "size": 1255,
+   "sha256": "c5812dfe16f505c2a8c4b2ef10b54f7ac71f4c1685df88aac715bbbf47f1be18",
+   "load": "preload"
+  },
+  {
+   "path": "AREAC2.OVR",
+   "size": 1489,
+   "sha256": "6fae7ff28c35b94941d084aea4f248d731489701b99c4e7c0d5981abb11aaa77",
+   "load": "preload"
+  },
+  {
+   "path": "AREAC3.OVR",
+   "size": 1201,
+   "sha256": "4b146aa8370bb03da5b39ce75b24c967633b996e46e7a3b99c734350c8671509",
+   "load": "preload"
+  },
+  {
+   "path": "AREAC4.OVR",
+   "size": 1226,
+   "sha256": "b66964de758e515cc48efc85a721f9d84665f07c27ec725c88a1f020d98dcbf7",
+   "load": "preload"
+  },
+  {
+   "path": "AREAD1.OVR",
+   "size": 1309,
+   "sha256": "13ac5c3c76dd162516e9841a93cf73db551da8149adac8aec77a28b50eac8674",
+   "load": "preload"
+  },
+  {
+   "path": "AREAD2.OVR",
+   "size": 1332,
+   "sha256": "1df2775edb72c3b59a21309bf57c1f13b22032eae4523d3d99a6d53cdc667a9e",
+   "load": "preload"
+  },
+  {
+   "path": "AREAD3.OVR",
+   "size": 1215,
+   "sha256": "305d1c8fdddf9239854fe03f2b0c4d4c8f18c301ef77bfcd603d0521d0881d91",
+   "load": "preload"
+  },
+  {
+   "path": "AREAD4.OVR",
+   "size": 1556,
+   "sha256": "a9b0ff73a39f7d5d77201f7675d077f16b4eee72fea9987be4ebbb503af047c5",
+   "load": "preload"
+  },
+  {
+   "path": "AREAE1.OVR",
+   "size": 1854,
+   "sha256": "001166e4ac54b5f77dcda8b4f0da2cf940a00952b21134b55505c7f30a4038df",
+   "load": "preload"
+  },
+  {
+   "path": "AREAE2.OVR",
+   "size": 1275,
+   "sha256": "02ae353eb5bee8b8066d3b7f2256dff0944748921a0c6b08908609063d862c27",
+   "load": "preload"
+  },
+  {
+   "path": "AREAE3.OVR",
+   "size": 1024,
+   "sha256": "8b4dfef3c717ba46965100c0f9b6b24acc66ea025a09d1b3817c78b169068947",
+   "load": "preload"
+  },
+  {
+   "path": "AREAE4.OVR",
+   "size": 1239,
+   "sha256": "10a031800c038a74c939fbd86f0236d40b6f5ef0ed1346e3abbb696106de6a62",
+   "load": "preload"
+  },
+  {
+   "path": "ASTRAL.OVR",
+   "size": 2035,
+   "sha256": "b7ea7fa4c58e41c0137abab1990d84048913eaee3116e3abd3fbb4fef07a90c3",
+   "load": "preload"
+  },
+  {
+   "path": "BLACKRN.OVR",
+   "size": 2232,
+   "sha256": "61eadae93c469b35ad03f65df768f602f5fea32457a1f2c67457c6b6f710bdd8",
+   "load": "preload"
+  },
+  {
+   "path": "BLACKRS.OVR",
+   "size": 2233,
+   "sha256": "95fdccb21da43c14abfc6f9b6a1933b6ca4c0752ba59508bbcc21a15e1a9b71c",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE1.OVR",
+   "size": 1761,
+   "sha256": "e15c7249749c9f9d757e3eeab18e7b33c6f3ea50b3cdc4dfcf36676a757b5dad",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE2.OVR",
+   "size": 1190,
+   "sha256": "f6f68893fd630041fed33110f28929d74417d85c241117118a2bf20f8e0fa7bc",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE3.OVR",
+   "size": 1266,
+   "sha256": "cd78821a85b7efd21dab7f727a399656209a3c7955c4abdbd399bb4575cbcc1d",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE4.OVR",
+   "size": 1179,
+   "sha256": "ee2c2b44e0801ad774b6358ffd82c8d42fde4f3e33da3c6435f7b9445b32f134",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE5.OVR",
+   "size": 1793,
+   "sha256": "edb174fc223675a61dc0c3356b26318710b517409a9a29634ab9966964bfa486",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE6.OVR",
+   "size": 1436,
+   "sha256": "1347666ada19d41f899ca48995948319bdd48719bcaaabe00802caad753edc39",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE7.OVR",
+   "size": 1433,
+   "sha256": "5c2134a9a6da5529b25f1916b1f331890cbe977a0cb6e55fbf1fdbd3ddbe946f",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE8.OVR",
+   "size": 1179,
+   "sha256": "21b382fdc0992222f31d66e7fde8e284379db00dfe431d2680e40cc80262bff6",
+   "load": "preload"
+  },
+  {
+   "path": "CAVE9.OVR",
+   "size": 1199,
+   "sha256": "c6993a82bfa976993a741ff5d74eff00b02b3fc7e26368eaa0f3452e4510f393",
+   "load": "preload"
+  },
+  {
+   "path": "DEMON.OVR",
+   "size": 917,
+   "sha256": "3b8aeb675ae069f582b7d9046514fe717e87e144e7130177b0b6df3ec3c4b66b",
+   "load": "preload"
+  },
+  {
+   "path": "DOOM.OVR",
+   "size": 2155,
+   "sha256": "7939a4ab012a8b496cbe81dcd5c10b39820934dd4e159f3c9b6a17a516441361",
+   "load": "preload"
+  },
+  {
+   "path": "DRAGAD.OVR",
+   "size": 1433,
+   "sha256": "8303e16ff966801fc83fbfe970642326f814d3a02c7ecf3660598ffa2bf484e0",
+   "load": "preload"
+  },
+  {
+   "path": "DUSK.OVR",
+   "size": 2142,
+   "sha256": "7aea3ee3c6f42bd8f92507a477ebf163e0e8da6adf9a4ab141b797b12e276d16",
+   "load": "preload"
+  },
+  {
+   "path": "ENF1.OVR",
+   "size": 1560,
+   "sha256": "42b52735ec6c9748c1d2d56919a93929aa96d8c48dee6d25192290654f43feb8",
+   "load": "preload"
+  },
+  {
+   "path": "ENF2.OVR",
+   "size": 1673,
+   "sha256": "c5ef786e74d9d9793037097ccc77cb78998c960923cf5258bfe3402ec016e871",
+   "load": "preload"
+  },
+  {
+   "path": "ERLIQUIN.OVR",
+   "size": 2151,
+   "sha256": "436d0a61b9f13e801b12f2e824ee524f17599b1c2880af584ceb39d89475a25a",
+   "load": "preload"
+  },
+  {
+   "path": "GRAPHSET.EXE",
+   "size": 2512,
+   "sha256": "e181585a0fc3f79bedd494d59fc0e92393eb5da93038ea14de351e070b588fcc",
+   "load": "preload"
+  },
+  {
+   "path": "MAZEDATA.DTA",
+   "size": 28160,
+   "sha256": "2a52892fb8403f22949af40d74a896e512af316e56b35728cf5250d7691884bb",
+   "load": "preload"
+  },
+  {
+   "path": "MM.EXE",
+   "size": 119264,
+   "sha256": "1172aa67a0b5975471139af01adb640cdeebc84bc06b95f19ee5d81534161922",
+   "load": "preload"
+  },
+  {
+   "path": "MM.RSM",
+   "size": 6656,
+   "sha256": "f748e6b4e6c216c4e780598daf3f02be4bada411e0ae3568fbb8beeb54ba82e1",
+   "load": "preload"
+  },
+  {
+   "path": "MONPIX.DTA",
+   "size": 81872,
+   "sha256": "d377446c21e1f8276b260897cd321209c6dc37a5a9bd37b387058cd83500ba04",
+   "load": "preload"
+  },
+  {
+   "path": "PORTSMIT.OVR",
+   "size": 2148,
+   "sha256": "bffcba4bcc97c962eaba9b68b13dcb4a097f0c0efbba0152dbc70894ed8292b4",
+   "load": "preload"
+  },
+  {
+   "path": "PP1.OVR",
+   "size": 1499,
+   "sha256": "151471026eabd9869a9d219407f1291f60414c8b81b6a841c48aca2d0d085f51",
+   "load": "preload"
+  },
+  {
+   "path": "PP2.OVR",
+   "size": 1247,
+   "sha256": "5cd6fd49c1cded166d8b586fafd11494478b6e343e27803aeb31c7a95f5e5e59",
+   "load": "preload"
+  },
+  {
+   "path": "PP3.OVR",
+   "size": 544,
+   "sha256": "52f9134fce5b43b5ec36dc7045935ce2564318633f6b8c61dd60be3634ef2f62",
+   "load": "preload"
+  },
+  {
+   "path": "PP4.OVR",
+   "size": 810,
+   "sha256": "9cf9f422029f0c2735484c9c26d96e3e399f949fe801a024622e5afe43a0bf45",
+   "load": "preload"
+  },
+  {
+   "path": "QVL1.OVR",
+   "size": 1667,
+   "sha256": "17992c54bfd84028b4fe80b85d6e58783feb337ee524fa560596743b928219a9",
+   "load": "preload"
+  },
+  {
+   "path": "QVL2.OVR",
+   "size": 1575,
+   "sha256": "4aab65930b1d6913d385e03ebc8c49b11ae1ac1b052bca0b92ef403a91030757",
+   "load": "preload"
+  },
+  {
+   "path": "ROSTER.DTA",
+   "size": 2304,
+   "sha256": "847a0061663b52b451b27631d8d81e0e1aecc128d61cad289de2c6b867bb0a7a",
+   "load": "preload"
+  },
+  {
+   "path": "RWL1.OVR",
+   "size": 1690,
+   "sha256": "6f1ae12bc68f200551a6740bd837bbf3e7a7060eb32df0272ac5533a686bf7da",
+   "load": "preload"
+  },
+  {
+   "path": "RWL2.OVR",
+   "size": 1750,
+   "sha256": "40c3005f12c2310d04d2681795d21c46448c9bf4486b76c952d8565f75128b2a",
+   "load": "preload"
+  },
+  {
+   "path": "Readme.txt",
+   "size": 3518,
+   "sha256": "69043202ba1de4427d3198498b3e2f52bed90b69ede8c4c09f9c0ab2c0845f53",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN0",
+   "size": 7365,
+   "sha256": "3a99996ecb6635fd8bc8e498d31f2b549eea93f95e200eb55ce8eb83f9ff6819",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN1",
+   "size": 9802,
+   "sha256": "04822ba76d5c5dc3445f02df76b3f25c14045fe9e9db6d679575842979602c03",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN2",
+   "size": 5196,
+   "sha256": "cb7cf9fb3f3aac272a1fc6ce394628addd561207c78f56ad513762fc4d370abc",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN3",
+   "size": 4582,
+   "sha256": "8703e48e81e06c55325a9d56d0e44b1e726f46df0654380818cd8375d6ce0124",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN4",
+   "size": 7656,
+   "sha256": "0fc883618c4cd60d2ccbe7486b921e75b688f210e62fca7b85adb2131207ac25",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN5",
+   "size": 5001,
+   "sha256": "35471b70353630dc7ecf8f194ab2be8233b5fe418b59a6b4ea2dec96689b6752",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN6",
+   "size": 9027,
+   "sha256": "7150352c249522d8172ca1ca216754ad7326d35b63dba7012fd75c83696bc711",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN7",
+   "size": 4911,
+   "sha256": "cdeac74f0b168cc0ed2591e7d10a2801cc722527c554bb68969036428d8d0e04",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN8",
+   "size": 6273,
+   "sha256": "6882b25a093654a10d4e0969214fd48b5470fcda6faf39574ee38f43956a1f44",
+   "load": "preload"
+  },
+  {
+   "path": "SCREEN9",
+   "size": 4867,
+   "sha256": "a8042d4618f41c3351b42a23b62d1faa585e0c989cf8eddd291085ce7771dd28",
+   "load": "preload"
+  },
+  {
+   "path": "SORPIGAL.OVR",
+   "size": 2100,
+   "sha256": "1f3c59a14b4ec50074781aa16e07fe213eacc3ee76198fef6c86cebf09d2b13e",
+   "load": "preload"
+  },
+  {
+   "path": "UDRAG1.OVR",
+   "size": 1543,
+   "sha256": "64cfaa418cedfbe4e43d61c3a00fb173f0779823c8e197cefca853c1c98d24af",
+   "load": "preload"
+  },
+  {
+   "path": "UDRAG2.OVR",
+   "size": 580,
+   "sha256": "daaba6f9e63394673393c802aafdc737c7dcb401730d82688c8405698038b537",
+   "load": "preload"
+  },
+  {
+   "path": "UDRAG3.OVR",
+   "size": 1617,
+   "sha256": "bbf9795e48d61f37505c0d4b659b413b6c2118e1caa03ab7cb7c520b3d294f7c",
+   "load": "preload"
+  },
+  {
+   "path": "WALLPIX.DTA",
+   "size": 123059,
+   "sha256": "58e4061a562ce52067e6d45310223e8871be1dbcd330a1d8d850010b1a1d6af3",
+   "load": "preload"
+  },
+  {
+   "path": "WHITEW.OVR",
+   "size": 2246,
+   "sha256": "8279b7974ed87829f62ec23727690b2b920919ef0f46c9aaa36956c65426dffd",
+   "load": "preload"
+  }
+ ]
+}

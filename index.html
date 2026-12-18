@@ -3,6 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script id="first-visit-isolation">
+    (() => {
+      if (window.crossOriginIsolated || window.top !== window || !window.isSecureContext ||
+          navigator.webdriver) return;
+      const query = new URLSearchParams(location.search);
+      const key = 'wine-assembly.isolation-reload';
+      let workers;
+      try {
+        workers = navigator.serviceWorker;
+        if (!workers) return;
+        if (query.has('no-threads') || (!query.has('threads') &&
+            localStorage.getItem('wine-assembly.threads') === '0') || sessionStorage.getItem(key)) return;
+      } catch (_) { return; }
+
+      const url = new URL('sw-coi.js', location.href);
+      const events = ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown', 'input'];
+      let finish, cancelled = false, checking = false;
+      const ready = new Promise(resolve => { finish = resolve; });
+      const isolation = window.__wineIsolation = { ready, reloading: false, cancel };
+      const timeout = setTimeout(cancel, 2500);
+      function cancel() {
+        cancelled = true;
+        clearTimeout(timeout);
+        workers.removeEventListener('controllerchange', check);
+        for (const type of events) window.removeEventListener(type, cancel, true);
+        finish();
+      }
+      async function check() {
+        const controller = workers.controller;
+        if (cancelled || checking || controller?.scriptURL !== url.href) return;
+        checking = true;
+        try {
+          // Probe the actual URL through the controller. The old worker also
+          // re-headers this response, and needs no new message protocol.
+          const href = location.href;
+          const response = await fetch(href, { cache: 'no-store', mode: 'same-origin', redirect: 'error' });
+          if (response.body) void response.body.cancel().catch(() => {});
+          if (cancelled || window.crossOriginIsolated || workers.controller !== controller ||
+              location.href !== href || !response.ok ||
+              response.headers.get('cross-origin-opener-policy') !== 'same-origin' ||
+              !['require-corp', 'credentialless'].includes(response.headers.get('cross-origin-embedder-policy')) ||
+              /cross-origin-isolated\s*=/.test(response.headers.get('permissions-policy') || '') ||
+              sessionStorage.getItem(key)) return;
+          sessionStorage.setItem(key, '1');
+          if (sessionStorage.getItem(key) !== '1') return;
+          location.reload();
+          isolation.reloading = true;
+        } catch (_) { /* Same-page cooperative startup is still available. */ }
+        finally { cancel(); }
+      }
+      for (const type of events) window.addEventListener(type, cancel, true);
+      workers.addEventListener('controllerchange', check);
+      if (workers.controller?.scriptURL === url.href) void check();
+      else Promise.resolve().then(() => workers.register(url.href, { scope: './' })).catch(cancel);
+    })();
+  </script>
   <script>
     // A direct link (?app=ID) is a request for that program, not for the
     // desktop. Marked here, before the first paint, so CSS can keep the
@@ -2657,6 +2713,8 @@ Resource-aware Win98 emulator
         } });
       }
       const start = async () => {
+        await window.__wineIsolation?.ready;
+        if (window.__wineIsolation?.reloading) return;
         // An imported program's id only exists once the kept-media catalog
         // has been read; nothing else needs that catalog on a direct link.
         if (!apps[wanted]) await restoreMediaLibrary();
@@ -3058,19 +3116,10 @@ Resource-aware Win98 emulator
       }
     }
 
-    // Default on. The first visit has no isolation yet, so it runs
-    // cooperatively and quietly installs sw-coi.js; the next load comes back
-    // cross-origin isolated and gets Worker threads. No reload is forced on the
-    // visitor. An automated browser (navigator.webdriver) does not install it,
-    // so a harness page stays exactly as isolated as its server makes it.
+    // The early isolation bootstrap can reload an untouched first visit.
     if (threadsWanted()) {
       window.WINE_THREADS = true;
       window.addEventListener('load', updateThreadsStatus);
-      if (!threadsIsolated() && navigator.serviceWorker && window.isSecureContext &&
-          !navigator.webdriver) {
-        navigator.serviceWorker.register('sw-coi.js', { scope: './' }).catch(err =>
-          appendDebugLog('[threads] isolation service worker failed: ' + (err && err.message || err)));
-      }
     }
 
     // An app in exclusive fullscreen hides the toolbar, so the checkbox is

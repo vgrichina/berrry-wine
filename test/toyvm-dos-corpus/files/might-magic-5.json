@@ -1,0 +1,37 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-5",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM5/Xeen",
+ "files": [
+  {
+   "path": "DARK.CC",
+   "size": 11217676,
+   "sha256": "7cbaffab761e54c3f31a994ce25a6795f92dbc696181a5c74cc318bba688bf0e",
+   "load": "preload"
+  },
+  {
+   "path": "INTRO.CC",
+   "size": 8986211,
+   "sha256": "d531d54abccdf8b30bd5a43b9491fa4e9ab0dd0af9e5c85e787465b7a87516d7",
+   "load": "preload"
+  },
+  {
+   "path": "Install.exe",
+   "size": 21876,
+   "sha256": "da3ab8bdf1a0ec1d82cbd8e0d4bb486ee87e7d351cda1c280c844246efad8ddc",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.DAT",
+   "size": 153919,
+   "sha256": "4316587b4b69ce7dcad5a170fd1ac3e8f2434c96d502a4759f720b0f00460a16",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.EXE",
+   "size": 53681,
+   "sha256": "d187e33edbfb1b76c2452b42daf2c7d8149381e2cd3917cd4a7191f4618160db",
+   "load": "preload"
+  }
+ ]
+}

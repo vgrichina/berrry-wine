@@ -629,3 +629,21 @@ helper retirement ACKs remain unrecorded. All 89 PIDs recorded across five nativ
 runs were no longer live, and the slot, server and temporary profile were released.
 No box was created (ID/state/expiry/stop receipt all null). Selected named PNGs,
 exact identities, patches, receipts and final `result.json` are in the run.
+
+## Branch-clock6932 observer prerequisite negative, 2026-12-16 task
+
+[Fresh6932 bounded negative](diablo-branch-clock-6932-20261216.md) stopped before any original: maintained lifecycle controls, unit checks and Node24 locked build passed, but the sole authored raw-global observer failed before START. Its missing Worker exit/join evidence is retained explicitly. No repair, retry, new snapshot/WARP or branch-clock qualification followed; batch-clock6276 and closed UNKNOWN6288 remain unchanged.
+
+## Observer repair and fresh branch-clock snapshot, 2026-12-17 task 6940
+
+[6940 repair and bounded capture negative](diablo-observer-fix-6940-20261217.md) proves the old ordinal lookup defect, actual binary export identities, and real scanner retirement with awaited joins on six paths. The current-source Node24 locked build and full512 authored START/MARK/END/FULL/GHASH/FP regression pass. A fresh branch-clock-from-boot town snapshot passed maintained verification, with healthy walking gameplay. The single subsequent capture closed before recorder creation: the unchanged wrapper does not export 1,852 immutable globals, so strict all-global observation refuses it. Snapshot preparation is retained; no active WARP or Tier-A corpus qualification was earned. No closed original was retried; 6276/6288/6932 artifacts remain unchanged and the old6288 sender remains UNKNOWN.
+
+## Actual immutable-global observation, 2026-12-17 task 6952
+
+[6952 observation and original qualification](diablo-global-observation-6952-20261217.md) adds exports of actual hidden global cells to the maintained snapshot wrapper. Every original declaration, initializer, index, export mapping and non-export section is preserved. The legacy guard is reproduced; the new wrapper exposes all 7,003 cells, including 1,852 read-only immutable globals. Legacy WASNAP production import, actual-cell A/C/R comparisons, authored full512 START/original MARK/actual END/FULL/GHASH/raw FP, scanner lifecycle controls, discovered tests and Node24 locked build pass. The fresh original uses the same branch-clock route, input and 3100..3280 window, pinned to canonical Git at boot plus its explicit observation patch. See the dated note for its retained outcome and precise source identity; historical outcomes and old6288 UNKNOWN remain unchanged.
+
+The 6952 corrected original now qualifies the [Diablo 3100..3280 branch-clock corpus](../perf/recipes/diablo_demo/branch-clock-6952/README.md): maintained snapshot verification, full512/all7003 globals in three actual instances at START/original MARK/actual END, FULL/GHASH, native HOST/API/GPS/PNG/fixed work and actual Worker closure pass. Its zero native FP crossings are recorded honestly; authored positive FP coverage passes separately. The later-main publication build repair covers the output-only present-recording journal. No CPU/FPS, gate sweep or app-default claim follows.
+
+## Per-app gate qualification, 2026-12-17 task 6976
+
+[6976 bounded comparison](diablo-uopgate-6976-20261217.md) re-earns canonical module/importer/observer/layout compatibility against original6952, then compares fresh retranslating branch-clock default/null/gate arms. Original fixed work, PNG, GPS and actual HOST parts match; default/null match full512/all7003x3 raw state. Gate remains **UNQUALIFIED**: 1,084,446 END bytes and 150 instance/global values differ, including eleven unclassified globals and raw lazy-flag operands. No new mask or caller/liveness exemption was added, no old Claw negative reopened, and no PMU, quiet box or Diablo default change follows. The residuals do not establish a game regression.

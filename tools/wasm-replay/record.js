@@ -51,6 +51,24 @@
 //              reads before the next scanned crossing is missed (and caught by
 //              the replay's checks); everything else lands in time.
 //   'none'     no scans after SNAP: counts crossings and log size only.
+//              Observed MARKs and END still publish pending host bytes.
+//
+// opts.completeEffects=true overrides the crossing policies conservatively:
+// imports/nested exports/unproved bodies use complete memory synchronization.
+// In MARK-only mode an outer export's binary-proved complete read+write
+// footprint can bound pre-diff and post-absorb. Use recorder.compileModule()
+// for the actual module passed to
+// instantiate(); every other Module object falls back to full synchronization.
+// No range, allocator contract, export name or pure-import label is authority.
+// Complete mode defaults to full-state crossing observers: these read EVERY
+// byte, so an unknown outside host alias requires a full pre-diff/post-absorb.
+// completeEffectsObservers=marks explicitly describes a MARK-only observer
+// scope; its bounded crossings are not full-state crossing qualification.
+// completeEffectsSerializedWriters=true additionally declares sole synchronous
+// writer custody for the whole call. A privately bound binary read-only export
+// can then reuse its full before-scan shadow on successful return. Every entry
+// still scans ALL bytes (including arbitrary retained Host aliases); traps,
+// unknown bodies and reentrant imports retain the ordinary full after scan.
 //
 // Instances. Each guest thread is its own instance on the shared memory, so
 // every ICALL/XCALL names its instance (0 = main, then creation order). A
@@ -91,7 +109,27 @@ const PROBE_FIRST = 4;
 const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
-  const { file, wasmBytes, memory } = opts;
+  const sparseSnapshotShadow = opts.snapshotShadow === 'sparse-zero-pages';
+  if (opts.snapshotShadow !== undefined && !sparseSnapshotShadow)
+    throw new Error('wasm-replay: invalid snapshot shadow initialization');
+  if (sparseSnapshotShadow && !((opts.from | 0) > 0 && opts.completeEffects === true &&
+      opts.completeEffectsSerializedWriters === true))
+    throw new Error('wasm-replay: sparse snapshot shadow needs a future complete exclusive snapshot');
+  const { file, memory } = opts;
+  if (opts.boundaryGlobalsCompression &&
+      (opts.boundaryGlobalsCompression !== 'gzip' || !opts.boundaryGlobals))
+    throw new Error('wasm-replay: unsupported boundary globals compression or absent path');
+  // Parse and compile one private byte snapshot for complete authority.
+  const wasmBytes = opts.completeEffects === true ? Buffer.from(opts.wasmBytes) : opts.wasmBytes;
+  // The engine imports a Memory's internal data, not an overridable JS
+  // .buffer property. Complete authority must scan that same native buffer.
+  const nativeBuffer = opts.completeEffects === true
+    ? Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get : null;
+  const memoryBuffer = nativeBuffer ? () => nativeBuffer.call(memory) : () => memory.buffer;
+  const scanTimeoutMs = opts.scanTimeoutMs === undefined ? 30000 : opts.scanTimeoutMs;
+  const joinTimeoutMs = opts.joinTimeoutMs === undefined ? 5000 : opts.joinTimeoutMs;
+  for (const bound of [scanTimeoutMs, joinTimeoutMs])
+    if (!Number.isSafeInteger(bound) || bound <= 0) throw new Error('wasm-replay: invalid scanner timeout');
   const sync = opts.sync || 'exports';
   const PRESET = { all: ['all', 'all'], exports: ['all', 'impure'], heavy: ['heavy', 'impure'], none: ['none', 'none'] };
   if (!PRESET[sync]) throw new Error(`wasm-replay: --replay-sync=${sync}?`);
@@ -106,7 +144,7 @@ function create(opts) {
     const chunks = new Set();
     for (const range of opts.exportScanRanges) {
       if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) ||
-          range[0] < 0 || range[1] <= range[0] || range[1] > memory.buffer.byteLength)
+          range[0] < 0 || range[1] <= range[0] || range[1] > memoryBuffer().byteLength)
         throw new Error('wasm-replay: invalid --replay-export-scan-ranges (expected in-memory LO-HI byte ranges)');
       for (let c = Math.floor(range[0] / CHUNK); c * CHUNK < range[1]; c++) chunks.add(c);
     }
@@ -130,13 +168,36 @@ function create(opts) {
   // (StarCraft: 165 scanned exports a batch, 24 s a batch).
   const light = opts.light || LIGHT;
   const sigs = WasmSigs.parse(wasmBytes);
+  // Complete-effects mode has no caller range/pure-import authority. A proof
+  // belongs only to a module compiled by this recorder from its private bytes,
+  // and to the exact memory imported by each actual instance. Unknowns use all.
+  const completeEffects = opts.completeEffects === true
+    ? require('./complete-effects.cjs').create(wasmBytes, memory, {readonlyReturns:
+      opts.completeEffectsSerializedWriters === true &&
+      (!opts.completeEffectsObservers || opts.completeEffectsObservers === 'crossings'),
+      zeroAtomicReturns: opts.completeEffectsZeroAtomicReturns === true}) : null;
+  const completeEffectsObservers = opts.completeEffectsObservers || 'crossings';
+  if (opts.completeEffectsSerializedWriters !== undefined &&
+      typeof opts.completeEffectsSerializedWriters !== 'boolean')
+    throw new Error('wasm-replay: boolean serialized writer custody required');
+  const readonlyAbsorb = !!completeEffects && completeEffectsObservers === 'crossings' &&
+    opts.completeEffectsSerializedWriters === true;
+  if (opts.completeEffectsZeroAtomicReturns !== undefined && typeof opts.completeEffectsZeroAtomicReturns !== 'boolean')
+    throw new Error('wasm-replay: boolean zero-atomic return option required');
+  if (opts.completeEffectsZeroAtomicReturns === true && !readonlyAbsorb)
+    throw new Error('wasm-replay: zero-atomic returns require complete crossings and serialized writer custody');
+  if (completeEffects && !['crossings', 'marks'].includes(completeEffectsObservers))
+    throw new Error('wasm-replay: invalid complete-effects observer scope');
+  if (opts.pageObserver !== undefined && (typeof opts.pageObserver !== 'string' ||
+      !completeEffects || completeEffectsObservers !== 'crossings'))
+    throw new Error('wasm-replay: page observer requires complete crossing observations and a native library path');
   // No diagnostic buffer, clock reads, logging or per-call tokens unless armed.
   // Descriptor SABs can be transferred to a reader that runs while we block.
   const progress = opts.progress === true ? require('./progress.js').create(sigs) : null;
   // Optional allocator contract: alloc(size)->guest pointer, map(pointer)->
   // linear-memory byte offset. Follow BOTH observed mapping endpoints before
   // extending the bounded scan. No guest calls or guessed address arithmetic.
-  const allocationMap = opts.exportAllocationMap;
+  const allocationMap = completeEffects ? null : opts.exportAllocationMap;
   if (allocationMap) {
     const names = allocationMap.allocators;
     if (syncExports !== 'ranges' || !Array.isArray(names) || !names.length ||
@@ -206,7 +267,9 @@ function create(opts) {
   if (!['none', 'gzip'].includes(compression)) throw new Error('wasm-replay: unknown compression ' + compression);
   if (compression === 'gzip' && (legacy || opts.pageHashes)) throw new Error('wasm-replay: gzip requires v3 and no pageHashes raw diagnostics');
   if (opts.outputBudget !== undefined && compression !== 'gzip') throw new Error('wasm-replay: outputBudget requires gzip');
-  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file, { outputBudget: opts.outputBudget }) : fs;
+  if (opts.snapshotGzipDictionary !== undefined && compression !== 'gzip') throw new Error('wasm-replay: snapshotGzipDictionary requires gzip');
+  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file,
+    { outputBudget: opts.outputBudget, snapshotDictionary: opts.snapshotGzipDictionary }) : fs;
   if (opts.version !== undefined && !legacy && opts.version !== L.VERSION) throw new Error(`wasm-replay: cannot record WARP v${opts.version}`);
   const memChunk = legacy ? Infinity : MEM_CHUNK;
   const segmentBytes = legacy ? 0 : opts.segmentBytes === undefined ? L.DEFAULT_SEGMENT_BYTES : Math.max(0, Math.floor(+opts.segmentBytes) || 0);
@@ -266,27 +329,46 @@ function create(opts) {
   // JS -> wasm conversion of a value, as the engine does it at the boundary.
   const coerce = (t, v) => {
     switch (t) {
-      case 0x7f: return Number(v) | 0;
-      case 0x7e: return BigInt.asIntN(64, BigInt(v));
-      case 0x7d: return Math.fround(Number(v));
-      case 0x7c: return Number(v);
+      case 0x7f: return v | 0;
+      case 0x7e: return BigInt.asIntN(64, v);
+      case 0x7d: return Math.fround(v);
+      case 0x7c: return +v;
     }
     throw new Error(`wasm-replay: cannot coerce type 0x${t.toString(16)}`);
   };
 
-  const mem = Buffer.from(memory.buffer);
+  const mem = Buffer.from(memoryBuffer());
   // replay memory starts zeroed too; shared so scan workers can read it
   const shadowBuf = new SharedArrayBuffer(mem.length);
   const shadow = Buffer.from(shadowBuf);
-  const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
+  let pageObserver = null;
+  // Only install after an exact full baseline. A shared buffer or unsupported
+  // platform retains the original full comparison at every crossing. This is
+  // independent of binary footprints: ANY actual host alias must be visible.
+  const startPageObserver = () => {
+    if (opts.pageObserver && !pageObserver)
+      pageObserver = require('./page-observer.cjs').create(memory, mem, opts.pageObserver);
+  };
+  const stats = { diffs: 0, absorbs: 0, memEvents: 0, memRuns: 0, memBytes: 0, scanMs: 0,
+    provedExports: 0, fullEffectExports: 0, readonlyAbsorbs: 0, identityAbsorbs: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
   // that many worker threads (a 512 MB compare is ~70-100 ms on one core,
   // and the recorder does two per synced crossing).
   const nChunks = mem.length / CHUNK;
-  const nThreads = opts.scanThreads === undefined ? 4 : opts.scanThreads | 0;
+  // ArrayBuffers are cloned by worker transport. Use the actual live bytes
+  // serially in complete mode if the imported memory is not shared.
+  const nThreads = completeEffects && !(memoryBuffer() instanceof SharedArrayBuffer) ? 0
+    : opts.scanThreads === undefined ? 4 : opts.scanThreads | 0;
   let workers = null, ctl = null, flags = null;
+  const scannerRows = [], scannerJoins = [];
+  let scannerFailure = null, stoppingScanners = false;
+  const stopScanners = () => {
+    if (!ctl || stoppingScanners) return;
+    stoppingScanners = true;
+    Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0);
+  };
   if (nThreads > 0) {
     const { Worker } = require('worker_threads');
     const ctlBuf = new SharedArrayBuffer(16 + nChunks * 4);
@@ -300,7 +382,18 @@ function create(opts) {
     for (let t = 0; t < nThreads; t++) {
       const lo = Math.floor(nChunks * t / nThreads), hi = Math.floor(nChunks * (t + 1) / nThreads);
       const wk = new Worker(require('path').join(__dirname, 'scan-worker.js'),
-        { workerData: { memBuf: memory.buffer, shadowBuf, ctlBuf, lo, hi, chunk: CHUNK } });
+        { workerData: { memBuf: memoryBuffer(), shadowBuf, ctlBuf, lo, hi, chunk: CHUNK } });
+      const row = { threadId: wk.threadId, code: null, joined: false };
+      scannerRows.push(row);
+      scannerJoins.push(new Promise(resolve => {
+        wk.once('error', error => { scannerFailure = error; });
+        wk.once('exit', code => {
+          row.code = code; row.joined = true;
+          if (!stoppingScanners || code !== 0)
+            scannerFailure ||= new Error('wasm-replay: scanner exited before successful retirement: ' + code);
+          resolve(row);
+        });
+      }));
       wk.unref();
       workers.push(wk);
     }
@@ -318,7 +411,8 @@ function create(opts) {
   })() : null;
   const dirtyChunks = only => {
     const out = [];
-    const chunks = Array.isArray(only) ? only : only ? onlyChunks : null;
+    const chunks = Array.isArray(only) ? only : only ? onlyChunks :
+      pageObserver ? pageObserver.candidates() : null;
     if (chunks) {
       for (const c of chunks) {
         const off = c * CHUNK;
@@ -330,14 +424,24 @@ function create(opts) {
       visitDirtyChunks(mem, shadow, CHUNK, 0, nChunks, c => out.push(c));
       return out;
     }
+    if (scannerFailure) throw scannerFailure;
+    if (stoppingScanners || Atomics.load(ctl, 0) < 0)
+      throw new Error('wasm-replay: scanners already stopped');
     Atomics.store(ctl, 1, 0);
     Atomics.add(ctl, 0, 1);
     Atomics.notify(ctl, 0);
     const waitStage = progress && progress.begin('scan-wait', Atomics.load(ctl, 0));
+    const scanDeadline = performance.now() + scanTimeoutMs;
     for (;;) {
       const done = Atomics.load(ctl, 1);
       if (done === workers.length) break;
-      Atomics.wait(ctl, 1, done, 1000);
+      const remaining = scanDeadline - performance.now();
+      if (remaining <= 0 || Atomics.load(ctl, 0) < 0) {
+        scannerFailure = new Error('wasm-replay: scanner completion refused (' + done + '/' + workers.length + ')');
+        stopScanners();
+        throw scannerFailure;
+      }
+      Atomics.wait(ctl, 1, done, Math.min(remaining, 1000));
     }
     if (progress) progress.end(waitStage);
     for (let c = 0; c < nChunks; c++) if (flags[c]) { out.push(c); flags[c] = 0; }
@@ -346,6 +450,8 @@ function create(opts) {
 
   // Compare memory with the shadow. emit=true logs changed runs as one MEM.
   const scan = (emit, only) => {
+    if (completeEffects && memoryBuffer().byteLength !== mem.length)
+      throw new Error('wasm-replay: complete-effects memory size changed');
     const stage = progress && progress.begin('scan', emit ? 1 : 0);
     try {
     const t0 = performance.now();
@@ -387,6 +493,7 @@ function create(opts) {
     stats.scanMs += performance.now() - t0;
     if (progress) progress.end(diffStage);
     if (emit) stats.diffs++; else stats.absorbs++;
+    startPageObserver();
     if (!emit || !runs.length) { if (progress) progress.end(stage); return runs.length; }
     const bufferStage = progress && progress.begin('mem-buffer');
     for (const [a] of runs) { const c = Math.floor(a / CHUNK); stats.writtenChunks.set(c, (stats.writtenChunks.get(c) || 0) + 1); }
@@ -399,6 +506,7 @@ function create(opts) {
       let j = i, bytes = 0;
       while (j < pieces.length && (j === i || bytes + pieces[j][1] - pieces[j][0] <= memChunk)) { bytes += pieces[j][1] - pieces[j][0]; j++; }
       tag(L.T_MEM); w(j - i);
+      stats.memEvents++;
       for (let k = i; k < j; k++) {
         const [a, b] = pieces[k], len = b - a;
         w(a); w(len);
@@ -419,7 +527,7 @@ function create(opts) {
 
   // header
   if (!sigs.imports.find(x => x.kind === 'memory')) throw new Error('wasm-replay: module imports no memory');
-  w(L.MAGIC); w(legacy ? 2 : L.VERSION); w(memory.buffer.byteLength / 65536); w(opts.maxPages || 32768);
+  w(L.MAGIC); w(legacy ? 2 : L.VERSION); w(memoryBuffer().byteLength / 65536); w(opts.maxPages || 32768);
   wasmFnv = L.fnvBytes(wasmBytes);
   w(sigs.funcImports.length); w(sigs.exports.length); w(wasmBytes.length); w(wasmFnv);
 
@@ -430,7 +538,7 @@ function create(opts) {
   // their wasm stores (svc_flush from inside a host poll, StarCraft) are not
   // taken for the import's own writes and do not promote it.
   let probeCtx = null;
-  let finished = false;
+  let finished = false, finalMark = false, closing = null;
   // Window mode (opts.from > 0): nothing is logged or scanned until run.js's
   // batch `from` starts; there a SNAP carries memory + every mutable global
   // (the module must be gexport.js output). opts.to ends the log at batch `to`.
@@ -444,14 +552,14 @@ function create(opts) {
       if (imp.module !== 'host') throw new Error(`wasm-replay: import module ${imp.module}`);
       const fn = host[imp.name];
       if (typeof fn !== 'function') return; // instantiate will complain, not us
-      const isPure = syncImports === 'impure' && pure.has(imp.name);
-      const always = syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name)) ||
+      const isPure = !completeEffects && syncImports === 'impure' && pure.has(imp.name);
+      const always = !!completeEffects || syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name)) ||
         (syncImports === 'impure' && !isPure);
       // Calibration cannot bound future file buffers or byte-count outputs.
       const fullRead = FILE_READ_WRITERS.includes(imp.name);
       const fullMidi = imp.name === 'midi_stream_service';
       // opts.scanWriters: only these other writer imports use the scan ranges
-      const ranged0 = !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
+      const ranged0 = !completeEffects && !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
       host[imp.name] = function (...args) {
         // inHost: a host function calling another instance's (wrapped) host
         // function directly is not a wasm crossing -- a thread's host object
@@ -467,7 +575,7 @@ function create(opts) {
         const probing = isPure && probe && !promoted.has(imp.name) && (nth <= PROBE_FIRST || (nth & (nth - 1)) === 0);
         // A live declaration applies only to the exact owning service, never
         // an import name, saved snapshot, decorator or forwarding thread host.
-        const emptyMidi = isEmptyService(fn, imp.name, memory);
+        const emptyMidi = !completeEffects && isEmptyService(fn, imp.name, memory);
         const inheritedMidi = !!(probeCtx && probeCtx.fullMidi);
         const writes = !emptyMidi && (always || probing || promoted.has(imp.name) || inheritedMidi);
         const ranged = ranged0 && !probing && !fullMidi && !inheritedMidi;
@@ -483,7 +591,13 @@ function create(opts) {
           ? { wrote: false, fullMidi: (fullMidi || inheritedMidi) && writes } : null;
         probeCtx = ctx;
         const nativeStage = progress && progress.begin('native-call');
-        try { r = fn.apply(this, args); } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
+        try {
+          r = fn.apply(this, args);
+          // A host result's coercion is part of the import: its JS effects
+          // must be published before the suspended Wasm consumer resumes.
+          if (imp.results.length === 1) r = coerce(imp.results[0], r);
+          else if (imp.results.length > 1) throw new Error(`wasm-replay: multi-value import ${imp.name}`);
+        } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
         if (progress) progress.end(nativeStage);
         inHost = false;
         probeCtx = outerProbe;
@@ -493,8 +607,7 @@ function create(opts) {
           if (isPure && !promoted.has(imp.name)) promoted.set(imp.name, nth);
         }
         tag(L.T_IRET);
-        if (imp.results.length === 1) { r = coerce(imp.results[0], r); val(imp.results[0], r); }
-        else if (imp.results.length > 1) throw new Error(`wasm-replay: multi-value import ${imp.name}`);
+        if (imp.results.length === 1) val(imp.results[0], r);
         completed = true;
         return r;
         } finally { if (progress) progress.end(crossing, completed ? 'complete' : 'throw'); }
@@ -503,7 +616,7 @@ function create(opts) {
     return host;
   };
 
-  const wrapExports = (native, inst) => {
+  const wrapExports = (native, inst, effectFor, isReadonly, isIdentity) => {
     const exports = {};
     sigs.exports.forEach((ex, id) => {
       const fn = native[ex.name];
@@ -512,6 +625,11 @@ function create(opts) {
       const scans = syncExports === 'all' || syncExports === 'ranges' || (syncExports === 'heavy' && (heavy.has(ex.name) || !light.test(ex.name)));
       exports[ex.name] = function (...args) {
         if (!live()) return fn.apply(this, args);
+        // ToNumber/ToBigInt can execute caller JS, including retained-alias
+        // writes, nested exports and throws. Resolve exactly once BEFORE the
+        // synchronization and XCALL, as the engine does before Wasm entry.
+        const conv = ex.params.map((t, i) => coerce(t, args[i]));
+        if (!live()) return fn.apply(this, conv);
         const crossing = progress && progress.begin('crossing', 0, 'export', id, inst);
         let completed = false;
         try {
@@ -521,18 +639,32 @@ function create(opts) {
         // to that import (and must reach nested consumers before entry), and
         // this export's own stores are absorbed after it
         const probed = probeCtx;
-        const sc = scans || !!probed;
+        const sc = !!completeEffects || scans || !!probed;
         // Full-scanned imports retain full nested scans. Otherwise bounded mode emits
         // host writes BEFORE entry and absorbs this export's stores on exit,
         // including throw paths, without changing any crossing in the log.
-        const range = !probed && syncExports === 'ranges' ? exportChunks : null;
+        // A nested/probed crossing selects the full range, even if its own
+        // body could be bounded. Readonly return reuse below never removes
+        // its full entry scan. Never absorb an outside chunk: pending host aliases in
+        // it must survive until the next full consumer or observed MARK.
+        const range = completeEffects
+          ? (completeEffectsObservers === 'marks' && !probed && !depth && !inHost ? effectFor(ex.name) : undefined)
+          : !probed && syncExports === 'ranges' ? exportChunks : null;
+        if (completeEffects) {
+          if (Array.isArray(range)) stats.provedExports++; else stats.fullEffectExports++;
+        }
         if (sc && scan(true, range) && probed) probed.wrote = true;
+        // Arguments have already been coerced; the exact synchronous body has
+        // no imports or other writer. Do not retain this proof across calls.
+        const staticReadonly = readonlyAbsorb && isReadonly(ex.name);
+        const identityReturn = !staticReadonly && opts.completeEffectsZeroAtomicReturns === true && readonlyAbsorb && isIdentity(ex.name);
+        const reuseAbsorb = staticReadonly || identityReturn;
+        const callBuffer = reuseAbsorb ? memoryBuffer() : null;
         // A MIDI completion can notify a callback which enters another VM,
         // whose imports/exports may themselves write. Keep that whole nested
         // tree fully synchronized, including light exports and ranged imports.
         probeCtx = probed && probed.fullMidi ? probed : null;
         tag(L.T_XCALL); w(id); w(inst);
-        const conv = ex.params.map((t, i) => coerce(t, args[i]));
         for (let i = 0; i < ex.params.length; i++) val(ex.params[i], conv[i]);
         depth++;
         const wasHost = inHost;
@@ -545,7 +677,10 @@ function create(opts) {
         inHost = wasHost;
         probeCtx = probed;
         if (!live()) { completed = true; return r; }
-        if (sc) scan(false, range);
+        if (sc) {
+          if (reuseAbsorb && callBuffer === memoryBuffer()) { if(identityReturn) stats.identityAbsorbs++; else stats.readonlyAbsorbs++; }
+          else scan(false, range);
+        }
         observeAllocation(ex.name, conv, r);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
@@ -565,17 +700,20 @@ function create(opts) {
     const crossing = progress && live() && progress.begin('crossing', 0, 'instantiate', -1, inst);
     let completed = false;
     try {
-    wrapImports(imports.host, inst);
+    const nativeImports = completeEffects ? completeEffects.captureImports(module, imports) : imports;
+    const effectFor = completeEffects ? completeEffects.bind(module, nativeImports) : () => undefined;
+    const isReadonly = completeEffects ? completeEffects.bindReadonly(module, nativeImports) : () => false;
+    wrapImports(nativeImports.host, inst);
     if (live()) { scan(true); tag(L.T_INST); w(inst); }
     const nativeStage = progress && live() && progress.begin('native-call');
     let native;
-    try { native = new WebAssembly.Instance(module, imports); }
+    try { native = completeEffects && opts.completeEffectsZeroAtomicReturns === true ? completeEffects.instantiateActual(module,nativeImports) : new WebAssembly.Instance(module,nativeImports); }
     catch (e) { if (nativeStage) progress.end(nativeStage, 'throw'); throw e; }
     if (nativeStage) progress.end(nativeStage);
     if (live()) scan(false);
     instances.push(native.exports);
     completed = true;
-    return { exports: wrapExports(native.exports, inst) };
+    return { exports: wrapExports(native.exports, inst, effectFor, isReadonly, completeEffects ? completeEffects.bindIdentity(module,nativeImports,native.exports) : ()=>false) };
     } finally { if (crossing) progress.end(crossing, completed ? 'complete' : 'throw'); }
   };
 
@@ -593,7 +731,7 @@ function create(opts) {
         w(g.index); w(g.type); val(g.type, obj.value);
       }
     }
-    const u32 = new Uint32Array(memory.buffer);
+    const u32 = new Uint32Array(memoryBuffer());
     const PW = L.PAGE / 4;
     const pages = [];
     for (let pg = 0; pg < u32.length / PW; pg++) {
@@ -614,7 +752,16 @@ function create(opts) {
       tag(L.T_PAGES); w(0);
     }
     const copyStage = progress && progress.begin('snapshot-copy');
-    mem.copy(shadow); // the replay's memory equals ours from here
+    if (sparseSnapshotShadow) {
+      // A future first SNAP has never synchronized this freshly zeroed SAB.
+      // Only initialization avoids writing already-zero pages. Every original
+      // byte is checked below, and every later crossing keeps the full scan.
+      if (stats.diffs || stats.absorbs)
+        throw new Error('wasm-replay: sparse snapshot shadow baseline already used');
+      for (const pg of pages) mem.copy(shadow, pg * L.PAGE, pg * L.PAGE, (pg + 1) * L.PAGE);
+      if (!mem.equals(shadow)) throw new Error('wasm-replay: sparse snapshot shadow exact baseline');
+    } else mem.copy(shadow); // the replay's memory equals ours from here
+    startPageObserver();
     if (progress) progress.end(copyStage);
     stats.snapPages = pages.length;
     stats.snapInstances = instances.length;
@@ -628,16 +775,22 @@ function create(opts) {
   // The observer runs after SNAP/first MARK and before END. Its real export
   // calls therefore belong to the log at BOTH endpoints. Raw globals come
   // directly from every native instance, including retired guest threads.
-  if (opts.boundaryGlobals) fs.writeFileSync(opts.boundaryGlobals, '');
+  const compressedGlobals = opts.boundaryGlobalsCompression === 'gzip';
+  // Open lazily at the first actual boundary, after recorder construction.
+  // A constructor refusal cannot strand a journal descriptor or partial file.
+  let boundaryJournal, boundaryReceipt;
+  if (opts.boundaryGlobals && !compressedGlobals) fs.writeFileSync(opts.boundaryGlobals, '');
   const mark = (kind, value, observeBoundary) => {
     if (finished) return;
     if (!active && kind === L.MARK_BATCH && value === from) { active = true; snapshot(); }
     if (!active) return;
     const stage = progress && progress.begin('mark', value);
     try {
-    // Full-sync loop endpoints include host writes since the last export.
-    // Publish those bytes before MARK; finish still drains observer writes.
-    if (syncExports === 'all' && syncImports === 'all' && kind === L.MARK_BATCH && (value === from || value === to)) scan(true);
+    // Every observed state cut includes host writes since the last export, even
+    // when light getters skip scans. In particular, an outer service-clock
+    // facade decrements its active count after the export wrapper absorbs.
+    // Drain before EVERY original MARK; finish still drains observer writes.
+    scan(true);
     tag(L.T_MARK); w(kind); w(value);
     if (kind === L.MARK_BATCH && (value === from || value === to)) {
       if (opts.boundaryGlobals) {
@@ -646,17 +799,23 @@ function create(opts) {
         const rows = instances.map((native, instance) => ({ instance,
           globals: gl.map(g => ({ name: '__wrg' + g.index,
             words: L.valueWords(g.type, native['__wrg' + g.index].value) })) }));
-        const u32 = new Uint32Array(memory.buffer);
-        fs.appendFileSync(opts.boundaryGlobals, JSON.stringify({ schemaVersion: 1,
-          batch: value, memoryBytes: memory.buffer.byteLength,
-          memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n');
+        const u32 = new Uint32Array(memoryBuffer());
+        const literal = JSON.stringify({ schemaVersion: 1,
+          batch: value, memoryBytes: memoryBuffer().byteLength,
+          memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n';
+        if (compressedGlobals) {
+          boundaryJournal ||= require('../perf-proof-storage.cjs').journal(opts.boundaryGlobals, opts.boundaryGlobalsStorage);
+          boundaryJournal.append(literal);
+        }
+        else fs.appendFileSync(opts.boundaryGlobals, literal);
         if (progress) progress.end(hashStage);
       }
       if (observeBoundary) observeBoundary();
     }
-    if (to && kind === L.MARK_BATCH && value === to) finish();
+    if (to && kind === L.MARK_BATCH && value === to) { finalMark = true; finish(); }
     if (progress) progress.end(stage);
     } catch (error) {
+      if (boundaryJournal) boundaryJournal.abort();
       if (progress) progress.end(stage, 'throw');
       throw error;
     }
@@ -665,10 +824,11 @@ function create(opts) {
     if (finished) return;
     const stage = progress && progress.begin('finish');
     try {
-    if (!active) { finished = true; flush(); output.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
+    if (!active) { finished = true; flush(); output.closeSync(fd); if (boundaryJournal) boundaryJournal.abort(); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
+    if (to && !finalMark) stats.error = `window final batch ${to} never reached`;
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
-    const u32 = new Uint32Array(memory.buffer);
+    const u32 = new Uint32Array(memoryBuffer());
     const hashStage = progress && progress.begin('full-hash');
     const [h1, h2] = L.hashWords(u32, 0, u32.length);
     if (progress) progress.end(hashStage);
@@ -726,23 +886,71 @@ function create(opts) {
     flush();
     output.closeSync(fd);
     if (compression === 'gzip') output.finish();
+    if (boundaryJournal) {
+      if (stats.error) boundaryJournal.abort();
+      else boundaryReceipt = boundaryJournal.close();
+    }
     finished = true;
     stats.hash = [h1, h2];
-    if (workers) { Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0); workers = null; }
+    stopScanners();
     if (progress) { progress.end(endStage); progress.end(stage); }
     } catch (error) {
       // A partial gzip member cannot be retried as another recorder flush.
       // Keep the incomplete files for diagnosis; no completion manifest exists.
-      if (compression === 'gzip') { finished = true; try { output.abort(); } catch (_) {} }
+      finished = true;
+      stats.error = String(error.message || error);
+      if (boundaryJournal) boundaryJournal.abort();
+      try { if (compression === 'gzip') output.abort(); else output.closeSync(fd); } catch (_) {}
       if (progress) progress.end(stage, 'throw');
       throw error;
-    }
+    } finally { stopScanners(); }
+  };
+  // Explicit producer completion must run while the scanners are alive. Keep
+  // them referenced until actual exit delivery, including the forced-stop arm.
+  const close = () => {
+    if (closing) return closing;
+    closing = (async () => {
+      let failure;
+      try { finish(); } catch (error) { failure = error; }
+      finally {
+        stopScanners();
+        if (pageObserver) pageObserver.close();
+      }
+      const all = workers || [];
+      for (const worker of all) worker.ref();
+      let timer;
+      try {
+        const joined = Promise.all(scannerJoins);
+        const timedOut = await Promise.race([joined.then(() => false),
+          new Promise(resolve => { timer = setTimeout(() => resolve(true), joinTimeoutMs); })]);
+        if (timedOut) {
+          failure ||= new Error('wasm-replay: scanner exit join deadline');
+          await Promise.all(all.map((worker, i) => scannerRows[i].joined ? null : worker.terminate()));
+          await joined;
+        }
+      } finally { clearTimeout(timer); }
+      failure ||= scannerFailure;
+      if (failure) { stats.error = String(failure.message || failure); throw failure; }
+      return report();
+    })();
+    return closing;
   };
   const report = () => ({
+    ...(sparseSnapshotShadow ? { snapshotShadow: 'sparse-zero-pages' } : {}),
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
+    completeEffects: completeEffects ? completeEffects.report : null,
+    completeEffectsObservers: completeEffects ? completeEffectsObservers : null,
+    ...(compressedGlobals ? { boundaryGlobalsStorage: boundaryReceipt || null } : {}),
+    pageObserver: pageObserver ? { ...pageObserver.report } : null,
+    provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
+    readonlyAbsorbs: stats.readonlyAbsorbs, identityAbsorbs: stats.identityAbsorbs, zeroAtomicReturns: opts.completeEffectsZeroAtomicReturns === true,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
-    from, to, instances: instances.length, snapInstances: stats.snapInstances,
+    counts: { xcalls: stats.xcalls, icalls: stats.icalls, mem: stats.memEvents,
+      memBytes: stats.memBytes, insts: instances.length },
+    ...(opts.snapshotGzipDictionary ? { gzipStorage: 'exact-snapshot-gzip-members' } : {}),
+    from, to, finalMark, finished, scannerRows: scannerRows.map(row => ({ ...row })),
+    instances: instances.length, snapInstances: stats.snapInstances,
     snapPages: stats.snapPages, snapMs: stats.snapMs,
     importsThatWrote: Object.fromEntries(stats.writersSeen),
     // pure imports a probe caught writing (call number): scanned from then
@@ -761,7 +969,8 @@ function create(opts) {
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });
-  const recorder = { instantiate, mark, finish, report, get depth() { return depth; } };
+  const recorder = { instantiate, mark, finish, close, report, get depth() { return depth; } };
+  if (completeEffects) recorder.compileModule = () => completeEffects.compileModule();
   if (progress) recorder.progress = progress.descriptor;
   return recorder;
 }

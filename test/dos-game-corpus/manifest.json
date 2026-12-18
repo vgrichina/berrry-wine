@@ -69,6 +69,28 @@
         "Original DOS executable F1GPDEMO.EXE, not a Windows remake",
         "Keep companion ADLIB.CAT and XSOUND.BIN beside the executable"
       ]
+    },
+    {
+      "id": "privateer2-demo",
+      "name": "Privateer 2: The Darkening",
+      "release": "Original DOS playable demo",
+      "year": 1996,
+      "platform": "DOS/4GW",
+      "executable": "P2DEMO/P2DEMO.EXE",
+      "sourcePage": "https://www.dosgamesarchive.com/file/privateer-2-the-darkening/p2demo",
+      "license": "Commercial demo for local compatibility testing only. No redistribution grant verified.",
+      "localOnly": true,
+      "package": {
+        "url": "https://www.dosgamesarchive.com/file.php?id=1136",
+        "file": "p2demo.zip",
+        "size": 55718977,
+        "sha1": "f1b22cadb7ece3bfbe154d91c82b0c1c7e0513fb",
+        "sha256": "0348e094b7d17ee10c259577ae74b8af4216945092df0ecef475860533386e94"
+      },
+      "requirements": [
+        "Keep the complete P2DEMO source tree including DOS4GW.EXE and INSTALL.EXE.",
+        "Use INSTALL from the source drive and a separate destination for sound, controls and saves."
+      ]
     }
   ]
 }

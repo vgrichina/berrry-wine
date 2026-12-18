@@ -737,6 +737,7 @@
     (local $e i32) (local $at i32) (local $id i32) (local $total i32) (local $lod i32)
     (local $w i32) (local $hgt i32) (local $off i32) (local $pos i32) (local $ram i32)
     (local $diag i32) (local $hash i64) (local $c i32) (local $key i32) (local $bytes i32) (local $v i32)
+    (local $bucket_key i32) (local $ref i32)
     (if (i32.ne (local.get $mask) (i32.const 3)) (then (call $glide_fail)))   ;; split even/odd chains
     (if (i32.eqz (call $glide_format_ok (local.get $format))) (then (call $glide_fail)))
     (local.set $total (call $glide_tex_bytes (local.get $small) (local.get $large)
@@ -747,11 +748,17 @@
     (local.set $key (select (load.field GlideGps pal_key (local.get $pb)) (i32.const 0)
       (i32.or (i32.eq (local.get $format) (i32.const 5)) (i32.eq (local.get $format) (i32.const 14)))))
     (local.set $c (call $glide_tex_cache (local.get $pb)))
+    ;; TMU addresses are often aligned. Fold the higher address bits into
+    ;; the bucket and mix the unit and palette; the descriptor checks below
+    ;; still decide identity.
+    (local.set $bucket_key (i32.xor (i32.xor (local.get $start) (i32.shr_u (local.get $start) (i32.const 9)))
+      (i32.xor (local.get $key) (i32.mul (local.get $unit) (i32.const 257)))))
+    (local.set $ref (call $gtc_head (local.get $c) (local.get $bucket_key)))
     (block $miss (loop $scan
-      (br_if $miss (i32.ge_u (local.get $e) (call $gtc_slots (local.get $c))))
+      (br_if $miss (i32.eqz (local.get $ref)))
+      (local.set $e (i32.sub (local.get $ref) (i32.const 1)))
       (local.set $at (call $gtc_entry (local.get $c) (local.get $e)))
-      (if (i32.and (i32.and (i32.ne (call $gtc_live (local.get $c) (local.get $e)) (i32.const 0))
-                            (i32.eq (i32.load offset=40 (local.get $at)) (local.get $key)))
+      (if (i32.and (i32.eq (i32.load offset=40 (local.get $at)) (local.get $key))
           (i32.and (i32.and (i32.eq (i32.load offset=4 (local.get $at)) (local.get $unit))
                             (i32.eq (i32.load offset=8 (local.get $at)) (local.get $start)))
             (i32.and (i32.and (i32.eq (i32.load offset=12 (local.get $at)) (local.get $small))
@@ -762,7 +769,7 @@
           (call $gtc_use (local.get $c) (local.get $e))   ;; pinned for this pipeline
           (call $gps_td_use (call $glide_ring) (local.get $e))
           (return (i32.load offset=32 (local.get $at)))))
-      (local.set $e (i32.add (local.get $e) (i32.const 1)))
+      (local.set $ref (call $gtc_next (local.get $c) (local.get $e)))
       (br $scan)))
     (local.set $ram (i32.add (call $glide_tmu_ram (local.get $pb) (local.get $unit)) (local.get $start)))
     (local.set $id (call $glide_new_id (local.get $pb)))
@@ -798,7 +805,7 @@
       (br $evict)))
     (local.set $e (call $gtc_free_slot (local.get $c)))
     (local.set $at (call $gtc_entry (local.get $c) (local.get $e)))
-    (call $gtc_claim (local.get $c) (local.get $e) (local.get $bytes))   ;; pinned until the pipeline is emitted
+    (call $gtc_claim (local.get $c) (local.get $e) (local.get $bytes) (local.get $bucket_key))
     (if (local.get $diag) (then
       (call $gps_td_fill (call $glide_ring) (local.get $e) (local.get $hash))
       (call $gps_td_use (call $glide_ring) (local.get $e))))
@@ -813,25 +820,27 @@
     (i32.store offset=32 (local.get $at) (local.get $id))
     (i32.store offset=36 (local.get $at) (i32.add (local.get $start) (local.get $total)))
     (i32.store offset=40 (local.get $at) (local.get $key))
+    (i32.store offset=44 (local.get $at) (local.get $bucket_key))
     (local.get $id))
 
   ;; The texture cache (payload: valid, unit, start, small, large, aspect,
-  ;; format, mask, id, end, palette key, spare), created on first use.
+  ;; format, mask, id, end, palette key, bucket key), created on first use.
   (func $glide_tex_cache (param $pb i32) (result i32)
     (local $c i32)
     (local.set $c (load.field GlideGps tex_cache (local.get $pb)))
     (if (local.get $c) (then (return (local.get $c))))
-    (local.set $c (call $gtc_create (global.get $GTC_SLOTS) (i32.const 48) (global.get $GTC_BUDGET)))
+    (local.set $c (call $gtc_create (global.get $GTC_GLIDE_SLOTS) (i32.const 48) (global.get $GTC_BUDGET)))
     (store.field GlideGps tex_cache (local.get $pb) (local.get $c))
     (local.get $c))
 
   ;; Release cached texture $e for $cause ($GPS_TD_*).
   (func $glide_tex_drop (param $pb i32) (param $e i32) (param $cause i32)
-    (local $c i32)
+    (local $c i32) (local $at i32)
     (local.set $c (call $glide_tex_cache (local.get $pb)))
+    (local.set $at (call $gtc_entry (local.get $c) (local.get $e)))
     (call $gps_td_drop (call $glide_ring) (local.get $e) (local.get $cause))
-    (call $gtc_drop (local.get $c) (local.get $e))
-    (call $glide_release (local.get $pb) (i32.load offset=32 (call $gtc_entry (local.get $c) (local.get $e)))))
+    (call $gtc_drop (local.get $c) (local.get $e) (i32.load offset=44 (local.get $at)))
+    (call $glide_release (local.get $pb) (i32.load offset=32 (local.get $at))))
 
   ;; Release every cached texture of $unit overlapping [start, end).
   (func $glide_tex_invalidate (param $pb i32) (param $unit i32) (param $start i32) (param $end i32)

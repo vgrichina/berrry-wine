@@ -1,0 +1,9 @@
+# Diablo branch-clock 6940
+
+The observer prerequisite uses actual binary export identities and awaits recorder retirement on observation errors. The retained 6932 fixture's literal `__wrg0` maps to actual global 2 and leaves globals 0 and 1 unexported; it is not an earned snapshot or replay. Its artifacts and the older batch-clock 6276 capsule are unchanged. The old 6288 sender remains UNKNOWN.
+
+The fresh route was chosen before original launch: branch charging from boot, ordinary control-frozen New Game / Warrior / GAL input, a quiet save at 3100+20, then four balanced walking clicks and an original endpoint at 3280. No old snapshot is relabeled. Current Git source plus explicit owned observer patches is selected by an in-memory Git view; foreign WIP remains in the shared tree and is not used by the emulator/compiler in this view.
+
+The fresh branch-clock snapshot and maintained verification passed at 3100, with healthy town gameplay and movement through 3280. The earned capsule is `scratch/perf-suite/diablo_demo/branch-clock-6940-20261217/`. It contains no WARP and is ineligible for a Tier-A gate sweep: capture setup closed before recorder creation because the unchanged actual wrapper leaves 1,852 immutable globals unexported. The strict all-global observer refuses that state. No original capture was retried and no saved mutable-global verdict is promoted to an all-global WARP verdict.
+
+See [the dated investigation](../../../../re-notes/diablo-observer-fix-6940-20261217.md), `recovery.json` and the retained run. Recovery records exact source/module/input identities and the successful preparation commands. Historical executable inputs stay at their existing paths; they are not duplicated here. CPU and FPS are null. A future route requires resolving the explicit all-global/wrapper constraint before another authorized original scope; these records do not authorize a retry.
