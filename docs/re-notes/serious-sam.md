@@ -2029,3 +2029,14 @@ The fresh ingestion/cold-recovery run reaches its fixed300-second deadline:
 The implementation stays uncommitted and unadopted, with all failed/partial
 evidence retained. No author locked build, CPU adoption, fresh60, box or cleanup
 follows. Candidate1094 remains unadopted; Mac5607/5608 remain pending.
+
+### 2026-12-18 — ingestion write batching trial, CPU7796 (unadopted)
+
+[CPU7796 detail](serious-sam-ingest-throughput-cpu-7796-20261218.md) records
+an authenticated bounded write-batching change and meaningful guard/default
+checks. Identical fixed work reduces whole-scope checks17→3, but the ONE fresh
+full378 attempt stops after37 durable proofs: a nine-extent payload uses4,096
+more physical bytes than its rounded encoded-length census ceiling. No bound
+waiver or retry follows. All843 historical pins remain unchanged; all old69/293
+partials remain unqualified. Source stays uncommitted/unadopted; no conditional
+build, CPU gain, game/box/fresh60 or1094 adoption is claimed.
