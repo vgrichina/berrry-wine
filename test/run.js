@@ -7591,7 +7591,7 @@ async function main() {
     }
 
     if (CHILD_MEMORY) {
-      memoryChild.restore(ctx.vfs, require('../lib/storage'), memoryLaunch.snapshot);
+      memoryChild.restore(ctx.vfs, require('../lib/storage'), memoryLaunch.snapshot, { adoptBytes: true });
       memoryBefore = memoryChild.baseline(memoryLaunch.snapshot);
       // Release the received file buffers after adopting the private VFS.
       memoryLaunch.snapshot = null;

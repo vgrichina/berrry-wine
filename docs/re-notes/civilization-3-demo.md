@@ -1,5 +1,7 @@
 # Civilization III public trials: source and identity
 
+Memory handoff update 2026-12-18: [the TierB8112 investigation](civ3-wise-memory-8112-20261218.md) replaces whole-VFS IPC serialization/concatenation with streamed private byte views. Generated native fixtures prove preserved fork isolation, metadata and completion behavior with a lower host-memory peak. See that note for the separately recorded authentic Wise/decoder continuation; fixture success alone establishes neither installation nor playable input.
+
 Support update 2026-12-18: the original GOTY 60-minute trial is recovered and both full historical hashes match. Ordinary Wise setup exposed a fixed 1 GB emulator free-space report; the support change accounts selected-drive file lengths. See [the dated ordinary-installer record](civ3-wise-support-8080-20261218.md) for runtime outcome, retained authentic state and remaining blocker. Gameplay and trial startup are not established by the recovery.
 
 Preparation update 2026-12-07: the maintained read-only route is
