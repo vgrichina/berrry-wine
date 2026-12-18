@@ -228,18 +228,32 @@
   (global $rep_fault_write (mut i32) (i32.const 0))
   (global $seh_raw_thunk (mut i32) (i32.const 0))
 
-  ;; Does $seh_rec carry an MSVC __except_handler3 extended record? Its +8 is
-  ;; a scope table in the image and its +C a try level, -1 or a small index.
-  ;; Anything else -- a packer's bare two-word record, a hand-rolled frame --
-  ;; has no scope table to emulate and its handler must be called for real.
+  ;; Recognize an MSVC scope record only when its active table entry is
+  ;; structurally valid. A raw two-word registration can be followed by a
+  ;; saved code pointer and zero; mapped +8 and a small +12 alone do not
+  ;; establish an extended record and must not bypass the real guest handler.
   (func $seh_frame_is_msvc (param $seh_rec i32) (result i32)
-    (local $scopetable i32) (local $trylevel i32)
+    (local $scopetable i32) (local $trylevel i32) (local $entry i32)
+    (local $enclosing i32) (local $filter i32) (local $body i32)
     (local.set $scopetable (call $gl32 (i32.add (local.get $seh_rec) (i32.const 8))))
     (local.set $trylevel (call $gl32 (i32.add (local.get $seh_rec) (i32.const 12))))
     (if (i32.eqz (local.get $scopetable)) (then (return (i32.const 0))))
     (if (i32.eqz (call $guest_addr_mapped (local.get $scopetable))) (then (return (i32.const 0))))
-    (i32.or (i32.eq (local.get $trylevel) (i32.const -1))
-            (i32.lt_u (local.get $trylevel) (i32.const 0x400))))
+    (if (i32.eq (local.get $trylevel) (i32.const -1)) (then (return (i32.const 1))))
+    (if (i32.ge_u (local.get $trylevel) (i32.const 0x400)) (then (return (i32.const 0))))
+    (local.set $entry (i32.add (local.get $scopetable) (i32.mul (local.get $trylevel) (i32.const 12))))
+    (if (i32.eqz (call $guest_addr_mapped (local.get $entry))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $guest_addr_mapped (i32.add (local.get $entry) (i32.const 11)))) (then (return (i32.const 0))))
+    (local.set $enclosing (call $gl32 (local.get $entry)))
+    (if (i32.eqz (i32.or (i32.eq (local.get $enclosing) (i32.const -1))
+                        (i32.lt_u (local.get $enclosing) (local.get $trylevel))))
+      (then (return (i32.const 0))))
+    (local.set $filter (call $gl32 (i32.add (local.get $entry) (i32.const 4))))
+    (local.set $body (call $gl32 (i32.add (local.get $entry) (i32.const 8))))
+    (if (i32.and (i32.ne (local.get $filter) (i32.const 0))
+                 (i32.eqz (call $guest_addr_mapped (local.get $filter))))
+      (then (return (i32.const 0))))
+    (call $guest_addr_mapped (local.get $body)))
 
   ;; Call a frame handler the way KiUserExceptionDispatcher does:
   ;; EXCEPTION_RECORD and CONTEXT built on the faulting thread's stack, then

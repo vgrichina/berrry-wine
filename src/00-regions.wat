@@ -302,8 +302,8 @@
   ;; one chunk, which is a broken emulator, not a broken declaration.
   (region.declare-derived $GUEST_HEAP_BASE (base (g2w 0x04100000)) (size 0x003EE000) (align 0x00001000)
     (owner "01-header.wat:$GUEST_HEAP_BASE"))
-  ;; 515 handlers require 515 * 515 * 4 bytes, rounded up to a page.
-  (region.declare $HANDLER_PAIR_HIST_COUNTS (size 0x00104000) (align 0x00001000)
+  ;; 516 handlers require 516 * 516 * 4 bytes, rounded up to a page.
+  (region.declare $HANDLER_PAIR_HIST_COUNTS (size 0x00105000) (align 0x00001000)
     (owner "04-cache.wat:$handler_hist_record"))
   ;; Split like $THREAD_CACHE_BASE below, and for the same reason: the main
   ;; thread compiles nearly every page an app ever runs, and a worker compiles

@@ -1069,6 +1069,12 @@
       (then (call $raise_exception (i32.const 0xC000008C)) (return)))
     (dispatch-next))
 
+  ;; Reserved CPU encodings fault at the instruction, without operand effects.
+  ;; Unsupported emulator instructions continue to use $th_bad_opcode below.
+  (func $th_illegal_instruction (param $op i32)
+    (global.set $eip (local.get $op))
+    (call $raise_exception (i32.const 0xC000001D)))
+
   (func $th_bad_opcode (param $op i32)
     (global.set $eip (local.get $op))
     (call $host_log_i32 (i32.const 0xBADC0DE0))

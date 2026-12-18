@@ -2115,7 +2115,7 @@
   ;; table size in 02-thread-table.wat -- $handler_hist_record drops any pair
   ;; involving a handler at or above it, so a stale cap silently hides every
   ;; fused superinstruction from the very table used to pick the next fusion.
-  ;; tools/check-handler-count.js enforces this. 515*515*4 fits the page-aligned 0x104000-byte pair region.
+  ;; tools/check-handler-count.js enforces this. 516*516*4 fits the page-aligned 0x105000-byte pair region.
   (global $HANDLER_HIST_COUNTS i32 (region.addr $HANDLER_HIST_COUNTS 0))
   (global $HANDLER_HIST_COUNTS_SIZE i32 (region.size $HANDLER_HIST_COUNTS))
   ;; Decode-time op-start index (see docs/loop-idiom-superops-design.md 6.1).
@@ -2151,7 +2151,7 @@
   (global $CODE_PAGE_BITMAP_PAGES i32 (i32.const 65536))
   (global $HANDLER_PAIR_HIST_COUNTS i32 (region.addr $HANDLER_PAIR_HIST_COUNTS 0))
   (global $HANDLER_PAIR_HIST_COUNTS_SIZE i32 (region.size $HANDLER_PAIR_HIST_COUNTS))
-  (global $HANDLER_HIST_COUNT i32 (i32.const 515))
+  (global $HANDLER_HIST_COUNT i32 (i32.const 516))
   (global $BRANCH_CMP_JCC_HIST i32 (region.addr $BRANCH_CMP_JCC_HIST 0))
   (global $BRANCH_CMP_JCC_HIST_SIZE i32 (region.size $BRANCH_CMP_JCC_HIST))
   (global $BRANCH_TEST_JCC_HIST i32 (region.addr $BRANCH_TEST_JCC_HIST 0))

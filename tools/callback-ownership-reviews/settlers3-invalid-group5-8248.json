@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "revisions": [],
+  "additions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_illegal_instruction",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$op"
+        ]
+      ],
+      "sha256": "d087850d758dc0465290facc6d4eef40722035984a9cf80fdcca270bd0632390",
+      "kind": "guest-control",
+      "reason": "Reserved Group5 /7 sets EIP to the original faulting instruction and synchronously enters existing raise_exception with STATUS_ILLEGAL_INSTRUCTION. It allocates no new callback or continuation; existing guest SEH dispatcher owns its stack/context, including real handler ContinueExecution. Regression checks precise ExceptionAddress, pre-fault ESP, unchanged operand registers/memory and real guest-handler resume. Unsupported emulator opcodes keep their existing fatal diagnostic. Ownership instrumentation remains pending.",
+      "ownership": "pending"
+    }
+  ]
+}
