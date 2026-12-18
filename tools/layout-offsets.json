@@ -5071,6 +5071,86 @@
         }
       ]
     },
+    "WSAHostRequest": {
+      "file": "src/09d-winsock.wat",
+      "frozen": null,
+      "frozenNote": null,
+      "size": 288,
+      "fields": [
+        {
+          "name": "handle",
+          "type": "i32",
+          "offset": 0,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "hwnd",
+          "type": "i32",
+          "offset": 4,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "msg",
+          "type": "i32",
+          "offset": 8,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "buffer",
+          "type": "i32",
+          "offset": 12,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "capacity",
+          "type": "i32",
+          "offset": 16,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "error",
+          "type": "i32",
+          "offset": 20,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "length",
+          "type": "i32",
+          "offset": 24,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "reserved",
+          "type": "i32",
+          "offset": 28,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "name",
+          "type": "i32",
+          "offset": 32,
+          "size": 256,
+          "count": 64,
+          "stride": 4
+        }
+      ]
+    },
     "PaintRect": {
       "file": "src/10-helpers.wat",
       "frozen": null,

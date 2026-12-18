@@ -1294,6 +1294,8 @@
         (if (i32.eq (local.get $ordinal) (i32.const 5))    (then (return (call $lookup_api_id "getpeername"))))
         (if (i32.eq (local.get $ordinal) (i32.const 57))   (then (return (call $lookup_api_id "gethostname"))))
         (if (i32.eq (local.get $ordinal) (i32.const 101))  (then (return (call $lookup_api_id "WSAAsyncSelect"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 103))  (then (return (call $lookup_api_id "WSAAsyncGetHostByName"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 108))  (then (return (call $lookup_api_id "WSACancelAsyncRequest"))))
         (if (i32.eq (local.get $ordinal) (i32.const 1001)) (then (return (call $lookup_api_id "WsControl"))))
       ))
     ;; WINMM. Welcome98 imports PlaySound purely by ordinal; the name is

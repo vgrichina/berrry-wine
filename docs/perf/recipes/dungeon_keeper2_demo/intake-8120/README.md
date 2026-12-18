@@ -87,3 +87,32 @@ queues and finite deadlines before any further fresh run.
 This is **UNREADY for performance**: no earned gameplay WASNAP/WARP,
 restore verification or CPU timings. No benchmark box was created; box
 ID/state/expiry/stop receipt are null.
+
+## Winsock repair, 8168 (2026-12-18)
+
+Read [the async Winsock findings](../../../../re-notes/dungeon-keeper2-winsock-8168-20261218.md).
+Evidence is `scratch/runs/dk2-winsock-8168-20261218/`. Continue to reuse the
+unchanged installation/registry directly. WSOCK32 ordinal 103 is now the real
+WSAAsyncGetHostByName request/message API; ordinal 108 implements cancellation.
+The resolver uses the existing emulated local hostname/address model.
+
+Final-module original `game2` reaches Create → local lobby at 10.0.0.1, Map
+Select → Creation 2-player preview, and a visible keeper-ready tick. Start
+has not reached gameplay. After ordinary Start/Leave the lone-host lobby stays
+visible and main samples repeat weanetr+0xa43c. Map commitment and the cause of
+this wait remain unresolved; the readme's 2–4-player requirement does not by
+itself prove the cause. No external-peer/service requirement is established.
+The scope is terminal after acknowledged control Quit/native0/EOF/fsynced/noLeaks.
+Separate final-module `game3` proves normal Quit/confirmation ExitProcess(0),
+all guest threads exited, EOF/fsynced/noLeaks.
+
+Rebuild Git `b6a0f3f52be5e0cacf09dfe1c4ef94436609ffbb` plus the published
+8168 paths; final module SHA-256 is
+`d58e0b41210bc3f01c6d3b179ee48d8dc9971d4661d5fd04c7189fba1d415e6d`.
+The source-view manifests exclude foreign WIP. Retarget `game2-driver.cjs` for
+an ordinary fresh local investigation, or `game3-driver.cjs` for natural exit;
+change every queue/output prefix and watchdog, and never reuse a closed scope.
+Public name/ordinal/buffer/error/message/lifecycle tests and locked full build
+pass. The earlier focus-acquire16 baseline-identical failures remain reported.
+Preparation stays **UNREADY**: no gameplay WASNAP/WARP or CPU measurements;
+benchmark box ID/state/expiry/stop receipt are null.
