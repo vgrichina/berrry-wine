@@ -29,7 +29,7 @@ was downloaded and no expanded source copy was made.
 
 Pulled main, then pinned canonical source reads to
 `df87afd937e75dd0442854b4ebecb11beeb5c6ef`, excluding foreign shared WIP.
-All 164 WAT inputs recorded by the predecessor's passing locked build match
+All 162 WAT/WATX inputs and two source JSON files recorded by the predecessor's passing locked build match
 that canonical commit exactly. Reused its 2875021-byte fixed module, SHA-256
 `70d2fa5f9a76b0abcabf99a8371e3a57601509eb16ec470fd302613bd53b1442`.
 The [modal correction](mechcommander-browser-8216-20261218.md) is already in
