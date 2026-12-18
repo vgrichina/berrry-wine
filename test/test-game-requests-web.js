@@ -55,6 +55,20 @@ async function run() {
       await page.locator('.request-list strong').first().waitFor();
       assert(await page.locator('#requests').evaluate(el => el.scrollWidth <= el.clientWidth));
     }
+    async function checkButtonLayout(button) {
+      for (const width of [320, 390, 600, 768]) {
+        await page.setViewportSize({ width, height: 750 });
+        const layout = await button.evaluate(el => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const panel = el.closest('#requests');
+          return [text.getClientRects().length, el.scrollWidth <= el.clientWidth,
+            panel.scrollWidth <= panel.clientWidth, el.offsetHeight >= 44];
+        });
+        assert.deepEqual(layout, [1, true, true, true], 'Single-line action at ' + width + 'px');
+      }
+      await page.setViewportSize({ width: 320, height: 750 });
+    }
     await open('compat/index');
     assert.equal(await page.locator('.request-list strong').count(), 1);
     assert.equal(await page.locator('.request-list span').textContent(), '1 vote');
@@ -65,6 +79,8 @@ async function run() {
     const box = page.getByRole('checkbox');
     assert.equal(await box.isChecked(), false);
     const search = page.getByRole('searchbox');
+    await search.fill('X'.repeat(100));
+    await checkButtonLayout(page.getByRole('button', { name: /Request game/ }));
     await search.fill('   New    Title   ');
     await page.getByRole('button', { name: /Request game/ }).click();
     await page.getByText('Vote saved.').waitFor();
@@ -78,6 +94,7 @@ async function run() {
     await vote.click();
     await page.getByText('2 votes', { exact: true }).waitFor();
     assert.deepEqual(own.titles, ['New Title', "Tut's Tomb"]);
+    await checkButtonLayout(vote);
     await vote.click();
     await page.getByText('Vote removed.').waitFor();
     assert.deepEqual(own.titles, ['New Title']);

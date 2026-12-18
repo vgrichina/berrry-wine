@@ -3,14 +3,17 @@
   border: 1px solid #b4c8be;
   border-radius: 6px;
   background: #fff;
-  overflow-wrap: anywhere;
 }
 #requests summary {
   cursor: pointer;
+  border-radius: 6px;
   padding: 11px 14px;
   font-weight: 600;
   color: #005955;
 }
+#requests .request-panel > a { display: inline-block; margin-bottom: 10px; }
+#requests [role=status]:empty { margin: 0; }
+#requests :focus-visible { outline: 2px solid #006663; outline-offset: 2px; }
 #requests summary:hover { background: #edf7f4; }
 #requests .request-panel { padding: 0 14px 12px; }
 #requests p, #requests .request-account, #requests [role=status] {
@@ -29,14 +32,14 @@
   margin: 4px 0 10px;
 }
 #requests .request-list > div {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 2px 14px;
   padding: 10px 0;
   border-top: 1px solid #e4e0d7;
 }
-#requests strong { flex: 1 1 10em; }
+#requests strong { overflow-wrap: anywhere; }
 #requests span { font-size: 14px; color: #495651; }
 #requests button {
   background: #006663;
@@ -46,14 +49,33 @@
   font-size: 14px;
   font-weight: 600;
   min-height: 44px;
+  min-width: 8.5em;
+  white-space: nowrap;
   padding: 6px 12px;
   border: 1px solid #006663;
   border-radius: 4px;
 }
-#requests button + button { background: white; color: #006663; }
+#requests button[data-voted] { background: white; color: #006663; }
 #requests button:hover { background: #004844; color: white; }
 #requests button:disabled { opacity: .6; cursor: wait; }
 @media (max-width: 600px) {
-  #requests strong { flex-basis: 70%; }
-  #requests button { flex: 1; padding-inline: 6px; }
+  #requests .request-list > div { grid-template-columns: minmax(0, 1fr) auto; }
+  #requests .request-list span { grid-column: 1; }
+  #requests button { grid-column: 2; grid-row: 1 / 3; padding-inline: 10px; }
+}
+#requests .request-account label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: start;
+  cursor: pointer;
+  padding-top: 12px;
+  border-top: 1px solid #e4e0d7;
+}
+#requests .request-account small { grid-column: 2; }
+#requests input[type=checkbox] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #006663;
 }
