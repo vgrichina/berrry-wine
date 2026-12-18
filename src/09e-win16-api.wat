@@ -11775,10 +11775,15 @@
   ;; WM_INITMENU and WM_INITMENUPOPUP carry an HMENU the same way, and a task
   ;; compares it against what CreateMenu/GetSubMenu handed it.
   (func $win16_msg_wparam_is_handle (param $message i32) (result i32)
+    (i32.or
+      ;; Every legacy DDE message carries the sending window, never an atom,
+      ;; in wParam. Its packed lParam remains in the Win16 DDE namespace.
+      (i32.and (i32.ge_u (local.get $message) (i32.const 0x03E0))
+               (i32.le_u (local.get $message) (i32.const 0x03E8)))
     (i32.or (i32.eq (local.get $message) (i32.const 0x0014))
       (i32.or (i32.eq (local.get $message) (i32.const 0x0027))
         (i32.or (i32.eq (local.get $message) (i32.const 0x0116))
-          (i32.eq (local.get $message) (i32.const 0x0117))))))
+          (i32.eq (local.get $message) (i32.const 0x0117)))))))
 
   (func $win16_msg_wparam32 (param $message i32) (param $wparam i32) (result i32)
     (if (i32.or (call $win16_msg_wparam_is_handle (local.get $message))
@@ -11972,7 +11977,8 @@
       (then
         (call $win16_call32_begin (i32.const 4))
         (i32.store offset=0 (global.get $reg_base) (call $wnd_send_message
-          (local.get $hwnd) (local.get $message) (local.get $wparam) (local.get $lparam)))
+          (local.get $hwnd) (local.get $message)
+          (call $win16_msg_wparam32 (local.get $message) (local.get $wparam)) (local.get $lparam)))
         (call $win16_call32_end)
         (i32.store offset=8 (global.get $reg_base) (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 16)))
         (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
@@ -11983,6 +11989,88 @@
       (local.get $message) (local.get $wparam) (local.get $lparam)
       (i32.shr_u (local.get $ret) (i32.const 16))
       (i32.and (local.get $ret) (i32.const 0xFFFF))))
+
+  ;; Synchronous local broadcast: snapshot live nonchild identities, including
+  ;; hidden, disabled and owned windows. Keep the walk on the caller's stack
+  ;; across FAR callbacks and nested broadcasts. Revalidate generations so a
+  ;; recipient cannot redirect a pending send by destroying/replacing a HWND.
+  (global $WIN16_CONT_BROADCAST i32 (i32.const 0xFFE8))
+  (func $win16_broadcast_continue
+    (local $sp i32) (local $snapshot i32) (local $n i32) (local $i i32)
+    (local $p i32) (local $h i32) (local $proc i32)
+    (local $msg i32) (local $wp i32) (local $lp i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $snapshot (call $gl32 (local.get $sp)))
+    (local.set $n (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (local.set $msg (call $gl32 (i32.add (local.get $sp) (i32.const 12))))
+    (local.set $wp (call $gl32 (i32.add (local.get $sp) (i32.const 16))))
+    (local.set $lp (call $gl32 (i32.add (local.get $sp) (i32.const 20))))
+    (block $done (loop $next
+      (local.set $i (call $gl32 (i32.add (local.get $sp) (i32.const 8))))
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (i32.add (local.get $i) (i32.const 1)))
+      (local.set $p (call $g2w (i32.add (local.get $snapshot) (i32.mul (local.get $i) (i32.const 16)))))
+      (local.set $h (i32.load (local.get $p)))
+      (br_if $next (call $wnd_lookup_retired (local.get $h)))
+      (br_if $next (i64.ne (i64.load offset=8 (local.get $p)) (call $wnd_lookup_generation (local.get $h))))
+      (local.set $proc (call $wnd_table_get (local.get $h)))
+      (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+        (then (local.set $proc (call $dialog_proc_get (local.get $h)))))
+      (if (call $win16_is_far_proc (local.get $proc))
+        (then
+          (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $h))
+            (local.get $msg) (local.get $wp) (local.get $lp)
+            (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_BROADCAST))
+          (return)))
+      (call $win16_call32_begin (i32.const 4))
+      (drop (call $wnd_send_message (local.get $h)
+        (call $win16_ctrl_msg32 (local.get $h) (local.get $msg))
+        (call $win16_msg_wparam32 (local.get $msg) (local.get $wp))
+        (call $win16_ctrl_lparam32 (call $ctrl_table_get_class (local.get $h)) (local.get $msg) (local.get $lp))))
+      (call $win16_call32_end)
+      (br $next)))
+    (call $heap_free (local.get $snapshot))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 24)))
+    (call $win16_cont_resume))
+
+  (func $win16_broadcast_start (param $msg i32) (param $wp i32) (param $lp i32)
+    (local $snapshot i32) (local $i i32) (local $n i32) (local $h i32) (local $p i32)
+    (local $sp i32) (local $ret i32)
+    (local.set $snapshot (call $heap_alloc (i32.mul (global.get $MAX_WINDOWS) (i32.const 16))))
+    (if (i32.eqz (local.get $snapshot))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 10)) (return)))
+    (block $done (loop $collect
+      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and (i32.and (i32.ne (local.get $h) (i32.const 0))
+            (i32.eqz (call $wnd_lookup_retired (local.get $h))))
+          (i32.and (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
+            (i32.ne (call $wnd_get_parent (local.get $h)) (i32.const -3))))
+        (then
+          ;; Cross-thread FAR entry needs a task switch; never execute that
+          ;; procedure under the sender's DS/stack. Refuse before any delivery.
+          (if (i32.ne (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id))
+            (then (call $heap_free (local.get $snapshot))
+              (call $crash_unimplemented (i32.const 0))))
+          (local.set $p (call $g2w (i32.add (local.get $snapshot) (i32.mul (local.get $n) (i32.const 16)))))
+          (i32.store (local.get $p) (local.get $h))
+          (i64.store offset=8 (local.get $p) (call $wnd_lookup_generation (local.get $h)))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $collect)))
+    (local.set $ret (call $win16_take_return (i32.const 10)))
+    (call $win16_cont_push (local.get $ret) (i32.const 1))
+    (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (call $gs32 (local.get $sp) (local.get $snapshot))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $n))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 12)) (local.get $msg))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (local.get $wp))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (local.get $lp))
+    (call $win16_broadcast_continue))
 
   ;; USER.111 SendMessage(hWnd, wMsg, wParam, lParam) -> LONG.
   ;;
@@ -12002,6 +12090,8 @@
     (local.set $msg (call $win16_arg16 (i32.const 3)))
     (local.set $wp (call $win16_arg16 (i32.const 2)))
     (local.set $lp (call $win16_arg32 (i32.const 0)))
+    (if (i32.eq (local.get $hwnd16) (i32.const 0xFFFF))
+      (then (call $win16_broadcast_start (local.get $msg) (local.get $wp) (local.get $lp)) (return)))
     (local.set $hwnd (call $win16_h32 (local.get $hwnd16)))
     (local.set $proc (call $wnd_table_get (local.get $hwnd)))
     (if (i32.eq (local.get $msg) (i32.const 0x21))
@@ -13413,7 +13503,8 @@
     (call $handle_PostMessageA (local.get $hwnd) (local.get $msg)
       (local.get $wp) (local.get $lp) (i32.const 0) (i32.const 0))
     (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.ne (i32.load (global.get $reg_base)) (i32.const 0)))
     (call $win16_api_return (i32.const 10)))
 
   ;; Insert-after is an HWND except for the four positioning pseudo-handles.
@@ -19495,6 +19586,8 @@
       (then (call $win16_defer_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_DEFPOS))
       (then (call $win16_defpos_continue) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_BROADCAST))
+      (then (call $win16_broadcast_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_WINDOWPOS))
       (then (call $win16_windowpos_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_UPDATE))
