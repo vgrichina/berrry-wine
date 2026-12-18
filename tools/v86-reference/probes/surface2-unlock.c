@@ -123,8 +123,8 @@ static void run(OBJ *dd,U32 kind,U32 destCaps){
   field(" lockPixels=",(U32)saved);field(" unlockArgument=",(U32)arg);
   /* Keep the native Unlock->BltFast sequence uninterrupted by another DD call. */
   uh=unlock(src,arg);if(uh>=0)srcHeld=0;
-  h=((BLT)dst->v[7])(dst,0,0,src,0,0x10);
-  field(" unlock=",uh);field(" bltFastWait=",h);endline();
+  h=((BLT)dst->v[7])(dst,0,0,src,0,0);
+  field(" unlock=",uh);field(" bltFast=",h);endline();
   emit("DEST_PIXELS");pixels(dst,kind>=6?3:0);endline();
   if(srcHeld){emit("CLEANUP");h=unlock(src,saved);field(" matchingUnlock=",h);endline();srcHeld=h<0;}
 done:

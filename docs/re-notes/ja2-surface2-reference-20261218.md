@@ -5,7 +5,7 @@ JA2 demo's first source-surface Lock succeeds at `0044a65d`: Surface2,
 OFFSCREENPLAIN|SYSTEMMEMORY (`0840`), NULL rectangle, 108-byte descriptor,
 flags zero, returned pixels `7ef60004`. Its Unlock at `0044a6c7` passes
 `074ffdec`, an address containing a zeroed descriptor, and returns
-`80070057`. The retained lock then makes later Blt calls return SURFACEBUSY.
+`80070057`. The retained lock then makes later BltFast calls return SURFACEBUSY.
 Worker 8360 retains the original owning-CPU trace. This identifies the
 argument mismatch; it does not establish a Windows-compatible repair.
 
@@ -24,7 +24,8 @@ pixel-format offset72, caps offset104 and pixel pointer offset36.
 
 Run `DD2REF.EXE` once in a writable real Windows 98 directory without an
 existing `DD2REF.TXT`; it uses CREATE_NEW. Return that report and the DirectX
-and display-driver identity. The report retains raw OS version, DDRAW path
+and display-driver identity. The corrected v3 probe uses BltFast flags zero, matching the newly identified
+original slot7 call; v2 used WAIT and is superseded. The report retains raw OS version, DDRAW path
 and version, actual surface caps/format, Lock/Unlock HRESULTs, the immediate
 BltFast result, pixel readback and matching cleanup. No DirectDraw operation
 is inserted between the tested Unlock and BltFast. Fresh source/destination
@@ -50,5 +51,10 @@ its digest on rebuild.
 The native executable compiles with warnings treated as errors. PE architecture,
 subsystem, and three malformed-report controls pass; the canonical locked full
 build passes. Those checks use synthetic report text, not native behavior.
-No emulator smoke, Wine run or real Windows result is claimed. Native behavior,
+The v3 emulator-only mechanics run completed all sixteen cases on the retained
+canonical 18add module/map: six exact pixel-copy controls and ten rejected
+Unlock/SURFACEBUSY pairs. Guest ExitProcess0 and native0/noLeaks are recorded.
+These observations validate the probe/report path and reproduce the current
+emulator contract; they do not supply a Windows reference. No Wine run or
+real Windows result is claimed. Native behavior,
 a generic emulator repair, tactical gameplay and clean JA2 Quit remain open.
