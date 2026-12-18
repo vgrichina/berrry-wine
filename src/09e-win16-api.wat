@@ -684,7 +684,7 @@
   (func $win16_bridge_scratch_top (param $argc i32) (result i32)
     (local $frame i32)
     (if (i64.eqz (global.get $win16_bridge_frame))
-      (then (return (i32.add (global.get $GUEST_STACK) (global.get $GUEST_STACK_SIZE)))))
+      (then (return (call $win16_standalone_scratch_top (local.get $argc)))))
     (if (i32.or (i32.gt_u (local.get $argc) (i32.const 16127))
                 (i32.eqz (call $win16_bridge_frame_valid (global.get $win16_bridge_frame))))
       (then (unreachable)))
@@ -20004,3 +20004,18 @@
   (func (export "win16_last_ordinal") (result i32) (global.get $win16_last_ordinal))
   (func (export "win16_last_is_name") (result i32) (global.get $win16_last_is_name))
   (func (export "win16_res_len") (result i32) (global.get $win16_res_len))
+
+  ;; Standalone NE tasks execute on sibling CPUs sharing memory. The fixed
+  ;; main stack aliases a four-argument sibling's return slot with _lread's
+  ;; three-argument output count. USER's existing task-owned scratch selector
+  ;; uses only its bottom bytes; put call32 at its top, disjoint from peers.
+  (func $win16_standalone_scratch_top (param $argc i32) (result i32)
+    (if (i32.gt_u (local.get $argc) (i32.const 16127)) (then (unreachable)))
+    (if (i32.eqz (global.get $win16_scratch_seg))
+      (then
+        ;; Publish a distinct selector while holding the loader's allocator
+        ;; lock; siblings can make their first call32 at the same time.
+        (call $lock_acquire (global.get $DLL_LOAD_LOCK))
+        (drop (call $win16_scratch_segment))
+        (call $lock_release (global.get $DLL_LOAD_LOCK))))
+    (i32.add (call $win16_seg_base (global.get $win16_scratch_seg)) (i32.const 0x10000)))
