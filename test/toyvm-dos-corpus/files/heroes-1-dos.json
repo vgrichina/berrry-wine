@@ -1,0 +1,895 @@
+{
+ "schemaVersion": 1,
+ "id": "heroes-1-dos",
+ "gameDir": "test/binaries/candidates/heroes-1/cd/HEROES",
+ "files": [
+  {
+   "path": "ANIM/INTRO02C.SMK",
+   "size": 2167636,
+   "sha256": "b0fe132cb09821b5d4d25ed2b5ddf6ad0e6dc858dc9699b335f875c6e6ee3ed2",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/INTRO02U.SMK",
+   "size": 2648124,
+   "sha256": "8f31b93f6403dd1ea9c4f93c439c0324654393440888526258fe9a0e7a5ea593",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/LOSE1.SMK",
+   "size": 297392,
+   "sha256": "ae62a4816319337e03e1b72635bad7418933a97e45e154b16635efa58c94a3d2",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/NWCLOGO.SMK",
+   "size": 1350112,
+   "sha256": "6dc56b7a53308cb13ba016dbb623bb609b42516e48c7053c830a4d46dc128fbe",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/NWCLOGO1.SMK",
+   "size": 125040,
+   "sha256": "2b294b3963e6181690cce4fdaf58c97cda38b8e6d93838e90f203261f652ef7f",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/WIN01C.SMK",
+   "size": 1802784,
+   "sha256": "c06436fad28d124dca62513c75b69951152f37842653e9ed0f8170bb50e60929",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/WIN01U.SMK",
+   "size": 2320464,
+   "sha256": "060309124b78ce99df45cbfdedebb0731feab7b2c83590548c64c6228ac47e91",
+   "load": "preload"
+  },
+  {
+   "path": "ANIM/WIN02.SMK",
+   "size": 419196,
+   "sha256": "b64ad42bd6c6730001c6f8ea2ea3ad2730f8387621fdf04182c620768cc4bd4a",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/EARTH.SMK",
+   "size": 1529628,
+   "sha256": "cad448a424b22eea4f6ea8acb64472d74d99ab900cd984a5c1b9cca58ee689de",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/INTRO02C.SMK",
+   "size": 2266828,
+   "sha256": "df5fe7527c8703c76a734d512b65907bc515c5db0a9d15dabfa17f7032a428ef",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/INTRO02U.SMK",
+   "size": 2787964,
+   "sha256": "4086dd7fb2db72194754d2ec99d40ddc4e9023529cb46a4239c5086ad4a65081",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/LOSE1.SMK",
+   "size": 297388,
+   "sha256": "fd2c2747618968aebcbe171fe7a8b1f97c785931a5e1ab3ccab436e397580d13",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/NWCLOGO.SMK",
+   "size": 1361752,
+   "sha256": "dcaf53dcfc7406e0016e07aba6daf55751f1ec0fce534a881d5d6f3c40576ba3",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/NWCLOGO1.SMK",
+   "size": 125012,
+   "sha256": "52cc05b2d77bf8d0e805db10969d920e02c683e8043c1121119f536b3f5b0bbb",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/WIN01C.SMK",
+   "size": 1890092,
+   "sha256": "4e4772b390f22cc94702e02fa2774046cd7cd9d815150ea5ff9cf87a870998e1",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/WIN01U.SMK",
+   "size": 2451476,
+   "sha256": "d17d66133c3aff7286e0949d03f4fbbb916d2e8a6ece14695da651d715ffff4f",
+   "load": "preload"
+  },
+  {
+   "path": "DANIM/WIN02.SMK",
+   "size": 474220,
+   "sha256": "644feb56ce30571fdeaae02ae471f83f4c819918d7b1a8aa28b869171b185a32",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/CAMPAIGN.HS",
+   "size": 870,
+   "sha256": "fb5953ceab4f69f5002eb18f5c5240431caa4728d8598f50fc672c590312487c",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/HEROES.AGG",
+   "size": 21672448,
+   "sha256": "961f888a8cf53ec925c1a3cf746bfed68ea8c7fb407bd0741d5fb7ef12cb4af5",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/NETLODR.DAT",
+   "size": 3469,
+   "sha256": "086abfdb0e91de844783de698c9dcc16396ce08a7762c628627cb2e771f48006",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/ORIGDATA.BIN",
+   "size": 62111,
+   "sha256": "b7df280065e180506f0b6ec7dcf8749d477710d8058bec4298d4dc0c6536ba44",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/REMOTE.GAM",
+   "size": 77663,
+   "sha256": "6de96ee8cf14fcc42a5cf8a5d0821db2f4baf1cc30d8a529f1d56b3eab28c81f",
+   "load": "preload"
+  },
+  {
+   "path": "DATA/STANDARD.HS",
+   "size": 870,
+   "sha256": "cb6434f53724e523917554e89807314300dd59ec38275b1646b3883d71f90b60",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/ADRV688.DIG",
+   "size": 11278,
+   "sha256": "294a7de77d88a7f38f58b32fc7166ced87a4c44e6c9be760f78b1724744d7161",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/CAMPAIGN.HS",
+   "size": 870,
+   "sha256": "fb5953ceab4f69f5002eb18f5c5240431caa4728d8598f50fc672c590312487c",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/HEROES.AGG",
+   "size": 19945814,
+   "sha256": "10f8c29aac3aac235c02de8cc0f8568e2be30ed785ccd0ca92fd570a8046017a",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/JAMMER.DIG",
+   "size": 3219,
+   "sha256": "cca38c28eabe00b88e4bddd627fa68a68b2559029098b777129ca00201831a9c",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/NETLODR.DAT",
+   "size": 3469,
+   "sha256": "086abfdb0e91de844783de698c9dcc16396ce08a7762c628627cb2e771f48006",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/ORIGDATA.BIN",
+   "size": 62111,
+   "sha256": "b7df280065e180506f0b6ec7dcf8749d477710d8058bec4298d4dc0c6536ba44",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/PROAUDIO.DIG",
+   "size": 2127,
+   "sha256": "63cc6ba6c0bebf80ebb073cfbef2b0de1ce508d006a94180095a0223ac4bb33c",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/RAP10.DIG",
+   "size": 2849,
+   "sha256": "d4e03dd5313e02291df43d41be2d289f7006a30ed24a195d8e872518999566bf",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/SB16.DIG",
+   "size": 2836,
+   "sha256": "c8a1e7a0e14c8b696e665520e338711e4c20cc3bb4733f83527add41dd6f6b38",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/SBLASTER.DIG",
+   "size": 2914,
+   "sha256": "16bf4c0911f6ac6591ebf57eea77c209b22a4033e42b764b01708f4538ee4381",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/SBPRO.DIG",
+   "size": 2763,
+   "sha256": "250c3afdb960a8b3c6fb268e7e610db4a2a43f626c0e1ddee7ff952150a94dae",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/SNDSCAPE.DIG",
+   "size": 4171,
+   "sha256": "a1459763f2fdcb1ada4f9fc6d28c9ea33077c00dad91b5809ee899f5a1b6c05c",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/SNDSYS.DIG",
+   "size": 3328,
+   "sha256": "9136ab36e22a6bf3140180a4e8cabe025fd678f3e30338bb90209c1921834196",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/STANDARD.HS",
+   "size": 870,
+   "sha256": "cb6434f53724e523917554e89807314300dd59ec38275b1646b3883d71f90b60",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/ULTRA.DIG",
+   "size": 9478,
+   "sha256": "4e63a94e272f37907910cc2a73120d2d21f3651a66bd06fcac7e80c93af55478",
+   "load": "preload"
+  },
+  {
+   "path": "DDATA/UMID.DIG",
+   "size": 2301,
+   "sha256": "64f67253d8593f05be48a78d3af9a71a481db66833b5e0ad1dac64c703751ac3",
+   "load": "preload"
+  },
+  {
+   "path": "EDITORW.EXE",
+   "size": 314368,
+   "sha256": "99df6c1e8f2563129fadccc268ce0b46a8baec85ea3f7eefe670daec61dcb644",
+   "load": "preload"
+  },
+  {
+   "path": "GAMES/TUTORIAL.GM1",
+   "size": 77663,
+   "sha256": "f30180cd196a6ac2806a94571bb7e5c8878fdc630a80abadf8e39f2929ee8b26",
+   "load": "preload"
+  },
+  {
+   "path": "HELP/HEROES.CNT",
+   "size": 1581,
+   "sha256": "b979fcbf4f61167591dc6abfe4262cceeac55b92c90bbad565be76d67ba1bd29",
+   "load": "preload"
+  },
+  {
+   "path": "HELP/HEROES.HLP",
+   "size": 70531,
+   "sha256": "e97696a9486f2fb884650f633ebb9397d9744577dadd167393cdd2f0f8f6950e",
+   "load": "preload"
+  },
+  {
+   "path": "HELP/KB.CNT",
+   "size": 967,
+   "sha256": "e68315092eba591e437bbe4dcdd1d4bee7084a174d04b527835c5fff79aa5a83",
+   "load": "preload"
+  },
+  {
+   "path": "HELP/KB.HLP",
+   "size": 51502,
+   "sha256": "de108b890953b6f7e1cb6b3728767c6ce0f4fb6905e44175256bf6f3a4f3dc8e",
+   "load": "preload"
+  },
+  {
+   "path": "HEROES.EXE",
+   "size": 1218569,
+   "sha256": "0518cde12e536158263201d405601bec5ed5cb806bb1e6a29f8d07df67d58b51",
+   "load": "preload"
+  },
+  {
+   "path": "HEROESW.EXE",
+   "size": 726016,
+   "sha256": "2de85b097b2f7fd538b053619cf7c60ad21394c86b89ffe7587eb252430f45fe",
+   "load": "preload"
+  },
+  {
+   "path": "INSTALL.EXE",
+   "size": 496647,
+   "sha256": "039060aa8812cb70c2b8fed8483d5cdce9a767c4eba27a31c2b0beacd5c55112",
+   "load": "preload"
+  },
+  {
+   "path": "KB/256.CC",
+   "size": 281550,
+   "sha256": "db98fdf4859078315c40b50c993b758f96fcf3ed656c2128b1c68e00eab818fa",
+   "load": "preload"
+  },
+  {
+   "path": "KB/416.CC",
+   "size": 340961,
+   "sha256": "3d5ba4235dbe80f5c76480b36a2bcf6bb5334a67c60ee8079da13a6cebe64c9e",
+   "load": "preload"
+  },
+  {
+   "path": "KB/KB.EXE",
+   "size": 113718,
+   "sha256": "5e72b627c1e3645fd68e87a74882b3ee4630fc9b01e1d8f598abcc7c60a35d1e",
+   "load": "preload"
+  },
+  {
+   "path": "KB/KB.PIF",
+   "size": 967,
+   "sha256": "22224dcd5da0fa2186924778756b0cbe23630ab000c38affc4eae524878a3dc6",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/AES31000.MAP",
+   "size": 59984,
+   "sha256": "53d8bc2e48924f50ae0c6eacfb4e0bf4de3b162494f1db97ff311cce94de895a",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/BEM20234.MAP",
+   "size": 59540,
+   "sha256": "885961be7b09be6ff0b452fd602c52113ee69b2bfdeab928ab77eb5ec219aaa3",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP1.CMP",
+   "size": 58176,
+   "sha256": "79941b040478a0609dc20c5051d28d679b639475d0af00e7e796cdc66c7602e2",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP2.CMP",
+   "size": 61062,
+   "sha256": "175d86d14fd7ebb8b53865774cb18d8c39540a595eaf77fac211b430d49f1eba",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP3.CMP",
+   "size": 58086,
+   "sha256": "7f9e69d5b8d384f9f655613cb72debf1cfd0984c8c3ba9ffeeee440aad62eca1",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP4.CMP",
+   "size": 57510,
+   "sha256": "6a52cd9fa95629f6a2be012bd9121f808852d520479749cf267ebb3ded150c0b",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP5.CMP",
+   "size": 59400,
+   "sha256": "6dc4f4792916133f14534b8e95a97a81e868f7b4838fc43da5a3ab61787cd461",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP6.CMP",
+   "size": 58882,
+   "sha256": "2df3d6f8c746682023d95a29f0f27aacb3e8cf1d58a17541a1d06fd178c5525f",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP7.CMP",
+   "size": 60525,
+   "sha256": "916e0b9ee6a28b2880db0770c48e0f876ca0b93dafe9b33c6c7a08e2176d6d09",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP8.CMP",
+   "size": 60224,
+   "sha256": "27dff2b0dcde104316dac8c7fc14fe49303bb032645d972321ad5556da93bfde",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CAMP9.CMP",
+   "size": 58028,
+   "sha256": "fb45454378695cab9bb3433476a7819fccb61196a6a050ec22ef266b5ed65deb",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/CNM51234.MAP",
+   "size": 60280,
+   "sha256": "b41d5aad9f86da4eaca35a558df01671fb7de9a884937976cb1ad879de37cf94",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/DNL31234.MAP",
+   "size": 60206,
+   "sha256": "bcb09072499d9c8558962cf7632737aaa3ffe29f1ed22acf5e92fee2ac9a238d",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/ENS11234.MAP",
+   "size": 58652,
+   "sha256": "dc094c346eeaadbc6843a59e498d1b4917658259c201cae31751dede288065c0",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/FEL60234.MAP",
+   "size": 59540,
+   "sha256": "7e43707a9d18991b49bbba93513e53dbe3cdd30416a92d62ce969aa07fae1772",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/GHM41000.MAP",
+   "size": 59540,
+   "sha256": "8c064be680b86e24ced7a46105824fc18cc46146bcc9e5bbc8ee3227f61de666",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/HNM11234.MAP",
+   "size": 58948,
+   "sha256": "dbee60c92cd0f7ea8afae32aef1e95f50a241734f06f9a8da2d4b4f178896986",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/INM61234.MAP",
+   "size": 60132,
+   "sha256": "6050aa6eb16a8e89cd3e2f568e0bf4165d5f3ae3e1e7adcfdeb06ddf14d4b6c7",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/JEM70234.MAP",
+   "size": 59688,
+   "sha256": "a22ea0b788223eaaaf85ee7c9ff38cc54d7e4fc31094c8218e272306bc8cbbfc",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/KNS21234.MAP",
+   "size": 59614,
+   "sha256": "cde353b0f59533fd5c67652731a6fa5a456c0ef2c3432aab85de09a27ed175fc",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/LNS41234.MAP",
+   "size": 59318,
+   "sha256": "171b07023bd2c761975044f68b9fab05937714dedaf31065baffa9825f32fe00",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/MIS71200.MAP",
+   "size": 59096,
+   "sha256": "2d4b7649c2bb144a22c06cae42086bd2d2001994d42ea06d9750cf86a9393467",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/NHL51000.MAP",
+   "size": 60892,
+   "sha256": "ad7cecd7a00d768fb8d5231bfec49ab4e98c1438f7b721f5cf1659c1dc99abc5",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/ONL71234.MAP",
+   "size": 59762,
+   "sha256": "d86703f6153c7312ac569c66ee10937769a09004ee2a32570dd7ebee0c675807",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/PNM31234.MAP",
+   "size": 59614,
+   "sha256": "72f068e6b87e487932dd41ed636a2d33d97c85b8d7b1fecbd99897a325b562ab",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/QNL11234.MAP",
+   "size": 60206,
+   "sha256": "b116fb859d73bb282c931f6f7abac354129d0d185c81a05222756a249c3fe3d5",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/RNL41234.MAP",
+   "size": 59688,
+   "sha256": "261321eac9c9122afd32f494dde9863c438060b32a6f8e0b5375da82dd877e00",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/SEL21234.MAP",
+   "size": 61168,
+   "sha256": "21b7f35250b6f7749ee3287b31a2a9e37e6a067bef8974431d022e8958d062d3",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/THS51000.MAP",
+   "size": 59614,
+   "sha256": "f6c52c68f2141651b9fb48b7e7dec2519d8f0fc01aee6d13611e6ca7dff3a0cb",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/UHS61200.MAP",
+   "size": 60280,
+   "sha256": "aff78c9e028bd4be18a4fa2bbef84f536b2df1d305d79b79499c841d9b646d1a",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95A1234.MAP",
+   "size": 80426,
+   "sha256": "f18e55b153b8a013c4e38dc05b0cb33a9c34c9575b7f39e135b74348cf0ed6f1",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95B1234.MAP",
+   "size": 79908,
+   "sha256": "722dbe8036c3a2b374843fbbec03372c1526f41e074b95320c553fc891684bbf",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95C1234.MAP",
+   "size": 86124,
+   "sha256": "9fb1f8b322e50ee71a837decb8433712fd7211e744049175282ea3090ca5f131",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95D1234.MAP",
+   "size": 80722,
+   "sha256": "206c33c40a80d88e2001ad729abc923354a6543ac1e2f69ef9fb70968b5071bc",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95E1000.MAP",
+   "size": 82257,
+   "sha256": "bccd36b32d5f45f2afaa921f462e53c32db87b52e0acec743bdd3357c15e423f",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95F1234.MAP",
+   "size": 83608,
+   "sha256": "941b850ce8e570910cdf44ce8d5dddd8af3c1c9643562b522bf4a8c2d3db0180",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95G1234.MAP",
+   "size": 80836,
+   "sha256": "9bc13172b445ebee2cb3baef8ccb327237e368f95c2a605b6ad26acb55d5de61",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95H1234.MAP",
+   "size": 80574,
+   "sha256": "58bbaeeb64a5114392f3f8e7fbc7cbd38ef424f1237fd73e89bc2c8c758072cf",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95I1234.MAP",
+   "size": 79982,
+   "sha256": "492788f944e5a5434c4244b5f93b2887c5e8b6782f828206563a61dec5912ec5",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95J1234.MAP",
+   "size": 79908,
+   "sha256": "1b755a5d6c660ca23dfc86d76fb6fa5971cb0582257080287dfb00c1227164eb",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95K1234.MAP",
+   "size": 81832,
+   "sha256": "9d185c6e97ba56a6bb8bc6d125d49ec3051f3fb9fbe4e94beff453140aff373f",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95L1234.MAP",
+   "size": 80426,
+   "sha256": "50e76dc396bcd282210625a1fb7de59832f8deefb5002da884991dfafd835a74",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95M1234.MAP",
+   "size": 80944,
+   "sha256": "bfec42dfeeec9499472c5250e9706793491f96b98cdb0faeeb85e782c9d12528",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95N1234.MAP",
+   "size": 80056,
+   "sha256": "56a1cfed3950d36513c3ce446ccc4bb5d0e1658c8f5f95046ca87261f1af9d15",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95O1234.MAP",
+   "size": 81462,
+   "sha256": "100fa0356da309637d15f1328478d1bb4b740ab93135b714573756a223902581",
+   "load": "preload"
+  },
+  {
+   "path": "MAPS/W95P1234.MAP",
+   "size": 84718,
+   "sha256": "8395d2495ff6016b2c6acc098688a188fd48d0cd069a2b10508d0783e552a10a",
+   "load": "preload"
+  },
+  {
+   "path": "README.TXT",
+   "size": 13927,
+   "sha256": "a3345d09000521b9910fac255738997d77cb03e42d5a752d19e6773839f5c89c",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES00.82M",
+   "size": 3427092,
+   "sha256": "1b6d34d5eed60c2f4c4772686a721e3ff8024ec48ff4a78704c20e4076433203",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES01.82M",
+   "size": 2584368,
+   "sha256": "1eb8ec020092536758ffd4f748815b8b512cebe18cbb655abf4133c8c8c030b0",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES02.82M",
+   "size": 3575706,
+   "sha256": "7b3ae29c80afe6312f83488656ada30a4f45ad7ed809162c9e228f71940a732b",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES03.82M",
+   "size": 3440502,
+   "sha256": "10547ebd5f54864590c287856c131d63d043d29cec01ad603ad625d06edd696d",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES04.82M",
+   "size": 2744260,
+   "sha256": "527edcf0c4db6d159329f315b4dbd75b4bb1db4174201c4d57eb2dc093d206bc",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES05.82M",
+   "size": 2399714,
+   "sha256": "acd07937ec60155668c4c5c1323b02be949455865d8f0d3cc59f7339a9c3c430",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES06.82M",
+   "size": 2584368,
+   "sha256": "c8d2dd96ad922806fd6567462475f15c573b7ad1bacd335cb86c14886084780f",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES07.82M",
+   "size": 97788,
+   "sha256": "12c5c84975253341d9145f469bd50190974f400ff807a57bfa8d0ee61a708b4b",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES08.82M",
+   "size": 107264,
+   "sha256": "1a7635b9852ebc94bc261c1ec08bcaf8e2a1c00bfc687b5b5e9150735576a53f",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES09.82M",
+   "size": 89564,
+   "sha256": "423b799bb03d47c86b977c9111edcf3af6a661ddf3255586037d37742489d256",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES10.82M",
+   "size": 122368,
+   "sha256": "204888acd0241094c6f0ee1c13958c8edc41af0f7cc85618034012edfb57db13",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES11.82M",
+   "size": 105472,
+   "sha256": "51edebdf0cca9dcd2dad479b36fe534285039e2ef5013dd4fe9f5cdad295a975",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES12.82M",
+   "size": 164774,
+   "sha256": "0ecadcd4c851d0e67f948b95621c98a7f3fd38bc310d0dc7e0ac11c8a63c2369",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES13.82M",
+   "size": 188980,
+   "sha256": "686913c1657001074245d1e3a25c0379de57849c576501c388b62f136c315f7b",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES14.82M",
+   "size": 119298,
+   "sha256": "d17626c3b5ec3676af4e3148e37e0a6a11d9d170af399e5bb3517fa17ec13ab2",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES15.82M",
+   "size": 113796,
+   "sha256": "94bf1f858a5a2b96700281e60adc8aa80f288a254ec9f6033a826f23c5a499c4",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES16.82M",
+   "size": 51470,
+   "sha256": "96c6f29bb9412d3e5f17189c8743a14e10c64dd562281ddeab77150b5c6fc45a",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES17.82M",
+   "size": 131072,
+   "sha256": "be241bac4244d07418ffbcab4501ce30db3596acd8de8a501c2d5a3b8f6803b1",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES18.82M",
+   "size": 13848,
+   "sha256": "f0f836ef3d6cbab64fba5e566ee7e376959712c002d8c5d29eeca9502666ead7",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES19.82M",
+   "size": 109136,
+   "sha256": "6a91d4ebf7c856823e0194a98cbf80eb03649a16f9b03793c9acf39e5f3ebc3a",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES20.82M",
+   "size": 93456,
+   "sha256": "be13160f3dee303a7459a6b9ea72bd42eaf798e211b2b9e6de17132c50e54860",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES21.82M",
+   "size": 54610,
+   "sha256": "7489e9fdc8ce2c7a1efd55763cc5156ddb254e4df13bbaaf295bc6552c13f8f3",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES22.82M",
+   "size": 39728,
+   "sha256": "e0f99c9f6433b18c82381e65d5e6f6129d9fe60a14eaae28e4a9d47ca57504e3",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES23.82M",
+   "size": 42556,
+   "sha256": "dd5edb5ad0de0add32e8664d15abaf100e33d5a7438059833123f32dc57f44d5",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES24.82M",
+   "size": 44608,
+   "sha256": "71f69e255de837e04d67d7307689f7edbfe9742671c833e7e5744dc0d56f980e",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES25.82M",
+   "size": 54913,
+   "sha256": "df9653bf93dbb89ea156724c59a9e7146778f1146add45a6e2836eece0c7f8df",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES26.82M",
+   "size": 75778,
+   "sha256": "cd128b9a8dc18ab31662fd40770623d8d29103d5a866c310f48f5acc9b23176d",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES27.82M",
+   "size": 90270,
+   "sha256": "d87bcba9f19da958cf206208102f6acd5dcc2f01a384e575a09c6c07d801bf51",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES28.82M",
+   "size": 171008,
+   "sha256": "5edb76fbf6e4369caf0c0ba5cf9548e86d3ce8b0f33851a135fe97e34851316b",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES29.82M",
+   "size": 4298880,
+   "sha256": "ed3a198dd9dfdd7416bcde0d2ecffdadc73777874ec0ed1823e806df43177c9b",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES30.82M",
+   "size": 5922818,
+   "sha256": "937be4e71263baaab84aa18cf4310cd3db67d7b927a67031230ec9eb0e7454a0",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES31.82M",
+   "size": 4942146,
+   "sha256": "3797dd16d47d2e59a98b43a211dd3cb5de2da52d8a0b399fb35f70c30e7faaa7",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES32.82M",
+   "size": 5863424,
+   "sha256": "e51a8ab5a669bbd304a6b07901ae7d8b658604dd8acc30d032c89d4fa0dfd2eb",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES40.82M",
+   "size": 3628356,
+   "sha256": "fed525b62c54a7aaa2087a77005090ef7f65dcc4d1050963b1d896d5284974cb",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES41.82M",
+   "size": 2315132,
+   "sha256": "0d135f4bcdbca945b6e31260335a65e7e69e97d6f9e4f2ea1ff3f5fe9b1130ac",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES42.82M",
+   "size": 2632018,
+   "sha256": "23e3b6306d96700ffa0a5b16d438401dc405c9a37a27acadb93a76f1bce6fb64",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES43.82M",
+   "size": 268000,
+   "sha256": "cd8b22c389b1dd12b937a098860890c0ebedd6bb18742a94ad62d50f26143e27",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES44.82M",
+   "size": 412336,
+   "sha256": "e9bb0481f2695c8f2985c172072a938045334e631c339ad5ed011d384ea5439f",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES45.82M",
+   "size": 412336,
+   "sha256": "50a0f6d6e5a1bbf953b87caa372adaf967d4a9d77b59a5a05fc81c2cfa7e570e",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES46.82M",
+   "size": 233450,
+   "sha256": "b49ea103ff6d18ab6690af223541fa0503f096dae8ae6a8724e84a67b8b0bbd3",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES47.82M",
+   "size": 208609,
+   "sha256": "db5db041cedecc6f90004406d18b70a3428cef4b0025201d258eb26fcec0ec7d",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES48.82M",
+   "size": 1875712,
+   "sha256": "77c173906c17fb6760be107904f5f8d5e6aa7af4476358ebb3b52d8875c2e80e",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES49.82M",
+   "size": 1385472,
+   "sha256": "8dfe88935c13fc6a307c7655080781ce4a19eeeccbd040ad7d878a6b4ec2bfc6",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES50.82M",
+   "size": 83710,
+   "sha256": "97f18e4247afb04d54120e19cba4541b1763b6bf6d7f7eba952bde4eab2c96c3",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES51.82M",
+   "size": 77566,
+   "sha256": "2291d38c38350c3a588758d6d52285f2d8c1f4cda5a253f3835653caee66c41d",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES52.82M",
+   "size": 18814,
+   "sha256": "e131573cce99a93f6f8423e74492f90d7523d2ccb0df788340de33b2616aed6c",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES53.82M",
+   "size": 3157630,
+   "sha256": "9e17dd16bbccd0c2aaa83cee5dd29d156e4408df27f30de45004574fc295bb93",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES54.82M",
+   "size": 1339390,
+   "sha256": "c4a1e44ceee1d3b7049e1e79d5a8ada0a179e567c42219f69b8ee2de73b66fe0",
+   "load": "preload"
+  },
+  {
+   "path": "SOUND/HEROES99.82M",
+   "size": 1464320,
+   "sha256": "7cb9bbed71f42b59402b12a76a090181d78ea638af829017f7b186816b7fd5f0",
+   "load": "preload"
+  }
+ ]
+}

@@ -1521,6 +1521,631 @@
     "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
    },
    "fileList": "test/toyvm-dos-corpus/files/imperium-galactica.json"
+  },
+  {
+   "id": "might-magic-1",
+   "title": "Might and Magic I: The Secret of the Inner Sanctum",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM1/MM1",
+   "entry": {
+    "program": "MM.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics MM1/LAUNCHER.BAT, branch :mm1. Run GRAPHSET first for GACARD.DTA.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 73,
+    "bytes": 513889,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "WALLPIX.DTA",
+      "size": 123059
+     },
+     {
+      "path": "MM.EXE",
+      "size": 119264
+     },
+     {
+      "path": "MONPIX.DTA",
+      "size": 81872
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "MM.EXE",
+     "bytes": 119264,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "GRAPHSET.EXE",
+     "bytes": 2512,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 73,
+    "preloadBytes": 513889,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-1.json"
+  },
+  {
+   "id": "might-magic-2",
+   "title": "Might and Magic II: Gates to Another World",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM2/MM2",
+   "entry": {
+    "program": "MM2.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics MM2/LAUNCHER.BAT, branch :mm2. Direct launch.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 94,
+    "bytes": 906677,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "MONSTERS.16",
+      "size": 168257
+     },
+     {
+      "path": "MONSTERS.4",
+      "size": 124291
+     },
+     {
+      "path": "MM2.EXE",
+      "size": 77824
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "MM2.EXE",
+     "bytes": 77824,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 94,
+    "preloadBytes": 906677,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-2.json"
+  },
+  {
+   "id": "might-magic-3",
+   "title": "Might and Magic III: Isles of Terra",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM3/MM3",
+   "entry": {
+    "program": "Mm3.com",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics MM3/LAUNCHER.BAT, branch :mm3. Run Install first to generate the configuration.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 4,
+    "bytes": 3732847,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "MM3.CC",
+      "size": 3430389
+     },
+     {
+      "path": "MM3.EXE",
+      "size": 280032
+     },
+     {
+      "path": "Install.exe",
+      "size": 21650
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "Mm3.com",
+     "bytes": 776,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "MM3.EXE",
+     "bytes": 280032,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "Install.exe",
+     "bytes": 21650,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 4,
+    "preloadBytes": 3732847,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-3.json"
+  },
+  {
+   "id": "might-magic-4",
+   "title": "Might and Magic IV: Clouds of Xeen",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM4/Xeen",
+   "entry": {
+    "program": "XEEN.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics MM4/LAUNCHER.BAT, branch :mm4. Run Install first to generate the configuration.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 4,
+    "bytes": 13648786,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "XEEN.CC",
+      "size": 13435646
+     },
+     {
+      "path": "XEEN.DAT",
+      "size": 155414
+     },
+     {
+      "path": "XEEN.EXE",
+      "size": 38225
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "XEEN.EXE",
+     "bytes": 38225,
+     "mode": "real",
+     "extender": null,
+     "packers": [
+      "pklite"
+     ],
+     "newHeader": null
+    },
+    {
+     "name": "Install.exe",
+     "bytes": 19501,
+     "mode": "real",
+     "extender": null,
+     "packers": [
+      "pklite"
+     ],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 4,
+    "preloadBytes": 13648786,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-4.json"
+  },
+  {
+   "id": "might-magic-5",
+   "title": "Might and Magic V: Darkside of Xeen",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM5/Xeen",
+   "entry": {
+    "program": "XEEN.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics MM5/LAUNCHER.BAT, branch :mm5. Run Install first to generate the configuration.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 5,
+    "bytes": 20433363,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "DARK.CC",
+      "size": 11217676
+     },
+     {
+      "path": "INTRO.CC",
+      "size": 8986211
+     },
+     {
+      "path": "XEEN.DAT",
+      "size": 153919
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "XEEN.EXE",
+     "bytes": 53681,
+     "mode": "real",
+     "extender": null,
+     "packers": [
+      "pklite"
+     ],
+     "newHeader": null
+    },
+    {
+     "name": "Install.exe",
+     "bytes": 21876,
+     "mode": "real",
+     "extender": null,
+     "packers": [
+      "pklite"
+     ],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 5,
+    "preloadBytes": 20433363,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-5.json"
+  },
+  {
+   "id": "might-magic-swords",
+   "title": "Might and Magic: Swords of Xeen",
+   "candidateId": "might-magic-classics",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/might-magic-classics/groups/Swords/SWORDS",
+   "entry": {
+    "program": "SWORDS.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "Classics Swords/LAUNCHER.BAT, branch :swords. Run Install first to generate the configuration.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 5,
+    "bytes": 14223168,
+    "excluded": {},
+    "largest": [
+     {
+      "path": "SWRD.CC",
+      "size": 13026924
+     },
+     {
+      "path": "XEEN.DAT",
+      "size": 619778
+     },
+     {
+      "path": "SWRD.CUR",
+      "size": 242048
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "SWORDS.EXE",
+     "bytes": 231852,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "Install.exe",
+     "bytes": 102566,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "untested",
+    "verdict": "No static blocker found, but it has never been run on ToyVM. Untested; not a claim that it works.",
+    "blockers": [],
+    "cautions": [
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 0,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 5,
+    "preloadBytes": 14223168,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/might-magic-swords.json"
+  },
+  {
+   "id": "heroes-1-dos",
+   "title": "Heroes of Might and Magic: A Strategic Quest (DOS)",
+   "candidateId": "heroes-1",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/heroes-1/cd/HEROES",
+   "entry": {
+    "program": "HEROES.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "HEROES/HEROES.EXE on the original CD. HEROESW.EXE is the separate Windows build.",
+   "notes": "docs/re-notes/might-magic-corpus.md",
+   "payload": {
+    "present": true,
+    "files": 148,
+    "bytes": 136371228,
+    "excluded": {
+     "/\\.dll$/i": 3
+    },
+    "largest": [
+     {
+      "path": "DATA/HEROES.AGG",
+      "size": 21672448
+     },
+     {
+      "path": "DDATA/HEROES.AGG",
+      "size": 19945814
+     },
+     {
+      "path": "SOUND/HEROES30.82M",
+      "size": 5922818
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "HEROES.EXE",
+     "bytes": 1218569,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "dos4gw",
+      "binding": "bound",
+      "stubOffset": 604
+     },
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "INSTALL.EXE",
+     "bytes": 496647,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "dos4gw",
+      "binding": "bound",
+      "stubOffset": 604
+     },
+     "packers": [],
+     "newHeader": null
+    }
+   ],
+   "toyvm": {
+    "status": "blocked",
+    "verdict": "Not expected to run on ToyVM: extender, flat-fs-collision. Not attempted.",
+    "blockers": [
+     {
+      "id": "extender",
+      "text": "HEROES.EXE is a 32-bit program behind DOS/4GW (bound). This title requires an extender route that static scanning cannot qualify; consult title-specific reviewed evidence.",
+      "facts": [
+       "no-dpmi",
+       "no-vcpi",
+       "paging",
+       "extenders-run",
+       "pm-dos-16bit"
+      ]
+     },
+     {
+      "id": "flat-fs-collision",
+      "text": "13 file names exist in more than one directory (e.g. CAMPAIGN.HS, HEROES.AGG, INTRO02C.SMK); ToyVM's single flat directory cannot hold both copies.",
+      "facts": [
+       "flat-fs"
+      ]
+     }
+    ],
+    "cautions": [
+     {
+      "id": "preload-size",
+      "text": "All 130 MB would have to download before boot and stay in memory: ToyVM cannot fetch a file on demand.",
+      "facts": [
+       "sync-reads"
+      ]
+     },
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 143,
+     "collisions": [
+      "CAMPAIGN.HS",
+      "HEROES.AGG",
+      "INTRO02C.SMK",
+      "INTRO02U.SMK",
+      "LOSE1.SMK",
+      "NETLODR.DAT",
+      "NWCLOGO.SMK",
+      "NWCLOGO1.SMK",
+      "ORIGDATA.BIN",
+      "STANDARD.HS",
+      "WIN01C.SMK",
+      "WIN01U.SMK",
+      "WIN02.SMK"
+     ],
+     "collisionCount": 13
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 148,
+    "preloadBytes": 136371228,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/heroes-1-dos.json"
   }
  ]
 }

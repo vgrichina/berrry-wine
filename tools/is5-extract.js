@@ -163,10 +163,22 @@ function compressedBytes(file, volumes) {
   const vol = volumes[v];
   const next = volumes[v + 1];
   if ((file.flags & FILE_SPLIT) && file.index === vol.lastIndex && next && next.firstIndex === file.index) {
-    return Buffer.concat([
-      vol.buf.subarray(vol.lastOffset, vol.lastOffset + vol.lastCompressed),
-      next.buf.subarray(next.firstOffset, next.firstOffset + next.firstCompressed),
-    ]);
+    const parts = [vol.buf.subarray(vol.lastOffset, vol.lastOffset + vol.lastCompressed)];
+    // An intermediate volume holding only this file uses the last descriptor.
+    // The first descriptor on that volume can be entirely zero.
+    for (let i = v + 1; i < volumes.length; i++) {
+      const part = volumes[i];
+      if (part.firstIndex !== file.index) break;
+      if (part.lastIndex === file.index && !part.firstCompressed) {
+        parts.push(part.buf.subarray(part.lastOffset, part.lastOffset + part.lastCompressed));
+      } else {
+        parts.push(part.buf.subarray(part.firstOffset, part.firstOffset + part.firstCompressed));
+        break;
+      }
+    }
+    const bytes = Buffer.concat(parts);
+    if (bytes.length !== file.compressed) throw new Error(`${file.name}: incomplete split cabinet file`);
+    return bytes;
   }
   return vol.buf.subarray(file.dataOffset, file.dataOffset + file.compressed);
 }
