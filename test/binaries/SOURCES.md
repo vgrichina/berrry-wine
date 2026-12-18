@@ -1294,6 +1294,17 @@ See `docs/re-notes/moto-racer-original-8296-20261218.md`. No installation,
 solo racing, normal Quit, global app registration or performance readiness is
 claimed.
 
+Moto broadcast follow-up (8320): the actual first foreign recipient is the
+SETUP task's HWND 00010001/thread 1, native DIALOG marker FFFF0004 retaining
+Win16 FAR DLGPROC 000f:3684; next qualifying HWND 00010009 has FAR WNDPROC
+000f:0096. Fresh normal Chrome still stops at preparation 81%. Genuine
+loader-created two-task NE controls prove ordinary foreign FAR delivery but
+expose missing receiver DLGPROC entry, delayed identity transport and failure
+segment cleanup. No production repair or fixed-PASS is claimed. Reuse the
+same RAR and 16 original setup members; see
+`docs/re-notes/moto-racer-broadcast-8320-20261218.md`. Installation/racing/Quit
+and performance readiness remain unverified.
+
 ## Jagged Alliance 2 original English demo (December 18, 2026)
 
 Reuse the single verified `scratch/runs/ja2-original-8328-20261218/ja2demo.zip`.
