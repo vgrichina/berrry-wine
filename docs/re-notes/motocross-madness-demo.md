@@ -410,3 +410,13 @@ Perf-suite workload `mcm` (the trial race, window 150000..185000,
 but changed no µop decision (872 installs, 9,484,097 enters in both arms) and
 cost +0.3–0.4% instructions:u (null band 0.38%). The folds are deleted.
 Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.
+
+## Original-media preflight, 2026-12-18 (8536)
+
+Current registered media is absent: 0/311 paths present. Microsoft returned
+404, ModDB's download returned 403, and another mirror supplied only a truncated
+8 MiB installer. No original scope started; current throttle, steering, normal
+Quit and renderer responsiveness remain untested. Missing media is not a
+regression. See [the dated preflight and recovery note](motocross-madness-race-8536-20261218.md)
+and its UNREADY perf preparation. Historical forward-driving evidence retains
+its original scope.
