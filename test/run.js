@@ -4903,7 +4903,9 @@ async function main() {
     }
     if (!guestExe) {
       console.log(`[spawn] CreateProcess "${cmd}": ${name} is not in the VFS`);
-      if (CHILD_TRANSPORT === 'memory') throw new Error('memory child executable not found: ' + name);
+      // Missing optional programs are ordinary launch failures in either
+      // transport. Let the existing shell path report ERROR_FILE_NOT_FOUND
+      // to the guest rather than aborting this process and losing its VFS.
       return 0;
     }
     const os = require('os');
