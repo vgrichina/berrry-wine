@@ -60,3 +60,26 @@ records checks and source hashes; the relevant excluded peer diff and the owned
 documentation patch establish recovery from Git without a source-tree copy.
 `result.json` is written last. No emulator/game process or benchmark box was
 created: box ID/state/expiry/stop receipt are all null.
+
+## 2026-12-18: separating only the direct export is insufficient
+
+A later coordinator source audit at `bc0c4c770` checked whether the direct
+diagnostic `uop_run` export could retain fullword dispatch while ordinary
+threaded entries used byte dispatch. There is another relevant entry:
+the exported `uop_install(eip, pc)` accepts hand-built programs. Its coverage
+check calls `pending_gap` and still calls the internal installer. That installer
+sets the generation, arena start bit and map entry without validating opcode
+words. `uop_live` checks lifetime and placement, and `th_uop_enter` then calls
+the same runner. Separating the direct-run export alone therefore does not
+establish the required opcode invariant for normal guest entry.
+
+An implementation would need an explicit compiler-provenance design covering
+installation and program transfers as well. That design, its overhead and any
+real-game gain remain unproved. This bounded check stopped without an engine
+change, prototype, build, native capture or benchmark. The five source-structure
+checks and excerpts are in
+`scratch/runs/coordinator-deus-dispatch-entry-audit-20261218T1502Z/audit.json`.
+They are a static audit, not a runtime equivalence test. An initial audit
+delimiter mistakenly referred to excluded physical WIP; that preflight failure
+is retained separately, and the successful audit reads only the pinned Git
+source. Existing peer WIP, game inputs and earlier negative results are unchanged.
