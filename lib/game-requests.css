@@ -1,0 +1,59 @@
+#requests {
+  margin: 1em 0;
+  border: 1px solid #b4c8be;
+  border-radius: 6px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+#requests summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  font-weight: 600;
+  color: #005955;
+}
+#requests summary:hover { background: #edf7f4; }
+#requests .request-panel { padding: 0 14px 12px; }
+#requests p, #requests .request-account, #requests [role=status] {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #495651;
+}
+#requests input[type=search] {
+  font: inherit;
+  padding: 8px;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  border: 1px solid #858b88;
+  border-radius: 4px;
+  margin: 4px 0 10px;
+}
+#requests .request-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid #e4e0d7;
+}
+#requests strong { flex: 1 1 10em; }
+#requests span { font-size: 14px; color: #495651; }
+#requests button {
+  background: #006663;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #006663;
+  border-radius: 4px;
+}
+#requests button + button { background: white; color: #006663; }
+#requests button:hover { background: #004844; color: white; }
+#requests button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 600px) {
+  #requests strong { flex-basis: 70%; }
+  #requests button { flex: 1; padding-inline: 6px; }
+}
