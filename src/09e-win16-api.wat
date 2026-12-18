@@ -15949,12 +15949,39 @@
   ;; GDI.33 TextOut(hDC, X, Y, lpString, nCount).
   (func $win16_TextOut
     (local $hdc i32) (local $x i32) (local $y i32) (local $s i32) (local $n i32)
-    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 5))))
+    (local $stream i32) (local $record i32) (local $padded i32)
+    (local.set $hdc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 5))))
     (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 4))))
     (local.set $y (call $win16_coord (call $win16_arg16 (i32.const 3))))
-    (local.set $s (call $win16_far_to_guest
-      (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1))))
     (local.set $n (call $win16_coord (call $win16_arg16 (i32.const 0))))
+    (if (i32.lt_s (local.get $n) (i32.const 0))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 12)) (return)))
+    (if (local.get $n)
+      (then
+        (local.set $s (call $win16_far_to_guest
+          (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1))))))
+    (local.set $stream (call $win16_metafile_stream (local.get $hdc)))
+    (if (local.get $stream)
+      (then
+        ;; META_TEXTOUT stores a counted ANSI byte string (no terminator),
+        ;; padded to a WORD, followed by signed y and x. Copy now: the caller
+        ;; may reuse/free its selector before CloseMetaFile or playback.
+        (local.set $padded (i32.and (i32.add (local.get $n) (i32.const 1)) (i32.const -2)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x0521)
+          (i32.add (i32.const 6) (i32.shr_u (local.get $padded) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (local.get $n))
+        (if (local.get $n)
+          (then (call $memcpy (i32.add (local.get $record) (i32.const 8))
+            (call $g2w (local.get $s)) (local.get $n))))
+        (if (i32.ne (local.get $n) (local.get $padded))
+          (then (i32.store8 offset=8 (i32.add (local.get $record) (local.get $n)) (i32.const 0))))
+        (i32.store16 offset=8 (i32.add (local.get $record) (local.get $padded)) (local.get $y))
+        (i32.store16 offset=10 (i32.add (local.get $record) (local.get $padded)) (local.get $x))
+        (i32.store (global.get $reg_base) (i32.const 1))
+        (call $win16_api_return (i32.const 12)) (return)))
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 5))))
     (call $win16_call32_begin (i32.const 5))
     (call $win16_call32_arg (i32.const 4) (local.get $n))
     (call $handle_TextOutA (local.get $hdc) (local.get $x) (local.get $y)
@@ -15962,6 +15989,64 @@
     (call $win16_call32_end)
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (call $win16_api_return (i32.const 12)))
+
+  ;; Stock objects have no allocated GdiObject record. Serialize their actual
+  ;; LOGPEN/LOGBRUSH/LOGFONT values into standard WMF creation records, then
+  ;; select the newly occupied object-table index. This also records the
+  ;; caller restoring a stock brush after drawing on a recording DC.
+  (func $win16_metafile_record_stock (param $ord i32) (result i32)
+    (local $dc i32) (local $stream i32) (local $handle i32) (local $type i32)
+    (local $record i32) (local $tmp i32) (local $p i32) (local $index i32) (local $i i32)
+    (if (i32.ne (local.get $ord) (i32.const 45)) (then (return (i32.const 0))))
+    (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 1))))
+    (local.set $stream (call $win16_metafile_stream (local.get $dc)))
+    (if (i32.eqz (local.get $stream)) (then (return (i32.const 0))))
+    (local.set $handle (call $win16_metafile_h32 (call $win16_arg16 (i32.const 0))))
+    (if (i32.or (i32.lt_u (local.get $handle) (i32.const 0x30010))
+          (i32.gt_u (local.get $handle) (i32.const 0x30021)))
+      (then (return (i32.const 0))))
+    (local.set $type (call $gdi_object_type (local.get $handle)))
+    (if (i32.and (i32.ne (local.get $type) (i32.const 1))
+          (i32.and (i32.ne (local.get $type) (i32.const 2))
+            (i32.ne (local.get $type) (i32.const 4))))
+      (then (return (i32.const 0))))
+    (local.set $p (call $g2w (local.get $stream)))
+    (local.set $index (i32.load offset=8 (local.get $p)))
+    (if (i32.ge_u (local.get $index) (global.get $GDI_OBJECT_COUNT))
+      (then (call $crash_unimplemented (i32.const 0))))
+    (local.set $tmp (call $g2w (global.get $GUEST_STACK)))
+    (if (i32.eq (local.get $type) (i32.const 4))
+      (then
+        (drop (call $gdi_font_write_logfont (local.get $handle) (local.get $tmp) (i32.const 60) (i32.const 0)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x02FB) (i32.const 28)))
+        ;; LOGFONT16 has five signed WORDs where LOGFONTA has five LONGs.
+        (loop $font_words
+          (i32.store16 offset=6 (i32.add (local.get $record) (i32.shl (local.get $i) (i32.const 1)))
+            (i32.load (i32.add (local.get $tmp) (i32.shl (local.get $i) (i32.const 2)))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $font_words (i32.lt_u (local.get $i) (i32.const 5))))
+        (call $memcpy (i32.add (local.get $record) (i32.const 16))
+          (i32.add (local.get $tmp) (i32.const 20)) (i32.const 40)))
+      (else
+        (drop (call $gdi_object_write_pen_brush (local.get $handle) (local.get $tmp) (i32.const 16)))
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (select (i32.const 0x02FA) (i32.const 0x02FC) (i32.eq (local.get $type) (i32.const 1)))
+          (select (i32.const 8) (i32.const 7) (i32.eq (local.get $type) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (i32.load (local.get $tmp)))
+        (if (i32.eq (local.get $type) (i32.const 1))
+          (then
+            (i32.store16 offset=8 (local.get $record) (i32.load offset=4 (local.get $tmp)))
+            (i32.store16 offset=10 (local.get $record) (i32.load offset=8 (local.get $tmp)))
+            (i32.store offset=12 (local.get $record) (i32.load offset=12 (local.get $tmp))))
+          (else
+            (i32.store offset=8 (local.get $record) (i32.load offset=4 (local.get $tmp)))
+            (i32.store16 offset=12 (local.get $record) (i32.load offset=8 (local.get $tmp)))))))
+    (i32.store offset=8 (local.get $p) (i32.add (local.get $index) (i32.const 1)))
+    (local.set $record (call $win16_metafile_append (local.get $stream) (i32.const 0x012D) (i32.const 4)))
+    (i32.store16 offset=6 (local.get $record) (local.get $index))
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (call $win16_api_return (i32.const 4))
+    (i32.const 1))
 
   ;; GDI.351 ExtTextOut(hDC, X, Y, wOptions, lpRect, lpString, nCount, lpDx).
   ;;
@@ -17512,6 +17597,7 @@
     (global.set $steps (i32.const 0)))
 
   (func $win16_gdi (param $ordinal i32) (result i32)
+    (if (call $win16_metafile_record_stock (local.get $ordinal)) (then (return (i32.const 1))))
     (if (call $win16_metafile_record_call (local.get $ordinal)) (then (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 125))
       (then (call $win16_CreateMetaFile) (return (i32.const 1))))
