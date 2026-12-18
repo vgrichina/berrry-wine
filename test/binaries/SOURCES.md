@@ -1268,3 +1268,28 @@ verified; byte equivalence to the period publisher package remains unverified.
 See `docs/re-notes/simcity3000-gameplay-8288-20261218.md` for current runtime,
 construction, exit limitations and evidence. No global app registration or
 performance-ready capsule follows merely from this recovery entry.
+
+## Moto Racer BMG original demo (December 18, 2026)
+
+Reuse `scratch/runs/coordinator-motoracer-intake-20261218T1825Z/MOTORACE.rar`.
+Recovery URL if lost: `https://archive.org/download/MOTORACE/MOTORACE.rar`.
+Require 20,090,906 bytes, MD5 `b6dc81c3845cc98171085e7e787deede`, SHA-1
+`84d38bd53f996700989d02a16c8bc861d278f3ef`, SHA-256
+`1bf14dcf7ceb162a18ba5944ddaeef084437fef844af59e6dcd9906021c9dc33`.
+All 16 outer CRCs pass `lsar`; use `unar` because this box's 7-Zip cannot
+decode 14 members. Stage only those 16 original setup members/21,031,020 bytes.
+Do not expand the full 27-file/34,304,512-byte DATA.Z payload on the host or
+bypass the original installer. Intake `files.json` retains every inner hash.
+NE SETUP.EXE: 47,616 bytes, SHA-256
+`321f5230b44b427cf691254f16e8b96c9828c39b016d94ee8084b8bdadb8c723`.
+Mount all original companions at `C:\MOTOSET`, normal-launch SETUP.EXE there,
+then follow its own installed icon and verify installed files against intake.
+Actual README identifies BMG/Delphine Speed Bay/Dirt Arena demo, not EA's later
+Fun Fair/Sea of Sand package. Mirror integrity is verified; publisher wrapper
+provenance remains unresolved. Preserve original notices; local compatibility
+use only, no public asset deployment. Keep stale SETUP.PKG FallDemo names
+unchanged. Normal setup currently blocks at 81%: Win16 USER.111 SendMessage
+broadcast to another task hits the explicit cross-task broadcast refusal.
+See `docs/re-notes/moto-racer-original-8296-20261218.md`. No installation,
+solo racing, normal Quit, global app registration or performance readiness is
+claimed.
