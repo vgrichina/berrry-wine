@@ -174,13 +174,18 @@ function create(opts) {
   const completeEffects = opts.completeEffects === true
     ? require('./complete-effects.cjs').create(wasmBytes, memory, {readonlyReturns:
       opts.completeEffectsSerializedWriters === true &&
-      (!opts.completeEffectsObservers || opts.completeEffectsObservers === 'crossings')}) : null;
+      (!opts.completeEffectsObservers || opts.completeEffectsObservers === 'crossings'),
+      zeroAtomicReturns: opts.completeEffectsZeroAtomicReturns === true}) : null;
   const completeEffectsObservers = opts.completeEffectsObservers || 'crossings';
   if (opts.completeEffectsSerializedWriters !== undefined &&
       typeof opts.completeEffectsSerializedWriters !== 'boolean')
     throw new Error('wasm-replay: boolean serialized writer custody required');
   const readonlyAbsorb = !!completeEffects && completeEffectsObservers === 'crossings' &&
     opts.completeEffectsSerializedWriters === true;
+  if (opts.completeEffectsZeroAtomicReturns !== undefined && typeof opts.completeEffectsZeroAtomicReturns !== 'boolean')
+    throw new Error('wasm-replay: boolean zero-atomic return option required');
+  if (opts.completeEffectsZeroAtomicReturns === true && !readonlyAbsorb)
+    throw new Error('wasm-replay: zero-atomic returns require complete crossings and serialized writer custody');
   if (completeEffects && !['crossings', 'marks'].includes(completeEffectsObservers))
     throw new Error('wasm-replay: invalid complete-effects observer scope');
   if (opts.pageObserver !== undefined && (typeof opts.pageObserver !== 'string' ||
@@ -345,7 +350,7 @@ function create(opts) {
       pageObserver = require('./page-observer.cjs').create(memory, mem, opts.pageObserver);
   };
   const stats = { diffs: 0, absorbs: 0, memEvents: 0, memRuns: 0, memBytes: 0, scanMs: 0,
-    provedExports: 0, fullEffectExports: 0, readonlyAbsorbs: 0,
+    provedExports: 0, fullEffectExports: 0, readonlyAbsorbs: 0, identityAbsorbs: 0,
     icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
@@ -611,7 +616,7 @@ function create(opts) {
     return host;
   };
 
-  const wrapExports = (native, inst, effectFor, isReadonly) => {
+  const wrapExports = (native, inst, effectFor, isReadonly, isIdentity) => {
     const exports = {};
     sigs.exports.forEach((ex, id) => {
       const fn = native[ex.name];
@@ -651,7 +656,9 @@ function create(opts) {
         if (sc && scan(true, range) && probed) probed.wrote = true;
         // Arguments have already been coerced; the exact synchronous body has
         // no imports or other writer. Do not retain this proof across calls.
-        const reuseAbsorb = readonlyAbsorb && isReadonly(ex.name);
+        const staticReadonly = readonlyAbsorb && isReadonly(ex.name);
+        const identityReturn = !staticReadonly && opts.completeEffectsZeroAtomicReturns === true && readonlyAbsorb && isIdentity(ex.name);
+        const reuseAbsorb = staticReadonly || identityReturn;
         const callBuffer = reuseAbsorb ? memoryBuffer() : null;
         // A MIDI completion can notify a callback which enters another VM,
         // whose imports/exports may themselves write. Keep that whole nested
@@ -671,7 +678,7 @@ function create(opts) {
         probeCtx = probed;
         if (!live()) { completed = true; return r; }
         if (sc) {
-          if (reuseAbsorb && callBuffer === memoryBuffer()) stats.readonlyAbsorbs++;
+          if (reuseAbsorb && callBuffer === memoryBuffer()) { if(identityReturn) stats.identityAbsorbs++; else stats.readonlyAbsorbs++; }
           else scan(false, range);
         }
         observeAllocation(ex.name, conv, r);
@@ -700,13 +707,13 @@ function create(opts) {
     if (live()) { scan(true); tag(L.T_INST); w(inst); }
     const nativeStage = progress && live() && progress.begin('native-call');
     let native;
-    try { native = new WebAssembly.Instance(module, nativeImports); }
+    try { native = completeEffects && opts.completeEffectsZeroAtomicReturns === true ? completeEffects.instantiateActual(module,nativeImports) : new WebAssembly.Instance(module,nativeImports); }
     catch (e) { if (nativeStage) progress.end(nativeStage, 'throw'); throw e; }
     if (nativeStage) progress.end(nativeStage);
     if (live()) scan(false);
     instances.push(native.exports);
     completed = true;
-    return { exports: wrapExports(native.exports, inst, effectFor, isReadonly) };
+    return { exports: wrapExports(native.exports, inst, effectFor, isReadonly, completeEffects ? completeEffects.bindIdentity(module,nativeImports,native.exports) : ()=>false) };
     } finally { if (crossing) progress.end(crossing, completed ? 'complete' : 'throw'); }
   };
 
@@ -936,7 +943,7 @@ function create(opts) {
     ...(compressedGlobals ? { boundaryGlobalsStorage: boundaryReceipt || null } : {}),
     pageObserver: pageObserver ? { ...pageObserver.report } : null,
     provedExports: stats.provedExports, fullEffectExports: stats.fullEffectExports,
-    readonlyAbsorbs: stats.readonlyAbsorbs,
+    readonlyAbsorbs: stats.readonlyAbsorbs, identityAbsorbs: stats.identityAbsorbs, zeroAtomicReturns: opts.completeEffectsZeroAtomicReturns === true,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
     icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
     counts: { xcalls: stats.xcalls, icalls: stats.icalls, mem: stats.memEvents,

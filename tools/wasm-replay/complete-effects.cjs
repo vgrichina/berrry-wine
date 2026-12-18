@@ -147,21 +147,43 @@ function analyze(bytes, memoryBytes) {
 // A Module cannot be serialized or byte-compared by JS. Only modules compiled
 // here from our private byte copy carry authority. ABI/name equality and caller
 // labels cannot bind a different module or instance to this proof.
-function create(bytes, memory, { readonlyReturns = false } = {}) {
+function create(bytes, memory, { readonlyReturns = false, zeroAtomicReturns = false } = {}) {
   const nativeBuffer = Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get;
   const getBuffer = () => nativeBuffer.call(memory);
   const source = Buffer.from(bytes), size = getBuffer().byteLength;
   let proof;
   try { proof = analyze(source, size); }
   catch (e) { proof = { report: { refusal: e.message }, effects: new Map() }; }
-  const modules = new WeakSet();
+
+  const zeroDiagnostic=require('./zero-atomic-identity.cjs');
+  const zeroSigs=zeroAtomicReturns&&readonlyReturns?require('./wasm-sigs.js').parse(source):null,zeroAnalyses=new Map(),zeroInstances=new WeakMap();
+  const zeroGlobalValue=Object.getOwnPropertyDescriptor(WebAssembly.Global.prototype,'value').get;
+  const zeroInstanceExports=Object.getOwnPropertyDescriptor(WebAssembly.Instance.prototype,'exports').get;
+  const zeroCells=zeroSigs?zeroSigs.globals.map(g=>{const es=zeroSigs.exports.filter(e=>e.kind==='global'&&e.index===g.index);return(es.find(e=>e.name==='__wrg'+g.index)||es.find(e=>e.name==='__wro'+g.index)||es[0])?.name;}):[];
+   const modules = new WeakSet();
   const captured = new WeakSet();
   // Separate read-only proof: unlike the bounded footprint grammar above it
   // includes scalar/atomic loads, but refuses every imported/reentrant call,
   // store and unknown instruction. Bind to the SAME private compiled bytes.
   const readonly = readonlyReturns ? require('../perf-readonly-endpoint.cjs').create(WebAssembly) : null;
   return {
-    compileModule() { const module = readonly ? readonly.compile(source) : new WebAssembly.Module(source); modules.add(module); return module; },
+
+    instantiateActual(module,imports) {
+      const instance=new WebAssembly.Instance(module,imports),exports=zeroInstanceExports.call(instance),imp=proof.memoryImport;
+      if(modules.has(module)&&captured.has(imports)&&imp&&imports[imp.module]?.[imp.name]===memory&&getBuffer().byteLength===size)zeroInstances.set(exports,{module,imports});
+      return instance;
+    },
+    bindIdentity(module,imports,exports) {
+      const binding=zeroInstances.get(exports);
+      if(!zeroAtomicReturns||!readonlyReturns||!binding||binding.module!==module||binding.imports!==imports)return()=>false;
+      return name=>{
+        if(getBuffer().byteLength!==size)return false;
+        const ex=zeroSigs.exports.find(e=>e.kind==='func'&&e.name===name);if(!ex||ex.params.length)return false;
+        if(!zeroAnalyses.has(name))zeroAnalyses.set(name,zeroDiagnostic.describe(source,name));const row=zeroAnalyses.get(name);if(!row.pass)return false;
+        try{const values=new Map();for(const index of row.globalReads){const cell=zeroCells[index]&&Object.getOwnPropertyDescriptor(exports,zeroCells[index]);if(!cell||!Object.hasOwn(cell,'value'))return false;values.set(index,zeroGlobalValue.call(cell.value));}return zeroDiagnostic.zeroCondition(row,values).zeroForSuppliedDiagnosticInputs;}catch(_){return false;}
+      };
+    },
+     compileModule() { const module = readonly ? readonly.compile(source) : new WebAssembly.Module(source); modules.add(module); return module; },
     captureImports(module, imports) {
       const descriptors = WebAssembly.Module.imports(module), names = new Set();
       // Repeated import names can be backed by effectful getters yielding
