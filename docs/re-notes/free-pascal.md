@@ -44,8 +44,9 @@ extraction command. Refuse a different installer; do not relabel its contents.
 ## CLI reproduction
 
 Build with `flock /tmp/wine-build.lock bash tools/build.sh`. With TOOLCHAIN
-set to the extracted `app` directory and INPUTS to the directory containing the
-Pascal sources, run these bounded commands from the repository root. Guest
+set to the extracted `app` directory, INPUTS to the directory containing the
+Pascal sources, and OUTPUT to a fresh writable output directory, run these
+bounded commands from the repository root. Guest
 paths below use single backslashes, protected by shell single quotes.
 
 ```sh
