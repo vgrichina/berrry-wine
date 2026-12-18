@@ -117,5 +117,34 @@ async function resolver(app, vfs, requests) {
   assert.equal(privateLoads,1,'lazy private module materializes once for the real graph');
   assert.deepEqual(registeredRequests,[],'mounted private audio modules need no fallback fetch');
   assert.equal(registeredLoad.isMountedPrivateDll('..\\Other\\unrelated.dll'),false);
+  // A genuine installer can put its private runtime in the Windows system
+  // directory instead of beside the EXE (Deadlock's original BWCC32.DLL).
+  // Use authored bytes and the real VFS/graph; no retained game run is needed.
+  const installed = new VirtualFS();
+  installed.ensureParentDirs('C:\\Work\\file');
+  installed.setCurrentDirectory('C:\\Work');
+  let systemLoads = 0;
+  installed.setLazyFile('C:\\Windows\\System\\BWCC32.DLL', {size:1,
+    load:()=>{ systemLoads++; return Uint8Array.of(2); }});
+  installed.setLazyFile('C:\\Windows\\CW3215.DLL', {size:1,load:()=>Uint8Array.of(3)});
+  installed.files.set('c:\\windows\\system\\user32.dll', {data:Uint8Array.of(9)});
+  installed.files.set('c:\\windows\\system\\placeholder.dll', {data:Uint8Array.of(9),staticModule:true});
+  const installedRequests = [], installedLoad = await resolver({
+    exe:'C:\\Program Files\\Example\\game.exe'}, installed, installedRequests);
+  const installedGraph = await processBoot.resolveDllGraph({exeBytes:Uint8Array.of(1),
+    isLoadable:n=>dllRegistry.isLoadableDll(n)||installedLoad.isMountedPrivateDll(n),
+    detectRequiredDlls:b=>b[0]===1?['BWCC32.DLL','user32.dll','placeholder.dll']:
+      b[0]===2?['CW3215.DLL']:[],loadSpec:installedLoad});
+  assert.deepEqual(installedGraph.map(c=>c.path),
+    ['c:\\windows\\system\\bwcc32.dll','c:\\windows\\cw3215.dll'],
+    'installed private system-directory runtimes must enter the static graph with their real identities');
+  assert.equal(systemLoads,1);
+  assert.deepEqual(installedRequests,[]);
+  installed.files.set('c:\\work\\bwcc32.dll', {data:Uint8Array.of(4)});
+  assert.equal((await installedLoad('bwcc32.dll')).path,'c:\\work\\bwcc32.dll', 'current directory precedes system');
+  installed.files.set('c:\\program files\\example\\bwcc32.dll', {data:Uint8Array.of(5)});
+  assert.equal((await installedLoad('bwcc32.dll')).path,'c:\\program files\\example\\bwcc32.dll', 'application precedes current directory');
+  assert.equal(await installedLoad('C:\\Missing\\BWCC32.DLL'),null,'explicit missing system DLL cannot alias another location');
+  assert.equal(installedLoad.isMountedPrivateDll('..\\Windows\\System\\bwcc32.dll'),false);
   console.log('PASS production child registration/mount + browser DLL resolver/graph: lazy sibling, module path, explicit paths, absent fallback, unrelated parent');
 })().catch(error => { console.error(error); process.exitCode = 1; });

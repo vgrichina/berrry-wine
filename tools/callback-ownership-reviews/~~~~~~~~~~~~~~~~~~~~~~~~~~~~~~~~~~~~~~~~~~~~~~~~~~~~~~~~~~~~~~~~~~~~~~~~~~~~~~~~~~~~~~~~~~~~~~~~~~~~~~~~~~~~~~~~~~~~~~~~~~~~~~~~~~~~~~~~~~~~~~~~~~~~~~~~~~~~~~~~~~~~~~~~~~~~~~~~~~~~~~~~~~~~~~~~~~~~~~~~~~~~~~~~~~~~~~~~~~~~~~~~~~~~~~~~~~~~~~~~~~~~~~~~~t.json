@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "70487c9e320250fd18e1d11612a92e13f51e7865394c0f9686c0e935ee8891e5",
+      "sha256": "cbd40e7c60805284b59d47e33b6d0d92c06e4adb6f842039597b23d38315a2aa",
+      "reason": "Review 20261218 Deadlock8568 installed private DLL search: startup static graph and fetch now search mounted application/current/Windows system/Windows directories in normal order, materializing genuine files and preserving guest module paths. Explicit guest paths remain exact; admission rejects qualified names, builtin-only modules and static placeholders. Existing DLL graph/init and callback admission/lifetime paths are unchanged; no guest entry, EIP/stack writes, clock, input, callback ownership or nonlocal API changes. Production resolver/VFS/graph authored direct and transitive system-directory import regression fails on canonical baseline and passes repaired, with application/current precedence, lazy materialization, builtin/placeholder/unrelated exclusions and explicit-path controls."
+    }
+  ]
+}
