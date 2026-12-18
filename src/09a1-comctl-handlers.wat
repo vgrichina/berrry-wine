@@ -2304,12 +2304,29 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $retval))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36))))
 
-  ;; Resolve an ordinal requested from a pseudo handle returned for a
-  ;; statically dispatched system DLL. Returns one when the handle/ordinal
-  ;; pair was consumed, including an unsupported ordinal whose Win32 result is
-  ;; NULL. Heaven Seven uses this path for DSOUND.#1 (DirectSoundCreate).
+  ;; Resolve exports of statically dispatched system DLLs. DSOUND uses its PE
+  ;; directory for names and ordinals; other modules retain ordinal dispatch.
+  ;; Return one when the query was consumed, including an absent export whose
+  ;; Win32 result is NULL. Heaven Seven uses DSOUND.#1 (DirectSoundCreate).
   (func $resolve_static_module_ordinal (param $module i32) (param $ordinal i32) (result i32)
     (local $idx i32) (local $dll_name_wa i32) (local $api_id i32) (local $thunk_wa i32)
+    (local $name_wa i32) (local $resolved i32)
+    ;; Native DSOUND has a real export directory. Consume both name and ordinal
+    ;; queries here so public lookup and guest EAT walking share the same entry,
+    ;; including holes and absent names, before the legacy global-name fallback.
+    (local.set $idx (call $static_sys_dll_from_handle (local.get $module)))
+    (if (local.get $idx)
+      (then
+        (if (i32.eq (local.get $idx)
+              (i32.add (global.get $STATIC_SYS_DLL_FIRST_DX) (i32.const 3)))
+          (then
+            (if (i32.ge_u (local.get $ordinal) (i32.const 0x10000))
+              (then (local.set $name_wa (call $g2w (local.get $ordinal)))))
+            (local.set $resolved (call $resolve_image_export (local.get $module)
+              (i32.const 4096) (local.get $ordinal) (local.get $name_wa)))
+            (i32.store (global.get $reg_base) (local.get $resolved))
+            (if (i32.eqz (local.get $resolved)) (then (global.set $last_error (i32.const 127))))
+            (return (i32.const 1))))))
     (if (i32.ge_u (local.get $ordinal) (i32.const 0x10000))
       (then (return (i32.const 0))))
     (local.set $idx (call $static_sys_dll_from_handle (local.get $module)))

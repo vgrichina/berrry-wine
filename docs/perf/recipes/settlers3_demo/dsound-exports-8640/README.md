@@ -1,0 +1,7 @@
+# Settlers III DSOUND exports, 8640
+
+2026-12-18. **UNREADY for performance/gameplay.** A tested native DSOUND PE export correction carries the unchanged original past its MZ-header fault to the title and demo-information screens. Continuing raises `80070716`, `hbm != NULL`, `DirectX\Ddraw.cpp` line 907. The exact bitmap/resource request remains unknown; both original runs are closed. No gameplay, normal Quit, snapshot/replay, restore or CPU measurement is claimed.
+
+The [investigation](../../../../re-notes/settlers3-dsound-exports-8640-20261218.md) records the actual 131-instruction resolver path in both runs, public baselineFAIL/fixedPASS, seven passing focused invocations, discovered unit regression and a passing locked build. Canonical base `2fc9569b342ca2544b4f864e1ef0a338fdc55206` plus the two owned production files produces module `5d68788249b1f83fce4cc6ccdeccc3ad165f421ae647b83b6d178c54923af8d9`. Foreign WIP is excluded; 81 original files/package are unchanged and both HTTP source audits pass.
+
+Evidence and recovery: `scratch/runs/settlers3-dsound-exports-8640-20261218/`. Validate with `node tools/perf-suite.js validate --suite=scratch/perf-suite/settlers3-dsound-exports-8640`: zero runnable entries, one UNREADY preparation. The resource error occurs before a usable gameplay checkpoint; no additional original is authorized. Box ID/state/expiry/stop receipt are null. Full guest/render/audio retirement acknowledgement remains unknown; native scopes have no leaks/all tracked PIDs absent.

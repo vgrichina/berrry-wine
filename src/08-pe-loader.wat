@@ -599,6 +599,7 @@
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
     (local $api_id i32) (local $data_addr i32) (local $image_size i32) (local $count i32)
     (local $kernel32_base i32) (local $kernel32_desc i32) (local $native_entry i32)
+    (local $dsound_base i32) (local $dsound_desc i32)
     ;; The walk below addresses the image as GUEST_BASE + rva, so it may not
     ;; reach past the GUEST_BASE region whatever SizeOfImage claims: an import
     ;; directory in an oversized image's page-backed tail is refused (-5).
@@ -617,9 +618,16 @@
             (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr)))
             (region.addr $RESERVED_PAGE_STRINGS 0x30))
         (then
-          (local.set $count (i32.add (local.get $count) (call $kernel32_export_thunks)))
-          (local.set $kernel32_base (i32.const 1))
-          (br $native_done)))
+          (if (i32.eqz (local.get $kernel32_base))
+            (then (local.set $count (i32.add (local.get $count) (call $kernel32_export_thunks)))))
+          (local.set $kernel32_base (i32.const 1))))
+      (if (i32.eq (call $guest_name_is_static_system_dll
+            (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr))))
+          (i32.add (global.get $STATIC_SYS_DLL_FIRST_DX) (i32.const 3)))
+        (then
+          (if (i32.eqz (local.get $dsound_base))
+            (then (local.set $count (i32.add (local.get $count) (i32.const 3)))))
+          (local.set $dsound_base (i32.const 1))))
       (local.set $desc_ptr (i32.add (local.get $desc_ptr) (i32.const 20)))
       (br $native_scan)))
     ;; $PROCESS_IMPORTS_FIXED_THUNKS covers the continuation markers allocated
@@ -631,6 +639,11 @@
       (then
         (local.set $kernel32_base (call $kernel32_ensure_locked))
         (if (i32.eqz (local.get $kernel32_base)) (then (return (i32.const 0))))))
+    (if (local.get $dsound_base)
+      (then
+        (local.set $dsound_base (call $static_sys_dll_ensure_locked
+          (i32.add (global.get $STATIC_SYS_DLL_FIRST_DX) (i32.const 2))))
+        (if (i32.eqz (local.get $dsound_base)) (then (return (i32.const 0))))))
     (local.set $desc_ptr (i32.add (global.get $GUEST_BASE) (local.get $import_rva)))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))
@@ -645,6 +658,9 @@
       (local.set $kernel32_desc (call $dll_name_match
         (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr)))
         (region.addr $RESERVED_PAGE_STRINGS 0x30)))
+      (local.set $dsound_desc (i32.eq (call $guest_name_is_static_system_dll
+        (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr))))
+        (i32.add (global.get $STATIC_SYS_DLL_FIRST_DX) (i32.const 3))))
       (local.set $ilt_ptr (i32.add (global.get $GUEST_BASE) (local.get $ilt_rva)))
       (local.set $iat_ptr (i32.add (global.get $GUEST_BASE) (local.get $iat_rva)))
       (block $fd (loop $fl
@@ -736,6 +752,13 @@
         (if (local.get $kernel32_desc)
           (then
             (local.set $native_entry (call $kernel32_import_entry (local.get $kernel32_base)
+              (i32.load offset=4 (i32.add (global.get $THUNK_BASE)
+                (i32.shl (global.get $num_thunks) (i32.const 3))))))
+            (if (local.get $native_entry)
+              (then (i32.store (local.get $iat_ptr) (local.get $native_entry))))))
+        (if (local.get $dsound_desc)
+          (then
+            (local.set $native_entry (call $dsound_import_entry (local.get $dsound_base)
               (i32.load offset=4 (i32.add (global.get $THUNK_BASE)
                 (i32.shl (global.get $num_thunks) (i32.const 3))))))
             (if (local.get $native_entry)
@@ -1136,9 +1159,9 @@
       (br_if $entries (i32.lt_u (local.get $index) (call $kernel32_export_thunks))))
     (i32.const 0))
 
-  ;; Native modules still have an HMODULE that identifies readable PE headers.
-  ;; Header-only modules have no guest imports, entry point or guest sections;
-  ;; their APIs retain the native name/ordinal dispatch path.
+  ;; Native modules have an HMODULE that identifies readable PE headers.
+  ;; The common header starts without guest imports, entry point or sections;
+  ;; modules with PE exports/resources install their own metadata afterward.
   (func $native_module_headers (param $base i32) (param $size i32)
     (local $i i32)
     ;; Clear through the guest translator: a heap allocation can be sparse.
@@ -1276,10 +1299,108 @@
     "\00\00"
   )
 
+  (func $dsound_import_entry (param $base i32) (param $api_id i32) (result i32)
+    (local $index i32) (local $code i32) (local $target i32)
+    (loop $entries
+      (local.set $code (i32.add (local.get $base)
+        (i32.add (i32.const 6144) (i32.shl (local.get $index) (i32.const 3)))))
+      (local.set $target (i32.add (i32.add (local.get $code) (i32.const 5))
+        (call $gl32 (i32.add (local.get $code) (i32.const 1)))))
+      (if (i32.eq (call $gl32 (i32.add (local.get $target) (i32.const 4))) (local.get $api_id))
+        (then (return (local.get $code))))
+      (local.set $index (i32.add (local.get $index) (i32.const 1)))
+      (br_if $entries (i32.lt_u (local.get $index) (i32.const 3))))
+    (i32.const 0))
+
+  ;; DSOUND's implemented native surface is also an ordinary readable PE.
+  ;; A guest may resolve its ordinal imports by walking this EAT without ever
+  ;; calling GetProcAddress. Keep holes zero, names sorted, and dispatch through
+  ;; ordinary thunk records using the existing system ordinal map.
+  ;; One .text section at RVA 4096 contains the export directory/tables/names;
+  ;; executable JMP entries at RVA 6144 are outside the export-directory span.
+  (func $dsound_install_exports (param $base i32)
+    (call $gs16 (i32.add (local.get $base) (i32.const 134)) (i32.const 1))
+    (call $gs32 (i32.add (local.get $base) (i32.const 248)) (i32.const 4096))
+    (call $gs32 (i32.add (local.get $base) (i32.const 252)) (i32.const 512))
+    (call $gs32 (i32.add (local.get $base) (i32.const 376)) (i32.const 0x7865742e))
+    (call $gs8 (i32.add (local.get $base) (i32.const 380)) (i32.const 116))
+    (call $gs32 (i32.add (local.get $base) (i32.const 384)) (i32.const 4096))
+    (call $gs32 (i32.add (local.get $base) (i32.const 388)) (i32.const 4096))
+    (call $gs32 (i32.add (local.get $base) (i32.const 412)) (i32.const 0x60000020))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4108)) (i32.const 4448))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4112)) (i32.const 1))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4116)) (i32.const 11))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4120)) (i32.const 3))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4124)) (i32.const 4352))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4128)) (i32.const 4416))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4132)) (i32.const 4432))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4448)) (i32.const 1431262020))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4452)) (i32.const 1143882830))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4456)) (i32.const 19532))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4460)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4464)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4468)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4472)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4476)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4480)) (i32.const 1766064128))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4484)) (i32.const 1952671090))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4488)) (i32.const 1853189971))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4492)) (i32.const 1701987172))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4496)) (i32.const 6648929))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4500)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4504)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4508)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4512)) (i32.const 1766064128))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4516)) (i32.const 1952671090))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4520)) (i32.const 1853189971))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4524)) (i32.const 1701987172))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4528)) (i32.const 946173025))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4532)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4536)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4540)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4544)) (i32.const 1766064128))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4548)) (i32.const 1952671090))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4552)) (i32.const 1853189971))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4556)) (i32.const 1970160996))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4560)) (i32.const 1634887021))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4564)) (i32.const 4285812))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4568)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $base) (i32.const 4572)) (i32.const 0))
+    (call $dsound_emit_export (local.get $base) (i32.const 0) (i32.const 1) (i32.const 4480))
+    (call $dsound_emit_export (local.get $base) (i32.const 1) (i32.const 11) (i32.const 4512))
+    (call $dsound_emit_export (local.get $base) (i32.const 2) (i32.const 2) (i32.const 4544)))
+
+  (func $dsound_emit_export (param $base i32) (param $index i32)
+      (param $ordinal i32) (param $name_rva i32)
+    (local $thunk i32) (local $code i32)
+    (global.set $num_thunks (call $thunk_reserve))
+    (local.set $thunk (i32.add (global.get $THUNK_BASE)
+      (i32.shl (global.get $num_thunks) (i32.const 3))))
+    (i32.store (local.get $thunk) (i32.sub
+      (i32.add (local.get $base) (local.get $name_rva)) (global.get $image_base)))
+    (i32.store offset=4 (local.get $thunk)
+      (call $system_ordinal_api_id (i32.add (local.get $base) (i32.const 4448)) (local.get $ordinal)))
+    (local.set $code (i32.add (local.get $base)
+      (i32.add (i32.const 6144) (i32.shl (local.get $index) (i32.const 3)))))
+    (call $gs8 (local.get $code) (i32.const 233))
+    (call $gs32 (i32.add (local.get $code) (i32.const 1))
+      (i32.sub (call $w2g (local.get $thunk)) (i32.add (local.get $code) (i32.const 5))))
+    (call $gs32 (i32.add (local.get $base)
+      (i32.add (i32.const 4352) (i32.shl (i32.sub (local.get $ordinal) (i32.const 1)) (i32.const 2))))
+      (i32.sub (local.get $code) (local.get $base)))
+    (call $gs32 (i32.add (local.get $base)
+      (i32.add (i32.const 4416) (i32.shl (local.get $index) (i32.const 2))))
+      (i32.add (local.get $name_rva) (i32.const 2)))
+    (call $gs16 (i32.add (local.get $base)
+      (i32.add (i32.const 4432) (i32.shl (local.get $index) (i32.const 1))))
+      (i32.sub (local.get $ordinal) (i32.const 1)))
+    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
+    (call $update_thunk_end))
+
   ;; Called under DLL_LOAD_LOCK. Publish after the image is entirely written;
   ;; workers share the same identities and a failed allocation publishes none.
   (func $static_sys_dll_ensure_locked (param $index i32) (result i32)
-    (local $cell i32) (local $base i32)
+    (local $cell i32) (local $base i32) (local $size i32) (local $dsound i32)
     (if (i32.ge_u (local.get $index) (i32.const 64)) (then (return (i32.const 0))))
     (if (i32.eqz (i32.load8_u (call $static_sys_dll_name_at (local.get $index))))
       (then (return (i32.const 0))))
@@ -1287,10 +1408,18 @@
       (i32.shl (local.get $index) (i32.const 2))))
     (local.set $base (i32.atomic.load (local.get $cell)))
     (if (local.get $base) (then (return (local.get $base))))
-    (local.set $base (call $heap_alloc (i32.const 4096)))
+    (local.set $dsound (i32.eq (local.get $index)
+      (i32.add (global.get $STATIC_SYS_DLL_FIRST_DX) (i32.const 2))))
+    (if (local.get $dsound)
+      (then
+        (if (i32.eqz (call $thunk_room (i32.const 3)))
+          (then (global.set $last_error (i32.const 8)) (return (i32.const 0))))))
+    (local.set $size (select (i32.const 8192) (i32.const 4096) (local.get $dsound)))
+    (local.set $base (call $heap_alloc (local.get $size)))
     (if (i32.eqz (local.get $base))
       (then (global.set $last_error (i32.const 8)) (return (i32.const 0))))
-    (call $native_module_headers (local.get $base) (i32.const 4096))
+    (call $native_module_headers (local.get $base) (local.get $size))
+    (if (local.get $dsound) (then (call $dsound_install_exports (local.get $base))))
     (if (call $str_eq (call $static_sys_dll_name_at (local.get $index)) "comctl32")
       (then (call $comctl32_install_resources (local.get $base))))
     (i32.atomic.store (local.get $cell) (local.get $base))
