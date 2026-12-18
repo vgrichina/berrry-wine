@@ -688,3 +688,28 @@ ThreadProc-return versus null-call/null-jump controls on cooperative and
 Worker backends pass. There is **no runtime fix or RED/GREEN repair claim**
 from this investigation; menu, movement, and Windows teardown semantics
 remain unqualified.
+
+## 2026-12-18: actual New Game, owned controls and normal Quit (8544)
+
+[Worker8544 findings](jazz2-owned-gameplay-8544-20261218.md) establish a fresh
+registered browser New Game → Single Player → shareware episode → Jazz →
+Medium route. The original Controls screen confirms Space fires and Ctrl
+jumps; it was viewed without changing bindings. Inspected fresh captures
+show owned Right movement, a Ctrl jump over the low column, blue projectiles
+and a turtle-hit score000000→000100, with balanced releases. Main Menu Quit,
+the original shareware pages and Enter on the final credits page lead to
+actual ExitProcess0, guest retirement, memory release and native0/no leaks.
+
+The first of two scopes was interrupted by incoming SIGTERM from an unknown
+sender; its failure remains separate. No emulator repair or audio/timer
+contract claim follows. Canonical source is e8226737c, excluding peer WIP;
+the locked full build and unchanged44-file closure checks pass. The authentic
+5538-byte uninstall file is the current recovered fixture, as documented in
+[the earlier dated recovery](jazz2-default-gameplay-20261218.md); the historical
+5420-byte shared-fixture description above does not describe this recovered
+file. No recopy or installation was needed in8544.
+
+The [8544 performance preparation](../perf/recipes/jazz2_demo/owned-gameplay-8544/README.md)
+is explicitly UNREADY: gameplay/Quit now pass, but no gameplay WASNAP, verified
+restore, WARP or CPU measurement exists. Both permitted originals are closed;
+no third run, optimization, benchmark box or deployment was performed.
