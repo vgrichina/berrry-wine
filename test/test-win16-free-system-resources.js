@@ -43,7 +43,7 @@ const word = n => [n & 255, n >>> 8 & 255];
   const { exports: e, memory } = await bootRenderHarness({
     fonts: 'none', prebuiltModule: await WebAssembly.compile(bytes) });
   e.fsr_init();
-  const thunk = e.fsr_thunk(240), g = e.fsr_gdi_count(), u = e.fsr_user_count();
+  const thunk = e.fsr_thunk(284), g = e.fsr_gdi_count(), u = e.fsr_user_count();
   const write = (address, bytes) => new Uint8Array(memory.buffer).set(bytes, e.guest_to_wasm(address));
   let slot = 0;
   const query = kind => {
@@ -70,5 +70,5 @@ const word = n => [n & 255, n >>> 8 & 255];
   e.set_esp(0x110800);
   // Unrelated unsupported ordinals retain the dispatch trap.
   assert.throws(() => e.win16_dispatch(e.fsr_thunk(0x7fff), 0x100900), WebAssembly.RuntimeError);
-  console.log('PASS Win16 USER.240 x86 FAR/Pascal ABI, independent resource pressure, exhaustion/recovery, unknown fail-fast');
+  console.log('PASS Win16 USER.284 x86 FAR/Pascal ABI, independent resource pressure, exhaustion/recovery, unknown fail-fast');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -9308,7 +9308,7 @@
         (call $gs16 (i32.add (local.get $p) (i32.const 2)) (global.get $caret_y))))
     (call $win16_api_return (i32.const 4)))
 
-  ;; USER.240 GetFreeSystemResources(UINT): free GDI/USER percentage, or
+  ;; USER.284 GetFreeSystemResources(UINT): free GDI/USER percentage, or
   ;; their minimum for GFSR_SYSTEMRESOURCES. Share the existing RSRC32 model
   ;; of our bounded resource tables; never invent a constant availability.
   (func $win16_GetFreeSystemResources
@@ -9322,7 +9322,7 @@
       (i32.load (global.get $reg_base))))
 
   (func $win16_user (param $ordinal i32) (result i32)
-    (if (i32.eq (local.get $ordinal) (i32.const 240))
+    (if (i32.eq (local.get $ordinal) (i32.const 284))
       (then (call $win16_GetFreeSystemResources) (return (i32.const 1))))
     (local $arg i32) (local $arg2 i32) (local $arg3 i32)
     ;; USER.13 GetTickCount and USER.15 GetCurrentTime are the same clock; the
@@ -9835,8 +9835,12 @@
       (then (call $win16_DialogBoxIndirect (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 239))
       (then (call $win16_DialogBox (i32.const 1) (i32.const 0)) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 240))
+      (then (call $win16_DialogBoxIndirectCore (i32.const 0) (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 241))
       (then (call $win16_DialogBox (i32.const 1) (i32.const 1)) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 242))
+      (then (call $win16_DialogBoxIndirectCore (i32.const 1) (i32.const 1)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 88))
       (then (call $win16_EndDialog) (return (i32.const 1))))
     ;; IsDialogMessage(hDlg, lpMsg). The shared USER policy leaves dialog
@@ -11788,7 +11792,7 @@
     (if (i32.and (i32.ge_u (local.get $message) (i32.const 0x03BB))
                  (i32.le_u (local.get $message) (i32.const 0x03BD)))
       (then (return (call $win16_h16 (local.get $wparam)))))
-    (if (call $win16_msg_wparam_is_handle (local.get $message))
+    (if (i32.or (call $win16_msg_wparam_is_handle (local.get $message)) (i32.eq (local.get $message) (i32.const 0x0030)))
       (then
         ;; The DC in one of these can have started life on this side of the
         ;; fence: a 16-bit task that erases its own background hands its DC to

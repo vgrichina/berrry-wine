@@ -398,23 +398,39 @@
   ;; runtime, so offset zero is both GlobalLock's result and the byte stream the
   ;; converter needs. WISE's installer builds its language chooser this way.
   (func $win16_DialogBoxIndirect (param $modeless i32)
+    (call $win16_DialogBoxIndirectCore (local.get $modeless) (i32.const 0)))
+
+  ;; USER.240/.242 add a trailing LPARAM to the Pascal frame. Modal forms
+  ;; take an HGLOBAL; modeless forms take a far template pointer. Share the
+  ;; conversion, validation and continuation with USER.218/.219.
+  (func $win16_DialogBoxIndirectCore (param $modeless i32) (param $with_param i32)
     (local $proc i32) (local $parent i32) (local $handle i32)
     (local $offset i32) (local $index i32) (local $flags i32)
     (local $len i32) (local $template i32) (local $frame i32)
+    (local $base i32) (local $init i32)
+    (local.set $base (select (i32.const 2) (i32.const 0) (local.get $with_param)))
+    (if (local.get $with_param)
+      (then (local.set $init (i32.or (call $win16_arg16 (i32.const 0))
+        (i32.shl (call $win16_arg16 (i32.const 1)) (i32.const 16))))))
     (local.set $proc
-      (i32.or (call $win16_arg16 (i32.const 0))
-        (i32.shl (call $win16_arg16 (i32.const 1)) (i32.const 16))))
-    (local.set $parent (call $win16_h32 (call $win16_arg16 (i32.const 2))))
+      (i32.or (call $win16_arg16 (local.get $base))
+        (i32.shl (call $win16_arg16 (i32.add (local.get $base) (i32.const 1))) (i32.const 16))))
+    (local.set $parent (call $win16_h32
+      (call $win16_arg16 (i32.add (local.get $base) (i32.const 2)))))
     ;; DialogBoxIndirect takes an HGLOBAL template handle. CreateDialogIndirect
     ;; instead takes an LPCDLGTEMPLATE far pointer and therefore has one more
     ;; word in its Pascal frame. WISE passes 00ef:0008 here; treating 0008 as
     ;; the selector rejects a valid template, returns -1, and leaves its
     ;; installer loop polling forever with no dialog.
     (local.set $offset (select
-      (call $win16_arg16 (i32.const 3)) (i32.const 0) (local.get $modeless)))
+      (call $win16_arg16 (i32.add (local.get $base) (i32.const 3)))
+      (i32.const 0) (local.get $modeless)))
     (local.set $handle (call $win16_arg16
-      (select (i32.const 4) (i32.const 3) (local.get $modeless))))
-    (local.set $frame (select (i32.const 12) (i32.const 10) (local.get $modeless)))
+      (i32.add (local.get $base)
+        (select (i32.const 4) (i32.const 3) (local.get $modeless)))))
+    (local.set $frame (i32.add
+      (select (i32.const 12) (i32.const 10) (local.get $modeless))
+      (i32.shl (local.get $base) (i32.const 1))))
     (local.set $index (call $win16_sel_to_index (local.get $handle)))
     (if (i32.ne (call $win16_seg_base (local.get $index)) (i32.const 0))
       (then
@@ -437,7 +453,7 @@
         (call $win16_api_return (local.get $frame))
         (return)))
     (call $win16_dlg_run (local.get $template) (local.get $parent) (local.get $proc)
-      (i32.const 0) (call $win16_take_return (local.get $frame)) (local.get $modeless)))
+      (local.get $init) (call $win16_take_return (local.get $frame)) (local.get $modeless)))
 
   ;; USER.88 EndDialog(hDlg, nResult). The dialog procedure calls it and then
   ;; returns; the pump acts on it at that return, which is where Windows ends
