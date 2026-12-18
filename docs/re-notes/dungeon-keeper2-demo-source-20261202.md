@@ -1,5 +1,11 @@
 # Dungeon Keeper II demo source check, 2026-12-02
 
+December 18 continuation: the owner explicitly authorized recovery and ordinary
+private execution of this exact candidate. See the [full-hash, original-package
+and emulator findings](dungeon-keeper2-demo-8120-20261218.md). The acquisition
+prerequisites below describe the December 2 task; they do not block that later
+authorized work. Mirror identity and publisher authentication remain distinct.
+
 T-b8 / Dashboard `T-b8d60e2f-3084-4385-99af-9815be03d658`.
 Evidence: `scratch/runs/20261202-dungeon-keeper2-demo-source/`.
 
