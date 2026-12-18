@@ -226,6 +226,8 @@
   ;; anything below the base passes through untouched for the 32-bit side to
   ;; read under the same convention.
   (func $win16_h32 (param $h16 i32) (result i32)
+    (if (call $win16_metafile_stream (call $win16_metafile_h32 (local.get $h16)))
+      (then (call $crash_unimplemented (i32.const 0))))
     (local.set $h16 (i32.and (local.get $h16) (i32.const 0xFFFF)))
     (if (i32.eqz (local.get $h16)) (then (return (i32.const 0))))
     ;; 0xFFFF is a sentinel in more places than it is a handle (HWND_BROADCAST,
@@ -15453,6 +15455,184 @@
     (i32.store offset=0 (global.get $reg_base) (call $win16_h16 (i32.load offset=0 (global.get $reg_base))))
     (call $win16_api_return (i32.const 2)))
 
+  ;; Metafile APIs accept invalid WORD handles as ordinary failures. Unlike
+  ;; win16_h32's internal ABI assertion, this lookup must not trap on a value
+  ;; which was never allocated. Do not pass small integers through as DCs.
+  (func $win16_metafile_h32 (param $h i32) (result i32)
+    (local.set $h (i32.and (local.get $h) (i32.const 0xFFFF)))
+    (if (i32.or (i32.le_u (local.get $h) (global.get $WIN16_HANDLE_BASE))
+          (i32.ge_u (local.get $h)
+            (i32.add (global.get $WIN16_HANDLE_BASE) (global.get $WIN16_HANDLE_MAX))))
+      (then (return (i32.const 0))))
+    (if (i32.gt_u (i32.sub (local.get $h) (global.get $WIN16_HANDLE_BASE))
+          (call $win16_handle_next_get)) (then (return (i32.const 0))))
+    (i32.load (i32.add (call $win16_handle_table)
+      (i32.shl (i32.sub (local.get $h) (global.get $WIN16_HANDLE_BASE)) (i32.const 2)))))
+
+  ;; Win16 memory recording stores genuine WMF records. Attribute-only files
+  ;; must not paint a white 640x480 snapshot over the destination. The buffer
+  ;; owns 16 bookkeeping bytes then a standard METAHEADER and records. Its
+  ;; finite 64 KiB capacity is explicit; overflow and unsupported forms trap.
+  (func $win16_metafile_stream (param $dc i32) (result i32)
+    (local $meta i32)
+    (if (i32.or (i32.lt_u (local.get $dc) (global.get $GDI_DC_HANDLE_FIRST))
+          (i32.ge_u (local.get $dc) (global.get $GDI_DC_HANDLE_LIMIT)))
+      (then (return (i32.const 0))))
+    (local.set $meta (call $gdi_dc_meta_entry (local.get $dc) (i32.const 0)))
+    (if (local.get $meta)
+      (then (return (i32.load offset=44 (local.get $meta)))))
+    (i32.const 0))
+
+  (func $win16_metafile_append (param $stream i32) (param $fn i32)
+        (param $words i32) (result i32)
+    (local $p i32) (local $n i32) (local $record i32)
+    (local.set $p (call $g2w (local.get $stream)))
+    (local.set $n (i32.load (local.get $p)))
+    ;; Leave six bytes for META_EOF.
+    (if (i32.gt_u (i32.add (local.get $n) (i32.shl (local.get $words) (i32.const 1)))
+          (i32.const 65514)) (then (call $crash_unimplemented (i32.const 0))))
+    (local.set $record (i32.add (i32.add (local.get $p) (i32.const 16)) (local.get $n)))
+    (i32.store (local.get $record) (local.get $words))
+    (i32.store16 offset=4 (local.get $record) (local.get $fn))
+    (i32.store (local.get $p) (i32.add (local.get $n) (i32.shl (local.get $words) (i32.const 1))))
+    (if (i32.gt_u (local.get $words) (i32.load offset=4 (local.get $p)))
+      (then (i32.store offset=4 (local.get $p) (local.get $words))))
+    (local.get $record))
+
+  (func $win16_CreateMetaFile
+    (local $off i32) (local $sel i32) (local $stream i32) (local $p i32)
+    (local $dc i32) (local $meta i32)
+    (local.set $off (call $win16_arg16 (i32.const 0)))
+    (local.set $sel (call $win16_arg16 (i32.const 1)))
+    (if (i32.or (local.get $off) (local.get $sel))
+      (then
+        (drop (call $win16_far_to_guest (local.get $sel) (local.get $off)))
+        (call $crash_unimplemented (i32.const 0))))
+    (local.set $stream (call $heap_alloc (i32.const 65536)))
+    (if (local.get $stream)
+      (then
+        (local.set $dc (call $gdi_dc_alloc))
+        (local.set $meta (call $gdi_dc_meta_entry (local.get $dc) (i32.const 1)))
+        (if (i32.eqz (local.get $meta))
+          (then
+            (if (local.get $dc) (then (drop (call $gdi_dc_delete (local.get $dc)))))
+            (call $heap_free (local.get $stream)) (local.set $dc (i32.const 0)))
+          (else
+            (local.set $p (call $g2w (local.get $stream)))
+            (memory.fill (local.get $p) (i32.const 0) (i32.const 65536))
+            (i32.store (local.get $p) (i32.const 18))
+            (i32.store16 offset=16 (local.get $p) (i32.const 1))
+            (i32.store16 offset=18 (local.get $p) (i32.const 9))
+            (i32.store16 offset=20 (local.get $p) (i32.const 0x300))
+            (i32.store offset=44 (local.get $meta) (local.get $stream))))))
+    (i32.store (global.get $reg_base) (call $win16_h16 (local.get $dc)))
+    (call $win16_api_return (i32.const 4)))
+
+  ;; Only supported recording forms reach this path. All other adapters use
+  ;; win16_h32, which refuses a recording DC so nothing can succeed unrecorded.
+  (func $win16_metafile_record_call (param $ord i32) (result i32)
+    (local $count i32) (local $fn i32) (local $dc i32) (local $stream i32)
+    (local $p i32) (local $record i32) (local $i i32) (local $object i32)
+    (local $type i32) (local $index i32) (local $handle i32) (local $style i32)
+    (if (i32.or (i32.eq (local.get $ord) (i32.const 1))
+          (i32.eq (local.get $ord) (i32.const 9)))
+      (then (local.set $count (i32.const 2))
+        (local.set $fn (select (i32.const 0x0201) (i32.const 0x0209)
+          (i32.eq (local.get $ord) (i32.const 1))))))
+    (if (i32.eq (local.get $ord) (i32.const 2))
+      (then (local.set $count (i32.const 1)) (local.set $fn (i32.const 0x0102))))
+    (if (i32.eq (local.get $ord) (i32.const 31))
+      (then (local.set $count (i32.const 4)) (local.set $fn (i32.const 0x041F))))
+    (if (i32.eq (local.get $ord) (i32.const 27))
+      (then (local.set $count (i32.const 4)) (local.set $fn (i32.const 0x041B))))
+    (if (i32.eq (local.get $ord) (i32.const 45))
+      (then (local.set $count (i32.const 1)) (local.set $fn (i32.const 0x012D))))
+    (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
+    (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (local.get $count))))
+    (local.set $stream (call $win16_metafile_stream (local.get $dc)))
+    (if (i32.eqz (local.get $stream)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $ord) (i32.const 45))
+      (then
+        (local.set $handle (call $win16_h32 (call $win16_arg16 (i32.const 0))))
+        (local.set $object (call $gdi_object_record (local.get $handle)))
+        (local.set $type (call $gdi_object_type (local.get $handle)))
+        (if (i32.or (i32.eqz (local.get $object))
+              (i32.and (i32.ne (local.get $type) (i32.const 1))
+                (i32.ne (local.get $type) (i32.const 2))))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $style (load.field.memarg GdiPenBrush style (local.get $object)))
+        (if (i32.and (i32.eq (local.get $type) (i32.const 2))
+              (i32.gt_u (local.get $style) (i32.const 2)))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $p (call $g2w (local.get $stream)))
+        (local.set $index (i32.load offset=8 (local.get $p)))
+        (if (i32.ge_u (local.get $index) (global.get $GDI_OBJECT_COUNT))
+          (then (call $crash_unimplemented (i32.const 0))))
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (select (i32.const 0x02FA) (i32.const 0x02FC) (i32.eq (local.get $type) (i32.const 1)))
+          (select (i32.const 8) (i32.const 7) (i32.eq (local.get $type) (i32.const 1)))))
+        (i32.store16 offset=6 (local.get $record) (local.get $style))
+        (if (i32.eq (local.get $type) (i32.const 1))
+          (then
+            (i32.store16 offset=8 (local.get $record) (load.field.memarg GdiPen width (local.get $object)))
+            (i32.store offset=12 (local.get $record) (load.field.memarg GdiPen color (local.get $object))))
+          (else
+            (i32.store offset=8 (local.get $record) (load.field.memarg GdiBrush color (local.get $object)))
+            (i32.store16 offset=12 (local.get $record) (load.field.memarg GdiBrush hatch (local.get $object)))))
+        (i32.store offset=8 (local.get $p) (i32.add (local.get $index) (i32.const 1)))
+        (local.set $record (call $win16_metafile_append (local.get $stream) (local.get $fn) (i32.const 4)))
+        (i32.store16 offset=6 (local.get $record) (local.get $index)))
+      (else
+        (local.set $record (call $win16_metafile_append (local.get $stream)
+          (local.get $fn) (i32.add (local.get $count) (i32.const 3))))
+        (loop $params
+          (i32.store16 offset=6 (i32.add (local.get $record) (i32.shl (local.get $i) (i32.const 1)))
+            (call $win16_arg16 (local.get $i)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $params (i32.lt_u (local.get $i) (local.get $count))))))
+    ;; Windows documents TRUE for successfully recorded output functions.
+    (i32.store (global.get $reg_base) (i32.const 1))
+    (call $win16_api_return (i32.shl (i32.add (local.get $count) (i32.const 1)) (i32.const 1)))
+    (i32.const 1))
+
+  (func $win16_metafile (param $ordinal i32)
+    (local $h i32) (local $dc i32) (local $result i32) (local $stream i32)
+    (local $p i32) (local $n i32)
+    (local.set $h (call $win16_metafile_h32 (call $win16_arg16 (i32.const 0))))
+    (if (i32.eq (local.get $ordinal) (i32.const 126))
+      (then
+        (local.set $stream (call $win16_metafile_stream (local.get $h)))
+        (if (local.get $stream)
+          (then
+            (drop (call $win16_metafile_append (local.get $stream) (i32.const 0) (i32.const 3)))
+            (local.set $p (call $g2w (local.get $stream)))
+            (local.set $n (i32.load (local.get $p)))
+            (i32.store offset=22 (local.get $p) (i32.shr_u (local.get $n) (i32.const 1)))
+            (i32.store16 offset=26 (local.get $p) (i32.load offset=8 (local.get $p)))
+            (i32.store offset=28 (local.get $p) (i32.load offset=4 (local.get $p)))
+            (local.set $result (call $gdi_metafile_create (i32.const 6)
+              (i32.add (local.get $p) (i32.const 16)) (local.get $n)))
+            (drop (call $gdi_dc_delete (local.get $h)))
+            (call $win16_h16_forget (local.get $h))
+            (local.set $result (call $win16_h16 (local.get $result))))))
+      (else
+        (if (i32.eq (local.get $ordinal) (i32.const 127))
+          (then
+            (if (call $gdi_metafile_record (local.get $h) (i32.const 6))
+              (then
+                (local.set $result (call $gdi_object_delete_full (local.get $h)))
+                (if (local.get $result) (then (call $win16_h16_forget (local.get $h)))))))
+          (else
+            (local.set $dc (call $win16_metafile_h32 (call $win16_arg16 (i32.const 1))))
+            (if (call $win16_metafile_stream (local.get $dc))
+              (then (call $crash_unimplemented (i32.const 0))))
+            (if (i32.ne (local.get $dc) (i32.const 0))
+              (then (local.set $result (call $gdi_metafile_play_wmf (local.get $dc) (local.get $h)
+                (i32.const 0) (i32.const 0) (i32.const 0)))))))))
+    (i32.store (global.get $reg_base) (local.get $result))
+    (call $win16_api_return
+      (select (i32.const 4) (i32.const 2) (i32.eq (local.get $ordinal) (i32.const 123)))))
+
   (func $win16_CreateIC
     (call $win16_call32_begin (i32.const 1))
     (call $handle_CreateCompatibleDC (i32.const 0)
@@ -17328,6 +17508,13 @@
     (global.set $steps (i32.const 0)))
 
   (func $win16_gdi (param $ordinal i32) (result i32)
+    (if (call $win16_metafile_record_call (local.get $ordinal)) (then (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 125))
+      (then (call $win16_CreateMetaFile) (return (i32.const 1))))
+    (if (i32.or (i32.eq (local.get $ordinal) (i32.const 123))
+          (i32.or (i32.eq (local.get $ordinal) (i32.const 126))
+            (i32.eq (local.get $ordinal) (i32.const 127))))
+      (then (call $win16_metafile (local.get $ordinal)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 3))
       (then (call $win16_SetMapMode) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 6))

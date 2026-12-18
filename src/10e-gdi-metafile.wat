@@ -374,11 +374,12 @@
     (local.get $best))
 
   ;; Per-DC cold metadata uses the former raster-mirror table. Each fixed
-  ;; entry owns a 44-byte heap record: selected palette at +0, SaveDC stack
+  ;; entry owns a 48-byte heap record: selected palette at +0, SaveDC stack
   ;; head guest pointer at +4, graphics mode at +8, system palette use at +12,
   ;; the immutable-once-set pixel format index at +16, and private recording
   ;; DC kind/owned bitmap fields at +20/+24, ICM mode at +28, owned profile
-  ;; string guest pointer at +32, and ColorMatchToTarget state at +36/+40.
+  ;; string guest pointer at +32, ColorMatchToTarget state at +36/+40, and
+  ;; an owned Win16 WMF recording stream guest pointer at +44.
   ;; ROP2 already lives in the
   ;; canonical hot DC record, so no separate raster mirror remains.
   (func $gdi_dc_meta_entry (param $hdc i32) (param $create i32) (result i32)
@@ -402,9 +403,9 @@
       (br $scan)))
     (if (i32.or (i32.eqz (local.get $create)) (i32.eqz (local.get $empty)))
       (then (return (i32.const 0))))
-    (local.set $meta_g (call $heap_alloc (i32.const 44)))
+    (local.set $meta_g (call $heap_alloc (i32.const 48)))
     (if (i32.eqz (local.get $meta_g)) (then (return (i32.const 0))))
-    (local.set $meta_wa (call $g2w (local.get $meta_g))) (memory.fill (local.get $meta_wa) (i32.const 0) (i32.const 44))
+    (local.set $meta_wa (call $g2w (local.get $meta_g))) (memory.fill (local.get $meta_wa) (i32.const 0) (i32.const 48))
     (i32.store offset=8 (local.get $meta_wa) (i32.const 1))
     (i32.store offset=12 (local.get $meta_wa) (i32.const 1))
     (i32.store offset=28 (local.get $meta_wa) (i32.const 1))
@@ -1285,6 +1286,14 @@
           (br $done)))
 
       ;; State records.
+      (if (i32.eq (local.get $function) (i32.const 0x041F))
+        (then
+          (if (i32.lt_u (local.get $record_bytes) (i32.const 14)) (then (br $finish)))
+          (if (i32.eq (call $gdi_hdc_set_pixel (local.get $hdc)
+                (i32.load16_s offset=12 (local.get $record))
+                (i32.load16_s offset=10 (local.get $record))
+                (i32.load offset=6 (local.get $record))) (i32.const -1))
+            (then (br $finish)))))
       (if (i32.or (i32.eq (local.get $function) (i32.const 0x0102))
             (i32.or (i32.eq (local.get $function) (i32.const 0x0103))
               (i32.or (i32.eq (local.get $function) (i32.const 0x0104))
