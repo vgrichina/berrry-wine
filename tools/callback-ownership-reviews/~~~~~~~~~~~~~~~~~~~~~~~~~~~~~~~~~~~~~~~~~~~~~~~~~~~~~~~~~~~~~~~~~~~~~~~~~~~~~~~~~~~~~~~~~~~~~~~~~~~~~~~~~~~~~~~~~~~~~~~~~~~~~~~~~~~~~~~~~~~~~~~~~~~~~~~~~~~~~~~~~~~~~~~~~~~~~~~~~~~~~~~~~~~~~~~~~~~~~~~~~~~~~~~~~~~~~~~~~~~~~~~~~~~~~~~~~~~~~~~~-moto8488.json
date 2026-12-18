@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_ef_enter",
+      "baseSHA256": "d076a24c3c9109bfccc85fbfa02a24547962b2209c7273e41b26909a697aeac9",
+      "sha256": "6711fbc2c13b809524dc033764d1da54502820b08a7a7c85291f760d27eb96a7",
+      "reason": "Existing GDI.70 callback entry now supplies receiving DS in AX after internal GetTextMetrics BOOL clobbers it. Same callback target, frame and continuation; exported MULTIPLEDATA prologue consumes AX. Public loader/ordinal regression covers all actual TIDs and independent receiving data. Broader ownership remains pending."
+    }
+  ],
+  "additions": []
+}

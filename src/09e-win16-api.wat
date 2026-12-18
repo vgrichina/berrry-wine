@@ -17537,7 +17537,7 @@
     (call $win16_push16 (global.get $win16_ef_data))
     (call $win16_push16 (global.get $WIN16_THUNK_SEL))
     (call $win16_push16 (global.get $WIN16_ENUMFONT_CB))
-    (call $win16_set_sreg (i32.const 1)
+    (call $win16_ef_receiver_ax) (call $win16_set_sreg (i32.const 1)
       (i32.shr_u (global.get $win16_ef_proc) (i32.const 16)))
     (global.set $eip (i32.add (global.get $seg_base_cs)
                               (i32.and (global.get $win16_ef_proc) (i32.const 0xFFFF))))
@@ -20166,3 +20166,9 @@
     (call $win16_set_sreg (i32.const 1) (i32.shr_u (local.get $proc) (i32.const 16)))
     (global.set $eip (i32.add (global.get $seg_base_cs) (i32.and (local.get $proc) (i32.const 0xFFFF))))
     (global.set $steps (i32.const 0)))
+
+  ;; GDI.70's internal GetTextMetrics bridge returns BOOL in AX. A patched
+  ;; MULTIPLEDATA callback prologue adopts AX as DS, so supply this receiving
+  ;; data instance after the bridge and before every genuine callback entry.
+  (func $win16_ef_receiver_ax
+    (i32.store16 (global.get $reg_base) (global.get $sreg_ds)))
