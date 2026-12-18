@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ab3a9850c7e5607538a3b987e0f417fe15ad362aa8dc15ee4adb11bb2cc91873",
+      "sha256": "a6369cbdfeda1186a13d1387e41e04ee3d77916210c7dd13f3622242f6849338",
+      "reason": "KKND2-MISSION7924: add only a static APPS kknd2_demo entry with original executable, required local companion manifest and workingDirectory c:\\. No callback implementation, guest entry, EIP/stack writes, invocation lifetime, scheduler, input fence, registry seeds or public list changes. Broader invocation ownership remains pending."
+    }
+  ]
+}
