@@ -125,6 +125,7 @@ for (const [id, exe] of expectedLocalCandidates) {
 // owning its deploy; the Half-Life Uplink demo beside the Quake demos). Each
 // must be on exactly one list and still launch the pinned payload.
 const expectedDesktopPromotions = new Map([
+  ['caesar3_demo', 'test/binaries/candidates/caesar-3-demo/installed/c3.exe'],
   ['heroes3_demo', 'test/binaries/candidates/heroes-3-demo-installer/installed-extracted/Program_Files/h3demo.exe'],
   ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
   ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
@@ -248,7 +249,7 @@ assert(APPS.diablo2_demo.files.some(file => appFileUrl(file).endsWith('/d2data.m
 assert(APPS.diablo2_demo.files.some(file => appFileUrl(file).endsWith('/d2music.mpq')),
   'Diablo II mounts its installer-produced music archive');
 for (const id of ['diablo_demo', 'worms2_demo', 'fallout_demo',
-  'total_annihilation_demo', 'caesar3_demo']) {
+  'total_annihilation_demo']) {
   assert(debugIds.has(id), `${id} is reachable from the debug app selector`);
   assert(APPS[id], `${id} has an app manifest`);
 }

@@ -73,6 +73,7 @@ const LARGE_OK_PATHS = new Set([
   'binaries/wep32-community/QBlackjack/QuickBlackjack.exe',
   'binaries/plus98/DIALOG.BMP',
   'screenshots/apps/heroes2_demo.png',
+  'screenshots/apps/caesar3_demo.png',
   'screenshots/apps/heroes3_demo.png',
   'screenshots/apps/rct.png',
   'screenshots/og/heroes2_demo.png',
@@ -276,6 +277,8 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   // pak files or installer sibling directories are included.
   'test/binaries/candidates/quake-3-arena-demo-installer/installed/',
   'test/binaries/candidates/heroes-2-demo/files/',
+  // Caesar III playable demo, owner request 2026-12-17. Mounted files only.
+  'test/binaries/candidates/caesar-3-demo/installed/',
   // Original Heroes III demo, owner decision 2026-12-16. Section 2 of
   // the demo EULA restricts third-party access. No redistribution grant
   // located. Only the mounted demo files, excluding the setup program.

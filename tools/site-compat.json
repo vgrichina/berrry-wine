@@ -1054,9 +1054,9 @@
             "caesar3_demo"
           ],
           "status": "ingame",
-          "statusDate": "2026-09-30",
-          "works": "From the title screen you can start a new game, type your governor's name, read the first assignment and reach the live city.",
-          "issues": "The automated check stops once the city is live; building and later play are not separately recorded.",
+          "statusDate": "2026-12-17",
+          "works": "Enter a governor’s name, start the Aventine assignment and build housing beside the road. Citizens move in and a nearby well supplies water.",
+          "issues": "The demo has a limited set of assignments. A full playthrough has not been verified.",
           "screenshot": "screenshots/compat/caesar-iii.png"
         }
       ],
