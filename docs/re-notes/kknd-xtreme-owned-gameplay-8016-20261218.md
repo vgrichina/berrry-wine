@@ -80,15 +80,28 @@ and tested with actual pngjs and the modified shared guest-thread host: all
 29 compiled source pins and the exact Git replacement patch reconstruct
 byte for byte. This helper repair changes no emulator code.
 
-The seed can be used as an authenticated input to a fresh ordinary A/C/R
-verification; authentication alone is not restoration verification. The planned
-verifier retains full endpoint comparisons and uses maintained exact reference
-storage only to avoid duplicate capsules. It must keep the original input
-argument when checking the run-loop round trip.
+The fresh ordinary A/C/R verifier now passes from this exact earned seed,
+with the original input argument retained. At 5530 both continuations match
+all 512 MiB of memory, all 5150 globals in each of two instances, every Host
+part, all 5116 import crossings and their digest, and the endpoint PNG. The
+full endpoint comprises 25 chunks. The immediate load/save round trip also
+passes every non-META chunk. Exact page-delta storage authenticates every
+original encoded snapshot byte; it changes storage only. The personally
+reviewed A endpoint remains the selected infantry on the original battlefield.
+A, C and R exit 0 in 4492, 3339 and 1883 ms respectively; the outer supervised
+scope exits 0 with both EOFs, no leaks or veto, and minimum available RAM
+3,444,895,744 bytes. These local durations are operational observations,
+not quiet-box performance numbers.
 
-All current guest scopes are closed. Actual free disk is about 18 MB above
+Every source actually compiled by the three fresh guest processes is pinned
+and cold-recovered: 157 pins per guest plus six in the verifier, no dirty
+tracked-source patches and no loaded-source changes during these scopes.
+The original failed seed wrapper remains failed. The successful fresh
+verification does not rewrite its history or substitute another save.
+
+All current guest scopes are closed. Actual free disk is about 13 MB above
 the 1.5 GB floor while Sam's already running CPU batch still needs output
-space. New A/C/R, original WARP, suite acceptance and quiet numbers remain
-pending disk and RAM coordination. No Boat box has been created. Telegram
-messages 5735 and 5736 report the control proof and the honest save/observer
-failure. No performance number or deployment claim is made.
+space. Original WARP, suite acceptance and quiet numbers remain pending disk
+and RAM coordination. No Boat box has been created. Telegram messages 5735,
+5736 and 5737 report the control proof, honest save/observer failure and fresh
+verified snapshot. No performance number or deployment claim is made.
