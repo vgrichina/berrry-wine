@@ -23,6 +23,7 @@
   "calc": "Click the buttons or type: digits, + - * /, Enter for =, Escape to clear. The View menu switches to scientific mode.",
   "winamp": "Click Play or drag the position slider. The playlist and equalizer windows toggle from the buttons on the main window, and the volume slider is on the main window.",
   "heroes2_demo": "The mouse does everything: left-click to select and move, right-click and hold for information. The adventure map scrolls when the pointer touches an edge.",
+  "caesar3_demo": "Pick a building from the panel on the right, then click a tile to place it. Right-click to put the tool away. Press P to pause or resume.",
   "heroes3_demo": "Select your hero, click a destination to plot a route and click again to move. When you run out of movement, click the hourglass to end the turn. In battle, click the crossed swords for Auto Combat.",
   "rct": "The mouse does everything. Scroll the map by dragging with the right button, and the toolbar at the top opens rides, scenery and finances.",
   "blobby_volley": "The keyboard moves the blobs; the game's own options screen shows the keys for each player, and the opening menu picks a computer opponent.",
