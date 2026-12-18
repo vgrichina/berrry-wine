@@ -4906,7 +4906,20 @@
     (if (i32.eq (local.get $ah) (i32.const 0x4C))
       (then
         (global.set $yield_reason (i32.const 2))
-        (call $host_exit (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF)))
+        ;; The initial NE task is independent of tasks it launched too.
+        ;; An installer bootstrap may WinExec its real installer and exit
+        ;; before that task gets its first slice. Retire only the primary
+        ;; execution owner while an occupied task start record remains;
+        ;; the existing last-thread lifecycle ends the host afterwards.
+        (local.set $n (i32.const 0))
+        (block $no_tasks (loop $tasks
+          (br_if $no_tasks (i32.ge_u (local.get $n) (global.get $WIN16_TASK_SLOTS)))
+          (br_if $no_tasks (i32.load (call $win16_task_start_slot (local.get $n))))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))
+          (br $tasks)))
+        (if (i32.lt_u (local.get $n) (global.get $WIN16_TASK_SLOTS))
+          (then (call $host_exit_thread (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF))))
+          (else (call $host_exit (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF)))))
         (global.set $eip (i32.const 0))
         (global.set $steps (i32.const 0))
         (return)))
