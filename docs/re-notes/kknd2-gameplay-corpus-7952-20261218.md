@@ -199,3 +199,65 @@ child absent; the supervising scope reports no leaks. This incomplete WARP
 has no END or qualification and is frozen. It cannot be resumed or relabeled
 as the ordinary probe's successful window. No active suite entry or quiet
 benchmark box has been created.
+
+## Diagnostic-paused checkpoint and final recording refusal
+
+The maintained CLI documents that a trace consumer forces diagnostic API
+logging even with `--quiet-api`. A fresh ordinary controller used the normal
+`trace-api` control with `on:false` and `--trace-api-paused`. This changes
+diagnostic logging through the existing host interface; it does not patch
+guest memory, APIs, x86 execution, clocks or game state. Every actual remaining
+Host crossing is still included in the exact proof.
+
+`paused-save/` passed with genuine TTY preflight, all 19 installed file hashes,
+unchanged executed source pins, both EOFs and no leaks. The bounded request
+`90251+10` saved the first quiet boundary at 90251. The original unchanged
+encoder produced 8,982,959 bytes, SHA-256
+`8f98ebd2b56832e4797b1eb72e7573b0b876f38b330d1d7bdd80bf958351d327`.
+The page-delta envelope is 21,667 bytes, SHA-256
+`87ae2a5d27ae7005bf61efb58a073ba25399fe216d1a6a51b463b77d056d468d`.
+The original encoded bytes are reconstructed and authenticated by the retained
+seed and payload dependencies; the unchanged encoder is measured before open.
+
+`paused-verify/verdict.json` passes A/C/R at 90251 plus one actual million-block
+batch: full 536,870,912-byte memory, all 5,157 mutable globals, all 21 Host
+parts and 25 non-META endpoint chunks, all 687 actual imports and their digest,
+identical PNG MD5 `6ddf7ea4e9e17427058cbdd77fd33846`, and exact roundtrip.
+Its shared page-payload recovery recipes preserve every original payload
+byte/SHA. No memory, global, Host, API or graphics masks are used.
+
+`paused-probe/` then passed an ordinary 40-batch continuation from the same
+checkpoint, retaining an end screenshot of the live supplied mission. Direct
+reads of the actual presentation-counter global (no guest exports called) show
+330 presentations at 90251, 436 at 90282 and 467 at 90291. Thus the proposed
+90251..90282 window has 106 actual presentations. These are ordinary gameplay
+observations, not a successful recorded WARP window. The maintained
+zero-atomic-return regression also passed with byte-identical complete WARP,
+full entry scans, default-off/foreign-module checks and refusal controls.
+
+A complete new physical plan retained all six corpus/media roots and charged
+the actual remaining peer reservations. It imposed stricter prewrite ceilings:
+4 MiB original compressed WARP, 2 MiB all original auxiliary evidence, 30 MiB
+complete decoded RAW, 512 KiB globals, 1 MiB quiet-batch receipts and 256 KiB
+finish, within 92 MiB total. Every byte remained mandatory. Initial prospective
+joint free space was 1,501,278,208 bytes.
+
+The fresh `warp-paused100/` scope nevertheless tripped its independent
+250 ms prospective disk-floor guard at 08:00:07 UTC, before any control input
+was accepted (inputBytes=0). TERM followed by the finite three-second owned-PID
+hard stop closed the child with SIGKILL after 12.6 seconds. Both EOFs, all five
+supervised PIDs absent, unchanged source pins and no leaks are retained in
+`warp-paused100/first-boot-closure.json` and the supervising receipt. It has
+only a START mark, no END, and no active qualification. This failed scope is
+frozen and all its endpoints are closed. No old interrupted worker was reused.
+
+The required active WARP and qualified perf-suite entry remain **unearned**.
+No common `scratch/perf-suite/kknd2_demo` entry, private candidate or benchmark
+box was created. Box ID/state/expiry/stop receipt are all null. Additional
+headroom was requested on the shared board; no foreign artifacts were deleted
+and no cap, floor, proof or qualifier was waived. The published registration,
+genuine owned movement/ground-force-attack evidence and exact snapshots remain
+valid. Hostile-unit damage or a kill remains unproven. Resume future work from
+the retained `paused-gameplay.wasnap`, using the same branch clock and input
+specification, after a fresh complete physical admission. Preserve failed
+scopes and launch a new namespace rather than contacting their endpoints.
