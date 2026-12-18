@@ -345,3 +345,60 @@ No box was created (ID, state, expiry and stop receipt are all null).
 The [performance entry](../perf/recipes/requiem_demo/source-gameplay-8584/README.md)
 is explicitly UNREADY: zero measurements, one validated preparation, with
 measurement refusal checked. No WASNAP, restore, WARP or CPU claim follows.
+
+## 2026-12-18: current owned firing; interaction/Quit incomplete (8600)
+
+One fresh original scope used registered `requiem_demo`, normal D3D, default
+Purgatory, original Miles/ATL, threads, Auto slice, app-default quality, clocks
+and existing DirectX startupRegistry. The ordinary title click → Single Player
+→ New Game → fully scrolled briefing → center click reached the sewer.
+Enter was not used. Original README bindings were inspected before input.
+
+**Owned firing is demonstrated in this run.** Initial shells were 60. One
+balanced trusted Left Ctrl press produced a visible muzzle flash and shells
+57; a later neutral frame retained 57 with the weapon back at rest. The press
+requested 180 ms but the intervening held screenshot extended its observed
+trusted down/up interval to 371 ms. No health increase, tutorial text or input
+acknowledgment is used as firing or interaction proof.
+
+Three balanced Numpad8 holds approached the round barred/covered opening,
+passing the right-wall lamp and enlarging the opening. Tab at that approach
+showed no attributable opening change. One balanced Space+Numpad8 hold brought
+the viewpoint close against dark wall/opening texture; the game also displayed
+“Exorcist Selected.” A second Tab showed no demonstrated door/switch/passable
+route change. Traversing the opening remains unproved. No combat success or
+input-caused pickup is claimed.
+
+**The scope closed early and cannot be resumed.** At 23:00:44 UTC the native
+supervisor received SIGTERM before its 23:12:10 deadline; sender is unknown.
+It propagated termination to its owned scope. The controller recorded the
+signal failure and exited 1. Chrome's actual wait recorded exit 0 and both
+output EOFs; the owned profile was removed, the supervisor reported no leaks,
+and all 25 tracked PIDs were independently absent or terminal. Guest Stop,
+memory, render and audio retirement acknowledgments are unknown. This is not
+normal guest menu Quit. The subsequent back-input helper refused locally on
+the closed record before sending anything. No closed endpoint was contacted
+and no second original was launched. Historical 5260 remains closed unchanged.
+
+Admission correctly used this task's 1,950,000,000-byte threshold: 1,964,675,072
+bytes free and 5,045,304 KiB available RAM. All three emulator locks were held.
+The runtime guard sampled a minimum 1,857,576,960 bytes; its 1.75 GB guard did
+not trigger, and the 1.5 GB absolute floor remained intact. No peer cleanup,
+guard waiver, timer/audio change, media/config injection or guest patch occurred.
+
+The parent 8584 authenticated catalog was reused without downloading anything;
+all 659 current files and the unchanged manifest matched before and after.
+Runtime Git was `db08b5ea72097afe0379dafb6cc366bf31020913`. Its tracked
+src/lib/tools/test/host inputs had no changes from parent build Git
+`2632b1fbc10acd7ebc145a89f089406ae8477577`; the parent's audited locked-build
+module and map hashes were checked before reuse. Served module SHA-256 was
+`eb075a294e7f5595d93cc2801791b355b9571c2b05f94fc90597373bfe533a7c`.
+Foreign WIP was excluded through the existing canonical Git source reader.
+No emulator defect was proved and no source fix was made.
+
+Evidence: `scratch/runs/requiem-ready-gameplay-8600-20261218/`.
+The [performance preparation](../perf/recipes/requiem_demo/ready-gameplay-8600/README.md)
+is UNREADY: the interrupted scope yielded no WASNAP, verified restore, WARP
+or CPU measurement. Fire passes; first environment interaction and normal Quit
+remain incomplete because the sole authorized original scope was terminated.
+No benchmark box was created; ID/state/expiry/stop receipt are all null.
