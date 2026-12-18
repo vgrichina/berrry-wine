@@ -2743,11 +2743,38 @@
   (global $vsock_sel_waiting (mut i32) (i32.const 0))
   (global $vsock_sel_deadline (mut i32) (i32.const 0))
 
+  ;; Check every member before readiness can rewrite any of the caller's sets.
+  ;; This also runs on a parked call's retry: a closed socket cannot leave
+  ;; select waiting forever for readiness on an entry that no longer exists.
+  (func $vsock_set_has_invalid_socket (param $set_ga i32) (result i32)
+    (local $wa i32) (local $count i32) (local $i i32)
+    (if (i32.eqz (local.get $set_ga)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w (local.get $set_ga)))
+    (local.set $count (i32.load (local.get $wa)))
+    (if (i32.gt_u (local.get $count) (i32.const 64)) (then (local.set $count (i32.const 64))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (if (i32.lt_s (call $vsock_index (i32.load
+          (i32.add (local.get $wa) (i32.add (i32.const 4) (i32.shl (local.get $i) (i32.const 2))))))
+          (i32.const 0))
+        (then (return (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
   (func $handle_select (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
                        (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $total i32) (local $ms i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
     (call $vsock_pump)
+    (if (i32.or (call $vsock_set_has_invalid_socket (local.get $arg1))
+          (i32.or (call $vsock_set_has_invalid_socket (local.get $arg2))
+                  (call $vsock_set_has_invalid_socket (local.get $arg3))))
+      (then
+        (global.set $vsock_sel_waiting (i32.const 0))
+        (call $vsock_set_error (i32.const 10038)) ;; WSAENOTSOCK
+        (i32.store (global.get $reg_base) (i32.const -1))
+        (return)))
     (local.set $total (call $vsock_filter_set (local.get $arg1) (i32.const 0) (i32.const 0)))
     (local.set $total (i32.add (local.get $total)
       (call $vsock_filter_set (local.get $arg2) (i32.const 1) (i32.const 0))))

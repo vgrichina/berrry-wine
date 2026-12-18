@@ -116,3 +116,42 @@ Public name/ordinal/buffer/error/message/lifecycle tests and locked full build
 pass. The earlier focus-acquire16 baseline-identical failures remain reported.
 Preparation stays **UNREADY**: no gameplay WASNAP/WARP or CPU measurements;
 benchmark box ID/state/expiry/stop receipt are null.
+
+## Start/Leave repair and owned pair, 8192 (2026-12-18)
+
+Read [the corrected boundary diagnosis](../../../../re-notes/dungeon-keeper2-start-8192-20261218.md).
+Run evidence: `scratch/runs/dk2-start-8192-20261218/`. Reuse the same
+8120 installation and registry directly; all428 files/54,309,028 bytes reverify
+unchanged, no asset copies. Rebuild Git
+`9d5e75ab5dd69b410d517db77767c646c7cbbc2d` plus8192's Winsock path;
+retained candidate module SHA-256
+`d357ee1a1808302286624db95468a1cc88cc0c9343272442f25a795fe02b747c`.
+
+Correction: the8168 decimal EIP9152572 is weanetr+**a83c**, not+a43c.
+Fresh baseline separates responsive lone-host ready ticks from actual Leave:
+the latter closes the socket and waits for its select worker to exit. The
+emulator incorrectly ignored the closed fd_set member. WSAENOTSOCK10038 now
+returns atomically, including on parked-call retry. New public PE/ABI tests
+fail on the predecessor and pass repaired; the69-check Winsock suite and locked
+full builds pass. Repaired original scope2 returns from Leave to discovery and
+then completes actual normal Quit/confirmation/ExitProcess0.
+
+The two-owned-instance driver uses existing ProcessHub IPC virtual LAN only,
+10.0.0.1/10.0.0.2, unchanged original demo and private in-memory writable state.
+No external service, peer, guest patch or synthesized player was used. Boot
+fully to the main menu before input; establish pointer origin with movement
+only. Ordinary Create on host; joiner Address Book first IP cell → type10.0.0.1
+→ Return → tick; select discovered1/2 Creation row → Join. Both red/blue
+keepers appear. Bottom-right tick on each instance enters map loading.
+
+Next blocker: active3D draw loops present black views. Both inspected render
+targets have zero RGB; all89/73 decoded textures are zero-filled, while a
+system-memory texture has data. Exact population API cause remains UNKNOWN.
+No visible keeper action or normal pair Quit was earned. Pair closed by
+acknowledged control Quit/child0/native receipt0/EOF/gzip/fsync/noLeaks; all
+tracked PIDs absent. Never reconnect those scopes. Retarget all scope names,
+queues, logs and finite deadlines for any later run; pair takes two weighted
+slots and retains1.55GB disk guards.
+
+**UNREADY**: no earned gameplay WASNAP/restore/WARP or CPU timing. No benchmark
+box: ID/state/expiry/stop receipt null.
