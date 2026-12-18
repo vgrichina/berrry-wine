@@ -70,3 +70,40 @@ must be retained. No public game-asset deployment is authorized.
 No runtime, renderer, input, audio, FPS or playability result follows from this
 static preparation. Existing Settlers III, Myst and Zeus workers were not
 interrupted, and no additional worker or benchmark box was created.
+
+## Whole package acquired and checked, later on December 18
+
+The acquisition prerequisite above is now satisfied for the mirror package.
+Evidence: `scratch/runs/coordinator-sc3000-package-20261218T1814Z/`.
+The single retained `sc3000_demo.zip` is **123,939,643 bytes**:
+
+- Computed MD5 **b5fe863a81c03ff3ff3247106dbd1d47**, matching the earlier
+  mirror-published checksum.
+- Computed SHA-256
+  **3d8f1e949a171487b4827d18c723c5ab37b7084cda81cd33f886a7b1496928be**.
+
+The finite 180-second acquisition completed in 4.861 seconds, fsynced the
+archive, and observed at least **1,860,472,832 free bytes**. This elapsed time
+is a download observation, not a game-performance measurement.
+
+Independent `7z t` reports success: **50 directories, 1,073 files**. The
+existing `lib/zip-mount.js` parser/extractor also checked every member CRC and
+expanded length in memory and recorded every file's SHA-256 in `files.json`.
+All 1,123 central-directory rows match the earlier ranged directory exactly;
+the executable hash also matches the independently fetched member. No expanded
+game files were written to disk. Publisher-to-period-package byte equivalence
+remains unverified; mirror identity is now verified.
+
+**Launch detail:** current `test/run.js --zip-exe` writes *every* member to a
+temporary host directory, despite lazy guest reads. It would add the full
+170 MB expansion. For this unpacked distribution, use `--exe` with the exact
+original executable and adjacent original DLLs staged for the host PE loader,
+plus `--zip=<retained archive> --zip-root=<guest directory>` and the matching
+guest executable path/cwd. Alternatively use the existing browser HTTP ZIP
+view. Preserve the complete archive-backed guest tree. This stages original
+loader inputs from a distribution without an installer; it must not create
+synthetic installation state or skip guest startup checks. Runtime behavior
+and actual required dependencies still need the gameplay worker's test.
+
+No emulator or game ran during acquisition or full integrity checking. Reuse
+the retained archive rather than downloading another copy.
