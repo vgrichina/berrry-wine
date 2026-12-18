@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "kind": "immutable-gameplay-perf-recovery",
+  "author": "KKND-XTREME8016",
+  "authorRun": "scratch/runs/kknd-xtreme-owned-gameplay-20261218T8016",
+  "canonicalEntry": "scratch/perf-suite/kknd_xtreme_demo",
+  "canonicalSourceCommit": "fad7c0f265aa6ee71cf3eac07ba19846a11056c3",
+  "actualHostSourceBase": "55020e2dee32a7239c0f46c5e8eabe9fe56a810c",
+  "hostPatch": "capture3/loaded-source-3315923.patch.gz",
+  "ownedNewSourcePatch": "owned-new-files.patch.gz",
+  "ownedSourceProof": "owned-source-proof.json",
+  "recipeSHA256": "f5d0f826b5d22318436e947cc985945f4cf1f0222808f8e69892289d3a4b83f5",
+  "work": {
+    "startBatch": 5501,
+    "endBatch": 5533,
+    "replayCalls": 32,
+    "guestMilliseconds": 6400000,
+    "presentedFrames": 115,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "box": {
+    "id": "bx_4q2ggs5n",
+    "state": "archived",
+    "createdAt": "2026-12-18T10:19:44.646Z",
+    "expiry": "2026-12-18T13:09:44.646Z",
+    "stopReceipt": {
+      "boxId": "bx_4q2ggs5n",
+      "verifiedState": "archived",
+      "stoppedAt": "2026-12-18T10:20:57.685Z",
+      "verifiedAt": "2026-12-18T10:20:57.900Z",
+      "operationId": "stop_ae6d5b8f2239b0af"
+    }
+  },
+  "cpuMetric": "user+system",
+  "cpuScope": "whole native engine process wait4 user+system; startup/compile/restore/tier-up/verification included",
+  "cpuModel": "AMD EPYC",
+  "cores": 4,
+  "engines": {
+    "v8": {
+      "realpath": "/home/user/.jsvu/engines/v8/v8",
+      "sha256": "faf8df34db45c3c29118f336c369bca35202e4c1cdbf12a0de07347a099938ef",
+      "format": "ELF",
+      "version": "V8 version 16.2.50",
+      "flags": [
+        "--snapshot_blob=/home/user/.jsvu/engines/v8/snapshot_blob.bin",
+        "--experimental-wasm-return-call"
+      ],
+      "environment": {}
+    },
+    "sm": {
+      "realpath": "/home/user/.jsvu/engines/spidermonkey/spidermonkey",
+      "sha256": "8aa0ed5a48c0a104e47725ceed16bc2c4375a917a2d9bae0b8939e7821846c18",
+      "format": "ELF",
+      "version": "JavaScript-C163.0",
+      "flags": [],
+      "environment": {
+        "LD_LIBRARY_PATH": "/home/user/.jsvu/engines/spidermonkey"
+      }
+    }
+  },
+  "rows": [
+    {
+      "engine": "v8",
+      "samples": [
+        1506.273,
+        1385.261,
+        1409.638,
+        1391.909,
+        1525.508
+      ],
+      "medianCpuMilliseconds": 1409.638,
+      "medianRepetition": 2,
+      "cpuMsPerPresentedFrame": 12.257721739130433
+    },
+    {
+      "engine": "sm",
+      "samples": [
+        1641.077,
+        1608.808,
+        1617.799,
+        1661.027,
+        1703.768
+      ],
+      "medianCpuMilliseconds": 1641.077,
+      "medianRepetition": 0,
+      "cpuMsPerPresentedFrame": 14.270234782608696
+    }
+  ],
+  "originalMedia": {
+    "directory": "scratch/game-media/kknd-demo-20261106/installed",
+    "audit": "media-before.json and media-after.json: all16 SHA256 match historical original payload",
+    "installer": "https://archive.org/download/KKNDXT/KKND_XT.EXE",
+    "recoveryDocumentation": "docs/re-notes/kknd-xtreme-recovery-20261218.md"
+  },
+  "files": [
+    {
+      "path": "main.wasm",
+      "bytes": 2871885,
+      "sha256": "7b44bfee1a637556d41bf16ff22024499370607ba3c8d6c47a805e35a062d8a6"
+    },
+    {
+      "path": "gameplay.wasnap",
+      "bytes": 4733882,
+      "sha256": "e8154b8b0e0639e800308e07c5f84b2dbc56e44caf18337e479fb7e1a0c55065"
+    },
+    {
+      "path": "measurement-start.wasnap",
+      "bytes": 12238,
+      "sha256": "01080c84a30edf3d1379ffa89dfe5a74e313d2c5a2c6a3a8d33122962eeae22f"
+    },
+    {
+      "path": "measurement-start.wasnap.payload.gz",
+      "bytes": 282861,
+      "sha256": "c1b73f1e3c87d1ade8f59f5cee6c7730db72565f39bccae1e751dac99dea3be9"
+    },
+    {
+      "path": "capture3/window.warp.gz",
+      "bytes": 448007,
+      "sha256": "dedaf24ec5766605d80732c862bf17ace72aae40c2d323644401227be2dcc557"
+    },
+    {
+      "path": "capture3/window.warp.gz.transport.json",
+      "bytes": 268,
+      "sha256": "5fdd876084cfd3939f3d62f16f05130ea4072f95cf1f1c0f7fa80e36d88e9701"
+    },
+    {
+      "path": "capture3/actual-recorded-module.wasm",
+      "bytes": 2961739,
+      "sha256": "4ede8a3d32cabd5656056ee231090613af12a4c8efb4b876ef20b7e8d44c1037"
+    },
+    {
+      "path": "capture3/loaded-source-3315923.patch.gz",
+      "bytes": 4069,
+      "sha256": "800d5a5000c9cf306d87ba5688882f212efa2c2c12afb232e56004bdcaa02359"
+    },
+    {
+      "path": "qualification/window.warp",
+      "bytes": 21214852,
+      "sha256": "ba007390c0e8e66dd1fbd7d1c3da301da210b637b94ff9783b9e5819e5e02891"
+    },
+    {
+      "path": "qualification/window.warp.globals.jsonl",
+      "bytes": 691143,
+      "sha256": "b89330d7c4e1485d617d26a9d64c48e2b580ab90eea3b91384b769f82ca3e94a"
+    },
+    {
+      "path": "quiet2/result.json",
+      "bytes": 29510,
+      "sha256": "e92574ce67b6d9fb1ea8a9d6ca9b242ca6f98b81fa66822a8623aa660f6af722"
+    },
+    {
+      "path": "quiet2/stop-receipt.json",
+      "bytes": 189,
+      "sha256": "8290995e9ad9bf3302ef91d7fdb1d9ca71f40f9ff61cc974d336ed194264878f"
+    },
+    {
+      "path": "compile-main.json",
+      "bytes": 16637,
+      "sha256": "dcd5c41888a80e2d1ff5e966dbd61ee9fce74fc937bea39156f338ee89a3f9c2"
+    },
+    {
+      "path": "original-capture-proof.json",
+      "bytes": 963,
+      "sha256": "e8d1f146bdc1a9d1bb09faf93d5af98ca3dfb33fef5e8b64e63e01ce0216b9dd"
+    },
+    {
+      "path": "measurement-start-proof.json",
+      "bytes": 552,
+      "sha256": "23e11690d5cd3470bd5e53c319f6959b261ebb46eac2d0591ce3671d026e1e56"
+    },
+    {
+      "path": "verify/verdict.json",
+      "bytes": 1817,
+      "sha256": "2365e75a2edff949c31acf34dc33a1b78b1ab4e46ba410d4cc42c2ee1a8b7478"
+    },
+    {
+      "path": "verify-start/verdict.json",
+      "bytes": 1421,
+      "sha256": "7e22d7f303e6f9b4e85bbb7a717c3fcfcde04508cfd39a8c78f42b6c07e7e313"
+    },
+    {
+      "path": "source-recovery-capture3.json",
+      "bytes": 109,
+      "sha256": "628fe4786cbe6175c63154a6037c8f5a7eb655fe913e590ae8634ca139116db2"
+    },
+    {
+      "path": "source-recovery-quiet.json",
+      "bytes": 107,
+      "sha256": "ef02d2869670790afb09392dba19bdb1088f6f5a5e62490fbdb24e19d5b34fd8"
+    },
+    {
+      "path": "media-after.json",
+      "bytes": 2672,
+      "sha256": "5a1cf31ac1ba84b2a527d48009cc5751e5c72df54eff9d03b56c203969e4452c"
+    },
+    {
+      "path": "owned-new-files.patch.gz",
+      "bytes": 21814,
+      "sha256": "c07144a4d1e37238f8662f53d5c50e71fcf26c511f8c41b46f8e938bc16b4021"
+    },
+    {
+      "path": "owned-source-proof.json",
+      "bytes": 15836,
+      "sha256": "db9431e9cb017dbb25988ccb29614a3d7a9ba46d6e0650af74a030da7efbca92"
+    },
+    {
+      "path": "verified-source-recovery-start.json",
+      "bytes": 957,
+      "sha256": "2f74e86bc4953f541b55adaa33c2eab21db81c533fb52551972e152b60686814"
+    },
+    {
+      "path": "source-recovery-matched.json",
+      "bytes": 302,
+      "sha256": "70e4cc3bb1e895220f3ba831daa85763d47116e0096f7cc3064d64bc93485410"
+    }
+  ],
+  "recovery": [
+    "Git holds source; recover canonical WAT using compile-main.cjs in a fresh owned output, pinned canonicalSourceCommit and compile-main.json. Never include concurrent uncommitted WAT.",
+    "Preserve original gameplay.wasnap, exact page-delta envelope/payload, gzip dictionary references, actual recorded module, original logs and every failed observation. Their unique wall-time-bearing bytes cannot be replaced by relabelled fresh runs.",
+    "cold-recover-warp.cjs NEW_PATH.warp authenticates the maintained gzip/dictionary transport and reproduces all21214852 original RAW bytes with SHA256 ba007390c0e8e66dd1fbd7d1c3da301da210b637b94ff9783b9e5819e5e02891; explicit actualdiskfloor1.5GB+1MiB reserve. Existing RAW/ canonical hardlinks remain retained.",
+    "Exact measurement snapshot uses lib/snapshot/format.readSnapshot plus lib/snapshot/page-delta with original game-play seed and its pinned payload; every encoded byte and all chunk digests are authenticated. Absolute producer dependency paths remain retained under authorRun and additionally linked in canonical snapshot-dependencies.",
+    "Canonical recipe is byte-identical to the private candidate used by all20 quiet samples. Every own-app record is in canonical native-records/rep-{0..4}; complete two-game original batch and native custody/termination receipts are in quiet-batch.",
+    "A fresh route may be reproduced using route.txt and earned-seed2-plan.json plus the corrected source observer, then matched-window-plan.json/verify-measurement-start-plan.json/capture3-plan.json. Such a fresh run must earn and verify its own identities; it is not the original snapshot/WARP/CPU evidence."
+  ]
+}

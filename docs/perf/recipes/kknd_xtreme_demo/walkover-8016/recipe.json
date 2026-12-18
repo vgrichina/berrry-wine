@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-measurement",
+  "app": "kknd_xtreme_demo",
+  "commit": "55020e2dee32a7239c0f46c5e8eabe9fe56a810c",
+  "sourcePatch": {
+    "path": "source.diff.gz",
+    "sha256": "800d5a5000c9cf306d87ba5688882f212efa2c2c12afb232e56004bdcaa02359"
+  },
+  "batch": {
+    "requested": 5501,
+    "slide": 0,
+    "actual": 5501
+  },
+  "input": {
+    "path": "input.jsonl",
+    "sha256": "71e880766b013e4eae7ff2af1072de3a4f09108877d1d14a1fed8d3517d070fc"
+  },
+  "snapshot": {
+    "path": "gameplay.wasnap",
+    "sha256": "01080c84a30edf3d1379ffa89dfe5a74e313d2c5a2c6a3a8d33122962eeae22f"
+  },
+  "wasm": {
+    "path": "recorded.wasm",
+    "sha256": "4ede8a3d32cabd5656056ee231090613af12a4c8efb4b876ef20b7e8d44c1037"
+  },
+  "replay": {
+    "path": "window.warp",
+    "sha256": "ba007390c0e8e66dd1fbd7d1c3da301da210b637b94ff9783b9e5819e5e02891"
+  },
+  "evidence": {
+    "path": "capture.json",
+    "sha256": "2ebfd98206375f0ea41c98c6af956727538619baa4baac585a42b43919f4af77"
+  },
+  "work": {
+    "startBatch": 5501,
+    "endBatch": 5533,
+    "replayCalls": 32,
+    "guestMilliseconds": 6400000,
+    "presentedFrames": 115,
+    "guestClock": "virtual",
+    "presentSource": "presentation-events"
+  },
+  "windowPolicy": "active-100-presentations-v1"
+}
