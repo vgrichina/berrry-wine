@@ -33,6 +33,20 @@ FILE "whole.bin" BINARY
 `);
 assert.strictEqual(sharedCue.files.length, 1);
 assert.strictEqual(sharedCue.tracks[1].fileIndex, 0);
+const xaDisc = mountCue({}, `
+FILE "xa.bin" BINARY
+  TRACK 01 MODE2/2352
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    PREGAP 00:02:00
+    INDEX 01 00:00:02
+`, {
+  trackSize: () => SECTOR_BYTES * 77,
+  loadTrack: () => assert.fail('TOC inspection should not load audio'),
+});
+assert.strictEqual(xaDisc.audioTracks.length, 1);
+assert.strictEqual(xaDisc.track(2).discStartSector, 152);
+assert.strictEqual(xaDisc.track(2).playableSectors, 75);
 const sharedLoads = [];
 const sharedDisc = mountCue({}, `
 FILE "whole.bin" BINARY

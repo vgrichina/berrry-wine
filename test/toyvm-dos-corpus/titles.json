@@ -711,6 +711,176 @@
           "summary": "Authentic installer success/configuration; native installed GP.EXE startup stops at unhandled INT15 AH=C0 (6AAE:77BB). Generic system configuration fixed with focused Node/browser/native IRET regression and locked build; original GP not rerun after fix. Quick Race and driving unverified."
         }
       ]
+    },
+    {
+      "id": "privateer2-demo",
+      "title": "Privateer 2: The Darkening (DOS demo)",
+      "dosGameId": "privateer2-demo",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/dos-games/privateer2-demo/P2DEMO",
+      "exclude": [],
+      "entry": {
+        "program": "P2DEMO.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "P2DEMO/P2DEMO.EXE in the original archive. README.TXT section 4 describes INSTALL.EXE setup on a separate drive. Static scan only.",
+      "otherPrograms": [
+        "INSTALL.EXE",
+        "DOS4GW.EXE",
+        "SETSOUND.EXE"
+      ],
+      "notes": "docs/re-notes/privateer2-demo.md"
+    },
+    {
+      "id": "imperium-galactica",
+      "title": "Imperium Galactica (1997 German DOS)",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/imperium-galactica/disc1",
+      "exclude": [],
+      "entry": {
+        "program": "IMPERIUM.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "IMP1 disc root IMPERIUM.EXE. Installation and disc switching untested.",
+      "notes": "docs/re-notes/imperium-galactica.md",
+      "candidateId": "imperium-galactica",
+      "otherPrograms": [
+        "MAIN.EXE",
+        "INSTALL.EXE",
+        "RTM.EXE",
+        "INTRO.EXE",
+        "TITLE.EXE"
+      ],
+      "devices": {
+        "cdrom": true
+      }
+    },
+    {
+      "id": "might-magic-1",
+      "title": "Might and Magic I: The Secret of the Inner Sanctum",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM1/MM1",
+      "exclude": [],
+      "entry": {
+        "program": "MM.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics MM1/LAUNCHER.BAT, branch :mm1. Run GRAPHSET first for GACARD.DTA.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "GRAPHSET.EXE"
+      ]
+    },
+    {
+      "id": "might-magic-2",
+      "title": "Might and Magic II: Gates to Another World",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM2/MM2",
+      "exclude": [],
+      "entry": {
+        "program": "MM2.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics MM2/LAUNCHER.BAT, branch :mm2. Direct launch.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": []
+    },
+    {
+      "id": "might-magic-3",
+      "title": "Might and Magic III: Isles of Terra",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM3/MM3",
+      "exclude": [],
+      "entry": {
+        "program": "Mm3.com",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics MM3/LAUNCHER.BAT, branch :mm3. Run Install first to generate the configuration.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "MM3.EXE",
+        "Install.exe"
+      ]
+    },
+    {
+      "id": "might-magic-4",
+      "title": "Might and Magic IV: Clouds of Xeen",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM4/Xeen",
+      "exclude": [],
+      "entry": {
+        "program": "XEEN.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics MM4/LAUNCHER.BAT, branch :mm4. Run Install first to generate the configuration.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "Install.exe"
+      ]
+    },
+    {
+      "id": "might-magic-5",
+      "title": "Might and Magic V: Darkside of Xeen",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/MM5/Xeen",
+      "exclude": [],
+      "entry": {
+        "program": "XEEN.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics MM5/LAUNCHER.BAT, branch :mm5. Run Install first to generate the configuration.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "Install.exe"
+      ]
+    },
+    {
+      "id": "might-magic-swords",
+      "title": "Might and Magic: Swords of Xeen",
+      "candidateId": "might-magic-classics",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/might-magic-classics/groups/Swords/SWORDS",
+      "exclude": [],
+      "entry": {
+        "program": "SWORDS.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "Classics Swords/LAUNCHER.BAT, branch :swords. Run Install first to generate the configuration.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "Install.exe"
+      ]
+    },
+    {
+      "id": "heroes-1-dos",
+      "title": "Heroes of Might and Magic: A Strategic Quest (DOS)",
+      "candidateId": "heroes-1",
+      "dosboxAppIds": [],
+      "gameDir": "test/binaries/candidates/heroes-1/cd/HEROES",
+      "exclude": [],
+      "entry": {
+        "program": "HEROES.EXE",
+        "args": "",
+        "env": {}
+      },
+      "entrySource": "HEROES/HEROES.EXE on the original CD. HEROESW.EXE is the separate Windows build.",
+      "notes": "docs/re-notes/might-magic-corpus.md",
+      "otherPrograms": [
+        "INSTALL.EXE"
+      ]
     }
   ]
 }

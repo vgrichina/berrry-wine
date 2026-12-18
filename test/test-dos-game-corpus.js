@@ -12,6 +12,15 @@ assert.strictEqual(manifest.schemaVersion, 1);
 assert(Array.isArray(manifest.games) && manifest.games.length > 0);
 assert.strictEqual(new Set(manifest.games.map(game => game.id)).size, manifest.games.length);
 
+const privateer = manifest.games.find(game => game.id === 'privateer2-demo');
+assert(privateer && privateer.localOnly);
+assert.strictEqual(privateer.package.sha256,
+  '0348e094b7d17ee10c259577ae74b8af4216945092df0ecef475860533386e94');
+const titles = require('./toyvm-dos-corpus/titles.json').titles;
+const scan = titles.find(title => title.dosGameId === privateer.id);
+assert.strictEqual(path.posix.join(scan.gameDir, scan.entry.program),
+  `test/binaries/dos-games/${privateer.id}/${privateer.executable}`);
+
 const gta = manifest.games.find(game => game.id === 'gta1-demo');
 assert(gta && gta.localOnly, 'GTA1 is explicitly an ignored local-only demo');
 assert.strictEqual(gta.platform, 'DOS/4GW');

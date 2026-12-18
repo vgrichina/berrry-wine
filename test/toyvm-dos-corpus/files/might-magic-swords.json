@@ -1,0 +1,37 @@
+{
+ "schemaVersion": 1,
+ "id": "might-magic-swords",
+ "gameDir": "test/binaries/candidates/might-magic-classics/groups/Swords/SWORDS",
+ "files": [
+  {
+   "path": "Install.exe",
+   "size": 102566,
+   "sha256": "ae4f5a71cb67131a5f07ecfd9f848d56a17c83cea58dff0605875cb5b9d19f41",
+   "load": "preload"
+  },
+  {
+   "path": "SWORDS.EXE",
+   "size": 231852,
+   "sha256": "424f2bad378460b4999dcc8069fcdd8aa68ea7d62e9df1e2cc4b4ca911457e2b",
+   "load": "preload"
+  },
+  {
+   "path": "SWRD.CC",
+   "size": 13026924,
+   "sha256": "617609c56be3b232f47f7c718b347c9c63179dd8afda581fb5b05ab3cd81dc05",
+   "load": "preload"
+  },
+  {
+   "path": "SWRD.CUR",
+   "size": 242048,
+   "sha256": "695de552714091d298f2dbbc8c987488cfc08d3f600afa47723ace1c594e997a",
+   "load": "preload"
+  },
+  {
+   "path": "XEEN.DAT",
+   "size": 619778,
+   "sha256": "a25257adb8d34bef1c252b544893a352c7114185a476eb9dc6c14951ede09442",
+   "load": "preload"
+  }
+ ]
+}
