@@ -1293,3 +1293,30 @@ broadcast to another task hits the explicit cross-task broadcast refusal.
 See `docs/re-notes/moto-racer-original-8296-20261218.md`. No installation,
 solo racing, normal Quit, global app registration or performance readiness is
 claimed.
+
+## Jagged Alliance 2 original English demo (December 18, 2026)
+
+Reuse the single verified `scratch/runs/ja2-original-8328-20261218/ja2demo.zip`.
+It is a critical donor for recovery of the predecessor's retired partial prefix.
+Recovery URL if lost: `https://archive.org/download/JaggedAlliance2_1020/ja2demo.zip`.
+Require 62,733,966 bytes, SHA-1 `819475ff74b25e61af8fccc576c5aee050833bc3`,
+MD5 `609984299a3b91419f43c2fc403ab57f`, computed SHA-256
+`81199cb869caadfd4dce12972365a0bffc13d95d21a2e794856572b2c0fa0675`.
+Whole CRC32 `502dc807` and all 15 member CRCs/lengths/safe paths pass.
+Archive retained-file identity is verified; no publisher signature is inferred.
+The original English README describes a beta-stage tactical demo; DATA.TAG
+names Sirtech Canada Ltd. Original license.txt is a 21-byte placeholder,
+retained literally; no public redistribution grant or deployment is inferred.
+Cabinet `ja2.exe`: 2,433,024 bytes, SHA-256
+`1514c873cbfd8242b8f7783c100b80326fb614c1f6f252288da4d6ae604a8f34`,
+file/product version **1.0.0.1**, distinct from Sir-Tech's **1.0.0.6** listing.
+This is package metadata; installed version remains unobserved. Keep the
+original 15-member setup set together, mount at `C:\JA2SET`, normal-launch
+actual SETUP.EXE and follow its created icon/path only. Avoid host cabinet or
+installed-tree expansion. Normal visible launch currently fails before guest
+entry: browser ChunkCache's 16-chunk LRU evicts required chunks of the 60-chunk
+compressed data1.cab read. The exact original-range reproducer confirms the
+failure; independent ZIP extraction/CRC succeeds. No completed installation,
+tactical action/consequence, normal Quit, app registration or performance
+readiness is claimed. See `docs/re-notes/jagged-alliance2-original-8328-20261218.md`.
+
