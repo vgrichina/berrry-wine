@@ -113,9 +113,9 @@ function escapeRe(s) {
 
 function savedSize() {
   const save = escapeRe(SAVE_NAME);
-  const re = new RegExp(`FindFirstFile\\("\\\\?C:\\\\${save}"\\) → "${save}" size=(\\d+)`, 'i');
+  const re = new RegExp(`WriteFile\\(.* size=(0x[0-9a-f]+), path=c:\\\\${save}\\)`, 'i');
   const m = out.match(re);
-  return m ? parseInt(m[1], 10) : 0;
+  return m ? parseInt(m[1], 16) : 0;
 }
 
 const before = slot('before');

@@ -19,7 +19,7 @@ const RUN_LOG = path.join(OUT_DIR, 'paragraph-align-run.log');
 const RUN_ERR = path.join(OUT_DIR, 'paragraph-align-run.err.log');
 const VFS_OUT = path.join(OUT_DIR, 'paragraph-align-vfs');
 const SAVE_NAME = 'wordpad-para-align.rtf';
-const SAVED_RTF = path.join(VFS_OUT, 'windows', SAVE_NAME);
+const SAVED_RTF = path.join(VFS_OUT, SAVE_NAME);
 const TEXT = 'align';
 
 if (!fs.existsSync(EXE)) {
@@ -134,15 +134,17 @@ function readPng(file) {
 function textBandBounds(file) {
   if (!fs.existsSync(file)) return null;
   const img = readPng(file);
-  // Inside the RichEdit's client area, below its top border. x=0..9 and
+  // Inside the RichEdit's client area, below its top border. The frame opens
+  // at (20,20); the numbers below are relative to it. x=0..9 and
   // x>=386 are the window frame and x1=394/y0=132 caught both it and the
   // editor's border line, so minX..maxX came back 4..392 for every paragraph
   // no matter where the text sat. Centred "align" lands at x 295..320 against
   // 22..47 for left, and its descenders reach y=152.
-  const x0 = 10;
-  const y0 = 134;
-  const x1 = Math.min(386, img.width);
-  const y1 = Math.min(156, img.height);
+  const FRAME = 20;
+  const x0 = FRAME + 10;
+  const y0 = FRAME + 134;
+  const x1 = Math.min(FRAME + 386, img.width);
+  const y1 = Math.min(FRAME + 156, img.height);
   let minX = Infinity;
   let maxX = -1;
   let count = 0;
@@ -193,7 +195,7 @@ check('Ctrl+E centered the selected paragraph', /alignment=3/.test(centered));
 check('center alignment visibly shifts text right',
   leftBounds &&
   centerBounds &&
-  leftBounds.minX < 40 &&
+  leftBounds.minX < 60 &&
   centerBounds.minX > leftBounds.minX + 80 &&
   centerBounds.count >= Math.max(8, Math.floor(leftBounds.count * 0.5)));
 check('left-aligned screenshot written', fs.existsSync(LEFT_PNG) && fs.statSync(LEFT_PNG).size > 0);
