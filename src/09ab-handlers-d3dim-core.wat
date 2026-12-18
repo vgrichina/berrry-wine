@@ -6690,37 +6690,55 @@
   ;; entry address), or 0. It must match the target's size and be a 16- or
   ;; 32-bit surface with backing; anything else attached is a flip-chain or
   ;; mipmap colour surface.
-  (func $d3dim_attached_zbuffer (param $rt i32) (result i32)
-    (local $rt_slot i32) (local $i i32) (local $candidate i32)
-    (local.set $rt_slot (call $dx_slot_of (local.get $rt)))
+  (func $d3dim_zbuffer_matches (param $rt i32) (param $candidate i32) (result i32)
+    (i32.and
+      (i32.and
+        (i32.eq (i32.load (local.get $candidate)) (i32.const 2))
+        (i32.ne (i32.and (i32.load (call $dx_surf_meta_ptr (local.get $candidate)))
+          (i32.const 0x00020000)) (i32.const 0)))
+      (i32.and
+        (i32.eq (i32.load offset=12 (local.get $candidate)) (i32.load offset=12 (local.get $rt)))
+        (i32.and
+          (i32.or
+            (i32.eq (i32.load16_u offset=16 (local.get $candidate)) (i32.const 16))
+            (i32.eq (i32.load16_u offset=16 (local.get $candidate)) (i32.const 32)))
+          (i32.ne (i32.load offset=20 (local.get $candidate)) (i32.const 0))))))
+
+  (func $d3dim_attached_zbuffer_scan (param $rt i32) (param $parent i32) (result i32)
+    (local $i i32) (local $candidate i32)
     (local.set $i (i32.const 1))
-    (block $attached_done (loop $attached_scan
-      (br_if $attached_done (i32.ge_u (local.get $i) (global.get $DX_MAX)))
-      (local.set $candidate
-        (i32.add (global.get $DX_OBJECTS)
-          (i32.mul (local.get $i) (global.get $DX_ENTRY_SIZE))))
+    (block $done (loop $attached_scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $DX_MAX)))
+      (local.set $candidate (i32.add (global.get $DX_OBJECTS)
+        (i32.mul (local.get $i) (global.get $DX_ENTRY_SIZE))))
       (if (i32.and
-            (i32.eq (i32.load (local.get $candidate)) (i32.const 2))
-            (i32.and
-              (i32.eq (i32.load offset=4 (call $dx_surf_meta_ptr (local.get $candidate)))
-                (i32.add (local.get $rt_slot) (i32.const 1)))
-              (i32.and
-                (i32.and
-                  (i32.ne
-                    (i32.and (i32.load (call $dx_surf_meta_ptr (local.get $candidate)))
-                      (i32.const 0x00020000))
-                    (i32.const 0))
-                  (i32.eq (i32.load offset=12 (local.get $candidate))
-                    (i32.load offset=12 (local.get $rt))))
-                (i32.and
-                  (i32.or
-                    (i32.eq (i32.load16_u offset=16 (local.get $candidate)) (i32.const 16))
-                    (i32.eq (i32.load16_u offset=16 (local.get $candidate)) (i32.const 32)))
-                  (i32.ne (i32.load offset=20 (local.get $candidate)) (i32.const 0))))))
+            (i32.eq (i32.load offset=4 (call $dx_surf_meta_ptr (local.get $candidate))) (local.get $parent))
+            (i32.ne (call $d3dim_zbuffer_matches (local.get $rt) (local.get $candidate)) (i32.const 0)))
         (then (return (local.get $candidate))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $attached_scan)))
     (i32.const 0))
+
+  (func $d3dim_attached_zbuffer (param $rt i32) (result i32)
+    (local $base i32) (local $parent i32) (local $child i32) (local $candidate i32) (local $found i32)
+    (local.set $base (i32.atomic.load (global.get $DX_SURF_ATTACH_BASE)))
+    (if (i32.eqz (local.get $base)) (then (return (i32.const 0))))
+    (local.set $parent (i32.add (call $dx_slot_of (local.get $rt)) (i32.const 1)))
+    (call $lock_acquire (global.get $LOCK_DX))
+    (if (i32.eq (local.get $base) (i32.const -1))
+      (then (local.set $found (call $d3dim_attached_zbuffer_scan (local.get $rt) (local.get $parent))))
+      (else
+        (local.set $child (i32.load16_u (call $dx_attachment_head (local.get $base) (local.get $parent))))
+        (block $attached_done (loop $attached_scan
+          (br_if $attached_done (i32.eqz (local.get $child)))
+          (local.set $candidate (i32.add (global.get $DX_OBJECTS)
+            (i32.mul (i32.sub (local.get $child) (i32.const 1)) (global.get $DX_ENTRY_SIZE))))
+          (if (call $d3dim_zbuffer_matches (local.get $rt) (local.get $candidate))
+            (then (local.set $found (local.get $candidate)) (br $attached_done)))
+          (local.set $child (i32.load16_u (call $dx_attachment_next (local.get $base) (local.get $child))))
+          (br $attached_scan)))))
+    (call $lock_release (global.get $LOCK_DX))
+    (local.get $found))
 
   (func $d3dim_ensure_zbuffer (param $this_guest i32) (result i32)
     (local $state i32) (local $rt i32) (local $w i32) (local $h i32)

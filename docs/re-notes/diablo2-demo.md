@@ -2260,3 +2260,49 @@ Direct3D p10 effectively flat in one pair. Neither renderer sustained
 the 25 fps target in the slow moments. This was measurement only.
 See `scratch/runs/20261215-d2-speed/REPORT.md` and `limiter/` for the
 profile, route images, counters, and load.
+
+## December 16 Direct3D draw follow-up
+
+Each Diablo II town draw reached the end of the 16,384-slot DirectDraw
+table while looking for an explicit depth attachment. The Chrome profile
+with Wasm inlining disabled attributed 70.63 µs/draw to that lookup and
+its descendants, out of 72.21 µs/draw in `$d3g_draw`. The regular inlined
+profile had measured about 36 µs/draw for the whole function. The loop
+counter includes one terminating check and 16,383 candidate visits.
+
+The shared DirectDraw attachment index gives each parent a list of its
+explicit children in object-slot order. D3DIM checks the same caps,
+dimensions, format and backing on each child. Attach, detach and retirement
+update the list. Processes with no explicit attachments allocate nothing.
+The first attachment reserves 64 KiB, and allocation failure retains the
+full scan.
+
+The fixed-input Diablo II gate replay used the same 28,535,231 guest
+blocks, 53,735 draw records and 41 presents in each arm. With raster draw
+execution excluded, median process CPU time fell from 5.290 s to 3.309 s
+over three interleaved runs per arm. These are laptop smoke numbers. All
+70 captured software presents and the five exported PNGs matched across
+the idle, west and gate routes. The decoded record streams matched in
+each window.
+
+The final headful Chrome interleaving measured automap-on p10 of
+10.34–11.53 before and 19.54–20.88 after the index, with the worst rolling
+second rising from 12 to 17–20 presents. The mean rate rose from
+13.22–13.85 to 24.45–25.82 presents/s. Main guest slice time fell from
+66.12–69.20 ms to 25.06–26.73 ms per present. With the map closed, the
+repeat on December 18 measured p10 of 21.2–21.6 before and 22.7–23.6
+after. Both candidate off-map arms had 24 presents in the worst second.
+The 25 fps p10 target remains unmet in both cases.
+
+Deus Ex's first-room baseline instead finds its depth attachment on
+the fifth loop entry. The out-of-line profile attributes 0.018 µs/draw
+to the search out of 0.830 µs/draw total. The counter recorded 10,201
+stage-1 lightmap draws with the 40-byte dual-UV vertex layout, of
+140,071 draw calls. This is a separate measurement lead. See
+`scratch/runs/20261215-d2-speed/REPORT.md` and `draw-fix/` for the
+draw diagnostics, exact A/B hashes, and Chrome data.
+
+The Deus Ex entry, first-room sweep and Training turn produced
+byte-identical decoded streams over 106,328, 268,535 and 210,116
+records respectively. The software-replayed GPU-journal ends matched
+all 14 retained RGBA presents and three endpoint PNGs.
