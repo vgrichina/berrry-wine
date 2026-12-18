@@ -1,0 +1,9 @@
+# Settlers III pointer exception, 8528
+
+2026-12-18. **UNREADY** for gameplay, owned action, normal Quit, gameplay WASNAP/WARP and restore proof. No performance number. External box ID/state/expiry/stop receipt are null.
+
+The [investigation](../../../../re-notes/settlers3-pointer-exception-8528-20261218.md) captures actual mapped CHResult pointees, CatchableTypes/PMDs, Registry.cpp line74 message, pointee+0x18 word80070002 and the second throwing CALL. A throw-triggered observer retains the unchanged 250,000-step limit and does not exhaust it. Final consuming CALL56bf3f → JMP5d8ca8 `[5f8044]` → MZ7da3e4 → DEC/POP → zero7da3e6 is captured. Header owner/import name/IAT writer and precise HRESULT member layout remain unproved. KERNEL32 ends7d1004; both this landing and old7da5e6 lie outside it. No emulator repair or public baselineFAIL/fixedPASS pair; second original remains unused.
+
+Locked canonical build (162 Git inputs at a582bd040) and 16 focused regressions pass. Observer cap/rearm/sparse/read-only/import controls pass in main and real Worker; eight authored consuming-transfer controls and ordinary-target return pass. One original follows SETUP/default/FileConverter/s3Demo, normal Auto/clocks/quality, all three emulator locks, admission >=2.0 GB/RAM2.5 GB, guard1.75 GB. Native1/no leaks, Chrome0/both EOFs/profile removed/all29 PIDs absent. Per-host retirement/memory release remains unknown on the fatal path. No gameplay/action/Quit or exact old terminal-PC claim.
+
+Recovery: `scratch/runs/settlers3-pointer-exception-8528-20261218/` retains module/map/facts, Git source manifests, run-local observer, hashes, original records and closure receipts. Original81 files and ZIP are unchanged. No media/source-tree copies, donor/recovery-map edits or external boxes. Validate with `node tools/perf-suite.js validate --suite=scratch/perf-suite/settlers3-pointer-exception-8528`: zero runnable entries and one UNREADY preparation.
