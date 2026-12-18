@@ -2354,3 +2354,13 @@ capture stopped by disk guard and a restore rejected for my extra skip-intro
 flag. The software producer and verifier outer execs reported143 despite
 their retained native receipts (producer child0, verifier1, both noLeaks);
 that discrepancy is retained rather than called a clean outer exit.
+
+## 2026-12-18: fresh busy browser room profile (8104)
+
+A new registered D3D32/Threads browser traversal through the unlocked door reached
+the red-floor NPC observation-window room: 633.65 draws/present over 185 presents,
+433 aggregate pixel uploads, zero readbacks. Named main Worker top20, per-present
+sample attribution, separate thread/x87 census and actual V8+SM native code are in
+[the dated profile](deus-busy-browser-8104-20261218.md). SwiftShader/shared-box
+diagnostics do not reproduce the missing laptop input/pace or establish M1 FPS.
+No >=1% concrete lever or strict fixed-work WARP was earned; perf remains UNREADY.
