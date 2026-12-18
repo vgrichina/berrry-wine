@@ -5072,6 +5072,19 @@
               (call $te (i32.const 371) (call $d_fetch16)) (local.set $done (i32.const 1)) (br $decode)))
 
       ;; ---- JMP rel8 (0xEB) / JMP rel32 (0xE9) ----
+      ;; A loader helper can rewrite this very displacement earlier in the
+      ;; same block. Retirement removes cached entries, but the active stream
+      ;; still holds the old target. Check the branch's continuation before
+      ;; consuming that decoded immediate; re-enter at the instruction start
+      ;; if its bytes were retired. Read-only blocks need no checkpoint, and
+      ;; per-store SMC mode already emitted one at this instruction boundary.
+      (if (i32.and (i32.eqz (global.get $smc_same_block))
+            (i32.or (i32.eq (local.get $op) (i32.const 0xEB))
+                    (i32.eq (local.get $op) (i32.const 0xE9))))
+        (then
+          (if (i32.or (global.get $op_index_poison)
+                      (i32.eqz (call $decode_block_readonly)))
+            (then (call $te (i32.const 501) (local.get $insn_start))))))
       (if (i32.eq (local.get $op) (i32.const 0xEB))
         (then (local.set $disp (call $sign_ext8 (call $d_fetch8)))
               (call $te (i32.const 43) (i32.const 0)) (call $te_raw (call $branch_target (local.get $disp)))
