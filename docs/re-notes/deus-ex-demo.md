@@ -2263,3 +2263,94 @@ The browser's 235 uploads were aggregate counters, so the headless
 classification applies to its own input-aligned window. With no
 capacity repeats, no browser cache comparison ran. Indexed lookup time
 was not benchmarked. Evidence: `scratch/runs/20261215-deus-speed/cache-check/`.
+
+## 2026-12-18 CPU8064: earned first room, bounded negative
+
+No runtime change or performance gain qualified. Evidence is
+`scratch/runs/deus-ex-cpu-8064-20261218/`; the
+[earned-room recipe](../perf/recipes/deus_ex_demo/earned-first-room/README.md)
+records recovery and the incomplete measurement gate. This is original-demo
+Win98 emulator compatibility/performance work; ordinary guest input and the
+read-only Render.dll disassembly observe that demo only.
+
+The tested source is `4152cce28d61613c7016ef59574ac4d2845124d4`, with no
+source patch. A locked compiler-only build read tracked inputs from that Git
+through the existing source-view preload, excluding all physical peer WIP.
+Later `e0cb27cbe` changes documentation only; production source is identical.
+Named input WASM SHA-256 is
+`317315eb28507d6299aca0a4ed10d9637f48ec06c27ffd855b297290c1d95fe1`;
+the actual snapshot-prepared module is
+`8ddac433a73ab9ed984ef6b03cb40ba384a5756009cb6570cc6a8675fc5a1583`.
+
+All 111 registered manifest files were present and hashed. The maintained
+browser INI overrides select D3D32, retaining detail textures, decals and
+sound. Normal Training selection, W movement and E use reached the unlocked
+door, then the red-floored room at batch1524, personally inspected with HUD.
+The software checkpoint saved at1600. A separate null-renderer boot replayed
+the retained exact input batches and independently saved at1600. Both use
+200000 blocks, batch clock25ms, branch clock, entropy42, cooperative guest
+threads and640×480. No game bytes, snapshot META or quality settings changed.
+
+The fixed1600..1920 workload applies eight +32 and eight −32 relative mouse
+moves,19 batches apart. Its GPS delta is481 frame ends/93,485 draws, zero
+new uploads/readbacks: about194 draws per frame. Thus it does **not** reproduce
+the owner's559/693-draw slow-room/upload-burst cohort. Diagnostic
+Node20.20.2 (V8 11.3.244.8-node.38) CPU profiles show:
+
+| Pool | Null self | Null inclusive |
+| --- | ---: | ---: |
+| `uop_fast` |33.78%|33.78%|
+| compiler `uc_*` |3.61%|5.69%|
+| page/address helpers |10.41%|10.91%|
+| re-guard family |0.57%|3.66%|
+| x87 helpers |1.14%|1.92%|
+| MMX helpers |0.16%|0.20%|
+| SSE helpers |0|0|
+| D3D frontend |0.41%|5.46%|
+
+These overlapping sample pools include checkpoint observation/host work;
+they are neither retired instructions nor browser CPU ceilings. Software
+raster work dominates the software profile. Inline MMX/x87 work remains
+inside `uop_fast`. The separate count-only histogram completed all four
+cooperative instances with zero drops:1,243,364,314 dispatch visits, of which
+1,153,357,055 belong toT0. T0 has zero MMX72..78 visits; T2/T3 have7,655,002
+and27,305,163. Histograms use a different execution path and supply no speedup.
+
+Ranked directions are integer load/store dispatch (T0 LDX32:215,626,694
+visits; MOV:94,253,978; STX32:97,193,395), page proofs/re-guards, then compiler
+work. A10% fast-loop reduction could be material, but no exact adjacent-form
+population or removable native cost establishes such a reduction. Re-guard
+exclusive work alone is below1%; its inclusive pool overlaps page helpers.
+Compiler profiles do not isolate T0, and T2's tiny arena has repeated
+evictions, so an aggregate compiler saving cannot be assigned to the browser
+critical thread. Even halving the whole measured x87 helper pool is under1%.
+MMX/SSE helper and TLB-local cleanups do not justify a batch. XLDOP's previous
+1.31% visit reduction still does not establish a1% game saving. Texture-cache
+capacity, detail and decal experiments were not repeated.
+
+Actual x64 native captures use this task's **prepared** module: V8 15.7.57
+TurboFan emits26,688 bytes for `uop_fast`#1655; SpiderMonkey C158.0 Ion emits
+28,702. V8's shown integer dispatch keeps loop state in registers; Ion's
+shown paths spill/reload it around the common loop. Captures closed0/noLeaks.
+These engines differ from the Node20 sampling engine and the owner's M1;
+there is no candidate/native A/B or ARM64 claim.
+
+Maintained snapshot verification has an honest **FAIL**, with A/C continuation
+passing the full8GiB memory,4×5150 mutable globals, all25 chunks/21 host parts,545,548
+crossings/digest and PNG md5`5aa6d23f060e44351ab080586f233eb2`.
+The sole round-trip difference is `HOST/run-loop`: the original controlled
+save has `inputArg:null` and no queued future inputs; the restored run has the
+16 requested moves. `roundtrip-run-loop-diff.json` retains both differing
+fields. Nothing was masked or rewritten. This checkpoint therefore remains
+preparation, not an accepted perf-suite measurement.
+
+The later laptop `20261215-deus-speed` route/manifest was absent on this box
+and requested as a small sync. This new earned-room sweep is not claimed to
+match that busy browser cohort or its M1p10=22. No qualifying exact lever,
+strict complete capture, quiet PMU A/B or new M1 result exists; no benchmark
+box was created (ID/state/expiry/stop receipt all null). No final CPU timings
+were taken on the shared box. Closed failed scopes include an initial native
+capture stopped by disk guard and a restore rejected for my extra skip-intro
+flag. The software producer and verifier outer execs reported143 despite
+their retained native receipts (producer child0, verifier1, both noLeaks);
+that discrepancy is retained rather than called a clean outer exit.
