@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "f178047f4737bfdd0b370d678c952816b61874c8f1578150032bf9654768593c",
+      "sha256": "dafd36983f14b3617f3565a61789f62f93e415f2eb6f62be5ed9765d6681f8c2",
+      "reason": "MYST 8184: DOS AX=3305h reports the emulated C: boot drive in DL, preserving other registers/flags. No added EIP write, retained invocation, callback, termination change or reentry. Existing DOS fallthrough remains fail-fast for other AH=33h subfunctions; general ownership remains pending. Authored x86 INT21/KERNEL102 preservation and original bootstrap evidence in myst-8184-20261218."
+    }
+  ]
+}

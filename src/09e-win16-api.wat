@@ -4532,6 +4532,18 @@
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
 
+    ;; 3305h Get Boot Drive (DOS 4+): DL is one-based, A=1. The emulated
+    ;; Windows system boots from C:, independent of the application's cwd.
+    ;; Only DL is an output; preserve DH, the other registers and flags.
+    ;; Other AH=33h subfunctions still reach the unsupported-service trap.
+    (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF))
+                (i32.const 0x3305))
+      (then
+        (i32.store offset=8 (global.get $reg_base)
+          (i32.or (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFFFF00))
+                  (i32.const 3)))
+        (return)))
+
     ;; 3Dh open, AL = access mode, DS:DX = path.
     (if (i32.eq (local.get $ah) (i32.const 0x3D))
       (then
@@ -9294,7 +9306,22 @@
         (call $gs16 (i32.add (local.get $p) (i32.const 2)) (global.get $caret_y))))
     (call $win16_api_return (i32.const 4)))
 
+  ;; USER.240 GetFreeSystemResources(UINT): free GDI/USER percentage, or
+  ;; their minimum for GFSR_SYSTEMRESOURCES. Share the existing RSRC32 model
+  ;; of our bounded resource tables; never invent a constant availability.
+  (func $win16_GetFreeSystemResources
+    (local $kind i32)
+    (local.set $kind (call $win16_arg16 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 1))
+    (call $handle__MyGetFreeSystemResources32@4 (local.get $kind)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (call $win16_local_identity (i32.const 2)
+      (i32.load (global.get $reg_base))))
+
   (func $win16_user (param $ordinal i32) (result i32)
+    (if (i32.eq (local.get $ordinal) (i32.const 240))
+      (then (call $win16_GetFreeSystemResources) (return (i32.const 1))))
     (local $arg i32) (local $arg2 i32) (local $arg3 i32)
     ;; USER.13 GetTickCount and USER.15 GetCurrentTime are the same clock; the
     ;; second name is the Windows 2.x spelling that survived into 3.x headers.
@@ -18786,7 +18813,23 @@
       (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 14)))
 
+  (func $win16_GetKeyboardType
+    (local $kind i32)
+    (local.set $kind (i32.extend16_s (call $win16_arg16 (i32.const 0))))
+    (call $win16_call32_begin (i32.const 1))
+    (call $handle_GetKeyboardType (local.get $kind)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (call $win16_local_identity (i32.const 2)
+      (i32.load (global.get $reg_base))))
+
   (func $win16_keyboard (param $ordinal i32) (result i32)
+    ;; KEYBOARD.130 GetKeyboardType(int): the same emulated enhanced keyboard
+    ;; as Win32, with a signed WORD selector and Pascal stack cleanup.
+    (if (i32.eq (local.get $ordinal) (i32.const 130))
+      (then
+        (call $win16_GetKeyboardType)
+        (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 4))
       (then (call $win16_ToAscii) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 5))
