@@ -295,3 +295,53 @@ Evidence: `scratch/runs/requiem-first-interaction-8576-20261218/`.
 The dated [performance preparation](../perf/recipes/requiem_demo/first-interaction-8576/README.md)
 is explicitly UNREADY. Foreign WIP, frozen work, original media and old
 endpoints were untouched.
+
+## 2026-12-18: fresh original-source authentication (8584)
+
+The missing historical catalogs from 8576 are not a prerequisite: fresh
+comparison against the documented original source is equivalent proof. One
+temporary download of `https://archive.org/download/RequiemAvengingAngel/reqdemo.exe`
+matched exactly 33,610,789 bytes and SHA-1
+`c39e826665850f038fa8dec8961cb0a5b3eb9653` before use. No alternate edition,
+installer execution or fixture recovery write was used.
+
+7z exposed the five original CAB volumes and `data1.hdr`. The existing
+`tools/is5-extract.js` decoded each of the 659 Critical Files members in RAM,
+including the split-volume hardware art and map. Every decoded member matched
+the corresponding installed file byte for byte; there were **zero mismatches**.
+The current tree has exactly those 659 paths. All 658 manifest entries also
+match original member sizes and guest VFS destinations; the separately loaded
+D3D executable completes the tree. Original Miles and ATL remain unchanged.
+The per-member SHA-256 catalog, package hashes, cabinet hashes and exact URL
+recovery recipe were retained before releasing the temporary package and CABs.
+There was no second extracted asset tree and no current-inventory-only proof.
+
+Evidence: `scratch/runs/requiem-source-gameplay-8584-20261218/`, especially
+`original-member-catalog.json`, `source-package.json` and `authenticate.cjs`.
+Runtime admission and the one-original route are recorded separately there;
+authentication alone establishes no firing, environment interaction or Quit.
+
+The full `flock /tmp/wine-build.lock bash tools/build.sh` passed through the
+existing pinned-Git read view, preserving foreign physical WIP. WASM, region
+map and build facts were copied inside that lock. An independent audit matched
+all 6,989 recorded input paths against the pinned Git commit
+`2632b1fbc10acd7ebc145a89f089406ae8477577`. These are preparation checks,
+not an original runtime result or a performance measurement.
+
+**Concrete pre-runtime blocker:** the existing supervisor's finite 600-second
+admission queue expired with `queue-timeout`, exit 75 and no acquired slots.
+Sampled free disk remained below the task's explicit 2,000,000,000-byte launch
+threshold (roughly 1.97 GB), while available RAM exceeded 2.5 GB. The later
+coordinator-wide 1.95 GB threshold did not override this task's explicit
+2.0 GB requirement. The queue was not extended and no foreign cleanup or
+peer termination was used. The 1.75 GB runtime guard and 1.5 GB owner floor
+remained intact.
+
+**Zero original runs:** no browser, guest, gameplay input, firing/ammunition
+consequence, first door/switch/passage change or normal menu Quit was tested.
+No emulator defect was established and no emulator fix was made. A final
+rehash still matches every authenticated member and the unchanged manifest.
+No box was created (ID, state, expiry and stop receipt are all null).
+The [performance entry](../perf/recipes/requiem_demo/source-gameplay-8584/README.md)
+is explicitly UNREADY: zero measurements, one validated preparation, with
+measurement refusal checked. No WASNAP, restore, WARP or CPU claim follows.
