@@ -95,3 +95,41 @@ an engine, reading old measurement rows, contacting endpoints or creating a box.
 `cpu-physical-draft.json` proposes a new smaller bounded streaming pipeline and
 separate fresh admission; it is not a runtime grant or completion guarantee.
 Box ID, state, expiry and stop receipt are null so far. No deployment or gain.
+
+The maintained change was published as `3ec6a286010fbb27033f4f58d0b7b8ccf4ca1e1f`
+with strict pull/push. CPU continuation uses the separate NEW namespace
+`scratch/runs/serious-sam-cpu-ab-20261218T7968/`, with only 1 MiB source work
+inside the current 2 MiB source/finish reservation. No old runtime was resumed.
+
+`source-control-v1/terminal.json` and `proof.json` record an actual HTTP
+backcopy control: six opaque files, 18 fresh responses with all finishes/closes,
+all source end/close joins, four deferred receipt publications committed in one
+durable bounded batch, then fresh Node decoding with every byte/count/SHA equal.
+The unknown JSON fields and original gzip wrapper bytes survive. The process
+closed 0/null with both EOFs and no leaks. Fresh upload/input pins, exact Git
+recovery of two drifted helpers and original reviewer pins also pass. These are
+source/storage controls; neither constitutes CPU or native performance evidence.
+
+The new scripts defer original native/disassembly inspection until all 60
+samples have been collected. They remain source WIP: the future complete-batch
+object-class bound and actual production/custody qualification are not earned.
+`runtime-refusal-v1/proof.json` verifies the entry gate actually rejects the
+launcher before a lease, watchdog, store, box or API contact (expected 1/null,
+both EOFs, no leaks). No runtime admission was created.
+
+The fresh complete physical census is `physical-plan-v1.json`. It includes all
+retained codec roots, every immutable CPU upload input and its directory costs,
+new source/control files, current KKND64, Spel actual closure/future zero, and
+root/Git reservations. With all immutable inputs conservatively included in the
+176 MiB cohort, existing unique allocation is 212,922,368 bytes; including the
+4 MiB finish and next-write bound exceeds 184,549,376 by 32,989,184 bytes. A new
+44 MiB complete prospective CPU scope would require 258,633,728 bytes, exceeding
+that limit by 74,084,352. At the measured live free space, remaining own/peer
+reservations give 1,488,183,296 bytes, 11,816,704 below the unchanged 1.5 GB
+floor. These current causes and the unresolved immutable-input cohort question
+were posted to the coordinator for recovery/clarification; no exclusion, cap,
+floor, deadline or original 2.1 GB CPU-entry waiver was inferred. The earlier
+33-sample storage fixture is explicitly not a bound for future 60-sample data.
+
+CPU timing, native V8/SpiderMonkey review and a gain claim remain unearned. Box
+ID, state, expiry and stop receipt are all null; no box was created or contacted.
