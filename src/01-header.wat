@@ -534,6 +534,8 @@
   ;; fs_volume_size(rootWA, isWide) → the mounted volume's total size in
   ;; 2048-byte logical blocks (an ISO's own volumeSpaceSize field), or 0 when
   ;; no mounted media claims the letter.
+  (import "host" "fs_fixed_disk_free_clusters" (func $host_fs_fixed_disk_free_clusters (param i32 i32) (result i32)))
+  ;; Usable 4-KiB clusters left on the virtual fixed disk after VFS files.
   (import "host" "fs_search_path" (func $host_fs_search_path (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; fs_search_path(pathWA, fileNameWA, extWA, bufLen, bufGA, filePartPtrGA, isWide) → len or 0
   (import "host" "fs_get_short_path_name" (func $host_fs_get_short_path_name (param i32 i32 i32 i32) (result i32)))

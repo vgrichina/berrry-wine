@@ -115,9 +115,9 @@ const extraWat = String.raw`
     assert.deepStrictEqual(read(aligned, 8), fileTimeBytes);
     assert.strictEqual(e.get_esp(), 0x0030000c);
   }
-  // Fixed-disk geometry policy is unchanged; verify all three optional
-  // ULARGE_INTEGER outputs, not just an aligned high/low pair.
-  const diskSizes = [262143n * 4096n, 524287n * 4096n, 262143n * 4096n];
+  // The three-byte file consumes one cluster on the virtual fixed disk.
+  // Verify all three optional ULARGE_INTEGER outputs across page splits.
+  const diskSizes = [524286n * 4096n, 524287n * 4096n, 524286n * 4096n];
   for (let field = 0; field < 3; field++) {
     const expectedBytes = Array.from({ length: 8 }, (_, i) => Number((diskSizes[field] >> BigInt(i * 8)) & 255n));
     for (let split = 1; split < 8; split++) {

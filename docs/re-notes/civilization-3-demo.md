@@ -1,5 +1,7 @@
 # Civilization III public trials: source and identity
 
+Support update 2026-12-18: the original GOTY 60-minute trial is recovered and both full historical hashes match. Ordinary Wise setup exposed a fixed 1 GB emulator free-space report; the support change accounts selected-drive file lengths. See [the dated ordinary-installer record](civ3-wise-support-8080-20261218.md) for runtime outcome, retained authentic state and remaining blocker. Gameplay and trial startup are not established by the recovery.
+
 Preparation update 2026-12-07: the maintained read-only route is
 `node tools/fetch-fixture.js civilization_3_demo_preparation --plan`.
 This registers preparation metadata separately from runnable APPS. The recorded

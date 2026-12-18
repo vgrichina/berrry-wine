@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "f05c147a8a7276fc284d0543bc912a49b182f37503057cdae3ad43b760a20ed6",
+      "sha256": "1ac02c6f0196ec9da1a49194e99ea78d372ed8d3dbbd2f0041367d8b3e726167",
+      "reason": "Civ3 support8080: synchronous fixed-disk free-cluster import delegates to the current VFS file lengths. Inspected full host delta: no guest callback, retained reference, owner, continuation, EIP write, async completion, scheduling, or restoration changes. It returns a scalar and performs no guest memory writes. Existing mounted-CD size/path validation and scalar output translations remain; allocation tests use public compiled x86 APIs. General callback ownership remains pending."
+    }
+  ]
+}

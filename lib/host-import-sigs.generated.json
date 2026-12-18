@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 323,
+  "count": 324,
   "sigs": {
     "log": {
       "params": [
@@ -2124,6 +2124,15 @@
       ]
     },
     "fs_volume_size": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "fs_fixed_disk_free_clusters": {
       "params": [
         "i32",
         "i32"
