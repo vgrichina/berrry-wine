@@ -2,42 +2,39 @@
   "schemaVersion": 1,
   "kind": "game-measurement",
   "app": "kknd2_demo",
-  "commit": "aa84037fb2598997eb806642c9008b3f3f642e20",
-  "sourcePatch": {
-    "path": "source.diff.gz",
-    "sha256": "4b3ac3c1ce649ebae1f4333946121e61f5785a6ca7812c72c9fdad5d9280fb22"
-  },
+  "commit": "b22598955f0ff3d171f1abd98084a10fc9f2b2d9",
+  "sourcePatch": null,
   "batch": {
     "requested": 90251,
     "slide": 10,
     "actual": 90251
   },
   "input": {
-    "path": "input.jsonl",
-    "sha256": "b12c32e61614a9fdc2316ea4376d07197681777386c7be554f50843287505517"
+    "path": "canonical-8032/input.txt",
+    "sha256": "509b0fe1e7afd6eb26687efc0fc47ec715c11af5c820cd3157a37f983935bc32"
   },
   "snapshot": {
-    "path": "gameplay.wasnap",
-    "sha256": "87ae2a5d27ae7005bf61efb58a073ba25399fe216d1a6a51b463b77d056d468d"
+    "path": "canonical-8032/gameplay.wasnap",
+    "sha256": "df5483b90d162491dc27b17e9e61a2eeb8ecaf6b4be2c3bcdbf4b10ad87ff116"
   },
   "wasm": {
-    "path": "recorded.wasm",
-    "sha256": "bb9e38f8e0ada23a0fb884575d61923ba7d0373ebff6bf4aa3de7118fbe76bfd"
+    "path": "canonical-8032/recorded.wasm",
+    "sha256": "e523a3d22ee7e6356f37936c6d7a0701e298223c8968d9e0bf9847e7bd8b2e72"
   },
   "replay": {
-    "path": "window.warp",
-    "sha256": "8e34baed407d68a96562e657690e91e31c6b12a47559e2d748aa671996e35271"
+    "path": "canonical-8032/window.warp",
+    "sha256": "4a86eec4c368beee05b8ee97b9a5d5a3d080f4a386122d715c7d2979c2ba34fa"
   },
   "evidence": {
-    "path": "capture.json",
-    "sha256": "a785669468e75e7d4bee6d709466856fd160bbaaec871e3d54063f08dae63846"
+    "path": "canonical-8032/promoted-capture.json",
+    "sha256": "0c72fff77e24fbca40a23559c3588ff8fe72b853880f100ea945b70448f19a87"
   },
   "work": {
     "startBatch": 90251,
     "endBatch": 90282,
     "replayCalls": 31,
     "guestMilliseconds": 6200000,
-    "presentedFrames": 106,
+    "presentedFrames": 104,
     "guestClock": "virtual",
     "presentSource": "presentation-events"
   },
