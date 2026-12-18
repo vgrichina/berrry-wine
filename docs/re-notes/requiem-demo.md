@@ -249,3 +249,49 @@ Evidence: `scratch/runs/requiem-default-miles-opening-gameplay-20261213T5260/`.
 ## Compatibility list screenshot (2026-12-15)
 
 The compatibility page uses an earlier reviewed picture. The bounded capture commands and observations are recorded in `scratch/runs/20261215-compat-screenshots/inventory.json`.
+
+## 2026-12-18: first-interaction preparation blocked before runtime (8576)
+
+Pulled main to `aadec1a8d76b0e0def377a4d5d1f6a0a68191e67`. **No original was
+launched.** The required pre-runtime comparison against the retained authenticated
+cabinet catalog could not be completed: 3856's `archive-audit.json` and
+`fixture-after.json`, 4148's `fixture-before.json`, and 5260's `media.json` are
+absent, including their `.gz` siblings. A filename search under `/home/user`
+found no replacement catalog. The surviving scripts and historical result
+assertions do not contain the 659 member hashes. No new source download,
+extraction or media copy was made to replace that missing authority.
+
+The read-only preparation rehashed all 659 current originals. The registered
+manifest has 658 unique entries plus the separate `ReqDemo_D3D.exe`; every
+path, size and guest VFS destination closes against the current tree. The
+registered app still selects D3D, `c:\requiem`, and DirectX Version
+`4.07.00.0700`, with ordinary memory sizing. Original `mss32.dll` and `Atl.dll`
+match the two hashes retained in 5260's result. These limited checks pass;
+all-659 authenticated identity and the manifest's historical identity remain
+**UNKNOWN**. The new inventory is not an authenticated replacement catalog.
+
+The original README was inspected: arrows/Numpad8 move and turn, Left Ctrl or
+left mouse fires, Tab activates doors/switches, Space jumps, C crouches, and
+Enter opens the console. The prepared route is the ordinary title click →
+Single Player → New Game/default Purgatory → completed scrolling briefing →
+center click, retaining Miles, threads, Auto renderer, clocks, quality and
+startupRegistry. A future admitted run must inspect live geometry and ammo,
+demonstrate a bounded balanced fire's actual ammo consequence, approach and
+use a visible ordinary door/switch or traverse a passage, then Esc/menu Quit.
+Input receipts, autonomous health loss and tutorial text are insufficient.
+No current renderer, firing, interaction or normal-Quit success/failure was
+tested; 5260's failed scope and UNKNOWN receipts remain closed and unchanged.
+
+Restore the retained catalog from its existing evidence backup before another
+runtime attempt; its current absence is a fixture-evidence blocker, not a
+demonstrated emulator bug. Initial free space was 1,978,257,408 bytes, below
+the task's 2.0 GB launch threshold; RAM admission was available. No emulator
+locks, guest, browser, module build, snapshot, WARP or benchmark box were used.
+No source fix or CPU/performance claim follows. The initial local checker
+mistook 5260's artifact-list hash for a browser-manifest hash, failed before
+launch, and was corrected to leave historical manifest identity UNKNOWN.
+
+Evidence: `scratch/runs/requiem-first-interaction-8576-20261218/`.
+The dated [performance preparation](../perf/recipes/requiem_demo/first-interaction-8576/README.md)
+is explicitly UNREADY. Foreign WIP, frozen work, original media and old
+endpoints were untouched.
