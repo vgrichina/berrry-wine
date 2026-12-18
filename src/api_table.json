@@ -42806,5 +42806,12 @@
     "convention": "cdecl",
     "hash": 3999052140,
     "handler": "iswctype"
+  },
+  {
+    "id": 5038,
+    "name": "FindFirstFileExW",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 4131032924
   }
 ]

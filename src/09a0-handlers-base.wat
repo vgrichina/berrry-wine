@@ -3885,24 +3885,38 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
-  ;; FindFirstFileExA(lpFileName, fInfoLevelId, lpFindFileData, fSearchOp,
+  ;; FindFirstFileExA/W(lpFileName, fInfoLevelId, lpFindFileData, fSearchOp,
   ;; lpSearchFilter, dwAdditionalFlags). FindExInfoStandard (0) and
   ;; FindExInfoBasic (1, which only leaves cAlternateFileName empty) fill the
-  ;; same WIN32_FIND_DATAA as FindFirstFileA; FindExSearchLimitToDirectories
+  ;; same WIN32_FIND_DATA as FindFirstFile; FindExSearchLimitToDirectories
   ;; is advisory in Win32 and FindExSearchNameMatch is the plain search, so both
-  ;; take the FindFirstFileA path. Pocket Tanks calls this from its LAN Create
-  ;; Game screen. Other levels, search operations and filters fail loudly.
-  (func $handle_FindFirstFileExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  ;; take the ordinary search path. LARGE_FETCH (2) is a buffering hint:
+  ;; the VFS already gathers the complete enumeration. CASE_SENSITIVE and
+  ;; other flags require semantics the VFS does not supply and fail loudly.
+  (func $find_first_file_ex (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32) (param $wide i32)
+    (local $flags i32)
+    (local.set $flags (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (if (i32.or (i32.or (i32.gt_u (local.get $arg1) (i32.const 1))
                         (i32.gt_u (local.get $arg3) (i32.const 1)))
                 (i32.ne (local.get $arg4) (i32.const 0)))
       (then (call $crash_unimplemented (local.get $name_ptr))))
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_find_first_file
-      (call $g2w (local.get $arg0)) (local.get $arg2) (i32.const 0)))
+    (if (i32.ne (i32.and (local.get $flags) (i32.const -3)) (i32.const 0))
+      (then (call $crash_unimplemented (local.get $name_ptr))))
+    (i32.store offset=0 (global.get $reg_base) (call $find_first_file_mapped
+      (local.get $arg0) (local.get $arg2) (local.get $wide)))
     (if (i32.eq (i32.load offset=0 (global.get $reg_base)) (i32.const -1))
       (then (global.set $last_error (i32.const 2)))) ;; ERROR_FILE_NOT_FOUND
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
   )
+
+  (func $handle_FindFirstFileExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $find_first_file_ex (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
+
+  (func $handle_FindFirstFileExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $find_first_file_ex (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
 
   ;; 16: FindClose(hFindFile) — 1 arg stdcall
   (func $handle_FindClose (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
