@@ -3,7 +3,8 @@
 Owner request 1028 covers both KKnD and KKnD2. The registered Windows
 `kknd_xtreme_demo` lacked its installed media on this box. The earlier installer
 and payload-manifest paths were also absent. The public installer and complete
-16-file game tree are now restored; fresh gameplay remains untested.
+16-file game tree are restored. The fresh menu and battlefield route below
+now execute; qualified performance evidence remains pending.
 
 The public [Windows Xtreme demo installer](https://archive.org/download/KKNDXT/KKND_XT.EXE)
 has now been downloaded again and independently reopened after file and parent
@@ -52,3 +53,55 @@ No installer or game executed during recovery. No gameplay route is qualified,
 no performance was measured, and deployment lists are unchanged. Use the
 existing `kknd_xtreme_demo` entry for the next fresh gameplay task. The
 historical Python helpers must not be used.
+
+
+## Fresh menu and Walkover battlefield, 2026-12-18
+
+The restored Windows demo now reaches its 640x480 menu, Evolved mission
+selection and the Walkover battlefield through the existing app entry. The
+first launch is retained in
+`scratch/runs/coordinator-kknd-xtreme-first-launch-20261218T0848Z/`;
+its exact pinned module is SHA-256
+`09a6cc6d4a706e6126c264f51ce0260bbcc5fd4aa6cc38fd0066224e0ebd6d19`.
+It is the shared experimental GML13 build described in
+[CPU7984](spelunky-gml13-in-program-cpu-7984-20261218.md), whose retained
+body-diff recovery reconstructs it from f9. The run retains compiler facts
+and their SHA. Main-default regression qualification remains pending.
+No executable, asset, registration or emulator source was changed here.
+
+Use `--app=kknd_xtreme_demo --branch-clock --batch-size=100000` and the
+retained module with `--no-build --wasm=...`. The following observed route
+reaches the battlefield at batch 3000:
+
+| Batch | Input |
+| --- | --- |
+| 1000 / 1001 | Enter down / up opens New Missions. |
+| 1100, 1150 / 1152 | Move to (225,80), left down / up selects Evolved. |
+| 1200, 1250 / 1252 | Move to (255,205), left down / up selects The Walkover — Easy. |
+| 1350, 1400 / 1402 | Move to (175,420), left down / up presses OK. |
+| 2050, 2100 / 2102 | Move to (320,430), left down / up advances Click to Continue. |
+
+Evidence is
+`scratch/runs/coordinator-kknd-xtreme-walkover-start-20261218T0902Z/`.
+Its PNG shows the Evolved base, infantry and a vehicle on the battlefield.
+The native supervisor records exit 0, both output EOFs, no tracked leaks,
+an unchanged module and the disk/RAM observations. Each run takes one
+emulator slot; the root's short launch scopes are now closed.
+
+Two controls matter when reproducing this route. The no-input 2000-batch
+run reaches credits too, so the earlier 1000-batch menu versus 2000-batch
+click screenshots did not prove click causation. The matched Enter run
+opens New Missions at 1100 and remains there at 2000. Both are retained in
+`coordinator-kknd-xtreme-{null,enter}-20261218T0857Z` under `scratch/runs/`.
+Input tracing also disproved the initial coordinate-offset inference;
+coordinates were delivered unchanged. Held presses separated from release
+worked for the mission controls; immediate down/up gestures did not establish
+a menu selection in these attempts.
+
+The subsequent vehicle selection/move attempt in
+`scratch/runs/coordinator-kknd-xtreme-owned-move-20261218T0904Z/`
+did not establish a clear displacement or owned-unit control. That remains
+open, together with a verified gameplay snapshot, complete original WARP,
+perf-suite entry and quiet CPU measurements. No timing or speedup claim is
+made from the launch logs. The original source media and failed/negative
+observations remain retained.
