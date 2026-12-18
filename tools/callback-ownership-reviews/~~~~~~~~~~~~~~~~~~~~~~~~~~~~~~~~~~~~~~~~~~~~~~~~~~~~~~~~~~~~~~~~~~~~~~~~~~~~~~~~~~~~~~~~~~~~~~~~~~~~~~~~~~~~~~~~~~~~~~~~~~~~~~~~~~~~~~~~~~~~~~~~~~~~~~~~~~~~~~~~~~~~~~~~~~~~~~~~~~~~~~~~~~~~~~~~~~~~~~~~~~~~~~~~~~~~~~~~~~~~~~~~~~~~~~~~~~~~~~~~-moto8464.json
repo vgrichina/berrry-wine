@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "99c96ee39a06d68089ccabba4d6b9a810e08e7015d74fb4c1c9f9d4cc7155274",
+      "sha256": "f64a2653de545e51202a58a1f495159ffc34a5f2b0cf1e132d8ec1b13a36a301",
+      "reason": "GDI.330 real FAR Pascal font callbacks use a 640-byte invocation-owned record on receiving SS below the API frame. ELF16/NTM16 records and scan/filter/lParam/last AX survive nested enumeration; final return restores caller SP, segments and nonvolatile registers. Existing provider catalog/fill reused without foreign GDI WIP. Pending broader nonlocal ownership unchanged."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_eff_finish",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "i32.and",
+            [
+              "local.get",
+              "$ret"
+            ],
+            [
+              "i32.const",
+              "0xFFFF"
+            ]
+          ]
+        ]
+      ],
+      "sha256": "9cd75f0fa54a7879b2d1c108c9a2db6b09fb7b198bdaa046b35c1a370e8f63b7",
+      "kind": "continuation",
+      "reason": "GDI.330 real FAR Pascal font callbacks use a 640-byte invocation-owned record on receiving SS below the API frame. ELF16/NTM16 records and scan/filter/lParam/last AX survive nested enumeration; final return restores caller SP, segments and nonvolatile registers. Existing provider catalog/fill reused without foreign GDI WIP. Pending broader nonlocal ownership unchanged.",
+      "ownership": "pending"
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_eff_next",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "i32.and",
+            [
+              "local.get",
+              "$proc"
+            ],
+            [
+              "i32.const",
+              "0xFFFF"
+            ]
+          ]
+        ]
+      ],
+      "sha256": "ce80427f65fa7b78428ce1489c246d6c88becf25f3011ba8017f41e04e627580",
+      "kind": "callback",
+      "reason": "GDI.330 real FAR Pascal font callbacks use a 640-byte invocation-owned record on receiving SS below the API frame. ELF16/NTM16 records and scan/filter/lParam/last AX survive nested enumeration; final return restores caller SP, segments and nonvolatile registers. Existing provider catalog/fill reused without foreign GDI WIP. Pending broader nonlocal ownership unchanged.",
+      "ownership": "pending"
+    }
+  ]
+}

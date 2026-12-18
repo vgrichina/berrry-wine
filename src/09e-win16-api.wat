@@ -17788,7 +17788,7 @@
       (then (call $win16_map_points (i32.const 0)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 99))
       (then (call $win16_map_points (i32.const 1)) (return (i32.const 1))))
-    (if (i32.eq (local.get $ordinal) (i32.const 70))
+    (if (i32.eq (local.get $ordinal) (i32.const 330)) (then (call $win16_EnumFontFamilies) (return (i32.const 1)))) (if (i32.eq (local.get $ordinal) (i32.const 70))
       (then (call $win16_EnumFonts) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 104))
       (then (call $win16_RectVisible) (return (i32.const 1))))
@@ -19728,7 +19728,7 @@
     ;; A LineDDA callback has returned; the next point of the line is owed to it.
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_DDA_CB))
       (then (call $win16_dda_step) (return)))
-    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMFONT_CB))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMFAMILY_CB)) (then (call $win16_eff_step) (return))) (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMFONT_CB))
       (then (call $win16_ef_step) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMWIN_CB))
       (then (call $win16_ew_step) (return)))
@@ -20040,3 +20040,129 @@
     (i32.store (global.get $reg_base)
       (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 12)))
+
+  (global $WIN16_ENUMFAMILY_CB i32 (i32.const 0xFFEC))
+  ;; GDI.330 EnumFontFamilies: invocation-owned FAR Pascal callback walk.
+  ;; Context is below the caller frame on its receiving task's SS; nested
+  ;; enumerations and sibling instances cannot replace it. +0 magic, +4 proc,
+  ;; +8 lParam, +12 far return, +16 final ESP, +20 candidate, +24 filter,
+  ;; +28 last AX, +32..+60 saved registers/segments, +64 canonical ELFEXA,
+  ;; +256 canonical NTMEXA, +384 ENUMLOGFONT16 (50+64+32), +530 NTM16.
+  ;; The existing provider reports actual installed bitmap strikes and the
+  ;; scalable faces supported by CreateFont; no independent face inventory.
+  (func $win16_EnumFontFamilies
+    (local $sp i32) (local $ctx i32) (local $proc i32) (local $data i32)
+    (local $filter i32) (local $i i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $proc (call $win16_arg32 (i32.const 2)))
+    (local.set $data (call $win16_arg32 (i32.const 0)))
+    (if (call $win16_arg16 (i32.const 5)) (then
+      (local.set $filter (call $win16_far_to_guest
+        (call $win16_arg16 (i32.const 5)) (call $win16_arg16 (i32.const 4))))))
+    (local.set $ctx (i32.sub (local.get $sp) (i32.const 640)))
+    (call $zero_memory (call $g2w (local.get $ctx)) (i32.const 640))
+    (call $gs32 (local.get $ctx) (i32.const 0x36464E45))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 4)) (local.get $proc))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 8)) (local.get $data))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 12)) (call $gl32 (local.get $sp)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 16)) (i32.add (local.get $sp) (i32.const 18)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 24)) (local.get $filter))
+    ;; Preserve full nonvolatile registers, plus all non-code segments.
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 32)) (i32.load offset=12 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 36)) (i32.load offset=20 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 40)) (i32.load offset=24 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 44)) (i32.load offset=28 (global.get $reg_base)))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 48)) (global.get $sreg_ds))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 50)) (global.get $sreg_es))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 52)) (global.get $sreg_ss))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 54)) (global.get $sreg_fs16))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 56)) (global.get $sreg_gs))
+    (if (i32.eqz (i32.shr_u (local.get $proc) (i32.const 16)))
+      (then (call $win16_eff_finish (local.get $ctx)) (return)))
+    (call $win16_eff_next (local.get $ctx)))
+
+  (func $win16_eff_finish (param $ctx i32)
+    (local $ret i32) (local $sp i32) (local $ax i32)
+    (local.set $ret (call $gl32 (i32.add (local.get $ctx) (i32.const 12))))
+    (local.set $sp (call $gl32 (i32.add (local.get $ctx) (i32.const 16))))
+    (local.set $ax (call $gl32 (i32.add (local.get $ctx) (i32.const 28))))
+    (i32.store offset=12 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 32))))
+    (i32.store offset=20 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 36))))
+    (i32.store offset=24 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 40))))
+    (i32.store offset=28 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 44))))
+    (call $win16_set_sreg (i32.const 3) (call $gl16 (i32.add (local.get $ctx) (i32.const 48))))
+    (call $win16_set_sreg (i32.const 0) (call $gl16 (i32.add (local.get $ctx) (i32.const 50))))
+    (call $win16_set_sreg (i32.const 2) (call $gl16 (i32.add (local.get $ctx) (i32.const 52))))
+    (call $win16_set_sreg (i32.const 4) (call $gl16 (i32.add (local.get $ctx) (i32.const 54))))
+    (call $win16_set_sreg (i32.const 5) (call $gl16 (i32.add (local.get $ctx) (i32.const 56))))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (i32.store (global.get $reg_base) (local.get $ax))
+    (call $win16_set_sreg (i32.const 1) (i32.shr_u (local.get $ret) (i32.const 16)))
+    (global.set $eip (i32.add (global.get $seg_base_cs) (i32.and (local.get $ret) (i32.const 0xFFFF))))
+    (global.set $steps (i32.const 0)))
+
+  (func $win16_eff_step
+    (local $ctx i32) (local $ax i32)
+    (local.set $ctx (i32.load offset=16 (global.get $reg_base)))
+    (local.set $ax (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 28)) (local.get $ax))
+    (if (i32.eqz (local.get $ax))
+      (then (call $win16_eff_finish (local.get $ctx)))
+      (else (call $win16_eff_next (local.get $ctx)))))
+
+  (func $win16_eff_next (param $ctx i32)
+    (local $filter i32) (local $candidate i32) (local $lf i32) (local $tm i32)
+    (local $out i32) (local $i i32) (local $proc i32) (local $ds i32) (local $off i32)
+    (local.set $filter (call $gl32 (i32.add (local.get $ctx) (i32.const 24))))
+    (if (local.get $filter) (then (local.set $filter (call $g2w (local.get $filter)))))
+    (local.set $candidate (call $gdi_bitmap_font_enum_next
+      (call $gl32 (i32.add (local.get $ctx) (i32.const 20))) (local.get $filter) (i32.const 0)))
+    (if (i32.eqz (local.get $candidate))
+      (then (call $win16_eff_finish (local.get $ctx)) (return)))
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 20)) (local.get $candidate))
+    (local.set $lf (i32.add (local.get $ctx) (i32.const 64)))
+    (local.set $tm (i32.add (local.get $ctx) (i32.const 256)))
+    (if (i32.eqz (call $gdi_bitmap_font_enum_fill (local.get $candidate)
+      (call $g2w (local.get $lf)) (call $g2w (local.get $tm)) (i32.const 0)))
+      (then (call $gs32 (i32.add (local.get $ctx) (i32.const 28)) (i32.const 0))
+        (call $win16_eff_finish (local.get $ctx)) (return)))
+    (local.set $out (i32.add (local.get $ctx) (i32.const 384)))
+    ;; LOGFONT16: five signed WORDs, eight bytes, then 32-byte face.
+    (block $done (loop $words
+      (br_if $done (i32.ge_u (local.get $i) (i32.const 5)))
+      (call $gs16 (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2)))
+        (call $gl32 (i32.add (local.get $lf) (i32.mul (local.get $i) (i32.const 4)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $words)))
+    (call $memcpy (call $g2w (i32.add (local.get $out) (i32.const 10)))
+      (call $g2w (i32.add (local.get $lf) (i32.const 20))) (i32.const 40))
+    ;; ENUMLOGFONT16 full name and style follow the 50-byte LOGFONT16.
+    (call $memcpy (call $g2w (i32.add (local.get $out) (i32.const 50)))
+      (call $g2w (i32.add (local.get $lf) (i32.const 60))) (i32.const 96))
+    (call $win16_tm_narrow (i32.add (local.get $ctx) (i32.const 530)) (local.get $tm))
+    ;; NEWTEXTMETRIC16 extends the packed 31-byte TEXTMETRIC for TrueType.
+    (call $gs32 (i32.add (local.get $ctx) (i32.const 561)) (call $gl32 (i32.add (local.get $tm) (i32.const 56))))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 565)) (call $gl32 (i32.add (local.get $tm) (i32.const 60))))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 567)) (call $gl32 (i32.add (local.get $tm) (i32.const 64))))
+    (call $gs16 (i32.add (local.get $ctx) (i32.const 569)) (call $gl32 (i32.add (local.get $tm) (i32.const 68))))
+    (i32.store offset=16 (global.get $reg_base) (local.get $ctx))
+    (local.set $off (i32.sub (local.get $ctx) (global.get $seg_base_ss)))
+    (call $win16_push16 (global.get $sreg_ss))
+    (call $win16_push16 (i32.add (local.get $off) (i32.const 384)))
+    (call $win16_push16 (global.get $sreg_ss))
+    (call $win16_push16 (i32.add (local.get $off) (i32.const 530)))
+    (call $win16_push16 (call $gdi_bitmap_font_enum_type (local.get $candidate)))
+    (call $win16_push16 (call $gl16 (i32.add (local.get $ctx) (i32.const 10))))
+    (call $win16_push16 (call $gl16 (i32.add (local.get $ctx) (i32.const 8))))
+    (call $win16_push16 (global.get $WIN16_THUNK_SEL))
+    (call $win16_push16 (global.get $WIN16_ENUMFAMILY_CB))
+    (local.set $proc (call $gl32 (i32.add (local.get $ctx) (i32.const 4))))
+    ;; GDI calls on the receiving task's current data instance. Code-owner
+    ;; DGROUP can be a different instance; ordinary callback prologues load
+    ;; DS from incoming DS/AX, while an instance thunk may bind its own AX.
+    (local.set $ds (call $gl16 (i32.add (local.get $ctx) (i32.const 48))))
+    (if (local.get $ds) (then
+      (call $win16_set_sreg (i32.const 3) (local.get $ds))
+      (i32.store16 (global.get $reg_base) (local.get $ds))))
+    (call $win16_set_sreg (i32.const 1) (i32.shr_u (local.get $proc) (i32.const 16)))
+    (global.set $eip (i32.add (global.get $seg_base_cs) (i32.and (local.get $proc) (i32.const 0xFFFF))))
+    (global.set $steps (i32.const 0)))
