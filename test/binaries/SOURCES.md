@@ -1245,3 +1245,26 @@ and the URL.
 - `bass` `d0bac1bd61747a67e885fa44b78c78887bf2b15d3dfa2790c483fad651078818` 7675813 ScummVM `BASS-Floppy-1.3.zip` (freeware full game; data only, no DOS executable, unused)
 - `daggerfall-demo` `9ba100b933b34651316834e6782a6fd4372de8a7e462248d6fa3a21176096643` 10107250 https://archive.org/download/TheElderScrollsDaggerfall_1020/dagdemo.ZIP (The Elder Scrolls II: Daggerfall demo, Bethesda)
 - `cc-demo` `29d33849cb450a87262426cc59b25baa5e033b94c2e3495ec94f813f3bc09f87` 9367945 https://archive.org/download/CommandConquerDemo/cc1demo1.zip (Command & Conquer DOS demo, Westwood)
+
+## SimCity 3000 original Windows demo (December 18, 2026)
+
+Reuse `scratch/runs/coordinator-sc3000-package-20261218T1814Z/sc3000_demo.zip`;
+do not download a duplicate or expand its full host media tree. Recovery URL
+if lost: `https://www.classicdosgames.com/files/games/maxis/sc3000_demo.zip`.
+Require 123,939,643 bytes, MD5 `b5fe863a81c03ff3ff3247106dbd1d47`, SHA-256
+`3d8f1e949a171487b4827d18c723c5ab37b7084cda81cd33f886a7b1496928be`.
+Both independent 7z and existing ZIP extraction checked all 1,073 file CRCs;
+the retained `files.json` records every file SHA-256. Full tree: 1,123 ZIP
+entries/50 directories/170,635,876 expanded bytes. This is an unpacked demo,
+with **no installer** and one EXE: `SC3/sc3demo.exe`, 1,139,712 bytes, Maxis
+1.0.553, SHA-256
+`eafc6ef62a3b2e78ec00f580a8b66f2ae28c85aff0ecfd818afef2ffff61d07f`.
+Mount intact at `C:\SC3` and direct-launch with that cwd. CLI PE loading needs
+only the exact original EXE and adjacent DLLs staged; use the complete lazy ZIP
+mount for guest assets. `--zip-exe` currently expands all 170 MB onto host disk.
+Original README/INI/SC3 and DLL family remain unchanged. Preserve notices;
+private compatibility use only, no public asset deployment. Mirror identity is
+verified; byte equivalence to the period publisher package remains unverified.
+See `docs/re-notes/simcity3000-gameplay-8288-20261218.md` for current runtime,
+construction, exit limitations and evidence. No global app registration or
+performance-ready capsule follows merely from this recovery entry.
