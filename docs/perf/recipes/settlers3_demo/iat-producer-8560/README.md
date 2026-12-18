@@ -1,0 +1,9 @@
+# Settlers III IAT producer, 8560
+
+2026-12-18. **UNREADY** for gameplay, an owned action, normal Quit, gameplay WASNAP/WARP, restore proof and performance. No CPU number. External box ID/state/expiry/stop receipt are null.
+
+The [investigation](../../../../re-notes/settlers3-iat-producer-8560-20261218.md) captures actual IAT `0x5f8044` initialized to bytes `01000080` (ordinal 1), four overlapping store completions, last writer REP MOVSB `0x7b378e`, and checked raw/fetch agreement. The subsequent binding writer, DLL/name, header owner and allocation generation remain UNKNOWN. The parent MZ consumer was not reached/correlated. No emulator repair or public import baselineFAIL/fixedPASS pair.
+
+One original follows SETUP/default/FileConverter/s3Demo, normal Auto/clocks/default quality, explicit Chrome, all three emulator locks, admission >=2.0 GB/RAM2.5 GB and guard1.75 GB. An explicit live observer read fails at the production linear-access refusal; treating the last captured ordinal80000001 as a pointer reproduces the defect in a control, while the original failing argument is unrecorded. This is a diagnostic failure, not a game defect. Native1/no leaks, Chrome0/both EOFs/profile removed/all recorded PIDs absent; per-host retirement/memory release unknown. Reserved second original unused.
+
+Locked canonical build and 162 Git input checks at 45dcaa9a8 pass; all 16 focused regressions and initial main/actual Worker observer controls pass. A separate authority-range diagnostic guard is retained and validated in run-local evidence; it does not establish an import repair or permit the reserved repair-only original. Original81 files and package SHA remain unchanged; no media/source copies. Evidence and recovery: `scratch/runs/settlers3-iat-producer-8560-20261218/`. Validate with `node tools/perf-suite.js validate --suite=scratch/perf-suite/settlers3-iat-producer-8560`: zero runnable entries, one UNREADY preparation.
