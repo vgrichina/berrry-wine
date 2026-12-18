@@ -155,3 +155,42 @@ slots and retains1.55GB disk guards.
 
 **UNREADY**: no earned gameplay WASNAP/restore/WARP or CPU timing. No benchmark
 box: ID/state/expiry/stop receipt null.
+
+## Texture population diagnosis, 8232 (2026-12-18)
+
+Read [the exact population chain](../../../../re-notes/dungeon-keeper2-textures-8232-20261218.md).
+Evidence: `scratch/runs/dk2-textures-8232-20261218/`. Rebuild pinned Git
+`588ee72502bb4cf47bad86ac857c9edae6477dac` with its canonical source-view;
+module SHA-256 `657b65eb067b3ff4f68ebdb75da329aaf2a57b2fd5a757f489140003be0a9c4a`.
+Locked full build, indexed Texture::Load/render pixels and194 existing
+flip/Lock/Unlock/locked-copy checks pass. No production repair is claimed.
+
+Corrected DIB inspection uses misc1 as a WASM pointer directly: the8192 scan
+that added GUEST_BASE has invalid raw numerical counts. Fresh original pairs
+reproduce ordinary Create/address-book/Join/Creation/both-ready/Start. Actual
+sampled PSIR multiplies zero uploaded texture RGBA by nonzero vertex diffuse;
+color writes are enabled. The first population blocker is now precise:
+Surface4 full-RECT128 Lock succeeds, guest fills system texture, Unlock(NULL)
+fails E_INVALIDARG and keeps the rectangle lock; following system→video
+BltFast WAIT fails SURFACEBUSY, video backing stays zero. Both processes retain
+this exact chain; all638 retained video population attempts fail,632 with
+nonzero source data. See the note for the real Windows98 Surface4 reference
+needed before changing generic semantics. Do not force-unlock/patch the guest.
+
+For recovery, retarget `population-driver.cjs`, its output scope names,
+`observe.cjs`, all queue paths and both finite watchdogs into a **new** owned
+run. `observe-early.cjs` was used by the earlier `pair-driver.cjs` scope; its
+menu cap is insufficient for population absence claims. Reuse 8120 assets
+and registry directly, private VFS per process and existing ProcessHub only.
+Wait for main menu, establish pointer origin320:255, then retained
+`replay-route.cjs` gives ordinary inputs through Creation/discovery; select
+joiner row80:162 → Join100:372, then both tick608:463. Keep movement/down/up
+separate. Respect the current fair queue, weighted locks, RAM and disk guard.
+Do not run the old controllers against their closed endpoints.
+
+Preparation remains **UNREADY**: no visible world/owned keeper action/normal
+pair Quit. Actual live quiesce checks independently refuse both vlan-room
+and real-ticks; no gameplay WASNAP/WARP, restoration or CPU timings exist.
+Both new pairs have acknowledged harness Quit/child0/EOF+fsynced/native0/
+noLeaks, distinct from normal game Quit and predecessor outer143. No benchmark
+box: ID/state/expiry/stop receipt null.
