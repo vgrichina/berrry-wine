@@ -64,3 +64,31 @@ The same7176 sole1094 existing-local original-IP encoding stays unadopted. Fresh
 The fixed60 quiet instructions experiment stops on local RAM2488.84375MiB<2500 at12:01:02.151Z. Independent watchdog SHA-recovers the in-flight phase:54 valid samples (Node five repetitions, SM four), all exact state/work/PMU/native/closure pass. Final six SM all/main fifth-repetition samples never run. No partial medians, gain/no->1%-regression/full acceptance, sample replacement, second box/experiment or source adoption follows. See the dated7236 [game note](../../../../re-notes/serious-sam.md), partial-quiet-proof.json and RECOVERY.md under ignored scratch/runs/serious-sam-identity-gate-cpu-20261217T7236/ for exact scope/failure/recovery details. Actual measured game Node LF19→15/hotTF11→10 (bothTF8896B/memory5→5) and SM163Ion17→15 captures remain their actual scopes.
 
 Own boxbx_ckbr9eta is verified archived2026-12-17T12:03:27.216Z, completedstopstop_e67f9473e7e9ef29; final verified expiry14:03:40.377Z, lease-reported14:03:40.736Z retained, delete=null. Every unique file is SHA-backcopied before stop; actual independent custody joins/BOTH_EOF/absence pass with keeper143 resource exit disclosed. Protected bases335 oldartifacts/Spel/H3/peer WIP, original recipe.json/recovery.json and targetMet:false remain unchanged. No Q.loadInputs/current-original-producer, CPU-time/FPS/ARM/wider-corpus claim. Only the two dated sections publish; physical06 unchanged and the unadopted test is retired after fresh actualNEWpath exact recovery proof.
+
+
+## 2026-12-18 — 8040 frozen exactness, current source incompatible
+
+The sole existing-local original-IP proposal in th_fpu_mem_ro remains
+**unadopted**. Its frozen bd7 canonical C/V modules reproduce measured771222/6779
+every byte. Focused FPU tests, the locked full build, fresh original450 Sam and
+qualified7136 UT D3D-null/OpenGL-null A/C/R and complete original/C/V state,
+raw globals/FP99/HOST/API/GPS/PNG/fixed work and actual worker closures pass.
+The new six-case production fault/load-order regression is published without
+scratch dependencies and also passes both separately compiled post-API modules.
+
+Main then contains API commit6b0029ab3. Fresh current C/V supported twins are
+d4c52179fdb8d27aced771ec473485aeb7dc4fb3aba5d525f3f7e3a99f143880 /
+8e9cb6f8babddafbd89670143215b7e9187ec8fa7351c8ee034f233db32779eb;
+function count18537→18539 and maintained cross-build transport refuses section3
+for both measured twins and original6900. The proposed source remains identified
+uncommitted WIP. No old module, snapshot producer or metric is relabeled current.
+
+The authenticated complete CPU8000 experiment shows only0.0429–0.0431% V8 and
+0.0555–0.0556% SpiderMonkey retired-instruction reductions on its original
+450-batch workload; these do not qualify post-API source, elapsed time, FPS or
+wider-corpus performance. No fresh quiet experiment or box was started. Existing
+CPU6960 profiles identify software raster/sampler work as the larger opportunity;
+no second lever is added. Original recipe/recovery JSON and targetMet:false stay
+unchanged. See the [dated8040 note](../../../../re-notes/serious-sam-fpu-current-8040-20261218.md)
+and ignored scratch/runs/serious-sam-fpu-current-20261218T8040/RECOVERY.md for
+exact current-source refusal, frozen positive checks and full recovery records.
