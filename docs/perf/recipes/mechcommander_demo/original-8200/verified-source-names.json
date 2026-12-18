@@ -1,0 +1,108 @@
+{
+  "zipSHA256": "14004331be21c44a0a1d586bd0d30c708fb8280b8d0b07eea72f486f6217a519",
+  "scope": "Only 17 independently decompressed byte-identical selected members; no whole-RAR or executable equivalence claim.",
+  "entries": [
+    {
+      "zipName": "DATA/SOUND/MUSIC_~1.WAV",
+      "canonicalName": "Data/sound/music_clan_blowup2.wav",
+      "bytes": 431272,
+      "sha256": "657b3e521d651ee7661567ff929a47ef7713e85279dcb72cb556fcdac12a4875"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~2.WAV",
+      "canonicalName": "Data/sound/music_combatIIclan(loop).wav",
+      "bytes": 970080,
+      "sha256": "15eb29f904d1e8f6fda86aeba7559d3e08574a9cc3d23c704c37d9f4c393fe61"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~3.WAV",
+      "canonicalName": "Data/sound/music_combat_II(loop).wav",
+      "bytes": 969964,
+      "sha256": "6cad2f1de8a8ec8f86f461431e441022bc0e24c322a7cc45c99bf60bebeca201"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~4.WAV",
+      "canonicalName": "Data/sound/music_credits2.wav",
+      "bytes": 4531884,
+      "sha256": "a84c221ff818cebacacb340730536572ee851a5eee69a092bbcb0807bad95a2b"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~5.WAV",
+      "canonicalName": "Data/sound/music_drumloop.wav",
+      "bytes": 498114,
+      "sha256": "3e942fa152cf95ef0510c666b1011de4a14d7e5edda11778b2f04c5b6ec58cb5"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~6.WAV",
+      "canonicalName": "Data/sound/music_finslow2-1.WAV",
+      "bytes": 2767642,
+      "sha256": "5b1b997b8308a0b0cdf27b6363bfc19ae0c92d8ee78ee130693d8d81f48067fb"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~7.WAV",
+      "canonicalName": "Data/sound/music_interface(loop).wav",
+      "bytes": 1407796,
+      "sha256": "5aefb77bc2f851dda74c9745507f16f5cd3f6c43769bf6071a91d035ab964725"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~8.WAV",
+      "canonicalName": "Data/sound/music_is_blowup.wav",
+      "bytes": 424400,
+      "sha256": "d7cf106231182d2e157ce69b1ca6bd91683e1a2d21cfbc7392254d701be2ecff"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC_~9.WAV",
+      "canonicalName": "Data/sound/music_is_defeat3.wav",
+      "bytes": 2072620,
+      "sha256": "95e7d1b67ef44c067dcf6ee6641152a24faadeaae397d36c8bd7a14f92698630"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC~10.WAV",
+      "canonicalName": "Data/sound/music_is_victoria.wav",
+      "bytes": 2584268,
+      "sha256": "e2096489aa6ef08f9a49e4585f89ac3315fa12b8a1c2f86cf34c0dc62d56dbc5"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC~11.WAV",
+      "canonicalName": "Data/sound/music_man_down2.WAV",
+      "bytes": 515710,
+      "sha256": "e9d23a54067fb318e7b190dbd0b4455c9fcc1ecc2eb99b0369648986c03e15d1"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC~12.WAV",
+      "canonicalName": "Data/sound/music_orchcue2.WAV",
+      "bytes": 743212,
+      "sha256": "9ee3a65c429f7d483fe6bbab44affa33c533356bad4aa286ed84a1e3c57cc62d"
+    },
+    {
+      "zipName": "DATA/SOUND/MUSIC~13.WAV",
+      "canonicalName": "Data/sound/music_pageantry(loop).wav",
+      "bytes": 880810,
+      "sha256": "3d5a1ff6029d51be7f693a489fb67c28f301ebaa20a0e019872b8b3df8b9a66d"
+    },
+    {
+      "zipName": "DATA/SOUND/SFX_AT~1.WAV",
+      "canonicalName": "Data/sound/sfx_atmosFear.WAV",
+      "bytes": 362834,
+      "sha256": "8eddb0c12e20fef3c8774f094075913b901e077edb61a13d04390f3afcc4b179"
+    },
+    {
+      "zipName": "DATA/SPRITES/LEFTAR~1.PAK",
+      "canonicalName": "Data/Sprites/leftarms90.pak",
+      "bytes": 3841239,
+      "sha256": "0702cd96baac99a48b9db145a09292bb24bee1de146bd1b0ad94a4dad42fbcaf"
+    },
+    {
+      "zipName": "DATA/SPRITES/RIGHTA~1.PAK",
+      "canonicalName": "Data/Sprites/rightarms.pak",
+      "bytes": 1584675,
+      "sha256": "24ecfc87647cea576cfe3679f3dc12ad69ddc9d331d977c551dc31bff1014a0b"
+    },
+    {
+      "zipName": "DATA/SPRITES/RIGHTA~2.PAK",
+      "canonicalName": "Data/Sprites/rightarms90.pak",
+      "bytes": 4086234,
+      "sha256": "9bd3189e536c1f282ba20fff78ea53e74565a97479e3eb1d07b1b00e84a938ed"
+    }
+  ]
+}
