@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "217f8ae1c64c0cd49c6a0fb6a549cd41dfe9a4971e426db7d70881c3af549344",
+      "sha256": "cdca64d3182cbdc80b16fd05e139e780f23d166adbf849026e0da43cba088388",
+      "reason": "AH42 translates caller-supplied BX through a bounded file lookup so an unallocated general index reaches the existing DOS CF/AX error response instead of the internal ABI assertion. No new callback, process scope, frame, bridge scratch, continuation or lifetime. Same call32 begin/end and public FAR return; public authored NE seek checks cursor isolation, stale/invalid/boundary handles and nonvolatile registers/DS/SS/SP. Original handle producer remains a separate investigation."
+    }
+  ],
+  "additions": []
+}

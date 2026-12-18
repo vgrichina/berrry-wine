@@ -4611,7 +4611,7 @@
     ;; 42h lseek, BX = handle, CX:DX = offset, AL = origin. DX:AX = new position.
     (if (i32.eq (local.get $ah) (i32.const 0x42))
       (then
-        (local.set $h (call $win16_fh32 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF))))
+        (local.set $h (call $win16_dos_seek_fh32 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF))))
         (local.set $tmp (i32.or (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF))
           (i32.shl (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 16))))
         (call $win16_call32_begin (i32.const 3))
@@ -20172,3 +20172,15 @@
   ;; data instance after the bridge and before every genuine callback entry.
   (func $win16_ef_receiver_ax
     (i32.store16 (global.get $reg_base) (global.get $sreg_ds)))
+
+  ;; DOS accepts a caller-supplied BX, including invalid values. Keep the
+  ;; general translator's internal assertion for other adapters, but let seek
+  ;; report CF=1/AX=6 through its existing host-file error path. Old mapped
+  ;; file aliases remain supported; an unallocated general index is not one.
+  (func $win16_dos_seek_fh32 (param $h16 i32) (result i32)
+    (local.set $h16 (i32.and (local.get $h16) (i32.const 0xFFFF)))
+    (if (i32.and (i32.ge_u (local.get $h16) (global.get $WIN16_FILE_MAX))
+                 (i32.gt_u (i32.sub (local.get $h16) (global.get $WIN16_HANDLE_BASE))
+                           (call $win16_handle_next_get)))
+      (then (return (i32.const -1))))
+    (call $win16_fh32 (local.get $h16)))
