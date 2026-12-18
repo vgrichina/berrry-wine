@@ -6404,6 +6404,18 @@
   ;; Decommit and low/direct mappings need no backing operation here.
   (func $handle_VirtualFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
+    ;; Win98 supports exactly one free operation, without modern placeholder
+    ;; modifiers. Reject invalid flags before inspecting leases or changing
+    ;; mappings/backing: a mixed DECOMMIT/RELEASE must not partially free.
+    (if (i32.and
+          (i32.ne (local.get $arg2) (i32.const 0x4000))
+          (i32.ne (local.get $arg2) (i32.const 0x8000)))
+      (then
+        (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (local.set $result (i32.const 1))
     ;; The main stack has fixed backing, but a release/decommit request must
     ;; not claim to have freed its currently leased alias window either.
