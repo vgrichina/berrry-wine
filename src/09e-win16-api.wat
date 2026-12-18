@@ -9913,7 +9913,7 @@
       (then (call $win16_window_long (i32.const 0) (i32.const 0)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 136))
       (then (call $win16_window_long (i32.const 1) (i32.const 0)) (return (i32.const 1))))
-    (i32.const 0))
+    (if (i32.eq (local.get $ordinal) (i32.const 161)) (then (call $win16_GetMenuString) (return (i32.const 1)))) (i32.const 0))
 
   ;; ---- Windows ----
 
@@ -20019,3 +20019,24 @@
         (drop (call $win16_scratch_segment))
         (call $lock_release (global.get $DLL_LOAD_LOCK))))
     (i32.add (call $win16_seg_base (global.get $win16_scratch_seg)) (i32.const 0x10000)))
+
+  ;; USER.161 GetMenuString(HMENU, WORD, LPSTR, int, WORD). Keep the public
+  ;; twelve-byte Pascal frame and translate its independent far output before
+  ;; opening the Win32 bridge. cchMax is a signed Win16 int. The existing
+  ;; menu implementation owns lookup, truncation, NUL and writeback behavior.
+  (func $win16_GetMenuString
+    (local $menu i32) (local $item i32) (local $out i32)
+    (local $count i32) (local $flags i32)
+    (local.set $flags (call $win16_arg16 (i32.const 0)))
+    (local.set $count (i32.extend16_s (call $win16_arg16 (i32.const 1))))
+    (local.set $out (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 3)) (call $win16_arg16 (i32.const 2))))
+    (local.set $item (call $win16_arg16 (i32.const 4)))
+    (local.set $menu (call $win16_h32 (call $win16_arg16 (i32.const 5))))
+    (call $win16_call32_begin (i32.const 5))
+    (call $handle_GetMenuStringA (local.get $menu) (local.get $item)
+      (local.get $out) (local.get $count) (local.get $flags) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store (global.get $reg_base)
+      (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 12)))
