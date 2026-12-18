@@ -2306,3 +2306,18 @@ The Deus Ex entry, first-room sweep and Training turn produced
 byte-identical decoded streams over 106,328, 268,535 and 210,116
 records respectively. The software-replayed GPU-journal ends matched
 all 14 retained RGBA presents and three endpoint PNGs.
+
+With the index in place, the same gate walk (batches 4484–4721, 38
+presents, 73,775 draws) spent 101 ms of 1,733 ms sampled on the main
+thread in `$heap_free_impl`: Device3 DrawPrimitive packed each draw into
+its own heap block, and every free walked the free list looking for a
+duplicate. Device3 DrawPrimitive and Device7 DrawPrimitive and
+DrawIndexedPrimitive now borrow the per-instance vertex scratch that the
+vertex-buffer draws already used. Process CPU fell from 3.233/3.250 s to
+3.140/3.135 s (one ABBA block, laptop smoke, raster excluded); the main
+thread sampled 1,606 ms. West and gate streams (58,724 and 118,510
+records) and their 64 software presents are identical. Chrome was not
+re-measured. What is left is mostly `$uop_fast` running the game's own
+code; no single host-side function stands out. Test:
+`test/test-d3dim-draw-scratch-reuse.js`. Evidence:
+`scratch/runs/20261218-d2-residual/`.

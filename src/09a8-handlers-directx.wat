@@ -16253,15 +16253,16 @@
     (local.set $vtxType (call $d3dim_fvf_vtxtype (local.get $arg2)))
     (call $host_dx_trace (i32.const 15) (local.get $arg1) (local.get $arg2)
       (local.get $dwVertexCount) (local.get $arg3))
+    ;; Borrowed per-instance scratch, as in the vertex-buffer draws: a heap
+    ;; block per draw made every free walk the free list for a duplicate.
     (local.set $packed
-      (call $d3dim_pack_fvf_vertices
+      (call $d3dim_pack_fvf_scratch
         (local.get $arg2) (local.get $arg3) (local.get $dwVertexCount)
         (call $d3dim_texcoord_index (local.get $arg0))))
     ;; The core queues on the render Worker when one is attached.
     (if (local.get $packed) (then
       (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1) (local.get $vtxType)
-        (local.get $packed) (local.get $dwVertexCount))
-      (call $heap_free (local.get $packed))))
+        (local.get $packed) (local.get $dwVertexCount))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
 

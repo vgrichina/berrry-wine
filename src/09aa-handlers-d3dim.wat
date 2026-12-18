@@ -1176,7 +1176,8 @@
       (return)))
     (local.set $dwVertexCount (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
     (local.set $vtxType (call $d3dim_fvf_vtxtype (local.get $arg2)))
-    (local.set $packed (call $d3dim_pack_fvf_vertices
+    ;; Borrowed scratch; only $extended belongs to this draw.
+    (local.set $packed (call $d3dim_pack_fvf_scratch
       (local.get $arg2) (local.get $arg3) (local.get $dwVertexCount)
       (call $d3dim_texcoord_index (local.get $arg0))))
     (local.set $vtxType (call $d3dim_d7_light_vertices (local.get $arg0) (local.get $arg2)
@@ -1187,7 +1188,6 @@
     (if (i32.and (i32.ne (local.get $packed) (i32.const 0)) (i32.ne (local.get $supplied) (i32.const 0))) (then
       (local.set $extended (call $d3dim_d7_supplied_vertices (local.get $arg0) (local.get $arg2)
         (local.get $arg3) (local.get $packed) (local.get $dwVertexCount) (local.get $vtxType)))
-      (call $heap_free (local.get $packed))
       (local.set $packed (local.get $extended))
       (local.set $vtxType (local.get $supplied))))
     ;; Stage 1's coordinate set: a borrowed type-7 copy of the packed records.
@@ -1196,8 +1196,8 @@
     (if (local.get $packed) (then
       (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1)
         (select (i32.const 7) (local.get $vtxType) (local.get $uv1))
-        (select (local.get $uv1) (local.get $packed) (local.get $uv1)) (local.get $dwVertexCount))
-      (call $heap_free (local.get $packed))))
+        (select (local.get $uv1) (local.get $packed) (local.get $uv1)) (local.get $dwVertexCount))))
+    (if (local.get $extended) (then (call $heap_free (local.get $extended))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     ;; 6 dwords with `this` (primType, fvf, lpvVerts, dwVtxCount, dwFlags), so
     ;; 28 -- the same arity the hand-written Device3 twin above already pops.
@@ -1215,7 +1215,8 @@
     (local.set $lpwIndices    (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $dwIndexCount  (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
     (local.set $vtxType (call $d3dim_fvf_vtxtype (local.get $arg2)))
-    (local.set $packed (call $d3dim_pack_fvf_vertices
+    ;; Borrowed scratch; only $extended belongs to this draw.
+    (local.set $packed (call $d3dim_pack_fvf_scratch
       (local.get $arg2) (local.get $arg3) (local.get $dwVertexCount)
       (call $d3dim_texcoord_index (local.get $arg0))))
     (local.set $vtxType (call $d3dim_d7_light_vertices (local.get $arg0) (local.get $arg2)
@@ -1226,7 +1227,6 @@
     (if (i32.and (i32.ne (local.get $packed) (i32.const 0)) (i32.ne (local.get $supplied) (i32.const 0))) (then
       (local.set $extended (call $d3dim_d7_supplied_vertices (local.get $arg0) (local.get $arg2)
         (local.get $arg3) (local.get $packed) (local.get $dwVertexCount) (local.get $vtxType)))
-      (call $heap_free (local.get $packed))
       (local.set $packed (local.get $extended))
       (local.set $vtxType (local.get $supplied))))
     (local.set $uv1 (call $d3dim_d7_uv1_vertices (local.get $arg0) (local.get $arg2)
@@ -1235,8 +1235,8 @@
       (call $d3dim_draw_indexed_primitive
         (local.get $arg0) (local.get $arg1) (select (i32.const 7) (local.get $vtxType) (local.get $uv1))
         (select (local.get $uv1) (local.get $packed) (local.get $uv1)) (local.get $dwVertexCount)
-        (local.get $lpwIndices) (local.get $dwIndexCount))
-      (call $heap_free (local.get $packed))))
+        (local.get $lpwIndices) (local.get $dwIndexCount))))
+    (if (local.get $extended) (then (call $heap_free (local.get $extended))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     ;; 8 dwords with `this` (…, lpwIndices, dwIndexCount, dwFlags), so 36 --
     ;; matching the Device3 twin, and matching this handler's own reads, which
