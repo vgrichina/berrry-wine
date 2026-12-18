@@ -49,8 +49,14 @@ async function peer() {
   vfs.files.get('c:\\small').data[0] = 9;
   vfs.files.get('c:\\small').lastWriteTime = { lo: 222, hi: 333 };
   storage.value['reg:child'] = 'completed';
+  // This peer has no more writers. Completion may borrow its terminal bytes,
+  // but metadata remains independently captured and default capture copies.
+  const terminal = memory.capture(vfs, storage, { borrowBytes: true });
+  for (const [p, r] of terminal.files) assert.equal(r.data, vfs.files.get(p).data);
+  assert.notEqual(terminal.files.find(([p]) => p === 'c:\\small')[1].lastWriteTime,
+    vfs.files.get('c:\\small').lastWriteTime);
   await memory.send(process, token, 'completion', {
-    delta: memory.delta(before, memory.capture(vfs, storage)), sha: packet.sha,
+    delta: memory.delta(before, terminal), sha: packet.sha,
     memory: process.memoryUsage(), peakRss: process.resourceUsage().maxRSS,
   });
   process.disconnect();

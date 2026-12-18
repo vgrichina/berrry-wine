@@ -15207,7 +15207,10 @@ if (VERBOSE) {
   await ThreadManager.retireNamedEventInfrastructure();
   if (CHILD_MEMORY) {
     if (!terminationSignal && hostExitRequested && !memoryInput.error) {
-      const snapshot = memoryChild.capture(ctx.vfs, require('../lib/storage'));
+      // Guest execution, workers and descendant hosts have all retired above.
+      // Keep these terminal bytes alive through send without copying the full
+      // VFS again just to discard unchanged files when constructing the delta.
+      const snapshot = memoryChild.capture(ctx.vfs, require('../lib/storage'), { borrowBytes: true });
       await memoryChild.send(process, CHILD_STATE_TOKEN, 'completion', {
         normalExit: true, exitCode: memoryGuestExitCode,
         delta: memoryChild.delta(memoryBefore, snapshot),
