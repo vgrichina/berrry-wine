@@ -120,3 +120,45 @@ The early capture named `first-canyon-cockpit.png` still shows the loading
 screen; `canyon-after-load.png` is the first verified cockpit. No performance
 claim follows from the earlier idle repaint observation. Remote CI is recorded
 separately in the run; local checks do not establish remote CI success.
+
+## Owned flight, firing incomplete (2026-12-18, worker 8624)
+
+One fresh original browser scope used published main
+`8c3c0e210848c3cd1b2794ad1ee9d547d4dfabb6`, canonical module SHA-256
+`eb075a294e7f5595d93cc2801791b355b9571c2b05f94fc90597373bfe533a7c`.
+All 162 compiler inputs, compiler/build fingerprints and region map matched
+the retained canonical build. The committed read view excluded foreign WIP.
+The local `heltrial.zip` matched exact SHA-1
+`175117d9483b7e1ca31b3013320939edd8bd9dc1`; all eleven registered installed
+files were compared directly with its originals. Seven existing files matched;
+only four missing DLLs were restored. The manifest and original INI were
+unchanged. No installer, config/CD/audio/clock/quality change, guest disassembly,
+memory dump or patch was used. This was original-game emulator compatibility
+work using UI and ordinary host observations only.
+
+Quick Configuration -> New Game -> full-bar ship schematic -> Enter -> click
+reached the actual canyon cockpit. Trusted, paired X throttle, Down climb and
+Left turn inputs visibly changed the throttle indicator, terrain and cockpit
+hand; HUD target distance went 431 -> 422 -> 380 -> 192, subsequently 65.
+Actual DOM hold intervals were approximately 1266, 774 and 829 ms. The held
+Left frame shows the hand deflected left; the released frame recenters it.
+These observations support owned flight/control response, not mission completion.
+
+The selected Vulcan weapon displayed infinite ammo. Pressing `1` did not
+visibly select a finite-ammo weapon. By the Space firing capture the game
+showed **Retry Mission (Y/N)**: firing, ammo consumption and enemy consequence
+remain **unproved**. No death cause is established. An incoming SIGTERM then
+closed the native supervisor at 23:16:16 UTC, before its 23:28:13 deadline.
+The sender is unknown; the disk guard did not trigger (minimum 1,886,953,472 B).
+A planned ordinary retry was refused locally after closure, without endpoint
+contact or input dispatch. No restart followed. **Normal mission exit/Quit
+was not reached.** No public API defect or emulator repair was established.
+
+Chrome exited 0 with both pipe EOFs, the profile was removed, and native
+supervision reported no leaks. Explicit guest/render/audio retirement
+acknowledgments are unknown after interruption. Evidence and closure checks:
+`scratch/runs/hellbender-owned-flight-8624-20261218/`. Performance preparation
+is **UNREADY**: no gameplay snapshot, verified restore, WARP or CPU measurement;
+see [the recipe note](../perf/recipes/hellbender_trial/owned-flight-8624/README.md).
+The next blocker is an uninterrupted owned firing/consequence and normal Quit
+route; this scope cannot establish either from ACKs or the retry screen.
