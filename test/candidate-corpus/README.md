@@ -156,3 +156,9 @@ Recovery coverage: run `node tools/audit-candidate-recovery.js` for a static rec
 Local candidate `outlaws-demo` uses app `outlaws_demo`; see
 [registration and recovery](../../docs/outlaws-demo-registration.md).
 Use its registered app route to preserve `C:\OUTDEMO` and all original mappings.
+
+### December 2026 disc collection
+
+- [Magic The Gathering](../../docs/re-notes/magic-the-gathering-demo.md) uses the Windows duel demo.
+- [Imperium Galactica](../../docs/re-notes/imperium-galactica.md) uses manually supplied German discs for DOS scanning. It has no Windows CLI target.
+- [Privateer 2](../../docs/re-notes/privateer2-demo.md) uses the separate DOS demo fetcher.

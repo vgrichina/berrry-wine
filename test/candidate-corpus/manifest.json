@@ -5415,6 +5415,68 @@
       "packages": [],
       "manual": "Requested via Telegram inbox 135 on 2026-10-30. Locate an authorized original demo or owner-supplied installation and record source, hashes, executable and complete assets before adding a launch route.",
       "notes": "Requested, untested catalog entry. No executable or game assets acquired; no runtime or gameplay qualification. See docs/re-notes/tzar-the-burden-of-the-crown.md."
+    },
+    {
+      "id": "magic-the-gathering-demo",
+      "name": "Magic: The Gathering",
+      "kind": "game",
+      "version": "MicroProse Windows duel demo (December 1996 build, 1997 release)",
+      "executables": [
+        "game/DEMO.EXE"
+      ],
+      "sourcePage": "https://www.dosgamesarchive.com/file/magic-the-gathering/mtgdemo",
+      "license": "Commercial demo for local compatibility testing only. No redistribution grant verified.",
+      "localOnly": true,
+      "packages": [
+        {
+          "url": "https://www.dosgamesarchive.com/file.php?id=478",
+          "sha1": "e7bd177ed2d82caae6c761e34360c6e776afc8c4",
+          "type": "archive",
+          "into": "source"
+        }
+      ],
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/mtgdemo.exe",
+          "into": "game"
+        }
+      ],
+      "cli": {
+        "exeGuestPath": "C:\\DEMO.EXE",
+        "cwd": "C:\\",
+        "vfsInclude": [
+          "**/*"
+        ],
+        "maxBatches": 500,
+        "batchSize": 50000,
+        "timeoutMs": 45000
+      },
+      "notes": "Extract the self-extractor without running it. Keep DUEL.EXE and the companion data together. This demo does not establish Shandalar campaign coverage."
+    },
+    {
+      "id": "imperium-galactica",
+      "kind": "game",
+      "name": "Imperium Galactica",
+      "version": "1997 German DOS two-disc edition",
+      "executables": [],
+      "sourcePage": "https://archive.org/details/Imperium_Galactica_1997_GT_Interactive_DE",
+      "license": "Retail game. Local compatibility testing only. Do not redistribute.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Supply IMP1 and IMP2 as source/disc1.iso and source/disc2.iso. Verify against docs/re-notes/imperium-galactica.md before using --prepare. DOS only.",
+      "postExtract": [
+        {
+          "type": "extractArchive",
+          "archive": "source/disc1.iso",
+          "into": "disc1"
+        },
+        {
+          "type": "extractArchive",
+          "archive": "source/disc2.iso",
+          "into": "disc2"
+        }
+      ]
     }
   ]
 }

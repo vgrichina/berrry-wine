@@ -1248,6 +1248,279 @@
     "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
    },
    "fileList": "test/toyvm-dos-corpus/files/world-circuit-v103.json"
+  },
+  {
+   "id": "privateer2-demo",
+   "title": "Privateer 2: The Darkening (DOS demo)",
+   "candidateId": null,
+   "dosGameId": "privateer2-demo",
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/dos-games/privateer2-demo/P2DEMO",
+   "entry": {
+    "program": "P2DEMO.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "P2DEMO/P2DEMO.EXE in the original archive. README.TXT section 4 describes INSTALL.EXE setup on a separate drive. Static scan only.",
+   "notes": "docs/re-notes/privateer2-demo.md",
+   "payload": {
+    "present": true,
+    "files": 47,
+    "bytes": 62256988,
+    "excluded": {
+     "/\\.dll$/i": 1
+    },
+    "largest": [
+     {
+      "path": "MOVIES/1_S.TGV",
+      "size": 27063435
+     },
+     {
+      "path": "SPEECH.BIG",
+      "size": 5212143
+     },
+     {
+      "path": "MOVIES/HERMES_L.TGV",
+      "size": 4011720
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "P2DEMO.EXE",
+     "bytes": 874810,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "unknown",
+      "binding": "external"
+     },
+     "packers": [],
+     "newHeader": "LE"
+    },
+    {
+     "name": "INSTALL.EXE",
+     "bytes": 368359,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "unknown",
+      "binding": "external"
+     },
+     "packers": [],
+     "newHeader": "LE"
+    },
+    {
+     "name": "DOS4GW.EXE",
+     "bytes": 265420,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "dos4gw",
+      "binding": "bound",
+      "stubOffset": 604
+     },
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "SETSOUND.EXE",
+     "bytes": 251826,
+     "mode": "protected (DOS extender)",
+     "extender": {
+      "id": "unknown",
+      "binding": "external"
+     },
+     "packers": [],
+     "newHeader": "LE"
+    }
+   ],
+   "toyvm": {
+    "status": "blocked",
+    "verdict": "Not expected to run on ToyVM: extender. Not attempted.",
+    "blockers": [
+     {
+      "id": "extender",
+      "text": "P2DEMO.EXE is a 32-bit program behind unknown (external). This title requires an extender route that static scanning cannot qualify; consult title-specific reviewed evidence.",
+      "facts": [
+       "no-dpmi",
+       "no-vcpi",
+       "paging",
+       "extenders-run",
+       "pm-dos-16bit"
+      ]
+     }
+    ],
+    "cautions": [
+     {
+      "id": "flat-fs-subdirs",
+      "text": "7 files live in subdirectories; ToyVM would see them only by basename, so a program that changes directory or enumerates one may not find them.",
+      "facts": [
+       "flat-fs"
+      ]
+     },
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 7,
+     "collisions": [],
+     "collisionCount": 0
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 47,
+    "preloadBytes": 62256988,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/privateer2-demo.json"
+  },
+  {
+   "id": "imperium-galactica",
+   "title": "Imperium Galactica (1997 German DOS)",
+   "candidateId": "imperium-galactica",
+   "dosGameId": null,
+   "dosboxAppIds": [],
+   "gameDir": "test/binaries/candidates/imperium-galactica/disc1",
+   "entry": {
+    "program": "IMPERIUM.EXE",
+    "args": "",
+    "env": {}
+   },
+   "entrySource": "IMP1 disc root IMPERIUM.EXE. Installation and disc switching untested.",
+   "notes": "docs/re-notes/imperium-galactica.md",
+   "payload": {
+    "present": true,
+    "files": 489,
+    "bytes": 589125110,
+    "excluded": {
+     "/\\.ico$/i": 2
+    },
+    "largest": [
+     {
+      "path": "INTRO/BLOCK23.ANI",
+      "size": 97001744
+     },
+     {
+      "path": "INTRO/BLOCK1.ANI",
+      "size": 66651753
+     },
+     {
+      "path": "ATVEZETO/ATVEZ001.ANI",
+      "size": 41648055
+     }
+    ]
+   },
+   "programs": [
+    {
+     "name": "IMPERIUM.EXE",
+     "bytes": 21152,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "MAIN.EXE",
+     "bytes": 720640,
+     "mode": "not a DOS program (NE)",
+     "extender": null,
+     "packers": [],
+     "newHeader": "NE"
+    },
+    {
+     "name": "INSTALL.EXE",
+     "bytes": 145408,
+     "mode": "not a DOS program (NE)",
+     "extender": null,
+     "packers": [],
+     "newHeader": "NE"
+    },
+    {
+     "name": "RTM.EXE",
+     "bytes": 120853,
+     "mode": "real",
+     "extender": null,
+     "packers": [],
+     "newHeader": null
+    },
+    {
+     "name": "INTRO.EXE",
+     "bytes": 99072,
+     "mode": "not a DOS program (NE)",
+     "extender": null,
+     "packers": [],
+     "newHeader": "NE"
+    },
+    {
+     "name": "TITLE.EXE",
+     "bytes": 97280,
+     "mode": "not a DOS program (NE)",
+     "extender": null,
+     "packers": [],
+     "newHeader": "NE"
+    }
+   ],
+   "toyvm": {
+    "status": "blocked",
+    "verdict": "Not expected to run on ToyVM: flat-fs-collision, cdrom. Not attempted.",
+    "blockers": [
+     {
+      "id": "flat-fs-collision",
+      "text": "4 file names exist in more than one directory (e.g. DATABASE.PCX, INSTALL.EXE, NINCSMEG.ANI); ToyVM's single flat directory cannot hold both copies.",
+      "facts": [
+       "flat-fs"
+      ]
+     },
+     {
+      "id": "cdrom",
+      "text": "The release's own launch mounts its directory as a CD-ROM drive; ToyVM has no MSCDEX.",
+      "facts": [
+       "no-mscdex"
+      ]
+     }
+    ],
+    "cautions": [
+     {
+      "id": "preload-size",
+      "text": "All 562 MB would have to download before boot and stay in memory: ToyVM cannot fetch a file on demand.",
+      "facts": [
+       "sync-reads"
+      ]
+     },
+     {
+      "id": "browser-mouse-limits",
+      "text": "Browser absolute mouse input has polling-only limits; gameplay is not qualified by input fixtures.",
+      "facts": [
+       "browser-mouse-limits"
+      ]
+     }
+    ],
+    "flatFs": {
+     "filesInSubdirs": 479,
+     "collisions": [
+      "DATABASE.PCX",
+      "INSTALL.EXE",
+      "NINCSMEG.ANI",
+      "PCKIS.ANI"
+     ],
+     "collisionCount": 4
+    },
+    "evidence": []
+   },
+   "load": {
+    "policy": "preload-all",
+    "preloadFiles": 489,
+    "preloadBytes": 589125110,
+    "lazyFiles": 0,
+    "reason": "ToyVM reads a file whole and synchronously when it is opened, so every file a live session might open must be downloaded before boot; there is no on-demand fetch."
+   },
+   "fileList": "test/toyvm-dos-corpus/files/imperium-galactica.json"
   }
  ]
 }
