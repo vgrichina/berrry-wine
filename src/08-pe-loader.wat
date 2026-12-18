@@ -598,6 +598,7 @@
     (local $desc_ptr i32) (local $ilt_rva i32) (local $iat_rva i32)
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
     (local $api_id i32) (local $data_addr i32) (local $image_size i32) (local $count i32)
+    (local $kernel32_base i32) (local $kernel32_desc i32) (local $native_entry i32)
     ;; The walk below addresses the image as GUEST_BASE + rva, so it may not
     ;; reach past the GUEST_BASE region whatever SizeOfImage claims: an import
     ;; directory in an oversized image's page-backed tail is refused (-5).
@@ -607,11 +608,29 @@
     (local.set $count (call $pe_import_preflight (global.get $image_base)
       (local.get $import_rva) (local.get $import_size) (local.get $image_size) (i32.const 1)))
     (if (i32.lt_s (local.get $count) (i32.const 0)) (then (return (i32.const 0))))
+    ;; Preflight has validated every descriptor and name. Account for the native
+    ;; image before changing any IAT slot; its exports reserve ordinary thunks.
+    (local.set $desc_ptr (i32.add (global.get $GUEST_BASE) (local.get $import_rva)))
+    (block $native_done (loop $native_scan
+      (br_if $native_done (i32.eqz (i32.load offset=16 (local.get $desc_ptr))))
+      (if (call $dll_name_match
+            (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr)))
+            (region.addr $RESERVED_PAGE_STRINGS 0x30))
+        (then
+          (local.set $count (i32.add (local.get $count) (call $kernel32_export_thunks)))
+          (local.set $kernel32_base (i32.const 1))
+          (br $native_done)))
+      (local.set $desc_ptr (i32.add (local.get $desc_ptr) (i32.const 20)))
+      (br $native_scan)))
     ;; $PROCESS_IMPORTS_FIXED_THUNKS covers the continuation markers allocated
     ;; after the walk (32 today).
     (if (i32.eqz (call $thunk_room
           (i32.add (local.get $count) (global.get $PROCESS_IMPORTS_FIXED_THUNKS))))
       (then (return (i32.const 0))))
+    (if (local.get $kernel32_base)
+      (then
+        (local.set $kernel32_base (call $kernel32_ensure_locked))
+        (if (i32.eqz (local.get $kernel32_base)) (then (return (i32.const 0))))))
     (local.set $desc_ptr (i32.add (global.get $GUEST_BASE) (local.get $import_rva)))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))
@@ -623,6 +642,9 @@
       (br_if $id (i32.eqz (local.get $iat_rva)))
       (if (i32.eqz (local.get $ilt_rva))
         (then (local.set $ilt_rva (local.get $iat_rva))))
+      (local.set $kernel32_desc (call $dll_name_match
+        (i32.add (global.get $image_base) (i32.load offset=12 (local.get $desc_ptr)))
+        (region.addr $RESERVED_PAGE_STRINGS 0x30)))
       (local.set $ilt_ptr (i32.add (global.get $GUEST_BASE) (local.get $ilt_rva)))
       (local.set $iat_ptr (i32.add (global.get $GUEST_BASE) (local.get $iat_rva)))
       (block $fd (loop $fl
@@ -707,6 +729,17 @@
                   (call $unresolved_ordinal_record
                     (i32.add (global.get $GUEST_BASE) (i32.load offset=12 (local.get $desc_ptr)))
                     (i32.and (local.get $entry) (i32.const 0xFFFF))))))))
+        ;; Bind the static import to the same executable PE entry returned by
+        ;; GetProcAddress/EAT walkers. Use the already resolved API ID so ordinal
+        ;; imports and authored hint corrections retain their existing meaning.
+        ;; Unknown exports retain their ordinary fail-fast dispatch record.
+        (if (local.get $kernel32_desc)
+          (then
+            (local.set $native_entry (call $kernel32_import_entry (local.get $kernel32_base)
+              (i32.load offset=4 (i32.add (global.get $THUNK_BASE)
+                (i32.shl (global.get $num_thunks) (i32.const 3))))))
+            (if (local.get $native_entry)
+              (then (i32.store (local.get $iat_ptr) (local.get $native_entry))))))
         (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
         (call $update_thunk_end)
         (local.set $ilt_ptr (i32.add (local.get $ilt_ptr) (i32.const 4)))
@@ -1086,6 +1119,23 @@
     (call $update_thunk_end)
     (local.get $cursor))
 
+  ;; The native image contains one JMP stub per manifest export, each targeting
+  ;; an ordinary dispatch record. Match the resolved import API ID to that
+  ;; existing entry, including ordinal/hint-corrected imports; never invent an
+  ;; export for a process-wide API that this DLL does not own.
+  (func $kernel32_import_entry (param $base i32) (param $api_id i32) (result i32)
+    (local $index i32) (local $code i32) (local $target i32)
+    (loop $entries
+      (local.set $code (i32.add (local.get $base)
+        (i32.add (i32.const 65536) (i32.shl (local.get $index) (i32.const 3)))))
+      (local.set $target (i32.add (i32.add (local.get $code) (i32.const 5))
+        (call $gl32 (i32.add (local.get $code) (i32.const 1)))))
+      (if (i32.eq (call $gl32 (i32.add (local.get $target) (i32.const 4))) (local.get $api_id))
+        (then (return (local.get $code))))
+      (local.set $index (i32.add (local.get $index) (i32.const 1)))
+      (br_if $entries (i32.lt_u (local.get $index) (call $kernel32_export_thunks))))
+    (i32.const 0))
+
   ;; Native modules still have an HMODULE that identifies readable PE headers.
   ;; Header-only modules have no guest imports, entry point or guest sections;
   ;; their APIs retain the native name/ordinal dispatch path.
@@ -1292,6 +1342,7 @@
 
 ;; BEGIN GENERATED KERNEL32 EXPORTS
 ;; Generated by tools/gen-kernel32-image.js; explicit KERNEL32 exports.
+(func $kernel32_export_thunks (result i32) (i32.const 539))
 (func $kernel32_populate_exports (param $base i32)
   (local $cursor i32)
   (local.set $cursor (i32.const 32768))
