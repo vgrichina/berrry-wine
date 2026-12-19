@@ -244,3 +244,26 @@ It does not mean caching is disabled. `cdnCache: HIT` describes the CDN response
 not a browser cache hit; headers themselves can also come from cached responses.
 The logged Content-Length is response size, not proof of network bytes transferred.
 Normal mode emits no asset-cache diagnostics.
+
+## Native 16-bit textures: measured, not worth it (2026-12-19)
+
+The producers widen every texture to RGBA8. Keeping 565, 1555 and 4444 as
+RGB565, RGB5_A1 and RGBA4 was benchmarked with real upload sequences (convert,
+arena copy, upload, first use) on an M1. Milliseconds per frame that uploads,
+32-bit then 16-bit; run `scratch/runs/20261219-tex16-games/`:
+
+| Sequence | Native format | Chrome | Firefox | WebKit |
+|---|---|---|---|---|
+| Carmageddon 2 intro video, 15 tiles a frame | 4444 | 0.62 / 0.48 | 0.67 / 0.48 | 0.32 / 0.30 |
+| Driver | 1555 | 0.64 / 0.55 | 1.11 / 0.59 | 0.49 / 0.40 |
+| Need for Speed III | 4444 | 1.14 / 1.09 | 1.33 / 0.86 | 0.80 / 0.74 |
+| Tony Hawk 2 | 1555 | 1.36 / 1.01 | 2.80 / 1.33 | 1.23 / 0.74 |
+| Diablo II rat fight | 1555 | 0.73 / 0.72 | 0.78 / 0.60 | 0.71 / 0.69 |
+| Forsaken, about 170 tiny uploads a frame | 565 | 13.0 / 12.8 | 13.9 / 13.4 | 31.9 / 31.3 |
+
+Only the Diablo II row is gameplay; the others are the first 45 seconds of a
+run (intro, menu, loading). Firefox's 32-bit column includes decoder code it had
+not optimised yet. Small uploads cost per call, not per byte, so merging or
+skipping them is the lever: 73% of Carmageddon 2's and 99% of Forsaken's
+uploads repeated an image already sent. Diablo II's Glide title re-sends two
+8-bit textures (256x256 and 256x128) every frame, each as a new GPU texture.
