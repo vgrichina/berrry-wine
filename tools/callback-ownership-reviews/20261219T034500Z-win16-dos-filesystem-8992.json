@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "cdca64d3182cbdc80b16fd05e139e780f23d166adbf849026e0da43cba088388",
+      "sha256": "2c9817a477da8f20f3552e566bb92e7fc2e0c6cdaa5cfd7769ca37a27c3c3798",
+      "reason": "8992 adds synchronous AH=3Ah empty-directory removal and AX=7160h/CL=2 existing-VFS long-name conversion. Private heap scratch is freed on normal/error returns; no guest callback, run, yield, invocation boundary, EIP target or context ownership change. Existing unsupported-service trap and all prior producer shape/lifetime assertions remain intact. CL=0/1 and unresolved namespaces remain fail-fast. Authored NE calls exercise INT21 and DOS3Call, complete output guards, VFS mutation/nonmutation, register/flag/segment/stack preservation and sparse pages. This hash revision is source review, not invocation ownership admission."
+    }
+  ]
+}
