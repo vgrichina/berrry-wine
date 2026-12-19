@@ -42900,5 +42900,26 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3534727506
+  },
+  {
+    "id": 5051,
+    "name": "SetClipboardViewer",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 282347497
+  },
+  {
+    "id": 5052,
+    "name": "GetClipboardViewer",
+    "nargs": 0,
+    "convention": "stdcall",
+    "hash": 1610823069
+  },
+  {
+    "id": 5053,
+    "name": "ChangeClipboardChain",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3571331802
   }
 ]

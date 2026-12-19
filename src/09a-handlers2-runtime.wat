@@ -991,6 +991,39 @@
   (global $clipboard_open_hwnd (mut i32) (i32.const 0))
   (global $clipboard_owner_hwnd (mut i32) (i32.const 0))
   (global $clipboard_emptied_by_opener (mut i32) (i32.const 0))
+  (global $clipboard_open_sequence (mut i32) (i32.const 0))
+
+  ;; CLIPBOARD_STATE +8 is the window-station viewer head. Applications own
+  ;; the remaining links and forward DRAWCLIPBOARD/CHANGECBCHAIN themselves.
+  (func $handle_GetClipboardViewer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store (global.get $reg_base) (i32.atomic.load offset=8 (global.get $CLIPBOARD_STATE)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  (func $handle_SetClipboardViewer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $previous i32)
+    (if (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+      (then
+        (global.set $last_error (i32.const 1400))
+        (i32.store (global.get $reg_base) (i32.const 0)))
+      (else
+        (local.set $previous (i32.atomic.rmw.xchg offset=8
+          (global.get $CLIPBOARD_STATE) (local.get $arg0)))
+        (drop (call $wnd_send_message (local.get $arg0) (i32.const 0x308) (i32.const 0) (i32.const 0)))
+        (i32.store (global.get $reg_base) (local.get $previous))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
+  (func $handle_ChangeClipboardChain (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $head i32) (local $result i32)
+    (local.set $head (i32.atomic.load offset=8 (global.get $CLIPBOARD_STATE)))
+    (local.set $result (i32.const 1))
+    (if (i32.eq (local.get $head) (local.get $arg0))
+      (then (i32.atomic.store offset=8 (global.get $CLIPBOARD_STATE) (local.get $arg1)))
+      (else
+        (if (local.get $head)
+          (then (local.set $result (call $wnd_send_message
+            (local.get $head) (i32.const 0x30D) (local.get $arg0) (local.get $arg1)))))))
+    (i32.store (global.get $reg_base) (local.get $result))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; 244: OpenClipboard(hwndNewOwner).
   (func $handle_OpenClipboard (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -1016,6 +1049,7 @@
     (global.set $clipboard_open (i32.const 1))
     (global.set $clipboard_open_hwnd (local.get $arg0))
     (global.set $clipboard_emptied_by_opener (i32.const 0))
+    (global.set $clipboard_open_sequence (call $clipboard_sequence_get))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
@@ -1023,6 +1057,7 @@
   ;; 245: CloseClipboard(). Ownership survives closing; only the exclusive
   ;; access transaction ends.
   (func $handle_CloseClipboard (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $changed i32) (local $viewer i32)
     (drop (local.get $arg0))
     (drop (local.get $arg1))
     (drop (local.get $arg2))
@@ -1035,9 +1070,15 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
         (return)))
+    (local.set $changed (i32.ne (global.get $clipboard_open_sequence) (call $clipboard_sequence_get)))
     (global.set $clipboard_open (i32.const 0))
     (global.set $clipboard_open_hwnd (i32.const 0))
     (global.set $clipboard_emptied_by_opener (i32.const 0))
+    ;; Release the transaction before entering the viewer: it may open and
+    ;; read the new contents, or change the chain, during this callback.
+    (local.set $viewer (i32.atomic.load offset=8 (global.get $CLIPBOARD_STATE)))
+    (if (i32.and (local.get $changed) (i32.ne (local.get $viewer) (i32.const 0)))
+      (then (drop (call $wnd_send_message (local.get $viewer) (i32.const 0x308) (i32.const 0) (i32.const 0)))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
