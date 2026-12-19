@@ -432,3 +432,62 @@ helpers and preexisting foreign WIP are unchanged. No workers, deployment,
 external boxes, cleanup, settings change or new custody framework were used.
 Box ID/state/expiry/stop receipt are all null. Final own-note publication,
 Telegram receipt, ownership release and result.json close this single task.
+
+## 9856 — executable image entered as DllMain, 2026-12-19
+
+Evidence: `scratch/runs/rival-dll-init-cause-9856-20261219/`.
+This investigation concerns Win98 guest loader/API compatibility only.
+The retained 9840 original maps `rival ball.exe`, invokes `0xba6cb2`, creates
+a "Rival Ball" window and reads the game resources before the initializer
+reaches its existing 64-resume rejection at `0xafbe50`. The unchanged publisher
+member SHA-256 remains
+`3b0aec63fb8190bbabacb6f3c9bbafcb62593cf8fcaef57be5828ae0cc502f10`.
+In-memory inspection finds PE Characteristics `0x0102` (IMAGE_FILE_DLL clear)
+and AddressOfEntryPoint RVA `0xb6cb2`: relocation to `0xaf0000` produces
+exactly the reported initializer address. RVA `0xbe50` belongs to the
+pixel-blending inner loop, with column advancement at `0xbf0c` and row
+advancement at `0xbf1c`; it is not itself a blocking Win32 API call.
+
+The native `load_dll` currently treats every nonzero PE entry as DllMain,
+regardless of IMAGE_FILE_DLL. LoadLibrary executable-image mappings must
+leave imports unresolved and never invoke the process entry as a DLL callback
+([Microsoft LoadLibraryExA reference](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa)).
+The existing 64-resume limit is a downstream rejection, not the primary cause.
+No bound, guest byte, broad runtime mode or clock setting is changed.
+Fresh unchanged-native diagnostic19856 closed exit1, both output pipes EOF,
+no cap, no disk trigger. Its maintained trace identifies the exact requested
+EXE path and entry and records 65 runs, all halt1/yield0. Every one of the nine
+start registers equals the preceding run's end register across all 64 resumes.
+The retired-block ledger grows from 3,982,505 to 131,982,517, the recorded
+service run-end clock from 88,563,079 to 114,163,081 ms. Execution progresses
+through process startup/resources into rendering; the terminal blender slices
+include RVA be50/bef2/bf06/bf09. The loop advances pixels/rows and has no API
+call at those addresses. This is neither a reset continuation nor an observed
+Sleep/clock wait. The exact blocking operation is the installer's
+LoadLibraryExA call (flags8, LOAD_WITH_ALTERED_SEARCH_PATH, return 0x401fd1),
+whose synchronous loader wrongly waits for the EXE process entry to return.
+The failed scope was closed; the controller stopped on failed fetch without
+retry or later endpoint contact.
+
+The repair classifies IMAGE_FILE_DLL in native mapping and skips executable
+entry/import/static-TLS setup while retaining mapping, relocations, resources
+and exports. The JS dependency walk and cross-module IAT patcher likewise
+leave executable-image static imports unresolved. No scheduler state, callback
+ownership, runtime bound or guest bytes are changed. A maintained default-off
+CLI trace copies at most128 map/slice observations, including before/after
+registers and already-recorded clock/retired-block metadata.
+
+The new authored PE test fails on the published predecessor because an EXE
+entry is exposed as DllMain (RED). It passes on both normal/compat modules:
+EXE named .dll maps with unresolved imports and no attach; true DLL named .exe
+still initializes; a finite DLL preserves its continuation across slices;
+a progressing nonreturning DLL remains incomplete after65 runs under the
+unchanged64-resume bound; malformed mapping still rejects. Six initializer,
+load-context, order, import-graph, startup-rollback and terminal-lifecycle
+neighbors also pass on both modules (14 focused invocations total). The new
+.js test is discovered in the unit tier. Required locked full build PASS;
+first attempt stopped precompile on this task's review-file ordering, corrected
+by using the documented dated filename. Published inputs/foreign WIP and held
+proof paths are checked separately; no unrelated WIP enters the build.
+Fresh original continuation is pending publication below; these fixture results
+alone do not establish installation or gameplay.

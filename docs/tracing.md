@@ -332,3 +332,15 @@ nonexecution, and a trace row never proves input consumption. Non-x86 routes,
 redirected retrievals and older returned MSG context are not complete history.
 The full schema and focused authored test are documented in
 [the 5508 implementation note](re-notes/native-user-selected-message-mode-5508-20261214.md).
+
+`--trace-dll-init` copies at most 128 `[dll-init]` map/slice records per CLI
+process, followed by one suppression notice. It observes the resident-byte
+synchronous LoadLibrary service, including its nested initializers. A map
+record names the requested path and mapped entry; each returned initializer
+slice copies registers immediately before and after the run, halt/yield, the
+existing retired-block ledger and
+any already-recorded host service-clock run-end time. It does not call a
+clock, change a budget, or admit another resume. Registers
+belong to that initializer's instance; records are not a guest callback return
+receipt. Worker/scoped/browser loaders and startup initialization are outside
+this CLI flag's coverage. Absence after suppression proves nothing.

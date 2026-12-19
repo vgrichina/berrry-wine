@@ -400,6 +400,13 @@ const DX_PRESENT_MIN_MS = Math.max(0, parseFloat(getArg('dx-present-min-ms', '10
 let BATCH_SIZE = parseInt(getArg('batch-size', '1000'));
 const VERBOSE = hasFlag('verbose');
 const QUIET_BLOCKS = hasFlag('quiet-blocks'); // --quiet-blocks: suppress per-block EIP progress logs
+// Bounded copied initializer observations; never read the guest clock or alter scheduling.
+const TRACE_DLL_INIT = hasFlag('trace-dll-init');
+let dllInitTraceCount = 0;
+const traceDllMain = TRACE_DLL_INIT ? record => {
+  if (dllInitTraceCount++ < 128) console.log('[dll-init] ' + JSON.stringify(record));
+  else if (dllInitTraceCount === 129) console.log('[dll-init] suppressed further records (limit=128)');
+} : null;
 const TRACE = hasFlag('trace');           // --trace: log every block's EIP
 // --trace-api[=Name1,Name2]: log API calls with args + return values; with =NAMES, only those APIs
 const TRACE_API_RAW = args.find(a => a === '--trace-api' || a.startsWith('--trace-api='));
@@ -7238,7 +7245,7 @@ async function main() {
   }
   const onLoadLibraryYield = ex => serviceLoadLibraryYieldSync({
     exports: ex, memoryBuffer: memory.buffer, resourceHost: ctx, log: console.log,
-    findDllSync: findRuntimeDllBytes, onLoadLibraryYield, advanceGuestTime: ctx.advanceGuestTime,
+    findDllSync: findRuntimeDllBytes, onLoadLibraryYield, advanceGuestTime: ctx.advanceGuestTime, traceDllMain,
   });
   ctx.serviceLoadLibrary = () => onLoadLibraryYield(instance.exports);
   threadManager._serviceDllYield = onLoadLibraryYield;

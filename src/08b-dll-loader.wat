@@ -438,6 +438,14 @@
     ;; thread notifications because its runtime needs them to initialize each
     ;; thread's static TLS block.
     (local.set $tls_rva (call $pe_staged_directory (local.get $pe_off) (i32.const 9) (i32.const 0)))
+    ;; LoadLibrary of an executable maps the image for resource/export access.
+    ;; Its process entry is NOT DllMain; imports and static TLS are not resolved.
+    ;; Classify by IMAGE_FILE_DLL, never by the requested filename extension.
+    (if (i32.eqz (i32.and (i32.load16_u offset=22 (local.get $pe_off)) (i32.const 0x2000)))
+      (then
+        (local.set $entry_rva (i32.const 0))
+        (local.set $import_rva (i32.const 0))
+        (local.set $tls_rva (i32.const 0))))
     ;; Resource data directory = entry #2 (offset 136 in optional header)
     (local.set $rsrc_rva_d (call $pe_staged_directory (local.get $pe_off) (i32.const 2) (i32.const 0)))
     (local.set $rsrc_size_d (call $pe_staged_directory (local.get $pe_off) (i32.const 2) (i32.const 4)))

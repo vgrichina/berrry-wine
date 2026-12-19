@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "28c3185a72be6f6db31557e94b9db233be9768ea2dd2cdeea2ea0e05229ec92a",
+      "sha256": "aa0cf3bd030ac323ea638baa87cf3ff600988a985bfc61c160e5c5f007bfec9b",
+      "reason": "9856: classify executable LoadLibrary images by PE IMAGE_FILE_DLL and leave their static imports unresolved; never enter a process entry as DllMain. Opt-in bounded copied register/run-end observations only. Existing mapping pins, callback owner/gate, generation completion, frame restoration, cancellation and all 64-resume limits retain their order and semantics. Authored PE controls cover EXE named DLL, DLL named EXE, preserved caller state, real finite continuation and bounded noncompletion on normal and compatibility modules."
+    },
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "b3ccca9c0aacfdff774b79f6cac52542d6fbcf0da6728161469d4f8a0db5cdeb",
+      "sha256": "94cb26edc20d0433e1d0f26ffecffce5a5a32773d5aa8ff2b8495a7d4b7dd982",
+      "reason": "9856: classify executable LoadLibrary images by PE IMAGE_FILE_DLL and leave their static imports unresolved; never enter a process entry as DllMain. Opt-in bounded copied register/run-end observations only. Existing mapping pins, callback owner/gate, generation completion, frame restoration, cancellation and all 64-resume limits retain their order and semantics. Authored PE controls cover EXE named DLL, DLL named EXE, preserved caller state, real finite continuation and bounded noncompletion on normal and compatibility modules."
+    }
+  ]
+}
