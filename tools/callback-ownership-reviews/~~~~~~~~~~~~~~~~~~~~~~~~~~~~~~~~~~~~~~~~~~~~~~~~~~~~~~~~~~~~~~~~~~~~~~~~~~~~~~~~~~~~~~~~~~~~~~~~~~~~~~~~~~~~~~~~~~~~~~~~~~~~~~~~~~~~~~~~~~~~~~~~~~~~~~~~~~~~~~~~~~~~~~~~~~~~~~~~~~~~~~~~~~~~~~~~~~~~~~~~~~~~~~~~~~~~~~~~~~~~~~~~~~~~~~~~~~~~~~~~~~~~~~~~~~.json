@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "bfd839b37c96e7e8a88d772a2b213aa6990accdda95a1e31410462404963a383",
+      "sha256": "0f6891666d7da1e3485ab933ea197e04c09aababb476c66d63e44cb29d76a1d7",
+      "reason": "Fury3 original September 1995 trial LOCAL selector and static APPS metadata only, exact original companion manifest and direct README launch. Existing spawn and manifest loader lifetimes unchanged; no new callbacks, retained guest context, invocation ownership, settings, renderer, clock, persistence or public desktop change. Anchored to current published predecessor per docs/agent-workflow.md at 677da9ef20574c9a5355856c02d87f080dd3952f."
+    }
+  ]
+}

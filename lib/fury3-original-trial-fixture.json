@@ -1,0 +1,1063 @@
+{
+  "schemaVersion": 1,
+  "appId": "fury3_original_trial",
+  "archive": {
+    "bytes": 4827942,
+    "sha256": "79dffbf35711281a6ec006a7dcafff472825e2dbdee35de25b1f83871e21f28a",
+    "source": "mirror; independent publisher-wrapper corroboration UNKNOWN"
+  },
+  "exe": {
+    "url": "../test/binaries/candidates/fury3_trial/FURY3X/FURY3X.EXE",
+    "vfsPath": "C:\\FURY3X\\FURY3X.EXE",
+    "size": 921088,
+    "sha256": "6680e760e429ead8f3092d4b1ddd04d638e40dd34192052ee3e97ce5efff2c5a"
+  },
+  "fileCount": 175,
+  "totalBytes": 9630595,
+  "files": [
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/FURY3X.CNT",
+      "vfsPath": "C:\\FURY3X\\FURY3X.CNT",
+      "size": 5368,
+      "sha256": "fb0b77ca95093d6b03129b38dfcbfa761ec3e6f948f73cba46fcef36b7d65c8a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/FURY3X.HLP",
+      "vfsPath": "C:\\FURY3X\\FURY3X.HLP",
+      "size": 290288,
+      "sha256": "5715498a74f8ad0c776d11a6c8064212402fe7bf94ec063bc7425a0a8e4b745a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/README.TXT",
+      "vfsPath": "C:\\FURY3X\\README.TXT",
+      "size": 33262,
+      "sha256": "66209895bf1ab2ba872a3497cd95c32553198427d9c58da70e695876fe64ce58"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUPX.EXE",
+      "vfsPath": "C:\\FURY3X\\SETUPX.EXE",
+      "size": 51536,
+      "sha256": "6afd0df2333be3d5ef0b8ae4e8b6d349402c07df77f095d1f9b7138e8a1ea787"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/GRAVIS/FURY3.FBD",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\GRAVIS\\FURY3.FBD",
+      "size": 1911,
+      "sha256": "8327e96b830428ef256980ddf629c8291a7f67844745e91d321918da7a40ab40"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/GRAVIS/FURY3.PHX",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\GRAVIS\\FURY3.PHX",
+      "size": 2169,
+      "sha256": "c5eff11bbc708abb1441b945ceb59786031ecd72e2dde9c447fed0ef99e704aa"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/GRAVIS/README.TXT",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\GRAVIS\\README.TXT",
+      "size": 197,
+      "sha256": "632c25be3afcaa9d96858449d683b1fe24749ea208b35c90a0b2fafb135f8045"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/TMASTER/FFURY3.B50",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\TMASTER\\FFURY3.B50",
+      "size": 2286,
+      "sha256": "f8c7948052abba3ddaae536de92274015a89b4c8966c8104fa6ad47ea526ca0c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/TMASTER/FURY3.ADV",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\TMASTER\\FURY3.ADV",
+      "size": 2877,
+      "sha256": "50679f0fd176fdb7b25cf9af2aec233797db5a86a7f16cbf070814eb556601c7"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/TMASTER/MFURY3.B50",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\TMASTER\\MFURY3.B50",
+      "size": 2845,
+      "sha256": "f30f6f92b4d2174fd20835cae4fdbf1245338db8fef80de80bc970dfad1a068c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/TMASTER/QFURY3.B50",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\TMASTER\\QFURY3.B50",
+      "size": 3066,
+      "sha256": "627bc20ad607760656113cb591434c77c0d8bc88c4b40167abb225626ca081aa"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/DRIVERS/TMASTER/README.TXT",
+      "vfsPath": "C:\\FURY3X\\DRIVERS\\TMASTER\\README.TXT",
+      "size": 462,
+      "sha256": "55943563b01f4a5d8ca32ba5547d5a66a305558ce818291e34d7b25fbcb44096"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/DISPDIB/DISPDIB.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\DISPDIB\\DISPDIB.DLL",
+      "size": 6992,
+      "sha256": "2ea7f4015beedc6d198b5e423c4ef33fab2b73b2ab8c8324a657015d8973ab79"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/32SINST.INF",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\32SINST.INF",
+      "size": 8683,
+      "sha256": "1ce23e0293cac113136aee1081fdd4628da802c8e731b0789b16619abe444b8c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/32SINST.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\32SINST.IN_",
+      "size": 2201,
+      "sha256": "e22390fb6b03758cbd14c0e3e233dc5ac0128601ba2ccfd4ad33f006ad249bce"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/32SINST.MST",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\32SINST.MST",
+      "size": 25847,
+      "sha256": "8eb839de363d0ddad554fc3dd33a5068af5fb6cd93d122d33ed457d9cafc3486"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/COMDLG32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\COMDLG32.DL_",
+      "size": 2321,
+      "sha256": "3f4577f6757532700a5cf6e0e4efb9148ace69252b2a514751a12a9c4a576888"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/CRTDLL.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\CRTDLL.DL_",
+      "size": 104972,
+      "sha256": "d5af1a7515164c7813560c276d6e104c3b62ad097f21ef6f1f6c7b338aae45b6"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/CTYPE.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\CTYPE.NL_",
+      "size": 2846,
+      "sha256": "f2861709bb7864911a6fd3c6915a147019bf602697ba48d3280e4c317f287caa"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/INIUPD.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\INIUPD.DLL",
+      "size": 13312,
+      "sha256": "0cefa686c16ad05a3db695231d78befa66070fa243abde5d82319630200b59e2"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/LOCALE.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\LOCALE.NL_",
+      "size": 18103,
+      "sha256": "c58c1c73faa11688a4b839f33544e6d2da3c1cf7f5406c3ff89e7755fb1aaa17"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/LZ32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\LZ32.DL_",
+      "size": 2178,
+      "sha256": "b0f25e04fd5ba659ddd103090a8306b21390d910b32f25cb2b5e4079bfa5290e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/L_INTL.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\L_INTL.NL_",
+      "size": 1443,
+      "sha256": "429916bfb4070e510325ea64582c2bcc7b66d74c98c7d65283998960b63e14e7"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSCOMSTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSCOMSTF.DLL",
+      "size": 74528,
+      "sha256": "31474f7ab922adceebcf420354c92b2ea85fc26ae4c740f0dc3dd14c008f1d82"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSCUISTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSCUISTF.DLL",
+      "size": 24960,
+      "sha256": "3ab63e4842bef372c4ae352275707c700a1b67451aae5080ea180c68ed61f8e3"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSDETECT.INC",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSDETECT.INC",
+      "size": 22097,
+      "sha256": "aa4a72b1ac1cd2df72da04afc2e3af607a39302cf9fe5b3584168818717961eb"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSDETSTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSDETSTF.DLL",
+      "size": 24544,
+      "sha256": "09d1f22d69511b38ceb5cdf66c256eb9d6406c387d115bb8226d4176e4990c0f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSINSSTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSINSSTF.DLL",
+      "size": 65440,
+      "sha256": "054bdfad0c968dc2c1e0e21cc31848c25018952d2d60fc3c3f62e91f1aa4e240"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSSHLSTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSSHLSTF.DLL",
+      "size": 14928,
+      "sha256": "615ac12c699b712c00cc256cecaafd382d5845039ae99083edfeab837d16f98a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/MSUILSTF.DLL",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\MSUILSTF.DLL",
+      "size": 6144,
+      "sha256": "4580c9fb9a4fe94ad0958cce1112cb73b408724b4f8e9b9cae85749254c8a1ea"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/NETAPI32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\NETAPI32.DL_",
+      "size": 5432,
+      "sha256": "bac873982880223e3b4be3c6ce2386daf615b39f943253e30c6a42390af8ce26"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/NTMSG.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\NTMSG.DL_",
+      "size": 38543,
+      "sha256": "89de1ec59558673a6b0deec411de429ce112c4f17bc13b809c3680c77f69ae5b"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/OLECLI32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\OLECLI32.DL_",
+      "size": 7419,
+      "sha256": "f85d24be0308f5cdac455a3bcde3c4c773119ffd45c7b765adea4bf53dab8a05"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/OLESVR32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\OLESVR32.DL_",
+      "size": 4330,
+      "sha256": "8cc9d1805bbf39e6098301e7d16b4028fa438b1caa0a29d473c3dab4d68f49f4"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_037.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_037.NL_",
+      "size": 974,
+      "sha256": "47e00601cff3dc26adcda52f8f972696bf45b04bfe1d9502b62eb848a57b639c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10000.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10000.NL_",
+      "size": 1363,
+      "sha256": "9023133034a93b77af955c8bc93cea23445ad58a5cbe24d945c0af93432fd578"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10001.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10001.NL_",
+      "size": 51570,
+      "sha256": "92f5d420bcf561a8dbd03a26472f77c81ffc19df14a5cb42e60979aedcc304b9"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10006.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10006.NL_",
+      "size": 1258,
+      "sha256": "6cedc61208ae01d2f868976d6e6434633f6e6e091f2ab79c9fbfea11426def80"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10007.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10007.NL_",
+      "size": 1243,
+      "sha256": "48f9fce35eb9684df23b1641db4fa72a674764c71395d57e703109ea42c56a3d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10029.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10029.NL_",
+      "size": 1328,
+      "sha256": "22f81c8cd4989124d1c9be6a37ee16ccf719b57f499cf6b0bbb5cdf31cbe5f2f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10079.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10079.NL_",
+      "size": 1322,
+      "sha256": "12ce28ea958a1eeeaee8285f71b994ba218f3a9b59fbd1625225f89a21f3456b"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_10081.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_10081.NL_",
+      "size": 1402,
+      "sha256": "64d77e34750d08d1357f2d91ebbed5206e69f906dd066d1d10111e28995880f4"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1026.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1026.NL_",
+      "size": 984,
+      "sha256": "0d9b7df0e46a1e36ba78448dedadd4ccd4b07379fc70b8bc964ecc959e00854e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1250.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1250.NL_",
+      "size": 1901,
+      "sha256": "0eea7c6ced865f5cc772a824c8c121544f817e853a1c796cf9e85efb18c0cf32"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1251.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1251.NL_",
+      "size": 1571,
+      "sha256": "f264aff8109f84123af450e206ff5ada28e4d6bb842edaef8a0e6c4b340dc1e5"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1252.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1252.NL_",
+      "size": 1898,
+      "sha256": "3cdf840e0e8235b2efc58ee8f889bb534a29ef54f8084c3feabfc89150d384fa"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1253.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1253.NL_",
+      "size": 1601,
+      "sha256": "b826a75a6b68a8e02f17024c55e9e5e6e13c7b687bfac26ef2b2f2ee2be4d9b6"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_1254.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_1254.NL_",
+      "size": 1871,
+      "sha256": "573c3d1aff37645f3b97133d2a8cd08fa3a9552f1bf7ca7995803563686bbc7d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_437.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_437.NL_",
+      "size": 2076,
+      "sha256": "20101d76b1a3d30989a11bc8e6d99055a97cf59bfbc946c4fe0de55e667d2c54"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_500.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_500.NL_",
+      "size": 977,
+      "sha256": "1ce0072d7cd431910e3bc61f644976f8772378a71f18af26f2a8e0ba7a2126cb"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_737.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_737.NL_",
+      "size": 1505,
+      "sha256": "bac1f6b8e0da347fca911feb25ca312e1c077ec9b44932f17534a5d3313c2a17"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_850.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_850.NL_",
+      "size": 2070,
+      "sha256": "7881375cce3924d320760731d6676135ef5aa4c764ca47e2ce4fc4db19438284"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_852.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_852.NL_",
+      "size": 2064,
+      "sha256": "656b1f474a59fb046aee1c2010142384397061c3222190b209498d350cf319d1"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_855.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_855.NL_",
+      "size": 1733,
+      "sha256": "b55666bdcae1d6eaf2d4b650cdbd3c43a31288c5401ed17364f795dbc422891a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_857.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_857.NL_",
+      "size": 2024,
+      "sha256": "ce1b6724f6eff8deb3655c2a0e8bd2809eaba48b0b28ccfd20bb0721029df167"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_860.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_860.NL_",
+      "size": 2081,
+      "sha256": "104dd2f7e62ce4f6d01a6166e0d2ea38fcfb8e12ba9c2af3efb1ffff8f5219ae"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_861.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_861.NL_",
+      "size": 2081,
+      "sha256": "6dd7748fe718fa2c06d71ef92d7cbb4749509149518daab3dee76026786cfb2e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_863.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_863.NL_",
+      "size": 2076,
+      "sha256": "6bbc96391370bb173fff79ebbd3ae99c7cf0901f20effafa7fdacc285dba247a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_865.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_865.NL_",
+      "size": 2072,
+      "sha256": "116777d042343250b7efc82f7914d8ed8ae487456e144f5890ae03259d8024a8"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_866.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_866.NL_",
+      "size": 1731,
+      "sha256": "81bd838db9a4d13d5b669cc1aae715d1b60dac3438f07e14af4aa4baccea4d74"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_869.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_869.NL_",
+      "size": 1733,
+      "sha256": "82ad57c588ac31669717626bc2c480bbe33cfa77c69f7b4387c0c7c6e134abeb"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_875.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_875.NL_",
+      "size": 1019,
+      "sha256": "946d90a7ae337919acc3a34e84ca621ac07b6e0c3f48821ebf21fae2827bf96e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_932.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_932.NL_",
+      "size": 51435,
+      "sha256": "f36a29d0726f6e560900f6210dbd5e5331aa37d87df09e709ac924c99661bfcb"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_936.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_936.NL_",
+      "size": 51061,
+      "sha256": "b6c5d7239cfd20fa02a8ba6c1ef3e6810a5bcd8a3a38a0011e7b630c32876544"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_949.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_949.NL_",
+      "size": 49893,
+      "sha256": "0095b5b62389978fd8ad5b5abdce11c73d3d556153a756ddc47c3530837e03b9"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/P_950.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\P_950.NL_",
+      "size": 99802,
+      "sha256": "0987edfc031a27c26b7ddd710fda4556011537ae5a2c3d5cce90feec21782d34"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SCK16THK.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SCK16THK.DL_",
+      "size": 4625,
+      "sha256": "8175653e4984b4090546fb2f1c6b416fe7619a3a873635e8e20a84ae999fe45d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SETUP.EXE",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SETUP.EXE",
+      "size": 24624,
+      "sha256": "352bff1a0ac117f473f6d664785f810691e87e6ae6a53b2334e45c1c306a619c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SETUP.LST",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SETUP.LST",
+      "size": 611,
+      "sha256": "71e4781f9e187c89662b87974976166bb8a7f495a5e841878b65960729e63c31"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SETUPAPI.INC",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SETUPAPI.INC",
+      "size": 55620,
+      "sha256": "1e06c8fad7b7dd462f5f1f43f6c7397a43c2390b4e1ebc348aa423572ec82d43"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SHELL32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SHELL32.DL_",
+      "size": 3437,
+      "sha256": "4abb5feb38510de97f714c8f8447cbc95fb665c51c57db0c5302a080d7ee3dc8"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SORTKEY.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SORTKEY.NL_",
+      "size": 130239,
+      "sha256": "4c3769890940d860e61ca6b2c50a7de2f4817c35c5a9914433ee1ebb94d6ea18"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/SORTTBLS.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\SORTTBLS.NL_",
+      "size": 2150,
+      "sha256": "9a081c643db651fe76729d09204c984b3c51c2bca9851d9d6c165ceeafc55414"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/UNICODE.NL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\UNICODE.NL_",
+      "size": 9235,
+      "sha256": "9c175848edd6e43b4081cfe8ce1aea8249c986d63c704775b2d18571c141c08e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/VERSION.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\VERSION.DL_",
+      "size": 1964,
+      "sha256": "f5e85ba58d74b047615644807184651ed86d532a07432106ab361616a53c5fad"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/W32S.38_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\W32S.38_",
+      "size": 21507,
+      "sha256": "5846b12a4b74ca60d25f20da264459771f730d8dc4d633ae3280c5c85165f38f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/W32SCOMB.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\W32SCOMB.DL_",
+      "size": 127518,
+      "sha256": "8b1c8b5ff14918652417a9c2ce022ef1f6dd6f7d9fa14a827b43e9aeb9f6b31a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/W32SKRNL.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\W32SKRNL.DL_",
+      "size": 48460,
+      "sha256": "e647a62f101646865db06d7c614cedcd41fa891a0ae73828414025951a5e6d00"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/WIN32S.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\WIN32S.EX_",
+      "size": 646,
+      "sha256": "160ac5661dfd5886fab2fff57887052b940c9b5d024c7832374ab37eb318129f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/WINMM.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\WINMM.DL_",
+      "size": 26931,
+      "sha256": "d53d28a982d05f580952473a973e720182e7b3f9d55b27607b35de6c1ff3f836"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/WINSPOOL.DR_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\WINSPOOL.DR_",
+      "size": 2772,
+      "sha256": "29685c6950b620f1bd7f21105991cffd67915dfd958e8f1154b244aec6d38fce"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/WSOCK32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\WSOCK32.DL_",
+      "size": 5761,
+      "sha256": "89d5e6dd8349f452b95b5f4c3993232fdfb344aba0985312fb0d8f58efb9075e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/_MSSETUP.EXE",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\_MSSETUP.EXE",
+      "size": 9813,
+      "sha256": "37676f8de987e7245e12c1a807f004bf8bc0593a08c0afcbd402fbcf86e1094b"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK1/_MSTEST.EXE",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK1\\_MSTEST.EXE",
+      "size": 89504,
+      "sha256": "834403171e4a7801c8a421100e97c77b6b72a21a5ec54db0b430c567157ce9ca"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/CARDS.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\CARDS.DL_",
+      "size": 44963,
+      "sha256": "8489733a2cc069be67738086b84ce66fcea98fdb95e571bde234fb03471bd186"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/FREECELL.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\FREECELL.EX_",
+      "size": 24458,
+      "sha256": "7f19ebf467178a10aaf5c3f8b237be25ab0e7b671b16114a2fecce983c4c8e37"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/FREECELL.HL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\FREECELL.HL_",
+      "size": 12844,
+      "sha256": "11852e8a1554cb1377cf4cbe8c9f8c3cf0028d1fec4e735c45fd5f3e7860a95b"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/OLECLI.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\OLECLI.DL_",
+      "size": 45404,
+      "sha256": "a5f76f70bf086202cf30ebe333121a9c02ff2d02830f0fd173ea5fc918c76948"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/W32SYS.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\W32SYS.DL_",
+      "size": 8143,
+      "sha256": "c58afe2739068a82583a1f418d1b91de8be24d3570b55e24ea980481b1cd27e5"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/WIN32S16.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\WIN32S16.DL_",
+      "size": 76957,
+      "sha256": "ebe18181928bf46edc7327bff382cf292667abad54f5b2ca184fe5375c746b33"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WIN32S/DISK2/WINMM16.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WIN32S\\DISK2\\WINMM16.DL_",
+      "size": 11927,
+      "sha256": "9a99283ca7782f2bda69697f7f019b2e776ef650d85b5b8db3c7252aadecfee1"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/AAA._",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\AAA._",
+      "size": 21,
+      "sha256": "6c4fb07cd0eef7f84457e4073285888332ba778d31a9122523869c4eb8dfcb7e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CMACRO32.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CMACRO32.IN_",
+      "size": 7736,
+      "sha256": "00ceca1ebcafae2f0def34d5c811ddb7b360e9f2ee577f9b170d66aea80a1da7"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/COW2.BM_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\COW2.BM_",
+      "size": 88360,
+      "sha256": "ff112b380c8e26d6c0919fe75ac436d800d02bf34d9a216c1703ba310b5a5839"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.CP_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.CP_",
+      "size": 7842,
+      "sha256": "bb9efadfe8f740275737d36b3f25c8727d07f44de70d23b0edce8cd9a7ee3c58"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.DE_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.DE_",
+      "size": 183,
+      "sha256": "752128c1f2288e217aefcda107982657d311e2c8b70d56e2ad4f85c3d90fd459"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.EX_",
+      "size": 20854,
+      "sha256": "6c0cb8ed98feacd5c76d305697a519fb75e7df0250f40fff5f0aeadbe8585e78"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.HP_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.HP_",
+      "size": 562,
+      "sha256": "481c79c3f00109f4e2175348238c08126f85b654042f5f706b9a7a2e07118f46"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.IC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.IC_",
+      "size": 252,
+      "sha256": "49eef6063bc54aa774291ba6f894572c88aea1794d088f53992ac43d50ead2de"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.MK_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.MK_",
+      "size": 601,
+      "sha256": "b96f663ed5043b0c39f75d13f96e1d974ae323968fc5eb79f3deb2c55681a6ca"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/CUBE.RC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\CUBE.RC_",
+      "size": 976,
+      "sha256": "835c5e46a319dc80e057ad1de743ec44e2f83ef7558d8e9d9326c7a0e7d92f28"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.C_",
+      "size": 7311,
+      "sha256": "ee268af1a878401d85cb0e823fedf029b903e65e22f6ed2ad9dd23852fbfd146"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.DE_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.DE_",
+      "size": 178,
+      "sha256": "b1c9fb4eb607b2cf502e1ab6b9813cbcff262268e057c41db22bf8071785d9f8"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.EX_",
+      "size": 37264,
+      "sha256": "2a99f7030f14bea973beb848705e5c847038be7956c1704be5af9b7d4f1e96e1"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.H_",
+      "size": 641,
+      "sha256": "f3974dfac3fa1421a9e4cdd41a962e2eaed0f2543e88e006b69bd7d6230f0f4d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.IC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.IC_",
+      "size": 354,
+      "sha256": "8410527371dbfdb95bb0655273acda3809c2a5b2e28a3b0206b2acb524b45b6a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.MK_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.MK_",
+      "size": 658,
+      "sha256": "cc044d2c61faf5fbfb6f9eaa93842ec4f018cb4a593dc6b6e70135ae4fdee12a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE.RC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE.RC_",
+      "size": 853,
+      "sha256": "9924069a723b2a6060d9085c2fc76db3489b4df77d83b9bf5d154ade8cbcc83a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DOGGIE2.BM_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DOGGIE2.BM_",
+      "size": 29301,
+      "sha256": "97d892558ee6c592637ce5aff335ed695b5bdb32322b8ec83a78f2c9ff2b2d93"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DUMB3D.CP_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DUMB3D.CP_",
+      "size": 2432,
+      "sha256": "552bc5f088436f0220912114afbbc79dffb6961a37f055ee52bfbae0b60df8a5"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DUMB3D.HP_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DUMB3D.HP_",
+      "size": 2712,
+      "sha256": "bdfa6d16b2ec125b7616d91301c1e699fa68fd6faac4eaefd0d56fb1d68ca405"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/DVA.38_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\DVA.38_",
+      "size": 1162,
+      "sha256": "750c8c0b87916a04a2290c802e6daacc24b6756a68bbdb28b0f79c8280a2b355"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/FAST32.AS_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\FAST32.AS_",
+      "size": 2571,
+      "sha256": "d7a2c182d8de59b5476de5891514033552663dd157333846607eb1ff3e441a50"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/FAST32.OB_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\FAST32.OB_",
+      "size": 472,
+      "sha256": "24483811a25d7bcddefd7c07cfd00b1f826b252df83ddc70bb9b4556d66d0ff3"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/FROG.BM_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\FROG.BM_",
+      "size": 23616,
+      "sha256": "735e4a01da5e0decd5cd1a9b06794aadd28b2ecfa97be28999988a233594c9da"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.C_",
+      "size": 7261,
+      "sha256": "6f2ad2ae2e37b7fbcbdaa321eb20651db7999546d46ce1f581a70df49aef2858"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.DE_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.DE_",
+      "size": 187,
+      "sha256": "6f45a027dd87739523f7e23593f35e4296ca87c5e1677b7878c90ca41486413d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.EX_",
+      "size": 8033,
+      "sha256": "860a61cf217deb255415bf3673125a75f1fb78bdade0395ee3ba525eb392ac65"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.H_",
+      "size": 507,
+      "sha256": "bee35786bfa83b2cc15e78b990402dd0f121eaef5ce556b1cfbf46fafcef3482"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.IC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.IC_",
+      "size": 304,
+      "sha256": "a2d6cdfd6ca8cc49158a1b02b4481bae3365d33e0ab82bc9ecc1db9e4618634b"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.MK_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.MK_",
+      "size": 607,
+      "sha256": "6c32f0630178baecbcb975c194bfa778361ebcb74f8d15f2c9f2235314206443"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HALFTONE.RC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HALFTONE.RC_",
+      "size": 925,
+      "sha256": "6d86247f3aa1ca1074d62d46ade9cdaafb41233eb83cc8d4b2a07eeba8e33f48"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/HTTABLES.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\HTTABLES.C_",
+      "size": 2662,
+      "sha256": "92b690e7be44e8eb4680ce2dcdc55513775f2e63fe3362387198dc78eff66f24"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/LICENSE.TXT",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\LICENSE.TXT",
+      "size": 7103,
+      "sha256": "1cd9b0cd623379d218e96e85a21e6cead241d8ba7df8b3e5cee460409fcabf26"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSCOMSTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSCOMSTF.DL_",
+      "size": 41320,
+      "sha256": "f956fa287d027b8769ea61adfeab5084ee3b1dfe496fecfe826d77e03ae18f97"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSCUISTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSCUISTF.DL_",
+      "size": 8798,
+      "sha256": "1f9e37e6ff3a80b2b71bb5005cb2eafb2ad7d633c0e073efc2f7d5f0cc09474a"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSDETECT.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSDETECT.IN_",
+      "size": 4726,
+      "sha256": "36efbda28412636d546046d634f2f6745a0e7914fe32f09ad3eb81b9c6e7c7a7"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSDETSTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSDETSTF.DL_",
+      "size": 14949,
+      "sha256": "3966354a2b8c5462ffdc3d71c40721d49462dc2d3e59f9ca732f2b29dd0bba36"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSINSSTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSINSSTF.DL_",
+      "size": 40805,
+      "sha256": "b70a945ef5d3cb3fa94a3f3cda6b45f7ae6d5f61ec31f5a381bb5f83a922205c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSREGDB.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSREGDB.IN_",
+      "size": 1361,
+      "sha256": "d783703584703f4134f654a3b11dbc884624a7c2deccf81a9186b918bdb7da54"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSSHARED.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSSHARED.IN_",
+      "size": 1151,
+      "sha256": "2ac4cbbfccba02d2bd959ba2c0827570a2c0717957bf7ea53e56d5fce8a8a851"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSSHLSTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSSHLSTF.DL_",
+      "size": 9226,
+      "sha256": "84596b267a4151e65188401a17117c9a54ee4c6305da77d67a179a3fa3faed1c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/MSUILSTF.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\MSUILSTF.DL_",
+      "size": 3970,
+      "sha256": "cff2a0f0a9289d07994b0c0c2d7637f82bd1bb8e49e8bcc12a094b8b01e2b1bc"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.C_",
+      "size": 10974,
+      "sha256": "1744c653679907fd5742651d318b596569063c77edf79f788432cc69006e9cb7"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.DE_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.DE_",
+      "size": 192,
+      "sha256": "ef0998f7a785ac52abe4107dbde85978c994cfbfa898d0aa380f1a9c92928dfc"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.EX_",
+      "size": 8438,
+      "sha256": "b21775798c17b8dd3f3715188517851df599e4360d4123e4bbcc7d0f5346b068"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.H_",
+      "size": 677,
+      "sha256": "af2db11e0f7d226771f4cac9fbdee5244f07f0f8f2a40732efd9ad8d939f330d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.IC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.IC_",
+      "size": 208,
+      "sha256": "5b9a297b8c2dcadf71c694d95a69899d81383476a9b2596b44fd1bc5818b6326"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.MK_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.MK_",
+      "size": 596,
+      "sha256": "39ae57613d4ea1112fc161d65e7df12a3197f3f6b9b88eb0a7e8aedca5dfc7cc"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/PALANIM.RC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\PALANIM.RC_",
+      "size": 989,
+      "sha256": "6d76b5c5c8fe747813f757215d999646bdde688c56f8773d99de76c4d5df4276"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/README.TXT",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\README.TXT",
+      "size": 7444,
+      "sha256": "a18116c950ed961f06544314d039be79986358b06ec17318d36d6e109aeb6e4f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/SETUP.EXE",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\SETUP.EXE",
+      "size": 24624,
+      "sha256": "352bff1a0ac117f473f6d664785f810691e87e6ae6a53b2334e45c1c306a619c"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/SETUP.LST",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\SETUP.LST",
+      "size": 563,
+      "sha256": "2b3acb2435a92bf27f8405a9528f424d021688c19881b5261f6ff95cd7bcbaac"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/SETUPAPI.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\SETUPAPI.IN_",
+      "size": 13459,
+      "sha256": "741d70de874e7157c215e987816ceeeec23ce6d316f5ae1b01f124bb68d43a9d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/SETUPHLP.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\SETUPHLP.DL_",
+      "size": 18127,
+      "sha256": "bd1cef36be415a4e8a32e2b9143e5d02e60043116682bb9b73b77236a2cf8ba9"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TBLT.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TBLT.C_",
+      "size": 1648,
+      "sha256": "687bed0f16e611ca6d16ff2b47b1f44944c885f1ebf7f7b039a2ac0eb06c322f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.CP_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.CP_",
+      "size": 9043,
+      "sha256": "193268c10cabb81c7129037ebf4a3dca80c8f20f92a5bbd93dbfe7b8c434cd82"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.DE_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.DE_",
+      "size": 190,
+      "sha256": "e95e50d522e3d88bccbe615e348359b6498d11bc2fba1055f65819361ebe731e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.EX_",
+      "size": 22504,
+      "sha256": "bc0901ea120636cdeac9f8f22b11945ff0545391bedea64f210e09958b269aca"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.H_",
+      "size": 672,
+      "sha256": "b33b14dde74df76150c814c70c6a4f4a8a17df8ffe50b49a17e3cdb3269bd258"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.IC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.IC_",
+      "size": 447,
+      "sha256": "6a2b907eea24237516645208ee84b04f46522a54295e329638b5d8cd35ba0941"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.M3_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.M3_",
+      "size": 586,
+      "sha256": "e820fd6933d32f77f8ba743b9138e9a8a3ca9192e102bb1883f6d2628ecda75e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.MK_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.MK_",
+      "size": 598,
+      "sha256": "fe855c3ca51ea280bcca699e4a0db8023411087831caa39ce41ec6d296ee3416"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/TIMEWING.RC_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\TIMEWING.RC_",
+      "size": 970,
+      "sha256": "83b97fec43d13072a5a855fdca6f1fc43c68797cef01466303e3c7cd2dccf275"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/UTILS.C_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\UTILS.C_",
+      "size": 5715,
+      "sha256": "3404ff15c30e2c1af842c4803de4849d61b4df13722926d7e1d14954eb4b885f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/UTILS.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\UTILS.H_",
+      "size": 1904,
+      "sha256": "e6de1965b419bdcf2c4b8fedeae80150913d27cb6b14026efec483af9ac20bf5"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.DL_",
+      "size": 47327,
+      "sha256": "8814c9bf162070f05d3fd19b229ef5e05dc52b3900a730b9c3a0027683081b33"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.HL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.HL_",
+      "size": 81789,
+      "sha256": "1227597214be09eff119ebf83711e596619f06f12bbe8ce16841840fe83b218f"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.H_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.H_",
+      "size": 996,
+      "sha256": "f7c22cb9c2d12a9331decd0fa948b4d285ac163438f138ef45e3409af0138f0e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.IN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.IN_",
+      "size": 1579,
+      "sha256": "cd222306685cf4366aa16eb8dbe7f4d3480302b830ac921b5b78cc3cdb18552d"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.LI_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.LI_",
+      "size": 768,
+      "sha256": "b47c4e7b602b825ff81ea653036d5b58d15b585bf13eb7e89f5c33cd93ffafdb"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING.MST",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING.MST",
+      "size": 5989,
+      "sha256": "804e1fa6e28f7e4e43d4284da61b1703036434354a1437b20584d1ba9aa5a930"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING32.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING32.DL_",
+      "size": 6713,
+      "sha256": "229ca9629268b9b531efff4fa48961638fc2b104287aad13b4294391e517da80"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WING32.LI_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WING32.LI_",
+      "size": 2767,
+      "sha256": "bbed46da531581e17c672ca957eac33a9140eb13571034c0e102450086f1b5ee"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WINGBUG.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WINGBUG.EX_",
+      "size": 60888,
+      "sha256": "fb466eb042dc2acc8081487ff62e9cf2c9753829a714320eba5db6a5094a9c89"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WINGDE.DL_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WINGDE.DL_",
+      "size": 87460,
+      "sha256": "ec10cb05a9d8ebe0d4ba4d6e27cad7ceff277a9e96dc27ac08e7bcfbb09b55a6"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WINGDIB.DR_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WINGDIB.DR_",
+      "size": 5144,
+      "sha256": "c3f4a1baa96f02453bf1c617c71e68a7a6c99ae2bafd258d2148725231ae605e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/WINGPAL.WN_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\WINGPAL.WN_",
+      "size": 3326,
+      "sha256": "4fd3a80dcbb455bc852cdcfa3bc4683391a58bcd9ee3ab0d202bab8cb322de5e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/_MSSETUP.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\_MSSETUP.EX_",
+      "size": 7543,
+      "sha256": "93f4cf5b0835187962c88bfd6dfb4476220f68a619d61c7fdec14d16fcbd2261"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SETUP31/WING10.WIN/_MSTEST.EX_",
+      "vfsPath": "C:\\FURY3X\\SETUP31\\WING10.WIN\\_MSTEST.EX_",
+      "size": 55370,
+      "sha256": "3534ac8715ac636d89fcf01e5c2b003cddeb6022f33ea9b7575d706465563fd2"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SYSTEM/FURY3X.INF",
+      "vfsPath": "C:\\FURY3X\\SYSTEM\\FURY3X.INF",
+      "size": 12954,
+      "sha256": "6ebbefb85ef7dde206fb893ba460ab7117305aaa55ef5d4813a699613b09559e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SYSTEM/FURY3X.INI",
+      "vfsPath": "C:\\FURY3X\\SYSTEM\\FURY3X.INI",
+      "size": 973,
+      "sha256": "cef4bdf51d4b260b6f3adf7d204b8b527e883e3451eb5ff7133575a731a67acd"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SYSTEM/FURY3X.POD",
+      "vfsPath": "C:\\FURY3X\\SYSTEM\\FURY3X.POD",
+      "size": 1946693,
+      "sha256": "c88c28e6bd74c35f0d5f9550e8ece7b1326a8b453253fa2903a9ff21155f0b4e"
+    },
+    {
+      "url": "../test/binaries/candidates/fury3_trial/FURY3X/SYSTEM/STARTUPX.POD",
+      "vfsPath": "C:\\FURY3X\\SYSTEM\\STARTUPX.POD",
+      "size": 3848491,
+      "sha256": "51c7a4c5a20dc9a23bf41845dfbb05f4c4445b1b2010e8e10546751e31b545bd"
+    }
+  ]
+}
