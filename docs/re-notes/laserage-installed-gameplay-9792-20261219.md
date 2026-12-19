@@ -363,3 +363,53 @@ This is Windows 98 guest process/API compatibility work without a security
 objective, Wine reference, guest patch or invented child success. The earlier
 9864 remains UNRUN; this task will record its separate original execution below.
 Evidence: scratch/runs/laserage-engine-launch-9888-20261219/.
+
+
+### Original PE engine and ordinary wizard advance
+
+The routing repair was published as 3c75160750bf48c0f8c5a0dfc21c57325079f867;
+strict SSH pull/push main succeeded. All 163 current compiler-input hashes
+match that published Git revision; the normal module is SHA-256
+b938bed6981130c596eeb1f64f31871d50761cc424a36e8d792d79cff36d2ff1.
+Foreign source edits and Rival9872's uncommitted note were excluded.
+
+The separate fresh original starts from the unchanged publisher SFX, with CPU
+500000 and save-VFS/registry exports armed into the existing closure destination.
+The 76-file/9798957-byte baseline and registry hashes plus original recovery
+recipe were recorded before the in-place export. No retained files seeded the
+guest, no assets/modules were copied or downloaded, and no guest/timer patch
+was applied. The production cooperative WinExec now creates the actual PE
+engine c:\windows\temp\_ins5176._mp, guest PID 1004/native PID 2298035,
+using memory transport and cwd c:\windows\temp\wzse1.tmp. Its real startup
+ticket is accepted; the modeled 10-second readiness poll completes by timeout,
+then the engine itself reaches the LaserAge Setup Welcome dialog. This is
+actual execution, not a generic33 response or the unrelated NE deletion helper.
+
+The child window snapshot at batch 94648 proves the Welcome page with Next.
+An ordinary mouse click at 415,394, batch 111399, advances it to **Choose
+Destination Location**, with **C:\Ingava\LaserAge**, observed at batch 128160.
+The selected destination.png and welcome.png agree with native window text
+and process identity; screenshots alone are not the launch proof. No next
+guest API failure occurred before the intentional stop. Installation was
+not completed; installed gameplay, controls and normal game Quit remain unproved.
+
+The existing recipe retains parent20-million batches/600seconds, whole-tree
+native610/630-second deadlines, and weighted emulator locks2+3 plus build lock.
+Argument review found the child transport's first --max-batches=1000000000
+wins over the forwarded20-million setting; the child is still bounded by that
+finite cap and the same600-second/native deadlines. This is recorded honestly
+in argument-review.json; no runtime source or timer change was added.
+
+After retaining the engine state and destination screenshot, ordinary root
+control quit stopped the process tree. Root VFS/registry exports completed in
+place. The active child received orderly SIGTERM, exited0 with both streams
+drained, and its incomplete memory-state delta was discarded (not merged).
+This cancellation is not installation completion or normal installer exit.
+The native scope exits0, both root streams drain, no log cap/leak/disk trigger,
+and sampled minimum free disk is1514463232 bytes. No endpoint was contacted
+after stopping. No remote box was created; ID/state/expiry/stop receipt are null.
+
+Evidence is scratch/runs/laserage-engine-launch-9888-20261219/, including
+original.log.gz, original-native/receipt.json, child-waits, welcome-state.json,
+next-input.json, after-next-state.json, baseline-recovery.json, exact owned
+Git patches and the final preservation verification. result.json is written last.
