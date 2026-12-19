@@ -89,6 +89,8 @@ node tools/dev-server.js --isolate
 
 Open [the desktop](http://127.0.0.1:8080/) and double-click an icon, or go straight to [Solitaire](http://127.0.0.1:8080/?app=sol). The `--isolate` flag serves the headers browsers require for shared WebAssembly memory and worker threads.
 
+For [Freedoom Phase 2 and FreeDM](docs/re-notes/doom.md), run `bash tools/install-freedoom.sh` once to install the shared engine and game data.
+
 On iPhone and iPad, open the live demo in Safari and use **Share → Add to Home Screen** to run it as a standalone web app. Touch input maps to the Windows 98 mouse, and a hidden keyboard proxy lets the iOS keyboard type into canvas-backed controls.
 
 #### Safari Private Browsing
