@@ -607,3 +607,16 @@ a source-only Node24 probe. No original was launched and no manifest was
 generated. Tutorial YES, own-unit control, causal action and normal Quit remain
 unachieved in this task. See [the precise blocker](populous-first-unit-9216-20261219.md)
 and `scratch/runs/populous-first-unit-9216-20261219/prerequisite.json`.
+
+## First-unit attempt 9224 (2026-12-19): main menu, disk-guard stop
+
+The parent's recovered canonical manifest resolved the actual 9216 prerequisite;
+all 385 media files were byte-equal to the retained original archive and the
+maintained resolver passed 384 entries. One fresh canonical-main original
+then reached ROLLING DEMO and, after ordinary balanced gestures and finer
+batch work, the real main menu. The disk guard subsequently sent SIGTERM at
+1,495,482,368 bytes free, below the 1.5 GB floor; native receipt reports no
+tracked leaks. No New Game click, tutorial YES, own-unit action or normal Quit
+occurred. No retry, game patch or API repair was made. See the
+[route, module identity, closure and honest UNREADY preparation](populous-first-unit-9224-20261219.md).
+Earlier 9216 and 6136 evidence remains unchanged.

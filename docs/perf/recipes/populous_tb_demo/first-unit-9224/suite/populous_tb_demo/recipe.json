@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "populous_tb_demo",
+  "commit": "a61b89a3705d5bf821a4b65fa4bbaff92432b66b",
+  "limitations": [
+    "UNREADY: one fresh original reached main menu at batch996; disk guard sampled1495482368B below1500000000B and terminated scope with SIGTERM. No retry.",
+    "Parent recovered manifest from byte-equal original media; previous9216 ENOENT evidence remains historical. No tutorialYES, own-unit action, normalQuit or causal emulator repair in9224.",
+    "No exact snapshot verification, full-memory/host/globals proof, WARP, replay equivalence, CPU or FPS. Future maintained capture plan is in README."
+  ]
+}
