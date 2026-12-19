@@ -444,6 +444,47 @@ TouchControls.destroy();
   TouchControls.destroy();
 }
 
+// Caesar III scrolls only while the cursor is on a side of the screen and has no
+// scroll keys, so its pad shows arrows and holds the cursor instead of a key.
+{
+  const app = require('../lib/apps').APPS.caesar3_demo;
+  const holds = [];
+  TouchControls.install({ document: global.document, renderer: {
+    ...renderer, holdCursorAtEdge: (dx, dy) => holds.push([dx, dy]),
+  } });
+  TouchControls.setLayout(app.touchControls);
+  const pad = TouchControls._widgets.find(el => / tc-arrow-pad/.test(el.className));
+  assert.ok(pad, 'Caesar III shows the arrow pad');
+  assert.strictEqual(pad.children.filter(el => el.className.startsWith('tc-pad-arrow')).length, 4);
+  assert(!pad.children.some(el => el.className === 'tc-nub'), 'and not the joystick');
+  const r = pad.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const hold = window.__waMinKeyHoldMs;
+  window.__waMinKeyHoldMs = 0;
+  keys.length = 0;
+  pad.dispatch('touchstart', touchEvent([touch(180, cx + 45, cy)]));
+  pad.dispatch('touchmove', touchEvent([touch(180, cx + 34, cy - 34)]));
+  pad.dispatch('touchmove', touchEvent([touch(180, cx, cy + 45)]));
+  pad.dispatch('touchend', touchEvent([touch(180, cx, cy + 45)]));
+  assert.deepStrictEqual(holds, [[1, 0], [1, -1], [0, 1], [0, 0]],
+    'the pad slides through a diagonal and lets go on release');
+  holds.length = 0;
+  pad.dispatch('touchstart', touchEvent([touch(181, cx - 45, cy)]));
+  TouchControls.releaseAll();
+  assert.deepStrictEqual(holds, [[-1, 0], [0, 0]], 'losing the page lets go too');
+  // A tap shorter than a game frame still has to be seen.
+  window.__waMinKeyHoldMs = 1000;
+  holds.length = 0;
+  pad.dispatch('touchstart', touchEvent([touch(182, cx - 45, cy)]));
+  pad.dispatch('touchend', touchEvent([touch(182, cx - 45, cy)]));
+  assert.deepStrictEqual(holds, [[-1, 0]], 'an early release waits');
+  TouchControls.releaseAll();
+  assert.deepStrictEqual(holds, [[-1, 0], [0, 0]]);
+  assert.deepStrictEqual(keys, [], 'the edge pad sends no key');
+  if (hold === undefined) delete window.__waMinKeyHoldMs; else window.__waMinKeyHoldMs = hold;
+  TouchControls.destroy();
+}
+
 // Quake II's fixed arrows hold movement while another finger fires or aims.
 {
   const app = require('../lib/apps').APPS.quake2_demo;

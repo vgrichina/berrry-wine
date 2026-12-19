@@ -561,3 +561,20 @@ All eleven caller DWORDs, including the input length, support valid bytes
 crossing independent shared allocations while preserving per-DWORD fault
 atomicity and completed-field order. See the [cause, bounded public-PE matrix
 and retained invalid-pointer limits](re-notes/getwindowplacement-valid-shared-splits-20261213.md).
+
+## Touch: edge scrolling
+
+Strategy games scroll while the cursor is on the last pixel of a side. For an
+app with `touchControls.edgeInset` (`mouseStrategyTouch` in lib/apps.js, unless
+`edge: false`), a direct touch behaves as follows (lib/browser-input.js):
+
+| Touch | Guest sees |
+|---|---|
+| starts in the black bars | the cursor on the nearest side at once (a corner is two sides); never a button, however it moves |
+| held still for 300 ms within 24 CSS px of the picture's side | the cursor on that side, instead of the long-press right click |
+| shorter there, or moving | a click, or a drag, as anywhere else |
+| lifts, is cancelled, or becomes a pinch | the cursor `edgeInset` pixels inside, so the map stops |
+
+Sides are those of the whole guest screen (`guestScreenBounds`), also when Fill
+shows a crop of it. `dpad.style: 'edge'` is the on-screen pad that does the same
+through `holdCursorAtEdge`, for a game with no scroll keys (Caesar III).
