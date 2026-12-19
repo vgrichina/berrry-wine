@@ -240,6 +240,12 @@ two aligned. If the searcher goes online first, the touch layouts are
 swapped. The keyboard is unaffected, because the shipped settings.dat gives both
 players the arrows.
 
+Both layouts set `dpad.sideways`: left and right win until the thumb is within
+27 degrees of upright, because up and down only serve the menu and a slanted
+thumb used to stop the blob. The joystick itself (`stickKeys` in
+`lib/touch-controls.js`, every game without `style`) takes the spot where the
+thumb lands as its middle, starts at 23 px and lets go at 15.
+
 **On a touch device only, player two's jump moves from `↑` to `Space`**
 (`touchPatches` in `lib/apps.js`, applied by `applyTouchPatches` in
 `lib/browser-shell.js` after the persistence restore, so it patches the
