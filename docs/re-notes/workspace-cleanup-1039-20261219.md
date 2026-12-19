@@ -15,6 +15,25 @@ place with unchanged hashes. Evidence and the individual source recovery
 helper are in `scratch/runs/coordinator-stale-workspace-retire-20261219T1054Z/`.
 No live workspace or source history was removed.
 
+A later strict pull was blocked by incoming texture-decoder changes in
+`src/09ab-handlers-d3dim-core.wat`, where an old unadopted span experiment
+remained. Under the build and three emulator locks, the coordinator retained
+the exact old file and patch, pulled main to `0e1e7dde5`, and restored the
+experiment with a clean three-way merge. All original patch hunks and context
+remain byte-identical apart from line offsets; 29 other modified tracked
+payloads stayed unchanged. The experiment was not committed. Recovery and
+merge evidence are in
+`scratch/runs/coordinator-main-sync-20261219T1138Z/`.
+
+SC3000 worker 9360 had already completed the fetched canonical build under
+Node24 and all four locks. The coordinator independently matched all 163
+compiler inputs to current Git and compiler facts, checked all 53 successful
+build steps, and verified module SHA-256
+`5289ad4e15ef4fd8e4ce465dcd9cd86147b975655e3f84c2af58b3d4963f0078`.
+A fresh canonical texture-decoder test passed 550 decodes and 450 keyed texels.
+No duplicate full build was needed. This validates the incoming code's focused
+checks and build, not a local game performance measurement.
+
 Separate [media recovery](unused-media-recovery-9328-20261219.md) retired 2,829
 recoverable expanded files and measured 58,617,856 bytes of actual free-space
 gain. Both original archives remain. Restore the complete mapped Populous or
