@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "f64a2653de545e51202a58a1f495159ffc34a5f2b0cf1e132d8ec1b13a36a301",
+      "sha256": "1a6a66ed9a60947a8033d58642f5beb9dddaa97c5e4a0503f376506d438d0b76",
+      "reason": "10032 adds the reserved USER MDI-frame continuation. Its invocation owns a sixteen-byte guest-stack record above the ordinary six-byte continuation, with client, new/old child and next phase. Advance phase before each synchronous far WM_MDIACTIVATE callback; on return revalidate the client active child and parent before another notification or focus. Completion drops only its own record then resumes/focuses through existing continuations. Nested calls own distinct records; no host callback pointer, retained JS span, asynchronous endpoint, or shared singleton frame is added. Real imported NE USER445 tests exercise synchronous old/new notifications, full Pascal/LONG restoration, native and subclassed MDI client focus, sizing and nonclient/default routes in normal/compat. Existing windowpos/focus/modal regression passes after repairing its synthetic selector reservation, with unchanged assertions."
+    }
+  ]
+}

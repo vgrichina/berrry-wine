@@ -166,6 +166,9 @@ const extraWat = `
     (i32.or (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF))
       (i32.shl (i32.load offset=8 (global.get $reg_base)) (i32.const 16))))
   (func (export "test_init")
+    ;; These three synthetic segments are live before any call32 scratch
+    ;; lease can allocate. Match the NE loader's next-selector invariant.
+    (call $win16_next_seg_set (i32.const 4))
     (global.set $is_win16 (i32.const 1))
     (global.set $WIN16_THUNK_SEL (call $win16_index_to_sel (i32.const 3)))
     (call $win16_seg_set (i32.const 1) (i32.const 0x100000) (i32.const 65536) (i32.const 0) (i32.const 1))
