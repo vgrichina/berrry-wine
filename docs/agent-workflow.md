@@ -124,6 +124,22 @@ ownership and restrictions before any future restoration or write; never edit
 a shared inode in place. The run's README and `rainbow-freeze.json` give the
 exact scope and chronology.
 
+Additional closed UT348/Diablo snapshot copies archived by task 8872 use:
+
+```sh
+node scratch/runs/closed-snapshot-headroom-8872-20261219/recover.cjs /absolute/original/path
+```
+
+Preserve that run's `inventory.json`, `recovery-map.jsonl`, patches, helper and
+README. Every inventory donor stays RAW at its recorded path and SHA-256;
+existing archival donors remain protected too. Restore historical targets
+before using their original recipes. Recovery checks donor, patch and complete
+target hashes, restores original metadata, refuses to overwrite different bytes,
+and requires room for the entire restored file above the 1.75 GB runtime floor.
+Check ownership and obtain all three emulator locks without waiting while
+holding a partial set before restoring. Archival verification streams decoded
+bytes rather than writing full temporary snapshots.
+
 ## Reverse-engineering notes
 
 [docs/re-notes/](re-notes/README.md) — one file per guest binary we have dug into: module load bases and the runtime↔original VA arithmetic, asset/container layout, the app's real API profile, every function entry already identified, headless commands that reach a given screen, and the hypotheses already ruled out. **Read the app's file before starting an investigation on it, and add what you learn when you finish one** — otherwise the same disassembly gets redone every session.
