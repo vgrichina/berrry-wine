@@ -133,7 +133,7 @@ const flat = [];
   for (const child of node.children) { flat.push(child); walk(child); }
 })(TouchControls.el);
 const buttons = flat.filter(el => el.className === 'tc-btn');
-const dpad = flat.find(el => el.className === 'tc-dpad');
+const dpad = flat.find(el => el.className === 'tc-cross tc-hold');
 assert.strictEqual(buttons.length, 3, 'three buttons rendered');
 assert.ok(dpad, 'dpad rendered');
 // By label, not by document order: the corners are built in whatever order
@@ -184,44 +184,32 @@ assert.deepStrictEqual(keys.length, 2, 'releasing a hold:false button emits noth
 // 4. The dpad swaps the held arrow as the thumb moves. Centre is (166, 366).
 const VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
 keys.length = 0;
-// Its middle is where the thumb lands, wherever on the disc that is.
-dpad.dispatch('touchstart', touchEvent([touch(29, 166 - 50, 366)]));
-assert.deepStrictEqual(keys, [], 'landing off the centre holds nothing');
-dpad.dispatch('touchend', touchEvent([touch(29, 166 - 50, 366)]));
-dpad.dispatch('touchstart', touchEvent([touch(30, 166, 366)]));
-dpad.dispatch('touchmove', touchEvent([touch(30, 166 + 50, 366)]));
-assert.deepStrictEqual(keys, [['down', VK_RIGHT]], 'a push right holds RIGHT');
+dpad.dispatch('touchstart', touchEvent([touch(30, 166 + 50, 366)]));
+assert.deepStrictEqual(keys, [['down', VK_RIGHT]], 'a finger on the right arrow holds RIGHT');
+assert.ok(dpad.children.find(el => /tc-right/.test(el.className)).classList.contains('tc-down'), 'and that arrow lights');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166, 366 - 50)]));
 assert.deepStrictEqual(keys.slice(1), [['up', VK_RIGHT], ['down', VK_UP]],
   'sliding to the top of the pad releases RIGHT and holds UP');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166 - 50, 366 - 50)]));
 assert.deepStrictEqual(keys.slice(3), [['down', VK_LEFT]],
   'a diagonal adds the second arrow and keeps the first');
-dpad.dispatch('touchmove', touchEvent([touch(30, 152, 344)]));
+dpad.dispatch('touchmove', touchEvent([touch(30, 166 + 2, 366 + 2)]));
 assert.deepStrictEqual(keys.slice(4).sort(), [['up', VK_LEFT], ['up', VK_UP]].sort(),
-  'back near the middle, which followed the thumb, the pad holds nothing');
+  'the middle of the pad holds nothing');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166, 366 + 50)]));
 dpad.dispatch('touchend', touchEvent([touch(30, 166, 366 + 50)]));
 assert.deepStrictEqual(keys.slice(6), [['down', VK_DOWN], ['up', VK_DOWN]],
   'lifting the thumb releases the direction it was holding');
 
-// The joystick's feel: no flicker on an edge, turning back is near, and
-// Blobby's left and right win over a slanted thumb.
+// Which arrows a finger means: one while it is level with an arrow, two only
+// between them, and with two ways just the side it is on.
 {
-  const s = { ox: 0, oy: 0 }, at = (x, y, ways, side) => TouchControls._stickKeys(s, x, y, ways || 8, side).join();
-  const fresh = () => { s.ox = 0; s.oy = 0; s.dir = -1; };
-  assert.strictEqual(at(20, 0), '', '20 px of drift is not a push');
-  assert.strictEqual(at(24, 0), String(VK_RIGHT));
-  assert.strictEqual(at(17, 0), String(VK_RIGHT), 'a wobble at the edge keeps the key');
-  assert.strictEqual(at(14, 0), '', 'and 14 px lets go');
-  at(200, 0);
-  assert.strictEqual(at(170, 0), '', '30 px back from far out stops');
-  assert.strictEqual(at(130, 0), String(VK_LEFT), '70 px back turns');
-  fresh();
-  assert.strictEqual(at(25, 35, 4), String(VK_DOWN), 'four ways: 54 degrees down is Down');
-  fresh();
-  assert.strictEqual(at(20, 34, 4, true), String(VK_RIGHT), 'sideways: 59 degrees down is still Right');
-  assert.strictEqual(at(2, 40, 4, true), String(VK_DOWN), 'sideways: straight down is Down');
+  const at = (x, y, ways) => TouchControls._dpadKeys(x, y, ways || 8, 28).slice().sort().join();
+  assert.strictEqual(at(60, 25), String(VK_RIGHT), 'low on the right arrow is still Right alone');
+  assert.strictEqual(at(50, 45), [VK_RIGHT, VK_DOWN].join(), 'the corner between is both');
+  assert.strictEqual(at(200, 60), String(VK_RIGHT), 'far out, the angle decides');
+  assert.strictEqual(at(50, 45, 4), String(VK_RIGHT), 'four ways never hold two');
+  assert.strictEqual(at(-5, 60, 2), String(VK_LEFT), 'two ways: only the side counts');
 }
 
 // A touch that started on the dpad but whose identifier is unknown to it must
@@ -235,8 +223,7 @@ assert.deepStrictEqual(keys, [], 'an unknown touch identifier changes nothing');
 // event anywhere, once the browser stops listing it in e.touches. A touch
 // that is ending in that same event belongs to its widget and is untouched.
 keys.length = 0;
-dpad.dispatch('touchstart', touchEvent([touch(60, 166, 366)]));
-dpad.dispatch('touchmove', touchEvent([touch(60, 166 + 60, 366)]));
+dpad.dispatch('touchstart', touchEvent([touch(60, 166 + 60, 366)]));
 btnZ.dispatch('touchstart', touchEvent([touch(61, 0, 0)]));
 assert.deepStrictEqual(keys, [['down', VK_RIGHT], ['down', 0x5A]],
   'pad and button held by two fingers');
@@ -256,8 +243,7 @@ assert.deepStrictEqual(keys.slice(4), [], 'a late end for a reconciled touch is 
 // 5. Teardown: every held key goes up and every listener comes off.
 keys.length = 0;
 btnZ.dispatch('touchstart', touchEvent([touch(40, 0, 0)]));
-dpad.dispatch('touchstart', touchEvent([touch(41, 166, 366)]));
-dpad.dispatch('touchmove', touchEvent([touch(41, 166 + 60, 366)]));
+dpad.dispatch('touchstart', touchEvent([touch(41, 166 + 60, 366)]));
 assert.deepStrictEqual(keys, [['down', 0x5A], ['down', VK_RIGHT]],
   'two widgets holding keys at teardown time');
 TouchControls.destroy();
@@ -316,11 +302,11 @@ TouchControls.setLayout({
 });
 assert.strictEqual(TouchControls.isVisible(), true, 'a layout shows the overlay');
 const bandEstimated = TouchControls.getOccupiedHeight();
-// The fake DOM reports no layout, so this is the estimate path: the 140px pad
+// The fake DOM reports no layout, so this is the estimate path: the 168px pad
 // plus the 18px bottom padding, and the 58px button in the other corner loses.
-assert.strictEqual(bandEstimated, 158,
+assert.strictEqual(bandEstimated, 186,
   'the band is the tallest bottom-corner stack plus its padding');
-assert.ok(Math.abs(TouchControls.getOccupiedFraction() - 158 / 844) < 1e-9,
+assert.ok(Math.abs(TouchControls.getOccupiedFraction() - 186 / 844) < 1e-9,
   'the fraction is the band over the overlay height');
 
 // With real rects it measures instead of estimating, and a top-corner widget
@@ -430,6 +416,20 @@ TouchControls.destroy();
     'a command button posts WM_COMMAND to the topmost top-level window');
   btn.dispatch('touchend', touchEvent([touch(60, 0, 0)]));
   assert.strictEqual(posted.length, 1, 'releasing it posts nothing further');
+  TouchControls.destroy();
+}
+
+// Esc goes to the top left as a chip, whatever corner the layout names.
+{
+  TouchControls.install({ document: global.document, renderer });
+  TouchControls.setLayout({ dpad: { pos: 'bl', ways: 2 }, buttons: [
+    { vk: 0x58, label: 'Fire', pos: 'br' }, { vk: 0x1B, label: 'Esc', pos: 'br', row: 1 }] });
+  const esc = TouchControls._widgets.find(el => el.textContent === 'Esc');
+  assert.strictEqual(esc._tcCorner, 'tl');
+  assert.ok(esc.classList.contains('tc-chip') && esc.classList.contains('tc-chip-text'));
+  assert.strictEqual(TouchControls._widgets.find(el => el.textContent === 'Fire')._tcCorner, 'br');
+  const pair = TouchControls._widgets.find(el => /tc-sides/.test(el.className));
+  assert.deepStrictEqual(pair.children.map(el => el.getAttribute ? el.className : ''), ['tc-arrow tc-left', 'tc-arrow tc-right'], 'two ways: no up or down');
   TouchControls.destroy();
 }
 

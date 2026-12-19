@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "cc0fa8e0fdc7b53a94b2ca3215a227ddb0296a7ed02d363746b040fc5ddf1234",
+      "sha256": "79bcf964ee375fae7e48d4d7306498a9c6a47e88062ff3c56f0a7b3269828771",
+      "reason": "Touch arrows instead of the joystick: Blobby Volley's two touch layouts become ways:2 with an Esc button and a sized Jump button, and mouseStrategyTouch loses its escPos parameter (Esc is always tl) with its four callers. Only touch layout data changes: no new function, guest callback, timer, retained context, scheduler or lifetime transition. General retained callback ownership remains pending."
+    }
+  ]
+}
