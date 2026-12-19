@@ -74,6 +74,22 @@ Which directories survive where (Git, ops-box snapshots, discardable) is the "St
 
 The app registry is `lib/apps.js` (app IDs, file manifests, `bigMemory`), and the dashboard candidate list covers games not yet registered. Game files live under `test/binaries/` (accessories and Entertainment Pack in the root, shareware and demos under `shareware/` and `candidates/`, extra DLLs in `dlls/`, help files in `help/`). `test/binaries/` is not in Git and not in ops-box snapshots, so on a fresh machine fetch a game's files when you start working on it.
 
+Some idle, byte-identical fixture files share hard-linked storage. Their paths
+and bytes are unchanged, but writing one shared inode would change every linked
+path. Before modifying an existing fixture, check its link count; never edit a
+file with multiple links in place. For paths selected in
+`scratch/runs/coordinator-old-fixture-sharing-20261219T0002Z/inventory.json`,
+restore a private copy first:
+
+```sh
+node scratch/runs/coordinator-old-fixture-sharing-20261219T0002Z/recover-private-copy.cjs /absolute/selected/path
+```
+
+The helper supports anchors and targets, verifies the recorded SHA-256, and
+restores original permissions, owner and modification time. Its recovery map,
+inventory and helper must survive cleanup. This does not authorize changes to
+original game assets or replace the normal writable guest overlay.
+
 ## Reverse-engineering notes
 
 [docs/re-notes/](re-notes/README.md) — one file per guest binary we have dug into: module load bases and the runtime↔original VA arithmetic, asset/container layout, the app's real API profile, every function entry already identified, headless commands that reach a given screen, and the hypotheses already ruled out. **Read the app's file before starting an investigation on it, and add what you learn when you finish one** — otherwise the same disassembly gets redone every session.
