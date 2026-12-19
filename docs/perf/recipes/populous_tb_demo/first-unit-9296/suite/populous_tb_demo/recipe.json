@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "populous_tb_demo",
+  "commit": "915ed05fb8848df3b9925992f4a88a01f51fdc23",
+  "limitations": [
+    "UNREADY: one fresh original last reviewed at batch14577 ROLLING DEMO; disk guard sampled1499992064B and sent SIGTERM. No retry.",
+    "No reviewed main menu, New Game, tutorial YES, own-unit causal action or normal game Quit; no demonstrated emulator bug or repair.",
+    "No gameplay snapshot, exact full-memory/global/host-state restore proof, WARP, replay equivalence, CPU or FPS. Future maintained capture plan is in README."
+  ]
+}
