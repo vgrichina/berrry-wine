@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "jardinains",
+  "commit": "39c90eb257055a6e48569868c179b0a865473099",
+  "limitations": [
+    "UNREADY: declared3018..3418 window did not finish. CLI550s stopped at3315; native600s deadline then SIGTERM/SIGKILL, exit137/noLeaks. Requested3418 boundary, endpoint report, recorder report and gzip transport manifest absent. Maintained gzip reader refuses absent manifest; no replay/CPU admission or blind retry.",
+    "Unchanged138-file source-recovered fixture; distinct from historical115-file native install. Historical full138-file hash inventory and installer are absent; no fresh publisher authentication.",
+    "Initial capture/first verifier/prepare caller omitted continuous disk monitoring (disk:null). Corrected verifier and recording use maintained1.75GB runtime guard; earlier guard enforcement is not invented.",
+    "Zero native CPU or instruction measurements; no quiet-box allocation until a validated >=3-game batch including new Jardinains exists."
+  ]
+}
