@@ -42,6 +42,8 @@ async function main() {
     vfs.files.set('c:\\short83\\' + name, { data: Buffer.from('KEEP'), attrs: 32 });
   }
   assert(vfs.setCurrentDirectory('C:\\WINDOWS\\TEMP\\WZSE1.tmp'));
+  const maxPrefix = 'C:\\' + '12345678\\'.repeat(28);
+  for (let n = 1; n <= 4; n++) vfs.ensureParentDirs(maxPrefix + 'a'.repeat(n) + '\\one');
   const rows = [
     // Same service/register offsets as the retained caller. The old log did
     // not retain DS:0498 bytes; the path below is an authored parent control.
@@ -55,7 +57,11 @@ async function main() {
     { path: "\\short83\\a!#$_-'.txt", want: "C:\\SHORT83\\A!#$_-'.TXT" },
     { path: '\\short83\\nodot', want: 'C:\\SHORT83\\NODOT' },
     { path: 'C:\\..\\..', want: 'C:\\' },
+    ...[1, 2, 3, 4].map(n => ({ path: maxPrefix + 'a'.repeat(n), want: maxPrefix + 'A'.repeat(n) })),
     { path: 'R:\\MEDIA', want: 'R:\\MEDIA' },
+    { path: 'R:\\', want: 'R:\\' },
+    { path: 'D:\\', error: 21 },
+    { path: 'D:\\NOFILE', error: 21 },
     { path: 'c:\\short83\\one.dat', want: 'C:\\SHORT83\\ONE.DAT', output: 0x498 },
     { path: 'C:', error: 2 },
     { path: 'C:\\missing\\one.dat', error: 2 },

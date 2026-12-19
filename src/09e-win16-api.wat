@@ -4761,8 +4761,14 @@
     (local.set $p (i32.add (local.get $s) (i32.const 272)))
     (local.set $fd (i32.add (local.get $s) (i32.const 816)))
     (local.set $n (call $strlen (call $g2w (local.get $p))))
-    ;; Windows95's documented >255-character CL=2 refusal.
-    (if (i32.gt_u (local.get $n) (i32.const 255)) (then (return (i32.const 3))))
+    (if (local.get $short) (then
+      ;; Validate actual mounted media even when the path is just a root.
+      (call $gs32 (i32.add (local.get $s) (i32.const 544)) (i32.and (call $gl32 (local.get $p)) (i32.const 0xFFFFFF)))
+      (local.set $err (call $host_fs_disk_path_error
+        (i32.add (local.get $s) (i32.const 544)) (i32.const 0) (i32.const 0)))
+      (if (local.get $err) (then (return (local.get $err))))))
+    ;; CL2 refuses >255 characters; CL1 uses the SDK's 260-byte capacity.
+    (if (i32.and (i32.eqz (local.get $short)) (i32.gt_u (local.get $n) (i32.const 255))) (then (return (i32.const 3))))
     (local.set $start (i32.const 3)) (local.set $i (i32.const 3))
     (block $done (loop $parts
       (br_if $done (i32.ge_u (local.get $start) (local.get $n)))

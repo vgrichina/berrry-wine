@@ -495,7 +495,8 @@ path provider copies its input, so it is deliberately not reused. The adapter
 validates each component through real VFS enumeration and parent attributes,
 accepts existing literal DOS 8.3 names (including literal tilde names), and
 returns their uppercase absolute form. Missing components and file-as-parent
-return2; malformed/empty paths and invalid drives return3. Cwd-relative,
+return2; malformed/empty paths and invalid drives return3. The existing
+media provider rejects an empty CD with21, including root-only input. Cwd-relative,
 current-drive-relative, root-relative and absolute mounted-drive paths use
 the existing normalization. Other-drive-relative cwd, generated aliases,
 long components requiring aliases, OEM/DBCS conversion and UNC remain explicit
@@ -507,7 +508,7 @@ writing through guest authority. Source/destination overlap is supported.
 Only AX/CF change; other flags/registers/segments and the Pascal stack survive.
 Synchronous private scratch and real search handles are retired before return.
 The existing CL2 path behavior is retained. Five unchanged GDI union anchors
-move by26 lines, and the changed dispatch producer has an anchored review.
+move by32 lines, and the changed dispatch producer has an anchored review.
 
 The retained actual cleanup stop remains batch105346/EIP00104144,
 DS:SI001F:0498, ES:DI001F:3DD0, return0010415A after child cleanup. The old log
@@ -515,7 +516,7 @@ does not retain the input bytes at DS:0498. The new authored public-call test
 reproduces that service/register-offset form with a labeled temporary-directory
 parent control; it does not claim to reconstruct missing original bytes.
 Published baseline traps at CL1; each new normal/compatibility module passes
-68 authored short-path calls plus all eight neighboring DOS/LFN regressions.
+82 authored short-path calls plus all eight neighboring DOS/LFN regressions.
 The new test is discovered in the unit tier and the required locked full build
 passes. The first build exposed an off-by-one GDI attribution anchor, corrected
 before the passing build; an overlong authored tilde name was also corrected
@@ -536,4 +537,10 @@ uncommitted note, remain byte-identical. Storage9912's recovered facts and
 restore material are outside this task's edits. No module/assets copies,
 downloads, workers, deployment, settings changes, resource queue or remote box;
 box ID/state/expiry/stop receipt are null. The exact six-path publication and
-strict SSH pull/push receipt are recorded in publication.json in the run.
+strict SSH pull/push receipts are recorded in publication.json and
+followup-publication.json in the run. Final review also removed CL2's inherited
+255-character bound from CL1: authored valid256–259-character paths succeed
+within its documented260-byte destination capacity, while CL2 keeps its
+existing255-character limit. The correction has its own locked full build
+and repeated focused normal/compatibility matrix, including empty-CD and
+mounted-root controls.
