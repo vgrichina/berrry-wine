@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "hyperball_original",
+  "commit": "1cd41802357b918fdddc7841368d2cfa1244ee22",
+  "limitations": [
+    "UNREADY: one ordinary original installer accepted the default C:\\xtreme\\hypersw destination, copied game files and exited 0. No installed gameplay launch completed.",
+    "Incoming SIGTERM to native supervisor at 2026-12-19T06:13:05.271Z closed the sole original scope after 79.562 seconds, before the 600-second deadline. Sender UNKNOWN; disk guard did not trigger. No demonstrated emulator contract failure, causal repair or second original.",
+    "No paddle/brick/score consequence or normal game Quit. No eligible fixed gameplay window, same-future-plan snapshot verification, complete WARP or CPU/FPS measurement. Installed-payload manifest, author/version/licence remain UNKNOWN; copy labels and installer exit do not prove closure."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/hyperball-original-gameplay-9120-20261219/fixed-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/hyperball-original-gameplay-9120-20261219/fixed.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
