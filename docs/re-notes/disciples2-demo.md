@@ -818,3 +818,50 @@ Close (490,401) held 400 ms.
 
 fps: map idle median 18.1 / p10 17.6 presents/s (load 7-9). With moves and
 arrow-key scrolling over 49 s: median 14.6 / p10 10.0 (load 6.9-11.7).
+
+## Map and scrolling performance (2026-12-18)
+
+Run `scratch/runs/20261218-disciples2-perf/`, build b747a132e, M1.
+
+**The 18.1 / 14.6 presents/s above were slowed by the measurement.** Opening
+the perf HUD armed this app's `verifier` address (0x647df2) as a `--count` hit
+counter, which turns off block chaining and the micro-op tier for the session.
+The HUD now arms it only with `?perf-verify`. Same map, leader moved 16/20,
+visible Chrome, Threads, muted, 12 s idle and 15 s of arrow-key scrolling, runs
+in the order f1 v1 v2 f2 (load 6-8):
+
+| run | idle fps / p10 | scroll fps / p10 | main guest ms per present, idle / scroll |
+|---|---|---|---|
+| f1 `?perf` | 51.3 / 35.8 | 45.3 / 32.7 | 13.7 / 14.7 |
+| f2 `?perf` | 46.4 / 30.1 | 42.7 / 29.7 | 12.5 / 13.6 |
+| v1 `?perf&perf-verify` (old behaviour) | 17.5 / 15.1 | 16.3 / 14.1 | 45.4 / 49.3 |
+| v2 `?perf&perf-verify` (old behaviour) | 20.4 / 18.3 | 19.5 / 17.0 | 37.4 / 38.9 |
+
+A player without the HUD never paid this, so the game itself did not get faster.
+
+**CPU-bound or paced: both.** A frame costs about 13-16 ms of main-thread guest
+CPU, then Flip waits for the 60 Hz vblank model (`$vblank_block`). Most frames
+take one refresh; those that miss it take up to two. Scrolling costs about 1 ms
+per frame more than standing still.
+
+**Where the main thread goes while scrolling** (native self time, HUD counter
+off): `$uop_fast` 58%, `$dx_ckey_copy_rect` 6%, `$uop_run` 4%,
+`$th_fpu_mem_ro` 3%, BltFast 1.5%, `$g2w_slow` 1.5%. Idle has the same shape.
+Page RPC waits are 0.3-0.4 ms per present.
+
+By guest code the largest item is one loop, 0x4fd255-0x4fd27c in 0x4fd1d0. For
+each 0x38-byte record it searches a list of 20-byte entries from the start
+for the same `*[entry+8]`. It runs about 44,000 iterations per frame and takes
+28% of the main thread's micro-ops. It already runs inside the tier
+(1,626 iterations per entry).
+
+Leads not taken:
+- Shorter micro-ops for that loop: 6 of its 17 per iteration come from
+  `xor ebx,ebx / cmp / setz bl / test bl,bl / jnz` and two dead moves. Removing
+  all of them is at most 8.6% of main's micro-ops, about 5% of main's CPU or
+  0.7 ms per frame. The zero-idiom part was tried for other games and not landed
+  (`docs/uop-tier-design.md` section 32.2).
+- Color-key copies: 6% even if they cost nothing.
+- The audio thread (mp3dec.asi with mss32) fills its micro-op arena and its
+  decode page index and decodes blocks again and again. It uses about a third of
+  its own core, in parallel with main, so fixing it saves battery, not frames.

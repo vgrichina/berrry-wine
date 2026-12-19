@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "591f54b80b755c088ba73746ed2a319560332960196d983c14070c131d5ed0a6",
+      "sha256": "ef577e47c6bdc2c36c9099642bd65400765347f39f85be1336008f072e42ad07",
+      "reason": "configurePerf arms the perf HUD verifier hit counter (set_count slot 1) only when the new host field perfVerify is set as well as the HUD being open. The constructor gains that one boolean. No callback, run, init_thread or load call is added, moved or removed; the set_logical_frame marker, counter poll and HUD claim/release lifetimes are unchanged."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "240f25d672a5878ad25a390361065041985e6d4ce7751a79c332c1f496534e40",
+      "sha256": "bc9096f0a1dcf674e2dfa8fb44d5d3a5b946b7440edf93753e2e1601a11cdc0f",
+      "reason": "Launch configuration copies the ?perf-verify query into wine.perfVerify next to the existing present-at assignment. No launch, run, callback, worker or teardown ordering changes."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "23be3ba5bf3d875948e08c241104fab2d6ee94620129738b3a80dba117323bae",
+      "sha256": "ad5cba6a635a0c2b4aa13dc63a97d83097e01e1df8d2705359d2510ebc9141a2",
+      "reason": "Comment text describing perf.logicalFrame.verifier only. No registry data or code changes."
+    }
+  ]
+}
