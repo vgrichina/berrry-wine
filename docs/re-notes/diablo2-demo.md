@@ -2403,3 +2403,34 @@ What is left, with ceilings:
 
 Render=2 is not a renderer of this game; runs made with it have a broken
 floor and must not be used.
+
+## 2026-12-19: the game is capped at 25 fps, and the laptop reaches it
+
+The 40 ms pace above is the game's own. No frame-rate target above 25 applies.
+
+- **Single player draws on the built-in server's tick.** The in-game idle
+  callback is `0x410ab0` (run by the message pump `0x414790`, followed by
+  `Sleep(0)`). It calls the server step `0x502580`; with game mode
+  `[0x5f6448]` 0 or 1 it draws only when that returned nonzero (`0x411123`).
+- **The tick is 1000 / 25 ms.** `0x502560` stores `1000 / [0x5dec8c]` in
+  `[0x62eb08]`; the divisor is 25 in the file and nothing writes it. The client
+  has its own copy, 40 ms at `0x5aa500`. The clock is `timeGetTime`.
+- **Lateness is carried, not lost.** `0x5025d8`..`0x5025f5` sets the last tick
+  to `now - late`, with `late` clamped to one tick. A frame 8 ms late is
+  followed by a short one. Only falling a whole tick behind slows the game.
+
+So p10 of the instantaneous rate is the wrong measure: any jitter puts it below
+25. Use presents per second over the walk, and the number of ticks fallen
+behind. `scratch/runs/20261219-d2-pace/pace.js` computes both from the saved
+8-second Chrome town walks of 2026-12-18 (laptop, arms run at varying load;
+presents are not exactly one per tick, so lost ticks are an estimate):
+
+| Renderer, map | Presents/s | p50 | p90 | Ticks fallen behind in 8 s |
+|---|---|---|---|---|
+| DirectDraw, map on (`f-`, 2 arms) | 24.0, 26.5 | 39 | 46-53 | 1, 11 |
+| Direct3D, map on (2 arms) | 24.6, 26.3 | 39 | 48-55 | 5, 7 |
+| Glide, map on (2 arms) | 25.5, 27.9 | 39 | 46-50 | 2, 6 |
+| GDI, map on (2 arms) | 21.7, 24.2 | 40 | 50-53 | 7, 27 |
+
+What is left on a laptop is single stalls of 80 to 350 ms, not throughput.
+Slower devices (iPhone, iPad) were not measured.
