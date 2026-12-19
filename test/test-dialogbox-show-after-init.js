@@ -13,6 +13,10 @@
 // template style in the file bytes, so both halves are checked: the WAT
 // style bit, and the renderer mirror, which takes its visibility from the
 // template.
+//
+// The first show also exposes the client area at the size init left it, not
+// the template's: SimCity 2000's newspaper grows to 640x400 in WM_INITDIALOG
+// and used to paint only the part that fitted the template.
 
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
@@ -52,6 +56,15 @@ const extraWat = String.raw`
     (global.get $dlg_hwnd))
   (func (export "test_style") (param $hwnd i32) (result i32)
     (call $wnd_get_style (local.get $hwnd)))
+  (func (export "test_grow") (param $hwnd i32) (param $w i32) (param $h i32)
+    (call $host_move_window (local.get $hwnd) (i32.const 0) (i32.const 0)
+      (local.get $w) (local.get $h) (i32.const 0x16))
+    (call $defwndproc_do_nccalcsize (local.get $hwnd)))
+  (func (export "test_client_wh") (param $hwnd i32) (result i32)
+    (call $client_rect_wh_packed (local.get $hwnd)))
+  (func (export "test_update_edge") (param $hwnd i32) (param $off i32) (result i32)
+    (i32.load (i32.add (local.get $off)
+      (call $update_rect_addr_for_slot (call $wnd_table_find (local.get $hwnd))))))
   (func (export "test_show_pending") (result i32) (global.get $dlg_show_pending))
   ;; What CACA0004 does on the first return from WM_INITDIALOG.
   (func (export "test_init_returned")
@@ -98,8 +111,13 @@ const extraWat = String.raw`
   assert.strictEqual(renderer.windows[dlg].visible, false, 'mirror hidden during WM_INITDIALOG');
   assert.strictEqual(e.test_show_pending() >>> 0, dlg, 'show is pending for this dialog');
 
-  // WM_INITDIALOG returns: now it is shown.
+  // WM_INITDIALOG grows the dialog, then returns: now it is shown.
+  e.test_grow(dlg, 500, 360);
   e.test_init_returned();
+  const size = e.test_client_wh(dlg) >>> 0;
+  assert((size & 0xFFFF) > 480 && (size >>> 16) > 320, 'the dialog grew');
+  assert.deepStrictEqual([0, 4, 8, 12].map(o => e.test_update_edge(dlg, o)),
+    [0, 0, size & 0xFFFF, size >>> 16], 'the first show invalidates the whole grown client area');
   assert.notStrictEqual(e.test_style(dlg) & WS_VISIBLE, 0, 'WS_VISIBLE after WM_INITDIALOG');
   assert.strictEqual(renderer.windows[dlg].visible, true, 'mirror shown after WM_INITDIALOG');
   assert.strictEqual(e.test_show_pending(), 0, 'nothing left pending');

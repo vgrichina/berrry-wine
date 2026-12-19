@@ -4,6 +4,9 @@ const { bootRenderHarness } = require('./render-helper');
 
 (async () => {
   const h = await bootRenderHarness({ width: 160, height: 120, extraWat: `
+    (func (export "test_indexed_line") (param i32 i32 i32 i32 i32) (result i32)
+      (drop (call $gdi_native_move_to (local.get 0) (local.get 1) (local.get 2)))
+      (call $gdi_native_line_to (local.get 0) (local.get 3) (local.get 4)))
     (func (export "test_indexed_caps") (param i32 i32) (result i32)
       (local $esp i32)
       (local.set $esp (i32.load offset=16 (global.get $reg_base)))
@@ -91,6 +94,13 @@ const { bootRenderHarness } = require('./render-helper');
   const rect = w.guest_alloc(16);
   const pen = w.test_call_CreatePen(0, 1, 0x000000ff);
   w.test_call_SelectObject(dc, pen);
+  // A thin solid line reaches an indexed surface too: the X on SimCity 2000's
+  // close buttons is drawn with one.
+  assert.equal(w.test_indexed_line(dc, 30, 30, 34, 30), 1);
+  const lineAt = (x, y) => new Uint8Array(h.memory.buffer)[bits + y * 64 + x];
+  assert.deepEqual([30, 31, 32, 33].map(x => lineAt(x, 30) !== lineAt(x, 31)), [true, true, true, true],
+    'a native line draws on an 8-bpp surface');
+  assert.equal(lineAt(34, 30), lineAt(34, 31), 'and leaves its end point out');
   [3, 3, 6, 6].forEach((v, i) => w.guest_write32(rect + i * 4, v));
   assert.equal(w.test_call_FillRect(dc, rect, 16), 1, 'system button-face shape draws in indexed mode');
   assert.deepEqual(pixel(), [192, 192, 192, 255], 'native controls retain visible backgrounds');

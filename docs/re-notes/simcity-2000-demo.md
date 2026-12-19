@@ -1180,3 +1180,21 @@ The authored regression covers actual image indices, visible bitmap pixels and
 selection beyond eight items. Map-page centering remains UNKNOWN and outside scope.
 
 Fresh local growth scope: [5528 native Power legend and one clear-terrain Query](simcity2000-local-residential-growth-5528-20261214.md). **UNKNOWN**, no placement or occupied building: candidate road/power connection remained uncertain after three bounded scrollbar gestures. Exact UNPUBLISHED/LOCAL bae098422 source/module pins retained. Outer tool wait 143 lacks Stop/native/lock/Chrome closure receipts; pinned Chrome is parked, no endpoint reuse or second original.
+
+## Window glitches on a 256-color desktop (2026-12-18)
+
+Seen on the iPad app and partly on the web; each was a USER/GDI gap, not the game's:
+
+- **Welcome newspaper cut off.** Its dialog grows to 640x400 in
+  `WM_INITDIALOG`; the first show only kept the update rect of the template
+  size. `$dlg_show_now` now invalidates the whole client area
+  (`test/test-dialogbox-show-after-init.js`).
+- **No X on close buttons.** Native thin lines refused 8 bpp surfaces
+  (`$gdi_line_descriptor_supported`; `test/test-wat-gdi-indexed-desktop.js`).
+- **City title over the "File / Help" row.** The maximized MDI child's caption
+  lies above the MDICLIENT, and `$dc_apply_nc_clip` did not clip a child's
+  frame to its parent (`test/test-mdi-maximized-child-chrome.js`).
+
+Still open: `SetWindowPos` growth of an already visible window invalidates
+nothing new, and the start menu / New City dialogs show no border (style not
+checked).

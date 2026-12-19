@@ -10361,6 +10361,11 @@
         (drop (call $gdi_dc_system_clip_rect
           (local.get $hdc) (i32.const 0) (i32.const 0) (local.get $w) (local.get $h)
           (i32.const 1)))))
+    ;; A child's frame stops at its parent's client area like its client does.
+    ;; A maximized MDI child sits with its caption above the MDI client, and
+    ;; without this it painted that caption over the frame's menu bar
+    ;; (SimCity 2000).
+    (call $dc_clip_to_parent_client (local.get $hdc) (local.get $hwnd))
     (local.set $cr_l (call $client_rect_get_l (local.get $hwnd)))
     (local.set $cr_t (call $client_rect_get_t (local.get $hwnd)))
     (local.set $cr_r (call $client_rect_get_r (local.get $hwnd)))
