@@ -265,3 +265,49 @@ did not prove a final export. Foreign WIP and protected UT proof paths/maps/
 helper remain unchanged. No external box was created: box ID/state/expiry/
 stop receipt are all null. Final own-note publication and result.json close
 this task; no further repair or runtime retry is included.
+
+## 9824 — PCMPGTD register repair, 2026-12-19
+
+Evidence: `scratch/runs/rival-pcmpgtd-9824-20261219/`.
+The 9800 continuation identified the actual unsupported instruction after
+its unchanged 82-byte prefix: **`66 0f 66 cd`, PCMPGTD xmm1,xmm5 at
+`0xba5e19` (RVA `0xb5e19`)**. A public authored x86 regression reproduces
+that exact register instruction/address trapping with published Git source.
+This is functional correctness work for the Win98 game emulator; neither
+guest patches nor a Wine oracle are involved.
+
+The minimal `src/06c-mmx.wat` repair adds SSE2 suboperation 79 and a mandatory
+66-prefix, register-only descriptor. Its `i32x4.gt_s` compares all four signed
+32-bit destination/source lanes, returning `ffffffff` for greater-than and
+zero for less-than or equality. Both operands are read before the destination
+write, including self aliases; the handler leaves flags and other state alone.
+The behavior follows Intel SDM Vol. 2, **PCMPGTB/PCMPGTW/PCMPGTD**, including
+its signed comparison and no-flags rules ([Intel manual](https://cdrdv2-public.intel.com/671200/325462-sdm-vol-1-2abcd-3abcd.pdf)).
+Only the actual register form is admitted: aligned and unaligned m128 forms
+continue to fail fast. This task does not claim their architectural alignment,
+bounds or fault handling. Unprefixed MMX PCMPGTD remains its existing handler.
+
+`test/test-sse2-pcmpgtd.js` is discovered in the unit tier and needs no Rival
+binary or retained run. Its 1,099 positive cases cover the actual instruction,
+every register pair and self alias, signed MIN/MAX, equality, asymmetric lanes,
+cold/cached changed operands, prefix reset, the unprefixed MMX neighbor,
+PCMPEQD and published PSRLDQ. Each case checks every XMM register, MMX values,
+GPRs, stack/return length, EFLAGS (including a pending lazy CMP producer),
+conditional control flow and x87 control/status/tags. Eight unsupported
+prefix/memory cases must still reject. Canonical build, normal/compatibility
+validation, publication and any original continuation are recorded below.
+
+The required locked full build passes using all 163 published Git inputs plus
+owned 06c source; unrelated Sam/FPU, Spelunky/uop, Delphi and host WIP is
+excluded by the existing pinned-reader workflow. Both shipped normal and
+compatibility modules pass all 1,099 new cases and eight rejection checks,
+plus 64 SSE2, 293 x86, 4,493 MOVDQA/PSRLDQ and 160 MMX-entry cases each.
+Recompiling the published predecessor in memory reproduces its exact module
+SHA-256; the binary diff changes only `$sse2_form` and `$sse2_exec` (no module
+copies retained). All 26 preexisting foreign WIP paths, all eight protected
+UT proof paths with their links/metadata, both ROOT1635/9808 maps and private
+helpers, and the 61-path Rival VFS/registry baseline remain unchanged.
+Minimum free disk during the full build was 1,535,352,832 bytes. At this code
+publication checkpoint the fresh original continuation is still UNRUN;
+installation/gameplay and final exports remain unproved. No external box was
+created: box ID/state/expiry/stop receipt are all null.

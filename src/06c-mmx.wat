@@ -298,13 +298,14 @@
   ;;   0x400 REGONLY  memory form is invalid      0x800 MEMONLY register invalid
   ;;   0x1000 GROUP   0F73 shift group: r/m is both source and destination
   ;; Bitwise and whole-register moves reuse the SSE1 subops (0 move, 1 xor,
-  ;; 22 and, 23 andn, 24 or, 30 low-qword load/store). New subops 53..78:
+  ;; 22 and, 23 andn, 24 or, 30 low-qword load/store). New subops 53..79:
   ;;   53 MOVQ (low qword, upper zeroed)  54/55 UNPCKLPD/UNPCKHPD
   ;;   56 UCOMISD/COMISD  57/58/59 ADDPD/MULPD/SUBPD  60 PSHUFD
   ;;   61/62 PSRLQ/PSLLQ imm  63 PCMPEQD  64 SHUFPD  65 PSRLQ xmm  66 PADDQ
   ;;   67 PMOVMSKB r32  68 PMAXSW  69 PSLLQ xmm  70 PSUBD  71 PSUBQ
   ;;   72 CVTSI2SD  73 CVTTSD2SI  74 CVTSD2SI  75 SQRTSD  76 CVTSD2SS  77 CMPSD
   ;;   78 PSRLDQ imm8 (register only, whole 128-bit byte shift)
+  ;;   79 PCMPGTD (register only; m128 alignment/fault semantics not admitted)
   ;; Packed m128 operands are not alignment-checked (MOVAPS already is not).
   (func $sse2_form (param $pfx i32) (param $op i32) (param $reg i32) (result i32)
     (if (i32.eq (local.get $pfx) (i32.const 1)) (then
@@ -323,6 +324,7 @@
       (if (i32.eq (local.get $op) (i32.const 0x58)) (then (return (i32.const 57))))
       (if (i32.eq (local.get $op) (i32.const 0x59)) (then (return (i32.const 58))))
       (if (i32.eq (local.get $op) (i32.const 0x5C)) (then (return (i32.const 59))))
+      (if (i32.eq (local.get $op) (i32.const 0x66)) (then (return (i32.const 0x44F))))
       (if (i32.eq (local.get $op) (i32.const 0x6F)) (then (return (i32.const 0))))
       (if (i32.eq (local.get $op) (i32.const 0x70)) (then (return (i32.const 0x23C))))
       (if (i32.eq (local.get $op) (i32.const 0x73)) (then
@@ -445,7 +447,7 @@
       (then (i64x2.shl (local.get $v) (i32.wrap_i64 (local.get $count))))
       (else (i64x2.shr_u (local.get $v) (i32.wrap_i64 (local.get $count))))))
 
-  ;; Execute SSE2 subops 53..77. $d is the destination's old value, $s the
+  ;; Execute SSE2 subops 53..79. $d is the destination's old value, $s the
   ;; source (register value or the exact-width memory read); for 72 the
   ;; caller has already placed the GPR/m32 integer in lane 0.
   (func $sse2_exec (param $sub i32) (param $dst i32) (param $d v128) (param $s v128) (param $imm i32)
@@ -539,6 +541,11 @@
         (local.set $v (i8x16.swizzle (local.get $d)
           (i8x16.add (v128.const i8x16 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)
             (i8x16.splat (local.get $imm)))))))))
+    (if (i32.eq (local.get $sub) (i32.const 79)) (then
+      ;; Intel PCMPGTD: four signed dword comparisons, all-ones/zero per lane.
+      ;; Both old operands are captured before this sole destination write;
+      ;; source aliases are valid and no flags or MMX/x87 state are touched.
+      (local.set $v (i32x4.gt_s (local.get $d) (local.get $s)))))
     (call $xmm_set (local.get $dst) (local.get $v)))
 
   ;; One threaded handler per operand shape, one br_table over the subop.
