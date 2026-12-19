@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "c766fdfb9affd993a3bee48e83d63df4566220a8",
+  "limitations": [
+    "UNREADY: one fresh original default fails at QT binding before any reviewed world, input route or normal Quit. No fallback switches. Exact READ32 0x80a3029a is caused by an absent LS32 arena scan, not a live shared allocation.",
+    "Public PE/NE regression is baseline RED with ESHAREDHEAP_ACCESS. Candidate absent-arena guard exists only as immutable owned overlay in9312 evidence; no candidate compilation, final GREEN or code publication. Conservative fullbuild output peak10874880B exceeds available headroom above the unchanged1.5GB floor.",
+    "No exact WASNAP, WARP, replay equivalence, CPU or FPS result. No storage admission for complete memory/globals/host state plus WARP; no partial-state substitute. Color correctness remains UNREADY, including unresolved9288 source235 approximations in explicit GDI mode.",
+    "Future capture requires separately authorized fresh original, tested causal repair, successful default START/move/fire/normalQuit and color evidence, adequate disk, bounded quiet snapshot save, maintained snapshot verification and complete WARP replay equivalence. All9312 runtime scopes are permanently closed; no stale endpoint contact."
+  ]
+}
