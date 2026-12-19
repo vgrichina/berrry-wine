@@ -1,0 +1,3 @@
+{
+  "input": "301:mousemove:480:335,301:mousedown:480:335,303:mouseup:480:335,313:mousemove:205:488,313:mousedown:205:488,315:mouseup:205:488,435:keydown:13,435:keypress:13,440:keyup:13,445:mousemove:165:330,445:mousedown:165:330,447:mouseup:165:330,467:mousemove:320:306,467:mousedown:320:306,469:mouseup:320:306,474:mousemove:120:120,474:mousedown:120:120,476:mouseup:120:120"
+}

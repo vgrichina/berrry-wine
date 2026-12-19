@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "anno1602_demo",
+  "commit": "1cd41802357b918fdddc7841368d2cfa1244ee22",
+  "limitations": [
+    "UNREADY: original 456-file software demo recovered and actual selected ship movement reproduced; no qualifying quiet headful browser sample exists. Application FPS, actual PRESENT/s and page rAF are unmeasured.",
+    "Declared fixed work 474..796, branch clock, batch size 20000, identical complete input.json plan. Maintained verifier PASS: 25 chunks, complete memory, all mutable globals in seven instances, 21 host parts, 6831 crossings, round trip and PNG equality.",
+    "UNREADY: sole complete-effects/all-sync recording scope reached its 600-second runtime deadline (native143, no leaks; minimum free1902800896B). Only START474 exists; no finalized END796/transport manifest. No exact replay, quiet-host CPU receipt, FPS or speedup claim. No second capture or CPU-rate adjustment."
+  ]
+}
