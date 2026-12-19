@@ -394,3 +394,41 @@ all null.
 Recompiling the published predecessor in memory reproduces its exact module
 SHA-256. The binary body diff changes only `$sse2_form` and `$sse2_exec`,
 adding 46 bytes; no module copies are retained.
+
+### 9840 original continuation after publication
+
+Code commit **`c864419b7ae7531075ce92a5ffd471c55c3c8d57`** was strict-pulled
+and pushed before the fresh ordinary original run. The full publisher member
+bytes, bounded logs and sequential Git reserve fit above the 1.5 GB floor;
+`original-capacity.json` records that decision. The existing publisher,
+61-path VFS/registry baseline, manifest, README and licence stayed in place;
+no module or assets were copied/downloaded. VFS and registry saves were armed
+before launch. All five normal wizard navigation steps completed.
+
+This original no longer reports the former block decoder trap. It instead
+stops with **`DllMain exceeded 64 resumes (last halt=1)`**, followed by
+**`DllMain did not return cleanly, EIP=0xafbe50 yield=0 halt=1`** and
+**`DLL initializer did not return: module=0xaf0000`**. The returned outcome
+has `completed=false`, `exited=false`, `fault=null`, and the reported EIP is
+RVA **`0xbe50`** of that module. The existing `lib/dll-loader.js` synchronous
+initializer driver stops after its resume counter exceeds 64 and rejects the
+incomplete callback. This is the concrete next blocker; why the initializer
+has not returned is **unknown**. No initializer budget, broad mode, callback
+policy or guest bytes were changed, and the failed original was not retried.
+A separate authored harness executes both the unchanged 86-byte and repaired
+90-byte prefix successfully, including `66 0f 62 c9`, without resuming the
+original or writing any module copy. The original member SHA remains
+`3b0aec63fb8190bbabacb6f3c9bbafcb62593cf8fcaef57be5828ae0cc502f10`.
+
+The native scope closed with exit 1, both output EOFs, no tracked leak, log cap
+or disk trigger. Its minimum sampled free space was **1,550,823,424 bytes**;
+20-million-batch/600-second and native 610/630 bounds stayed in force. The
+controller stopped at its first failed fetch as the process closed, without
+retry; the retired endpoint was never contacted afterward. All 61 retained
+VFS/registry paths remain byte- and mtime-identical. Prearming did not prove a
+final export. Installation, first board, player controls and guest Quit remain
+incomplete/unproved. All eight UT proof paths/links, ROOT1635/9808 maps/private
+helpers and preexisting foreign WIP are unchanged. No workers, deployment,
+external boxes, cleanup, settings change or new custody framework were used.
+Box ID/state/expiry/stop receipt are all null. Final own-note publication,
+Telegram receipt, ownership release and result.json close this single task.
