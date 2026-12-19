@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "dos_quake",
+  "commit": "331d27f4bd144a6f16ade26689f5d5b7abdbd30a",
+  "limitations": [
+    "Gameplay/movement/firing/normal Quit proved with original shareware and native exit0; toy-VM complete-state/perf capture contract not established.",
+    "One shared unmodified pak0.pak SHA256 35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af; default registered clocks/audio/settings; no patches or bypass.",
+    "UNREADY measurement: storage admission unavailable for exact full-memory/host/global seed plus complete WARP above 1.5GB floor. No snapshot verification, replay equivalence, CPU or FPS result. Future complete input plan/capture/quiet-box recipe described in family notes."
+  ]
+}

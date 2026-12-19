@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "79bcf964ee375fae7e48d4d7306498a9c6a47e88062ff3c56f0a7b3269828771",
+      "sha256": "3bae69c02679d256cbe75da4a2eaada7cd638eb5f52c84c66008e1e5ff5fb448",
+      "reason": "Original Quake shareware family: register WinQuake and GLQuake with required generated companion manifest and original c:\\quake cwd/executable paths; retain DOS root and original companion/notices, with a recovered filesystem alias to the same unmodified PAK. No timers, callbacks, handlers or lifetime changes. Desktop/public lists unchanged."
+    }
+  ]
+}

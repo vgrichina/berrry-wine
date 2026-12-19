@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "331d27f4bd144a6f16ade26689f5d5b7abdbd30a",
+  "limitations": [
+    "UNREADY startup: companion DllMain ESHAREDHEAP_ACCESS, nested initializer cause UNKNOWN. No player world/normal Quit or tested causal repair; one closed scope.",
+    "One shared unmodified pak0.pak SHA256 35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af; default registered clocks/audio/settings; no patches or bypass.",
+    "UNREADY measurement: storage admission unavailable for exact full-memory/host/global seed plus complete WARP above 1.5GB floor. No snapshot verification, replay equivalence, CPU or FPS result. Future complete input plan/capture/quiet-box recipe described in family notes."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/quake1-shareware-family-9176-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/quake1-shareware-family-9176-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
