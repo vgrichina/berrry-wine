@@ -6,6 +6,35 @@ bash tools/build.sh
 
 Compiles the `(include ...)` closure rooted at **`src/main.watx`** with the vendored WATX compiler (`tools/build-compile-wat.js`) into `build/wine-assembly.wasm` — **`wat2wasm` is not used**. `build/combined.wat` is written from the same include list for grep/`check-parens`/`func-index` and is not itself compiled.
 
+Set `WINE_COMBINED_WAT` to an explicit trusted local output path to move only
+that generated intermediate. The default remains `build/combined.wat`; relative
+paths resolve from the repository root. Empty/blank paths and NUL bytes are
+rejected. Parent directories are created, and the output entry must be a regular
+file, never a symlink (including a dangling link), FIFO or directory. Existing
+byte-identical output is left untouched, including its mtime. Choose an owned
+destination: a differing regular file there is overwritten.
+
+For example, after checking available disk space, an owned disk-backed directory
+can hold this intermediate during a full build:
+
+```sh
+combined_dir=$(mktemp -d /tmp/wine-combined.XXXXXX)
+WINE_COMBINED_WAT="$combined_dir/combined.wat" flock /tmp/wine-build.lock bash tools/build.sh
+node tools/func-index.js 433 --combined="$combined_dir/combined.wat"
+rm -- "$combined_dir/combined.wat"
+rmdir -- "$combined_dir"
+```
+
+The opt-in leaves the default combined file untouched. WASM, compiler facts and
+the region map keep their canonical locations; compilation still reads the
+unchanged `src/main.watx` closure. `func-index --combined` walks the selected text
+instead of the default compiler-facts table; that walk cannot reliably identify
+compiler-generated functions. Keep matching compiler facts or named artifacts
+when identifying compiled indices. Removing the temporary directory removes that
+text, so retain or regenerate it before later text-based inspection.
+Output selection does not change resource floors or grant permission to use a
+filesystem prohibited by the current task's policy.
+
 ## Opt-in declaration identities
 
 ```sh

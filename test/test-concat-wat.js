@@ -26,7 +26,8 @@ try {
   }
   order(['a', 'b']);
   const expected = () => Buffer.concat([Buffer.from('(module\n'), a, b, Buffer.from(')\n')]);
-  async function run(bounded = false) {
+  async function run(bounded = false, env = {}) {
+    const selected = path.resolve(root, env.WINE_COMBINED_WAT ?? 'build/combined.wat');
     let writes = 0, writeOpens = 0;
     const io = new Proxy(fs, { get(target, key) {
       if (key === 'readFileSync' && bounded) return (file, ...args) => {
@@ -42,7 +43,7 @@ try {
         return fs.readSync(fd, buffer, offset, Math.min(length, 7919), position);
       };
       if (key === 'openSync') return (file, flags, ...args) => {
-        if (file === out && (typeof flags === 'string' ? /[wa+]/.test(flags) : flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR))) writeOpens++;
+        if (file === selected && (typeof flags === 'string' ? /[wa+]/.test(flags) : flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR))) writeOpens++;
         return fs.openSync(file, flags, ...args);
       };
       if (key === 'writeSync') return (fd, buffer, offset, length, ...args) => {
@@ -58,7 +59,7 @@ try {
     const load = (code, dirname) => {
       const module = { exports: {} };
       const result = vm.runInNewContext(code, { __dirname: dirname, module, exports: module.exports,
-        Buffer, console: { log() {} }, require(name) {
+        Buffer, process: { env: { ...env } }, console: { log() {} }, require(name) {
           if (name === 'fs') return io;
           if (name === '../lib/wat-manifest') return load(manifest, path.join(root, 'lib'));
           return require(name);
@@ -128,6 +129,59 @@ try {
     assert(fs.lstatSync(out).isFIFO()); cases++;
   }
   assert.deepStrictEqual(fs.readdirSync(path.dirname(out)), ['combined.wat'], 'no temporary output siblings');
+
+  // An explicit alternate path changes only the destination, with identical
+  // bounded/short IO, source order and output-entry checks. Never inherit the
+  // real environment: the default cases above must exercise the default path.
+  fs.unlinkSync(out); // Retire the last default FIFO (regular file off Linux).
+  const sentinel = Buffer.from('default output must stay untouched\n');
+  fs.writeFileSync(out, sentinel);
+  fs.utimesSync(out, stamp, stamp);
+  const defaultStat = fs.statSync(out, { bigint: true });
+  for (const setting of [path.join(root, 'absolute/combined.wat'), 'relative/combined.wat']) {
+    const alternate = path.resolve(root, setting);
+    const env = { WINE_COMBINED_WAT: setting };
+    assert((await run(true, env)).writeOpens > 0);
+    assert.deepStrictEqual(fs.readFileSync(alternate), expected()); cases++;
+    fs.utimesSync(alternate, stamp, stamp);
+    const prior = fs.statSync(alternate, { bigint: true });
+    assert.deepStrictEqual(await run(true, env), { writes: 0, writeOpens: 0 });
+    const current = fs.statSync(alternate, { bigint: true });
+    for (const key of ['ino', 'mtimeNs', 'size']) assert.strictEqual(current[key], prior[key], key);
+    cases++;
+    order(['b', 'a']);
+    await run(true, env);
+    assert.deepStrictEqual(fs.readFileSync(alternate), Buffer.concat([Buffer.from('(module\n'), b, a, Buffer.from(')\n')]));
+    order(['a', 'b']); cases++;
+    fs.unlinkSync(alternate);
+    for (const target of [foreign, path.join(root, 'absent')]) {
+      fs.symlinkSync(target, alternate);
+      await assert.rejects(() => run(true, env), /ELOOP/);
+      assert(fs.lstatSync(alternate).isSymbolicLink());
+      fs.unlinkSync(alternate); cases++;
+    }
+    fs.mkdirSync(alternate);
+    await assert.rejects(() => run(true, env), /regular file|EISDIR/);
+    assert(fs.statSync(alternate).isDirectory());
+    fs.rmdirSync(alternate); cases++;
+    if (process.platform === 'linux') {
+      assert.strictEqual(spawnSync('mkfifo', [alternate], { timeout: 5000 }).status, 0);
+      await assert.rejects(() => run(true, env), /regular file/);
+      assert(fs.lstatSync(alternate).isFIFO());
+      fs.unlinkSync(alternate); cases++;
+    }
+    assert.deepStrictEqual(fs.readdirSync(path.dirname(alternate)), []);
+    assert.deepStrictEqual(fs.readFileSync(out), sentinel);
+    const unchanged = fs.statSync(out, { bigint: true });
+    for (const key of ['ino', 'mtimeNs', 'size']) assert.strictEqual(unchanged[key], defaultStat[key], key);
+    assert.deepStrictEqual(fs.readFileSync(foreign), expected());
+    assert.strictEqual(fs.statSync(foreign, { bigint: true }).mtimeNs, foreignStat.mtimeNs);
+    assert(!fs.existsSync(path.join(root, 'absent'))); cases++;
+  }
+  for (const setting of ['', ' \t', 'bad\0path']) {
+    await assert.rejects(() => run(false, { WINE_COMBINED_WAT: setting }), /WINE_COMBINED_WAT/);
+    assert.deepStrictEqual(fs.readFileSync(out), sentinel); cases++;
+  }
   console.log(`PASS concat-wat: ${cases} cases (identity, bounded IO, source/order/wrapper changes, nonregular outputs)`);
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

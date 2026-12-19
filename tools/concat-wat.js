@@ -20,7 +20,12 @@ const path = require('path');
 const { WAT_FILES } = require('../lib/wat-manifest');
 
 const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'build', 'combined.wat');
+// Only this human-tool intermediate moves; compilation still reads main.watx.
+// Relative opt-in paths resolve from the repository root, not the caller's cwd.
+const outputPath = process.env.WINE_COMBINED_WAT;
+if (outputPath !== undefined && (!outputPath.trim() || outputPath.includes('\0')))
+  throw new Error('WINE_COMBINED_WAT must be a nonempty path without NUL bytes');
+const OUT = path.resolve(ROOT, outputPath ?? 'build/combined.wat');
 
 // Reuse bounded buffers; never retain source snapshots or a temporary output.
 async function* chunks() {
