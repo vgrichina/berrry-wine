@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "1a6a66ed9a60947a8033d58642f5beb9dddaa97c5e4a0503f376506d438d0b76",
+      "sha256": "81d469b12a71597b4971647f4f901e5184844a5ad95b21d64c94418c16d16be6",
+      "reason": "10168 actual lifetime review: the two new far continuation selectors resume an invocation-owned 64-byte guest-stack record above the original Pascal return. WM_NCCREATE/WM_CREATE receive the same retained CREATESTRUCT16 pointing at the caller's original MDICREATESTRUCT16, whose lifetime is the synchronous message call. Hook CWP scratch is dropped exactly once by its distinct continuation. Each callback re-resolves the current subclass procedure and checks both client and child window generations and the immediate parent before proceeding; destroyed/reused children cannot be activated or returned. Phases advance before entering guest code, so nested sends and ordinary nested creation have separate records; loader/host yields retain the ordinary guest stack. NCCREATE rejection skips WM_CREATE and destroys with NCDESTROY only for the unaccepted root, using the existing child-aware destruction walk for descendants; CREATE rejection runs full normal teardown. Destruction retains the CS until its own return. Accepted creation sends initial size and reuses the far MDI activation/focus continuation, then revalidates before narrowing the real HWND. No new host-retained callback, timer, Worker, exported invocation boundary, or lifetime ownership admission is added. Authored public NE regression covers normal/native/subclass entry, full register and stack guards, packed structures, failures, reentry and self-destruction. General invocation ownership remains pending. WM_MDIDESTROY now widens the child handle and delegates to the same existing synchronous destruction walk with a zero-result return record; it introduces no additional phase or retained resource. Authored coverage also exercises explicit destruction during NCCREATE, both direct/native/subclass MDI destruction routes, and activation/deactivation of a surviving sibling after removal."
+    }
+  ]
+}
