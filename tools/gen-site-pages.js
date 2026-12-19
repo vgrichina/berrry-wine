@@ -560,7 +560,8 @@ function appPageMd(app, siblings, qa, compat = null, hero = null) {
     L.push(siblings.map(s => `[${s.name}](/apps/${s.id}.html)`).join(' · '));
     L.push('');
   }
-  L.push(`[All programs on the desktop](/apps/) · [How Berrry Wine was built](/story.html)`);
+  const ways = app.game ? '[Other ways to play old Windows games in a browser](/articles/play-old-windows-games-in-your-browser.html) · ' : '';
+  L.push(`[All programs on the desktop](/apps/) · ${ways}[How Berrry Wine was built](/story.html)`);
   L.push('');
   return L.join('\n');
 }

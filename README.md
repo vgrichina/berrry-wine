@@ -54,6 +54,8 @@ The guest is linked into a 10.8 MB kernel image with bounds-checked memory, beca
 
 ## How it is different from v86, 98.js, Webamp and js-dos
 
+Want to play rather than compare code? [How to play old Windows games in your browser: four ways compared](https://berrry.wine/articles/play-old-windows-games-in-your-browser.html) covers Berrry Wine, js-dos, v86 and Boxedwine: which games each runs, download size, phones and saves.
+
 | Project | What it does | Berrry Wine |
 |---|---|---|
 | **[v86](https://copy.sh/v86/)** | Full PC emulator that boots a whole operating system from a disk image | Skips BIOS, kernel and disk: loads the PE file directly, so an app starts from its own files with no Windows image |
