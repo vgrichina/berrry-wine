@@ -6613,6 +6613,7 @@ async function main() {
     // from its engine thread, and waits on them from there.
     wh.process_spawn = (...a) => h.process_spawn(...a);
     wh.process_ctl = (...a) => h.process_ctl(...a);
+    wh.shell_execute = (...a) => h.shell_execute(...a);
     for (const name of profileHostNames) wrapProfileHost(wh, name);
     // Worker API tracing. The decode and the "the return belongs to the call
     // just logged" latch are shared; what stays here is the CLI's own policy —

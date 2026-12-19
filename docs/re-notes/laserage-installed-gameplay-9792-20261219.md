@@ -290,3 +290,76 @@ patch, invented guest file, filesystem setting, cleanup guard retry, worker,
 deployment or DESKTOP_APPS change was made. No remote box was created;
 box ID/state/expiry/stop receipt are all null. Runtime scopes are closed,
 owned native processes/watchers are absent, and `result.json` is written last.
+
+## Preparing-wizard launch routing (9864, 2026-12-19)
+
+The retained 9848 trace identifies its second NE task as **`_ISDEL.EXE`, the
+InstallShield deletion helper**, not the decompressed installer engine.
+Immediately before that task starts, SETUP calls WinExec for
+`C:\WINDOWS\TEMP\_INS5176._MP`. Its retained 594944-byte image has a PE
+header; `setup.exe` and `_isdel.exe` have NE headers. All 76 retained exported
+files (9798957 bytes) pass their recorded SHA-256/size manifest, and the
+registry export is retained. The complete decompressed closure and correct
+`c:\windows\temp\wzse1.tmp` cwd therefore do not establish an engine launch.
+
+The CLI cooperative import constructor forwards `process_spawn` and
+`process_ctl` to the process host, but leaves `shell_execute` bound to the
+generic host callback. That generic callback logs the request and returns 33
+without invoking the CLI process transport. This exactly matches the retained
+WinExec log followed by the deletion helper and the preparing-window wait.
+The authored public routing regression executes these production bindings and
+the existing real CLI transport fixture, substituting only the native fork:
+the baseline produces zero forks where one is required. This is Win98 guest
+process/API compatibility engineering, without a security objective, Wine
+oracle, guest patch, timeout patch or fake completion.
+
+The repair forwards cooperative `shell_execute` to the existing process-host
+callback alongside its process spawn/control imports. It retains actual WinExec
+startup tickets and readiness polling, command/argument/cwd/show handling,
+missing-file and fork errors, capture mode, disabled spawning, state merge and
+cleanup. Nine authored routing cases pass after failing on the baseline, and
+the existing CLI shell/transport regression passes. The new `test-*.js` entry
+is discovered in the unit tier. These are public JavaScript transport tests;
+no new original execution or normal/compatibility guest-API run is claimed.
+
+The required locked full build passes against published `f7fe3225c` plus
+owned files, excluding foreign WIP. Its sampled minimum free disk is
+1506222080 bytes. Both canonical WASM modules remain byte-identical to the
+9856 handoff; the repair changes CLI host routing only.
+
+The fresh original remains **UNRUN**. At 2026-12-19T18:08:29.084Z, free disk was
+1505513472 bytes. The unchanged complete-run reserve is 21422054 bytes
+above the 1500000000-byte floor, leaving a 15908582-byte shortfall.
+That reserve includes the complete 14 MiB output, bounded logs and Git peaks.
+The recipe prearms VFS/registry exports and keeps CPU 500000, 20 million
+batches/600 seconds, native 610/630-second deadlines and weighted locks 2+3.
+It starts a fresh VFS; the existing 76-file closure is its in-place export
+destination, never a seeded installation. The recipe was not invoked and
+created no endpoint or native scope. Existing export bytes are unchanged.
+No cleanup, resource queue, download, guest patch, bound increase or settings
+change was attempted. This capacity blocker prevents a fresh ordinary engine
+launch/installer-advance claim; no completed installation or gameplay is claimed.
+
+Evidence is `scratch/runs/laserage-wizard-wait-9864-20261219/`; `result.json`
+is written last. All eight held UT proof paths, four restore maps/private
+helpers and unrelated WIP are preserved. No worker, deployment, DESKTOP_APPS
+change or remote box; box ID/state/expiry/stop receipt are all null.
+
+The tested repair remains **uncommitted WIP**, not a published fix. At 2026-12-19T18:10:48.335Z, free disk was 1502244864 bytes; even the single-index Git publication reserve (3436531 bytes) was short by 1191667 bytes above the required floor. The canonical index remains unstaged. Own-path patches and the new test are retained in the evidence directory; no commit/pull/push or original run was attempted below its required reserve.
+
+
+## Cooperative ShellExecute publication (9888, 2026-12-19)
+
+Reclaimed the three explicitly released 9864 paths. Reviewed the production
+cooperative import construction and the real CLI ShellExecute/WinExec transport;
+the one-line forwarding repair reaches the existing process-host callback.
+The authored nine-case cooperative regression and neighboring CLI routing
+regression pass again, and the new test is discovered in the unit tier.
+The required locked full build passes using published f7fe3225c plus owned
+source only, excluding foreign WIP. Sampled minimum free disk is 1525350400
+bytes; normal and compatibility modules remain byte-identical to 9864.
+
+This is Windows 98 guest process/API compatibility work without a security
+objective, Wine reference, guest patch or invented child success. The earlier
+9864 remains UNRUN; this task will record its separate original execution below.
+Evidence: scratch/runs/laserage-engine-launch-9888-20261219/.
