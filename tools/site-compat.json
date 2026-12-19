@@ -4346,11 +4346,10 @@
             "mcm"
           ],
           "status": "ingame",
-          "statusDate": "2026-10-13",
-          "works": "Starts, takes a player name (including Backspace), walks through the menus and loads the Stunt Quarry race with rider, terrain and HUD drawn.",
-          "issues": "Loading the race takes about a minute.",
-          "notTested": "Riding the bike during a race has not been checked yet.",
-          "screenshot": "screenshots/compat/motocross-madness.png"
+          "statusDate": "2026-12-19",
+          "works": "Both tracks of the trial load in about ten seconds and ride: the T-rific stunt quarry and the Sky Lane national race, with computer riders, jumps, crashes and the menu to restart or quit.",
+          "notTested": "A complete race to the finish, and network play in the browser, have not been checked.",
+          "screenshot": "screenshots/apps/mcm.png"
         }
       ],
       "year": 1998,

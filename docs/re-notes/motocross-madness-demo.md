@@ -1,5 +1,17 @@
 # Motocross Madness demo
 
+## Desktop release preparation, 2026-12-19
+
+Main 6695cc902 in Chrome (Threads, WebGL, M1, machine loaded): both trial
+tracks reach a ride about 10 s after Start. Fps while riding: Sky Lane
+(National Race) 42, T-rific 47, no frame over 80 ms. Audio output is non-silent, Esc → Quit Event → Exit
+ends the program, and no page error was logged. The default profile selects
+keyboard device 12 (`UI/CONTROL.CTL`): arrows, W/S lean, Z/X stunts. A stunt
+needs the keys held roughly half a second in the air; short taps do nothing.
+The touch pad therefore sends W/S for up/down, with Gas/Brake and Z/X buttons.
+A restart can place the rider elsewhere, so timed input routes do not repeat.
+Evidence: `scratch/runs/20261219-mcm-release/`.
+
 ## Recovered original race and moving steering, 2026-12-19
 
 [Worker 9184](mcm-recovered-original-race-9184-20261219.md) recovered all 311
