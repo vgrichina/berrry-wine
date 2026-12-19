@@ -15895,15 +15895,46 @@
       (then (call $win16_global_free (call $win16_index_to_sel (local.get $index))))))
 
   (func $win16_DeleteDC
-    (local $h i32)
-    (local.set $h (call $win16_h32 (call $win16_arg16 (i32.const 0))))
+    (local $h i32) (local $deleted i32)
+    (local.set $h (call $win16_metafile_h32 (call $win16_arg16 (i32.const 0))))
+    ;; Recording contexts own a stream and must go through CloseMetaFile.
+    (if (call $win16_metafile_stream (local.get $h))
+      (then (call $crash_unimplemented (i32.const 0))))
     (call $win16_call32_begin (i32.const 1))
     (call $handle_DeleteDC (local.get $h)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $win16_call32_end)
-    (call $win16_h16_forget (local.get $h))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (local.set $deleted (i32.load (global.get $reg_base)))
+    (if (local.get $deleted) (then (call $win16_h16_forget (local.get $h))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $deleted))
     (call $win16_api_return (i32.const 2)))
+
+  ;; GDI.53 CreateDC(driver, device, output, initData): four FAR pointers,
+  ;; Pascal order, 16 argument bytes. The display backend owns the shared
+  ;; screen bitmap; each call owns an independent DC, released by DeleteDC.
+  ;; Never route an unrecognized driver to CreateDCA's printer fallback.
+  (func $win16_CreateDC
+    (local $driver i32) (local $device i32) (local $output i32) (local $init i32)
+    (local $p i32) (local $h i32)
+    (local.set $driver (call $win16_arg32 (i32.const 6)))
+    (local.set $device (call $win16_arg32 (i32.const 4)))
+    (local.set $output (call $win16_arg32 (i32.const 2)))
+    (local.set $init (call $win16_arg32 (i32.const 0)))
+    (block $failed
+      (local.set $p (call $win16_reg_string (local.get $driver)))
+      (br_if $failed (i32.eqz (local.get $p)))
+      (br_if $failed (i32.eqz (call $gl8 (local.get $p))))
+      (if (i32.eqz (call $win16_reg_span (local.get $driver) (i32.const 8) (i32.const 0)))
+        (then (call $crash_unimplemented (i32.const 0))))
+      (if (i32.eqz (call $gdi_driver_is_display (local.get $p)))
+        (then (call $crash_unimplemented (i32.const 0))))
+      ;; Only the primary display/default configuration is implemented here.
+      ;; Other Win16 device/port/initData forms remain explicit API blockers.
+      (if (i32.or (local.get $device) (i32.or (local.get $output) (local.get $init)))
+        (then (call $crash_unimplemented (i32.const 0))))
+      (local.set $h (call $host_alloc_screen_dc)))
+    (i32.store (global.get $reg_base) (call $win16_h16 (local.get $h)))
+    (call $win16_api_return (i32.const 16)))
 
   ;; GDI.52 CreateCompatibleDC(hDC), GDI.153 CreateIC(driver, device, output,
   ;; initData). An information context answers device questions without being
@@ -18262,6 +18293,8 @@
       (then (call $win16_CreateCompatibleBitmap) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 52))
       (then (call $win16_CreateCompatibleDC) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 53))
+      (then (call $win16_CreateDC) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 61))
       (then (call $win16_CreatePen) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 62))

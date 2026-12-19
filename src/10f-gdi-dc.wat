@@ -1157,7 +1157,10 @@
           (br $fill)))))
     (if (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 1)))
       (then (return (i32.const 0))))
-    (drop (call $gdi_dc_select_owned_object (local.get $hdc) (local.get $bitmap)))
+    ;; A device surface is shared by screen DCs, unlike an application bitmap
+    ;; selected into one memory DC. Bind it without the public selection rule.
+    (drop (call $gdi_dc_set_field (local.get $hdc) (i32.const 84)
+      (local.get $bitmap) (i32.const 0x30007)))
     ;; Headless printer DCs have no renderer to attach to; canonical storage is
     ;; still valid and text can use its presentation cache.
     (drop (call $host_gdi_surface_attach (local.get $bitmap) (i32.const -1)))
