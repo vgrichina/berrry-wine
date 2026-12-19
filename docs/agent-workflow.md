@@ -128,6 +128,18 @@ Preserve that run's inventory, recovery map and helper. Recovery verifies the
 original hash and restores the original per-path metadata; allow enough free
 space for the private copy above the disk floor.
 
+On 2026-12-19, task 9112 consolidated additional closed proofs, source-read
+ledgers and logs. Preserve `scratch/runs/fps-headroom-9112-20261219/` and its
+maps, inventories, helpers and archives. For an anchor or target listed in
+`sharing-inventory.json`, restore a private copy before editing with
+`node scratch/runs/fps-headroom-9112-20261219/recover-private-copy.cjs /absolute/selected/path`.
+For a compressed original listed in `archive-map.jsonl`, restore its historical
+path before using its recipe with
+`node scratch/runs/fps-headroom-9112-20261219/recover.cjs /absolute/original/path`.
+Both helpers verify the recorded bytes and restore permissions, owner and
+timestamps; recovery needs the full file size plus 1 MiB above the 1.5 GB floor.
+The run's README records the exact storage and recovery rules.
+
 Closed snapshot artifacts archived by headroom task 8808 are restored before
 using their original recipes with:
 
