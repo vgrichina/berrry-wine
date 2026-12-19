@@ -191,11 +191,11 @@ const UNIONS = {
     bySite: {
       // Win16 SelectObject recording validates type 1|2 before the shared style,
       // then branches explicitly on type == 1 to copy the pen or brush data.
-      '09e-win16-api.wat:16562': 'GdiPenBrush',
-      '09e-win16-api.wat:16576': 'GdiPen',
-      '09e-win16-api.wat:16577': 'GdiPen',
-      '09e-win16-api.wat:16579': 'GdiBrush',
-      '09e-win16-api.wat:16580': 'GdiBrush',
+      '09e-win16-api.wat:16564': 'GdiPenBrush',
+      '09e-win16-api.wat:16578': 'GdiPen',
+      '09e-win16-api.wat:16579': 'GdiPen',
+      '09e-win16-api.wat:16581': 'GdiBrush',
+      '09e-win16-api.wat:16582': 'GdiBrush',
       // $gdi_object_delete_full (10e:2576) — the union's own dispatch. Each arm
       // is guarded by an explicit `+4 == N` and frees a different +24.
       '10e-gdi-metafile.wat:2854': 'GdiBitmap',    // bits,        under `type == 3`

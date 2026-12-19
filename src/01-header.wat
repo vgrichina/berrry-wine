@@ -378,8 +378,8 @@
   ;; mci_open_w(device_type_or_wa, element_name_wa, flags) → opaque host device id
   (import "host" "mci_command" (func $host_mci_command (param i32 i32 i32 i32) (result i32)))
   ;; mci_command(host_id, command, flags, params_wa) → MCIERR_*
-  (import "host" "mci_string" (func $host_mci_string (param i32 i32 i32) (result i32)))
-  ;; mci_string(cmd_wa, retbuf_wa, retlen) → MCIERR_*
+  (import "host" "mci_string" (func $host_mci_string (param i32 i32 i32 i32) (result i32)))
+  ;; mci_string(cmd_wa, retbuf_wa, retlen, callback_hwnd) → MCIERR_*
   (import "host" "mci_get_device_id" (func $host_mci_get_device_id (param i32) (result i32)))
   ;; mci_get_device_id(name_wa) → host device id for an mciSendStringA alias, or 0
   (import "host" "midi_num_devs" (func $host_midi_num_devs (result i32)))
@@ -965,6 +965,7 @@
   (data (region.addr $WIN16_MMSYSTEM_NAMES 0)
     "\0cSNDPLAYSOUND\02\00"
     "\0eMCISENDCOMMAND\bd\02"
+    "\0dMCISENDSTRING\be\02"
     "\11MCIGETERRORSTRING\c2\02"
     "\11MIDIOUTGETNUMDEVS\c9\00"
     "\11WAVEOUTGETNUMDEVS\91\01"

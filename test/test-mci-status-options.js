@@ -98,7 +98,7 @@ for (const alias of ['length', 'position', 'mode', 'song', 'length mode', 'track
     assert.strictEqual(command(`close ${quoted}`), 0);
   }
   assert.strictEqual(host.mci_get_device_id(write(alias)), 0, 'close removes alias');
-  assert.strictEqual(command(`status ${id} mode`), 0x106, 'closed numeric device is invalid');
+  assert.strictEqual(command(`status ${id} mode`), 0x101, 'closed numeric device is invalid');
 }
 assert.deepStrictEqual(vfs.files.get(vfs._resolvePath('music one!take.mid')).data, midi);
 assert.strictEqual(ctx._mci.devices.size, 0, 'no devices retained');

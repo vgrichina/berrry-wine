@@ -10422,6 +10422,8 @@
       (then (call $win16_UnregisterClass) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 107))
       (then (call $win16_DefWindowProc) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 334))
+      (then (call $win16_GetQueueStatus) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 451))
       (then (call $win16_TranslateMDISysAccel) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 445))
@@ -19818,6 +19820,66 @@
           (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $win16_api_return (i32.const 8))
         (return (i32.const 1))))
+    ;; 702 DWORD FAR PASCAL mciSendString(LPCSTR, LPSTR, UINT, HWND).
+    ;; Nearest the far return: callback, length, output off/sel, command off/sel.
+    ;; Use the shared parser directly: no Win32 scratch frame or stdcall park.
+    (if (i32.eq (local.get $ordinal) (i32.const 702))
+      (then
+        (local.set $name (call $win16_far_to_guest
+          (call $win16_arg16 (i32.const 5)) (call $win16_arg16 (i32.const 4))))
+        (if (i32.eqz (call $win16_arg16 (i32.const 5)))
+          (then (local.set $name (i32.const 0))))
+        (local.set $p1 (call $win16_far_to_guest
+          (call $win16_arg16 (i32.const 3)) (call $win16_arg16 (i32.const 2))))
+        (if (i32.eqz (call $win16_arg16 (i32.const 3)))
+          (then (local.set $p1 (i32.const 0))))
+        ;; Stage a full WORD-sized answer so the Win16 boundary can report
+        ;; MCIERR_PARAM_OVERFLOW rather than silently accepting truncation.
+        ;; This allocation belongs to this invocation, including retry paths.
+        (local.set $mci_field (call $win16_arg16 (i32.const 1)))
+        (if (i32.and (i32.ne (local.get $p1) (i32.const 0))
+                     (i32.ne (local.get $mci_field) (i32.const 0)))
+          (then
+            (local.set $mci_params (call $heap_alloc (i32.const 65536)))
+            (if (i32.eqz (local.get $mci_params))
+              (then
+                (i32.store offset=0 (global.get $reg_base) (i32.const 264))
+                (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+                (call $win16_api_return (i32.const 12))
+                (return (i32.const 1))))))
+        (local.set $p2 (call $mci_send_string (local.get $name) (local.get $mci_params)
+          (i32.const 65536) (i32.const 0)
+          (call $win16_h32 (call $win16_arg16 (i32.const 0)))))
+        (if (local.get $mci_params)
+          (then
+            (if (i32.ne (local.get $p2) (global.get $MCIAVI_PARKED))
+              (then
+                (local.set $mci_ptr (call $guest_strlen (local.get $mci_params)))
+                (if (i32.ge_u (local.get $mci_ptr) (local.get $mci_field))
+                  (then
+                    (local.set $mci_ptr (i32.sub (local.get $mci_field) (i32.const 1)))
+                    (if (i32.eqz (local.get $p2))
+                      (then (local.set $p2 (i32.const 268))))))
+                (call $guest_memmove (local.get $p1) (local.get $mci_params) (local.get $mci_ptr))
+                (call $gs8 (i32.add (local.get $p1) (local.get $mci_ptr)) (i32.const 0))))
+            (call $heap_free (local.get $mci_params))))
+        (if (i32.eq (local.get $p2) (global.get $MCIAVI_PARKED))
+          (then
+            ;; Retry this very far thunk with its Pascal frame intact. Both
+            ;; host services only clear the yield; neither owns a guest return.
+            (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
+            (global.set $eip (i32.add (global.get $seg_base_cs) (global.get $win16_cur_thunk_off)))
+            (global.set $yield_reason (select (i32.const 12) (i32.const 14)
+              (call $host_fs_read_pending)))
+            (global.set $yield_flag (i32.const 1))
+            (global.set $steps (i32.const 0))
+            (return (i32.const 1))))
+        (i32.store offset=8 (global.get $reg_base)
+          (i32.shr_u (local.get $p2) (i32.const 16)))
+        (i32.store offset=0 (global.get $reg_base)
+          (i32.and (local.get $p2) (i32.const 0xFFFF)))
+        (call $win16_api_return (i32.const 12))
+        (return (i32.const 1))))
     ;; 701 mciSendCommand(wDeviceID, wMessage, dwParam1, dwParam2). The two
     ;; dwParams are the same dwords on both sides, and dwParam2 is usually a
     ;; pointer to an MCI parameter block — a far pointer here, flat there.
@@ -20630,6 +20692,12 @@
     (i32.const 0))
 
   (func $win16_builtin_by_name (param $module i32) (param $name i32) (result i32)
+    (local $ordinal i32)
+    (if (i32.eq (local.get $module) (i32.const 7))
+      (then
+        (local.set $ordinal (call $win16_mmsystem_ordinal (local.get $name)))
+        (if (local.get $ordinal)
+          (then (return (call $win16_mmsystem (local.get $ordinal)))))))
     (if (i32.eq (local.get $module) (i32.const 6))
       (then
         (if (call $win16_pstr_eq (local.get $name) (global.get $WIN16_NAME_SHELLABOUT))
@@ -21318,3 +21386,16 @@
       (call $win16_local_identity (i32.const 6) (i32.const 1))
       (return))
     (call $win16_local_identity (i32.const 6) (i32.const 0)))
+
+  ;; USER.334 GetQueueStatus(UINT flags) -> DWORD in DX:AX, two Pascal bytes.
+  ;; Shares the Win32 queue's classification, newness and input probe. No dequeue.
+  (func $win16_GetQueueStatus
+    (local $mask i32) (local $status i32)
+    (local.set $mask (call $win16_arg16 (i32.const 0)))
+    (call $input_idle_queue_created)
+    (call $msgwait_probe_input)
+    (local.set $status (call $user_queue_status (local.get $mask)))
+    (drop (call $user_queue_check_new (local.get $mask)))
+    (i32.store (global.get $reg_base) (i32.and (local.get $status) (i32.const 0xFFFF)))
+    (i32.store offset=8 (global.get $reg_base) (i32.shr_u (local.get $status) (i32.const 16)))
+    (call $win16_api_return (i32.const 2)))
