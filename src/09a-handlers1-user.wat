@@ -2876,15 +2876,25 @@
   ;; Creates modal dialog, sends WM_INITDIALOG, enters message loop, returns EndDialog result
   ;; Make a modal dialog visible: the WS_VISIBLE bit and the host window.
   (func $dlg_show_now (param $hwnd i32)
+    (local $was_visible i32)
     (global.set $dlg_show_pending (i32.const 0))
     (if (i32.eqz (call $wnd_table_get (local.get $hwnd))) (then (return)))
+    (local.set $was_visible (i32.ne (i32.const 0)
+      (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))))
     (drop (call $wnd_set_style (local.get $hwnd)
       (i32.or (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))))
     (drop (call $host_show_window (local.get $hwnd) (i32.const 1)))
     ;; USER's ShowWindow(SW_SHOWNORMAL) here also activates the dialog. Since
     ;; aba07804c the caption painter reads accepted foreground, not z-order,
     ;; so a dialog shown without this stayed inactive (grey title bar).
-    (call $show_window_activate_top_level (local.get $hwnd) (i32.const 1)))
+    (call $show_window_activate_top_level (local.get $hwnd) (i32.const 1))
+    ;; Appearing exposes the whole client area at its size NOW. The update
+    ;; region still held the template's: SimCity 2000's newspaper grows to
+    ;; 640x400 in WM_INITDIALOG and painted only the part that fitted before.
+    (if (i32.eqz (local.get $was_visible))
+      (then
+        (call $nc_flags_set (local.get $hwnd) (i32.const 2))
+        (call $paint_flag_set_inv (local.get $hwnd)))))
 
   (func $handle_DialogBoxParamA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $hwnd i32) (local $init_param i32)

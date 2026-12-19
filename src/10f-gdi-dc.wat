@@ -2493,7 +2493,12 @@
 
   (func $gdi_line_descriptor_supported (param $desc i32) (result i32)
     (local $style i32) (local $width i32) (local $unit_mapping i32)
-    (if (i32.and (i32.ne (i32.load offset=16 (local.get $desc)) (i32.const 16))
+    ;; 8 bpp goes through $gdi_raster_write's nearest palette index, as fills do.
+    ;; Without it a 256-color desktop drew no thin line: caption buttons had
+    ;; no X (SimCity 2000).
+    (if (i32.and
+          (i32.and (i32.ne (i32.load offset=16 (local.get $desc)) (i32.const 8))
+            (i32.ne (i32.load offset=16 (local.get $desc)) (i32.const 16)))
           (i32.and
             (i32.ne (i32.load offset=16 (local.get $desc)) (i32.const 24))
             (i32.ne (i32.load offset=16 (local.get $desc)) (i32.const 32))))

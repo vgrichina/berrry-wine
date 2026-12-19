@@ -83,6 +83,16 @@ const extraWat = String.raw`
   (func (export "tmmc_frame_right") (param $frame i32) (result i32)
     (call $host_get_window_rect (local.get $frame) (global.get $WINDOW_RECT_SCRATCH))
     (i32.load offset=8 (global.get $WINDOW_RECT_SCRATCH)))
+  ;; Is a pixel of the window's frame inside its non-client clip?
+  (func (export "tmmc_nc_visible") (param $hwnd i32) (param $x i32) (param $y i32) (result i32)
+    (local $hdc i32) (local $wh i32) (local $in i32)
+    (local.set $wh (call $ctrl_get_wh_packed (local.get $hwnd)))
+    (local.set $hdc (call $host_alloc_window_dc (local.get $hwnd) (i32.const 2)))
+    (call $dc_apply_nc_clip (local.get $hdc) (local.get $hwnd)
+      (i32.and (local.get $wh) (i32.const 0xFFFF)) (i32.shr_u (local.get $wh) (i32.const 16)))
+    (local.set $in (call $gdi_dc_clip_point_visible (local.get $hdc) (local.get $x) (local.get $y)))
+    (drop (call $host_release_dc (local.get $hdc)))
+    (local.get $in))
   (func (export "tmmc_hit") (param $frame i32) (param $x i32) (param $y i32) (result i32)
     (call $menu_hittest_mdi_buttons (local.get $frame) (local.get $x) (local.get $y)))
 `;
@@ -108,7 +118,10 @@ const wh = v => [v & 0xFFFF, v >>> 16];
   assert(inset[0] > 0 && inset[1] > inset[0], `the restored child has a frame and caption (${inset})`);
   assert.strictEqual(e.tmmc_max_child(frame), 0, 'no maximized child yet');
 
+  assert.strictEqual(e.tmmc_nc_visible(child, 20, 10), 1, 'a restored child paints its caption');
   assert.strictEqual(e.tmmc_maximize(child), 1);
+  assert.strictEqual(e.tmmc_nc_visible(child, 20, 10), 0,
+    'a maximized child cannot paint its caption over the frame (its menu bar)');
   const [x, y] = xy(e.tmmc_xy(child) >>> 0);
   assert.deepStrictEqual([x, y], [-inset[0], -inset[1]],
     'the maximized child sits with its caption and border outside the MDICLIENT');
