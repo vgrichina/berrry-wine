@@ -75,6 +75,7 @@
   "lib/com-interface-runtime.js#pending": "com",
   "lib/com-interface-runtime.js#idle": "transient",
   "lib/guest-thread-host.js#_restoreWaveOffers": "transient",
+  "lib/guest-thread-host.js#birthIdentities": "derived",
   "lib/guest-thread-host.js#policy": "transient",
   "lib/thread-send-waits.js#rows": "threads",
   "lib/thread-send-waits.js#_flight": "transient",
