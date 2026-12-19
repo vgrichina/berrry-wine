@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "0f6891666d7da1e3485ab933ea197e04c09aababb476c66d63e44cb29d76a1d7",
+      "sha256": "4b288e673dd6ded898deffc642ad7637f62a5f9682f94d9bbcf20933188fa512",
+      "reason": "Review 20261218 (caesar3-touch): caesar3_demo's touch preset becomes scroll:'edge' (an arrow pad that holds the cursor on a side), and mouseStrategyTouch maps that option to dpad style 'edge'. Data only; no callback, scheduler or lifetime change. Covered by test/test-touch-controls.js."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "3481cf88c2041d5f19315d8249ed9c80c46058725d94487a854cb0b82eeb90e2",
+      "sha256": "a6cbb320adf014d23524c0b5097b1d4376098b32b7e91c7d87b31d26377c4e09",
+      "reason": "Review 20261218 (caesar3-touch): adds guestScreenBounds and holdCursorAtEdge, plain synchronous methods that compute a point and call handleMouseMove, which gains a motion.guest flag for a point already in guest pixels. No new guest call, callback producer, timer or retained guest context. Covered by test/test-touch-edge-release.js."
+    }
+  ]
+}

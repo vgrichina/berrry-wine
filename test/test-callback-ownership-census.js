@@ -3,7 +3,7 @@
 // Source-only mutation tests. No wasm compilation, guest execution or model
 // token simulation: these establish inventory enforcement, not jump safety.
 const assert = require('assert');
-const { sourceFiles, scanWat, scanSources, check, checkNonlocalAPIs, loadReviews, chainReviews } = require('../tools/callback-ownership-census');
+const { sourceFiles, scanWat, scanSources, check, checkNonlocalAPIs, loadReviews, chainReviews, reviewOrder } = require('../tools/callback-ownership-census');
 const source = `(func $entry (export "inject") (global.set $eip (local.get $callback)))`;
 const sources = [{ file: 'src/fixture.wat', src: source }];
 const entries = scanSources(sources);
@@ -13,6 +13,9 @@ assert.deepStrictEqual(check(entries, baseline), []);
 // A feature can retain new producers in its own review without absorbing
 // another owner's base census. Every shape/hash check still applies.
 const additionStep = { version: 1, revisions: [], additions: baseline.entries };
+// Timestamped review names run last, in time order.
+assert.deepStrictEqual(['20261220T000000Z-b.json', '~~.json', '20261219T031000Z-c.json', '20261213-a.json'].sort(reviewOrder),
+  ['20261213-a.json', '~~.json', '20261219T031000Z-c.json', '20261220T000000Z-b.json']);
 const additionReview = chainReviews({ version: 1, revisions: [] }, [additionStep]);
 assert.deepStrictEqual(check(entries, { version: 1, entries: [] }, additionReview), []);
 assert(check([{ ...entries[0], writes: 2 }], { version: 1, entries: [] }, additionReview)

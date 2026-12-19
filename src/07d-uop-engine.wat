@@ -414,7 +414,9 @@
   ;;       each, 161 PALETTE32 / 162 PALETTECOUNTED (07e
   ;;       $uc_mark_palette_edges; branch clock only, not with M2 or
   ;;       aggressive stack; docs/design/uop-optimizer-pipeline.md 10.16)
-  (global $uop_opt2 (mut i32) (i32.const 0x19))
+  ;;   0x40 GROW: a worker whose arena keeps evicting moves to a bigger one cut
+  ;;       from its own threaded-code cache ($uop_grow_try; section 58)
+  (global $uop_opt2 (mut i32) (i32.const 0x59))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under
   ;; 0x2 would skip it, so every program and verdict of this instance goes.
@@ -6246,8 +6248,52 @@
                                         (i32.mul (global.get $UOP_RANGES_MAX) (i32.const 12))))
     (global.set $uop_starts_off (i32.add (global.get $uop_cwmap_off) (global.get $UOP_CWMAP_BYTES)))
     (call $uop_flush_all))
+
+  ;; GROW ($uop_opt2 0x40, docs/uop-tier-design.md section 58). A worker's
+  ;; slot holds 116KB of programs. A worker with a bigger working set (Storm's
+  ;; MPQ decoder in Diablo II: 350KB) evicts each program before it is next
+  ;; needed and compiles the set again on every lap, while most of its 768KB
+  ;; $THREAD_CACHE_BASE partition stays empty: the tier runs its loops. So a
+  ;; worker seen churning takes the top $UOP_GROW_BYTES of that partition for
+  ;; its arena, once, if the threaded code there now is clear of it. Both
+  ;; belong to this instance alone, and $init_thread sets both afresh.
+  (global $UOP_GROW_BYTES i32 (i32.const 0x00080000))
+  (global $uop_grow_evicts i32 (i32.const 64))   ;; evictions since a flush-all that count as churning
+  (func $uop_grown (result i32)
+    (i32.lt_u (i32.sub (global.get $uop_arena) (global.get $THREAD_CACHE_BASE))
+              (global.get $THREAD_CACHE_BASE_SIZE)))
+  (func $uop_grow_try
+    (local $at i32)
+    (if (i32.lt_u (global.get $uop_strike_ev) (global.get $uop_grow_evicts)) (then (return)))
+    (if (i32.eqz (i32.and (global.get $uop_opt2) (i32.const 0x40))) (then (return)))
+    ;; a worker on its own slot
+    (if (i32.ge_u (i32.sub (global.get $uop_arena) (global.get $UOP_THREAD_ARENAS)) (global.get $UOP_THREAD_ARENAS_SIZE))
+      (then (return)))
+    ;; spilled: $THREAD_END is the spill slot's, and the partition is in use
+    (if (global.get $spill_active) (then (return)))
+    (local.set $at (i32.sub (global.get $THREAD_END) (global.get $UOP_GROW_BYTES)))
+    (if (i32.gt_u (i32.add (global.get $thread_alloc) (i32.const 0x10000)) (local.get $at)) (then (return)))
+    (global.set $THREAD_END (local.get $at))
+    (call $uop_set_arena (local.get $at) (global.get $UOP_GROW_BYTES)))
+  ;; The bit went off: back to the slot, and the cache gets its end back.
+  (func $uop_grow_end
+    (local $end i32)
+    (if (i32.or (i32.eqz (call $uop_grown))
+                (i32.ne (i32.and (global.get $uop_opt2) (i32.const 0x40)) (i32.const 0))) (then (return)))
+    (local.set $end (i32.add (global.get $uop_arena) (global.get $UOP_GROW_BYTES)))
+    (if (global.get $spill_active)
+      (then (global.set $spill_saved_end (local.get $end)))
+      (else (global.set $THREAD_END (local.get $end))))
+    (call $uop_set_arena
+      (i32.add (global.get $UOP_THREAD_ARENAS)
+        (i32.mul (i32.div_u (i32.sub (i32.sub (global.get $THREAD_BASE) (global.get $THREAD_CACHE_BASE))
+                                     (global.get $THREAD_CACHE_MAIN_BYTES))
+                            (global.get $THREAD_CACHE_STRIDE))
+                 (global.get $UOP_THREAD_ARENA_STRIDE)))
+      (global.get $UOP_THREAD_ARENA_STRIDE)))
+
   ;; A1: the main instance's arena for mask bit 0x8000. A worker's arena is
-  ;; its tid slot and never changes. Answers whether it switched (the switch
+  ;; its tid slot, or the one it grew into, whatever the bit says. Answers whether it switched (the switch
   ;; flushes everything, as $uop_set_arena does).
   (func $uop_arena_pick (param $mask i32) (result i32)
     (local $want i32)
@@ -7026,6 +7072,7 @@
     (memory.fill (global.get $UOP_FOLD_WRITTEN) (i32.const 0) (i32.const 256))
     (memory.fill (global.get $UOP_FOLD_PAGES) (i32.const 0) (i32.const 512))
     (drop (call $uop_arena_pick (global.get $uop_opt)))
+    (call $uop_grow_end)
     (call $uop_flush_all)
     (memory.fill (global.get $UOP_HOT) (i32.const 0) (global.get $UOP_HOT_SIZE))
     (if (global.get $uwc_on) (then (memory.fill (call $uwc_base) (i32.const 0) (i32.const 0x2400))))

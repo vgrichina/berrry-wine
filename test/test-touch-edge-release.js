@@ -50,15 +50,21 @@ const renderer = {
   windows: {}, _mouseX: 0, _mouseY: 0,
   _exclusivePresentationViewport: { nativeX: 0, nativeY: 0, nativeW: 576, nativeH: 432 },
   _unmapExclusiveInputPoint: (x, y) => ({ x: x * SCALE, y: y * SCALE }),
+  _mapExclusiveInputPoint: (x, y) => ({
+    x: Math.min(Math.max(toGuest(x), 0), 575), y: Math.min(Math.max(toGuest(y), 0), 431) }),
   wantsRelativeMouse: () => false,
   handleMouseMove(x, y, opts) {
-    this._mouseX = toGuest(x); this._mouseY = toGuest(y);
+    const guest = !!(opts && opts.guest);
+    this._mouseX = guest ? x : toGuest(x); this._mouseY = guest ? y : toGuest(y);
     events.push(['move', this._mouseX, this._mouseY, !!(opts && opts.teleport)]);
   },
   handleMouseDown: (x, y, b) => events.push(['down', toGuest(x), toGuest(y), b]),
   handleMouseUp: (x, y, b) => events.push(['up', toGuest(x), toGuest(y), b]),
   handleMenuHover() {},
 };
+class RealRenderer {}
+require('../lib/renderer-input').installInputHandlers(RealRenderer);
+renderer.guestScreenBounds = RealRenderer.prototype.guestScreenBounds;
 const runningApps = [{ name: 'starcraft_shareware', mobileTouch: 'direct',
   touchControls: { edgeInset: 8 }, wine: { running: true } }];
 const timers = new Map(); let timerId = 0;
@@ -168,3 +174,113 @@ assert.strictEqual(timers.size,0,'blur cancels deferred release');
 assert.deepStrictEqual(events.filter(e=>e[0]==='down'||e[0]==='up'),[['down',20,30,0],['up',20,30,0]]);
 for(const fn of listeners.get('blur')||[])fn();
 assert.strictEqual(events.filter(e=>e[0]==='up').length,1,'cleanup is idempotent');
+
+// Holding a finger at a side scrolls: the cursor goes to the LAST pixel, which
+// is what these games test, and stays there until the finger lifts. The
+// picture is inset in the canvas here, 576x432 shown 1:1 at (32, 24), so there
+// are black bars on all four sides.
+{
+  runningApps[0].mobileTouch = 'direct';
+  runningApps[0].touchControls = { edgeInset: 8 };
+  renderer.getPresentedRectClient = () => ({ x: 32, y: 24, w: 576, h: 432 });
+  renderer._mapExclusiveInputPoint = (x, y) => ({
+    x: Math.min(Math.max(Math.floor(x) - 32, 0), 575),
+    y: Math.min(Math.max(Math.floor(y) - 24, 0), 431) });
+  renderer.handleMouseMove = function(x, y, opts) {
+    const p = opts && opts.guest ? { x, y } : this._mapExclusiveInputPoint(x, y);
+    this._mouseX = p.x; this._mouseY = p.y;
+    events.push(['move', p.x, p.y]);
+  };
+  const fire = (type, touches, changed) => (listeners.get(type) || []).at(-1)(tev(touches, changed));
+  const buttons = () => events.filter(e => e[0] !== 'move');
+  const at = () => [renderer._mouseX, renderer._mouseY];
+  const runTimers = () => { const all = [...timers.values()]; timers.clear(); all.forEach(fn => fn()); };
+  let id = 100;
+  const press = (x, y) => { timers.clear(); events.length = 0; const t = finger(++id, x, y);
+    touchStart(tev([t], [t])); return t; };
+  const lift = t => fire('touchend', [], [t]);
+
+  for (const [name, x, y, hold, after] of [
+    ['right bar', 625, 200, [575, 176], [567, 176]],
+    ['left bar', 5, 200, [0, 176], [8, 176]],
+    ['bottom bar', 300, 470, [268, 431], [268, 423]],
+    ['top bar', 300, 5, [268, 0], [268, 8]],
+    ['corner bar', 625, 470, [575, 431], [567, 423]],
+  ]) {
+    const t = press(x, y);
+    assert.deepStrictEqual(at(), hold, name + ' holds the cursor on the last pixel at once');
+    assert.strictEqual(timers.size, 0, name + ' arms no right click');
+    lift(t);
+    assert.deepStrictEqual(at(), after, name + ' stops scrolling on release');
+    assert.deepStrictEqual(buttons(), [], name + ' never presses a button');
+  }
+
+  // Sliding from a bar over the picture is still only a cursor.
+  let t = press(625, 200);
+  fire('touchmove', [finger(id, 320, 240)], [finger(id, 320, 240)]);
+  assert.deepStrictEqual(at(), [288, 216]);
+  lift(finger(id, 320, 240));
+  assert.deepStrictEqual(buttons(), [], 'a slide out of a bar is not a drag or a click');
+
+  // On the picture's own side: a tap clicks where it landed, a hold scrolls.
+  t = press(600, 200);
+  lift(t);
+  assert.deepStrictEqual(buttons(), [['down', toGuest(600), toGuest(200), 0], ['up', toGuest(600), toGuest(200), 0]],
+    'a tap near a side is still a click');
+  t = press(600, 200);
+  assert.deepStrictEqual(at(), [568, 176], 'nothing moves to the side until the hold is certain');
+  runTimers();
+  assert.deepStrictEqual(at(), [575, 176], 'the hold reaches the last pixel');
+  lift(t);
+  assert.deepStrictEqual(at(), [567, 176]);
+  assert.deepStrictEqual(buttons(), [], 'and is neither a right click nor a click');
+  t = press(600, 200);
+  fire('touchmove', [finger(id, 560, 200)], [finger(id, 560, 200)]);
+  assert.deepStrictEqual(buttons().map(e => e[0]), ['down'], 'a finger that moves at once still drags');
+  lift(finger(id, 560, 200));
+
+  // Away from the sides the hold is still the right click.
+  t = press(320, 240);
+  runTimers();
+  assert.deepStrictEqual(buttons().map(e => [e[0], e[3]]), [['down', 2], ['up', 2]]);
+  lift(t);
+
+  // A pinch and a cancel both end the scroll.
+  t = press(5, 200);
+  touchStart(tev([t, finger(900, 320, 240)], [finger(900, 320, 240)]));
+  assert.deepStrictEqual(at(), [8, 176], 'a second finger takes the hold over');
+  fire('touchend', [], [t, finger(900, 320, 240)]);
+  t = press(5, 200);
+  fire('touchcancel', [], [t]);
+  assert.deepStrictEqual(at(), [8, 176], 'a cancelled hold does not keep scrolling');
+
+  // Games that did not ask for it keep the bars as they were.
+  runningApps[0].touchControls = {};
+  t = press(625, 200);
+  runTimers();
+  assert.deepStrictEqual(buttons().map(e => e[3]), [2, 2], 'no edgeInset, no edge hold');
+  lift(t);
+}
+console.log('PASS  a finger held at a side or in the black bars scrolls, and only that');
+
+// The renderer's half: sides are those of the whole game screen even when Fill
+// shows a crop of it, and letting go returns the cursor.
+{
+  const r = new RealRenderer();
+  const moves = [];
+  r._exclusivePresentationViewport = { nativeX: 100, nativeY: 0, nativeW: 600, nativeH: 600,
+    cropX: 100, cropY: 0, cropBase: { x: 0, y: 0, w: 800, h: 600 } };
+  r.handleMouseMove = function(x, y, opts) {
+    assert(opts.guest && opts.teleport);
+    this._mouseX = x; this._mouseY = y; moves.push([x, y]);
+  };
+  r._mouseX = 300; r._mouseY = 200;
+  r.holdCursorAtEdge(1, 0); r.holdCursorAtEdge(1, -1); r.holdCursorAtEdge(-1, 0); r.holdCursorAtEdge(0, 1);
+  r.holdCursorAtEdge(0, 0);
+  assert.deepStrictEqual(moves, [[799, 300], [799, 0], [0, 300], [400, 599], [300, 200]]);
+  r.holdCursorAtEdge(1, 0);
+  r._mouseX = 50; r._mouseY = 60;
+  r.holdCursorAtEdge(0, 0);
+  assert.deepStrictEqual([r._mouseX, r._mouseY], [50, 60], 'a cursor moved meanwhile is left alone');
+}
+console.log('PASS  the edge pad holds and returns the guest cursor');

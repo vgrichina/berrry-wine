@@ -406,7 +406,9 @@
     (owner "07d-uop-engine.wat:$UOP_ARENA"))
   ;; Worker N (1..15) gets 0x40000 at (N-1)*0x40000 -- the same split as
   ;; $THREAD_CACHE_BASE, and paid for by it (see there): a worker runs the one
-  ;; routine it was spawned for, so a quarter of the main arena is plenty.
+  ;; routine it was spawned for, so a quarter of the main arena is plenty
+  ;; for most; one that outgrows it moves into its own $THREAD_CACHE_BASE
+  ;; partition (07d $uop_grow_try).
   (region.declare $UOP_THREAD_ARENAS (size 0x003C0000) (align 0x00001000)
     (stride 0x40000 (count 15))
     (owner "07d-uop-engine.wat:$UOP_THREAD_ARENAS"))

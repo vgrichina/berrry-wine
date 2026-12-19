@@ -234,9 +234,16 @@ function chainReviews(base, steps, census = {entries: []}) {
   }
   return result;
 }
+// Name a new review YYYYMMDDTHHMMSSZ-what.json (UTC). Those run in time order,
+// after all the older names, which had to sort past one another and ended at a
+// full 255 bytes of '~'.
+function reviewOrder(a, b) {
+  const dated = n => /^\d{8}T\d{6}Z-/.test(n) ? 1 : 0;
+  return dated(a) - dated(b) || (a < b ? -1 : a > b ? 1 : 0);
+}
 function loadReviews() {
   const directory = path.join(__dirname, 'callback-ownership-reviews');
-  const steps = fs.existsSync(directory) ? fs.readdirSync(directory).filter(n => n.endsWith('.json')).sort().map(n => JSON.parse(fs.readFileSync(path.join(directory, n), 'utf8'))) : [];
+  const steps = fs.existsSync(directory) ? fs.readdirSync(directory).filter(n => n.endsWith('.json')).sort(reviewOrder).map(n => JSON.parse(fs.readFileSync(path.join(directory, n), 'utf8'))) : [];
   const reviews = chainReviews(JSON.parse(fs.readFileSync(path.join(__dirname, 'callback-ownership-revisions.json'), 'utf8')), steps,
     JSON.parse(fs.readFileSync(CENSUS, 'utf8')));
   return reviews;
@@ -259,4 +266,4 @@ function main() {
   } else console.log(`callback ownership census: ${entries.length} source boundaries unchanged; nonlocal APIs remain disabled (ownership pending)`);
 }
 if (require.main === module) main();
-module.exports = { sourceFiles, scanWat, scanSources, check, checkNonlocalAPIs, chainReviews, loadReviews };
+module.exports = { sourceFiles, scanWat, scanSources, check, checkNonlocalAPIs, chainReviews, loadReviews, reviewOrder };

@@ -1025,7 +1025,8 @@
     ;; a 256MB segment, which only costs a slow path. It replaces the old code_start..end,
     ;; generated_code_start..end and generated_sparse_code_* span tests, which
     ;; were all coarser -- a span covers every data page between its ends.
-    (if (i32.eqz (global.get $exe_size_of_image)) (then (return)))
+    ;; Every instance asks: a guest thread's has its own decoded blocks, and never
+    ;; loaded a PE ($exe_size_of_image is 0 there; test/test-worker-code-write.js).
     ;; The hot case is a 1/2/4-byte write inside one page: answer it with the
     ;; bitmap and decline without a call. A write that spans pages goes straight
     ;; to the range walk, which tests each page's directory slot itself -- a
@@ -1047,7 +1048,6 @@
   ;; page, including every push/call to the stack -- never makes a call. The
   ;; per-thread page index then decides, byte-exactly, whether anything dies.
   (func $code_write_hit (param $ga i32) (param $len i32)
-    (if (i32.eqz (global.get $exe_size_of_image)) (then (return)))
     (call $invalidate_code_range (local.get $ga) (local.get $len)))
 
   ;; Shared writer session ABI: 64 real CPU registrations (never arm/lifetime

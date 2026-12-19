@@ -628,7 +628,8 @@ separately from the verified remote runtime parent/Chrome normal exits.
   --repaint-every=1000000 --branch-clock`, b=7000, window 3200:7000. Inputs are
   the `c3` entry of `scratch/runs/20261130-bench-more-apps/scripts/routes-A.json`
   (window part from `scripts/c3-tail.js`): house drags along the road, an
-  arrow-key scroll every 400 batches, and clicks on the message-window exit
+  arrow key every 400 batches (it does not scroll the city, see "Map
+  scrolling"), and clicks on the message-window exit
   arrows every 200 batches.
 - "First fire" and "Fire in the city" message windows pause the city. Right
   click does not close them; (528,485) is the scroll arrow. The exit arrows
@@ -694,3 +695,25 @@ input, reviewed screenshots and complete supervised cleanup. Browser success
 does not identify a sole cause for a CLI or historical failure.
 
 2026-12-14 browser fps (M1 Chrome 158 headful, Threads, origin/main 9d8fe856b, 1-min load < 10; median/p10 over 2 s intervals of 30-60 s play, run scratch/runs/20261214T2040Z-fps-sweep): city (Codex, To the city): median 18.1 fps, p10 17.3; guest 52 ms/present, main 941 ms/s (interpreter-bound); Jan->Apr 500 BC in ~60 s wall. Not ready (<30).
+
+## Map scrolling: the mouse cursor only, no keys (2026-12-18)
+
+The city scrolls only while the cursor is on the last pixel of a side.
+`c3.exe` (image base 0x400000):
+
+- 0x4a77be polls `GetCursorPos`; 0x4a7b37 turns it into a direction 0..7
+  (up, then clockwise; 8 = none), testing x <= 0, x >= width-1, y <= 0,
+  y >= height-1, rate-limited by the scroll-speed option; 0x4ad8a1 adds it to
+  the camera tile at 0x7516a4 (x) and 0x7516a8 (y). Its callers (0x4aaaf0,
+  0x4ab163, 0x4acafd) all take the direction from 0x4a7b37.
+- The WM_KEYDOWN arrow cases (from 0x4166bf) move a text caret, and call
+  0x409655, which acts only on screen 0x15 (`[0x580b7c]`). USER32 imports hold
+  no GetKeyState/GetAsyncKeyState, so there is no other keyboard path. In the
+  city, 30 repeated keydowns of each arrow left the camera at (71,142); the
+  cursor on each side moved it at once. Auto-repeat was never the problem.
+
+So the phone pad is `scroll: 'edge'` (lib/apps.js): arrows that hold the cursor
+on a side. `[0x580b7c]` is 1 in the city view, 5 under the help window that a
+right click on the menu bar or panel opens, and 9 under a land-information
+window. Touch checks of pad, sides and black bars:
+`scratch/runs/20261218-caesar3-touch/`.

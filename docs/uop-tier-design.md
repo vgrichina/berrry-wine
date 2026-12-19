@@ -5014,6 +5014,7 @@ of the µop stack still had to be landed default-on.
 | `--uop-icall`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
 | mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
 | eviction strike rule `--uop-evict-strikes=2:4096:2048` (unpaid evictions keep a head threaded, per instance) | **on** since 2026-12-13; `--uop-evict-strikes=0` | §50 |
+| a churning worker cuts a bigger arena from its own threaded-code cache (`--uop-opt2` 0x40) | **on** since 2026-12-18; `--uop-opt2=0x19` | §58 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
 | MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
 
@@ -10100,3 +10101,106 @@ landing block. That is about 40% of threaded enters, and its glue is in
 DFOLD's shape, without DFOLD's double-checked declines. That is the Delphi
 RTL fold-fallback work, which is another lane's. No generic lever measured
 here clears the null band. None was landed.
+
+## 58. A churning worker grows its arena into its own code cache (`--uop-opt2 0x40` GROW, default on, 2026-12-18)
+
+Evidence: `scratch/runs/20261218-d2-shared/`.
+
+### 58.1 The waste
+
+Diablo II's Storm worker (thread 2, MPQ decoding) needs about 350 KB of
+programs. Its 256 KB slot of `$UOP_THREAD_ARENAS` has a 116 KB code area, so
+the CLOCK ring (§38) evicts each program before its next use. In an 8 s town
+walk under DirectDraw it evicted 993 of 1,029 installs and spent 568 of its
+1,433 ms in the compiler, 357 ms of that in `$uc_form_loop`. The strike rule
+(§50) does not help: its regime gate opens at 2,048 evictions, and it would
+leave the decoder threaded.
+
+How much arena it needs, as whole-process instructions over the same replay:
+
+| code area | installs of thread 2, boot included | instructions (G) |
+|---|---|---|
+| 116 KB (the slot) | 1,250 | 124.9 |
+| 156 KB (the slot with its tables cut to a 256 KB arena's) | 978 | 122.2 |
+| 220 KB | 753 | 119.5 |
+| 284 KB | 669 | 117.9 |
+| 348 KB | 534 | 116.3 |
+| 500 KB | 506 | 116.4 |
+
+Shrinking the 140 KB of tables in a slot is worth about a third of the gain.
+Bigger slots for all fifteen workers would get all of it, but the region map
+is full, and the 3.75 MB would have to come out of something else.
+
+### 58.2 The rule (07d `$uop_grow_try`, called from `$uop_compile`)
+
+A worker also owns a 768 KB partition of `$THREAD_CACHE_BASE` for threaded
+code, and a worker whose loops run in the tier leaves most of it empty:
+Storm's decoder uses 179 KB in Diablo II and 104 KB in StarCraft. So:
+
+- A worker on its slot that has evicted 64 programs since its last flush-all
+  moves `$THREAD_END` down by 512 KB and makes that its arena: 372 KB of
+  code area, with 256 KB left for threaded code. 64 evictions are about one
+  turn of a slot (116 KB of programs averaging 1.5 to 2 KB).
+- It waits while threaded code reaches within 64 KB of the new end, or while
+  the decoder is in its spill slot. A cache flush makes room later.
+- It happens once. `$init_thread` sets both bounds afresh for the next
+  thread, and clearing the bit puts both back.
+
+Nothing is shared and no memory is added: the arena and the cache belong to
+the same instance, so there is no owner to record, release or restore. A
+false trigger costs that one worker a recompile of its live programs and a
+smaller cache.
+
+The first version lent the worker main's idle 1 MB `$UOP_ARENA` behind an
+ownership word. It gave the same instruction count and was dropped: the
+census tools of 07j clear that region without asking, and the loan of a
+thread that exits outlives it.
+
+### 58.3 Measured
+
+One binary, bit on (0x59) against off (0x19), `--snapshot-retranslate`, the
+Diablo II town walk, batches 9820..11820. Box: AMD EPYC VM, one replay at a
+time, order on off null null off on, 6 runs an arm; "null" is the off arm
+again. CPU is the interpreter's OS thread over the window.
+
+| | on | off | null |
+|---|---|---|---|
+| DirectDraw, main guest thread (s, mean) | 6.38 | 6.43 | 6.58 |
+| DirectDraw, guest workers (s, mean) | **0.84** | 1.39 | 1.43 |
+| DirectDraw, all, ms per present mean / p50 / p95 | 35.5 / 31.5 / 57 | 38.4 / 31.5 / 70 | 39.9 / 32.4 / 76 |
+| Direct3D, main guest thread (s, mean) | 6.86 | 7.04 | 6.83 |
+| Direct3D, guest workers (s, mean) | 0.80 | 0.85 | 0.85 |
+| Direct3D, all, ms per present mean / p50 / p95 | 38.0 / 35.0 / 53 | 39.6 / 36.5 / 60 | 38.0 / 35.0 / 60 |
+
+Whole-process instructions on the laptop: DirectDraw 111.55 and 111.43 G on,
+118.47 and 118.13 G off (−5.7%); Direct3D 110.43, 110.90 and 110.63 G on,
+111.57, 111.22 and 111.35 G off (−0.7%; a first pair went the other way,
+104.93 against 103.59).
+
+In Chrome (DirectDraw, 8 s walk, a worker per guest thread, map seed not
+fixed, so decoder time is per million blocks it ran):
+
+| | on | off |
+|---|---|---|
+| decoder ms per million blocks (last 3 arms each) | 22.0, 22.1, 22.0 | 26.6, 34.6, 50.8 |
+| programs compiled in the window (last 3 arms each) | 6, 8, 4 | 161, 423, 578 |
+| main blocked on a wait, ms, all 8 arms each, mean | 293 (247 to 343) | 368 (245 to 656) |
+| p10 fps, all 8 arms each, mean | 21.6 (20.4 to 23.2) | 21.2 (18.9 to 22.5) |
+
+Main does wait for the decoder: in the slowest tenth of frames it is blocked
+8 to 27 ms, against under 1 ms in the rest, and the decoder is computing for
+most of that. The change lowers the mean wait, but the ranges overlap and one
+pair of batches showed no difference, so a shorter wait is **not proven**; p10
+**does not move out of its noise**; main's own work is untouched. It is worth
+having for the worker CPU, not as an fps gain.
+
+Frames: five of each walk are identical with the bit on and off, in both
+renderers, and a snapshot saved with a grown arena loads exactly (plain,
+retranslated, and retranslated with the bit off). Over 120 guest seconds of
+walking the smaller cache never filled. StarCraft's Storm worker also grows:
+same frame, same API count, no gain measured. Native code (V8 and
+SpiderMonkey, arm64): `$uop_fast`, `$uop_run`, `$th_uop_enter` and
+`$uop_live` have the same size in both builds; the new code runs once per
+compile.
+
+Test: `test/test-uop-evict.js`, scenario `grow`.

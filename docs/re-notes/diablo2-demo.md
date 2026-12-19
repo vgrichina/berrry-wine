@@ -2352,3 +2352,54 @@ re-measured. What is left is mostly `$uop_fast` running the game's own
 code; no single host-side function stands out. Test:
 `test/test-d3dim-draw-scratch-reuse.js`. Evidence:
 `scratch/runs/20261218-d2-residual/`.
+
+## 2026-12-18: what the town walk costs in every renderer, and the Storm worker
+
+Evidence: `scratch/runs/20261218-d2-shared/`. Replays start from a town
+snapshot and walk 4 s left and 4 s right with the map on.
+
+Main guest thread, self time in the replay (raster excluded):
+
+| | DirectDraw | Direct3D |
+|---|---|---|
+| `$uop_fast` (compiled loops; DirectDraw's include its software blits) | 57.2% | 31.6% |
+| threaded handlers and block executor | 26.7% | 41.2% |
+| other Wasm: APIs, memory, decode | 6.2% | 13.8% |
+| JS | 5.0% | 7.1% |
+| rest of the µop engine | 3.2% | 5.2% |
+| µop compiler | 1.8% | 1.1% |
+
+`$next` is 0.0% now: dispatch is inlined in the handlers. The older 22%
+figure in these notes predates the µop tier on this game. Threaded code is
+flat: 11,710 distinct blocks in the Direct3D window, 96 of them covering half
+the entries; 54% of entries are in the game's EXE, 20% in fog.dll and 15% in
+d2cmp.dll. The largest single function after `$uop_fast` is
+`$bx_hot_bump` (3.5 to 3.9%).
+
+In Chrome (DirectDraw, 16 arms, 3,305 intervals) the time between presents is
+39.5 ms at the median, 46.6 at p90, 53 at p95 and 75 at p99; 64% lie between 35
+and 45 ms. That looks like a 40 ms pace, which was not traced to the game's
+code. If it is one, p10 of 25 fps asks nine frames in ten to be on time, and
+the frames that set p10 are only 5 to 10 ms late. In the slowest tenth of frames main runs 25 to 38 ms (21 to 26
+otherwise) and is blocked 8 to 27 ms on Storm's decoder thread (under 1 ms
+otherwise). Only DirectDraw was recorded this way; that the other renderers dip
+for the same reason is likely, since the guest code is the same, but unproven.
+
+That decoder was recompiling its own programs: its arena held 116 KB of the
+350 KB it needs. It now grows into its code cache
+(`docs/uop-tier-design.md` §58). Worker CPU in the walk fell 41% under
+DirectDraw and about 6% (near the noise) under Direct3D. In Chrome main was
+blocked 293 ms per 8 s on average against 368, with overlapping ranges, and p10
+did not move measurably (21.6 against 21.2 over 8 arms each).
+
+What is left, with ceilings:
+
+- **The rest of the wait on Storm.** If main never blocked, p10 in the same
+  recordings would be 22.8 to 24.1 in 15 of 16 (20.9 in the other) instead of
+  18.9 to 23.5. No change to the decoder alone reaches 25.
+- **Main's own work in slow frames**, about 4 to 12 ms above a normal frame,
+  spread over the flat threaded code above. No single lead was found.
+- The µop compiler's own cost (§37.7's scans) is at most 1.8% of main here.
+
+Render=2 is not a renderer of this game; runs made with it have a broken
+floor and must not be used.
