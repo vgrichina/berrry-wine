@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "appId": "demonstar_shareware",
+  "installer": {
+    "path": "test/binaries/candidates/demonstar-shareware-404/demonshr.exe",
+    "bytes": 3476080,
+    "sha256": "ce1d60a633211c29bf248af5e487073102f7ee3df0cf9e06d3d7288752e26337"
+  },
+  "installation": "Normal Inno UI defaults; 2026-12-19; 30-day shareware terms apply",
+  "fileCount": 17,
+  "totalBytes": 17291763,
+  "exe": {
+    "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/ds.exe",
+    "vfsPath": "c:\\program files\\demonstar_shareware\\ds.exe",
+    "size": 483328,
+    "sha256": "b96060ea2e834cc572ce20cb930b135aa0237f9d4f72fdf0f057bb0aa25fea12"
+  },
+  "files": [
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/demon1.ifr",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\demon1.ifr",
+      "size": 14883,
+      "sha256": "ef3d268de7c34ac2c7edc0c1478939ddf4b93b50665a94f359fe9a3c0ca81fe5"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/dstar.hlp",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\dstar.hlp",
+      "size": 142805,
+      "sha256": "a7f9388f392752b178db320f78635608013cd96775665e8c1ba6056207bb04bc"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/game.glb",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\game.glb",
+      "size": 8514940,
+      "sha256": "867481929e2382d2bf9a55f9c58a59bd85d2833c3039a6a54a8b19e4eab23429"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/game1.glb",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\game1.glb",
+      "size": 104696,
+      "sha256": "fc330923b7cfe4aad39792ab22ca674fec54ee949bec91ab8c6e01649fdb303e"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/game3.glb",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\game3.glb",
+      "size": 3121993,
+      "sha256": "9546271d5b3b4ba1988ffd45e11362ca8d7003db483adb199f5b029a1c9472e6"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/games.url",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\games.url",
+      "size": 76,
+      "sha256": "f17b400fe72dfa65291fc1dd2f628ee339ed4b0d66993b3c2a201c6c8c8ae26c"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/ifc22.dll",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\ifc22.dll",
+      "size": 200704,
+      "sha256": "1c371720e18d0e910170ec5e29f7b92c96d1498a0b2ec97b2455d926909d4ed6"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/music.glb",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\music.glb",
+      "size": 3452587,
+      "sha256": "a19960a397585b7d09c676c245082e041f9b4c671bb891ec48b9477d225e3aeb"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/order.url",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\order.url",
+      "size": 103,
+      "sha256": "d6c72e43d8acc335d4eddb8a579479bdaa70e9161c12d919ee7312eb8a3c9613"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/player1.bmp",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\player1.bmp",
+      "size": 1654,
+      "sha256": "59a408ab94ef5ce0dbf52f9894785127b2081a28812e6fa25a3ae0c5add4a0e5"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/player2.bmp",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\player2.bmp",
+      "size": 1654,
+      "sha256": "2a17b2575a5afd59cb2d97a8ab1d283c09841d637a7bb6e575dcb14645d7cf26"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/readme.txt",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\readme.txt",
+      "size": 2676,
+      "sha256": "6f0b70997e9c04b98e7a61cd72d312feafdf19ab33d5f129c65b6bf9224ac0e3"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/sounds.glb",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\sounds.glb",
+      "size": 1170126,
+      "sha256": "7107bc6ee9b64944ad5d1c7275b399e1af69195eee34adfd2e75fdddda2d93e9"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/support.url",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\support.url",
+      "size": 87,
+      "sha256": "5edf057fab56b41ab437ed182e93e776e6aaf330951d26899d7755ff14f26aba"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/unins000.dat",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\unins000.dat",
+      "size": 3218,
+      "sha256": "aabcaa4cb43fc577db1d521d07434b7dbd5bd226d282bc57b38bdf6c8e26c537"
+    },
+    {
+      "url": "../test/binaries/candidates/demonstar-shareware-404/installed/program files/demonstar_shareware/unins000.exe",
+      "vfsPath": "c:\\program files\\demonstar_shareware\\unins000.exe",
+      "size": 76233,
+      "sha256": "b23504d7f2bebbcbf6eba261839d834b8b02945b493fd9667b0975b3395769aa"
+    }
+  ]
+}

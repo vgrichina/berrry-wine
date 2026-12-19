@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "4b288e673dd6ded898deffc642ad7637f62a5f9682f94d9bbcf20933188fa512",
+      "sha256": "3d695c3ea154b79d66f424a5016c05d92f0f402465dcaca026537a2d13a0e940",
+      "reason": "9040 adds a local-only DemonStar 4.04 shareware registry descriptor and local selector row. Exact normal-installed executable/cwd and complete companion manifest use existing requiredFiles/spawnProcesses policies. Static data only: no guest invocation, callback, timer, yield, continuation, retained owner or lifetime policy changes. No settings, registry, save, trial, clock, renderer or audio overrides. General callback ownership remains pending."
+    }
+  ]
+}

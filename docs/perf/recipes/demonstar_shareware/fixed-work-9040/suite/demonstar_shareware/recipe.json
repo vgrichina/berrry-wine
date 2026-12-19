@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "demonstar_shareware",
+  "commit": "a30a7c54cdb432e063ab895f858bb11f70ae8f7e",
+  "limitations": [
+    "UNREADY: ordinary registered browser gameplay is the supported route tested here; the maintained snapshot system currently has no browser save/load entry point (docs/snapshot.md, Gaps). No WASNAP, snapshot-verify equality, complete WARP END, or replay work denominator exists for this route.",
+    "The first fresh original scope received incoming SIGTERM (sender UNKNOWN) after all17 normal-installed files were copied and hashed but before Finish. The second allowed fresh scope is reserved for actual registered gameplay and normal Quit. No fresh CLI original, branch-clock window, verifier or recorder is claimed within this two-scope budget.",
+    "Intended next capture work: LEVEL01 ordinary player firing with visible score consequence and nonzero presentations, under unchanged game/audio defaults and --branch-clock. First establish a CLI gameplay route, then choose exact fixed boundaries before recording; run maintained snapshot-verify and WARP/replay with exact API/presents/PNG/full-memory/all-globals agreement. Do not infer guest work from seven wall seconds of browser input.",
+    "No CPU samples, FPS, baseline or improvement claim. No benchmark box allocated; queue only >=3 qualified games or a complete A/B. Original30-day shareware terms and no-RE licence remain applicable; binaries stay local and ignored."
+  ]
+}
