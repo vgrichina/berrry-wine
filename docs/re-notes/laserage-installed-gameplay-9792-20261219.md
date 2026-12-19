@@ -51,3 +51,80 @@ future writes still require private copies. The prepared `original.cjs` is
 retained for recovery, not represented as an execution. `result.json` is
 written last. No worker, deployment, DESKTOP_APPS change or remote box;
 box ID/state/expiry/stop receipt are all null.
+
+## Fresh original after disk recovery (9816, 2026-12-19)
+
+The earlier **9792 remains UNRUN**. This separate task ran the unchanged
+original after 9808's independent proof-sharing recovery and 9800's explicit
+17:19:04 canonical build/read/Git/export handoff. No package/module copy,
+download, seeded installation, guest patch, bypass or Wine reference was used.
+Guest filesystem/API/input inspection serves Windows 98 compatibility only.
+All eight shared UT START/END proof paths, link relationships, and both
+ROOT1635/9808 restore maps/private-copy helpers remain unchanged; future writes
+still require private copies. Held scopes and foreign WIP were preserved.
+
+The first fresh original used published `4f265858365a34a42602f3aba4a49a221a13541a`,
+normal module SHA-256
+`67a0c100251c75f48f4edf2059d450a0fcfefa236bfa5691368ef96277eda82e`.
+All 163 compiler inputs match that Git view, excluding foreign WIP. It passes
+the old 714E stop, returns actual search handles and closes them via 71A1.
+This does not establish that FindNext was exercised. The next actual trap is
+AX=716C, BX=0042, DX=0012, CX=0000, DI=0104, DS:SI=001F:3C90 at batch 423,
+EIP=00103D83, return=00103D94. The automatic stack dump retains the pathname
+`C:\WINDOWS\TEMP\WZSE1.tmp\_INST32I.EX_`.
+
+Implemented only this read/write, deny-none, normal-attribute create-or-replace
+mode. Microsoft's [Windows 95 Programmer's Guide, printed p.528](https://www.bitsavers.org/pdf/microsoft/windows_95/Programmers_Guide_to_Microsoft_Windows_95_1995.pdf#page=547)
+documents the segmented pathname and action outputs. The adapter reuses bounded
+path normalization, validates the parent/media and 255-character component
+limit, rejects directory/read-only/hidden/system targets, then checks a free
+DOS handle slot before calling the real CREATE_ALWAYS provider. Successful
+existing-file status 183 becomes action 3; a new file gives action 2. The real
+read/write handle enters the reusable DOS map. Errors retain filesystem bytes,
+and AX/CX plus carry are the only outputs. Private synchronous scratch is freed
+on ordinary return; no new import, yield or guest callback is introduced.
+Other access/sharing/action/attribute modes remain fail-fast. Five unchanged
+GDI union anchors move by 68 lines, with an anchored callback review.
+
+The published baseline fails the new authored public-call test with the actual
+unsupported-service trap. Final normal and compatibility modules each pass
+288 authored INT21/relocated KERNEL.102 DOS3Call cases covering real create,
+replacement/truncation, read/write/seek/close, action codes, path/media/attribute
+errors, unsupported modes, page-crossing input, registers/flags/segments/stack,
+and DOS map exhaustion without truncating existing contents. The test is
+discovered in the unit tier. Both modules also pass existing LFN open, find,
+mkdir, volume, DOS filesystem and directory-attribute neighbors: 14 successful
+invocations with each actual module SHA recorded. The required final locked
+full build passes with gates and budgets unchanged; minimum free disk is
+1,537,536,000 bytes. Normal SHA-256 is
+`c36a1605817e5682148ff66e208217d25273fa75bda669b9fbae92c42e0e6830`;
+compatibility is
+`a1ab9ab4f37908ed01ebfbf90e4fc4d33d3c8ce5f66212af5626a7a5b8791fe2`.
+The canonical build uses published Git plus owned files only, including while
+9824 prepares its separate SSE work.
+
+A fresh ordinary original on that final repair displays
+`Unzipping _INST32I.EX_`, then reaches **AX=713B, LFN change directory**, at
+batch 105136, EIP=001041D2, DS:DX=001F:3DC4, return=001041E1. Its automatic
+stack dump retains `C:\WINDOWS\TEMP\WZSE1.tmp`. This is the next actual blocker;
+713B remains unimplemented in this task. The bounded return probe was armed,
+but the fatal path did not publish its report, so no return-register probe
+result is claimed. No further endpoint was contacted: a later control helper
+refused locally after seeing the closed-scope marker.
+
+Both runs prearmed save-VFS and registry export, used 20,000,000 batches/600
+seconds, native 610/630-second deadlines and nonblocking build plus weighted
+emulator locks 2+3. Each exits 1 with two drained streams, no log cap, no leak,
+and no disk trigger; original/fixed sampled minimum free disk is
+1,540,804,608 / 1,537,163,264 bytes. All tracked PIDs are absent. Neither fatal
+run reached final export: no complete export manifest, installed closure,
+screenshot, first level, player controls, or normal Quit is claimed.
+
+Evidence is `scratch/runs/laserage-install-after-recovery-9816-20261219/`.
+Git plus owned binary/new-file patches provides source recovery; no source-tree
+snapshot is retained. The fixed command's legacy `readerSHA256` field names
+the old pin-only reader; its actual NODE_OPTIONS uses this run's owned-source
+reader, verified separately by hash and read ledgers. Original runtime/build
+uses Node 24.18.1; focused test launchers use Node 20.20.2. `result.json` is
+written last. No worker, deployment, DESKTOP_APPS edit or remote box;
+box ID/state/expiry/stop receipt are all null.

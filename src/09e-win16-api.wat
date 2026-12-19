@@ -4638,6 +4638,56 @@
     (select (i32.const 0) (i32.const 5)
       (call $create_directory_input (local.get $p) (i32.const 0))))
 
+  ;; AX=716C/BX=0042/DX=0012/CX=0: read/write, deny-none,
+  ;; replace existing or create missing. DI is unused without alias-hint bit.
+  (func $win16_dos_lfn_create (param $s i32) (result i32)
+    (local $p i32) (local $n i32) (local $c i32) (local $err i32) (local $length i32)
+    (local $slot i32) (local $h i32) (local $action i32)
+    (local.set $err (call $win16_dos_fs_path (local.get $s)
+      (i32.and (i32.load offset=24 (global.get $reg_base)) (i32.const 0xFFFF))))
+    (if (local.get $err) (then (return (local.get $err))))
+    (local.set $p (i32.add (local.get $s) (i32.const 272)))
+    (local.set $c (call $host_fs_get_file_attributes (call $g2w (local.get $p)) (i32.const 0)))
+    ;; Never truncate a directory or a read-only/hidden/system file.
+    (if (i32.and (i32.ne (local.get $c) (i32.const -1))
+      (i32.ne (i32.and (local.get $c) (i32.const 0x17)) (i32.const 0)))
+      (then (return (i32.const 5))))
+    ;; The shared create provider can insert parents; DOS must not do so.
+    (local.set $n (call $strlen (call $g2w (local.get $p))))
+    (local.set $length (local.get $n))
+    (loop $parent
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      (br_if $parent (i32.ne (call $gl8 (i32.add (local.get $p) (local.get $n))) (i32.const 92))))
+    (if (i32.gt_u (i32.sub (local.get $length) (local.get $n)) (i32.const 256))
+      (then (return (i32.const 3))))
+    (if (i32.eq (local.get $n) (i32.const 2)) (then (local.set $n (i32.const 3))))
+    (local.set $c (call $gl8 (i32.add (local.get $p) (local.get $n))))
+    (call $gs8 (i32.add (local.get $p) (local.get $n)) (i32.const 0))
+    (local.set $err (call $host_fs_disk_path_error (local.get $p) (i32.const 0) (i32.const 1)))
+    (call $gs8 (i32.add (local.get $p) (local.get $n)) (local.get $c))
+    (if (local.get $err) (then (return (local.get $err))))
+    ;; Reserve capacity before the destructive create. No yield or callback
+    ;; occurs between finding this free slot and publishing its real handle.
+    (local.set $slot (i32.const 5))
+    (block $free (loop $scan
+      (if (i32.ge_u (local.get $slot) (global.get $WIN16_FILE_MAX))
+        (then (return (i32.const 4))))
+      (br_if $free (i32.eqz (i32.load (i32.add (global.get $WIN16_FILE_TABLE)
+        (i32.shl (local.get $slot) (i32.const 2))))))
+      (local.set $slot (i32.add (local.get $slot) (i32.const 1))) (br $scan)))
+    (local.set $err (call $host_fs_create_file_result (call $g2w (local.get $p))
+      (i32.const 0xC0000000) (i32.const 2) (i32.const 0x80) (i32.const 0)
+      (i32.add (call $g2w (local.get $s)) (i32.const 1200))))
+    ;; CREATE_ALWAYS reports ALREADY_EXISTS alongside a successful handle.
+    (if (i32.and (i32.ne (local.get $err) (i32.const 0))
+      (i32.ne (local.get $err) (i32.const 183))) (then (return (local.get $err))))
+    (local.set $action (select (i32.const 3) (i32.const 2) (i32.eq (local.get $err) (i32.const 183))))
+    (local.set $h (i32.load offset=1200 (call $g2w (local.get $s))))
+    (i32.store (i32.add (global.get $WIN16_FILE_TABLE) (i32.shl (local.get $slot) (i32.const 2))) (local.get $h))
+    (call $dos_set_ax (local.get $slot))
+    (i32.store16 offset=4 (global.get $reg_base) (local.get $action))
+    (i32.const 0))
+
   (func $win16_dos_rmdir (param $s i32) (result i32)
     (local $p i32) (local $fd i32) (local $n i32) (local $i i32)
     (local $h i32) (local $same i32) (local $c i32) (local $err i32)
@@ -4982,6 +5032,24 @@
         (local.set $err (call $win16_dos_volume_info (local.get $tmp)))
         (call $heap_free (local.get $tmp))
         (call $dos_set_ax (local.get $err))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
+        (return)))
+
+    ;; The original SFX creates its unpacked installer with this exact mode.
+    ;; Other access/sharing/action/attribute modes remain fail-fast below.
+    (if (i32.and
+      (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x716C))
+      (i32.and (i32.eq (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x42))
+        (i32.and (i32.eq (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x12))
+          (i32.eqz (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF))))))
+      (then
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $tmp (call $heap_alloc (i32.const 1536)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_lfn_create (local.get $tmp)))
+        (call $heap_free (local.get $tmp))
+        (if (local.get $err) (then (call $dos_set_ax (local.get $err))))
         (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
           (i32.ne (local.get $err) (i32.const 0))))
         (return)))

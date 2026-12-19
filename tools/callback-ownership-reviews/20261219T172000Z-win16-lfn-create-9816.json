@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "src/09e-win16-api.wat",
+    "name": "$win16_dos_int21_core",
+    "baseSHA256": "c1d4bc8b67adeb632fc3f4eba83abeaf99a5251c3ffae5e7232ef3d92ce85a11",
+    "sha256": "b0b85239fbb0bab6750798f0f039de6fa45caed0720b4619d1b5d2e3810faf25",
+    "reason": "9816 adds the actual original SFX's synchronous DOS 716C read/write deny-none create-or-replace mode with normal attributes. The existing bounded segmented path helper captures DS:SI into private 1536-byte heap scratch. Parent/media validation and a free DOS table slot are checked before any truncation. Existing providers retain only their real file handle; no scratch, segmented pointer, register pointer, callback, yield, EIP redirection or continuation is retained. The successful real handle is published into the prechecked reusable DOS slot; ordinary public DOS close retires it. Scratch is freed after every ordinary success/error. AX/CX and CF are the only outputs. Authored INT21 and relocated KERNEL.102 DOS3Call tests check create, replacement, read/write/seek/close, actual bytes, errors, register/flag/segment/stack preservation and exhaustion without destructive side effects. Other access/sharing/action/attribute modes remain fail-fast."
+  }]
+}
