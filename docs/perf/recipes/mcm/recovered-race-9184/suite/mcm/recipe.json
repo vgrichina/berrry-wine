@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "mcm",
+  "commit": "331d27f4bd144a6f16ade26689f5d5b7abdbd30a",
+  "limitations": [
+    "UNREADY performance preparation: original race, sustained throttle, distinct moving steering and normal menu Exit proved in mcm-recovered-original-race-9184-20261219; no emulator repair or CPU gain.",
+    "All311 original media SHA256 verified; exact historical MCM.EXE, original layout/settings/clock/audio. Source ZIP retained by reference; publisher authentication UNKNOWN.",
+    "No exact future continuation bound to an earned seed; no WASNAP verification, complete WARP, replay or CPU/FPS measurement. Pre-run route and complete retrospective batch/input schedule retained.",
+    "Next perf prerequisite is safe full-memory storage, an exact future plan bound before seed capture, snapshot-verify and complete WARP with all checks unchanged; no additional original scope authorized by this completed task."
+  ]
+}

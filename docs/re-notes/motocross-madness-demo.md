@@ -1,5 +1,21 @@
 # Motocross Madness demo
 
+## Recovered original race and moving steering, 2026-12-19
+
+[Worker 9184](mcm-recovered-original-race-9184-20261219.md) recovered all 311
+registered original trial files from the complete new Archive ZIP and verified
+the exact historical EXE plus every payload hash before/after play. One current
+canonical CLI run renders the rider/yellow bike race, shows sustained Up
+displacement through the quarry, and after ordinary in-game Restart shows a
+distinct Up+Right bank and moving turn across three during-hold captures.
+Quit Event → Exit dispatches ordinary mouse input and guest exit code 1;
+actual native receipt is exit 0, no signal/cancellation/tracked leaks. All
+keyboard/DirectInput pairs balance. No clock/config/media/runtime patch or second
+original was needed. This closes the gameplay criterion of
+MCM-ORIGINAL-RACE-20261107; shared central TODO edits remain with their owner.
+Older missing-media/renderer findings are not assumed current. Performance is
+UNREADY: no seed, full-state snapshot verification, complete WARP or CPU/FPS.
+
 ## Scene-list crash and Backspace, 2026-10-13
 
 The next Safari worker report on localhost:8081 failed in `ini_get_string`
