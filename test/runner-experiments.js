@@ -856,6 +856,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         log(`uop[thread 0x${(handle >>> 0).toString(16)}]: tid=${thread.tid | 0} ${where} ` +
           `installs=${c[0]} kills=${c[1]} enters=${c[2]} blocks=${c[3]}` +
           (tx && tx.uop_strike_dead ? ` code=${tx.uop_stats(26) >>> 0}/${tx.uop_layout(1) >>> 0} evicted=${tx.uop_stats(23) >>> 0} struck=${tx.uop_strike_dead() >>> 0}` : '') +
+          (tx && tx.test_arena_get ? ` cache=${(tx.test_arena_get(0) - tx.test_arena_get(2)) >>> 0}/${(tx.test_arena_get(1) - tx.test_arena_get(2)) >>> 0}` : '') +
           (tx && tx.uop_mx_svcs ? ` mx-svc=${tx.uop_mx_svcs() >>> 0}` : '') +
           (tx && tx.uop_decline_count ? ' declines: ' + UOP_REASONS.map((name, k) => [name, k && tx.uop_decline_count(k) >>> 0])
             .filter(([, n]) => n).map(([k, n]) => `${k}=${n}`).join(' ') : ''));

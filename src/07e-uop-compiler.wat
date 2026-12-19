@@ -8500,6 +8500,8 @@
     (if (i32.eqz (global.get $uc_arena_checked))
       (then (global.set $uc_arena_checked (i32.const 1))
             (drop (call $uop_arena_pick (global.get $uop_opt)))))
+    ;; a worker that keeps evicting moves to a bigger arena (07d)
+    (call $uop_grow_try)
     (if (i32.atomic.rmw.cmpxchg (global.get $UC_LOCK) (i32.const 0) (i32.const 1))
       (then (global.set $uc_f_busy (i32.add (global.get $uc_f_busy) (i32.const 1)))
             (return (i32.const 1))))
@@ -8989,6 +8991,7 @@
   (func (export "set_uop_opt2") (param $mask i32)
     (if (i32.eq (local.get $mask) (global.get $uop_opt2)) (then (return)))
     (global.set $uop_opt2 (local.get $mask))
+    (call $uop_grow_end)
     (call $uop_flush_all))
   (func (export "get_uop_opt2") (result i32) (global.get $uop_opt2))
   ;; 0 CHK+branch pairs fused (CHKF), 1 forward pairs left unchecked (COARSE),

@@ -17,7 +17,11 @@
 //   - --uop-evict=0 still flushes (the control policy);
 //   - an arena mapped from the backing pool (set_uop_arena_mb, the §47
 //     size study) holds the same set without evicting, computes the same,
-//     and set_uop_arena_mb(0) goes back to the region arena.
+//     and set_uop_arena_mb(0) goes back to the region arena;
+//   - --uop-opt2 0x40 GROW (07d $uop_grow_try): a worker thread that keeps
+//     evicting cuts a bigger arena from its own threaded-code cache and stops
+//     evicting; its decoder stays below it; a full cache defers the move; a
+//     cleared bit or a new thread on the slot puts both sizes back.
 // --wasm=PATH runs a given module.
 const assert = require('assert');
 const fs = require('fs');
@@ -56,7 +60,20 @@ async function boot(wasm) {
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
   assert(e.load_pe(pe.length) >= 0, 'generated PE loads');
   e.set_api_log(0);
-  return { e, memory, exits };
+  // another guest thread: its own instance over the same memory, on slot tid
+  const thread = async tid => {
+    const t = { exports: null, getMemory: () => memory.buffer }, ti = createHostImports(t), out = [];
+    Object.assign(ti.host, { memory, log() {}, log_i32() {}, exit(code) { out.push(code >>> 0); },
+      crash_unimplemented(code) { throw new Error(`unexpected API ${code}`); } });
+    const w = (await WebAssembly.instantiate(wasm, ti)).instance.exports;
+    t.exports = w;
+    w.init_thread(tid, e.get_image_base(), e.get_code_start(), e.get_code_end(),
+      e.get_thunk_base(), e.get_thunk_end(), e.get_num_thunks(), 0);
+    w.set_block_exec(0);
+    w.set_uop(1);
+    return { e: w, exits: out };
+  };
+  return { e, memory, exits, thread };
 }
 
 // Loop i: L: (add eax,a_k ; xor eax,x_k) x R ; dec ecx ; jnz L ; ret
@@ -165,6 +182,86 @@ async function scenario(wasm, evict, count, arenaMb = 0) {
   return st;
 }
 
+async function grow(wasm) {
+  const m = await boot(wasm), { e, memory } = m, COUNT = 160; // ~1 KB programs, a worker slot holds ~110
+  const bytes = new Uint8Array(memory.buffer), wa = a => e.guest_to_wasm(a) >>> 0;
+  const area = e.guest_alloc(COUNT * STRIDE + 2 * PAGE) >>> 0, code = (area + PAGE - 1) & -PAGE;
+  const stack = (e.guest_alloc(PAGE) >>> 0) + 3000, head = i => code + i * STRIDE;
+  for (let i = 0; i < COUNT; i++) bytes.set(loopBytes(i), wa(head(i)));
+  const cacheEnd = t => t.e.test_arena_get(1) >>> 0, used = t => t.e.test_arena_get(0) >>> 0;
+  const at = t => t.e.uop_layout(0) >>> 0;
+  const call = (t, eip, eax) => {
+    bytes.set(le32(0), wa(stack));
+    t.e.set_eax(eax); t.e.set_ecx(ITERS); t.e.set_esp(stack); t.e.set_eip(eip);
+    for (let s = 0; s < 64 && (t.e.get_eip() >>> 0); s++) t.e.run(100000);
+    assert.strictEqual(t.e.get_eip() >>> 0, 0, 'returned');
+    assert.deepStrictEqual(t.exits, [], 'no fault');
+    return t.e.get_eax() >>> 0;
+  };
+  const check = (t, i, tag, k, patched) => assert.strictEqual(call(t, head(i), i + 7), expect(i, i + 7, ITERS, k, patched), `loop ${i} ${tag}`);
+  // one lap over the working set: compile what is not live, run everything
+  const lap = (t, tag) => {
+    const ev = t.e.uop_stats(23);
+    let compiles = 0;
+    for (let i = 0; i < COUNT; i++) {
+      if (!t.e.uop_head_live(head(i))) {
+        const pc = t.e.uop_compile(head(i)) >>> 0;
+        assert(pc > 1, 'compiles'); t.e.uop_install(head(i), pc); compiles++;
+      }
+      check(t, i, tag);
+    }
+    return { compiles, evicted: t.e.uop_stats(23) - ev };
+  };
+  const a = await m.thread(1), b = await m.thread(2);
+  const slotA = at(a), slotB = at(b), endA = cacheEnd(a), endB = cacheEnd(b);
+  assert.strictEqual(slotB - slotA, 0x40000, 'threads start on their own slots');
+  // the bit off: the set laps the slot forever
+  a.e.set_uop_opt2(0x19);
+  for (let n = 0; n < 2; n++) lap(a, 'off');
+  const off = lap(a, 'off');
+  assert.strictEqual(at(a), slotA, 'bit off: stays on its slot');
+  assert(off.compiles > COUNT / 2, 'bit off: recompiles the set on every lap');
+  // a cache in use where the arena would go: no move, and no harm
+  a.e.set_uop_opt2(0x59);
+  a.e.test_arena_set_alloc(endA - 0x20000);
+  lap(a, 'cache full');
+  assert.strictEqual(at(a), slotA, 'threaded code in the way: stays on its slot');
+  assert(a.e.test_arena_flush(), 'the cache starts over');
+  const first = lap(a, 'grown');
+  lap(a, 'grown');
+  assert.strictEqual(at(a), cacheEnd(a), 'a churning worker\'s arena starts where its cache now ends');
+  assert.strictEqual(at(a) + 0x80000, endA, 'and ends where the cache did');
+  assert(used(a) < at(a), 'its threaded code is below the arena');
+  lap(a, 'grown');
+  const on = lap(a, 'grown');
+  assert.deepStrictEqual(on, { compiles: 0, evicted: 0 }, 'the whole set stays live there');
+  // another worker and main keep what they had
+  assert.deepStrictEqual([at(b), cacheEnd(b)], [slotB, endB], 'the other worker is untouched');
+  for (let n = 0; n < 3; n++) lap(b, 'second');
+  assert.strictEqual(at(b), cacheEnd(b), 'a second churning worker grows too');
+  assert.deepStrictEqual(lap(a, 'both'), { compiles: 0, evicted: 0 }, 'without disturbing the first');
+  assert(e.uop_compile(head(0)) >>> 0 > 1 && at(m) !== at(a), 'main compiles in its own arena');
+  // the smaller cache overflows at its new end: recycled, never past it
+  const fence = new Uint8Array(memory.buffer, at(a), 0x80000);
+  a.e.set_uop(0);
+  a.e.test_arena_set_alloc(cacheEnd(a) - 5000);
+  const before = Buffer.from(fence.subarray(0, a.e.uop_layout(1)));
+  for (let i = 0; i < COUNT; i++) check(a, i, 'threaded over a full cache');
+  assert(before.equals(Buffer.from(fence.subarray(0, a.e.uop_layout(1)))), 'threaded code never reaches the arena');
+  assert(used(a) <= cacheEnd(a), 'the cursor stays in the cache');
+  a.e.set_uop(1);
+  lap(a, 'after the overflow');
+  // the bit off under a grown worker: both sizes go back
+  a.e.set_uop_opt2(0x19);
+  assert.deepStrictEqual([at(a), cacheEnd(a)], [slotA, endA], 'bit off: slot and cache as they were');
+  lap(a, 'back');
+  const c = await m.thread(2);
+  assert.deepStrictEqual([at(c), cacheEnd(c)], [slotB, endB], 'a new thread on the slot starts with both sizes fresh');
+  for (let n = 0; n < 3; n++) lap(c, 'reused slot');
+  assert.strictEqual(at(c), cacheEnd(c), 'and grows on its own churn');
+  return { off, first, on };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const wasmArg = args.find(a => a.startsWith('--wasm='));
@@ -186,6 +283,7 @@ async function main() {
   assert.strictEqual(big.evicted, 0, 'a 12 MB arena holds the whole set');
   assert.strictEqual(big.flushes, 0, 'and never flushes');
   assert.strictEqual(big.live, COUNT, 'every program stays live');
+  console.log('grow', JSON.stringify(await grow(wasm)));
   console.log('PASS uop evict');
 }
 
