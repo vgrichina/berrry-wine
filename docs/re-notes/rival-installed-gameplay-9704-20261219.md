@@ -228,3 +228,40 @@ paths/maps/helper are checked. The code publication precedes any original
 continuation. At this checkpoint the original continuation has not run;
 installation/gameplay and final VFS/registry exports remain unproved. A later
 9800 continuation entry records whether complete-output headroom admits it.
+
+### 9800 original continuation after publication
+
+Code commit **`14cf7d62c12ca116191c6d10947b835d4f434ca9`** was committed,
+strict-pulled and pushed before this original run. Subsequently available
+space was 1,543,806,976 bytes against the floor plus the complete 18,775,955-byte
+publisher/output/Git reserve. No resource queue, cleanup or settings change
+was used by this worker. The existing publisher, member manifest, README and
+licence stayed in place; no module or game assets were copied or downloaded.
+
+The fresh ordinary installer completed the five normal wizard navigation
+steps and reached original game initialization. It passed the repaired
+MOVDQA/PSRLDQ block and stopped at another decoder failure: reported block
+entry **`0xba5dc7`**, game base `0xaf0000`, RVA **`0xb5dc7`**. Matching current
+compiler facts identify `$decode_block`/`$decode_run` again. The original
+member remains 1,552,384 bytes, SHA-256
+`3b0aec63fb8190bbabacb6f3c9bbafcb62593cf8fcaef57be5828ae0cc502f10`.
+
+A separate authored harness, without retrying the original process, executes
+the unchanged first 82 bytes of that block successfully. Adding the next
+four bytes **`66 0f 66 cd`** reproduces the trap. The next unsupported
+instruction is therefore **PCMPGTD xmm1,xmm5 at `0xba5e19` (RVA `0xb5e19`)**,
+rather than the MOVSD at the reported entry. This instruction was identified,
+not implemented in this task. Disassembly and the two prefix-run results
+are retained in the run folder.
+
+The failed original scope closed with exit 1, both output EOFs, no tracked
+leak, no log cap and no disk trigger; its minimum sampled free disk was
+1,542,762,496 bytes. The controller stopped on its first failed request and
+never retried or contacted the retired endpoint. The original retained
+20-million-batch/600-second and native 610/630 bounds. Installation, first
+board, player controls and guest Quit remain incomplete/unproved. All 61
+prior VFS/registry paths remain byte- and mtime-identical; prearming saves
+did not prove a final export. Foreign WIP and protected UT proof paths/maps/
+helper remain unchanged. No external box was created: box ID/state/expiry/
+stop receipt are all null. Final own-note publication and result.json close
+this task; no further repair or runtime retry is included.
