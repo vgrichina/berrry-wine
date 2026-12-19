@@ -1,5 +1,18 @@
 # Message / event handling
 
+## Clipboard enumeration harness fixtures
+
+`test/test-enum-clipboard-formats.js` puts its NUL-terminated API-name
+fixture in allocated guest memory and translates it before calling the real
+`lookup_api_id`. An inline WATX string literal interned another 21 bytes,
+overflowing the production string pool (9296 > 9280) before assertions ran.
+Runtime fixture storage preserves the generated name-to-ID lookup, append-only
+API identity, enumeration order and formats, last-error and stdcall checks
+without changing production limits or clipboard semantics. Normal and compat
+harnesses, clipboard neighbors and deliberate lookup/enumeration/error/ABI
+mutations are recorded in
+`scratch/runs/enum-clipboard-harness-9712-20261219/`.
+
 ## Win16 GetMessage and PeekMessage bridge
 
 Microsoft's [Windows 3.0 SDK Reference, GetMessage and PeekMessage](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#getmessage)

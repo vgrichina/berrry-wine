@@ -40,8 +40,8 @@ const extraWat = String.raw`
     (global.set $last_error (local.get $value)))
   (func (export "test_enum_get_last_error") (result i32)
     (global.get $last_error))
-  (func (export "test_enum_clipboard_formats_id") (result i32)
-    (call $lookup_api_id "EnumClipboardFormats"))
+  (func (export "test_enum_clipboard_formats_id") (param $name_g i32) (result i32)
+    (call $lookup_api_id (call $g2w (local.get $name_g))))
 `;
 
 const ERROR_SUCCESS = 0;
@@ -51,15 +51,22 @@ const SENTINEL = 0x5a5aa55a;
 const ESP0 = 0x07390000;
 
 (async () => {
-  const { exports: e } = await bootRenderHarness({ extraWat, fonts: 'none' });
+  const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
 
   const api = apiTable.find(entry => entry.name === 'EnumClipboardFormats');
   assert.deepStrictEqual(
     api && { id: api.id, nargs: api.nargs, convention: api.convention },
     { id: 3617, nargs: 1, convention: 'stdcall' },
     'EnumClipboardFormats retains its append-only API identity and ABI');
-  assert.strictEqual(e.test_enum_clipboard_formats_id() >>> 0, 3617,
+  // Keep fixture strings out of the production WATX interned-string pool.
+  // The lookup still hashes the actual NUL-terminated API name at runtime.
+  const name = Buffer.from('EnumClipboardFormats\0', 'ascii');
+  const namePtr = e.guest_alloc(name.length) >>> 0;
+  assert(namePtr, 'allocate the API-name fixture in guest memory');
+  new Uint8Array(memory.buffer).set(name, e.guest_to_wasm(namePtr) >>> 0);
+  assert.strictEqual(e.test_enum_clipboard_formats_id(namePtr) >>> 0, 3617,
     'the generated hash table resolves EnumClipboardFormats by name');
+  e.guest_free(namePtr);
 
   function enumerate(format) {
     const result = e.test_enum_clipboard_formats(format, ESP0) >>> 0;
