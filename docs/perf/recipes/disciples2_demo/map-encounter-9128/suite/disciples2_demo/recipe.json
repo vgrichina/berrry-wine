@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "disciples2_demo",
+  "commit": "31fbfd72a16036ff6113c2cd865aa61fad0eea7b",
+  "limitations": [
+    "UNREADY: sole original launch reached Loading, then the worker's insufficient 20000-batch cap at the omitted/default 1000-block quantum. Assignment error; no demonstrated emulator defect or repair.",
+    "No menu/map/encounter/combat consequence/normal game Quit. No guest input edges, new seed, full same-future-plan snapshot verification, WARP, replay or CPU/FPS measurement.",
+    "Native exit 0/no signal/no leaks after 152.283 seconds is batch-bound harness closure, not normal guest Quit. Scope closed permanently; no second original or qualifier task."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/disciples2-map-encounter-9128-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/disciples2-map-encounter-9128-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
