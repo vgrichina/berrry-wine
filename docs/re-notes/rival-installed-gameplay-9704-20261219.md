@@ -344,3 +344,53 @@ helpers and preexisting foreign WIP are unchanged. No workers, deployment,
 external boxes, cleanup, settings change or new custody framework were used.
 Box ID/state/expiry/stop receipt are all null. Final own-note publication,
 Telegram receipt, ownership release and result.json close this single task.
+
+## 9840 — PUNPCKLDQ register repair, 2026-12-19
+
+Evidence: `scratch/runs/rival-punpckldq-9840-20261219/`.
+The 9824 original continuation and separate 86-byte PASS/90-byte trap proof
+identify **`66 0f 62 c9`, PUNPCKLDQ xmm1,xmm1 at `0xba5e1d`
+(RVA `0xb5e1d`)**. The authored public x86 regression first reproduces that
+exact instruction/address trapping with published predecessor source. This
+is Win98 emulator instruction correctness work; no guest patch or Wine
+oracle is involved.
+
+The minimal `src/06c-mmx.wat` change adds SSE2 suboperation 80 and a mandatory
+66-prefix register-only descriptor. Its byte shuffle produces the four dword
+lanes `[old_dst[0], src[0], old_dst[1], src[1]]`, discarding both old high
+halves. The existing handler captures both operands before the sole destination
+write, including self aliases; other registers and flags remain intact.
+This follows Intel SDM Vol. 2, **PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ**
+([Intel primary reference](https://www.intel.com/content/dam/develop/external/us/en/documents/319433-024-697869.pdf#page=955)).
+Only register operands are admitted. Aligned, unaligned and boundary memory
+forms continue to fail fast; this task makes no new memory alignment/bounds
+claim. The unprefixed MMX operation retains its existing two-dword semantics.
+
+`test/test-sse2-punpckldq.js` is discovered in the unit tier and uses authored
+public instructions plus the existing loader fixture, without Rival or scratch
+dependencies. Its 1,100 positive cases cover the actual instruction, all 64
+register pairs and self aliases, asymmetric low/high lanes, extreme bit patterns,
+cold/cached changed operands, prefix reset, all MMX register pairs, and the
+PCMPGTD/PCMPEQD/PSRLDQ neighbors. Every case checks all XMM and MMX values,
+GPRs, EFLAGS (also a pending lazy CMP producer), x87 control/status/tags, stack,
+return length and conditional flow. Eight unsupported prefix/memory forms
+must still reject. Required canonical build, publication and any original
+continuation are recorded below after the explicit peer handoff.
+
+After the explicit 9832 published handoff (`ddb249a67`), the required locked
+full build passes with all 163 current published Git inputs plus owned 06c
+source. The existing pinned reader excludes unrelated Sam/FPU, Spelunky/uop,
+Delphi and host WIP. Both shipped normal and compatibility modules pass the
+1,100 new positive cases and eight rejection checks, plus 1,099 PCMPGTD,
+64 SSE2, 293 x86, 4,493 MOVDQA/PSRLDQ and 160 MMX-entry cases each (12 focused
+invocations total). Unit-tier discovery passes. All 26 preexisting foreign
+WIP paths, all eight protected UT proof paths and their link/metadata state,
+the four ROOT1635/9808 maps/private helpers, and the 61-path Rival VFS/registry
+baseline remain unchanged. Minimum free disk during the full build was
+1,552,490,496 bytes. At this code-publication checkpoint the fresh original
+continuation is UNRUN; final exports, installation and gameplay remain
+unproved. No external box was created: box ID/state/expiry/stop receipt are
+all null.
+Recompiling the published predecessor in memory reproduces its exact module
+SHA-256. The binary body diff changes only `$sse2_form` and `$sse2_exec`,
+adding 46 bytes; no module copies are retained.
