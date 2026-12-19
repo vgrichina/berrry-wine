@@ -90,6 +90,17 @@ restores original permissions, owner and modification time. Its recovery map,
 inventory and helper must survive cleanup. This does not authorize changes to
 original game assets or replace the normal writable guest overlay.
 
+Old PNG captures can also share storage. Apply the same link-count rule before
+editing a capture. For paths listed in
+`scratch/runs/coordinator-closed-png-sharing-20261219T0055Z/inventory.json`,
+restore either an anchor or a matching copy with:
+
+```sh
+node scratch/runs/coordinator-closed-png-sharing-20261219T0055Z/recover-private-copy.cjs /absolute/selected/path
+```
+
+Preserve that run's inventory, recovery map and helper during cleanup.
+
 ## Reverse-engineering notes
 
 [docs/re-notes/](re-notes/README.md) — one file per guest binary we have dug into: module load bases and the runtime↔original VA arithmetic, asset/container layout, the app's real API profile, every function entry already identified, headless commands that reach a given screen, and the hypotheses already ruled out. **Read the app's file before starting an investigation on it, and add what you learn when you finish one** — otherwise the same disassembly gets redone every session.
