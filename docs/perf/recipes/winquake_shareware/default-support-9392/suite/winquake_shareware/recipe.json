@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "80a1f832e235c69a219e0cb7609286efcb1a4c70",
+  "limitations": [
+    "UNREADY: one original stopped at the CLI default 200 batches before QT because the launcher omitted an explicit batch bound. Native exit0 is not guest startup or ordinary Quit. No second observational boot is authorized.",
+    "Scratch-only actual near/far16/32 transfer, ring overflow, 7013-byte pre-teardown fatal capture and caller-restoration controls pass. Actual QT under a live parent bridge scope passes; two simultaneous active QT requests remain unproved. No helper or fixture code is adopted.",
+    "Canonical 163 compiler inputs, module5289 and 29 mounted media pins plus all9 original ZIP members were verified. No production behavior change, causal RED/GREEN repair or fresh full publication build exists.",
+    "One preparation, zero runnable recipes. Default START/walk/fire/ordinaryQuit/colors, complete gameplay snapshot/WARP, replay identity and CPU/FPS remain unproved. Park WinQuake and choose another game next. No boxes; all old scopes stay closed."
+  ]
+}
