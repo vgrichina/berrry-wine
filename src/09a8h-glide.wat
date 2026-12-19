@@ -41,7 +41,11 @@
     (unreachable))
 
   (func $glide_init
-    (i32.store offset=8 (global.get $GLIDE_STATE) (i32.const 1)))
+    ;; Like _GlideInitEnvironment, initialize once per library lifetime, not
+    ;; once per window. No guest FX_GLIDE_SHAMELESS_PLUG override is exposed.
+    (if (i32.eqz (i32.load offset=8 (global.get $GLIDE_STATE))) (then
+      (i32.store offset=128 (global.get $GLIDE_STATE) (i32.const 0))
+      (i32.store offset=8 (global.get $GLIDE_STATE) (i32.const 1)))))
 
   (func $glide_state (result i32) (region.addr $GLIDE_STATE 256))
   (func $glide_scratch (result i32) (region.addr $GLIDE_STATE 512))
@@ -1973,6 +1977,8 @@
     (if (local.get $p) (then (call $heap_free (local.get $p))))
     (local.set $p (i32.load offset=116 (global.get $GLIDE_STATE)))
     (if (local.get $p) (then (call $heap_free (local.get $p))))
+    (local.set $p (i32.load offset=132 (global.get $GLIDE_STATE)))
+    (if (local.get $p) (then (call $heap_free (local.get $p))))
     (memory.fill (region.addr $GLIDE_STATE 8) (i32.const 0) (i32.const 248))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (call $lock_release (global.get $GLIDE_STATE))
@@ -2870,11 +2876,111 @@
     (call $lock_release (global.get $GLIDE_STATE))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
+  ;; Original implementation, using the released SST1 profile (see
+  ;; third_party/3dfx-logo/README.md). Only image data is vendored; no 3dfx
+  ;; renderer code is incorporated. The root flag is outside GrState and
+  ;; survives window close/reopen, until shutdown/reinitialization.
+  (func $handle_grGlideShamelessPlug
+    (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+    (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $lock_acquire (global.get $GLIDE_STATE))
+    (i32.store offset=128 (global.get $GLIDE_STATE) (i32.ne (local.get $arg0) (i32.const 0)))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (call $lock_release (global.get $GLIDE_STATE))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
+  (func $glide_logo_blend (param $src i32) (param $dst i32) (result i32)
+    ;; Current RGBA8 executor precision, rounded source-over with alpha 90.
+    ;; This is documented implementation support, not native dithering parity.
+    (i32.div_u (i32.add (i32.add (i32.mul (local.get $src) (i32.const 90))
+      (i32.mul (local.get $dst) (i32.const 165))) (i32.const 127)) (i32.const 255)))
+
+  (func $glide_logo (param $pb i32)
+    (local $w i32) (local $h i32) (local $id i32) (local $pos i32)
+    (local $dst i32) (local $p i32) (local $v i32) (local $c i32)
+    (local $x i32) (local $y i32) (local $rgb i32) (local $alpha i32)
+    (local $image i32) (local $scratch i32)
+    ;; The disabled path does not close draws, allocate, read pixels, upload,
+    ;; kick, or change pipeline state. Both local and Worker executors receive
+    ;; the same ordinary READBACK/UPLOAD records when enabled.
+    (if (i32.eqz (i32.load offset=128 (global.get $GLIDE_STATE))) (then (return)))
+    (local.set $w (load.field GlideGps width (local.get $pb)))
+    (local.set $h (load.field GlideGps height (local.get $pb)))
+    ;; Keep the SST1 one-row bottom margin; reject undersized targets before
+    ;; subtraction. All advertised resolutions fit the native 180x90 image.
+    (if (i32.or (i32.lt_u (local.get $w) (i32.const 180))
+                (i32.le_u (local.get $h) (i32.const 90))) (then (return)))
+    (local.set $rgb (i32.ne (i32.load offset=120 (call $glide_state)) (i32.const 0)))
+    (local.set $alpha (i32.ne (i32.load offset=124 (call $glide_state)) (i32.const 0)))
+    (if (i32.eqz (i32.or (local.get $rgb) (local.get $alpha))) (then (return)))
+    (local.set $image (i32.load offset=132 (global.get $GLIDE_STATE)))
+    (if (i32.eqz (local.get $image)) (then
+      (local.set $image (call $gl_alloc_affine (i32.const 97200)))
+      (if (i32.eqz (local.get $image)) (then (call $glide_fail)))
+      (i32.store offset=132 (global.get $GLIDE_STATE) (local.get $image))
+      (call $glide_logo_image (call $g2w (local.get $image)))))
+    (local.set $image (call $g2w (local.get $image)))
+    (local.set $scratch (i32.add (local.get $image) (i32.const 32400)))
+    (call $glide_close_draw (local.get $pb))
+    (local.set $id (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 1))))
+    ;; Preserve exact destination RGBA bytes, even for chromakey holes. The
+    ;; shared row converter returns BGRA with fmt=5, bpp=32.
+    (drop (call $gps_readback_rect (call $glide_ring) (local.get $id)
+      (i32.sub (local.get $w) (i32.const 180)) (i32.sub (local.get $h) (i32.const 91))
+      (i32.const 180) (i32.const 90) (local.get $scratch)
+      (i32.const 720) (i32.const 5) (i32.const 32)))
+    (call $glide_stat (i32.const 3) (i32.const 1))
+    (call $glide_stat (i32.const 4) (i32.const 90))
+    (local.set $pos (call $glide_arena (local.get $pb) (i32.const 64800)))
+    (local.set $dst (call $glide_arena_ptr (local.get $pos)))
+    (local.set $p (local.get $scratch))
+    (loop $rows
+      (local.set $x (i32.const 0))
+      (loop $pixels
+        (local.set $c (i32.load (local.get $p)))
+        ;; BGRA -> RGBA, preserving destination alpha before the optional
+        ;; pixel-pipeline alpha write. The source banner is bottom-up RGB565.
+        (local.set $v (i32.load16_u (i32.add (local.get $image)
+          (i32.shl (i32.add (i32.mul (i32.sub (i32.const 89) (local.get $y))
+            (i32.const 180)) (local.get $x)) (i32.const 1)))))
+        (i32.store (local.get $dst) (i32.or (i32.and (local.get $c) (i32.const 0xff00ff00))
+          (i32.or (i32.shl (i32.and (local.get $c) (i32.const 255)) (i32.const 16))
+            (i32.and (i32.shr_u (local.get $c) (i32.const 16)) (i32.const 255)))))
+        ;; SST1's clip max is width-1, exclusive; color masks remain caller
+        ;; state. All other effects and depth writes are bypassed by the logo.
+        (if (i32.and (i32.ne (local.get $v) (i32.const 0))
+                     (i32.lt_u (local.get $x) (i32.const 179))) (then
+          (if (local.get $rgb) (then
+            (i32.store8 (local.get $dst) (call $glide_logo_blend
+              (call $glide_expand (i32.shr_u (local.get $v) (i32.const 11)) (i32.const 31))
+              (i32.and (i32.shr_u (local.get $c) (i32.const 16)) (i32.const 255))))
+            (i32.store8 offset=1 (local.get $dst) (call $glide_logo_blend
+              (call $glide_expand (i32.and (i32.shr_u (local.get $v) (i32.const 5)) (i32.const 63)) (i32.const 63))
+              (i32.and (i32.shr_u (local.get $c) (i32.const 8)) (i32.const 255))))
+            (i32.store8 offset=2 (local.get $dst) (call $glide_logo_blend
+              (call $glide_expand (i32.and (local.get $v) (i32.const 31)) (i32.const 31))
+              (i32.and (local.get $c) (i32.const 255))))))
+          ;; The logo's alpha factors are ZERO/ZERO. Depth is never modified.
+          (if (local.get $alpha) (then (i32.store8 offset=3 (local.get $dst) (i32.const 0))))))
+        (local.set $p (i32.add (local.get $p) (i32.const 4)))
+        (local.set $dst (i32.add (local.get $dst) (i32.const 4)))
+        (local.set $x (i32.add (local.get $x) (i32.const 1)))
+        (br_if $pixels (i32.lt_u (local.get $x) (i32.const 180))))
+      (local.set $y (i32.add (local.get $y) (i32.const 1)))
+      (br_if $rows (i32.lt_u (local.get $y) (i32.const 90))))
+    (call $glide_lfb_forget (local.get $pb) (local.get $id))
+    (call $gps_upload (call $glide_ring) (local.get $id) (i32.const 0) (i32.const 0)
+      (i32.sub (local.get $w) (i32.const 180)) (i32.sub (local.get $h) (i32.const 91))
+      (i32.const 180) (i32.const 90) (i32.const 720) (local.get $pos) (i32.const 64800))
+    (call $glide_stat (i32.const 5) (i32.const 1))
+    (call $glide_stat (i32.const 6) (i32.const 90)))
+
   ;; grBufferSwap: back becomes front (double- or triple-buffered) and the front is
   ;; presented when the board is active; otherwise it waits for activation.
   (func $glide_swap
     (local $pb i32) (local $t i32)
     (local.set $pb (call $glide_pb))
+    (call $glide_logo (local.get $pb))
     (call $glide_close_draw (local.get $pb))
     (if (i32.eqz (load.field GlideGps single (local.get $pb))) (then
       (local.set $t (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 0))))
@@ -3934,8 +4040,9 @@
 
     (call $lock_acquire (global.get $GLIDE_STATE))
     (if (i32.or (i32.eqz (local.get $arg0)) (i32.gt_u (local.get $arg0) (i32.const 5))) (then (call $glide_fail)))
-    ;; All five optional Glide3 features start disabled. Retain that explicit
-    ;; state; enabling an unsupported feature is rejected by grEnable.
+    (if (i32.eq (local.get $arg0) (i32.const 3)) (then
+      (i32.store offset=128 (global.get $GLIDE_STATE) (i32.const 0))))
+    ;; Other optional Glide3 features remain unsupported by grEnable.
     (i32.store offset=1752 (call $glide3_ext)
       (i32.and (i32.load offset=1752 (call $glide3_ext))
         (i32.xor (i32.shl (i32.const 1) (local.get $arg0)) (i32.const -1))))
@@ -3948,9 +4055,13 @@
     (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
 
     (call $lock_acquire (global.get $GLIDE_STATE))
-    ;; Ordered AA, mip-dither, passthrough, logo and video smoothing are not
-    ;; implemented or advertised. Never silently enable an ignored feature.
-    (call $crash_unimplemented (local.get $name_ptr))
+    ;; The shared logo mode has the documented power-shield overlay. Other
+    ;; optional modes still fail fast rather than silently accepting a flag.
+    (if (i32.ne (local.get $arg0) (i32.const 3))
+      (then (call $crash_unimplemented (local.get $name_ptr))))
+    (i32.store offset=128 (global.get $GLIDE_STATE) (i32.const 1))
+    (i32.store offset=1752 (call $glide3_ext)
+      (i32.or (i32.load offset=1752 (call $glide3_ext)) (i32.const 8)))
     (i32.store (global.get $reg_base) (i32.const 0))
     (call $lock_release (global.get $GLIDE_STATE))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))

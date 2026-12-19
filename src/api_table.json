@@ -42841,5 +42841,20 @@
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1652654306
+  },
+  {
+    "id": 5043,
+    "name": "grGlideShamelessPlug",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2502237946
+  },
+  {
+    "id": 5044,
+    "name": "_grGlideShamelessPlug@4",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3598643453,
+    "handler": "grGlideShamelessPlug"
   }
 ]
