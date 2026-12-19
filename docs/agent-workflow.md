@@ -101,6 +101,29 @@ node scratch/runs/coordinator-closed-png-sharing-20261219T0055Z/recover-private-
 
 Preserve that run's inventory, recovery map and helper during cleanup.
 
+Closed snapshot artifacts archived by headroom task 8808 are restored before
+using their original recipes with:
+
+```sh
+node scratch/runs/game-run-headroom-8808-20261219/recover.cjs /absolute/original/path
+```
+
+The exact paths, hashes and native zstd patches are recorded in that run's
+`recovery-map.jsonl`. Preserve its patches, recovery helpers, README and both
+`delta-inventory.json` and `phase2-delta-inventory.json`. Every `role=donor`
+path in those inventories must remain intact and RAW while any patch depends
+on it; do not compress, move or retire a donor. Recovery verifies donor, patch
+and restored-byte hashes and requires room for the entire restored file.
+
+The same run records four cabinet paths whose storage already became shared
+before an existing freeze was communicated. Preserve their performed state;
+this note authorizes no further action on that frozen scope. Its inventory,
+`sharing-recovery-map.jsonl` and `recover-private-copy.cjs` preserve original
+metadata and private-copy recovery for either anchor or target. Check current
+ownership and restrictions before any future restoration or write; never edit
+a shared inode in place. The run's README and `rainbow-freeze.json` give the
+exact scope and chronology.
+
 ## Reverse-engineering notes
 
 [docs/re-notes/](re-notes/README.md) — one file per guest binary we have dug into: module load bases and the runtime↔original VA arithmetic, asset/container layout, the app's real API profile, every function entry already identified, headless commands that reach a given screen, and the hypotheses already ruled out. **Read the app's file before starting an investigation on it, and add what you learn when you finish one** — otherwise the same disassembly gets redone every session.
