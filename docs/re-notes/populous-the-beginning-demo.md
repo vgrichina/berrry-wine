@@ -596,3 +596,14 @@ all four runtime Workers actually exited and joined. All 385 original files,
 archive and 23 oracle files were unchanged. The two known empty late-event
 ledgers remain a custody limit. Historical 5872 stays ZERO originals and
 hut UNKNOWN. See [the bounded live review](populous-live-cursor-5880-20261214.md).
+
+## Worker 9216 prerequisite check (2026-12-19)
+
+Current canonical main `e651c4ed66853e4cf901aebe050f32d6c0957bdc` cannot
+resolve the registered ordinary companion-file set: the required local
+`.wine-assembly-browser.json` is absent, although the EXE and both app DLLs
+exist. The unchanged CLI `getAssetFiles` function returned actual ENOENT in
+a source-only Node24 probe. No original was launched and no manifest was
+generated. Tutorial YES, own-unit control, causal action and normal Quit remain
+unachieved in this task. See [the precise blocker](populous-first-unit-9216-20261219.md)
+and `scratch/runs/populous-first-unit-9216-20261219/prerequisite.json`.

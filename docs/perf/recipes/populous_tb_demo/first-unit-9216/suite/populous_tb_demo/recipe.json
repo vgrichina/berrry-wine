@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "populous_tb_demo",
+  "commit": "e651c4ed66853e4cf901aebe050f32d6c0957bdc",
+  "limitations": [
+    "UNREADY: required registered .wine-assembly-browser.json absent; canonical current CLI getAssetFiles source-only probe returns actual ENOENT. Original EXE and DLLs are present.",
+    "No original launch, reviewed current image, tutorial YES, controllable own unit, causal gameplay action, normal Quit or emulator/API repair in worker9216. Historical6136 remains closed and unqualified.",
+    "No loaded module, exact snapshot verification, full-memory/host/globals proof, active WARP, replay equivalence, CPU or FPS. Full future bounded default-settings capture plan is in README."
+  ]
+}
