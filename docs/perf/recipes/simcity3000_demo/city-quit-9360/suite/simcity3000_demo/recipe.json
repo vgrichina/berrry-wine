@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "simcity3000_demo",
+  "commit": "0e1e7dde52663d594f258f6ee64096a59b35da0e",
+  "limitations": [
+    "UNREADY: one fresh original proves visible paid building and treasury50000->49400; play/news active, population0/date1950-01-30 last observed; ordinary Quit not reached.",
+    "Incoming SIGTERM at173.9s closed native scope before Exit input. SenderUNKNOWN; no deadline/disk trigger; native0/noLeaks. No ExitProcess, workertrap, unexpectedEIP or RuntimeError observed; no demonstrated emulator defect or repair.",
+    "Author Node24 locked fullbuild53steps/budgetPASS; fresh163compilerinputs/compiler/build/module verified. CanonicalGit0e1e7dde5/module5289ad4e; foreign WIP excluded and preserved. Public ZIP mount suite PASS; not a defect regression.",
+    "Original retained ZIP full1073file CRC/SHA and24loader pins verified before/after; original direct C:\\SC3\\sc3demo.exe with C:\\SC3 cwd, default threads/audio/clocks/quality. No download/media copy/host expansion/state seed/guest patch.",
+    "Whole-operation storage preparation refused with about33MB above1.5GB floor; not a serializer refusal. No earned snapshot, same-complete-plan verifier, complete WARP, replay or runnable recipe. No CPU/FPS claim.",
+    "Endpoint19360 and all older scopes permanently closed; no postrepair original without demonstrated causal repair. Future authorized work needs space for whole snapshot/verification/all-effects WARP/replay operation and clean natural ExitProcess.",
+    "Evidence scratch/runs/sc3000-city-quit-9360-20261219; docs/re-notes/sc3000-city-quit-9360-20261219.md. No external box: ID/state/expiry/stopReceipt null."
+  ]
+}
