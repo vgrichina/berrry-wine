@@ -28,7 +28,8 @@ try {
   const expected = () => Buffer.concat([Buffer.from('(module\n'), a, b, Buffer.from(')\n')]);
   async function run(bounded = false, env = {}) {
     const selected = path.resolve(root, env.WINE_COMBINED_WAT ?? 'build/combined.wat');
-    let writes = 0, writeOpens = 0;
+    let writes = 0, writeOpens = 0, outputOpens = 0;
+    const messages = [];
     const io = new Proxy(fs, { get(target, key) {
       if (key === 'readFileSync' && bounded) return (file, ...args) => {
         assert(!String(file).endsWith('.wat'), 'no whole-source/output reads');
@@ -43,6 +44,7 @@ try {
         return fs.readSync(fd, buffer, offset, Math.min(length, 7919), position);
       };
       if (key === 'openSync') return (file, flags, ...args) => {
+        if (file === selected) outputOpens++;
         if (file === selected && (typeof flags === 'string' ? /[wa+]/.test(flags) : flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR))) writeOpens++;
         return fs.openSync(file, flags, ...args);
       };
@@ -59,7 +61,7 @@ try {
     const load = (code, dirname) => {
       const module = { exports: {} };
       const result = vm.runInNewContext(code, { __dirname: dirname, module, exports: module.exports,
-        Buffer, process: { env: { ...env } }, console: { log() {} }, require(name) {
+        Buffer, process: { env: { ...env } }, console: { log(message) { messages.push(message); } }, require(name) {
           if (name === 'fs') return io;
           if (name === '../lib/wat-manifest') return load(manifest, path.join(root, 'lib'));
           return require(name);
@@ -67,6 +69,12 @@ try {
       return dirname === path.join(root, 'tools') ? result : module.exports;
     };
     await load(script, path.join(root, 'tools'));
+    if (env.WINE_SKIP_COMBINED_WAT === '1') {
+      assert.strictEqual(outputOpens, 0, 'skipped output must never be opened, even for reading');
+      assert.strictEqual(writes, 0, 'skipped output must never be written');
+      assert(messages.some(message => /optional.*not refreshed/i.test(message)), 'explicit stale-text report');
+      assert(!messages.some(message => /^(Wrote|Unchanged) /.test(message)), 'never label skipped text current');
+    }
     return { writes, writeOpens };
   }
   await run();
@@ -181,6 +189,37 @@ try {
   for (const setting of ['', ' \t', 'bad\0path']) {
     await assert.rejects(() => run(false, { WINE_COMBINED_WAT: setting }), /WINE_COMBINED_WAT/);
     assert.deepStrictEqual(fs.readFileSync(out), sentinel); cases++;
+  }
+  // Independently exercise absent and existing destinations for both default
+  // and explicit selection. Skipping must not even open the output or create
+  // its parent; a stale sentinel retains its bytes and all observed metadata.
+  for (const setting of [undefined, 'skipped/combined.wat']) {
+    const selected = path.resolve(root, setting ?? 'build/combined.wat');
+    const env = { WINE_SKIP_COMBINED_WAT: '1', ...(setting === undefined ? {} : { WINE_COMBINED_WAT: setting }) };
+    if (fs.existsSync(selected)) fs.unlinkSync(selected);
+    await run(true, env);
+    assert(!fs.existsSync(selected));
+    if (setting !== undefined) assert(!fs.existsSync(path.dirname(selected)));
+    cases++;
+    fs.mkdirSync(path.dirname(selected), { recursive: true });
+    fs.writeFileSync(selected, sentinel);
+    fs.utimesSync(selected, stamp, stamp);
+    const prior = fs.statSync(selected, { bigint: true });
+    await run(true, env);
+    const current = fs.statSync(selected, { bigint: true });
+    for (const key of ['ino', 'atimeNs', 'mtimeNs', 'ctimeNs', 'size', 'mode', 'nlink'])
+      assert.strictEqual(current[key], prior[key], key);
+    assert.deepStrictEqual(fs.readFileSync(selected), sentinel); cases++;
+  }
+  // Explicit zero retains normal generation. Configuration errors are still
+  // errors when output is skipped, including invalid destination selection.
+  assert((await run(true, { WINE_SKIP_COMBINED_WAT: '0' })).writeOpens > 0);
+  assert.deepStrictEqual(fs.readFileSync(out), expected()); cases++;
+  for (const setting of ['', ' ', 'true', '2']) {
+    await assert.rejects(() => run(false, { WINE_SKIP_COMBINED_WAT: setting }), /WINE_SKIP_COMBINED_WAT/); cases++;
+  }
+  for (const setting of ['', ' \t', 'bad\0path']) {
+    await assert.rejects(() => run(false, { WINE_SKIP_COMBINED_WAT: '1', WINE_COMBINED_WAT: setting }), /WINE_COMBINED_WAT/); cases++;
   }
   console.log(`PASS concat-wat: ${cases} cases (identity, bounded IO, source/order/wrapper changes, nonregular outputs)`);
 } finally {

@@ -26,6 +26,9 @@ const outputPath = process.env.WINE_COMBINED_WAT;
 if (outputPath !== undefined && (!outputPath.trim() || outputPath.includes('\0')))
   throw new Error('WINE_COMBINED_WAT must be a nonempty path without NUL bytes');
 const OUT = path.resolve(ROOT, outputPath ?? 'build/combined.wat');
+const skipOutput = process.env.WINE_SKIP_COMBINED_WAT;
+if (skipOutput !== undefined && skipOutput !== '0' && skipOutput !== '1')
+  throw new Error('WINE_SKIP_COMBINED_WAT must be 0 or 1');
 
 // Reuse bounded buffers; never retain source snapshots or a temporary output.
 async function* chunks() {
@@ -69,6 +72,11 @@ async function identical() {
 }
 
 async function main() {
+  if (skipOutput === '1') {
+    console.log(`Skipped optional combined WAT: ${path.relative(ROOT, OUT)} not refreshed ` +
+      '(WINE_SKIP_COMBINED_WAT=1; existing text may be stale; use compiler facts)');
+    return;
+  }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   const same = await identical();
   if (!same) {

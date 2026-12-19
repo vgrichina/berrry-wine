@@ -35,6 +35,24 @@ text, so retain or regenerate it before later text-based inspection.
 Output selection does not change resource floors or grant permission to use a
 filesystem prohibited by the current task's policy.
 
+Set `WINE_SKIP_COMBINED_WAT=1` to suppress only this optional human-readable
+text artifact during a full build:
+
+```sh
+WINE_SKIP_COMBINED_WAT=1 flock /tmp/wine-build.lock bash tools/build.sh
+```
+
+The concat step still runs and explicitly reports that the text was not
+refreshed. It does not open or write the selected output or create its parent
+directory. An absent output stays absent; any existing file stays untouched
+and may be stale. Use the freshly compiled `build/watx-facts.json` (including
+the default `func-index` lookup) for compiled identities, rather than treating
+old combined text as current. Compilation, manifest, fragment, region,
+callback, overlap and budget gates still run normally. Unset or `0` preserves
+the existing full text generation; any other value is a configuration error.
+`WINE_COMBINED_WAT` path validation still applies even when text is skipped.
+This option does not change resource floors or authorize RAM scratch.
+
 ## Opt-in declaration identities
 
 ```sh
