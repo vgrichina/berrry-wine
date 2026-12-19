@@ -20,6 +20,20 @@ running such a file directly does not add it to the automated suite. Helpers
 may use `.cjs`. Verify the new entry appears in its intended test tier before
 publishing it.
 
+## Publishing from a pinned source view
+
+Before publishing a change tested through a Git-pinned source view, check it
+against the current `HEAD` after the final pull, with only owned changes
+overlaid. Excluding foreign WIP must not hide a newer published review
+predecessor. If that predecessor changed, establish its actual order before
+updating an owned review anchor; preserve the reviewed output hash and ownership
+assertions unless the reviewed code changed. Rerun the affected checks and
+required locked build against that current base. A passing build against an
+older base does not prove that current main builds. The Dink registration's
+stale predecessor was corrected by `55279f9a5` without changing runtime code;
+its baseline failure and repaired build are retained in
+`scratch/runs/demonstar-original-shareware-8880-20261219/`.
+
 ## Evidence storage
 
 Git is the source archive. Record the exact commit SHA and `git diff --binary` for relevant uncommitted changes; include owned new files as patches. Do not snapshot source trees into run archives. Never tar `scratch/`, `docs/`, or `test/binaries/` into evidence. Stage only small run-specific inputs, and reference game media by existing path and SHA-256 instead of copying it. Preserve unique run logs, captures and tested modules. Remove released source archives only after proving recovery from a recorded main commit plus recorded diff and retained non-Git inputs; leave a replacement note with commit, diff path, original SHA-256 and size. Keep anything whose recovery cannot be proved.
