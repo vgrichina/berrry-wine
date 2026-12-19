@@ -73,3 +73,31 @@ byte for byte with its original decoded payload; refs were checked unchanged.
 Existing packs, history and unique evidence were retained. No expiry, history
 rewrite or blanket pruning was performed. Git reads the original object IDs
 normally from the verified packs; no source reconstruction is needed.
+
+## Additional closed proof storage
+
+The following operations retain exact recovery inputs. Their reported savings
+are allocation measurements before small final metadata, not a promise of free
+space remaining after other agents write files.
+
+| Run under `scratch/runs/` | Change | Recovery requirement |
+| --- | --- | --- |
+| `coordinator-idle-rollout-20261219T1024Z` | One processed, terminal session idle over two hours: exact gzip, 3,080,192 bytes net before final metadata | Consult `recovery-map.jsonl`; gunzip its named `.jsonl.gz` before resuming the session. |
+| `coordinator-closed-ledger-sharing-20261219T1030Z` | Eleven closed proof paths share four exact payloads; seven replacements, 4,669,440 bytes recovered | Run that directory's `recover-private-copy.cjs ABSOLUTE_SELECTED_PATH` before any in-place write. |
+| `coordinator-closed-small-proof-sharing-20261219T1037Z` | Eighty-nine closed proof paths share 37 payloads; 52 replacements, 352,256 bytes recovered | The same private-copy requirement applies, using this directory's helper and map. |
+| `coordinator-closed-dedup-backups-20261219T1040Z` | Thirty-six historical coordinator backups reconstructed exactly from a retained later backup; 5,652,480 allocated bytes retired | Run this directory's `recover.cjs ABSOLUTE_MAPPED_PATH` before a historical consumer needs the raw backup. |
+| `coordinator-earlier-dedup-backups-20261219T1043Z` | Another 125 historical coordinator backups recovered by the same full-byte method; 8,818,688 allocated bytes retired | Use this directory's own `recover.cjs` and map. |
+| `coordinator-closed-ledger-archives-20261219T1044Z` | Eighteen unique closed WinQuake 9288 source ledgers stored as exact gzip; 7,307,264 bytes net before metadata | Restore the raw path with this directory's `recover.cjs ABSOLUTE_MAPPED_PATH` before running a raw-only historical audit. |
+
+**Keep `scratch/runs/coordinator-refill-20261219T9296/supplement-before.json`
+unchanged.** It is the shared recovery donor for the 1040/1043 backup maps,
+SHA-256 `394753ab0e5fe169a82b1e0e82b015bfec59d8390fff384cb0a8fa1eb32f71ff`.
+Keep every associated map, helper and gzip. Recovery was checked against every
+original byte before retirement; old result records were not rewritten.
+
+The earlier `coordinator-closed-ledger-archives-20261219T1032Z` attempt retired
+zero files because its space guard refused every candidate. Only the later 1044
+operation performed the 18 ledger retirements. The 1035 micro-pack attempt also
+stopped before writing a pack or retiring an object. Neither is counted as a
+successful cleanup. Available space did fall below the owner floor during this
+period; these records do not claim that the floor was maintained throughout.
