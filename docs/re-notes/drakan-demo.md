@@ -1,5 +1,10 @@
 # Drakan: Order of the Flame demo (Surreal / Psygnosis 1999)
 
+Latest bounded investigation (2026-12-19): [loading cause task 9496](drakan-loading-cause-9496-20261219.md).
+One fresh original reached New Game → Normal → Loading with texture-lifetime
+probes armed from CLI arguments. Unexpected incoming SIGTERM stopped it before
+the NULL consumer; the sender and failed producer remain UNKNOWN. No repair.
+
 Current API investigation (2026-12-19): [loading API task 9168](drakan-loading-api-9168-20261219.md).
 The prior failure passes NULL as the surface for GetPalette; its creation/lifetime
 cause remains UNKNOWN. The fresh menu-only scope was interrupted (invoking tools
