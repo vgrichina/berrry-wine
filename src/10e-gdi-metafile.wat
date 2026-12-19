@@ -85,6 +85,8 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $windows))))
   (func $gdi_realize_palette (param $hdc i32) (result i32)
     (local $handle i32) (local $record i32) (local $count i32)
+    (if (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
+      (then (return (i32.const -1))))
     (local.set $handle (call $gdi_dc_selected_palette (local.get $hdc)))
     (local.set $count (call $gdi_palette_count (local.get $handle)))
     (if (i32.ne (call $gdi_display_bpp) (i32.const 8)) (then (return (local.get $count))))
@@ -92,7 +94,7 @@
     (if (i32.eqz (local.get $record)) (then (return (i32.const 0))))
     (call $gdi_realize_palette_entries (local.get $handle)
       (i32.load offset=24 (local.get $record)) (local.get $count)
-      (call $gdi_dc_meta_get (local.get $hdc) (i32.const 12) (i32.const 1))))
+      (call $gdi_system_palette_usage)))
   (func $gdi_realize_palette_entries (param $handle i32) (param $entries i32)
         (param $count i32) (param $usage i32) (result i32)
     (local $p i32)
@@ -103,6 +105,8 @@
     (if (i32.eqz (local.get $p)) (then (return (i32.const -1))))
     (local.set $lo (select (i32.const 10) (i32.const 1) (i32.eq (local.get $usage) (i32.const 1))))
     (local.set $hi (select (i32.const 246) (i32.const 255) (i32.eq (local.get $usage) (i32.const 1))))
+    (if (i32.eq (local.get $usage) (i32.const 3))
+      (then (local.set $lo (i32.const 0)) (local.set $hi (i32.const 256))))
     (block $done (loop $entries
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $entry (i32.load (i32.add (local.get $entries)
@@ -163,7 +167,6 @@
               (local.set $changed (i32.const 1))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $slots)))
     (if (local.get $changed) (then (call $gdi_palette_present))))
-
   (func $gdi_palette_record (param $handle i32) (result i32)
     (local $record i32)
     (local.set $record (call $gdi_object_record (local.get $handle)))
@@ -171,7 +174,6 @@
           (i32.eq (load.field.memarg GdiObject type (local.get $record)) (i32.const 5)))
       (then (return (local.get $record))))
     (i32.const 0))
-
   ;; The stock DEFAULT_PALETTE contains the 20 static system colors. Values
   ;; use COLORREF/PALETTEENTRY byte order (0x00BBGGRR).
   (func $gdi_default_palette_colorref (param $index i32) (result i32)
@@ -196,7 +198,6 @@
     (if (i32.eq (local.get $index) (i32.const 18)) (then (return (i32.const 0xFFFF00))))
     (if (i32.eq (local.get $index) (i32.const 19)) (then (return (i32.const 0xFFFFFF))))
     (i32.const 0))
-
   (func $gdi_palette_count (param $handle i32) (result i32)
     (local $record i32)
     (if (i32.eq (local.get $handle) (i32.const 0x3001F))
@@ -204,7 +205,6 @@
     (local.set $record (call $gdi_palette_record (local.get $handle)))
     (if (local.get $record) (then (return (i32.load offset=8 (local.get $record)))))
     (i32.const 0))
-
   (func $gdi_palette_colorref (param $handle i32) (param $index i32) (result i32)
     (local $record i32) (local $entries i32) (local $entry i32) (local $system i32)
     (if (i32.eq (local.get $handle) (i32.const 0x3001F))
@@ -375,7 +375,7 @@
 
   ;; Per-DC cold metadata uses the former raster-mirror table. Each fixed
   ;; entry owns a 48-byte heap record: selected palette at +0, SaveDC stack
-  ;; head guest pointer at +4, graphics mode at +8, system palette use at +12,
+  ;; head guest pointer at +4, graphics mode at +8, legacy unused word at +12,
   ;; the immutable-once-set pixel format index at +16, and private recording
   ;; DC kind/owned bitmap fields at +20/+24, ICM mode at +28, owned profile
   ;; string guest pointer at +32, ColorMatchToTarget state at +36/+40, and
@@ -3007,3 +3007,50 @@
         (then (local.set $best_distance (local.get $distance)) (local.set $best (local.get $i))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $colors)))
     (local.get $best))
+
+  ;; Physical palette usage belongs to this display, not a DC or SaveDC frame.
+  ;; +8 is shared memory; zero-initialized processes start with SYSPAL_STATIC.
+  (func $gdi_system_palette_usage (result i32)
+    (local $usage i32)
+    (local.set $usage (i32.load offset=8 (global.get $GDI_DISPLAY_STATE)))
+    (select (local.get $usage) (i32.const 1) (i32.ne (local.get $usage) (i32.const 0))))
+  (func $gdi_system_palette_use_get (param $hdc i32) (result i32)
+    (if (i32.or (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
+          (i32.ne (call $gdi_display_bpp) (i32.const 8)))
+      (then (return (i32.const 0))))
+    (call $gdi_system_palette_usage))
+  (func $gdi_system_palette_use_set (param $hdc i32) (param $usage i32) (result i32)
+    (local $previous i32) (local $p i32) (local $i i32) (local $slot i32)
+    (local $rgb i32) (local $changed i32)
+    (if (i32.or (i32.lt_u (local.get $usage) (i32.const 1))
+          (i32.gt_u (local.get $usage) (i32.const 3)))
+      (then (return (i32.const 0))))
+    (local.set $previous (call $gdi_system_palette_use_get (local.get $hdc)))
+    (if (i32.eqz (local.get $previous)) (then (return (i32.const 0))))
+    (local.set $p (call $gdi_system_palette))
+    (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
+    (call $page_watch_write (region.addr $GDI_DISPLAY_STATE 8) (i32.const 4))
+    (i32.store offset=8 (global.get $GDI_DISPLAY_STATE) (local.get $usage))
+    ;; Re-reserving a slot restores its system color and revokes its previous
+    ;; logical owner, so neither RealizePalette nor AnimatePalette can retain
+    ;; ownership over a newly static entry. NOSTATIC256 reserves no entries.
+    (block $done (loop $slots
+      (br_if $done (i32.ge_u (local.get $i) (i32.const 256)))
+      (if (i32.or
+            (i32.and (i32.eq (local.get $usage) (i32.const 1))
+              (i32.or (i32.lt_u (local.get $i) (i32.const 10)) (i32.ge_u (local.get $i) (i32.const 246))))
+            (i32.and (i32.eq (local.get $usage) (i32.const 2))
+              (i32.or (i32.eqz (local.get $i)) (i32.eq (local.get $i) (i32.const 255)))))
+        (then
+          (local.set $slot (i32.add (local.get $p) (i32.shl (local.get $i) (i32.const 2))))
+          (local.set $rgb (call $gdi_swap_rb (call $gdi_default_palette_colorref
+            (select (local.get $i) (i32.sub (local.get $i) (i32.const 236))
+              (i32.lt_u (local.get $i) (i32.const 10))))))
+          (if (i32.ne (i32.load (local.get $slot)) (local.get $rgb))
+            (then (local.set $changed (i32.const 1))))
+          (i32.store (local.get $slot) (local.get $rgb))
+          (i32.store offset=1024 (local.get $slot) (i32.const 0))
+          (i32.store offset=2048 (local.get $slot) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $slots)))
+    (if (local.get $changed) (then (call $gdi_palette_present)))
+    (local.get $previous))

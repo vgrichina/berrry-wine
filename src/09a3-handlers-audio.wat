@@ -2905,11 +2905,8 @@
 
   ;; 811: SetSystemPaletteUse(hdc, uUsage) — 2 args stdcall
   (func $handle_SetSystemPaletteUse (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.or (i32.lt_u (local.get $arg1) (i32.const 1))
-          (i32.gt_u (local.get $arg1) (i32.const 3)))
-      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
-      (else (i32.store offset=0 (global.get $reg_base) (call $gdi_dc_meta_set
-        (local.get $arg0) (i32.const 12) (local.get $arg1) (i32.const 1)))))
+    (i32.store offset=0 (global.get $reg_base)
+      (call $gdi_system_palette_use_set (local.get $arg0) (local.get $arg1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 

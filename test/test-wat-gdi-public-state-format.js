@@ -47,9 +47,12 @@ const RegionMap = require('../lib/region-map.generated.js');
     return { bitmap, hdc };
   };
 
-  check('graphics and system-palette modes validate and survive SaveDC', () => {
+  check('graphics mode is saved per DC; palette use belongs to the device', () => {
     const hdc = wat.test_call_CreateCompatibleDC(0) >>> 0;
     assert.strictEqual(wat.test_call_GetGraphicsMode(hdc), 1);
+    assert.strictEqual(wat.test_call_GetSystemPaletteUse(hdc), 0);
+    assert.strictEqual(wat.test_call_SetSystemPaletteUse(hdc, 2), 0);
+    wat.set_desktop_color_depth(8);
     assert.strictEqual(wat.test_call_GetSystemPaletteUse(hdc), 1);
     assert.strictEqual(wat.test_call_SetGraphicsMode(hdc, 2), 1);
     assert.strictEqual(wat.test_call_SetSystemPaletteUse(hdc, 2), 1);
@@ -61,7 +64,10 @@ const RegionMap = require('../lib/region-map.generated.js');
     assert.strictEqual(wat.test_call_SetSystemPaletteUse(hdc, 4), 0);
     assert.strictEqual(wat.test_call_RestoreDC(hdc, -1), 1);
     assert.strictEqual(wat.test_call_GetGraphicsMode(hdc), 2);
-    assert.strictEqual(wat.test_call_GetSystemPaletteUse(hdc), 2);
+    assert.strictEqual(wat.test_call_GetSystemPaletteUse(hdc), 3);
+    assert.strictEqual(wat.test_call_SetSystemPaletteUse(hdc, 1), 3);
+    wat.set_desktop_color_depth(32);
+    wat.test_call_DeleteDC(hdc);
   });
 
   check('AnimatePalette changes only PC_RESERVED entries', () => {

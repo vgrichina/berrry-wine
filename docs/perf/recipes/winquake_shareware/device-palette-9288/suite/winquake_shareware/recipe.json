@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "9484ee74a481f697e5fc96bf9ffc1bc225ffff16",
+  "limitations": [
+    "Device-palette API implementation tested: baseline1133/90fail then final1133/0; public6/6,palette11/11,indexedPASS, final544literalpixel observerPASS; real Node24 locked fullbuild53/53 and unchanged budgetPASS. Exact Git plus owned overlay in9288 evidence; no foreign WAT adopted.",
+    "Original -dibonly START/walk/fire shells25to23/Quit ExitProcess0 and native0/no leaks. Three synchronous276480pixel boundaries: source235 absent physical palette, nearest-color approximations2/10/9; renderer agrees with actual backing for every pixel. Exact original colors UNREADY, default SciTech READ32 unresolved. One original only; port19288 permanently closed.",
+    "UNREADY performance: no exact full-memory/globals/host snapshot, WARP, replay equivalence, CPU or FPS. Current headroom cannot admit full artifacts above1.5GB; no partial-state substitute. No Boat box, source-tree/media/module output copies or public deployment.",
+    "Publication pull introduced unrelated D3D8/9 monitor code. Fresh current-Git baseline1133/90 then candidate1133/0 and all adjacent controls/final fullbuild53/53 PASS. Final module d03daa3de54a27fd06faaf67ee8773b16ed41adba81c43d7db95a7d39c61f9f6; original ran earlier d7d3461da283b0218c84b88cf8e2e1e5f99a00580c3a737a1f5cd0c1a67f6392 and was not repeated. The five owned source/test blobs are byte-identical across both pins.",
+    "Second incoming9484ee74a adds opt-in null-GPU benchmark paths only; fresh latest-host1133/0 and544pixel controlsPASS plus fifth fullbuild53/53/budgetPASS. Both modules and entire facts byte-identical to fourth build. No null-GPU flag enabled or extra original run."
+  ]
+}
