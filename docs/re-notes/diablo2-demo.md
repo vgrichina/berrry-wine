@@ -420,7 +420,7 @@ one headless run per value:
 |---|---|
 | 0 | none (DirectDraw) |
 | **1** | **`d2direct3d.dll`** |
-| 2 | none (DirectDraw) |
+| 2 | none, but **not** usable DirectDraw: see "`Render`=2 is not DirectDraw" |
 | 3 | `d2glide.dll` — then `UNIMPLEMENTED API: _grGet@12` |
 | 4 | `d2gdi.dll` |
 
@@ -438,6 +438,37 @@ where the seed sets `Render` = DWORD 1 under both the HKCU and HKLM key.
 **The renderer is not seeded by default, and should not be**: the DirectDraw
 path is what the app uses today and it works. Both failures below are on the
 `Render=1` route only.
+
+### `Render`=2 is not DirectDraw (2026-12-18)
+
+For DirectDraw use `Render`=0. With 2, the town floor loses most of its
+per-pixel-lit tiles (black diagonal bands) and the game soon crashes at varying
+addresses, two of them in the d2gfx lit blits. That is the game disagreeing
+with itself, not an emulator fault:
+
+- `Render`=2 makes the EXE set its own mode to 5 (`0x436d70` writes
+  `[0x5afbc0]`, whose initial value is 3). Slot 5 in d2gfx's name table is NULL;
+  d2gfx runs mode 3, DirectDraw (`[0x1001c048]`=3 in town).
+- The EXE chooses its floor light grid from its own mode (`0x494057`,
+  `cmp eax,4`): below 4 an 8x8 grid at `0x62ca28`, otherwise a 6x6 grid at
+  `0x62ce28`. d2gfx's software tile code (`0x10003430`) always reads 8 wide, so
+  it runs past the 6x6 grid into unrelated globals and passes those as light.
+
+With `Render`=0 the floor is complete and the walk finishes.
+
+**Chrome fps, four renderers, same walk** (8 s in the Rogue Encampment, visible
+Chrome, Threads, build `eb075a29`; laptop load 4-20, so differences of 1-2 fps
+are noise). Average / p10:
+
+| Renderer | `Render` | Map on, run 1 | Map on, run 2 | Map off |
+|---|---|---:|---:|---:|
+| Glide (`diablo2_glide_demo`) | 3 | 27.8 / 21.6 | 25.5 / 20.1 | 28.8 / 22.5 |
+| Direct3D | 1 | 24.7 / 18.2 | 26.3 / 20.9 | 26.3 / 21.7 |
+| DirectDraw | 0 | 26.4 / 21.6 | 23.9 / 18.7 | 26.2 / 21.5 |
+| GDI (640x480 window) | 4 | 24.1 / 20.1 | 21.7 / 18.8 | 25.3 / 21.6 |
+
+A first Direct3D map-off run (22.2 / 17.4) was repeated because load jumped from
+4 to 20 during it. Evidence: `scratch/runs/20261218-d2-renderers/`.
 
 ### How the value is decoded (disassembly, 2026-09-20)
 
