@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "simcity3000_demo",
+  "commit": "2b72f83bba6be288b340dd51c6792d8616a4488b",
+  "limitations": [
+    "UNREADY: one diagnostic original paid50000->49400, ordinary Exit/OK and ExitProcess0; no cf4f58cd reproduction. Existing9384 realaudiofault UNREPAIRED; no public causalREDGREEN or postrepair original. SC3000 parked.",
+    "Exact loaded consumingCALL0128385e ff5008/object01519e7c/vptr0129a120/slot8/operand0129a128/target01296bd5 retained for first healthy invocation only. Main matching destructor/HeapFree copied with globalCS unowned; final active audioWorker ring lost at processExit. Cannot infer failing producer/cancel/globalCS order or clean uninstrumented Quit.",
+    "Diagnostic source withdrawn from own paths; canonical restoration Node24 locked full53step/budgetPASS, module5289 restored. Temporary diagnostic fullbuild and authored main/Worker boundedobserver controls PASS; receiverSA_SIGINFO3controls/ZIProutes/58productiontimerownership cases PASS.",
+    "Full1073ZIP CRC/SHA and24loader pins before/after, archive-backed original route, ordinarythreads/audio/defaultclocks/quality. Explicit max-batches20000000 and max-seconds600 assertions before soleoriginal launch; no download/media copy/state seed/guest patch.",
+    "Whole-operation storage cannot fit snapshot+same-plan verification+all-effects WARP+replay above1.5GB floor. No serializer invocation, snapshot, WARP, replay, runnable recipe, CPU or FPS claim.",
+    "Endpoint19416 and all older scopes permanently closed. Evidence scratch/runs/sc3000-audio-quit-fault-9416-20261219; no secondoriginal. No external box ID/state/expiry/stopReceipt null."
+  ]
+}
