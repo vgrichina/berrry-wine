@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
-// $d3dim_gpu_decode_texture decodes whole rows (16/32bpp four texels at a
-// time, 8bpp in one loop) and finishes a row's last 1-3 texels one by one.
+// $d3dim_gpu_decode_texture decodes whole rows (16bpp eight texels at a
+// time, 32bpp four, 8bpp in one loop) and finishes the rest one by one.
 // Every format, key mode and remainder must equal the per-texel definition,
 // written out here independently: R,G,B,A bytes, 5/6/4-bit channels expanded
 // by bit replication, key compared on RGB (8bpp: on the index).
 //   16bpp: all 65536 pixel values, as 256x256
-//   widths 1..9: remainders, and rows that must not touch their neighbour
+//   widths 1..17: remainders, and rows that must not touch their neighbour
 const assert = require('assert');
 const { bootGpsDevice } = require('./helpers/d3dim-gps-device');
 const WAT = String.raw`
@@ -47,7 +47,7 @@ let seed = 12345; const rnd = () => (seed = Math.imul(seed, 1103515245) + 12345 
     }
   };
   for (const name of ['rgb565', 'x1', 'a1', 'a4']) check(name, 256, 256, (x, y) => y << 8 | x);
-  for (const name of Object.keys(ref)) for (let w = 1; w <= 9; w++) check(name, w, 3, () => /32/.test(name) ? rnd() >>> 0 : rnd() & 0xffff);
+  for (const name of Object.keys(ref)) for (let w = 1; w <= 17; w++) check(name, w, 3, () => /32/.test(name) ? rnd() >>> 0 : rnd() & 0xffff);
   // 8bpp rows
   const src = e.guest_alloc(256), dst = e.guest_alloc(1100), pal = e.guest_alloc(1024), u8 = () => new Uint8Array(g.memory().buffer);
   const S = e.dt_wa(src) >>> 0, D = e.dt_wa(dst) >>> 0, P = e.dt_wa(pal) >>> 0;
