@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "875867438d5ad0413be0be6ac9359afb618b467a",
+  "limitations": [
+    "UNREADY implementation publication: device-wide palette candidate remains uncommitted WIP. Authored baseline1127checks/86failures then candidate1127/0; public-state6/6, indexed-desktop PASS, palette11/11. Mandatory locked Node24 full build NOT RUN: actual free1501523968B leaves1523968B above floor, below facts atomic temporary3721801B alone.",
+    "UNVERIFIED original colors: no new original process launched in9232. Prior19200/19201 are closed forever. Runtime API only; same retained original WinQuake closure and common PAK unchanged. NUMRESERVED rejected, not revived; default SciTech shared-heap READ32 remains separate.",
+    "Candidate provenance is pinned Git875867438 plus immutable owned replacements and tests in scratch/runs/winquake-device-palette-9232-20261219. No full repaired module/facts or runnable artifact is claimed. Foreign GDI/FPU WIP and protected recovery maps/RAW donors untouched.",
+    "UNREADY performance: no verified full-memory/globals/host snapshot, complete WARP, replay equivalence, CPU or FPS. Full future original input/observation/snapshot/WARP plan in README; no partial-state or timeout substitute. No Boat box or public deployment."
+  ]
+}
