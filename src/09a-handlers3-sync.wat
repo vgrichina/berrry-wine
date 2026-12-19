@@ -715,7 +715,20 @@
   ;; caller passed, and is echoed back as lpszClassName.
   (func $system_class_describe (param $name_key i32) (param $name_guest i32)
         (param $out_guest i32) (param $hinstance i32) (result i32)
-    (local $class i32)
+    (local $class i32) (local $dialog i32)
+    ;; WC_DIALOG is a system class too. Superclassing libraries query it by
+    ;; MAKEINTATOM(32770) or "#32770", copy its WNDCLASS, then register their
+    ;; own dialog procedure. Keep its DefDlgProc marker and DLGWINDOWEXTRA;
+    ;; treating it as an ordinary control would lose dialog message routing.
+    (local.set $dialog (i32.eq (local.get $name_key) (i32.const 0x8002)))
+    (if (i32.ge_u (local.get $name_key) (i32.const 0x10000))
+      (then
+        (local.set $dialog
+          (i32.and
+            (i32.eq (i32.load (local.get $name_key)) (i32.const 0x37323323))
+            (i32.and
+              (i32.eq (i32.load16_u offset=4 (local.get $name_key)) (i32.const 0x3037))
+              (i32.eqz (i32.load8_u offset=6 (local.get $name_key))))))))
     ;; Both spellings resolve here. USER classes also accept atoms, while the
     ;; implemented common-control classes registered by InitCommonControls are
     ;; string-only; both expose the existing WAT wndproc markers.
@@ -745,7 +758,8 @@
           (i32.eqz (local.get $hinstance)))
       (then
         (local.set $class (call $comctl_class_ctrl_id (local.get $name_key)))))
-    (if (i32.eqz (local.get $class)) (then (return (i32.const 0))))
+    (if (i32.and (i32.eqz (local.get $class)) (i32.eqz (local.get $dialog)))
+      (then (return (i32.const 0))))
     ;; CS_VREDRAW|CS_HREDRAW|CS_DBLCLKS|CS_GLOBALCLASS, as USER registers these.
     ;; VCL masks the DC bits off and forces CS_PARENTDC regardless of what it is
     ;; told. CS_GLOBALCLASS is what makes them visible to every process, which
@@ -753,9 +767,12 @@
     ;; Guest fields may straddle pages with nonadjacent physical backing.
     (call $gs32 (local.get $out_guest) (i32.const 0x400B))
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 4))
-      (i32.or (global.get $WNDPROC_SYSCLASS) (local.get $class)))
+      (if (result i32) (local.get $dialog)
+        (then (global.get $WNDPROC_DIALOG))
+        (else (i32.or (global.get $WNDPROC_SYSCLASS) (local.get $class)))))
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 8)) (i32.const 0))   ;; cbClsExtra
-    (call $gs32 (i32.add (local.get $out_guest) (i32.const 12)) (i32.const 0))  ;; cbWndExtra
+    (call $gs32 (i32.add (local.get $out_guest) (i32.const 12))
+      (select (i32.const 30) (i32.const 0) (local.get $dialog))) ;; cbWndExtra
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 16)) (local.get $hinstance))
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 20)) (i32.const 0))  ;; hIcon
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 24)) (i32.const 0))  ;; hCursor
