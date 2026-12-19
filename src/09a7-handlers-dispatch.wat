@@ -69,12 +69,20 @@
   (func $load_image_bitmap_file (param $path_wa i32) (param $dib_section i32) (result i32)
     (local $handle i32) (local $size i32) (local $buf_ga i32) (local $buf_wa i32)
     (local $read_ga i32) (local $read_wa i32) (local $off i32) (local $hdr i32) (local $bmp i32)
-    (local $ok i32)
+    (local $ok i32) (local $open_error i32)
     (call $lazy_park_release)
-    (local.set $handle (call $host_fs_create_file
+    ;; Preserve the actual file-open failure. A resource-first caller may
+    ;; arrive with ERROR_RESOURCE_NAME_NOT_FOUND, which must not hide a
+    ;; missing file/path or access denial from LR_LOADFROMFILE.
+    ;; EAX is temporary output here; LoadImage publishes its bitmap below.
+    (local.set $open_error (call $host_fs_create_file_result
       (local.get $path_wa) (i32.const 0x80000000)
-      (i32.const 3) (i32.const 0x80) (i32.const 0)))
-    (if (i32.eq (local.get $handle) (i32.const -1)) (then (return (i32.const 0))))
+      (i32.const 3) (i32.const 0x80) (i32.const 0) (global.get $reg_base)))
+    (local.set $handle (i32.load (global.get $reg_base)))
+    (if (i32.eq (local.get $handle) (i32.const -1))
+      (then
+        (global.set $last_error (local.get $open_error))
+        (return (i32.const 0))))
     (local.set $size (call $host_fs_get_file_size (local.get $handle)))
     ;; 54 = BITMAPFILEHEADER + BITMAPINFOHEADER, the smallest legal BMP.
     (if (i32.or (i32.lt_u (local.get $size) (i32.const 54))
