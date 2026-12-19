@@ -1328,80 +1328,108 @@
       (i32.ne (i32.and (i32.load offset=28 (local.get $n)) (i32.const 0x100)) (i32.const 0)))
     (local.get $out))
 
-  ;; $n texels (a multiple of 4) of one row to R,G,B,A bytes, exactly as
+  ;; $n texels of one row to R,G,B,A bytes, exactly as
   ;; $d3dim_texture_fetch_prepared and the per-texel tail of
-  ;; $d3dim_gpu_decode_texture do it one at a time. 16bpp formats are 2 X1555,
-  ;; 3 A1555, 4 A4444, anything else 565; 32bpp is 5 A8R8G8B8, anything else
-  ;; opaque. $key is RGB (no alpha) and is compared with R and B swapped, the
-  ;; way the output holds them.
-  (func $d3dim_gpu_decode_row_rgb (param $src i32) (param $dst i32) (param $n i32)
-      (param $bpp i32) (param $fmt i32) (param $keyed i32) (param $key i32)
-    (local $end i32) (local $opaque i32)
-    (local $v v128) (local $o v128) (local $m v128) (local $a v128) (local $k v128) (local $f8 v128) (local $seven v128)
+  ;; $d3dim_gpu_decode_texture do it one at a time. $key is RGB (no alpha);
+  ;; $keyed 1 clears a matching texel's alpha, 2 the whole texel.
+  ;; 32bpp, $n a multiple of 4: $fmt 5 is A8R8G8B8, anything else opaque.
+  (func $d3dim_gpu_decode_row_32 (param $src i32) (param $dst i32) (param $n i32)
+      (param $fmt i32) (param $keyed i32) (param $key i32)
+    (local $end i32) (local $o v128) (local $m v128) (local $a v128) (local $k v128)
     (local.set $end (i32.add (local.get $dst) (i32.shl (local.get $n) (i32.const 2))))
-    (local.set $f8 (i32x4.splat (i32.const 0xF8)))
-    (local.set $seven (i32x4.splat (i32.const 7)))
-    ;; OR-ed into every texel: full alpha for the formats that carry none
-    (local.set $opaque (i32.ne (local.get $fmt) (select (i32.const 5) (i32.const 3) (i32.eq (local.get $bpp) (i32.const 32)))))
-    (local.set $a (i32x4.splat (i32.and (i32.sub (i32.const 0) (local.get $opaque)) (i32.const 0xFF000000))))
+    (local.set $a (i32x4.splat (select (i32.const 0) (i32.const 0xFF000000) (i32.eq (local.get $fmt) (i32.const 5)))))
+    ;; compared with R and B swapped, the way the output holds them
     (local.set $k (i32x4.splat (i32.or (i32.and (local.get $key) (i32.const 0xFF00))
       (i32.or (i32.and (i32.shr_u (local.get $key) (i32.const 16)) (i32.const 0xFF))
               (i32.shl (i32.and (local.get $key) (i32.const 0xFF)) (i32.const 16))))))
     (block $done (loop $l
       (br_if $done (i32.ge_u (local.get $dst) (local.get $end)))
-      (if (i32.eq (local.get $bpp) (i32.const 32))
-        (then
-          (local.set $v (v128.load align=1 (local.get $src)))
-          (local.set $src (i32.add (local.get $src) (i32.const 16)))
-          (local.set $o (v128.or (local.get $a)
-            (i8x16.shuffle 2 1 0 3 6 5 4 7 10 9 8 11 14 13 12 15 (local.get $v) (local.get $v)))))
-        (else
-          (local.set $v (v128.load16x4_u align=1 (local.get $src)))
-          (local.set $src (i32.add (local.get $src) (i32.const 8)))
-          (if (i32.eq (local.get $fmt) (i32.const 4))
-            (then
-              ;; the four nibbles to four bytes, then each times 17
-              (local.set $o
-                (v128.or
-                  (v128.or (v128.and (i32x4.shr_u (local.get $v) (i32.const 8)) (i32x4.splat (i32.const 15)))
-                           (v128.and (i32x4.shl (local.get $v) (i32.const 4)) (i32x4.splat (i32.const 0xF00))))
-                  (v128.or (i32x4.shl (v128.and (local.get $v) (i32x4.splat (i32.const 15))) (i32.const 16))
-                           (i32x4.shl (i32x4.shr_u (local.get $v) (i32.const 12)) (i32.const 24)))))
-              (local.set $o (v128.or (local.get $o) (i32x4.shl (local.get $o) (i32.const 4)))))
-            (else
-              ;; blue is the same five bits in 555 and 565
-              (local.set $o (v128.or (local.get $a) (i32x4.shl
-                (v128.or (v128.and (i32x4.shl (local.get $v) (i32.const 3)) (local.get $f8))
-                         (v128.and (i32x4.shr_u (local.get $v) (i32.const 2)) (local.get $seven)))
-                (i32.const 16))))
-              (if (i32.or (i32.eq (local.get $fmt) (i32.const 2)) (i32.eq (local.get $fmt) (i32.const 3)))
-                (then
-                  (local.set $o (v128.or (local.get $o) (v128.or
-                    (v128.or (v128.and (i32x4.shr_u (local.get $v) (i32.const 7)) (local.get $f8))
-                             (v128.and (i32x4.shr_u (local.get $v) (i32.const 12)) (local.get $seven)))
-                    (i32x4.shl
-                      (v128.or (v128.and (i32x4.shr_u (local.get $v) (i32.const 2)) (local.get $f8))
-                               (v128.and (i32x4.shr_u (local.get $v) (i32.const 7)) (local.get $seven)))
-                      (i32.const 8)))))
-                  ;; bit 15 smeared over the alpha byte (a no-op under X1555's OR)
-                  (local.set $o (v128.or (local.get $o) (v128.and (i32x4.splat (i32.const 0xFF000000))
-                    (i32x4.shr_s (i32x4.shl (local.get $v) (i32.const 16)) (i32.const 31))))))
-                (else
-                  (local.set $o (v128.or (local.get $o) (v128.or
-                    (v128.or (v128.and (i32x4.shr_u (local.get $v) (i32.const 8)) (local.get $f8))
-                             (i32x4.shr_u (local.get $v) (i32.const 13)))
-                    (i32x4.shl
-                      (v128.or (v128.and (i32x4.shr_u (local.get $v) (i32.const 3)) (i32x4.splat (i32.const 0xFC)))
-                               (v128.and (i32x4.shr_u (local.get $v) (i32.const 9)) (i32x4.splat (i32.const 3))))
-                      (i32.const 8)))))))))))
+      (local.set $o (v128.load align=1 (local.get $src)))
+      (local.set $o (v128.or (local.get $a)
+        (i8x16.shuffle 2 1 0 3 6 5 4 7 10 9 8 11 14 13 12 15 (local.get $o) (local.get $o))))
       (if (local.get $keyed) (then
         (local.set $m (i32x4.eq (v128.and (local.get $o) (i32x4.splat (i32.const 0xFFFFFF))) (local.get $k)))
-        ;; mode 1 clears a matching texel's alpha, mode 2 the whole texel
         (if (i32.ne (local.get $keyed) (i32.const 2))
           (then (local.set $m (v128.and (local.get $m) (i32x4.splat (i32.const 0xFF000000))))))
         (local.set $o (v128.andnot (local.get $o) (local.get $m)))))
       (v128.store align=1 (local.get $dst) (local.get $o))
+      (local.set $src (i32.add (local.get $src) (i32.const 16)))
       (local.set $dst (i32.add (local.get $dst) (i32.const 16)))
+      (br $l))))
+
+  ;; 16bpp, $n a multiple of 8: $fmt 2 X1555, 3 A1555, 4 A4444, anything else
+  ;; 565. Eight texels stay in 16-bit lanes: $x holds G:R bytes, $y A:B, and
+  ;; two shuffles interleave them.
+  (func $d3dim_gpu_decode_row_16 (param $src i32) (param $dst i32) (param $n i32)
+      (param $fmt i32) (param $keyed i32) (param $key i32)
+    (local $end i32) (local $r i32) (local $g i32) (local $b i32)
+    (local $v v128) (local $x v128) (local $y v128) (local $m v128) (local $a v128) (local $k v128) (local $rgb v128)
+    (local.set $end (i32.add (local.get $dst) (i32.shl (local.get $n) (i32.const 2))))
+    ;; OR-ed into $y: full alpha for the formats that carry none
+    (local.set $a (i16x8.splat (select (i32.const 0) (i32.const 0xFF00) (i32.eq (local.get $fmt) (i32.const 3)))))
+    ;; The key back in native bits. Widening is one-to-one, so comparing
+    ;; colour bits ($rgb) equals comparing widened colours.
+    (if (local.get $keyed) (then
+      (local.set $r (i32.and (i32.shr_u (local.get $key) (i32.const 16)) (i32.const 0xFF)))
+      (local.set $g (i32.and (i32.shr_u (local.get $key) (i32.const 8)) (i32.const 0xFF)))
+      (local.set $b (i32.and (local.get $key) (i32.const 0xFF)))
+      (if (i32.eq (local.get $fmt) (i32.const 4))
+        (then
+          (local.set $rgb (i16x8.splat (i32.const 0x0FFF)))
+          (local.set $k (i16x8.splat (i32.or (i32.shr_u (local.get $b) (i32.const 4))
+            (i32.or (i32.and (local.get $g) (i32.const 0xF0)) (i32.shl (i32.shr_u (local.get $r) (i32.const 4)) (i32.const 8)))))))
+        (else (if (i32.or (i32.eq (local.get $fmt) (i32.const 2)) (i32.eq (local.get $fmt) (i32.const 3)))
+          (then
+            (local.set $rgb (i16x8.splat (i32.const 0x7FFF)))
+            (local.set $k (i16x8.splat (i32.or (i32.shr_u (local.get $b) (i32.const 3))
+              (i32.or (i32.shl (i32.shr_u (local.get $g) (i32.const 3)) (i32.const 5))
+                      (i32.shl (i32.shr_u (local.get $r) (i32.const 3)) (i32.const 10)))))))
+          (else
+            (local.set $rgb (i16x8.splat (i32.const 0xFFFF)))
+            (local.set $k (i16x8.splat (i32.or (i32.shr_u (local.get $b) (i32.const 3))
+              (i32.or (i32.shl (i32.shr_u (local.get $g) (i32.const 2)) (i32.const 5))
+                      (i32.shl (i32.shr_u (local.get $r) (i32.const 3)) (i32.const 11))))))))))))
+    (block $done (loop $l
+      (br_if $done (i32.ge_u (local.get $dst) (local.get $end)))
+      (local.set $v (v128.load align=1 (local.get $src)))
+      (if (i32.eq (local.get $fmt) (i32.const 4))
+        (then
+          ;; nibbles to bytes, then each times 17
+          (local.set $x (v128.or (v128.and (i16x8.shr_u (local.get $v) (i32.const 8)) (i16x8.splat (i32.const 0x000F)))
+                                 (v128.and (i16x8.shl (local.get $v) (i32.const 4)) (i16x8.splat (i32.const 0x0F00)))))
+          (local.set $x (v128.or (local.get $x) (i16x8.shl (local.get $x) (i32.const 4))))
+          (local.set $y (v128.or (v128.and (local.get $v) (i16x8.splat (i32.const 0x000F)))
+                                 (v128.and (i16x8.shr_u (local.get $v) (i32.const 4)) (i16x8.splat (i32.const 0x0F00)))))
+          (local.set $y (v128.or (local.get $y) (i16x8.shl (local.get $y) (i32.const 4)))))
+        (else
+          ;; blue is the same five bits in 555 and 565
+          (local.set $y (v128.and (i16x8.shl (local.get $v) (i32.const 3)) (i16x8.splat (i32.const 0x00F8))))
+          (local.set $y (v128.or (local.get $a) (v128.or (local.get $y) (i16x8.shr_u (local.get $y) (i32.const 5)))))
+          (if (i32.or (i32.eq (local.get $fmt) (i32.const 2)) (i32.eq (local.get $fmt) (i32.const 3)))
+            (then
+              (local.set $x (v128.or (v128.and (i16x8.shr_u (local.get $v) (i32.const 7)) (i16x8.splat (i32.const 0x00F8)))
+                                     (v128.and (i16x8.shl (local.get $v) (i32.const 6)) (i16x8.splat (i32.const 0xF800)))))
+              (local.set $x (v128.or (local.get $x) (v128.and (i16x8.shr_u (local.get $x) (i32.const 5)) (i16x8.splat (i32.const 0x0707)))))
+              ;; bit 15 smeared over the alpha byte (a no-op under X1555's OR)
+              (local.set $y (v128.or (local.get $y) (v128.and (i16x8.shr_s (local.get $v) (i32.const 15)) (i16x8.splat (i32.const 0xFF00))))))
+            (else
+              (local.set $x (v128.or
+                (v128.or (v128.and (i16x8.shr_u (local.get $v) (i32.const 8)) (i16x8.splat (i32.const 0x00F8)))
+                         (i16x8.shr_u (local.get $v) (i32.const 13)))
+                (v128.or (v128.and (i16x8.shl (local.get $v) (i32.const 5)) (i16x8.splat (i32.const 0xFC00)))
+                         (v128.and (i16x8.shr_u (local.get $v) (i32.const 1)) (i16x8.splat (i32.const 0x0300))))))))))
+      (if (local.get $keyed) (then
+        (local.set $m (i16x8.eq (v128.and (local.get $v) (local.get $rgb)) (local.get $k)))
+        (if (i32.eq (local.get $keyed) (i32.const 2))
+          (then (local.set $x (v128.andnot (local.get $x) (local.get $m))))
+          (else (local.set $m (v128.and (local.get $m) (i16x8.splat (i32.const 0xFF00))))))
+        (local.set $y (v128.andnot (local.get $y) (local.get $m)))))
+      (v128.store align=1 (local.get $dst)
+        (i8x16.shuffle 0 1 16 17 2 3 18 19 4 5 20 21 6 7 22 23 (local.get $x) (local.get $y)))
+      (v128.store offset=16 align=1 (local.get $dst)
+        (i8x16.shuffle 8 9 24 25 10 11 26 27 12 13 28 29 14 15 30 31 (local.get $x) (local.get $y)))
+      (local.set $src (i32.add (local.get $src) (i32.const 16)))
+      (local.set $dst (i32.add (local.get $dst) (i32.const 32)))
       (br $l))))
 
   ;; One 8bpp row likewise: $pal holds R,G,B,flags bytes, 0 = no palette, which
@@ -1466,14 +1494,14 @@
           (local.get $tex) (local.get $key) (local.get $tbpp))
           (i32.const 0x00ffffff)))))))
     (local.set $dst (call $g2w (global.get $d3dim_gpu_scratch)))
-    (if (i32.or (i32.eq (local.get $tbpp) (i32.const 16)) (i32.eq (local.get $tbpp) (i32.const 32)))
-      (then (local.set $run (i32.and (local.get $tw) (i32.const -4)))))
+    (if (i32.eq (local.get $tbpp) (i32.const 16)) (then (local.set $run (i32.and (local.get $tw) (i32.const -8)))))
+    (if (i32.eq (local.get $tbpp) (i32.const 32)) (then (local.set $run (i32.and (local.get $tw) (i32.const -4)))))
     (if (i32.eq (local.get $tbpp) (i32.const 8)) (then
       (local.set $run (local.get $tw))
       (local.set $tpal_alpha (call $dx_surf_pal_alpha (local.get $tex)))))
     (block $ydone (loop $ylp
       (br_if $ydone (i32.ge_u (local.get $y) (local.get $th)))
-      ;; whole 8bpp rows, and groups of four wider texels; the loop below is
+      ;; whole 8bpp rows, groups of 8 (16bpp) or 4 (32bpp); the loop below is
       ;; the remainder
       (local.set $x (local.get $run))
       (if (local.get $run) (then
@@ -1481,9 +1509,13 @@
           (then (call $d3dim_gpu_decode_row_pal
             (i32.add (local.get $tdib) (i32.mul (local.get $y) (local.get $tpitch)))
             (local.get $dst) (local.get $run) (local.get $tpal) (local.get $tpal_alpha) (local.get $keyed) (local.get $key)))
-          (else (call $d3dim_gpu_decode_row_rgb
-            (i32.add (local.get $tdib) (i32.mul (local.get $y) (local.get $tpitch)))
-            (local.get $dst) (local.get $run) (local.get $tbpp) (local.get $tfmt) (local.get $keyed) (local.get $key))))
+          (else (if (i32.eq (local.get $tbpp) (i32.const 16))
+            (then (call $d3dim_gpu_decode_row_16
+              (i32.add (local.get $tdib) (i32.mul (local.get $y) (local.get $tpitch)))
+              (local.get $dst) (local.get $run) (local.get $tfmt) (local.get $keyed) (local.get $key)))
+            (else (call $d3dim_gpu_decode_row_32
+              (i32.add (local.get $tdib) (i32.mul (local.get $y) (local.get $tpitch)))
+              (local.get $dst) (local.get $run) (local.get $tfmt) (local.get $keyed) (local.get $key))))))
         (local.set $dst (i32.add (local.get $dst) (i32.shl (local.get $run) (i32.const 2))))))
       (block $xdone (loop $xlp
         (br_if $xdone (i32.ge_u (local.get $x) (local.get $tw)))

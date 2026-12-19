@@ -2500,12 +2500,8 @@ next tick: battery, not fps).
   branch clock on in the replay cut tier entries from 42,600 to 17,100 a frame
   and saved 0.35% of instructions and no cycles (60 frames, equal draws). So
   neither the clock nor a native `_ftol` micro-op is worth building for this.
-- **Texture uploads.** The game's own 32 MB texture cache is full, so a new
-  pack re-uploads textures (5 to 20 a frame, up to 256x256).
-  `$d3dim_gpu_decode_texture` converted them one texel at a time; it now does
-  four at a time (16 and 32 bpp) or a row at a time (8 bpp): 4.1 to 0.8 CPU ms
-  per megapixel, the same pixels (`test/test-d3dim-gpu-decode-texture.js`).
-  One 256x256 upload drops from 0.27 to 0.05 ms.
+- **Texture uploads** are 5 to 20 a frame when a pack appears; see "Texture
+  formats and uploads" below.
 - **The 250-400 ms freezes are mostly not guest work.** In the opening-seconds
   profile they are single samples of 25-116 ms inside trivial handlers (a
   register move, one load): the thread was not running. Replaying the walk into
@@ -2514,3 +2510,33 @@ next tick: battery, not fps).
   of 13.3 GB of swap in use; waiting on swap fits, but was not proven. The
   first minute after a load shows the same signature. The 13.5 fps measured
   there is therefore not the game's own cost; repeat it on an idle machine.
+
+### Texture formats and uploads
+
+Run `scratch/runs/20261219-d2-format/`. Every Direct3D texture upload of three
+replays (walk to the Cold Plains, approach, rat fight; 513 frames) was captured
+from the GPU stream, and those images were replayed in Chrome, Firefox and
+WebKit on an M1.
+
+- 1,297 uploads: 1.5 to 3.5 a frame, 29 in the worst one. 97% have 15-bit
+  colour with on/off transparency, the rest are 4444; nearly all are 32x32 or
+  128x128, one level. 287 (22%) repeat an image sent earlier in the replays;
+  34% in the rat fight. Why those miss the 1,024-entry cache is not known.
+- 87% of them also create a texture. The WebGL executor used to send zeros for
+  every mip level of each new one, down to 1x1, before the real pixels. It now
+  passes null and, on WebGL2, only the levels that exist.
+- The 16bpp decoder now does eight texels at a time in 16-bit lanes.
+
+| 24 new textures, upload and first use (ms) | Chrome | Firefox | WebKit |
+|---|---|---|---|
+| Before: zero-filled, 32-bit | 4.73 | 3.52 | 2.62 |
+| **Now: null-filled, 32-bit** | 1.83 | 1.66 | 1.31 |
+| Zero-filled, native 16-bit | 4.51 | 3.23 | 2.40 |
+| `texStorage2D`, 32-bit | 1.36 | 1.69 | 0.94 |
+| `texStorage2D`, native 16-bit | 1.32 | 1.48 | 0.91 |
+
+**Native 16-bit textures (RGB5_A1, RGBA4) are not worth it here**: at most 0.2
+ms per 24 uploads beyond the same path in 32-bit. 1.5% of the colour values
+differ by one step, because the GPU widens five bits by rounding and Windows-era
+bit replication does not. It would still halve texture memory. The zeros cost
+render-worker time with Threads on, and main-thread time without.
