@@ -121,3 +121,67 @@ guest patch, new custody/qualification tool, resource cleanup/settings change,
 external box or deployment was used. Box ID/state/expiry/stop receipt are null.
 Final publication, exact build hashes and verification are in the run receipts;
 result.json is written last after Telegram delivery and ownership release.
+
+## Bundled audio ordinal loading — 9784, 2026-12-19
+
+Evidence: `scratch/runs/rival-audio-dll-ordinal-9784-20261219/`.
+The genuine publisher member `audiow32.dll` is 81,920 bytes, SHA-256
+`958296d0c080e8cba8e8e712d345282328b09fc717e889f2a97a8dc942f1c071`.
+Read-only inspection streamed the member into memory, without an asset copy.
+Its PE32 preferred base is `0x10000000`, entry RVA `0xb6a1`, export directory
+RVA `0xc580`/size `0x534`, ordinal base **100**, 50 functions and 50 names.
+There are no forwarders. Ordinal **102** is **AGetAudioNumDevs**, native
+RVA **0x11c0**, rather than an emulator API to invent or alias.
+
+The actual 9768 trace failed before calling that original implementation.
+`loadLibraryDependencies` only requests registered native DLLs or unknown
+named vendor imports. The unregistered, ordinal-only audio dependency was
+skipped before normal VFS lookup; its import retained the fail-fast ordinal
+thunk. The minimal repair registers `audiow32.dll` in the existing app-local
+native list, like Storm and Miles. It adds no download/default asset path,
+proprietary handler, missing-library fiction, guest patch or audio bypass.
+Existing DLL search, PE export resolution and lifecycle code execute unchanged.
+
+The authored `test/test-audiow32-native-loading.js` fails against the published
+registry and passes with this registration on both built modules. A public
+authored importer uses only ordinals 100/102/149. Normal VFS lookup supplies
+the authored dependency, its initializer runs before the importer calls its
+export, and IAT/native GetProcAddress/name identities agree. The regression
+executes x86 exports, checks stdcall cleanup and nonvolatile registers, rejects
+out-of-range ordinals and export holes, and verifies dependency detach and
+retired-handle behavior. Four neighboring registry/dependency/builtin/DSETUP
+structural checks also pass; their duplicate second invocations are not
+additional compatibility-module x86 coverage. Unit discovery and the required
+locked full build pass. All 163 WAT inputs match published predecessor
+`6cb645a447d12410d875b1e5dc82e81a2b56ba68`; normal `9b73fe5e...` and
+compatibility `419661f9...` modules are unchanged by this JS policy repair.
+
+A separately authorized fresh original installer used ordinary default wizard
+clicks and prearmed save-VFS/registry exports. It loaded the bundled audio PE,
+patched `rival ball.exe` imports to `audiow32.dll` row 7, and completed audio
+DllMain at `0xae46a1`. The entry RVA establishes mapped base `0xad9000` and
+ordinal-102 target **`0xada1c0`** (address arithmetic from the actual load and
+original EAT, not a retained runtime IAT dump). The trace subsequently reaches
+real `waveOutGetDevCapsA`, return `0xae3234` inside that original DLL, and reads
+additional board files. The audio ordinal blocker is passed.
+
+The next precise blocker is a **decoder trap** at game EIP **`0xba5efc`**,
+module `0xaf0000`, RVA `0xb5efc`. The unchanged publisher executable has bytes
+`66 0f 6f c8` there: **MOVDQA xmm1,xmm0**, followed by PSRLDQ. Matching current
+compiler facts identify the trap stack as `$decode_block`/`$decode_run`.
+This is not another observed unimplemented API; no SSE/FPU code was changed.
+The failed process closed with exit 1, both output EOFs, no tracked leak,
+no output cap and no disk-guard trigger. Its controller stopped on the first
+failed request and never contacted the retired endpoint again.
+
+**Installation and gameplay remain incomplete.** The final 60-file VFS plus
+registry inventory is byte- and mtime-identical to the earlier 9560 generation;
+prearming did not prove a final export. No first-board, player-control or Quit
+claim is made. Full-build minimum free space was 1,522,249,728 bytes; the
+original supervisor sampled 1,512,783,872 bytes minimum, both above the floor.
+The original retained 20-million-batch/600-second and native 610/630 bounds.
+Foreign WIP (26 paths) and all four protected UT proof paths/maps/helper remain
+untouched. No workers, deployment, external boxes, module copies, downloads,
+Wine oracle, cleanup, settings change or new custody framework were used.
+Box ID/state/expiry/stop receipt are all null. Final own-path Git publication
+and resource checks are retained in the run; result.json is written last.
