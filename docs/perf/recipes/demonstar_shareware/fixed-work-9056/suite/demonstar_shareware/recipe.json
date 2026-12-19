@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "demonstar_shareware",
+  "commit": "c2579b2f80eefc7e0eb8a85a99424bb4efef0af9",
+  "limitations": [
+    "UNREADY: one ordinary maintained CLI discovery crashed at batch2656: MIDI SysEx transport unsupported: internal TinySynth unavailable. Native exit1, no leaks, no signal/deadline/disk trigger. No title or LEVEL01 gameplay was observed; inspected batch100/1100 PNGs are identical empty desktops.",
+    "Complete17-file17291763-byte localFileManifest rehashed before/after; pristine installation and original evaluation deadline preserved. Canonical Git c2579b2f8 with empty owned code overlay; coherent Node24 locked build/module/map/facts and163-input provenance retained. Module SHA256 c76d9c9b05b41f13baa221800ddae04e9b6d66fe0803655d8ec469ba4212ed03.",
+    "Zero game inputs; branch-clock/default service clock/cooperative scheduler, unchanged audio/settings. No guest analysis, fake callbacks or audio disable. Failed scope closed without retry. A maintained real CLI MIDI receiver is needed before a new ordinary gameplay route can establish feasible fixed boundaries and presentation denominator.",
+    "Snapshot attempts0, WARP attempts0, verifier branches0, complete END/transport0, qualified recipes0. API/presents/PNG/full-memory/all-mutable-globals equality not established. No snapshot bug or shortened-window qualification claim.",
+    "Evidence scratch/runs/demonstar-cli-fixed-work-9056-20261219; full reproduction in the adjacent README and dated9056 notes. CPU/instruction measurements pending; no eligible>=3-game batch or fullAB, no benchmark box. Box ID/state/expiry/stopReceipt all null."
+  ]
+}
