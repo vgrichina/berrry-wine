@@ -87,3 +87,9 @@ historical. The maintained importer/cross-build refusal documented in
 See [8032](../../../re-notes/kknd2-canonical-corpus-8032-20261218.md) for the
 current run and [8008](../../../re-notes/kknd2-active-corpus-8008-20261218.md)
 for the preserved historical recording.
+
+## 2026-12-19 recorded-module rerun
+
+Five exact repetitions per native engine now also have explicit USER CPU
+baselines: V8 1604.125 ms and SpiderMonkey 1919.137 ms. These repeat the
+recorded module, not current main. See the [dated evidence and scope](../../../re-notes/rts-recorded-user-cpu-baselines-20261219.md).

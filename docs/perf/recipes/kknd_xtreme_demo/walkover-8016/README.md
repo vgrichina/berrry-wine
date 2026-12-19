@@ -74,3 +74,9 @@ Failed seed observer, checker/probe/compactor attempts, cancelled first capture,
 RAM refusal, first packaging error, preallocation directory error and initial
 publication-checker error remain separate. Their later fresh successful scopes
 do not relabel those failures. See the [dated author note](../../../../re-notes/kknd-xtreme-owned-gameplay-8016-20261218.md).
+
+## 2026-12-19 recorded-module rerun
+
+Five exact repetitions per native engine now also have explicit USER CPU
+baselines: V8 1352.610 ms and SpiderMonkey 1653.359 ms. These repeat the
+recorded module, not current main. See the [dated evidence and scope](../../../../re-notes/rts-recorded-user-cpu-baselines-20261219.md).
