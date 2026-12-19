@@ -4,9 +4,9 @@
     {
       "file": "lib/apps.js",
       "name": "host-file",
-      "baseSHA256": "23be3ba5bf3d875948e08c241104fab2d6ee94620129738b3a80dba117323bae",
+      "baseSHA256": "ad5cba6a635a0c2b4aa13dc63a97d83097e01e1df8d2705359d2510ebc9141a2",
       "sha256": "ba7377bdaf9417420c2b3f0e4a9370d5c405648c44ab5915e178ac70cde771fd",
-      "reason": "Dink original 1.01 local candidate registration and complete local media manifest. Pure registry metadata plus synchronous Array.map constructs ten URL/path descriptors; existing loader consumes these without any new callback producer, retained guest context, asynchronous lifetime, or invocation ownership assertion. No DESKTOP_APPS/public promotion; no guest executable or API change."
+      "reason": "Dink original 1.01 local candidate registration and complete local media manifest. Pure registry metadata plus synchronous Array.map constructs ten URL/path descriptors; existing loader consumes these without any new callback producer, retained guest context, asynchronous lifetime, or invocation ownership assertion. No DESKTOP_APPS/public promotion; no guest executable or API change. Anchor corrected 2026-12-19 by DEMONSTAR-8880 to the immediately preceding published comment-only apps review; the reviewed Dink output hash and ownership assertions are unchanged."
     }
   ]
 }
