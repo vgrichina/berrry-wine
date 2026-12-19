@@ -232,7 +232,14 @@ const D3D9_PROGRAMMABLE = hasFlag('d3d9-programmable');
 // (src/09a8cw-gl-wgl.wat); the JS FixedFunctionGL path (--gl-renderer=webgl)
 // is retired.
 const GL_RENDERER = getArg('gl-renderer', 'software');
-const GLIDE_RENDERER = getArg('glide-renderer', 'webgl');
+// --null-gpu: every 3D API (OpenGL, Glide, D3DIM, D3D8/9) on the GPU stream
+// null executor. The emulator does all its own work and nothing is drawn, so
+// CPU time is the emulator's and not a JS rasterizer's. The default for CPU
+// benchmarks on a box without a GPU (docs/perf-method.md). An API's own flag
+// still wins. Pictures are blank: compare the [null-gpu] hash instead.
+const NULL_GPU = hasFlag('null-gpu');
+if (NULL_GPU && hasFlag('headless-gl')) throw new Error('--null-gpu and --headless-gl exclude each other');
+const GLIDE_RENDERER = getArg('glide-renderer', NULL_GPU ? 'null' : 'webgl');
 // null: the GPU stream null executor (validates records, draws nothing).
 if (!['software', 'webgl', 'null'].includes(GLIDE_RENDERER))
   throw new Error('--glide-renderer must be software, webgl or null');
@@ -257,7 +264,7 @@ const D3D_WORKER = hasFlag('d3d-worker');
 // else on the software executor. --d3dim-renderer=webgl|software|null picks
 // one explicitly. --d3dim-gpu is accepted and does nothing (it was the
 // opt-in when D3DIM also had a software rasterizer of its own).
-const D3DIM_RENDERER = getArg('d3dim-renderer', null);
+const D3DIM_RENDERER = getArg('d3dim-renderer', NULL_GPU ? 'null' : null);
 if (D3DIM_RENDERER !== null && !['webgl', 'software', 'null'].includes(D3DIM_RENDERER)) {
   console.error('--d3dim-renderer must be webgl, software or null'); process.exit(2);
 }
@@ -268,7 +275,7 @@ if (D3DIM_RENDERER !== null && !['webgl', 'software', 'null'].includes(D3DIM_REN
 // without one. --gl-gps (bare) forces the software executor,
 // --gl-gps=webgl|software|null picks one. There is no switch back to the
 // DIB path: executor selection is the only choice.
-const GL_GPS_ARG = getArg('gl-gps', null);
+const GL_GPS_ARG = getArg('gl-gps', NULL_GPU && !hasFlag('gl-gps') ? 'null' : null);
 if (GL_GPS_ARG !== null && !['software', 'webgl', 'null'].includes(GL_GPS_ARG))
   throw new Error('--gl-gps must be software, webgl or null');
 const GL_GPS = true;
@@ -282,7 +289,7 @@ const GL_GPS_BACKEND = GL_GPS_ARG !== null ? GL_GPS_ARG
 // games take their own no-3D path. --d3d9-renderer=software is an alias for
 // --d3d9-gps=software. The old JS D3D9 path is deleted, so --no-d3d9-gps
 // and --d3d9-gps=off are errors.
-const D3D9_GPS_ARG = getArg('d3d9-gps', null);
+const D3D9_GPS_ARG = getArg('d3d9-gps', NULL_GPU && !getArg('d3d9-renderer', null) ? 'null' : null);
 if (hasFlag('no-d3d9-gps') || D3D9_GPS_ARG === 'off') {
   throw new Error('--no-d3d9-gps / --d3d9-gps=off were removed: D3D9/D3D8 run only on GPU stream v2 ' +
     '(the old JS D3D9 path is deleted); use --d3d9-gps=none for a host without an executor');
@@ -3065,6 +3072,8 @@ async function main() {
 
   const apiTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'api_table.json'), 'utf8'));
   const apiByName = new Map(apiTable.map(e => [e.name, e]));
+  const nullExecutors = [];
+  require('../lib/gpu-stream').NullExecutor.onOpen = executor => nullExecutors.push(executor);
   const ctx = {
     getMemory: () => ctx._memory ? ctx._memory.buffer : null,
     snapshot: snap.registry,
@@ -13613,6 +13622,12 @@ if (VERBOSE) {
         Object.entries(DIAG).map(([i, n]) => `${n}=${st(Number(i))}`).join(' '));
     }
   }
+  // Equal hashes: the two runs issued the same commands with the same data.
+  nullExecutors.forEach((executor, i) => {
+    const s = executor.stats();
+    console.log(`[null-gpu] ${i} hash=${s.hash} records=${s.records} draws=${s.draws} vertices=${s.vertices} presents=${s.presents}`
+      + ` readbacks=${s.counts.READBACK || 0}`);
+  });
   // Once D3DIM opened its ring (an app that never drew prints nothing).
   if (instance.exports.d3dim_gps_stat
       && [0, 6, 7, 9, 10, 13].some(i => instance.exports.d3dim_gps_stat(i))) {

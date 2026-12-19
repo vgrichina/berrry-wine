@@ -4,7 +4,7 @@
 // hold up on the real games, and what does it buy there?
 //
 //   node tools/uop-game-ab.js [--games=h3,sc,...] [--arms=off,uop] [--jobs=N]
-//        [--out=DIR] [--extra='--flag ...'] [--ref-wasm=FILE [--ref-region-map=FILE]] [--gl=headless] [--cpu-prof] [--no-build] [--list]
+//        [--out=DIR] [--extra='--flag ...'] [--ref-wasm=FILE [--ref-region-map=FILE]] [--gl=null|software|headless] [--cpu-prof] [--no-build] [--list]
 //        [--extend=GAME:N,...]   (N more gameplay batches past the route's end, split there)
 //        [--trim=GAME:N,...]     (end the route at batch N, past its split: fit the 30 s cap)
 //
@@ -22,6 +22,11 @@
 // Frames first, time second: a frame that differs is a correctness bug in the
 // tier until shown otherwise, and its time is not worth reading. --jobs>1 is for
 // the correctness pass only; CPU numbers from concurrent arms share the box.
+//
+// 3D games run with --null-gpu by default: nothing is drawn, so user CPU is the
+// emulator's and not the JS rasterizer's. Their pictures are then blank; the
+// verdict to read is "commands", the hash of every GPU command and its data.
+// --gl=software draws (for a picture check), --gl=headless uses a real GPU.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -33,6 +38,8 @@ const arg = (name, dflt) => {
   return hit ? hit.slice(name.length + 3) : dflt;
 };
 const flag = name => process.argv.includes(`--${name}`);
+const GL = arg('gl', 'null');
+if (!['null', 'software', 'headless'].includes(GL)) throw new Error('--gl must be null, software or headless');
 
 const click = (x, y, at) => [`${at}:mousemove:${x}:${y}`, `${at + 40}:mousedown:${x}:${y}`, `${at + 80}:mouseup:${x}:${y}`];
 // A shot every 20 batches over [from, to), cycling across the field; a shot is
@@ -272,16 +279,17 @@ function runArm(game, name, armArgs, outDir, extra) {
     argv = [g.test];
     const pre = g.envPrefix || 'DIABLO2';
     Object.assign(env, g.env || {}, {
-      [`${pre}_EXTRA_ARGS`]: ['--quiet-api', ...armArgs, ...extra].join(' '),
+      [`${pre}_EXTRA_ARGS`]: ['--quiet-api', ...armArgs, ...extra].join(' '), // pixel-driven: always drawn
       [`${pre}_SCREENSHOT_DIR`]: path.join(outDir, tag),
       [`${pre}_LOG`]: `${log}.run`,
     });
   } else {
     const input = g.input;
-    // --gl=headless: the GL games on @node-3d/webgl instead of the software
-    // rasterizer (needs an awake display; run.js prints the display count).
-    let gargs = arg('gl', '') === 'headless'
-      ? g.args.map(a => a === '--gl-renderer=software' ? '--headless-gl' : a) : g.args;
+    // --gl=headless: the GL games on @node-3d/webgl (needs an awake display;
+    // run.js prints the display count).
+    let gargs = GL === 'headless'
+      ? g.args.map(a => a === '--gl-renderer=software' ? '--headless-gl' : a)
+      : GL === 'null' ? [...g.args, '--null-gpu'] : g.args;
     // --extend=GAME:N[,GAME:N]: run N batches of gameplay past the route's
     // own end, and split there too, so the gameplay phase is most of the run
     // and the route's original window is still reported on its own. The
@@ -337,7 +345,15 @@ function parse(r) {
   const threads = [...text.matchAll(/^uop\[thread [^\]]+\]: .*$/mg)].map(m => m[0]);
   const crash = (text.match(/(RuntimeError|unreachable|CRASH|crash_unimplemented)[^\n]*/) || [''])[0];
   const stats = (text.match(/^Stats: .*$/m) || [''])[0];
-  return Object.assign(r, { user, phases, uop, hot, declines, threads, crash, stats });
+  const gpu = [...text.matchAll(/^\[null-gpu\] .*$/mg)].map(m => m[0]);
+  return Object.assign(r, { user, phases, uop, hot, declines, threads, crash, stats, gpu });
+}
+
+// --null-gpu draws nothing, so a blank-picture match proves nothing for a 3D
+// game: the command hashes decide. Empty for a game that issued none.
+function commandVerdict(a, b) {
+  if (!a.gpu.length && !b.gpu.length) return '';
+  return a.gpu.join('\n') === b.gpu.join('\n') ? ' commands IDENTICAL' : ' commands DIFF';
 }
 
 function frameVerdict(a, b) {
@@ -480,13 +496,15 @@ async function main() {
     const pairs = [];
     for (let i = 1; i < rs.length; i++) {
       const v = GAMES[g].test ? shotVerdict(outDir, g, [arms[0], arms[i]]) : frameVerdict(rs[0], rs[i]);
-      pairs.push(`${arms[0]}~${arms[i]} ${v}`);
+      pairs.push(`${arms[0]}~${arms[i]} ${v}${commandVerdict(rs[0], rs[i])}`);
     }
     console.log(`== ${g} (${GAMES[g].app})  frames: ${pairs.join(' | ')}`);
     for (const r of rs) {
       console.log(`  ${r.name.padEnd(4)} rc=${r.code} user=${r.user}s`
         + (r.phases.length ? `  phases ${r.phases.map(p => `${p.lo}..${p.hi}=${p.s}s`).join(' ')}` : '')
         + (r.crash ? `  CRASH: ${r.crash.slice(0, 120)}` : ''));
+      for (const line of r.gpu) console.log(`       ${line}${/ readbacks=[1-9]/.test(line)
+        ? '  (guest reads pixels back: null answers zeros, check its route with --gl=software)' : ''}`);
       if (r.uop) console.log(`       ${r.uop}`);
       if (r.hot) console.log(`       ${r.hot}`);
       if (r.declines) console.log(`       declines: ${r.declines}`);

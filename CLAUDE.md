@@ -18,7 +18,7 @@ This file is the index. Rules are one line each; the detail lives in the linked 
 - **Debug output:** use the built-in tracing before adding any `console.log`; extend a tracing wrapper if a primitive is missing. Source stays clean. → [docs/tracing.md](docs/tracing.md)
 - **Evidence:** every investigation writes `scratch/runs/<unique-id>/`, with `result.json` written last; a screenshot is not proof of playability. → [docs/agent-workflow.md](docs/agent-workflow.md)
 - **Message board:** `messageboard.txt` is append-only. Add with `echo "$(date -Iseconds) <agent> <note>" >> messageboard.txt`, never edit or patch it. Read the last 40 lines before touching files another agent may own. → [docs/agent-workflow.md](docs/agent-workflow.md#message-board)
-- **Performance:** measure fixed work and CPU time (snapshot + replay), never wall-clock or headless fps. Every optimization variant needs V8 *and* SpiderMonkey native disassembly. → [docs/perf-method.md](docs/perf-method.md)
+- **Performance:** measure fixed work and CPU time (snapshot + replay), never wall-clock or headless fps. Without a GPU (Boat), 3D games run with `--null-gpu`. Every optimization variant needs V8 *and* SpiderMonkey native disassembly. → [docs/perf-method.md](docs/perf-method.md)
 - **Game files:** read `docs/re-notes/<app>.md` before investigating a game and add to it when you finish.
 
 ## Doing X → read Y

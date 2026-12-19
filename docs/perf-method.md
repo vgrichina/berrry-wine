@@ -21,6 +21,23 @@ every arm. To see where a split comes from, `perf record -e instructions:u
 -c 2000000` and sort by `comm,dso`
 (`scratch/runs/20261213T0900Z-uop-remeasure/scripts/rec.sh`).
 
+## No GPU: use the null graphics driver
+
+On a machine without a GPU (every Boat box), emulator CPU benchmarks of 3D games
+must pass `--null-gpu` to `test/run.js`. The emulator still does all its own
+work (API calls, transforms, texture decode, command encoding), but nothing is
+drawn. Without it the software executor, a JS rasterizer no player with a GPU
+runs, is counted as emulator time. It covers OpenGL, Glide, D3DIM and D3D8/9;
+`tools/uop-game-ab.js` passes it by default (`--gl=software` draws instead).
+
+- Pictures are blank, so a picture match proves nothing. Compare the
+  `[null-gpu] hash=` line printed at exit: it covers every command and its data.
+  Do one separate `--gl=software` run for the picture.
+- Readbacks return zeros. If `readbacks=` is not 0 the game may behave
+  differently; check its route with the software executor first.
+- It measures the emulator, not frame rate. Never quote it as fps. A benchmark
+  of the rasterizer itself, or of presentation, needs a drawing executor.
+
 ## Optimization variants: native disassembly required
 
 For every new interpreter/JIT optimization variant, including stacked variants,
