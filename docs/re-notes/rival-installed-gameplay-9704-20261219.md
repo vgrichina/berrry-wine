@@ -311,3 +311,36 @@ Minimum free disk during the full build was 1,535,352,832 bytes. At this code
 publication checkpoint the fresh original continuation is still UNRUN;
 installation/gameplay and final exports remain unproved. No external box was
 created: box ID/state/expiry/stop receipt are all null.
+
+### 9824 original continuation after publication
+
+Code commit **`3cdbb1c2f1c352d02ee04ad9261d578c3bd14897`** was strict-pulled
+and pushed before the fresh ordinary original run. Complete publisher member
+bytes plus bounded logs and sequential Git reserve fit above the 1.5 GB floor;
+`original-capacity.json` records that decision. The existing publisher,
+61-path VFS/registry baseline, manifest, README and licence stayed in place;
+no module or assets were copied/downloaded. VFS and registry saves were armed
+before launch. The normal five wizard navigation steps completed.
+
+The original initializer again failed while decoding the block at `0xba5dc7`.
+A separate authored harness executes the unchanged first **86 bytes**,
+including the repaired PCMPGTD, successfully. Appending the following four
+bytes produces the trap: **`66 0f 62 c9`, PUNPCKLDQ xmm1,xmm1 at `0xba5e1d`
+(RVA `0xb5e1d`)**. This is the next actual unsupported instruction; no repair
+for it is included. Because the complete original block fails during decode,
+this is not a claim that the original executed that block or reached gameplay.
+The original game member SHA remains
+`3b0aec63fb8190bbabacb6f3c9bbafcb62593cf8fcaef57be5828ae0cc502f10`.
+
+The native scope closed with exit 1, both output EOFs, no tracked leak, log cap
+or disk trigger. Its minimum sampled free space was **1,533,419,520 bytes**;
+20-million-batch/600-second and native 610/630 bounds stayed in force. The
+controller stopped at its first failed fetch as the process closed, without
+retry; the retired endpoint was never contacted afterward. All 61 retained
+VFS/registry paths remain byte- and mtime-identical. Prearming did not prove a
+final export. Installation, first board, player controls and guest Quit remain
+incomplete/unproved. All eight UT proof paths/links, ROOT1635/9808 maps/private
+helpers and preexisting foreign WIP are unchanged. No workers, deployment,
+external boxes, cleanup, settings change or new custody framework were used.
+Box ID/state/expiry/stop receipt are all null. Final own-note publication,
+Telegram receipt, ownership release and result.json close this single task.
