@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "cbd40e7c60805284b59d47e33b6d0d92c06e4adb6f842039597b23d38315a2aa",
+      "sha256": "240f25d672a5878ad25a390361065041985e6d4ce7751a79c332c1f496534e40",
+      "reason": "Preserve the stateless trailing-dot/space path helper in exited-installer filesystem snapshots. No new callback, retained guest memory, invocation routing or lifetime boundary; snapshot maps and existing resolution remain unchanged."
+    }
+  ]
+}
