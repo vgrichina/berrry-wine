@@ -115,6 +115,19 @@ node scratch/runs/coordinator-closed-png-sharing-20261219T0055Z/recover-private-
 
 Preserve that run's inventory, recovery map and helper during cleanup.
 
+Closed build proofs selected in
+`scratch/runs/coordinator-closed-proof-sharing-20261219T0544Z/inventory.json`
+also share storage. Their original paths and bytes remain readable. Before
+editing any selected anchor or target, restore its private copy with:
+
+```sh
+node scratch/runs/coordinator-closed-proof-sharing-20261219T0544Z/recover-private-copy.cjs /absolute/selected/path
+```
+
+Preserve that run's inventory, recovery map and helper. Recovery verifies the
+original hash and restores the original per-path metadata; allow enough free
+space for the private copy above the disk floor.
+
 Closed snapshot artifacts archived by headroom task 8808 are restored before
 using their original recipes with:
 
