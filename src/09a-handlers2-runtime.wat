@@ -257,9 +257,26 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
 
-  ;; 217: _CxxThrowException — STUB: unimplemented
+  ;; 217: _CxxThrowException(object, ThrowInfo) — two-argument stdcall.
+  ;; MSVC x86 EH: noncontinuable 0xE06D7363, magic/object/ThrowInfo.
+  ;; A null ThrowInfo is the CRT's rethrow marker: only the guest frame
+  ;; handler can recover the active exception and select a catch/unwind.
   (func $handle__CxxThrowException (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $esp i32)
+    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (global.set $delphi_resume_eip (call $gl32 (local.get $esp)))
+    ;; Reuse the consumed stdcall frame as the temporary parameter array.
+    ;; The software dispatcher copies it before calling any guest handler.
+    (call $gs32 (local.get $esp) (i32.const 0x19930520))
+    (call $gs32 (i32.add (local.get $esp) (i32.const 4)) (local.get $arg0))
+    (call $gs32 (i32.add (local.get $esp) (i32.const 8)) (local.get $arg1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+    (global.set $delphi_resume_esp (i32.load offset=16 (global.get $reg_base)))
+    ;; Decoded CALLs dispatch inline: EIP may still name the caller's block.
+    ;; Attribute the exception to this ABI entry in either execution tier.
+    (call $raise_software_exception
+      (i32.const 0xE06D7363) (i32.const 1) (i32.const 3) (local.get $esp)
+      (i32.const 0) (global.get $current_thunk_eip))
   )
 
   ;; 218-222, 250: the lstr* family. These used to call $dispatch_lstr, which

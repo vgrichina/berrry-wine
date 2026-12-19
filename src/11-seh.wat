@@ -162,6 +162,11 @@
     (call $top_filter_software (global.get $delphi_exception_record)))
 
   (func $raise_delphi_exception (param $code i32) (param $flags i32) (param $nargs i32) (param $args_ptr i32)
+    (call $raise_software_exception (local.get $code) (local.get $flags)
+      (local.get $nargs) (local.get $args_ptr) (i32.const 0) (global.get $eip)))
+
+  (func $raise_software_exception (param $code i32) (param $flags i32)
+    (param $nargs i32) (param $args_ptr i32) (param $nested i32) (param $address i32)
     (local $seh_rec i32) (local $rec i32) (local $i i32) (local $n i32)
     ;; Name the thrown C++ type before the chain walk decides its fate. Once a
     ;; frame accepts it the payload is gone, and the only trace left is the
@@ -182,8 +187,8 @@
     ;; +14 ExceptionInformation[] copied from RaiseException lpArguments.
     (call $gs32 (local.get $rec) (local.get $code))
     (call $gs32 (i32.add (local.get $rec) (i32.const 4)) (local.get $flags))
-    (call $gs32 (i32.add (local.get $rec) (i32.const 8)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $rec) (i32.const 12)) (global.get $eip))
+    (call $gs32 (i32.add (local.get $rec) (i32.const 8)) (local.get $nested))
+    (call $gs32 (i32.add (local.get $rec) (i32.const 12)) (local.get $address))
     (local.set $n (if (result i32) (i32.gt_u (local.get $nargs) (i32.const 15))
       (then (i32.const 15))
       (else (local.get $nargs))))

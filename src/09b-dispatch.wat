@@ -417,6 +417,16 @@
         ;; conventional thread-name exception is one real caller of that path.
         (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
           (then
+            ;; Continuing a noncontinuable software exception raises a new
+            ;; exception through the real chain; it never resumes the throw.
+            (if (i32.and
+                  (call $gl32 (i32.add (global.get $delphi_exception_record) (i32.const 4)))
+                  (i32.const 1))
+              (then
+                (call $raise_software_exception (i32.const 0xC0000025)
+                  (i32.const 1) (i32.const 0) (i32.const 0)
+                  (global.get $delphi_exception_record) (global.get $eip))
+                (return)))
             (global.set $eip (global.get $delphi_resume_eip))
             (i32.store offset=16 (global.get $reg_base) (global.get $delphi_resume_esp))
             (global.set $steps (i32.const 0))

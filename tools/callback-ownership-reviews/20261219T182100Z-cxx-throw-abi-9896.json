@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "603bd245a333c9fe6bedc090f1c5b068d8b68f0271cef4fc24edc017a7f3aa7d",
+      "sha256": "4f2e45612899a6f10349b7c88ea1a1b4ff04d2245bc6ce373d5e2df45e9899b4",
+      "reason": "9896: on ExceptionContinueExecution for a noncontinuable software record, dispatch STATUS_NONCONTINUABLE_EXCEPTION through existing software SEH, linking the original record. No new guest callback target, invocation lifetime, node ownership or restore policy; resume remains unchanged for continuable records. Authored PE controls exercise real guest search, RtlUnwind catch, decline, null rethrow and noncontinuable rejection on normal/compat modules."
+    }
+  ]
+}
