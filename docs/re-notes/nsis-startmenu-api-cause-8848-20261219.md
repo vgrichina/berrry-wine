@@ -2,7 +2,8 @@
 
 **Diagnosis failed; no emulator repair or genuine installer progress was
 achieved.** The one permitted fresh Rival Ball diagnostic was stopped during
-installer verification because its run-local API observer threw in Chromium.
+installer loading after its run-local API observer threw in Chromium during
+verification. The final named capture shows unpacking at 26%, before Welcome.
 It produced zero valid API entry/return records. No first missing or wrong
 guest API, owning guest thread, or callback/lifetime defect was established.
 This is an instrumentation failure, not another reproduction of the Start
