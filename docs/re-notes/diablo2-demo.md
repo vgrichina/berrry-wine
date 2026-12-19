@@ -2478,3 +2478,39 @@ after a reload in Chrome.
 
 Single-player pauses on Esc, which makes steering a fight by screenshot possible:
 capture, Esc, look, Esc, act.
+
+### What is still slow in a fight
+
+Run `scratch/runs/20261219-d2-warmup/` (live Chrome fights in the Cold Plains,
+plus a headless replay of the rat fight, Direct3D). With the gate above, a
+steady melee takes about 30 ms of main-thread time per frame at load 13 and
+about 41 ms at load 15-18, against the 40 ms budget. Main-thread split, steady
+pack: micro-op tier 38.5%, threaded handlers 24%, tier bookkeeping 7%, tier
+entry 4%, Direct3D 3.9%, JS 14% (mostly hand-offs while the game spins for its
+next tick: battery, not fps).
+
+- **No single hot spot is left.** The largest program is `d2direct3d
+  0x10006ab0`, the perspective projection (8,300 calls a frame, 15% of executed
+  micro-ops), then its tail at `0x10006b4d` (10%), the exe's room search at
+  `0x4d8e10` and `0x4d8e60`, and the sprite code at `0x1000a458` and
+  `0x1000a75b`.
+- **`_ftol` ends the program on every call, and that is cheap.** The tier
+  compiles all of the 39-byte body but its `ret`: a program can end at a `ret`
+  only under `--branch-clock`, which the browser does not use. Turning the
+  branch clock on in the replay cut tier entries from 42,600 to 17,100 a frame
+  and saved 0.35% of instructions and no cycles (60 frames, equal draws). So
+  neither the clock nor a native `_ftol` micro-op is worth building for this.
+- **Texture uploads.** The game's own 32 MB texture cache is full, so a new
+  pack re-uploads textures (5 to 20 a frame, up to 256x256).
+  `$d3dim_gpu_decode_texture` converted them one texel at a time; it now does
+  four at a time (16 and 32 bpp) or a row at a time (8 bpp): 4.1 to 0.8 CPU ms
+  per megapixel, the same pixels (`test/test-d3dim-gpu-decode-texture.js`).
+  One 256x256 upload drops from 0.27 to 0.05 ms.
+- **The 250-400 ms freezes are mostly not guest work.** In the opening-seconds
+  profile they are single samples of 25-116 ms inside trivial handlers (a
+  register move, one load): the thread was not running. Replaying the walk into
+  the pack in Node, without a browser, shows the same 400-680 ms gaps while the
+  CPU cost stays at 30-48 ms a frame. The laptop had a load of 13-18 and 11.7
+  of 13.3 GB of swap in use; waiting on swap fits, but was not proven. The
+  first minute after a load shows the same signature. The 13.5 fps measured
+  there is therefore not the game's own cost; repeat it on an idle machine.
