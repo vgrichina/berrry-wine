@@ -185,3 +185,46 @@ untouched. No workers, deployment, external boxes, module copies, downloads,
 Wine oracle, cleanup, settings change or new custody framework were used.
 Box ID/state/expiry/stop receipt are all null. Final own-path Git publication
 and resource checks are retained in the run; result.json is written last.
+
+## 9800 — causal SSE2 decode repair, 2026-12-19
+
+Evidence: `scratch/runs/rival-movdqa-decode-9800-20261219/`.
+The authored raw instruction `66 0f 6f c8` at `0xba5efc` **already passes**:
+it copies all 128 bits from xmm0 to xmm1 and preserves the source and flags.
+The actual next bytes, `66 0f 73 d9 04` (**PSRLDQ xmm1,4**), reproduce the
+published-source decoder trap. Decoding the complete block fails before any
+instruction runs, so the recorded EIP names its MOVDQA entry rather than the
+unsupported instruction at `0xba5f00`. This corrects the earlier diagnosis;
+MOVDQA did not need another implementation or a prefix-mode change.
+
+The minimal repair adds the missing `66 0f 73 /3 ib` register descriptor and
+one SSE2 handler suboperation in `src/06c-mmx.wat`. It reuses the existing
+register-only, immediate and in-place operand decoding. A byte swizzle shifts
+the entire 128-bit register right, clears vacated bytes, and clears all bits
+for unsigned counts above 15, as specified by
+[Intel's PSRLDQ reference](https://intel.github.io/SDM/instruction/PSRLDQ.html).
+No memory form is admitted and no alignment behavior changes. MOVDQA, other
+SSE/MMX operations, decoder prefixes, x87 modes and guest bytes are unchanged.
+
+`test/test-sse2-movdqa-decode.js` is discovered in the unit tier. The published
+Git source reproduces RED on the actual MOVDQA/PSRLDQ block after the isolated
+MOVDQA control passes. GREEN runs 4,493 cases on each production module:
+every byte count and XMM register, cold/cached changed inputs, both MOVDQA
+register directions/self aliases, existing aligned absolute/displacement/SIB
+memory moves, prefix reset, following MOVD, conditional control flow, flags,
+GPRs, all XMM sources, MMX and x87 control/status/tags. Invalid prefix and
+PSRLDQ-memory forms continue to reject. No Rival binary is required by the test.
+
+Normal and compatibility modules also pass 64 SSE2, 293 x86 and 160 MMX-entry
+cases each. The MOVHLPS neighbor has 6,144 passing positive cases per module
+but exits 1 on two preexisting negative expectations: `66 0f12/13` memory
+forms are already supported. Recompiling the published predecessor in memory,
+including its normal layout stamp, reproduces those exact two failures and
+its original module SHA-256. That test and its expectations were not changed.
+
+The required locked full build passes with published Git plus owned source
+only; all 163 inputs, 26 foreign WIP files and the four protected UT proof
+paths/maps/helper are checked. The code publication precedes any original
+continuation. At this checkpoint the original continuation has not run;
+installation/gameplay and final VFS/registry exports remain unproved. A later
+9800 continuation entry records whether complete-output headroom admits it.

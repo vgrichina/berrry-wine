@@ -298,12 +298,13 @@
   ;;   0x400 REGONLY  memory form is invalid      0x800 MEMONLY register invalid
   ;;   0x1000 GROUP   0F73 shift group: r/m is both source and destination
   ;; Bitwise and whole-register moves reuse the SSE1 subops (0 move, 1 xor,
-  ;; 22 and, 23 andn, 24 or, 30 low-qword load/store). New subops 53..77:
+  ;; 22 and, 23 andn, 24 or, 30 low-qword load/store). New subops 53..78:
   ;;   53 MOVQ (low qword, upper zeroed)  54/55 UNPCKLPD/UNPCKHPD
   ;;   56 UCOMISD/COMISD  57/58/59 ADDPD/MULPD/SUBPD  60 PSHUFD
   ;;   61/62 PSRLQ/PSLLQ imm  63 PCMPEQD  64 SHUFPD  65 PSRLQ xmm  66 PADDQ
   ;;   67 PMOVMSKB r32  68 PMAXSW  69 PSLLQ xmm  70 PSUBD  71 PSUBQ
   ;;   72 CVTSI2SD  73 CVTTSD2SI  74 CVTSD2SI  75 SQRTSD  76 CVTSD2SS  77 CMPSD
+  ;;   78 PSRLDQ imm8 (register only, whole 128-bit byte shift)
   ;; Packed m128 operands are not alignment-checked (MOVAPS already is not).
   (func $sse2_form (param $pfx i32) (param $op i32) (param $reg i32) (result i32)
     (if (i32.eq (local.get $pfx) (i32.const 1)) (then
@@ -325,6 +326,7 @@
       (if (i32.eq (local.get $op) (i32.const 0x6F)) (then (return (i32.const 0))))
       (if (i32.eq (local.get $op) (i32.const 0x70)) (then (return (i32.const 0x23C))))
       (if (i32.eq (local.get $op) (i32.const 0x73)) (then
+        (if (i32.eq (local.get $reg) (i32.const 3)) (then (return (i32.const 0x164E))))
         (if (i32.eq (local.get $reg) (i32.const 2)) (then (return (i32.const 0x163D))))
         (if (i32.eq (local.get $reg) (i32.const 6)) (then (return (i32.const 0x163E))))
         (return (i32.const -1))))
@@ -529,6 +531,14 @@
       (local.set $v (i64x2.replace_lane 0 (local.get $d)
         (call $sse_cmp_f64 (f64x2.extract_lane 0 (local.get $d))
           (f64x2.extract_lane 0 (local.get $s)) (local.get $imm))))))
+    (if (i32.eq (local.get $sub) (i32.const 78)) (then
+      ;; Intel PSRLDQ: unsigned byte count, not a lane shift or masked count.
+      ;; Swizzle selects source byte i+count, zeroing indices beyond byte 15.
+      ;; Test count first so byte-index addition cannot wrap for large imm8.
+      (if (i32.lt_u (local.get $imm) (i32.const 16)) (then
+        (local.set $v (i8x16.swizzle (local.get $d)
+          (i8x16.add (v128.const i8x16 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)
+            (i8x16.splat (local.get $imm)))))))))
     (call $xmm_set (local.get $dst) (local.get $v)))
 
   ;; One threaded handler per operand shape, one br_table over the subop.
