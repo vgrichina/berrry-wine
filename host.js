@@ -1380,6 +1380,9 @@ class WineAssembly {
     // perf.logicalFrame): 'logical' (default) paces once per step; 'pump'
     // keeps the pump-bounded rule, for the A/B. ?present-at= sets it.
     this.presentAt = 'logical';
+    // Arm the HUD's second, checking address (perf.logicalFrame.verifier).
+    // ?perf-verify sets it; see configurePerf for what it costs.
+    this.perfVerify = false;
   }
 
   // A Win16 app names its step (and verifier) as { seg, off }: an NE segment
@@ -1465,9 +1468,11 @@ class WineAssembly {
       return false;
     }
     // The verifier is a second address that should fire at the same rate: a
-    // check on the RE, armed through the --count hit counters, so only worth
-    // their debug-mode cost with the HUD open.
-    if (!(hud && hud.enabled)) metric.verifier = 0;
+    // check on the RE, armed through the --count hit counters. Those switch on
+    // $dbg_any for the whole session, so arming it makes the HUD measure a
+    // different, much slower emulator (Disciples II's map: 16-20 presents/s
+    // armed, 43-51 not). Only ?perf-verify pays that; a plain ?perf never does.
+    if (!(this.perfVerify && hud && hud.enabled)) metric.verifier = 0;
     this._claimPerfHud(hud, metric);
     try {
       // The step is counted by the decoder's marker ($th_logical_frame), which

@@ -8,6 +8,16 @@ Turn on **FPS graph** in the `?debug` toolbar (or load `?debug&perf` to start it
 
 `throttled%` is the share of steps where the worker budget (`maxWallMs` in `host.js`) expired with work still pending. **A high number is not automatically the bug** — measured on Blobby: 100% throttled, but quadrupling the budget *lowered* guest fps from 29 to 17 and produced 240 long tasks. It means the game loop always has work, not that the scheduler is starving it. The ceiling there is interpreter throughput, so look at what costs instructions, not at the budget.
 
+**`?perf` does not slow the guest; `?perf-verify` does.** An app's
+`perf.logicalFrame.verifier` is a second address counted through the `--count`
+hit counters, which turn off block chaining and the micro-op tier for the
+session. Until 2026-12-18 the HUD armed it by itself, so browser numbers taken
+with the HUD open on an app that names a `verifier` in `lib/apps.js`
+understate it: Disciples II's map reads 16-20 presents/s
+armed and 43-51 not. Add
+`?perf-verify` only to check the game-step address against its verifier, and
+never quote fps from such a run. CLI `--count=` costs the same.
+
 ### Null OpenGL diagnostic
 
 Load `?debug&perf&gl-gps=null` before launching an OpenGL game: the GPU stream
