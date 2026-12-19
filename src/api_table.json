@@ -42921,5 +42921,12 @@
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3571331802
+  },
+  {
+    "id": 5054,
+    "name": "RegGetValueA",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 1469357735
   }
 ]

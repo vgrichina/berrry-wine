@@ -53,3 +53,71 @@ All inspection serves Win98 emulator compatibility. No guest patch, synthetic
 message, bypass, download, duplicate asset, module copy, Wine reference,
 worker, deployment or new custody tool was used. No external box was created;
 box ID, state, expiry and stop receipt are null. Result metadata is written last.
+
+## Fresh original continuation and RegGetValueA repair — 9768, 2026-12-19
+
+Evidence: `scratch/runs/rival-install-after-headroom-9768-20261219/`.
+The earlier **9704 scope remains UNRUN**. Independent metadata-only storage
+recovery made this separately authorized original run possible; no historical
+endpoint was contacted or failed scope retried.
+
+Published `e8f08bd219f55e66c60d5ea0d65fd98bdf609eeb` and all 163 compiler
+inputs were verified before launch, with the original published normal module
+`27b91cf0...` and compatibility module `0500e4f2...`. Foreign WIP was excluded
+using Git-pinned source reads. The earlier 60-file VFS plus registry generation
+was inventoried before launch; all writable paths had private inodes.
+
+The unchanged publisher installer followed ordinary default Welcome, licence,
+components, install location and Start Menu/Install clicks. It passed
+InitializeSListHead and reached the genuine unsupported **RegGetValueA** at
+EIP `0xb19fc5`, in the initializer for module `0xa95000`. That failed process
+closed with exit 1 and both output EOFs. The controller stopped without further
+endpoint contact. Its prearmed save-VFS/registry exports did not complete;
+the earlier generation remained byte- and mtime-identical.
+
+Append-only API 5054 implements seven-argument stdcall RegGetValueA by composing
+the existing registry open/query/close and guest environment expansion helpers.
+It performs real subkey/value lookup, type filtering, size reporting, buffer
+checks, expansion unless RRF_NOEXPAND is requested, and RRF_ZEROONFAILURE using
+the original caller capacity. Temporary guest allocations and opened handles
+are released. Existing registry/environment behavior is otherwise unchanged;
+the regression covers REG_SZ, REG_EXPAND_SZ, DWORD and binary values, without
+claiming broader registry-type coverage. The existing native export census also
+requires the name in the KERNEL32 image, alongside existing registry exports:
+ordinal 666 is appended and the established image generator updates only its
+generated loader section. No unknown export fallback is added.
+
+The authored `test/test-reg-get-value-a.js` reproduces the exact missing API
+against the published baseline. Both final built modules pass public guest
+import/native GetProcAddress calls, real ADVAPI32/KERNEL32 DLL initializer
+queries, data/type/size/flag/error assertions, expansion, byte canaries,
+nonvolatile registers and seven-argument stack cleanup. Registry shared-output,
+InitializeSListHead and KERNEL32 import/export neighbors also pass on both
+modules. The new test is discovered in the unit tier. The complete locked
+build passes with only the documented optional combined-text output disabled.
+Earlier build setup failures and the corrected test expectation (Win98 has
+`windir`, not a default `SystemRoot`) remain in the run logs.
+
+A separate fresh original process with this repair again used only default
+wizard clicks and prearmed exports. It passed RegGetValueA and reached the
+next genuine blocker: **audiow32.dll ordinal 102**, EIP `0xb2f676`, return
+address `0xac8171`, still inside the module `0xa95000` initializer. The
+publisher's manifest contains `audiow32.dll` (81,920 bytes); no ordinal alias,
+audio bypass or speculative implementation was added. This second scope also
+closed with exit 1, both output EOFs and no tracked leak or disk-guard trigger.
+
+**Installation remains incomplete.** Neither run produced a completed final
+VFS/registry export: the retained 61-path manifest is still the earlier 9560
+generation. First board, player controls and guest Quit were not reached.
+The new advance is past SList and the tested RegGetValueA repair to the exact
+audio ordinal blocker. Both run receipts retain the 20-million-batch/600-second
+and native 610/630-second bounds, canonical build/read and emulator-slot-1
+flocks, source identities and sampled free-space minima above 1.5 GB.
+
+Git plus the owned patch is the source archive; no source tree, game asset or
+module copies were made. The four protected UT proof paths and their recovery
+map/private-copy helper remain untouched. No workers, downloads, Wine oracle,
+guest patch, new custody/qualification tool, resource cleanup/settings change,
+external box or deployment was used. Box ID/state/expiry/stop receipt are null.
+Final publication, exact build hashes and verification are in the run receipts;
+result.json is written last after Telegram delivery and ownership release.

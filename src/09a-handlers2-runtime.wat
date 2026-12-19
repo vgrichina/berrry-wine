@@ -359,6 +359,92 @@
       (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
+  ;; RegGetValueA adds subkey lookup, type restrictions and expansion to the
+  ;; existing registry query. All temporaries and outputs are guest addresses.
+  (func $reg_get_value_a (param $key i32) (param $subkey i32) (param $name i32)
+      (param $flags i32) (param $type_out i32) (param $data i32) (param $cb i32) (result i32)
+    (local $scratch i32) (local $raw i32) (local $opened i32) (local $status i32)
+    (local $capacity i32) (local $size i32) (local $type i32) (local $mask i32)
+    (local $bit i32) (local $expand i32)
+    (if (local.get $cb) (then (local.set $capacity (call $gl32 (local.get $cb)))))
+    (local.set $scratch (call $heap_alloc (i32.const 8)))
+    (if (i32.eqz (local.get $scratch)) (then (return (i32.const 8))))
+    (block $done
+      (local.set $status (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+      (br_if $done (i32.and (i32.ne (local.get $data) (i32.const 0)) (i32.eqz (local.get $cb))))
+      (br_if $done (i32.eq (i32.and (local.get $flags) (i32.const 196608)) (i32.const 196608))) ;; both RRF_SUBKEY_WOW64 flags
+      ;; The emulator has one 32-bit registry view. Either requested view
+      ;; refers to that store; selecting both remains an invalid request.
+      (if (local.get $subkey)
+        (then (if (call $gl8 (local.get $subkey))
+          (then
+            (local.set $opened (call $host_reg_open_key (local.get $key)
+              (call $g2w (local.get $subkey)) (i32.const 0)))
+            (local.set $status (i32.const 2))
+            (br_if $done (i32.eqz (local.get $opened)))
+            (local.set $key (local.get $opened))))))
+      (local.set $status (call $reg_query_value_ex (local.get $key) (local.get $name)
+        (local.get $scratch) (i32.const 0) (i32.add (local.get $scratch) (i32.const 4)) (i32.const 0)))
+      (br_if $done (local.get $status))
+      (local.set $type (call $gl32 (local.get $scratch)))
+      (local.set $size (call $gl32 (i32.add (local.get $scratch) (i32.const 4))))
+      (local.set $expand (i32.and (i32.eq (local.get $type) (i32.const 2))
+        (i32.eqz (i32.and (local.get $flags) (i32.const 0x10000000)))))
+      ;; Read a private copy before writing any caller output. Registry size
+      ;; and bytes are queried synchronously; no guest callback intervenes.
+      (local.set $raw (call $heap_alloc (i32.add (local.get $size) (i32.const 1))))
+      (local.set $status (i32.const 8))
+      (br_if $done (i32.eqz (local.get $raw)))
+      (local.set $status (call $reg_query_value_ex (local.get $key) (local.get $name)
+        (i32.const 0) (local.get $raw) (i32.add (local.get $scratch) (i32.const 4)) (i32.const 0)))
+      (br_if $done (local.get $status))
+      (if (local.get $expand)
+        (then
+          (local.set $size (call $env_expand (local.get $raw) (i32.const 0) (i32.const 0) (i32.const 0)))
+          (local.set $status (i32.const 8))
+          (br_if $done (i32.eqz (local.get $size)))
+          (local.set $type (i32.const 1))))
+      (if (local.get $type_out) (then (call $gs32 (local.get $type_out) (local.get $type))))
+      (if (local.get $cb) (then (call $gs32 (local.get $cb) (local.get $size))))
+      (local.set $mask (i32.and (local.get $flags) (i32.const 65535)))
+      (if (i32.eqz (local.get $mask)) (then (local.set $mask (i32.const 65535))))
+      (if (i32.le_u (local.get $type) (i32.const 4))
+        (then (local.set $bit (i32.shl (i32.const 1) (local.get $type)))))
+      (if (i32.eq (local.get $type) (i32.const 7)) (then (local.set $bit (i32.const 32))))
+      (if (i32.eq (local.get $type) (i32.const 11)) (then (local.set $bit (i32.const 64))))
+      (local.set $status (i32.const 1630)) ;; ERROR_UNSUPPORTED_TYPE
+      (br_if $done (i32.eqz (i32.and (local.get $mask) (local.get $bit))))
+      (local.set $status (i32.const 1629)) ;; ERROR_DATATYPE_MISMATCH
+      (if (i32.eq (local.get $type) (i32.const 3))
+        (then
+          (br_if $done (i32.and (i32.eq (local.get $mask) (i32.const 0x18))
+            (i32.ne (local.get $size) (i32.const 4))))
+          (br_if $done (i32.and (i32.eq (local.get $mask) (i32.const 0x48))
+            (i32.ne (local.get $size) (i32.const 8))))))
+      (local.set $status (i32.const 234)) ;; ERROR_MORE_DATA
+      (br_if $done (i32.and (i32.ne (local.get $data) (i32.const 0))
+        (i32.lt_u (local.get $capacity) (local.get $size))))
+      (if (local.get $data)
+        (then (if (local.get $expand)
+          (then (drop (call $env_expand (local.get $raw) (local.get $data) (local.get $capacity) (i32.const 0))))
+          (else (call $guest_memmove (local.get $data) (local.get $raw) (local.get $size))))))
+      (local.set $status (i32.const 0)))
+    (if (local.get $opened) (then (drop (call $host_reg_close_key (local.get $opened)))))
+    (if (local.get $raw) (then (call $heap_free (local.get $raw))))
+    (call $heap_free (local.get $scratch))
+    (if (i32.and (i32.ne (local.get $status) (i32.const 0))
+          (i32.and (i32.ne (local.get $data) (i32.const 0))
+            (i32.ne (i32.and (i32.shr_u (local.get $flags) (i32.const 29)) (i32.const 1)) (i32.const 0)))) ;; RRF_ZEROONFAILURE, flag bit 29
+      (then (call $guest_memset (local.get $data) (i32.const 0) (local.get $capacity))))
+    (local.get $status))
+
+  (func $handle_RegGetValueA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base) (call $reg_get_value_a
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
+      (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+      (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
+
   ;; 219: lstrcpyA
   (func $handle_lstrcpyA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $lstr_cpy (local.get $arg0) (local.get $arg1) (i32.const 0))
