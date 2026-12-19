@@ -94,7 +94,7 @@ try {
   const [z, spare, pad] = TouchControls._widgets;
   assert.strictEqual(z.textContent, 'Z');
   assert.strictEqual(spare.textContent, 'Z spare');
-  assert.strictEqual(pad.className, 'tc-dpad');
+  assert.strictEqual(pad.className, 'tc-cross tc-hold');
 
   send(z, 'touchstart', 1);
   send(spare, 'touchstart', 2);
@@ -117,8 +117,7 @@ try {
   console.log('PASS same-button two-touch ownership');
 
   keys.length = 0;
-  send(pad, 'touchstart', 5, 166, 366);
-  send(pad, 'touchmove', 5, 220, 366); // pushed right from where it landed
+  send(pad, 'touchstart', 5, 220, 366); // right of (166, 366)
   expectKeys([['down', 0x27]], 'right sends VK_RIGHT');
   send(pad, 'touchmove', 5, 166, 310);
   expectKeys([['down', 0x27], ['up', 0x27], ['down', 0x26]], 'swap releases Right before pressing Up');
@@ -139,8 +138,7 @@ try {
 
   keys.length = 0;
   send(z, 'touchstart', 7);
-  send(pad, 'touchstart', 8, 166, 366);
-  send(pad, 'touchmove', 8, 110, 366);
+  send(pad, 'touchstart', 8, 110, 366);
   expectKeys([['down', 0x5A], ['down', 0x25]], 'Z and Left are held before destroy');
   assert.ok(added.some(r => r.target === windowTarget && r.capture), 'capture listeners exercised');
   assert.ok(added.some(r => r.target === z && !r.capture), 'widget listeners exercised');
