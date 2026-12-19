@@ -20113,7 +20113,33 @@
       (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 4)))
 
+  ;; KEYBOARD.133 GetKeyNameText(LONG, LPSTR, WORD) -> int/AX, far Pascal.
+  ;; Win3.1 SDK vol2 pp389-390: bits16..23 scan, 24 extended, 25 don't-care;
+  ;; cbMaxKey excludes NUL, unlike Win32 cchSize. Shared fixed-layout names.
+  (func $win16_GetKeyNameText
+    (local $lp i32) (local $buf i32) (local $size i32) (local $sel i32)
+    (local.set $size (call $win16_arg16 (i32.const 0)))
+    (local.set $sel (call $win16_arg16 (i32.const 2)))
+    (local.set $lp (call $win16_arg32 (i32.const 3)))
+    ;; A null far selector or zero limit supplies no writable output here.
+    (if (i32.or (i32.eqz (local.get $size)) (i32.eqz (local.get $sel)))
+      (then
+        (call $win16_local_identity (i32.const 10) (i32.const 0))
+        (return)))
+    (local.set $buf (call $win16_far_to_guest
+      (local.get $sel) (call $win16_arg16 (i32.const 1))))
+    (call $win16_call32_begin (i32.const 3))
+    (call $handle_GetKeyNameTextA (local.get $lp) (local.get $buf)
+      (i32.add (local.get $size) (i32.const 1))
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 10)))
+
   (func $win16_keyboard (param $ordinal i32) (result i32)
+    (if (i32.eq (local.get $ordinal) (i32.const 133))
+      (then (call $win16_GetKeyNameText) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 131))
       (then (call $win16_MapVirtualKey) (return (i32.const 1))))
     ;; KEYBOARD.135 OemToAnsiBuff(LPCSTR, LPSTR, UINT), void Pascal.
