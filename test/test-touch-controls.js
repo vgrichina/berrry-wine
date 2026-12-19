@@ -184,21 +184,45 @@ assert.deepStrictEqual(keys.length, 2, 'releasing a hold:false button emits noth
 // 4. The dpad swaps the held arrow as the thumb moves. Centre is (166, 366).
 const VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
 keys.length = 0;
-dpad.dispatch('touchstart', touchEvent([touch(30, 166 + 50, 366)]));
-assert.deepStrictEqual(keys, [['down', VK_RIGHT]], 'thumb right of centre holds RIGHT');
+// Its middle is where the thumb lands, wherever on the disc that is.
+dpad.dispatch('touchstart', touchEvent([touch(29, 166 - 50, 366)]));
+assert.deepStrictEqual(keys, [], 'landing off the centre holds nothing');
+dpad.dispatch('touchend', touchEvent([touch(29, 166 - 50, 366)]));
+dpad.dispatch('touchstart', touchEvent([touch(30, 166, 366)]));
+dpad.dispatch('touchmove', touchEvent([touch(30, 166 + 50, 366)]));
+assert.deepStrictEqual(keys, [['down', VK_RIGHT]], 'a push right holds RIGHT');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166, 366 - 50)]));
 assert.deepStrictEqual(keys.slice(1), [['up', VK_RIGHT], ['down', VK_UP]],
   'sliding to the top of the pad releases RIGHT and holds UP');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166 - 50, 366 - 50)]));
 assert.deepStrictEqual(keys.slice(3), [['down', VK_LEFT]],
   'a diagonal adds the second arrow and keeps the first');
-dpad.dispatch('touchmove', touchEvent([touch(30, 166 + 2, 366 + 2)]));
+dpad.dispatch('touchmove', touchEvent([touch(30, 152, 344)]));
 assert.deepStrictEqual(keys.slice(4).sort(), [['up', VK_LEFT], ['up', VK_UP]].sort(),
-  'inside the dead zone the pad holds nothing');
+  'back near the middle, which followed the thumb, the pad holds nothing');
 dpad.dispatch('touchmove', touchEvent([touch(30, 166, 366 + 50)]));
 dpad.dispatch('touchend', touchEvent([touch(30, 166, 366 + 50)]));
 assert.deepStrictEqual(keys.slice(6), [['down', VK_DOWN], ['up', VK_DOWN]],
   'lifting the thumb releases the direction it was holding');
+
+// The joystick's feel: no flicker on an edge, turning back is near, and
+// Blobby's left and right win over a slanted thumb.
+{
+  const s = { ox: 0, oy: 0 }, at = (x, y, ways, side) => TouchControls._stickKeys(s, x, y, ways || 8, side).join();
+  const fresh = () => { s.ox = 0; s.oy = 0; s.dir = -1; };
+  assert.strictEqual(at(20, 0), '', '20 px of drift is not a push');
+  assert.strictEqual(at(24, 0), String(VK_RIGHT));
+  assert.strictEqual(at(17, 0), String(VK_RIGHT), 'a wobble at the edge keeps the key');
+  assert.strictEqual(at(14, 0), '', 'and 14 px lets go');
+  at(200, 0);
+  assert.strictEqual(at(170, 0), '', '30 px back from far out stops');
+  assert.strictEqual(at(130, 0), String(VK_LEFT), '70 px back turns');
+  fresh();
+  assert.strictEqual(at(25, 35, 4), String(VK_DOWN), 'four ways: 54 degrees down is Down');
+  fresh();
+  assert.strictEqual(at(20, 34, 4, true), String(VK_RIGHT), 'sideways: 59 degrees down is still Right');
+  assert.strictEqual(at(2, 40, 4, true), String(VK_DOWN), 'sideways: straight down is Down');
+}
 
 // A touch that started on the dpad but whose identifier is unknown to it must
 // be ignored rather than releasing somebody else's key.
@@ -211,7 +235,8 @@ assert.deepStrictEqual(keys, [], 'an unknown touch identifier changes nothing');
 // event anywhere, once the browser stops listing it in e.touches. A touch
 // that is ending in that same event belongs to its widget and is untouched.
 keys.length = 0;
-dpad.dispatch('touchstart', touchEvent([touch(60, 166 + 60, 366)]));
+dpad.dispatch('touchstart', touchEvent([touch(60, 166, 366)]));
+dpad.dispatch('touchmove', touchEvent([touch(60, 166 + 60, 366)]));
 btnZ.dispatch('touchstart', touchEvent([touch(61, 0, 0)]));
 assert.deepStrictEqual(keys, [['down', VK_RIGHT], ['down', 0x5A]],
   'pad and button held by two fingers');
@@ -231,7 +256,8 @@ assert.deepStrictEqual(keys.slice(4), [], 'a late end for a reconciled touch is 
 // 5. Teardown: every held key goes up and every listener comes off.
 keys.length = 0;
 btnZ.dispatch('touchstart', touchEvent([touch(40, 0, 0)]));
-dpad.dispatch('touchstart', touchEvent([touch(41, 166 + 60, 366)]));
+dpad.dispatch('touchstart', touchEvent([touch(41, 166, 366)]));
+dpad.dispatch('touchmove', touchEvent([touch(41, 166 + 60, 366)]));
 assert.deepStrictEqual(keys, [['down', 0x5A], ['down', VK_RIGHT]],
   'two widgets holding keys at teardown time');
 TouchControls.destroy();
