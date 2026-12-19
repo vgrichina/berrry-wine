@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "d7e181fc249a5f6b9db851fafc6029b67ebbb74be108274e87141f9a65ff686f",
+      "sha256": "2ba2caec17dbeabee10cbcf10c1fc56be3cf3f2c325803cab7d42045d7d2145f",
+      "reason": "Node9072: explicit Node PCM receiver factory supplies the same vendored TinySynth MIDI parser without Web Audio. Device-owned deterministic channel/voice/render-frontier state is encoded by the existing audio codec; Function-valued device receiver methods are wiring recreated around restored state. SysEx still validates/copies complete input, owns pending INQUEUE throughout synchronous consumption, rolls back flags and does not complete on receiver failure. Existing _midiComplete and callback registration/owner/Worker fences and ABI are unchanged. Service/reset/stop/tap pumps consume the guest-clock PCM backend. Authored real-Node public WinMM/x86 tests cover state and rendered PCM effects, handle isolation, partial buffers, failure, reset/close, callback ordering and exact restore continuation. Broader invocation ownership remains pending."
+    }
+  ]
+}

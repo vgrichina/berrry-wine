@@ -136,7 +136,7 @@ const { formatCall: fmtApiCall, formatRet: fmtApiRet, formatOutParams: fmtApiOut
 const { fontMounts, optionalFontMounts, BUNDLED_BITMAP_FONTS } = require('../lib/font-substitutions');
 const { APPS, resolveCopySuperops, resolveSkipIntro, withSkipIntroFiles } = require('../lib/apps');
 const { CliVideoRecorder } = require('../lib/cli-recorder');
-const { renderTinySynthNotes } = require('../lib/tinysynth-offline');
+const { renderTinySynthNotes, createNodeMidiReceiver } = require('../lib/tinysynth-offline');
 const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
 const { cliRegisterFingerprint } = require('../lib/cli-register-fingerprint');
 const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
@@ -3151,6 +3151,7 @@ async function main() {
     audioTap: () => (videoRecorder && videoRecorder.active ? videoRecorder : null),
     registerAudioTapPump: fn => { if (typeof fn === 'function') audioTapPumps.add(fn); },
     renderMidiForTap: (smf, options) => renderTinySynthNotes(smf, options),
+    createMidiReceiver: createNodeMidiReceiver,
     g2w: (addr) => ctx.exports ? translateGuest(addr, ctx.exports.get_image_base(), ctx.getMemory()) : addr,
     readFile: (name) => {
       // Try to find file relative to exe directory
