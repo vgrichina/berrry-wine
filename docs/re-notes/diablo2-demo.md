@@ -2434,3 +2434,47 @@ presents are not exactly one per tick, so lost ticks are an estimate):
 
 What is left on a laptop is single stalls of 80 to 350 ms, not throughput.
 Slower devices (iPhone, iPad) were not measured.
+
+## 2026-12-19: outdoors and in combat
+
+Run `scratch/runs/20261219-d2-field/`. Two live Chrome sessions (Direct3D,
+Threads, muted, laptop in use) steered with `play.cjs`: Blood Moor, the Cold
+Plains, a Gargantuan Beast pack with Dark Spearwomen (the level 1 hero died),
+and two zombies killed. `guest` is emulated main-thread time per present; the
+game's budget is 40 ms.
+
+| Scene | Gate | fps | guest ms/present | load average |
+|---|---|---|---|---|
+| Town run, warm | default | 24.9 | 27.4 | 14 |
+| Blood Moor run | default | 24.9 | 21.0 | 14 |
+| Beast pack melee | default | 17.0 | 49.3 | 37 |
+| Same melee, calmer laptop | default | 24.4-24.6 | 36 | 20-26 |
+| Zombie fight | looser | 25.0 | 22.5 | 17 |
+
+The pack and the zombies are different fights, so those rows do not compare the
+gates. In the pack melee 35% of main-thread time was threaded handlers and 8%
+the tier's own bookkeeping: the code is wide and lukewarm, and the default hot
+gate halved its counts before it qualified.
+
+**`uopGate: { age: 524288, arenaMb: 12 }`** (uop-tier-design §51.3) is now set
+for `diablo2_demo`, and `diablo2_glide_demo` inherits it. Instructions retired
+on an M1, rasteriser off from a snapshot, one run per arm:
+
+| Window | Default | Looser | |
+|---|---|---|---|
+| Rat fight, warm second part | 138.25 G | 127.57 G | -7.7% |
+| Rat fight, with warm-up | 298.48 G | 287.69 G | -3.6% |
+| Level load, camp run (Direct3D) | 383.22 G | 378.28 G | -1.3% |
+| Level load, camp run (Glide) | 698.03 G | 688.97 G | -1.3% |
+| Cold boot to menus (Glide) | 214.28 G | 216.70 G | +1.1% |
+
+The fight windows make identical API calls. The camp windows have equal frame
+counts but differ by under 0.1% in draws, because the runs had no
+`--branch-clock`. Milder gates gave -6.2% (`32768:64`) and -5.2% (131072).
+
+**Saves.** The app had no `persistFiles`, so a page reload lost every character.
+It now keeps `c:\save\*`; a character saved with Save and Exit was listed again
+after a reload in Chrome.
+
+Single-player pauses on Esc, which makes steering a fight by screenshot possible:
+capture, Esc, look, Esc, act.

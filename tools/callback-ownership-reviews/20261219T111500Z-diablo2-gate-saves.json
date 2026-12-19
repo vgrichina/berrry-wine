@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3bae69c02679d256cbe75da4a2eaada7cd638eb5f52c84c66008e1e5ff5fb448",
+      "sha256": "c23ce9ac7e2043b3b042b7563847380fefc6d1184283d5053adb0b9d392f56a6",
+      "reason": "Two data fields on diablo2_demo (diablo2_glide_demo inherits them by spread): uopGate, the existing per-app compile gate already used by ut2003_demo and deus_ex_demo, and persistFiles for c:\\save\\*, which the existing VfsPersistence attach path owns and browser-shell flushes when the app stops. No new timers, callbacks, handlers or lifetimes."
+    }
+  ]
+}
