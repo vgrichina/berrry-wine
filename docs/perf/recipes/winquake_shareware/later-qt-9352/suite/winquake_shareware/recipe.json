@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "d83893b9cefe6c019eeb2b8e92bb1f3f5ff0f9de",
+  "limitations": [
+    "UNREADY: retained9336 CA165E21 trap establishes code16 EIP outside its selector arena; exact consuming guest instruction, operands and cause remain UNKNOWN. No repair or new original is justified by retained evidence.",
+    "Source-only Node24 audit verifies current Git against all163 compiled inputs, exact module/facts and140 runtime source reads. No production/test behavior changes, emulator run or fresh fullbuild is claimed.",
+    "Default START/walk/fire/ordinaryQuit and colors are unproved. No complete gameplay snapshot/WARP, equivalence or CPU/FPS result exists; one preparation, zero runnable recipes.",
+    "Future separately authorized observation needs synchronous pre-teardown transfer/state capture with authored public QT coverage, finite output/deadline guards, complete source/media proof and normal settings. Old original/controller/endpoint19336 remain permanently closed. No boxes."
+  ]
+}
