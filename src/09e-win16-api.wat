@@ -19494,6 +19494,22 @@
       (i32.load (global.get $reg_base))))
 
   (func $win16_keyboard (param $ordinal i32) (result i32)
+    ;; KEYBOARD.135 OemToAnsiBuff(LPCSTR, LPSTR, UINT), void Pascal.
+    ;; Unlike the string calls, translate the exact count through embedded NUL.
+    ;; The Win16 WORD count of zero denotes 64KB (Windows 3.x SDK reference).
+    ;; Reuse the established en-US CP437 -> CP1252 map, including defaults.
+    (if (i32.eq (local.get $ordinal) (i32.const 135))
+      (then
+        (call $char_translate_buffer
+          (call $win16_far_to_guest
+            (call $win16_arg16 (i32.const 4)) (call $win16_arg16 (i32.const 3)))
+          (call $win16_far_to_guest
+            (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1)))
+          (select (call $win16_arg16 (i32.const 0)) (i32.const 65536)
+            (call $win16_arg16 (i32.const 0)))
+          (global.get $CP437_TO_CP1252))
+        (call $win16_api_return (i32.const 10))
+        (return (i32.const 1))))
     ;; KEYBOARD.130 GetKeyboardType(int): the same emulated enhanced keyboard
     ;; as Win32, with a signed WORD selector and Pascal stack cleanup.
     (if (i32.eq (local.get $ordinal) (i32.const 130))
