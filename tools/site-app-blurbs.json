@@ -5,7 +5,7 @@
   "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
   "_sections": [
     { "title": "Strategy and simulation", "ids": ["heroes3_demo", "caesar3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
-    { "title": "Racing", "ids": ["elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
+    { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
     { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo"] },
     { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
     { "title": "Puzzles and board games", "ids": ["winmine_wep", "wep16_rodent", "taipei", "marbles", "reversi", "tictac", "pegged", "funtris", "bricks", "empipe", "fourstones", "cwordzap"] },
@@ -16,6 +16,7 @@
   "_titles": { "pinball": "3D Pinball Space Cadet" },
   "_seo_comment": "Search title and description for pages whose desktop name is not what people type (\"nfs 2\", \"diablo 1\"). Search results and link previews only; the H1 keeps the program's name. Description at most 158 characters, or the build stops. Say demo, shareware or trial in one of the two.",
   "_seo": {
+    "mcm": { "title": "Play Motocross Madness in your browser: free 1998 trial", "description": "Play Microsoft's original 1998 Motocross Madness trial free in your browser: a stunt quarry, a national race and 16 tricks. Nothing to install." },
     "caesar3_demo": { "title": "Play Caesar III in your browser | Demo", "description": "Play the original Caesar III demo online. Build a Roman city in Aventine, lay roads, supply water and watch your first settlers move in." },
     "heroes3_demo": { "title": "Play Heroes of Might and Magic III in your browser | Demo", "description": "Play the original Heroes III demo online. Explore Dead and Buried, collect treasure and fight tactical battles over 28 turns. No install needed." },
     "starcraft_shareware": { "title": "Play StarCraft in your browser: free 1998 demo", "description": "Play Blizzard's original StarCraft demo free in your browser: real-time strategy with Terrans, Zerg and Protoss, from the first Terran mission. No install." },
@@ -50,6 +51,10 @@
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "mcm": [
+      "Press OK on the video-memory question, type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
+      "Tricks work in the air: hold Z or X and add a direction, for example Z with S for the Superman. Let go before you land."
+    ],
     "caesar3_demo": [
       "Choose Start New Game, enter your governor’s name and select Continue. Read the assignment for Aventine, then choose To the City.",
       "Place housing beside a road and build a well nearby. Watch for immigrants arriving with their carts."
@@ -126,6 +131,7 @@
   "nfs3_glide_demo": "The September 1998 Need for Speed III: Hot Pursuit demo: drive a Corvette on Rocky Pass, with the 3dfx graphics of the time.",
   "simcity2000_demo": "Maxis's SimCity 2000 interactive demo for Windows 95: load the demo city or start a new one. As in the original demo, there is no saving and it ends after 30 minutes.",
   "screensavers": "Screen savers of the Windows 98 era in one list: pick Water Waves, Falling Leaves, Architecture or another and press Preview.",
+  "mcm": "Microsoft and Rainbow Studios' 1998 dirt-bike game Motocross Madness, in its original trial version: ride the hills of a stunt quarry, throw tricks off the ramps, or race a national track against the computer.",
   "elasto_mania_sw": "Balázs Rózsa's 2000 motorbike physics game: lean, accelerate and flip an elastic bike over hills and loops to eat every apple and touch the flower without landing on your head. This is the freely distributable 1.11a shareware, with its 18 internal levels and two tutorials.",
   "gta2_demo": "The 1999 Windows demo of Grand Theft Auto 2, DMA Design's top-down crime game: you arrive in Anywhere City with a bellyful of explosives and six minutes to live, so steal cars, run from the cops and cause as much chaos as you can before the clock runs out.",
   "red_alert_95_demo": "Westwood's 1997 Windows 95 demo of Command & Conquer: Red Alert, the real-time strategy game of an alternate Second World War: pick a difficulty, take the Allied side and lead a squad and an MCV through the demo's first snow-covered mission.",

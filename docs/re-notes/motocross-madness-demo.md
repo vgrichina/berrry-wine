@@ -1,5 +1,17 @@
 # Motocross Madness demo
 
+## Desktop release preparation, 2026-12-19
+
+Main 6695cc902 in Chrome (Threads, WebGL, M1, machine loaded): both trial
+tracks reach a ride about 10 s after Start. Fps while riding: Sky Lane
+(National Race) 42, T-rific 47, no frame over 80 ms. Audio output is non-silent, Esc → Quit Event → Exit
+ends the program, and no page error was logged. The default profile selects
+keyboard device 12 (`UI/CONTROL.CTL`): arrows, W/S lean, Z/X stunts. A stunt
+needs the keys held roughly half a second in the air; short taps do nothing.
+The touch pad therefore sends W/S for up/down, with Gas/Brake and Z/X buttons.
+A restart can place the rider elsewhere, so timed input routes do not repeat.
+Evidence: `scratch/runs/20261219-mcm-release/`.
+
 ## Recovered original race and moving steering, 2026-12-19
 
 [Worker 9184](mcm-recovered-original-race-9184-20261219.md) recovered all 311
@@ -436,3 +448,27 @@ Quit and renderer responsiveness remain untested. Missing media is not a
 regression. See [the dated preflight and recovery note](motocross-madness-race-8536-20261218.md)
 and its UNREADY perf preparation. Historical forward-driving evidence retains
 its original scope.
+
+## Native 30 fps recording and scored stunt, 2026-12-19
+
+Run `scratch/runs/20261219-mcm-video/` on worktree `mcm-video` (base
+`6695cc9023cfb1623a4487f2eb84d4a967653640`) used the frozen headless CLI,
+batch clock 33.333333 ms, 400,000–500,000 blocks per batch during final recording.
+T-rific practice with six opponents and Sky Lane Single Event with three
+opponents both reached play and saved/restored snapshots. The restored quarry
+run held Up, released gas before a jump, held Z+W for 15 batches while airborne,
+released both, then briefly pressed W. At batch 41670 the rider landed upright
+and received a green 4400-point award (scoreboard Rider 4400). See
+`retake-8point9.png`, `retake-9point9.png` and the final 48.9-second clip
+(5.8 and 7.5 seconds). The score is directly visible in the original game.
+
+The 100,000-block recording yielded too many repeated frames. The final
+640x480 recordings at 30 fps pass FFmpeg mpdecimate at 29.71 distinct fps
+(T-rific), 29.61 (Sky Lane), and 29.76 (cliff attempts). The recorder's
+DirectSound PCM taps produced nonzero stereo 44.1 kHz game audio on the guest
+timeline; retained WAVs match video durations. Sky Lane has race-pack launch,
+banked turns, jumps, crashes and off-course resets. It starts just after the
+gate opened. No cannon launch was observed in four attempts at the quarry's
+outer wall within the requested time cap. The third clip documents those
+failed attempts. Software rendering shows occasional angular shadow/terrain
+artifacts and camera clipping at the cliff during crashes.

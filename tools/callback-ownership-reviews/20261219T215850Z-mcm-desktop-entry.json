@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "c23ce9ac7e2043b3b042b7563847380fefc6d1184283d5053adb0b9d392f56a6",
+      "sha256": "86b2642e1820858badb4de4f7b5b7a60075e5d5231a5bda17ad847d6658e801e",
+      "reason": "Data only: a desktop icon row for mcm, and pad keys plus two extra buttons passed to the existing drivingTouchControls helper for its touch layout. No new timers, callbacks, handlers or lifetimes."
+    }
+  ]
+}

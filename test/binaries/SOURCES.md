@@ -862,6 +862,24 @@ with its EULA; `test/test-deploy-aoe1-assets.js` holds that. `MSAoE.exe`
 itself stays local. The EULA's reverse-engineering clause applies as for the
 other Microsoft packages here.
 
+## Motocross Madness trial (`shareware/mcm/mcm_ex/`)
+
+Source: `https://archive.org/details/MotocrossMadnessDemo` (the Shareware table
+above). `msmcm.exe` (19,928,112 bytes) is Microsoft's 1998 trial package;
+`mcm_ex/` is its extraction: 311 files, `MCM.EXE` SHA-1
+`c3c516082e44887c47d39c7d3cf3eb6b7cb3cc13`. It has one stunt quarry
+(T-rific) and one national track (Sky Lane); Baja and Supercross are locked.
+
+**Terms.** The bundled `EULA.TXT` (SHA-1
+`6e74056c1fc04c197c80eb271f5907a4b52cf24d`) permits reproducing and distributing
+copies provided each is true and complete with its copyright and trademark
+notices, is accompanied by the EULA, and is not distributed for commercial
+purposes. The `mcm` registry entry mounts every file of `mcm_ex/`, so a deploy
+of the desktop entry (2026-12-19 preparation, owner request) ships the complete,
+unmodified trial; `test/test-deploy-mcm-assets.js` holds that. `msmcm.exe`
+itself stays local. The EULA's reverse-engineering clause applies as for the
+other Microsoft packages here.
+
 ## Candidate corpus (`candidates/`)
 
 The optional CLI-only candidate pool is described by

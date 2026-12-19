@@ -74,6 +74,7 @@ const LARGE_OK_PATHS = new Set([
   'binaries/plus98/DIALOG.BMP',
   'screenshots/apps/heroes2_demo.png',
   'screenshots/apps/caesar3_demo.png',
+  'screenshots/apps/mcm.png',
   'screenshots/apps/heroes3_demo.png',
   'screenshots/apps/rct.png',
   'screenshots/og/heroes2_demo.png',
