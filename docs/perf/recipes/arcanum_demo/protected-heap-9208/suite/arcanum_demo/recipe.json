@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "arcanum_demo",
+  "commit": "54051ac7cd93605787b6fbb5fc2f8e1ee6927e3e",
+  "limitations": [
+    "UNREADY: current-default loading failure remains dependent on owner-protected cross-instance carved-heap reclamation; no emulator repair or original run in worker9208.",
+    "Five relevant canonical allocator/surface function texts match the December11 tested source, but this does not prove current whole-program runtime behavior.",
+    "Current35-file installed tree freshly hashed; historical all-media pinset, raw allocation captures and native receipts absent at named paths. No historical hash equality or capture re-audit claimed.",
+    "No admitted gameplay WASNAP, verified complete restore, active WARP, full replay equivalence, ordinary Quit, CPU or FPS result. Full future recovery/repair/gameplay/capture plan is in README."
+  ]
+}
