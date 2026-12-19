@@ -42935,5 +42935,12 @@
     "nargs": 4,
     "convention": "cdecl",
     "hash": 1095041832
+  },
+  {
+    "id": 5056,
+    "name": "_encoded_null",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 4312804
   }
 ]

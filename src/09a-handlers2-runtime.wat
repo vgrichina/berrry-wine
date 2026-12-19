@@ -15,6 +15,11 @@
     (call $handle_DecodePointer (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
     (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; Microsoft CRT tidtable.c: _encoded_null(void) returns _encode_pointer(NULL).
+  ;; Reuse the process encoding and cdecl return; there is no caller argument.
+  (func $handle__encoded_null (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle__encode_pointer (i32.const 0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+
   ;; 205: exit
   (func $handle_exit (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $crt_callback_begin (i32.const 1) (i32.const 0) (i32.const 0) (local.get $arg0))
