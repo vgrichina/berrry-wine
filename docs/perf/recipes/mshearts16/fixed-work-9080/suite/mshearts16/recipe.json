@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "mshearts16",
+  "commit": "260a1f59371c07c3d498d089b2a4d3cd07bf0fa5",
+  "limitations": [
+    "New offline dealer snapshot at batch 841 and visible 2-clubs trick transition were earned; same-future-input maintained snapshot verification passed.",
+    "Single COMPLETE WARP attempt stopped at batch 848 under its 580-second inner guard before planned input 860; native 600-second deadline closed it with status143/noLeaks. No actual END/report/transport manifest/replay exists.",
+    "Capture omitted --live-present while --gdi-display-audit only observes publications; no positive in-window presentation denominator is established.",
+    "No quiet benchmark box, CPU result, FPS or performance gain is claimed."
+  ]
+}
