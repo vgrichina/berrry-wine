@@ -17,3 +17,9 @@ The sessions are Pocket Tanks 9088, Enigma 9096, headroom 9112 and Hyperball 912
 The earlier 08:20/08:24 compression attempts stopped on ordinary space checks before creating any transcript archive or retiring any raw transcript. The final archive retained the same 1.5 GB floor plus 16 MiB reserve, after duplicate proof sharing increased actual free space. The first Drakan sharing scope skipped its files because the launching shell itself contained their root names; the later scope ran after that process was gone and repeated the same reader checks.
 
 Full postcheck: `scratch/runs/coordinator-closed-recovery-postcheck-20261219T0830Z/result.json`. It verifies ten shared proof paths and four complete transcript archives. Current game-worker outputs, production sources, game binaries, prior recovery maps and all frozen scopes were preserved. No game performance or new playability result is claimed by this storage work.
+
+## Generated compiler intermediate, 08:36 UTC
+
+The private generated `build/combined.wat` (28,711,435 bytes) was cold-verified and retained as a 4,835,738-byte gzip before its raw copy was retired. This ran under `/tmp/wine-build.lock`, with stable file identity, privileged zero-error/no-reader checks, a complete independent child byte comparison, durable recovery metadata and a full decoded postcheck. Production WASM, compiler facts and map hashes were unchanged. No source or current game output was modified.
+
+Evidence and restore helper: `scratch/runs/coordinator-derived-combined-wat-20261219T0836Z/`. Before an old consumer needs that exact generated text, run its `recover.cjs`; it requires an absent destination and sufficient space above the owner's floor, verifies the archive and decoded bytes, and restores metadata. A normal `tools/build.sh` regenerates a current-source intermediate instead. Keep the gzip and recovery metadata. This is separate from the idle-transcript archive's unchanged reserve rules.
