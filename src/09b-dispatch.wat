@@ -1760,6 +1760,13 @@
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA003A))
       (then (call $seh_dispatch_node_handler) (return)))
 
+    ;; MSVC FH3 guest funclet return / catch-guard exception handler.
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0044))
+      (then (call $cxx3_step (call $gl32 (i32.load offset=16 (global.get $reg_base)))) (return)))
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0045))
+      (then (call $cxx3_guard_handler) (return)))
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0046))
+      (then (call $cxx3_unsupported) (return)))
     ;; An RtlUnwind frame handler returned (see $rtl_unwind_continue).
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0039))
       (then (call $rtl_unwind_continue) (return)))
@@ -2031,6 +2038,12 @@
 
     ;; Delegate to generated br_table
     (call $dispatch_api_table (local.get $api_id) (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+
+    ;; FH3 owns the subject frame's EBP and asynchronous control transfer.
+    (if (i32.eq (local.get $api_id) (global.get $API_ID___CxxFrameHandler3))
+      (then
+        (if (global.get $api_log_on) (then (call $host_log_api_exit)))
+        (return)))
 
     ;; FT register entries implement compiler frames, including EBP and
     ;; saved EBX/ESI/EDI at Exit. Ordinary Win32 handlers retain their ABI.

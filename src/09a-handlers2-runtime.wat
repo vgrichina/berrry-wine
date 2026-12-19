@@ -1909,3 +1909,336 @@
     (i32.store (global.get $reg_base)
       (i32.atomic.rmw.xchg (global.get $TOP_EXCEPTION_FILTER) (local.get $arg0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+
+  ;; MSVC x86 FH3 (absolute EH metadata). See the dated Rival note for ABI
+  ;; sources. RN is THREE DWORDs: link, handler, state. EBP=RN+12; saved
+  ;; continuation ESP is RN[-1]. Never use the SEH3 four-word scope layout.
+  ;; Guest calls are asynchronous. S is a private 128-byte stack activation:
+  ;; 0 entryESP; 4..16 nonvolatiles; 20 FuncInfo; 24 RN; 28 record;
+  ;; 32 TryBlock; 36 HandlerType; 40 CatchableType; 44 phase; 48 targetState;
+  ;; 52 continuation; 56..64 catch guard (next,handler,S); 68 savedESP;
+  ;; 72 unwind boundary; 76 cleanup guard armed; 80..84 cleanup guard;
+  ;; 88 escaping catch still shares its exception object.
+  ;; Phases: 0 unwind-only, 1 global-unwind-return/local-unwind, 2 copy-return,
+  ;; 3 catch-return, 4 object-dtor-return, 5 guard-dtor-return,
+  ;; 6 escaping catch local-unwind.
+  (global $cxx3_cont (mut i32) (i32.const 0))
+  (global $cxx3_guard (mut i32) (i32.const 0))
+  (global $cxx3_abort (mut i32) (i32.const 0))
+
+  ;; Reuse the existing guest-control jump primitive for asynchronous returns.
+
+  (func $cxx3_return (param $s i32)
+    (i32.store offset=12 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 4))))
+(i32.store offset=24 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 8))))
+(i32.store offset=28 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 12))))
+(i32.store offset=20 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 16))))
+    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (call $gl32 (local.get $s)) (i32.const 4)))
+    (call $com_jump (call $gl32 (call $gl32 (local.get $s)))))
+
+  ;; No unsupported contract is converted into ContinueSearch or success.
+  (func $cxx3_unsupported
+    (call $host_log_i32 (i32.const 0xCAE8C033))
+    (unreachable))
+
+  ;; Cleanup/copy-construction exceptions require termination, never an outer
+  ;; catch pretending that construction or unwinding completed.
+  (func $cxx3_guard_call (param $s i32) (param $target i32)
+    (call $gs32 (i32.add (local.get $s) (i32.const 80)) (call $gl32 (global.get $fs_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 84)) (global.get $cxx3_abort))
+    (call $gs32 (i32.add (local.get $s) (i32.const 76)) (i32.const 1))
+    (call $gs32 (global.get $fs_base) (i32.add (local.get $s) (i32.const 80)))
+    (call $cxx3_call (local.get $s) (local.get $target)))
+
+  (func $cxx3_adjust (param $p i32) (param $ct i32) (result i32)
+    (local $v i32)
+    (local.set $v (local.get $p))
+    (if (i32.ge_s (call $gl32 (i32.add (local.get $ct) (i32.const 12))) (i32.const 0)) (then
+      (local.set $v (i32.add (local.get $v)
+        (call $gl32 (i32.add (call $gl32 (i32.add (local.get $p) (call $gl32 (i32.add (local.get $ct) (i32.const 12))))) (call $gl32 (i32.add (local.get $ct) (i32.const 16)))))))))
+    (i32.add (local.get $v) (i32.add (call $gl32 (i32.add (local.get $ct) (i32.const 8)))
+      (if (result i32) (i32.ge_s (call $gl32 (i32.add (local.get $ct) (i32.const 12))) (i32.const 0))
+        (then (call $gl32 (i32.add (local.get $ct) (i32.const 12)))) (else (i32.const 0))))))
+
+  (func $cxx3_match (param $h i32) (param $ti i32) (result i32)
+    (local $list i32) (local $ct i32) (local $i i32) (local $ht i32) (local $a i32)
+    (local.set $ht (call $gl32 (i32.add (local.get $h) (i32.const 4))))
+    (if (i32.eqz (local.get $ht)) (then (return (i32.const -1))))
+    (if (i32.eqz (call $gl8 (i32.add (local.get $ht) (i32.const 8))))
+      (then (return (i32.const -1))))
+    (if (i32.eqz (local.get $ti)) (then (return (i32.const 0))))
+    (local.set $a (call $gl32 (local.get $h)))
+    (if (i32.ne (i32.and (call $gl32 (local.get $ti)) (i32.const 3))
+                (i32.and (i32.and (call $gl32 (local.get $ti)) (i32.const 3)) (local.get $a)))
+      (then (return (i32.const 0))))
+    (local.set $list (call $gl32 (i32.add (local.get $ti) (i32.const 12))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (call $gl32 (local.get $list))))
+      (local.set $ct (call $gl32 (i32.add (i32.add (local.get $list) (i32.shl (local.get $i) (i32.const 2))) (i32.const 4))))
+      (if (i32.or (i32.eq (local.get $ht) (call $gl32 (i32.add (local.get $ct) (i32.const 4))))
+            (i32.eqz (call $guest_strcmp (i32.add (local.get $ht) (i32.const 8))
+                          (i32.add (call $gl32 (i32.add (local.get $ct) (i32.const 4))) (i32.const 8)))))
+        (then
+          (if (i32.or (i32.eqz (i32.and (call $gl32 (local.get $ct)) (i32.const 2)))
+                      (i32.ne (i32.and (local.get $a) (i32.const 8)) (i32.const 0)))
+            (then (return (local.get $ct))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
+  ;; Call a funclet with the subject frame's EBP; keep the continuation's S
+  ;; argument above the return slot. A thiscall copy constructor may pop its
+  ;; own arguments, so those go below that slot.
+  (func $cxx3_call (param $s i32) (param $target i32)
+    (call $gs32 (i32.add (local.get $s) (i32.const -4)) (local.get $s))
+    (call $gs32 (i32.add (local.get $s) (i32.const -8)) (global.get $cxx3_cont))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $s) (i32.const -8)))
+    (i32.store offset=20 (global.get $reg_base) (i32.add (call $gl32 (i32.add (local.get $s) (i32.const 24))) (i32.const 12)))
+    (call $com_jump (local.get $target)))
+
+  (func $cxx3_finish (param $s i32)
+    (local $rn i32)
+    (local.set $rn (call $gl32 (i32.add (local.get $s) (i32.const 24))))
+    (call $gs32 (global.get $fs_base) (call $gl32 (i32.add (local.get $s) (i32.const 72))))
+    (call $gs32 (i32.add (local.get $rn) (i32.const -4)) (call $gl32 (i32.add (local.get $s) (i32.const 68))))
+    (i32.store offset=12 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 4))))
+(i32.store offset=24 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 8))))
+(i32.store offset=28 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 12))))
+(i32.store offset=20 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 16))))
+    (i32.store offset=12 (global.get $reg_base) (local.get $rn))
+    (i32.store offset=20 (global.get $reg_base) (i32.add (local.get $rn) (i32.const 12)))
+    (i32.store offset=16 (global.get $reg_base) (call $gl32 (i32.add (local.get $s) (i32.const 68))))
+    (call $com_jump (call $gl32 (i32.add (local.get $s) (i32.const 52)))))
+
+  ;; MSVC constructs the catch parameter before global/local destruction.
+  (func $cxx3_build (param $s i32)
+    (local $rn i32) (local $rec i32) (local $h i32) (local $ct i32)
+    (local $dst i32) (local $src i32) (local $sp i32) (local $action i32)
+    (local.set $rn (call $gl32 (i32.add (local.get $s) (i32.const 24))))
+    (local.set $rec (call $gl32 (i32.add (local.get $s) (i32.const 28))))
+      (local.set $h (call $gl32 (i32.add (local.get $s) (i32.const 36)))) (local.set $ct (call $gl32 (i32.add (local.get $s) (i32.const 40))))
+      (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 2))
+      (if (i32.and (i32.ne (local.get $ct) (i32.const -1))
+                  (i32.ne (call $gl32 (i32.add (local.get $h) (i32.const 8))) (i32.const 0))) (then
+        (local.set $dst (i32.add (i32.add (local.get $rn) (i32.const 12)) (call $gl32 (i32.add (local.get $h) (i32.const 8)))))
+        (local.set $src (call $gl32 (i32.add (local.get $rec) (i32.const 24))))
+        ;; Simple catches copy storage first, then adjust the pointer VALUE.
+        ;; Only references and UDTs adjust the exception object itself.
+        (if (i32.or (i32.ne (i32.and (call $gl32 (local.get $h)) (i32.const 8)) (i32.const 0))
+                    (i32.eqz (i32.and (call $gl32 (local.get $ct)) (i32.const 1))))
+          (then (local.set $src (call $cxx3_adjust (local.get $src) (local.get $ct)))))
+        (if (i32.ne (i32.and (call $gl32 (local.get $h)) (i32.const 8)) (i32.const 0))
+          (then (call $gs32 (local.get $dst) (local.get $src)))
+          (else
+            (local.set $action (if (result i32) (i32.eqz (i32.and (call $gl32 (local.get $ct)) (i32.const 1)))
+              (then (call $gl32 (i32.add (local.get $ct) (i32.const 24)))) (else (i32.const 0))))
+            (if (local.get $action) (then
+              ;; thiscall copy(dst, src [,mostDerived=1]); callee pops args.
+              (call $gs32 (i32.add (local.get $s) (i32.const -4)) (local.get $s))
+              (local.set $sp (i32.add (local.get $s) (i32.const -8)))
+              (if (i32.ne (i32.and (call $gl32 (local.get $ct)) (i32.const 4)) (i32.const 0))
+                (then (call $gs32 (local.get $sp) (i32.const 1)) (local.set $sp (i32.sub (local.get $sp) (i32.const 4)))))
+              (call $gs32 (local.get $sp) (local.get $src))
+              (local.set $sp (i32.sub (local.get $sp) (i32.const 4)))
+              (call $gs32 (local.get $sp) (global.get $cxx3_cont))
+              (i32.store offset=16 (global.get $reg_base) (local.get $sp)) (i32.store offset=4 (global.get $reg_base) (local.get $dst)) (i32.store offset=20 (global.get $reg_base) (i32.add (local.get $rn) (i32.const 12)))
+              (call $gs32 (i32.add (local.get $s) (i32.const 80)) (call $gl32 (global.get $fs_base)))
+              (call $gs32 (i32.add (local.get $s) (i32.const 84)) (global.get $cxx3_abort))
+              (call $gs32 (i32.add (local.get $s) (i32.const 76)) (i32.const 1))
+              (call $gs32 (global.get $fs_base) (i32.add (local.get $s) (i32.const 80)))
+              (call $com_jump (local.get $action)) (return)))
+            (if (i32.ne (i32.and (call $gl32 (local.get $ct)) (i32.const 1)) (i32.const 0))
+              (then (local.set $src (call $gl32 (i32.add (local.get $rec) (i32.const 24))))))
+            (call $guest_memmove (local.get $dst) (local.get $src) (call $gl32 (i32.add (local.get $ct) (i32.const 20))))
+            (if (i32.and (i32.ne (i32.and (call $gl32 (local.get $ct)) (i32.const 1)) (i32.const 0))
+                        (i32.eq (call $gl32 (i32.add (local.get $ct) (i32.const 20))) (i32.const 4))) (then
+              (if (call $gl32 (local.get $dst)) (then
+                (call $gs32 (local.get $dst) (call $cxx3_adjust (call $gl32 (local.get $dst)) (local.get $ct)))))))))))
+
+    (call $cxx3_global_unwind (local.get $s)))
+
+  (func $cxx3_global_unwind (param $s i32)
+    (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 1))
+    (call $gs32 (i32.add (local.get $s) (i32.const -4)) (local.get $s))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $s) (i32.const -4)))
+    (call $rtl_unwind_begin
+      (call $gl32 (i32.add (local.get $s) (i32.const 72)))
+      (call $gl32 (i32.add (local.get $s) (i32.const 28)))
+      (i32.const 0) (global.get $cxx3_cont))
+    (global.set $handler_set_eip (i32.const 1)))
+
+  (func $cxx3_step (param $s i32)
+    (local $rn i32) (local $fi i32) (local $rec i32) (local $phase i32)
+    (local $state i32) (local $entry i32) (local $action i32) (local $next i32)
+    (local $h i32) (local $ct i32) (local $dst i32) (local $src i32) (local $sp i32)
+    (local $node i32) (local $outer i32)
+    (local.set $rn (call $gl32 (i32.add (local.get $s) (i32.const 24)))) (local.set $fi (call $gl32 (i32.add (local.get $s) (i32.const 20)))) (local.set $rec (call $gl32 (i32.add (local.get $s) (i32.const 28))))
+    (local.set $phase (call $gl32 (i32.add (local.get $s) (i32.const 44))))
+    (if (call $gl32 (i32.add (local.get $s) (i32.const 76))) (then
+      (call $gs32 (global.get $fs_base) (call $gl32 (i32.add (local.get $s) (i32.const 80))))
+      (call $gs32 (i32.add (local.get $s) (i32.const 76)) (i32.const 0))))
+    (if (i32.eq (local.get $phase) (i32.const 2))
+      (then (call $cxx3_global_unwind (local.get $s)) (return)))
+    (if (i32.eq (local.get $phase) (i32.const 4))
+      (then (call $cxx3_finish (local.get $s)) (return)))
+    (if (i32.eq (local.get $phase) (i32.const 5))
+      (then (call $cxx3_return (local.get $s)) (return)))
+    (if (i32.eq (local.get $phase) (i32.const 3)) (then
+      (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
+        (then (call $cxx3_unsupported)))
+      (call $gs32 (i32.add (local.get $s) (i32.const 52)) (i32.load offset=0 (global.get $reg_base)))
+      ;; Unlink this catch guard; original object destruction is a real guest
+      ;; thiscall. Restore the subject's saved ESP even if the catch changed it.
+      (call $gs32 (global.get $fs_base) (call $gl32 (i32.add (local.get $s) (i32.const 72))))
+      (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 4))
+      (local.set $action (call $gl32 (i32.add (call $gl32 (i32.add (local.get $rec) (i32.const 28))) (i32.const 4))))
+      ;; An enclosing catch may still own this same exception object.
+      (local.set $node (call $gl32 (global.get $fs_base)))
+      (block $owned (loop $owners
+        (br_if $owned (i32.or (i32.eqz (local.get $node)) (i32.eq (local.get $node) (i32.const -1))))
+        (if (i32.eq (call $gl32 (i32.add (local.get $node) (i32.const 4))) (global.get $cxx3_guard)) (then
+          (local.set $outer (call $gl32 (i32.add (local.get $node) (i32.const 8))))
+          (if (i32.eq (call $gl32 (i32.add (local.get $rec) (i32.const 24)))
+                      (call $gl32 (i32.add (call $gl32 (i32.add (local.get $outer) (i32.const 28))) (i32.const 24)))) (then
+            (local.set $action (i32.const 0)) (br $owned)))))
+        (local.set $node (call $gl32 (local.get $node))) (br $owners)))
+      (if (local.get $action) (then
+        (i32.store offset=4 (global.get $reg_base) (call $gl32 (i32.add (local.get $rec) (i32.const 24))))
+        (call $cxx3_guard_call (local.get $s) (local.get $action)) (return)))
+      (call $cxx3_finish (local.get $s)) (return)))
+    (if (i32.or (i32.le_u (local.get $phase) (i32.const 1)) (i32.eq (local.get $phase) (i32.const 6))) (then
+      (block $local_done (loop $unwind
+        (local.set $state (call $gl32 (i32.add (local.get $rn) (i32.const 8))))
+        (br_if $local_done (i32.eq (local.get $state) (call $gl32 (i32.add (local.get $s) (i32.const 48)))))
+        (if (i32.ge_u (local.get $state) (call $gl32 (i32.add (local.get $fi) (i32.const 4)))) (then (call $cxx3_unsupported)))
+        (local.set $entry (i32.add (call $gl32 (i32.add (local.get $fi) (i32.const 8))) (i32.shl (local.get $state) (i32.const 3))))
+        (local.set $next (call $gl32 (local.get $entry)))
+        (if (i32.ge_s (local.get $next) (local.get $state)) (then (call $cxx3_unsupported)))
+        (call $gs32 (i32.add (local.get $rn) (i32.const 8)) (local.get $next))
+        (local.set $action (call $gl32 (i32.add (local.get $entry) (i32.const 4))))
+        (if (local.get $action) (then
+          (call $cxx3_guard_call (local.get $s) (local.get $action)) (return)))
+        (br $unwind)))
+      (if (i32.eq (local.get $phase) (i32.const 6)) (then
+        (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 5))
+        (local.set $action (call $gl32 (i32.add (call $gl32 (i32.add (local.get $rec) (i32.const 28))) (i32.const 4))))
+        (if (i32.and (i32.ne (local.get $action) (i32.const 0))
+                    (i32.eqz (call $gl32 (i32.add (local.get $s) (i32.const 88))))) (then
+          (i32.store offset=4 (global.get $reg_base) (call $gl32 (i32.add (local.get $rec) (i32.const 24))))
+          (call $cxx3_guard_call (local.get $s) (local.get $action)) (return)))
+        (call $cxx3_return (local.get $s)) (return)))
+      (if (i32.eqz (local.get $phase)) (then (call $cxx3_return (local.get $s)) (return)))
+      ;; RtlUnwind sets flags on the same record; a catch/rethrow is search.
+      (call $gs32 (i32.add (local.get $rec) (i32.const 4)) (i32.and (call $gl32 (i32.add (local.get $rec) (i32.const 4))) (i32.const 0xFFFFFFF9)))
+    ))
+    ;; Enter catch state, retain the target RN on the live chain, and install
+    ;; a guard carrying the active exception for a genuine throw; marker.
+    (call $gs32 (i32.add (local.get $rn) (i32.const 8)) (i32.add (call $gl32 (i32.add (call $gl32 (i32.add (local.get $s) (i32.const 32))) (i32.const 4))) (i32.const 1)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 56)) (call $gl32 (i32.add (local.get $s) (i32.const 72)))) (call $gs32 (i32.add (local.get $s) (i32.const 60)) (global.get $cxx3_guard)) (call $gs32 (i32.add (local.get $s) (i32.const 64)) (local.get $s))
+    (call $gs32 (global.get $fs_base) (i32.add (local.get $s) (i32.const 56)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 3))
+    (call $cxx3_call (local.get $s) (call $gl32 (i32.add (call $gl32 (i32.add (local.get $s) (i32.const 36))) (i32.const 12)))))
+
+  (func $handle___CxxFrameHandler3 (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $s i32) (local $fi i32) (local $rn i32) (local $rec i32)
+    (local $i i32) (local $j i32) (local $t i32) (local $h i32) (local $ct i32) (local $state i32)
+    (local $node i32) (local $outer i32) (local $ot i32)
+    (local.set $fi (i32.load offset=0 (global.get $reg_base))) (local.set $rn (local.get $arg1)) (local.set $rec (local.get $arg0))
+    (if (i32.or (i32.lt_u (i32.and (call $gl32 (local.get $fi)) (i32.const 0x1FFFFFFF)) (i32.const 0x19930520))
+                (i32.gt_u (i32.and (call $gl32 (local.get $fi)) (i32.const 0x1FFFFFFF)) (i32.const 0x19930522)))
+      (then (call $cxx3_unsupported)))
+    (if (i32.eqz (global.get $cxx3_cont)) (then
+      (global.set $cxx3_cont (call $com_cont_thunk (i32.const 0xCACA0044)))
+      (global.set $cxx3_guard (call $com_cont_thunk (i32.const 0xCACA0045)))
+      (global.set $cxx3_abort (call $com_cont_thunk (i32.const 0xCACA0046)))))
+    (local.set $s (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 128)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 76)) (i32.const 0))
+    (call $gs32 (local.get $s) (i32.load offset=16 (global.get $reg_base))) (call $gs32 (i32.add (local.get $s) (i32.const 4)) (i32.load offset=12 (global.get $reg_base))) (call $gs32 (i32.add (local.get $s) (i32.const 8)) (i32.load offset=24 (global.get $reg_base))) (call $gs32 (i32.add (local.get $s) (i32.const 12)) (i32.load offset=28 (global.get $reg_base))) (call $gs32 (i32.add (local.get $s) (i32.const 16)) (i32.load offset=20 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 20)) (local.get $fi)) (call $gs32 (i32.add (local.get $s) (i32.const 24)) (local.get $rn)) (call $gs32 (i32.add (local.get $s) (i32.const 28)) (local.get $rec)) (call $gs32 (i32.add (local.get $s) (i32.const 68)) (call $gl32 (i32.add (local.get $rn) (i32.const -4))))
+    (if (i32.ne (i32.and (call $gl32 (i32.add (local.get $rec) (i32.const 4))) (i32.const 0x66)) (i32.const 0)) (then
+      (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 0)) (call $gs32 (i32.add (local.get $s) (i32.const 48)) (i32.const -1))
+      (call $cxx3_step (local.get $s)) (return)))
+    ;; /EHs ignores non-C++ records. Foreign /EHa catch semantics need a
+    ;; separate translator/foreign-record contract, so fail fast there.
+    (if (i32.ne (call $gl32 (local.get $rec)) (i32.const 0xE06D7363)) (then
+      (if (i32.eqz (i32.and (call $gl32 (i32.add (local.get $fi) (i32.const 32))) (i32.const 1)))
+        (then (call $cxx3_unsupported)))
+      (call $cxx3_return (local.get $s)) (return)))
+    (if (i32.or (i32.ne (call $gl32 (i32.add (local.get $rec) (i32.const 16))) (i32.const 3))
+                (i32.ne (call $gl32 (i32.add (local.get $rec) (i32.const 20))) (i32.const 0x19930520)))
+      (then (call $cxx3_unsupported)))
+    (if (i32.eqz (call $gl32 (i32.add (local.get $rec) (i32.const 28)))) (then (call $cxx3_return (local.get $s)) (return)))
+    (if (i32.ne (call $gl32 (i32.add (call $gl32 (i32.add (local.get $rec) (i32.const 28))) (i32.const 8))) (i32.const 0)) (then (call $cxx3_unsupported)))
+    (local.set $state (call $gl32 (i32.add (local.get $rn) (i32.const 8))))
+    (block $none (loop $try
+      (br_if $none (i32.ge_u (local.get $i) (call $gl32 (i32.add (local.get $fi) (i32.const 12)))))
+      (local.set $t (i32.add (call $gl32 (i32.add (local.get $fi) (i32.const 16))) (i32.mul (local.get $i) (i32.const 20))))
+      (if (i32.and (i32.ge_s (local.get $state) (call $gl32 (local.get $t)))
+                   (i32.le_s (local.get $state) (call $gl32 (i32.add (local.get $t) (i32.const 4))))) (then
+        (local.set $j (i32.const 0))
+        (block $no_catch (loop $catch
+          (br_if $no_catch (i32.ge_u (local.get $j) (call $gl32 (i32.add (local.get $t) (i32.const 12)))))
+          (local.set $h (i32.add (call $gl32 (i32.add (local.get $t) (i32.const 16))) (i32.shl (local.get $j) (i32.const 4))))
+          (local.set $ct (call $cxx3_match (local.get $h) (call $gl32 (i32.add (local.get $rec) (i32.const 28)))))
+          (if (local.get $ct) (then
+            (call $gs32 (i32.add (local.get $s) (i32.const 32)) (local.get $t)) (call $gs32 (i32.add (local.get $s) (i32.const 36)) (local.get $h)) (call $gs32 (i32.add (local.get $s) (i32.const 40)) (local.get $ct))
+            (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 1)) (call $gs32 (i32.add (local.get $s) (i32.const 48)) (call $gl32 (local.get $t)))
+            (call $gs32 (i32.add (local.get $s) (i32.const 72)) (local.get $rn))
+            (local.set $node (call $gl32 (global.get $fs_base)))
+            (block $boundary (loop $guards
+              (br_if $boundary (i32.or (i32.eqz (local.get $node)) (i32.eq (local.get $node) (i32.const -1))))
+              (if (i32.eq (call $gl32 (i32.add (local.get $node) (i32.const 4))) (global.get $cxx3_guard)) (then
+                (local.set $outer (call $gl32 (i32.add (local.get $node) (i32.const 8))))
+                (local.set $ot (call $gl32 (i32.add (local.get $outer) (i32.const 32))))
+                (if (i32.and
+                      (i32.eq (call $gl32 (i32.add (local.get $outer) (i32.const 24))) (local.get $rn))
+                      (i32.and
+                        (i32.gt_s (call $gl32 (local.get $t)) (call $gl32 (i32.add (local.get $ot) (i32.const 4))))
+                        (i32.le_s (call $gl32 (i32.add (local.get $t) (i32.const 4))) (call $gl32 (i32.add (local.get $ot) (i32.const 8)))))) (then
+                  (call $gs32 (i32.add (local.get $s) (i32.const 72)) (local.get $node))
+                  (br $boundary)))))
+              (local.set $node (call $gl32 (local.get $node))) (br $guards)))
+            (call $cxx3_build (local.get $s)) (return)))
+          (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $catch)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $try)))
+    (call $cxx3_return (local.get $s)))
+
+  ;; Catch guard receives the ordinary four-argument SEH call. Rethrow keeps
+  ;; the original object/ThrowInfo, so outer FH3 frames perform normal search.
+  ;; Unwinding a guard for a different exception destroys its previous object.
+  (func $cxx3_guard_handler
+    (local $sp i32) (local $s i32) (local $old i32) (local $rec i32) (local $a i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $rec (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (local.set $old (call $gl32 (i32.add (call $gl32 (i32.add (local.get $sp) (i32.const 8))) (i32.const 8))))
+    (if (i32.eqz (i32.and (call $gl32 (i32.add (local.get $rec) (i32.const 4))) (i32.const 0x66))) (then
+      (if (i32.and (i32.eq (call $gl32 (local.get $rec)) (i32.const 0xE06D7363)) (i32.eqz (call $gl32 (i32.add (local.get $rec) (i32.const 28))))) (then
+        (call $gs32 (i32.add (local.get $rec) (i32.const 20)) (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 28))) (i32.const 20))))
+        (call $gs32 (i32.add (local.get $rec) (i32.const 24)) (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 28))) (i32.const 24))))
+        (call $gs32 (i32.add (local.get $rec) (i32.const 28)) (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 28))) (i32.const 28))))))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 1)) (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 4)))
+      (call $com_jump (call $gl32 (local.get $sp))) (return)))
+    (local.set $s (i32.sub (local.get $sp) (i32.const 128)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 76)) (i32.const 0))
+    (call $gs32 (local.get $s) (local.get $sp))
+    (call $gs32 (i32.add (local.get $s) (i32.const 4)) (i32.load offset=12 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 8)) (i32.load offset=24 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 12)) (i32.load offset=28 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 16)) (i32.load offset=20 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $s) (i32.const 20)) (call $gl32 (i32.add (local.get $old) (i32.const 20))))
+    (call $gs32 (i32.add (local.get $s) (i32.const 24)) (call $gl32 (i32.add (local.get $old) (i32.const 24))))
+    (call $gs32 (i32.add (local.get $s) (i32.const 28)) (call $gl32 (i32.add (local.get $old) (i32.const 28))))
+    (call $gs32 (i32.add (local.get $s) (i32.const 88))
+      (i32.eq (call $gl32 (i32.add (local.get $rec) (i32.const 24)))
+              (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 28))) (i32.const 24)))))
+    (local.set $a (i32.add (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 32))) (i32.const 4))) (i32.const 1)))
+    (local.set $a (call $gl32 (i32.add
+      (call $gl32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 20))) (i32.const 8)))
+      (i32.shl (local.get $a) (i32.const 3)))))
+    (call $gs32 (i32.add (local.get $s) (i32.const 48)) (local.get $a))
+    (call $gs32 (i32.add (local.get $s) (i32.const 44)) (i32.const 6))
+    (call $gs32 (i32.add (call $gl32 (i32.add (local.get $old) (i32.const 24))) (i32.const -4))
+      (call $gl32 (i32.add (local.get $old) (i32.const 68))))
+    (call $cxx3_step (local.get $s)))

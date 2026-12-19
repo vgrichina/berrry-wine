@@ -42928,5 +42928,12 @@
     "nargs": 7,
     "convention": "stdcall",
     "hash": 1469357735
+  },
+  {
+    "id": 5055,
+    "name": "__CxxFrameHandler3",
+    "nargs": 4,
+    "convention": "cdecl",
+    "hash": 1095041832
   }
 ]

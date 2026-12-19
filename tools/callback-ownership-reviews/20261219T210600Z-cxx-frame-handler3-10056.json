@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "4f2e45612899a6f10349b7c88ea1a1b4ff04d2245bc6ce373d5e2df45e9899b4",
+      "sha256": "435450220c77b8b8e39a5b5cf0420d121a1652eb2254e3418e9f7f92a6653005",
+      "reason": "10056: FH3 funclet, catch-guard and cleanup-failure return markers delegate to the MSVC ABI state machine. FH3 owns EBP/ESP and nonvolatile restoration, bypassing ordinary API epilogue for that API alone. Existing SEH dispatcher nodes and RtlUnwind perform real guest search/unwind; activation state and return slots remain on the guest stack, including nested catches/rethrow. Public authored PE/FS regression covers actual metadata match/nonmatch, copies, destructor order and continuations. Invocation lifetime ownership remains pending; no claim that a guest pointer authenticates ownership."
+    }
+  ]
+}

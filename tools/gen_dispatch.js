@@ -60,6 +60,7 @@ function watI32(value) {
 // Emit the names beside the generated dispatcher so an append/reorder repair
 // updates every consumer through the existing `gen_dispatch.js --check` gate.
 const namedApiIds = [
+  ['__CxxFrameHandler3', 'API_ID___CxxFrameHandler3'],
   ['NativeTypeInvokeReturn', 'API_ID_NATIVE_TYPEINVOKE_RETURN'],
   ['NativeTypeLib_QueryInterface', 'API_ID_NATIVE_TYPELIB'],
   ['NativeTypeInfo_QueryInterface', 'API_ID_NATIVE_TYPEINFO'],
