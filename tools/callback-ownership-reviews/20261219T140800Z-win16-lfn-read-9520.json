@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "2c9817a477da8f20f3552e566bb92e7fc2e0c6cdaa5cfd7769ca37a27c3c3798",
+      "sha256": "c1f70d871a6e5c392f79f772e40b9d02ec5375909be62f0778d4b097b612f631",
+      "reason": "9520 implements AX=716Ch/BX=0040h/DX=0001h with a synchronous raw-VFS read-only open result. The copied pathname lives in private heap scratch freed on success and DOS error; the host retains only its ordinary VFS file record, never the scratch pointer or caller register view. No guest callback, run, yield, EIP redirect or invocation ownership changes. This import deliberately avoids Win32 RTF materialization and transformed read views. DOS handle-map exhaustion closes the provisional VFS handle and reports error 4. Authored NE calls cover INT21 and DOS3Call, actual reads/closes, error results, preserved registers/segments/flags/stack and explicit unsupported modes. This source review does not admit nonlocal invocation ownership."
+    }
+  ]
+}

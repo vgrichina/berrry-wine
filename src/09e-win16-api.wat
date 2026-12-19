@@ -4711,7 +4711,7 @@
 
   (func $win16_dos_int21_core
     (local $ah i32) (local $h i32) (local $n i32) (local $tmp i32)
-    (local $fs_flags i32)
+    (local $fs_flags i32) (local $saved_ax i32) (local $err i32)
     (local.set $ah (i32.and (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 8)) (i32.const 0xFF)))
     ;; --trace-win16 covers the DOS side too: AH, and the three registers that
     ;; carry a handle, a count and a pointer for the calls that have them.
@@ -4722,6 +4722,44 @@
         (call $host_log_i32 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
+
+    ;; Windows95 LFN open-existing, DS:SI pathname; AX=handle, CX=opened.
+    ;; Support read-only/share-deny-none, the original InstallShield SFX's
+    ;; self-read request. Other access/sharing/create/alias modes still reach
+    ;; the unsupported-service diagnostic; never invent their side effects.
+    (if (i32.and
+      (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x716C))
+      (i32.and
+        (i32.eq (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x40))
+        (i32.eq (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 1))))
+      (then
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $saved_ax (i32.load (global.get $reg_base)))
+        (local.set $tmp (call $heap_alloc (i32.const 1536)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_fs_path (local.get $tmp)
+          (i32.and (i32.load offset=24 (global.get $reg_base)) (i32.const 0xFFFF))))
+        (if (i32.eqz (local.get $err)) (then
+          (local.set $err (call $host_fs_dos_open_read_result
+            (call $g2w (i32.add (local.get $tmp) (i32.const 272)))
+            (global.get $reg_base)))
+          (local.set $h (i32.load (global.get $reg_base)))
+          (if (i32.eqz (local.get $err)) (then
+            (local.set $n (call $win16_fh16 (local.get $h)))
+            (if (i32.eq (local.get $n) (i32.const 0xFFFF)) (then
+              (drop (call $host_fs_close_handle (local.get $h)))
+              (local.set $err (i32.const 4))))))))
+        (call $heap_free (local.get $tmp))
+        ;; The host's handle output overwrites EAX; only AX is a DOS output.
+        (i32.store (global.get $reg_base) (local.get $saved_ax))
+        (if (local.get $err)
+          (then (call $dos_set_ax (local.get $err)))
+          (else
+            (call $dos_set_ax (local.get $n))
+            (i32.store16 offset=4 (global.get $reg_base) (i32.const 1))))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
+        (return)))
 
     ;; Empty-directory removal and the supported LFN long-name query. AX is
     ;; destroyed on success; preserve its high half and all other registers.

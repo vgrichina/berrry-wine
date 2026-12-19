@@ -455,6 +455,9 @@
   ;; fs_create_file(pathWA, access, creation, flagsAttrs, isWide) → handle
   (import "host" "fs_create_legacy_file" (func $host_fs_create_legacy_file (param i32 i32 i32 i32 i32) (result i32)))
   ;; fs_create_legacy_file(...) → 16-bit HFILE for _lopen/_lcreat
+  ;; Raw DOS open-existing/read-only: synchronous VFS result, without the
+  ;; Win32 RTF read-view adaptation or its materialization wait.
+  (import "host" "fs_dos_open_read_result" (func $host_fs_dos_open_read_result (param i32 i32) (result i32)))
   (import "host" "fs_read_file" (func $host_fs_read_file_owned (param i32 i32 i32 i32 i32) (result i32)))
   (import "host" "fs_read_file_at" (func $host_fs_read_file_at_owned (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; Read/map imports end in a 1-based guest thread ID. Internal adapters in
