@@ -48,10 +48,16 @@ The coordinator reviewed current diffs and their authors' release records:
 - Queue-filter tests have historical focused/build results but unresolved
   neighboring expectations; historical notes, TODO additions and other test
   edits still need individual disposition. They are not bulk-staged.
-- The small replay CPU-channel comment correction accurately distinguishes
-  separate stdout/stderr channels from engine filesystem isolation. Its author
-  left it uncommitted after a publication conflict; a fresh required build and
-  focused validation are still needed before adopting that tool change.
+- The small replay CPU-channel comment correction is now adopted. Its author
+  had left it uncommitted after a publication conflict. It accurately
+  distinguishes separate stdout/stderr channels from engine filesystem
+  isolation: GNU time may leave a descriptor inherited by the engine. A fresh
+  comparison proves that the entire file differs from main only in this one
+  comment; no executable behavior changes. The current Node24 focused suite
+  passes 28 reported groups, with all 27 direct subprocess closures observing
+  both output streams at EOF. The locked full build passes all 53 steps and
+  its unchanged build budget. Evidence is in
+  `scratch/runs/coordinator-replay-comment-20261219T1130Z/`.
 
 All unfinished edits remain in the shared tree with their existing recovery
 evidence. No blanket add, stash, reset, rebase or force-push was used. This is

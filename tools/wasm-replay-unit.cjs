@@ -147,8 +147,9 @@ async function run(input) {
       check();
       // New namespace and new engine for each invocation, all within ONE budget.
       // Exclusive mode-0600 file in a mode-0700 per-run directory. Only GNU
-      // time receives its path; no inherited timer descriptor reaches the engine.
-      // Ordinary stdout/stderr can never supply or substitute a timer record.
+      // time receives its path; engine stdout/stderr never supply timer bytes.
+      // GNU time may inherit its file descriptor: this separates channels,
+      // not arbitrary engine filesystem access.
       const timerPath=cpu?path.join(dir,'cpu-'+crypto.randomUUID()):null;
       let timerIdentity=null;
       if(cpu){const f=fs.openSync(timerPath,'wx',0o600);try{const st=fs.fstatSync(f);timerIdentity={dev:st.dev,ino:st.ino};}finally{fs.closeSync(f);}}
