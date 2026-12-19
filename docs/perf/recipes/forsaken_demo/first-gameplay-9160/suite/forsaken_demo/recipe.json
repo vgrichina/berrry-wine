@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "forsaken_demo",
+  "commit": "ca85e9882fd6a34b8e1690e1655a1996d0ca626f",
+  "limitations": [
+    "UNREADY: original Volcano player world and normal pause menu reached; ordinary player consequence and normal game Quit unproved. No emulator repair established.",
+    "Two finite native 600s scopes: first harness Quit at 48069/native0/noSignal/noLeaks; corrected scope harness Quit at 98037/invoking tool143/native receipt missing and native wait UNKNOWN.",
+    "No exact future schedule/seed, maintained snapshot verification, complete WARP, replay, CPU/FPS or performance claim. Raw full memory would breach the disk floor."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/open-tier-gameplay-9160-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/open-tier-gameplay-9160-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
