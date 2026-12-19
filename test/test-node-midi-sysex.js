@@ -23,7 +23,41 @@ const extraWat = `
   (call $handle_GetProcAddress (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
   (i32.load (global.get $reg_base)))`;
 
+
+function checkPcmContinuity() {
+ const single = times => {
+  const r=createNodeMidiReceiver(null,{now:0,sampleRate:16000}); r.send([0x90,62,100],0);
+  return Buffer.concat(times.flatMap(t=>r.pump(t)).map(p=>p.bytes));
+ };
+ assert(single([.1,.5]).equals(single([.5])),'sustained D4 is invariant under pump partition');
+ const events = [
+  [0, [0x90,62,100]], [0, [0x99,42,90]],
+  [.137, [0xb0,1,55]], [.211, [0xe0,0,72]],
+  [.319, [0x80,62,0]], [.411, [0xc0,10]], [.411, [0x90,66,100]],
+  [.537, [0xb0,64,127]], [.613, [0x80,66,0]], [.731, [0xb0,64,0]],
+ ];
+ const collect = (split, restore) => {
+  let r = createNodeMidiReceiver(null,{now:0,sampleRate:16000}), packets=[];
+  const pump = time => { packets.push(...r.pump(time).map(p=>p.bytes));
+   if(restore) r=createNodeMidiReceiver(JSON.parse(JSON.stringify(r.state))); };
+  let at=0;
+  for(const [time,bytes] of events) {
+   if(split) for(let t=at+.019;t<time;t+=.019) pump(t);
+   pump(time); r.send(bytes,time); at=time;
+  }
+  if(split) for(let t=at+.019;t<3;t+=.019) pump(t);
+  pump(3); return {pcm:Buffer.concat(packets),state:r.state};
+ };
+ const whole=collect(false,false), split=collect(true,false), restored=collect(true,true);
+ assert.equal(whole.pcm.length,3*16000*4);
+ assert(whole.pcm.some(v=>v),'actual instruments/drum rendered');
+ assert(split.pcm.equals(whole.pcm),'PCM independent of pump partition including FM, noise, bend, release and ambience');
+ assert.deepEqual(split.state,whole.state,'all DSP state independent of pump partition');
+ assert.deepEqual(restored,split,'JSON snapshot at every pump retains oscillator/envelope/comb history exactly');
+}
+
 async function run() {
+ checkPcmContinuity();
  const timers = [], originalInterval = global.setInterval;
  global.setInterval = (...a) => { const t = originalInterval(...a); timers.push(t); t.unref(); return t; };
  let ctx;
@@ -108,7 +142,7 @@ async function run() {
   assert.equal(dev.tinySynth,null); assert(!ctx._voices._ac);
   assert(synth instanceof TinySynth); assert.equal(synth.masterTuningC,5);
   // The actual public note messages render differently under actual receiver
-  // tuning; resetting that receiver reproduces the original PCM exactly.
+  // tuning. The fresh receiver reference also excludes pre-existing ambience.
   const pcm = () => {
    tapped.length = 0;
    call('midiOutShortMsg',[handle,0x006e4590]);
@@ -118,9 +152,12 @@ async function run() {
    call('midiOutShortMsg',[handle,0x000078b0]);
    return bytes;
   };
-  const tuned=pcm(); send([0xff]); const untuned=pcm();
+  const tuned=pcm();
+  const reference=createNodeMidiReceiver(null,{now:0}); reference.send(COARSE,0); reference.send([0x90,69,110],0);
+  assert.deepEqual(tuned,Buffer.concat(reference.pump(.125).map(p=>p.bytes)), 'public WinMM PCM coupled to actual tuned receiver');
+  send([0xff]); const untuned=pcm();
   assert.notDeepEqual(tuned,untuned,'SysEx consumed by this receiver changes its actual PCM');
-  send(COARSE); assert.deepEqual(pcm(),tuned,'same reset state/tuning reproduces PCM');
+  send(COARSE); pcm(); assert.equal(synth.masterTuningC,5,'reset receiver accepts tuning again; ambience tails persist');
   const second=alloc(4);
   assert.equal(call('midiOutOpen',[second,0,0,0,0]),0);
   const other=e.guest_read32(second)>>>0;
@@ -129,7 +166,10 @@ async function run() {
   assert.notEqual(otherDev.nodeMidi,dev.nodeMidi);
   assert.equal(otherReceiver.synth.masterTuningC,0);
   assert.equal(synth.masterTuningC,5);
-  assert.deepEqual(Buffer.concat(otherReceiver.pump(nowMs/1000+.125).map(p=>p.bytes)),untuned,
+  const freshUntuned=createNodeMidiReceiver(null,{now:nowMs/1000});
+  freshUntuned.send([0x90,69,110],nowMs/1000);
+  assert.deepEqual(Buffer.concat(otherReceiver.pump(nowMs/1000+.125).map(p=>p.bytes)),
+    Buffer.concat(freshUntuned.pump(nowMs/1000+.125).map(p=>p.bytes)),
     'other handle retains its independent untuned PCM');
   set(COARSE.slice(0,4));
   assert.equal(call('midiOutPrepareHeader',[other,hdr,64]),0);
