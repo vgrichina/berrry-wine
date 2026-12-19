@@ -12,6 +12,8 @@ const extraWat = `
     (call $win16_seg_set (i32.const 1) (i32.const 0x100000) (i32.const 65536) (i32.const 0) (i32.const 1))
     (call $win16_seg_set (i32.const 2) (i32.const 0x110000) (i32.const 65536) (i32.const 1) (i32.const 2))
     (call $win16_seg_set (i32.const 3) (i32.const 0x120000) (i32.const 65536) (i32.const 0) (i32.const 3))
+    ;; Match loader ownership: slots 1..3 above are live, not free scratch.
+    (call $win16_next_seg_set (i32.const 4))
     (call $win16_set_sreg (i32.const 1) (i32.const 15))
     (call $win16_set_sreg (i32.const 2) (i32.const 23))
     (call $win16_set_sreg (i32.const 3) (i32.const 23)))
@@ -35,6 +37,8 @@ const word = n => [n & 255, n >>> 8 & 255];
     const code = [...args.flatMap(n => [0x68, ...word(n)]), 0x9a, ...word(e.mf_thunk(ord)), 31, 0, 0xa3, 0, 9, 0x89, 0x16, 2, 9, 0xeb, 0xfe];
     new Uint8Array(memory.buffer).set(code, e.guest_to_wasm(0x100000 + off));
     e.set_esp(0x110800); e.set_eax(0xdeadbeef); e.set_eip(0x100000 + off); e.run(100);
+    assert.deepEqual(Buffer.from(memory.buffer, e.guest_to_wasm(0x100000 + off), code.length),
+      Buffer.from(code), 'API must preserve the live guest code segment ordinal ' + ord);
     assert.equal(e.get_eip(), 0x100000 + off + code.length - 2, 'guest x86 FAR continuation ordinal ' + ord);
     assert.equal(e.get_esp(), 0x110800, 'Pascal WORD/far-pointer frame ordinal ' + ord);
     const view = new DataView(memory.buffer), p = e.guest_to_wasm(0x110900);
