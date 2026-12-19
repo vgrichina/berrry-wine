@@ -28,7 +28,7 @@ function fixture() {
       createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
       putImageData(image) { copies.push(image.data.slice()); },
     }) }), createRenderEndpoint(options) {
-      assert.deepStrictEqual(options, { api: 'glide', backend: 'webgl' });
+      assert.deepStrictEqual(options, { api: 'glide', backend: 'webgl', reusePresentation: true });
       const endpoint = { ready: Promise.resolve(), listener: null, gate: null, terminated: false, first: true,
         addEventListener(type, listener) { assert.strictEqual(type, 'message'); this.listener = listener; },
         request(message) {

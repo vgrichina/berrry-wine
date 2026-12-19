@@ -58,8 +58,10 @@ assert.equal(recorded.at(-1)[0], 'full', 'resize requires transfer');
 gl.isContextLost = () => true;
 assert.throws(() => present({ gamma: 3 }), /context lost/);
 gl.isContextLost = () => false;
-present({ gamma: 3 });
-assert.equal(recorded.at(-1)[0], 'full', 'context loss invalidates prior picture');
+const afterLoss = recorded.length;
+assert.throws(() => present({ gamma: 3 }), /context lost/);
+assert.equal(recorded.length, afterLoss, 'restoration cannot publish the old executor picture');
+assert.equal(executor._lastPicture, null);
 
 let puts = 0;
 const context = { createImageData: (w, h) => ({ data: new Uint8Array(w * h * 4) }), putImageData() { puts++; } };
