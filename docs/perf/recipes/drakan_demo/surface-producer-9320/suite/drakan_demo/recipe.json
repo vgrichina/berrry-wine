@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "drakan_demo",
+  "commit": "67fbbc087d2dec4d9a807fb83c1b3ae2aa129b0e",
+  "limitations": [
+    "UNREADY: zero original runs; fresh diagnostic preflight refused before process/scope/endpoint/lock creation because complete 4MiB output reserve did not fit above 1.5GB floor after WinQuake9312 heavy closure.",
+    "Earlier GetPalette NULL this remains unresolved: actual texture producer, CreateSurface HRESULT/output and subsequent ownership/lifetime were not observed; no causal repair, controllable world, movement/attack or normalQuit.",
+    "Existing original62 cabinet payload sizes/hashes and163 canonical compiler inputs verified; empty owned production overlay. No download/copy/re-extraction/INI/save/registry seed, missing companion invention or manifest guard reduction; historical registered64 closure remains unrecovered.",
+    "No exact resume/snapshot/future input plan/full comparison/complete WARP/replay/CPU/FPS; compressed/reference snapshot feasibility not evaluated. Mocked task-local observer controls do not establish actual-WASM or gameplay qualification."
+  ]
+}
