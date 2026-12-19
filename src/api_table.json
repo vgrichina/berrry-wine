@@ -42879,5 +42879,19 @@
     "convention": "cdecl",
     "hash": 1816055762,
     "handler": "malloc"
+  },
+  {
+    "id": 5048,
+    "name": "_encode_pointer",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 3746326614
+  },
+  {
+    "id": 5049,
+    "name": "_decode_pointer",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 2994948250
   }
 ]
