@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08c-ne-loader.wat",
+      "name": "$win16_task_setup",
+      "baseSHA256": "3b5e0717240acaeea0a9bf1cbb2df8771e6b5ef42164d527a1eae10929383454",
+      "sha256": "a503c9453b8d761206b86b1a69e86543d3ad4a2b79b855dc7285c9dbf0abd6d5",
+      "reason": "9544 reserves a nonzero loader-selected shared DGROUP stack below its local heap, leaving explicit SS:SP, separate stacks and overflowing layouts unchanged. Initial task EIP and entry-register ownership are unchanged; only the initial SP and local heap bounds change before guest execution. No new callback, yield, saved continuation, host reference or invocation ownership is introduced. Authored NE public LocalAlloc calls cover the previously stranded capacity and preserve Pascal frames, instance stack bounds and payloads. This source review does not admit nonlocal invocation ownership."
+    }
+  ]
+}

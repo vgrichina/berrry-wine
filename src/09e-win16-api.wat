@@ -5582,6 +5582,13 @@
         (br $walk)))
 
     (local.set $h (i32.add (call $win16_lheap_get (i32.const 1)) (i32.const 2)))
+    ;; A loader-selected shared stack lies below its local heap. In that
+    ;; layout DGROUP can grow upward without moving or consuming the stack.
+    (if (i32.and (i32.eq (call $win16_lheap_current) (i32.const -1))
+      (i32.and (i32.eq (global.get $sreg_ss) (global.get $sreg_ds))
+        (i32.le_u (call $gl16 (i32.add (global.get $seg_base_ds) (i32.const 14)))
+                  (call $win16_lheap_get (i32.const 0)))))
+      (then (drop (call $win16_lheap_room (i32.add (local.get $h) (local.get $bytes))))))
     (if (i32.gt_u (i32.add (local.get $h) (local.get $bytes))
                   (call $win16_lheap_get (i32.const 2)))
       (then

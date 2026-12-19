@@ -1105,8 +1105,8 @@
   ;; the file, so the segment has to be grown by the heap and stack sizes the
   ;; header asks for before SP can point above them.
   ;;
-  ;; SS:SP in the header names the initial stack. An SP of zero means "the top
-  ;; of the segment", which after the growth above is the whole DGROUP.
+  ;; SS:SP in the header names the initial stack. A zero SP lets the loader
+  ;; place a shared stack below the heap, or a separate stack at its limit.
   (func $win16_start_task (param $ne_off i32)
     ;; The 16-bit handle map belongs to the process, not to the image: a fresh
     ;; load in the same instance must not inherit the last run's indices. A
@@ -1137,10 +1137,8 @@
     ;; more than that is what the real loader clamps too.
     (if (local.get $ds_index)
       (then
-        ;; The heap goes immediately above the static data and below the stack,
-        ;; which is what makes a local handle a near pointer — see
-        ;; $win16_LocalAlloc. Two bytes of slack keep a zero handle out of it.
-        ;; Retain the historical heap/stack spacing, but do not write USER
+        ;; Two bytes of slack keep a zero local handle out of the static data.
+        ;; Retain the historical private scratch padding, but do not write USER
         ;; scratch here. VB declares an empty DGROUP and its runtime lays out
         ;; private data over this space. Message/font copies use a separate
         ;; lazy selector instead (win16_scratch_segment).
@@ -1153,6 +1151,19 @@
         (global.set $win16_lheap_ptr
           (i32.add (local.get $reserved_start)
             (i32.add (global.get $WIN16_MSG_SCRATCH_SIZE) (global.get $WIN16_FONT_SCRATCH_SIZE))))
+        ;; With a loader-selected shared stack, reserve the stack below the
+        ;; local heap. Heap growth must not strand the initial heap below a
+        ;; live stack and lose that space when a large allocation needs more.
+        ;; Explicit SS:SP layouts retain their existing placement.
+        (if (i32.and (i32.eqz (local.get $sp))
+          (i32.and (i32.eq (local.get $ss_index) (local.get $ds_index))
+            (i32.and (i32.ne (global.get $win16_stack_size) (i32.const 0))
+              (i32.le_u (i32.add (global.get $win16_lheap_ptr) (global.get $win16_stack_size))
+                         (i32.const 0xFFFE)))))
+          (then
+            (global.set $win16_lheap_ptr (i32.add (global.get $win16_lheap_ptr)
+              (global.get $win16_stack_size)))
+            (local.set $sp (global.get $win16_lheap_ptr))))
         (global.set $win16_lheap_base (global.get $win16_lheap_ptr))
         (global.set $win16_lheap_end
           (i32.add (global.get $win16_lheap_ptr) (global.get $win16_heap_size)))
