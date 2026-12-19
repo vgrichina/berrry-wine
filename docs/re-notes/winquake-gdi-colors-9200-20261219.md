@@ -114,6 +114,18 @@ Sampled free-disk minima were1513357312 and1517936640 bytes respectively, above
 registered settings; no quality/audio/clock/config seed or heap-guard suppression.
 No Boat box was created: box ID/state/create/delete/expiry/stop receipt are null.
 
+After the documentation publication, a final canonical restoration build hit the
+disk guard at **1495482368 bytes**, below the required floor. It terminated with
+SIGTERM/no leaks; this final full build is **not PASS**, and was not retried.
+Only the reproducible combined-WAT intermediate created by that attempt was
+retired under the build lock, with exact SHA/size and Git recovery recipe retained;
+free space recovered above1.5GB. Compilation had already produced canonical
+module914ddd74… and facts: locked verification proves the module and **entire
+facts (including region/function map) byte-equal** the earlier canonical artifacts.
+Thus the shared module/map/facts are coherent; the rejected candidate is no longer
+the shared module. See `final-build-close.json`, `own-intermediate-retirement.json`
+and `canonical-build-restoration.json`. The floor breach remains a resource failure.
+
 ## Concrete remaining lead and complete future plan
 
 The new authored `cross-dc-control.cjs` is **RED** on canonical main: two fresh DCs
