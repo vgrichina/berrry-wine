@@ -42942,5 +42942,12 @@
     "nargs": 0,
     "convention": "cdecl",
     "hash": 4312804
+  },
+  {
+    "id": 5057,
+    "name": "__clean_type_info_names_internal",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 873787391
   }
 ]
