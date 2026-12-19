@@ -210,3 +210,83 @@ No final VFS/registry export or screenshot was produced before the trap; there
 is no completed installation, installed closure, first-level/control/Quit claim.
 `original-native/receipt.json` and `original.log.gz` retain the actual evidence;
 `result.json` is written last. No stale endpoint contact occurred.
+
+## Error 112: installer deadline on the modeled CPU (9848, 2026-12-19)
+
+The actual SFX advances past error 112 with the documented
+`--cpu-blocks-per-second=500000`; the default service-clock rate of 5000
+lets its splash window's 120-second deadline expire during decompression.
+This is a demonstrated clock-dependent failure, not an inferred disk-error
+meaning of 112. No emulator API implementation or guest binary was changed.
+All guest filesystem/process/API inspection and disassembly here serves
+Windows 98 installer compatibility; there is no security objective or Wine
+reference run.
+
+The current published input was `cf075c060` (including peer 9840's published
+PUNPCKLDQ repair). All 163 compiler inputs match that Git revision. The normal
+module used throughout is SHA-256
+`b8493dfa57dee707906c71f6a5028e54aa2219e78a5db0a01e9cd86b12f7e8f2`,
+not 9832's older module. The pinned published reader excludes foreign WIP.
+Canonical build/Git/export and weighted emulator slots 2+3 were explicitly
+handed over by 9840; 9856 received a source-only handoff while these runs
+were active.
+
+Evidence is in `scratch/runs/laserage-installshield-112-9848-20261219/`.
+The original SFX remains in place at the 9832 recipe's intake path with
+SHA-256 `554a85234fde1b9a27c312aeebbd2d6b19e06bb62884912af2598f140b210f2a`.
+At batch 105137, a read-only VFS observation proves **all 17 archive members**
+match the retained archive listing's exact sizes and CRC32 values, with cwd
+`c:\windows\temp\wzse1.tmp` (`complete-manifest-check.json`). Thus the
+unpacked input closure is complete. It is not an installed-game closure.
+
+Maintained filesystem tracing then shows successful input opens, seeks and
+6192-byte reads, and 17 successful 4096-byte writes to `_INS5176._MP`.
+The bounded guest EIP traces identify the abort chain:
+
+- SETUP segment 1, `3c2b..3c39`, arms `GetTickCount()+120000`.
+  The actual `3cd9..3ce7` branch passes that deadline and calls `448e`;
+  its `44dd..44e0` path calls USER.53 DestroyWindow.
+- The splash's WM_DESTROY path `3da8..3e08` calls USER.6 PostQuitMessage.
+  The nested message pump observes WM_QUIT at `1d3e..1d4b` and returns 1.
+- The progress callback `203c..2057` consequently returns DX:AX=FFFFFFFF.
+  At `383d..3841` this sets internal error `fff5`; the output callback then
+  observes that error and returns zero. Setup reports initialization error
+  112 with the output truncated to 69632 bytes.
+
+This explains the child error before the separate parent AX=7160/CL=1
+cleanup trap. Neither missing-name existence probes nor cleanup probes after
+112 are assigned a causal role. The initial main Win16 trace hit its small
+log cap and was closed; subsequent separate fresh runs use narrow maintained
+EIP/filesystem traces. No stale endpoint was contacted after a scope closed.
+
+The unchanged SFX was then run once with the sole substantive execution
+change `--cpu-blocks-per-second=500000` (`cpuclock.cjs`). It decompresses the
+full 594944-byte `_INS5176._MP`, 53760-byte `ZDataI51.dll` and 46592-byte
+`_WUTL951.dll`, and starts the next Win16 task. No error 112 appears. That
+next task exits with code 0; the launcher remains on "Setup is preparing the
+%s Wizard... Please wait." The exact reason the wizard does not advance is
+**not established**. The retained thread observation has task 1 active at
+EIP `001b1d11`, and task 2 exited. No installed LaserAge executable or completed
+installation is claimed.
+
+The scope was stopped through the ordinary control quit after retaining its
+state. It exited 0 with both streams drained, no cap/leak/disk trigger, and
+prearmed VFS/registry exports completed. `cpuclock-export-manifest.json`
+records all 76 exported files (9798957 bytes); these contain unpacked media,
+installer helpers and system support, not an installed-game closure. One
+selected screenshot and the full namespace/thread observations are retained.
+All fresh runs used the original 20-million-batch/600-second bounds, native
+610/630-second deadlines and locked build/emulator slots. No runtime source
+repair or authored public API RED/GREEN is claimed; the causal comparison is
+actual default-rate RED versus supported faster-rate advance. Accordingly
+there is no code build in this documentation-only publication. 7160 remains
+unchanged and is not described as fixing 112.
+
+The faster run sampled at least 1529466880 free bytes; the complete export
+and Git reserve fit above the 1.5 GB floor. All eight UT proof paths, four
+restore maps/private helpers, held scopes and 26 pre-existing foreign edits
+pass their recorded hash/metadata checks. No module copy, download, guest
+patch, invented guest file, filesystem setting, cleanup guard retry, worker,
+deployment or DESKTOP_APPS change was made. No remote box was created;
+box ID/state/expiry/stop receipt are all null. Runtime scopes are closed,
+owned native processes/watchers are absent, and `result.json` is written last.
