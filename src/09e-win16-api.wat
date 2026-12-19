@@ -10422,6 +10422,8 @@
       (then (call $win16_UnregisterClass) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 107))
       (then (call $win16_DefWindowProc) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 451))
+      (then (call $win16_TranslateMDISysAccel) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 445))
       (then (call $win16_DefFrameProc) (return (i32.const 1))))
     ;; USER.308 DefDlgProc(hDlg, message, wParam, lParam) -> LONG. Same Pascal
@@ -10531,6 +10533,8 @@
       (then (call $win16_IsDlgButtonChecked) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 100))
       (then (call $win16_DlgDirList) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 195))
+      (then (call $win16_DlgDirListComboBox) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 101))
       (then (call $win16_SendDlgItemMessage) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 174))
@@ -20113,6 +20117,118 @@
       (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 4)))
 
+  ;; USER.195, Windows 3.0 SDK pp4-102/103 and table4.6. Pascal frame:
+  ;; IP,CS, attrs,staticID,comboID,pathOffset,pathSelector,HWND; int in AX.
+  ;; Native synchronous CB_RESETCONTENT/CB_DIR, not the listbox/VB adapter.
+  ;; Posted messages and guest subclasses need a real continuation; fail fast
+  ;; rather than pretending that their procedures have run synchronously.
+  (func $win16_DlgDirListComboBox
+    (local $dlg i32) (local $id i32) (local $sid i32) (local $attrs i32)
+    (local $sel i32) (local $off i32) (local $idx i32) (local $path i32)
+    (local $combo i32) (local $label i32) (local $buf i32) (local $bw i32)
+    (local $spec i32) (local $sw i32) (local $len i32) (local $ch i32)
+    (local $split i32) (local $wild i32) (local $i i32)
+    (local $result i32) (local $n i32)
+    (local.set $dlg (call $win16_h32 (call $win16_arg16 (i32.const 5))))
+    (local.set $sel (call $win16_arg16 (i32.const 4)))
+    (local.set $off (call $win16_arg16 (i32.const 3)))
+    (local.set $id (call $win16_arg16 (i32.const 2)))
+    (local.set $sid (call $win16_arg16 (i32.const 1)))
+    (local.set $attrs (call $win16_arg16 (i32.const 0)))
+    (if (i32.and (local.get $attrs) (i32.const 0x2000))
+      (then (call $crash_unimplemented (i32.const 0))))
+    (block $done
+      ;; Unknown flags, invalid pointers/control IDs and invalid search paths
+      ;; return zero without side effects: explicit emulator error policy.
+      (br_if $done (i32.ne (i32.and (local.get $attrs) (i32.const -49208)) (i32.const 0))) ;; ~c037
+      (local.set $idx (call $win16_sel_to_index (local.get $sel)))
+      (br_if $done (i32.eqz (local.get $sel)))
+      (br_if $done (i32.gt_u (local.get $idx) (global.get $win16_seg_count)))
+      (br_if $done (i32.eqz (call $win16_seg_base (local.get $idx))))
+      (local.set $path (call $win16_far_to_guest (local.get $sel) (local.get $off)))
+      (if (local.get $id)
+        (then
+          (local.set $combo (call $ctrl_find_by_id (local.get $dlg) (local.get $id)))
+          (br_if $done (i32.eqz (local.get $combo)))
+          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $combo)) (i32.const 5)))
+          (if (i32.ne (call $wnd_table_get (local.get $combo)) (global.get $WNDPROC_CTRL_NATIVE))
+            (then (call $crash_unimplemented (i32.const 0))))))
+      (if (local.get $sid)
+        (then
+          (local.set $label (call $ctrl_find_by_id (local.get $dlg) (local.get $sid)))
+          (br_if $done (i32.eqz (local.get $label)))
+          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $label)) (i32.const 3)))
+          (if (i32.ne (call $wnd_table_get (local.get $label)) (global.get $WNDPROC_CTRL_NATIVE))
+            (then (call $crash_unimplemented (i32.const 0))))))
+      ;; Private path, wildcard and current-directory buffers. No retained
+      ;; pointers into SS or transient posted strings; every scan is bounded.
+      (local.set $buf (call $heap_alloc (i32.const 800)))
+      (br_if $done (i32.eqz (local.get $buf)))
+      (local.set $bw (call $g2w (local.get $buf)))
+      (local.set $spec (i32.add (local.get $buf) (i32.const 520)))
+      (local.set $sw (call $g2w (local.get $spec)))
+      (block $read_done (loop $read
+        (br_if $done (i32.ge_u (local.get $len) (i32.const 260)))
+        (br_if $done (i32.ge_u (i32.add (local.get $off) (local.get $len))
+          (call $win16_seg_limit (local.get $idx))))
+        (local.set $ch (call $gl8 (i32.add (local.get $path) (local.get $len))))
+        (if (i32.eq (local.get $ch) (i32.const 47)) (then (local.set $ch (i32.const 92))))
+        (i32.store8 (i32.add (local.get $bw) (local.get $len)) (local.get $ch))
+        (br_if $read_done (i32.eqz (local.get $ch)))
+        (if (i32.or (i32.eq (local.get $ch) (i32.const 92))
+                    (i32.eq (local.get $ch) (i32.const 58)))
+          (then
+            (br_if $done (local.get $wild))
+            (local.set $split (i32.add (local.get $len) (i32.const 1)))))
+        (if (i32.or (i32.eq (local.get $ch) (i32.const 42))
+                    (i32.eq (local.get $ch) (i32.const 63)))
+          (then (local.set $wild (i32.const 1))))
+        (local.set $len (i32.add (local.get $len) (i32.const 1)))
+        (br $read)))
+      (if (i32.eqz (local.get $wild))
+        (then
+          (if (local.get $len)
+            (then
+              (local.set $ch (call $host_fs_get_file_attributes (local.get $bw) (i32.const 0)))
+              (br_if $done (i32.eq (local.get $ch) (i32.const -1)))
+              (br_if $done (i32.eqz (i32.and (local.get $ch) (i32.const 0x10))))))
+          (local.set $split (local.get $len))
+          (i32.store (local.get $sw) (i32.const 0x002a2e2a))) ;; *.*\0
+        (else
+          (call $memcpy (local.get $sw) (i32.add (local.get $bw) (local.get $split))
+            (i32.add (i32.sub (local.get $len) (local.get $split)) (i32.const 1)))))
+      ;; Expanding a directory-only pathname to *.* requires four caller
+      ;; bytes; reject segment-end overflow before changing the directory.
+      (local.set $n (i32.add (call $strlen (local.get $sw)) (i32.const 1)))
+      (br_if $done (i32.gt_u (i32.add (local.get $off) (local.get $n))
+        (call $win16_seg_limit (local.get $idx))))
+      (if (local.get $split)
+        (then
+          (i32.store8 (i32.add (local.get $bw) (local.get $split)) (i32.const 0))
+          (br_if $done (i32.eqz (call $host_fs_set_current_directory (local.get $bw) (i32.const 0))))))
+      (if (local.get $combo)
+        (then
+          (drop (call $wnd_send_message (local.get $combo) (i32.const 0x014b) (i32.const 0) (i32.const 0)))
+          (local.set $ch (call $wnd_send_message (local.get $combo) (i32.const 0x0145)
+            (local.get $attrs) (local.get $spec)))
+          ;; An empty listing (-1 from CB_DIR) is still successful USER.195.
+          (br_if $done (i32.eq (local.get $ch) (i32.const -2)))))
+      (if (local.get $label)
+        (then
+          (drop (call $host_fs_get_current_directory (i32.const 260)
+            (i32.add (local.get $buf) (i32.const 260)) (i32.const 0)))
+          (drop (call $wnd_send_message (local.get $label) (i32.const 0x000c)
+            (i32.const 0) (i32.add (local.get $buf) (i32.const 260))))))
+      (loop $copy
+        (call $gs8 (i32.add (local.get $path) (local.get $i))
+          (i32.load8_u (i32.add (local.get $sw) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $copy (i32.lt_u (local.get $i) (local.get $n))))
+      (local.set $result (i32.const 1)))
+    (if (local.get $buf) (then (call $heap_free (local.get $buf))))
+    (i32.store (global.get $reg_base) (local.get $result))
+    (call $win16_api_return (i32.const 12)))
+
   ;; KEYBOARD.133 GetKeyNameText(LONG, LPSTR, WORD) -> int/AX, far Pascal.
   ;; Win3.1 SDK vol2 pp389-390: bits16..23 scan, 24 extended, 25 don't-care;
   ;; cbMaxKey excludes NUL, unlike Win32 cchSize. Shared fixed-layout names.
@@ -21134,3 +21250,71 @@
     (i32.and (i32.le_u (local.get $stem) (i32.const 8))
       (i32.and (i32.le_u (local.get $ext) (i32.const 3))
         (i32.or (i32.eqz (local.get $dot)) (i32.ne (local.get $ext) (i32.const 0))))))
+
+  ;; USER.451: Pascal HWND, far const MSG16 -> BOOL in AX; six argument bytes.
+  ;; MSG16 has WORD hwnd/message/wp at 0/2/4, DWORD lp/time at 6/10,
+  ;; signed WORD pt.x/y at 14/16. Read the fields we use at their true widths;
+  ;; never reinterpret this as a 28-byte MSG32 or narrow its DWORD lParam.
+  ;; The caller retains the whole MSG, including time and signed screen point.
+  (func $win16_TranslateMDISysAccel
+    (local $client16 i32) (local $client i32) (local $msg i32) (local $message i32)
+    (local $vk i32) (local $command i32) (local $child i32) (local $proc i32)
+    (local $alt i32)
+    (local.set $client16 (call $win16_arg16 (i32.const 2)))
+    (block $unhandled
+      ;; Reject external invalid handles before the trusted handle-map assert.
+      (br_if $unhandled (i32.eqz (local.get $client16)))
+      (br_if $unhandled (i32.eq (local.get $client16) (i32.const 0xFFFF)))
+      (if (i32.ge_u (local.get $client16) (global.get $WIN16_HANDLE_BASE))
+        (then (br_if $unhandled (i32.gt_u
+          (i32.sub (local.get $client16) (global.get $WIN16_HANDLE_BASE))
+          (call $win16_handle_next_get)))))
+      (local.set $client (call $win16_h32 (local.get $client16)))
+      (br_if $unhandled (i32.eqz (call $mdi_client_state (local.get $client))))
+      (br_if $unhandled (i32.eqz (call $win16_arg16 (i32.const 1))))
+      (local.set $msg (call $win16_far_to_guest
+        (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
+      (local.set $message (call $gl16 (i32.add (local.get $msg) (i32.const 2))))
+      ;; SYSKEY messages also occur without Alt when the active frame has no
+      ;; keyboard focus. Do not blanket-skip them. Alt combinations belong to
+      ;; the window/system menu path rather than Ctrl child navigation.
+      (br_if $unhandled (i32.and
+        (i32.ne (local.get $message) (i32.const 0x0100))
+        (i32.and (i32.ne (local.get $message) (i32.const 0x0101))
+          (i32.and (i32.ne (local.get $message) (i32.const 0x0104))
+            (i32.ne (local.get $message) (i32.const 0x0105))))))
+      (local.set $vk (call $gl16 (i32.add (local.get $msg) (i32.const 4))))
+      (local.set $alt (i32.and (call $host_get_key_down_state (i32.const 0x12)) (i32.const 0x8000)))
+      (br_if $unhandled (local.get $alt))
+      (br_if $unhandled (i32.eqz
+        (i32.and (call $host_get_key_down_state (i32.const 0x11)) (i32.const 0x8000))))
+      (if (i32.eq (local.get $vk) (i32.const 0x73))
+        (then (local.set $command (i32.const 0xF060))))
+      (if (i32.or (i32.eq (local.get $vk) (i32.const 0x75))
+            (i32.eq (local.get $vk) (i32.const 9)))
+        (then (local.set $command (select (i32.const 0xF050) (i32.const 0xF040)
+          (i32.ne (i32.and (call $host_get_key_down_state (i32.const 0x10))
+            (i32.const 0x8000)) (i32.const 0))))))
+      (br_if $unhandled (i32.eqz (local.get $command)))
+      (local.set $child (call $mdi_client_active (local.get $client)))
+      (br_if $unhandled (i32.eqz (local.get $child)))
+      ;; Key-up is consumed, but must not execute a second command.
+      (if (i32.eqz (i32.and (local.get $message) (i32.const 1)))
+        (then
+          (local.set $proc (call $win16_send_resolved_proc (local.get $child)))
+          (if (call $win16_is_far_proc (local.get $proc))
+            (then
+              ;; Invocation-owned return/BOOL survives nested USER calls and
+              ;; ignores the child's LRESULT. WM_SYSCOMMAND is sent, not posted.
+              (call $win16_cont_push (call $win16_take_return (i32.const 6)) (i32.const 1))
+              (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $child))
+                (i32.const 0x0112) (local.get $command) (i32.const 0x00010000)
+                (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_OFFSET))
+              (return)))
+          (call $win16_call32_begin (i32.const 4))
+          (drop (call $wnd_send_message (local.get $child) (i32.const 0x0112)
+            (local.get $command) (i32.const 0x00010000)))
+          (call $win16_call32_end)))
+      (call $win16_local_identity (i32.const 6) (i32.const 1))
+      (return))
+    (call $win16_local_identity (i32.const 6) (i32.const 0)))
