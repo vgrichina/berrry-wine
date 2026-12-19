@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "201e30fca7137e10ecb7ed041b6824e21c276a7a",
+  "limitations": [
+    "UNREADY default startup: ESHAREDHEAP_ACCESS in READ32 (op10,width4), exact pointer/connection ownership/lifetime/creation cause UNKNOWN; no causal repair.",
+    "Explicit documented -dibonly mode reaches original START world, movement, shells25to23 and normal Quit/native0; visible colored pixel artifacts remain, so correct rendering/playability is UNREADY. Default audio/clocks/quality preserved.",
+    "Same physical original shareware PAK SHA256 35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af; exact9 wq100.zip members and all per-variant mounted bytes freshly checked. No patches, alternate media or source ports.",
+    "UNREADY performance: no admitted full-memory/host/globals compressed snapshot plus complete WARP above1.5GB floor, no snapshot verification/replay equivalence/CPU/FPS. Future bounded complete capture plan is in README."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/quake1-shareware-family-9176-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/quake1-shareware-family-9176-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
