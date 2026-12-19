@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3d695c3ea154b79d66f424a5016c05d92f0f402465dcaca026537a2d13a0e940",
+      "sha256": "cc0fa8e0fdc7b53a94b2ca3215a227ddb0296a7ed02d363746b040fc5ddf1234",
+      "reason": "Review 20261219 ANNO-9104 current-main build repair: 7a2e6ee91 adds sideways:true to the two existing keyboard dpad preset data objects. The exact lib/apps.js diff contains only those two boolean fields. It introduces no function, guest callback, timer, retained context, scheduler or lifetime transition. Existing touch-control and bookkeeping tests cover the published control change. This restores the reviewed whole-file pin; general retained callback ownership remains pending."
+    }
+  ]
+}
