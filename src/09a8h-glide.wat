@@ -742,10 +742,20 @@
     (local $w i32) (local $hgt i32) (local $off i32) (local $pos i32) (local $ram i32)
     (local $diag i32) (local $hash i64) (local $c i32) (local $key i32) (local $bytes i32) (local $v i32)
     (local $bucket_key i32) (local $ref i32)
-    (if (i32.ne (local.get $mask) (i32.const 3)) (then (call $glide_fail)))   ;; split even/odd chains
     (if (i32.eqz (call $glide_format_ok (local.get $format))) (then (call $glide_fail)))
     (local.set $total (call $glide_tex_bytes (local.get $small) (local.get $large)
       (local.get $aspect) (local.get $format) (local.get $mask)))
+    ;; EVEN/ODD describe resident levels, not a different texture format.
+    ;; A one-level mipmap is complete when its level's parity is selected
+    ;; (Glide 2.4 grTexSource / grTexTextureMemRequired). Frogger uses EVEN
+    ;; for its single GR_LOD_256 image. Lower that complete image normally.
+    ;; Multi-level split chains still require parity-aware LOD sampling;
+    ;; never decode their packed RAM as if the missing levels were present.
+    (if (i32.ne (local.get $mask) (i32.const 3)) (then
+      (if (i32.or (i32.ne (local.get $small) (local.get $large))
+            (i32.eqz (i32.and (local.get $mask)
+              (i32.shl (i32.const 1) (i32.and (local.get $large) (i32.const 1))))))
+        (then (call $glide_fail)))))
     (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $start)) (i64.extend_i32_u (local.get $total)))
           (i64.extend_i32_u (global.get $GLIDE_TMU_BYTES))) (then (call $glide_fail)))
     ;; Palette formats decode through the current palette: it is part of the key.
@@ -768,7 +778,8 @@
             (i32.and (i32.and (i32.eq (i32.load offset=12 (local.get $at)) (local.get $small))
                               (i32.eq (i32.load offset=16 (local.get $at)) (local.get $large)))
               (i32.and (i32.eq (i32.load offset=20 (local.get $at)) (local.get $aspect))
-                       (i32.eq (i32.load offset=24 (local.get $at)) (local.get $format))))))
+                (i32.and (i32.eq (i32.load offset=24 (local.get $at)) (local.get $format))
+                         (i32.eq (i32.load offset=28 (local.get $at)) (local.get $mask)))))))
         (then
           (call $gtc_use (local.get $c) (local.get $e))   ;; pinned for this pipeline
           (call $gps_td_use (call $glide_ring) (local.get $e))
@@ -2697,14 +2708,33 @@
   (func $handle_grTexDownloadMipMap
     (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
     (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $q i32) (local $n i32) (call $lock_acquire (global.get $GLIDE_STATE))
+    (local $p i32) (local $q i32) (local $n i32) (local $lod i32)
+    (local $src i32) (local $dst i32) (local $bytes i32) (local $pb i32)
+    (call $lock_acquire (global.get $GLIDE_STATE))
     (call $glide_tmu (local.get $arg0))
     (call $glide_texinfo (call $glide_scratch) (local.get $arg3))
     (local.set $q (call $glide_scratch))
     (local.set $n (call $glide_tex_bytes (i32.load offset=0 (local.get $q)) (i32.load offset=4 (local.get $q)) (i32.load offset=8 (local.get $q)) (i32.load offset=12 (local.get $q)) (local.get $arg2)))
     (if (i32.or (i32.ne (i32.and (local.get $arg1) (i32.const 7)) (i32.const 0)) (i64.gt_u (i64.add (i64.extend_i32_u (local.get $arg1)) (i64.extend_i32_u (local.get $n))) (i64.const 4194304))) (then (call $glide_fail)))
-    (call $glide_tmu_write (call $glide_pb) (local.get $arg0) (local.get $arg1)
-      (i32.load offset=16 (local.get $q)) (local.get $n))
+    ;; SST1 ditex.c grTexDownloadMipMap advances through EVERY host level,
+    ;; while texture RAM contains only the levels selected by evenOdd.
+    (local.set $pb (call $glide_pb))
+    (local.set $src (i32.load offset=16 (local.get $q)))
+    (local.set $dst (local.get $arg1))
+    (local.set $lod (i32.load offset=4 (local.get $q)))
+    (loop $download
+      (local.set $bytes (i32.shl
+        (i32.mul (call $glide_dim_w (local.get $lod) (i32.load offset=8 (local.get $q)))
+                 (call $glide_dim_h (local.get $lod) (i32.load offset=8 (local.get $q))))
+        (i32.ge_u (i32.load offset=12 (local.get $q)) (i32.const 8))))
+      (if (i32.and (local.get $arg2) (i32.shl (i32.const 1) (i32.and (local.get $lod) (i32.const 1))))
+        (then
+          (call $glide_tmu_write (local.get $pb) (local.get $arg0) (local.get $dst)
+            (local.get $src) (local.get $bytes))
+          (local.set $dst (i32.add (local.get $dst) (local.get $bytes)))))
+      (local.set $src (i32.add (local.get $src) (local.get $bytes)))
+      (local.set $lod (i32.add (local.get $lod) (i32.const 1)))
+      (br_if $download (i32.le_u (local.get $lod) (i32.load offset=0 (local.get $q)))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (call $lock_release (global.get $GLIDE_STATE))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
