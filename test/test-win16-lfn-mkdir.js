@@ -74,7 +74,7 @@ async function main(wasm = fs.readFileSync(process.env.WINE_TEST_WASM || 'build/
     ...['C:\\', '.', '..', 'C:\\work\\.'].map(path => ({path, error: 5})),
     {path: '\\\\server\\share\\dir', trap: true},
     {path: 'C:\\never-created', service: 0x713a, trap: true},
-    {path: 'C:\\never-created', service: 0x713b, trap: true},
+    {path: 'C:\\never-created', service: 0x713b, error: 3},
     {path: 'C:\\never-created', service: 0x7138, trap: true},
     {path: 'abcd', input: 0xfffe, trap: true},
   ];

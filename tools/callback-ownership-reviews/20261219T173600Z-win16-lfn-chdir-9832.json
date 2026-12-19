@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "b0b85239fbb0bab6750798f0f039de6fa45caed0720b4619d1b5d2e3810faf25",
+      "sha256": "74ba93bf83f3351dae89d58cf58e8887c7f7670f1ac67ea6891a7518f462206c",
+      "reason": "9832 implements synchronous current-drive DOS 713B and legacy 3B chdir using the bounded segmented path, directory/media validation, capacity-checked current path and existing real SetCurrentDirectory provider. Cross-drive state remains explicitly unsupported instead of switching DOS default drive. Private heap scratch is freed on normal success/error and explicit cross-drive refusal; no callback, yield, continuation, segmented pointer or scratch escapes. AX and carry are outputs; other flags/registers/segments/stack are preserved. Public INT21 and relocated KERNEL.102 DOS3Call regression observes real relative opens/reads/attributes, parent/root/case paths and atomic missing/file/media failures."
+    }
+  ]
+}

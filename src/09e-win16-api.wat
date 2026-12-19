@@ -5462,13 +5462,38 @@
           (else (call $dos_set_ax (i32.const 2)) (call $dos_cf (i32.const 1))))
         (return)))
 
-    ;; 3Bh change current directory. The browser VFS is a flat C: root; keep
-    ;; that root selected while reporting success so Win3.x file-list controls
-    ;; can finish their normal initialization sequence.
-    (if (i32.eq (local.get $ah) (i32.const 0x3B))
+    ;; Win95 713Bh and legacy 3Bh share current-drive directory semantics.
+    ;; Cross-drive cwd state is not provided by the VFS; never switch the
+    ;; default drive as a substitute for DOS's per-drive directory update.
+    (if (i32.or (i32.eq (local.get $ah) (i32.const 0x3B))
+      (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x713B)))
       (then
-        (call $dos_set_ax (i32.const 0))
-        (call $dos_cf (i32.const 0))
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $tmp (call $heap_alloc (i32.const 1536)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_fs_path (local.get $tmp)
+          (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF))))
+        (if (i32.eqz (local.get $err)) (then
+          (local.set $err (call $host_fs_disk_path_error
+            (i32.add (local.get $tmp) (i32.const 272)) (i32.const 0) (i32.const 1)))
+          (if (i32.eqz (local.get $err)) (then
+            (call $gs16 (local.get $tmp) (i32.const 46))
+            (local.set $n (call $host_fs_get_full_path_name (call $g2w (local.get $tmp))
+              (i32.const 261) (i32.add (local.get $tmp) (i32.const 1152)) (i32.const 0) (i32.const 0)))
+            (if (i32.or (i32.eqz (local.get $n)) (i32.gt_u (local.get $n) (i32.const 260)))
+              (then (local.set $err (i32.const 3)))
+              (else
+                (if (i32.ne
+                  (call $tolower (call $gl8 (i32.add (local.get $tmp) (i32.const 272))))
+                  (call $tolower (call $gl8 (i32.add (local.get $tmp) (i32.const 1152)))))
+                  (then (call $heap_free (local.get $tmp)) (unreachable)))
+                (local.set $err (select (i32.const 0) (i32.const 3)
+                  (call $host_fs_set_current_directory
+                    (call $g2w (i32.add (local.get $tmp) (i32.const 272))) (i32.const 0))))))))))
+        (call $heap_free (local.get $tmp))
+        (call $dos_set_ax (local.get $err))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
         (return)))
 
     ;; 19h current drive: C, which is the only one mounted.

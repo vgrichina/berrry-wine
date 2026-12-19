@@ -128,3 +128,52 @@ reader, verified separately by hash and read ledgers. Original runtime/build
 uses Node 24.18.1; focused test launchers use Node 20.20.2. `result.json` is
 written last. No worker, deployment, DESKTOP_APPS edit or remote box;
 box ID/state/expiry/stop receipt are all null.
+
+## LFN change-directory repair (9832, 2026-12-19)
+
+Implemented the actual 9816 blocker AX=713B, DS:DX=001F:3DC4,
+`C:\WINDOWS\TEMP\WZSE1.tmp`, at batch 105136/EIP=001041D2. This is
+Win98 guest filesystem/API compatibility work; no security objective, Wine
+oracle, guest patch or bypass. The earlier 9792 remains UNRUN.
+
+Microsoft's [Windows 95 Programmer's Guide, Change Directory](https://ftpmirror1.infania.net/sites/bitsavers/pdf/microsoft/windows_95/Programmers_Guide_to_Microsoft_Windows_95_1995.pdf#page=533)
+describes DS:DX ASCIZ input, CF/error output, and preservation of the default
+drive when naming another drive's directory. The legacy AH=3B has the same
+per-drive rule. The current VFS stores one process cwd, without independent
+per-drive directories. This minimal adapter supports the current drive and
+explicitly traps an otherwise-valid cross-drive update; it does not pretend
+that Win32 SetCurrentDirectory's drive switch implements DOS per-drive state.
+AH=47's old root-only answer and other-drive cwd support remain unimplemented.
+
+The adapter reuses the bounded segmented path capture/normalization and real
+VFS directory/media/current-path providers. It validates an existing directory
+before mutation and calls the existing SetCurrentDirectory provider. Missing
+paths and file collisions return 3, empty media returns 21, invalid segment
+spans and unsupported UNC/cross-drive state trap. Errors preserve cwd and file
+contents; success changes relative filesystem resolution, without changing
+host process.cwd(). Legacy AH=3B's unconditional fake success is replaced by
+the same validated behavior. Private synchronous scratch is freed on normal
+return and cross-drive refusal; no callback, import, yield or continuation is
+added. AX and carry are outputs; other registers, segments, flags and Pascal
+stack remain intact. Five unchanged GDI union anchors move by 25 lines; the
+changed producer has its own anchored callback review.
+
+The published baseline fails the authored public-call regression at unsupported
+713B. Each final normal/compatibility module passes 84 INT21/relocated
+KERNEL.102 DOS3Call cases observing cwd through real relative open/read and
+attributes, including root/parent/dot, long names, case, drive-relative input,
+errors, file collisions, missing parents, segmented/page-crossing input and
+atomic refusal. Both modules pass all seven DOS/LFN neighbor tests. The mkdir
+neighbor's stale negative for unsupported 713B now requires path-not-found;
+other negative controls remain unchanged. The new test is in the unit tier.
+Required locked full build passes with unchanged gates and budgets.
+
+Evidence and the ordinary original recipe are retained in
+`scratch/runs/win16-lfn-chdir-9832-20261219/`. Canonical build/Git/export custody
+was explicitly handed over by 9824 after published `340279114`; the source
+view uses current published Git plus owned files, excluding foreign WIP.
+All eight UT proof paths, link relationships, four restore maps/private-copy
+helpers, held scopes and foreign edits are preserved. No module/assets copy,
+download, resource queue, cleanup, settings change, worker, deployment,
+DESKTOP_APPS edit or remote box. Box ID/state/expiry/stop receipt are null.
+Original follow-up status is recorded below after the published repair.
