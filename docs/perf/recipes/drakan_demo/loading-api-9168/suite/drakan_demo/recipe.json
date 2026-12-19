@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "drakan_demo",
+  "commit": "9cfa758a2adf7f54797c34790974de753f8903c1",
+  "limitations": [
+    "UNREADY: prior loading NULL-this GetPalette call identified; failing surface creation/lifetime UNKNOWN. Fresh menu-only runtime interrupted; no repair/player consequence/normal Quit.",
+    "Invoking tools143 before600s; native terminal receipt missing/causeUNKNOWN. Guest absent/listener absent/slot free checked, no native exit/leak verdict invented; no second scope.",
+    "62 original assets by reference and matching VFS route; incomplete historical64-path registration, unchanged2GiB guard/default settings. No seed/full exact future plan/snapshot verification/complete WARP/replay/CPU/FPS; compressed/reference snapshots not evaluated."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/drakan-loading-api-9168-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/drakan-loading-api-9168-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}

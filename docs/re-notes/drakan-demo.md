@@ -1,5 +1,10 @@
 # Drakan: Order of the Flame demo (Surreal / Psygnosis 1999)
 
+Current API investigation (2026-12-19): [loading API task 9168](drakan-loading-api-9168-20261219.md).
+The prior failure passes NULL as the surface for GetPalette; its creation/lifetime
+cause remains UNKNOWN. The fresh menu-only scope was interrupted (invoking tools
+143, native receipt missing); no causal repair, player consequence or normal Quit.
+
 Current result (2026-12-19): [original loading failure, task 9152](drakan-current-world-9152-20261219.md).
 The recovered 62-file cabinet payload reaches New Game → Normal → Loading,
 then calls through NULL at batch 15,522. World/action/normal Quit remain
