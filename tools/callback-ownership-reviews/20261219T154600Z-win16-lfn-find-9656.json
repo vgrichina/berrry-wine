@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "src/09e-win16-api.wat",
+    "name": "$win16_dos_int21_core",
+    "baseSHA256": "d423cd48ccb8408072e6945c5a3af945491ff7339a7e5cfb220c1bb7826d9b3e",
+    "sha256": "c1d4bc8b67adeb632fc3f4eba83abeaf99a5251c3ffae5e7232ef3d92ce85a11",
+    "reason": "9656 adds synchronous DOS LFN FindFirst/FindNext/FindClose adapters. Private 1536-byte scratch captures bounded DS input and receives real VFS find data; a complete 318-byte ES destination is descriptor checked before opening or advancing. Providers retain only their existing real VFS enumerator, never the scratch, segmented pointer, register pointer or callback. Scratch is freed on every ordinary success/error. A 16-byte guest heap node owns the existing DOS-to-host handle mapping and saved attributes until explicit close or process handle reset; failed first-search filters close and release unpublished nodes. No callback, yield, EIP redirection, continuation or invocation ownership is introduced. Public NE tests check both INT21 and relocated KERNEL.102 DOS3Call, real names/attributes/sizes/FILETIME, filtering/exhaustion, bounds, registers/CF/segments/Pascal stack, invalid handles, close/reuse and live-search process reset. SI=1 and volume-label modes remain fail-fast."
+  }]
+}

@@ -48,7 +48,7 @@ async function main(wasm = fs.readFileSync(process.env.WINE_TEST_WASM || 'build/
     {path: 'R:\\', size: 4, mount: 5, error: 122},
     {path: 'C:\\', size: 16, output: 0xfffc, trap: true},
     {path: 'C:\\', size: 16, badSelector: true, trap: true},
-    {path: 'C:\\', size: 16, service: 0x71a1, trap: true},
+    {path: 'C:\\', size: 16, service: 0x71a1, error: 6},
   ]) {
     const { exports: e, memory, hostCtx: { vfs } } = await bootRenderHarness({prebuiltModule: module, fonts: 'none'});
     if (row.mount) vfs.driveTypes = new Map([[row.path[0].toLowerCase(), row.mount]]);

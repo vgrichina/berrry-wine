@@ -192,6 +192,7 @@
     (call $win16_res_desc (local.get $index)))
 
   (func $win16_handle_reset
+    (call $win16_dos_lfn_find_reset)
     (call $win16_handle_next_set (i32.const 0))
     (call $win16_res_handle_next_set (i32.const 0))
     (call $zero_memory (call $win16_handle_table)
@@ -4368,6 +4369,9 @@
     (call $win16_far_to_guest (local.get $sel) (local.get $off)))
 
   (func $win16_dos_fs_path (param $s i32) (param $off i32) (result i32)
+    (call $win16_dos_fs_path_mode (local.get $s) (local.get $off) (i32.const 0)))
+
+  (func $win16_dos_fs_path_mode (param $s i32) (param $off i32) (param $wild i32) (result i32)
     (local $i i32) (local $c i32) (local $at i32) (local $len i32)
     ;; Capture before any output; each guest byte may map to a different page.
     (block $end (loop $read
@@ -4380,10 +4384,10 @@
       ;; Wildcards and reserved pathname characters are not literal names.
       (if (i32.or (i32.lt_u (local.get $c) (i32.const 32))
         (i32.or (i32.eq (local.get $c) (i32.const 34))
-        (i32.or (i32.eq (local.get $c) (i32.const 42))
+        (i32.or (i32.and (i32.eqz (local.get $wild)) (i32.eq (local.get $c) (i32.const 42)))
         (i32.or (i32.eq (local.get $c) (i32.const 60))
         (i32.or (i32.eq (local.get $c) (i32.const 62))
-        (i32.or (i32.eq (local.get $c) (i32.const 63))
+        (i32.or (i32.and (i32.eqz (local.get $wild)) (i32.eq (local.get $c) (i32.const 63)))
         (i32.or (i32.eq (local.get $c) (i32.const 124))
           (i32.and (i32.eq (local.get $c) (i32.const 58)) (i32.ne (local.get $i) (i32.const 1))))))))))
         (then (return (i32.const 3))))
@@ -4467,6 +4471,140 @@
     (i32.store16 offset=4 (global.get $reg_base)
       (select (i32.const 221) (i32.const 255) (local.get $cd)))
     (i32.store16 offset=8 (global.get $reg_base) (i32.const 260))
+    (i32.const 0))
+
+  ;; Win95 Programmer's Guide Article 24: 714E/714F, 318-byte find data;
+  ;; SI=0 FILETIME. SI=1 DOS timestamps and volume-label searches remain
+  ;; explicitly unsupported. No short aliases are fabricated by this VFS.
+  ;; List nodes: next, DOS handle, real VFS handle, saved search attributes.
+  (global $win16_lfn_finds (mut i32) (i32.const 0))
+
+  ;; Retire a previous process's searches before its DOS map is reset.
+  (func $win16_dos_lfn_find_reset
+    (local $node i32) (local $next i32)
+    (local.set $node (global.get $win16_lfn_finds))
+    (loop $close
+      (if (local.get $node) (then
+        (local.set $next (call $gl32 (local.get $node)))
+        (drop (call $host_fs_find_close (call $gl32 (i32.add (local.get $node) (i32.const 8)))))
+        (call $win16_fh_forget (call $gl32 (i32.add (local.get $node) (i32.const 4))))
+        (call $heap_free (local.get $node))
+        (local.set $node (local.get $next)) (br $close))))
+    (global.set $win16_lfn_finds (i32.const 0)))
+
+  (func $win16_dos_lfn_find (param $s i32) (result i32)
+    (local $op i32) (local $p i32) (local $fd i32) (local $out i32)
+    (local $h i32) (local $h16 i32) (local $node i32) (local $prev i32)
+    (local $attrs i32) (local $a i32) (local $i i32) (local $n i32)
+    (local $err i32) (local $c i32)
+    (local.set $op (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
+    (local.set $fd (i32.add (local.get $s) (i32.const 816)))
+    (if (i32.ne (local.get $op) (i32.const 0x71A1)) (then
+      (if (i32.and (i32.load offset=24 (global.get $reg_base)) (i32.const 0xFFFF))
+        (then (call $crash_unimplemented (i32.const 0))))
+      ;; Check the ENTIRE segmented destination before opening or advancing.
+      (local.set $out (call $win16_dos_fs_span (global.get $sreg_es)
+        (i32.and (i32.load offset=28 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 318)))))
+    (if (i32.eq (local.get $op) (i32.const 0x714E)) (then
+      (local.set $attrs (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
+      (if (i32.and (local.get $attrs) (i32.const 0xC8C8))
+        (then (call $crash_unimplemented (i32.const 0))))
+      (local.set $err (call $win16_dos_fs_path_mode (local.get $s)
+        (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 1)))
+      (if (local.get $err) (then (return (local.get $err))))
+      (local.set $p (i32.add (local.get $s) (i32.const 272)))
+      (local.set $n (call $strlen (call $g2w (local.get $p))))
+      (local.set $i (local.get $n))
+      (loop $parent
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br_if $parent (i32.ne (call $gl8 (i32.add (local.get $p) (local.get $i))) (i32.const 92))))
+      ;; DOS wildcards are valid in the final component only.
+      (local.set $n (local.get $i))
+      (local.set $i (i32.const 0))
+      (loop $validate
+        (local.set $c (call $gl8 (i32.add (local.get $p) (local.get $i))))
+        (if (i32.or (i32.eq (local.get $c) (i32.const 42)) (i32.eq (local.get $c) (i32.const 63)))
+          (then (return (i32.const 3))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $validate (i32.lt_u (local.get $i) (local.get $n))))
+      (if (i32.eq (local.get $n) (i32.const 2)) (then (local.set $n (i32.const 3))))
+      (local.set $c (call $gl8 (i32.add (local.get $p) (local.get $n))))
+      (call $gs8 (i32.add (local.get $p) (local.get $n)) (i32.const 0))
+      (local.set $err (call $host_fs_disk_path_error (local.get $p) (i32.const 0) (i32.const 1)))
+      (call $gs8 (i32.add (local.get $p) (local.get $n)) (local.get $c))
+      (if (local.get $err) (then (return (local.get $err))))
+      (local.set $h (call $host_fs_find_first_file (call $g2w (local.get $p)) (local.get $fd) (i32.const 0)))
+      (if (i32.eq (local.get $h) (i32.const -1)) (then (return (i32.const 2))))
+      (local.set $node (call $heap_alloc (i32.const 16)))
+      (if (i32.eqz (local.get $node)) (then
+        (drop (call $host_fs_find_close (local.get $h))) (return (i32.const 8))))
+      (local.set $h16 (call $win16_fh16 (local.get $h)))
+      (if (i32.eq (local.get $h16) (i32.const 0xFFFF)) (then
+        (drop (call $host_fs_find_close (local.get $h)))
+        (call $heap_free (local.get $node)) (return (i32.const 4))))
+      (call $gs32 (local.get $node) (global.get $win16_lfn_finds))
+      (call $gs32 (i32.add (local.get $node) (i32.const 4)) (local.get $h16))
+      (call $gs32 (i32.add (local.get $node) (i32.const 8)) (local.get $h))
+      (call $gs32 (i32.add (local.get $node) (i32.const 12)) (local.get $attrs))
+      (global.set $win16_lfn_finds (local.get $node)))
+    (else
+      (local.set $h16 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)))
+      (local.set $node (global.get $win16_lfn_finds))
+      (block $found (loop $lookup
+        (if (i32.eqz (local.get $node)) (then (return (i32.const 6))))
+        (br_if $found (i32.eq (call $gl32 (i32.add (local.get $node) (i32.const 4))) (local.get $h16)))
+        (local.set $prev (local.get $node)) (local.set $node (call $gl32 (local.get $node)))
+        (br $lookup)))
+      (local.set $h (call $gl32 (i32.add (local.get $node) (i32.const 8))))
+      (local.set $attrs (call $gl32 (i32.add (local.get $node) (i32.const 12))))
+      (if (i32.eq (local.get $op) (i32.const 0x71A1)) (then
+        (drop (call $host_fs_find_close (local.get $h)))
+        (call $win16_fh_forget (local.get $h16))
+        (if (local.get $prev)
+          (then (call $gs32 (local.get $prev) (call $gl32 (local.get $node))))
+          (else (global.set $win16_lfn_finds (call $gl32 (local.get $node)))))
+        (call $heap_free (local.get $node))
+        (call $dos_set_ax (i32.const 0)) (return (i32.const 0))))
+      (if (i32.eqz (call $host_fs_find_next_file (local.get $h) (local.get $fd) (i32.const 0)))
+        (then (return (i32.const 18))))))
+    (block $matched (loop $filter
+      (local.set $a (call $gl32 (local.get $fd)))
+      ;; Microsoft's required-bits and excluded-bits algorithm, including
+      ;; read-only/archive being optional regardless of CL.
+      (br_if $matched (i32.and
+        (i32.eqz (i32.and (i32.and (i32.shr_u (local.get $attrs) (i32.const 8))
+          (i32.xor (local.get $a) (i32.const -1))) (i32.const 0x3F)))
+        (i32.eqz (i32.and (i32.and (i32.xor (local.get $attrs) (i32.const -1))
+          (local.get $a)) (i32.const 0x1E)))))
+      (if (i32.eqz (call $host_fs_find_next_file (local.get $h) (local.get $fd) (i32.const 0))) (then
+        ;; A failed FindFirst must not leak its unpublished handle.
+        (if (i32.eq (local.get $op) (i32.const 0x714E)) (then
+          (drop (call $host_fs_find_close (local.get $h)))
+          (call $win16_fh_forget (local.get $h16))
+          (global.set $win16_lfn_finds (call $gl32 (local.get $node)))
+          (call $heap_free (local.get $node))
+          (return (i32.const 2))))
+        (return (i32.const 18))))
+      (br $filter)))
+    ;; DOS's documented NORMAL value is zero (Win32 uses bit 0x80).
+    (call $gs32 (local.get $fd) (i32.and (local.get $a) (i32.const -129)))
+    ;; Provider owns no aliases: empty alternate name is the honest result.
+    ;; Scatter each byte through guest mapping; never assume a flat ES span.
+    (local.set $err (i32.const 0))
+    (local.set $i (i32.const 0))
+    (loop $copy
+      (local.set $c (call $gl8 (i32.add (local.get $fd) (local.get $i))))
+      ;; A literal '?' is illegal in a filename: the A-provider uses it only
+      ;; for an unrepresentable Unicode character. DOS requires underscore
+      ;; substitution and conversion bit 0, rather than silent conversion.
+      (if (i32.and (i32.ge_u (local.get $i) (i32.const 44))
+        (i32.and (i32.lt_u (local.get $i) (i32.const 304)) (i32.eq (local.get $c) (i32.const 63))))
+        (then (local.set $c (i32.const 95)) (local.set $err (i32.const 1))))
+      (call $gs8 (i32.add (local.get $out) (local.get $i)) (local.get $c))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $copy (i32.lt_u (local.get $i) (i32.const 318))))
+    (if (i32.eq (local.get $op) (i32.const 0x714E)) (then (call $dos_set_ax (local.get $h16))))
+    (i32.store16 offset=4 (global.get $reg_base) (local.get $err))
     (i32.const 0))
 
   ;; Win95 Programmer's Guide, Long Filenames: AX=7139, DS:DX ASCIZ.
@@ -4807,7 +4945,22 @@
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
 
-    ;; Only this LFN operation is added; all other unsupported 71xx still trap.
+    ;; LFN searches own real VFS enumerators until explicit FindClose.
+    (if (i32.or (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x714E))
+      (i32.or (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x714F))
+        (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x71A1))))
+      (then
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $tmp (call $heap_alloc (i32.const 1536)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_lfn_find (local.get $tmp)))
+        (call $heap_free (local.get $tmp))
+        (if (local.get $err) (then (call $dos_set_ax (local.get $err))))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
+        (return)))
+
+    ;; Other unsupported LFN operations still trap.
     (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x7139))
       (then
         (local.set $fs_flags (call $build_eflags))
