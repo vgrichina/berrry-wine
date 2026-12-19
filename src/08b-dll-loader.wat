@@ -1262,6 +1262,7 @@
         (if (i32.eq (local.get $ordinal) (i32.const 16))  (then (return (call $lookup_api_id "recv"))))
         (if (i32.eq (local.get $ordinal) (i32.const 20))  (then (return (call $lookup_api_id "sendto"))))
         (if (i32.eq (local.get $ordinal) (i32.const 17))  (then (return (call $lookup_api_id "recvfrom"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 51))  (then (return (call $lookup_api_id "gethostbyaddr"))))
         (if (i32.eq (local.get $ordinal) (i32.const 52))  (then (return (call $lookup_api_id "gethostbyname"))))
         (if (i32.eq (local.get $ordinal) (i32.const 9))   (then (return (call $lookup_api_id "htons"))))
         ;; WS2_32 renumbered three exports relative to WSOCK32: 10 is ioctlsocket,

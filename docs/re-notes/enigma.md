@@ -1,9 +1,14 @@
 # Enigma 1.01 (SDL 1.2 + embedded Lua)
 
-App summary. The dated `enigma-*-2026102x.md` files beside this one hold the
-full investigations and their evidence. Enigma is **not registered** in
-`lib/apps.js`. Every run below is a diagnostic route on a historical module,
-not a current-main or gameplay claim.
+The original Windows distribution now reaches Tutorial / Oxyd Stones 1,
+accepts mouse control, and opens an Oxyd stone after the Winsock export repair
+described in [the December 19 investigation](enigma-first-puzzle-9096-20261219.md).
+The original packed modules and complete packaged assets were used. The perf
+entry remains UNREADY; no replay or timing result is claimed.
+
+Enigma is **not registered** in `lib/apps.js`. The sections below preserve the
+October investigations on historical diagnostic modules; they do not describe
+the new original-media route.
 
 ## Binaries and route
 
@@ -46,7 +51,7 @@ not a current-main or gameplay claim.
   longer than a 45 s response wait. Small steps of 256 batches or fewer were
   reliable. At about 20.5k batches the game was still loading assets.
 
-## Start Game click does not transition (open)
+## Historical Start Game transition failure (October)
 
 - A click at screen (344,212), batch 120833, was delivered by the host. The
   trace shows `check_input` returning WM_NCHITTEST (0x84), WM_LBUTTONDOWN

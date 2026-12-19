@@ -42856,5 +42856,20 @@
     "convention": "stdcall",
     "hash": 3598643453,
     "handler": "grGlideShamelessPlug"
+  },
+  {
+    "id": 5045,
+    "name": "gethostbyaddr",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3907152291
+  },
+  {
+    "id": 5046,
+    "name": "htonl",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2734536568,
+    "handler": "ntohl"
   }
 ]

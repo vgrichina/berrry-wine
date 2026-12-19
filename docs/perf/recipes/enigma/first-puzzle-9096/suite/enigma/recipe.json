@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "enigma",
+  "commit": "94b63f5921ac490f7d399b9f5b1cab72825930c1",
+  "limitations": [
+    "UNREADY: original packed Windows 1.01 reaches Tutorial Oxyd Stones 1, accepts marble control and opens an Oxyd stone after the owned gethostbyaddr/htonl repair on this source base.",
+    "Declared fixed work 6552..7656, branch clock, batch size 20000, identical full input.json plan used for snapshot and maintained verifier: PASS full memory/all globals in two instances/21 host parts/237767 crossings/round trip/PNG. Same plan required for future capture.",
+    "Shared disk pressure stopped the first gameplay process at 1599590400 free bytes. Unique snapshot/verifier bases leave about 18 MB above the conservative live-run guard; WARP was not attempted and required size is unknown. Obtain bounded storage headroom before recording. No replay hashes, engine/CPU receipts or performance claim."
+  ]
+}

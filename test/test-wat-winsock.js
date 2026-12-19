@@ -45,7 +45,7 @@ async function main() {
   const root = path.join(__dirname, '..');
   // Test-only lookup names need more interned strings than the shipped module.
   const wasm = compileSrcWasm((file, source) => file === '00-regions.wat'
-    ? source.replace('(region.declare $WATX_STRING_POOL (size 0x00002420)',
+    ? source.replace(/\(region\.declare \$WATX_STRING_POOL \(size 0x[0-9a-f]+\)/i,
       '(region.declare $WATX_STRING_POOL (size 0x00002800)')
     : file === '13-exports.wat' ? source + String.raw`
     (func (export "test_raw_seed") (param $local i32) (param $remote i32) (param $type i32) (result i32)
