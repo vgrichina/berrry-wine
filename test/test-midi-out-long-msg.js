@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// The old test invented a handle and required silent SysEx completion.
-// The companion lifecycle test executes the production WAT wrapper/stdcall.
+// No internal receiver on this standalone host: keep the explicit failure,
+// never falsely complete. test-midi-sysex-transport exercises the real receiver.
 const assert = require('assert/strict');
 const { createAudioHost } = require('../lib/host-audio');
 const memory = new ArrayBuffer(65536), dv = new DataView(memory);
@@ -24,4 +24,4 @@ assert.throws(() => host.midi_header(h, 1024, 1024, 2048, 64, 3),
 assert.equal(dv.getUint32(1040, true), 2, 'rejected buffer stays prepared, never falsely DONE');
 assert.equal(ctx._midiOut.pending.size, 0);
 assert.equal(host.midi_out_close(h), 0);
-console.log('PASS real MIDI handle/header ownership and explicit unsupported SysEx transport');
+console.log('PASS real MIDI handle/header ownership and no false DONE without an internal receiver');

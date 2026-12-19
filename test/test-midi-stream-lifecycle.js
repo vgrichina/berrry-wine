@@ -642,7 +642,7 @@ test('per-stream properties, malformed buffers and unsupported events never sile
   s.dv.setUint32(1032, 12, true);
   s.dv.setUint32(1112, 0x80000003, true);
   assert.throws(() => s.call('midiStreamOut', a, 1024, 64), /event unsupported/);
-  assert.throws(() => s.call('midiOutLongMsg', a, 1024, 64), /SysEx transport unsupported/);
+  assert.equal(s.call('midiOutLongMsg', a, 1024, 64), 11, 'stream bytes are not a SysEx block');
   assert.equal(s.flags(1024), 2, 'rejected data never becomes queued or done');
 });
 test('MEVT_F_CALLBACK executes the underlying event and delivers MOM_POSITIONCB before MOM_DONE', () => {

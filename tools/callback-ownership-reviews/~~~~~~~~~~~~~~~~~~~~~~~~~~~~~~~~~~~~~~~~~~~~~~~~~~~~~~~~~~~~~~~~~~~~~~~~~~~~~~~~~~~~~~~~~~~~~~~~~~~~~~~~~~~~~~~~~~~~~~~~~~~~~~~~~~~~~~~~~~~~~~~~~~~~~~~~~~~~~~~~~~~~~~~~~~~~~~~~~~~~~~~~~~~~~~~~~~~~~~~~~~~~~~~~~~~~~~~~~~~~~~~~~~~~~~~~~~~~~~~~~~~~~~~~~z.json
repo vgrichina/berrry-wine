@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "5025c92ac9e2a3678fc39d5b5d425f3cc864d66badb3223bc705d3857eacc654",
+      "sha256": "d7e181fc249a5f6b9db851fafc6029b67ebbb74be108274e87141f9a65ff686f",
+      "reason": "DemonStar8904: internal virtual midiOut SysEx transport uses the bundled production TinySynth receiver synchronously. Validate/copy the complete mapped payload before delivery; per-device owned partial bytes retire on reset/close. Header pending ownership/INQUEUE covers receiver consumption, rollback on failure never reports DONE. Successful synchronous consumption returns through the existing idempotent _midiComplete and original guest-header/registration/instance/Worker lifetime fences. No external MIDI, permission, timer, callback ABI, thread routing or scheduler change; general invocation ownership remains pending. Public literal MIDI/x86 and production Worker/browser controls are recorded in demonstar-midi-sysex-8904-20261219."
+    }
+  ]
+}
