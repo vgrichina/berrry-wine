@@ -413,3 +413,61 @@ Evidence is scratch/runs/laserage-engine-launch-9888-20261219/, including
 original.log.gz, original-native/receipt.json, child-waits, welcome-state.json,
 next-input.json, after-next-state.json, baseline-recovery.json, exact owned
 Git patches and the final preservation verification. result.json is written last.
+
+## Complete installation capacity assessment (9904, 2026-12-19)
+
+No fresh original or installed game was launched. The latest actual result
+remains 9888's ordinary Welcome-to-Choose-Destination advance, followed by
+cancellation and discarded child delta. Its 76 files/9,798,957 bytes are the
+parent extraction baseline, not a completed installation. No new caller
+obligation or emulator API defect was observed; no speculative 7160 change
+was made. This is Win98 guest API/input compatibility work only.
+
+Recomputed the incremental output from the retained CAB member tables and
+9888's live child inventory, rather than reusing the old 14 MiB reserve.
+Five engine/support paths absent from the existing destination total 762,552
+logical bytes, or 778,240 allocated bytes at the observed 4,096-byte block
+size. The 16 program members total 3,675,832 logical bytes and 3,719,168
+allocated bytes. Keeping these known additions requires 4,497,408 additional
+allocated bytes. The source-only retention envelope has 97 known paths and
+14,237,341 logical bytes, before generated files or edits. Successful guest
+cleanup may reduce that set, but has not been observed and cannot be assumed
+to admit the run. The exporter overwrites resident files in place and leaves
+old host export entries; it does not create an atomic duplicate export tree.
+
+Memory child transport adds **zero host disk bytes for its tree/delta**:
+capture, serialization, validation and merge stay in memory. A successful
+delta nevertheless adds installed files to the parent's eventual disk export.
+The compiled setup script names `Uninst.isu` and program/readme/uninstall
+shortcuts; their generated lengths, registry growth and baseline file edits
+remain unknown until execution. New directories, bounded compressed logs,
+receipts, selected captures and Git objects also need space. No exact actual
+complete peak is claimed from an unexecuted route.
+
+The explicit-path documentation commit itself requires two temporary indexes
+(`index.lock` and the path-limited `next-index`), 2 x 3,043,419 = 6,086,838
+logical bytes, rounded to 6,094,848 allocated bytes, in addition to the
+already-existing canonical index. The known export additions plus those
+temporary indexes total **10,592,256 bytes before all
+other outputs**. At the recorded source assessment, free disk was
+1,510,137,856 bytes: only 10,137,856 above the unchanged 1,500,000,000-byte
+floor. That known subtotal is already short by **454,400 bytes**. This is a
+capacity blocker, not evidence that the next ordinary Next button fails.
+No runtime guard was invoked, no admission polling or retry was started,
+and no cleanup, settings change, media/module copy or download was attempted.
+
+Retained `expected-full-file-outputs.json` and `ordinary-route.json` under
+`scratch/runs/laserage-install-first-level-9904-20261219/` describe the useful
+continuation: unchanged original SFX, CPU500000, maintained memory transport,
+prearmed in-place VFS/registry exports with the baseline recovery recipe,
+ordinary destination/Next/Finish buttons, then wait for actual normal child
+exit, both EOFs and `guardedMerge.merged=true` before parent completion.
+Only after that evidence may the genuinely installed executable be launched
+with the resulting VFS/registry and exercised with ordinary first-level mouse
+movement/firing. No snapshot was attempted without a complete output bound.
+
+Rival9896's canonical build/Git/runtime and weighted2+3 scope was respected;
+this preparation used source and closed evidence only. Foreign WIP and all
+eight UT proof paths plus maps/helpers/recovery archives were preserved.
+No workers, deployment, DESKTOP_APPS edits or remote box were used; box
+ID/state/expiry/stop receipt are null. `result.json` is written last.
