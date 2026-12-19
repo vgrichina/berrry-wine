@@ -42893,5 +42893,12 @@
     "nargs": 1,
     "convention": "cdecl",
     "hash": 2994948250
+  },
+  {
+    "id": 5050,
+    "name": "InitializeSListHead",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3534727506
   }
 ]

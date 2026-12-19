@@ -1,3 +1,10 @@
+  ;; Initialize the 8-byte x86 SLIST_HEADER (Next + two WORD metadata fields).
+  ;; VOID WINAPI: do not manufacture a result or touch guest registers except ESP.
+  (func $handle_InitializeSListHead (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $gs32 (local.get $arg0) (i32.const 0))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
   ;; MSVCR80 CRT exports use cdecl. Delegate the established Win32 behavior,
   ;; then leave the single argument for the guest caller to remove.
   (func $handle__encode_pointer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

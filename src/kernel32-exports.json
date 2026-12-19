@@ -2380,6 +2380,7 @@
     { "name": "SetHandleInformation", "api": "SetHandleInformation", "ordinal": 661 },
     { "name": "FindFirstFileExW", "api": "FindFirstFileExW", "ordinal": 662 },
     { "name": "WritePrivateProfileStructA", "api": "WritePrivateProfileStructA", "ordinal": 663 },
-    { "name": "WritePrivateProfileStructW", "api": "WritePrivateProfileStructW", "ordinal": 664 }
+    { "name": "WritePrivateProfileStructW", "api": "WritePrivateProfileStructW", "ordinal": 664 },
+    { "name": "InitializeSListHead", "api": "InitializeSListHead", "ordinal": 665 }
   ]
 }
