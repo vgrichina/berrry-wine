@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "disciples2_demo",
+  "commit": "4b8336735af88e406495da24589ffa76f36d5129",
+  "limitations": [
+    "UNREADY: authentic quest/map and ordinary movement 20/20 to 18/20 proved; northeast route remains plotted after confirmation, cause UNKNOWN. No encounter/combat consequence or normal game Quit.",
+    "No exact future plan/seed, maintained snapshot verification, complete WARP, replay or CPU/FPS measurement. Full memory exceeded disk headroom above required floor.",
+    "Sole new native 600s scope used explicit batch-size=20000/max-batches=1000000/max-seconds=580 and unchanged guest defaults; explicit harness Quit at 11915, native0/noSignal/noLeaks after 562.914 seconds."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/disciples2-corrected-gameplay-9144-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/disciples2-corrected-gameplay-9144-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
