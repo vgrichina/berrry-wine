@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "appId": "frogger_original_demo_installer",
+  "wrapper": {
+    "path": "binaries/shareware/frogger-original-demo/FROGGER.EXE",
+    "guestPath": "C:\\FROGGER.EXE",
+    "bytes": 3808256,
+    "sha256": "e86bd01c9b0a7424b07229835daab1ecae8a59eefeebed05232a8839f7e8cf8b"
+  },
+  "installedDirectory": "C:\\FrogDemo",
+  "members": [
+    {
+      "name": "Frogdemo.exe",
+      "bytes": 268800,
+      "sha256": "c6a67eee7c85e6c4cc0d21dd2a24069f249e060d778a2a6060ac255ae10e96bd"
+    },
+    {
+      "name": "frogger.dat",
+      "bytes": 851968,
+      "sha256": "321cd7ed5372834dd19a3abf8013e5145422d5bb73cf727f2d28fdd05e1056a6"
+    },
+    {
+      "name": "FROGPSX.MWD",
+      "bytes": 4069376,
+      "sha256": "22e5113e82978726233d40c9ec07ee9b23ea6760b562a1da42c330d0fc3acfdb"
+    },
+    {
+      "name": "MRD3D08R.DLL",
+      "bytes": 121384,
+      "sha256": "4044ad49d06ec6520968ebdbbff71349273ec98328678f9924abd7fdef547ad3"
+    },
+    {
+      "name": "MRD3D16R.DLL",
+      "bytes": 68608,
+      "sha256": "4ec9f5180c2b72687f5c4a3919580f8816f85140caf672ba7aedc121ad9c7674"
+    },
+    {
+      "name": "MRGLD16R.DLL",
+      "bytes": 70144,
+      "sha256": "2a7010c323dc3a9a1765f94b95cfe5cedfadce36a8383eb839c062f0b11dfa29"
+    }
+  ],
+  "expandedBytes": 5450280,
+  "source": {
+    "periodMedia": "Ultimate PC issue 6, Rapide, January 1998 coverdisc",
+    "url": "https://discmaster.textfiles.com/file/44334/Ultimate%20PC%20Issue%2006%20Cover%20Disc%20CD.iso/frogger/Frogger.exe",
+    "corroboratingUrl": "https://zone.sat.do/hotgames/file/Demos/hunt/frogger/FROGGER.EXE",
+    "comparison": "Both original wrappers were byte-identical; Apajalista ZIP equivalence remains unknown.",
+    "note": "docs/re-notes/frogger-original-demo-8696-20261218.md"
+  },
+  "recovery": [
+    "Reuse the retained authenticated wrapper read-only; verify its byte length and SHA-256 before registering its local path. This task uses a private symlink, without copying media.",
+    "On a machine without that retained wrapper, recover only the individual period-media endpoint (8 MiB cap), verify the wrapper identity, and place it at wrapper.path. No public redistribution is authorized.",
+    "7z l -slt must list exactly the six members, names and expanded total above; hash each genuine guest-installed member against this inventory. Do not mount host-extracted members instead of the installer."
+  ],
+  "launch": [
+    "Select the LOCAL original installer; read and acknowledge the genuine WinZip instructions.",
+    "Unzip to unchanged C:\\FrogDemo, acknowledge six-file success, then close WinZip normally.",
+    "Use existing Shell launchVfsExe for C:\\FrogDemo\\Frogdemo.exe with cwd C:\\FrogDemo in the same live shell session.",
+    "Keep Video Setup defaults (Glide, 640x480); its original demo button writes frogger.ini and launches frogger.dat through the ordinary child flow.",
+    "Installation is volatile within this process tree/session; no persistent installed-game registry entry is asserted.",
+    "The game menu Quit ends a round. Windows exit uses the existing titlebar close UI (WM_SYSCOMMAND/SC_CLOSE). Older wrappers ExitProcess(3) is a separate observation, not the game Quit result."
+  ]
+}

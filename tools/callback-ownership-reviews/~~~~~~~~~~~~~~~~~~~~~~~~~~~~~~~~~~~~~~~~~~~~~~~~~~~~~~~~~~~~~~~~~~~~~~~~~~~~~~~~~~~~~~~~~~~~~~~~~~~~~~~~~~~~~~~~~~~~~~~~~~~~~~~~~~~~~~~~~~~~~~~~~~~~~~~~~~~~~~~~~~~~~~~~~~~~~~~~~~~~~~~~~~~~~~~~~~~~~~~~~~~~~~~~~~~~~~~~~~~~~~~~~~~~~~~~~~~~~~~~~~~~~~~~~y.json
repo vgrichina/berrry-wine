@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ba7377bdaf9417420c2b3f0e4a9370d5c405648c44ab5915e178ac70cde771fd",
+      "sha256": "bfd839b37c96e7e8a88d772a2b213aa6990accdda95a1e31410462404963a383",
+      "reason": "Frogger original demo LOCAL installer registration only: static selector row and APPS data for the unmodified six-member WinZip wrapper. spawnProcesses enables existing ordinary child lifecycle. No callback implementation, guest context, ownership, INI/registry seed, clock, renderer, public desktop or persistent installation change. Anchored to current published predecessor per docs/agent-workflow.md (221e3cb0b)."
+    }
+  ]
+}
