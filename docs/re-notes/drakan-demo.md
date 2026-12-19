@@ -1,5 +1,11 @@
 # Drakan: Order of the Flame demo (Surreal / Psygnosis 1999)
 
+Current result (2026-12-19): [original loading failure, task 9152](drakan-current-world-9152-20261219.md).
+The recovered 62-file cabinet payload reaches New Game → Normal → Loading,
+then calls through NULL at batch 15,522. World/action/normal Quit remain
+unproved. The historical 64-path registered closure is incomplete; the tested
+explicit VFS/first-run UI route is distinct from registered-app acceptance.
+
 Registry id `drakan_demo`. Riot Engine, Direct3D 6 (DX6 HAL through D3DIM),
 DirectInput keyboard and mouse, DirectSound. Fixture:
 `test/binaries/win98-games-a-d/DrakanOrderOfTheFlameDemoD3D` (InstallShield 5

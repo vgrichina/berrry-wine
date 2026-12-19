@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "drakan_demo",
+  "commit": "ca85e9882fd6a34b8e1690e1655a1996d0ca626f",
+  "limitations": [
+    "UNREADY: original New Game/Normal/Loading only; NULL indirect call at batch15522, previous EIP00439c85 and return00439c93. No world/player consequence/normal Quit; cause UNKNOWN.",
+    "62 original cabinet assets verified. Historical64-path registered closure incomplete; 2GiB manifest guard preserved/refused. Distinct explicit VFS route at original guest paths with genuine first-run options, no configuration seeds.",
+    "No exact future plan/seed, maintained snapshot verification, complete WARP, replay, CPU or FPS. Full memory exceeded headroom. Sole600s native scope cancelled after fault; native0/no signal/no leaks is not game Quit. No second original."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/drakan-current-world-9152-20261219/watx-facts.json",
+      "sha256": "b3cada0453ce651bc4d7f625424db4f74ff45110e8f3d952935c1f6fc947f337"
+    },
+    "module": {
+      "path": "scratch/runs/drakan-current-world-9152-20261219/wine-assembly.wasm",
+      "sha256": "90891bc0609bac33acb4b7fe6189310f0e302a06f5470d47ea456a6d46919cf0"
+    }
+  }
+}
