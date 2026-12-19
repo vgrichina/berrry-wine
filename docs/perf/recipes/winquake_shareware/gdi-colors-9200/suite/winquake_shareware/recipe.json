@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "54051ac7cd93605787b6fbb5fc2f8e1ee6927e3e",
+  "limitations": [
+    "UNREADY rendering: canonical original documented -dibonly reaches START, movement, shells25to23, normal Quit/native0 but colored artifacts remain. Default SciTech READ32 shared-heap failure is separate and unchanged.",
+    "Final candidate scope HARNESS-ERROR: read-only region diagnostic used wrong property; driver SIGTERM; native0 without ExitProcess is not guest Quit. Two authorized original scopes closed; no third run.",
+    "No retained runtime fix. Authored DIB-to32bpp controls PASS4144; candidate NUMRESERVED RED/GREEN/build PASS but original never queried106 and colors persisted, so candidate removed. Cross-DC system palette usage authored control RED [2,1] vs expected[2,2]; original causality unproved.",
+    "Original same PAK SHA256 35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af and original9-member WinQuake closure unchanged; no media download/copies/patch/sourceport.",
+    "UNREADY performance: no admitted full-memory/globals/host snapshot plus complete WARP, no equivalence, CPU or FPS. Full future bounded input/snapshot/WARP plan in README; commands do not authorize a new original scope."
+  ],
+  "buildProvenance": {
+    "facts": {
+      "path": "scratch/runs/winquake-gdi-colors-9200-20261219/canonical-facts.json",
+      "sha256": "df11f98a8584477073fd1577f0be643c3448c5e2196695fb1eb4924cfa8d6df9"
+    },
+    "module": {
+      "path": "scratch/runs/winquake-gdi-colors-9200-20261219/canonical.wasm",
+      "sha256": "914ddd74137bfd979ad406de214ab170bd9539ecf5be7b4c431bc20a6d52e642"
+    }
+  }
+}
