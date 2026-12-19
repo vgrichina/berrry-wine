@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "settlers3_demo",
+  "commit": "8a3753eaac7c5d6b567f977e335385702aee1111",
+  "limitations": [
+    "UNREADY: browser startup disk guard before navigation completed/launchApp/installer/guest/Worker/input. Originals0; no order, consequence, ordinary Quit or screenshot.",
+    "Admission30MB reserve insufficient transientChrome; diskMinimum1495662592 below1.5GB, cleanup restoresfloor. Native1/noLeaks ChromeSIGKILL/profileRemoved/watchdogclosed/allPIDsabsent/locksfree.",
+    "Original81/archive/current163compiler/module5289 match, foreignWIP unchanged. No repair/restart/snapshot/verify/WARP/replay/CPU/FPS or runnable recipe.",
+    "Evidence scratch/runs/settlers3-owned-order-9400-20261219; box id/state/expiry/stopReceipt null.",
+    "Whole-task tooling correction actual-launcher controls pass: fresh admission1.65GB/guard1.51GB. Safe cleanup9408 cannot supplyheadroom; distinct initial scope UNLAUNCHED, initialoriginalunused."
+  ]
+}
