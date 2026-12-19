@@ -448,7 +448,7 @@ exactly the reported initializer address. RVA `0xbe50` belongs to the
 pixel-blending inner loop, with column advancement at `0xbf0c` and row
 advancement at `0xbf1c`; it is not itself a blocking Win32 API call.
 
-The native `load_dll` currently treats every nonzero PE entry as DllMain,
+Before this repair, native `load_dll` treated every nonzero PE entry as DllMain,
 regardless of IMAGE_FILE_DLL. LoadLibrary executable-image mappings must
 leave imports unresolved and never invoke the process entry as a DLL callback
 ([Microsoft LoadLibraryExA reference](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa)).
@@ -489,5 +489,45 @@ neighbors also pass on both modules (14 focused invocations total). The new
 first attempt stopped precompile on this task's review-file ordering, corrected
 by using the documented dated filename. Published inputs/foreign WIP and held
 proof paths are checked separately; no unrelated WIP enters the build.
-Fresh original continuation is pending publication below; these fixture results
-alone do not establish installation or gameplay.
+Code published as77266e72d with strict pull/push main, explicit eight own paths.
+The compiled normal-module diff changes only $load_dll, 1175 to1201 bytes;
+module SHA-256 b938bed6981130c596eeb1f64f31871d50761cc424a36e8d792d79cff36d2ff1
+(compat213acfa07e13fff0ab9d473e8cb8715921884efce19ef82a5bb31d02483863b4).
+Full build minimum free1,525,305,344 bytes. Foreign source, including Sam FPU,
+Spelunky/uop and host WIP, was excluded by the existing pinned-Git source-reader
+method; all163 source-input hashes match the published base plus this own08b.
+
+Fresh original19857 used that published module and the unchanged original
+installer, same wizard clicks, original61-path writable baseline and prearmed
+saveVFS/registry destinations, 20-million-batch/600-second bounds,
+native610/630 watchdog and emu1/build locks. It passed Installing and mapped
+Rival Ball.exe at0xa95000 with entry0. There are no EXE initializer slices,
+no64-resume rejection and no DLL-initializer failure. The true oleaut32/Games
+DLL callbacks returned EAX1; unneeded EXE static dependencies were not loaded.
+Guest execution resumed inside Games.dll (base0xa86000) and reached the next
+precise blocker: unimplemented _CxxThrowException at EIP0xa8dc04, return
+0xa8bccd, TID1; EBX0xa95000 contains the mapped EXE handle. This establishes
+actual LoadLibrary/installer advance past the former false initializer, not
+successful installation, first board, player input or guest Quit.
+
+The Thread1 fatal left the CLI alive. The polling controller did not itself
+recognize that guest-thread failure; it was stopped as soon as the retained
+log identified it, then the native supervisor received SIGTERM. No endpoint
+was contacted after that observation. Both pipes reached EOF, no log cap or
+disk trigger; native/host exit0 is the signal-driven cleanup/export result,
+not guest success. The prearmed ordinary shutdown exported97 VFS files,
+41,365,430 bytes, and82 registry entries/17,924 bytes to the existing
+publisher destinations. Relative to the61-path baseline,37 paths were added,
+the installer temp file windows/temp/nsq2.tmp and registry changed, and the
+other59 old paths retain their bytes. Export mtimes refreshed. This is a
+retained failed-install state, not an installed-game closure. No extra asset
+copies or downloads were made. Recover files by rerunning the retained
+publisher with the recorded command; exact output hashes are in final-generation.json.
+
+After closure, all26 preexisting foreign WIP files and all eight UT proof
+paths plus four held maps/private helpers retain their initial hashes and
+protected inode/link/size/mtime records. All owned processes/endpoints/locks
+are closed. No Wine oracle, guest patch, limit increase, settings change,
+workers, deployment, external boxes or new custody framework were used.
+Box ID/state/expiry/stop receipt are all null. Final own-note publication,
+Telegram receipt, ownership release and result.json close this single task.
