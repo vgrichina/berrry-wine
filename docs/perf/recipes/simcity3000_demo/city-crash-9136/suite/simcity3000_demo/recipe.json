@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "simcity3000_demo",
+  "commit": "68b435437502bab78424a7bf9728068b3c232c78",
+  "limitations": [
+    "UNREADY: original paid visible building and treasury50000->49400 pass; normal Quit and causal callback repair unproved.",
+    "Single finite600s original closed by incoming SIGTERM at207.5s, senderUNKNOWN, no deadline/disk trigger, native0/noLeaks. No original abnormal callback before external closure.",
+    "Healthy same-invocation adapter RET consumed01297056. Observer controls retain thrown error/ring on main and realWorker; normal nestedDllMain zero mislabeled first-failure artifact and unrelatedfree main-cap saturation explicitly retained.",
+    "No defect baselineFAIL/fixedPASS, behavior change or second original. First blocker needs uninterrupted authorized scope; no guessed Win98 cancellation contract.",
+    "Future: earned bounded gameplay snapshot plus maintained same-COMPLETE-future-plan verification; after causal repair capture complete all-effects WARP with real END and verify replay before CPU measurement.",
+    "No WASNAP/WARP/runnable benchmark/CPU/FPS; box ID/state/expiry/stopReceipt null. Evidence scratch/runs/sc3000-city-crash-9136-20261219; docs/re-notes/sc3000-city-crash-9136-20261219.md"
+  ]
+}
