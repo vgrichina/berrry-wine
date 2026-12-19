@@ -370,6 +370,103 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
+
+  ;; Native Win98 fixture: uppercase hex bytes followed by the low byte of
+  ;; their additive checksum (test/fixtures/win98-profile-struct). Names and
+  ;; disk encoding/path/case/deletion use the existing INI setter transport.
+  (func $profile_struct_hex (param $n i32) (result i32)
+    (i32.add (local.get $n) (select (i32.const 48) (i32.const 55)
+      (i32.lt_u (local.get $n) (i32.const 10)))))
+
+  (func $ini_write_struct (param $app i32) (param $key i32) (param $data i32)
+      (param $size i32) (param $file i32) (param $wide i32) (result i32)
+    (local $buffer i32) (local $chars i32) (local $i i32) (local $value i32)
+    (local $sum i32) (local $result i32) (local $epoch i32) (local $at i32)
+    (local $default_file i32)
+    ;; A NULL section flushes the synchronous, write-through transport. There
+    ;; is no deferred file data; the documented flush result is FALSE.
+    (if (i32.eqz (local.get $app)) (then (return (i32.const 0))))
+    ;; NULL key deletes a section; NULL data deletes a key. Neither consumes
+    ;; the ignored structure size or any bytes behind the data argument.
+    (if (i32.and (i32.ne (local.get $key) (i32.const 0))
+                 (i32.ne (local.get $data) (i32.const 0)))
+      (then
+        ;; Bound doubled encoding plus checksum/NUL before allocating. W has
+        ;; the same binary input, with UTF-16 only for the temporary text.
+        (if (i32.gt_u (local.get $size) (i32.const 0x07fffffe))
+          (then (return (i32.const 0))))
+        (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $data))
+              (i64.extend_i32_u (local.get $size))) (i64.const 4294967296))
+          (then (return (i32.const 0))))
+        (local.set $chars (i32.add (i32.shl (local.get $size) (i32.const 1)) (i32.const 3)))
+        (local.set $buffer (call $heap_alloc (i32.shl (local.get $chars) (local.get $wide))))
+        (if (i32.eqz (local.get $buffer)) (then (return (i32.const 0))))
+        (local.set $epoch (global.get $fault_sync_epoch))
+        (loop $encode
+          (if (i32.eq (local.get $i) (local.get $size))
+            (then (local.set $value (i32.and (local.get $sum) (i32.const 255))))
+            (else
+              ;; Byte-authority reads cover shared and nonaffine mappings.
+              (local.set $value (call $gl8 (i32.add (local.get $data) (local.get $i))))
+              (if (i32.ne (global.get $fault_sync_epoch) (local.get $epoch))
+                (then (call $heap_free (local.get $buffer)) (return (i32.const 0))))
+              (local.set $sum (i32.add (local.get $sum) (local.get $value)))))
+          (local.set $at (i32.add (local.get $buffer)
+            (i32.shl (i32.shl (local.get $i) (i32.const 1)) (local.get $wide))))
+          (if (local.get $wide)
+            (then
+              (call $gs16 (local.get $at) (call $profile_struct_hex (i32.shr_u (local.get $value) (i32.const 4))))
+              (call $gs16 (i32.add (local.get $at) (i32.const 2))
+                (call $profile_struct_hex (i32.and (local.get $value) (i32.const 15)))))
+            (else
+              (call $gs8 (local.get $at) (call $profile_struct_hex (i32.shr_u (local.get $value) (i32.const 4))))
+              (call $gs8 (i32.add (local.get $at) (i32.const 1))
+                (call $profile_struct_hex (i32.and (local.get $value) (i32.const 15))))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $encode (i32.le_u (local.get $i) (local.get $size))))
+        (local.set $at (i32.add (local.get $buffer)
+          (i32.shl (i32.sub (local.get $chars) (i32.const 1)) (local.get $wide))))
+        (if (local.get $wide)
+          (then (call $gs16 (local.get $at) (i32.const 0)))
+          (else (call $gs8 (local.get $at) (i32.const 0))))))
+    ;; NULL filename means win.ini in Windows. Stage its spelling in the
+    ;; same guest string encoding as the caller, including for deletion.
+    (if (i32.eqz (local.get $file))
+      (then
+        (local.set $default_file (call $heap_alloc (i32.const 16)))
+        (if (i32.eqz (local.get $default_file))
+          (then
+            (if (local.get $buffer) (then (call $heap_free (local.get $buffer))))
+            (return (i32.const 0))))
+        (local.set $i (i32.const 0))
+        (loop $filename
+          (local.set $value (i32.load8_u (i32.add (global.get $win_ini_name_ptr) (local.get $i))))
+          (local.set $at (i32.add (local.get $default_file) (i32.shl (local.get $i) (local.get $wide))))
+          (if (local.get $wide)
+            (then (call $gs16 (local.get $at) (local.get $value)))
+            (else (call $gs8 (local.get $at) (local.get $value))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $filename (i32.lt_u (local.get $i) (i32.const 8))))
+        (local.set $file (local.get $default_file))))
+    (local.set $result (call $host_ini_write_string (local.get $app) (local.get $key)
+      (local.get $buffer) (local.get $file)
+      (i32.or (i32.or (local.get $wide) (i32.const 10)) (i32.shl (local.get $chars) (i32.const 4)))))
+    (if (local.get $default_file) (then (call $heap_free (local.get $default_file))))
+    (if (local.get $buffer) (then (call $heap_free (local.get $buffer))))
+    ;; Struct transport returns a Win32 error, like ini_write_section.
+    (if (local.get $result) (then (global.set $last_error (local.get $result))))
+    (i32.eqz (local.get $result)))
+
+  (func $handle_WritePrivateProfileStructA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base) (call $ini_write_struct
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+
+  (func $handle_WritePrivateProfileStructW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base) (call $ini_write_struct
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+
   ;; 917: CoCreateGuid(pguid) — 1 arg stdcall
   ;; Write a deterministic GUID based on a counter, return S_OK
   (func $handle_CoCreateGuid (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

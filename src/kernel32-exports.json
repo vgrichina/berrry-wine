@@ -2378,6 +2378,8 @@
     { "name": "OpenSemaphoreW", "api": "OpenSemaphoreW", "ordinal": 659 },
     { "name": "GetHandleInformation", "api": "GetHandleInformation", "ordinal": 660 },
     { "name": "SetHandleInformation", "api": "SetHandleInformation", "ordinal": 661 },
-    { "name": "FindFirstFileExW", "api": "FindFirstFileExW", "ordinal": 662 }
+    { "name": "FindFirstFileExW", "api": "FindFirstFileExW", "ordinal": 662 },
+    { "name": "WritePrivateProfileStructA", "api": "WritePrivateProfileStructA", "ordinal": 663 },
+    { "name": "WritePrivateProfileStructW", "api": "WritePrivateProfileStructW", "ordinal": 664 }
   ]
 }

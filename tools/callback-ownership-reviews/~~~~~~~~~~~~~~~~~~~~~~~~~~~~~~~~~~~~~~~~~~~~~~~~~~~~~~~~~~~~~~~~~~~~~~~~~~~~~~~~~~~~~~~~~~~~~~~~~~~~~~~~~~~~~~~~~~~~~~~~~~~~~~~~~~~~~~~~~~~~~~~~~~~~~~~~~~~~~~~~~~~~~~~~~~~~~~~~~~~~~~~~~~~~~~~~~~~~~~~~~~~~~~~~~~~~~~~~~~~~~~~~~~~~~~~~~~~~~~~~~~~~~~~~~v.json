@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "820553247cfe2e6f24129d860fa71bbd694294f3a7e5539f0bb400df86b1c872",
+      "sha256": "51cd606844d967d5939c2d8796634295e7ce72b41a5cf0c9f4d3717f606cfca9",
+      "reason": "The existing synchronous INI string writer accepts an exact bounded encoded-text capacity only in the new struct mode. It reads bytes from the same owning guest capability and writes through the same VFS transport. Other string modes, callbacks, retained state, routing and lifetimes are unchanged. Struct mode returns the existing file-writer error code; ordinary setter BOOL results remain unchanged."
+    }
+  ]
+}

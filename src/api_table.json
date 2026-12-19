@@ -42827,5 +42827,19 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 4084317733
+  },
+  {
+    "id": 5041,
+    "name": "WritePrivateProfileStructA",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1283546688
+  },
+  {
+    "id": 5042,
+    "name": "WritePrivateProfileStructW",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1652654306
   }
 ]
