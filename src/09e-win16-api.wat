@@ -4347,8 +4347,8 @@
   ;; DOS filesystem services use private scratch, never the caller's DTA or
   ;; stack. Offsets: input 0, full path 272, work path 544, FIND_DATA 816,
   ;; cwd 1152. All host output addresses are guest addresses, input is linear.
-  ;; RBIL INT21/AH=3A and AX=7160/CL=2. The VFS has no generated short-name
-  ;; namespace: CL=0/1 must still fail fast, not use GetShortPathName's copy.
+  ;; RBIL INT21/AH=3A and AX=7160/CL=1/2. Generated short aliases remain
+  ;; unsupported; never use GetShortPathName's unvalidated identity copy.
   (func $win16_dos_fs_span (param $sel i32) (param $off i32) (param $n i32) (result i32)
     (local $index i32) (local $limit i32)
     ;; Invalid protected-mode pointers are programming errors, not DOS path
@@ -4738,7 +4738,7 @@
     (select (i32.const 0) (i32.const 5)
       (call $remove_directory_input (local.get $p) (i32.const 0))))
 
-  (func $win16_dos_long_path (param $s i32) (result i32)
+  (func $win16_dos_canonical_path (param $s i32) (param $short i32) (result i32)
     (local $p i32) (local $fd i32) (local $n i32) (local $i i32)
     (local $start i32) (local $c i32) (local $h i32) (local $j i32) (local $err i32)
     (local.set $err (call $win16_dos_fs_path (local.get $s)
@@ -4746,6 +4746,18 @@
     (if (local.get $err) (then (return (local.get $err))))
     (if (i32.and (i32.eq (call $gl8 (i32.add (local.get $s) (i32.const 1))) (i32.const 58))
       (i32.eqz (call $gl8 (i32.add (local.get $s) (i32.const 2))))) (then (return (i32.const 2))))
+    ;; DOS has per-drive cwd state. Only the current drive's relative form
+    ;; is implemented; do not silently substitute another drive's root.
+    (if (i32.and (local.get $short)
+      (i32.and (i32.eq (call $gl8 (i32.add (local.get $s) (i32.const 1))) (i32.const 58))
+        (i32.and (i32.ne (call $gl8 (i32.add (local.get $s) (i32.const 2))) (i32.const 92))
+          (i32.ne (call $gl8 (i32.add (local.get $s) (i32.const 2))) (i32.const 47))))) (then
+      (call $gs16 (i32.add (local.get $s) (i32.const 544)) (i32.const 46))
+      (drop (call $host_fs_get_full_path_name (call $g2w (i32.add (local.get $s) (i32.const 544)))
+        (i32.const 261) (i32.add (local.get $s) (i32.const 1152)) (i32.const 0) (i32.const 0)))
+      (if (i32.ne (call $tolower (call $gl8 (local.get $s)))
+        (call $tolower (call $gl8 (i32.add (local.get $s) (i32.const 1152)))))
+        (then (return (i32.const -1))))))
     (local.set $p (i32.add (local.get $s) (i32.const 272)))
     (local.set $fd (i32.add (local.get $s) (i32.const 816)))
     (local.set $n (call $strlen (call $g2w (local.get $p))))
@@ -4760,9 +4772,10 @@
         (local.set $h (call $host_fs_find_first_file (call $g2w (local.get $p)) (local.get $fd) (i32.const 0)))
         (call $gs8 (i32.add (local.get $p) (local.get $i)) (local.get $c))
         (if (i32.eq (local.get $h) (i32.const -1)) (then
-          ;; The VFS has no short aliases. Missing final names (which need
-          ;; native clarification) and unresolved alias spellings stay explicit
-          ;; unsupported, rather than inventing names or native error codes.
+          ;; CL2 retains its unresolved missing-final/alias refusal. CL1
+          ;; validates existence (Win95 Programmer's Guide pp526-527) and
+          ;; reports DOS2 for a component absent from this VFS namespace.
+          (if (local.get $short) (then (return (i32.const 2))))
           (if (i32.eqz (local.get $c)) (then (return (i32.const -1))))
           (local.set $j (i32.const 3))
           (loop $alias
@@ -4775,6 +4788,11 @@
         (if (i32.and (i32.ne (local.get $c) (i32.const 0))
           (i32.eqz (i32.and (call $gl32 (local.get $fd)) (i32.const 16))))
           (then (return (i32.const 2))))
+        ;; No alias is invented. Existing literal DOS names (including '~')
+        ;; retain identity; long components require a real alias namespace.
+        (if (local.get $short) (then
+          (if (i32.eqz (call $win16_dos_is_83 (i32.add (local.get $p) (local.get $start))
+            (i32.sub (local.get $i) (local.get $start)))) (then (return (i32.const -1))))))
         (local.set $j (i32.const 0))
         (loop $name
           (local.set $h (call $gl8 (i32.add (local.get $fd) (i32.add (i32.const 44) (local.get $j)))))
@@ -4782,6 +4800,12 @@
             (then (if (local.get $h) (then (return (i32.const -1)))))
             (else
               (if (i32.eqz (local.get $h)) (then (return (i32.const -1))))
+              (if (local.get $short) (then
+                (if (i32.ne (call $tolower (local.get $h))
+                  (call $tolower (call $gl8 (i32.add (local.get $p) (i32.add (local.get $start) (local.get $j))))))
+                  (then (return (i32.const -1))))
+                (if (i32.and (i32.ge_u (local.get $h) (i32.const 97)) (i32.le_u (local.get $h) (i32.const 122)))
+                  (then (local.set $h (i32.sub (local.get $h) (i32.const 32)))))))
               (call $gs8 (i32.add (local.get $p) (i32.add (local.get $start) (local.get $j))) (local.get $h))
               (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $name))))
         (local.set $start (i32.add (local.get $i) (i32.const 1)))))
@@ -5092,19 +5116,21 @@
           (i32.ne (local.get $err) (i32.const 0))))
         (return)))
 
-    ;; Empty-directory removal and the supported LFN long-name query. AX is
+    ;; Empty-directory removal and supported LFN canonical-name queries. AX is
     ;; destroyed on success; preserve its high half and all other registers.
-    ;; Other 71xx calls and CL=0/1 retain the unsupported-service trap below.
+    ;; Other 71xx calls and CL=0 retain the unsupported-service trap below.
     (if (i32.or (i32.eq (local.get $ah) (i32.const 0x3A))
       (i32.and (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x7160))
-        (i32.eq (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0x7FFF)) (i32.const 2))))
+        (i32.or (i32.eq (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0x7FFF)) (i32.const 2))
+          (i32.eq (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0x7FFF)) (i32.const 1)))))
       (then
         (local.set $fs_flags (call $build_eflags))
         (local.set $tmp (call $heap_alloc (i32.const 1536)))
         (if (i32.eqz (local.get $tmp)) (then (unreachable)))
         (local.set $n (if (result i32) (i32.eq (local.get $ah) (i32.const 0x3A))
           (then (call $win16_dos_rmdir (local.get $tmp)))
-          (else (call $win16_dos_long_path (local.get $tmp)))))
+          (else (call $win16_dos_canonical_path (local.get $tmp)
+            (i32.eq (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 255)) (i32.const 1))))))
         (call $heap_free (local.get $tmp))
         (if (i32.ne (local.get $n) (i32.const -1)) (then
           (call $dos_set_ax (local.get $n))
@@ -20843,3 +20869,33 @@
                            (call $win16_handle_next_get)))
       (then (return (i32.const -1))))
     (call $win16_fh32 (local.get $h16)))
+
+  ;; ASCII subset of FAT's DOS 8.3 component syntax. OEM/DBCS conversion and
+  ;; generated aliases need their own namespace contract, not truncation.
+  (func $win16_dos_is_83 (param $p i32) (param $n i32) (result i32)
+    (local $i i32) (local $c i32) (local $stem i32) (local $ext i32) (local $dot i32)
+    (if (i32.eqz (local.get $n)) (then (return (i32.const 0))))
+    (loop $chars
+      (local.set $c (call $gl8 (i32.add (local.get $p) (local.get $i))))
+      (if (i32.eq (local.get $c) (i32.const 46))
+        (then
+          (if (i32.or (local.get $dot) (i32.eqz (local.get $stem))) (then (return (i32.const 0))))
+          (local.set $dot (i32.const 1)))
+        (else
+          (if (i32.eqz (i32.or
+            (i32.and (i32.ge_u (local.get $c) (i32.const 48)) (i32.le_u (local.get $c) (i32.const 57)))
+            (i32.or (i32.and (i32.ge_u (local.get $c) (i32.const 64)) (i32.le_u (local.get $c) (i32.const 90)))
+            (i32.or (i32.and (i32.ge_u (local.get $c) (i32.const 94)) (i32.le_u (local.get $c) (i32.const 123)))
+            (i32.or (i32.eq (local.get $c) (i32.const 33))
+            (i32.or (i32.and (i32.ge_u (local.get $c) (i32.const 35)) (i32.le_u (local.get $c) (i32.const 41)))
+            (i32.or (i32.eq (local.get $c) (i32.const 45))
+              (i32.and (i32.ge_u (local.get $c) (i32.const 125)) (i32.le_u (local.get $c) (i32.const 126))))))))))
+            (then (return (i32.const 0))))
+          (if (local.get $dot)
+            (then (local.set $ext (i32.add (local.get $ext) (i32.const 1))))
+            (else (local.set $stem (i32.add (local.get $stem) (i32.const 1)))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $chars (i32.lt_u (local.get $i) (local.get $n))))
+    (i32.and (i32.le_u (local.get $stem) (i32.const 8))
+      (i32.and (i32.le_u (local.get $ext) (i32.const 3))
+        (i32.or (i32.eqz (local.get $dot)) (i32.ne (local.get $ext) (i32.const 0))))))

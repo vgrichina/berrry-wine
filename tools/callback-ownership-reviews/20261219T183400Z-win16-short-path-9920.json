@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "74ba93bf83f3351dae89d58cf58e8887c7f7670f1ac67ea6891a7518f462206c",
+      "sha256": "fdd7dcd4c88ff7e3b5bb7c02135c5d0987c2c054b48ddb8f8c51a5f222150c92",
+      "reason": "9920 admits DOS7160 CL1/CH00 or80 through the synchronous bounded segmented canonical-path adapter. Real VFS enumeration validates every component and directory parent; legal existing ASCII DOS8.3 components are uppercased, without guessing generated aliases or using the Win32 identity-copy provider. Missing components report DOS2 and malformed paths DOS3; unsupported alias generation, UNC, other-drive relative cwd and pointer spans remain explicit refusal. Private scratch and enumerators are retired before return, no callback/yield/import change or escaping guest span. AX/CF only are outputs and full destination is preflighted before authority writes. Authored INT21/KERNEL102 calls test case/cwd/dots/existence/overlap/segmented bounds and register/flags/stack/error guards."
+    }
+  ]
+}

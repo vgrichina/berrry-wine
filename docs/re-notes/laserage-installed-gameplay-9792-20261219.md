@@ -471,3 +471,69 @@ this preparation used source and closed evidence only. Foreign WIP and all
 eight UT proof paths plus maps/helpers/recovery archives were preserved.
 No workers, deployment, DESKTOP_APPS edits or remote box were used; box
 ID/state/expiry/stop receipt are null. `result.json` is written last.
+
+
+## DOS short-path ABI repair (9920, 2026-12-19)
+
+Implemented the validated existing-ASCII-8.3 portion of AX=7160h/CL=1,
+CH=00h/80h, through the real DOS INT21 and relocated KERNEL.102 DOS3Call
+adapter. This is Windows 98 guest filesystem/API compatibility work only;
+no Wine reference, guest patch, path rewrite or security objective.
+
+The primary [Windows 95 Programmer's Guide, pp526–527](https://www.bitsavers.org/pdf/microsoft/windows_95/Programmers_Guide_to_Microsoft_Windows_95_1995.pdf#page=545)
+specifies DS:SI ASCIZ source, ES:DI destination with capacity for 260 characters,
+full short names for every directory component, dot/parent expansion, path
+validation, CF and AX results, and CH00/80 SUBST selection. Indexed primary
+pages were read; direct PDF open failed and is not claimed as a successful
+PDF inspection. [RBIL](https://www.cs.cmu.edu/~ralf/files.html)'s
+[7160/CL1 entry](https://thelp.zdrojak.dev/?file=Norton+Guides%2Frbint.json.gz&topic=2760002)
+documents uppercase output, error2 for invalid components/drive-only input,
+error3 for malformed paths/invalid drives, and unchanged output on errors.
+
+The current VFS has no generated long/short-alias namespace. Its Win32 short
+path provider copies its input, so it is deliberately not reused. The adapter
+validates each component through real VFS enumeration and parent attributes,
+accepts existing literal DOS 8.3 names (including literal tilde names), and
+returns their uppercase absolute form. Missing components and file-as-parent
+return2; malformed/empty paths and invalid drives return3. Cwd-relative,
+current-drive-relative, root-relative and absolute mounted-drive paths use
+the existing normalization. Other-drive-relative cwd, generated aliases,
+long components requiring aliases, OEM/DBCS conversion and UNC remain explicit
+unsupported cases. No alias is guessed, generated, or silently rewritten.
+CH00/80 are equivalent because SUBST creation itself is unimplemented.
+
+Input is captured before output; the entire output span is preflighted before
+writing through guest authority. Source/destination overlap is supported.
+Only AX/CF change; other flags/registers/segments and the Pascal stack survive.
+Synchronous private scratch and real search handles are retired before return.
+The existing CL2 path behavior is retained. Five unchanged GDI union anchors
+move by26 lines, and the changed dispatch producer has an anchored review.
+
+The retained actual cleanup stop remains batch105346/EIP00104144,
+DS:SI001F:0498, ES:DI001F:3DD0, return0010415A after child cleanup. The old log
+does not retain the input bytes at DS:0498. The new authored public-call test
+reproduces that service/register-offset form with a labeled temporary-directory
+parent control; it does not claim to reconstruct missing original bytes.
+Published baseline traps at CL1; each new normal/compatibility module passes
+68 authored short-path calls plus all eight neighboring DOS/LFN regressions.
+The new test is discovered in the unit tier and the required locked full build
+passes. The first build exposed an off-by-one GDI attribution anchor, corrected
+before the passing build; an overlong authored tilde name was also corrected
+rather than weakening the 8.3 check.
+
+This API repair does not explain or fix initialization error112. That earlier
+splash deadline is already resolved by CPU500000; ShellExecute publication
+3c7516075 subsequently reaches the actual PE wizard. The latest original result
+remains9888's Welcome-to-Choose-Destination advance, followed by cancellation
+and discarded child delta. No fresh original run, complete installation,
+installed-game closure or gameplay is claimed here. The complete original
+output peak remains unknown, so no original execution/export was admitted.
+
+Evidence: scratch/runs/win16-short-path-9920-20261219/. The build uses published
+Git plus owned files only, with all163 compiler inputs checked. All12 protected
+UT paths/maps/helpers and27 foreign tracked edits, including Rival9872/9896's
+uncommitted note, remain byte-identical. Storage9912's recovered facts and
+restore material are outside this task's edits. No module/assets copies,
+downloads, workers, deployment, settings changes, resource queue or remote box;
+box ID/state/expiry/stop receipt are null. The exact six-path publication and
+strict SSH pull/push receipt are recorded in publication.json in the run.

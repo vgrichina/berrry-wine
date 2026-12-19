@@ -100,7 +100,7 @@ async function main() {
     { path: 'C:\\MIXEDD~1\\mixed.txt', unsupported: true },
     { path: '\\\\server\\share\\one.dat', unsupported: true },
     { path: 'C:\\SHORT83\\ONE.DAT', cx: 0, unsupported: true },
-    { path: 'C:\\SHORT83\\ONE.DAT', cx: 1, unsupported: true },
+    { path: 'C:\\SHORT83\\ONE.DAT', cx: 1, want: 'C:\\SHORT83\\ONE.DAT' },
     { path: 'C:\\SHORT83\\ONE.DAT', cx: 3, unsupported: true },
     { path: 'C:\\SHORT83\\ONE.DAT', cx: 0x1002, unsupported: true },
     { path: 'C:\\SHORT83\\ONE.DAT', service: 0x7161, unsupported: true },
