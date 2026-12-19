@@ -335,6 +335,37 @@ Worker mode now uses the 100k default (`resolveRunSlice`). Per-frame
 breakdown for Q3 and Q2:
 [quake3-quake2-webgl-frame-breakdown-20261211.md](quake3-quake2-webgl-frame-breakdown-20261211.md).
 
+### Frame rate in real play, and the bot-join freeze (2026-12-18)
+
+The 64.7 presents/s recorded on 2026-12-12 is not a gameplay number. That
+route (`q3-browser.cjs`, `+spmap q3dm1`) holds W and turns, so it spends most
+of its time against a wall or dead. The rate follows the scene: one run gave
+63/s at 620 triangles per frame and 54/s at 1,750. `play-ns.cjs` in the run
+below roams, strafes, fires and backs away from walls on q3dm7 with
+`bot_minplayers 4`, and logs each second with its triangle count. M1 laptop,
+Chrome, WebGL, Threads, host load 7-38, so compare shapes, not small gaps:
+
+| 30 s of play | avg | p10 | seconds under 20/s (their rates) |
+|---|---|---|---|
+| before, clean run | 52.7 | 31.9 | 3 (3, 2, 14) |
+| after, clean runs | 62.2 / 50.7 | 34.9 / 26.9 | 1 (11) / 2 (13, 17) |
+| before, guest profiled | 35.8 | 3 | 5 (3, 2, 14, 4, 1) |
+| after, guest profiled | 38.1 | 11.9 | 5 (8, 19, 0, 12, 17) |
+
+The freezes come about 11 s apart, when a bot joins. Each console line the
+game logs goes to the EDIT in its hidden "Quake 3 Console" window, and every
+append laid the whole wrapped text out again, measuring each character and
+resolving its font from the LOGFONT each time. That was 1,671 ms of one 30 s
+profile, 260-600 ms per join. `$edit_layout_build_page` now measures each
+distinct byte once per build (`test/test-edit-layout-advance-memo.js`): 38 ms
+in the same window. The rest of a join is the game's own x86 code loading the
+bot (62% `$uop_fast` in the worst second).
+
+In ordinary play seconds only about a third of the guest thread runs in the
+µop tier (33% inclusive in `$th_uop_enter`); most of the remainder is threaded
+handlers, with the GL front end about 10%. That gap, not GL, is the next lead.
+Evidence: `scratch/runs/20261218-q3-fps/`.
+
 ### QVM heads and the µop hot gate (2026-12-11)
 
 The hot QVM heads in q3dm1's window (`0x7b160a5f`, `0x7b16102e`, in the heap

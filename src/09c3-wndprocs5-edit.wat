@@ -688,6 +688,9 @@
   (global $edit_layout_spill (mut i32) (i32.const 0))
   (global $edit_layout_capacity (mut i32) (i32.const 0))
   (global $edit_layout_copy (mut i32) (i32.const 0))
+  ;; Guest pointer to 256 i32 byte advances, refilled by every layout build
+  ;; that uses it (see $edit_layout_build_page). 0 until a long text needs it.
+  (global $edit_layout_advances (mut i32) (i32.const 0))
   (global $edit_layout_copy_cap (mut i32) (i32.const 0))
   (global $edit_layout_state (mut i32) (i32.const 0))
   (global $edit_layout_dc (mut i32) (i32.const 0))
@@ -807,7 +810,7 @@
     (local $ch i32) (local $next_ch i32) (local $max_w i32)
     (local $candidate_len i32) (local $width i32)
     (local $last_space i32) (local $break_len i32) (local $next_start i32)
-    (local $byte_advances i32)
+    (local $byte_advances i32) (local $memo i32) (local $slot i32) (local $advance i32)
 
     (local.set $buf_g (load.field EditState text_buf_ptr (local.get $state_w)))
     (local.set $text_len (load.field.memarg EditState text_len (local.get $state_w)))
@@ -823,6 +826,20 @@
     ;; byte. Decoded strings keep their counted-string path: a byte may be
     ;; part of a multibyte character and cannot be measured independently.
     (local.set $byte_advances (i32.eqz (call $text_decode_cp_for_dc (local.get $hdc))))
+    ;; The DC and its font cannot change within one build, so a byte's advance
+    ;; cannot either: measure each distinct byte once. Every measurement
+    ;; resolves the font from its LOGFONT, and an application that logs into an
+    ;; edit (Quake III's console) rebuilds the whole text per appended line.
+    ;; Short texts measure directly and allocate nothing.
+    (if (i32.and (local.get $byte_advances)
+                 (i32.gt_u (local.get $text_len) (i32.const 256)))
+      (then
+        (if (i32.eqz (global.get $edit_layout_advances))
+          (then (global.set $edit_layout_advances (call $heap_alloc (i32.const 1024)))))
+        (if (global.get $edit_layout_advances)
+          (then
+            (local.set $memo (call $g2w (global.get $edit_layout_advances)))
+            (memory.fill (local.get $memo) (i32.const 0xFF) (i32.const 1024))))))
     (local.set $max_w (i32.sub (local.get $text_w) (i32.const 8)))
     (if (i32.lt_s (local.get $max_w) (i32.const 8))
       (then (local.set $max_w (i32.const 8))))
@@ -860,10 +877,20 @@
         (local.set $candidate_len (i32.add (i32.sub (local.get $pos) (local.get $line_start)) (i32.const 1)))
         (if (local.get $byte_advances)
           (then
-            (local.set $width (i32.add (local.get $width)
-              (call $host_measure_text (local.get $hdc)
-                (i32.add (local.get $buf_w) (local.get $pos))
-                (i32.const 1) (i32.const 0)))))
+            (local.set $advance (i32.const -1))
+            (if (local.get $memo)
+              (then
+                (local.set $slot (i32.add (local.get $memo)
+                  (i32.shl (local.get $ch) (i32.const 2))))
+                (local.set $advance (i32.load (local.get $slot)))))
+            (if (i32.eq (local.get $advance) (i32.const -1))
+              (then
+                (local.set $advance (call $host_measure_text (local.get $hdc)
+                  (i32.add (local.get $buf_w) (local.get $pos))
+                  (i32.const 1) (i32.const 0)))
+                (if (local.get $memo)
+                  (then (i32.store (local.get $slot) (local.get $advance))))))
+            (local.set $width (i32.add (local.get $width) (local.get $advance))))
           (else
             (local.set $width (call $host_measure_text
               (local.get $hdc)
