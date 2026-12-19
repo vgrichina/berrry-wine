@@ -4469,6 +4469,37 @@
     (i32.store16 offset=8 (global.get $reg_base) (i32.const 260))
     (i32.const 0))
 
+  ;; Win95 Programmer's Guide, Long Filenames: AX=7139, DS:DX ASCIZ.
+  ;; DOS mkdir creates one directory, never missing parents. Use the existing
+  ;; path/drive/media providers before the real CreateDirectory mutation.
+  (func $win16_dos_lfn_mkdir (param $s i32) (result i32)
+    (local $p i32) (local $n i32) (local $c i32) (local $err i32)
+    (local.set $err (call $win16_dos_fs_path (local.get $s)
+      (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF))))
+    (if (local.get $err) (then (return (local.get $err))))
+    (local.set $p (i32.add (local.get $s) (i32.const 272)))
+    (local.set $c (call $host_fs_get_file_attributes (call $g2w (local.get $p)) (i32.const 0)))
+    ;; Existing directories AND files deny creation, as DOS AH=39 does.
+    (if (i32.ne (local.get $c) (i32.const -1)) (then (return (i32.const 5))))
+    (local.set $n (call $strlen (call $g2w (local.get $p))))
+    (if (i32.le_u (local.get $n) (i32.const 3)) (then (return (i32.const 5))))
+    (local.set $err (local.get $n))
+    (loop $parent
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      (br_if $parent (i32.ne (call $gl8 (i32.add (local.get $p) (local.get $n))) (i32.const 92))))
+    (if (i32.gt_u (i32.sub (local.get $err) (i32.add (local.get $n) (i32.const 1))) (i32.const 255))
+      (then (return (i32.const 3))))
+    ;; Keep the root's slash for C:\leaf; otherwise terminate at the slash.
+    (if (i32.eq (local.get $n) (i32.const 2))
+      (then (local.set $n (i32.const 3))))
+    (local.set $c (call $gl8 (i32.add (local.get $p) (local.get $n))))
+    (call $gs8 (i32.add (local.get $p) (local.get $n)) (i32.const 0))
+    (local.set $err (call $host_fs_disk_path_error (local.get $p) (i32.const 0) (i32.const 1)))
+    (call $gs8 (i32.add (local.get $p) (local.get $n)) (local.get $c))
+    (if (local.get $err) (then (return (local.get $err))))
+    (select (i32.const 0) (i32.const 5)
+      (call $create_directory_input (local.get $p) (i32.const 0))))
+
   (func $win16_dos_rmdir (param $s i32) (result i32)
     (local $p i32) (local $fd i32) (local $n i32) (local $i i32)
     (local $h i32) (local $same i32) (local $c i32) (local $err i32)
@@ -4775,6 +4806,19 @@
         (call $host_log_i32 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
+
+    ;; Only this LFN operation is added; all other unsupported 71xx still trap.
+    (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x7139))
+      (then
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $tmp (call $heap_alloc (i32.const 1536)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_lfn_mkdir (local.get $tmp)))
+        (call $heap_free (local.get $tmp))
+        (call $dos_set_ax (local.get $err))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
+        (return)))
 
     ;; LFN volume information: BX is an OUTPUT, not a mode selector.
     (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x71A0))

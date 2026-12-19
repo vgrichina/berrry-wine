@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "ec526b3f70b3df6b1e649058fe38c48a896366459a3bb4c1506f513fd584ada9",
+      "sha256": "d423cd48ccb8408072e6945c5a3af945491ff7339a7e5cfb220c1bb7826d9b3e",
+      "reason": "9632 adds synchronous AX=7139 LFN mkdir through existing VFS providers. DS:DX is captured and descriptor checked in private 1536-byte heap scratch; real parent validation precedes CreateDirectory to prevent implicit parents. Scratch is freed after successful or failed provider return; no host retains it. Only AX low half and CF change; full registers, other flags and DOS3Call Pascal return remain intact. No callback, yield, EIP redirection, host reference, saved continuation or invocation ownership is introduced. Public NE tests exercise actual creation observed by attributes/find, repeat/case errors, missing parents, collisions, drives/media, invalid paths/pointers and unsupported LFN operations. This source review does not admit nonlocal invocation ownership."
+    }
+  ]
+}
