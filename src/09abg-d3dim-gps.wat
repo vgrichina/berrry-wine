@@ -44,7 +44,8 @@
   ;; +184 parked, +188 entry; park slots 4 x 32 B at 23040 ($d3g_slot), the
   ;; park sequence at 23168, the merge spare slot at 23184. Readbacks per
   ;; site: 16 words at 23216. At 23280: +0 keyed GPU BltFasts, +4 uploaded
-  ;; GPU BltFasts, +8 key texture id, +12 its w, +16 its h, +20 readback
+  ;; GPU BltFasts, +8 key-sprite cache ($d3g_key_texture), +12 its hits
+  ;; (stat 52), +20 readback
   ;; bytes. Decline reasons: 8 words at 23312 ($d3g_decline). At 23344:
   ;; lazy Locks whose readback a whole-range CPU overwrite made useless
   ;; ($d3g_discard, stat 43).
@@ -2869,6 +2870,80 @@
     (call $d3g_stat (local.get $pb) (i32.const 4) (i32.const 1))
     (call $d3g_stat (local.get $pb) (i32.const 5) (local.get $hgt)))
 
+  ;; Keyed sprites above 1 MB of RGBA are drawn from a texture released
+  ;; right after the draw, so one cannot flush the sprite cache.
+  (func $d3g_key_uncached (param $w i32) (param $hgt i32) (result i32)
+    (i32.gt_u (i32.mul (local.get $w) (local.get $hgt)) (i32.const 0x40000)))
+
+  ;; Texture holding the keyed source rect (arguments of $d3g_upload_keyed).
+  ;; Games redraw the same text and gauges every frame (Midtown Madness ~30
+  ;; sprites, Forsaken 28 glyphs), often composed into one scratch surface,
+  ;; so the cache is keyed by the source pixels, not by the surface: a 64-bit
+  ;; hash plus size, format and key. Payload: +0 id, +4 w, +8 h, +12 bpp,
+  ;; +16 hash, +24 key, +28 fmt.
+  (func $d3g_key_texture (param $pb i32) (param $dib i32) (param $pitch i32) (param $bpp i32)
+      (param $fmt i32) (param $sx i32) (param $sy i32) (param $w i32) (param $hgt i32) (param $key i32) (result i32)
+    (local $c i32) (local $ref i32) (local $i i32) (local $e i32) (local $id i32)
+    (local $hash i64) (local $bytes i32) (local $row i32) (local $bps i32)
+    (if (i32.eqz (call $d3g_key_uncached (local.get $w) (local.get $hgt))) (then
+      (local.set $c (i32.load offset=23288 (local.get $pb)))
+      (if (i32.eqz (local.get $c)) (then
+        (local.set $c (call $gtc_create (i32.const 256) (i32.const 32) (i32.const 0x400000)))
+        (i32.store offset=23288 (local.get $pb) (local.get $c))))
+      (local.set $bps (i32.shr_u (local.get $bpp) (i32.const 3)))
+      (local.set $row (i32.add (local.get $dib) (i32.add (i32.mul (local.get $sy) (local.get $pitch))
+        (i32.mul (local.get $sx) (local.get $bps)))))
+      (local.set $hash (i64.const 0xcbf29ce484222325))
+      (loop $rows
+        (local.set $hash (call $d3g_hash_bytes (local.get $row) (i32.mul (local.get $w) (local.get $bps)) (local.get $hash)))
+        (local.set $row (i32.add (local.get $row) (local.get $pitch)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $rows (i32.lt_u (local.get $i) (local.get $hgt))))
+      (local.set $ref (call $gtc_head (local.get $c) (i32.wrap_i64 (local.get $hash))))
+      (block $miss (loop $chain
+        (br_if $miss (i32.eqz (local.get $ref)))
+        (local.set $i (i32.sub (local.get $ref) (i32.const 1)))
+        (local.set $e (call $gtc_entry (local.get $c) (local.get $i)))
+        (if (i32.and
+              (i32.and (i64.eq (i64.load offset=16 (local.get $e)) (local.get $hash))
+                (i32.and (i32.eq (i32.load offset=4 (local.get $e)) (local.get $w))
+                         (i32.eq (i32.load offset=8 (local.get $e)) (local.get $hgt))))
+              (i32.and (i32.eq (i32.load offset=12 (local.get $e)) (local.get $bpp))
+                (i32.and (i32.eq (i32.load offset=24 (local.get $e)) (local.get $key))
+                         (i32.eq (i32.load offset=28 (local.get $e)) (local.get $fmt)))))
+          (then
+            (call $gtc_use (local.get $c) (local.get $i))
+            (i32.store offset=23292 (local.get $pb) (i32.add (i32.load offset=23292 (local.get $pb)) (i32.const 1)))
+            (return (i32.load (local.get $e)))))
+        (local.set $ref (call $gtc_next (local.get $c) (local.get $i)))
+        (br $chain)))
+      (local.set $bytes (i32.shl (i32.mul (local.get $w) (local.get $hgt)) (i32.const 2)))
+      (call $gtc_unpin (local.get $c))
+      (block $fits (loop $evict
+        (local.set $i (call $gtc_victim (local.get $c) (local.get $bytes) (i32.const 1)))
+        (br_if $fits (i32.lt_s (local.get $i) (i32.const 0)))
+        (local.set $e (call $gtc_entry (local.get $c) (local.get $i)))
+        (call $d3g_release (local.get $pb) (i32.load (local.get $e)))
+        (call $gtc_drop (local.get $c) (local.get $i) (i32.wrap_i64 (i64.load offset=16 (local.get $e))))
+        (br $evict)))))
+    (local.set $id (call $d3g_new_id (local.get $pb)))
+    (call $d3g_create (local.get $id) (global.get $GPS_KIND_TEX2D) (global.get $GPS_FMT_A8B8G8R8)
+      (i32.const 1) (local.get $w) (local.get $hgt))
+    (if (local.get $c) (then
+      (local.set $i (call $gtc_free_slot (local.get $c)))
+      (call $gtc_claim (local.get $c) (local.get $i) (local.get $bytes) (i32.wrap_i64 (local.get $hash)))
+      (local.set $e (call $gtc_entry (local.get $c) (local.get $i)))
+      (i32.store (local.get $e) (local.get $id))
+      (i32.store offset=4 (local.get $e) (local.get $w))
+      (i32.store offset=8 (local.get $e) (local.get $hgt))
+      (i32.store offset=12 (local.get $e) (local.get $bpp))
+      (i64.store offset=16 (local.get $e) (local.get $hash))
+      (i32.store offset=24 (local.get $e) (local.get $key))
+      (i32.store offset=28 (local.get $e) (local.get $fmt))))
+    (call $d3g_upload_keyed (local.get $pb) (local.get $id) (local.get $dib) (local.get $pitch) (local.get $bpp)
+      (local.get $fmt) (local.get $sx) (local.get $sy) (local.get $w) (local.get $hgt) (local.get $key))
+    (local.get $id))
+
   ;; BltFast($dst <- $src, dwTrans $trans) is about to write $dst's DIB on
   ;; the CPU. 1 = $dst is a GPU target this producer will bring up to date
   ;; itself afterwards ($d3dim_gps_blt_end), so the destination needs no
@@ -2952,28 +3027,17 @@
           (local.get $w) (local.get $hgt))
         (i32.store offset=23284 (local.get $pb) (i32.add (i32.load offset=23284 (local.get $pb)) (i32.const 1)))
         (br $out)))
-      ;; The key texture: one, recreated when the size changes.
-      (local.set $id (i32.load offset=23288 (local.get $pb)))
-      (if (i32.and (i32.ne (local.get $id) (i32.const 0))
-            (i32.or (i32.ne (i32.load offset=23292 (local.get $pb)) (local.get $w))
-                    (i32.ne (i32.load offset=23296 (local.get $pb)) (local.get $hgt))))
-        (then (call $d3g_release (local.get $pb) (local.get $id)) (local.set $id (i32.const 0))))
-      (if (i32.eqz (local.get $id)) (then
-        (local.set $id (call $d3g_new_id (local.get $pb)))
-        (call $d3g_create (local.get $id) (global.get $GPS_KIND_TEX2D) (global.get $GPS_FMT_A8B8G8R8)
-          (i32.const 1) (local.get $w) (local.get $hgt))
-        (i32.store offset=23288 (local.get $pb) (local.get $id))
-        (i32.store offset=23292 (local.get $pb) (local.get $w))
-        (i32.store offset=23296 (local.get $pb) (local.get $hgt))))
-      (call $d3g_upload_keyed (local.get $pb) (local.get $id) (load.field DxObject misc1 (local.get $src))
+      (local.set $id (call $d3g_key_texture (local.get $pb) (load.field DxObject misc1 (local.get $src))
         (load.field DxObject pitch (local.get $src)) (i32.load offset=16 (local.get $t)) (i32.load offset=24 (local.get $t))
-        (local.get $sx) (local.get $sy) (local.get $w) (local.get $hgt) (load.field DxObject misc2 (local.get $src)))
+        (local.get $sx) (local.get $sy) (local.get $w) (local.get $hgt) (load.field DxObject misc2 (local.get $src))))
       (call $d3g_targets (local.get $pb) (i32.load offset=28 (local.get $t)) (i32.const 0))
       (call $d3g_blit_ps (local.get $pb) (local.get $id) (i32.const 5)
         (f32.convert_i32_s (local.get $dx)) (f32.convert_i32_s (local.get $dy))
         (f32.convert_i32_s (i32.add (local.get $dx) (local.get $w))) (f32.convert_i32_s (i32.add (local.get $dy) (local.get $hgt)))
         (f32.const 0) (f32.const 0) (f32.const 1) (f32.const 1)
         (i32.const 0) (i32.const 0) (local.get $tw) (local.get $th))
+      (if (call $d3g_key_uncached (local.get $w) (local.get $hgt))
+        (then (call $d3g_release (local.get $pb) (local.get $id))))
       (call $d3g_mark (local.get $t) (i32.const 1)
         (f32.convert_i32_s (local.get $dx)) (f32.convert_i32_s (local.get $dy))
         (f32.convert_i32_s (i32.add (local.get $dx) (local.get $w))) (f32.convert_i32_s (i32.add (local.get $dy) (local.get $hgt))))
@@ -3514,10 +3578,12 @@
   ;; 50 opaque GDI blits onto a deferred DC kept on the GPU (no readback),
   ;; 51 held opaque blits that failed a precondition and landed (region
   ;; $D3DIM_GPS +32/+36, so they are not in the producer block).
+  ;; 52 keyed BltFast sprites found in the sprite cache (no upload).
   (func (export "d3dim_gps_stat") (param $i i32) (result i32)
     (local $pb i32)
     (local.set $pb (i32.load offset=8 (global.get $D3DIM_GPS)))
-    (if (i32.or (i32.eqz (local.get $pb)) (i32.ge_u (local.get $i) (i32.const 52))) (then (return (i32.const 0))))
+    (if (i32.or (i32.eqz (local.get $pb)) (i32.ge_u (local.get $i) (i32.const 53))) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $i) (i32.const 52)) (then (return (i32.load offset=23292 (local.get $pb)))))
     ;; 50, 51: opaque GDI blits kept deferred / landed ($d3dim_gps_gdi_rect_written).
     (if (i32.ge_u (local.get $i) (i32.const 50))
       (then (return (i32.atomic.load (i32.add (global.get $D3DIM_GPS)

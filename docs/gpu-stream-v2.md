@@ -136,6 +136,15 @@ RELEASE path, so GPU-side ids stay per ring. Diablo II's town (~200 textures per
 frame) went from ~198 uploads per frame on the old 64-slot round robin to
 ~12 (run 20261121-gps-plumbing).
 
+**Keyed sprite cache.** A source-keyed BltFast onto a drawn D3DIM target is
+drawn as a textured quad. Its texture comes from a second `$gtc_*` cache
+(`$d3g_key_texture`: 256 slots, 4 MiB), looked up by a 64-bit hash of the
+source pixels plus size, format and key, because games compose many sprites in
+one scratch surface. Sprites above 1 MiB of RGBA bypass it.
+`d3dim_gps_stat(52)` counts hits, 32 all keyed copies. Midtown Madness went
+from ~32 sprite uploads per race frame to under one and Forsaken from 28 to
+about zero, with byte-identical captures (run `20261219-tex-reuse`).
+
 **Coherence.** `09a8gv-gps-coherence.wat` holds the readback loop and the
 lazy CPU-access table that every producer shares. `$gps_readback_rect` reads
 an RT rect back in bands of at most 2 MB, with a signed pitch for Glide's

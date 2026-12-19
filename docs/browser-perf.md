@@ -266,6 +266,13 @@ was not reached; Re-Volt, Tony Hawk 2 and Darkstone were not tried in play.
 Intro, menu and loading sequences gave the same verdict
 (`scratch/runs/20261219-tex16-games/`).
 
-Small uploads cost per call, not per byte. Midtown re-sends its HUD text and
+Small uploads cost per call, not per byte. Midtown re-sent its HUD text and
 gauges and Forsaken its 8x8 glyphs every frame: over 99% of both games' uploads
-repeat an image already sent.
+repeated an image already sent. Since the keyed sprite cache
+([gpu-stream-v2.md](gpu-stream-v2.md)) they are reused. The same replay, source
+hash included, before and after (ms per frame, run `20261219-tex-reuse`):
+
+| Sequence | Chrome | Firefox | WebKit |
+|---|---|---|---|
+| Midtown Madness race | 2.61 / 0.46 | 2.59 / 0.48 | 4.86 / 0.35 |
+| Forsaken, Volcano level | 3.10 / 0.39 | 2.85 / 0.38 | 5.59 / 0.31 |
