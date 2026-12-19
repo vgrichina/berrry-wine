@@ -237,6 +237,9 @@
       (then (return (i32.const 0))))
     (local.set $index (call $gl8 (i32.sub (local.get $b) (i32.const 4))))
     (call $lock_acquire (global.get $DLL_LOAD_LOCK))
+    ;; Direct QT exports need no LS32 arena; absent rows are not memory at zero.
+    (if (i32.eqz (i32.load (region.addr $WIN16_LS_CONNECTIONS 412))) (then
+      (call $lock_release (global.get $DLL_LOAD_LOCK)) (return (i32.const 1))))
     (block $reject
       (loop $pairs
         (local.set $p (call $win16_ls32_row (local.get $i)))

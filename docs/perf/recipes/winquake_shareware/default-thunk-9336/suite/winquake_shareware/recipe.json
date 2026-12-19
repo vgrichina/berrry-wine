@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "winquake_shareware",
+  "commit": "c49f168b5b06bc7cf06ba7876a86bec247263aac",
+  "limitations": [
+    "UNREADY: repaired absent-arena scan passes public regression and ownership/lifecycle controls plus Node24 locked 53-gate fullbuild. Module a1ba8fae4ae5e777ffde2220da408f43882c198befa944d9451242a2e4aff720 is canonical commit plus the narrow guard; see9336 candidate-proof.json.",
+    "The single post-repair fresh default original passes the former ESHAREDHEAP_ACCESS, then traps later with RuntimeError: unreachable during QT guest execution. Cause UNKNOWN; scope permanently closed. No fallback or retry. START/move/fire/normalQuit and default colors remain UNREADY.",
+    "No complete WASNAP/WARP, replay equivalence, CPU or FPS result. Fatal startup provides no gameplay capture point; no complete state/output bound admitted within current disk headroom.",
+    "Future separately authorized capture requires resolved default startup, gameplay and color proof, adequate disk, bounded quiet save, maintained snapshot verification and full WARP replay equivalence. No stale19336 endpoint contact. No boxes."
+  ]
+}
