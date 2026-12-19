@@ -42871,5 +42871,13 @@
     "convention": "stdcall",
     "hash": 2734536568,
     "handler": "ntohl"
+  },
+  {
+    "id": 5047,
+    "name": "_malloc_crt",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 1816055762,
+    "handler": "malloc"
   }
 ]
