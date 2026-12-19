@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "2ba2caec17dbeabee10cbcf10c1fc56be3cf3f2c325803cab7d42045d7d2145f",
+      "sha256": "4b83932f160767265b34066e256878be35c28de5491f856e159d0b26323524cf",
+      "reason": "Node MIDI pump asks its receiver for PCM only while an audio tap is recording. Pump call sites, clock, note lifetimes, SysEx completion, callback registration, owner and Worker fences are unchanged. test-node-midi-untapped.js compares lifetimes with a rendering pump."
+    }
+  ]
+}
