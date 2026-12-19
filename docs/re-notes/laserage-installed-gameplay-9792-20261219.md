@@ -177,3 +177,36 @@ helpers, held scopes and foreign edits are preserved. No module/assets copy,
 download, resource queue, cleanup, settings change, worker, deployment,
 DESKTOP_APPS edit or remote box. Box ID/state/expiry/stop receipt are null.
 Original follow-up status is recorded below after the published repair.
+
+The repair was published as `db74cacc4d0f267c750399a36ed233ae8ff4fcdf`;
+strict pull/push main succeeded for the six owned paths. The final normal
+module is SHA-256 `1049ab466d77251f45a6ba491c67ee790c3750d39dcde04f0c16f08259529be9`,
+compatibility `16b6cff3a3860984c5ca9453c8749b198ca1b5be8de887e9b6588267aeb2025c`.
+The final locked build sampled at least 1,529,921,536 free bytes. All 163
+compiler inputs match published Git plus owned source, including after pull;
+peer 9840's separate SSE work is excluded, never adopted.
+
+The unchanged original **was run after publication** using Node 24.18.1,
+prearmed save-VFS/registry export, 20,000,000 batches/600 seconds, native
+610/630-second deadlines and nonblocking build plus weighted emulator locks
+2+3. Full 14 MiB output, bounded logs and Git reserve fit above the disk floor.
+It passes the former 713B stop, creates a child thread for the extracted
+InstallShield setup and reaches `InstallShieldSetup30`/`LgoBitmapWin`.
+The child then reports **Setup Initialization Error 112** (unable to decompress
+and copy program files) and exits. Its underlying cause is not established by
+this run. This is a guest setup error, not a host disk-guard trigger.
+
+After that child exit, the SFX reaches **AX=7160, CL=1**, unsupported short-path
+conversion, at batch 105346/EIP=00104144; DS:SI=001F:0498, ES:DI=001F:3DD0,
+return=0010415A. The stack retains a temporary-directory parent path. CL=1 is
+still deliberately unsupported because this VFS has no generated short-alias
+namespace. No guessed alias or fake success is added here. This task does not
+repair error 112 or 7160/CL=1 and does not retry the closed scope.
+
+The run exits 1 with both output streams drained, only 5,570 uncompressed log
+bytes, no cap, no leak and no disk trigger; sampled minimum free disk is
+1,553,813,504 bytes. Native tracked processes and the board watcher are absent.
+No final VFS/registry export or screenshot was produced before the trap; there
+is no completed installation, installed closure, first-level/control/Quit claim.
+`original-native/receipt.json` and `original.log.gz` retain the actual evidence;
+`result.json` is written last. No stale endpoint contact occurred.
