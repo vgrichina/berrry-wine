@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "8731772071810c70f4943607172359cf4db25d35854c9db4e83ce43026cf0edf",
+      "sha256": "0c5b2d209c81e58abe3cc188064805ee05bd532a2a7cd8b88a6b0ee5b3482cc7",
+      "reason": "9560 routes current-thread custom messages to USER dialog-marker HWNDs through the existing DefDlgProc guest-stack continuation. SendMessage and DefDlgProc have the same four-argument stdcall frame. The retained original API frame supplies the HWND/message/parameters and return address to the existing CACA003C result epilog; callback BOOL remains in that invocation's EAX. No new thunk, shared scratch, callback registry, host reference or saved global continuation is introduced. Existing thread-affinity transport runs first. Authored PE public A/W sends reproduce premature completion across host LoadLibrary yield, then prove retained frames, nested same-dialog sends, exact stack/nonvolatile state and TRUE/DWL_MSGRESULT versus FALSE/default results. Original NSIS API trace identifies bounded synchronous WM_USER+8 abandonment as the installer blocker."
+    }
+  ]
+}

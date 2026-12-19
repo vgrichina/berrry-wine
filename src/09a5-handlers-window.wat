@@ -10157,6 +10157,15 @@
     (local.set $wndproc (call $wnd_table_get (local.get $arg0)))
     (if (i32.eq (local.get $wndproc) (global.get $WNDPROC_DIALOG))
       (then
+        ;; A custom dialog message can open a modeless page with its own
+        ;; message loop (NSIS StartMenu). Keep that SendMessage invocation on
+        ;; the guest stack across host yields, using DefDlgProc's result epilog.
+        (if (i32.ge_u (local.get $arg1) (i32.const 0x0400))
+          (then
+            (call $handle_DefDlgProcA
+              (local.get $arg0) (local.get $arg1) (local.get $arg2)
+              (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+            (return)))
         (i32.store offset=0 (global.get $reg_base) (call $dialog_default_proc
           (local.get $arg0) (local.get $arg1)
           (local.get $arg2) (local.get $arg3)))
