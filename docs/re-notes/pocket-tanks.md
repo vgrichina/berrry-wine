@@ -2353,3 +2353,15 @@ Chrome/native/lock exits and memory release passed, but actual tool exit143 and
 missing outer observer close/EOF leave full custody UNKNOWN and the route parked.
 See [the focused 5472 note](pocket-tanks-maybe-later-input-cause-5472-20261214.md)
 and ignored `scratch/runs/pocket-tanks-maybe-later-input-cause-20261214T5472/`.
+
+## 2026-12-19: first real local two-human shot and normal quit (9088)
+
+Original v1.6 shareware now has a demonstrated CLI route: 2 PLAYERS, both human
+Continue screens, ordinary Random weapons, Player 1 Firecracker projectile and
+terrain blasts, settled Player 2 turn, then Escape/Yes and title Quit/exit-offer
+Maybe Later to guest/native exit 0. No production repair was needed. Same-plan
+maintained snapshot verification of fixed branch-clock work 1824..2250 passed
+full memory/all globals/all host parts/crossings and exact final PNG. See the
+[dated gameplay note](pocket-tanks-first-shot-9088-20261219.md) and its perf recipe
+for evidence and the separately stated recording/readiness limits. The initial
+pre-shot SIGTERM scope remains an honest failed scope; it was not recontacted.

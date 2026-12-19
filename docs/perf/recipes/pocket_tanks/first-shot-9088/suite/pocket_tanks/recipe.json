@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "pocket_tanks",
+  "commit": "94b63f5921ac490f7d399b9f5b1cab72825930c1",
+  "limitations": [
+    "Original local two-human Firecracker shot, terrain change, Player2 turn and normal guest/native exit0 are demonstrated. Fixed branch-clock window1824..2250 carries the identical complete future-input plan.",
+    "Maintained snapshot verifier PASS: 25chunks, fullmemory, all5154mutableglobals, all21hostparts, roundtrip,300443crossings and exact final PNG matching discovery.",
+    "UNREADY: sole complete-effects/all-crossing WARP capture stopped at native600s runtime deadline (143, noLeaks), before Fire1850 and declared END2250. Only START1824 was published; emitted gzip members pass CRC, but WARP lacks a finalized transport manifest and END. No exact replay or qualified interval denominator. No shortened retry.",
+    "No CPU timing, FPS, quiet benchmark box or performance gain is claimed. This is a preparation, not a game-measurement recipe."
+  ]
+}

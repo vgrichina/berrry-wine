@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "app": "pocket_tanks",
+  "startBatch": 1824,
+  "endBatch": 2250,
+  "branchClock": true,
+  "batchSize": 200000,
+  "screen": "800x600",
+  "calendar": "--real-calendar",
+  "input": "350:mousemove:633:524,350:mousedown:633:524,352:mouseup:633:524,412:mousemove:593:565,412:mousedown:593:565,414:mouseup:593:565,554:mousemove:397:163,554:mousedown:397:163,556:mouseup:397:163,876:mousemove:400:386,876:mousedown:400:386,878:mouseup:400:386,1178:mousemove:400:386,1178:mousedown:400:386,1180:mouseup:400:386,1480:mousemove:404:424,1480:mousedown:404:424,1482:mouseup:404:424,1850:mousemove:405:492,1850:mousedown:405:492,1852:mouseup:405:492",
+  "work": "Firecracker first shot, terrain blast and settled Player2 control",
+  "snapshotSha256": "b3e5af500c754e8a77d30c0ee69aca79a8d1f70c2104ff9b2610402ad0798d30"
+}
