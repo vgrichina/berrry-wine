@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "c1f70d871a6e5c392f79f772e40b9d02ec5375909be62f0778d4b097b612f631",
+      "sha256": "ec526b3f70b3df6b1e649058fe38c48a896366459a3bb4c1506f513fd584ada9",
+      "reason": "9576 adds synchronous AX=71A0 volume information using the existing VFS mount and disk-path providers. Its private 16-byte root scratch is captured before output and freed on success or DOS error; no provider retains it. Buffer capacity and descriptor spans are validated before output. Only DOS AX/BX/CX/DX low halves and carry are outputs; other flags/registers and the public DOS3Call far-return frame are preserved. No new callback, yield, EIP redirect, saved continuation, host reference or invocation ownership is introduced. Authored public NE regressions cover INT21 and DOS3Call, valid and invalid roots/drives, mounted FAT/CDFS media, exact and short buffers, guards and unsupported fail-fast. This review does not admit nonlocal invocation ownership."
+    }
+  ]
+}

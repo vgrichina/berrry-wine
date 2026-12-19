@@ -4416,6 +4416,59 @@
         (call $gs8 (i32.add (local.get $s) (i32.add (i32.const 272) (local.get $len))) (i32.const 0))))
     (i32.const 0))
 
+  ;; Win95 Programmer's Guide pp532-533: 71A0 names a volume ROOT,
+  ;; not an arbitrary existing directory. CX excludes NUL; DX includes it.
+  ;; Reuse the VFS drive/mount validation and GetVolumeInformation's FAT/CDFS
+  ;; model (case/Unicode/LFN capabilities, component lengths, filesystem name).
+  (func $win16_dos_volume_info (param $s i32) (result i32)
+    (local $i i32) (local $c i32) (local $at i32) (local $type i32)
+    (local $cd i32) (local $length i32) (local $capacity i32) (local $packed i32)
+    ;; Capture the entire root before writing ES:DI: input/output may alias.
+    (loop $read
+      (local.set $at (call $win16_dos_fs_span (global.get $sreg_ds)
+        (i32.add (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF))
+          (local.get $i)) (i32.const 1)))
+      (local.set $c (call $gl8 (local.get $at)))
+      (call $gs8 (i32.add (local.get $s) (local.get $i)) (local.get $c))
+      (if (i32.lt_u (local.get $i) (i32.const 3))
+        (then (if (i32.eqz (local.get $c)) (then (return (i32.const 3)))))
+        (else (if (local.get $c) (then (return (i32.const 3))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $read (i32.lt_u (local.get $i) (i32.const 4))))
+    (local.set $c (call $tolower (call $gl8 (local.get $s))))
+    (if (i32.or (i32.lt_u (local.get $c) (i32.const 97))
+      (i32.or (i32.gt_u (local.get $c) (i32.const 122))
+      (i32.or (i32.ne (call $gl8 (i32.add (local.get $s) (i32.const 1))) (i32.const 58))
+        (i32.ne (call $gl8 (i32.add (local.get $s) (i32.const 2))) (i32.const 92)))))
+      (then (return (i32.const 3))))
+    (local.set $type (call $drive_type (local.get $s) (i32.const 0)))
+    (if (i32.le_u (local.get $type) (i32.const 1)) (then (return (i32.const 15))))
+    (local.set $c (call $host_fs_disk_path_error (local.get $s) (i32.const 0) (i32.const 0)))
+    (if (local.get $c) (then (return (local.get $c))))
+    (local.set $cd (i32.eq (local.get $type) (i32.const 5)))
+    (local.set $length (select (i32.const 5) (i32.const 4) (local.get $cd)))
+    (local.set $capacity (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
+    ;; A short buffer cannot receive the required ASCIZ name. No partial
+    ;; writes or success metadata on error (ERROR_INSUFFICIENT_BUFFER).
+    (if (i32.lt_u (local.get $capacity) (local.get $length)) (then (return (i32.const 122))))
+    (local.set $at (call $win16_dos_fs_span (global.get $sreg_es)
+      (i32.and (i32.load offset=28 (global.get $reg_base)) (i32.const 0xFFFF)) (local.get $capacity)))
+    (local.set $packed (select (i32.const 0x53464443) (i32.const 0x00544146) (local.get $cd)))
+    (local.set $i (i32.const 0))
+    (loop $write
+      (call $gs8 (i32.add (local.get $at) (local.get $i))
+        (if (result i32) (i32.lt_u (local.get $i) (i32.const 4))
+          (then (i32.shr_u (local.get $packed) (i32.shl (local.get $i) (i32.const 3))))
+          (else (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $write (i32.lt_u (local.get $i) (local.get $length))))
+    (i32.store16 offset=12 (global.get $reg_base)
+      (select (i32.const 0x4000) (i32.const 0x4006) (local.get $cd)))
+    (i32.store16 offset=4 (global.get $reg_base)
+      (select (i32.const 221) (i32.const 255) (local.get $cd)))
+    (i32.store16 offset=8 (global.get $reg_base) (i32.const 260))
+    (i32.const 0))
+
   (func $win16_dos_rmdir (param $s i32) (result i32)
     (local $p i32) (local $fd i32) (local $n i32) (local $i i32)
     (local $h i32) (local $same i32) (local $c i32) (local $err i32)
@@ -4722,6 +4775,19 @@
         (call $host_log_i32 (i32.and (i32.load offset=12 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=4 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $host_log_i32 (i32.and (i32.load offset=8 (global.get $reg_base)) (i32.const 0xFFFF)))))
+
+    ;; LFN volume information: BX is an OUTPUT, not a mode selector.
+    (if (i32.eq (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)) (i32.const 0x71A0))
+      (then
+        (local.set $fs_flags (call $build_eflags))
+        (local.set $tmp (call $heap_alloc (i32.const 16)))
+        (if (i32.eqz (local.get $tmp)) (then (unreachable)))
+        (local.set $err (call $win16_dos_volume_info (local.get $tmp)))
+        (call $heap_free (local.get $tmp))
+        (call $dos_set_ax (local.get $err))
+        (call $load_eflags (i32.or (i32.and (local.get $fs_flags) (i32.const -2))
+          (i32.ne (local.get $err) (i32.const 0))))
+        (return)))
 
     ;; Windows95 LFN open-existing, DS:SI pathname; AX=handle, CX=opened.
     ;; Support read-only/share-deny-none, the original InstallShield SFX's
