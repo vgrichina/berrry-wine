@@ -9,9 +9,8 @@ lines and update it in place; progress logs go to `docs/re-notes/`, not here.
 - [ ] Full locked build, then commit and push the 69 modified files waiting
       since 2026-12-20 05:35 UTC, in reviewed pieces by explicit path. Put
       anything that fails its tests on the board instead of committing it.
-- Reviewed pieces pushed 2026-12-20; 14 original modified files remain blocked.
-  See [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md) for exact paths
-  and failed/unmet checks. Do not reopen owner-stopped or review-held work.
+- 14 original modified files remain blocked: [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md).
+  Reviewed pieces are pushed; keep owner-stopped/review-held work closed.
 - Keep at least 8 GB of disk free. `ops/work-watchdog.js` must be running: it
   cleans `scratch/runs` daily. If it is dead, restart it. Do not spend workers
   on recovering disk by hand.
@@ -21,12 +20,13 @@ current main, sound, input and normal Quit work, consistently over 30 fps in
 busy scenes (or the game's own cap), and a perf-suite entry.
 - Already public, so regressions come first: Diablo demo, Heroes III demo,
   Caesar III demo, Elasto Mania.
+- Current fixed-work entries blocked by bounded recorder overhead: [details](docs/re-notes/caesar3-performance-20261220.md).
 - Release next: Diablo II demo. The laptop session prepares the release;
   Boat takes only the tasks it hands over.
 - Then not yet public, easiest first:
   - [ ] Spelunky Classic, then Classic HD. Full speed is 30 game steps/s;
         slower runs play in slow motion. [Normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
-        name the top costs; hardware 30 steps/s remains unproved.
+        name the top costs; hardware 30-step/s check needs a GPU host (Boat has none).
         The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story
   - [ ] Captain Claw demo
