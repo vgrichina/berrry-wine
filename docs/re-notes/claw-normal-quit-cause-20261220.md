@@ -34,10 +34,23 @@ The original procedure 0x4ac040 first calls a virtual message filter and then
 routes WM_DESTROY to 0x4ac11e, which invokes virtual slot +0x30. Original
 cleanup routine 0x4ac420 unconditionally calls PostQuitMessage after its own
 virtual cleanup calls. Static callers alone cannot establish which branch
-executes in the failed optimized-tier run. A small generated guest test of
-that branch/virtual-call pattern, using public USER32 APIs and the published
-module, is queued under the existing emulator locks. It must not be presented
-as a reproduction until it executes and actually fails.
+executes in the failed optimized-tier run. The generated guest test of that branch/virtual-call pattern now passes on
+the published module. It runs a 4,000-iteration guest SendMessage loop, then
+DestroyWindow inside its final iteration, the original 204-byte filter shape,
+a virtual destruction callback that posts quit and returns zero, and the
+original DefWindowProcA fallback shape. The optimized tier is explicitly
+enabled, debug tier guard is zero, and counters report 4,495 tier entries and
+14,372 retired blocks. WM_DESTROY runs once and the explicit quit flag is 2.
+Native exit is 0 with no leaks. The bare test harness defaults to tier off;
+that setting was corrected before this sole executed fixture. This is a
+negative reduction result, not a reproduction or a game repair.
+
+The next original-game observation must read the actual window procedure,
+creating thread, calling Worker thread and application virtual table before
+teardown. Existing get_window_thread, get_current_thread_id and
+wnd_get_proc_export exports provide the metadata; no new tracing protocol or
+production source change is needed. A post-destruction row lookup alone cannot
+prove which thread owned the earlier live window.
 
 Evidence: `scratch/runs/P1-claw-normal-quit-cause-20261220/`. The API-only
 scope closed at 17:07:51 UTC with native exit 1, no leaks, all 30 tracked PIDs
