@@ -1,17 +1,20 @@
 # Caesar III recorder caller policy, 2026-12-20
 
-**Blocked before capture: the documented ordinary `heavy` WARP policy does
-not provide the independent full-state original observation required by the
-maintained compressed DirectDraw performance-entry pipeline.** No new game,
-snapshot, calibration, full-window recording, END, exact replay or performance
-recipe was produced. Heavy's soundness and sufficiency for this Caesar route
-remain untested. This is a contract finding, not a replay divergence or a new
-recorder timeout.
+**No complete current-main replay was obtained.** Ordinary `heavy` WARP does
+not replace the maintained independent original crossing observer. The
+existing block-crossing reader preserves that broader contract and passes
+its functional/helper identity controls, but a separate DirectDraw consumer
+gate requires exactly nineteen host parts. Caesar's retained native snapshot
+has twenty-one, and the production registration sources remain unchanged.
+This is a source-derived admission blocker, not an executed current-main
+replay rejection, divergence or new recorder timeout.
 
 Evidence: `scratch/runs/P1-caesar3-recorder-policy-20261220/`. Source inspection
 and offline checks pin published main
 `29f37089fe213b96d5432124772c02f0b6879c2a` through the existing Git source
-reader, excluding all fourteen held runtime edits. No implementation changed.
+reader, excluding all fourteen held runtime edits. The subsequent published
+`205ea3ed03d5557d9e3c61141302cd36e22815ec` changes only this note. No
+implementation changed.
 This concerns original-game Windows 98 emulator performance engineering;
 there was no guest inspection or input in this task.
 
@@ -79,17 +82,73 @@ that narrower path was not substituted. No extra pure names, scan ranges,
 state masks, relaxed checks, new capture implementation or protected-core
 edits were attempted.
 
-## Retained blocker and scope
+## Existing block reader: valid lead, independent schema blocker
 
-The needed next evidence is a complete, independently observed original
-4300..4500 window and separate recording satisfying the maintained
-full-state/presentation gates within the existing finite guards. Changing
-the ordinary caller policy alone neither supplies that proof nor resolves
-its demonstrated observation cost. No new full-memory attempt was spent
-after identifying this pre-capture incompatibility. Prepared, unexecuted
-commands are retained as such; they are not a performance recipe or runtime
-evidence. The requested window, original route/default settings and record
-guard were not shortened or relaxed.
+The coordinator's 22:16 amendment identified the already supported
+`memoryReader.kind='full-memory-sha256-block-crossings-v1'` option in
+`perf-production-runner.cjs`. Unlike the earlier Heroes III/Diablo
+`memoryReader:null` configurations, this selects block crossing roots in
+both the original adapter and native consumer. Every guest byte is compared
+against an isolated private shadow; changed 64 KiB banks are fully copied
+and hashed. Flat full-memory SHA-256 endpoints and all instance/global
+observations remain. It does not change the production recorder's
+`sync:'all'` policy.
+
+On Node 24.18.1, the existing `test/test-perf-full-state-blocks.cjs` passes
+all **64 checks**, including reverted writes, all scalar/global types,
+multiple instances, full flat endpoints, and the complete generated native
+program consuming segmented gzip in a Node VM. This is authored functional
+evidence, not a genuine game or native-engine qualification. The root's
+separate retained fused/cost controls also pass; their result is pinned in
+`block-policy-checks.json`.
+
+The existing standalone helper builder produces the exact identities required
+by `pinnedMemoryReader`: shared
+`6434ca94c90cddf95feabc8a98e3ac8c3ddde4d5563a29f60ebb6e9d378f1c5b`,
+unshared
+`22ba663c6a63afd1369b3238a9b64dea5b173dc52dbd3b4165588649fe730a6c`.
+The consumer authenticates both modules and all reader sources successfully.
+No emulator module was transformed or replaced by these standalone helpers.
+
+However, `perf-compressed-endpoint-consumer.cjs:212` requires
+`host.parts.length===19` for DirectDraw/D3DIM/OpenGL; line 218 independently
+requires nineteen `HOST` chunks and full 512 MiB memory. Neither condition
+depends on the reader option. The retained Caesar `city.wasnap` from
+`515f7b126dfb74ecf555d15f7c463b5d962556fe` contains twenty-one complete
+versioned parts, including `process-references` and `shared-heap`.
+
+That old snapshot is diagnostic only. The current-source comparison checks
+all `lib/snapshot` files, `test/run.js`, `lib/process-desktop.js`, storage and
+filesystem: all twenty-four files are byte-identical to that capture's
+published source. ThreadManager's registration prefix is identical; its
+only later change is the callback-17 yield list. Host-imports differs only
+in crash diagnostics. These exact Git differences and source identities
+establish the unchanged registration path, without claiming a fresh
+current-main snapshot, module, runtime acceptance or replay.
+
+The 22:21 coordinator clarification allowed investigation of a generic fix
+only with canonical authority and missing/duplicate/unknown/version/order/
+schema negatives. Inspection found that `C.loadRequest` receives serialized
+files, not the live registry; projection's later equality against
+`producer.hostSchema` proves consistency, not independently canonical
+completeness. Existing earned-snapshot validation establishes completeness
+against the actual restoring registry. Changing nineteen to twenty-one,
+removing the count, or trusting mutually consistent caller descriptors
+would not establish that authority. No such change or speculative repair
+was made. The two count gates remain the precise unresolved source blocker.
+
+## Workload and closure
+
+The full early-city workload remains **4300..4500, 200 batches**, with the
+original route/default settings and 300-second record guard. Heavy
+calibration, continued state/PNG comparison, fresh current-main compilation,
+original capture, full-window record and strict replay were **not run**.
+There is no new END, final FULL hash, all-instance endpoint acceptance or
+recipe. The original waiting queue was cancelled before admission; the
+invalid broader contract was not replaced by ordinary WARP, GDI, a shortened
+window or omitted host state. Prepared commands remain explicitly unexecuted.
+The positive block-reader controls do not establish that the full game
+recording would complete within its guard.
 
 The [real Windows comparison](caesar3-render-pacing-20261220.md) remains
 pending. Any eventual result from this route is early-city evidence only:
