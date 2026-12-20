@@ -1363,3 +1363,21 @@ failure; independent ZIP extraction/CRC succeeds. No completed installation,
 tactical action/consequence, normal Quit, app registration or performance
 readiness is claimed. See `docs/re-notes/jagged-alliance2-original-8328-20261218.md`.
 
+## Braid demo 1.015 (`candidates/braid-demo/`)
+
+Source: `https://archive.org/download/Braid_demo/Braid_demo.zip`, fetched
+2026-12-20 (108,053,934 bytes, SHA-1
+`0b9f02fdcce9e81a2b6c2d88e8bdbede942afd0f`, matching the archive's listing).
+It holds one file, `Braid_demo.exe` (SHA-256
+`86cc4f3112208da8bd2af602610cd79571d99f83ca31b25f5278e9a7b6c7d2ed`), an Inno
+Setup installer that names itself "Braid Demo (Version 1.015)", kept in
+`installer/`. `innoextract -d extracted` gives `extracted/app/`;
+`d3dx9_39.dll` beside `braid.exe` comes from the installer's own
+`DirectX_Redist/Aug2008_d3dx9_39_x86.cab`. The tree mounts through
+`extracted/app/.wine-assembly-browser.json`, which lists every file except
+`braid.exe` and `DirectX_Redist/`.
+
+App id `braid_demo`, local-only. The package has no redistribution terms for
+the game, so it is not cleared for public hosting. Do not use the archive item
+`braid-demo-2009`: its `braid_windows_r1.exe` is "Braid (Version 1.009 from
+Greenhouse)", a store build. Details: `docs/re-notes/braid-demo.md`.

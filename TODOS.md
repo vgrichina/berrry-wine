@@ -50,6 +50,10 @@ Red Alert, Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
 Commandos, Pharaoh, Myth, Half-Life Uplink, Quake III, Thief II, System Shock 2,
 Tomb Raider II/III, Homeworld, Unreal, Fallout, Icewind Dale, Worms 2, GTA 2, Zuma.
 
+- [ ] Braid demo (added by owner 2026-12-20; `braid_demo`). Loads, then needs
+      Direct3D 9 volume textures: storage, LockBox and 3D sampling in the WebGL
+      and software executors. See [braid-demo](docs/re-notes/braid-demo.md).
+
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
 1995-2002 demos. No retail games.
 

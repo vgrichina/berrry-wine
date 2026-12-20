@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "4155d2cbf207f50482df9009bcd98583b4f4eba826202c3b3d4c3ac3bd0b4afd",
+      "sha256": "929fdb1cfcdf3b863a4fa10b176ed0f0179d2287438e8fa4e35e7b3f2de420ec",
+      "reason": "2026-12-20: adds only the local-candidate braid_demo registry entry (exe, d3dx9_39.dll, arguments, desktop size, local file manifest). No callback producer, registration or lifetime changes."
+    }
+  ]
+}
