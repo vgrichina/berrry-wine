@@ -15,3 +15,16 @@ The wrong-boundary verifier invocation and the preSTART PID-only Worker-log file
 [7408](../../../../re-notes/heroes3-uopgate-7408-20261217.md) authenticates the unchanged catalog/recovery/original closure and freshly passes original FULL/GHASH/full512MiB/all7003 globals across8instances/FP99raw80 crossings. A fresh canonical task-start312d2d3f9 named compile independently matches225c6d native bytes; sourceb9e4a2f2, native225c6d and recorded771222 identities are not relabeled. Preserve the mandatory gzip transport sidecar in any NEW recovery input set;7408 retains its initial omitted-sidecar preSTART failure and successful corrected fresh scope separately.
 
 Current complete-effects/crossings default, with the original snapshot and `--snapshot-retranslate`, failed its unchanged2400s finite scope: deadline SIGTERM then5s-grace SIGKILL, outer137/BOTH_EOF/noLeaks/all tracked PIDs absent, actual14:19:00Z closure. Required END/FP/PNG/recorder-close/Worker exit+awaited-join proofs are missing. No memory/disk floor triggered. The partial capture is unqualified and cannot replace this earned original. Exact null and gate were prepared but never started; no policy/performance, regression or adoption claim. No broad cache waiver, PMU, box or parent-sweep completion. Original recipe/pins/reports remain unchanged. New box ID/state/expiry/stop receipt null.
+
+## Public-demo performance refresh, 2026-12-20
+
+The [current performance investigation](../../../../re-notes/heroes3-performance-20261220.md)
+uses published sources containing the `ec8be151f` original-Quit repair and
+excludes the 14 foreign P0 proposals. The 7200 recipe, its source/module pins
+and its historical work counts above are unchanged. Fresh current-HEAD
+`perf-suite validate` still counts one measurement and zero preparations;
+that validates the retained entry, not its applicability to a new module or
+current CPU/cadence. Consult the current investigation for the fresh capture
+outcome, state-specific original timers and remaining sustained-walking,
+busy-scene and quiet-CPU gaps. Do not copy
+historical performance figures into the current public-game result.
