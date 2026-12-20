@@ -18419,6 +18419,28 @@
       (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 2)))
 
+  ;; GDI.470 GetCurrentPositionEx(hDC, lpPoint) -> BOOL. The shared DC
+  ;; engine owns logical pen coordinates; Win16 POINT has two signed WORDs.
+  (func $win16_GetCurrentPositionEx
+    (local $hdc i32) (local $dst i32) (local $tmp i32) (local $ok i32)
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 2))))
+    (local.set $dst (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
+    (local.set $tmp (global.get $GUEST_STACK))
+    (call $win16_call32_begin (i32.const 2))
+    (call $handle_GetCurrentPositionEx (local.get $hdc)
+      (select (local.get $tmp) (i32.const 0) (local.get $dst))
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (local.set $ok (i32.load offset=0 (global.get $reg_base)))
+    (call $win16_call32_end)
+    (if (local.get $ok)
+      (then
+        (call $gs16 (local.get $dst) (call $gl32 (local.get $tmp)))
+        (call $gs16 (i32.add (local.get $dst) (i32.const 2))
+          (call $gl32 (i32.add (local.get $tmp) (i32.const 4))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
+    (call $win16_api_return (i32.const 6)))
+
   (func $win16_MoveToEx
     (local $hdc i32) (local $x i32) (local $y i32)
     (local $dst i32) (local $tmp i32) (local $ok i32)
@@ -19237,6 +19259,8 @@
       (then (call $win16_MoveToEx) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 78))
       (then (call $win16_GetCurrentPosition) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 470))
+      (then (call $win16_GetCurrentPositionEx) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 468))
       (then (call $win16_GetBitmapDimensionEx) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 25))

@@ -494,6 +494,70 @@
     (i32.const 0))
 
   ;; ---- Relocations ----
+
+  ;; NE ITERATED (segment flag 8): WORD repeat, WORD literal length, literal
+  ;; bytes, repeated until the encoded file extent is consumed. Relocations
+  ;; follow that encoded extent but address the expanded segment. Microsoft
+  ;; MS-DOS Encyclopedia, appendix K. dst=0 validates/counts without writing.
+  (func $win16_expand_iterated (param $dst i32) (param $src i32)
+        (param $len i32) (param $limit i32) (result i32)
+    (local $p i32) (local $out i32) (local $repeat i32) (local $n i32)
+    (local $bytes i32) (local $j i32)
+    (block $done (loop $records
+      (br_if $done (i32.eq (local.get $p) (local.get $len)))
+      (if (i32.lt_u (i32.sub (local.get $len) (local.get $p)) (i32.const 4))
+        (then (return (i32.const -1))))
+      (local.set $repeat (i32.load16_u (i32.add (local.get $src) (local.get $p))))
+      (local.set $n (i32.load16_u offset=2 (i32.add (local.get $src) (local.get $p))))
+      (local.set $p (i32.add (local.get $p) (i32.const 4)))
+      (if (i32.gt_u (local.get $n) (i32.sub (local.get $len) (local.get $p)))
+        (then (return (i32.const -1))))
+      (local.set $bytes (i32.mul (local.get $repeat) (local.get $n)))
+      (if (i32.gt_u (local.get $bytes) (i32.sub (local.get $limit) (local.get $out)))
+        (then (return (i32.const -1))))
+      (if (i32.and (i32.ne (local.get $dst) (i32.const 0))
+                   (i32.ne (local.get $n) (i32.const 0)))
+        (then
+          (local.set $j (i32.const 0))
+          (block $copied (loop $copies
+            (br_if $copied (i32.ge_u (local.get $j) (local.get $repeat)))
+            (call $memcpy (i32.add (local.get $dst)
+                (i32.add (local.get $out) (i32.mul (local.get $j) (local.get $n))))
+              (i32.add (local.get $src) (local.get $p)) (local.get $n))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $copies)))))
+      (local.set $out (i32.add (local.get $out) (local.get $bytes)))
+      (local.set $p (i32.add (local.get $p) (local.get $n)))
+      (br $records)))
+    (local.get $out))
+
+  ;; Validate compressed segments before publishing any segment allocation.
+  ;; A legacy unsized DLL call is bounded by its staging slot instead.
+  (func $win16_validate_iterated (param $ne i32) (param $stage i32)
+        (param $size i32) (result i32)
+    (local $i i32) (local $e i32) (local $pos i32) (local $len i32)
+    (local $shift i32)
+    (local.set $shift (i32.load16_u offset=0x32 (local.get $ne)))
+    (if (i32.eqz (local.get $shift)) (then (local.set $shift (i32.const 9))))
+    (block $done (loop $segments
+      (br_if $done (i32.ge_u (local.get $i) (i32.load16_u offset=0x1C (local.get $ne))))
+      (local.set $e (i32.add (local.get $ne)
+        (i32.add (i32.load16_u offset=0x22 (local.get $ne)) (i32.mul (local.get $i) (i32.const 8)))))
+      (local.set $pos (i32.shl (i32.load16_u (local.get $e)) (local.get $shift)))
+      (if (i32.and (i32.ne (local.get $pos) (i32.const 0))
+                   (i32.ne (i32.and (i32.load16_u offset=4 (local.get $e)) (i32.const 8)) (i32.const 0)))
+        (then
+          (local.set $len (i32.load16_u offset=2 (local.get $e)))
+          (if (i32.eqz (local.get $len)) (then (local.set $len (i32.const 0x10000))))
+          (if (i32.gt_u (local.get $pos) (local.get $size)) (then (return (i32.const 0))))
+          (if (i32.gt_u (local.get $len) (i32.sub (local.get $size) (local.get $pos)))
+            (then (return (i32.const 0))))
+          (if (i32.lt_s (call $win16_expand_iterated (i32.const 0)
+                (i32.add (local.get $stage) (local.get $pos)) (local.get $len) (i32.const 0x10000)) (i32.const 0))
+            (then (return (i32.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $segments)))
+    (i32.const 1))
   ;;
   ;; Every record names one target and the head of a chain of places to write
   ;; it. For a non-additive record the word already sitting at each site is
@@ -651,7 +715,7 @@
     (local $ne_off i32) (local $seg_tab i32) (local $seg_count i32)
     (local $shift i32) (local $i i32) (local $e i32)
     (local $file_pos i32) (local $len i32) (local $flags i32) (local $alloc i32)
-    (local $base i32) (local $dst i32) (local $auto_data i32)
+    (local $base i32) (local $dst i32) (local $auto_data i32) (local $expanded i32)
 
     (if (i32.ne (i32.load16_u (global.get $PE_STAGING)) (i32.const 0x5A4D))
       (then (return (i32.const -1))))
@@ -659,6 +723,9 @@
     (if (i32.ne (i32.load16_u (i32.add (global.get $PE_STAGING) (local.get $ne_off)))
                 (i32.const 0x454E))
       (then (return (i32.const -2))))
+    (if (i32.eqz (call $win16_validate_iterated
+          (i32.add (global.get $PE_STAGING) (local.get $ne_off)) (global.get $PE_STAGING) (local.get $size)))
+      (then (return (i32.const -5))))
     (if (i32.eqz (call $win16_process_arena_release)) (then (return (i32.const -4))))
     (local.set $ne_off (i32.add (global.get $PE_STAGING) (local.get $ne_off)))
     ;; Kept so a thunk can find the imported-name table again at dispatch time,
@@ -702,6 +769,13 @@
         (then (local.set $len (i32.const 0x10000))))
       (if (i32.eqz (local.get $alloc)) (then (local.set $alloc (i32.const 0x10000))))
       (if (i32.lt_u (local.get $alloc) (local.get $len)) (then (local.set $alloc (local.get $len))))
+      (if (i32.and (i32.ne (local.get $file_pos) (i32.const 0))
+                   (i32.ne (i32.and (local.get $flags) (i32.const 8)) (i32.const 0)))
+        (then
+          (local.set $expanded (call $win16_expand_iterated (i32.const 0)
+            (i32.add (global.get $PE_STAGING) (local.get $file_pos)) (local.get $len) (i32.const 0x10000)))
+          (if (i32.gt_u (local.get $expanded) (local.get $alloc))
+            (then (local.set $alloc (local.get $expanded))))))
       (local.set $base (i32.add (call $win16_arena_base)
                                 (i32.mul (local.get $i) (i32.const 0x10000))))
       (call $win16_seg_set (i32.add (local.get $i) (i32.const 1))
@@ -711,9 +785,11 @@
       (if (i32.and (i32.ne (local.get $file_pos) (i32.const 0))
                    (i32.le_u (i32.add (local.get $file_pos) (local.get $len)) (local.get $size)))
         (then
-          (call $memcpy (local.get $dst)
-            (i32.add (global.get $PE_STAGING) (local.get $file_pos))
-            (local.get $len))))
+          (if (i32.and (local.get $flags) (i32.const 8))
+            (then (drop (call $win16_expand_iterated (local.get $dst)
+              (i32.add (global.get $PE_STAGING) (local.get $file_pos)) (local.get $len) (local.get $alloc))))
+            (else (call $memcpy (local.get $dst)
+              (i32.add (global.get $PE_STAGING) (local.get $file_pos)) (local.get $len))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $place)))
 
@@ -749,7 +825,10 @@
         (then
           (call $win16_apply_relocs
             (call $g2w (call $win16_seg_base (i32.add (local.get $i) (i32.const 1))))
-            (local.get $len)
+            (if (result i32) (i32.and (local.get $flags) (i32.const 8))
+              (then (call $win16_expand_iterated (i32.const 0)
+                (i32.add (global.get $PE_STAGING) (local.get $file_pos)) (local.get $len) (i32.const 0x10000)))
+              (else (local.get $len)))
             (i32.add (i32.add (global.get $PE_STAGING) (local.get $file_pos)) (local.get $len))
             (local.get $ne_off) (i32.const 0) (global.get $WIN16_THUNK_SEL))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -1553,7 +1632,7 @@
     (local $seg_index_base i32) (local $rec i32) (local $seg_base i32) (local $seg_wa i32)
     (local $stage i32) (local $meta i32) (local $meta_size i32)
     (local $meta_pages i32) (local $meta_i i32) (local $ne_delta i32)
-    (local $nonres_off i32) (local $nonres_len i32)
+    (local $nonres_off i32) (local $nonres_len i32) (local $expanded i32)
 
     (if (i32.eqz (call $win16_bridge_module_load_allowed (local.get $module_id)))
       (then (return (i32.const 0))))
@@ -1564,6 +1643,14 @@
     (local.set $ne_off (i32.add (local.get $base)
       (i32.load (i32.add (local.get $base) (i32.const 0x3C)))))
     (if (i32.ne (i32.load16_u (local.get $ne_off)) (i32.const 0x454E))
+      (then (return (i32.const 0))))
+
+    (if (i32.eqz (call $win16_validate_iterated (local.get $ne_off) (local.get $base)
+          (select (local.get $staged_size)
+            (if (result i32) (i32.ge_u (local.get $module_id) (global.get $WIN16_DYNAMIC_BASE))
+              (then (global.get $WIN16_APP_DLL_STAGING_SIZE))
+              (else (global.get $WIN16_DLL_STAGING_STRIDE)))
+            (local.get $staged_size))))
       (then (return (i32.const 0))))
 
     (local.set $seg_count (i32.load16_u (i32.add (local.get $ne_off) (i32.const 0x1C))))
@@ -1607,6 +1694,13 @@
       (if (i32.and (i32.eqz (local.get $len)) (i32.ne (local.get $file_pos) (i32.const 0)))
         (then (local.set $len (i32.const 0x10000))))
       (if (i32.eqz (local.get $alloc)) (then (local.set $alloc (i32.const 0x10000))))
+      (if (i32.and (i32.ne (local.get $file_pos) (i32.const 0))
+                   (i32.ne (i32.and (local.get $flags) (i32.const 8)) (i32.const 0)))
+        (then
+          (local.set $expanded (call $win16_expand_iterated (i32.const 0)
+            (i32.add (local.get $base) (local.get $file_pos)) (local.get $len) (i32.const 0x10000)))
+          (if (i32.gt_u (local.get $expanded) (local.get $alloc))
+            (then (local.set $alloc (local.get $expanded))))))
       (local.set $index (i32.add (local.get $seg_index_base) (i32.add (local.get $i) (i32.const 1))))
       (local.set $seg_base (call $win16_arena_slot_base (local.get $index)))
       (call $win16_seg_set (local.get $index)
@@ -1623,8 +1717,12 @@
       (local.set $seg_wa (call $g2w (local.get $seg_base)))
       (call $zero_memory (local.get $seg_wa) (i32.const 0x10000))
       (if (local.get $file_pos)
-        (then (call $memcpy (local.get $seg_wa)
-                (i32.add (local.get $base) (local.get $file_pos)) (local.get $len))))
+        (then
+          (if (i32.and (local.get $flags) (i32.const 8))
+            (then (drop (call $win16_expand_iterated (local.get $seg_wa)
+              (i32.add (local.get $base) (local.get $file_pos)) (local.get $len) (local.get $alloc))))
+            (else (call $memcpy (local.get $seg_wa)
+              (i32.add (local.get $base) (local.get $file_pos)) (local.get $len))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $place)))
 
@@ -1645,7 +1743,10 @@
           (call $win16_apply_relocs
             (call $g2w (call $win16_seg_base
               (i32.add (local.get $seg_index_base) (i32.add (local.get $i) (i32.const 1)))))
-            (local.get $len)
+            (if (result i32) (i32.and (local.get $flags) (i32.const 8))
+              (then (call $win16_expand_iterated (i32.const 0)
+                (i32.add (local.get $base) (local.get $file_pos)) (local.get $len) (i32.const 0x10000)))
+              (else (local.get $len)))
             (i32.add (i32.add (local.get $base) (local.get $file_pos)) (local.get $len))
             (local.get $ne_off) (local.get $seg_index_base)
             ;; PE staging precedes stack entry: its caller's saved thunk
