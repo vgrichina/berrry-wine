@@ -43,6 +43,7 @@ async function collectorLifetime(source) {
   class Manager {
     constructor(_module, _memory, _instance, factory) { childFactory = factory; }
     recordInheritedWasmGlobal() {}
+    bindEventTree() {}
   }
   const sandbox = {
     createHostImports, processSharedCtx, makeWorkerApiLogger,
@@ -154,6 +155,7 @@ async function collectorLifetime(source) {
     const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
     const wine = new context.Host();
     wine.memory = memory; wine.logToUI = () => {}; wine.processId = 7;
+    if (config.library) wine.getImports(); // detached contexts inherit an initialized process
     const imports = wine.getImports(config.library ? { detached: true, threadId: 1 } : {});
     imports.host.memory = memory;
     if (config.library) {

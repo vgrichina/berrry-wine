@@ -5831,6 +5831,35 @@
       (then (global.set $win16_lheap_ptr (local.get $v)) (return)))
     (i32.store16 (i32.add (local.get $p) (i32.const 4)) (local.get $v)))
 
+  ;; A pooled descriptor owns only its allocated run. A local heap may grow
+  ;; that segment too, but must move its backing before exposing more bytes.
+  ;; Keep the selector (and local handles) stable, as GlobalReAlloc does.
+  (func $win16_lheap_resize_segment (param $index i32) (param $need i32) (result i32)
+    (local $new i32) (local $other i32) (local $sel i32)
+    (if (i32.le_u (local.get $need) (call $win16_seg_limit (local.get $index)))
+      (then (return (i32.const 1))))
+    (if (i32.gt_u (local.get $need) (i32.const 0x10000)) (then (return (i32.const 0))))
+    (if (i32.and (call $win16_gseg_field (local.get $index) (i32.const 8))
+                 (global.get $WIN16_SEG_POOLED))
+      (then
+        (local.set $new (call $win16_pool_alloc (call $win16_gsize (local.get $need))))
+        (if (i32.eqz (local.get $new)) (then (return (i32.const 0))))
+        (local.set $other (call $win16_sel_to_index (local.get $new)))
+        (memory.copy (call $g2w (call $win16_seg_base (local.get $other)))
+          (call $g2w (call $win16_seg_base (local.get $index)))
+          (call $win16_seg_limit (local.get $index)))
+        (call $win16_gseg_swap (local.get $index) (local.get $other))
+        (call $win16_global_free (local.get $new))
+        (local.set $sel (call $win16_index_to_sel (local.get $index)))
+        (if (i32.eq (global.get $sreg_ds) (local.get $sel))
+          (then (call $win16_set_sreg (i32.const 3) (local.get $sel))))
+        (if (i32.eq (global.get $sreg_es) (local.get $sel))
+          (then (call $win16_set_sreg (i32.const 0) (local.get $sel)))))
+      (else
+        (call $win16_gseg_store (local.get $index) (i32.const 4) (local.get $need))
+        (call $win16_gseg_store (local.get $index) (i32.const 12) (local.get $need))))
+    (i32.const 1))
+
   ;; Make room up to $need, growing the segment under the heap if that is what
   ;; it takes. Windows reallocates DGROUP — or whichever segment the heap was
   ;; laid into — when a block will not fit; every segment here owns a whole
@@ -5842,10 +5871,8 @@
       (then (return (i32.const 1))))
     (if (i32.gt_u (local.get $need) (i32.const 0x10000)) (then (return (i32.const 0))))
     (local.set $index (call $win16_sel_to_index (global.get $sreg_ds)))
-    (if (i32.gt_u (local.get $need) (call $win16_seg_limit (local.get $index)))
-      (then
-        (call $win16_gseg_store (local.get $index) (i32.const 4) (local.get $need))
-        (call $win16_gseg_store (local.get $index) (i32.const 12) (local.get $need))))
+    (if (i32.eqz (call $win16_lheap_resize_segment (local.get $index) (local.get $need)))
+      (then (return (i32.const 0))))
     (call $win16_lheap_set_end (local.get $need))
     (i32.const 1))
 
@@ -5887,19 +5914,19 @@
         (local.set $start (local.get $limit))
         (local.set $end (i32.add (local.get $limit) (local.get $end)))
         (if (i32.gt_u (local.get $end) (i32.const 0x10000))
-          (then (local.set $end (i32.const 0x10000))))
-        (if (i32.gt_u (local.get $end) (local.get $limit))
-          (then
-            (call $win16_gseg_store (call $win16_sel_to_index (local.get $sel))
-              (i32.const 4) (local.get $end))
-            (call $win16_gseg_store (call $win16_sel_to_index (local.get $sel))
-              (i32.const 12) (local.get $end))))))
+          (then (local.set $end (i32.const 0x10000))))))
     (if (i32.or (i32.ge_u (local.get $start) (local.get $end))
                 (i32.eqz (local.get $base)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (call $win16_api_return (i32.const 6))
         (return)))
+    (if (i32.eqz (call $win16_lheap_resize_segment
+          (call $win16_sel_to_index (local.get $sel)) (local.get $end)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 6)) (return)))
+    (local.set $base (call $win16_seg_base (call $win16_sel_to_index (local.get $sel))))
     (call $zero_memory (call $g2w (i32.add (local.get $base) (local.get $start)))
       (i32.sub (local.get $end) (local.get $start)))
     ;; The task's own DGROUP keeps its heap in the globals; anything else takes
@@ -6063,13 +6090,9 @@
             (if (i32.le_u (local.get $limit) (i32.const 0x10000))
               (then
                 (local.set $p (call $win16_sel_to_index (global.get $sreg_ds)))
-                (if (i32.gt_u (local.get $limit) (call $win16_seg_limit (local.get $p)))
+                (if (call $win16_lheap_resize_segment (local.get $p) (local.get $limit))
                   (then
-                    (call $win16_gseg_store (local.get $p) (i32.const 4)
-                      (local.get $limit))
-                    (call $win16_gseg_store (local.get $p) (i32.const 12)
-                      (local.get $limit))))
-                (call $win16_lheap_set_end (local.get $limit))))))
+                    (call $win16_lheap_set_end (local.get $limit))))))))
         (if (i32.gt_u (i32.add (local.get $h) (local.get $bytes))
                       (call $win16_lheap_get (i32.const 2)))
           (then
@@ -10177,6 +10200,8 @@
           (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $win16_api_return (i32.const 2))
         (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 406))
+      (then (call $win16_CreateCursor) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 407))
       (then (call $win16_CreateIcon) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 457))
@@ -22237,3 +22262,26 @@
     (i32.store (global.get $reg_base)
       (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 14)))
+
+  ;; USER.406: five Pascal WORDs and two far pointers (18 argument bytes).
+  ;; The shared cursor backend owns copies of both monochrome planes.
+  (func $win16_CreateCursor
+    (local $instance i32) (local $x i32) (local $y i32) (local $w i32) (local $h i32)
+    (local $and i32) (local $xor i32)
+    (local.set $instance (call $win16_arg16 (i32.const 8)))
+    (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 7))))
+    (local.set $y (call $win16_coord (call $win16_arg16 (i32.const 6))))
+    (local.set $w (call $win16_coord (call $win16_arg16 (i32.const 5))))
+    (local.set $h (call $win16_coord (call $win16_arg16 (i32.const 4))))
+    (local.set $and (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 3)) (call $win16_arg16 (i32.const 2))))
+    (local.set $xor (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
+    (call $win16_call32_begin (i32.const 7))
+    (call $win16_call32_arg (i32.const 5) (local.get $and))
+    (call $win16_call32_arg (i32.const 6) (local.get $xor))
+    (call $handle_CreateCursor (local.get $instance) (local.get $x) (local.get $y)
+      (local.get $w) (local.get $h) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store (global.get $reg_base) (call $win16_h16 (i32.load (global.get $reg_base))))
+    (call $win16_api_return (i32.const 18)))

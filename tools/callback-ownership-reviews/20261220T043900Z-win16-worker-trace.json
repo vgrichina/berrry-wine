@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "lib/worker-imports.js",
+    "name": "host-file",
+    "baseSHA256": "8d3727de464c9c76427c63eb7411a396e7e66fffba81e5186a6d4a877e708cbf",
+    "sha256": "3eb67ba640156cf447c37826cc200fd6a2d1f7d9dbd80b4430f574b80cf19986",
+    "reason": "10304: optional synchronous Win16 diagnostic sink receives fixed-size copied log_i32 records from its own logger instance. Pending storage is bounded to fifteen integers and cleared before invoking the sink. Disabled mode preserves the existing Win32/COM path. No guest callback, guest-memory pointer, scheduling, run/yield, async work or resource lifetime is added. Tests cover two interleaved owners, exact frame boundaries, marker-shaped payloads and disabled quiet mode. Broader callback invocation ownership remains pending."
+  }]
+}

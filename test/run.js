@@ -6647,6 +6647,19 @@ async function main() {
     const workerApiLog = makeWorkerApiLogger({
       getBuffer: () => memory.buffer,
       threadId: tid,
+      onWin16Record: TRACE_WIN16 ? ({ marker, words }) => {
+        if (!traceWindowOpen()) return;
+        const tag = `[win16 T${tid}]`;
+        if (marker === 0xca16a9ef) {
+          logs.push(`${tag} -> AX=${hex(words[0])} DX=${hex(words[1])} eip=${hex(words[2])} esp=${hex(words[3])} popped=${words[4] | 0} ds=${hex(words[5])}`);
+        } else if (marker === 0xca16a9f0) {
+          const key = words[0];
+          const name = words[14] ? `<module ${key >>> 16}>.<name+${key & 65535}>` : win16ApiName(key >>> 16, key & 65535);
+          logs.push(`${tag} ${name}(${words.slice(2, 14).map(hex).join(', ')}) ret=${hex(words[1])}`);
+        } else {
+          logs.push(`${tag} marker=${hex(marker)} words=${words.map(hex).join(',')}`);
+        }
+      } : null,
       formatCall: (name) => {
         const entry = apiByName.get(name);
         if (!entry) return null;
