@@ -17,7 +17,7 @@
     "consumers": [
       {
         "agent": "codex-01a0ff91",
-        "agentId": "codex:01a19022-1426-76b3-ae98-6265fb15fd66",
+        "agentId": "codex:01a22a97-7c0b-71d0-a057-7d5a4c2b282a",
         "kind": "codex",
         "deliveryRequiredAfter": 123,
         "deliveryMode": "codex-queue"
@@ -30,5 +30,15 @@
     "CLAUDE-HEROES2-LATCH-REVIEW",
     "GAMEPLAY-heroes-2-demo"
   ],
-  "note": "Heroes II timing/music work belongs to the laptop; the box must not restart it. Review-state tasks may already be merged: reconcile before any implementation. Workers idle 10 minutes with no owned task are reported to the dispatcher terminal, which assigns them the next ready task."
+  "note": "Heroes II timing/music work belongs to the laptop; the box must not restart it. Review-state tasks may already be merged: reconcile before any implementation. Workers idle 10 minutes with no owned task are reported to the dispatcher terminal, which assigns them the next ready task.",
+  "runPrune": {
+    "args": [
+      "--keep-ext=.wasm,.iso,.zip,.exe,.cab,.rar,.7z,.mds,.mdf,.cue,.img,.patch,.diff",
+      "--min-age-days=1",
+      "--keep-latest-images=1",
+      "--old-keep-fields=screenshot,gameplayScreenshots",
+      "--keep-read-days=3",
+      "--prune-text-ext=.json,.jsonl,.ndjson,.log"
+    ]
+  }
 }
