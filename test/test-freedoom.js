@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { APPS, DESKTOP_APPS } = require('../lib/apps');
+const { APPS, DESKTOP_APPS, appFileUrl } = require('../lib/apps');
 const { VirtualFS } = require('../lib/filesystem');
 const { attach } = require('../lib/vfs-persistence');
 
@@ -25,7 +25,7 @@ function launch(id) {
 for (const id of ['freedoom2', 'freedm']) {
   const app = APPS[id];
   assert.ok(DESKTOP_APPS.some(([key]) => key === id));
-  assert.deepEqual(app.files.filter(f => f.endsWith('.wad')).map(f => f.split('/').pop()),
+  assert.deepEqual(app.files.map(appFileUrl).filter(f => f.endsWith('.wad')).map(f => f.split('/').pop()),
     ['legacy.wad', id + '.wad']);
   assert.ok(app.args.includes('-iwad ' + id + '.wad'));
   assert.equal(app.args.includes('-deathmatch'), id === 'freedm');

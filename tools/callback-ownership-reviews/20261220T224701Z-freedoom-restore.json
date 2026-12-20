@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "86b2642e1820858badb4de4f7b5b7a60075e5d5231a5bda17ad847d6658e801e",
+      "sha256": "d559c69ded2dd85da3b8da3f01332c90e32760d24fadc800a5d4473753053168",
+      "reason": "Freedoom Phase 2 and FreeDM share a synchronous afterRestore hook. It scans restored save paths and adds directory names to the supplied VFS without retaining the VFS or invoking guest code."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "bc9096f0a1dcf674e2dfa8fb44d5d3a5b946b7440edf93753e2e1601a11cdc0f",
+      "sha256": "45b8f7cf27ad78b5415d1d5d586c32476228c6ecfa7d91b8f22a9bdf14571bdd",
+      "reason": "Launch calls the optional app hook inline after persistence restores files. The call completes before launch continues and registers no listener, timer or guest callback."
+    }
+  ]
+}
