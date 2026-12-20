@@ -7125,6 +7125,9 @@ async function main() {
   });
   // A 16-bit task's DLLs load into the same selector arena its own segments
   // went into, so this has to follow load_pe.
+  const win16Libraries = instance.exports.is_win16 && instance.exports.is_win16()
+    ? require('../lib/dll-loader').win16LibraryMappings((ASSET_ENTRY && ASSET_ENTRY.files) || [])
+    : new Map();
   loadWin16Dlls(instance.exports, memory, exeBytes, path.dirname(EXE_PATH),
     (dir, name) => {
       for (const f of win16FileCandidates(name)) {
@@ -7137,6 +7140,11 @@ async function main() {
       for (const lib of WIN16_LIBS) {
         if (path.basename(lib).replace(/\.[^.]*$/, '').toLowerCase() !== wanted) continue;
         return fs.readFileSync(lib);
+      }
+      const declared = win16Libraries.get(wanted.toUpperCase());
+      if (declared) {
+        const bytes = readAssetBytes(appAsset(declared.url));
+        return require('../lib/dll-loader').validateWin16Library(wanted, bytes, declared);
       }
       return null;
     }, (m) => console.log(m), (ASSET_ENTRY && ASSET_ENTRY.win16Modules) || []);

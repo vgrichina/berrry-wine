@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "200c10eca8206e312234f012822cedea0fd3b2b1e1efc70a62e7dfa24f64a808",
+      "sha256": "400a98506c64557d0dfe156440f120bc5208a463057661ddd84062297432dbf0",
+      "reason": "ROME-10396, 2026-12-20: reviewed the actual diff from aec78a900 and maintained consumers. Adds one LOCAL_CANDIDATE_APPS promotional-slideshow label naming Rome AD 92 / Pathway to Power and one dosApp data entry: original DEMO.EXE, all 32 companions including ISOVGA.EXE and AdLib resources, empty arguments, 10 MIPS/386, no config seeds. Corrects the adjacent distribution-scope comment. dosApp still returns requiredFiles plus paths; dosLaunchSpec supplies root-relative files. browser-shell routes DOS entries to wineDos.launch before Win32 loading. Existing lib/dos-app.js owns file fetch/mount, LiveRun and input binding; its closed check after fetch and close handle retain their existing lifetimes. Existing DOS EXEC saves the parent context, and child termination restores it and releases child-owned allocations; only top-level exit ends LiveRun. Input remains bindInput scancodes, with owner-change/blur/close release and listener disposal; LiveRun.stop retains input, animation, audio and JIT retirement, and the window close retains AudioContext close and unmountAll. No callback function, continuation, beforeRun/onExit hook, Win32 load_pe/run call, owner token, timer, resource-lifetime implementation or shared helper is changed by this registry addition. DOS spec assertions cover the launcher, all 33 names, required companions, empty args/config, defaults and single truthful local label. Existing source-only EXEC/input/resource neighbors exercise maintained contracts, not a fresh Rome runtime. This review anchors the preceding 20261220T000728Z-mcm-first-run-prompt.json output; general invocation ownership remains pending and slideshow support makes no retail-gameplay claim."
+    }
+  ]
+}

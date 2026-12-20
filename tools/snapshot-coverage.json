@@ -123,6 +123,7 @@
   "lib/dll-loader.js#done": "unclassified",
   "lib/dll-loader.js#imported": "unclassified",
   "lib/dll-loader.js#names": "unclassified",
+  "lib/dll-loader.js#out": "derived",
   "lib/dll-loader.js#reachable": "unclassified",
   "lib/dll-loader.js#retiring": "unclassified",
   "lib/dll-loader.js#seen": "unclassified",

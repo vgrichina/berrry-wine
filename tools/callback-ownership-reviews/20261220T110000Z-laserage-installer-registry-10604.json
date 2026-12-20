@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "6afd30d94ff50120f97d4cc77e47d640c38e5c559aa4ca140ebc4981d5f2b3da",
+      "sha256": "3de9529b4f7b42a9c8491154a6ff8c6cf30b39bea211833c63561e9d1dd5f061",
+      "reason": "LASERREG10604, 2026-12-20: reviewed only the localOnly LaserAge 1.7 original installer/setup descriptor after the actual released HyperBall10596 predecessor. Original LASERA~1.EXE is the sole launch target, C:\\LASERAGE_SETUP working directory, exact host and guest case, and the complete outer distribution including required FILE_ID.DIZ are preserved. Whole outer ZIP and both members verified read-only in RAM for CRC32, length and SHA256; exact pins and safe complete catalog live in an independent media-free spec. No installed game descriptor or guessed installed manifest: historical ordinary default installation completed in10152 but installed bytes were not exported; installed game failed GetKerningPairsA(hdc,0,NULL), native Quit unknown and Windows oracle pending. Package DATA.TAG and readme support Freeform Interactive/Ingava attribution; modern custody/permission remain unknown. No fresh terms acceptance, nested cabinet workaround, extracted-payload launch, settings/registry seed, fake DLL, arguments, OS override, runtime controls or DESKTOP_APPS publication. Recovery defaults to RAM verification of exact pinned outer media; future exclusive fresh destination with safe headroom writes only both original outer distribution files. Browser/CLI guest-path/cwd consumption, app-file policy, all prior apps/labels/full manifests/reviews and DOS32 policy unchanged. No callbacks, hooks, ownership, await epochs, process lifetime or close/retirement behavior change. General callback ownership stays pending; no census shape or peer review changed."
+    }
+  ]
+}
