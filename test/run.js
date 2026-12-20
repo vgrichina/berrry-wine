@@ -5317,8 +5317,7 @@ async function main() {
       aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
-    ctx.snapshot.register({
-      id: 'process-tree', version: 1, owner: 'test/run.js',
+    require('../lib/snapshot/cli-schema').registerCliPart(ctx.snapshot, 'process-tree', {
       save: () => codec.encode(state()),
       digest: () => codec.digest(state()),
       restore: ({ json, blobs }) => {

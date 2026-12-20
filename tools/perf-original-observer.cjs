@@ -142,6 +142,11 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   function begin(){
     parts=descriptors();schema=codec.digest(parts.map(p=>[p.id,p.version]));
     check(parts.length&&new Set(parts.map(p=>p.id)).size===parts.length&&parts.every(p=>Number.isSafeInteger(p.version)&&p.version>0),'host schema');
+    if(display&&displayKind!=='gdi'){
+      const authority=require('../lib/snapshot/cli-schema.js');
+      authority.validate({parts,authority:authority.identity()},{parts:registry.ids(),schema:registry.schemaHash()},
+        sources.map(p=>({path:path.relative(path.resolve(__dirname,'..'),p.path),sha256:p.sha256})));
+    }
     identities();check(rows.length>0,'no original instances');
     let next=0;
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
@@ -224,7 +229,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       endpoints:proof.endpoints,crossings:proof.crossings,inputCoverage:{encoding:'compressed-input-coverage-v1',sha256:coverage.digest('hex')},
       producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
         sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
-        hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true,
+        hostSchema:{schemaVersion:1,parts,...(display&&displayKind!=='gdi'?{authority:require('../lib/snapshot/cli-schema.js').identity()}: {})},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true,
         ...(displayObserver?{[displayKind]:displayProof}: {})}};
     authoredOutputs.set(observation,sha(JSON.stringify(observation)));return observation;
   });}
