@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "diablo_shareware",
+  "commit": "515f7b126dfb74ecf555d15f7c463b5d962556fe",
+  "limitations": [
+    "Shareware-specific entry; diablo_demo is the distinct August prerelease.",
+    "No complete current fixed-work snapshot/replay and quiet-engine CPU medians yet.",
+    "Native executable simulation target is 50 ms/20 Hz; presentation FPS is a separate metric.",
+    "Fresh town stationary/walking cadence is diagnostic shared-host evidence; busy dungeon/combat acceptance is unmeasured."
+  ]
+}
