@@ -149,6 +149,16 @@ async function run({ baseline = false, wasm, cliSource, hostSource } = {}) {
       continue;
     }
     result(h, 0x1234); cases++;
+    // Civ II mounts its optional movie codec for dynamic VFS loading. It is
+    // not a required initial-import fallback and must not reject the EXE.
+    boot(h, exe);
+    const optionalCodec = { ...declaration('IR41', library('IR41')), optional: true };
+    await invoke([...manifest, optionalCodec], disk);
+    result(h, 0x1234); cases++;
+    // An optional declaration still cannot satisfy a required static import.
+    boot(h, exe);
+    await invoke(manifest.map(file => ({ ...file, optional: true })), disk);
+    assert.throws(() => result(h, 0x1234), WebAssembly.RuntimeError); cases++;
     // Reusing the same browser host must discard the previous app's source map.
     boot(h, exe); await invoke([], new Map());
     assert.throws(() => result(h, 0x1234), WebAssembly.RuntimeError); cases++;
@@ -179,7 +189,8 @@ async function run({ baseline = false, wasm, cliSource, hostSource } = {}) {
   if (baseline) return;
   const dyn = seed.residentWin16Module({ files: new Map([['c:\\windows\\system\\second.dll', { data: second }]]) }, 'SECOND');
   assert(dyn && dyn.format === 'ne', 'unchanged dynamic VFS neighbor');
-  for (const change of [{ optional: true }, { httpRange: true }, { loadMode: 'lazy' }])
+  assert.equal(loader.win16LibraryMappings([{ ...manifest[0], optional: true }]).size, 0);
+  for (const change of [{ httpRange: true }, { loadMode: 'lazy' }])
     assert.throws(() => loader.win16LibraryMappings([{ ...manifest[0], ...change }]), /Invalid NE/);
   assert.equal(loader.win16LibraryMappings([{ ...manifest[0], vfsPath: 'C:\\unrelated\\FIRST.DLL' }]).size, 0);
   assert.throws(() => loader.win16LibraryMappings([manifest[0], { ...manifest[0], size: first.length + 1 }]), /Ambiguous/);

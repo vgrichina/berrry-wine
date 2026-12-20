@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "98697c33ece643f06b9f051a4defa033b4d6a73784dbbdfe926d1f7eb583b41a",
+      "sha256": "1681b00a97fa0e2135c57c6234fc8ee1c67dff9f084153d7089ab0c2143c1b47",
+      "reason": "P1/P2 Civilization II Win16 actual default-browser launch failed Invalid NE library mapping IR41. Optional app files retain ordinary later VFS mounting and are excluded from required initial-import source declarations. This synchronous Map construction adds no retained pointer, callback, timer, continuation, guest call or new execution authority; existing static required dependency traps, sibling/explicit source precedence, strict nonoptional shape/byte validation, dynamic staging and retirement are unchanged. Added authored actual CLI/browser/Worker-command tests reproduce the optional unrelated-codec failure before the change, execute recursive original imports after it, and prove optional-only declarations cannot satisfy required static imports. Original Win16 gameplay remains pending, no general ownership promotion. Evidence scratch/runs/P1-civ2-win16-original-gameplay-20261220/repair."
+    }
+  ]
+}
