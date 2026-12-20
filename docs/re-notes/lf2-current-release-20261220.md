@@ -26,9 +26,11 @@ The manifest is 48,183 bytes, SHA-256
 This is the registered **reduced three-fighter compatibility profile**.
 It is not the complete stock roster. The recovered authentic 3,445-byte
 index in [installer provenance](lf2-installer-completion-stock-index-20261205.md)
-and the historical `f3432a45…` executable in
-[stock combat](lf2-sustained-stock-combat-round-result-20261206.md)
-do not establish current runtime acceptance. Neither was mounted or imported.
+was not mounted in this run and does not establish current stock acceptance.
+The stock recovery used the same `41ee2d29…` game executable. The `f3432a45…`
+executable hash in [stock combat](lf2-sustained-stock-combat-round-result-20261206.md)
+identifies Node 24.18.1, not another LF2 build; the coordinator's task had
+misread that provenance. The meaningful profile difference here is the index.
 No current stock-profile runtime or stock-capacity claim follows.
 
 ## Published source and native timing

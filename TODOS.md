@@ -1,7 +1,6 @@
 # PRIORITIES — read this first (owner, 2026-12-20)
 
-Work strictly top to bottom. Take a lower row only when every row above it is
-done, already owned by a worker, or blocked with the blocker written down here.
+Work top to bottom. Take a lower row only when all higher rows are done, owned by a worker, or blocked here.
 This list replaces all older priority notes in this file. Keep it under 60
 lines and update it in place; progress logs go to `docs/re-notes/`, not here.
 
@@ -26,7 +25,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 - Then not yet public, easiest first:
   - [ ] Spelunky Classic, then Classic HD. Full speed is 30 game steps/s;
         slower runs play in slow motion. [Normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
-        name the top costs; hardware 30-step/s check needs a GPU host (Boat has none).
+        name the top costs; hardware 30-step/s needs a GPU host, and [software COPY](docs/re-notes/spelunky-classic-software-copy-20261220.md) needs accepted fixed-work replay.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story
   - [ ] Captain Claw demo
