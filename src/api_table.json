@@ -43180,5 +43180,19 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 1872173493
+  },
+  {
+    "id": 5091,
+    "name": "XInputGetState",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2416565880
+  },
+  {
+    "id": 5092,
+    "name": "XInputSetState",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 868490164
   }
 ]

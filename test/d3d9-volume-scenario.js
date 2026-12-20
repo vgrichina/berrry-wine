@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('assert'),GS=require('../lib/gpu-stream');
 const {makeProducer,packLayout}=require('./gpu-stream-fixture');
-module.exports=function volumeScenario(ex, decodedA8L8){
+module.exports=function volumeScenario(ex, decodedA8L8, pixelIR){
  const p=makeProducer({ringBytes:16384,arenaBytes:65536,memBytes:1<<20}),ring=p.ring();
  const arena=bytes=>{const pos=p.arenaAlloc(bytes.length);p.arenaView(pos,bytes.length).set(bytes);return pos;};
  p.emit('CREATE',{id:1,kind:GS.KIND.RT,fmt:GS.FMT.A8B8G8R8,levels:1,width:4,height:4});
@@ -10,7 +10,8 @@ module.exports=function volumeScenario(ex, decodedA8L8){
  p.emit('LAYOUT',{id:2,count:3,stride:48},layout);
  const ir=new Uint8Array(160),u=new Uint32Array(ir.buffer);
  u.set([0x44534952,1,1,0xffff0200,1,3,160,8]);u.set([66,1,3,0,0,0,15,0,3,0,228,0,10,0,4,0],8);
- p.emit('SHADER',{id:3,stage:1,ir_bytes:ir.length},ir);
+ const shader=pixelIR||ir;
+ p.emit('SHADER',{id:3,stage:1,ir_bytes:shader.length},shader);
  p.emit('CREATE',{id:4,kind:GS.KIND.VOLUME,fmt:GS.FMT.A8B8G8R8,levels:1,width:2,height:2,size:2});
  for(let z=0;z<2;z++){
   const bytes=new Uint8Array(16);for(let y=0;y<2;y++)for(let x=0;x<2;x++)bytes.set(decodedA8L8?decodedA8L8.subarray((z*4+y*2+x)*4,(z*4+y*2+x+1)*4):[255*x,255*y,255*z,255],(y*2+x)*4);

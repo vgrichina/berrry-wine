@@ -144,6 +144,9 @@
     ;; has an identity only: nothing registers its COM class, so a real
     ;; DirectPlay8 caller still fails in CoCreateInstance.
     (if (i32.eq (local.get $idx) (i32.const 51)) (then (return "dpnhpast")))
+    ;; XInput is present with zero attached controllers. Its two implemented
+    ;; exports report DEVICE_NOT_CONNECTED, including vibration shutdown.
+    (if (i32.eq (local.get $idx) (i32.const 52)) (then (return "xinput1_3")))
     (if (i32.ge_u (local.get $idx) (i32.const 11)) (then (return "")))
     (local.set $entry (global.get $STATIC_SYS_DLL_NAMES))
     (block $done (loop $skip

@@ -1,54 +1,117 @@
 # Braid demo 1.015 (Number None, 2009)
 
 App id `braid_demo`, local candidate only. Source and hashes:
-`test/binaries/SOURCES.md`. 32-bit, Direct3D 9 with `.fx` effects compiled at
-run time by its own `d3dx9_39.dll`, DirectSound, DirectInput 8.
+`test/binaries/SOURCES.md`. 32-bit, Direct3D 9 with runtime .fx effects in
+its own d3dx9_39.dll, DirectSound and DirectInput 8.
 
-## Status 2026-12-20: loads, blocked before the first drawn frame
+## Status 2026-12-20: Three Easy Pieces walk, jump and rewind verified
 
-- Window, D3D9 device and the d3dx effect compile all work.
-- A loader thread reads `data/package.zip` (100 MB) and runs to the first
-  missing feature. The main thread presents black frames meanwhile.
-- **Blocker:** `IDirect3DDevice9_CreateVolumeTexture(32, 32, 32, levels 1,
-  usage 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED)`, called by the loader thread
-  (return address 0x004ac7be). `-no_post` still needs it.
-- Nothing after that point has been seen: no drawn frame, sound or input yet.
+Run evidence: `scratch/runs/20261220-volume-textures/`. Read findings.md and
+result.json for the final qualification and remaining limits.
 
-## What volume textures need
+The loader's original 32x32x32 A8R8G8B8 managed volume request is implemented
+end to end (65df09dd5). Volume objects, views, LockBox/pitches/sub-boxes,
+mips, UpdateTexture and lifetime are tested. The software VM and WebGL2
+sampler3D implement U/V/W wrap/mirror/clamp and point/linear filtering.
+Volume A8L8 luminance/alpha uploads and known-answer sampled pixels pass on
+both executors. D3D8 volumes remain unsupported. WebGL volume border,
+mirror-once and nonzero LOD bias fail explicitly.
 
-`$handle_IDirect3DDevice9_CreateVolumeTexture` (09ad) has no storage behind it
-and there is no 3D sampler. Needed: the texture and volume objects with
-LockBox/UnlockBox (d3dx fills it through `D3DXLoadVolumeFromMemory`), then
-`dcl_volume` sampling with all three address modes and filtering in both the
-WebGL and the software executor. What Braid puts in it is not checked; a 32-cube
-is usually a colour-grading table.
+After volumes, D3DX effect SetTexture(non-NULL), SetTechnique, Begin and
+BeginPass all returned S_OK, but no device sampler binds followed. The next
+confirmed blocker was CreatePixelShader rejecting raw ps_2_0 bytecode.
+d44f205f1 adds a bounded straight-line decoder into shared core IR for
+both executors, including dcl_volume. 34/45 recovered shader variants
+compile in VM and GLSL; others require MRT or more than six samplers and
+remain rejected. Full PS2 capabilities are not advertised. Writable pixel
+constants remain c0..c7; higher registers must be local DEFs.
+
+The WebGL opening now shows the burning city, bridge and player silhouette.
+braid-walk-53500.png and braid-walk-64000.png show camera scrolling during
+Right; braid-walk-55500.png shows the player airborne after Space. The
+movement prompt and later Escape/menu prompt render legibly. The inspected
+five-stop door pattern enters World 2's chapter foyer (door-stop-2/3/4.png).
+The actual Three Easy Pieces level appears in braid-control-loaded.png.
+After that inspection, braid-three-easy-pieces.wasnap was saved at batch
+194701. braid-play-walk.png shows walking/camera scroll, braid-play-jump.png
+an airborne Tim, and braid-play-before-rewind.png versus rewinding/after
+shows Shift moving the camera/entrance back toward earlier positions.
+The older braid-level.wasnap filename is misleading: it is still the house
+room. Never infer a checkpoint's scene from its filename.
+
+Escape revealed another contained gap: game 0x00462eee calls a NULL saved
+XInputSetState pointer, not a wait API. The initializer resolves that and
+XInputGetState from xinput1_3.dll. Minimal zero-controller exports now return
+ERROR_DEVICE_NOT_CONNECTED, preserving output and last error, as specified
+by [XInputSetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputsetstate).
+The full build and focused loader/export/stack tests pass. Escape now opens
+the menu; six Down presses select Quit Braid (grey entries count as stops).
+Enter opens an explicit No/Yes exit confirmation. Final quit evidence is
+recorded in the run report. Yes leads to a demo exit card; its text requires
+Space to exit (Up offers the full game and Down returns to play).
+Space was delivered in the final bounded run and ExitProcess(0) is recorded
+in braid-exit-complete.log. The process exits normally.
+
+The titlebar-close click was correctly clamped: ClipCursor repeatedly
+requests [3,23,1027,791], returns TRUE, and shared-state observations around
+the click show active confinement. An aimed y=13 becomes y=23 and
+WM_NCHITTEST returns HTCLIENT. No WM_CLOSE results. ClipCursor is unchanged.
+The separate simulated WM_ACTIVATEAPP(0) test makes Braid call
+ClipCursor(NULL) and the active flag becomes zero; WM_ACTIVATEAPP(1) makes
+it clip again. Actual browser/OS focus switching was not exercised by this
+headless message-level test.
+
+Software Braid gets through the former API/shader failures, then exceeds
+the native 64 MiB residency budget. A diagnostic raised-budget run reached
+the sparse render arena limit with 58,721,312 persistent bytes live and an
+8 MiB texture pending. The temporary budget increase was reverted; solving
+this requires texture residency/memory work beyond the contained decoder.
+
+60-second Mac smoke runs, including loading: -no_post 607 presents in
+60.003s; post-processing 411 in 60.000s. These are wall-rate smoke checks,
+not fixed-work performance measurements or steady-state FPS. Both initially
+show a black screen with a fading movement prompt; longer input runs reveal
+the scene. DirectSoundCreate8 creates and plays a looping 44100-Hz stereo
+16-bit ring. Live bridge samples at batches 52360 and 58663 have thousands
+of distinct values/channel and mean-removed RMS 730/631 and 1018/1118
+respectively (live-audio-samples.json). The paused-menu WAV is constant DC
+and explicitly invalid as audio evidence. --audio-out stays empty because
+only wave_out_write writes that capture fd; DirectSound's play/refresh-ring
+path does not. See audio-capture-path.md. Varying PCM during live play is
+verified; physical speakers, browser AudioContext timing and audible quality
+were not listened to.
 
 ## Running it
 
-Plain headless has no D3D9 device, the game then jumps to 0. Use a real one, and
-give the loader thread a large slice, or the uncapped main loop starves it
-(2.5 s of loader work in a 55 s run):
+Use a D3D9 executor and give the loader thread a large slice. Plain headless
+has no D3D9 device. The software executor needs no display but currently
+hits the residency limit described above:
 
-    node test/run.js --app=braid_demo --headless-gl --quiet-api --threads \
-      --batch-size=4000 --max-batches=100000000 --thread-batch-size=20000000 \
-      --present-cap=60 --max-seconds=90 --no-close --png=out.png
+    node test/run.js --app=braid_demo --d3d9-gps=software --quiet-api --quiet-blocks --threads \
+      --batch-size=4000 --thread-batch-size=20000000 --max-batches=100000000 \
+      --tick-ms-per-batch=1 --present-cap=60 --max-seconds=60 \
+      --args="-windowed -language english -60fps -no_post" --stuck-after=0 --no-close --png=out.png
 
-The crash then reports the missing API as `<ord>`, not by name: the name is lost
-when the call comes from a worker thread. Read the stack instead.
+For WebGL replace --d3d9-gps=software with --headless-gl. On this Mac the
+native GL command must run outside the sandbox. If the display is asleep,
+run `caffeinate -u -t 5` before `caffeinate -d node ...`; -d alone does not
+wake it. No browser is required. Keep each run bounded.
 
-Switches from `READ_ME.txt`: `-windowed`, `-NNfps` (skips the startup speed
-test), `-no_post`, `-no_music`, `-no_vsync`, `-language english`. Key `0` shows
-the frame rate. Evidence: `scratch/runs/20261220-braid-intake/`.
+After loading, click the client then hold Right, rather than injecting it
+before game input initializes. The captured sequence used a click at batch
+43000, Right down 45000/up 65000, Space down 55000/up 55200, and Shift down
+66000/up 68000. Batch numbers are only smoke-run scheduling points.
+`close-click:find` targets Find/Replace, not the game; use the actual live
+window HWND (0x10001 in these runs) when testing titlebar close.
 
-## Worker diagnostic investigation (2026-12-20)
+Switches from READ_ME.txt: -windowed, -NNfps (skip startup speed test),
+-no_post, -no_music, -no_vsync, -language english. Key 0 shows FPS.
+Initial intake evidence is in `scratch/runs/20261220-braid-intake/`.
 
-Run `20261220-volume-textures` has a partial diagnostic fix; volume textures
-are still unimplemented. Worker contexts need the process API table, and real
-worker RPC must copy `get_ord_api_id()` from the crashing instance as an extra
-JavaScript diagnostic argument. Reading the broker instance's ID incorrectly
-named this call `IDirect3DDevice9_SetRenderState`; its stack still showed the
-32×32×32 volume request and return address 0x004ac7be. Unit tests now cover
-worker metadata inheritance and quiet RPC transport of the actual API ID.
-Live verification of the final RPC fix could not start: unsandboxed GLFW saw
-zero displays, also with `caffeinate -d`. No gameplay, audio, frame rate,
-rewind or quit verification was completed in this run.
+## Worker crash names
+
+28b7b626c and 8edfe01b4 preserve the process API table in workers and pass
+the crashing worker's ordinal API ID through RPC. Reading the broker's
+stale ID had named the volume call SetRenderState. Focused tests exercise
+metadata inheritance, quiet RPC and supplied-ID precedence. Final live
+unsupported-API naming was not re-demonstrated after implementing volumes.
