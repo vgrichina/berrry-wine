@@ -265,6 +265,18 @@ kind:
 | 8 | LAYOUT |
 | 9 | SAMPLER |
 | 10 | STATEBLK |
+| 11 | VOLUME |
+
+For VOLUME, CREATE `size` is depth (each extent 1..256). UPLOAD `face` is
+the zero-based Z slice at `level`; the rectangle and pitch describe that
+slice. Mip extents halve independently down to one. Producers decode the
+same source formats as 2D into A8B8G8R8. CAP_VOLUME (4096) identifies an
+executor with volume storage and sampling. SAMPLER `address_w` applies to
+the Z axis (zero means WRAP for compatibility with older producers).
+Core sampler selector 4 names a volume; implicit samplers take their shape
+from BIND. Software uses contiguous slices; WebGL2 and desktop GL use real
+3D textures and sampler3D. WebGL1 ES refuses volume creation. WebGL volume
+border/mirror-once addressing and nonzero LOD bias fail explicitly.
 
 fmt:
 

@@ -1013,6 +1013,11 @@
       (if (call $d3d9_caps_software (local.get $profile)) (then
         (i32.store offset=52 (local.get $wa) (i32.const 0xff))))
       (i32.store offset=60 (local.get $wa) (i32.const 0x4147)) ;; sampled 2D mip textures, conditional NPOT
+      (if (i32.and (global.get $d9g_caps) (global.get $GPS_CAP_VOLUME)) (then
+        (i32.store offset=60 (local.get $wa) (i32.const 0xe147)) ;; VOLUMEMAP | MIPVOLUMEMAP
+        (i32.store offset=72 (local.get $wa) (i32.const 0x03030300)) ;; volume point/linear min,mag,mip
+        (i32.store offset=80 (local.get $wa) (i32.const 0x17)) ;; volume wrap/mirror/clamp, independent axes
+        (i32.store offset=96 (local.get $wa) (i32.const 256)))) ;; MaxVolumeExtent
       (i32.store offset=64 (local.get $wa) (i32.const 0x03030300)) ;; point/linear min,mag,mip
       (i32.store offset=76 (local.get $wa) (i32.const 0x17)) ;; wrap/mirror/clamp, independent UV
       (i32.store offset=100 (local.get $wa) (i32.const 2048))
@@ -1548,14 +1553,14 @@
 
   ;; IDirect3DDevice9_CreateVolumeTexture — 10 args (incl. this):
   ;; (this, Width, Height, Depth, Levels, Usage, Format, Pool, ppVolume, pShared)
-  ;; There is no volume storage and no 3D sampler here, so a request we could
-  ;; honour still crashes loudly and says what to implement. A zero extent is
-  ;; not such a request: real D3D9 refuses it with D3DERR_INVALIDCALL, and
+  ;; A zero extent is refused with D3DERR_INVALIDCALL:
   ;; B&W2's land loader asks d3dx9 for a 0x0x0 DXT1 volume, tests the HRESULT
   ;; (d3dx9_25+0x4d22e7 is the `test edi,edi / jl`) and carries on. Trapping on
   ;; that would be inventing a failure the hardware does not have.
   (func $handle_IDirect3DDevice9_CreateVolumeTexture (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $out i32)
+    (if (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40))) (then
+      (call $crash_unimplemented (local.get $name_ptr)))) ;; shared handles unsupported
     (local.set $out (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36))))
     (if (i32.or (i32.eqz (local.get $out))
           (i32.or (i32.eqz (local.get $arg1))
@@ -1565,7 +1570,12 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C)) ;; D3DERR_INVALIDCALL
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 44)))
         (return)))
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $d3d9_volume_create (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg4)
+      (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+      (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
+      (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
+      (local.get $out) (local.get $arg3))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 44))))
 
   ;; IDirect3DDevice9_CreateCubeTexture — 8 args (incl. this)

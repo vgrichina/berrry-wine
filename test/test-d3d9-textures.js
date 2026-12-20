@@ -181,15 +181,16 @@ const {REGIONS}=require('../lib/region-map.generated.js');
     assert.strictEqual(e.unlock(signedTexture,level),0);
   }
   assert.strictEqual(e.release_texture(signedTexture),0);
-  assert.strictEqual(e.texture(d,8,4,1,out,41)>>>0,0x8876086c,'P8 is not stored');
-  for(const format of [20,21,22,23,50,51,62,63,81,Texture.DXT1,Texture.DXT3,Texture.DXT5])
+  assert.strictEqual(e.texture(d,8,4,1,out,41),0,'P8 storage is supported');
+  assert.strictEqual(e.release_texture(e.guest_read32(out)>>>0),0);
+  for(const format of [20,21,22,23,41,50,51,62,63,81,Texture.DXT1,Texture.DXT3,Texture.DXT5])
     assert.strictEqual(e.check_format(0,3,format),0,`CheckDeviceFormat accepts ${format}`);
-  for(const format of [41,52,77]) // P8, A4L4, D3DFMT_D24X8
+  for(const format of [52,77]) // A4L4, D3DFMT_D24X8
     assert.strictEqual(e.check_format(0,3,format)>>>0,0x8876086a,`CheckDeviceFormat refuses ${format}`);
   assert.strictEqual(e.get_esp(),0x00300020,'CheckDeviceFormat pops seven args');
   // A volume texture with a zero extent is refused the way real D3D9 refuses
   // it, not trapped: B&W2's land loader asks d3dx9 for a 0x0x0 one and reads
-  // the HRESULT. Anything we could actually honour still crashes loudly.
+  // the HRESULT. Valid volumes have their own object/pixel regression suite.
   for(const [w,h,depth] of [[0,4,4],[4,0,4],[4,4,0]]) {
     e.guest_write32(out,0xdeadbeef);
     assert.strictEqual(e.volume_create(d,w,h,depth,out)>>>0,0x8876086c);
