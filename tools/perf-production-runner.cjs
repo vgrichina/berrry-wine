@@ -22,14 +22,17 @@ function configure(args){
   const continuation=c.captureSegment?require('./perf-capture-continuation.cjs'):null;
   if(continuation)check(c.presentation==='directdraw'&&c.quitBatch===undefined&&c.captureSegment.phase===(recording?'record':'original'),
     'explicit DirectDraw segment phase without post-window guest work required');
-  const maxTimeout=continuation?9600000:900000;
+  // Display measurement capture can exceed 15 minutes. Its native samples
+  // have separate limits; the legacy GDI path uses this limit for replay too.
+  const maxCaptureTimeout=['directdraw','d3dim','opengl'].includes(c.presentation)?2400000:900000;
+  const maxTimeout=continuation?9600000:maxCaptureTimeout;
   check(c.presentation===undefined||['gdi','directdraw','d3dim','opengl'].includes(c.presentation),'presentation adapter');
   check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
     Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
   check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=maxTimeout,'finite capture timeout');
   if(c.quitBatch!==undefined)check(Number.isSafeInteger(c.quitBatch)&&c.quitBatch>c.endBatch&&
     args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.quitBatch),'explicit CLI quit after window and before outer bound required');
-  check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=900000),'finite recording timeout <=900000');
+  check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=maxCaptureTimeout),'finite recording timeout <= '+maxCaptureTimeout);
   check(c.outputBudget===undefined||(Number.isSafeInteger(c.outputBudget)&&c.outputBudget>=8*1024*1024&&c.outputBudget<=128*1024*1024),'bounded compressed capture budget 8..128 MiB');
   check(typeof c.app==='string'&&/^[a-z0-9_-]+$/.test(c.app)&&/^[a-f0-9]{40}$/.test(c.commit)&&
     typeof c.reviewedBy==='string'&&c.reviewedBy.trim(),'app/commit/reviewer identity');
