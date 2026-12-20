@@ -484,6 +484,9 @@
       (i32.or (i32.or (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0102)) (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0103)))
         (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0104))))
       (then (local.set $version (i32.load (local.get $wa)))))
+    (if (i32.and (i32.eq (local.get $version) (i32.const 0xffff0101))
+      (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0200)))
+      (then (local.set $version (i32.const 0xffff0200))))
     ;; 0xffff0100 is Direct3D 8's pixel entry point, which also takes ps.1.0
     ;; (D3D9 dropped that profile). ps.1.0 has ps.1.1's registers, modifiers
     ;; and instruction semantics with nothing ps.1.1 lacks, so it is validated
@@ -596,7 +599,8 @@
         (call $gl32 (i32.add (local.get $state) (i32.const 1680)))) (then (return)))
       (if (i32.ne (i32.load offset=8 (local.get $wa)) (local.get $this)) (then (return)))
       (if (i32.and (i32.ne (i32.load offset=12 (local.get $wa))
-        (select (i32.const 0xffff0101) (i32.const 0xfffe0101) (local.get $pixel)))
+        (select (select (i32.const 0xffff0200) (i32.const 0xffff0101)
+          (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 0xffff0200))) (i32.const 0xfffe0101) (local.get $pixel)))
         (i32.eqz (i32.or
           (i32.and (i32.eqz (local.get $pixel)) (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 0xfffe0100)))
           (i32.and (local.get $pixel) (i32.or (i32.or (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 0xffff0102))
