@@ -33,7 +33,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] MDK2 demo (movement and firing proved 12-18)
   - [ ] Baldur's Gate: Chapters I-II, then BG II demo
   - [ ] Civilization II (Win16 and MGE)
-  - [ ] Disciples II demo (map movement works 12-19; combat and Quit not proved)
+  - [ ] Disciples II demo ([scoped combat/audio/Quit](docs/re-notes/disciples2-current-battle-quit-20261220.md) observed; whole-route review and perf open)
   - [ ] UT demo
   - [ ] Deus Ex demo (too slow in busy scenes)
   - [ ] Arcanum demo (blocked: protected shared heap)
