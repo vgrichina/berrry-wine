@@ -12070,6 +12070,51 @@
       (local.get $raw_parent) (local.get $raw_h) (local.get $raw_w)
       (local.get $raw_y) (local.get $raw_x) (local.get $style)
       (local.get $raw_title) (local.get $raw_class) (local.get $exstyle)))
+    (call $win16_create_minmax))
+
+  (global $WIN16_CONT_CREATE_MINMAX i32 (i32.const 0xFFF4))
+
+  ;; Supply the creation-time sizing query before this path's NCCREATE/CREATE
+  ;; notifications, after its existing creation hook. Far procedures need a
+  ;; Pascal callback and MINMAXINFO16,
+  ;; not the shared positioning sender's asynchronous MINMAXINFO32. Keep all
+  ;; ten words below this invocation's CREATESTRUCT until the callback returns:
+  ;; a hook or procedure may create another window or enter another USER API.
+  (func $win16_create_minmax
+    (local $sp i32) (local $hwnd16 i32) (local $hwnd i32)
+    (local $proc i32) (local $style i32) (local $i i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $hwnd16 (call $gl16 (i32.add (local.get $sp)
+      (i32.add (global.get $WIN16_CREATESTRUCT_SIZE) (i32.const 6)))))
+    (local.set $hwnd (call $win16_h32 (local.get $hwnd16)))
+    (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+    (local.set $style (call $wnd_get_style (local.get $hwnd)))
+    ;; Overlapped windows and captioned/sizing popup or child windows have a
+    ;; sizing query. Borderless controls retain their existing creation path.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $hwnd16) (i32.const 0))
+            (call $win16_is_far_proc (local.get $proc)))
+          (i32.or (i32.eqz (i32.and (local.get $style) (i32.const 0xC0000000)))
+            (i32.or (i32.ne (i32.and (local.get $style) (i32.const 0x00040000)) (i32.const 0))
+              (i32.eq (i32.and (local.get $style) (i32.const 0x00C00000)) (i32.const 0x00C00000)))))
+      (then
+        (loop $clear
+          (call $win16_push16 (i32.const 0))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $clear (i32.lt_u (local.get $i) (i32.const 10))))
+        (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 4)) (call $screen_metric_w))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 6)) (call $screen_work_bottom))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 12)) (call $system_metric (i32.const 34)))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 14)) (call $system_metric (i32.const 35)))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 16)) (call $system_metric (i32.const 59)))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 18)) (call $system_metric (i32.const 60)))
+        (call $win16_enter_wndproc (local.get $proc) (local.get $hwnd16)
+          (i32.const 0x0024) (i32.const 0)
+          (i32.or (i32.shl (global.get $sreg_ss) (i32.const 16))
+            (i32.and (local.get $sp) (i32.const 0xFFFF)))
+          (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_CREATE_MINMAX))
+        (return)))
     (call $win16_create_nccreate))
 
   ;; WM_NCCREATE to the window's own procedure, before WM_CREATE, as USER sends
@@ -21702,12 +21747,18 @@
     ;; The WH_CALLWNDPROC filter CreateWindow ran has returned. The filter took
     ;; its own arguments off the stack; the CWPSTRUCT built underneath them is
     ;; this side's to drop. The CREATESTRUCT under that stays for the window
-    ;; procedure's own WM_NCCREATE, which comes next.
+    ;; procedure's creation-time sizing query and WM_NCCREATE.
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_CWP))
       (then
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base))
                    (i32.sub (global.get $WIN16_CWP_SCRATCH) (global.get $WIN16_CREATESTRUCT_SIZE))))
+        (call $win16_create_minmax)
+        (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_CREATE_MINMAX))
+      (then
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (call $win16_create_nccreate)
         (return)))
     ;; The window procedure's WM_NCCREATE has returned: drop the CREATESTRUCT
