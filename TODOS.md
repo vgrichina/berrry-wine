@@ -30,7 +30,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Cave Story
   - [ ] Captain Claw demo ([optimized normal Quit fixed](docs/re-notes/claw-optimized-quit-cause-20261220.md); busy-scene performance and perf-suite entry open)
   - [ ] Little Fighter 2
-  - [ ] MDK2 demo (movement and firing proved 12-18)
+  - [ ] MDK2 demo ([grenade/audio/Quit route](docs/re-notes/mdk2-grenade-fresh-20261220.md) observed; title-reload allocation failure and perf open)
   - [ ] Baldur's Gate: Chapters I-II, then BG II demo
   - [ ] Civilization II (Win16 and MGE)
   - [ ] Disciples II demo ([scoped combat/audio/Quit](docs/re-notes/disciples2-current-battle-quit-20261220.md) observed; whole-route review and perf open)
