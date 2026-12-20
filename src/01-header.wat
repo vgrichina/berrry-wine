@@ -993,6 +993,7 @@
   ;; Basic's Declare statement is a GetProcAddress by name, and a NULL comes
   ;; back to the program as "Sub or Function not defined".
   (data (region.addr $WIN16_BUILTIN_NAMES 0)
+    "\0fDEFMDICHILDPROC\bf\21"
     "\0dCREATERECTRGN\40\30"
     "\15CREATERECTRGNINDIRECT\41\30"
     "\0eGETSTOCKOBJECT\57\30"

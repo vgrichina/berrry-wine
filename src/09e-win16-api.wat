@@ -10428,6 +10428,8 @@
       (then (call $win16_TranslateMDISysAccel) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 445))
       (then (call $win16_DefFrameProc) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 447))
+      (then (call $win16_DefMDIChildProc) (return (i32.const 1))))
     ;; USER.308 DefDlgProc(hDlg, message, wParam, lParam) -> LONG. Same Pascal
     ;; frame as DefWindowProc, and on this side the same procedure: a dialog's
     ;; window is ours, so $win16_DefWindowProc already routes a message for one
@@ -13138,7 +13140,15 @@
     (local.set $sc (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 8)))
     (if (local.get $allow)
-      (then (call $window_system_show_commit (local.get $hwnd) (local.get $sc))))
+      (then
+        (if (i32.and (i32.ne (call $wnd_table_get (local.get $hwnd)) (i32.const 0))
+              (i32.and (i32.eq (i32.and (local.get $sc) (i32.const 0xFFF0)) (i32.const 0xF030))
+                (i32.ne (call $mdi_client_state (call $wnd_get_parent (local.get $hwnd))) (i32.const 0))))
+          (then
+            (call $wnd_apply_show_state (local.get $hwnd) (i32.const 3))
+            (if (call $mdi_child_maximize (local.get $hwnd))
+              (then (call $win16_cont_resume) (return)))))
+        (call $window_system_show_commit (local.get $hwnd) (local.get $sc))))
     (call $win16_cont_resume))
 
   ;; Parent WM_MOUSEACTIVATE must return synchronously, including nested far
@@ -13337,6 +13347,149 @@
                 (i32.and (i32.eq (local.get $msg) (i32.const 0x0120)) (i32.eq (local.get $wp) (i32.const 45)))))
           (then (call $crash_unimplemented (i32.const 0))))))
     (call $win16_frame_default))
+
+  ;; USER.447: Pascal HWND, WORD message, WORD wParam, DWORD lParam -> LONG.
+  ;; The default frame has exactly USER.107's shape. Keep structure-bearing
+  ;; defaults on that bridge; CREATESTRUCT16/MDICREATESTRUCT16 stay far/packed.
+  ;; MDI actions which call guest procedures must use the far continuations,
+  ;; not the native sender which queues a far WNDPROC and loses its result.
+  (func $win16_mdi_child_activate (param $client i32) (param $child i32)
+    (local $old i32) (local $sp i32)
+    (local.set $old (call $mdi_client_active (local.get $client)))
+    (call $gs32 (i32.add (call $mdi_client_state (local.get $client)) (i32.const 8)) (local.get $child))
+    (if (local.get $child) (then (call $host_set_window_zorder (local.get $child) (i32.const 0))))
+    (call $win16_cont_push (call $win16_take_return (i32.const 10)) (i32.const 0))
+    (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (call $gs32 (local.get $sp) (local.get $client))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $child))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (local.get $old))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 12))
+      (select (i32.const 2) (i32.const 0) (i32.eq (local.get $old) (local.get $child))))
+    (call $win16_mdi_activate_continue))
+
+  ;; MINMAXINFO16 is five POINTs of signed WORDs, not five POINT32s.
+  ;; Mirror mdi_child_maximize's current nonclient insets without resizing.
+  (func $win16_mdi_child_minmax (param $child i32) (param $client i32) (param $far i32)
+    (local $p i32) (local $wh i32) (local $l i32) (local $t i32) (local $r i32) (local $b i32)
+    (if (i32.eqz (local.get $far)) (then (return)))
+    (local.set $p (call $win16_far_to_guest (i32.shr_u (local.get $far) (i32.const 16))
+      (i32.and (local.get $far) (i32.const 0xFFFF))))
+    (local.set $wh (call $ctrl_get_wh_packed (local.get $child)))
+    (local.set $l (call $client_rect_get_l (local.get $child)))
+    (local.set $t (call $client_rect_get_t (local.get $child)))
+    (local.set $r (i32.sub (i32.and (local.get $wh) (i32.const 0xFFFF)) (call $client_rect_get_r (local.get $child))))
+    (local.set $b (i32.sub (i32.shr_u (local.get $wh) (i32.const 16)) (call $client_rect_get_b (local.get $child))))
+    (if (i32.or (i32.or (i32.gt_u (local.get $l) (i32.const 64)) (i32.gt_u (local.get $t) (i32.const 64)))
+          (i32.or (i32.gt_u (local.get $r) (i32.const 64)) (i32.gt_u (local.get $b) (i32.const 64))))
+      (then (local.set $l (i32.const 0)) (local.set $t (i32.const 0))
+        (local.set $r (i32.const 0)) (local.set $b (i32.const 0))))
+    (call $gs16 (i32.add (local.get $p) (i32.const 4))
+      (i32.add (i32.sub (call $client_rect_get_r (local.get $client)) (call $client_rect_get_l (local.get $client)))
+        (i32.add (local.get $l) (local.get $r))))
+    (call $gs16 (i32.add (local.get $p) (i32.const 6))
+      (i32.add (i32.sub (call $client_rect_get_b (local.get $client)) (call $client_rect_get_t (local.get $client)))
+        (i32.add (local.get $t) (local.get $b))))
+    (call $gs16 (i32.add (local.get $p) (i32.const 8)) (i32.sub (i32.const 0) (local.get $l)))
+    (call $gs16 (i32.add (local.get $p) (i32.const 10)) (i32.sub (i32.const 0) (local.get $t)))
+    (call $gs16 (i32.add (local.get $p) (i32.const 12)) (call $system_metric (i32.const 34)))
+    (call $gs16 (i32.add (local.get $p) (i32.const 14)) (call $system_metric (i32.const 35)))
+    (call $gs16 (i32.add (local.get $p) (i32.const 16)) (call $system_metric (i32.const 59)))
+    (call $gs16 (i32.add (local.get $p) (i32.const 18)) (call $system_metric (i32.const 60))))
+
+  (func $win16_DefMDIChildProc
+    (local $child i32) (local $client i32) (local $msg i32) (local $wp i32) (local $lp i32)
+    (local $narrow i32) (local $next i32) (local $cmd i32) (local $handled i32) (local $frame i32) (local $proc i32) (local $ret i32)
+    (local.set $narrow (call $win16_arg16 (i32.const 4)))
+    ;; As with GetWindow, an unallocated HWND argument is rejected locally;
+    ;; the general handle translator retains its strict crossing invariant.
+    (if (i32.and (i32.ne (local.get $narrow) (i32.const 0xFFFF))
+          (i32.and (i32.ge_u (local.get $narrow) (global.get $WIN16_HANDLE_BASE))
+            (i32.gt_u (i32.sub (local.get $narrow) (global.get $WIN16_HANDLE_BASE))
+              (call $win16_handle_next_get))))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 10)) (return)))
+    (local.set $child (call $win16_h32 (local.get $narrow)))
+    (local.set $msg (call $win16_arg16 (i32.const 3)))
+    (local.set $wp (call $win16_arg16 (i32.const 2)))
+    (local.set $lp (call $win16_arg32 (i32.const 0)))
+    ;; Do not let a retired narrow handle alias the empty window-table slot.
+    (if (i32.or (i32.eqz (local.get $child))
+          (i32.lt_s (call $wnd_table_find (local.get $child)) (i32.const 0)))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 10)) (return)))
+    (local.set $client (call $wnd_get_parent (local.get $child)))
+    ;; Default close must complete DESTROY/NCDESTROY before returning, even
+    ;; when a destruction callback enters USER.447 recursively.
+    (if (i32.eq (local.get $msg) (i32.const 0x10))
+      (then
+        (call $win16_cont_push (call $win16_take_return (i32.const 10)) (i32.const 0))
+        (call $win16_destroy_begin (local.get $child) (i32.const 0)) (return)))
+    (if (call $mdi_client_state (local.get $client))
+      (then
+        (if (i32.eq (local.get $msg) (i32.const 0x24))
+          (then
+            (call $win16_mdi_child_minmax (local.get $child) (local.get $client) (local.get $lp))
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+            (call $win16_api_return (i32.const 10)) (return)))
+        (if (i32.or (i32.eq (local.get $msg) (i32.const 1))
+              (i32.or (i32.eq (local.get $msg) (i32.const 0x22))
+                (i32.eq (local.get $msg) (i32.const 7))))
+          (then
+            ;; Same ID/state contract as mdi_client_register_child, with
+            ;; synchronous Win16 notification and focus instead of queued calls.
+            (if (i32.eqz (call $ctrl_table_get_id (local.get $child)))
+              (then (drop (call $ctrl_table_set_id (local.get $child)
+                (call $mdi_client_take_child_id (local.get $client))))))
+            (call $win16_mdi_child_activate (local.get $client) (local.get $child)) (return)))
+        (if (i32.eq (local.get $msg) (i32.const 2))
+          (then
+            (if (i32.eq (call $mdi_client_active (local.get $client)) (local.get $child))
+              (then
+                (local.set $next (call $mdi_client_next_child (local.get $client) (local.get $child) (i32.const 0)))
+                (if (i32.eq (local.get $next) (local.get $child)) (then (local.set $next (i32.const 0))))
+                (call $win16_mdi_child_activate (local.get $client) (local.get $next)) (return)))
+            (call $win16_DefWindowProc) (return)))
+        (if (i32.eq (local.get $msg) (i32.const 0x112))
+          (then
+            (local.set $cmd (i32.and (local.get $wp) (i32.const 0xFFF0)))
+            (if (i32.or (i32.eq (local.get $cmd) (i32.const 0xF040))
+                  (i32.eq (local.get $cmd) (i32.const 0xF050)))
+              (then
+                (local.set $next (call $mdi_client_next_child (local.get $client) (local.get $child)
+                  (i32.eq (local.get $cmd) (i32.const 0xF050))))
+                (call $win16_mdi_child_activate (local.get $client) (local.get $next)) (return)))))
+        ;; SDK3 WM_MENUCHAR goes to the frame. The far path returns its full
+        ;; DX:AX answer directly, including nested synchronous USER calls.
+        (if (i32.or (i32.eq (local.get $msg) (i32.const 0x120)) (i32.eq (local.get $msg) (i32.const 0x213)))
+          (then
+            (local.set $frame (call $wnd_get_parent (local.get $client)))
+            (local.set $proc (call $win16_send_resolved_proc (local.get $frame)))
+            (if (call $win16_is_far_proc (local.get $proc))
+              (then
+                (local.set $ret (call $win16_take_return (i32.const 10)))
+                (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $frame))
+                  (local.get $msg) (local.get $wp) (local.get $lp)
+                  (i32.shr_u (local.get $ret) (i32.const 16)) (i32.and (local.get $ret) (i32.const 0xFFFF)))
+                (return)))))
+        (if (i32.and (i32.eq (local.get $msg) (i32.const 0x112))
+              (call $window_system_show_needs_query (local.get $child) (local.get $wp)))
+          (then (call $win16_DefWindowProc) (return)))
+        ;; Native MDI geometry/menu invalidation, with the original default
+        ;; fallback left to USER.107's handle/pointer/callback translation.
+        (local.set $handled (call $mdi_child_message (local.get $child) (local.get $msg)
+          (call $win16_msg_wparam32 (local.get $msg) (local.get $wp)) (local.get $lp)))
+        (if (local.get $handled)
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0))
+            (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+            (call $win16_api_return (i32.const 10)) (return)))))
+    (call $win16_DefWindowProc))
 
   ;; USER.107 DefWindowProc(hWnd, message, wParam, lParam) -> LONG.
   ;;
@@ -20957,6 +21110,10 @@
         (local.set $ordinal (call $win16_mmsystem_ordinal (local.get $name)))
         (if (local.get $ordinal)
           (then (return (call $win16_mmsystem (local.get $ordinal)))))))
+    (if (i32.eq (local.get $module) (i32.const 2))
+      (then
+        (if (i32.eq (call $win16_builtin_ordinal (local.get $name) (local.get $module)) (i32.const 447))
+          (then (call $win16_DefMDIChildProc) (return (i32.const 1))))))
     (if (i32.eq (local.get $module) (i32.const 6))
       (then
         (if (call $win16_pstr_eq (local.get $name) (global.get $WIN16_NAME_SHELLABOUT))

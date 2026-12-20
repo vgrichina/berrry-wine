@@ -520,7 +520,7 @@
     (owner "09c0-window-table.wat:$wnd_own_dc_addr_for_slot"))
   (region.declare $WND_HINSTANCE_TABLE (size 0x00000400) (align 0x00000100)
     (owner "09c0-window-table.wat:$wnd_hinstance_reset_slot"))
-  (region.declare $WIN16_BUILTIN_NAMES (size 0x00000280) (align 0x00001000)
+  (region.declare $WIN16_BUILTIN_NAMES (size 0x000002a0) (align 0x00001000)
     (owner "09e-win16-api.wat:$WIN16_BUILTIN_NAMES"))
   (region.declare $WND_THREAD_TABLE (size 0x00000400) (align 0x00000100)
     (owner "09c0-window-table.wat:$wnd_thread_addr"))
