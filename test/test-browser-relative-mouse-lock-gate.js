@@ -95,11 +95,13 @@ try {
   });
 
   document.webkitPointerLockElement = canvas;
+  listeners.get('webkitpointerlockchange')();
   canvas.onmousemove({ clientX: 0, clientY: 0, movementX: 7, movementY: -3 });
   assert.deepStrictEqual(calls.relative, [[7, -3]],
     'Pointer Lock movement should still enter the relative mouse path');
 
   document.webkitPointerLockElement = null;
+  listeners.get('webkitpointerlockchange')();
   runningApps.length = 0;
   canvas.onmousemove({ clientX: 123, clientY: 234, movementX: 1, movementY: 2 });
   assert.deepStrictEqual(calls.absolute, [[123, 234]],
@@ -116,6 +118,34 @@ try {
   let now = 1000, diHint = 0, exits = 0, ups = 0;
   global.performance = { now: () => now };
   try {
+    // Use the real policy and one controlled clock on both sides of each
+    // strict boundary. These instances do not share the DOM scenario's cache.
+    for (const gap of [499, 500]) {
+      const r = new InputRenderer();
+      r._noteCursorWarp(320, 240);
+      now += gap; r._noteCursorWarp(320, 240);
+      now += gap; r._noteCursorWarp(320, 240);
+      assert.strictEqual(r._autoRelativeMouse(320, 240), gap === 499,
+        `three warps ${gap} ms apart qualify only below 500 ms`);
+      if (gap === 499) {
+        now += 1999;
+        assert.strictEqual(r._autoRelativeMouse(320, 240), true, '1999 ms is recent');
+        now++;
+        assert.strictEqual(r._autoRelativeMouse(320, 240), false, '2000 ms expires');
+      }
+    }
+    let hintReads = 0, hint = 1;
+    const cachedPolicy = new InputRenderer();
+    cachedPolicy._inputWasmAtPoint = () => ({ exports: {
+      get_mouse_capture_hint: () => { hintReads++; return hint; },
+    } });
+    assert.strictEqual(cachedPolicy._autoRelativeMouse(320, 240), true);
+    hint = 0; now += 249;
+    assert.strictEqual(cachedPolicy._autoRelativeMouse(320, 240), true, '249 ms retains DI cache');
+    assert.strictEqual(hintReads, 1);
+    now++;
+    assert.strictEqual(cachedPolicy._autoRelativeMouse(320, 240), false, '250 ms refreshes DI cache');
+    assert.strictEqual(hintReads, 2);
     for (const name of ['wantsRelativeMouse', '_autoRelativeMouse', '_noteCursorWarp']) {
       renderer[name] = policy[name];
     }
