@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "86b2642e1820858badb4de4f7b5b7a60075e5d5231a5bda17ad847d6658e801e",
+      "sha256": "200c10eca8206e312234f012822cedea0fd3b2b1e1efc70a62e7dfa24f64a808",
+      "reason": "One data field on mcm: dismissStartupDialog, the existing bounded browser-shell helper, which stops when the app stops or its tries run out. No new timers, callbacks, handlers or lifetimes."
+    }
+  ]
+}
