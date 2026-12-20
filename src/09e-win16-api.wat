@@ -18397,6 +18397,22 @@
     (i32.store offset=0 (global.get $reg_base) (i32.and (local.get $ok) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 6)))
 
+  ;; GDI.25 FloodFill(hDC, X, Y, crColor). Win16 uses signed logical
+  ;; coordinates and the current brush, just like ExtFloodFill BORDER.
+  (func $win16_FloodFill
+    (local $hdc i32) (local $x i32) (local $y i32) (local $c i32)
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 4))))
+    (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 3))))
+    (local.set $y (call $win16_coord (call $win16_arg16 (i32.const 2))))
+    (local.set $c (call $win16_arg32 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 5))
+    (call $handle_ExtFloodFill (local.get $hdc) (local.get $x) (local.get $y)
+      (local.get $c) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 10)))
+
   ;; GDI.31 SetPixel(hDC, X, Y, crColor).
   (func $win16_SetPixel
     (local $hdc i32) (local $x i32) (local $y i32) (local $c i32)
@@ -19154,6 +19170,8 @@
       (then (call $win16_GetCurrentPosition) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 468))
       (then (call $win16_GetBitmapDimensionEx) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 25))
+      (then (call $win16_FloodFill) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 29))
       (then (call $win16_PatBlt) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 30))
