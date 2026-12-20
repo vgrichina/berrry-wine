@@ -2580,6 +2580,7 @@ Runs `20261219-d2-session` (frozen CLI, `tools/ctl.js`) and `20261219-d2-browser
 - **Chrome, real clock:** running in camp for 10 minutes, 16 of 20 half-minute windows at 24.8-25 fps. Camp to Blood Moor with fights from the CLI save, two walks: 10 of 13 windows of about 18 s at 24.8-25 fps. A hitch of 0.9-1.0 s occurs in the first 20 s after entering the game in both walks.
 - **Saves, Chrome:** a hero saved with Save and Exit is listed after a page reload. `SaveBundle.importBundle` straight into the VFS did not persist across a reload.
 - **Sound, CLI recorder:** music, effects and speech are present. One combat minute reached full scale in 7 of 5.6 million samples. `--audio-out` stays empty because it only taps waveOut and this game uses DirectSound.
-- **Not tested:** Safari, phones, sound by ear.
+- **Safari 26.4 (2026-12-20):** threads, menus, camp, Blood Moor fights and a save after reload work. 22.3 fps in camp and 15.6-24.6 fps in the wild while other work held the machine at load 100-248, with one 2.1 s freeze; repeat speed on a quiet machine. If the one-time isolation reload misses its 2.5 s window, that visit runs without threads.
+- **Not tested:** phones, sound by ear.
 
 The live page can be frozen and released with `WineFrozen.setEnabled(true|false, {force: true})`, so input is chosen while stopped and speed is measured on the real clock. A per-slice log in a page driver grows by thousands of records a second; it once looked like a 300 MB leak.
