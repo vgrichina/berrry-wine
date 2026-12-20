@@ -17046,6 +17046,73 @@
     (call $win16_api_return
       (select (i32.const 4) (i32.const 2) (i32.eq (local.get $ordinal) (i32.const 123)))))
 
+  ;; GDI.160 SetMetaFileBits(hMem). Win16 transfers ownership of a global
+  ;; allocation, unlike Win32 SetMetaFileBitsEx's borrowed pointer. Copy into
+  ;; the canonical WMF object before retiring the input; any failure leaves
+  ;; its memory owned by the caller. DeleteMetaFile releases the new object.
+  ;; Microsoft SDK SetMetaFileBits and KB79979 require abandoning hMem on
+  ;; success. WMF sizes (including record sizes) count WORDs, not bytes.
+  (func $win16_SetMetaFileBits
+    (local $h i32) (local $index i32) (local $bytes i32) (local $p i32)
+    (local $size i32) (local $off i32) (local $words i32) (local $fn i32)
+    (local $object i32) (local $result i32) (local $i i32)
+    (local.set $h (call $win16_arg16 (i32.const 0)))
+    (block $failed
+      (br_if $failed (i32.eqz (local.get $h)))
+      (local.set $index (call $win16_sel_to_index (local.get $h)))
+      ;; Reject aliases, NE segments, continuation selectors and freed blocks.
+      (br_if $failed (i32.or (i32.eqz (local.get $index))
+        (i32.ge_u (local.get $index) (global.get $WIN16_SEL_MAX))))
+      (br_if $failed (i32.ne (local.get $h) (call $win16_index_to_sel (local.get $index))))
+      (br_if $failed (i32.ne
+        (i32.and (call $win16_gseg_field (local.get $index) (i32.const 8))
+          (i32.or (global.get $WIN16_SEG_GLOBAL) (global.get $WIN16_SEG_GFREE)))
+        (global.get $WIN16_SEG_GLOBAL)))
+      (br_if $failed (i32.ne (call $win16_gblock_at
+        (call $win16_seg_base (local.get $index))) (local.get $index)))
+      (local.set $bytes (call $win16_gseg_field (local.get $index) (i32.const 12)))
+      (br_if $failed (i32.lt_u (local.get $bytes) (i32.const 24)))
+      (local.set $p (call $g2w (call $win16_seg_base (local.get $index))))
+      (br_if $failed (i32.eqz (call $gdi_metafile_valid_wmf (local.get $p) (local.get $bytes))))
+      (br_if $failed (i32.and
+        (i32.ne (i32.load16_u offset=4 (local.get $p)) (i32.const 0x100))
+        (i32.ne (i32.load16_u offset=4 (local.get $p)) (i32.const 0x300))))
+      (local.set $size (i32.shl (i32.load offset=6 (local.get $p)) (i32.const 1)))
+      (local.set $off (i32.const 18))
+      ;; Validate structural boundaries without interpreting record opcodes.
+      ;; Unknown drawing records remain playback's explicit responsibility.
+      (block $eof (loop $record
+        (br_if $failed (i32.lt_u (i32.sub (local.get $size) (local.get $off)) (i32.const 6)))
+        (local.set $words (i32.load (i32.add (local.get $p) (local.get $off))))
+        (br_if $failed (i32.lt_u (local.get $words) (i32.const 3)))
+        (br_if $failed (i32.gt_u (local.get $words)
+          (i32.shr_u (i32.sub (local.get $size) (local.get $off)) (i32.const 1))))
+        (local.set $fn (i32.load16_u offset=4 (i32.add (local.get $p) (local.get $off))))
+        (local.set $off (i32.add (local.get $off) (i32.shl (local.get $words) (i32.const 1))))
+        (if (i32.eqz (local.get $fn))
+          (then
+            (br_if $failed (i32.ne (local.get $words) (i32.const 3)))
+            (br_if $failed (i32.ne (local.get $off) (local.get $size)))
+            (br $eof)))
+        (br $record)))
+      ;; The generic mapper asserts exhaustion. Preflight its free slots so
+      ;; this public allocation API returns NULL without consuming hMem.
+      (block $map_available
+        (br_if $map_available (i32.lt_u (call $win16_handle_next_get) (global.get $WIN16_HANDLE_MAX)))
+        (local.set $i (i32.const 1))
+        (loop $slot
+          (br_if $failed (i32.gt_u (local.get $i) (call $win16_handle_next_get)))
+          (br_if $map_available (i32.eqz (i32.load (i32.add (call $win16_handle_table)
+            (i32.shl (local.get $i) (i32.const 2))))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $slot)))
+      (local.set $object (call $gdi_metafile_create (i32.const 6) (local.get $p) (local.get $size)))
+      (br_if $failed (i32.eqz (local.get $object)))
+      (local.set $result (call $win16_h16 (local.get $object)))
+      (call $win16_global_free (local.get $h)))
+    (i32.store (global.get $reg_base) (local.get $result))
+    (call $win16_api_return (i32.const 2)))
+
   (func $win16_CreateIC
     (call $win16_call32_begin (i32.const 1))
     (call $handle_CreateCompatibleDC (i32.const 0)
@@ -19026,6 +19093,8 @@
     (if (call $win16_metafile_record_call (local.get $ordinal)) (then (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 125))
       (then (call $win16_CreateMetaFile) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 160))
+      (then (call $win16_SetMetaFileBits) (return (i32.const 1))))
     (if (i32.or (i32.eq (local.get $ordinal) (i32.const 123))
           (i32.or (i32.eq (local.get $ordinal) (i32.const 126))
             (i32.eq (local.get $ordinal) (i32.const 127))))
