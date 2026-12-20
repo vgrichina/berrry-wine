@@ -1349,6 +1349,15 @@
   (func $help_replace_typed_view
     (param $topic_index i32) (param $layout_width i32) (param $target_hwnd i32)
     (result i32)
+    (call $help_replace_typed_view_for (local.get $topic_index)
+      (local.get $layout_width) (local.get $target_hwnd) (i32.const 0)))
+
+  (func $help_replace_typed_view_for
+    (param $topic_index i32) (param $layout_width i32) (param $target_hwnd i32)
+    ;; 0 replaces the active view, 1 retires a same-file popup, and 2 detaches
+    ;; the primary for an external popup. Each transfer follows preparation.
+    (param $retire_popup i32)
+    (result i32)
     (local $raw_ga i32) (local $raw_wa i32) (local $raw_len i32)
     (local $tokens_ga i32) (local $tokens_wa i32) (local $token_count i32)
     (local $payload_ga i32) (local $payload_wa i32) (local $payload_len i32)
@@ -1472,6 +1481,13 @@
     (local.set $bitmap_dc (global.get $help_materialize_bitmap_dc))
     (local.set $bitmap_materialized_count
       (global.get $help_materialize_bitmap_count))
+    ;; All fallible candidate work is complete. Transfer the source ownership
+    ;; only now, before replacing the active roots with the candidate.
+    ;; No guest callback runs between preparation and this ownership transfer.
+    (if (i32.eq (local.get $retire_popup) (i32.const 2))
+      (then (call $help_popup_detach_main_view)))
+    (if (i32.eq (local.get $retire_popup) (i32.const 1))
+      (then (call $help_popup_abandon_for_navigation)))
     (call $help_typed_view_release)
     (global.set $help_topic_wa (local.get $raw_wa))
     (global.set $help_topic_len (local.get $raw_len))
@@ -2696,6 +2712,7 @@
     (local $structure i32) (local $type i32) (local $name i32) (local $name_len i32)
     (local $path_ga i32) (local $path_wa i32) (local $snapshot_base i32)
     (local $parse_error i32) (local $parse_error_offset i32) (local $accepted i32)
+    (local $failure_status i32)
     (local $selected i32) (local $window_ga i32) (local $window_wa i32)
     (local $window_len i32)
     (local.set $index (call $help_view_hotspot_token_at
@@ -2937,11 +2954,29 @@
           (then (global.set $help_popup_saved_session_valid (i32.const 0))))
         (global.set $help_session_status (global.get $HELP_DISPATCH_UNRESOLVED))
         (return (i32.const 0))))
-    (local.set $accepted (call $help_session_commit_topic (local.get $caller)
-      (local.get $api_command) (local.get $topic_ref) (local.get $mode)))
+    ;; External popup candidates use the same fallible typed-view builder as
+    ;; primary navigation. Detach the source only at successful publication.
+    (local.set $accepted (i32.const 1))
+    (if (local.get $popup)
+      (then
+        (local.set $accepted (call $help_prepare_topic_view_for
+          (call $help_find_topic_index_in (global.get $help_doc_topics_wa)
+            (global.get $help_doc_topic_count) (local.get $topic_ref))
+          (i32.const 320) (global.get $next_hwnd) (i32.const 2)))
+        (if (i32.eqz (local.get $accepted))
+          (then (global.set $help_session_status (global.get $HELP_DISPATCH_BAD_DATA))))))
+    (if (local.get $accepted)
+      (then (local.set $accepted (call $help_session_commit_topic (local.get $caller)
+        (local.get $api_command) (local.get $topic_ref) (local.get $mode)))))
     (if (i32.eqz (local.get $accepted))
       (then
+        (local.set $failure_status (global.get $help_session_status))
+        (local.set $parse_error (global.get $help_last_error))
+        (local.set $parse_error_offset (global.get $help_last_error_offset))
         (drop (call $help_document_snapshot_restore_top))
+        (global.set $help_session_status (local.get $failure_status))
+        (global.set $help_last_error (local.get $parse_error))
+        (global.set $help_last_error_offset (local.get $parse_error_offset))
         (if (local.get $popup)
           (then (global.set $help_popup_saved_session_valid (i32.const 0))))
         (return (i32.const 0))))

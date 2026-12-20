@@ -36,16 +36,16 @@ function compress(input) {
   return Buffer.from(out);
 }
 
-function fixture(flags = 4, crossBlock = false) {
+function fixture(flags = 4, crossBlock = false, hc30 = false, padding = false) {
   const strings = ['First\0TitleMacroMustRemainData()\0',
-    'Literal \x80\x82\xe9\0' + 'A'.repeat(crossBlock ? 4200 : 64) + '\0',
+    'Literal \x80\x82\xe9\0' + 'A'.repeat(padding ? 1908 : crossBlock ? 4200 : 64) + '\0',
     'Second\0', 'End of second topic.\0'];
   const records = strings.map((s, i) => {
     const text = Buffer.from(s, 'latin1');
     // Keep real LinkData1 bytes between the link header and literal text:
     // type 2 has a 28-byte TOPICHEADER; type 0x20 has paragraph metrics
     // and one character command per NUL-terminated string.
-    let format = Buffer.alloc(28);
+    let format = Buffer.alloc(hc30 ? 12 : 28);
     if (i % 2) {
       const shortSize = text.length < 128 ? 1 : 2;
       const stringCount = [...text].filter(ch => ch === 0).length;
@@ -60,35 +60,60 @@ function fixture(flags = 4, crossBlock = false) {
     record.writeUInt32LE(record.length, 0);
     record.writeUInt32LE(text.length, 4);
     record.writeUInt32LE(21 + format.length, 16);
-    record[20] = i % 2 === 0 ? 2 : 0x20;
+    record[20] = i % 2 === 0 ? 2 : hc30 ? 1 : 0x20;
     format.copy(record, 21);
     text.copy(record, 21 + format.length);
     return record;
   });
-  const pos = n => 12 + Math.floor(n / 4084) * 16384 + n % 4084;
+  if (hc30) {
+    const sentinel = Buffer.alloc(33);
+    sentinel.writeUInt32LE(33, 0);
+    sentinel.writeUInt32LE(33, 16);
+    sentinel[20] = 2;
+    records.push(sentinel);
+  }
+  const payload = hc30 ? 2036 : 4084;
+  const pos = n => hc30 ? 12 + Math.floor(n / payload) * 2048 + n % payload
+    : 12 + Math.floor(n / payload) * 16384 + n % payload;
   let at = 0;
-  const positions = records.map(r => { const p = pos(at); at += r.length; return p; });
-  records.forEach((r, i) => {
-    r.writeInt32LE(i ? positions[i - 1] : -1, 8);
-    r.writeInt32LE(i + 1 < records.length ? positions[i + 1] : -1, 12);
+  const chunksWithPadding = [];
+  const positions = records.map(r => {
+    if (hc30 && payload - at % payload < 21) {
+      const gap = payload - at % payload;
+      chunksWithPadding.push(Buffer.alloc(gap, 0xcc));
+      at += gap;
+    }
+    const p = pos(at); at += r.length;
+    chunksWithPadding.push(r);
+    return p;
   });
-  const links = Buffer.concat(records), blocks = [];
-  const chunks = flags ? [links] : Array.from({length: Math.ceil(links.length / 4084)},
-    (_, i) => links.subarray(i * 4084, (i + 1) * 4084));
+  records.forEach((r, i) => {
+    r.writeInt32LE(hc30 ? i ? positions[i] - positions[i - 1] : 0
+      : i ? positions[i - 1] : -1, 8);
+    r.writeInt32LE(hc30 ? i + 1 < records.length ? positions[i + 1] - positions[i] : r.length
+      : i + 1 < records.length ? positions[i + 1] : -1, 12);
+  });
+  const links = Buffer.concat(chunksWithPadding), blocks = [];
+  const compressed = !hc30 && flags !== 0;
+  const chunks = compressed ? [links] : Array.from({length: Math.ceil(links.length / payload)},
+    (_, i) => links.subarray(i * payload, (i + 1) * payload));
   for (const [i, chunk] of chunks.entries()) {
     const header = Buffer.alloc(12);
     header.writeInt32LE(-1, 0);
     header.writeInt32LE(i ? -1 : 12, 4);
-    blocks.push(header, flags ? compress(chunk) : chunk);
+    blocks.push(header, compressed ? compress(chunk) : chunk);
   }
   const system = Buffer.alloc(12 + 4 + 8);
   system.writeUInt16LE(0x36c, 0);
-  system.writeUInt16LE(33, 2);
+  system.writeUInt16LE(hc30 ? 15 : 33, 2);
   system.writeUInt16LE(1, 4);
   system.writeUInt16LE(flags, 10);
-  system.writeUInt16LE(1, 12);
-  system.writeUInt16LE(8, 14);
-  system.write('Fixture\0', 16);
+  if (hc30) system.write('Fixture\0', 12);
+  else {
+    system.writeUInt16LE(1, 12);
+    system.writeUInt16LE(8, 14);
+    system.write('Fixture\0', 16);
+  }
   const internals = { '|SYSTEM': system, '|TOPIC': Buffer.concat(blocks) };
   const directory = Buffer.alloc(38 + 256);
   directory.writeUInt16LE(0x293b, 0);
@@ -116,7 +141,7 @@ function fixture(flags = 4, crossBlock = false) {
   parts[0].writeUInt32LE(0x35f3f, 0);
   parts[0].writeUInt32LE(offset, 4);
   parts.push(internal(directory));
-  return { bytes: Buffer.concat(parts), offsets, strings };
+  return { bytes: Buffer.concat(parts), offsets, strings, positions };
 }
 
 function parse(bytes) {
@@ -135,17 +160,66 @@ for (const [flags, cross] of [[4, false], [8, false], [0, false], [0, true]]) {
   assert.equal(p.helpTitle, 'Fixture');
   assert(!JSON.stringify(p.topics).includes('TitleMacroMustRemainData'));
 }
+// HC30 flags are not HC31 compression selectors. Text uses type 1, links
+// are relative physical byte distances, and the empty last header is a sentinel.
+for (const flags of [0, 4, 8, 10]) for (const cross of [false, true]) {
+  const f = fixture(flags, cross, true), p = parse(f.bytes);
+  assert.equal(p.helpTitle, 'Fixture');
+  assert.deepEqual(p.topics, [
+    { title: 'First', text: f.strings[1].replace(/\0/g, '\n') },
+    { title: 'Second', text: f.strings[3].replace(/\0/g, '\n') },
+  ]);
+}
+const padded30 = fixture(10, false, true, true);
+assert.equal(padded30.positions[2], 2060, 'next header skips a short block tail and block header');
+assert.deepEqual(parse(padded30.bytes).topics.map(t => t.text),
+  [padded30.strings[1], padded30.strings[3]].map(s => s.replace(/\0/g, '\n')));
+// Neighbors: both conventional terminators and HC30's forward-to-EOF
+// sentinel must omit only the sentinel, preserving the preceding text.
+for (const terminal of [0, -1, 33]) {
+  const f = fixture(10, false, true);
+  f.bytes.writeInt32LE(terminal, f.offsets['|TOPIC'] + 9 + f.positions.at(-1) + 12);
+  assert.equal(parse(f.bytes).topics.length, 2);
+}
+for (const corrupt of [
+  (f, base) => f.bytes.writeInt32LE(-1, base + 12 + 8), // HC31 first backward link
+  (f, base) => f.bytes.writeInt32LE(f.positions[0], base + f.positions[1] + 8), // absolute previous
+  (f, base) => f.bytes.writeInt32LE(1, base + f.positions[1] + 12), // overlaps record
+  (f, base) => f.bytes.writeInt32LE(2048 - 12, base + 12 + 12), // targets physical block header
+  (f, base) => f.bytes.writeInt32LE(2040 - 12, base + 12 + 12), // header crosses block
+  (f, base) => f.bytes.writeInt32LE(0x7fffffff, base + 12 + 12), // past EOF
+  (f, base) => { f.bytes[base + f.positions[1] + 20] = 0x20; }, // HC31 text type
+  (f, base) => f.bytes.writeUInt32LE(0x100001, base + f.positions[1]), // span bound
+  (f, base) => f.bytes.writeUInt32LE(0x100001, base + f.positions[1] + 4), // impossible text
+  (f, base) => f.bytes.writeInt32LE(32, base + f.positions.at(-1) + 12), // malformed sentinel
+]) {
+  const f = fixture(10, true, true);
+  corrupt(f, f.offsets['|TOPIC'] + 9);
+  const p = new HlpParser(f.bytes);
+  assert.equal(p.parse(), false);
+  assert.deepEqual(p.topics, []);
+  assert(p.error);
+}
+const minor16 = fixture(10, true, true);
+minor16.bytes.writeUInt16LE(16, minor16.offsets['|SYSTEM'] + 9 + 2);
+assert.equal(parse(minor16.bytes).topics.length, 2);
+// Flags 10 are valid for HC30, but still unsupported for HC31/HCW.
+const unsupportedFlags = new HlpParser(fixture(10).bytes);
+assert.equal(unsupportedFlags.parse(), false);
+assert.deepEqual(unsupportedFlags.topics, []);
 // Both supported offline consumers must also work without external fixtures.
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'hlp-parser-'));
 try {
-  const f = fixture(), file = path.join(temporary, 'authored.hlp');
-  fs.writeFileSync(file, f.bytes);
-  for (const tool of ['hlp-fulltext.js', 'hlp-parse-topic.js']) {
-    const output = cp.execFileSync(process.execPath, [path.join(root, 'tools', tool), file], {encoding:'utf8'});
-    assert(output.includes('=== Topic 0: First ==='));
-    assert(output.includes(f.strings[1].replace(/\0/g, '\n')));
-    assert(output.includes('=== Topic 1: Second ===\nEnd of second topic.\n'));
-    assert(!output.includes('TitleMacroMustRemainData'));
+  for (const hc30 of [false, true]) {
+    const f = fixture(hc30 ? 10 : 4, false, hc30), file = path.join(temporary, 'authored.hlp');
+    fs.writeFileSync(file, f.bytes);
+    for (const tool of ['hlp-fulltext.js', 'hlp-parse-topic.js']) {
+      const output = cp.execFileSync(process.execPath, [path.join(root, 'tools', tool), file], {encoding:'utf8'});
+      assert(output.includes('=== Topic 0: First ==='));
+      assert(output.includes(f.strings[1].replace(/\0/g, '\n')));
+      assert(output.includes('=== Topic 1: Second ===\nEnd of second topic.\n'));
+      assert(!output.includes('TitleMacroMustRemainData'));
+    }
   }
 } finally { fs.rmSync(temporary, {recursive:true, force:true}); }
 // Malformed input must not return success with a partial or garbled topic.

@@ -1346,11 +1346,24 @@
       (then
         (global.set $help_session_status (global.get $HELP_DISPATCH_UNRESOLVED))
         (return (i32.const 0))))
+    ;; A primary navigation is accepted only after the actual typed candidate
+    ;; has decoded, allocated and laid out successfully. A same-document live
+    ;; popup is retired only by the successful candidate's publication step.
+    (if (i32.and (i32.eq (local.get $mode) (i32.const 1))
+          (i32.or (i32.eqz (global.get $help_popup_hwnd))
+            (i32.eq (global.get $help_popup_saved_doc_wa) (global.get $help_doc_file_wa))))
+      (then
+        (if (i32.eqz (call $help_prepare_primary_topic (local.get $topic_index)
+              (i32.ne (local.get $command) (i32.const 0))))
+          (then
+            (global.set $help_session_status (global.get $HELP_DISPATCH_BAD_DATA))
+            (return (i32.const 0))))))
     (if (i32.eqz (i32.atomic.load offset=8 (global.get $HELP_STATE)))
       (then (i32.atomic.store offset=8 (global.get $HELP_STATE) (local.get $caller))))
     (global.set $help_session_topic_ref (local.get $topic_ref))
     (global.set $help_session_topic_index (local.get $topic_index))
     (global.set $help_session_mode (local.get $mode))
+    (global.set $help_session_window_index (i32.const -1))
     (global.set $help_session_keyword_index (i32.const -1))
     (global.set $help_session_last_command (local.get $command))
     (global.set $help_session_status (global.get $HELP_DISPATCH_ACCEPTED))
@@ -1412,9 +1425,7 @@
       (then
         (global.set $help_session_status (global.get $HELP_DISPATCH_OWNER_MISMATCH))
         (return (i32.const 0))))
-    ;; Only hotspot selectors choose a secondary window. An API-issued command
-    ;; always presents in the canonical main viewer.
-    (global.set $help_session_window_index (i32.const -1))
+    ;; Topic commit resets the window selector only after candidate success.
 
     (if (i32.or
           (i32.eq (local.get $command) (global.get $HELP_COMMAND_CONTEXT))

@@ -143,21 +143,40 @@
   ;; Decode and publish the canonical formatted topic and positioned run list.
   ;; The typed-view builder retains the prior visible arenas until the complete
   ;; decode/tokenize/layout transaction succeeds.
-  (func $help_prepare_wat_view_for
-    (param $layout_width i32) (param $target_hwnd i32) (result i32)
+  (func $help_prepare_topic_view_for
+    (param $topic_index i32) (param $layout_width i32) (param $target_hwnd i32)
+    (param $retire_popup i32) (result i32)
     (local $copy_length i32) (local $title_ga i32) (local $stack_ga i32)
-    (if (i32.lt_s (global.get $help_session_topic_index) (i32.const 0))
+    (if (i32.lt_s (local.get $topic_index) (i32.const 0))
       (then (return (i32.const 0))))
     (if (i32.eqz (global.get $help_title_wa))
       (then
         (local.set $title_ga (call $heap_alloc (i32.const 256)))
-        (if (i32.eqz (local.get $title_ga)) (then (return (i32.const 0))))
-        (global.set $help_title_wa (call $g2w (local.get $title_ga)))))
+        (if (i32.eqz (local.get $title_ga))
+          (then
+            (call $help_set_error (global.get $HELP_ERROR_ALLOCATION) (i32.const 0))
+            (return (i32.const 0))))))
     (if (i32.eqz (global.get $help_back_stack))
       (then
         (local.set $stack_ga (call $heap_alloc (i32.const 64)))
-        (if (i32.eqz (local.get $stack_ga)) (then (return (i32.const 0))))
-        (global.set $help_back_stack (call $g2w (local.get $stack_ga)))))
+        (if (i32.eqz (local.get $stack_ga))
+          (then
+            (if (local.get $title_ga) (then (call $heap_free (local.get $title_ga))))
+            (call $help_set_error (global.get $HELP_ERROR_ALLOCATION) (i32.const 0))
+            (return (i32.const 0))))))
+    ;; Decode, allocate, materialize and lay out the candidate before changing
+    ;; even the retained caption. The builder owns cleanup on every refusal.
+    (if (i32.eqz (call $help_replace_typed_view_for
+          (local.get $topic_index)
+          (local.get $layout_width) (local.get $target_hwnd) (local.get $retire_popup)))
+      (then
+        (if (local.get $title_ga) (then (call $heap_free (local.get $title_ga))))
+        (if (local.get $stack_ga) (then (call $heap_free (local.get $stack_ga))))
+        (return (i32.const 0))))
+    (if (local.get $title_ga)
+      (then (global.set $help_title_wa (call $g2w (local.get $title_ga)))))
+    (if (local.get $stack_ga)
+      (then (global.set $help_back_stack (call $g2w (local.get $stack_ga)))))
     (local.set $copy_length (global.get $help_doc_title_len))
     (if (i32.gt_u (local.get $copy_length) (i32.const 255))
       (then (local.set $copy_length (i32.const 255))))
@@ -168,14 +187,44 @@
           (local.get $copy_length))))
     (i32.store8 (i32.add (global.get $help_title_wa) (local.get $copy_length)) (i32.const 0))
     (global.set $help_title_len (local.get $copy_length))
-    (if (i32.eqz (call $help_replace_typed_view
-          (global.get $help_session_topic_index)
-          (local.get $layout_width) (local.get $target_hwnd)))
-      (then (return (i32.const 0))))
     (global.set $help_topic_count (global.get $help_doc_topic_count))
     (global.set $help_cur_topic
-      (i32.add (global.get $help_session_topic_index) (i32.const 1)))
+      (i32.add (local.get $topic_index) (i32.const 1)))
     (call $help_set_scroll_y (i32.const 0))
+    (i32.const 1))
+
+  (func $help_prepare_wat_view_for
+    (param $layout_width i32) (param $target_hwnd i32) (result i32)
+    (call $help_prepare_topic_view_for (global.get $help_session_topic_index)
+      (local.get $layout_width) (local.get $target_hwnd) (i32.const 0)))
+
+  ;; No guest callback runs during candidate preparation. Session publication
+  ;; follows success in help_session_commit_topic, without saving/restoring an
+  ;; invocation that could have been superseded by reentrant guest work.
+  (func $help_prepare_primary_topic (param $topic_index i32) (param $remember i32) (result i32)
+    (local $old_index i32) (local $count i32) (local $retire_popup i32)
+    (local.set $retire_popup (i32.and
+      (i32.ne (global.get $help_popup_hwnd) (i32.const 0))
+      (i32.eq (global.get $help_popup_saved_doc_wa) (global.get $help_doc_file_wa))))
+    (local.set $old_index (i32.sub
+      (select (global.get $help_popup_saved_cur_topic) (global.get $help_cur_topic)
+        (local.get $retire_popup)) (i32.const 1)))
+    (if (i32.eqz (call $help_prepare_topic_view_for (local.get $topic_index)
+          (select (call $help_primary_layout_width)
+                  (call $help_window_present_metric (i32.const 2))
+            (i32.ne (global.get $help_hwnd) (i32.const 0)))
+          (select (global.get $help_hwnd) (global.get $next_hwnd)
+            (i32.ne (global.get $help_hwnd) (i32.const 0))) (local.get $retire_popup)))
+      (then (return (i32.const 0))))
+    (local.set $count (i32.load offset=4 (global.get $HELP_STATE)))
+    (if (i32.and (local.get $remember) (i32.and
+          (i32.and (i32.ge_s (local.get $old_index) (i32.const 0))
+            (i32.ne (local.get $old_index) (local.get $topic_index)))
+          (i32.lt_u (local.get $count) (i32.const 16))))
+      (then
+        (i32.store (i32.add (global.get $help_back_stack)
+          (i32.shl (local.get $count) (i32.const 2))) (local.get $old_index))
+        (call $help_set_back_count (i32.add (local.get $count) (i32.const 1)))))
     (i32.const 1))
 
   (func $help_prepare_wat_view (result i32)
@@ -282,7 +331,12 @@
 
   (func $help_popup_present
     (local $first i32) (local $owner i32) (local $x i32) (local $y i32)
+    (local $prepared i32)
     (local.set $first (i32.eqz (global.get $help_popup_hwnd)))
+    ;; An external popup has already prepared its candidate and detached the
+    ;; source at publication. Do not allocate/decode a second time after commit.
+    (local.set $prepared (i32.and (local.get $first)
+      (i32.ne (global.get $help_popup_saved_valid) (i32.const 0))))
     (if (local.get $first)
       (then
         (call $help_popup_detach_main_view)
@@ -296,8 +350,10 @@
         (call $wnd_table_set (global.get $help_popup_shadow_hwnd)
           (global.get $WNDPROC_WAT_NATIVE))
         (drop (call $wnd_set_style (global.get $help_popup_shadow_hwnd) (i32.const 0x90000000)))))
-    (if (i32.eqz (call $help_prepare_wat_view_for
-          (i32.const 320) (global.get $help_popup_hwnd)))
+    (if (i32.eqz (if (result i32) (local.get $prepared)
+          (then (i32.const 1))
+          (else (call $help_prepare_wat_view_for
+            (i32.const 320) (global.get $help_popup_hwnd)))))
       (then
         (if (local.get $first)
           (then (call $help_popup_close)))
@@ -392,7 +448,13 @@
             (i32.store (local.get $stack_ptr) (local.get $old_index))
             (call $help_set_back_count
               (i32.add (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))))
-        (if (call $help_prepare_wat_view)
+        ;; Primary commits already own a fully prepared view. In particular,
+        ;; do not repeat fallible allocations after publishing session/history.
+        (if (if (result i32)
+              (i32.and (i32.ne (global.get $help_topic_wa) (i32.const 0))
+                (i32.eq (global.get $help_cur_topic)
+                  (i32.add (global.get $help_session_topic_index) (i32.const 1))))
+              (then (i32.const 1)) (else (call $help_prepare_wat_view)))
           (then
             (if (i32.eqz (global.get $help_hwnd))
               (then (call $help_create_window))
@@ -827,10 +889,10 @@
             (call $help_apply_window_presentation)
             (call $invalidate_hwnd (global.get $help_hwnd))))
         (return)))
-    ;; Pop from back stack
-    (call $help_set_back_count (i32.sub (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))
+    ;; Peek until the destination's typed view is ready; refusal must not pop
+    ;; a usable Back entry. Command zero suppresses recording the return trip.
     (local.set $stack_ptr (i32.add (global.get $help_back_stack)
-      (i32.shl (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
+      (i32.shl (i32.sub (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)) (i32.const 2))))
     (local.set $prev (i32.load (local.get $stack_ptr)))
     (if (i32.ge_u (local.get $prev) (global.get $help_doc_topic_count))
       (then (return)))
@@ -840,10 +902,10 @@
           (i32.atomic.load offset=8 (global.get $HELP_STATE)) (i32.const 0)
           (i32.load (local.get $record)) (i32.const 1))
       (then
-        (if (call $help_prepare_wat_view)
-          (then
-            (call $help_apply_window_presentation)
-            (call $invalidate_hwnd (global.get $help_hwnd))))))
+        (call $help_set_back_count
+          (i32.sub (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))
+        (call $help_apply_window_presentation)
+        (call $invalidate_hwnd (global.get $help_hwnd))))
   )
 
   ;; |SYSTEM stores window geometry in 1024ths of the screen, matching the
