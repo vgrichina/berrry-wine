@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08c-ne-loader.wat",
+      "name": "$win16_task_setup",
+      "baseSHA256": "a503c9453b8d761206b86b1a69e86543d3ad4a2b79b855dc7285c9dbf0abd6d5",
+      "sha256": "1c9734995a06e805fd2b2df574e084bac850d69cc7736e10d4248cfe0c93e140",
+      "reason": "10280: loader setup publishes task DGROUP/creator-thread identity in existing shared hidden page; DOS termination clears it before task/module release. USER225 dispatch uses task-scoped top-level snapshot and a guest-stack continuation; FAR callback execution remains on caller task, BOOL from AX, Pascal cleanup and nested frames independent. No retained heap or host async work. Existing producer ownership remains pending."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "81d469b12a71597b4971647f4f901e5184844a5ad95b21d64c94418c16d16be6",
+      "sha256": "8ef6c3fc6ffc87e396ae90c55edf1ad2b770781a1009e3e29e1788f7ed1643f3",
+      "reason": "10280: loader setup publishes task DGROUP/creator-thread identity in existing shared hidden page; DOS termination clears it before task/module release. USER225 dispatch uses task-scoped top-level snapshot and a guest-stack continuation; FAR callback execution remains on caller task, BOOL from AX, Pascal cleanup and nested frames independent. No retained heap or host async work. Existing producer ownership remains pending."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "fdd7dcd4c88ff7e3b5bb7c02135c5d0987c2c054b48ddb8f8c51a5f222150c92",
+      "sha256": "44cc48aa0376695d1b1bf53b59a27d2a8ded342628fb41d71ff88742c6d21358",
+      "reason": "10280: loader setup publishes task DGROUP/creator-thread identity in existing shared hidden page; DOS termination clears it before task/module release. USER225 dispatch uses task-scoped top-level snapshot and a guest-stack continuation; FAR callback execution remains on caller task, BOOL from AX, Pascal cleanup and nested frames independent. No retained heap or host async work. Existing producer ownership remains pending."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_et_next",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "i32.and",
+            [
+              "local.get",
+              "$proc"
+            ],
+            [
+              "i32.const",
+              "0xffff"
+            ]
+          ]
+        ]
+      ],
+      "sha256": "64cef4fbe1733a21ec514ae0bea1086aa4b323718bdef089306a4508b51a68cf",
+      "kind": "mixed-dispatch",
+      "ownership": "pending",
+      "reason": "10280 USER225 FAR enumeration callback: proc/DWORD/task-thread/cursor/snapshot generations and return live on the caller SS stack. Continuation FF68 returns to that frame, validates each surviving window and original task owner, supports nested enumeration, AX FALSE stop, and restores segments/stack. No heap resource survives termination; no callback under window lock. General invocation ownership remains pending."
+    }
+  ]
+}

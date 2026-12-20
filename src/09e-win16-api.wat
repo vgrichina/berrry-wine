@@ -5559,6 +5559,7 @@
     (if (i32.and (i32.eq (local.get $ah) (i32.const 0x4C))
                  (i32.ne (global.get $win16_task_module) (i32.const 0)))
       (then
+        (call $win16_task_owner_retire)
         (call $win16_dll_unload (global.get $win16_task_module))
         (call $win16_dynamic_module_release (global.get $win16_task_module))
         (i32.store (call $win16_task_start_slot (global.get $win16_task_slot)) (i32.const 0))
@@ -5574,6 +5575,7 @@
         (return)))
     (if (i32.eq (local.get $ah) (i32.const 0x4C))
       (then
+        (call $win16_task_owner_retire)
         (global.set $yield_reason (i32.const 2))
         ;; The initial NE task is independent of tasks it launched too.
         ;; An installer bootstrap may WinExec its real installer and exit
@@ -7822,11 +7824,10 @@
         (i32.store offset=8 (global.get $reg_base) (i32.const 0))
         (call $win16_api_return (i32.const 0))
         (return (i32.const 1))))
-    ;; GetCurrentTask answers with the task's own DGROUP selector, which is
-    ;; what an hTask is here; MakeProcInstance hands back the far pointer it
-    ;; was given, because with one data segment there is no thunk to build.
+    ;; Task identity stays the loader-owned DGROUP even while DS names a DLL.
     (if (i32.eq (local.get $ordinal) (i32.const 36))
-      (then (call $win16_local_identity (i32.const 0) (global.get $sreg_ds))
+      (then (call $win16_local_identity (i32.const 0)
+              (call $win16_index_to_sel (global.get $win16_auto_data)))
             (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 37))
       (then (call $win16_GetCurrentPDB) (return (i32.const 1))))
@@ -10042,11 +10043,10 @@
     ;; SetMessageQueue(cMsg) asks for a queue of a given size. This one is not
     ;; sized, so the request always succeeds — which is the answer Windows also
     ;; gives when the queue it already has is big enough.
-    ;; GetWindowTask(hWnd) — which task owns the window. There is one task
-    ;; here, and its hTask is its DGROUP selector, the same answer
-    ;; GetCurrentTask gives.
     (if (i32.eq (local.get $ordinal) (i32.const 224))
-      (then (call $win16_local_identity (i32.const 2) (global.get $sreg_ds))
+      (then (call $win16_local_identity (i32.const 2)
+              (call $win16_thread_task (call $wnd_get_thread
+                (call $win16_cursor_h32 (call $win16_arg16 (i32.const 0))))))
             (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 266))
       (then (call $win16_local_identity (i32.const 2) (i32.const 1))
@@ -10289,6 +10289,8 @@
       (then (call $win16_hwnd_query (i32.const 5)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 159))
       (then (call $win16_GetSubMenu) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 225))
+      (then (call $win16_EnumTaskWindows) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 54))
       (then (call $win16_EnumWindows) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 250))
@@ -18450,6 +18452,36 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (call $win16_api_return (i32.const 6)))
 
+  ;; GDI.480 SetViewportOrgEx(hDC, X, Y, lpPoint) -> BOOL. Coordinates
+  ;; are signed Win16 integers; optional old-origin output is a POINT16.
+  (func $win16_SetViewportOrgEx
+    (local $hdc i32) (local $dst i32) (local $tmp i32) (local $ok i32)
+    (local $x i32) (local $y i32)
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 4))))
+    ;; Unlike window placement, GDI has no CW_USEDEFAULT sentinel at -32768.
+    (local.set $x (i32.extend16_s (call $win16_arg16 (i32.const 3))))
+    (local.set $y (i32.extend16_s (call $win16_arg16 (i32.const 2))))
+    ;; The older shared setter adopts DC state, so validate before calling
+    ;; it: a stale or unrelated handle must neither create state nor succeed.
+    (if (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
+      (then (call $win16_local_identity (i32.const 10) (i32.const 0)) (return)))
+    (local.set $dst (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
+    (local.set $tmp (global.get $GUEST_STACK))
+    (call $win16_call32_begin (i32.const 4))
+    (call $handle_SetViewportOrgEx (local.get $hdc)
+      (local.get $x) (local.get $y)
+      (local.get $tmp) (i32.const 0) (i32.const 0))
+    (local.set $ok (i32.load (global.get $reg_base)))
+    (call $win16_call32_end)
+    (if (i32.and (local.get $ok) (i32.ne (local.get $dst) (i32.const 0)))
+      (then
+        (call $gs16 (local.get $dst) (call $gl32 (local.get $tmp)))
+        (call $gs16 (i32.add (local.get $dst) (i32.const 2))
+          (call $gl32 (i32.add (local.get $tmp) (i32.const 4))))))
+    (i32.store (global.get $reg_base) (local.get $ok))
+    (call $win16_api_return (i32.const 10)))
+
   (func $win16_MoveToEx
     (local $hdc i32) (local $x i32) (local $y i32)
     (local $dst i32) (local $tmp i32) (local $ok i32)
@@ -18956,6 +18988,159 @@
                               (i32.and (global.get $win16_ef_ret) (i32.const 0xFFFF))))
     (global.set $steps (i32.const 0)))
 
+  ;; USER.225 EnumTaskWindows: task identity comes from loader-owned task
+  ;; records, never a caller's transient DS, window HINSTANCE or WNDPROC.
+  ;; Nine (HTASK, creator thread) records occupy shared +80..C7: primary then
+  ;; eight WinExec tasks. Setup publishes; DOS termination clears its record.
+  (func $win16_task_owner_record (result i32)
+    (call $win16_task_shared (i32.add (i32.const 0x80)
+      (i32.mul (if (result i32) (global.get $win16_task_module)
+        (then (i32.add (global.get $win16_task_slot) (i32.const 1)))
+        (else (i32.const 0))) (i32.const 8)))))
+
+  (func $win16_task_owner_publish
+    (local $p i32)
+    (local.set $p (call $win16_task_owner_record))
+    (i32.store (local.get $p) (call $win16_index_to_sel (global.get $win16_auto_data)))
+    (i32.store offset=4 (local.get $p) (global.get $current_thread_id)))
+
+  (func $win16_task_owner_retire
+    (i64.store (call $win16_task_owner_record) (i64.const 0)))
+
+  (func $win16_task_thread (param $task i32) (result i32)
+    (local $i i32) (local $p i32)
+    (if (i32.eqz (local.get $task)) (then (return (i32.const 0))))
+    (block $done (loop $scan
+      (br_if $done (i32.gt_u (local.get $i) (global.get $WIN16_TASK_SLOTS)))
+      (local.set $p (call $win16_task_shared
+        (i32.add (i32.const 0x80) (i32.mul (local.get $i) (i32.const 8)))))
+      (if (i32.eq (i32.load (local.get $p)) (local.get $task))
+        (then (return (i32.load offset=4 (local.get $p)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (i32.const 0))
+
+  (func $win16_thread_task (param $tid i32) (result i32)
+    (local $i i32) (local $p i32)
+    (if (i32.eqz (local.get $tid)) (then (return (i32.const 0))))
+    (block $done (loop $scan
+      (br_if $done (i32.gt_u (local.get $i) (global.get $WIN16_TASK_SLOTS)))
+      (local.set $p (call $win16_task_shared
+        (i32.add (i32.const 0x80) (i32.mul (local.get $i) (i32.const 8)))))
+      (if (i32.eq (i32.load offset=4 (local.get $p)) (local.get $tid))
+        (then (return (i32.load (local.get $p)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (i32.const 0))
+
+  (global $WIN16_ENUMTASK_CB i32 (i32.const 0xFF68))
+
+  ;; Frame on SS: proc,data,task-thread,count,cursor,size,DS/ES,task; then
+  ;; (HWND,generation64) entries and an ordinary six-byte continuation.
+  ;; No retained globals or heap allocation: reentry/termination owns its state.
+  (func $win16_et_finish (param $result i32)
+    (local $sp i32) (local $size i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $size (call $gl32 (i32.add (local.get $sp) (i32.const 20))))
+    (call $win16_set_sreg (i32.const 3) (call $gl16 (i32.add (local.get $sp) (i32.const 24))))
+    (call $win16_set_sreg (i32.const 0) (call $gl16 (i32.add (local.get $sp) (i32.const 26))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (local.get $size)))
+    (call $gs16 (i32.load offset=16 (global.get $reg_base)) (local.get $result))
+    (call $win16_cont_resume)
+    (global.set $steps (i32.const 0)))
+
+  (func $win16_et_next
+    (local $sp i32) (local $i i32) (local $n i32) (local $p i32)
+    (local $h i32) (local $proc i32) (local $data i32) (local $tid i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $tid (call $gl32 (i32.add (local.get $sp) (i32.const 8))))
+    (local.set $n (call $gl32 (i32.add (local.get $sp) (i32.const 12))))
+    (block $done (loop $next
+      (local.set $i (call $gl32 (i32.add (local.get $sp) (i32.const 16))))
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (i32.add (local.get $i) (i32.const 1)))
+      (local.set $p (call $g2w (i32.add (i32.add (local.get $sp) (i32.const 32))
+        (i32.mul (local.get $i) (i32.const 12)))))
+      (local.set $h (i32.load (local.get $p)))
+      (br_if $next (call $wnd_lookup_retired (local.get $h)))
+      (br_if $next (i64.ne (i64.load offset=4 (local.get $p)) (call $wnd_lookup_generation (local.get $h))))
+      (br_if $next (i32.ne (call $wnd_get_thread (local.get $h)) (local.get $tid)))
+      (br_if $next (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
+      (br_if $next (i32.ne (call $win16_task_thread (call $gl32 (i32.add (local.get $sp) (i32.const 28)))) (local.get $tid)))
+      (local.set $proc (call $gl32 (local.get $sp)))
+      (local.set $data (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+      (call $win16_push16 (call $win16_h16 (local.get $h)))
+      (call $win16_push16 (i32.shr_u (local.get $data) (i32.const 16)))
+      (call $win16_push16 (local.get $data))
+      (call $win16_push16 (global.get $WIN16_THUNK_SEL))
+      (call $win16_push16 (global.get $WIN16_ENUMTASK_CB))
+      (i32.store (global.get $reg_base) (call $win16_proc_data_sel (local.get $proc)))
+      (call $win16_set_sreg (i32.const 1) (i32.shr_u (local.get $proc) (i32.const 16)))
+      (global.set $eip (i32.add (global.get $seg_base_cs) (i32.and (local.get $proc) (i32.const 0xffff))))
+      (global.set $steps (i32.const 0)) (return)))
+    (call $win16_et_finish (i32.const 1)))
+
+  (func $win16_et_step
+    ;; Win16 BOOL uses all sixteen AX bits; DX does not change its test.
+    (if (i32.eqz (i32.and (i32.load (global.get $reg_base)) (i32.const 0xffff)))
+      (then (call $win16_et_finish (i32.const 0)))
+      (else (call $win16_et_next))))
+
+  (func $win16_EnumTaskWindows
+    (local $task i32) (local $tid i32) (local $proc i32) (local $data i32)
+    (local $i i32) (local $n i32) (local $h i32) (local $sp i32)
+    (local $size i32) (local $ret i32) (local $p i32)
+    (local.set $task (call $win16_arg16 (i32.const 4)))
+    (local.set $tid (call $win16_task_thread (local.get $task)))
+    (local.set $proc (call $win16_arg32 (i32.const 2)))
+    (local.set $data (call $win16_arg32 (i32.const 0)))
+    ;; Invalid task and NULL callback cannot enter guest code; no undocumented
+    ;; historical last-error convention is inferred from this defensive refusal.
+    (if (i32.or (i32.eqz (local.get $tid)) (i32.eqz (local.get $proc)))
+      (then (call $win16_local_identity (i32.const 10) (i32.const 0)) (return)))
+    (call $lock_wnd_acquire)
+    (block $counted (loop $count
+      (br_if $counted (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
+            (i32.eq (call $wnd_get_thread (local.get $h)) (local.get $tid)))
+        (then (if (i32.and (i32.eqz (call $wnd_lookup_retired (local.get $h)))
+              (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000))))
+          (then (local.set $n (i32.add (local.get $n) (i32.const 1)))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $count)))
+    (local.set $size (i32.add (i32.const 32) (i32.mul (local.get $n) (i32.const 12))))
+    (if (i32.lt_u (i32.sub (i32.load offset=16 (global.get $reg_base)) (global.get $seg_base_ss))
+          (i32.add (local.get $size) (i32.const 64)))
+      (then (call $lock_wnd_release) (call $win16_local_identity (i32.const 10) (i32.const 0)) (return)))
+    (local.set $ret (call $win16_take_return (i32.const 10)))
+    (call $win16_cont_push (local.get $ret) (i32.const 1))
+    (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (local.get $size)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (call $gs32 (local.get $sp) (local.get $proc))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $data))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (local.get $tid))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 12)) (local.get $n))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (local.get $size))
+    (call $gs16 (i32.add (local.get $sp) (i32.const 24)) (global.get $sreg_ds))
+    (call $gs16 (i32.add (local.get $sp) (i32.const 26)) (global.get $sreg_es))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 28)) (local.get $task))
+    (local.set $i (i32.const 0)) (local.set $n (i32.const 0))
+    (block $collected (loop $collect
+      (br_if $collected (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
+            (i32.eq (call $wnd_get_thread (local.get $h)) (local.get $tid)))
+        (then (if (i32.and (i32.eqz (call $wnd_lookup_retired (local.get $h)))
+              (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000))))
+          (then
+            (local.set $p (call $g2w (i32.add (i32.add (local.get $sp) (i32.const 32))
+              (i32.mul (local.get $n) (i32.const 12)))))
+            (i32.store (local.get $p) (local.get $h))
+            (i64.store offset=4 (local.get $p) (call $wnd_lookup_generation (local.get $h)))
+            (local.set $n (i32.add (local.get $n) (i32.const 1)))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $collect)))
+    (call $lock_wnd_release)
+    (call $win16_et_next))
+
   ;; ---- USER.54 EnumWindows(lpEnumFunc, lParam) -> BOOL ----
   ;;
   ;; Every top-level window, topmost first, each handed to the task's
@@ -19270,6 +19455,8 @@
       (then (call $win16_GetCurrentPosition) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 470))
       (then (call $win16_GetCurrentPositionEx) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 480))
+      (then (call $win16_SetViewportOrgEx) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 468))
       (then (call $win16_GetBitmapDimensionEx) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 25))
@@ -21382,6 +21569,8 @@
       (then (call $win16_dda_step) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMFAMILY_CB)) (then (call $win16_eff_step) (return))) (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMFONT_CB))
       (then (call $win16_ef_step) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMTASK_CB))
+      (then (call $win16_et_step) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_ENUMWIN_CB))
       (then (call $win16_ew_step) (return)))
     ;; An MSVIDEO driver's DRIVERPROC (or LibEntry) has returned.

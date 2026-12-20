@@ -1334,7 +1334,8 @@
     (i32.store offset=24 (global.get $reg_base) (i32.const 0))
     (i32.store offset=28 (global.get $reg_base) (global.get $sreg_ds))
     (global.set $df (i32.const 0))
-    (global.set $code16 (i32.const 1)))
+    (global.set $code16 (i32.const 1))
+    (call $win16_task_owner_publish))
 
   ;; Become the Win16 task WinExec loaded as module `id` (09e
   ;; $win16_winexec_task). Runs on the new thread's own instance, whose
