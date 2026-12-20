@@ -1488,31 +1488,28 @@
     (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 10)))
 
-  ;; USER.101 SendDlgItemMessage(hDlg, nIDDlgItem, wMsg, wParam, lParam) -> LONG.
-  ;; lParam is the only DWORD, so it is the two words nearest the top.
+  ;; USER.101 is SendMessage to GetDlgItem's child. Keep the existing far
+  ;; callback, native message conversion and LONG-result contracts in one path.
   (func $win16_SendDlgItemMessage
-    (local $dlg i32) (local $id i32) (local $msg i32)
-    (local $wp i32) (local $lp i32)
-    (local.set $dlg (call $win16_h32 (call $win16_arg16 (i32.const 5))))
-    (local.set $id (call $win16_arg16 (i32.const 4)))
-    (local.set $msg (call $win16_arg16 (i32.const 3)))
-    (local.set $wp (call $win16_arg16 (i32.const 2)))
-    (local.set $lp (i32.or (call $win16_arg16 (i32.const 0))
-              (i32.shl (call $win16_arg16 (i32.const 1)) (i32.const 16))))
-    ;; The control is one of ours, so its message needs the Win16-to-Win32
-    ;; renumbering — see $win16_ctrl_msg32. Resolving the child here rather
-    ;; than inside the handler is the only way to know its class.
-    (local.set $msg (call $win16_ctrl_msg32
-      (call $ctrl_find_by_id (local.get $dlg) (local.get $id)) (local.get $msg)))
-    (call $win16_call32_begin (i32.const 5))
-    (call $handle_SendDlgItemMessageA (local.get $dlg)
-      (local.get $id) (local.get $msg)
-      (call $win16_msg_wparam32 (local.get $msg) (local.get $wp)) (local.get $lp)
-      (i32.const 0))
-    (call $win16_call32_end)
-    (if (i32.eq (local.get $msg) (i32.const 0x0031))
-      (then (i32.store (global.get $reg_base)
-        (call $win16_h16 (i32.load (global.get $reg_base))))))
-    (i32.store offset=8 (global.get $reg_base) (i32.shr_u (i32.load offset=0 (global.get $reg_base)) (i32.const 16)))
-    (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
-    (call $win16_api_return (i32.const 12)))
+    (local $child i32) (local $sp i32)
+    (local.set $child (call $ctrl_find_by_id
+      (call $win16_h32 (call $win16_arg16 (i32.const 5)))
+      (call $win16_arg16 (i32.const 4))))
+    (if (i32.eqz (local.get $child))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 12))
+        (return)))
+    ;; Drop the ID WORD by sliding the far return and four payload WORDs up
+    ;; one WORD, backwards for overlap. Replace hDlg with the child's handle.
+    ;; SendMessage's RETF 10 then consumes the original RETF 12 frame exactly.
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 10))
+      (call $gl32 (i32.add (local.get $sp) (i32.const 8))))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 6))
+      (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 2)) (call $gl32 (local.get $sp)))
+    (call $gs16 (i32.add (local.get $sp) (i32.const 14)) (call $win16_h16 (local.get $child)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 2)))
+    (call $win16_SendMessage))
