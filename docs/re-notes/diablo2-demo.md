@@ -2540,3 +2540,46 @@ ms per 24 uploads beyond the same path in 32-bit. 1.5% of the colour values
 differ by one step, because the GPU widens five bits by rounding and Windows-era
 bit replication does not. It would still halve texture memory. The zeros cost
 render-worker time with Threads on, and main-thread time without.
+
+## 2026-12-19: long-session CLI qualification
+
+Run `scratch/runs/20261219-d2-session/` on `60855c6fe` (default Direct3D,
+cooperative CLI threads). A fresh Barbarian Longrun accepted Akara's quest,
+traversed Blood Moor and Cold Plains, used loot and equipped a sword, entered
+and fought in the Den, died to a zombie, respawned, returned via a town portal,
+and recovered his equipment and dropped gold. Save and Exit and a new Node
+process importing the four-file save bundle retained level 1, XP249, gold2,
+gear, inventory and the active Den objective. All requested panels opened.
+The Den was not cleared.
+
+A restored outdoor snapshot advanced exactly 20 guest minutes at 20 ms/batch
+with scripted navigation, combat and two native respawns. Controller fixes
+and one native level-2 allocation intervened at frozen boundaries. Across 21
+samples Wasm remained 8192 pages, texture-capable surfaces 4769, DirectDraw
+surfaces 4776, and all DX objects 4800. Main heap high-water remained 28,135,448
+bytes; actual live heap bytes were unavailable. Host RSS fell from 759 MB at
+restore to 359 MB. VFS handle records grew 19→24; the additional records are
+closed saved-character handles. Actual open VFS files were seven in sampled
+live observations. This does not measure browser performance or memory.
+
+CLI `--audio-out` writes waveOut PCM only, so Diablo's DirectSound recordings
+had empty WAV payloads. The frozen recorder captured town, outdoor combat,
+and Akara dialogue; native volume-slider comparisons support music, effects and
+speech output. An exact outdoor snapshot/input replay reproduced the recorder's
+peak 1 and byte-identical end PNG. Seven of 5,644,800 original mixed PCM channel
+samples reached full scale. Evidence WAVs, sample data, commands, and reviewed
+screens are in the run folder. No launch-blocking defect or production code
+change was found.
+
+## Long session before release (2026-12-19, build 60855c6fe)
+
+Runs `20261219-d2-session` (frozen CLI, `tools/ctl.js`) and `20261219-d2-browser` (muted desktop Chrome, worker threads, real clock). Default Direct3D.
+
+- **Play, CLI:** new Barbarian, Akara's Den of Evil quest, Blood Moor kills, Den entered, death with corpse and gold recovered, Save and Exit, and the same hero restored in a fresh process. The Den was not cleared.
+- **20 guest minutes, CLI:** 20,253 more presents; wasm pages, heap high water (28.1 MB) and surface counts (4,769 textures) did not move. Closed VFS save-file records accumulate slowly (12 to 17); open files stayed at 7.
+- **Chrome, real clock:** running in camp for 10 minutes, 16 of 20 half-minute windows at 24.8-25 fps. Camp to Blood Moor with fights from the CLI save, two walks: 10 of 13 windows of about 18 s at 24.8-25 fps. A hitch of 0.9-1.0 s occurs in the first 20 s after entering the game in both walks.
+- **Saves, Chrome:** a hero saved with Save and Exit is listed after a page reload. `SaveBundle.importBundle` straight into the VFS did not persist across a reload.
+- **Sound, CLI recorder:** music, effects and speech are present. One combat minute reached full scale in 7 of 5.6 million samples. `--audio-out` stays empty because it only taps waveOut and this game uses DirectSound.
+- **Not tested:** Safari, phones, sound by ear.
+
+The live page can be frozen and released with `WineFrozen.setEnabled(true|false, {force: true})`, so input is chosen while stopped and speed is measured on the real clock. A per-slice log in a page driver grows by thousands of records a second; it once looked like a 300 MB leak.
