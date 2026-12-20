@@ -7,6 +7,15 @@ licence terms: `test/binaries/SOURCES.md`, sections "Spelunky Classic HD
 `scratch/runs/20261124-spelunky-hd/` (`final2/` is the run on the committed
 build).
 
+Current owner-requested normal-play measurement and separate HD step-counter
+validation: [2026-12-20 report](spelunky-normal-play-20261220.md). HD uses the
+GMS 1.4 runner; Classic's two-presents-per-step relation does not apply by
+assumption. The earlier HD scope canceled for the RAM cap remains closed.
+Fresh level 1-1 normal play measured 315 proven completed steps / 24.47469 s
+= 12.8704 steps/s on the shared, no-GPU software-rendering Boat box. The
+`0x4d4127` marker matches the runner's own `0xa561e4` counter across both
+runtime validation windows. Hardware full speed and quiet CPU remain open.
+
 ## What the binary is
 
 - `SpelunkyClassicHD.exe` (4,382,208 bytes) is the **GameMaker:Studio 1.4 C++

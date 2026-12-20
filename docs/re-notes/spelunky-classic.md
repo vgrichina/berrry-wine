@@ -5,6 +5,13 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+Current owner-requested normal-play measurement:
+[2026-12-20 cadence and top-cost report](spelunky-normal-play-20261220.md).
+The completed tutorial sample is 134 actual GM steps / 24.58497 s =
+5.4505 steps/s on the shared, no-GPU software-rendering Boat box. This is
+diagnostic evidence, not a hardware full-speed or quiet CPU result. The
+completed run was reviewed without repeating it.
+
 ## Counting GameMaker steps (2026-12-16)
 
 Open `?app=spelunky_classic&threads&perf` and read **GM STEP** for completed
