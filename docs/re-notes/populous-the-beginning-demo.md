@@ -620,3 +620,14 @@ tracked leaks. No New Game click, tutorial YES, own-unit action or normal Quit
 occurred. No retry, game patch or API repair was made. See the
 [route, module identity, closure and honest UNREADY preparation](populous-first-unit-9224-20261219.md).
 Earlier 9216 and 6136 evidence remains unchanged.
+
+## Tutorial scope prerequisite, 10220 (2026-12-20)
+
+The 384-entry manifest remains intact, but a fresh locked check found only
+12 of 385 expanded original files present; all 12 match and 373 are absent,
+including `popTBDemo.exe` and `WEANETR.dll`. The later authorized 9328 media
+retirement explains this state after the genuine 08:33 manifest recovery.
+No game ran and no emulator blocker was demonstrated. This assignment forbade
+re-extraction, so recovery was identified without executing it. See
+[the dated check](populous-first-gameplay-10220-20261220.md) and
+[the existing media recovery instructions](unused-media-recovery-9328-20261219.md).
