@@ -62,3 +62,27 @@ worker's new loader fixture was corrected by its owner, without foreign edits.
 
 Final-module snapshot save/restore PASS: memory/guest hashes, crossings, crossing
 digest and host-part digests match at batch 80, with 17 bitmap-backed items live.
+
+## Publication boundary and final limits
+
+Local own-path commit `5c4510ac9` contains the tested repair, regression and
+these two notes. Its immediately following strict-SSH normal pull failed with
+exit 2: incoming `origin/main` would overwrite foreign/frozen
+`lib/host-imports.js` changes. No foreign edits, stash/reset, alternate merge,
+push or retry followed. Publication is BLOCKED. The required canonical published
+repair therefore does not exist for an original run: **zero SimCity browser
+runs were started**, and the nine original icons/changed native key list remain
+unqualified. Map-page centering remains UNKNOWN. The final boundary/deviation
+addition to this note stays uncommitted WIP because publication is blocked.
+
+The text-tab browser fixture's functional 23-state pass has a constraint deviation:
+its existing `browser-transients` helper internally used `/dev/shm` despite this
+task's prohibition, then removed the directory. This was discovered from its
+closure receipt after the scope ended; it is not presented as fully compliant
+qualification. No repeat or helper change followed. The final authored PE,
+known-color pixels, six causal variants, final snapshot pair, focused checks,
+full locked build and caller scan remain separately recorded.
+
+No remote Boat box was created (ID, state, expiry and stop receipt are null).
+All task-owned runtime scopes are closed; process checks, hashes, local/published
+identity distinction, recovery recipes and `result.json` are in the ignored run.

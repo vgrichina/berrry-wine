@@ -124,3 +124,12 @@ RSS 339.5 MiB), without changing any source gate or budget. Caller checks,
 215 replay-boundary checks, five strict replay tests, twelve setting checks and
 the final real-subprocess unit suite passed. No clean-module, Windows
 parity, browser/game, CI, median, profile or performance-gain claim is made.
+
+5572 diagnostic follow-up: caught rejections now retain separate stdout/stderr
+observations for both version and execution commands, including row/schema
+failures and actual timer failure diagnostics. Output exceeding the existing
+64 KiB acceptance limit still rejects and kills the launcher; received chunks
+are retained through closure. This changes neither CPU parsing nor acceptance.
+The fresh remote rejection is documented in
+[the 5572 note](replay-engine-cpu-protocol-5572-20261214.md); it does not identify
+the unknown original 5556 stderr or grant an accepted 5556 receipt.
