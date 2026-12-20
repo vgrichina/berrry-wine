@@ -1,0 +1,41 @@
+# UT348 fresh Practice input and botmatch, 2026-12-20
+
+Practice Start and ordinary Fire-to-start **worked** on fresh published main. The default DM-MorpheusDEMO botmatch showed balanced movement/mouse/fire, an armed world opponent, ammunition consumption, falling score penalties, a named bot killing Player1, normal respawns, generated match audio, and original normal Quit. No successful player hit/frag or legible numeric HP transition was established. This is scoped gameplay evidence, not full Tier A acceptance or a performance result. No generic emulator defect was demonstrated and no production code was changed.
+
+This task concerns emulated Windows game-input compatibility only. Required project/message/priorities and linked UT notes were read, along with source/controller evidence and the cancelled **UNTESTED** `P1-ut348-practice-input-20261220` preparation. That preparation had no original admission. Its closed session/queue/endpoints were never resumed; reviewed preparation scripts were copied into the fresh owned evidence directory, with origin hashes retained.
+
+Evidence: `scratch/runs/P1-ut348-practice-input-fresh-20261220/`. Task start was 21:03:09.171Z, ALL3 admission 21:06:30.954Z, followed by strict pull and locked canonical compilation. Tested base is `a55395bbf7c7aabfefd12566b8efa4b96e076ea1`; module SHA-256 `2e3ca3776214b22a8a999c0cb3375b05c5e5b157219ed146f0f62af9b477e824`, 2,946,937 bytes, verified at actual browser compilation. Immutable Git source reads excluded shared WIP. Audit verifies 301 consumed source paths, 165 compiler inputs, 223 served responses, and all 600 media pins unchanged. Consumed sources still match subsequent main `dfa0d6cddfb9244f952baa67f29d9354b08292bb`. All fourteen protected foreign diffs remained byte-identical. CivII ownership/queues were preserved.
+
+## Input proof before original Launch
+
+A separate visible fixture exercised existing `browser-input.js` and `renderer-input.js`, with a model guest window/exports and a 512 MiB buffer. Trusted CDP W down/up and mouse button edges reached the production queues and released. With pointer lock, native XTest requests (-35,-20) and (20,10) exactly matched trusted DOM motion and production DirectInput immediate accumulators/buffered FIFO counts. All trusted DOM motion matched those production feeds. This is a production input fixture, **not** an original-game or full Worker guest proof.
+
+The initial native request (40,25) instead produced DOM (466,184) after the CDP/native pointer-baseline handoff. That mismatch is retained and receives no exact-request credit. Original runs also showed handoff/recenter discrepancies; requested native deltas must not be equated to delivered counts without inspecting the receipt. The fixture closed, profile removed, and proof sealed at 21:08:29 before the fresh original shell's sole Launch at 21:09:16.224Z.
+
+Chrome 151 ran headfully on a private Xvfb/openbox desktop. `defaultViewport:null`, current visible geometry, no viewport override: inner 1092×753, presented guest 640×480 scaled into the actual canvas. Default registered OpenGL, Workers, 512 MiB, 100000-block slices, controls/configuration and arguments remained unchanged. Native input checked the exact owned Chrome PID/profile and the single active/focused/viewable window. Every next choice required exact command/ACK identity, named PNG SHA-256, and personal image review. No private guest calls, memory writes, console commands, configuration changes, snapshots or timeout increases were used.
+
+## Supported Start route and original gameplay
+
+Ordinary Game menu Down/Down/Enter opened Practice; the settled image shows Tournament DeathMatch and DM-MorpheusDEMO defaults. The initial click acquired pointer lock but did not place the game's software cursor at Start. Production USER cursor recentering and retained, unconsumed DirectInput state were observed read-only; these do not conclusively identify the game's active input branch.
+
+Native relative movement visibly moved the software cursor. Large/clipped moves and CDP/native transitions were unreliable as aiming estimates. Small reviewed steps positioned the actual arrow **hotspot**, rather than its body, inside Start (about CSS580,586, current button rectangle556..606/576..593). An earlier click merely dismissed a popup/activated the dialog; another was above the button. The centered ordinary 350 ms click produced original LOADING (`22-click-centered-original-start.png`, 21:14:07). No repair or bypass was needed.
+
+The original ready screen then showed “Press Fire to start.” An ordinary balanced left click produced “The match has begun!” (`24-ordinary-fire-to-start-match.png`). The historical ready-Fire blocker was not reproduced in this fresh default Workers run; no conclusion about earlier cooperative runs follows.
+
+Selected personally reviewed scenes and receipts establish:
+
+- W forward movement led to a falling death and Player1 score−1; a second falling death gave −2. Ordinary Fire respawned normally. W/S/A/D and mouse-left/right actions used paired edges; final key/button state was clear.
+- Balanced backward/fire visibly fired the Enforcer and reduced ammo30→28 (`27-backward-balanced-fire.png`). Later balanced forward/fire reduced30→27 (`49-49-advance-and-fire.png`).
+- The latter image clearly shows an orange/brown armed humanoid with blue/purple legs on the opposite platform, near CSS470,519 beside two pickups. This is the world opponent evidence. Taunt portraits and earlier distant silhouettes alone were not credited.
+- `47-47-aim-opposite-ramp.png` shows Player1 killed by Ares, “Ares: I'm on fire!”, score−2 and death count2 versus count1 in the earlier death screen. This establishes lethal bot-combat consequence, without claiming a numeric HP change or successful player hit. Later camera relocation/ammo reset was not misclassified as a pickup or hit.
+- Existing audio analyser in the running match sampled256 values, peak0.184326171875, RMS0.06267905669830014 (`28-generated-botmatch-audio-audio.json`). This proves generated match audio, not audibility/fidelity.
+
+## Normal Quit, checks and limits
+
+Escape opened the original menu; reviewed relative movements placed its software cursor on Game. Ordinary click, ArrowUp and Enter selected Quit and opened Confirm Quit. Enter on displayed default **No** declined the website offer. Original process exit0 was followed at 21:24:07 by unforced guest/render retirement, no guest Worker, memory release, empty windows/input queue, and Ready status. The outgoing arena capture alone was not treated as exit proof. The controller's cached Worker URL list is not a live-worker census.
+
+Native supervision exited0/no leaks at 21:24:09.855Z, without deadline/disk termination. Chrome exited0, both streams reached EOF, its profile was removed, private desktop children exited, and all 67 recorded runtime/launcher/watcher PIDs were independently absent. ALL3 launcher/lock holders exited; no foreign process was stopped. Minimum sampled free disk was9,942,642,688 bytes against an8GiB guard. Native deadline remained36 minutes and browser bound35 minutes; protocol15 seconds/evaluation7.5 seconds were unchanged. No box was created: box id/state/expiry/stop receipt are null.
+
+Four focused existing relative-input tests passed against pinned sources. Their first preparation invocation failed MODULE_NOT_FOUND because of an incorrect relative require path; retained logs are not counted as passes. Correct absolute-path reruns passed. Short/stalled evaluation controls and missing/stale/wrong-command ACK controls passed. Postflight verified66 exact ACKs and all68 personally reviewed image hashes before retaining17 selected images and the complete manifest. No full locked ordinary build, source repair, hardware30fps, quiet benchmark or complete numeric-HP/player-hit acceptance is claimed. Runtime failure/UNKNOWN did not occur. Result metadata is published last after cleanup and documentation publication.
+
+Recovery uses Git at the named base plus retained unique canonical modules, fresh controller/fixture inputs, source/media hash inventories and selected evidence in the run directory. There is no source-tree snapshot, media copy or frame series. Run-specific checks stay in that ignored directory; tracked tests do not depend on it.
