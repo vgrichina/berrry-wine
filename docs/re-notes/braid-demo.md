@@ -39,3 +39,16 @@ when the call comes from a worker thread. Read the stack instead.
 Switches from `READ_ME.txt`: `-windowed`, `-NNfps` (skips the startup speed
 test), `-no_post`, `-no_music`, `-no_vsync`, `-language english`. Key `0` shows
 the frame rate. Evidence: `scratch/runs/20261220-braid-intake/`.
+
+## Worker diagnostic investigation (2026-12-20)
+
+Run `20261220-volume-textures` has a partial diagnostic fix; volume textures
+are still unimplemented. Worker contexts need the process API table, and real
+worker RPC must copy `get_ord_api_id()` from the crashing instance as an extra
+JavaScript diagnostic argument. Reading the broker instance's ID incorrectly
+named this call `IDirect3DDevice9_SetRenderState`; its stack still showed the
+32×32×32 volume request and return address 0x004ac7be. Unit tests now cover
+worker metadata inheritance and quiet RPC transport of the actual API ID.
+Live verification of the final RPC fix could not start: unsandboxed GLFW saw
+zero displays, also with `caffeinate -d`. No gameplay, audio, frame rate,
+rewind or quit verification was completed in this run.
