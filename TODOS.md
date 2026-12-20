@@ -19,7 +19,7 @@ current main, sound, input and normal Quit work, consistently over 30 fps in
 busy scenes (or the game's own cap), and a perf-suite entry.
 - Already public, so regressions come first: Diablo demo, Heroes III demo,
   Caesar III demo, Elasto Mania.
-- Current fixed-work entries blocked by bounded recorder overhead: [details](docs/re-notes/caesar3-performance-20261220.md).
+- Fixed-work entries are blocked by [recorder overhead](docs/re-notes/caesar3-performance-20261220.md); Caesar III residual timing needs a [real Windows comparison](docs/re-notes/caesar3-render-pacing-20261220.md).
 - Release next: Diablo II demo. The laptop session prepares the release;
   Boat takes only the tasks it hands over.
 - Then not yet public, easiest first:
