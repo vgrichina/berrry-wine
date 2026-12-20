@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dda_enter",
+      "baseSHA256": "d66b0f0374a88bf0172cb6d7398e92f2e40f85fb990dcb1014162d6c4d949ecd",
+      "sha256": "d069994f64b265f645366a5e4bcbdd0733a2bcd4484e0ba4cb14fc1cbad75f25",
+      "reason": "10520 scoped Win16 GDI.100 review: before entering each real FAR PASCAL callback, retain exactly the eleven DDA working fields (procedure, opaque data, far return, x/y, dx/dy, sx/sy, error and remaining count) in a 44-byte invocation-owned record on this receiving task's guest stack. Its RETF8 leaves that record at ESP; win16_dda_step restores it and removes exactly44bytes before the unchanged stepping/return logic. A callback's nested LineDDA, including zero-length calls that return immediately, therefore cannot replace its caller's continuation. Records nest with ordinary guest frames, with no global active pointer, allocated resource, new callback admission, host retained state, cancellation catch or retirement bypass. Existing callback owner/process/thread retirement remains authoritative and does not gain a restoration path. Bounded public authored NE tests use two exported FAR callbacks through actual MakeProcInstance/FreeProcInstance, literal ordered short-line points, distinct opaque DWORDs, both caller resumptions, full registers/six selectors/Pascal ESP and guards, sequential/zero/opposite-direction controls. Existing signed endpoint tests retain exact BP and same74-byte lower guard shifted by the explicit44-byte frame. General invocation ownership remains pending; producer EIP target and write count are unchanged."
+    }
+  ]
+}
