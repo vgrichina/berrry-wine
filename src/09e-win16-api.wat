@@ -13507,6 +13507,15 @@
     (local.set $message (call $win16_arg16 (i32.const 3)))
     (local.set $wparam (call $win16_arg16 (i32.const 2)))
     (local.set $lparam (call $win16_arg32 (i32.const 0)))
+    ;; Default WM_CLOSE is DestroyWindow. The native default procedure cannot
+    ;; synchronously enter far window procedures: its posted destruction
+    ;; notifications are purged when the HWND is retired. Use the same
+    ;; invocation-owned notification walk as the Win16 DestroyWindow adapter.
+    (if (i32.eq (local.get $message) (i32.const 0x0010))
+      (then
+        (call $win16_cont_push (call $win16_take_return (i32.const 10)) (i32.const 0))
+        (call $win16_destroy_begin (local.get $hwnd) (i32.const 0))
+        (return)))
     (if (i32.eq (local.get $message) (i32.const 0x0021))
       (then
         (local.set $parent (call $mouse_activate_parent (local.get $hwnd)))
