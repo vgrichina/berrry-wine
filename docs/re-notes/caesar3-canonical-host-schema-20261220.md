@@ -1,8 +1,11 @@
 # Caesar III canonical host-schema admission, 2026-12-20
 
-Current canonical admission has an authored consumer-boundary RED/GREEN test.
-The genuine Caesar production window is still pending; no recording, replay,
-measurement entry, CPU result or release-readiness improvement is claimed yet.
+The canonical-schema repair is published as `74175ef9d292629b2cc5fe74a6f4cd678c2e65b4`.
+Consumer-boundary RED/GREEN and the ordinary locked full build pass. The actual
+current-main Caesar production attempt remains **failed**: its unchanged
+300-second original scope stops at batch 4333, before the requested 4500.
+No complete recording, END, exact replay, measurement entry or CPU result is
+claimed.
 Evidence: `scratch/runs/P2-caesar3-canonical-host-schema-20261220/`.
 
 This is Windows 98 emulator performance tooling for original demos. No guest
@@ -73,16 +76,53 @@ visibility without changing its gate or registration semantics. These failed
 scopes remain in the evidence directory. The repeated ordinary locked full build passes (65 seconds, exit 0, no leaks),
 including the unchanged snapshot coverage gate: 643 holders in 159 files.
 The final consumer repeat passes on the exact source to publish. The actual
-production route is pending.
+production result is recorded below.
 
-## Required original route
+## Actual current-main production attempt
 
-After the healthy MDK2 scope releases the emulator locks, the remaining work is
-a strict pull and canonical current-main compilation excluding the fourteen
-held proposals; a freshly earned compatible Caesar snapshot; the unchanged
-4300..4500 workload (200 batches), full state and supported block-crossing
-reader with pinned helpers; and the unchanged 300-second recording guard.
-The flat FULL endpoints and every global/crossing remain required. Complete
-END, exact replay and maintained entry gates must pass before any unblocked
-claim. Final CPU measurements require a proper quiet batch. No benchmark box
-or deployment is requested or created here.
+After MDK2 released all three emulator locks, strict pull and canonical
+compile used published source `74175ef9d`, excluding the fourteen held
+proposals. Module SHA-256 is
+`2e3ca3776214b22a8a999c0cb3375b05c5e5b157219ed146f0f62af9b477e824`
+(2,946,937 bytes). The immutable Git source reader recorded 4,559 reads of
+546 files, all matching the pinned source inventory. Its directory view
+uses the same published file set so unrelated untracked helpers cannot enter
+the maintained runtime closure. No source tree or media copy was made.
+
+All 114 original media pins match. A fresh ordinary route saved exactly batch
+4300: 8,123 nonzero pages, two instances and the canonical 21 parts. The
+selected batch-4200 image shows the early city, treasury 1990 and population 0.
+The fresh save uses the production live-present fingerprint, unchanged
+service clock/rate 5000 and entropy seed 42. The route adds only the supported
+post-window CLI stop at 4501; this is not a normal guest Quit claim.
+
+The production configuration requests exactly 4300..4500 (200 batches),
+`full-memory-sha256-block-crossings-v1`, compact proof storage, the existing
+`active-100-presentations-v1` window policy and the unchanged 300-second
+record guard. The policy's authentic-presentation gate was not reached. Both
+helper modules match the maintained shared/unshared SHA-256 pins. There is
+no ordinary-heavy substitution, source export filtering or workload reduction.
+
+Actual earned preSTEP proof passes: every byte of 512 MiB including absent
+zero pages, all 5,170 globals of each of the two instances, all 21 exact host
+parts and digests, and the fresh shared-heap identity mapping. At batch 4300
+the independent registration authority also accepts the actual live registry
+and its source/runtime identity. This proves admission and restore, not a
+complete original observation or replay.
+
+The original observer reaches batch 4333, then the ordinary 300-second limit
+stops the loop. The maintained completion gate rejects it with
+`production observation: complete original window required`. Native exit is
+3, signal null and leaked false; the outer scope exits 1 with no leaks. The
+failed process scope is closed and its locks released. No stale endpoint is
+contacted and no further game attempt is made. Independent recording never
+starts, so its unchanged 300-second guard is configured but not exercised.
+There is no end snapshot, completed crossing proof, WARP/END, native exact
+replay, authenticated measurement plan or maintained entry-gate pass.
+
+The remaining requirement is a complete unchanged 200-batch original window,
+then independent recording under the existing guard, END and exact full-state
+replay on both native engines, and maintained entry admission. The schema
+fix does not establish those. Final CPU measurements still require a proper
+quiet batch. No benchmark box or deployment was created; box ID/state/expiry/
+stop receipt are all null.
