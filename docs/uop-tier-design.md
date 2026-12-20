@@ -10204,3 +10204,17 @@ SpiderMonkey, arm64): `$uop_fast`, `$uop_run`, `$th_uop_enter` and
 compile.
 
 Test: `test/test-uop-evict.js`, scenario `grow`.
+
+### LAHF and RDTSC as service ops (`--uop-opt2` 0x80, kind 39, off by default)
+
+07e lowers LAHF (`9F`) and RDTSC (`0F 31`) as op 108 service calls into the
+threaded handlers 213 (`th_lahf`) and 426 (`th_rdtsc`). LAHF first writes the
+pending flag record to the globals with `$uc_rec`, as SAHF does. Exact on
+both clocks (`test/test-uop-compiler.js` cases `opt2-lahf` and `opt2-rdtsc`;
+`nobump-mark` now uses DAA, which stays unlowered).
+
+On the Braid city checkpoint it adds +0.7% charged blocks on the block clock
+and +1.3% on the branch clock, with no laptop CPU change. The heads it frees
+stop at their `ret` instead: they are hot function bodies with no back edge.
+The RET exit, not more instruction coverage, is the lever. Evidence:
+`scratch/runs/20261220-braid-uop-lahf-rdtsc/`.

@@ -416,6 +416,9 @@
   ;;       aggressive stack; docs/design/uop-optimizer-pipeline.md 10.16)
   ;;   0x40 GROW: a worker whose arena keeps evicting moves to a bigger one cut
   ;;       from its own threaded-code cache ($uop_grow_try; section 58)
+  ;;   0x80 SVC39: LAHF and RDTSC (07e kind 39) in the tier, each one 108
+  ;;       SSER service op running its threaded handler (LAHF after the
+  ;;       incoming flag record is written to the globals)
   (global $uop_opt2 (mut i32) (i32.const 0x59))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under

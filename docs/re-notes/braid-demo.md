@@ -127,3 +127,12 @@ of Issyos draws identical frames before and after.
 
 Every gameplay capture used `-no_post`. The registered arguments omit it, so
 the default launch still runs post-processing, which is unverified.
+
+## Tier coverage 2026-12-20
+
+The hot guest code is d3dx9_39 effect-state code, Braid's own `rdtsc` scope
+profiler at exe `0x401050`, an SSE `comiss` chain at `0x465360` and `_ftol`.
+The tier refuses those heads mostly at `ret` / `ret imm`, then `rdtsc`, `lahf`
+and `fcomip`. `--uop-opt2=0xd9` lowers LAHF and RDTSC exactly but gains only
+about 1% coverage: the same functions then stop at `ret`. See
+`scratch/runs/20261220-braid-uop-lahf-rdtsc/` and `docs/uop-tier-design.md`.
