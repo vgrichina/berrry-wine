@@ -24,6 +24,11 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 - Release next: Diablo II demo. The laptop session prepares the release;
   Boat takes only the tasks it hands over.
 - Then not yet public, easiest first:
+  - [ ] Spelunky Classic, then Classic HD (added by owner 2026-12-20). Gameplay
+        works; the open question is speed: full speed is 30 game steps/s, and
+        slower plays in slow motion. First measure steps/s in normal play on
+        current main and name the top cost. Do not repeat the closed CopyRecord
+        fold attempt (CPU7992).
   - [ ] Cave Story
   - [ ] Captain Claw demo
   - [ ] Little Fighter 2
