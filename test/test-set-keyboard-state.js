@@ -6,6 +6,12 @@ const apiTable = require('../src/api_table.json');
 const { bootRenderHarness } = require('./render-helper');
 
 const extraWat = `
+  (func (export "test_get_key_state") (param $vk i32) (result i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
+    (call $handle_GetKeyState
+      (local.get $vk) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load (global.get $reg_base)))
   (func (export "test_set_keyboard_state") (param $state i32) (result i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
     (call $handle_SetKeyboardState
@@ -42,10 +48,12 @@ const extraWat = `
   wat.guest_write8(state + 0x42, 0x01);
 
   assert.strictEqual(wat.test_set_keyboard_state(state), 1);
-  assert.strictEqual(renderer.peekAsyncKeyState(0x41), 0x8000,
+  assert.strictEqual(wat.test_get_key_state(0x41), 0x8000,
     'keyboard virtual-key high bit is retained');
-  assert.strictEqual(renderer.peekAsyncKeyState(0x42), 0,
+  assert.strictEqual(wat.test_get_key_state(0x42), 0,
     'toggle bit alone does not mark a key down');
+  assert.strictEqual(renderer.peekAsyncKeyState(0x41), 0,
+    'private table does not manufacture an async key press');
   assert.strictEqual(wat.test_set_keyboard_state_esp(state) >>> 0, 0x074ff008,
     'SetKeyboardState pops return address and its one argument');
   assert.strictEqual(wat.test_set_keyboard_state(0), 0,
