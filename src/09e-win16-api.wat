@@ -20447,10 +20447,84 @@
     (if (i32.eq (local.get $ordinal) (i32.const 1224)) (then (call $win16_mmioAscend) (return (i32.const 1))))
     (i32.const 0))
 
+  ;; MMSYSTEM.712 BOOL FAR PASCAL mciExecute(LPCSTR). Error UI has its
+  ;; own continuation: dismissing IDOK must still return FALSE to the caller.
+  (global $WIN16_MCIEXEC_PUMP i32 (i32.const 0xFF64))
+  (func $win16_mciExecute_resume
+        (if (call $modal_pump_step
+          (i32.add (global.get $seg_base_cs) (global.get $WIN16_MCIEXEC_PUMP)))
+          (then (return)))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+        (global.set $yield_reason (i32.const 0))
+        (call $win16_set_sreg (i32.const 1)
+          (i32.shr_u (global.get $win16_modal_ret) (i32.const 16)))
+        (global.set $eip (i32.add (global.get $seg_base_cs)
+          (i32.and (global.get $win16_modal_ret) (i32.const 0xFFFF))))
+        (global.set $steps (i32.const 0))
+  )
+
+  (func $win16_mciExecute
+    (local $cmd i32) (local $err i32) (local $buf i32) (local $dlg i32)
+    (local.set $cmd (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
+    (if (i32.eqz (call $win16_arg16 (i32.const 1)))
+      (then (local.set $cmd (i32.const 0))))
+    (local.set $err (call $mci_send_string (local.get $cmd)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+    (if (i32.eq (local.get $err) (global.get $MCIAVI_PARKED))
+      (then
+        ;; Keep this invocation's original Pascal frame for the shared service.
+        (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
+        (global.set $eip (i32.add (global.get $seg_base_cs) (global.get $win16_cur_thunk_off)))
+        (global.set $yield_reason (select (i32.const 12) (i32.const 14)
+          (call $host_fs_read_pending)))
+        (global.set $yield_flag (i32.const 1))
+        (global.set $steps (i32.const 0))
+        (return)))
+    (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $err)))
+    (i32.store offset=8 (global.get $reg_base) (i32.const 0))
+    (if (i32.eqz (local.get $err))
+      (then (call $win16_api_return (i32.const 4)) (return)))
+    ;; Native MessageBox copies both strings. No heap allocation survives park.
+    (local.set $buf (call $heap_alloc (i32.const 64)))
+    (if (i32.eqz (local.get $buf))
+      (then (call $win16_api_return (i32.const 4)) (return)))
+    (call $gs32 (local.get $buf) (i32.const 0x2049434d)) ;; MCI Error
+    (call $gs32 (i32.add (local.get $buf) (i32.const 4)) (i32.const 0x6f727245))
+    (call $gs16 (i32.add (local.get $buf) (i32.const 8)) (i32.const 0x72))
+    (call $gs32 (i32.add (local.get $buf) (i32.const 16)) (i32.const 0x2049434d))
+    (call $gs32 (i32.add (local.get $buf) (i32.const 20)) (i32.const 0x6d6d6f63))
+    (call $gs32 (i32.add (local.get $buf) (i32.const 24)) (i32.const 0x20646e61))
+    (call $gs32 (i32.add (local.get $buf) (i32.const 28)) (i32.const 0x6c696166))
+    (call $gs32 (i32.add (local.get $buf) (i32.const 32)) (i32.const 0x002e6465))
+    (global.set $win16_modal_ret (call $win16_take_return (i32.const 4)))
+    (drop (call $host_message_box (i32.const 0)
+      (call $g2w (i32.add (local.get $buf) (i32.const 16)))
+      (call $g2w (local.get $buf)) (i32.const 0x10)))
+    (local.set $dlg (global.get $next_hwnd))
+    (global.set $next_hwnd (i32.add (local.get $dlg) (i32.const 1)))
+    (call $create_msgbox_dialog (local.get $dlg) (i32.const 0)
+      (call $g2w (local.get $buf))
+      (call $g2w (i32.add (local.get $buf) (i32.const 16))) (i32.const 0x10))
+    (call $heap_free (local.get $buf))
+    (global.set $modal_dlg_hwnd (local.get $dlg))
+    (global.set $modal_result (i32.const 0))
+    (i32.atomic.store (global.get $SHARED_MODAL_DLG_HWND) (local.get $dlg))
+    (i32.atomic.store (global.get $SHARED_MODAL_RESULT) (i32.const 0))
+    (i32.atomic.store (global.get $SHARED_MODAL_DONE) (i32.const 0))
+    (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
+    (global.set $eip (i32.add (global.get $seg_base_cs) (global.get $WIN16_MCIEXEC_PUMP)))
+    (global.set $yield_reason (i32.const 6))
+    (global.set $yield_flag (i32.const 1))
+    (global.set $steps (i32.const 0)))
+
   (func $win16_mmsystem (param $ordinal i32) (result i32)
     (local $name i32) (local $flags i32) (local $dev i32) (local $msg i32)
     (local $p1 i32) (local $p2 i32)
     (local $mci_params i32) (local $mci_field i32) (local $mci_ptr i32)
+    (if (i32.eq (local.get $ordinal) (i32.const 712))
+      (then (call $win16_mciExecute) (return (i32.const 1))))
     (if (i32.and (i32.ge_u (local.get $ordinal) (i32.const 1210))
                  (i32.le_u (local.get $ordinal) (i32.const 1226)))
       (then (return (call $win16_mmio (local.get $ordinal)))))
@@ -21623,6 +21697,9 @@
         (global.set $steps (i32.const 0))
         (return)))
 
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_MCIEXEC_PUMP))
+      (then (call $win16_mciExecute_resume) (return)))
+
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_MODAL_PUMP))
       (then
         (if (call $modal_pump_step
@@ -21819,9 +21896,10 @@
     (if (i32.lt_u (global.get $eip) (global.get $seg_base_cs))
       (then (return (i32.const 0))))
     (local.set $off (i32.sub (global.get $eip) (global.get $seg_base_cs)))
+    (i32.or (i32.eq (local.get $off) (global.get $WIN16_MCIEXEC_PUMP))
     (i32.or (i32.eq (local.get $off) (global.get $WIN16_DDE_PUMP))
       (i32.or (i32.eq (local.get $off) (global.get $WIN16_MODAL_PUMP))
-              (i32.eq (local.get $off) (global.get $WIN16_DLG_PUMP)))))
+              (i32.eq (local.get $off) (global.get $WIN16_DLG_PUMP))))))
 
   ;; How many Win16 API calls this task has made. It is a liveness signal, not
   ;; a statistic: a harness watching a 16-bit task has only EIP and the
