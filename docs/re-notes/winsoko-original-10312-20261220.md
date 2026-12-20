@@ -84,3 +84,58 @@ compiler/runtime provenance, use fresh supervised control ports, launch the
 original bootstrap, read its actual terms/instructions and follow its normal
 defaults. Retained helpers are preparation, not proof that this installer
 works. Preserve the complete original archive and all shared foreign work.
+
+## 2026-12-20 compact installer investigation (10344)
+
+Evidence: `scratch/runs/winsoko-compact-install-10344-20261220/`.
+This investigation supersedes the earlier private disk threshold for its own
+bounded recipe only; the owner hard floor remains 1,500,000,000 bytes.
+Both retained originals were rehashed in place and `unzip -t` passed. No
+download, extraction, media copy, payload bypass or guest configuration was used.
+Canonical module `9e3e34454ff9cf405d79c2689737980b502113f671125a99b3172c1ec83ffb11`
+matched all 163 source inputs. STATE10340 released its separate resource work
+before admission. The maintained `--child-transport=memory` preserves genuine
+child file/registry handback without exporting a host VFS tree.
+
+The first admitted scope failed before guest execution because its task-local
+TMPDIR made the Unix socket path too long. It closed without leaks. A fresh
+supervised scope with a short disk-backed `/tmp` path reached the original
+"This will install Sokoban for Windows. Do you wish to continue?" confirmation.
+After ordinary Yes, the bootstrap expanded `C:\WINDOWS\TEMP\INS1.tmp` to
+309,760 logical bytes, with 524,288 bytes of VFS backing capacity. Baseline
+resident VFS size was 2,812,314 bytes. These are bootstrap observations, not
+the complete installation's expansion or peak RAM requirement.
+
+CreateProcess then failed because the ordinary child launch used
+ShellExecute's filename heuristic: it treated the `/SE` argument and the
+later source `.exe` path as part of the temporary child's image name. The
+installer displayed "Unable to execute file in the temporary directory.
+Setup aborted." Its subsequent guest Exit code 0 is an aborted bootstrap,
+not successful installation or natural game Quit. The controller's step
+request lost its connection during that exit and marked the scope UNKNOWN;
+the supervisor received TERM and closed without leaks. Its native result
+therefore must not be reported as a clean native exit.
+
+The CLI and browser ordinary CreateProcess callbacks now select the existing
+WinExec/CreateProcess command-line parser, which separates the image from its
+arguments and supports explicit temporary suffixes. ShellExecute's separate
+lpFile behavior is unchanged. Generated production-callback regressions
+reproduced the error before the change and passed afterwards. Browser test
+fixtures also use the current process directory, primary-thread map and real
+process-reference methods. Neighbor checks passed for 15 child completion
+cases and streamed IPC byte/metadata/integrity handling. The full locked
+Node 24 build passed with `WINE_SKIP_COMBINED_WAT=1`; the canonical module
+remained byte-identical. An earlier build correctly stopped at the required
+host callback review gate before that review was added.
+
+The post-fix recipe bounded new disk output to 3 MiB plus 1 MiB shared slack,
+using measured prior logs/provenance, compact controls and a selected capture
+allowance. It enabled no disk VFS transport, overlay or payload export.
+Its single admission check at 05:26:47 UTC found 1,503,875,072 free bytes
+against 1,504,194,304 required, so no post-fix runtime scope was created.
+There was no retry, capacity polling, cleanup campaign or threshold waiver.
+The full build's sampled disk minimum was 1,504,059,392 bytes. The two actual
+runtime scopes' minima are in their supervisor receipts; no continuous-space
+claim is made. Full installer terms/defaults, installed gameplay, attributable
+box/goal change and natural game Quit remain unverified. A future authorized
+run must start with the original bootstrap and independently safe capacity.

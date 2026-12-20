@@ -2625,8 +2625,8 @@ class WineAssembly {
         return 0;
       }
       const cmd = cmdWa ? self.readString(cmdWa) : '';
-      const parsed = parseShellLaunchCommand(cmd, '', 'open');
       const vfs = self._helpCtx && self._helpCtx.vfs;
+      const parsed = parseShellLaunchCommand(cmd, '', 'WinExec', vfs);
       let file = resolveShellLaunchPath(parsed.file.trim(), vfs, false);
       if (vfs && !/\.[a-z0-9]+$/i.test(file)) file += '.exe';
       const dir = dirWa ? self.readString(dirWa) : (vfs && vfs.getCurrentDirectory ? vfs.getCurrentDirectory() : '');

@@ -455,13 +455,22 @@ function makeShell(opts = {}) {
   const start = hostSource.indexOf('    h.process_spawn =');
   const end = hostSource.indexOf('    // E4:', start);
   assert(start >= 0 && end > start, 'extract the production process_spawn callback');
+  const processMethods = Object.fromEntries(['_retireProcessObject', '_closeProcessHandle', '_processHandleEntry'].map(name => {
+    const first = hostSource.indexOf('  ' + name + '(');
+    const last = hostSource.indexOf('\n  _', first + 1);
+    assert(first >= 0 && last > first, 'extract current browser process method ' + name);
+    return [name, vm.runInNewContext('({' + hostSource.slice(first, last) + '}).' + name)];
+  }));
   function fixture(mode = 'skip', pipes = 1) {
     const { shell, launched } = makeShell();
     let options;
     const parent = {
       memory: new WebAssembly.Memory({ initial: 1 }),
-      readString: () => mode === 'skip' ? 'C:\\DXSETUP.EXE' : 'C:\\child.exe',
-      threadManager: {},
+      readString: () => mode === 'temporary' ? 'C:\\setup.tmp /SE C:\\source.exe 12 34'
+        : mode === 'skip' ? 'C:\\DXSETUP.EXE' : 'C:\\child.exe',
+      threadManager: { _threadHandleAliases: new Map() },
+      _processDirectory: new Map(),
+      ...processMethods,
     };
     const h = {};
     vm.runInNewContext(hostSource.slice(start, end), {
@@ -470,6 +479,10 @@ function makeShell(opts = {}) {
       console: { log() {} },
       window: { VlanWire, wineShell: { launchVfsExe(...args) {
         options = args[4];
+        if (mode === 'temporary') {
+          assert.strictEqual(args[0], 'C:\\setup.tmp');
+          assert.strictEqual(args[3], '/SE C:\\source.exe 12 34');
+        }
         if (mode === 'decline') return false;
         if (mode === 'throw') throw new Error('launch failed');
         if (mode === 'skip') return shell.launchVfsExe(...args);
@@ -490,6 +503,9 @@ function makeShell(opts = {}) {
     assert.strictEqual(f.parent.vlanWire.pending, 1, 'completion emits exactly one EOF');
   }
   const skipped = fixture();
+  const temporary = fixture('temporary', 0);
+  assert(temporary.spawn() > 0, 'ordinary browser CreateProcess separates temporary image and arguments');
+  temporary.options().onExit({ _exitCode: 0 });
   const pid = skipped.spawn();
   const rec = skipped.parent._children.get(pid);
   assert.strictEqual(rec.object.exited, true);

@@ -4898,7 +4898,10 @@ async function main() {
   const spawnVfsChild = (cmd, dirArg, forceSpawn = false, showCmd, creationFlags = 0) => {
     const vfs = ctx.vfs;
     if (!vfs || !(forceSpawn || SPAWN_PROCESSES_FLAG || (APP_ENTRY && APP_ENTRY.spawnProcesses))) return 0;
-    const parsed = parseShellLaunchCommand(cmd, '', 'open');
+    // CreateProcess owns a command line, including temporary image suffixes;
+    // ShellExecute's lpFile heuristic can mistake an argument's .exe for it.
+    const parsed = parseShellLaunchCommand(cmd, '', 'WinExec', vfs,
+      { applicationPath: EXE_GUEST_PATH });
     const name = parsed.file.trim();
     if (!name) return 0;
     const cwd = dirArg || (vfs.getCurrentDirectory ? vfs.getCurrentDirectory() : 'c:\\');
