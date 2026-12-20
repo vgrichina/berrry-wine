@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "lib/worker-imports.js",
+    "name": "host-file",
+    "baseSHA256": "3eb67ba640156cf447c37826cc200fd6a2d1f7d9dbd80b4430f574b80cf19986",
+    "sha256": "faebb29fb4d4f1d4b74c5818f550aeea5a96dc23e36c4723495e585e98747174",
+    "reason": "Share process API metadata with worker host contexts so existing ordinal crash diagnostics resolve method names. No callbacks, scheduling, registrations, guest pointers or resource ownership changes; per-thread exports remain local. Regression exercises crash_unimplemented through a derived worker context."
+  }]
+}

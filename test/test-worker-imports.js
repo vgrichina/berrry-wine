@@ -30,6 +30,25 @@ function check(name, fn) {
 
 console.log('=== worker-imports ===');
 
+check('worker unimplemented COM diagnostics resolve the dispatched API name', () => {
+  const { createHostImports } = require('../lib/host-imports');
+  const buffer = new ArrayBuffer(65536);
+  new Uint8Array(buffer, 256, 6).set(Buffer.from('<ord>\0'));
+  const apiTable = [{ id: 0, name: 'IDirect3DDevice9_CreateVolumeTexture' }];
+  const worker = { ...processSharedCtx({ apiTable }), getMemory: () => buffer,
+    g2w: address => address,
+    exports: { get_ord_api_id: () => 0, memory: { buffer },
+      get_eax: () => 0, get_ecx: () => 0, get_edx: () => 0, get_ebx: () => 0,
+      get_esi: () => 0, get_edi: () => 0 } };
+  const lines = [];
+  const previous = console.error;
+  console.error = (...args) => lines.push(args.join(' '));
+  try {
+    createHostImports(worker).host.crash_unimplemented(256, 0, 0, 0);
+  } finally { console.error = previous; }
+  assert.ok(lines.some(line => line.includes('dispatched as: ' + apiTable[0].name)), lines.join('\n'));
+});
+
 check('the process-scoped half crosses into a worker', () => {
   const vfs = { files: new Map() };
   const wire = { id: 'wire' };
