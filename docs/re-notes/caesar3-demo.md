@@ -1,5 +1,7 @@
 # Caesar III demo
 
+Latest published-main ordinary regression: [2026-12-20 city, sound and Quit](caesar3-public-regression-20261220.md). Paid housing and population growth pass in CLI and default browser Workers; current performance qualification remains open.
+
 Current fresh browser first-city housing result: [2026-12-12 placement](caesar3-browser-first-housing-placement-20261212.md).
 
 ## Original startup audio contract (2026-12-11)
