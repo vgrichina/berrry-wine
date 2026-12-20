@@ -361,6 +361,10 @@
   ;; ---------------------------------------------------------- decoder --
 
   (func $uc_rd8 (param $q i32) (result i32)
+    ;; Formation explores successors the guest may never execute. An absent
+    ;; byte declines compilation; only actual execution may raise a guest AV.
+    (if (i32.eqz (call $guest_addr_mapped (local.get $q)))
+      (then (call $uc_fail (i32.const 3)) (return (i32.const 0xCC))))
     (i32.and (call $gl8 (local.get $q)) (i32.const 0xFF)))
   (func $uc_rd32 (param $q i32) (result i32)
     (i32.or (i32.or (call $uc_rd8 (local.get $q))
@@ -2501,6 +2505,8 @@
       (if (i32.ge_u (global.get $uc_ninsn) (global.get $UC_MAX_SCAN)) (then (return (i32.const 1))))
       (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (global.get $uc_ninsn) (i32.const 8))))
       (call $uc_decode (local.get $a) (local.get $R))
+      ;; Do not run helper recognizers on a successor whose bytes are absent.
+      (if (global.get $uc_err) (then (return (global.get $uc_err))))
       ;; bytes the guest keeps patching (07d $uop_vol_note): the region's edge
       (if (i32.ne (call $uc_kind (local.get $R)) (i32.const 0))
         (then (if (call $uop_vol_hit (local.get $a) (i32.load offset=4 (local.get $R)))
