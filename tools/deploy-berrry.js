@@ -735,6 +735,33 @@ function splitIntoBatches(files) {
   return batches;
 }
 
+// Each batch goes live on its own, so the order decides what an interrupted
+// deploy leaves behind. The page code and the module must land together: new
+// JS carries the memory map of its own build, and over the previous wasm no
+// program starts. On 2026-12-20 a 403 on a batch of note pages did exactly that,
+// with the wasm queued behind them.
+//   1. assets   games, fonts, icons: the old page ignores what it does not name
+//   2. runtime  page code and module, starting a batch of their own
+//   3. pages    everything else; a failure here leaves an old page, not a
+//               broken site
+function deployStage(name) {
+  if (/^build\/wine-assembly[^/]*\.wasm$/.test(name) || name.startsWith('lib/') ||
+      name === 'index.html' || /^[^/]+\.js$/.test(name)) return 'runtime';
+  if (/^(binaries|build|fonts|icons|packages|test)\//.test(name)) return 'assets';
+  return 'pages';
+}
+
+function planDeployBatches(files) {
+  return ['assets', 'runtime', 'pages'].flatMap(stage => {
+    const batches = splitIntoBatches(files.filter(f => deployStage(f.name) === stage));
+    if (stage === 'runtime' && batches.length > 1) {
+      console.warn('WARNING: page code and module need ' + batches.length +
+        ' batches; games may fail to start until all of them land');
+    }
+    return batches;
+  });
+}
+
 async function fetchServerManifest() {
   // The manifest 500s now and then and succeeds on the next call. Without a
   // retry that transient drops the whole diff -- which means either no deploy
@@ -815,7 +842,7 @@ async function rollback(version, dryRun, full) {
     }
   }
 
-  const batches = splitIntoBatches(files);
+  const batches = planDeployBatches(files);
   const bytes = files.reduce((n, f) => n + fileByteSize(f), 0);
   console.log('  ' + files.length + ' files, ' + (bytes / 1024).toFixed(0) +
     ' KB, ' + batches.length + ' batches');
@@ -989,7 +1016,7 @@ async function deploy() {
     description: 'x86 Windows 98 PE interpreter in WebAssembly. Runs real Win32 executables in the browser.',
   };
 
-  const batches = splitIntoBatches(allFiles);
+  const batches = planDeployBatches(allFiles);
 
   console.log('Split into ' + batches.length + ' batches\n');
 
@@ -1120,4 +1147,6 @@ module.exports = {
   desktopAssetPaths,
   shipsAsSiteText,
   neverPublish,
+  deployStage,
+  planDeployBatches,
 };
