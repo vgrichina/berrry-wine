@@ -52,7 +52,7 @@
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
     "mcm": [
-      "Press OK on the video-memory question, type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
+      "Type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
       "Tricks work in the air: hold Z or X and add a direction, for example Z with S for the Superman. Let go before you land."
     ],
     "caesar3_demo": [
