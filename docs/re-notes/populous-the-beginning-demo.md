@@ -631,3 +631,13 @@ No game ran and no emulator blocker was demonstrated. This assignment forbade
 re-extraction, so recovery was identified without executing it. See
 [the dated check](populous-first-gameplay-10220-20261220.md) and
 [the existing media recovery instructions](unused-media-recovery-9328-20261219.md).
+
+## Restored original media and tutorial control, 10224 (2026-12-20)
+
+Authorized recovery restored only the 373 missing Populous members; all 385
+original hashes and the unchanged 384-entry manifest pass. Default registered
+tutorial YES reached the selected blue shaman and ordinary ground commands
+moved it against fixed scenery. Final public CLI Quit closed native exit 0
+without signal/termination/leaks; natural guest-menu process exit remains
+unproven. No emulator blocker or repair was established. See
+[the route, recovery checks and closure limits](populous-restored-tutorial-10224-20261220.md).
