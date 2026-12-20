@@ -48,6 +48,10 @@ room have to share a wall clock: [blobby-volley.md](blobby-volley.md).
 
 ## Index
 
+Rome AD 92 / Rome: Pathway to Power original DOS slideshow demo, identity,
+media recovery, input/audio and uncommitted registration scope:
+[dos-rome-demo.md](dos-rome-demo.md).
+
 | App | File |
 |---|---|
 | Abe's Oddysee demo | [abes-oddysee-demo.md](abes-oddysee-demo.md) |

@@ -3,6 +3,20 @@
 Test binary provenance is recorded below; most fixtures come from publicly
 archived software on archive.org.
 
+## Rome AD 92 / Rome: Pathway to Power original DOS demo (2026-12-20)
+
+Original Maxis promotional slideshow, not playable retail gameplay. Preserve
+`dos-games/rome-demo/ROMEDEMO.ZIP` and all 33 unchanged extracted members in
+`dos-games/rome-demo/game/` (641479 bytes). Recovery URL:
+`https://apajalista.net/tiedostot/Pelit/DOS-pelit/Demoversiot_-_Seikkailu/ROMEDEMO.ZIP`,
+306222 bytes, SHA-256
+`17d69a8f4820dc676af1a05574f4a14228b3ae2df08db242fe8be129523259b7`.
+The demo has no bundled license document; no redistribution grant is
+established. Local ignored fixture only, no deployment. Full retail gameplay
+requires authorized original media. Identity, original-manual rights,
+observed sound selection/Escape behavior, recovery and pending launch-entry
+publication: [dos-rome-demo.md](../../docs/re-notes/dos-rome-demo.md).
+
 ## Heroes of Might and Magic III demo (2026-12-16)
 
 The owner requested the original 1999 Restoration of Erathia demo on the
