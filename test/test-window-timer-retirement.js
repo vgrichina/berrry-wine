@@ -72,12 +72,12 @@ function timerImage() {
   return b;
 }
 
-(async()=>{
+async function main({tailCalls = !process.argv.includes('--compat')} = {}) {
   // Keep the handed-off extraction assertions in the default maintained unit
   // entrypoint as well; the whole-module cases below are the runtime proof.
-  require('./test-win16-window-timer-lifetime.cjs').run();
+  require('./test-win16-window-timer-lifetime.cjs').run(undefined, {tailCalls, setupControls: true});
   const file=process.argv.find(a=>a.endsWith('.wasm')) || process.env.WINE_TEST_WASM;
-  const bytes=file?fs.readFileSync(file):require('./compile-src').compileSrcWasm();
+  const bytes=file?fs.readFileSync(file):require('./compile-src').compileSrcWasm(undefined, {tailCalls});
   console.log('module SHA256='+crypto.createHash('sha256').update(bytes).digest('hex'));
   const module=new WebAssembly.Module(bytes), failures=[];
   const check=(name,fn)=>{try {fn();console.log('PASS '+name);}catch(error){
@@ -234,4 +234,6 @@ function timerImage() {
   });
   assert.equal(failures.length,0,JSON.stringify(failures,null,2));
   console.log('PASS whole public module window timer lifetime, modal/reentry, reuse and retained messages');
-})().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
+}
+if (require.main === module) main().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
+module.exports = {main, timerImage};

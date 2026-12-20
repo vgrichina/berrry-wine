@@ -14,12 +14,14 @@ const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 const {sourceFunction} = require('./wat-source-function');
 const {compile} = require('../tools/watx');
+const {supply, form} = require('./helpers/wat-closure-fixture');
+const {createHash} = require('node:crypto');
 const {createWindowHost} = require('../lib/host-window');
 const root = path.resolve(__dirname, '..');
 const files = ['src/03-registers.wat', 'src/09a-handlers1-user.wat',
   'src/09a-handlers4-late.wat', 'src/09c0-window-table.wat',
   'src/09c3-controls.wat', 'src/10-helpers.wat', 'src/09a-handlers.wat'];
-function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
+function closure(read = p => fs.readFileSync(path.join(root,p),'utf8'), {tailCalls = true, setupControls = false} = {}) {
   const sources = files.map(read), functions = new Map();
   const seams = {
     host_get_window_rect:'(param i32 i32)', lock_wnd_acquire:'', lock_wnd_release:'',
@@ -60,7 +62,7 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
     g2w_direct_end:262144,g2w_hole_end:262144,hx_control:0,hx_retired:0,
     virtual_leak_small_releases:0,virtual_leak_this_call:0,
     selective_watch_on:0,uop_census:0};
-  const wat=`${Object.entries(seams).map(([n,s])=>`(import "seam" "${n}" (func $${n} ${s}))`).join('\n')}
+  const body=`${Object.entries(seams).map(([n,s])=>`(import "seam" "${n}" (func $${n} ${s}))`).join('\n')}
     (memory 128 128 shared) (export "memory" (memory 0))
     (region.declare-fixed $DIRECT_WINDOW (base 0) (size 262144) (align 4096))
     (region.declare-fixed $GPS_LAZY (base 720896) (size 16) (align 8))
@@ -71,12 +73,29 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
     ${macro}
     ${[...functions.values()].join('\n')}
     ${Object.entries(exports).map(([e,n])=>`(export "${e}" (func $${n}))`).join('\n')}`;
-  const compiled=compile(wat,new Map(),{mode:'production'});
+  // Keep the original 128-page fixture and caller/backing/PTE arenas. Supply
+  // maintained production globals, including the default-off miss observer.
+  // Any future region dependency must fit above the entire packed PTE table.
+  const support=supply(body,{regionTop:128*65536,regionFloor:constants.GUEST_PAGE_TABLE + (2**20)*4});
+  const wat=body+'\n'+support;
+  const options={mode:'production',tailCalls};
+  if(setupControls) {
+    const missingGlobal=form(support,support.indexOf('(global $miss_note_left '));
+    const noGlobal=compile(body+'\n'+support.replace(missingGlobal,''),new Map(),options);
+    assert(!noGlobal.success && /Unknown global '\$miss_note_left'/.test(noGlobal.error),noGlobal.error);
+    const noHelper=compile(wat.replace(functions.get('guest_page_translate'),''),new Map(),options);
+    assert(!noHelper.success && /Unknown function '\$guest_page_translate'/.test(noHelper.error),noHelper.error);
+    const noMemory=compile(wat.replace('(memory 128 128 shared)','(memory 0 128 shared)'),new Map(),options);
+    assert(!noMemory.success && /past the .*initial memory/.test(noMemory.error),noMemory.error);
+  }
+  const compiled=compile(wat,new Map(),options);
   assert(compiled.wasmBinary,'tiny closure compiled');
   return {wat,bytes:compiled.wasmBinary,functions:Object.fromEntries(functions)};
 }
-function run(artifacts,read) {
-  const tiny=closure(read), module=new WebAssembly.Module(tiny.bytes), cases=[];
+function run(artifacts,read,options = {}) {
+  const tiny=closure(read,options), module=new WebAssembly.Module(tiny.bytes), cases=[];
+  console.log(JSON.stringify({phase:'tiny current-source',tailCalls:options.tailCalls!==false,
+    moduleSha256:createHash('sha256').update(tiny.bytes).digest('hex')}));
   const check=(name,action)=>{try {action();cases.push({name,pass:true});}
     catch(error){cases.push({name,pass:false,error:error.stack});}};
   function fixture(sign) {
@@ -170,5 +189,6 @@ function run(artifacts,read) {
   for(const c of cases.filter(c=>!c.pass).slice(0,4)) console.error(c.name+'\n'+c.error);
   return {...summary,tiny};
 }
-if(require.main===module) {const result=run(process.argv[2]);process.exitCode=result.fail?1:0;}
+if(require.main===module) {const result=run(process.argv.slice(2).find(a=>!a.startsWith('--')),undefined,
+  {tailCalls:!process.argv.includes('--compat'),setupControls:true});process.exitCode=result.fail?1:0;}
 module.exports={run,closure,files};

@@ -26,7 +26,7 @@ const PENDING_OBSERVER = ['$pending_gap', '$pending_gap_at'];
 
 function compile(mode) {
   const { compileClosure } = require('../tools/watx-closure');
-  const { complete } = require('./helpers/wat-closure-fixture');
+  const { complete, form } = require('./helpers/wat-closure-fixture');
   const text = fs.readFileSync(path.join(__dirname, '../src/04-cache.wat'), 'utf8');
   const start = text.indexOf(';; BEGIN CALLBACK INVOCATION OWNERSHIP');
   const end = text.indexOf(';; END CALLBACK INVOCATION OWNERSHIP');
@@ -61,8 +61,22 @@ function compile(mode) {
     (func (export "depth") (result i32) (global.get $invocation_depth))
     (func (export "root") (result i64) (global.get $invocation_root))
     (func (export "epoch") (result i64) (global.get $invocation_epoch))`;
-  const source = body + complete(body, { real: PENDING_OBSERVER });
-  const result = compileClosure({ source, vfs: new Map() }, { tailCalls: true });
+  // Keep the one-page fixture isolated: supply real production declarations
+  // above its token arena, rather than using complete()'s larger default map.
+  const supplyOptions = { regionTop: 65536, regionFloor: 0x2110 };
+  const support = complete(body, { real: PENDING_OBSERVER, supplyOptions });
+  const source = body + support;
+  const tailCalls = !process.argv.includes('--compat');
+  // Setup controls must fail before any callback assertion can run.
+  assert.throws(() => complete(body, { real: PENDING_OBSERVER,
+    supplyOptions: { ...supplyOptions, regionFloor: supplyOptions.regionTop } }), /fixture region .* does not fit/);
+  const tooSmall = compileClosure({ source: source.replace('(memory 1 1 shared)', '(memory 0 1 shared)'),
+    vfs: new Map() }, { tailCalls });
+  assert(!tooSmall.success && /past the .*initial memory/.test(tooSmall.error), tooSmall.error);
+  const helper = form(support, support.indexOf('(func $pending_gap_at '));
+  const missing = compileClosure({ source: body + support.replace(helper, ''), vfs: new Map() }, { tailCalls });
+  assert(!missing.success && /Unknown function '\$pending_gap_at' called in \$pending_gap:/.test(missing.error), missing.error);
+  const result = compileClosure({ source, vfs: new Map() }, { tailCalls });
   assert(result.success, result.error);
   return new WebAssembly.Module(result.wasmBinary);
 }

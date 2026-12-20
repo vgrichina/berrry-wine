@@ -10,6 +10,7 @@ const {BASE,REGIONS}=require('../lib/region-map.generated');
 const vm=require('node:vm');
 const {createHostImports}=require('../lib/host-imports');
 const {inputEventHwnd}=require('../lib/host-window');
+const {ThreadManager}=require('../lib/thread-manager');
 const hostScope=vm.createContext({console,performance,WebAssembly,createHostImports,inputEventHwnd,
  require:require('node:module').createRequire(require.resolve('../host.js')),setTimeout,clearTimeout,setInterval,clearInterval});
 vm.runInContext(fs.readFileSync(require.resolve('../host.js'),'utf8'),hostScope);
@@ -45,30 +46,60 @@ function procedure(entries,obs,cfg){
  for(const [at,n]of refs)b.splice(at,4,...u32(labels.get(n)-at-4));return b;
 }
 async function actor(module, desktop, renderer, ordinal, owner=null) {
-  const trace=[];let retireHook=null,createHook=null,showHook=null,inputHost=null;
+  const trace=[];let retireHook=null,createHook=null,showHook=null,inputHost=null,production=null;
   const f=await bootRenderHarness({fonts:'none',prebuiltModule:module,memory:owner?.memory,beforeInstantiate(ctx,host) {
     if(renderer)ctx.renderer=renderer;
     desktop?.attach(ctx,host);
     // Use the ordinary host's real renderer dequeue imports. The render-only
     // harness intentionally leaves check_input unarmed; no test FIFO adapter.
-    inputHost=new WineAssembly();inputHost.renderer=ctx.renderer;inputHost.logToUI=()=>{};
-    const production=inputHost.getImports({detached:true,threadId:ordinal}).host;
-    ctx.windowLookupLifetime=inputHost._processObject;
-    for(const n of ['check_input','check_input_token','check_input_hwnd','check_input_lparam','check_input_wparam'])host[n]=production[n];
+    // Dequeue only after the real instance and main service context exist.
+    for(const n of ['check_input','check_input_token','check_input_hwnd','check_input_lparam','check_input_wparam'])
+      host[n]=(...args)=>production[n](...args);
     for(const [name,fn]of Object.entries(host))if(typeof fn==='function')
       host[name]=(...args)=>{trace.push([name,...args]);const value=fn(...args);if(name==='destroy_window')retireHook?.(...args);if(name==='create_window')createHook?.(...args);if(name==='show_window')showHook?.(...args);
         return value;};
   }});
   const {memory,hostCtx:ctx,host}=f;let e=f.exports;
   assert.equal(memory.buffer.byteLength,512*1024*1024);
-  ctx.instance=f.instance;ctx.wasmMemory=memory;inputHost.instance=f.instance;inputHost.memory=memory;
+  ctx.instance=f.instance;ctx.wasmMemory=memory;
   if(owner){const m=owner.e;e.init_thread(ordinal-1,m.get_image_base(),m.get_code_start(),m.get_code_end(),m.get_thunk_base(),m.get_thunk_end(),m.get_num_thunks(),m.get_rsrc_rva());}
   else{const pe=makeFixture();pe.writeUInt16LE(4,pe.readUInt32LE(0x3c)+0x48);new Uint8Array(memory.buffer).set(pe,e.get_staging());checkLoadPeEntry(e.load_pe(pe.length));}
   e.set_api_log(0);
   // Independent processes may have the same TID; both must be real USER IDs.
   assert(e.get_current_thread_id()>=1&&e.get_current_thread_id()<=16);
   e.set_process_id(owner?.e.get_process_id()??desktop?.processId??(37760+ordinal));
-  ctx.processId=e.get_process_id()>>>0;inputHost.processId=ctx.processId;
+  ctx.processId=e.get_process_id()>>>0;
+  inputHost=owner?.inputHost || new WineAssembly({pid:ctx.processId,exited:false,exitCode:259});
+  if(!owner){
+    inputHost.renderer=ctx.renderer;inputHost.memory=memory;inputHost.instance=f.instance;inputHost.logToUI=()=>{};
+    const main=inputHost.getImports();main.host.memory=memory;inputHost._hostImports=main.host;
+    inputHost.threadManager=new ThreadManager(module,memory,f.instance,tid=>{
+      let instance;
+      const imports=inputHost.getImports({detached:true,threadId:tid,
+        instance:()=>instance,exports:()=>instance?.exports});
+      imports.host.memory=memory;imports.__setInstance=value=>{instance=value;};return imports;
+    });
+    inputHost._processObject.mainThread=inputHost.threadManager._mainThreadState;
+  }
+  // Detached scopes keep their executing instance, while sharing the main
+  // process services and durable primary record. No guest thread is launched.
+  const mainCtx=inputHost.hostCtx;
+  production=inputHost.getImports({detached:true,threadId:ordinal,
+    instance:f.instance,exports:e}).host;
+  ctx.windowLookupLifetime=inputHost._processObject;
+  assert.equal(inputHost.hostCtx===mainCtx,true,'detached imports retain main service context');
+  assert.equal(mainCtx.instance===inputHost.instance,true,'main context resolves primary instance');
+  assert.equal(inputHost._processDirectory.get(ctx.processId)===ctx.windowLookupLifetime,true,'constructor publishes process identity');
+  assert.equal(inputHost.processId,ctx.processId,'dequeue process matches guest');
+  assert.equal(inputHost.memory,memory,'dequeue shares guest memory');
+  assert.equal(mainCtx.kernelHandleInformation(20,0x7bad1234,0),-6,'unknown handle remains invalid');
+  const primary=inputHost._hostImports.duplicate_current_thread(1);
+  assert(primary>0,'real primary-thread alias');
+  assert.equal(inputHost.threadManager._resolveThreadHandle(primary)===inputHost._processObject.mainThread,true,'primary handle resolves durable record');
+  assert.equal(inputHost._hostImports.handle_information(21,primary,5),1,'main context delegates reference flags');
+  assert.equal(inputHost._hostImports.handle_information(20,primary,0),1,'reference flag retained');
+  assert.equal(inputHost.threadManager.closeSyncHandle(primary),true,'close actual primary alias');
+  assert.equal(inputHost._hostImports.handle_information(20,primary,0),-6,'closed primary handle rejected');
   e.set_hwnd_base(desktop?.hwndBase??(ordinal*0x10000+1));
   const allocations=[],guards=[],images=[],live=new Set(),classes=[],entries={};let poisoned=false;
   const alloc=n=>{const p=e.guest_alloc(n+32)>>>0;assert(p);allocations.push(p);
@@ -184,9 +215,17 @@ async function actor(module, desktop, renderer, ordinal, owner=null) {
     if(!poisoned){for(const h of [...live].reverse())if(e.wnd_lookup_live(h))destroy(h);
       for(const cls of classes)assert(api('UnregisterClass'+(cls.wide?'W':'A'),cls.name,image));
       for(const p of allocations.reverse())e.guest_free(p);}
-    ctx.windowLookupLifetime.exited=true;ctx.stopAudio?.();inputHost.memory=null;inputHost.instance=null;inputHost.renderer=null;
+    ctx.stopAudio?.();
+    if(owner)assert.equal(ctx.windowLookupLifetime.exited,false,'auxiliary cleanup preserves process lifetime');
+    else{inputHost.stop({releaseNow:true});assert.equal(ctx.windowLookupLifetime.exited,true,'real Stop retires dequeue lifetime');
+      const stale={type:'mouse',hwnd:0,msg:0x200,wParam:0,lParam:0,pointerProcess:ctx.windowLookupLifetime};
+      ctx.renderer.inputQueue.push(stale);
+      try{assert.equal(production.check_input(),0,'retained dequeue refuses stopped process');
+        assert.equal(ctx.renderer.inputQueue.includes(stale),true,'stopped scope cannot consume queued input');
+      }finally{const index=ctx.renderer.inputQueue.indexOf(stale);if(index>=0)ctx.renderer.inputQueue.splice(index,1);}
+      inputHost.memory=null;inputHost.instance=null;inputHost.renderer=null;}
   }
-  return {...f,nested,host,desktop,entries,setShowHook:fn=>{showHook=fn;},setRetireHook:fn=>{retireHook=fn;},setCreateHook:fn=>{createHook=fn;},renderer:ctx.renderer,e,api,ansi,unicode,create,destroy,cleanup,trace,state,proc,image,user,read,put,wr,rd,alloc,str,live,code,obs,config};
+  return {...f,inputHost,nested,host,desktop,entries,setShowHook:fn=>{showHook=fn;},setRetireHook:fn=>{retireHook=fn;},setCreateHook:fn=>{createHook=fn;},renderer:ctx.renderer,e,api,ansi,unicode,create,destroy,cleanup,trace,state,proc,image,user,read,put,wr,rd,alloc,str,live,code,obs,config};
 }
 const words=values=>{const b=Buffer.alloc(values.length*4);values.forEach((v,i)=>b.writeInt32LE(v|0,i*4));return b;};
 function reset(a){a.put(a.obs,Buffer.alloc(16384));a.put(a.config,Buffer.alloc(128));a.trace.length=0;}

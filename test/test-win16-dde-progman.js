@@ -6,7 +6,10 @@ const {neLifecycleImage}=require(root+'/test/helpers/ne-lifecycle-image');
 const {createHostImports}=require(root+'/lib/host-imports');
 const {VirtualFS}=require(root+'/lib/filesystem');
 const {parseShellLink}=require(root+'/lib/shell-link');
-const context={createHostImports,console:{log(){},error(){}}};
+const {ThreadManager}=require(root+'/lib/thread-manager');
+const context={createHostImports,console:{log(){},error(){}},performance,WebAssembly,
+ require:require('node:module').createRequire(root+'/host.js'),
+ setTimeout,clearTimeout,setInterval,clearInterval};
 vm.runInNewContext(fs.readFileSync(root+'/host.js','utf8')+'\n;globalThis.Host=WineAssembly;',context);
 function fixture({service='PROGMAN',topic='PROGMAN',invalidInstance=false,uninitialize=false,handleData=false,invalidData=false,async=false,type=0x4050,item=0,command='[CreateGroup("NE DDE")][AddItem("C:\\DEMO\\GAME.EXE -demo","Launch Demo")]',codepage=0}={}){
  const b=Buffer.alloc(0x4000),n=0x80,w=(p,v)=>b.writeUInt16LE(v&65535,p);
@@ -41,16 +44,52 @@ function fixture({service='PROGMAN',topic='PROGMAN',invalidInstance=false,uninit
 async function run(module,options={}){
  const host=new context.Host();host.memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});host.logToUI=()=>{};
  const vfs=new VirtualFS();vfs.cwd='C:\\';
- const imp=host.getImports({detached:true,threadId:1,vfs});imp.host.memory=host.memory;let time=0,opens=[];imp.host.real_time_ms=()=>time+=500;imp.host.net_link_open=reason=>{opens.push(reason);return 1};
+ // Main imports establish the constructor-owned process services before any
+ // detached scope can retain them. Keep the actual shell/VFS imports intact.
+ assert.equal(host._processDirectory.get(host.processId)===host._processObject,true,'constructor publishes process');
+ const imp=host.getImports({vfs});imp.host.memory=host.memory;host._hostImports=imp.host;let time=0,opens=[];imp.host.real_time_ms=()=>time+=500;imp.host.net_link_open=reason=>{opens.push(reason);return 1};
+ try {
  const ins=await WebAssembly.instantiate(module,imp);host.instance=ins;const e=ins.exports,b=fixture(options);new Uint8Array(host.memory.buffer).set(b,e.get_staging());assert(e.load_ne(b.length)>0);const d=e.win16_seg_base_of(3),get=o=>e.guest_read8(d+o)|(e.guest_read8(d+o+1)<<8);
+ e.set_process_id(host.processId);
+ host.threadManager=new ThreadManager(module,host.memory,ins,tid=>{
+  let instance;
+  const imports=host.getImports({detached:true,threadId:tid,vfs,
+   instance:()=>instance,exports:()=>instance?.exports});
+  imports.host.memory=host.memory;imports.__setInstance=value=>{instance=value;};return imports;
+ });
+ host._processObject.mainThread=host.threadManager._mainThreadState;
+ assert.equal(host.hostCtx===host._helpCtx,true,'main service context retained');
+ assert.equal(host.hostCtx.instance===ins,true,'main context resolves real instance');
+ assert.equal(host.hostCtx.vfs===vfs,true,'shell uses fixture VFS');
+ assert.equal(e.get_process_id()>>>0,host.processId,'guest and constructor process agree');
+ const primary=imp.host.duplicate_current_thread(1);
+ assert(primary>0,'real primary-thread alias');
+ assert.equal(host.threadManager._resolveThreadHandle(primary)===host._processObject.mainThread,true,'primary alias resolves process record');
+ assert.equal(imp.host.handle_information(21,primary,5),1,'main context delegates reference flags');
+ assert.equal(imp.host.handle_information(20,primary,0),1,'primary reference flag retained');
+ assert.equal(host.threadManager.closeSyncHandle(primary),true,'close primary alias');
+ assert.equal(imp.host.handle_information(20,primary,0),-6,'closed primary alias rejected');
  for(let i=0;i<300&&get(0x78)!==0x600d;i++){e.clear_yield();e.run(100)}
  const result={options,complete:get(0x78),initialize:get(0x22),id:get(0x40),service:get(0x44),topic:get(0x48),ax:get(0x24),dx:get(0x26),sp:[get(0x20),get(0x28),get(0x72)],error:get(0x2a),execute:get(0x54),executeDX:get(0x56),ack:get(0x58),executeError:get(0x5c),bad:get(0x60),badAck:get(0x64),badError:get(0x68),closed:get(0x70),afterClose:get(0x74),afterError:get(0x76),opens};
  assert.equal(result.complete,0x600d,'bounded NE completion');assert.deepEqual(result.sp,[0xff00,0xff00,0xff00],'far return and Pascal stack preserved');assert.equal(result.dx,0);assert.equal(result.executeDX,0);
  assert.deepEqual([0x90,0x92,0x94,0x96].map(get),[0x1234,0x5678,0x9abc,0x0bad],'callee-preserved registers survive shell operations');
  return {result,vfs};
+ } finally {
+  const lifetime=host._processObject,primary=lifetime.mainThread;
+  host.stop();
+  assert.equal(lifetime.exited,true,'real Stop retires process');
+  if(primary)assert.equal(primary.state,'exited','real Stop retires primary thread');
+ }
 }
 async function main(){
- const module=await WebAssembly.compile(fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||root+'/build/wine-assembly.wasm'));
+ // The shipped artifact remains selectable; --source compiles current shared
+ // source in RAM, including its unpublished production dependencies.
+ const bytes=process.argv.includes('--source')
+  ?require(root+'/test/compile-src').compileSrcWasm(undefined,{tailCalls:!process.argv.includes('--compat')})
+  :fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||root+'/build/wine-assembly'+(process.argv.includes('--compat')?'.compat':'')+'.wasm');
+ const module=await WebAssembly.compile(bytes);
+ console.log((process.argv.includes('--source')?'current-source RAM ':'artifact ')+
+  require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
  for(const options of [{},{service:'pRoGmAn',topic:'progman'},{service:'OTHER'},{topic:'OTHER'},{service:'PROGMANX'},{invalidInstance:true},{uninitialize:true},{handleData:true},{handleData:true,invalidData:true},{async:true},{type:0x20b0},{item:1},{command:'[UnknownCommand()]'}]){
   const {result:r,vfs}=await run(module,options);console.log(JSON.stringify(r));
   const shell=(!options.service||options.service.toLowerCase()==='progman')&&(!options.topic||options.topic.toLowerCase()==='progman');

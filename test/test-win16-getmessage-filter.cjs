@@ -12,26 +12,43 @@ const {sourceFunction}=require('./wat-source-function');
 const {compile}=require('../tools/watx');
 const root=path.resolve(__dirname,'..');
 const R=256, HANDLES=4096, SEGMENTS=8192, STACK=0x14120, TOP=0x20000, TMP=0x24000;
+const DC_TABLE=0x3000, DC_META=0x4000;
 const DEST=0x30000+0x9abc, CS=0x370000;
 const names=['win16_GetMessage','win16_getmessage_finish','win16_msg_pt_narrow',
   'win16_arg16','win16_h32','win16_h16','win16_api_key','win16_api_return',
+  'win16_metafile_h32','win16_metafile_stream',
   'win16_call32_begin','win16_call32_end','win16_call32_waited'];
 const signatures=[['gl16',1,1],['gl32',1,1],['gs16',2,0],['gs32',2,0],['g2w',1,1],
   ['win16_bridge_scratch_top',1,1],['win16_set_sreg',2,0],['cs_pop',0,0],['host_log_i32',1,0],
   ['win16_handle_table',0,1],['win16_handle_next_get',0,1],['win16_handle_next_set',1,0],
   ['handle_GetMessageA',6,0],['win16_dde_ask_next',0,1],['win16_dde_ask_enter',1,0],
   ['win16_mm_timer_run_due',0,1],['win16_mouse_input_start',3,1],['zero_memory',2,0],
-  ['win16_msg_wparam16',2,1],['win16_msg_lparam16_cmd',3,1],['dc_apply_client_erase_clip',2,0]];
+  ['win16_msg_wparam16',2,1],['win16_msg_lparam16_cmd',3,1],['dc_apply_client_erase_clip',2,0],
+  ['heap_alloc',1,1],['host_crash_unimplemented',4,0]];
 
 function closure(){
   const src=fs.readFileSync(path.join(root,'src/09e-win16-api.wat'),'utf8');
   const loader=fs.readFileSync(path.join(root,'src/08c-ne-loader.wat'),'utf8');
+  const metafile=fs.readFileSync(path.join(root,'src/10e-gdi-metafile.wat'),'utf8');
+  const helpers=fs.readFileSync(path.join(root,'src/10-helpers.wat'),'utf8');
   const functions=[...names.map(n=>sourceFunction(src,n)),
+    sourceFunction(metafile,'gdi_dc_meta_entry'),sourceFunction(helpers,'crash_unimplemented'),
     ...['win16_far_to_guest','win16_sel_to_index','win16_seg_base'].map(n=>sourceFunction(loader,n))].join('\n');
   const globals=[...new Set([...functions.matchAll(/\(global\.(?:get|set) \$([^\s()]+)/g)].map(m=>m[1]))];
   const values={reg_base:R,GUEST_STACK:TMP,WIN16_HANDLE_BASE:256,WIN16_HANDLE_MAX:64,
     WIN16_SEG_TABLE:SEGMENTS,WIN16_SEG_MAX:64,WIN16_SEL_MAX:128,seg_base_cs:CS,
     win16_last_module:2,win16_last_ordinal:108};
+  // Keep the new h32 recording-DC guard and its metadata lookup verbatim.
+  // Relocate only the table storage; use production bounds, not zero globals
+  // that would make the guard unreachable. Allocation is forbidden below:
+  // this dependency only looks up existing metadata (create=0).
+  const bounds=fs.readFileSync(path.join(root,'src/10f-gdi-dc.wat'),'utf8')+
+    fs.readFileSync(path.join(root,'src/01-header.wat'),'utf8');
+  for(const name of ['GDI_DC_HANDLE_FIRST','GDI_DC_HANDLE_LIMIT','GDI_DC_SAVE_COUNT']){
+    const match=bounds.match(new RegExp(`\\(global \\$${name} i32 \\(i32.const (0x[0-9a-fA-F]+|[0-9]+)\\)`));
+    assert.ok(match,`production literal ${name}`);values[name]=Number(match[1]);
+  }
+  values.GDI_DC_SAVE_TABLE=DC_TABLE;
   const wat=`(memory 4 4 shared) (export "memory" (memory 0))
     ${signatures.map(([n,p,r])=>`(import "seam" "${n}" (func $${n} ${p?`(param ${Array(p).fill('i32').join(' ')})`:''} ${r?'(result i32)':''}))`).join('\n')}
     ${globals.map(n=>`(global $${n} (mut i32) (i32.const ${values[n]??0}))`).join('\n')}
@@ -44,7 +61,7 @@ function closure(){
 
 function fixture(module,handler){
   let e,next=3,pops=0,mode='message',result=1;
-  const calls=[],reads=[],snapshots=[];
+  const calls=[],reads=[],snapshots=[],crashes=[];
   const dv=()=>new DataView(e.memory.buffer);
   const read=p=>dv().getUint32(p,true),write=(p,v)=>dv().setUint32(p,v,true);
   const word=(p,v)=>dv().setUint16(p,v,true);
@@ -61,6 +78,9 @@ function fixture(module,handler){
     // test messages use scalar params. Real finish, h16 and pt narrowing run.
     win16_msg_wparam16:(msg,wp)=>wp,win16_msg_lparam16_cmd:(msg,wp,lp)=>lp,
     dc_apply_client_erase_clip:()=>assert.fail('erase disabled'),
+    heap_alloc:()=>assert.fail('handle validation must not allocate DC metadata'),
+    // The extracted production crash helper calls the host then traps.
+    host_crash_unimplemented:(...args)=>{crashes.push(args.map(x=>x>>>0));},
     handle_GetMessageA:(...args)=>{
       assert.equal(e.win16_in_call32.value,1);assert.equal(read(R+16),TOP-20);
       assert.equal(read(TOP-20),0);assert.equal(e.eip.value,0x123456);
@@ -94,7 +114,11 @@ function fixture(module,handler){
       dv().getUint16(DEST+4,true),read(DEST+6),read(DEST+10),
       dv().getInt16(DEST+14,true),dv().getInt16(DEST+16,true)]};
   }
-  return {e,calls,reads,invoke,mode:v=>{mode=v;},result:v=>{result=v;}};
+  return {e,calls,reads,crashes,invoke,mode:v=>{mode=v;},result:v=>{result=v;},
+    dc:(handle,stream,metadata=true)=>{
+      write(HANDLES+12,handle);write(DC_TABLE,handle);
+      write(DC_TABLE+4,metadata?DC_META:0);write(DC_META+44,stream);
+    }};
 }
 
 function run(artifacts){
@@ -121,6 +145,27 @@ function run(artifacts){
     assert.deepEqual(a,{eax:1,msg:[0,0,0,0,0,0,0]});
     f.mode('message');const b=f.invoke(0x101,0x8001,0xfffe);
     assert.equal(b.eax,1);assert.deepEqual(f.calls.map(x=>x.slice(1,4)),[[0x20001,0x113,0x113],[0x10001,0x8001,0xfffe]]);
+  });
+  check('ordinary DC metadata and missing metadata preserve handle transport',()=>{
+    for(const metadata of [false,true]){
+      const f=fixture(module);f.dc(0x310001,0,metadata);f.invoke(0x103,0x401,0x402);
+      assert.deepEqual(f.calls[0],[TMP,0x310001,0x401,0x402,0,0]);assert.deepEqual(f.crashes,[]);
+    }
+  });
+  check('live recording DC traps before bridge/destination; retired stream permits reuse',()=>{
+    const f=fixture(module);f.dc(0x310001,0x18000);
+    assert.throws(()=>f.invoke(0x103,0x401,0x402),WebAssembly.RuntimeError);
+    assert.deepEqual(f.crashes,[[0,STACK,0x123456,0xa5a50005]]);
+    assert.equal(f.calls.length,0);assert.equal(f.e.win16_in_call32.value,0);
+    const view=new DataView(f.e.memory.buffer);
+    assert.equal(view.getUint32(R+16,true),STACK,'trap leaves caller frame in place');
+    assert(new Uint8Array(f.e.memory.buffer,DEST-2,22).every(v=>v===0xa5));
+    f.dc(0x310001,0);assert.equal(f.invoke(0x103,0x401,0x402).eax,1);
+    assert.deepEqual(f.calls[0],[TMP,0x310001,0x401,0x402,0,0]);
+  });
+  check('recording metadata cannot classify a non-DC HWND as a recording DC',()=>{
+    const f=fixture(module);f.dc(0x30001,0x18000);f.invoke(0x103,0x401,0x402);
+    assert.deepEqual(f.calls[0],[TMP,0x30001,0x401,0x402,0,0]);assert.deepEqual(f.crashes,[]);
   });
   if(artifacts){fs.mkdirSync(artifacts,{recursive:true});fs.writeFileSync(path.join(artifacts,'closure.wat'),c.wat);
     fs.writeFileSync(path.join(artifacts,'closure.wasm'),c.bytes);fs.writeFileSync(path.join(artifacts,'cases.json'),JSON.stringify(cases,null,2)+'\n');}
