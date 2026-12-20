@@ -24,11 +24,10 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 - Release next: Diablo II demo. The laptop session prepares the release;
   Boat takes only the tasks it hands over.
 - Then not yet public, easiest first:
-  - [ ] Spelunky Classic, then Classic HD (added by owner 2026-12-20). Gameplay
-        works; the open question is speed: full speed is 30 game steps/s, and
-        slower plays in slow motion. First measure steps/s in normal play on
-        current main and name the top cost. Do not repeat the closed CopyRecord
-        fold attempt (CPU7992).
+  - [ ] Spelunky Classic, then Classic HD. Full speed is 30 game steps/s;
+        slower runs play in slow motion. [Normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
+        name the top costs; hardware 30 steps/s remains unproved.
+        The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story
   - [ ] Captain Claw demo
   - [ ] Little Fighter 2
@@ -50,9 +49,9 @@ Red Alert, Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
 Commandos, Pharaoh, Myth, Half-Life Uplink, Quake III, Thief II, System Shock 2,
 Tomb Raider II/III, Homeworld, Unreal, Fallout, Icewind Dale, Worms 2, GTA 2, Zuma.
 
-- [ ] Braid demo (added by owner 2026-12-20; `braid_demo`). Loads, then needs
-      Direct3D 9 volume textures: storage, LockBox and 3D sampling in the WebGL
-      and software executors. See [braid-demo](docs/re-notes/braid-demo.md).
+- [ ] Braid demo (`braid_demo`): laptop owns the game and D3D9 volume textures
+      (owner, 2026-12-20). Boat must not start either; announce before editing
+      the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
 1995-2002 demos. No retail games.
