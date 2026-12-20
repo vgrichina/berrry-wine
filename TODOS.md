@@ -9,7 +9,7 @@ lines and update it in place; progress logs go to `docs/re-notes/`, not here.
 - [ ] Full locked build, then commit and push the 69 modified files waiting
       since 2026-12-20 05:35 UTC, in reviewed pieces by explicit path. Put
       anything that fails its tests on the board instead of committing it.
-- Reviewed pieces pushed 2026-12-20; 15 original modified files remain blocked.
+- Reviewed pieces pushed 2026-12-20; 14 original modified files remain blocked.
   See [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md) for exact paths
   and failed/unmet checks. Do not reopen owner-stopped or review-held work.
 - Keep at least 8 GB of disk free. `ops/work-watchdog.js` must be running: it
