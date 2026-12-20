@@ -67,9 +67,34 @@ with setting at `0x57eb38`. The actual batch-4200 read gives 90 and 70:
 22 ms and 38 ms respectively. These speed-dependent update admissions do
 not establish a universal rendering or presentation cap.
 
-A separate original browser city-cadence check is in progress, using ordinary
-menu/name/briefing/city input and the same published module. It is separate
-from replay CPU measurements.
+## Browser city check: incomplete
+
+A separate fresh default-Worker browser check uses ordinary title/menu/name/
+briefing/city input and the same published module. Its empty-city window
+contains 187 canonical DirectDraw slot-1 notifications in 10.04503 seconds:
+18.616 guest presentations/s, with median interval 53.375 ms. Slotless wrapper
+notifications are excluded. This shared-host observation is an empty city at
+population zero, not busy-city performance or fixed-work CPU evidence.
+
+Paid housing lowers treasury from 2000 to 1990. The original First Fire
+tutorial modal then intervenes. Later attempted placement clicks do not prove
+additional houses. The entire subsequent 20-second sample, misleadingly
+named measurement-17-populated-city.json, is excluded because it crosses
+that modal; no occupied-city cadence is claimed.
+
+Escape reaches the original Quit confirmation over the tutorial modal, but
+the coordinator lets the unchanged 480-second control deadline expire before
+Yes and the promotional pages. The scope fails with “control scope ended
+without verified natural exit”; native and wrapper exit are 1, signal null,
+with no leaked processes. Commands attempted after closure are rejected
+locally before writing to the command endpoint. No normal Quit or new
+nonzero-audio proof is claimed for this browser scope. The earlier public
+regression's successful Quit remains separate. Closed evidence is preserved;
+a fresh P1 worker owns First Fire through occupied-city play and normal Quit.
+
+Raw results are browser-city-analysis.json, browser measurements and
+browser-busy-native/receipt.json. The snapshot verification above passes;
+the recorder and browser busy-city attempts remain failed/incomplete.
 
 No shared-host wall time, headless batch rate or historical laptop FPS is
 reported as current CPU performance. No quiet benchmark box or deployment
