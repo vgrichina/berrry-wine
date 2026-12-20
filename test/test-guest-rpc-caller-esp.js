@@ -50,3 +50,17 @@ quiet.imports.host.log(0x1000, 16);
 quiet.flushAsync();
 
 console.log('PASS  a Worker\'s forwarded log carries its call-time stack words to the page');
+
+// Crash diagnostics must snapshot the worker's ordinal ID even with API
+// logging disabled. The broker's own WASM instance has a different last ID.
+const crashSigs = { crash_unimplemented: { params: ['i32', 'i32', 'i32', 'i32'], results: [] } };
+let crashArgs;
+const crashMain = RPC.createMainBroker(memory, {
+  crash_unimplemented: (...args) => { crashArgs = args; },
+}, crashSigs, {});
+const crashingWorker = RPC.createWorkerImports(memory, crashSigs, message => {
+  if (message.t === 'rpc') crashMain.serveRpc(message.slot);
+}, { slot: 6, forwardGuestLogs: false, getExports: () => ({ get_ord_api_id: () => 2736 }) });
+crashingWorker.imports.host.crash_unimplemented(736, 1024, 2048, 4096);
+assert.deepStrictEqual(crashArgs, [736, 1024, 2048, 4096, 2736]);
+console.log('PASS  a worker crash carries its own ordinal API identity with logging disabled');

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "lib/host-imports.js",
+    "name": "host-file",
+    "baseSHA256": "1cecedccff70490f40bf433065a6a0307967801978f63f3e6bc3d7e5bb4adcc0",
+    "sha256": "5874c08a86c64c628e5fd3e678e39e13b13d2b2091ee2db30d1024c62f63ef88",
+    "reason": "Brokered crash diagnostics accept a copied scalar API ID captured from the actual crashing worker. Existing synchronous RPC and four-argument native WASM import signature are unchanged; no guest invocation, callback, scheduling or resource lifetime changes. The optional fifth JavaScript argument only selects diagnostic metadata; direct imports retain local export lookup."
+  }]
+}

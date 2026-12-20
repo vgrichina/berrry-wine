@@ -47,6 +47,13 @@ check('worker unimplemented COM diagnostics resolve the dispatched API name', ()
     createHostImports(worker).host.crash_unimplemented(256, 0, 0, 0);
   } finally { console.error = previous; }
   assert.ok(lines.some(line => line.includes('dispatched as: ' + apiTable[0].name)), lines.join('\n'));
+  lines.length = 0;
+  worker.exports.get_ord_api_id = () => 99;
+  console.error = (...args) => lines.push(args.join(' '));
+  try { createHostImports(worker).host.crash_unimplemented(256, 0, 0, 0, 0); }
+  finally { console.error = previous; }
+  assert.ok(lines.some(line => line.includes('dispatched as: ' + apiTable[0].name)),
+    'brokered crash must use the supplied worker ID instead of local exports');
 });
 
 check('the process-scoped half crosses into a worker', () => {
