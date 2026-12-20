@@ -19054,6 +19054,8 @@
       (then (call $win16_Ellipse) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 27))
       (then (call $win16_Rectangle) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 28))
+      (then (call $win16_RoundRect) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 67))
       (then (call $win16_map_points (i32.const 0)) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 99))
@@ -21105,6 +21107,10 @@
 
   (func $win16_builtin_by_name (param $module i32) (param $name i32) (result i32)
     (local $ordinal i32)
+    (if (i32.eq (local.get $module) (i32.const 3))
+      (then
+        (if (i32.eq (call $win16_builtin_ordinal (local.get $name) (local.get $module)) (i32.const 28))
+          (then (call $win16_RoundRect) (return (i32.const 1))))))
     (if (i32.eq (local.get $module) (i32.const 7))
       (then
         (local.set $ordinal (call $win16_mmsystem_ordinal (local.get $name)))
@@ -21821,3 +21827,26 @@
     (i32.store (global.get $reg_base) (i32.and (local.get $status) (i32.const 0xFFFF)))
     (i32.store offset=8 (global.get $reg_base) (i32.shr_u (local.get $status) (i32.const 16)))
     (call $win16_api_return (i32.const 2)))
+
+  ;; GDI.28 RoundRect(HDC, int X1, int Y1, int X2, int Y2, int X3, int Y3).
+  ;; Pascal pushes seven WORDs left-to-right. Decode all signed coordinates
+  ;; before call32 replaces ESP; the native handler owns drawing/path state.
+  (func $win16_RoundRect
+    (local $hdc i32) (local $x1 i32) (local $y1 i32) (local $x2 i32) (local $y2 i32)
+    (local $width i32) (local $height i32)
+    (local.set $hdc (call $win16_h32 (call $win16_arg16 (i32.const 6))))
+    (local.set $x1 (call $win16_coord (call $win16_arg16 (i32.const 5))))
+    (local.set $y1 (call $win16_coord (call $win16_arg16 (i32.const 4))))
+    (local.set $x2 (call $win16_coord (call $win16_arg16 (i32.const 3))))
+    (local.set $y2 (call $win16_coord (call $win16_arg16 (i32.const 2))))
+    (local.set $width (call $win16_coord (call $win16_arg16 (i32.const 1))))
+    (local.set $height (call $win16_coord (call $win16_arg16 (i32.const 0))))
+    (call $win16_call32_begin (i32.const 7))
+    (call $win16_call32_arg (i32.const 5) (local.get $width))
+    (call $win16_call32_arg (i32.const 6) (local.get $height))
+    (call $handle_RoundRect (local.get $hdc) (local.get $x1) (local.get $y1)
+      (local.get $x2) (local.get $y2) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store (global.get $reg_base)
+      (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 14)))
