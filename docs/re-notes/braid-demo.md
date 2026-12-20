@@ -10,7 +10,7 @@ Run evidence: `scratch/runs/20261220-volume-textures/`. Read findings.md and
 result.json for the final qualification and remaining limits.
 
 The loader's original 32x32x32 A8R8G8B8 managed volume request is implemented
-end to end (65df09dd5). Volume objects, views, LockBox/pitches/sub-boxes,
+end to end (4b8692c07). Volume objects, views, LockBox/pitches/sub-boxes,
 mips, UpdateTexture and lifetime are tested. The software VM and WebGL2
 sampler3D implement U/V/W wrap/mirror/clamp and point/linear filtering.
 Volume A8L8 luminance/alpha uploads and known-answer sampled pixels pass on
@@ -20,7 +20,7 @@ mirror-once and nonzero LOD bias fail explicitly.
 After volumes, D3DX effect SetTexture(non-NULL), SetTechnique, Begin and
 BeginPass all returned S_OK, but no device sampler binds followed. The next
 confirmed blocker was CreatePixelShader rejecting raw ps_2_0 bytecode.
-d44f205f1 adds a bounded straight-line decoder into shared core IR for
+d893e928d adds a bounded straight-line decoder into shared core IR for
 both executors, including dcl_volume. 34/45 recovered shader variants
 compile in VM and GLSL; others require MRT or more than six samplers and
 remain rejected. Full PS2 capabilities are not advertised. Writable pixel
@@ -110,8 +110,20 @@ Initial intake evidence is in `scratch/runs/20261220-braid-intake/`.
 
 ## Worker crash names
 
-28b7b626c and 8edfe01b4 preserve the process API table in workers and pass
+fcbe6486d and 209600e3b preserve the process API table in workers and pass
 the crashing worker's ordinal API ID through RPC. Reading the broker's
 stale ID had named the volume call SetRenderState. Focused tests exercise
 metadata inheritance, quiet RPC and supplied-ID precedence. Final live
 unsupported-API naming was not re-demonstrated after implementing volumes.
+
+## Merge check 2026-12-20
+
+Cherry-picked onto 948aafeae; the module is byte-identical to the one behind
+the audio, menu and quit captures. The walk/jump/rewind captures predate the
+XInput exports and were not repeated on the final module. 306 non-browser
+D3D/GPU-stream tests ran; the remaining three failures (d3d7-stateblocks,
+d3d9-gps-caps, d3d9-state-guard) fail the same way on 948aafeae. The Curse
+of Issyos draws identical frames before and after.
+
+Every gameplay capture used `-no_post`. The registered arguments omit it, so
+the default launch still runs post-processing, which is unverified.
