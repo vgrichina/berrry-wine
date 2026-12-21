@@ -141,3 +141,7 @@ about 1% coverage: the same functions then stop at `ret`. See
 and RETX no longer hands every RET of Braid's worker thread to threaded code.
 Boat, city checkpoint: user CPU -17.3% (18.74 -> 15.50 s median). See
 `scratch/runs/20261221-braid-retx-block-clock/`.
+
+## Launch without WebGL2 (2026-12-21)
+
+`braid_demo` carries `requiresWebGL2: true` (lib/apps.js). In a browser with no WebGL2 context the launch stops before loading anything and shows "needs WebGL2" in the notice banner, instead of falling back to the software D3D9 executor and crashing on the title screen with "budget exceeded" (textures ~196 MiB as RGBA8 against 64 MiB; even with the budget raised it drew 38 frames in 160 s: scratch/runs/20261221-braid-software-d3d). A renderer chosen on purpose (`?d3d9-gps=software|null|none`, `?null-gpu`, the toolbar's Software) still launches. Test: `test/test-requires-webgl2-web.js` (Chrome `--disable-webgl2`).
