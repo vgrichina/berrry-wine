@@ -136,3 +136,8 @@ The tier refuses those heads mostly at `ret` / `ret imm`, then `rdtsc`, `lahf`
 and `fcomip`. `--uop-opt2=0xd9` lowers LAHF and RDTSC exactly but gains only
 about 1% coverage: the same functions then stop at `ret`. See
 `scratch/runs/20261220-braid-uop-lahf-rdtsc/` and `docs/uop-tier-design.md`.
+
+2026-12-21: RET exits now compile on the default block clock through RETX,
+and RETX no longer hands every RET of Braid's worker thread to threaded code.
+Boat, city checkpoint: user CPU -17.3% (18.74 -> 15.50 s median). See
+`scratch/runs/20261221-braid-retx-block-clock/`.

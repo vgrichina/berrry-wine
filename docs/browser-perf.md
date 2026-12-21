@@ -189,8 +189,9 @@ found and changed:
   The other part is the window itself -- the CLI window was ~82% of a GM8
   pacing spin inside one uop program, so desk trips were a small share.
 - **`?branch-clock` / `?block-clock`** select the budget clock in the browser
-  (it could not be set at all before). `?uop-opt`'s trace cut exits, RET exit
-  and seam accounting compile only under the branch clock (07e), and with it
+  (it could not be set at all before). `?uop-opt`'s trace cut exits, the deopt-at-RET
+  exit and seam accounting compile only under the branch clock (07e; RETX
+  works on both clocks since 2026-12-21), and with it
   Spelunky makes 13% fewer desk trips and ~10% less Worker CPU per GM step.
   **It is not the default**: per-app worker slice ceilings (`runSlice`) are
   in block-clock units, so on the branch clock Spelunky's slices ran ~5x
