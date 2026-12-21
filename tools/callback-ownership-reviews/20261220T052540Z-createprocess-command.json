@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "ef577e47c6bdc2c36c9099642bd65400765347f39f85be1336008f072e42ad07",
+      "sha256": "56f85229b4087649e568ef0f4bd0c0d347c78bcb681a3babaf7182eedf21d5cd",
+      "reason": "CreateProcess selects the existing WinExec command-line parser instead of ShellExecute lpFile heuristics. It still uses the caller VFS and existing launch, beforeRun, process object, primary-thread, onExit and merge lifetimes. No callback or asynchronous owner is added. Generated temporary-image argument regressions exercise the production browser and CLI callbacks."
+    }
+  ]
+}

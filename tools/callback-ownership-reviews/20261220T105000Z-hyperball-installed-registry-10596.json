@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "7ee35a65be5283ac62277e4a17ddf99d2a5e8dd1436bfcd6d66d5a52179b9b35",
+      "sha256": "6afd30d94ff50120f97d4cc77e47d640c38e5c559aa4ca140ebc4981d5f2b3da",
+      "reason": "HYPERREG10596, 2026-12-20: reviewed only the localOnly original HyperBall shareware installed-app descriptor after actual released Bermuda 10564 output. Genuine ordinary-installer export has 84 files / 9532911 bytes: all 83 File Copy outputs and the generated install.log retained truthfully as installation metadata, not an original ZIP member. Original hyper.exe at C:\\xtreme\\hypersw\\hyper.exe and original workingDirectory; exact exported lowercase host spellings, all 83 required companions, sizes and nested guest mappings preserved. Canonical future binaries path is absent, prepared as metadata only; no scratch path in product or test. No payload invention, installer bypass, fake DLL, settings/registry/save seed, OS override, arguments, runtime controls or DESKTOP_APPS publication. README credits Abscissa Software, Nick Sabalausky and Xtreme Games LLC and ten shareware levels; order form identifies registered-version ordering. These original documents supersede only historical identity uncertainty; modern custody and redistribution permission remain unknown. Actual installation guest0/native0 is historical evidence; black menu persists and gameplay/natural Quit remain unproved, pending real Windows paint oracle. Independent 84-file length/SHA catalog and required closure pins with 129 intended faults are distinct from in-place export verification and copy-log closure. Browser/CLI guest-path/cwd consumption, required-file policy, all prior apps/labels/manifests/reviews and DOS32 policy remain unchanged. No callbacks, hooks, ownership, await epochs, process lifetime or close/retirement behavior change. General callback ownership stays pending; no census shape or peer review changed."
+    }
+  ]
+}

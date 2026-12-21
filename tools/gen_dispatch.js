@@ -95,6 +95,8 @@ const namedApiIds = [
   ['IDirect3DVertexDeclaration9_QueryInterface', 'API_ID_IDirect3DVertexDeclaration9_BASE'],
   ['IDirect3DStateBlock9_QueryInterface', 'API_ID_IDirect3DStateBlock9_BASE'],
   ['IDirect3DQuery9_QueryInterface', 'API_ID_IDirect3DQuery9_BASE'],
+  ['IDirect3DVolumeTexture9_QueryInterface', 'API_ID_IDirect3DVolumeTexture9_BASE'],
+  ['IDirect3DVolume9_QueryInterface', 'API_ID_IDirect3DVolume9_BASE'],
   ['IDirect3DCubeTexture9_QueryInterface', 'API_ID_IDirect3DCubeTexture9_BASE'],
   ['IDirect3DCubeTexture8_QueryInterface', 'API_ID_IDirect3DCubeTexture8_BASE'],
   ['IDirect3DTexture8_QueryInterface', 'API_ID_IDirect3DTexture8_BASE'],

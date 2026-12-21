@@ -27,10 +27,17 @@ async function actor(module, owner = null, tid = 1) {
   const f = await bootRenderHarness({ fonts: 'none', prebuiltModule: module, memory: owner?.memory,
     beforeInstantiate(ctx, host) {
       if (owner) ctx.renderer = owner.renderer;
-      inputHost = new WineAssembly(); inputHost.renderer = ctx.renderer; inputHost.logToUI = () => {};
-      const production = inputHost.getImports({ detached: true, threadId: tid }).host;
-      ctx.windowLookupLifetime = owner ? owner.hostCtx.windowLookupLifetime : inputHost._processObject;
-      inputHost._processObject = ctx.windowLookupLifetime;
+      // Establish the primary production context before making detached thread
+      // scopes, as in test-cursor-warp-native-delivery. All actors are threads
+      // of that process; each scope must resolve its own instance after boot.
+      inputHost = owner ? owner.inputHost : new WineAssembly();
+      if (!owner) {
+        inputHost.renderer = ctx.renderer; inputHost.memory = host.memory;
+        inputHost.logToUI = () => {};
+      }
+      const production = inputHost.getImports({ detached: !!owner, threadId: tid,
+        instance: () => ctx.instance }).host;
+      ctx.windowLookupLifetime = inputHost._processObject;
       for (const n of ['check_input', 'check_input_token', 'check_input_hwnd', 'check_input_lparam', 'check_input_wparam']) host[n] = production[n];
       // Deterministic guest clock, as in CLI batch-clock operation. No input
       // or queue import is replaced, and production hold rules stay enabled.
@@ -43,7 +50,7 @@ async function actor(module, owner = null, tid = 1) {
       host.get_screen_size = () => { const size = get(); metricHook?.(); return size; };
     } });
   const e = f.exports, renderer = f.hostCtx.renderer;
-  inputHost.instance = f.instance; inputHost.memory = f.memory;
+  if (!owner) inputHost.instance = f.instance;
   f.hostCtx.instance = f.instance; f.hostCtx.wasmMemory = f.memory;
   if (owner) {
     const m = owner.e;
@@ -134,7 +141,7 @@ async function actor(module, owner = null, tid = 1) {
     for (const p of allocations.reverse()) e.guest_free(p);
     f.hostCtx.stopAudio?.(); renderer.wasm = null; renderer.wasmMemory = null;
   }
-  return { ...f, e, renderer, alloc, put, read, wr, rd, code, text, api, entries, prepare, point, clip, cleanup, invoke, resolve,
+  return { ...f, e, renderer, inputHost, alloc, put, read, wr, rd, code, text, api, entries, prepare, point, clip, cleanup, invoke, resolve,
     setMetricHook(fn) { metricHook = fn; }, setInjectionHook(fn) { injectionHook = fn; } };
 }
 function directInput(a) {

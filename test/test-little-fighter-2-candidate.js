@@ -24,33 +24,8 @@ const DEBUG_WEB_DIR = path.join(CANDIDATE_ROOT, 'installed');
 const INSTALLER_SHA256 = '1e4e93510fc47ac636c918cdde97c645e02bcac611ec9d3181f4ecaf9733b819';
 const GAME_SHA256 = '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251';
 
-// Loading all 134 stock DirectDraw sprite surfaces makes this candidate a
-// memory-capacity test instead of a gameplay test. Keep authentic installed
-// assets, but reduce the object index in the temporary test VFS to three
-// fighters, their dependencies, and one stock background.
-const REDUCED_DATA = String.raw`<object>
-id:  0  type: 0  file: data\template.dat
-id:  1  type: 0  file: data\deep.dat
-id:  2  type: 0  file: data\john.dat
-
-id: 100  type: 1  file: data\weapon0.dat
-id: 200  type: 3  file: data\john_ball.dat
-id: 203  type: 3  file: data\deep_ball.dat
-id: 214  type: 3  file: data\john_biscuit.dat
-id: 998  type: 5  file: data\etc.dat
-id: 999  type: 5  file: data\broken_weapon.dat
-<object_end>
-
-<file_editing>
-data\nothing.txt
-<file_editing_end>
-
-<background>
-id: 0    file: bg\sys\thv\bg.dat
-<background_end>
-
-id: 100~199 drop weapon
-`;
+// The installed index is part of the original stock package. Never reduce it.
+const STOCK_DATA_SHA256 = 'e8775f08ba8b98e521ee2482ef187f4f73c6fcf602e560037d678107ffa53a70';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -100,24 +75,34 @@ function walkFiles(root, relative = '') {
   return rows;
 }
 
-function prepareDebugWeb(installRoot) {
-  fs.mkdirSync(DEBUG_WEB_DIR, { recursive: true });
+function prepareDebugWeb(installRoot, destinationRoot = DEBUG_WEB_DIR) {
+  // Replace directory entries atomically: a previous payload may be hardlinked.
+  function replaceFile(filename, bytes) {
+    const temporary = `${filename}.lf2-${crypto.randomUUID()}`;
+    try {
+      fs.writeFileSync(temporary, bytes, { flag: 'wx' });
+      assert(fs.statSync(temporary).nlink === 1, 'LF2 staging file is not private');
+      fs.renameSync(temporary, filename);
+    } finally {
+      if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+    }
+  }
+  fs.mkdirSync(destinationRoot, { recursive: true });
   for (const relative of walkFiles(installRoot)) {
     if (relative === 'lf2_v19.exe' || relative.startsWith(`windows${path.sep}`)) continue;
-    const destination = path.join(DEBUG_WEB_DIR, relative);
+    const destination = path.join(destinationRoot, relative);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(path.join(installRoot, relative), destination);
+    replaceFile(destination, fs.readFileSync(path.join(installRoot, relative)));
   }
-  const files = walkFiles(DEBUG_WEB_DIR)
+  const files = walkFiles(destinationRoot)
     .filter(relative => relative !== '.wine-assembly-browser.json')
     .sort((a, b) => a.localeCompare(b))
     .map(relative => ({
       url: relative.split(path.sep).join('/'),
       vfsPath: `c:\\${relative.split(path.sep).join('\\')}`,
     }));
-  fs.writeFileSync(path.join(DEBUG_WEB_DIR, '.wine-assembly-browser.json'),
+  replaceFile(path.join(destinationRoot, '.wine-assembly-browser.json'),
     `${JSON.stringify({ schemaVersion: 1, files }, null, 2)}\n`);
-  fs.writeFileSync(path.join(DEBUG_WEB_DIR, 'data', 'data.txt'), REDUCED_DATA);
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -127,11 +112,14 @@ async function runGameplay(gameExe, screenshotDir) {
   const frameAPath = path.join(screenshotDir, 'gameplay-a.png');
   const frameBPath = path.join(screenshotDir, 'gameplay-b.png');
   const useRegisteredApp = process.env.PREPARE_LF2_DEBUG_WEB === '1';
-  const session = startControlSession([
+  const args = [
     RUN,
     useRegisteredApp ? '--app=little_fighter_2' : `--exe=${gameExe}`,
     ...(useRegisteredApp ? [] : ['--vfs-include=**/*']),
-    '--screen=800x600',
+    '--screen=1024x768',
+    // Deterministic acceptance clock; this is not a normal-play speed test.
+    '--clock=batch',
+    '--tick-ms-per-batch=200',
     '--batch-size=100000',
     '--control-stdin',
     '--frozen',
@@ -139,8 +127,10 @@ async function runGameplay(gameExe, screenshotDir) {
     '--quiet-api',
     '--quiet-blocks',
     '--no-build',
-  ], { cwd: ROOT, idPrefix: 'lf' });
+  ];
+  const session = startControlSession(args, { cwd: ROOT, idPrefix: 'lf', ackTimeoutMs: 45000 });
   const { send } = session;
+  let exitStepError = null;
 
   // Short stepped bursts cap continuous CPU use. Between bursts the frozen
   // CLI blocks on stdin and executes no emulator work.
@@ -164,6 +154,10 @@ async function runGameplay(gameExe, screenshotDir) {
   }
 
   try {
+    const stock = await send({ action: 'eval', code: `[...ctx.vfs.files].filter(([p]) => p.toLowerCase().endsWith(${JSON.stringify('\\data\\data.txt')})).map(([, f]) => Array.from(f.data))` });
+    assert(stock.length === 1 && stock[0].length === 3445 && crypto.createHash('sha256').update(Buffer.from(stock[0])).digest('hex') === STOCK_DATA_SHA256,
+      'LF2 gameplay did not mount the complete original stock index');
+    console.log(`PASS original stock VFS: 3445 bytes, ${STOCK_DATA_SHA256}`);
     await stepTotal(2, 2);
     await send('mousemove:400:313');
     await stepTotal(1, 1);
@@ -172,12 +166,15 @@ async function runGameplay(gameExe, screenshotDir) {
     await send('mouseup:400:313');
     await stepTotal(5, 5);
 
-    // The reduced authentic roster finishes loading near batch 628. Keep the
-    // command stream responsive rather than issuing one long 620-batch burst.
-    await stepTotal(650);
+    // The complete stock profile needs all sprite sheets, not the old three-fighter subset.
+    await stepTotal(4500);
+    const regions = require('../lib/region-map.generated');
+    const surfaces = await send({ action: 'eval', code: `(() => { const v = new DataView(memory.buffer); let n = 0; for (let p = ${regions.BASE.DX_OBJECTS}; p < ${regions.BASE.DX_OBJECTS + regions.SIZE.DX_OBJECTS}; p += 32) if (v.getUint32(p, true) === 2 && v.getUint32(p + 4, true) > 0) n++; return n; })()` });
+    assert(surfaces >= 245, `LF2 stock sheets did not finish loading: ${surfaces} live surfaces`);
+    console.log(`PASS original stock capacity: ${surfaces} live surfaces`);
     await send({ action: 'png', path: menuPath });
     const menu = imageStats(menuPath);
-    assert(menu.width === 800 && menu.height === 600 && menu.colors > 200,
+    assert(menu.width === 1024 && menu.height === 768 && menu.colors > 200,
       `LF2 mode menu did not render: ${menu.width}x${menu.height}, ${menu.colors} colors, ${menu.nonBlack} nonblack pixels`);
 
     await pulse(13); // VS mode.
@@ -208,7 +205,7 @@ async function runGameplay(gameExe, screenshotDir) {
     const a = imageStats(frameAPath);
     const b = imageStats(frameBPath);
     for (const [label, stats] of [['first', a], ['second', b]]) {
-      assert(stats.width === 800 && stats.height === 600,
+      assert(stats.width === 1024 && stats.height === 768,
         `LF2 ${label} combat frame was ${stats.width}x${stats.height}`);
       assert(stats.nonBlack > 400000 && stats.colors > 1000,
         `LF2 ${label} frame was not textured combat: ${stats.colors} colors, ${stats.nonBlack} nonblack pixels`);
@@ -221,13 +218,39 @@ async function runGameplay(gameExe, screenshotDir) {
     assert(!/UNIMPLEMENTED API:|\*\*\* CRASH|RuntimeError|LinkError/i.test(session.output()),
       `LF2 hit a compatibility failure\n${session.output().slice(-8000)}`);
 
-    const code = await session.quit();
-    assert(code === 0,
+    await send('keydown:27');
+    await send('keyup:27');
+    // ESC may exit before replying to the step that consumes it. Require the
+    // actual guest exit and drained child instead of issuing a host Quit.
+    const exitStep = send({ action: 'step', n: 5 }).catch(error => { exitStepError = error; });
+    let timer;
+    const code = await Promise.race([session.exited, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('LF2 did not exit after ordinary ESC')), 10000);
+    })]).finally(() => clearTimeout(timer));
+    await exitStep;
+    if (exitStepError) {
+      assert(/^run\.js exited before replying to \S+ \(exit 0\)$/.test(exitStepError.message),
+        `LF2 exit step failed: ${exitStepError.message}`);
+      console.log(`LF2 final step ACK absent after exit: ${exitStepError.message}`);
+    }
+    assert(/\[Exit\] code=0/.test(session.output()), 'LF2 did not report ordinary guest exit 0');
+    assert(code === 0 && session.child.signalCode === null &&
+      session.child.stdout.readableEnded && session.child.stderr.readableEnded,
       `LF2 gameplay CLI exited ${code}\n${session.output().slice(-8000)}`);
+    console.log('PASS ordinary ESC: guest exit 0, child exit 0, stdout/stderr drained');
     return { a, b, changed, frameAPath, frameBPath };
   } catch (error) {
-    await session.quit({ ignoreReplyError: true });
+    if (session.child.exitCode === null && session.child.signalCode === null) session.child.kill('SIGTERM');
+    const killTimer = setTimeout(() => session.child.kill('SIGKILL'), 2000);
+    await session.exited.finally(() => clearTimeout(killTimer));
     throw error;
+  } finally {
+    fs.writeFileSync(path.join(screenshotDir, 'gameplay.log'), session.output());
+    fs.writeFileSync(path.join(screenshotDir, 'gameplay-process.json'), `${JSON.stringify({
+      args, pid: session.child.pid, exitCode: session.child.exitCode,
+      signal: session.child.signalCode, stdoutEOF: session.child.stdout.readableEnded,
+      stderrEOF: session.child.stderr.readableEnded, exitStepError: exitStepError?.message || null,
+    }, null, 2)}\n`);
   }
 }
 
@@ -294,6 +317,8 @@ async function main() {
       assert(fs.statSync(filename).size >= minBytes, `LF2 installer truncated ${relative}`);
     }
     assert(sha256(gameExe) === GAME_SHA256, 'LF2 installer produced an unexpected game executable');
+    assert(sha256(path.join(installRoot, 'data', 'data.txt')) === STOCK_DATA_SHA256,
+      'LF2 installer index differs from the complete original stock profile');
     const readme = fs.readFileSync(path.join(installRoot, 'readme.txt'), 'latin1');
     assert(/Copyright 1999-2002[\s\S]*Marti Wong and Starsky Wong[\s\S]*All rights reserved/i.test(readme),
       'LF2 installed readme omitted its copyright notice');
@@ -302,7 +327,6 @@ async function main() {
       console.log(`prepared debug web payload: ${path.relative(ROOT, DEBUG_WEB_DIR)}`);
     }
 
-    fs.writeFileSync(path.join(installRoot, 'data', 'data.txt'), REDUCED_DATA);
     console.log('Little Fighter 2 candidate stage 2/2: driving frozen VS combat...');
     const gameplay = await runGameplay(gameExe, screenshotDir);
     console.log(`PASS gameplay: ${gameplay.a.colors}/${gameplay.b.colors} colors, ${gameplay.changed} changed pixels`);
@@ -317,7 +341,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
+module.exports = { prepareDebugWeb };
+
+if (require.main === module) main().catch(error => {
   console.error(`FAIL LF2 candidate: ${error.stack || error.message}`);
   process.exit(1);
 });

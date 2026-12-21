@@ -531,3 +531,194 @@ are closed. No Wine oracle, guest patch, limit increase, settings change,
 workers, deployment, external boxes or new custody framework were used.
 Box ID/state/expiry/stop receipt are all null. Final own-note publication,
 Telegram receipt, ownership release and result.json close this single task.
+
+## 9872 — actual C++ throw trigger identified; repair capacity blocked, 2026-12-19
+
+Evidence: `scratch/runs/rival-cxx-exception-9872-20261219/`.
+This is Win98 guest C++/API compatibility investigation, without a security
+objective or Wine reference run. The current retained baseline is **97 VFS
+files / 41,365,430 bytes plus 82 registry entries / 17,924 bytes**, verified
+against 9856's `final-generation.json` (98 filesystem paths). It is not the
+older 61-path generation. These files remain in place and unchanged.
+
+The retained actual Thread1 failure passes object **0x7e7efd2c** and ThrowInfo
+**0xa90698** to `_CxxThrowException`, EIP **0xa8dc04**, return **0xa8bccd**.
+Games.dll base0xa86000 translates that return to preferred VA0x10005ccd;
+the immediately preceding call at0x10005cc8 targets its imported throw thunk.
+This exact return selects the resource-find failure branch, rather than the
+separate later resource-load failure throw at0x10005d2c.
+
+The causal sequence is `LoadLibraryA(EXE)` -> successful mapped handle in EBX
+-> `FindResourceA(handle, "__GDF_XML", "DATA")` at0x10005c3b -> NULL -> build
+the message `Failed to find GDF data embedded in '<path>'` -> throw. The actual
+retained original EXE's complete resource directory contains **DATA/ID_GDF_XML**
+(language1033, size1065), and contains no **DATA/__GDF_XML**. These are different
+resource names. Returning NULL for this request is consistent with the guest
+bytes; no earlier emulator file/API failure is proved. There is no resource
+alias, guest patch, bypass, successful return or throw suppression here.
+
+The retained ThrowInfo relocates to preferred VA0x1000a698, whose single
+CatchableType names **`.?AVexception@@`** (global `exception`, not an inferred
+`std::exception`). Its object size is4 bytes; its copy routine duplicates the
+string pointed to by the first word, and its destructor frees that word.
+The immediate function's FuncInfo has zero try blocks and18 unwind states;
+that does not establish whether an outer caller catches it. The predecessor
+retained only stack words, not the live object or pointed-to string. The full
+message/path is therefore a static construction inference, not a live memory
+dump. No closed endpoint was contacted. This throw is neither labelled benign
+nor assumed to be the primary emulator defect.
+
+The missing runtime ABI is concrete: `_CxxThrowException` is still a fail-fast
+stub. Microsoft's [entry-point reference](https://learn.microsoft.com/en-us/previous-versions/ff795730(v=vs.140))
+specifies two stdcall arguments and exception-record/runtime handoff. Its
+[x86 exception example](https://devblogs.microsoft.com/oldnewthing/20200821-00/?p=104112)
+and [published STL implementation](https://github.com/microsoft/STL/blob/main/stl/src/excptptr.cpp)
+identify code0xE06D7363, EXCEPTION_NONCONTINUABLE, and three parameters:
+0x19930520, object pointer, ThrowInfo pointer. The existing software SEH path
+already copies those parameters and calls the host C++ diagnostic. A repair
+must also preserve the [noncontinuable exception contract](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-raiseexception)
+when a handler attempts continued execution. Games.dll imports
+MSVCR80 `__CxxFrameHandler3`; actual subsequent handler behavior is untested.
+
+A scratch-only authored PE regression reaches exactly the existing throw stub
+on both published normal/compat modules (RED). Its prospective guest
+catch/RtlUnwind and unhandled branches have **not** been validated as GREEN,
+and it is not installed in the tracked test suite. Existing raw-SEH-frame,
+unhandled-termination and CRT-allocation tests pass on both modules (six
+focused invocations). These are baseline controls, not evidence of a repair.
+
+9864 explicitly released canonical resources at18:11:16 with its tested
+LaserAge change **uncommitted**, not published; that WIP is preserved and
+excluded by the existing pinned-Git reader. Available space at18:11:48 was
+**1,501,990,912 bytes**, only1,990,912 above the1.5 GB floor. The existing full
+build's facts-temporary/log reserve is4,325,531 bytes; a single Git-index/log
+reserve is3,567,603; the retained complete original publisher/output/Git
+reserve is18,776,883. All exceed the available margin. No runtime source was
+edited: required locked full build, code GREEN, publication and fresh original
+are **UNRUN**, and no initializer/installer advance is claimed for9872.
+The note remains uncommitted if Git capacity is still insufficient. No
+resource queue, cleanup, settings change, module/assets copy/download, worker,
+deployment or external box was used. All12 protected paths/metadata remain
+unchanged. Box ID/state/expiry/stop receipt are all null.
+
+
+## 9896 — MSVC x86 throw ABI published; original capacity bound, 2026-12-19
+
+Evidence: scratch/runs/rival-cxx-throw-abi-9896-20261219/.
+Win98 guest C++/API compatibility only; no Wine or security work. Code
+**1d5e20e60185ee1a286d1d47d3ec1da95819fccd** is strict-pulled and pushed
+on main, using exactly five owned source/test/review paths. The 9872 section
+above remains uncommitted and byte-preserved; this dated appendix also stays
+uncommitted so publication cannot absorb that foreign note.
+
+_CxxThrowException now consumes its two stdcall arguments and hands the
+existing software SEH dispatcher code0xE06D7363, NONCONTINUABLE, and exactly
+three parameters: 0x19930520, borrowed object, borrowed ThrowInfo. Null
+arguments remain null for the guest CRT's rethrow processing. ExceptionAddress
+identifies the concrete throw thunk even when decoded CALL dispatches inline.
+No type matching, catch choice, destructor, resource alias or initializer
+success is invented. Real guest handlers own search and unwind. A handler's
+ContinueExecution on a noncontinuable software record raises0xC0000025 through
+the real chain, with NONCONTINUABLE and the original record linked at+8.
+
+Both published normal/compat predecessors fail the authored real-PE import
+at the missing throw stub (causal RED). The final modules pass ten real guest
+controls EACH (uop0/1): guest RtlUnwind catch with searched/unwound inner frame,
+unhandled, explicit decline, null rethrow and attempted noncontinuable resume.
+The latter guest handler receives and declines the new linked exception.
+This tests ABI/SEH handoff, not MSVC typed-catch selection. Three existing
+raw-SEH/unhandled/CRT neighbors pass on both shipped modules; existing unwind
+and top-level-filter extra-WAT harnesses also pass (those harnesses compile
+normal mode, despite duplicate flavor-labelled invocations). Twelve final
+focused invocations pass; the new .js test is discovered in the unit tier.
+The first candidate exposed inconsistent ExceptionAddress and the prospective
+fixture wrongly placed registrations below the raiser's ESP; both are
+corrected. One earlier neighbor rejected a mid-compile source edit; final
+source-stable rerun passes. Earlier failures remain retained, not relabelled.
+
+Required locked full build PASS, minimum free1,507,680,256 bytes. All163
+compiler-input hashes match published Git plus the three owned WAT files.
+Normal SHA25663cb2ee4e9dce793549554e73d2b56543431e5b97eda7a0432ceaf52b6d8eb2a;
+compat0b26993feb8f850d95bc100193a26b0671a2d22ba6beafc2da46b14589d714f7.
+In-memory predecessor recompilation reproduces its exact SHA; binary-diff.json
+retains relevant exact function bodies, with one added shared record helper.
+No module copies are kept. All12 protected UT proof/map/helper paths and the
+98-path Rival generation remain byte/metadata-identical (97 VFS files,
+41,365,430 bytes, plus82 registry entries). Other foreign WIP is preserved;
+the actively owned LaserAge note is separately excluded from equality checks.
+
+The original continuation is **UNRUN**, after publication: measured free
+1508651008 bytes leaves 8651008 above the1.5GB floor, but the complete
+original publisher/member/output/Git reserve is 18777219 bytes (short
+10126211). No partial original run, stale endpoint contact,
+resource rename/alias, swallowed throw, fake catch, guest patch or settings
+change occurred. Actual subsequent __CxxFrameHandler3 behavior, installer
+completion, first board, player input and Quit remain unknown/unproved.
+No cleanup, custody/tooling queue, workers, downloads, deployment or external
+boxes. Box ID/state/expiry/stop receipt are all null.
+
+## 9944 — incremental export accounting corrected; original unrun, 2026-12-19
+
+Evidence: `scratch/runs/rival-original-after-throw-9944-20261219/`.
+This task concerns Win98 guest C++/API/input compatibility only. The original
+installer was **not launched**. Actual MSVC handler/catch behavior, installer
+completion, installed first board, controls and ordinary Quit remain unknown.
+The resource-find throw remains legitimate: DATA/ID_GDF_XML does not satisfy
+DATA/__GDF_XML. No alias, swallowed throw or fabricated catch was introduced.
+
+The current normal module SHA-256 is
+`446dbee5c0e2f45a14aad7baf0b9563fda88f4c2d33cd624b43d6d3bc6a8472c`.
+All163 compiler inputs match published `e05d6dbc66556468daca5674ef50fda585a7df2a`,
+which contains the published1d5e20e60 throw repair. No code change or rebuild
+was needed. All98 retained export/registry paths match9856's final generation:
+97 VFS files/41,365,430 bytes and82 registry entries/17,924 bytes. This remains
+a failed-install export, never an installer input or an installed-game bypass.
+
+The former13,636,416-byte publisher reserve double-counted existing outputs.
+The complete41-member manifest now maps to existing paths under the existing
+export destination. Thirty-nine members match exact original member hashes.
+The wizard-generated ioSpecial.ini is677 bytes rather than the archive's211;
+the uninstaller patch is32,999 bytes, while the existing generated uninstaller
+is187,111 bytes, matching patch plus154,112-byte publisher stub. Every mapped
+file has sufficient existing allocated blocks and a private inode. The source
+`saveVfsToHost` recursively creates parents then calls `writeFileSync` at the
+same output path, with default truncating `w`; it creates no atomic temporary
+copy. Thus the mapped publisher-member incremental allocation is zero, rather
+than another13.6MB. This does not establish zero future generated-file growth.
+Fresh VFS temp names use the deterministic counter starting at1; the retained
+nsq2.tmp/nsd3.tmp paths already exist. Full identity, per-member path/size/hash
+proof and the reconstruction recipe are retained in the run.
+
+The single final runtime preflight measured1,507,123,200 free bytes, leaving
+7,123,200 above the unchanged1,500,000,000-byte floor. The revised complete
+planned reserve is8,986,624 bytes: two rounded Git indexes6,094,848; Git
+objects/pull262,144; generated-file/registry growth1,048,576; directories and
+metadata131,072; bounded compressed log532,480; selected captures524,288;
+evidence/source ledgers393,216. Git occurs sequentially after runtime, but
+retained outputs remain allocated during its two-index peak. This plan is
+short1,863,424 bytes. The actual complete installer/gameplay generated-output
+upper bound is still unknown; these allowances are not measured final output.
+There was no partial run, resource polling, retry, endpoint contact, cleanup
+request or guard reduction. The unexecuted command retains original source
+in place, planned saves to the existing destinations, weighted nonblocking
+flocks,20-million-batch/600-second CLI and610/630-second native bounds.
+
+The released9872 and9896 note sections above were reviewed against their
+retained evidence and explicitly adopted for this documentation publication;
+their historical uncommitted status describes those earlier tasks. Other WIP,
+all12 held UT proof/map/helper paths and storage9936's selected archive and
+recovery map/helper are preserved. No assets/module copy, download, worker,
+Wine run, host input capture, deployment, settings change or external box was
+used. Box ID/state/expiry/stop receipt are all null. Documentation publication,
+Telegram delivery and ownership release are recorded in the run, with
+result.json written last. No actual exception-object/catch outcome is claimed.
+
+9944 publication closure: source/arithmetic/163-input and preservation checks
+pass, but the doc-only publication preflight stopped before any Git command
+or watcher launch. Its two-index/object/evidence reserve is6,422,528 bytes.
+A separate final closure sample (not another admission attempt) measured
+1,505,447,936 free bytes, a5,447,936-byte margin and974,592-byte publication
+shortfall. The adopted sections and this dated section remain reviewed,
+push-ready WIP in the shared tree; no commit/pull/push occurred. There is no
+runtime or publication retry, and this note does not claim successful delivery
+to Git. Explicit canonical handoff and Telegram receipt close this scope.

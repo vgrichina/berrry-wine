@@ -416,6 +416,9 @@
   ;;       aggressive stack; docs/design/uop-optimizer-pipeline.md 10.16)
   ;;   0x40 GROW: a worker whose arena keeps evicting moves to a bigger one cut
   ;;       from its own threaded-code cache ($uop_grow_try; section 58)
+  ;;   0x80 SVC39: LAHF and RDTSC (07e kind 39) in the tier, each one 108
+  ;;       SSER service op running its threaded handler (LAHF after the
+  ;;       incoming flag record is written to the globals)
   (global $uop_opt2 (mut i32) (i32.const 0x59))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under
@@ -4923,7 +4926,11 @@
         ;; callback-feed recorders. Otherwise the pending seam, ESP += 4 + imm,
         ;; and on to s, the stub that materializes the flags for EXITR.
         (local.set $v (i32.load (i32.load offset=4 (local.get $pc))))
-        (if (i32.or (i32.or (i32.eqz (local.get $v)) (i32.ne (global.get $thread_return_slot) (i32.const 0)))
+        ;; The thread-return recorder needs only the RET at its frame (ESP ==
+        ;; the slot); a thread's other RETs stay here.
+        (if (i32.or (i32.or (i32.eqz (local.get $v))
+                            (i32.and (i32.ne (global.get $thread_return_slot) (i32.const 0))
+                                     (i32.eq (global.get $thread_return_slot) (i32.load offset=16 (global.get $reg_base)))))
                     (i32.or (i32.ne (global.get $null_transfer_on) (i32.const 0))
                             (i32.or (i32.ne (global.get $cs_enabled) (i32.const 0))
                                     (i32.ne (global.get $callback_feed_enabled) (i32.const 0)))))

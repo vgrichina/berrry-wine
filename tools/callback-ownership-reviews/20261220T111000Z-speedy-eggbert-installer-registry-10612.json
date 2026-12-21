@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3de9529b4f7b42a9c8491154a6ff8c6cf30b39bea211833c63561e9d1dd5f061",
+      "sha256": "4f896819d258825663d274467b1534ce0056729e7b6504e5b1731cfb8a025ff8",
+      "reason": "SPEEDYREG10612, 2026-12-20: reviewed only the localOnly exact eGames Speedy Eggbert Demo original installer/setup descriptor after actual released LaserAge10604 predecessor. Sole target original lowercase spdegb.exe, C:\\SPEEDY_EGGBERT_SETUP cwd, complete outer distribution including required lowercase file_id.diz, exact host/guest case. Whole ZIP and both members verified read-only in RAM for length/CRC32/SHA256; independent media-free spec pins safe complete catalog. Original9048 UI/licence names eGames Inc., personal one-computer evaluation, integrated advertising technology and occasional Internet use. Publisher-to-developer byte authentication, numeric version and developer README remain UNKNOWN; official Blupi permission does not authenticate this edition. Historical default installation completed, but complete installed export absent and helper first cause unresolved10204. No installed egames.exe descriptor, guessed manifest, direct payload shortcut, TSAdBot/tsad.dll change/removal, network workflow, runtime or helper retry. No substituted Blupi/CD/developer installer, args, seeds, fake DLLs, OS override, runtime controls, acceptance flag or DESKTOP_APPS publication. Recovery defaults to RAM verification; future safe-headroom exclusive fresh destination writes only the two complete outer files. Future ordinary bootstrap/normal CreateProcess and memory child transport require original terms screen review; no fresh acceptance claim. All previous apps/labels/manifests/reviews, DOS32 and app-file policy preserved. No callback/hook/ownership/await/process lifetime/retirement change; general ownership remains pending. No census shape or peer review changed."
+    }
+  ]
+}

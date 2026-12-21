@@ -42935,5 +42935,264 @@
     "nargs": 4,
     "convention": "cdecl",
     "hash": 1095041832
+  },
+  {
+    "id": 5056,
+    "name": "_encoded_null",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 4312804
+  },
+  {
+    "id": 5057,
+    "name": "__clean_type_info_names_internal",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 873787391
+  },
+  {
+    "id": 5058,
+    "name": "IDirect3DVolumeTexture9_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3458169568
+  },
+  {
+    "id": 5059,
+    "name": "IDirect3DVolumeTexture9_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1391509347
+  },
+  {
+    "id": 5060,
+    "name": "IDirect3DVolumeTexture9_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3569199524
+  },
+  {
+    "id": 5061,
+    "name": "IDirect3DVolumeTexture9_GetDevice",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2184014023
+  },
+  {
+    "id": 5062,
+    "name": "IDirect3DVolumeTexture9_SetPrivateData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 614582020
+  },
+  {
+    "id": 5063,
+    "name": "IDirect3DVolumeTexture9_GetPrivateData",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2081004536
+  },
+  {
+    "id": 5064,
+    "name": "IDirect3DVolumeTexture9_FreePrivateData",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3892915132
+  },
+  {
+    "id": 5065,
+    "name": "IDirect3DVolumeTexture9_SetPriority",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1198722937
+  },
+  {
+    "id": 5066,
+    "name": "IDirect3DVolumeTexture9_GetPriority",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1315457069
+  },
+  {
+    "id": 5067,
+    "name": "IDirect3DVolumeTexture9_PreLoad",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1031604596
+  },
+  {
+    "id": 5068,
+    "name": "IDirect3DVolumeTexture9_GetType",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2844181121
+  },
+  {
+    "id": 5069,
+    "name": "IDirect3DVolumeTexture9_SetLOD",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3140153992
+  },
+  {
+    "id": 5070,
+    "name": "IDirect3DVolumeTexture9_GetLOD",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2540378076
+  },
+  {
+    "id": 5071,
+    "name": "IDirect3DVolumeTexture9_GetLevelCount",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 131345432
+  },
+  {
+    "id": 5072,
+    "name": "IDirect3DVolumeTexture9_SetAutoGenFilterType",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4214305110
+  },
+  {
+    "id": 5073,
+    "name": "IDirect3DVolumeTexture9_GetAutoGenFilterType",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2810076450
+  },
+  {
+    "id": 5074,
+    "name": "IDirect3DVolumeTexture9_GenerateMipSubLevels",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3052464299
+  },
+  {
+    "id": 5075,
+    "name": "IDirect3DVolumeTexture9_GetLevelDesc",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1102563372
+  },
+  {
+    "id": 5076,
+    "name": "IDirect3DVolumeTexture9_GetVolumeLevel",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3336579731
+  },
+  {
+    "id": 5077,
+    "name": "IDirect3DVolumeTexture9_LockBox",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1541105729
+  },
+  {
+    "id": 5078,
+    "name": "IDirect3DVolumeTexture9_UnlockBox",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2340539320
+  },
+  {
+    "id": 5079,
+    "name": "IDirect3DVolumeTexture9_AddDirtyBox",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 963477423
+  },
+  {
+    "id": 5080,
+    "name": "IDirect3DVolume9_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 256356887
+  },
+  {
+    "id": 5081,
+    "name": "IDirect3DVolume9_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2321833468
+  },
+  {
+    "id": 5082,
+    "name": "IDirect3DVolume9_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3699700893
+  },
+  {
+    "id": 5083,
+    "name": "IDirect3DVolume9_GetDevice",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3187816054
+  },
+  {
+    "id": 5084,
+    "name": "IDirect3DVolume9_SetPrivateData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 3799915811
+  },
+  {
+    "id": 5085,
+    "name": "IDirect3DVolume9_GetPrivateData",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 684098879
+  },
+  {
+    "id": 5086,
+    "name": "IDirect3DVolume9_FreePrivateData",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1384645485
+  },
+  {
+    "id": 5087,
+    "name": "IDirect3DVolume9_GetContainer",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1617719987
+  },
+  {
+    "id": 5088,
+    "name": "IDirect3DVolume9_GetDesc",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 469226493
+  },
+  {
+    "id": 5089,
+    "name": "IDirect3DVolume9_LockBox",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2887844760
+  },
+  {
+    "id": 5090,
+    "name": "IDirect3DVolume9_UnlockBox",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1872173493
+  },
+  {
+    "id": 5091,
+    "name": "XInputGetState",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2416565880
+  },
+  {
+    "id": 5092,
+    "name": "XInputSetState",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 868490164
   }
 ]

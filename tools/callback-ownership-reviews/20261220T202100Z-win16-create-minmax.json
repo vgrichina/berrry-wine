@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "0f9a97167d58640a560eede1f49c2d99da19a89a8b51429af3ed8d83d85b2a91",
+      "sha256": "3f2f3ee295c4628d61a74f9974d8ed2b85f7b3344a5c699835bcede5cdcecd9e",
+      "reason": "CivII Win16 console paints divide by uninitialized text-cell width when CreateWindow omits its creation-time WM_GETMINMAXINFO initializer. New FFF4 continuation owns exactly twenty bytes of MINMAXINFO16 on the invoking task stack, beneath the far Pascal callback and above the existing CREATESTRUCT/redirected/pending-size/result/return record. The existing creation hook runs first; after the sizing procedure returns, dispatch releases only these twenty bytes and enters the existing NCCREATE/CREATE path. A nested CreateWindow owns another stack frame rather than aliasing global scratch; its callback can use real USER/GDI imports without replacing the outer record. No guest code addresses, borrowed host buffers, cross-task send ownership, timeout limits or nonlocal execution authority change. Authored actual NE USER41/GDI93 baseline explicit-send positive versus creation divide RED, and candidate ordinary/nested creation GREEN with outer buffer sentinel, stack and callee registers. Evidence scratch/runs/P1-civ2-win16-post-discovery-divide-20261220. Historical Win16 ordering beyond this existing creation path is not claimed."
+    }
+  ]
+}

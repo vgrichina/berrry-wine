@@ -16,7 +16,7 @@ const render = node => Array.isArray(node) ? `(${node.slice(1).map(render).join(
 const helpers = parseSource(src('04-cache.wat'), '04-cache.wat')
   .filter(node => node[1] === 'func' && ['$sync_depth_enter', '$sync_depth_leave'].includes(node[2]))
   .map(render).join('\n');
-const { complete } = require('./helpers/wat-closure-fixture');
+const { complete, form } = require('./helpers/wat-closure-fixture');
 const body = `(import "host" "memory" (memory 1 1 shared))
   (import "host" "beep_process_begin" (func $host_beep_process_begin (param i32 i32) (result i32)))
   (import "host" "beep_thread_begin" (func $host_beep_thread_begin (param i32 i32 i32 i32 i32) (result i32)))
@@ -43,8 +43,22 @@ const body = `(import "host" "memory" (memory 1 1 shared))
 // The production pending-gap observer every transition calls is compiled for
 // real (unarmed); anything else outside the block is an exact-signature trap,
 // with production declarations for the globals/regions it names.
-const source = body + complete(body, { real: ['$pending_gap', '$pending_gap_at'] });
-const compiled = compileClosure({ source, vfs: new Map() }, { tailCalls: true });
+// Keep the one-page fixture isolated: supply real production declarations
+// above its token arena, rather than using complete()'s larger default map.
+const supplyOptions = { regionTop: 65536, regionFloor: 0x2110 };
+const support = complete(body, { real: ['$pending_gap', '$pending_gap_at'], supplyOptions });
+const source = body + support;
+const tailCalls = !process.argv.includes('--compat');
+// Setup controls must fail before any callback assertion can run.
+assert.throws(() => complete(body, { real: ['$pending_gap', '$pending_gap_at'],
+  supplyOptions: { ...supplyOptions, regionFloor: supplyOptions.regionTop } }), /fixture region .* does not fit/);
+const tooSmall = compileClosure({ source: source.replace('(memory 1 1 shared)', '(memory 0 1 shared)'),
+  vfs: new Map() }, { tailCalls });
+assert(!tooSmall.success && /past the .*initial memory/.test(tooSmall.error), tooSmall.error);
+const helper = form(support, support.indexOf('(func $pending_gap_at '));
+const missing = compileClosure({ source: body + support.replace(helper, ''), vfs: new Map() }, { tailCalls });
+assert(!missing.success && /Unknown function '\$pending_gap_at' called in \$pending_gap:/.test(missing.error), missing.error);
+const compiled = compileClosure({ source, vfs: new Map() }, { tailCalls });
 assert(compiled.success, compiled.error);
 const mod = new WebAssembly.Module(compiled.wasmBinary);
 const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });

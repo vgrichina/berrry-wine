@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/ne-guest-bridge.js",
+      "name": "host-file",
+      "baseSHA256": "794d03ac69f8f10c1954e2fc62af931f5ba93586b5b032b43bc392d41888461a",
+      "sha256": "f7a38b9cad9d5dc453412056639534fb967d2cbb7a3daaf07629e6e45e7f48e5",
+      "reason": "10172 lifetime review: the source wrapper exists only during synchronous NE closure preparation and records whether the requested companion bytes were actually resident. It neither executes a callback nor acquires a guest frame, module handle, connection, or execution lease. A missing dependency after observing the companion now propagates the original typed load failure; the exact parked native request, return EIP/ESP, registers, selectors, and untouched QT/FT relay remain owned by the existing caller. Existing finally cleanup still releases only acquired pair/handle resources; this path has acquired neither. The Worker async path retains its existing checked request serial/token and resolves copied source bytes before calling the same synchronous service; no new await or retained JS ownership is added. A genuinely absent root keeps the existing compatibility settlement, while malformed/unsupported/cancelled lookup failures retain their prior handling. Authored public PE/NE tests cover synchronous and asynchronous missing-leaf failure with full architectural-state/token/no-publication guards, plus successful native pairing and retirement. General invocation ownership remains pending."
+    }
+  ]
+}

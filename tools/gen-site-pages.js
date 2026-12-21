@@ -30,6 +30,8 @@ const SITE = 'https://berrry.wine';
 const SITE_NAME = 'Berrry Wine';
 const AUTHOR = 'Vladimir Grichina';
 const REPO = 'https://github.com/vgrichina/berrry-wine';
+// General Berrry contact, also the address for rights holders (sources.html#rights).
+const CONTACT = 'support@berrry.app';
 const OG_IMAGE = `${SITE}/icons/og-image.png`;
 // Pinned: a diagram that rendered under one mermaid parser should keep
 // rendering, and a floating "latest" has broken flowchart syntax before.
@@ -264,7 +266,9 @@ ${body}
     <footer>
       <a href="${SITE}/">Run Windows 98 apps in your browser</a> ·
       <a href="${REPO}">Source on GitHub</a> ·
-      <a href="${REPO}/blob/main/${esc(sourceRel)}">Edit this page</a>${dates.modified ? ` · Updated ${dates.modified}` : ''}
+      <a href="${REPO}/blob/main/${esc(sourceRel)}">Edit this page</a> ·
+      <a href="${SITE}/sources.html#rights">Rights holders</a> ·
+      <a href="mailto:${CONTACT}">Contact</a>${dates.modified ? ` · Updated ${dates.modified}` : ''}
     </footer>
   </div>
 </body>

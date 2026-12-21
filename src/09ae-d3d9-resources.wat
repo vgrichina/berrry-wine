@@ -1353,8 +1353,8 @@
   (func $d3d9_resource_free (param $obj i32)
     (local $wa i32) (local $stage i32)
     (local.set $wa (call $g2w (local.get $obj)))
-    (if (i32.or (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 3))
-      (i32.eq (i32.load offset=12 (local.get $wa)) (i32.const 5))) (then
+    (if (i32.and (i32.ge_u (i32.load offset=12 (local.get $wa)) (i32.const 3))
+      (i32.le_u (i32.load offset=12 (local.get $wa)) (i32.const 5))) (then
       (if (i32.load offset=56 (local.get $wa)) (then
         (call $d9r_forget_texture (local.get $wa))))
       (call $d9g_tex_forget (local.get $wa))))
@@ -1946,9 +1946,11 @@
       (return (i32.shr_u (i32.add (local.get $height) (i32.const 3)) (i32.const 2)))))
     (local.get $height))
 
-  (func $d3d9_texture_create_kind (param $device i32) (param $width i32) (param $height i32)
-    (param $levels i32) (param $usage i32) (param $format i32) (param $pool i32) (param $out i32) (param $kind i32)
-    (local $count i32) (local $faces i32) (local $vtbl i32) (local $state i32)
+  (func $d3d9_texture_create_kind (param $device i32) (param $width i32) (param $height i32) (param $levels i32) (param $usage i32) (param $format i32) (param $pool i32) (param $out i32) (param $kind i32)
+  (call $d3d9_texture_create_dims (local.get $device) (local.get $width) (local.get $height) (local.get $levels) (local.get $usage) (local.get $format) (local.get $pool) (local.get $out) (local.get $kind) (i32.const 1)))
+(func $d3d9_texture_create_dims (param $device i32) (param $width i32) (param $height i32)
+    (param $levels i32) (param $usage i32) (param $format i32) (param $pool i32) (param $out i32) (param $kind i32) (param $depth i32)
+    (local $z i32) (local $count i32) (local $faces i32) (local $vtbl i32) (local $state i32)
     (local $w i32) (local $h i32) (local $max i32) (local $bytes i32)
     (local $obj i32) (local $wa i32) (local $mip i32) (local $i i32) (local $offset i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
@@ -1958,6 +1960,10 @@
     (if (i32.or (i32.eqz (local.get $width)) (i32.eqz (local.get $height))) (then (return)))
     (if (i32.or (i32.gt_u (local.get $width) (i32.const 2048))
                 (i32.gt_u (local.get $height) (i32.const 2048))) (then (return)))
+    (if (i32.eq (local.get $kind) (i32.const 4)) (then
+      (if (i32.or (i32.eqz (local.get $depth)) (i32.gt_u (local.get $depth) (i32.const 256))) (then (return)))
+      (if (i32.or (i32.gt_u (local.get $width) (i32.const 256)) (i32.gt_u (local.get $height) (i32.const 256))) (then (return)))
+      (if (i32.and (local.get $usage) (i32.const -513)) (then (return)))))
     ;; Pitch/lock storage stays raw for every uncompressed format; the texel
     ;; width is what varies, and $d3d9_texture_texel_bytes owns it.
     (if (i32.eqz (call $d3d9_texture_format_supported (local.get $format))) (then (return)))
@@ -1973,12 +1979,13 @@
       (if (i32.ne (local.get $usage) (i32.const 1)) (then (return)))
       (local.set $format (call $d3d9_render_target_texture_format (local.get $format)))
       (if (i32.eqz (local.get $format)) (then (return)))))
-    (local.set $w (local.get $width)) (local.set $h (local.get $height))
+    (local.set $w (local.get $width)) (local.set $h (local.get $height)) (local.set $z (local.get $depth))
     (local.set $max (i32.const 1))
     (block $counted (loop $count
-      (br_if $counted (i32.eq (i32.or (local.get $w) (local.get $h)) (i32.const 1)))
+      (br_if $counted (i32.eq (i32.or (local.get $z) (i32.or (local.get $w) (local.get $h))) (i32.const 1)))
       (local.set $w (select (i32.shr_u (local.get $w) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $w) (i32.const 1))))
       (local.set $h (select (i32.shr_u (local.get $h) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $h) (i32.const 1))))
+(local.set $z (select (i32.shr_u (local.get $z) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $z) (i32.const 1))))
       (local.set $max (i32.add (local.get $max) (i32.const 1))) (br $count)))
     (if (i32.eqz (local.get $levels)) (then (local.set $levels (local.get $max))))
     (if (i32.gt_u (local.get $levels) (local.get $max)) (then (return)))
@@ -1988,14 +1995,15 @@
     (if (i32.and (local.get $usage) (i32.const 1)) (then
       (local.set $offset (i32.add (local.get $offset) (i32.mul (local.get $count) (i32.const 80))))))
     (local.set $bytes (local.get $offset))
-    (local.set $w (local.get $width)) (local.set $h (local.get $height))
+    (local.set $w (local.get $width)) (local.set $h (local.get $height)) (local.set $z (local.get $depth))
     (local.set $i (i32.const 0))
     (loop $size
-      (local.set $bytes (i32.add (local.get $bytes) (i32.mul (local.get $faces)
+      (local.set $bytes (i32.add (local.get $bytes) (i32.mul (i32.mul (local.get $faces) (local.get $z))
         (i32.mul (call $d3d9_texture_pitch (local.get $w) (local.get $format))
           (call $d3d9_texture_rows (local.get $h) (local.get $format))))))
       (local.set $w (select (i32.shr_u (local.get $w) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $w) (i32.const 1))))
       (local.set $h (select (i32.shr_u (local.get $h) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $h) (i32.const 1))))
+(local.set $z (select (i32.shr_u (local.get $z) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $z) (i32.const 1))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $size (i32.lt_u (local.get $i) (local.get $levels))))
     (local.set $obj (call $heap_alloc (local.get $bytes)))
@@ -2007,6 +2015,10 @@
     (local.set $state (i32.add (call $d3d9_program_state (local.get $device)) (i32.const 25596)))
     (call $gs32 (local.get $state) (i32.add (call $gl32 (local.get $state)) (i32.const 1)))
     (local.set $vtbl (global.get $DX_VTBL_D3DTEX9))
+    (if (i32.eq (local.get $kind) (i32.const 4)) (then
+      (if (i32.eqz (global.get $d3d9_volume_vtbl)) (then
+        (global.set $d3d9_volume_vtbl (call $init_com_vtable (global.get $API_ID_IDirect3DVolumeTexture9_BASE) (i32.const 22)))))
+      (local.set $vtbl (global.get $d3d9_volume_vtbl))))
     (if (i32.eq (local.get $kind) (i32.const 5)) (then
       (local.set $state (call $d3d9_program_state (local.get $device)))
       (local.set $vtbl (call $gl32 (i32.add (local.get $state) (i32.const 21724))))
@@ -2018,13 +2030,14 @@
     (i32.store offset=8 (local.get $wa) (local.get $device))
     (i32.store offset=12 (local.get $wa) (local.get $kind))
     (i32.store offset=16 (local.get $wa) (local.get $bytes))
+    (i32.store offset=60 (local.get $wa) (local.get $depth))
     (i32.store offset=24 (local.get $wa) (local.get $width))
     (i32.store offset=28 (local.get $wa) (local.get $height))
     (i32.store offset=32 (local.get $wa) (local.get $levels))
     (i32.store offset=36 (local.get $wa) (local.get $format))
     (i32.store offset=40 (local.get $wa) (local.get $usage))
     (i32.store offset=44 (local.get $wa) (local.get $pool))
-    (local.set $w (local.get $width)) (local.set $h (local.get $height))
+    (local.set $w (local.get $width)) (local.set $h (local.get $height)) (local.set $z (local.get $depth))
     (local.set $i (i32.const 0))
     (loop $init
       (local.set $mip (i32.add (local.get $wa) (i32.add (i32.const 64) (i32.mul (local.get $i) (i32.const 32)))))
@@ -2033,14 +2046,16 @@
       (i32.store offset=8 (local.get $mip) (call $d3d9_texture_pitch (local.get $w) (local.get $format)))
       (local.set $bytes (i32.mul (i32.load offset=8 (local.get $mip))
         (call $d3d9_texture_rows (local.get $h) (local.get $format))))
+      (local.set $bytes (i32.mul (local.get $bytes) (local.get $z)))
       (i32.store offset=12 (local.get $mip) (local.get $bytes))
       (i32.store offset=16 (local.get $mip) (i32.add (local.get $obj) (local.get $offset)))
       (local.set $offset (i32.add (local.get $offset) (local.get $bytes)))
       (local.set $w (select (i32.shr_u (local.get $w) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $w) (i32.const 1))))
       (local.set $h (select (i32.shr_u (local.get $h) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $h) (i32.const 1))))
+(local.set $z (select (i32.shr_u (local.get $z) (i32.const 1)) (i32.const 1) (i32.gt_u (local.get $z) (i32.const 1))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (if (i32.eqz (i32.rem_u (local.get $i) (local.get $levels))) (then
-        (local.set $w (local.get $width)) (local.set $h (local.get $height))))
+        (local.set $w (local.get $width)) (local.set $h (local.get $height)) (local.set $z (local.get $depth))))
       (br_if $init (i32.lt_u (local.get $i) (local.get $count))))
     (if (i32.and (local.get $usage) (i32.const 1)) (then
       (if (i32.eqz (call $d3d9_texture_colors_init (local.get $obj) (local.get $count))) (then
@@ -2055,7 +2070,7 @@
     (if (i32.eqz (local.get $texture)) (then (return (i32.const 0))))
     (local.set $wa (call $g2w (local.get $texture)))
     (local.set $kind (i32.load offset=12 (local.get $wa)))
-    (if (i32.and (i32.ne (local.get $kind) (i32.const 3)) (i32.ne (local.get $kind) (i32.const 5))) (then (return (i32.const 0))))
+    (if (i32.or (i32.lt_u (local.get $kind) (i32.const 3)) (i32.gt_u (local.get $kind) (i32.const 5))) (then (return (i32.const 0))))
     (local.set $count (i32.mul (i32.load offset=32 (local.get $wa))
       (select (i32.const 6) (i32.const 1) (i32.eq (local.get $kind) (i32.const 5)))))
     (if (i32.ge_u (local.get $level) (local.get $count)) (then (return (i32.const 0))))

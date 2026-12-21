@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "5e27b9f3b9cd96fecfe924ed4dee45fbc3eb48c2cca918ac0a24d8b14bf8a6ec",
+      "sha256": "934dbe7337611725c36e76768bba8aa9b54e27325d8f5484b0c1d92abf9ee9c4",
+      "reason": "requiresWebGL2: launchAppInner returns before any file load, guest or Worker is created when an app marked requiresWebGL2 has no WebGL2 context and no renderer was chosen on purpose, and shows the existing notice banner. The probe canvas's context is released at once. No callbacks, retained guest context, invocation ownership, clock or lifetime change."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "929fdb1cfcdf3b863a4fa10b176ed0f0179d2287438e8fa4e35e7b3f2de420ec",
+      "sha256": "f278ecbb75dfa8ef3ad5f1ca4247ccbe697ebb81160e18d6bf58198c7eff4c10",
+      "reason": "braid_demo gains requiresWebGL2: true, a static launch-requirement flag read by lib/browser-shell.js before the launch starts. Data only; no callbacks, retained guest context, invocation ownership, clock or lifetime change."
+    }
+  ]
+}

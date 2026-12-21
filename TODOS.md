@@ -1,3 +1,63 @@
+# PRIORITIES — read this first (owner, 2026-12-20)
+
+Work top to bottom. Take a lower row only when all higher rows are done, owned by a worker, or blocked here.
+This list replaces all older priority notes in this file. Keep it under 60
+lines and update it in place; progress logs go to `docs/re-notes/`, not here.
+
+**P0 — land the work.** Build and commit every day.
+- [ ] Full locked build, then commit and push the 69 modified files waiting
+      since 2026-12-20 05:35 UTC, in reviewed pieces by explicit path. Put
+      anything that fails its tests on the board instead of committing it.
+- 14 original modified files remain blocked: [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md).
+  Reviewed pieces are pushed; keep owner-stopped/review-held work closed.
+- Keep at least 8 GB of disk free. `ops/work-watchdog.js` must be running: it
+  cleans `scratch/runs` daily. If it is dead, restart it. Do not spend workers
+  on recovering disk by hand.
+
+**P1 — Tier A games, up to release-ready.** Done = gameplay in a fresh run on
+current main, sound, input and normal Quit work, consistently over 30 fps in
+busy scenes (or the game's own cap), and a perf-suite entry.
+- Already public, so regressions come first: Diablo demo, Heroes III demo,
+  Caesar III demo, Elasto Mania.
+- Fixed-work entries are blocked by [recorder overhead](docs/re-notes/caesar3-performance-20261220.md); Caesar III residual timing needs a [real Windows comparison](docs/re-notes/caesar3-render-pacing-20261220.md).
+- Release next: Diablo II demo. The laptop session prepares the release;
+  Boat takes only the tasks it hands over.
+- Then not yet public, easiest first:
+  - [ ] Spelunky Classic, then Classic HD. Full speed is 30 game steps/s;
+        slower runs play in slow motion. [Normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
+        name the top costs; hardware 30-step/s needs a GPU host, and [software COPY](docs/re-notes/spelunky-classic-software-copy-20261220.md) needs accepted fixed-work replay.
+        The closed CopyRecord fold attempt (CPU7992) stays closed.
+  - [ ] Cave Story
+  - [ ] Captain Claw demo ([optimized normal Quit fixed](docs/re-notes/claw-optimized-quit-cause-20261220.md); busy-scene performance and perf-suite entry open)
+  - [ ] Little Fighter 2
+  - [ ] MDK2 demo ([grenade/audio/Quit route](docs/re-notes/mdk2-grenade-fresh-20261220.md) observed; title-reload allocation failure and perf open)
+  - [ ] Baldur's Gate: Chapters I-II, then BG II demo
+  - [ ] Civilization II (Win16 and MGE)
+  - [ ] Disciples II demo ([scoped combat/audio/Quit](docs/re-notes/disciples2-current-battle-quit-20261220.md) observed; whole-route review and perf open)
+  - [ ] UT demo
+  - [ ] Deus Ex demo (too slow in busy scenes)
+  - [ ] Arcanum demo (blocked: protected shared heap)
+- [ ] Tier A regression sweep: `COORD-TIER-A-UOP-REGRESSION-20261214`
+- [ ] Tier A perf snapshots: `COORD-PERF-SUITE-TIER-A-20261214`
+
+**P2 — shared emulator fixes that unblock a named Tier A game.** Example:
+protected shared heap for Arcanum. Name the game in the task.
+
+**P3 — Tier B**, only while no P0-P2 task is ready: AoE I/II, Warcraft III,
+Red Alert, Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
+Commandos, Pharaoh, Myth, Half-Life Uplink, Quake III, Thief II, System Shock 2,
+Tomb Raider II/III, Homeworld, Unreal, Fallout, Icewind Dale, Worms 2, GTA 2, Zuma.
+
+- [ ] Braid demo (`braid_demo`): laptop owns the game and D3D9 volume textures
+      (owner, 2026-12-20). Boat must not start either; announce before editing
+      the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
+
+**P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
+1995-2002 demos. No retail games.
+
+**Not now:** Win16 edge cases (signed coordinates and similar) that no P1-P3
+game hits, new registry entries for old games, more evidence for closed runs.
+
 <!-- Coordinator restart update 2026-11-17 01:16 UTC -->
 All four Nov16 recorded launchers are absent and a fresh `/proc` scan found no matching actual Codex worker children. Their launcher `result.json`/`final.txt` are missing; interruption, exit status and clean joins remain UNKNOWN. Retained run-level evidence is preserved, including Boids' published `a606dab54` repair and blocked-original report. No old endpoint is resumed. Owner Telegram207/208 asked for screenshots: root personally viewed the retained Nov16 Disciples New Quest menu and delivered photo2908/replies2909 and2910, explicitly dated and limited to menu rendering. No new Neverhood gameplay image or map action is claimed.
 
@@ -3619,3 +3679,40 @@ Sims native FT relay implementedfc63bbcba/reporte22961803 reviewed (2026-11-15):
 Q3 latency preparedWIP/main sharedbuild repaired (2026-11-15): worker518299 stopped before native/Chrome/original/publication on two stale restoredforeign callbackcensus host-file hashes; root read report/result, verified92artifactSHA19actualwaits-bothEOF18absentPIDs-groups.15offline57focused/helper passed fixtureonly, originalauthorizationunused/old808closed/causeUNKNOWN. Fresh621865 continues releasedtool/test/doc through realqualification and conditionaloriginal after TIM534423->Sims611375. Root personally reproduced census failure and refreshed ONLY ne-guest-bridge/ne-lifecycle SHA fields in WORKING foreigncensus; inverse comparison proves allothermetadata byteexact,299runtime sourcepinsUNCHANGED. Focusedcensus448PASS/fullunmodifiedflockbuild0 with actualchildwaitEOF/PIDabsent; correctedforeignmetadata staysUNCOMMITTED so cleanHEAD not broken/no foreignruntimeadoption or qualification claim. Sharedmodule62605b622263d906f23f8f792ce4172e5086136bd76d5b0b7fde72727c562b78/2217109B; run20261115-shared-census-hash-repair. Explicitrepairrelease07:51:51 allowsTIMcurrentqualification next; queuednotify not assumedACK. Current3 active, no originalreplay/deadlinewaiver.
 
 QuakeIII capture diagnostics `ffc5780db` reviewed45 SHA references and3 full fixture screenshots;93 recorded actual waits/277 absent PIDs-groups. No capture fix qualified or original consumed. Eager fixture ownership differs from unverified original path: fresh `quake3-native-window-capture-ownership-20261115` must qualify genuine native registered window/canonical surface/exports before capture conclusions or conditional original. Heavy order Sims1309984 -> Neverhood1344998 -> newQ3 1438352.
+
+## Coordinator handoff — 2026-12-14 (laptop session, owner asked: "outsource to boat")
+
+Context: this week the laptop session landed µop tier changes on main: §50 eviction strike rule, §51 inline TLB/ICHK + per-app `uopGate` (lib/apps.js, ut2003_demo + deus_ex_demo), §52 CHKF fused budget branches, §54 msvcr70 qsort as WAT (`--no-uop-qsort` turns it off), plus the toyvm cold-head gate. Design notes: docs/uop-tier-design.md §50-§54. Tier A/B = the game tiers above. Long routes go through tools/ctl.js (`--control --frozen`), not blind --input scripts.
+
+- [ ] Tier A regression sweep after the µop §50-§54 changes
+  id: COORD-TIER-A-UOP-REGRESSION-20261214
+  For every Tier A game: fresh run on current main to the same gameplay point as its last accepted run; compare frames and reach-gameplay against that run. Any difference: bisect with the per-lever flags (`--no-uop-qsort`, `--uop-opt2=0`, `--uop-evict-strikes=0`, remove the app's `uopGate`) and report the lever. One result.json per game, then a summary table (game, last accepted run, today, same/different, lever).
+
+  UT348 progress 2026-12-16 (6908/6924): D3D and GL SOFTWARE END1200 both byte-identical to their respective accepted frames (zero changed pixels); SOFTWARE580+620/600+600 and separately fresh NULL600+600 snapshot A/C/R PASS. Original NULL600..1200 WARP FULL/source/counts/START passed but strict complete512MiB raw MARK1200 failed on both routes. 6924 D3D diagnostic finds sole late clock byte01/native00 with all4 raw globals equal; GL full diagnosis was withdrawn and the proposed actual-cause old-RED fixture failed from borrowed replay views changed by END. No source repair, guest-regression verdict or lever bisection is earned; [bounded negative](docs/re-notes/ut348-recorder-contract-6924-20261216.md), parent sweep OPEN.
+
+- [ ] Perf-suite snapshots for Tier A games
+  id: COORD-PERF-SUITE-TIER-A-20261214
+  Per the perf-suite goal: for each Tier A game at gameplay, scratch/perf-suite/<appId>/ with a .wasnap (proved by tools/snapshot-verify.js), a WARP window and recipe.json, so µop A/Bs can cover more than UT2003/Deus Ex/Unreal/GTA III/StarCraft/Spelunky/Caesar III/H3. Snapshot files stay on the box; commit recipe.json + a README line listing what exists.
+
+  Diablo progress 2026-12-16 (6932): fresh maintained normal/cancel/missing-scanner custody controls PASS12 actual Worker exits/one awaited termination join; two discovered unit checks and Node24 flock build PASS. First authored512MiB/all-instance raw-global observer failed BEFORE START with undefined.value; its4 scanner Workers have0 observed exits/joins. STOP, no repair/retry/original/snapshot/WARP/corpus or CPU/FPS claim. [Bounded negative](docs/re-notes/diablo-branch-clock-6932-20261216.md); batch-clock6276 retained, old6288 UNKNOWN closed, parent OPEN.
+
+  UT348 progress 2026-12-16 (6908/6924): two byte-identical SOFTWARE frame rows and both fresh snapshot routes are retained, but D3D/GL original NULL600..1200 captures remain UNQUALIFIED at strict raw MARK1200 despite original FULL/source/counts/START success. 6924 decoded late clock-byte MEM00 on both routes and found the sole D3D byte mismatch; its small regression failed for an observer-view reason, and queued GL full diagnosis was withdrawn before admission. No second candidate, recorder change, fresh repair qualification, baseline registration or qualified recipe; [negative recovery](docs/perf/recipes/ut348_demo/recorder-contract-6924/README.md), parent corpus OPEN.
+
+- [ ] uopGate sweep: which other games gain from the per-app gate
+  id: COORD-UOPGATE-SWEEP-20261214
+  §51 added a per-app `uopGate {age:524288, arenaMb:12}`: UT2003 -5.16%, Deus Ex -2.71% from boot; Unreal SE, GTA III, StarCraft lose. Measure it for every game with a perf-suite snapshot: instructions:u under `node --predictable`, shared snapshot + --snapshot-retranslate, 3 interleaved reps + null arm, on a quiet bench box (not this box). Add `uopGate` to lib/apps.js only for exact clear wins; record losses in uop-tier-design §51.
+
+  UT348 progress 2026-12-16 (6908/6924): D3D and GL accepted-frame rows are byte-identical and snapshot verification passed, while both original NULL600..1200 WARP strict raw MARK1200 gates failed. The baseline prerequisite still admits no uopGate A/B, instructions:u or PMU/quiet box, performance gain or app-policy change. [6924](docs/re-notes/ut348-recorder-contract-6924-20261216.md) stopped on a wrong-cause regression prerequisite with no repair or qualified corpus; parent gate sweep OPEN.
+
+  Diablo progress 2026-12-17 (6940), COORD-PERF-SUITE-TIER-A-20261214: tested actual-export observer repair and six real scanner lifecycle paths PASS; Node24 flock build and full512 authored START/original MARK/actual END/FULL/GHASH/raw FP PASS. Genuinely fresh branch-clock town snapshot verified at3100 through3280, healthy walking PNG retained. Single capture closed before recorder creation: unchanged wrapper leaves1852 immutable globals unexported (7003 total/5151 mutable), so all-global guard refuses; NO active WARP or Tier-A qualification, no closed original retry. [Repair and causal blocker](docs/re-notes/diablo-observer-fix-6940-20261217.md); 6276/6288/6932 preserved, old6288 sender UNKNOWN, parent OPEN. This update remains unstaged; isolated patch is in scratch/runs/diablo-observer-fix-20261217T6940/todos-own.patch.
+
+  Diablo progress 2026-12-17 (6952), COORD-PERF-SUITE-TIER-A-20261214: maintained read-only actual immutable-global observation PASS; legacy WASNAP restore without META edits, all7003 cells and discovered authored full512/endpoints/FULL/GHASH/raw FP/lifecycle controls PASS. Fresh same-route branch-clock3100..3280 original plus strict FULL/GHASH qualifies with complete512MiB/all7003 raw globals in3actual instances at START/original MARK/actual END, native HOST/API/GPS/PNG/fixed work and8actual Worker exits/4awaited termination joins/BOTH_EOF/noLeaks. [Earned recipe](docs/perf/recipes/diablo_demo/branch-clock-6952/README.md); current canonicala54+exact tested observation patch, later-mainfbf3 focused/Node24 flock build PASS (output-only recording-journal coverage repaired). Historical6276/6288/6932/6940 unchanged, old6288 sender UNKNOWN; no timing/A-B/gate/default claim. Diablo branch complete; other parent-game work remains open. This isolated paragraph stays unstaged; patch in scratch/runs/diablo-global-observation-20261217T6952/todos-own.patch.
+
+DIABLO-UOPGATE6976 (2026-12-17): original6952 canonical module/importer/full512/all7003x3 strict replay prerequisites PASS; one original-snapshot retranslate+branch-clock default/null/gate comparison completed with actual Worker joins/BOTH_EOF and original180/1432 work. Default/null raw exact; gate UNQUALIFIED (1,084,446 END bytes/150 instance-global values/11 unclassified names, including raw lazy flags/callers). No PMU/box/adoption; docs/re-notes/diablo-uopgate-6976-20261217.md and earned recipe followUp6976 retain exact limits. Own isolated append only; prior foreign paragraphs preserved and left unstaged.
+
+BG-CHAPTERS-TIER-A7000 (2026-12-17): all55 registered files653010356B rehashed before/after, canonical current-main compiled; sole branch-clock original closed at manual-creation3488 on own unchanged240s review deadline, before gameplay/snapshot/WARP. Game0/BOTH_EOF,4Worker exits+4awaited joins, controller1/noLeak; no stale endpoint retry, emulator defect or game-regression verdict. Exact2340 baseline14selected artifacts absent and historical service5000 clock differs: comparisonUNKNOWN, no substitution/reconstruction. [Preparation blocker](docs/re-notes/baldurs-gate-chapters-tier-a-7000-20261217.md); maintained preparation schemaPASS/measurementREFUSED, parent corpus/regression remainOPEN. Own isolated TODO append stays unstaged; patch retained in scratch/runs/bg-chapters-tier-a-20261217T7000/todos-own.patch.
+
+BG-CONTROLLER-CORPUS7052 (2026-12-17): demonstrated run-local cadence repair before one fresh Chapters I-II branch-clock boot;30exclusive requests/246actual ctl exits within unchanged240s review guard, ordinary Candlekeep route/six reviewed balanced walking legs/normal Quit PASS. Snapshot11349 and continuation12069 verify with complete512MiB/all7003raw globals in5actual instances,12actual Worker exits/12awaited joins. Corrected strict all-sync recorder closed on unchanged finite bound before qualified MARK/actualEND/FULL/GHASH, native HOST/API/GPS/PNG/fixed work and >=8000actualguestms/authenticDD acceptance; no WARP/corpus qualification or regression/performance claim. [Controller and exact preparation blocker](docs/re-notes/baldurs-gate-controller-corpus-7052-20261217.md); game-preparation schemaPASS/measurementREFUSED.7000 bytes/endpoints preserved;14exact2340 originals remain absent, comparisonUNKNOWN; no stale contact/old-original retry/guard lowering/optimization. Parent corpus/regression OPEN. Own isolated TODO append stays unstaged; patch in scratch/runs/bg-controller-corpus-20261217T7052/todos-own.patch.
+
+
+CPU6984 (2026-12-17): one post-hot-bump CopyRecord continuation has positive natural caller and original Classic seam coverage, scoped lifetime/write/target review, full-state controls, forced V8/SM native captures and exact-candidate Node24 flock build PASS, but remains UNAPPLIED/CPU-UNQUALIFIED. HD native verification hit unchanged1700000000B disk guard; closed SIGTERM/BOTH_EOF/noLeaks, partial outputs not accepted. No fresh WARP/FP99/every-crossing pair, actual measured Node tiers, quiet instructions:u, CPU gain or HD<=1% result. Classic remains game-preparation; HD absent. Recovery and complete missing gates: scratch/runs/spelunky-cpu-20261217T6984/RECOVERY.md. No box created.

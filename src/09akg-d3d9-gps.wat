@@ -1302,7 +1302,8 @@
         (i32.shl (call $d9g_addr (call $d9g_samp (local.get $stage) (i32.const 8))) (i32.const 8)))
       (i32.or (i32.shl (call $d9g_filter (call $d9g_samp (local.get $stage) (i32.const 24))) (i32.const 16))
         (i32.shl (call $d9g_filter (call $d9g_samp (local.get $stage) (i32.const 20))) (i32.const 24)))))
-    (local.set $k1 (i32.or (i32.or (local.get $mip) (i32.shl (local.get $max) (i32.const 8))) (i32.const 0x80000000)))
+    (local.set $k1 (i32.or (i32.or (local.get $mip) (i32.shl (local.get $max) (i32.const 8)))
+      (i32.or (i32.const 0x80000000) (i32.shl (call $d9g_addr (call $d9g_samp (local.get $stage) (i32.const 12))) (i32.const 16)))))
     (local.set $k2 (call $d9g_samp (local.get $stage) (i32.const 32)))
     (local.set $k3 (call $d9g_rgba (call $d9g_samp (local.get $stage) (i32.const 16))))
     (loop $scan
@@ -1320,7 +1321,7 @@
     (store.field GpsSampler min (local.get $p) (i32.and (i32.shr_u (local.get $k0) (i32.const 16)) (i32.const 255)))
     (store.field GpsSampler mag (local.get $p) (i32.shr_u (local.get $k0) (i32.const 24)))
     (store.field GpsSampler mip (local.get $p) (local.get $mip))
-    (store.field GpsSampler address_w (local.get $p) (i32.const 0))
+    (store.field GpsSampler address_w (local.get $p) (i32.and (i32.shr_u (local.get $k1) (i32.const 16)) (i32.const 255)))
     (store.field GpsSampler max_level (local.get $p) (local.get $max))
     (store.field GpsSampler max_aniso (local.get $p) (i32.const 0))
     (store.field GpsSampler lod_bias (local.get $p) (f32.reinterpret_i32 (local.get $k2)))
@@ -1379,10 +1380,11 @@
     (local $t i32) (local $levels i32) (local $fmt i32) (local $w i32) (local $hgt i32)
     (local $base i32) (local $i i32) (local $e i32) (local $slot i32) (local $id i32) (local $l i32)
     (local $mip i32) (local $fresh i32) (local $pal i32) (local $pver i32)
-    (local $cube i32) (local $faces i32) (local $f i32) (local $n i32) (local $idx i32) ;; d9cpu
+    (local $cube i32) (local $volume i32) (local $faces i32) (local $f i32) (local $n i32) (local $idx i32) ;; d9cpu
     (local.set $t (call $g2w (call $d9g_tex_ptr (local.get $stage))))
     (local.set $cube (i32.eq (i32.load offset=12 (local.get $t)) (i32.const 5)))
-    (if (i32.and (i32.ne (i32.load offset=12 (local.get $t)) (i32.const 3)) (i32.eqz (local.get $cube)))
+    (local.set $volume (i32.eq (i32.load offset=12 (local.get $t)) (i32.const 4)))
+    (if (i32.and (i32.ne (i32.load offset=12 (local.get $t)) (i32.const 3)) (i32.eqz (i32.or (local.get $cube) (local.get $volume))))
       (then (return (i32.const -10))))
     (local.set $faces (select (i32.const 6) (i32.const 1) (local.get $cube)))
     (local.set $levels (i32.load offset=32 (local.get $t)))
@@ -1457,8 +1459,9 @@
       (call $d9g_stat (i32.const 91) (i32.const 1))
       (local.set $id (call $d9g_id))
       (call $gps_create (global.get $d9g_h) (local.get $id)
-        (select (global.get $GPS_KIND_CUBE) (global.get $GPS_KIND_TEX2D) (local.get $cube))
-        (global.get $GPS_FMT_A8B8G8R8) (local.get $levels) (local.get $w) (local.get $hgt) (i32.const 0))
+        (select (global.get $GPS_KIND_VOLUME) (select (global.get $GPS_KIND_CUBE) (global.get $GPS_KIND_TEX2D) (local.get $cube)) (local.get $volume))
+        (global.get $GPS_FMT_A8B8G8R8) (local.get $levels) (local.get $w) (local.get $hgt)
+        (select (i32.load offset=60 (local.get $t)) (i32.const 0) (local.get $volume)))
       (i32.store (local.get $slot) (local.get $t))
       (i32.store offset=4 (local.get $slot) (local.get $id))
       (i32.store offset=8 (local.get $slot) (local.get $w))
@@ -1497,7 +1500,9 @@
         ;; uploads. Store seq+1 so a zero-content level still counts as sent.
         (if (i32.or (local.get $fresh) (i32.ne (i32.load (local.get $e)) (i32.add (i32.load offset=28 (local.get $mip)) (i32.const 1))))
           (then
-            (if (i32.eqz (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f) (local.get $pal)))
+            (if (i32.eqz (if (result i32) (local.get $volume)
+              (then (call $d9g_volume_upload (local.get $id) (local.get $t) (local.get $l) (local.get $pal)))
+              (else (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f) (local.get $pal)))))
               (then
                 (i32.store (local.get $slot) (i32.const 0))
                 (call $d9g_release (local.get $id))

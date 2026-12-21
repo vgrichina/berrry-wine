@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "7a8f870de78842ebccba4042a80e3be6a75ed09b106220bdaff83f07e1d4b195",
+      "sha256": "3ad2c2ee20e0ffc8da29770687aa468c6f7688a429430348e59898b1e56db729",
+      "reason": "WINROIDSREG10636, 2026-12-20: reviewed only minimal localOnly Stephen Baxter WinRoids original1.0 1993 shareware descriptor after actual DXBALLREG10628 predecessor. Complete original WINROIDS.EXE/HLP, DREAMS.MID, WINROIDS.MID and README.TXT required at exact case in direct-copy C:\\WINROIDS cwd. Whole retained ZIP220445 SHA2564b7f8aa3 and all5 members499934B CRC-length-SHA and original byte equality verified read-only in RAM. Historical README shareware distribution permission and registration request do not imply freeware or source grant; README Windows3.1 requirement differs from distributor listing. Self-contained manifest spec and RAM-default full recovery; future exclusive fresh destination with headroom only. Existing10084 NewGame/options/combined-input consequence and10120 original ExitProcess0 remain historical evidence, superseding old702 failure; no fresh runtime, score/hit, isolated-key or qualification claim. No switches, seeds, OS override, DLL guesses or DESKTOP_APPS. Every inherited descriptor/full manifest/label/review preserved exactly. No callback/hook/ownership/await/process lifetime/retirement change; general ownership remains pending. No census shape or peer review changed."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "2397234c1207e2f88b0a9d14dbf296913419bfa37bf6a4e12ba2707161086ed4",
+      "sha256": "774a0ad39b5c5f0c16983af98e620cd0d1b44a18bfc220159eede1823e47aea3",
+      "reason": "WINRISK10540, 2026-12-20: reviewed only the original Windows Risk 2.11 December 1992 localOnly descriptor after actual released MicroMan 10536 output. Exact uppercase WINRISK.EXE plus required sibling WINRISK.HLP, explicit colocated guest paths and workingDirectory; no guessed DLL, OS version, configuration seed, runtime control or desktop publication. Original freeware label is not a redistribution/source grant. Existing browser-shell app-file required loading, load_pe exeGuestPath and CLI workingDirectory consumption remain unchanged; NE companion policy remains eager. Adds no callback, input hook, process lifetime or close/retirement implementation; existing load/await epochs and ownership checks are preserved. Rome and MicroMan descriptors, inventories, labels and all prior review anchors are unchanged. Self-contained spec checks identity and exact two-file manifest with eleven meaningful fault controls, separately from RAM archive verification. Runtime/startup/gameplay/Help/Quit and dynamic dependencies remain UNKNOWN. General invocation ownership remains pending; no census shape or peer review is changed."
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "0bdde7fcb7e1613e7951809ed3a0caafe7c175ec336fc7e5d675f9775aa435fd",
+      "sha256": "0aca2442661d2940a1078270bab927978a53e08aa42ecfaf51157f9895e43301",
+      "reason": "Reviewed callback-owned incoming-process-send message point 17: preserve exact frame token and wait epoch, nested-frame exclusion, unfinished-only admission, root release fence and idempotent finish. Clear incoming-send flag atomically before clearing the exact current yield; enter/leave existing broker wait in the host driver. Original frame79 WM_TIMER proves unsupported17; local/Worker and authored NE public PeekMessage RED/GREEN cover lifetime, stale owner and nested restore. No new callback invocation authority or nonlocal API enabled."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "0fa5fce877ac6393dc8dfc50fef713d10ee0c69b82f4f8d5b202b5abb7b7a921",
+      "sha256": "ed682bf7eb3c49b7ada3e8ce1ffbfb09dc6ea97b6fea649a78b0b39e1b36dae6",
+      "reason": "Reviewed callback-owned incoming-process-send message point 17: preserve exact frame token and wait epoch, nested-frame exclusion, unfinished-only admission, root release fence and idempotent finish. Clear incoming-send flag atomically before clearing the exact current yield; enter/leave existing broker wait in the host driver. Original frame79 WM_TIMER proves unsupported17; local/Worker and authored NE public PeekMessage RED/GREEN cover lifetime, stale owner and nested restore. No new callback invocation authority or nonlocal API enabled."
+    },
+    {
+      "file": "lib/thread-send-waits.js",
+      "name": "host-file",
+      "baseSHA256": "920cda402339923710990ccc36021ede751171b4e2d1098c815d0d56ded9e24a",
+      "sha256": "6f4003bdc426d46ff9fdaca02b315eb4e9cfbfc9342e8b095e98770c704c15c0",
+      "reason": "Reviewed callback-owned incoming-process-send message point 17: preserve exact frame token and wait epoch, nested-frame exclusion, unfinished-only admission, root release fence and idempotent finish. Clear incoming-send flag atomically before clearing the exact current yield; enter/leave existing broker wait in the host driver. Original frame79 WM_TIMER proves unsupported17; local/Worker and authored NE public PeekMessage RED/GREEN cover lifetime, stale owner and nested restore. No new callback invocation authority or nonlocal API enabled."
+    }
+  ]
+}

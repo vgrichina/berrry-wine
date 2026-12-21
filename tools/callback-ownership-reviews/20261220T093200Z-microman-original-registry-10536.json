@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "400a98506c64557d0dfe156440f120bc5208a463057661ddd84062297432dbf0",
+      "sha256": "2397234c1207e2f88b0a9d14dbf296913419bfa37bf6a4e12ba2707161086ed4",
+      "reason": "MICROREG10536, 2026-12-20: reviewed the actual addition after the released Rome 10396 output. Adds only one localOnly Win16 shareware descriptor: original MICRO1.EXE, eight original companions with exact case/size and explicit colocated guest paths, requiredFiles and workingDirectory. Original README authorizes direct-copy installation; no DLL, OS override, callback, config seed, input hook, launch preference or runtime control is introduced. Maintained browser-shell launches through its existing app-file fetch/required-file path and load_pe with exeGuestPath; CLI consumes the same files/workingDirectory. normalizeLazyFiles keeps NE companions eager for synchronous Win16 reads. Existing load/await epoch, process boot, callback/input ownership and close/retirement behavior are untouched; this data entry adds no lifetime implementation. Rome descriptors, all 33 names, local promotional-slideshow label and its preceding review remain unchanged. The self-contained spec checks original identity, exact nine-file case/size/path closure, single registration and absence of guessed configuration; archive RAM verification is separate and proves no runtime. No deployed desktop entry or working-game claim. General invocation ownership remains pending; no census shape or peer review is changed."
+    }
+  ]
+}

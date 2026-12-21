@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08c-ne-loader.wat",
+      "name": "$load_ne",
+      "baseSHA256": "c3b6926c34ebeecd5353506a2044ea15e4b67ed6da9b24b10ebdd5ac4e3dc757",
+      "sha256": "801e5b0abfc3b759dc5e897e50d36f54d565f62fa03fd806d1fab8b02219fd5f",
+      "reason": "10272: validate NE iterated records before releasing the old process arena or beginning an invocation, then expand segment bytes before relocations. Synchronous bounded memory copies add no guest execution, callback, suspension, retained context, listener or asynchronous work. Relocation records remain at the encoded file extent and use expanded offsets. Existing invocation_process_begin, task startup, arena ownership, selector publication and teardown remain in the same order. Authored task/DLL fixtures cover expansion, relocation beyond the encoded length, zero-fill, 64KB and malformed bounds. General invocation ownership remains pending."
+    }
+  ]
+}

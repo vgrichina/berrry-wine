@@ -5,6 +5,7 @@
   "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
   "_sections": [
     { "title": "Strategy and simulation", "ids": ["heroes3_demo", "caesar3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
+    { "title": "Role-playing", "ids": ["fallout_demo"] },
     { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
     { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo"] },
     { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
@@ -17,6 +18,7 @@
   "_seo_comment": "Search title and description for pages whose desktop name is not what people type (\"nfs 2\", \"diablo 1\"). Search results and link previews only; the H1 keeps the program's name. Description at most 158 characters, or the build stops. Say demo, shareware or trial in one of the two.",
   "_seo": {
     "mcm": { "title": "Play Motocross Madness in your browser: free 1998 trial", "description": "Play Microsoft's original 1998 Motocross Madness trial free in your browser: a stunt quarry, a national race and 16 tricks. Nothing to install." },
+    "fallout_demo": { "title": "Play Fallout in your browser: free 1997 demo", "description": "Play Interplay's original 1997 Fallout demo free in your browser. Explore the desert town of Scrapheap as Max Stone and fight turn-based battles." },
     "caesar3_demo": { "title": "Play Caesar III in your browser | Demo", "description": "Play the original Caesar III demo online. Build a Roman city in Aventine, lay roads, supply water and watch your first settlers move in." },
     "heroes3_demo": { "title": "Play Heroes of Might and Magic III in your browser | Demo", "description": "Play the original Heroes III demo online. Explore Dead and Buried, collect treasure and fight tactical battles over 28 turns. No install needed." },
     "starcraft_shareware": { "title": "Play StarCraft in your browser: free 1998 demo", "description": "Play Blizzard's original StarCraft demo free in your browser: real-time strategy with Terrans, Zerg and Protoss, from the first Terran mission. No install." },
@@ -52,8 +54,12 @@
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
     "mcm": [
-      "Press OK on the video-memory question, type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
+      "Type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
       "Tricks work in the air: hold Z or X and add a direction, for example Z with S for the Superman. Let go before you land."
+    ],
+    "fallout_demo": [
+      "Press N for New Game, then T to Take the ready-made character. Press Enter at the demo notice.",
+      "Click the ground to walk. Right-click to switch to the hand cursor, then click a person to talk. Press I for the inventory."
     ],
     "caesar3_demo": [
       "Choose Start New Game, enter your governor’s name and select Continue. Read the assignment for Aventine, then choose To the City.",
@@ -118,6 +124,7 @@
   "blobby_volley": "Blobby Volley, the freeware volleyball game where two blobs keep a ball off their side of the net, against a friend on the same keyboard or the computer.",
   "winamp": "Winamp 2.91, extracted from its installer. The skinned main window, playlist and equalizer draw through SetWindowRgn, and MP3 playback runs the real in_mp3 decoder on its own thread.",
   "heroes2_demo": "The Heroes of Might and Magic II demo from New World Computing: turn-based fantasy strategy with heroes, towns and tactical battles.",
+  "fallout_demo": "Explore Scrapheap in the original 1997 Fallout demo from Interplay. Play Max Stone in a ruined desert town: talk your way through, pick up gear and fight turn by turn.",
   "caesar3_demo": "Govern a Roman settlement in the original 1998 Caesar III demo from Impressions Games. Turn a roadside cluster of tents into a city with water, food and fire protection.",
   "heroes3_demo": "Play the original 1999 Heroes of Might and Magic III demo from New World Computing. Ride out from your castle, open treasure chests and face the Gnolls guarding the Ore Pit.",
   "rct": "RollerCoaster Tycoon, Chris Sawyer's 1999 theme-park simulator written in assembly language: build coasters, run the park and keep the guests happy.",

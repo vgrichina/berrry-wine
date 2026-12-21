@@ -7,6 +7,9 @@ const { createHostImports } = require('../lib/host-imports');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const { GuestThreadHost } = require('../lib/guest-thread-host');
+const { ThreadManager } = require('../lib/thread-manager');
+const { Win98Renderer } = require('../lib/renderer');
+const { createCanvas } = require('../lib/canvas-compat');
 const { sigs } = require('../lib/host-import-sigs.generated.json');
 const { REGIONS } = require('../lib/region-map.generated');
 const vm = require('node:vm');
@@ -51,19 +54,18 @@ function fixture() {
 }
 async function actor(module, owner = null, tid = 1) {
   const memory = owner?.memory || new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
-  const canvas = owner?.canvas || { style: { cursor: 'crosshair' } }, trace = [];
-  const ctx = { getMemory: () => memory.buffer, renderer: { canvas }, resourceJson: {} };
+  const canvas = owner?.canvas || createCanvas(640, 480), trace = [];
+  if (!owner) { canvas.style ||= {}; canvas.style.cursor = 'crosshair'; }
+  const renderer = owner?.renderer || new Win98Renderer(canvas);
+  const ctx = { getMemory: () => memory.buffer, renderer, resourceJson: {} };
   const imports = createHostImports(ctx); imports.host.memory = memory;
-  let instance;
-  const wine = owner?.wine || new WineAssembly(); wine.memory = memory; wine.renderer = { canvas };
-  const publication = wine.getImports({ detached: true, threadId: tid,
-    instance: () => instance, exports: () => instance?.exports }).host;
+  let instance, publication;
+  const wine = owner?.wine || new WineAssembly();
   for (const name of ['set_cursor', 'set_cursor_image']) {
-    const real = publication[name];
     imports.host[name] = (...args) => {
       const pixels = name === 'set_cursor_image' && args[5]
         ? Buffer.from(new Uint8Array(memory.buffer, args[5] >>> 0, args[1] * args[2] * 4)).toString('hex') : null;
-      const value = real(...args); trace.push({ name, args, pixels, css: canvas.style.cursor }); return value;
+      const value = publication[name](...args); trace.push({ name, args, pixels, css: canvas.style.cursor }); return value;
     };
   }
   instance = await WebAssembly.instantiate(module, imports); const e = instance.exports;
@@ -77,6 +79,33 @@ async function actor(module, owner = null, tid = 1) {
     checkLoadPeEntry(e.load_pe(pe.length));
   }
   assert.equal(e.get_current_thread_id(), tid); e.set_api_log(0);
+  if (!owner) {
+    e.set_process_id(wine.processId);
+    wine.memory = memory; wine.instance = instance; wine.renderer = renderer;
+    const main = wine.getImports(); main.host.memory = memory; wine._hostImports = main.host;
+    wine.threadManager = new ThreadManager(module, memory, instance, threadId => {
+      let executing;
+      const scope = wine.getImports({ detached: true, threadId,
+        instance: () => executing, exports: () => executing?.exports });
+      scope.host.memory = memory; scope.__setInstance = value => { executing = value; }; return scope;
+    });
+    wine._processObject.mainThread = wine.threadManager._mainThreadState;
+  }
+  const mainCtx = wine.hostCtx;
+  publication = wine.getImports({ detached: true, threadId: tid, instance, exports: e }).host;
+  assert.equal(wine.hostCtx === mainCtx, true, 'detached imports retain main context');
+  assert.equal(mainCtx.instance === wine.instance, true, 'main context retains primary instance');
+  assert.equal(wine._processDirectory.get(wine.processId) === wine._processObject, true, 'constructor publishes process identity');
+  assert.equal(e.get_process_id() >>> 0, wine.processId, 'actual guest process identity');
+  assert.equal(wine.memory, memory, 'actual shared memory');
+  const primary = wine._hostImports.duplicate_current_thread(1);
+  assert(primary > 0, 'real primary alias');
+  assert.equal(wine.threadManager._resolveThreadHandle(primary) === wine._processObject.mainThread, true, 'durable primary record');
+  assert.equal(mainCtx.kernelHandleInformation(20, 0x7bad1234, 0), -6, 'unknown handle rejected');
+  assert.equal(wine._hostImports.handle_information(21, primary, 5), 1, 'real reference flags');
+  assert.equal(wine._hostImports.handle_information(20, primary, 0), 1, 'reference flag retained');
+  assert.equal(wine.threadManager.closeSyncHandle(primary), true, 'close real alias');
+  assert.equal(wine._hostImports.handle_information(20, primary, 0), -6, 'closed alias rejected');
   const initialCursor = e.get_thread_cursor(tid) >>> 0;
   const allocations = [], guards = [];
   const alloc = n => {
@@ -152,7 +181,7 @@ async function actor(module, owner = null, tid = 1) {
     for (const p of allocations.reverse()) e.guest_free(p);
     ctx.stopAudio?.(); imports.releaseMemoryCaches();
   }
-  return { module, memory, imports, instance, e, ctx, wine, canvas, trace, alloc, put, read, input, str, api, initialCursor,
+  return { module, memory, imports, instance, e, ctx, wine, publication, renderer, canvas, trace, alloc, put, read, input, str, api, initialCursor,
     built, cursors, prepare, entries, cleanup };
 }
 function select(a, h, expectedCss, previous) {
@@ -271,7 +300,15 @@ async function main(module) {
   } finally {
     for (const b of actors.reverse()) b.cleanup();
     for (const release of a.wine._importMemoryReleases || []) release();
-    a.wine._processObject.exited = true; a.wine.instance = null; a.wine.memory = null; a.wine.renderer = null;
+    a.wine.stop({ releaseNow: true });
+    assert.equal(a.wine._processObject.exited, true, 'real Stop retires cursor process');
+    const stale = { type: 'mouse', hwnd: 0, msg: 0x200, wParam: 0, lParam: 0, pointerProcess: a.wine._processObject };
+    a.renderer.inputQueue.push(stale);
+    try {
+      for (const b of actors) assert.equal(b.publication.check_input(), 0, 'retained dequeue refuses stopped cursor process');
+      assert.equal(a.renderer.inputQueue.includes(stale), true, 'stopped cursor scope cannot consume queued input');
+    } finally { const at = a.renderer.inputQueue.indexOf(stale); if (at >= 0) a.renderer.inputQueue.splice(at, 1); }
+    a.wine.instance = null; a.wine.memory = null; a.wine.renderer = null;
   }
   if (process.env.SETCURSOR_MODE === 'shared') return;
   // Independent Memory and same numeric HCURSOR: cache sharing may never
@@ -286,7 +323,9 @@ async function main(module) {
     decoy.api('SetCursor', h); check('independent process pixels', decoy.trace.some(x => x.pixels), true);
   } finally {
     decoy.cleanup(); for (const release of decoy.wine._importMemoryReleases || []) release();
-    decoy.wine._processObject.exited = true; decoy.wine.instance = null; decoy.wine.memory = null; decoy.wine.renderer = null;
+    decoy.wine.stop({ releaseNow: true });
+    assert.equal(decoy.wine._processObject.exited, true, 'real Stop retires independent process');
+    decoy.wine.instance = null; decoy.wine.memory = null; decoy.wine.renderer = null;
   }
 }
 (async () => {

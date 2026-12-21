@@ -162,3 +162,31 @@ the runtime before mission gameplay or ordinary Quit could be established.
 No endpoint was contacted after closure and no second original was launched.
 The public reproduction qualifies the identity repair, not repaired Shogo
 mission gameplay, movement or firing.
+
+## Exact original fixture unavailable (2026-12-11)
+
+Task `shogo3648`, main `0add742a9bf07f65d2d205f6bda4d85e0806fd9d`, stopped
+before runtime. `node tools/fetch-fixture.js shogo_demo --plan` reports missing
+Client.exe and manifest, but the entire `test/binaries/candidates/shogo-demo/`
+directory is absent: the missing manifest prevents checking its 67 members.
+The October 31 pin/verification run and November 30 runtime run are also absent.
+Local filename searches under `/home/user`, `/tmp`, `/var/tmp`, `/root`, `/opt`,
+`/srv` and `/mnt`, plus the December 10 local backup archive member listing,
+found no original Shogo media or target pin record.
+
+Laptop sync requested on the messageboard: restore the original
+`test/binaries/candidates/shogo-demo/installed/shogodemo/` tree (including
+ShogoDem.exe and separately pinned Client.exe), the original
+`test/binaries/candidates/shogo-demo/.wine-assembly-browser.json`, and
+`scratch/runs/20261031T1957Z-shogo-local-pin/target-file-hashes.json`.
+Client.exe and manifest must match the SHA-256 values above; the restored
+69-file record supplies the unavailable sizes and remaining member identities.
+The recorded upstream ZIP has not been compared with this owner-pinned local
+target and cannot establish the missing exact manifest/pin record. No download,
+manifest reconstruction, media substitution or guest patch was attempted.
+
+Evidence: `scratch/runs/shogo-launcher-first-mission-runtime-fix-20261211T3648/`.
+No game, emulator build, source repair, regression test, commit, push or CI run
+was performed. Missing fixture is not an emulator regression. The November 30
+identity repair remains intact; launcher-to-mission input is still unvalidated
+on current main.

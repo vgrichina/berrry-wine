@@ -4898,7 +4898,10 @@ async function main() {
   const spawnVfsChild = (cmd, dirArg, forceSpawn = false, showCmd, creationFlags = 0) => {
     const vfs = ctx.vfs;
     if (!vfs || !(forceSpawn || SPAWN_PROCESSES_FLAG || (APP_ENTRY && APP_ENTRY.spawnProcesses))) return 0;
-    const parsed = parseShellLaunchCommand(cmd, '', 'open');
+    // CreateProcess owns a command line, including temporary image suffixes;
+    // ShellExecute's lpFile heuristic can mistake an argument's .exe for it.
+    const parsed = parseShellLaunchCommand(cmd, '', 'WinExec', vfs,
+      { applicationPath: EXE_GUEST_PATH });
     const name = parsed.file.trim();
     if (!name) return 0;
     const cwd = dirArg || (vfs.getCurrentDirectory ? vfs.getCurrentDirectory() : 'c:\\');
@@ -5314,8 +5317,7 @@ async function main() {
       aliases: [...nativeProcessAliases],
       hub: ctx.vlanWire instanceof ParentHub,
       inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
-    ctx.snapshot.register({
-      id: 'process-tree', version: 1, owner: 'test/run.js',
+    require('../lib/snapshot/cli-schema').registerCliPart(ctx.snapshot, 'process-tree', {
       save: () => codec.encode(state()),
       digest: () => codec.digest(state()),
       restore: ({ json, blobs }) => {
@@ -6647,6 +6649,19 @@ async function main() {
     const workerApiLog = makeWorkerApiLogger({
       getBuffer: () => memory.buffer,
       threadId: tid,
+      onWin16Record: TRACE_WIN16 ? ({ marker, words }) => {
+        if (!traceWindowOpen()) return;
+        const tag = `[win16 T${tid}]`;
+        if (marker === 0xca16a9ef) {
+          logs.push(`${tag} -> AX=${hex(words[0])} DX=${hex(words[1])} eip=${hex(words[2])} esp=${hex(words[3])} popped=${words[4] | 0} ds=${hex(words[5])}`);
+        } else if (marker === 0xca16a9f0) {
+          const key = words[0];
+          const name = words[14] ? `<module ${key >>> 16}>.<name+${key & 65535}>` : win16ApiName(key >>> 16, key & 65535);
+          logs.push(`${tag} ${name}(${words.slice(2, 14).map(hex).join(', ')}) ret=${hex(words[1])}`);
+        } else {
+          logs.push(`${tag} marker=${hex(marker)} words=${words.map(hex).join(',')}`);
+        }
+      } : null,
       formatCall: (name) => {
         const entry = apiByName.get(name);
         if (!entry) return null;
@@ -7109,6 +7124,9 @@ async function main() {
   });
   // A 16-bit task's DLLs load into the same selector arena its own segments
   // went into, so this has to follow load_pe.
+  const win16Libraries = instance.exports.is_win16 && instance.exports.is_win16()
+    ? require('../lib/dll-loader').win16LibraryMappings((ASSET_ENTRY && ASSET_ENTRY.files) || [])
+    : new Map();
   loadWin16Dlls(instance.exports, memory, exeBytes, path.dirname(EXE_PATH),
     (dir, name) => {
       for (const f of win16FileCandidates(name)) {
@@ -7121,6 +7139,11 @@ async function main() {
       for (const lib of WIN16_LIBS) {
         if (path.basename(lib).replace(/\.[^.]*$/, '').toLowerCase() !== wanted) continue;
         return fs.readFileSync(lib);
+      }
+      const declared = win16Libraries.get(wanted.toUpperCase());
+      if (declared) {
+        const bytes = readAssetBytes(appAsset(declared.url));
+        return require('../lib/dll-loader').validateWin16Library(wanted, bytes, declared);
       }
       return null;
     }, (m) => console.log(m), (ASSET_ENTRY && ASSET_ENTRY.win16Modules) || []);

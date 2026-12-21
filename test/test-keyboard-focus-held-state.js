@@ -36,7 +36,8 @@ const extraWat = `
 const bytes = process.env.INPUT_FOCUS_MODULE
   ? fs.readFileSync(process.env.INPUT_FOCUS_MODULE)
   : require('./compile-src').compileSrcWasm((file, source) =>
-    file === '13-exports.wat' ? source + extraWat : source);
+    file === '13-exports.wat' ? source + extraWat : source,
+    { tailCalls: !process.argv.includes('--compat') });
 if (process.env.INPUT_FOCUS_SAVE_MODULE) fs.writeFileSync(process.env.INPUT_FOCUS_SAVE_MODULE, bytes);
 console.log('native module SHA256=' + crypto.createHash('sha256').update(bytes).digest('hex'));
 const wasm = new WebAssembly.Module(bytes);
@@ -45,6 +46,23 @@ const runs = name => !selected || selected === name;
 
 function dom(renderer) {
   let document;
+  // The proxy defers a real keyup until its minimum hold expires. Drive the
+  // production timeout, rather than silently discarding that release callback.
+  let now = 0, timerId = 0;
+  const timers = new Map();
+  class ClockDate extends Date { static now() { return now; } }
+  function advance(ms) {
+    const end = now + ms;
+    for (let count = 0; ; count++) {
+      assert(count < 100, 'bounded DOM timeout pump');
+      const next = [...timers].filter(([, timer]) => timer.at <= end)
+        .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+      if (!next) break;
+      const [id, timer] = next;
+      timers.delete(id); now = timer.at; timer.fn();
+    }
+    now = end;
+  }
   class Target {
     constructor(tagName) {
       this.tagName = tagName; this.listeners = new Map(); this.style = {};
@@ -84,8 +102,9 @@ function dom(renderer) {
       for (const row of node.listeners.get(type) || []) if (!row.capture) row.fn(event);
   }
   const ctx = { window, document, Node: Target, module: { exports: {} },
-    setInterval() { return 1; }, clearInterval() {}, setTimeout() { return 1; },
-    clearTimeout() {}, performance };
+    setInterval() { return 1; }, clearInterval() {}, Date: ClockDate,
+    setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, at: now + ms }); return id; },
+    clearTimeout(id) { timers.delete(id); }, performance };
   vm.runInNewContext(fs.readFileSync(require.resolve('../lib/browser-input.js'), 'utf8'), ctx);
   ctx.module.exports.wireCanvasInput(canvas, renderer, { runningApps: [{ wine: { running: true } }] });
   return {
@@ -94,14 +113,14 @@ function dom(renderer) {
     },
     blur() { dispatch(window, 'blur', {}, false); },
     hidden(value) { document.hidden = value; dispatch(document, 'visibilitychange'); },
-    proxy,
+    proxy, advance,
   };
 }
 function fixture() {
   const renderer = new Win98Renderer(createCanvas(320, 200));
   const bridge = dom(renderer);
   const hosts = [];
-  function processHost(base) {
+  function processHost(base, publicPeek = false) {
     const host = new context.WineAssembly();
     hosts.push(host);
     host.memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
@@ -110,7 +129,13 @@ function fixture() {
     const imports = host.getImports();
     const h = imports.host; h.memory = host.memory;
     host.instance = new WebAssembly.Instance(wasm, imports);
-    host.instance.exports.init_thread(0, 0x400000, 0x401000, 0x402000, 0x7500000, 0x7510000, 0, 0);
+    const e = host.instance.exports;
+    if (publicPeek) {
+      const { BASE } = require('../lib/region-map.generated');
+      const api = require('../src/api_table.json').find(row => row.name === 'PeekMessageA');
+      new DataView(host.memory.buffer).setUint32(BASE.THUNK_BASE + 4, api.id, true);
+    }
+    e.init_thread(0, 0x400000, 0x401000, 0x402000, 0x7500000, 0x7510000, publicPeek ? 1 : 0, 0);
     host.threadManager = new ThreadManager(wasm, host.memory, host.instance, tid => {
       let instance;
       const imports = host.getImports({ detached: true, threadId: tid,
@@ -119,7 +144,29 @@ function fixture() {
       imports.__setInstance = value => { instance = value; };
       return imports;
     }, { hwndBase: () => base });
-    return { host, h, instance: host.instance };
+    let caller = 0x404000;
+    function peek() {
+      const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24];
+      // Authored x86 CALL to the public API thunk, with actual stdcall/RET
+      // checks. Every invocation gets fresh code to avoid decoder-cache reuse.
+      const code = [];
+      for (const arg of [0x403000, 0, 0x100, 0x105, 1].reverse()) code.push(0x68, ...u32(arg));
+      code.push(0xb8, ...u32(0x7500000), 0xff, 0xd0, 0xc3);
+      new Uint8Array(host.memory.buffer).set(code, e.guest_to_wasm(caller));
+      const before = new Uint8Array(host.memory.buffer, e.guest_to_wasm(0x402ff0), 16);
+      const after = new Uint8Array(host.memory.buffer, e.guest_to_wasm(0x40301c), 16);
+      before.fill(0xa5); after.fill(0x5a);
+      const stack = 0x410000;
+      e.clear_yield(); e.set_esp(stack); e.call_func(caller, 0, 0, 0, 0);
+      caller += 128;
+      for (let count = 0; count < 32 && e.get_eip(); count++) e.run(10000);
+      assert.equal(e.get_eip(), 0, 'public PeekMessageA returned');
+      assert.equal(e.get_esp(), stack - 16, 'public PeekMessageA stdcall and caller RET stack');
+      assert(before.every(value => value === 0xa5), 'MSG preceding guard');
+      assert(after.every(value => value === 0x5a), 'MSG trailing guard');
+      return e.get_eax();
+    }
+    return { host, h, instance: host.instance, peek: publicPeek ? peek : () => e.held_peek() };
   }
   function windowFor(p, hwnd) {
     p.instance.exports.wnd_table_set(hwnd, 0xffff0001);
@@ -133,7 +180,7 @@ function fixture() {
   function drain(p) {
     const rows = [], e = p.instance.exports;
     const view = new DataView(p.host.memory.buffer, e.get_guest_base() + 0x3000, 28);
-    for (let i = 0; e.held_peek(); i++) {
+    for (let i = 0; (p.peek ? p.peek() : e.held_peek()); i++) {
       assert(i < 30, 'bounded native pump');
       rows.push([view.getUint32(0, true), view.getUint32(4, true),
         view.getUint32(8, true), view.getUint32(12, true)]);
@@ -185,12 +232,38 @@ for (const cancellation of ['blur', 'hidden', 'keyup']) {
 if (runs('element')) {
   const f = fixture();
   try {
-    const p = f.processHost(0x20000); f.windowFor(p, 0x20001);
+    const p = f.processHost(0x20000, true); const win = f.windowFor(p, 0x20001);
+    p.instance.exports.held_capture(win.hwnd);
     f.bridge.key('keydown'); f.bridge.proxy.focus();
     assert.equal(f.renderer.peekKeyDownState(38), 0x8000);
+    assert.deepEqual(f.renderer.inputQueue.map(row => row.msg), [0x100],
+      'ordinary element focus must not fabricate a release');
+    f.bridge.advance(40);
     f.bridge.key('keydown', 38, 'ArrowUp', true, f.bridge.proxy);
     f.bridge.key('keyup', 38, 'ArrowUp', false, f.bridge.proxy);
-    assert.deepEqual(f.drain(p).map(row => row[3]), [0x01480001, 0x41480001, 0xc1480001]);
+    f.bridge.advance(59);
+    assert.equal(f.renderer.peekKeyDownState(38), 0x8000, 'proxy hold has not expired');
+    assert.deepEqual(f.renderer.inputQueue.map(row => row.msg), [0x100, 0x100]);
+    f.bridge.advance(1);
+    assert.equal(f.renderer.peekKeyDownState(38), 0, 'actual proxy up releases after its hold');
+    assert.equal(f.renderer.peekAsyncKeyState(38), 0x8000, 'queued down snapshot is retained');
+    const rows = f.drain(p);
+    assert.deepEqual(rows.map(row => row[3]), [0x01480001, 0x41480001, 0xc1480001]);
+    assert.deepEqual(rows.map(row => row.slice(0, 3)),
+      [[win.hwnd, 0x100, 38], [win.hwnd, 0x100, 38], [win.hwnd, 0x101, 38]]);
+    console.log('element public PeekMessageA', JSON.stringify(rows));
+    assert.equal(f.renderer.getAsyncKeyState(38) & 0x8000, 0);
+    assert.equal(p.instance.exports.get_capture_hwnd(), win.hwnd, 'valid capture survives proxy focus');
+    // A second legitimate press must start fresh; elapsed time alone cannot
+    // release it before the DOM up, even after the minimum hold has elapsed.
+    f.bridge.key('keydown', 38, 'ArrowUp', false, f.bridge.proxy);
+    f.bridge.advance(100);
+    assert.equal(f.renderer.peekKeyDownState(38), 0x8000, 'elapsed hold cannot invent a keyup');
+    f.bridge.key('keyup', 38, 'ArrowUp', false, f.bridge.proxy);
+    assert.equal(f.renderer.peekKeyDownState(38), 0);
+    assert.deepEqual(f.drain(p).map(row => row[3]), [0x01480001, 0xc1480001]);
+    f.bridge.advance(100);
+    assert.deepEqual(f.drain(p), [], 'no duplicate delayed release');
   } finally { f.close(); }
 }
 

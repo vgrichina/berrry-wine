@@ -11,15 +11,11 @@
 // but only launches and samples frame timing; it has no mouse scripting.
 // Anything of the form "WAT looks right, the browser looks wrong" needs this.
 //
-// Coordinates are GUEST canvas pixels. They are converted to page coordinates
-// through the canvas bounding rect, so the CSS scaling of #screen-wrap is
-// accounted for. They match test/run.js --input=B:click:X:Y only while both
-// canvases have the same size: the CLI keeps its 640x480 canvas and scales an
-// app's larger fullscreen mode into it, while the page's #screen takes the
-// mode's size. AoE's menus run at 800x600, so CLI click:320:200 (Single
-// Player) is page-probe click:400,250, and probe click:320,200 lands above the
-// button (2026-11-16, scratch/runs/20261116-aoe-fixes). Read #screen's
-// width/height before reusing CLI coordinates here.
+// Coordinates are guest/native SCREEN pixels, not guest window-client pixels.
+// The maintained helper reads current CSS contain geometry, backing dimensions
+// and the public renderer mapping; it refuses covered/outside/stale points.
+// Inverse roundtrip tolerance is one integer guest pixel. CLI coordinates may
+// describe a different guest display mode and must not be copied blindly.
 //
 // Steps (semicolon separated, left to right):
 //   move:X,Y      move the pointer to guest pixel X,Y
@@ -89,6 +85,7 @@ const path = require('path');
 const puppeteer = require('puppeteer');
 const { launchBrowserApp } = require('./browser-launch-ui.cjs');
 const { cleanupBrowserGuests } = require('./browser-guest-cleanup.cjs');
+const { withCanvasPoint } = require('./browser-canvas-point.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const argv = process.argv.slice(2);
@@ -323,70 +320,6 @@ async function* probeSteps() {
     if (steps === null) return;
   }
   throw new Error('ordinary-input queue count limit');
-}
-
-// The on-screen desktop canvas. NOT `querySelector('canvas')`: #screen-present
-// (the GPU presentation target) comes first in the DOM and is display:none, so
-// its bounding rect is all zeroes -- mapping through it silently collapsed
-// every guest pixel to page (0,0) and the clicks landed on BODY.
-// Guest canvas pixel -> page coordinate, through the live bounding rect.
-async function toPage(page, gx, gy) {
-  return page.evaluate(([x, y]) => {
-    const c = document.getElementById('screen') ||
-      [...document.querySelectorAll('canvas')].find(el => el.getBoundingClientRect().width > 0);
-    const r = c.getBoundingClientRect();
-    // Exclusive fullscreen and single-app mode present a crop of the desktop
-    // canvas scaled to the display, so guest pixels are not canvas pixels.
-    // Invert that viewport the same way renderer-input maps a tap back.
-    const v = typeof sharedRenderer !== 'undefined' && sharedRenderer &&
-      sharedRenderer._exclusivePresentationViewport;
-    let cx = x + 0.5;
-    let cy = y + 0.5;
-    if (v && v.nativeW > 0 && v.nativeH > 0 && v.outputW > 0 && v.outputH > 0) {
-      cx = (v.dstX + (x + 0.5 - v.nativeX) * v.dstW / v.nativeW) * c.width / v.outputW;
-      cy = (v.dstY + (y + 0.5 - v.nativeY) * v.dstH / v.nativeH) * c.height / v.outputH;
-    }
-    return {
-      x: r.left + cx * (r.width / c.width),
-      y: r.top + cy * (r.height / c.height),
-    };
-  }, [gx, gy]);
-}
-
-function canvasFractionPoint(geometry, fx, fy) {
-  const r = geometry.rect;
-  if (![fx, fy, geometry.width, geometry.height, r.left, r.top, r.width, r.height].every(Number.isFinite)
-      || !(fx > 0 && fx < 1 && fy > 0 && fy < 1)
-      || !(geometry.width > 0 && geometry.height > 0 && r.width > 0 && r.height > 0)) {
-    throw new Error('canvasclick requires visible nonzero canvas and fractions strictly inside (0,1)');
-  }
-  return { x: r.left + fx * r.width, y: r.top + fy * r.height };
-}
-
-function readCanvasClickGeometry() {
-  const c = document.getElementById('screen');
-  if (!c) throw new Error('canvasclick: #screen absent');
-  const describe = el => {
-    if (!el) return null;
-    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return { id: el.id, width: el.width, height: el.height,
-      rect: { left: r.left, top: r.top, width: r.width, height: r.height },
-      style: { visibility: s.visibility, display: s.display, opacity: Number(s.opacity), pointerEvents: s.pointerEvents } };
-  };
-  const input = describe(c), presentation = describe(document.getElementById('screen-present'));
-  const visible = s => s && s.style.visibility === 'visible' && s.style.display !== 'none'
-    && s.style.opacity > 0 && s.rect.width > 0 && s.rect.height > 0;
-  // The input canvas intentionally has opacity:0 when the presentation canvas
-  // paints it. Accept that established pair only when their displayed rects match.
-  const sameRect = presentation && ['left', 'top', 'width', 'height']
-    .every(k => Math.abs(input.rect[k] - presentation.rect[k]) < 0.5);
-  if (input.style.visibility !== 'visible' || input.style.display === 'none'
-      || input.style.pointerEvents === 'none' || !(visible(input) || (visible(presentation) && sameRect))) {
-    throw new Error(`canvasclick: no visible matching input/presentation surface ${JSON.stringify({ input, presentation })}`);
-  }
-  const v = typeof sharedRenderer !== 'undefined' && sharedRenderer && sharedRenderer._exclusivePresentationViewport;
-  return { width: c.width, height: c.height, rect: input.rect, input, presentation,
-    exclusivePresentationViewport: v ? JSON.parse(JSON.stringify(v)) : null };
 }
 
 // What the launch window shows right now: null when it is down, else its kind
@@ -784,8 +717,8 @@ async function main() {
         // phone-only input bugs live. Needs --touch (an emulated device
         // without a touchscreen has nothing to dispatch to).
         const [gx, gy] = rest.split(',').map(Number);
-        const p = await toPage(page, gx, gy);
-        await page.touchscreen.tap(p.x, p.y);
+        await withCanvasPoint(page, {space: 'guest', x: gx, y: gy}, r =>
+          page.touchscreen.tap(r.client.x, r.client.y));
       } else if (kind === 'ptap') {
         // A finger at PAGE coordinates (CSS pixels), for what is drawn where
         // guest pixels do not map 1:1 -- a single-app zoomed dialog, an
@@ -800,7 +733,8 @@ async function main() {
         // 400 ms, under that threshold, so tdown followed by tmove stays a drag.
         const [xy, msArg] = rest.split('@');
         const [gx, gy] = xy.split(',').map(Number);
-        const p = await toPage(page, gx, gy);
+        await withCanvasPoint(page, {space: 'guest', x: gx, y: gy}, async receipt => {
+        const p = receipt.client;
         if (kind === 'tdown') await page.touchscreen.touchStart(p.x, p.y);
         else if (kind === 'tmove') await page.touchscreen.touchMove(p.x, p.y);
         else if (kind === 'tup') {
@@ -811,6 +745,7 @@ async function main() {
           await wait(Number(msArg) || 900);
           await page.touchscreen.touchEnd();
         }
+        });
       } else if (kind === 'pressel') {
         // A real mouse press on a page element (a taskbar button) held for
         // MS before the release: `pressel:#task-buttons .task-btn@1000`. The
@@ -833,19 +768,20 @@ async function main() {
         console.log(`pressel ${sel} at ${Math.round(p.x)},${Math.round(p.y)} held ${ms} ms`);
       } else if (kind === 'canvasclick') {
         if (await readLauncher(page)) throw new Error('canvasclick refused: launcher still visible');
-        const geometry = await page.evaluate(readCanvasClickGeometry);
         const fractions = rest.split(',').map(Number);
         if (fractions.length !== 2) throw new Error('canvasclick requires FX,FY');
-        const point = canvasFractionPoint(geometry, ...fractions);
-        console.log(`canvasclick geometry ${JSON.stringify({ geometry, fractions, point })}`);
-        await page.mouse.move(point.x, point.y);
-        await page.mouse.down();
-        await wait(60);
-        await page.mouse.up();
+        await withCanvasPoint(page, {space: 'css-canvas', unit: 'fraction', x: fractions[0], y: fractions[1]}, async receipt => {
+          console.log('canvasclick geometry ' + JSON.stringify(receipt));
+          await page.mouse.move(receipt.client.x, receipt.client.y);
+          await page.mouse.down();
+          await wait(60);
+          await page.mouse.up();
+        });
       } else if (kind === 'move' || kind === 'click' || kind === 'qclick' || kind === 'dbl'
                  || kind === 'down' || kind === 'up' || kind === 'rdown' || kind === 'rup') {
         const [gx, gy] = rest.split(',').map(Number);
-        const p = await toPage(page, gx, gy);
+        await withCanvasPoint(page, {space: 'guest', x: gx, y: gy}, async receipt => {
+        const p = receipt.client;
         await page.mouse.move(p.x, p.y);
         if (kind === 'click') { await page.mouse.down(); await wait(60); await page.mouse.up(); }
         else if (kind === 'qclick') { await page.mouse.down(); await page.mouse.up(); }
@@ -862,6 +798,7 @@ async function main() {
         else if (kind === 'up') await page.mouse.up();
         else if (kind === 'rdown') await page.mouse.down({ button: 'right' });
         else if (kind === 'rup') await page.mouse.up({ button: 'right' });
+        });
       } else {
         throw new Error(`unknown step "${step}"`);
       }

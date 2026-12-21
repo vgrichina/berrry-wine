@@ -7024,13 +7024,8 @@
             (i32.or (i32.eq (local.get $msg) (i32.const 0x0104))
                     (i32.eq (local.get $msg) (i32.const 0x0105)))))
       (then (return (i32.const 0))))
-    ;; Forwarded hardware input advances the owner's table only on removal,
-    ;; even when no keyboard hook is installed. Posted key-shaped MSGs have
-    ;; no hardware flag and never enter this path.
-    (if (i32.eqz (local.get $ncode))
-      (then (call $input_sync_keyboard_note (local.get $msg)
-        (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 8)))
-        (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 12))))))
+    ;; Shared-queue removal already committed the thread's keyboard state
+    ;; using that entry's lParam. Hook delivery must not apply it a second time.
     (if (i32.eqz (call $keyboard_hook_installed))
       (then (return (i32.const 0))))
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
@@ -7543,7 +7538,7 @@
             (global.set $input_return_token (global.get $pending_input_token))
             (global.set $pending_input_packed (i32.const 0))
             (call $input_sync_note (i32.and (local.get $packed) (i32.const 0xFFFF))
-              (i32.shr_u (local.get $packed) (i32.const 16)))
+              (i32.shr_u (local.get $packed) (i32.const 16)) (global.get $pending_input_lparam))
             (call $native_user_event (i32.const 8) (local.get $packed))
             (if (local.get $hotkey)
               (then
@@ -8039,7 +8034,7 @@
             (if (i32.and (local.get $arg4) (i32.const 1))
               (then (global.set $pending_input_packed (i32.const 0))
                 (call $input_sync_note (i32.and (local.get $packed) (i32.const 0xFFFF))
-                  (i32.shr_u (local.get $packed) (i32.const 16)))
+                  (i32.shr_u (local.get $packed) (i32.const 16)) (global.get $pending_input_lparam))
                 (call $native_user_event (i32.const 8) (local.get $packed)))
               (else
                 ;; A nonremoving peek retains the edge in the same FIFO as

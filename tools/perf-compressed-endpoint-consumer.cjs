@@ -208,14 +208,18 @@ function loadRequest(request) {
     host.parts.every(p=>typeof p.id==='string'&&Number.isSafeInteger(p.version)&&p.version>0),'canonical host-part descriptors');
   const ids=host.parts.map(p=>p.id), schema=codec.digest(host.parts.map(p=>[p.id,p.version]));
   const F=require('../lib/snapshot/format.js');
-  if(displayKey)
-    check(host.parts.length===19,displayKey+' full canonical nineteen host parts required');
+  // Display measurements require independent current registration authority.
+  // The legacy non-display request retains its explicitly narrower serialized
+  // schema contract; it cannot grant current display measurement admission.
+  const manifest=read(files.sourceManifest);
+  if(displayKey)require('../lib/snapshot/cli-schema.js').validate(host,start.meta,manifest);
   for(const [s,f] of [[start,a.snapshot],[end,files.endSnapshot]]){
     check(s.meta.schema===schema&&equal(s.meta.parts,ids),'canonical host schema/parts mismatch');
     const chunks=F.readSnapshot(f).filter(c=>c.tag==='HOST');
     if(displayKey){
       const mem=F.readSnapshot(f).filter(c=>c.tag==='MEMM');
-      check(mem.length===1&&mem[0].data.readUInt32LE(0)*4096===536870912&&chunks.length===19,
+      require('../lib/snapshot/cli-schema.js').validate(host,s.meta,manifest);
+      check(mem.length===1&&mem[0].data.readUInt32LE(0)*4096===536870912&&equal(chunks.map(c=>c.id),ids),
         displayKey+' full512/all host chunks required');
     }
     for(const part of host.parts){const c=chunks.filter(c=>c.id===part.id);check(c.length===1,'host part uniqueness');const z=c[0].data.indexOf(0);
@@ -238,7 +242,7 @@ function loadRequest(request) {
       }
     }
   }
-  const manifest=read(files.sourceManifest), paths=manifest.map(p=>p.path);
+  const paths=manifest.map(p=>p.path);
   check(new Set(paths).size===paths.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(p=>paths.includes(p))&&
     manifest.every(p=>typeof p.path==='string'&&/^[a-f0-9]{64}$/.test(p.sha256)),'original host source manifest');
   const boundaries=fs.readFileSync(files.boundaryLog,'utf8').split('\n').filter(l=>l.startsWith('[replay-boundary] ')).map(l=>JSON.parse(l.slice(18)));
@@ -277,7 +281,10 @@ function loadRequest(request) {
     endpoints.every(b=>b.memoryBytes===parsed.memoryBytes),'fixed work/full memory size mismatch');
   check(equal(parsed.inputCoverage,original.inputCoverage),'original input coverage mismatch');
   const c=original.crossings;check(['compressed-full-crossings-sha256-v1','compressed-full-block-crossings-sha256-v1','compressed-full-block-packed-crossings-sha256-v1'].includes(c?.encoding)&&c.events===2*(parsed.counts.xcalls+parsed.counts.icalls)&&/^[a-f0-9]{64}$/.test(c.sha256),'complete original crossings proof');
-  return {loaded,files,original,parsed,clock,present,identities:{recipeSha256:loaded.recipeSha256,
+  return {loaded,files,original,parsed,clock,present,
+    hostSchemaProvenance:{kind:displayKey?'current-cli-registration-v1':'legacy-serialized-host-schema-v1',
+      sourceManifestSha256:request.sourceManifest.sha256,sourceBaseSha256:request.sourceBase.sha256,schema},
+    identities:{recipeSha256:loaded.recipeSha256,
     ...Object.fromEntries(Object.entries(files).map(([k,f])=>[k,sha(fs.readFileSync(f))]))}};
 }
 

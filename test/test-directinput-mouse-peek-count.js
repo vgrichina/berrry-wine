@@ -105,6 +105,23 @@ const apis = require('../src/api_table.json');
   renderer.handleRelativeMouseMove(-5,9,{guestCounts:true});
   assert.equal(com(mouse,9,32,state),0);assert.equal(rd(state+12)|0,0);assert.equal(rd(state+4)|0,0);
   poll(1,0xffffffff,4,0);poll(0,5,[[12,5],[4,-9],[12,-5],[4,9]]);
+  // Actual tutorial contract: ClipCursor confines USER coordinates, while
+  // a buffered DirectInput mouse still reports the physical drag axes.
+  const rect=alloc(16);[100,100,101,101].forEach((v,i)=>wr(rect+i*4,v));
+  function clipCursor(pointer) {
+   const old=view.getUint32(wa+4,true);
+   try {view.setUint32(wa+4,apis.find(a=>a.name==='ClipCursor').id,true);
+    assert.equal(invoke([pointer],0,0,(wa-e.get_guest_base()+e.get_image_base())>>>0),1);
+   } finally {view.setUint32(wa+4,old,true);}
+  }
+  renderer.handleMouseMove(100,100,{teleport:true});clipCursor(rect);
+  renderer.handleMouseMove(120,110);renderer.handleMouseMove(135,105);
+  assert.deepEqual([renderer._mouseX,renderer._mouseY],[100,100]);
+  poll(1,0xffffffff,4,0);poll(0,5,[[12,20],[4,10],[12,15],[4,-5]]);
+  assert.equal(com(mouse,9,32,state),0);
+  assert.deepEqual([rd(state+12)|0,rd(state+4)|0],[35,5],'clipped physical state sums');
+  clipCursor(0);renderer.handleMouseMove(140,110);
+  poll(0,5,[[12,5],[4,5]]);
   assert.equal(com(mouse,8),0);format([[3,0x30c]]);assert.equal(com(mouse,7),0);
   renderer.handleRelativeMouseMove(-5,9,{guestCounts:true});
   renderer.handleMouseDown(0,0,0);renderer.handleMouseUp(0,0,0);

@@ -103,3 +103,63 @@ cursor; m2/m3 the route into the mission),
 `scratch/runs/20261011T2040Z-giants-untextured-w6` (fog: gl3100 before,
 fix-g3100 after ba9eac483), `scratch/runs/20261012T0000Z-giants-texgen-w6`
 (texgen: texgen-g3100/g3200).
+
+## 2026-12-11 original-media startup investigation (unresolved)
+
+Run: `scratch/runs/giants-terrain-rendering-runtime-fix-20261211T3636/`.
+This did **not** reproduce the first-mission terrain fault or establish a
+renderer correction. No guest code, original media, graphics settings, audio,
+thread mode, clock, or renderer defaults were patched to advance the route.
+Only API/render traces and emulator source were inspected; no Giants
+disassembly or decompilation was used.
+
+The partial local installation contained 129 original files. The recorded
+105,849,143-byte source package was recovered from the manifest URL (SHA-1
+`9647ca577cb3db8e69e2717a129389cdf032fc76`, SHA-256
+`79d79803eef53ecf833f4915c116ac6c110c0c80ef3f45a60ffde4b772f5bf27`).
+The recorded CAB/unshield group mapping restored the 128 missing files;
+all 129 retained files matched the package, and all 257 installed files were
+subsequently hash-checked. The 256-companion browser manifest was rebuilt.
+**This is cabinet-layout recovery, not proof of native installation:** the
+native-installer attempt expired waiting for an emulator slot and executed
+no installer guest. The canonical source package and recovery recipe remain
+local; duplicate temporary extraction trees were removed after verification.
+
+The Node 24 locked full build passed. Its 157 compiler-input hashes later
+matched main `42495fe30` exactly (the initially uncommitted SetWindowLong
+guard had been published by its owner). The tested module SHA-256 is
+`fc626405a75920386f68795682072655d0642670d4520c68e0f5e319323bc8a3`.
+With the original app registration and software renderer, the game still
+showed **Loading Giants** after 60,000 default-budget batches and 67,209
+presented frames. The first player menu and playable scene were not reached.
+The documented 100,000-block batch budget also showed the loading screen at
+batch 500 (71,140 presents); an ordinary Enter down/up followed by 11 batches
+produced no visible transition. Batch counts from the older route table must
+not be compared directly with today's default 1,000-block budget.
+
+Scoped diagnostics reached the same loading screen with WebGL at 16,000
+default-budget batches and with the µop tier disabled at 20,000. These are
+comparisons, not accepted alternate rendering or execution settings. A
+40-frame default-renderer API window contained 19 quad draws per frame and
+no terrain `ProcessVertices` or indexed terrain draws. A startup resource
+trace through batch 18,000 recorded 56 `GetAttachedSurface` NOTFOUND results
+and no other failed D3D/DirectDraw HRESULTs; those results alone do not
+establish a causal fault. The startup worker exited with code zero in the
+default-budget traces, and audio streaming continued afterward. No held
+critical section explained the boundary. Clock/capacity hypotheses remain
+unproven; no clock override or registration change was made.
+
+The older reflection-vector hypothesis above is also historical:
+`$d3dim_texgen_input` now implements reflection-vector generation. Its
+presence is not proof of correctness for this scene. The original terrain
+inputs, an authored causal RED/GREEN regression, and an original corrected
+first scene are still missing. No renderer fix or terrain-art conclusion is
+claimed. Evidence retains failed controller scopes separately, including
+deadline/syntax errors and one scope with unknown enclosing termination;
+these are not counted as clean runtime acceptance.
+
+Existing controls `test-d3dim-texgen-camera-position`,
+`test-d3dim-vertex-fog`, and `test-directdraw-get-attached-explicit` passed
+under finite native supervision, as did `tools/check-load-pe-callers.js`.
+They protect established behavior; they are not a new causal RED/GREEN
+regression for the unresolved startup boundary or the historical terrain.

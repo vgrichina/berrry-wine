@@ -6,6 +6,7 @@ vm.runInNewContext(fs.readFileSync(root+'/host.js','utf8')+'\n;globalThis.Host=W
 
 async function run(module,detach){
  const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),wine=new ctx.Host();wine.memory=memory;wine.logToUI=()=>{};
+ wine._helpCtx={}; // Detached host imports install kernel handle callbacks here.
  const imports=wine.getImports({detached:true,threadId:1});imports.host.memory=memory;
  const instance=await WebAssembly.instantiate(module,imports);wine.instance=instance;
  const e=instance.exports,{b}=modalImage(detach);new Uint8Array(memory.buffer).set(b,e.get_staging());assert(e.load_ne(b.length)>0);

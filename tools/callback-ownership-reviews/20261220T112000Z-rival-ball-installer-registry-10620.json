@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "4f896819d258825663d274467b1534ce0056729e7b6504e5b1731cfb8a025ff8",
+      "sha256": "295b355a15cae339d40d4e54ea445b69e37ec51bed580b44ae140d09b28339bf",
+      "reason": "RIVALREG10620, 2026-12-20: reviewed only localOnly publisher-maintained Rival Ball Demo 1.5.7 January2017 complete original self-installer after actual Speedy10612 predecessor. Exact Rival Ball Demo Install.exe host/guest case, C:\\Downloads cwd, 6144240-byte SHA256451bd580 whole-file identity independently verified in RAM. Complete single-file outer distribution; no installed-game manifest, extracted payload, switches, seeds, OS override, fake DLLs, terms acceptance or DESKTOP_APPS. Original README/licence privately reviewed; no guest disassembly or code/data-format reverse engineering. Historical installer progress is incomplete; W95INF16 transitive SETUPX real Windows DDK/VM prerequisite remains pending with no oracle re-ask, bypass, success stub, runtime retry or Cxx/FH3/SETUPX changes. Recovery defaults to entire-file RAM verification; future headroom plus exclusive fresh destination copies only complete installer. All inherited descriptors/full manifests/labels/reviews unchanged. No callback/hook/ownership/await/process lifetime/retirement change; general ownership remains pending. No census shape or peer review changed."
+    }
+  ]
+}

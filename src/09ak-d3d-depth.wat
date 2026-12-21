@@ -72,7 +72,7 @@
     (then (local.set $tracked (i32.eqz (i32.load offset=60 (local.get $wa))))))
   (if (i32.or (i32.eq (local.get $kind) (i32.const 6)) (i32.eq (local.get $kind) (i32.const 7)))
     (then (local.set $tracked (i32.eqz (i32.load offset=36 (local.get $wa))))))
-  (if (i32.or (i32.eq (local.get $kind) (i32.const 3)) (i32.eq (local.get $kind) (i32.const 5)))
+  (if (i32.and (i32.ge_u (local.get $kind) (i32.const 3)) (i32.le_u (local.get $kind) (i32.const 5)))
     (then (local.set $tracked (i32.eqz (i32.load offset=44 (local.get $wa))))))
   (if (i32.eqz (local.get $tracked)) (then (return)))
   (local.set $state (call $g2w (call $d3d9_program_state (i32.load offset=8 (local.get $wa)))))

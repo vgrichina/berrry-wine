@@ -1,5 +1,20 @@
 # Diablo pre-release demo (August 1996)
 
+## Fresh published-main functional regression, 2026-12-20
+
+[Current report](diablo-public-regression-20261220.md), evidence
+`scratch/runs/P1-diablo-20261220/`: fresh Git-HEAD module
+`5c0e5f7ab8fe70ac3b38d7701bb02e986394c9ad0f44221c316f8b02711adacf`
+excludes all preserved P0 proposals. Ordinary NEW GAME → Warrior → GAL →
+Tristram, visible ground movement, inventory, nonzero recorded DirectSound
+and actual guest Quit/advertisement/Exit(0) pass cooperatively. All four original
+payload identities and all 163 compiler inputs were checked. Existing
+December 14 perf-suite measurement recipe validates; it was not restored
+against the new module. Browser startup failed at the unchanged 15-second
+WS bound before a page or guest, and that scope is closed. No fresh browser
+or busy-scene performance acceptance follows. The public desktop is the
+distinct Shareware version; its result is separately identified in the report.
+
 `lib/apps.js` id **`diablo_demo`**: `DIABDEMO.EXE` with its own `STORM.DLL`,
 the `diablo.exe` archive mounted at `c:\` and `z:\`, and
 `asyncMultimediaTimer: true`. On the CLI, pass `--async-mm-timer` to match

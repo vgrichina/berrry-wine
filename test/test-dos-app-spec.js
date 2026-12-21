@@ -88,6 +88,31 @@ for (const [id, title, emoji] of listed) {
   assert(emoji && emoji.length <= 4, `${id}: one emoji`);
 }
 
+// Original ROMEDEMO.ZIP is a promotional slideshow. Start its sound-choice
+// launcher, not the child directly; every original member must be fetched.
+// This fixed inventory comes from the original archive, not local fixtures.
+{
+  const spec = dosLaunchSpec(APPS.dos_rome_demo);
+  assert.strictEqual(APPS.dos_rome_demo.requiredFiles, true, 'Rome requires its original companions');
+  assert.strictEqual(spec.exe, 'DEMO.EXE', 'Rome retains the original sound-selection launcher');
+  assert.strictEqual(spec.args, '', 'Rome leaves sound selection to the original menu');
+  assert.deepStrictEqual(spec.config, [], 'Rome uses unchanged original files');
+  assert.deepStrictEqual([spec.mips, spec.cpu], [10, 386]);
+  const originalMembers = `ADLIB.MUS ADLIB.OVL AERIAL0.GFX AERIAL1.GFX AERIAL2.GFX
+    ARENA.GFX BRITLOSE.GFX CLEO.GFX DEMO.EXE E.MSG ISOBRIT1.GFX ISOBRIT2.GFX
+    ISOCHARS.GFX ISOEGYP1.GFX ISOHERC1.GFX ISOMAP.DTA ISOROME2.GFX ISOVGA.EXE
+    MAXIS.GFX MEN.GFX MEN2.GFX PAGE1.GFX PAGE2.GFX PAGE3.GFX PAGE4.GFX PAGE5.GFX
+    PLAYER.BIN RULES.PRG SCREEN.GFX SURROUND.GFX SYSREQ.GFX TITLE.GFX WINALL.GFX`
+    .split(/\s+/).sort();
+  assert.strictEqual(originalMembers.length, 33);
+  assert.deepStrictEqual(spec.files.map(f => f.name).sort(), originalMembers,
+    'Rome mounts all 33 original files, including its child and sound resources');
+  const menuEntries = listed.filter(([id]) => id === 'dos_rome_demo');
+  assert.strictEqual(menuEntries.length, 1, 'Rome has one local DOS menu entry');
+  assert(menuEntries[0][1].includes('Rome AD 92 / Pathway to Power'), 'Rome menu names both original titles');
+  assert(/DOS.*promotional slideshow/i.test(menuEntries[0][1]), 'Rome menu identifies the promotional slideshow');
+}
+
 // A file outside the root is refused, not fetched from elsewhere.
 assert.throws(() => dosLaunchSpec({ exe: 'a/GAME.EXE', files: ['b/DATA.DAT'], dos: { root: 'a' } }), /outside a/);
 assert.throws(() => dosLaunchSpec({ exe: 'a/GAME.EXE' }), /not a DOS app/);

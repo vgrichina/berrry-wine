@@ -107,7 +107,7 @@
   ;; exactly the bytes its segment emits, so growing one is a compile error.
   (region.declare $WIN16_FONT_FACES (size 0x00000030) (align 0x00000100)
     (owner "09e-win16-api.wat:$WIN16_FONT_FACES"))
-  (region.declare $WIN16_MMSYSTEM_NAMES (size 0x000000F5) (align 0x00000010)
+  (region.declare $WIN16_MMSYSTEM_NAMES (size 0x00000112) (align 0x00000010)
     (owner "09e-win16-api.wat:$WIN16_MMSYSTEM_NAMES"))
   (region.declare $DIALOG_STATE_TABLE (size 0x00001000) (align 0x00001000)
     (owner "09c0-window-table.wat:$dialog_state_addr"))
@@ -260,7 +260,7 @@
   ;; map is the middle of $D3DIM_AUX. Nothing hand-places bytes in here and no
   ;; offset into it is ever written down — that is the entire point. Growing it
   ;; is a one-line edit and the compiler says exactly how many bytes short it is.
-  (region.declare $WATX_STRING_POOL (size 0x00002440) (align 0x00000010)
+  (region.declare $WATX_STRING_POOL (size 0x00002450) (align 0x00000010)
     (owner "01-header.wat:$WATX_STRING_POOL"))
   (region.declare $DI_DIK_VK_TABLE (size 0x00000100) (align 0x00000100)
     (owner "09a8-handlers-directx.wat:$DI_DIK_VK_TABLE"))
@@ -520,7 +520,7 @@
     (owner "09c0-window-table.wat:$wnd_own_dc_addr_for_slot"))
   (region.declare $WND_HINSTANCE_TABLE (size 0x00000400) (align 0x00000100)
     (owner "09c0-window-table.wat:$wnd_hinstance_reset_slot"))
-  (region.declare $WIN16_BUILTIN_NAMES (size 0x00000280) (align 0x00001000)
+  (region.declare $WIN16_BUILTIN_NAMES (size 0x000002a0) (align 0x00001000)
     (owner "09e-win16-api.wat:$WIN16_BUILTIN_NAMES"))
   (region.declare $WND_THREAD_TABLE (size 0x00000400) (align 0x00000100)
     (owner "09c0-window-table.wat:$wnd_thread_addr"))

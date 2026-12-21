@@ -6585,7 +6585,7 @@
       (then
         (local.set $err
           (call $host_mci_string (local.get $cmd_wa) (local.get $ret_wa)
-            (local.get $ret_chars)))))
+            (local.get $ret_chars) (local.get $cb_hwnd)))))
     (if (i32.and (i32.ne (local.get $wide) (i32.const 0))
                  (i32.ne (local.get $ret_work_g) (i32.const 0)))
       (then

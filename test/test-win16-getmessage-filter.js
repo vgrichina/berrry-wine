@@ -19,6 +19,9 @@ const word = n => [n & 255, n >>> 8 & 255];
       (call $win16_seg_set (i32.const 1) (i32.const 0x100000) (i32.const 65536) (i32.const 0) (i32.const 1))
       (call $win16_seg_set (i32.const 2) (i32.const 0x110000) (i32.const 65536) (i32.const 1) (i32.const 2))
       (call $win16_seg_set (i32.const 3) (i32.const 0x120000) (i32.const 65536) (i32.const 0) (i32.const 3))
+      ;; Match the NE loader's allocation frontier: these three live segments
+      ;; must not be reallocated/zeroed by the first call32 scratch allocation.
+      (call $win16_next_seg_set (i32.const 4))
       (global.set $WIN16_THUNK_SEL (call $win16_index_to_sel (i32.const 3)))
       (global.set $code16 (i32.const 1))
       (call $win16_set_sreg (i32.const 1) (call $win16_index_to_sel (i32.const 1)))
@@ -56,11 +59,16 @@ const word = n => [n & 255, n >>> 8 & 255];
     const code=[...args.flatMap(v=>[0x68,...word(v)]),0x9a,...word(e.test_thunk(peek?109:108)),0x1f,0];
     write(0x100100,code); write(0x100100+code.length,[0xeb,0xfe]);
     e.invalidate_code_range(0x100100,code.length+2);
+    const liveCode=Buffer.from([...code,0xeb,0xfe]);
+    assert.deepEqual(Buffer.from(raw(0x100100,liveCode.length)),liveCode,'fixture writes complete guest caller');
     raw(0x110800,0x200).fill(0xa5);raw(0x11df00,0x200).fill(0xa5);
     e.set_esp(0x11e000);e.set_eip(0x100100);e.clear_yield();
     e.set_ebp(0x5678);e.set_esi(0x6789);e.set_edi(0x789a);
     const stop=0x100100+code.length;e.set_bp(stop);
-    try { e.run(10000); } finally { e.set_bp(0); }
+    try { e.run(10000); } finally {
+      e.set_bp(0);
+      assert.deepEqual(Buffer.from(raw(0x100100,liveCode.length)),liveCode,'API preserves live guest caller');
+    }
     assert.equal(e.get_eip(),stop,'far return reaches caller');
     assert.equal(e.get_esp(),0x11e000,'far return and all Pascal arguments popped');
     assert.equal(e.get_ebp(),0x5678);assert.equal(e.get_esi(),0x6789);assert.equal(e.get_edi(),0x789a);

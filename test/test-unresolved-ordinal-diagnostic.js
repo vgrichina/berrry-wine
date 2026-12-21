@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 
-// Real import loading and dispatch, using authored PE images only. No fixture
-// entry point runs. Load several imports before invoking them so a shared
-// "last DLL" buffer cannot accidentally pass the diagnostic assertions.
+// Real import loading and dispatch, using authored PE images only. The original
+// fixture entry point never runs; authored callers execute the loaded IAT.
+// Load several imports before invoking them so a shared "last DLL" buffer
+// cannot accidentally pass the diagnostic assertions.
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,6 +43,15 @@ function image(dll, imports) {
       b.writeUInt32LE(names + 40, raw(0x1900 + i * 8));
       b.write(entry + '\0', raw(names + 42));
     }
+    // push eax (ordinal99's refresh argument); call [IAT]; record return; ret.
+    // The marker must remain untouched when an unresolved import traps.
+    const code = [];
+    if (i === 4) code.push(0x50);
+    const dword = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24];
+    const base = dll ? 0x600000 : 0x400000;
+    code.push(0xff, 0x15, ...dword(base + 0x1900 + i * 8),
+      0xc7, 0x05, ...dword(base + 0x1700), ...dword(0x13572468), 0xc3);
+    b.set(code, raw(0x1200 + i * 32));
   });
   b.writeUInt32LE((imports.length + 1) * 20, optional + 108);
   return b;
@@ -74,34 +84,86 @@ for (const dll of [false, true]) {
   if (dll) { const b = image(true, cases); stage(b); e.load_dll(b.length, 0x600000); }
   const base = dll ? 0x600000 : 0x400000;
   const thunks = cases.map((_, i) => e.guest_read32(base + 0x1900 + i * 8) >>> 0);
+  assert.equal(new Set(thunks).size, cases.length, 'distinct imports do not alias');
   // A diagnostic must own its name rather than depend on the image's string.
-  cases.forEach((_, i) => e.guest_write8(base + 0x1a00 + i * 96, 88));
+  cases.forEach(([name], i) => {
+    for (let j = 0; j <= name.length; j++) e.guest_write8(base + 0x1a00 + i * 96 + j, 88);
+  });
+  const sp = 0x074ff000, marker = base + 0x1700;
+  const start = (i, argument = 0) => {
+    e.set_esp(sp); e.guest_write32(sp, 0);
+    e.guest_write32(sp - 12, 0x2468ace0); e.guest_write32(sp + 4, 0x76543210);
+    e.guest_write32(marker, 0); e.set_eax(argument); e.set_eip(base + 0x1200 + i * 32);
+    crash = null;
+  };
+  const run = () => {
+    for (let n = 0; n < 20 && e.get_eip(); n++) e.run(100);
+    assert.equal(e.get_eip(), 0, 'authored caller returns within bound');
+    assert.equal(e.get_yield_reason(), 0, 'call does not park');
+  };
+  const failFast = (i, expected) => {
+    start(i);
+    const before = logs.length;
+    assert.throws(run, WebAssembly.RuntimeError, 'real fail-fast trap');
+    assert.equal(crash, expected, 'host receives this import identity');
+    assert(logs.slice(before).includes(expected), 'this call logs its own diagnostic');
+    assert.equal(e.guest_read32(marker), 0, 'unresolved call never returns to guest');
+  };
+  const records = new Set();
   for (let i = 0; i < 4; i++) {
     const [name, ordinal] = cases[i], thunk = thunks[i];
     assert.equal(e.guest_read32(thunk) >>> 0, 0x4f524400);
     const record = e.guest_read32(thunk + 4) >>> 0;
+    assert(!records.has(record), 'distinct ordinals own distinct diagnostic records');
+    records.add(record);
     assert.equal(e.guest_read32(record), ordinal, 'record retains numeric ordinal');
     const expected = `${name}.#${String(ordinal).padStart(5, '0')}`;
     assert.equal(read(e.guest_to_wasm(record + 4) >>> 0), expected);
-    const sp = 0x074ff000;
-    e.set_esp(sp); e.guest_write32(sp, 0); e.set_eip(thunk); crash = null;
-    assert.throws(() => e.run(1), WebAssembly.RuntimeError, 'real fail-fast trap');
-    assert.equal(crash, expected, 'host receives originating DLL and actual ordinal');
-    assert(logs.includes(expected), 'normal diagnostic log receives the same name');
+    failFast(i, expected);
   }
-  assert.equal(e.guest_read32(thunks[4]) >>> 0, 0x80000063);
-  assert.equal(e.guest_read32(thunks[4] + 4), 2600, 'resolved KERNEL32 ordinal binding unchanged');
-  const sp = 0x074ff000, output = e.guest_alloc(16) >>> 0;
-  e.set_esp(sp); e.guest_write32(sp, 0); e.guest_write32(sp + 4, output); e.set_eip(thunks[4]);
-  crash = null; e.run(1); assert.equal(crash, null);
-  assert.equal(e.get_eax(), 1, 'resolved ordinal99 handler executes');
-  assert.equal(e.get_esp() >>> 0, sp + 8, 'resolved ordinal stdcall cleanup');
-  e.set_esp(sp); e.guest_write32(sp, 0); e.set_eip(thunks[5]); e.run(1);
+  // load_pe binds KERNEL32 imports to executable EAT JMP stubs targeting
+  // ordinary dispatch records (kernel32_emit_export/kernel32_import_entry).
+  // In the DLL case this EXE has no imports, so KERNEL32 has not been loaded:
+  // resolve_dll_imports uses its system fallback and returns dispatch records
+  // directly. Assert each route's design, never accept either form blindly.
+  for (const [i, name, id] of [[4, 'KERNEL32_Ordinal99', 2600],
+    [5, 'GetCurrentProcess', ctx.apiTable.find(a => a.name === 'GetCurrentProcess').id]]) {
+    let target = thunks[i];
+    if (dll) {
+      assert.equal(e.guest_read32(thunks[i]) >>> 0,
+        i === 4 ? 0x80000063 : base - e.get_image_base() + 0x1a00 + i * 96 + 40,
+        'DLL fallback retains ordinal tag or image-relative named import');
+    } else {
+      assert.equal(e.guest_read8(thunks[i]), 0xe9, 'native KERNEL32 executable JMP entry');
+      target = (thunks[i] + 5 + e.guest_read32(thunks[i] + 1)) >>> 0;
+    }
+    assert(target >= (e.get_thunk_base() >>> 0) && target + 8 <= (e.get_thunk_end() >>> 0));
+    assert.equal((target - (e.get_thunk_base() >>> 0)) % 8, 0, 'dispatch record alignment');
+    assert.equal(e.guest_read32(target + 4), id, 'resolved dispatch API binding');
+    if (!dll || i === 5) {
+      const nameAddress = (e.get_image_base() + e.guest_read32(target) + 2) >>> 0;
+      assert.equal(read(e.guest_to_wasm(nameAddress) >>> 0), name, 'binding name');
+    }
+  }
+  const output = e.guest_alloc(192) >>> 0;
+  for (let j = 0; j < 192; j++) e.guest_write8(output + j, 0xa5);
+  // Ordinal99 classifies standard time; its refresh argument is NOT a
+  // TIME_ZONE_INFORMATION output pointer. Catch misbinding to that public API.
+  for (const argument of [0, 1, output, 0xffffffff]) {
+    start(4, argument); run(); assert.equal(crash, null);
+    assert.equal(e.get_eax(), 1, 'resolved ordinal99 handler returns standard time');
+    assert.equal(e.get_esp() >>> 0, sp + 4, 'ordinal99 ret 4 plus caller ret');
+    assert.equal(e.guest_read32(sp - 4) >>> 0, argument, 'refresh argument retained');
+    assert.equal(e.guest_read32(sp - 12) >>> 0, 0x2468ace0, 'lower stack guard');
+    assert.equal(e.guest_read32(sp + 4) >>> 0, 0x76543210, 'upper stack guard');
+    assert.equal(e.guest_read32(marker), 0x13572468, 'resolved call returns to guest');
+    for (let j = 0; j < 192; j++) assert.equal(e.guest_read8(output + j), 0xa5, 'no output write');
+  }
+  start(5); run();
   assert.equal(e.get_eax() >>> 0, 0xffffffff, 'named GetCurrentProcess result unchanged');
   assert.equal(e.get_esp() >>> 0, sp + 4, 'existing named handler executes');
+  assert.equal(e.guest_read32(marker), 0x13572468, 'named call returns to guest');
   assert.equal(crash, null);
-  e.set_esp(sp); e.guest_write32(sp, 0); e.set_eip(thunks[6]);
-  assert.throws(() => e.run(1), WebAssembly.RuntimeError);
-  assert.equal(crash, 'UnsupportedSyntheticName', 'named fail-fast diagnostic unchanged');
+  failFast(6, 'UnsupportedSyntheticName');
   console.log(`PASS ${dll ? 'DLL' : 'EXE'}: distinct unresolved DLLs/ordinals, copied names, traps, resolved ordinal and named dispatch`);
 }

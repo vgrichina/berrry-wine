@@ -233,7 +233,8 @@ SM, D8 and OBJDUMP override the engine and disassembler paths.`);
       const key = wanted.startsWith('$') ? wanted : `$${wanted}`;
       if (!names.byName.has(key)) {
         console.error(`${key} is not a function in ${path.relative(ROOT, watPath || COMBINED)}`);
-        process.exit(1);
+        process.exitCode = 1;
+        return;
       }
       index = names.byName.get(key);
     }
@@ -243,7 +244,8 @@ SM, D8 and OBJDUMP override the engine and disassembler paths.`);
     if (!seg) {
       console.error(`#${index} (${names.byIndex.get(index) || '?'}) has no ${tier} code — ` +
         'it may be an import, or the compiler declined to tier it up.');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     const [, begin, end] = seg;
     console.log('');

@@ -62,10 +62,12 @@ checks the exact installed executable hash.
 
 Set `PREPARE_LF2_DEBUG_WEB=1` while running that test to copy the installed
 game into the ignored `installed/` directory and write its
-`.wine-assembly-browser.json` file. The preparation step then applies the same
-reduced `data/data.txt` compatibility profile described below; all referenced
-executables, sprites, sounds, objects, and backgrounds remain byte-for-byte
-installer output.
+`.wine-assembly-browser.json` file. Since `7c9cab35d`, preparation preserves
+the complete original 3,445-byte `data/data.txt` index, SHA-256
+`e8775f08ba8b98e521ee2482ef187f4f73c6fcf602e560037d678107ffa53a70`.
+Private atomic copies preserve existing hardlinks. The [stock preparation
+checks](lf2-stock-preparation-finish-20261220.md) cover original-byte
+preservation, all 517 prepared files and the edited gameplay acceptance.
 
 ## DirectDraw failure and fix
 
@@ -79,14 +81,14 @@ against both surface bounds. `test/test-directdraw-blt-clipping.js` covers
 negative origins and an oversized positive destination. With that fix LF2's
 title, menus, sprites, HUD, and arena compose normally.
 
-The stock object index loads 134 live sprite surfaces and exhausts the current
-63 MiB DirectDraw DIB arena. The gameplay regression and selectable local app
-use every file produced by the original installer but replace `data/data.txt`
-with an index containing three stock fighters, their projectile dependencies,
-common weapon objects, and the stock Hong Kong background. This separates
-gameplay compatibility from the independent DirectDraw-capacity limit. It is a
-playable compatibility profile, not a claim that the complete stock roster
-fits yet.
+Earlier versions used a three-fighter index after encountering a DirectDraw
+capacity limit. That reduced-profile workaround is retired. The current
+original-stock acceptance reaches the arena with 245 live surfaces; the
+[fresh stock browser run](lf2-original-stock-current-20261220.md) also verifies
+nonzero audio and normal ESC exit. Historical reduced-profile measurements
+below remain measurements of their original fixtures. Crowded stock combat,
+sustained native cadence and current fixed-work acceptance remain separate
+requirements.
 
 ## Deterministic gameplay route
 
@@ -96,7 +98,8 @@ Run the candidate gate with the CLI build already present:
 node test/test-little-fighter-2-candidate.js
 ```
 
-The game phase uses `--control-stdin --frozen --max-seconds=600`. It issues
+The game phase uses `--control-stdin --frozen --max-seconds=600`, 1024×768,
+and the explicit deterministic batch clock at 200 ms per batch. It issues
 short stepped bursts and sleeps briefly between them, so the process blocks on
 stdin with zero emulator work between bursts instead of monopolizing a core.
 The verified route is:
@@ -109,10 +112,15 @@ The verified route is:
    highlight up twice to **Fight**, and confirm.
 5. Hold P3 Right and Attack in the arena.
 
-The two final 800x600 captures must each exceed 1,000 colours and 400,000
+The two final 1024×768 captures must each exceed 1,000 colours and 400,000
 nonblack pixels, and movement/attack must change at least 50,000 pixels. They
 are written to `build/little-fighter-2-candidate/gameplay-a.png` and
 `gameplay-b.png`; the installer completion frame is retained beside them.
+The gate checks the full stock VFS hash and surface capacity, then requires
+ordinary ESC guest exit 0, child exit 0 and drained streams. A final step ACK
+may be absent because ESC has already exited the process; a live timeout is
+not accepted as a normal exit. The deterministic CLI clock is a test setting,
+not evidence of normal browser playback speed.
 
 ## Isolated movement and a qualified frame counter (2026-10-10)
 

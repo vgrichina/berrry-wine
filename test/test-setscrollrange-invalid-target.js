@@ -18,7 +18,8 @@ const regionNames = ['WND_RECORDS','WND_LOOKUP_RETIRED','WND_LOOKUP_GENERATIONS'
   'PAINT_FLAGS','NC_FLAGS','PAINT_WORK_COUNTS','UPDATE_RECT','UPDATE_FLAGS'];
 const moduleBytes = () => {
   const file=process.argv.find(a=>a.endsWith('.wasm'))||process.env.WINE_TEST_WASM;
-  return file?fs.readFileSync(file):require('./compile-src').compileSrcWasm();
+  return file?fs.readFileSync(file):require('./compile-src').compileSrcWasm(undefined,
+    {tailCalls:!process.argv.includes('--compat')});
 };
 
 async function run() {
@@ -105,6 +106,8 @@ async function run() {
       // Establish page, tracking and position through public APIs, never seed rows.
       [28,0x17,-100,100,7,23,71].forEach((v,i)=>wr(info+i*4,v));
       api('SetScrollInfo',h,bar,info,0);api('EnableScrollBar',h,bar,3);
+      // Wide Win32 ranges and retained positions outside a newly assigned range
+      // are emulator policy controls, not Windows 3.0 signed-INT parity cases.
       for(const [min,max,redraw]of [[0,0,0],[-17,123,0],[-29,456,1],[0,0,1],
         [-2147483648,-1,0],[0,2147483647,1],[-30000,32767,0],[0,100,0]])
         check(label+' bar='+bar+' range='+min+','+max+' redraw='+redraw,()=>{
@@ -216,12 +219,15 @@ async function runWin16() {
     step('create USER vertical control',()=>create(0xd0,0x50000001,4,8),{created:8});
     invalid('NULL partial');
     for(const [target,bar,vert]of [[4,0,0],[4,1,1],[6,2,0],[8,2,1]]){
-      // Literal bridge observations: 0x8000 currently uses CW_USEDEFAULT's
-      // coordinate conversion even here; USER.65 then copies its low WORD.
-      // This is preserved emulator behavior, not a Win16 parity claim.
+      // Windows 3.0 SDK: nMinPos/nMaxPos are signed 16-bit int; span<=32767.
+      // https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#setscrollrange
+      // https://www.pcjs.org/documents/books/mspl13/win/w3sdkr2/
+      // Thus 0x8000 delegates -32768 (no creation sentinel), and USER.65
+      // copies WORD 0x8000. Full native limits and public WORDs stay distinct.
+      // Retaining the old position across range changes is emulator policy.
       for(const [min,max,redraw,fullMin,fullMax,wordMin,wordMax]of [
         [0,0,0,0,0,0,0],[-17,123,0,-17,123,65519,123],
-        [0x8000,0xffff,1,-2147483648,-1,0,65535],
+        [0x8000,0xffff,1,-32768,-1,32768,65535],
         [0,32767,1,0,32767,0,32767],[0x8001,0xffff,0,-32767,-1,32769,65535]]) {
         step('USER.64 target='+target+' bar='+bar+' range='+min+','+max+' redraw='+redraw,
           ()=>set(target,bar,min,max,redraw),{range:true,target,vert,min:fullMin,max:fullMax,redraw});

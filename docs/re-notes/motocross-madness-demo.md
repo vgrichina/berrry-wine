@@ -63,6 +63,10 @@ These values already persist in browser localStorage. KVDD's `OmitDriverCheck`
 under the *non-Trial* key is a separate driver check; it is not evidence that
 setting that value suppresses this texture-memory dialog. No default was
 changed based only on the setting's name.
+Since 2026-12-19 the browser presses the prompt's OK itself
+(`dismissStartupDialog` in `lib/apps.js`), so the memory test still runs and
+caches this browser's own modes. A fresh Chrome profile goes straight to Enter
+Name (`scratch/runs/20261219-mcm-firstrun/`). The CLI still shows the prompt.
 
 ## Controller-profile lazy mount crash, 2026-10-13
 

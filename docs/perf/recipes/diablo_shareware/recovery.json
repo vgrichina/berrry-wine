@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation-recovery",
+  "app": "diablo_shareware",
+  "evidenceDirectory": "scratch/runs/P1-diablo-performance-fresh-20261220",
+  "source": {
+    "first": "59cbbde2378942e7bde6288e537f5f21489c63e5",
+    "current": "515f7b126dfb74ecf555d15f7c463b5d962556fe",
+    "reader": "tools/h3-scoped-git-source.cjs",
+    "compilerInputs": 163,
+    "foreignWipExcluded": true
+  },
+  "modules": {
+    "first": {
+      "bytes": 2938107,
+      "sha256": "5c0e5f7ab8fe70ac3b38d7701bb02e986394c9ad0f44221c316f8b02711adacf"
+    },
+    "current": {
+      "sha256": "03de806d6d2bba635143e4743d60dc81d9330968be7d373d261996b55b635f61",
+      "bytes": 2938135
+    }
+  },
+  "files": {
+    "browserController": "browser.cjs",
+    "currentBrowserController": "current/browser.cjs",
+    "captureConfig": "capture-config.json",
+    "captureArgs": "capture-args.json",
+    "input": "input.txt",
+    "sourceAudit": "source-audit.jsonl",
+    "originalGameInventory": "game-files.json",
+    "nativeSchedule": "tick-schedule.txt",
+    "nativeGate": "tick-gate.txt",
+    "updateCall": "simulation-loop.txt",
+    "startSnapshot": "suite/diablo_shareware/original/start.wasnap",
+    "startScreenshot": "capture-start.png",
+    "startSurfaceRecovery": "render-start.cjs",
+    "firstVerification": "first-verification.json",
+    "currentVerification": "current/verification.json",
+    "captureClosure": "capture-closure-review.json"
+  },
+  "limitations": [
+    "Preparation only; no final CPU median or busy combat result.",
+    "No executable/media/source-tree copies in Git. Recover original local media by inventory and existing app registry.",
+    "Run source reader with matching metadata config; do not silently serve shared foreign WIP.",
+    "Inspect runtime closure and report before resuming from any retained snapshot. Never resume closed browser endpoints."
+  ],
+  "captureFiles": {
+    "suite/diablo_shareware/base.wasm": {
+      "bytes": 2938107,
+      "sha256": "5c0e5f7ab8fe70ac3b38d7701bb02e986394c9ad0f44221c316f8b02711adacf"
+    },
+    "suite/diablo_shareware/module.wasm": {
+      "bytes": 3028234,
+      "sha256": "6fbe8e03c326a0ce3db124b43bc1c8f6a8d55aae10625698a28fe177e808bda7"
+    },
+    "suite/diablo_shareware/original/start.wasnap": {
+      "bytes": 10761652,
+      "sha256": "78ffc177d3e9493762a05a60b61fed9a0af4e027df53fad3d706837deb9512c2"
+    },
+    "capture-config.json": {
+      "bytes": 524,
+      "sha256": "ad308c89967e45e56c5fb8bdbd72c83af90a306a055ecbc0514c8699120d0230"
+    },
+    "input.txt": {
+      "bytes": 487,
+      "sha256": "6cda02bc5871d99957db7278d3cba0ff0e68aa698585285a832fc7339990b864"
+    },
+    "game-files.json": {
+      "bytes": 1517,
+      "sha256": "560623d874baa200e5389d07f49a29aa5467e555cfac6779eeca631179c592bf"
+    }
+  }
+}

@@ -1,5 +1,31 @@
 # Diablo Shareware
 
+## Fresh public regression, 2026-12-20
+
+[Published-main report](diablo-public-regression-20261220.md), evidence
+`scratch/runs/P1-diablo-20261220/`: original Single Player → Warrior → GAL →
+Tristram passes in the ordinary browser Worker backend. Reviewed ground
+movement toward the river, visible inventory, nonzero browser audio mixer
+output (peak 0.238), and in-game Quit Diablo → ExitProcess(0) → Ready pass.
+The exact fresh module is `5c0e5f7ab8fe70ac3b38d7701bb02e986394c9ad0f44221c316f8b02711adacf`,
+compiled from published source excluding all preserved P0 proposals. Clean
+native receipt: exit 0, no leaks. The first 15-second browser startup failure
+and a later interrupted controller scope are preserved separately; the final
+new scope uses the coordinator-diagnosed Chrome child D-Bus environment
+correction with the same startup timeout. No emulator repair was needed.
+
+[Fresh performance diagnostic](diablo-shareware-performance-20261220.md): the public
+executable schedules 50 ms simulation ticks (20 Hz). Published `515f7b126` /
+module `03de806d` browser town stationary/walking
+samples reach 20.000/19.989 completed updates/s with a checked 50 ms deadline;
+these shared-host diagnostics are separate from final CPU medians. Guest
+execution/polling dominates the sampled residence. The original full 512
+fixed-work observer did not finish its window within this task and was
+stopped with no leaks; its reviewed town snapshot is retained. The maintained
+Shareware perf-suite entry is explicitly preparation only. Busy combat and
+quiet-engine CPU measurement remain open. The December 14 `diablo_demo`
+measurement belongs to the distinct August prerelease.
+
 ## File-access trace (2026-10-15)
 
 Reviewed `scratch/runs/20261015-file-reads-diablo_shareware/`: new Warrior

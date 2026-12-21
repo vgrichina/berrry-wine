@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "5cb5ca7683ba553fdcad2d4b0ac9123db6d400fc2608a8870e20658f82b66c3c",
+      "sha256": "6f2ad20989f2caa35a1745366fdc821bfa59609847e8113fa7db6862c8bab99f",
+      "reason": "WINSOKOREG10556, 2026-12-20: reviewed only the original Robert Vasicek 1998 WinSoko 2.0 installer/setup localOnly descriptor after actual released Alien Force 10548 output. Exact case WinSokoSetup.exe is the sole original ZIP member, explicitly mapped into C:\\WINSOKO_SETUP with colocated workingDirectory, requiredFiles and empty companions. This describes bootstrap media closure only; no installed-game executable or data manifest is known. No temporary child launch target, terms acceptance, registry seed, fake DLL, OS version or runtime control is added. Future execution must use the original bootstrap and ordinary CreateProcess with --child-transport=memory, reviewing actual installer terms first. Published f78e57031 fixes the observed temp child /SE parsing failure; no post-fix original run or completed installation, gameplay or natural Quit is claimed. Modern 2003 author download is not substituted and historical redistribution applicability remains UNKNOWN. Existing browser/CLI required-file loading, exeGuestPath, workingDirectory, callback epochs, ownership and close/retirement behavior are unchanged. Rome, MicroMan, WinRisk and Alien descriptors, inventories, labels and all prior reviews remain unchanged. Self-contained setup spec and nineteen intended manifest/registration fault controls are separate from in-RAM original ZIP/member CRC/SHA verification. General callback ownership remains pending; no census shape or peer review is changed."
+    }
+  ]
+}

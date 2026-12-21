@@ -74,6 +74,7 @@ const LARGE_OK_PATHS = new Set([
   'binaries/plus98/DIALOG.BMP',
   'screenshots/apps/heroes2_demo.png',
   'screenshots/apps/caesar3_demo.png',
+  'screenshots/apps/fallout_demo.png',
   'screenshots/apps/mcm.png',
   'screenshots/apps/heroes3_demo.png',
   'screenshots/apps/rct.png',
@@ -280,6 +281,9 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   'test/binaries/candidates/heroes-2-demo/files/',
   // Caesar III playable demo, owner request 2026-12-17. Mounted files only.
   'test/binaries/candidates/caesar-3-demo/installed/',
+  // Fallout Interactive Demo 1.0, owner request 2026-12-21. Mounted files
+  // only (Falldemo.exe, Falldemo.dat) from the original ZIP's falldemo/.
+  'test/binaries/candidates/fallout-demo/falldemo/',
   // Original Heroes III demo, owner decision 2026-12-16. Section 2 of
   // the demo EULA restricts third-party access. No redistribution grant
   // located. Only the mounted demo files, excluding the setup program.
@@ -596,6 +600,13 @@ async function fetchRetry(url, opts, label) {
   }
 }
 
+function logApiError(method, endpoint, status, json) {
+  const raw = typeof json.raw === 'string' ? json.raw : JSON.stringify(json);
+  const title = raw.match(/<title>([^<]*)<\/title>/i);
+  console.error(`API ${method} ${endpoint} -> ${status}: ` +
+    (title ? 'HTML page titled "' + title[1] + '"' : raw.slice(0, 2000)));
+}
+
 async function apiJson(method, endpoint, body) {
   const r = await fetchRetry(API_BASE + endpoint, {
     method,
@@ -604,7 +615,7 @@ async function apiJson(method, endpoint, body) {
   }, `${method} ${endpoint}`);
   const text = await r.text();
   let json; try { json = JSON.parse(text); } catch { json = { raw: text }; }
-  if (!r.ok) console.error(`API ${method} ${endpoint} -> ${r.status}:`, json);
+  if (!r.ok) logApiError(method, endpoint, r.status, json);
   return { status: r.status, data: json };
 }
 
@@ -627,7 +638,7 @@ async function apiMultipart(method, endpoint, body) {
     `${method} ${endpoint}`);
   const text = await r.text();
   let json; try { json = JSON.parse(text); } catch { json = { raw: text }; }
-  if (!r.ok) console.error(`API ${method} ${endpoint} -> ${r.status}:`, json);
+  if (!r.ok) logApiError(method, endpoint, r.status, json);
   return { status: r.status, data: json };
 }
 
@@ -701,6 +712,14 @@ const BATCH_LIMIT = (BATCH_MB_ARG ? Number(BATCH_MB_ARG.split('=')[1]) : 19) * 1
 const PAUSE_ARG = process.argv.find(a => a.startsWith('--batch-pause='));
 const BATCH_PAUSE_MS = (PAUSE_ARG ? Number(PAUSE_ARG.split('=')[1]) : 0) * 1000;
 
+// --skip-blocked: the host's request filter answers 403 to a whole batch for one
+// page it dislikes. Narrow a refused batch of pages down to that page, leave it
+// at its live version and carry on. Pages only -- a site missing part of its
+// code or of a game is broken, not merely out of date. The cap stops a deploy
+// that is refused for some other reason (a revoked key, a blocked address).
+const SKIP_BLOCKED = process.argv.includes('--skip-blocked');
+const MAX_REFUSALS = 60;
+
 // Two halves by byte size, not by count: one 15MiB file beside twenty small
 // ones splits usefully only if the split follows the bytes. Both halves are
 // non-empty by construction -- a "split" that hands back the same batch is an
@@ -734,6 +753,33 @@ function splitIntoBatches(files) {
   }
   if (batch.length) batches.push(batch);
   return batches;
+}
+
+// Each batch goes live on its own, so the order decides what an interrupted
+// deploy leaves behind. The page code and the module must land together: new
+// JS carries the memory map of its own build, and over the previous wasm no
+// program starts. On 2026-12-20 a 403 on a batch of note pages did exactly that,
+// with the wasm queued behind them.
+//   1. assets   games, fonts, icons: the old page ignores what it does not name
+//   2. runtime  page code and module, starting a batch of their own
+//   3. pages    everything else; a failure here leaves an old page, not a
+//               broken site
+function deployStage(name) {
+  if (/^build\/wine-assembly[^/]*\.wasm$/.test(name) || name.startsWith('lib/') ||
+      name === 'index.html' || /^[^/]+\.js$/.test(name)) return 'runtime';
+  if (/^(binaries|build|fonts|icons|packages|test)\//.test(name)) return 'assets';
+  return 'pages';
+}
+
+function planDeployBatches(files) {
+  return ['assets', 'runtime', 'pages'].flatMap(stage => {
+    const batches = splitIntoBatches(files.filter(f => deployStage(f.name) === stage));
+    if (stage === 'runtime' && batches.length > 1) {
+      console.warn('WARNING: page code and module need ' + batches.length +
+        ' batches; games may fail to start until all of them land');
+    }
+    return batches;
+  });
 }
 
 async function fetchServerManifest() {
@@ -816,7 +862,7 @@ async function rollback(version, dryRun, full) {
     }
   }
 
-  const batches = splitIntoBatches(files);
+  const batches = planDeployBatches(files);
   const bytes = files.reduce((n, f) => n + fileByteSize(f), 0);
   console.log('  ' + files.length + ' files, ' + (bytes / 1024).toFixed(0) +
     ' KB, ' + batches.length + ' batches');
@@ -990,10 +1036,12 @@ async function deploy() {
     description: 'x86 Windows 98 PE interpreter in WebAssembly. Runs real Win32 executables in the browser.',
   };
 
-  const batches = splitIntoBatches(allFiles);
+  const batches = planDeployBatches(allFiles);
 
   console.log('Split into ' + batches.length + ' batches\n');
 
+  const blocked = [];
+  let refusals = 0;
   // First batch: create or update with metadata
   for (let i = 0; i < batches.length; i++) {
     if (i > 0 && BATCH_PAUSE_MS) await new Promise(resolve => setTimeout(resolve, BATCH_PAUSE_MS));
@@ -1041,6 +1089,17 @@ async function deploy() {
         i -= 1;
         continue;
       }
+      if (r.status === 403 && SKIP_BLOCKED && ++refusals <= MAX_REFUSALS &&
+          batches[i].every(f => deployStage(f.name) === 'pages')) {
+        if (batches[i].length > 1) {
+          batches.splice(i, 1, ...splitInHalf(batches[i]));
+          i -= 1;
+        } else {
+          blocked.push(batches[i][0].name);
+          console.log('  BLOCKED, left at its live version: ' + batches[i][0].name);
+        }
+        continue;
+      }
       if (r.status >= 400 && r.status !== 404) {
         throw new Error(`batch ${i + 1}/${batches.length} failed with HTTP ${r.status}`
           + ` — the site now has batches 1..${i} of this deploy and the previous`
@@ -1049,6 +1108,10 @@ async function deploy() {
     }
   }
 
+  if (blocked.length) {
+    console.log('\n' + blocked.length + ' page(s) refused by the host and not updated:');
+    for (const name of blocked) console.log('  ' + name);
+  }
   console.log('\nDone! Visit: https://' + SUBDOMAIN + '.berrry.app');
 
   if (process.argv.includes('--verify')) await verifyServed();
@@ -1121,4 +1184,6 @@ module.exports = {
   desktopAssetPaths,
   shipsAsSiteText,
   neverPublish,
+  deployStage,
+  planDeployBatches,
 };

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "4b83932f160767265b34066e256878be35c28de5491f856e159d0b26323524cf",
+      "sha256": "60fd477215ed8a84a4ee8078c5761ea5bd382b9b1a4e5291c4796d2066b0cb82",
+      "reason": "Win16 MMSYSTEM702 supplies its mapped callback HWND to the shared string parser. Real MIDI/wave/CD completion owns queued notification; repeated play supersedes and stop/close abort pending notification. Unknown commands and unsupported waits return errors. No callback injected or guest frame borrowed by host; AVI wait remains WAT-owned and preserves the Pascal far frame. Authored imported NE exercises MM_MCINOTIFY success, abort and supersede through USER PeekMessage. General callback ownership remains pending. Correct standard error identities distinguish invalid numeric IDs257, invalid names263 and missing command267; close all retires every real device and aborts its pending notify through the existing close helper."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_mmsystem",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "global.get",
+            "$win16_cur_thunk_off"
+          ]
+        ]
+      ],
+      "sha256": "3726012dee05f5d4edbab207cee9e2776999f2ab18ae597c722a61d78a601057",
+      "kind": "guest-control",
+      "ownership": "pending",
+      "reason": "Win16 MMSYSTEM702 AVI wait retries the same active Pascal far frame at the original far thunk; CS is reset to that thunk, ESP and segmented arguments remain untouched. Heap return scratch is released before yielding; host clock/filesystem merely clear yield, never retain or return a guest frame. Authored imported NE verifies two parked retries, stable CS/SS/DS/ESP/frame and eventual one far return, as well as native queued notifications. This is a source inventory, not general callback ownership admission."
+    }
+  ]
+}

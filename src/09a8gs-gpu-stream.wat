@@ -80,6 +80,8 @@
   (global $GPS_KIND_LAYOUT i32 (i32.const 8))
   (global $GPS_KIND_SAMPLER i32 (i32.const 9))
   (global $GPS_KIND_STATEBLK i32 (i32.const 10))
+  ;; CREATE.size = depth; UPLOAD.face = slice at UPLOAD.level.
+  (global $GPS_KIND_VOLUME i32 (i32.const 11))
 
   ;; Formats (GpsCreate.fmt, GpsReadback.fmt; an UPLOAD's bytes are in the
   ;; resource's format). 1..4 match lib/d3dim-gpu.js native16 codes. A8R8G8B8
@@ -152,6 +154,7 @@
   ;; Exact D24S8 depth+stencil readback: READBACK fmt D24S8 on a D24S8 DS
   ;; returns packed u32 words (see GpsReadback). Independent of bit 1024.
   (global $GPS_CAP_DS_READBACK i32 (i32.const 2048))
+  (global $GPS_CAP_VOLUME i32 (i32.const 4096))
 
   ;; CLEAR mask bits; RASTER colormask bits (R,G,B,A = 1,2,4,8).
   (global $GPS_CLEAR_COLOR i32 (i32.const 1))
@@ -259,8 +262,8 @@
   (layout GpsLayoutElem
     (field slot u8) (field type u8) (field usage u8) (field index u8)
     (field offset u16) (field pad u16))
-  ;; address: $GPS_ADDR_* (D3DTADDRESS 1..5); address_w is read only for
-  ;; CUBE (0 allowed otherwise). filters: 1 point, 2 linear; mip 0 none.
+  ;; address: $GPS_ADDR_* (D3DTADDRESS 1..5); address_w is used for
+  ;; VOLUME (0 means WRAP). filters: 1 point, 2 linear; mip 0 none.
   ;; lod_bias in levels. max_level is D3DSAMP_MAXMIPLEVEL (the largest level
   ;; used, 0 = the top one). max_aniso 0/1 = off. border is R | G<<8 |
   ;; B<<16 | A<<24, read only with $GPS_ADDR_BORDER.

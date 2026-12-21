@@ -3,6 +3,38 @@
   "assetRoot": "test/binaries/candidates",
   "candidates": [
     {
+      "id": "wintrek-original-100",
+      "name": "WinTrek (original shareware)",
+      "kind": "game",
+      "version": "1.00 (1992-04-07), Joseph Jaworski",
+      "executables": [
+        "WINTREK.EXE"
+      ],
+      "sourcePage": "https://win16.page/wintrek.htm",
+      "license": "Included README.WRI permits try-before-buy distribution provided all five named files accompany it. Shareware, not freeware; registration buys a printed manual and newer diskette. Local compatibility testing only.",
+      "localOnly": true,
+      "packages": [
+        {
+          "url": "https://win16.page/dl/games/wintrek/wintrek.zip",
+          "sha1": "a45a7f924a309bfecd8b93cc7ae489b96ed110f8",
+          "type": "archive"
+        }
+      ],
+      "manual": "Preserve all five original members: WINTREK.EXE, WINTREK1.DLL, WINTREK2.DLL, WINTREK.HLP, README.WRI. Full ZIP central directory and every CRC verified in run wintrek-complete-package-9968-20261219. See docs/re-notes/wintrek-complete-package-9968-20261219.md for actual runtime status; package registration is not a playability claim.",
+      "browser": {
+        "exe": "WINTREK.EXE",
+        "fileRoot": "."
+      },
+      "cli": {
+        "vfsInclude": [
+          "*"
+        ],
+        "maxBatches": 300,
+        "batchSize": 10000,
+        "timeoutMs": 30000
+      }
+    },
+    {
       "id": "airstrike-pre6a",
       "name": "Airstrike (original pre6a)",
       "kind": "game",

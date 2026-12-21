@@ -102,8 +102,12 @@
   (global $input_sync_keys1 (mut i64) (i64.const 0))
   (global $input_sync_keys2 (mut i64) (i64.const 0))
   (global $input_sync_keys3 (mut i64) (i64.const 0))
+  ;; Private low bits for CapsLock, Kana, NumLock and ScrollLock. Neither
+  ;; renderer physical state nor another instance may supply this timeline.
+  (global $input_sync_toggles (mut i32) (i32.const 0))
 
   (func $input_sync_keyboard_reset
+    (global.set $input_sync_toggles (i32.const 0))
     (global.set $input_sync_keys0 (i64.const 0))
     (global.set $input_sync_keys1 (i64.const 0))
     (global.set $input_sync_keys2 (i64.const 0))
@@ -141,6 +145,17 @@
       (then (global.set $input_sync_keys2 (local.get $word)) (return)))
     (global.set $input_sync_keys3 (local.get $word)))
 
+  (func $input_sync_toggle_mask (param $vk i32) (result i32)
+    (if (i32.eq (local.get $vk) (i32.const 0x14)) (then (return (i32.const 1))))
+    (if (i32.eq (local.get $vk) (i32.const 0x15)) (then (return (i32.const 2))))
+    (if (i32.eq (local.get $vk) (i32.const 0x90)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $vk) (i32.const 0x91)) (then (return (i32.const 8))))
+    (i32.const 0))
+
+  (func $input_sync_toggle_bit (param $vk i32) (result i32)
+    (i32.ne (i32.and (global.get $input_sync_toggles)
+      (call $input_sync_toggle_mask (local.get $vk))) (i32.const 0)))
+
   (func $input_sync_keyboard_note (param $msg i32) (param $vk i32) (param $lp i32)
     (local $down i32) (local $side i32) (local $generic i32)
     ;; Clearing bits 0 and 2 admits only KEYDOWN/UP and SYSKEYDOWN/UP.
@@ -148,6 +163,13 @@
       (then (return)))
     (if (i32.ge_u (local.get $vk) (i32.const 256)) (then (return)))
     (local.set $down (i32.eqz (i32.and (local.get $msg) (i32.const 1))))
+    ;; lParam's previous-state bit distinguishes a new press from autorepeat,
+    ;; independently of any intervening SetKeyboardState on this thread.
+    (if (i32.and (local.get $down)
+      (i32.eqz (i32.and (local.get $lp) (i32.const 0x40000000))))
+      (then (global.set $input_sync_toggles
+        (i32.xor (global.get $input_sync_toggles)
+          (call $input_sync_toggle_mask (local.get $vk))))))
     (if (i32.and (i32.ge_u (local.get $vk) (i32.const 0x10))
                  (i32.le_u (local.get $vk) (i32.const 0x12)))
       (then
@@ -176,9 +198,9 @@
             (call $input_sync_key_down (i32.add (local.get $side) (i32.const 1))))))))
 
   ;; Called where a hardware input message is removed from the queue.
-  (func $input_sync_note (param $msg i32) (param $wparam i32)
+  (func $input_sync_note (param $msg i32) (param $wparam i32) (param $lp i32)
     (call $input_sync_keyboard_note (local.get $msg) (local.get $wparam)
-      (global.get $pending_input_lparam))
+      (local.get $lp))
     (if (i32.and (i32.ge_u (local.get $msg) (i32.const 0x0200))
                  (i32.le_u (local.get $msg) (i32.const 0x020D)))
       (then (global.set $input_sync_mk
@@ -207,7 +229,8 @@
           (i32.ne (i32.and (global.get $input_sync_mk)
                     (call $input_sync_vk_mk (local.get $arg0)))
                   (i32.const 0)))))
-        (else (call $input_sync_key_down (local.get $arg0)))))
+        (else (i32.or (call $input_sync_key_down (local.get $arg0))
+          (call $input_sync_toggle_bit (local.get $arg0))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
@@ -417,7 +440,7 @@
   ;; SDL polls this every frame to build its keyboard snapshot. Snapshot the
   ;; complete table in one host call: in a guest Worker, calling the scalar
   ;; get_key_down_state import 256 times parked and woke the Worker 256 times.
-  ;; Retain the host's mouse/low-bit view, then replace keyboard down bits
+  ;; Retain the host's mouse/reserved-bit view, then replace keyboard state
   ;; with this thread's queue state without consuming any async press bits.
   (func $handle_GetKeyboardState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $allocation i32) (local $stage i32) (local $result i32) (local $i i32)
@@ -458,8 +481,11 @@
             (then
               (i32.store8 (i32.add (local.get $stage) (local.get $i))
                 (i32.or
-                  (i32.and (i32.load8_u (i32.add (local.get $stage) (local.get $i))) (i32.const 0x7F))
-                  (i32.shr_u (call $input_sync_key_down (local.get $i)) (i32.const 8))))))
+                  (i32.and (i32.load8_u (i32.add (local.get $stage) (local.get $i)))
+                    (select (i32.const 0x7E) (i32.const 0x7F)
+                      (call $input_sync_toggle_mask (local.get $i))))
+                  (i32.or (call $input_sync_toggle_bit (local.get $i))
+                    (i32.shr_u (call $input_sync_key_down (local.get $i)) (i32.const 8)))))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br $sync)))))
     (if (local.get $allocation)
@@ -477,11 +503,10 @@
   )
 
   ;; SetKeyboardState(LPBYTE lpKeyState[256]) → BOOL — 1 arg stdcall.
-  ;; Only the high bit of each entry contributes to our modeled down state;
-  ;; toggle bits remain intentionally unmodeled. The host setter updates the
-  ;; existing host backing as well as this thread's synchronous table.
+  ;; Update only this thread's table, including the four toggle-key low bits.
+  ;; This must not change the renderer's device state or async press latch.
   (func $handle_SetKeyboardState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $i i32) (local $down i32)
+    (local $i i32) (local $down i32) (local $value i32)
     (if (i32.eqz (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -489,10 +514,15 @@
         (return)))
     (block $done (loop $keys
       (br_if $done (i32.ge_u (local.get $i) (i32.const 256)))
-      (local.set $down (i32.and (call $gl8 (i32.add (local.get $arg0) (local.get $i)))
-        (i32.const 0x80)))
+      (local.set $value (call $gl8 (i32.add (local.get $arg0) (local.get $i))))
+      (local.set $down (i32.and (local.get $value) (i32.const 0x80)))
       (call $input_sync_key_set (local.get $i) (local.get $down))
-      (call $host_set_key_down_state (local.get $i) (local.get $down))
+      (global.set $input_sync_toggles
+        (i32.or
+          (i32.and (global.get $input_sync_toggles)
+            (i32.xor (call $input_sync_toggle_mask (local.get $i)) (i32.const -1)))
+          (select (call $input_sync_toggle_mask (local.get $i)) (i32.const 0)
+            (i32.and (local.get $value) (i32.const 1)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $keys)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))

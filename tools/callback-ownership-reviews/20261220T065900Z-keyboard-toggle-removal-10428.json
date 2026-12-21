@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "3a5ea3efa9f2a1f356140ab282e885a9a6875295863b7eba3a2a712ba6acb26c",
+      "sha256": "5ab46580f8ddc1bf9a6884e3c2c668271210736dc79f3a29de58d9c5801d9065",
+      "reason": "Pass the removed hardware event's retained lParam explicitly into input_sync_note. PM_NOREMOVE still retains without committing state; shared queue removal now commits exactly once using its own lParam before hook delivery. The existing hook_begin frame, continuation, stack cleanup, callback dispatch and lifetime remain unchanged. Authored production renderer -> host -> RPC -> actual Worker public USER thunks cover direct, no-remove/removed and rejected-filter retention, repeats, second CapsLock press, private shared-memory guest-thread tables, async/device separation and MSG time/position. Existing public keyboard hooks, shared retrieval-order and hardware-filter regressions pass. This is a local producer review, not general callback ownership admission."
+    }
+  ]
+}

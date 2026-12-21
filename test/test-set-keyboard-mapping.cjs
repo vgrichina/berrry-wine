@@ -5,8 +5,9 @@ const { bootRenderHarness } = require('./render-helper');
 const apiTable = require('../src/api_table.json');
 
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setkeyboardstate
-// Exactly 256 input bytes. Preserve the emulator's highbit-only host model;
-// toggles and thread/async separation are deliberately outside this fixture.
+// Exactly 256 input bytes through the public SetKeyboardState thunk. Observe
+// its private table (including otherwise mouse-reconciled entries), and prove
+// the renderer receives no state publication. All split/ABI loops are retained.
 const extraWat = String.raw`
  (func (export "sk_init")
   (global.set $thunk_guest_base (i32.add (global.get $image_base)
@@ -21,6 +22,9 @@ const extraWat = String.raw`
    (i32.const 0) (i32.const 0) (i32.const 0))
   (i32.load (global.get $reg_base)))
  (func (export "sk_regs") (result i32) (global.get $reg_base))
+ (func (export "sk_private_key") (param $vk i32) (result i32)
+  (i32.or (call $input_sync_key_down (local.get $vk))
+    (call $input_sync_toggle_bit (local.get $vk))))
  (func (export "sk_state") (param $i i32) (result i32)
   (select (global.get $current_thread_id)
    (select (global.get $yield_reason)
@@ -94,11 +98,14 @@ async function main() {
     trace=[];e.sk_call(thunk);
     const result=view.getUint32(regs,true),wanted=p?1:0;
     if(result!==wanted)failures.push({label,BOOL:result,expected:wanted});
-    const expectedTrace=p?Array.from(pattern.expected,(value,key)=>[key,value]):[];
-    if(JSON.stringify(trace)!==JSON.stringify(expectedTrace))failures.push({label,setters:trace.length,expected:expectedTrace.length,first:trace.slice(0,3)});
+    assert.equal(trace.length,0,label+' no renderer setters');
     for(let i=0;i<256;i++){
-      const expected=p?!!pattern.expected[i]:hostBefore[i];
-      if(!!harness.renderer._asyncKeys?.[i]!==expected){failures.push({label,hostKey:i,expected});break;}
+      if(p){
+        const low=[0x14,0x15,0x90,0x91].includes(i)?pattern.input[i]&1:0;
+        const expected=(pattern.expected[i]<<8)|low;
+        assert.equal(e.sk_private_key(i),expected,label+' private key '+i);
+      }
+      assert.equal(!!harness.renderer._asyncKeys?.[i],hostBefore[i],label+' async key '+i);
     }
     assert.equal(e.get_esp()>>>0,esp+8,label+' ESP');assert.equal(e.get_eip()>>>0,0x456789ab,label+' EIP');
     for(const i of [1,2,3,5,6,7])assert.equal(view.getUint32(regs+i*4,true),seed[i],label+' register '+i);
@@ -123,7 +130,7 @@ async function main() {
     invoke(0,pattern,'NULL '+pattern.name+' '+repeat,sparseRegions);nullCalls++;
   }
   console.log(JSON.stringify({publicAPI:'USER32.SetKeyboardState',module,thunk,apiId:api.id,mappings,calls,crossCalls,controls,nullCalls,
-    failures:failures.length,firstFailures:failures.slice(0,8),all256Bytes:true,allByteValues:true,exactSetterValuesOrderCount:true,backingCanaries:true,ABI:true}));
+    failures:failures.length,firstFailures:failures.slice(0,8),all256Bytes:true,allByteValues:true,privateTableAll256:true,rendererSetterCount:trace.length,backingCanaries:true,ABI:true}));
   assert.equal(failures.length,0,'public SetKeyboardState consumes complete valid nonaffine tables');
   console.log('PASS SetKeyboardState all256 bytes, all splits, highbit patterns, repeated calls, contiguous controls, NULL no writes, full input/backing canaries and ABI');
 }

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "295b355a15cae339d40d4e54ea445b69e37ec51bed580b44ae140d09b28339bf",
+      "sha256": "7a8f870de78842ebccba4042a80e3be6a75ed09b106220bdaff83f07e1d4b195",
+      "reason": "DXBALLREG10628, 2026-12-20: reviewed only localOnly DX-Ball 2 classic maintained demo 1.34 January2017 complete original self-installer after actual Rival10620 predecessor. Exact DX-Ball 2 Demo Install.exe host/guest case, C:\\Downloads cwd, 4883464 bytes SHA2567e824395 whole-file identity; licence24freelevels, not untouched1999v1.2, DXBall1.09 or Anniversary/Steam. No installed manifest, extracted payload, switches, seeds, OS override, fake DLLs, terms acceptance or DESKTOP_APPS. Original README/licence privately read; no guest disassembly or code/data-format reverse engineering. Historical8816 StartMenu blockage remains unresolved for DXBall2: later NSIS observation/SendMessage continuation work and Rival progress do not prove DXBall2 installation or game completion. Existing realWindows oracle remains pending, no re-ask or runtime. RAM-default recovery verifies entire retained installer; future headroom/exclusive fresh destination only. All inherited descriptors/full manifests/labels/reviews unchanged. No callback/hook/ownership/await/process lifetime/retirement change; general ownership remains pending. No census shape or peer review changed."
+    }
+  ]
+}

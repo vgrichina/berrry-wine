@@ -206,3 +206,14 @@ differences. The heavy WARP misses END and remains failed data. See
 [the detailed result](../perf/elasto-gate-exact-6384-20261215.md) and
 `scratch/runs/elasto-gate-exact-20261215T6384/` for source/module pins,
 negative controls, recovery and final endpoint/publication receipts.
+
+## 2026-12-20 public shareware regression
+
+Fresh Shareware 1.11a CLI and normal Worker browser reach Warm Up, respond to
+riding input and emit nonzero audio. CLI ordinary Quit exits 0 without leaks.
+Browser Quit reaches the shareware registration page; a fresh route waits
+12 seconds, then Escape/Enter yields guest exit 0, Worker retirement and
+memory release. The historical claim that no order page appears must not be
+generalized to this run. Source pins, failed closure
+checks and remaining performance gaps are in
+[the public regression report](elasto-public-regression-20261220.md).

@@ -2033,13 +2033,17 @@ class WineAssembly {
       calendarClock: opts.calendarClock,
       d3dCommands: opts.d3dCommands,
       glideBridge: opts.glideBridge,
-      // The D3D8/9 GPU-stream executor: ?d3d9-gps= (index.html), else the
-      // ?debug toolbar's shared GPU select; unset falls through to the query
-      // and then WebGL inside host-imports.js.
+      // The GPU-stream executors: each API's own query or ?null-gpu, as
+      // index.html resolved them into window.WineD3D, else the ?debug
+      // toolbar's shared GPU select; unset falls through to the query and
+      // then a default inside host-imports.js. In Threads mode these bridges
+      // live on the page too (the guest Worker's kicks come here).
       d3d9GpsBackend: self.d3d9Backend || (typeof window !== 'undefined' && window.WineD3D &&
         (window.WineD3D.d3d9Gps || window.WineD3D.renderer)) || null,
-      glideBackend: self.d3d9Backend ||
-        (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.renderer) || null,
+      glideBackend: self.d3d9Backend || (typeof window !== 'undefined' && window.WineD3D &&
+        (window.WineD3D.glideGps || window.WineD3D.renderer)) || null,
+      glGpsBackend: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.glGps) || null,
+      d3dimBackend: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.d3dimGps) || null,
       d3d9Programmable: self.d3d9Programmable === true,
       // Software-executor quality: the page's ?sw-quality= / toolbar select
       // (window.WineD3D.softwareQuality), else the app's lib/apps.js default.
@@ -2625,8 +2629,8 @@ class WineAssembly {
         return 0;
       }
       const cmd = cmdWa ? self.readString(cmdWa) : '';
-      const parsed = parseShellLaunchCommand(cmd, '', 'open');
       const vfs = self._helpCtx && self._helpCtx.vfs;
+      const parsed = parseShellLaunchCommand(cmd, '', 'WinExec', vfs);
       let file = resolveShellLaunchPath(parsed.file.trim(), vfs, false);
       if (vfs && !/\.[a-z0-9]+$/i.test(file)) file += '.exe';
       const dir = dirWa ? self.readString(dirWa) : (vfs && vfs.getCurrentDirectory ? vfs.getCurrentDirectory() : '');
@@ -4688,7 +4692,7 @@ class WineAssembly {
     // A 16-bit task's DLLs go into the same selector arena its own segments
     // just went into, so this has to follow load_pe and precede its first call
     // into one.
-    await this._loadWin16Dlls(url, exeBytes);
+    await this._loadWin16Dlls(url, exeBytes, opts.files);
 
     // Worker boot already initializes COM tables on the owning instance in
     // GuestThreadHost.loadPe. init_thread above imports those identities into
@@ -4716,7 +4720,8 @@ class WineAssembly {
   // of a map; a name that 404s is simply absent, exactly as a missing file is
   // for the CLI. Hearts loads CARDS through LoadLibrary rather than importing
   // it, so this cannot be driven by the module-reference table.
-  async _loadWin16Dlls(url, exeBytes) {
+  async _loadWin16Dlls(url, exeBytes, manifestFiles = []) {
+    this._win16Modules = new Map();
     const _loadWin16Dlls = (typeof DllLoader !== 'undefined' && DllLoader.loadWin16Dlls) || null;
     const _stageable = (typeof DllLoader !== 'undefined' && DllLoader.win16StageableModules) || null;
     if (!_loadWin16Dlls || !_stageable) return;
@@ -4727,6 +4732,7 @@ class WineAssembly {
     } else if (!exports.load_ne_dll || !exports.is_win16 || !exports.is_win16()) {
       return;
     }
+    const libraries = DllLoader.win16LibraryMappings(manifestFiles);
 
     const dir = url.replace(/[^\\\/]*$/, '');
     const files = new Map();
@@ -4751,16 +4757,19 @@ class WineAssembly {
     this._win16ExtraModules = extraNames;
     const candidates = [...new Set([...(_stageable(exeBytes) || []),
                                     ...extraNames])];
-    await Promise.all(candidates.flatMap(name =>
-      VfsSeed.win16FileCandidates(name).map(async file => {
-        if (files.has(name)) return;
+    const visited = new Set();
+    for (let i = 0; i < candidates.length; i++) {
+      const name = candidates[i], key = name.toUpperCase();
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const file of VfsSeed.win16FileCandidates(name)) {
         if (vfs && mountedDir) {
           const mountedPath = mountedDir + '\\' + file.toLowerCase();
           if (vfs.files.has(mountedPath)) {
             try {
               const bytes = await vfs.materialize(mountedPath);
               if (!files.has(name)) files.set(name, bytes);
-              return;
+              break;
             } catch (_) { /* fall through to the ordinary URL lookup */ }
           }
         }
@@ -4768,7 +4777,17 @@ class WineAssembly {
           const bytes = await WineAssembly.fetchAssetBytes(dir + file);
           if (!files.has(name)) files.set(name, bytes);
         } catch (_) { /* absent is a valid answer */ }
-      })));
+        if (files.has(name)) break;
+      }
+      if (!files.has(name) && libraries.has(key)) {
+        const declaration = libraries.get(key);
+        const bytes = await WineAssembly.fetchAssetBytes(declaration.url, this._launchTransfer || {});
+        files.set(name, DllLoader.validateWin16Library(name, bytes, declaration));
+      }
+      // Loading an NE DLL can claim more static module slots. Supply those
+      // bytes before the owning local/Worker instance starts resolving them.
+      if (files.has(name)) candidates.push(...(_stageable(files.get(name)) || []));
+    }
     // Keyed uppercase, because the name a LoadLibrary arrives with is whatever
     // the app typed and the name fetched here is whatever the registry says.
     this._win16Modules = new Map(

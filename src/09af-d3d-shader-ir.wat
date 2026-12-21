@@ -1412,6 +1412,8 @@
           (i64.gt_u (i64.add (i64.extend_i32_u (local.get $ptr)) (i64.shl (i64.extend_i32_u (local.get $count)) (i64.const 2)))
             (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))))))
       (then (drop (call $d3d_ir_fail (i32.const 1) (i32.const 0))) (return (i32.const 0))))
+    (if (i32.and (i32.eqz (local.get $private20)) (i32.eq (i32.load (local.get $ptr)) (i32.const 0xffff0200)))
+      (then (return (call $d3d_ir_compile_ps20 (local.get $ptr) (local.get $count)))))
     (if (local.get $private20) (then
       (if (i32.ne (i32.load (local.get $ptr)) (i32.const 0xfffe0200))
         (then (drop (call $d3d_ir_fail (i32.const 2) (i32.const 0))) (return (i32.const 0)))))

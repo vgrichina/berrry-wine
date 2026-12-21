@@ -61,8 +61,10 @@ const extraWat = String.raw`
 const digest = b => crypto.createHash('sha256').update(b).digest('hex');
 // No keyboard input has been removed in this mapping fixture. Keyboard high
 // bits therefore remain up in this thread, regardless of the host snapshot.
-// Mouse bytes and every low bit still exercise the exact host/scatter path.
-const syncByte = (value, vk) => [1,2,4,5,6].includes(vk) ? value : value & 0x7f;
+// Mouse/reserved bytes retain the host/scatter policy. Toggle-key low bits
+// belong to this thread too; this fixture has never set or removed those keys.
+const syncByte = (value, vk) => [1,2,4,5,6].includes(vk) ? value
+  : value & ([0x14,0x15,0x90,0x91].includes(vk) ? 0x7e : 0x7f);
 const syncKeys = bytes => Buffer.from(bytes.map(syncByte));
 function prepare(h, tid, initializeHeap) {
  const e=h.exports;

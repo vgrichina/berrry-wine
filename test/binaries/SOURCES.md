@@ -3,6 +3,20 @@
 Test binary provenance is recorded below; most fixtures come from publicly
 archived software on archive.org.
 
+## Rome AD 92 / Rome: Pathway to Power original DOS demo (2026-12-20)
+
+Original Maxis promotional slideshow, not playable retail gameplay. Preserve
+`dos-games/rome-demo/ROMEDEMO.ZIP` and all 33 unchanged extracted members in
+`dos-games/rome-demo/game/` (641479 bytes). Recovery URL:
+`https://apajalista.net/tiedostot/Pelit/DOS-pelit/Demoversiot_-_Seikkailu/ROMEDEMO.ZIP`,
+306222 bytes, SHA-256
+`17d69a8f4820dc676af1a05574f4a14228b3ae2df08db242fe8be129523259b7`.
+The demo has no bundled license document; no redistribution grant is
+established. Local ignored fixture only, no deployment. Full retail gameplay
+requires authorized original media. Identity, original-manual rights,
+observed sound selection/Escape behavior, recovery and pending launch-entry
+publication: [dos-rome-demo.md](../../docs/re-notes/dos-rome-demo.md).
+
 ## Heroes of Might and Magic III demo (2026-12-16)
 
 The owner requested the original 1999 Restoration of Erathia demo on the
@@ -1349,3 +1363,21 @@ failure; independent ZIP extraction/CRC succeeds. No completed installation,
 tactical action/consequence, normal Quit, app registration or performance
 readiness is claimed. See `docs/re-notes/jagged-alliance2-original-8328-20261218.md`.
 
+## Braid demo 1.015 (`candidates/braid-demo/`)
+
+Source: `https://archive.org/download/Braid_demo/Braid_demo.zip`, fetched
+2026-12-20 (108,053,934 bytes, SHA-1
+`0b9f02fdcce9e81a2b6c2d88e8bdbede942afd0f`, matching the archive's listing).
+It holds one file, `Braid_demo.exe` (SHA-256
+`86cc4f3112208da8bd2af602610cd79571d99f83ca31b25f5278e9a7b6c7d2ed`), an Inno
+Setup installer that names itself "Braid Demo (Version 1.015)", kept in
+`installer/`. `innoextract -d extracted` gives `extracted/app/`;
+`d3dx9_39.dll` beside `braid.exe` comes from the installer's own
+`DirectX_Redist/Aug2008_d3dx9_39_x86.cab`. The tree mounts through
+`extracted/app/.wine-assembly-browser.json`, which lists every file except
+`braid.exe` and `DirectX_Redist/`.
+
+App id `braid_demo`, local-only. The package has no redistribution terms for
+the game, so it is not cleared for public hosting. Do not use the archive item
+`braid-demo-2009`: its `braid_windows_r1.exe` is "Braid (Version 1.009 from
+Greenhouse)", a store build. Details: `docs/re-notes/braid-demo.md`.

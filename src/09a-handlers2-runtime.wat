@@ -1,3 +1,20 @@
+  ;; VC8/VC9 typeinfo's __type_info_node is {memPtr,next}, NOT SLIST_HEADER.
+  ;; Microsoft CRT ti_inst.cpp unload cleanup saves next, frees the cached name
+  ;; then its separately allocated node. Sentinel and type_info fields survive
+  ;; untouched; this is final module teardown, not an idempotent cache reset.
+  ;; void __cdecl: leave the single caller argument and invent no return value.
+  (func $handle___clean_type_info_names_internal (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $node i32) (local $next_node i32)
+    (local.set $node (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
+    (block $done (loop $nodes
+      (br_if $done (i32.eqz (local.get $node)))
+      (local.set $next_node (call $gl32 (i32.add (local.get $node) (i32.const 4))))
+      (call $heap_free (call $gl32 (local.get $node)))
+      (call $heap_free (local.get $node))
+      (local.set $node (local.get $next_node))
+      (br $nodes)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
   ;; Initialize the 8-byte x86 SLIST_HEADER (Next + two WORD metadata fields).
   ;; VOID WINAPI: do not manufacture a result or touch guest registers except ESP.
   (func $handle_InitializeSListHead (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -14,6 +31,11 @@
   (func $handle__decode_pointer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $handle_DecodePointer (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
     (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  ;; Microsoft CRT tidtable.c: _encoded_null(void) returns _encode_pointer(NULL).
+  ;; Reuse the process encoding and cdecl return; there is no caller argument.
+  (func $handle__encoded_null (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle__encode_pointer (i32.const 0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
 
   ;; 205: exit
   (func $handle_exit (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

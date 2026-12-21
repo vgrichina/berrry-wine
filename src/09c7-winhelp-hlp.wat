@@ -629,6 +629,76 @@
     (global.set $help_doc_window_count (local.get $window_count))
     (i32.const 1))
 
+  ;; HC30 may have no $-footnotes: TTLBTREE is then a header-only empty
+  ;; tree, not the topic catalogue. TOMAP slots 16 onward name physical
+  ;; topic headers; the final slot names the empty stream sentinel.
+  ;; Build untitled canonical records without guessing titles from body text.
+  ;; The normal chain walk below still validates every display/format record.
+  (func $help_parse_untitled_hc30 (result i32)
+    (local $index i32) (local $record i32) (local $data i32) (local $len i32)
+    (local $count i32) (local $ga i32) (local $wa i32) (local $i i32)
+    (local $position i32) (local $previous i32) (local $out i32)
+    (local $topic i32) (local $topic_len i32) (local $contents i32)
+    (local.set $index (call $help_find_internal_literal (i32.const 12)))
+    (if (i32.lt_s (local.get $index) (i32.const 0))
+      (then (return (i32.const 0))))
+    (local.set $record (i32.add (global.get $help_doc_directory_wa)
+      (i32.mul (local.get $index) (global.get $HELP_INTERNAL_FILE_SIZE))))
+    (local.set $len (i32.load offset=16 (local.get $record)))
+    (if (i32.or (i32.lt_u (local.get $len) (i32.const 72))
+          (i32.ne (i32.and (local.get $len) (i32.const 3)) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (local.set $count (i32.sub (i32.shr_u (local.get $len) (i32.const 2)) (i32.const 17)))
+    (if (i32.gt_u (local.get $count) (global.get $HELP_MAX_TOPICS))
+      (then (return (i32.const 0))))
+    (local.set $data (i32.add (global.get $help_doc_file_wa) (i32.load offset=12 (local.get $record))))
+    (local.set $topic (call $help_find_internal_literal (i32.const 2)))
+    (local.set $topic_len (i32.load offset=16 (i32.add (global.get $help_doc_directory_wa)
+      (i32.mul (local.get $topic) (global.get $HELP_INTERNAL_FILE_SIZE)))))
+    (local.set $contents (i32.load (local.get $data)))
+    ;; Validate reserved slots and every physical position, including sentinel,
+    ;; before allocating. Exact header identities are checked in the link walk.
+    (local.set $i (i32.const 1))
+    (block $reserved_done (loop $reserved
+      (br_if $reserved_done (i32.ge_u (local.get $i) (i32.const 16)))
+      (if (i32.load (i32.add (local.get $data) (i32.mul (local.get $i) (i32.const 4))))
+        (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $reserved)))
+    (local.set $i (i32.const 0))
+    (block $positions_done (loop $positions
+      (br_if $positions_done (i32.gt_u (local.get $i) (local.get $count)))
+      (local.set $position (i32.load (i32.add (local.get $data)
+        (i32.mul (i32.add (local.get $i) (i32.const 16)) (i32.const 4)))))
+      (if (i32.or
+            (i32.or (i32.lt_u (local.get $position) (i32.const 12))
+              (i32.ge_u (local.get $position) (local.get $topic_len)))
+            (i32.le_u (local.get $position) (local.get $previous)))
+        (then (return (i32.const 0))))
+      (local.set $previous (local.get $position))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $positions)))
+    (local.set $ga (call $heap_alloc (i32.mul (local.get $count) (global.get $HELP_TOPIC_SIZE))))
+    (if (i32.eqz (local.get $ga)) (then (return (i32.const 0))))
+    (local.set $wa (call $g2w (local.get $ga)))
+    (memory.fill (local.get $wa) (i32.const 0) (i32.mul (local.get $count) (global.get $HELP_TOPIC_SIZE)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $topics
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $position (i32.load (i32.add (local.get $data)
+        (i32.mul (i32.add (local.get $i) (i32.const 16)) (i32.const 4)))))
+      (local.set $out (i32.add (local.get $wa) (i32.mul (local.get $i) (global.get $HELP_TOPIC_SIZE))))
+      (i32.store (local.get $out) (local.get $position))
+      (i32.store offset=4 (local.get $out) (local.get $position))
+      (i32.store offset=20 (local.get $out) (i32.const -1))
+      (i32.store offset=24 (local.get $out) (i32.const -1))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $topics)))
+    (if (i32.lt_s (call $help_find_topic_index_in (local.get $wa) (local.get $count) (local.get $contents)) (i32.const 0))
+      (then (call $heap_free (local.get $ga)) (return (i32.const 0))))
+    (global.set $help_doc_contents_ref (local.get $contents))
+    (global.set $help_semantic_result_ga (local.get $ga))
+    (global.set $help_semantic_result_wa (local.get $wa))
+    (global.set $help_semantic_result_count (local.get $count))
+    (i32.const 1))
+
   ;; Parse either |TTLBTREE (kind 1, Lz leaves) or |CONTEXT (kind 2,
   ;; L4 leaves). Index pages use fixed {long key, short child} entries.
   ;; Numbered refusal reasons for the semantic B+tree walk, so a real file
@@ -692,6 +762,33 @@
                 (then (i32.const 0x7A)) (else (i32.const 0x34)))))
         (then
           (global.set $help_btree_fail_code (i32.const 4)) (call $help_set_error (local.get $error_code) (i32.add (local.get $data_off) (i32.const 6)))
+          (br $done)))
+      ;; A genuinely empty HC30 title tree has no pages or levels. Do not
+      ;; treat a damaged nonempty tree, or a later format, as this variant.
+      (if (i32.and
+            (i32.and (i32.eq (local.get $kind) (i32.const 1))
+              (i32.lt_u (global.get $help_doc_system_minor) (i32.const 16)))
+            (i32.and (i32.eq (local.get $data_len) (i32.const 38))
+              (i32.and (i32.eqz (i32.load offset=30 (local.get $bt)))
+                (i32.eqz (i32.load offset=34 (local.get $bt))))))
+        (then
+          (if (i32.or
+                (i32.or (i32.lt_u (i32.load16_u offset=4 (local.get $bt)) (i32.const 512))
+                  (i32.gt_u (i32.load16_u offset=4 (local.get $bt)) (i32.const 4096)))
+                (i32.or
+                  (i32.ne (i32.and (i32.load16_u offset=4 (local.get $bt))
+                    (i32.sub (i32.load16_u offset=4 (local.get $bt)) (i32.const 1))) (i32.const 0))
+                  (i32.and (i32.ne (i32.load16_u offset=22 (local.get $bt)) (i32.const 0))
+                    (i32.ne (i32.load16_u offset=22 (local.get $bt)) (i32.const 0xFFFF)))))
+            (then
+              (call $help_set_error (local.get $error_code) (local.get $data_off))
+              (br $done)))
+          (if (i32.and
+                (i32.eq (i32.load16_u offset=26 (local.get $bt)) (i32.const 0xFFFF))
+                (i32.eq (i32.load16_u offset=28 (local.get $bt)) (i32.const 0xFFFF)))
+            (then
+              (if (call $help_parse_untitled_hc30) (then (return (i32.const 1))))))
+          (call $help_set_error (local.get $error_code) (local.get $data_off))
           (br $done)))
       (if (i32.or
             (i32.ne (i32.load16_u offset=22 (local.get $bt)) (i32.const 0))
@@ -1198,14 +1295,16 @@
     (local.get $ok))
 
   (func $help_topic_physical_block_size (result i32)
-    (if (result i32) (i32.eq (global.get $help_doc_system_flags) (i32.const 8))
+    (if (result i32)
+      (i32.or (i32.le_u (global.get $help_doc_system_minor) (i32.const 16))
+        (i32.eq (global.get $help_doc_system_flags) (i32.const 8)))
       (then (i32.const 2048))
       (else (i32.const 4096))))
 
   (func $help_topic_logical_block_size (result i32)
     (if (result i32)
       (i32.and
-        (i32.ge_u (global.get $help_doc_system_minor) (i32.const 16))
+        (i32.gt_u (global.get $help_doc_system_minor) (i32.const 16))
         (i32.or
           (i32.eq (global.get $help_doc_system_flags) (i32.const 4))
           (i32.eq (global.get $help_doc_system_flags) (i32.const 8))))
@@ -1242,7 +1341,7 @@
     (local.set $source_len (i32.sub (local.get $available) (i32.const 12)))
     (local.set $compressed
       (i32.and
-        (i32.ge_u (global.get $help_doc_system_minor) (i32.const 16))
+        (i32.gt_u (global.get $help_doc_system_minor) (i32.const 16))
         (i32.or
           (i32.eq (global.get $help_doc_system_flags) (i32.const 4))
           (i32.eq (global.get $help_doc_system_flags) (i32.const 8)))))
@@ -2281,13 +2380,21 @@
     (local $data_len2 i32) (local $prev_link i32) (local $next_link i32)
     (local $data_len1 i32) (local $record_type i32)
     (local $link_count i32) (local $header_count i32) (local $topic_record i32)
-    (local $ok i32)
+    (local $ok i32) (local $untitled_sentinel i32) (local $tomap i32)
     (global.set $help_doc_display_record_count (i32.const 0))
     (global.set $help_doc_paragraph_count (i32.const 0))
     (global.set $help_doc_table_count (i32.const 0))
     (global.set $help_doc_format_command_count (i32.const 0))
     (local.set $internal_record (i32.add (global.get $help_doc_directory_wa)
       (i32.mul (local.get $topic_internal) (global.get $HELP_INTERNAL_FILE_SIZE))))
+    (if (i32.and (i32.gt_u (local.get $topic_count) (i32.const 0))
+          (i32.ne (i32.load offset=4 (local.get $topics_wa)) (i32.const 0)))
+      (then
+        (local.set $tomap (i32.add (global.get $help_doc_directory_wa)
+          (i32.mul (call $help_find_internal_literal (i32.const 12)) (global.get $HELP_INTERNAL_FILE_SIZE))))
+        (local.set $untitled_sentinel (i32.load (i32.add (global.get $help_doc_file_wa)
+          (i32.add (i32.load offset=12 (local.get $tomap))
+            (i32.sub (i32.load offset=16 (local.get $tomap)) (i32.const 4))))))))
     (local.set $temp_ga (call $heap_alloc (i32.const 16384)))
     (if (i32.eqz (local.get $temp_ga))
       (then
@@ -2360,6 +2467,18 @@
                            (i32.eq (local.get $data_len1) (i32.const 33)))
                   (i32.eqz (local.get $data_len2))))
             (then
+              (if (local.get $untitled_sentinel)
+                (then
+                  (if (i32.or
+                        (i32.ne (local.get $current) (local.get $untitled_sentinel))
+                        (i32.and
+                          (i32.and (i32.ne (local.get $next_link) (i32.const 0))
+                            (i32.ne (local.get $next_link) (i32.const -1)))
+                          (i32.ne (i32.add (local.get $current) (local.get $next_link))
+                            (i32.load offset=16 (local.get $internal_record)))))
+                    (then
+                      (call $help_set_error (global.get $HELP_ERROR_TOPIC_RECORD) (local.get $current))
+                      (br $done)))))
               (local.set $ok (i32.const 1))
               (br $done)))
           (if (i32.ge_u (local.get $header_count) (local.get $topic_count))
@@ -2368,6 +2487,11 @@
               (br $done)))
           (local.set $topic_record (i32.add (local.get $topics_wa)
             (i32.mul (local.get $header_count) (global.get $HELP_TOPIC_SIZE))))
+          (if (i32.and (i32.ne (i32.load offset=4 (local.get $topic_record)) (i32.const 0))
+                (i32.ne (i32.load offset=4 (local.get $topic_record)) (local.get $current)))
+            (then
+              (call $help_set_error (global.get $HELP_ERROR_TOPIC_INDEX) (local.get $current))
+              (br $done)))
           (i32.store offset=4 (local.get $topic_record) (local.get $current))
           (local.set $header_count (i32.add (local.get $header_count) (i32.const 1))))
         (else
@@ -2393,7 +2517,8 @@
       (if (i32.or (i32.eq (local.get $next_link) (i32.const -1))
                   (i32.eqz (local.get $next_link)))
         (then
-          (if (i32.ne (local.get $header_count) (local.get $topic_count))
+          (if (i32.or (i32.ne (local.get $header_count) (local.get $topic_count))
+                (i32.ne (local.get $untitled_sentinel) (i32.const 0)))
             (then
               (global.set $help_topic_fail_code (i32.const 8)) (call $help_set_error (global.get $HELP_ERROR_TOPIC_RECORD) (local.get $current))
               (br $done)))

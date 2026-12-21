@@ -16,7 +16,8 @@ const context = { console, createHostImports, inputEventHwnd, performance,
   setTimeout, clearTimeout, setInterval, clearInterval, WebAssembly };
 vm.runInNewContext(fs.readFileSync(require.resolve('../host.js'), 'utf8') +
   '\n;globalThis.WineAssembly = WineAssembly;', context);
-const wasm = new WebAssembly.Module(fs.readFileSync(require.resolve('../build/wine-assembly.wasm')));
+const wasm = new WebAssembly.Module(fs.readFileSync(require.resolve(
+  process.argv.includes('--compat') ? '../build/wine-assembly.compat.wasm' : '../build/wine-assembly.wasm')));
 const renderer = new Win98Renderer(createCanvas(320, 200));
 function processHost(base, suppliedHost) {
   const host = suppliedHost || new context.WineAssembly();
@@ -54,32 +55,46 @@ function activate(win) {
 // callback and the shell's actual construction expression at the PE boundary:
 // imports and windows exist before beforeRun attaches the pending child.
 {
-  const source = fs.readFileSync(require.resolve('../host.js'), 'utf8');
-  const begin = source.indexOf('    h.process_spawn =');
-  const end = source.indexOf('    // E4:', begin);
   const shellSource = fs.readFileSync(require.resolve('../lib/browser-shell'), 'utf8');
   const construction = shellSource.match(/wine = new WineAssembly\([^;]*\);/)[0];
   const construct = new Function('WineAssembly', 'launchOpts',
     `let wine; ${construction} return wine;`);
-  const { parseShellLaunchCommand, resolveShellLaunchPath } = require('../host');
   let child, attachment, published;
-  const parent = { memory: new WebAssembly.Memory({ initial: 1 }),
-    readString: () => 'C:\\client.exe', spawnProcesses: true };
-  const h = {};
-  vm.runInNewContext(source.slice(begin, end), {
-    h, self: parent, WineAssembly: {}, DataView, Map, console: { log() {} },
-    parseShellLaunchCommand, resolveShellLaunchPath,
-    window: { wineShell: { launchVfsExe(file, caller, dir, args, options) {
+  // Spawn now publishes into the constructor-owned tree directory and real
+  // ThreadManager primary-handle table. Use the complete production parent,
+  // including getImports/process_ctl/readString, rather than a sliced closure
+  // with an ad hoc self object that predates those services.
+  const { host: parent, h } = processHost(0);
+  parent.spawnProcesses = true;
+  const command = parent.instance.exports.guest_to_wasm(0x403000);
+  new Uint8Array(parent.memory.buffer).set(Buffer.from('C:\\client.exe\0'), command);
+  context.window = { wineShell: { launchVfsExe(file, caller, dir, args, options) {
+      assert.equal(file, 'C:\\client.exe');
+      assert.equal(caller, parent);
       published = parent._children.get(0x4004).object;
+      assert.equal(parent._processDirectory.get(published.pid), published);
+      assert.equal(published.pending, true);
+      assert.equal(parent.threadManager._resolveThreadHandle(0x00e54004), published.mainThread);
       child = processHost(0x40000, construct(context.WineAssembly, options));
+      assert.equal(child.host._processDirectory === parent._processDirectory, true,
+        'constructor shares the parent tree directory');
+      assert.equal(child.host._processObject === published, true,
+        'constructor adopts published identity before imports');
+      assert.notEqual(child.host.memory, parent.memory);
       activate(windowFor(child, 0x40001));
       attachment = options.beforeRun(child.host);
       return true;
-    } } },
-  });
-  const pid = h.process_spawn(1, 0, 0, 0, 0, 0, 1);
+    } } };
+  let pid;
+  try { pid = h.process_spawn(command, 0, 0, 0, 0, 0, 1); }
+  finally { delete context.window; }
   assert.equal(pid, 0x4004);
   assert.equal(child.host._processObject, published, 'hProcess keeps its published identity');
+  assert.equal(published.pending, false);
+  assert.equal(published.wine, child.host);
+  const processHandle = 0x00e40000 | pid;
+  assert.equal(h.process_ctl(4, processHandle, 0), 259);
+  assert.equal(h.process_ctl(8, processHandle, 0), 0x102, 'live child is not signaled');
   renderer.handleKeyDown(13, { code: 'Enter' });
   assert.notEqual(child.h.check_input(), 0,
     'spawned child must consume Enter through imports created before attachment');
@@ -89,7 +104,15 @@ function activate(win) {
   assert.equal(renderer.peekKeyDownState(13), 0);
   child.host.stop({ repaint: false });
   assert.equal(published.exited, true, 'stopping the child retires the published hProcess');
+  assert.equal(published.mainThread.state, 'exited');
+  assert.equal(h.process_ctl(8, processHandle, 0), 0, 'retired child is signaled');
+  assert.equal(h.process_ctl(4, processHandle, 0), 0);
+  assert.equal(parent._processDirectory.get(pid), published, 'open hProcess retains completed identity');
   assert.equal(child.h.check_input(), 0, 'retained imports stay retired');
+  assert.equal(h.process_ctl(7, processHandle, 0), 1);
+  assert.equal(parent._processDirectory.has(pid), false, 'final close retires directory entry');
+  assert.equal(h.process_ctl(4, processHandle, 0), -6, 'closed hProcess is invalid');
+  parent.stop({ repaint: false });
   attachment.catch(error => { console.error(error); process.exitCode = 1; });
 }
 

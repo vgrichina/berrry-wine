@@ -18376,3 +18376,13 @@
 (func $handle_IDirectDrawSurface7_GetPriority (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
  (i32.store (global.get $reg_base) (call $dx_surface_priority (local.get $arg0) (local.get $arg1) (i32.const 1)))
  (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
+;; No XInput controller is attached to this emulator. Both queries and
+;; vibration requests fail with the documented DEVICE_NOT_CONNECTED code;
+;; neither touches the caller's buffer or thread last-error value.
+(func $handle_XInputGetState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  (i32.store (global.get $reg_base) (i32.const 1167))
+  (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+(func $handle_XInputSetState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  (call $handle_XInputGetState (local.get $arg0) (local.get $arg1)
+    (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))

@@ -442,3 +442,203 @@ negative controls, unknown last-page writes and nested reentry pass. Four
 scanner exits and the diagnostic worker are joined with distinct source-audit
 receipts; exactly two actual MARK calls complete. This remains authored capture
 coverage only, without original-game/native-tier/fixed-work acceptance or gain.
+
+The fresh strict-policy immutable3bd control now passes actual Classic A/C/R
+29400..29700 after the published restore repair. A infers retranslation from
+the unchanged compatible old666 seed; C/R restore their newly earned766 S
+exactly. All four actual instances are766 at all five observed endpoints.
+Every7003 raw native cell per instance (including99 FP cells) agrees across
+A/C endpoints and A/C/R starts, alongside full512 memory,25 chunks, Host state
+and PNG9631b8b16dc5975ba9bd8fd112b3f3f0. Actual closure is0/BOTH_EOF/noLeaks;
+all four tracked PIDs are absent and runtime ownership is released. The older
+mixed-policy control remains ineligible and its actual failure is retained.
+
+The all766 control and the same repairedf9 candidate have equal actual per-thread
+block/API/present deltas and6367 crossings. The candidate reports actual
+676476 executing attempts,659304 accepted helpers and17172 fallbacks on the
+main guest thread; all three retained cooperative instances have zero window
+helper attempts. All raw FP cells agree across modules; every other native
+global difference remains recorded. This is diagnostic fixed-work evidence,
+without cross-module whole-state equality or a timing/gain qualification.
+Every later performance capture arm explicitly retranslates, including the
+matching-policy stock arm. Whole-feature comparison remains stock666 against
+the SAME repairedf9766, with the DFOLD enable flag explicitly part of that
+lever; same766 accounting evidence cannot supply the whole-feature gain.
+
+The full candidate capture v6 authenticated the unchanged earned f9 snapshot at
+batch 29400, all original media, both retained storage dictionaries and 628
+source files under the three held runtime locks. Five authored process controls
+passed: authentication success, explicit refusal, authentication deadline, game
+failure and validation failure. All authentication processes were absent before
+the actual game entered; authentication and validation share the original
+3600-second absolute deadline and fixed 52 MiB whole-run allowance. The candidate
+explicitly retranslates under 0x766; its START observation contains all four
+actual instances at that policy and all 7010 raw globals per instance. START
+was earned and saved through the maintained exact page-delta path. END and full
+original capture acceptance remain pending while v6 runs.
+
+Native follow-up preparation uses the published private reference pipe to compare
+every actual START/END memory byte and every immutable/mutable raw global. The
+source capsules decode through maintained snapshot code; no metadata, fingerprint
+or counter is changed. Four-instance raw-global controls preserve integer words,
+signed zero and subnormal FP values and refuse missing cells and unsupported raw
+state. A 40,018-byte selective recovery tool contains thirteen exact maintained
+replay/capsule dependencies, with original names, bytes and SHA-256 pins; no host
+source tree or game media is bundled. Its authored 64 KiB control recovers every
+original encoded WSNP byte and memory byte, including the last page, and rejects
+corrupted base and payload. Earlier authored API-caller failures are retained.
+These controls do not establish original-game native-tier or performance acceptance.
+
+The native replay recovery preparation now contains twenty exact selected source
+modules (63,473 bytes), including the maintained reference pipe and existing CPU
+counter source. Both generated native shell sources match every original byte.
+A separate local 635-file source seal retains every original capture pin; remote
+recovery is explicitly selective and never claims a complete remote source tree.
+The prepared native qualifier requires a separate actual capture-source closure
+receipt binding the main thread, four actual scanner IDs and the progress worker
+to their compiled sources and real exit joins. Authored closure and provenance
+negative controls pass. No original-game native execution has earned these receipts.
+
+A binary inspection of f9 `svc_flush` establishes that it writes memory: its direct
+closure always performs an i64 atomic ADD to the service ledger and updates a
+native global. The ADD operand can be zero. A closed integer-expression decoder
+records the actual four function-body identities and refuses unknown instructions,
+loads/stores, imports, recursion and unsupported control flow. All four actual
+START instances satisfy the zero condition at that one captured instant; this is
+not a count of executing calls or authority for later calls.
+
+A small in-memory recorder integration binds a dynamic zero-operand guard to its
+privately compiled module, internally created actual instance and fresh native
+global cells. It accepts no caller predicate or serialized proof. The 128 KiB,
+two-instance control preserves every WARP byte against a full-scan reference and
+foreign exact-byte Module, all sixteen entry scans and all twelve scanner exit
+joins. Unknown last-page writes, nested reentry, argument coercion, nonzero ADD,
+traps and out-of-bounds atomic operations retain full synchronization. Three
+identity return scans are avoided; two existing static-readonly returns remain
+separate. Maintained recorder and proof-factory files are unchanged. The queued
+full 512 MiB version is one bounded authored control after the current capture
+and Sam work actually close; it is not production or performance qualification.
+
+The current v6 START capsule also passed a separate read-only maintained source,
+media, module and fingerprint admission. Its original 13,327,587 encoded bytes
+have SHA-256 dded41bbe37585a47c562ad61e87c0ea000f859016535a9494f40687856c6e65.
+The retained capsule itself is reused, without another full copy or metadata edit.
+This admission does not change the disposition of its parent runtime.
+
+The v6 original capture subsequently closed at 01:17:31.304 UTC with exit 3:
+its cooperative 3000-second limit was observed at batch 29417. It completed
+only eighteen MARK calls (29400 through29417). The recorder closed its transport
+but reports `finalMark:false`; no batch29700 endpoint capsule was earned.
+All four actual scanner workers (IDs3/4/5/6) joined with exit0, the progress
+worker closed with exit0, both process pipes reached EOF, and the game PID plus
+all twenty observed kernel thread IDs are absent. All628 pinned source files
+were rechecked with zero drift. This is a closed failed original-capture scope,
+not full300 or native acceptance. Its completed START remains a separately
+authenticated compatible input. No failed endpoint is reopened or rewritten.
+
+On December 18, the explicit, default-off zero-atomic return recorder guard was
+published separately in `eee438fc7`, after focused controls, an actual full512
+installed-recorder control with sixteen joined scanners, and the actual Node24
+locked build passing all 53 gates. The build wrapper's separate false verdict
+is preserved: its overstrict child-audit check rejected an expected census
+child, while the actual build command and all parent gates exited0. The dated
+zero-atomic recorder note retains that distinction and its evidence limitation.
+No DFOLD source, application policy or default was adopted by that commit.
+
+The compact phase authored control then passed with genuine maintained saves
+and restores. Two replays retain the SAME actual native Module, 512MiB Memory
+and four Instances. All512MiB at each START and END, all raw immutable/mutable
+FP globals, registered Host parts and eight actual scanner exit joins were
+checked. Actual constructor counts are four followed by zero, never corrected.
+Busy reentry and unknown last-page/global/Host drift controls refuse. Complete
+literal report bytes now stream into the maintained bounded gzip journal,
+without first retaining a raw report copy; cold decoding checks the original
+bytes and SHA. This is authored pipeline evidence, not an original-game,
+optimizing-tier or performance result. Its proof is
+`compact-phase-full512-v2/proof.json` in this task's ignored run.
+
+The phase-chain whole-route label now derives its target from the original
+7648 capture plan and actual executed command. Short ranges always remain
+partial; twelve source controls plus two actual CLI controls reject short
+ranges presented as complete. Classic still requires29400..29700/all301
+unique cuts; HD retains its entire original26000-batch target. All original
+META encodings and state bytes remain retained rather than normalized.
+
+The separately admitted first Classic phase attempt,29400..29405, FAILED
+on December18 at02:26:38. Its genuine f9 START loaded at29400 with all four
+instances and21 Host parts. The first snapshot save then refused
+`raw version1 dictionary required`: the prepared storage base incorrectly
+named the earned page-delta envelope. The maintained writer requires rawv1
+bytes even though maintained restore accepts that envelope. Exit1, both EOF,
+no termination or leaks, actual PID absence and all637 source pins are retained;
+there is no accepted five-batch capture, END capsule or helper/gain evidence
+from that attempt. Its active reservation list also retained the earlier
+Zeus8MiB allowance after the concurrent grant became64MiB. Conservative full64
+accounting still leaves measured entry1,554,948,096 and observed minimum
+1,554,964,480 bytes above the owner floor; original receipts remain unchanged.
+Future admissions must use current caps rather than those obsolete labels.
+
+The correction keeps the SAME genuine f9 envelope as the restore input and
+uses the separately authenticated, already-retained raw7148S only as a storage
+dictionary. Its actual first eight bytes are57534e5001000000, length13,361,916,
+SHA2562e3c27bfce4acd2198338e11cded55d156d2e89dc65e391a9305c4ca39bab601.
+Tiny codec controls reproduce the manifest-base refusal and prove unchanged
+encoded bytes and every META/state chunk through a new output with rawv1 base.
+The corrected preflight passes638 current source pins and11 negative controls.
+A bounded genuine-input codec proof remains queued; no further original run
+is authorized by this source preparation. DFOLD code remains uncommitted,
+with full Classic/HD, both actual native tiers, quiet fixed work, instructions,
+stock null spread and the HD regression check still required before adoption.
+
+At 02:40 UTC Dec 18 the cause-corrected genuine raw-base codec scope passed
+(exit 0, both EOF, no termination/leaks, all three tracked processes and driver
+absent). `genuine-raw-base-codec-scope-v2-runtime-disposition.json` authenticates
+all 643 source pins and the actual new-path/cold-process comparison of every
+13,327,587 original encoded byte, all original META/state chunks, and literal
+new-manifest bytes. The new duplicate payload was compared against every byte
+of the retained payload and retired only after the durable exact recovery map;
+no duplicate full capsule remains. Earlier codec-v1's missing-field failure is
+retained unchanged. This check launched neither a game nor native replay.
+
+Prepared phase0-v4 uses the same genuine f9/766 earned START without another
+retranslation, the authenticated RAWv1 storage dictionary, literal report
+storage, and the strengthened independent capsule raw mutable-FP/Host verifier.
+Its source-only admission passed against source family v29 (643 files). It has
+no runtime grant or peer reservation and has not run. H3's currently admitted
+original scope has priority. The complete Classic300/HD26000 routes, both
+actual native optimizing tiers, quiet fixed-work/instruction/null measurements,
+and the required HD regression bound remain unearned; DFOLD remains WIP.
+
+Further source checks against the retained genuine START caught a verifier
+mistake before the next game launch: snapshot/session captures the original
+module's 5,157 mutable cells, while the actual prepared module has 5,158 after
+the maintained run-depth transform. The old source-only refusal is retained.
+`verify-phase-capsule-source-v2.cjs` authenticates EVERY maintained prepared
+module byte and every original global declaration, compares the complete
+original saved mutable set, and explicitly checks the added actual run-depth
+cell is zero in all four instances. Actual retained START/21-Host comparison
+passed, as did 11 authored negatives. All 7,010 actual raw cells remain retained.
+
+The finalizer now hashes every logical byte in the complete sparse MEMM,
+including every unlisted zero page, without allocating a duplicate 512 MiB
+buffer. The retained START matches its actual source full-memory SHA
+`ae2a37756e97a2adb3e8d10d8e78fe3c112b2a128c167f7fd85a8b3f19b4ea6d`;
+five geometry/last-byte/extent/count/truncation negatives passed. Prepared
+phase0-v6/finalizer-v4/source-v31 (650 pins) remains unlaunched, superseding
+unrun v4/v5 preparation. Capture code, source module, earned S, original inputs,
+766 policy, full memory/global/Host scope and conditional partial route are
+unchanged. No native replay, whole-route qualification or gain follows.
+
+Closed-capsule packing controls additionally prove separate cold EVERY-byte
+manifest/encoded-WSNP/ALL-META-state/gzip-payload comparison before duplicate
+retirement; cap, floor and unknown-writer refusals leave old evidence in place.
+The first authored cap test failed because its tiny output actually fit; that
+failure remains, and the corrected oversized-input control passed. These
+packing controls have not been applied to a newly captured original phase.
+Full-chain fixed-work controls retain raw repeated boundary MARKs and check
+per-instance blocks/API/presents and final PNG against the earned complete
+original reference; thirteen negatives passed. These remain preparation.
+
+## Owner closeout, 2026-12-20
+
+The later [CPU7992 bounded attempt](spelunky-named-gameplay-cpu-7992-20261218.md) did not establish a real-game fixed-work gain. The owner has stopped further fold qualification and custody tooling. P0 review leaves the associated source/tooling proposals uncommitted; passing component tests do not supply the missing game acceptance. These older preparation logs are historical, not authorization to reopen the attempt.

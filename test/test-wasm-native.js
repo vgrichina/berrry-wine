@@ -104,6 +104,39 @@ console.log(process.env.DISASM);
   assert.equal(fs.existsSync(path.join(dir, 'help-output.bin')), false);
   console.log('PASS help and missing-selector CLI controls without native extraction');
 
+  // Observe the actual CLI after it exits: process.exit inside main's try
+  // skips finally, whereas returning with exitCode set must retire its bin.
+  // Both engines emit authored bytes; no JIT or process.exit override is used.
+  for (const engine of ['sm', 'v8']) {
+    for (const keep of [false, true]) {
+      for (const [label, selector, env, error] of [
+        ['unknown function', '--func=$missing', {}, /\$missing is not a function/],
+        ['missing segment', '--index=99', {}, /#99 \(\?\) has no .* code/],
+        ['success', '--index=0', {}, null],
+        ['top', '--top=1', {}, null],
+        ['objdump failure', '--index=0', { FAIL_OBJDUMP: '1' }, /Command failed/],
+      ]) {
+        const out = path.join(dir, `${engine}-${label.replaceAll(' ', '-')}.bin`);
+        const r = run(`${engine} ${label} ${keep ? 'retained' : 'temporary'}`,
+          ['--engine=' + engine, '--wat=' + path.join(dir, 'tiny.wat'), selector,
+            ...(keep ? ['--out=' + out] : [])], env, !error, false);
+        assert.equal(r.error, undefined, 'CLI must complete without a spawn error');
+        assert.equal(r.signal, null, 'CLI must exit normally');
+        assert.equal(r.status, error ? 1 : 0);
+        assert.match(r.stdout, /1 functions,/, 'must reach successful extraction');
+        if (error) assert.match(r.stderr, error);
+        else assert.equal(r.stderr, '');
+        const bin = keep ? out : path.join(dir, `wasm-native-${r.pid}.bin`);
+        assert.equal(fs.existsSync(bin), keep, `${engine} ${label}: native bin lifetime`);
+        if (keep) {
+          assert.deepEqual(fs.readFileSync(bin), a, 'retain the requested native bytes');
+          fs.unlinkSync(bin);
+        }
+      }
+    }
+  }
+  console.log('PASS 20 native CLI temporary-cleanup and explicit-output controls');
+
   run('SM valid', [], {}, true);
   run('SM baseline valid', ['--tier=baseline'], {}, true);
   run('V8 valid', ['--engine=v8'], {}, true);

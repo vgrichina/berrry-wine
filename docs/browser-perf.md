@@ -18,6 +18,30 @@ armed and 43-51 not. Add
 `?perf-verify` only to check the game-step address against its verifier, and
 never quote fps from such a run. CLI `--count=` costs the same.
 
+### Null GPU executor (every 3D API)
+
+`?null-gpu` puts OpenGL, Glide, DirectDraw/Direct3D 2-7 (D3DIM) and D3D8/9
+on the GPU stream null executor, the browser twin of `test/run.js
+--null-gpu`. One API at a time takes its own parameter, each
+`webgl|software|null`, and that parameter wins over `?null-gpu`:
+
+| API | Parameter |
+|---|---|
+| OpenGL | `?gl-gps=` |
+| Glide | `?glide-gps=` (old spelling `?glide-renderer=`) |
+| DirectDraw + D3D 2-7 | `?d3dim-gps=` |
+| D3D8/9 | `?d3d9-gps=` (also `none`: no executor, CreateDevice fails) |
+
+`index.html` resolves these into `window.WineD3D` and `host.js` hands them to
+`lib/host-imports.js`. The bridges live on the page in Threads mode too: the
+guest Worker kicks its ring to the page, and the page opens the render
+Worker's endpoint with the chosen backend (`lib/gpu-stream-render-worker.js`
+accepts `null`). The toolbar's GPU select and the live switch leave a `null`
+or `none` choice in place. A null bridge in the render Worker drains on
+doorbells and reports no counters to the page, so read the ring's `done_seq`
+to see it consume. `tools/profile-web-frames.js --null-gpu` adds the
+parameter. Evidence: `scratch/runs/20261221-browser-null-gpu/`.
+
 ### Null OpenGL diagnostic
 
 Load `?debug&perf&gl-gps=null` before launching an OpenGL game: the GPU stream
@@ -58,8 +82,9 @@ UT2003 on x86-64 Chrome at the old 100k cap made 127–196 round trips a
 second, with 5.8–13.8% idle. Grown, it makes ~76, the idle falls to ~4.5%,
 and the 2311-frame benchmark's median span drops 18%
 ([ut2003-browser-frame-20261211.md](re-notes/ut2003-browser-frame-20261211.md)).
-`?d3d9-gps=null` / `?gl-gps=null` work in Threads mode too, for the same
-guest-only split.
+`?null-gpu` (or one API's `?d3d9-gps=null`, `?gl-gps=null`,
+`?glide-gps=null`, `?d3dim-gps=null`) works in Threads mode too, for the
+same guest-only split.
 
 Measured on Deus Ex, D3DDrv at 32-bit, 2026-12-11 (`scratch/runs/20261211T0250Z-deusex-perf/`):
 - The quiet M1 (load 3–6) gives Chromium 40/31/32/24 fps on intro/menu/Training-walk/Training-turn. Playwright WebKit gives 40/31/34/23.
@@ -189,8 +214,9 @@ found and changed:
   The other part is the window itself -- the CLI window was ~82% of a GM8
   pacing spin inside one uop program, so desk trips were a small share.
 - **`?branch-clock` / `?block-clock`** select the budget clock in the browser
-  (it could not be set at all before). `?uop-opt`'s trace cut exits, RET exit
-  and seam accounting compile only under the branch clock (07e), and with it
+  (it could not be set at all before). `?uop-opt`'s trace cut exits, the deopt-at-RET
+  exit and seam accounting compile only under the branch clock (07e; RETX
+  works on both clocks since 2026-12-21), and with it
   Spelunky makes 13% fewer desk trips and ~10% less Worker CPU per GM step.
   **It is not the default**: per-app worker slice ceilings (`runSlice`) are
   in block-clock units, so on the branch clock Spelunky's slices ran ~5x

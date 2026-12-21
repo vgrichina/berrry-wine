@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Fresh public regression and normal Quit repair (2026-12-20)
+
+[Fresh original gameplay and causal repair](heroes3-public-regression-20261220.md):
+Tyris moves to the chest, equips Breastplate of Petrified Wood (defense 1→2),
+and emits nonzero audio. Normal Quit exposed speculative compiler reads of
+an unmapped untaken successor; a byte-probe decline plus immediate formation
+exit repairs it. Fresh original CLI and default-Worker browser routes then
+exit with guest code 0; the final browser also releases guest memory and
+closes with native exit 0 and no tracked leaks. The interrupted browser
+scope's missing native receipt remains explicitly unknown in the report.
+The maintained perf measurement entry validates; current quiet-box performance
+and physical audio quality remain unqualified.
+
 ## Frozen adventure-map recording (2026-12-16)
 
 The original 20 ms per batch capture had 76 distinct RGB images in 1,121

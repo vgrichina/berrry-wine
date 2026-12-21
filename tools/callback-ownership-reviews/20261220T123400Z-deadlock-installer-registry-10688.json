@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "e9f50f42b1dc0928a9c734eb47fb9be968e1dcdf73fded9be3edebae856db366",
+      "sha256": "c9157267e6165d4d866eb859369205c0307c0fbbf726a4b2d5cb11118032b4c0",
+      "reason": "DEADREG10688, 2026-12-20: only minimal localOnly Deadlock: Planetary Conquest downloadable demo1.20 INSTALLER/setup entry after actual Bang10684 predecessor. Whole retained7305599-byte dlddemo.exe SHAfff4b2d0 LZH SFX offset1636; complete safe13 root regular original installer catalog, bounded7z stdout RAM decode and LHA CRC16/length/SHA equality to all13 retained originals. Real C:\\DLSETUP\\SETUP.EXE+all12 required companions and cwd, no direct135-member DEADLOCK.Z installed-game assumption. Original README/licence privately read;40solo turns/basictech/3multiplayer players/small-medium worlds/noSaveLoadMoviesMusic; legitimate Accolade-partner demo copying permitted, no sale/paidcollection rights inferred. Preserve ordinary default installer-created shortcut and documented CD Cancel route. No arbitrary switches/OSoverride/DLLguesses/registry-config-save seeds/DESKTOP_APPS. Self-contained109-fault spec, exact RAM-default recovery; future exclusive fresh destination with headroom only. All50 inherited paths/descriptors/fullmanifests/labels/reviews unchanged. Original8720 remains PARKED interruption UNKNOWN/no retry-custody-qualification-newgameplay claim. No callbacks/hooks/ownership/await/process lifetime/retirement change; general ownership pending. No census weakening or peer review changes."
+    }
+  ]
+}

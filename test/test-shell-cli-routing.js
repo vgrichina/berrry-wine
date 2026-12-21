@@ -167,6 +167,16 @@ function finish(f) {
 }
 
 function stagingCoverage() {
+  // CreateProcess accepts any executable suffix. Arguments that name another
+  // executable must not become part of a temporary child's image name.
+  for (const command of ['c:\\temp\\setup.tmp /SE c:\\source.exe 12 34',
+    '"c:\\temp\\setup.tmp" /SE "c:\\source name.exe" 12 34']) {
+    const temporaryChild = fixture({ exe: 'c:\\temp\\setup.tmp' });
+    assert.strictEqual(temporaryChild.spawn(command), 0x4004);
+    assert.strictEqual(arg(temporaryChild.forks[0], 'exe-guest-path'), temporaryChild.exe);
+    assert.strictEqual(arg(temporaryChild.forks[0], 'args'), command.slice(command.indexOf(' /SE') + 1));
+    finish(temporaryChild);
+  }
   // Heroes III's extracted child uses the forced ordinary launch path. Keep
   // these Windows literals escaped: a single backslash before tiny becomes TAB.
   const f = fixture({ spawn: false, exe: 'c:\\tiny.exe' });

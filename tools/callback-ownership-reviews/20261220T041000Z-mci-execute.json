@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "8ef6c3fc6ffc87e396ae90c55edf1ad2b770781a1009e3e29e1788f7ed1643f3",
+      "sha256": "0f9a97167d58640a560eede1f49c2d99da19a89a8b51429af3ed8d83d85b2a91",
+      "reason": "10288: public MMSYSTEM712 uses shared MCI command parser; async retry preserves original far Pascal frame. Error dialog copies transient heap strings before free, continuation FF64 owns win16_modal_ret and returns FALSE after native dismissal. No retained allocation; existing singleton native modal ownership remains pending."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_mmsystem",
+      "baseSHA256": "3726012dee05f5d4edbab207cee9e2776999f2ab18ae597c722a61d78a601057",
+      "sha256": "1d8ea4cbb3ad52afe8a3dd22f1694fcf5e00cce1d53657642796c2f2bcd09401",
+      "reason": "10288: public MMSYSTEM712 uses shared MCI command parser; async retry preserves original far Pascal frame. Error dialog copies transient heap strings before free, continuation FF64 owns win16_modal_ret and returns FALSE after native dismissal. No retained allocation; existing singleton native modal ownership remains pending."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "60fd477215ed8a84a4ee8078c5761ea5bd382b9b1a4e5291c4796d2066b0cb82",
+      "sha256": "abd96d472554fce008266a01f5e1cde26c2b82868ee0af489abc35e4eeaafb62",
+      "reason": "10288: MCI string open records default filename as identifier when alias is absent; unchanged existing device map lifecycle, playback/close and notification ownership. No new callback, async work or retained resource."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_mciExecute",
+      "writes": 2,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "global.get",
+            "$win16_cur_thunk_off"
+          ]
+        ],
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "global.get",
+            "$WIN16_MCIEXEC_PUMP"
+          ]
+        ]
+      ],
+      "sha256": "6365c783435f5461786dcb48f55d450d418449fb2c024779b81f6fcc1b3f9d9d",
+      "kind": "mixed-dispatch",
+      "ownership": "pending",
+      "reason": "10288: public MMSYSTEM712 uses shared MCI command parser; async retry preserves original far Pascal frame. Error dialog copies transient heap strings before free, continuation FF64 owns win16_modal_ret and returns FALSE after native dismissal. No retained allocation; existing singleton native modal ownership remains pending."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_mciExecute_resume",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.add",
+          [
+            "global.get",
+            "$seg_base_cs"
+          ],
+          [
+            "i32.and",
+            [
+              "global.get",
+              "$win16_modal_ret"
+            ],
+            [
+              "i32.const",
+              "0xFFFF"
+            ]
+          ]
+        ]
+      ],
+      "sha256": "14c8bb47027d8cbd13ed11f3754eee5ae9e80a972030dc4158d05d8a0f194350",
+      "kind": "mixed-dispatch",
+      "ownership": "pending",
+      "reason": "10288: public MMSYSTEM712 uses shared MCI command parser; async retry preserves original far Pascal frame. Error dialog copies transient heap strings before free, continuation FF64 owns win16_modal_ret and returns FALSE after native dismissal. No retained allocation; existing singleton native modal ownership remains pending."
+    }
+  ]
+}

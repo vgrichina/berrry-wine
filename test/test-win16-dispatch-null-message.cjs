@@ -9,6 +9,8 @@
 // Guest loads/stores use identity-address imports. Handle storage, DGROUP
 // discovery, native wnd_send_message, scratch allocation, locks/slot reset,
 // cs_pop, and unexercised DRAWITEM/cross-thread paths are explicit seams.
+// The handle guard uses the real metafile lookup and an empty metadata table;
+// heap allocation/translation and the host crash boundary fail if reached.
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict'), crypto = require('node:crypto');
 const {sourceFunction} = require('./wat-source-function');
@@ -24,7 +26,10 @@ const groups = {
   '09e-win16-api.wat': ['win16_DispatchMessage', 'win16_arg16', 'win16_api_key',
     'win16_h32', 'win16_take_return', 'win16_enter_wndproc', 'win16_push16',
     'win16_is_far_proc', 'win16_api_return', 'win16_call32_begin', 'win16_call32_end',
-    'win16_call32_waited', 'win16_msg_lparam16'],
+    'win16_call32_waited', 'win16_msg_lparam16', 'win16_msg_wparam32',
+    'win16_msg_wparam_is_handle', 'win16_metafile_h32', 'win16_metafile_stream'],
+  '10e-gdi-metafile.wat': ['gdi_dc_meta_entry'],
+  '10-helpers.wat': ['crash_unimplemented'],
   '08c-ne-loader.wat': ['win16_far_to_guest', 'win16_sel_to_index', 'win16_index_to_sel', 'win16_seg_base'],
   '05c-seg16-ops.wat': ['win16_set_sreg', 'win16_seg_is_big'],
   '09c0-window-table.wat': ['wnd_record_addr', 'wnd_thread_addr', 'wnd_table_set',
@@ -39,6 +44,11 @@ function closure() {
   const layout = table.match(/\(layout WndRecord[\s\S]*?\(field state_ptr i32\)\)/)[0];
   const header = fs.readFileSync(path.join(root, 'src/01-header.wat'), 'utf8');
   const marker = header.match(/\(global \$WNDPROC_DIALOG\s+i32 \(i32.const [^)]+\)\)/)[0];
+  const dc = fs.readFileSync(path.join(root, 'src/10f-gdi-dc.wat'), 'utf8');
+  const constants = ['WIN16_HANDLE_MAX', 'GDI_DC_SAVE_COUNT'].map(n =>
+    [n, header.match(new RegExp(`\\(global \\$${n}\\s+i32 \\(i32.const [^)]+\\)\\)`))[0]])
+    .concat(['GDI_DC_HANDLE_FIRST', 'GDI_DC_HANDLE_LIMIT'].map(n =>
+      [n, dc.match(new RegExp(`\\(global \\$${n}\\s+i32 \\(i32.const [^)]+\\)\\)`))[0]]));
   const signatures = {
     gl16: '(param i32) (result i32)', gl32: '(param i32) (result i32)',
     gs16: '(param i32 i32)', gs32: '(param i32 i32)',
@@ -48,6 +58,8 @@ function closure() {
     wnd_send_message: '(param i32 i32 i32 i32) (result i32)',
     wat_wndproc_dispatch: '(param i32 i32 i32 i32) (result i32)',
     host_get_ticks: '(result i32)', host_log_i32: '(param i32)', cs_pop: '',
+    host_crash_unimplemented: '(param i32 i32 i32 i32)',
+    heap_alloc: '(param i32) (result i32)', g2w: '(param i32) (result i32)',
     lock_wnd_acquire: '', lock_wnd_release: '', wnd_slot_reset: '(param i32)', wnd_z_init_slot: '(param i32)',
     win16_thread_send_park: '', win16_scratch_segment: '(result i32)',
     win16_h16: '(param i32) (result i32)', win16_rect_narrow: '(param i32 i32)', esp_arch: '(result i32)',
@@ -55,6 +67,7 @@ function closure() {
   const globals = {reg_base: R, WIN16_HANDLE_BASE: 256, WIN16_SEG_TABLE: SEGS,
     WIN16_SEG_MAX: 64, WIN16_SEL_MAX: 128, WIN16_SEG_BIG: 1, WIN16_THUNK_SEL: 0xf7,
     WND_RECORDS: WINDOWS, WND_THREAD_TABLE: THREADS, DIALOG_STATE_TABLE: DIALOGS,
+    GDI_DC_SAVE_TABLE: 0x4000,
     MAX_WINDOWS: 8, current_thread_id: 1, win16_last_module: 2, win16_last_ordinal: 114, win16_trace: 0};
   const mutable = {seg_base_cs: RETBASE, eip: RETBASE + 0x100, steps: 99, yield_reason: 0,
     win16_in_call32: 0, win16_esp_save: 0, win16_eip_save: 0, win16_msg_slot: 0,
@@ -65,7 +78,7 @@ function closure() {
     'send_wparam', 'send_lparam', 'send_post_kind']) mutable[n] = 0;
   const wat = `(memory 5 5 shared) (export "memory" (memory 0))
     ${Object.entries(signatures).map(([n, s]) => `(import "seam" "${n}" (func $${n} ${s}))`).join('\n')}
-    ${layout} ${marker}
+    ${layout} ${marker} ${constants.map(([,s]) => s).join('\n')}
     ${Object.entries(globals).map(([n,v]) => `(global $${n} i32 (i32.const ${v}))`).join('\n')}
     ${Object.entries(mutable).map(([n,v]) => `(global $${n} (mut i32) (i32.const ${v})) (export "${n}" (global $${n}))`).join('\n')}
     ${functions.map(([,s]) => s).join('\n')}
@@ -76,7 +89,7 @@ function closure() {
   const compiled = compile(wat, new Map(), {mode: 'production'});
   assert.ok(compiled.success, compiled.error || compiled.message);
   return {wat, bytes: compiled.wasmBinary, signatures,
-    hashes: Object.fromEntries([...functions, ['layout', layout], ['marker', marker]].map(([n,s]) => [n,hash(s)]))};
+    hashes: Object.fromEntries([...functions, ...constants, ['layout', layout], ['marker', marker]].map(([n,s]) => [n,hash(s)]))};
 }
 function fixture(module, signatures, options = {}) {
   let e, view, locked = false;

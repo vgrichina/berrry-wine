@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "revisions": [{
+    "file": "lib/renderer-input.js",
+    "name": "host-file",
+    "baseSHA256": "cd9f69bcaf34b769ebf071797bf62cb3c2d44a01c893febb3d9bc9da4affa9c5",
+    "sha256": "484225a0d84d3e7e745cd7d858b6d67b16843f689570231f5873013763aa0bba",
+    "reason": "10212: absolute mouse DirectInput axes now subtract the pre-ClipCursor mapped physical point, preserving motion while USER confines the cursor. The existing per-memory WeakMap retains only numeric coordinates, with identical selection of live input memory, teleport anchoring and relative-path exclusion. No listener, timer, promise, callback, guest execution, retained memory lease, capture owner or release dispatch changes. Win32 hit testing, cursor position and messages remain clipped. Authored DOM RMB regression and public x86 ClipCursor/GetDeviceData/GetDeviceState direct/RPC regression reproduce the actual Settlers tutorial combination RED then GREEN; relative clip-edge, teleport, button ownership and middle neighbors remain independently tested. General invocation ownership remains pending."
+  }]
+}

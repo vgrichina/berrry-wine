@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "774a0ad39b5c5f0c16983af98e620cd0d1b44a18bfc220159eede1823e47aea3",
+      "sha256": "5cb5ca7683ba553fdcad2d4b0ac9123db6d400fc2608a8870e20658f82b66c3c",
+      "reason": "ALIENREG10548, 2026-12-20: reviewed only Robert Epps's original Windows 3.0 Alien Force localOnly descriptor after actual released WinRisk 10540 output. Exact uppercase AFORCE.EXE and required sibling AFORCE.HLP plus original READ.ME, explicit colocated guest paths and workingDirectory; no guessed DLL, OS version, registry/configuration seed, runtime control or desktop publication. Author permission remains UNKNOWN; catalogue freeware labels supply no inferred grant. Existing browser-shell app-file required loading, load_pe exeGuestPath and CLI workingDirectory consumption remain unchanged; NE companion policy remains eager. Adds no callback, input hook, process lifetime or close/retirement implementation; existing load/await epochs and ownership checks are preserved. Rome DOS promotional slideshow, MicroMan and WinRisk descriptors, inventories, labels and all prior review anchors are unchanged. Self-contained spec checks exact three-file closure with nineteen intended manifest/registration fault controls separately from RAM archive verification. Runtime/startup/GDI reachability/native Help/gameplay/Quit and dynamic dependencies remain UNKNOWN. Static KERNEL.1 FatalExit VM oracle and GDI debug WIP are unadopted; no stub/bypass or repeated oracle request. General invocation ownership remains pending; no census shape or peer review is changed."
+    }
+  ]
+}

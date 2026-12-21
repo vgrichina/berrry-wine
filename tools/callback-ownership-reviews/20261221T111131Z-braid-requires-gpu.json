@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "934dbe7337611725c36e76768bba8aa9b54e27325d8f5484b0c1d92abf9ee9c4",
+      "sha256": "1e9116aa9be6f1dc96a3bfb558190f13c122e0a3adece587dab3ae03deeff0c1",
+      "reason": "requiresWebGL2 -> requiresGpu: the pre-launch check accepts WebGL1 as well as WebGL2 (the GPU-stream executors open WebGL1 by default) and refuses only a browser with no WebGL. Same early return before any file load or guest; no callbacks, retained guest context, invocation ownership, clock or lifetime change."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "f278ecbb75dfa8ef3ad5f1ca4247ccbe697ebb81160e18d6bf58198c7eff4c10",
+      "sha256": "3838aa0f8433237172b29751a49f0896e4bc5b19fd2a4087c49ec88bf0d6e9ed",
+      "reason": "braid_demo: requiresWebGL2 renamed requiresGpu. Static data only; no callbacks or lifetime change."
+    }
+  ]
+}

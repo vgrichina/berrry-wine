@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { bootRenderHarness } = require('./render-helper');
 const { pe, BASE } = require('./test-dll-lifecycle-real-pe');
 const { loadDlls } = require('../lib/dll-loader');
-const names = ['_encode_pointer', '_decode_pointer', 'EncodePointer', 'DecodePointer'];
+const names = ['_encode_pointer', '_decode_pointer', 'EncodePointer', 'DecodePointer', '_encoded_null'];
 const raw = r => r - 0x1000 + 0x200;
 const le = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24];
 function fixture(dll = false) {
@@ -18,8 +18,7 @@ function fixture(dll = false) {
     const d = raw(0x1800 + index * 20), t = 0x1900 + index * 0x40;
     b.writeUInt32LE(t, d); b.writeUInt32LE(0x1880 + index * 32, d + 12); b.writeUInt32LE(t, d + 16);
     b.write(name + '\0', raw(0x1880 + index * 32));
-    for (let j = 0; j < 2; j++) {
-      const i = index * 2 + j;
+    for (const [j, i] of (index === 0 ? [0, 1, 4] : [2, 3]).entries()) {
       b.writeUInt32LE(0x1a00 + i * 48, raw(t + j * 4)); b.write(names[i] + '\0', raw(0x1a02 + i * 48));
     }
   }
@@ -29,7 +28,9 @@ function fixture(dll = false) {
     const code = [0x53, 0x8b, 0x5c, 0x24, 8, 0x68, ...le(0x12345678),
       0xff, 0x93, ...le(0x1900), 0x83, 0xc4, 4, 0x50,
       0xff, 0x93, ...le(0x1904), 0x83, 0xc4, 4,
-      0x89, 0x83, ...le(0x1700), 0xb8, ...le(1), 0x5b, 0xc2, 12, 0];
+      0x89, 0x83, ...le(0x1700),
+      0xff, 0x93, ...le(0x1908), 0x50, 0xff, 0x93, ...le(0x1904), 0x83, 0xc4, 4,
+      0x89, 0x83, ...le(0x1704), 0xb8, ...le(1), 0x5b, 0xc2, 12, 0];
     Buffer.from(code).copy(b, raw(0x1000));
   }
   return b;
@@ -45,9 +46,9 @@ function fixture(dll = false) {
   const stack = e.guest_alloc(0x10000) + 0xff00;
   let pc = BASE + 0x2000, calls = 0;
   function call(name, value) {
-    const i = names.indexOf(name), iat = BASE + (i < 2 ? 0x1900 + i * 4 : 0x1940 + (i - 2) * 4);
+    const i = names.indexOf(name), zero = name === '_encoded_null', iat = BASE + (zero ? 0x1908 : i < 2 ? 0x1900 + i * 4 : 0x1940 + (i - 2) * 4);
     // Record ESP immediately after API return, before cdecl caller cleanup.
-    const code = [0x68, ...le(value), 0xff, 0x15, ...le(iat),
+    const code = [...(zero ? [] : [0x68, ...le(value)]), 0xff, 0x15, ...le(iat),
       0x89, 0x25, ...le(BASE + 0x1710), ...(i < 2 ? [0x83, 0xc4, 4] : []), 0xc3];
     assert(pc + code.length < BASE + 0x3000);
     for (let j = 0; j < code.length; j++) e.guest_write8(pc + j, code[j]);
@@ -66,6 +67,7 @@ function fixture(dll = false) {
   function initialize() {
     const [loaded] = loadDlls(e, memory.buffer, image, [{ name: 'crt-pointer.dll', bytes: fixture(true) }], null);
     assert.equal(e.guest_read32(loaded.loadAddr + 0x1700) >>> 0, 0x12345678, 'real initializer resolved both CRT exports');
+    assert.equal(e.guest_read32(loaded.loadAddr + 0x1704) >>> 0, 0, 'real initializer decodes encoded NULL');
   }
   if (process.argv.includes('--initializer-first')) initialize();
   for (const value of [0, 0xffffffff, 0x12345678, e.guest_alloc(16)]) {
@@ -76,6 +78,12 @@ function fixture(dll = false) {
     assert.equal(call('_decode_pointer', win), value, 'Win32 to CRT');
     assert.equal(call('DecodePointer', win), value, 'Win32 neighbor round trip');
   }
+  const encodedNull = call('_encoded_null');
+  assert.equal(encodedNull, call('_encode_pointer', 0), 'encoded NULL equals the existing CRT null encoding');
+  assert.equal(encodedNull, call('EncodePointer', 0), 'encoded NULL interoperates with the Win32 export');
+  assert.equal(call('_encoded_null'), encodedNull, 'encoded NULL remains process-stable');
+  assert.equal(call('_decode_pointer', encodedNull), 0, 'CRT decodes encoded NULL');
+  assert.equal(call('DecodePointer', encodedNull), 0, 'Win32 decodes encoded NULL');
   if (!process.argv.includes('--initializer-first')) initialize();
   console.log(`PASS CRT pointer exports: ${calls} resolved PE calls, NULL/sentinel/allocated pointer, cross-API round trips, cdecl/stdcall ESP/register guards and real DLL initializer`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

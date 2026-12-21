@@ -166,8 +166,10 @@ node tools/toyvm/dos-app-run.js --app=dos_wolf3d --guest-seconds=36 \
 
 ## Titles
 
-Every archive is the rights holder's shareware or freeware release. The URLs
-and SHA-256 hashes are in `test/binaries/SOURCES.md`, the files are under
+These entries use original shareware, freeware or demonstration releases.
+Rome's noninteractive promotional demo has no established public redistribution
+grant and stays local; see its [media and scope notes](re-notes/dos-rome-demo.md).
+The URLs and SHA-256 hashes are in `test/binaries/SOURCES.md`, the files are under
 `test/binaries/dos-games/<slug>/game/` (gitignored), and each title has notes
 in `docs/re-notes/dos-<slug>.md`.
 
@@ -197,6 +199,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_descent` | Descent 1.2 shareware | DOS/4GW, VGA, `DESCENT.EXE` bound from the archive's `DESCENT.UBN`; no sound (no `DESCENT.CFG`) | level 1 flying, ~27 changed fps at its 25 MIPS |
 | `dos_lure` | Lure of the Temptress (freeware) | VGA, AdLib | Diermot's cell, walking by mouse |
 | `dos_fotaq_demo` | Flight of the Amazon Queen demo | DOS/4GW; answer the music prompt with `2` | first room, verb bar, OPL |
+| `dos_rome_demo` | Rome AD 92 / Pathway to Power promotional slideshow | Original `DEMO.EXE` sound menu: `1` silent, `2` AdLib, `3` quit; chains to `ISOVGA.EXE` | noninteractive promotional pages, AdLib and Escape exit proven; registration WIP pending full build, no retail gameplay claim |
 | `dos_arena` | The Elder Scrolls: Arena 1.06 (freeware) | `ARENA.BAT` arguments; INT 33h AX=7/8 confinement keeps the screen grid (fix in `mouse-callback.js`) | starting cell, walking, SB |
 | `dos_quake` | Quake 1.06 shareware | DJGPP v2 + CWSDPMI: a far JMP task switch (fix 18), paging on, so the compiled paged path (fix 30); JFT/SFT for `fstat` (fix 20), IRQ1 at the remapped PIC (fix 21); `BLASTER=` with `H5` and `-nocdaudio` | demo playback, menus, new game on the start map, walking, SB16 sound; ~4 changed fps per guest second at 15 MIPS (10 at 25 headless); ~34 host MIPS on the laptop |
 | `dos_deathrally` | Death Rally 1.1 shareware | PMODE/W, SB from the shipped `DR.CFG`; 32-bit offsets across 64K (fix 22) | menus, driver's licence (name typed), a race on Rock Zone driving; races draw ~16 changed fps at its 40 MIPS (3-7 at 10) |

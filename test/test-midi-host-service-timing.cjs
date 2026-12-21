@@ -78,23 +78,32 @@ test('throw preserves original observer error and Worker failure', () => {
   assert(f.errors.every(e => e.error === error)); assert.equal(f.errors.length, 2);
   assert.equal(RPC.views(memory, f.link.slot).i32[RPC.SLOT.STATUS], RPC.STATUS_IDLE);
 });
-test('disabled route reads no clocks, allocates no recorder/context and adds no wire metadata', () => {
+test('disabled route adds no diagnostic clock reads, recorder/context or wire metadata', () => {
   let calls = 0;
   const f = fixture(() => { calls++; }, {enabled: false});
   const serve = f.broker.serveRpc.bind(f.broker);
   f.broker.serveRpc = (...args) => { assert.equal(args[4], undefined); return serve(...args); };
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
   const sab = globalThis.SharedArrayBuffer;
+  let reads = 0, origins = 0, ordinaryReads;
   Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
-    now() { throw Error('disabled clock read'); }, get timeOrigin() { throw Error('disabled origin read'); },
+    now() { return ++reads; },
+    get timeOrigin() { origins++; throw Error('disabled diagnostic origin read'); },
   }});
   globalThis.SharedArrayBuffer = class { constructor() { throw Error('disabled timing allocation'); } };
   try {
+    // Ordinary RPC wait statistics also read now(). Compare with the same
+    // number of ordinary imports; only diagnostic timestamps use timeOrigin.
+    f.host.other(0); f.host.other(0);
+    ordinaryReads = reads; reads = 0; f.wire.length = 0;
     f.host.midi_stream_service(123); f.host.midi_stream_service(123);
   } finally {
     globalThis.SharedArrayBuffer = sab;
     Object.defineProperty(globalThis, 'performance', descriptor);
   }
+  assert(ordinaryReads > 0, 'ordinary wait timing remains enabled');
+  assert.equal(reads, ordinaryReads, 'disabled MIDI diagnostics add no clock reads');
+  assert.equal(origins, 0, 'disabled diagnostics never request a timestamp origin');
   assert.equal(calls, 2); assert.equal(f.link.typedTiming, null);
   assert.equal(f.wire.length, 2);
   assert(f.wire.every(m => !Object.hasOwn(m, 'timingId') && !Object.hasOwn(m, 'timingEndpoint')));
@@ -152,13 +161,15 @@ test('bounded overflow leaves an explicitly incomplete pair', () => {
 test('a lost entry cannot turn a terminal marker into a complete service pair', () => {
   const f = fixture(() => {});
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
-  let reads = 0;
+  let reads = 0, ticks = 0;
   Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
-    timeOrigin: 1000, now() {
+    get timeOrigin() {
       // Worker enter/post, host receive, then the actual service entry.
+      // Ordinary wait statistics read now(), not the diagnostic origin.
       if (++reads === 4) throw Error('lost entry');
-      return reads;
+      return 1000;
     },
+    now() { return ++ticks; },
   }});
   try { f.host.midi_stream_service(1); }
   finally { Object.defineProperty(globalThis, 'performance', descriptor); }
@@ -170,8 +181,10 @@ test('recorder failures and sequence exhaustion do not change MIDI behavior', ()
   let calls = 0;
   const f = fixture(() => { calls++; });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  let ticks = 0;
   Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
-    now() { throw Error('authored diagnostic clock failure'); }, timeOrigin: 0,
+    now() { return ++ticks; },
+    get timeOrigin() { throw Error('authored diagnostic clock failure'); },
   }});
   try { assert.equal(f.host.midi_stream_service(1), undefined); }
   finally { Object.defineProperty(globalThis, 'performance', descriptor); }
@@ -253,15 +266,18 @@ test('read budget is lifetime bounded, observable and takes no suppressed timest
   assert.equal(f.link.timingSnapshot().worker.clockReads.saturated, true);
   assert.equal(Atomics.load(words, 2), 0x7ffffffe);
 });
-test('disabled clock path has no timing allocation or timestamp reads', () => {
+test('disabled clock path adds no timing allocation or diagnostic timestamp reads', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
   const sab = globalThis.SharedArrayBuffer;
+  let reads = 0, origins = 0, ordinaryReads;
   Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
-    now() { throw Error('disabled clock read'); }, get timeOrigin() { throw Error('disabled origin'); },
+    now() { return ++reads; },
+    get timeOrigin() { origins++; throw Error('disabled diagnostic origin'); },
   }});
   globalThis.SharedArrayBuffer = class { constructor() { throw Error('disabled allocation'); } };
   try {
     const f = fixture(() => {}, {enabled: false});
+    f.host.other(0); ordinaryReads = reads; reads = 0; f.wire.length = 0;
     f.broker.publish({tickMs: 100}); assert.equal(f.host.get_ticks(), 100);
     assert.equal(f.remote.advanceGuestTime(16), 116);
     assert.equal(f.host.get_ticks(), 116);
@@ -271,6 +287,9 @@ test('disabled clock path has no timing allocation or timestamp reads', () => {
     globalThis.SharedArrayBuffer = sab;
     Object.defineProperty(globalThis, 'performance', descriptor);
   }
+  assert(ordinaryReads > 0, 'ordinary wait timing remains enabled');
+  assert.equal(reads, ordinaryReads, 'clock publication/reads add no diagnostic clock work');
+  assert.equal(origins, 0, 'disabled clock diagnostics never request a timestamp origin');
 });
 test('diagnostic clock failures consume budget without changing stored/read ticks', () => {
   const f = fixture(() => {}, {capacity: 1});

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "a6cbb320adf014d23524c0b5097b1d4376098b32b7e91c7d87b31d26377c4e09",
+      "sha256": "cd9f69bcaf34b769ebf071797bf62cb3c2d44a01c893febb3d9bc9da4affa9c5",
+      "reason": "10188 lifetime review: an explicit middle identity from the DOM boundary now chooses MK_MBUTTON and WM_MBUTTONDOWN/UP/DBLCLK instead of the legacy numeric-1 left alias. Physical button ownership remains in browser-input's existing DOM-number set, with the same delete-before-release and cancel snapshots; only the value forwarded to the renderer is translated. No listener, timer, await, guest callback, module, memory, or retained execution lease is added. DirectInput middle edges use the existing shared queue and owner memory; VK_MBUTTON press state uses the existing consumed-once key state. Queued client input still defers activation to USER. Capture continues to resolve its live owner, client origin, disabled status and module before existing synchronous native-control dispatch or queueing; cached release retains the existing owner/lifetime checks. Middle presses bypass left-only dialog/control, menu, resize and caption actions, and middle release does not consume a left-owned dialog/sysbutton/menu release. The host regression exercises actual browser wiring plus renderer queue, chord state, blur/lost-UP, captured outside release, async key and DirectInput identity, and legacy numeric left/right neighbors. Original baseline records middle incorrectly entering the guest as left; repaired original verification is performed by this same worker. General invocation ownership remains pending."
+    }
+  ]
+}

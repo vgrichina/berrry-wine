@@ -7,6 +7,15 @@ licence terms: `test/binaries/SOURCES.md`, sections "Spelunky Classic HD
 `scratch/runs/20261124-spelunky-hd/` (`final2/` is the run on the committed
 build).
 
+Current owner-requested normal-play measurement and separate HD step-counter
+validation: [2026-12-20 report](spelunky-normal-play-20261220.md). HD uses the
+GMS 1.4 runner; Classic's two-presents-per-step relation does not apply by
+assumption. The earlier HD scope canceled for the RAM cap remains closed.
+Fresh level 1-1 normal play measured 315 proven completed steps / 24.47469 s
+= 12.8704 steps/s on the shared, no-GPU software-rendering Boat box. The
+`0x4d4127` marker matches the runner's own `0xa561e4` counter across both
+runtime validation windows. Hardware full speed and quiet CPU remain open.
+
 ## What the binary is
 
 - `SpelunkyClassicHD.exe` (4,382,208 bytes) is the **GameMaker:Studio 1.4 C++
@@ -1314,3 +1323,97 @@ entry floor. It created no program child; those negatives remain UNEARNED.
 The small actual alias and failed-Worker lifecycle controls passed separately.
 All admitted fresh5 supervisor/pipe closure receipts are retained; unadmitted
 queues have actual launcher exits but no separate per-pipe EOF receipt.
+
+### 2026-12-17 — ordinary Worker birth/join integration remains WIP (SPELUNKY-CPU7492)
+
+Evidence: `scratch/runs/spelunky-host-authority-cpu-20261217T7492/`.
+This changes the ordinary production `GuestThreadHost`/`WorkerLink` path,
+not the isolated7444 production-module fixture. A link caches one startup
+before observer/broker callbacks can reenter. Physical Node error/exit
+listeners attach before registration/init; error, exit and separately awaited
+join remain distinct. Both termination paths await the physical exit. A
+constructor that creates no Worker reports neither an exit nor a join.
+Retiring links stay in the observation inventory and block attachment.
+Memory/Module/Worker identity substitution rejects attachment and new
+commands; weak-keyed birth tokens retain no extra memory/module alias. These
+tokens are identity checks, not complete mapping or producer authority.
+
+Ten new cases use actual ordinary constructors and physical Node Workers:
+failed/missing birth, constructor refusal, init clone failure, repeated start,
+retiring visibility, rejected attachment, changed generation before init and
+before command/attachment, and failed termination retaining its pinned owner.
+The original baseline has three causal failures (missing lifecycle twice and
+duplicate startup); its fourth case used undersized protocol memory and is
+NOT valid old-RED evidence. Both initial test processes were explicitly
+closed130; corrected/new test scopes are separate. Seven focused lifecycle
+files pass under physical Node24; the existing small page-observer regression
+passes with shared-memory full fallback and unknown aliases still visible.
+No old7444 failure, missing join or expired queue was retried or relabeled.
+
+The production integration is INCOMPLETE and UNCOMMITTED. CLI ctx._memory,
+h.memory/wh.memory/getMemory, Host raw views/native callbacks, async module
+transport and closed ordinary Worker bootstrap still need construction-time
+authority. No wrapper or identity token revokes an existing raw alias.
+The recorder/SAB guard is unchanged; unknown coverage retains full scans.
+Whole-route fit, Classic300/HD26000 exact originals, actual-game native V8/SM,
+quiet complete C/V/exact-byte-null instruction/null/spread/gain/no-regression
+gates remain OPEN. Disk observations are below2100000000B original entry,
+above the owner floor; no original queue or benchmark allocation was made.
+SAME6984 remains unapplied; no second CPU lever, adoption, deployment or box.
+Box ID/state/expiry/stop receipt are null. See the run result for the physical
+flock build receipt and exact remaining work; no partial integration commit.
+
+### 2026-12-17 — native callbacks and actual async Worker transport refusal (SPELUNKY-CPU7516)
+
+Evidence: `scratch/runs/spelunky-native-authority-cpu-20261217T7516/`.
+Strict pull was already current. All six released7492 source hashes and its
+sealed inventory authenticate; ten constructor cases/seven old tests are
+historical passes, with initial failed scopes/missing joins preserved.
+
+New UNCOMMITTED recording-boundary WIP loads actual CommonJS bodies through
+same-context asynchronous modules, copies offset guest views before native
+TextDecoder calls, and keeps native timer callback functions/arguments/views
+inside the realm through delivery, cancellation (including already queued
+callbacks), exceptions and retirement. Actual ordinary createHostImports and
+draw_text now pass the former missing-TextDecoder boundary. A separate bounded
+old-loader control retains its actual TextDecoder and async-import failures.
+This is emulator recording work, not a general security sandbox.
+
+Actual async import of GuestThreadHost succeeds and its ordinary constructor
+and WorkerLink.start create a physical Node Worker. Init then REFUSES the raw
+buffer/view/Memory/Module transport before postMessage. Close records physical
+exit and a separate awaited join, cancels remaining native callbacks and leaves
+no queued deliveries. This is a causal negative, not complete bootstrap or
+writer authority. The ordinary init includes nativeHeapContext SAB and guest
+Memory/Module; child realm construction, same-backing wrappers, real init and
+producer registration/generation/quiescence/retirement still need integration.
+The helper is not wired into test/run.js or host.js. Their existing raw aliases
+remain outside it; source/module hashes and new wrappers do not revoke them.
+
+A NEW actual fs.read retains an ordinary raw Buffer across an await and later
+DataView creation. Unchanged shared-memory recorder fallback gives exact log
+bytes and complete crossing equality with all-sync BEFORE a getter consumes
+state. Its marks-only old-RED negative differs at the crossing despite equal
+FULL/GHASH endpoints. This directly tests native alias lifetime; neither the
+successful7444 fixture nor7492 births substitute for it.
+
+All ten focused discovered-unit files pass under physical Node24, including
+both new tests, seven inherited lifecycle tests and page observer. Physical
+Node24 flock build passes. Initial native-v1 lacks a performance clock bridge;
+v2 has an invalid test return-shape access; v3 caught a real post-close queued
+exit delivery. Those failures stay retained; v4/v5 are separate corrected
+scopes. Only corrected scopes retain explicit physical join receipts.
+
+Whole Classic/HD route fit remains FALSE. SAME6984 source/history/module and
+historical original proofs reauthenticate but earn no new acceptance. Original
+Classic300/HD26000, actual-game V8/SM native tiers and quiet complete
+C/V/exact-byte-null instruction/null/spread/gain/HD regression gates stay OPEN.
+No original/benchmark run or allocation; disk remains below the unchanged
+2.1GB original entry, and Sam7508's 448MiB reservation is preserved. No second
+CPU lever, game-state edits, adoption, partial production commit or deployment.
+Inherited and new WIP is persistent and released. Box ID/state/expiry/stop
+receipt are null.
+
+## Owner closeout, 2026-12-20
+
+The later [CPU7992 bounded attempt](spelunky-named-gameplay-cpu-7992-20261218.md) did not establish a real-game fixed-work gain. The owner has stopped further fold qualification and custody tooling. P0 review leaves the associated source/tooling proposals uncommitted; passing component tests do not supply the missing game acceptance. These older preparation logs are historical, not authorization to reopen the attempt.

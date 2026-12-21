@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "6f2ad20989f2caa35a1745366fdc821bfa59609847e8113fa7db6862c8bab99f",
+      "sha256": "7ee35a65be5283ac62277e4a17ddf99d2a5e8dd1436bfcd6d66d5a52179b9b35",
+      "reason": "BERMUDAREG10564, 2026-12-20: reviewed only the original 1996 Bermuda Syndrome DEMO INSTALLER/setup localOnly descriptor after actual released WinSoko 10556 output. Original INSTALL.EXE launches at C:\\JOYDEMOS\\BERMUDA\\INSTALL.EXE with the disc-prescribed workingDirectory. Required closure is all 264 original regular distribution members, including BERMUDA.EXE as data only, plus exact nested asset paths and sizes; no directory becomes a file. No installed-game entry, bypass, fake installed assets/DLL, registry/configuration seed, OS override, arguments or terms acceptance is invented. Original disc extraction instruction requires directory preservation, Windows 95/3.x and 8 MB free; it is not redistribution permission or terms acceptance. Modern custody limits, rights and actual installer terms remain UNKNOWN/uninspected. Original installer reached USER.225/GDI.480 before published repairs; later original post-fix launch was capacity-refused, so no successful installation, gameplay or natural Quit is claimed. Self-contained source-pinned 285-entry/264-file/21-directory catalog, regular bytes, hashes and guest-map closure checks plus 34 intended faults are distinct from in-RAM archive/member verification. Existing required-file loading, NE eager policy, browser/CLI exeGuestPath and workingDirectory consumption remain unchanged. No callbacks, hooks, ownership, await epochs, process lifetime or close/retirement behavior change. Rome DOS slideshow, MicroMan, WinRisk, Alien and WinSoko descriptors, labels, manifests and all prior review anchors are unchanged. General callback ownership remains pending; no census shape or peer review is changed."
+    }
+  ]
+}
