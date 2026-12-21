@@ -331,3 +331,12 @@ complete normal closure. These endpoints are retired. Evidence contains
 selected named screenshots, original-media pins, trace, paid-work regression,
 actual source identities and terminal receipts; no historical capture was
 finalized. This establishes only the requested first movement.
+
+## Public release, 2026-12-21
+
+Owner request: `fallout_demo` moved from the debug list to the public desktop with an app page
+(1100493cb, 06751fe0f, 0773ecf4a); deploy ships `Falldemo.exe` and `Falldemo.dat`. Browser smoke on
+that main with real Puppeteer keyboard and mouse: menu, N/T/Enter to the Scrapheap map, walking
+(scratch/runs/20261221-fallout-browser-fps/smoke). `tools/profile-web-frames.js` cannot drive it: its
+`--guest-key` never leaves the menu and its clicks are absolute while Fallout's cursor follows relative
+DirectInput motion. No gameplay fps yet (machine load 30-129 during the run).
