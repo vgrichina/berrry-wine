@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3838aa0f8433237172b29751a49f0896e4bc5b19fd2a4087c49ec88bf0d6e9ed",
+      "sha256": "400761101b537af9c12204af0d72a69dfa4cb70817da9778678d5033ae19c4c6",
+      "reason": "fallout_demo moves from DEBUG_ONLY_APPS to DESKTOP_APPS (public desktop entry). List membership only; the app's manifest, callbacks, lifetime and clock are unchanged."
+    }
+  ]
+}
