@@ -89,7 +89,7 @@ async function main() {
     ['MaxVertexBlendMatrices',168,4], ['MaxVertexBlendMatrixIndex',172,21],
     ['MaxStreams',188,16], ['VertexShaderVersion',196,0xfffe0101],
     ['MaxVertexShaderConst',200,96], ['PixelShaderVersion',204,0xffff0104],
-    ['NumberOfAdaptersInGroup',232,1], ['NumSimultaneousRTs',240,1],
+    ['NumberOfAdaptersInGroup',232,1], ['NumSimultaneousRTs',240,4],
   ];
   try {
     hwnd = api('CreateWindowExA',0,string('STATIC'),string('D3D9 caps'),0x10000000,0,0,16,16,0,0,0,0); assert(hwnd);

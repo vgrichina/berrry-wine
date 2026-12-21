@@ -1440,10 +1440,19 @@
     (call $d3d9_shader_unbind (local.get $obj))
     (call $gs32 (local.get $out) (local.get $obj)) (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
+  ;; Reserved string space in D3DIM_AUX's unused former execute-cache prefix.
+  (data (region.addr $D3DIM_AUX 0x60) "D3DRS_COLORWRITEENABLE1\00")
+  (data (region.addr $D3DIM_AUX 0x80) "D3DRS_COLORWRITEENABLE2\00")
+  (data (region.addr $D3DIM_AUX 0xa0) "D3DRS_COLORWRITEENABLE3\00")
   (func $d3d9_set_render_state (param $device i32) (param $rs i32) (param $value i32)
     (local $state i32) (local $block i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
     (if (i32.ge_u (local.get $rs) (i32.const 256)) (then (return)))
+    ;; Independent per-target masks are not advertised. Refuse explicitly
+    ;; instead of retaining state that the shared output mask cannot execute.
+    (if (i32.and (i32.ge_u (local.get $rs) (i32.const 190)) (i32.le_u (local.get $rs) (i32.const 192))) (then
+      (call $crash_unimplemented (i32.add (region.addr $D3DIM_AUX 0x60)
+        (i32.shl (i32.sub (local.get $rs) (i32.const 190)) (i32.const 5))))))
     (if (i32.eq (local.get $rs) (i32.const 8)) (then
       (if (i32.ge_u (i32.sub (local.get $value) (i32.const 1)) (i32.const 3)) (then (return)))))
     (if (i32.eq (local.get $rs) (i32.const 16)) (then

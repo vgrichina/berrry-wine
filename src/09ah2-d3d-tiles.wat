@@ -69,7 +69,7 @@
 ;; beside its only reader, so fragment-built test modules without this file compile.
 
 (func (export "d3d_tiles_clone_bytes") (result i32)
-  (i32.add (i32.const 288) (call $d3d_shader_vm_context_bytes)))
+  (i32.add (i32.const 304) (call $d3d_shader_vm_context_bytes)))
 
 ;; Copy a raster-ready context (status 1, nothing rasterized yet) to $dst,
 ;; which holds d3d_tiles_clone_bytes. 1 on success, 0 when $ctx is not ready.
@@ -77,17 +77,17 @@
 ;; so they are not copied: the clone's tail of the temp bank is left as is.
 (func (export "d3d_tiles_clone") (param $ctx i32) (param $dst i32) (result i32)
   (local $vm i32) (local $copy i32) (local $delta i32) (local $stage i32) (local $p i32) (local $v i32) (local $temps i32)
-  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))) (then (return (i32.const 0))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
       (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
         (i32.or (i32.load offset=128 (local.get $ctx)) (i32.load offset=192 (local.get $ctx)))))
     (then (return (i32.const 0))))
   (local.set $vm (i32.load offset=148 (local.get $ctx)))
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $vm) (call $d3d_shader_vm_context_bytes))) (then (return (i32.const 0))))
-  (local.set $copy (i32.add (local.get $dst) (i32.const 288)))
+  (local.set $copy (i32.add (local.get $dst) (i32.const 304)))
   (local.set $temps (i32.load offset=28 (local.get $vm)))
   (if (i32.gt_u (local.get $temps) (i32.const 8192)) (then (local.set $temps (i32.const 8192))))
-  (memory.copy (local.get $dst) (local.get $ctx) (i32.const 288))
+  (memory.copy (local.get $dst) (local.get $ctx) (i32.const 304))
   ;; Header (32) and the reachable temps, then everything from bank 1 on.
   (memory.copy (local.get $copy) (local.get $vm) (i32.add (i32.const 32) (local.get $temps)))
   (memory.copy (i32.add (local.get $copy) (i32.const 8224)) (i32.add (local.get $vm) (i32.const 8224))

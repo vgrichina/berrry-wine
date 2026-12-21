@@ -400,14 +400,25 @@
   (local.set $rt (call $d3ddev_rt_entry (local.get $device)))
   (select (load.field DxObject height (local.get $rt)) (load.field DxObject width (local.get $rt)) (local.get $height)))
 
+;; RT1..3 append to the device state; RT0 retains its established offset.
+(func $d3d9_rt_offset (param $index i32) (result i32)
+  (select (i32.const 22020) (i32.add (i32.const 25700) (i32.shl (local.get $index) (i32.const 2))) (i32.eqz (local.get $index))))
+(func $d3d9_rt_unbind_all (param $state i32)
+  (local $i i32)
+  (loop $targets
+    (call $d3d9_color_unbind (i32.load (i32.add (local.get $state) (call $d3d9_rt_offset (local.get $i)))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br_if $targets (i32.lt_u (local.get $i) (i32.const 4)))))
 (func $d3d9_color_binding (param $device i32) (param $index i32) (param $surface i32)
   (local $state i32) (local $old i32) (local $wa i32) (local $rt i32) (local $storage i32) (local $parent i32)
   (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
-  (if (i32.or (local.get $index) (i32.eqz (local.get $surface))) (then (return)))
+  (if (i32.or (i32.ge_u (local.get $index) (i32.const 4))
+    (i32.and (i32.eqz (local.get $index)) (i32.eqz (local.get $surface)))) (then (return)))
   (local.set $state (call $d3d9_program_state (local.get $device)))
   (if (i32.eqz (local.get $state)) (then (return)))
   (local.set $state (call $g2w (local.get $state)))
-  (local.set $old (i32.load offset=22020 (local.get $state)))
+  (local.set $old (i32.load (i32.add (local.get $state) (call $d3d9_rt_offset (local.get $index)))))
+  (if (local.get $surface) (then
   (local.set $storage (call $d3d9_color_storage (local.get $surface)))
   (if (local.get $storage) (then
     (local.set $surface (local.get $storage))
@@ -419,7 +430,8 @@
     (local.set $rt (call $d3ddev_rt_entry (local.get $device)))
     (if (i32.ne (local.get $surface) (call $dx_get_wrapper_for_vtbl
       (call $dx_slot_of (local.get $rt)) (global.get $DX_VTBL_D3DSURF9))) (then (return)))
-    (local.set $surface (i32.const 0))))
+    (if (local.get $index) (then (return)))
+    (local.set $surface (i32.const 0))))))
   (if (i32.and (i32.ne (local.get $old) (i32.const 0)) (i32.ne (local.get $old) (local.get $surface))) (then
     (local.set $wa (call $g2w (local.get $old)))
     (if (i32.and (i32.eqz (i32.load offset=72 (local.get $wa)))
@@ -432,10 +444,11 @@
       (call $gs32 (i32.add (local.get $parent) (i32.const 20))
         (i32.add (call $gl32 (i32.add (local.get $parent) (i32.const 20))) (i32.const 1)))))
     (i32.store offset=16 (local.get $wa) (i32.add (i32.load offset=16 (local.get $wa)) (i32.const 1)))))
-  (i32.store offset=22020 (local.get $state) (local.get $surface))
+  (i32.store (i32.add (local.get $state) (call $d3d9_rt_offset (local.get $index))) (local.get $surface))
   (call $d3d9_color_unbind (local.get $old))
+  (if (i32.eqz (local.get $index)) (then
   (memory.fill (i32.add (local.get $state) (i32.const 21728)) (i32.const 0) (i32.const 24))
-  (memory.fill (i32.add (local.get $state) (i32.const 22000)) (i32.const 0) (i32.const 20))
+  (memory.fill (i32.add (local.get $state) (i32.const 22000)) (i32.const 0) (i32.const 20))))
   (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
 (func $d3d9_color_desc (param $surface i32) (param $out i32)

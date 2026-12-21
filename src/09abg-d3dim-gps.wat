@@ -740,6 +740,7 @@
                  (i32.eq (i32.load offset=68 (local.get $pb)) (local.get $depth))) (then (return)))
     (local.set $p (call $d3g_begin (local.get $pb) (global.get $GPS_OP_TARGETS) (size-of GpsTargets)))
     (store.field GpsTargets color (local.get $p) (local.get $color))
+    (memory.fill (i32.add (local.get $p) (i32.const 8)) (i32.const 0) (i32.const 12))
     (store.field GpsTargets depth (local.get $p) (local.get $depth))
     (drop (call $d3g_end (local.get $p)))
     (i32.store offset=64 (local.get $pb) (local.get $color))

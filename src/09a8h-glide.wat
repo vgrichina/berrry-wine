@@ -311,6 +311,7 @@
     (if (i32.eq (local.get $id) (load.field GlideGps target (local.get $pb))) (then (return)))
     (local.set $p (call $glide_begin (local.get $pb) (global.get $GPS_OP_TARGETS) (size-of GpsTargets)))
     (store.field GpsTargets color (local.get $p) (local.get $id))
+    (memory.fill (i32.add (local.get $p) (i32.const 8)) (i32.const 0) (i32.const 12))
     (store.field GpsTargets depth (local.get $p) (load.field GlideGps depth (local.get $pb)))
     (drop (call $glide_end (local.get $p)))
     (store.field GlideGps target (local.get $pb) (local.get $id)))

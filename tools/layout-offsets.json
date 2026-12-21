@@ -995,7 +995,7 @@
       "file": "src/09a8gs-gpu-stream.wat",
       "frozen": null,
       "frozenNote": null,
-      "size": 8,
+      "size": 20,
       "fields": [
         {
           "name": "color",
@@ -1009,6 +1009,30 @@
           "name": "depth",
           "type": "i32",
           "offset": 4,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "color1",
+          "type": "i32",
+          "offset": 8,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "color2",
+          "type": "i32",
+          "offset": 12,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "color3",
+          "type": "i32",
+          "offset": 16,
           "size": 4,
           "count": 1,
           "stride": 4

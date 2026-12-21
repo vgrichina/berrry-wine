@@ -412,6 +412,7 @@
                  (i32.eq (global.get $glg_c_depth) (global.get $glg_ds_id))) (then (return)))
     (local.set $p (call $glg_begin (global.get $GPS_OP_TARGETS) (size-of GpsTargets)))
     (store.field GpsTargets color (local.get $p) (local.get $c))
+    (memory.fill (i32.add (local.get $p) (i32.const 8)) (i32.const 0) (i32.const 12))
     (store.field GpsTargets depth (local.get $p) (global.get $glg_ds_id))
     (drop (call $glg_end (local.get $p)))
     (global.set $glg_c_color (local.get $c))

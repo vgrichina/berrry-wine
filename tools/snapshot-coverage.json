@@ -156,6 +156,7 @@
   "lib/gdi-surface.js#_paletteCache": "unclassified",
   "lib/gl-command-stream.js#BARRIERS": "unclassified",
   "lib/gpu-backend.js#_attributeState": "unclassified",
+  "lib/gpu-backend.js#outputs": "transient",
   "lib/gpu-backend.js#_capKeys": "derived",
   "lib/gpu-backend.js#_usedAttributes": "transient",
   "lib/gpu-backend.js#_boundBuffers": "unclassified",

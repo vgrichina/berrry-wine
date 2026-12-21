@@ -111,6 +111,19 @@ async function main() {
     assert.equal(state(),15,'documented initial COLORWRITEENABLE');
     back=r(guarded(4,p=>ok(device,18,0,0,0,p)));assert(back);
     target=r(guarded(4,p=>ok(device,28,5,3,21,0,0,0,p,0)));assert(target);
+    assert.equal(new DataView(deviceCaps.buffer,deviceCaps.byteOffset).getUint32(240,true),4,'four simultaneous RTs');
+    const out=alloc(4);
+    for(let index=1;index<4;index++) {
+      ok(device,37,index,target);
+      const returned=r(guarded(4,p=>ok(device,38,index,p)));
+      assert.equal(returned,target,`GetRenderTarget(${index}) identity`);
+      com(returned,2);
+      ok(device,37,index,0);
+      assert.equal(com(device,38,index,out),0x88760866,'unbound slot is NOTFOUND');
+      assert.equal(r(out),0,'unbound slot returns NULL');
+    }
+    assert.equal(com(device,37,4,target),0x8876086c,'index four refused');
+    assert.equal(com(device,37,0,0),0x8876086c,'RT0 NULL refused');
     sys=r(guarded(4,p=>ok(device,36,5,3,21,2,p,0)));assert(sys);
     const desc=guarded(32,p=>ok(sys,12,p));
     assert.deepEqual(Array.from({length:8},(_,i)=>r(desc+i*4)),[21,1,0,2,0,0,5,3]);

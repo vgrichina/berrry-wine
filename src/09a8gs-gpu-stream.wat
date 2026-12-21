@@ -271,7 +271,7 @@
     (field id i32) (field address_u u8) (field address_v u8) (field min u8) (field mag u8)
     (field mip u8) (field address_w u8) (field max_level u8) (field max_aniso u8)
     (field lod_bias f32) (field border i32))
-  (layout GpsTargets (field color i32) (field depth i32))
+  (layout GpsTargets (field color i32) (field depth i32) (field color1 i32) (field color2 i32) (field color3 i32))
   (layout GpsViewport
     (field x i32) (field y i32) (field w i32) (field h i32) (field zmin f32) (field zmax f32))
   ;; Whole pipeline block, always sent complete (never a partial update), but

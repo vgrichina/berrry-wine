@@ -462,6 +462,12 @@
       (local.set $p (i32.add (local.get $ins) (i32.add (i32.const 16) (i32.shl (local.get $j) (i32.const 4)))))
       (local.set $bank (i32.load (local.get $p))) (local.set $index (i32.load offset=4 (local.get $p)))
       (block $ok
+        (if (i32.and (i32.eq (i32.load offset=12 (local.get $ir)) (i32.const 0xffff0200))
+          (i32.and (i32.eq (local.get $bank) (i32.const 6)) (i32.and (i32.gt_u (local.get $index) (i32.const 0)) (i32.lt_u (local.get $index) (i32.const 4))))) (then
+          (if (i32.or (i32.load offset=12 (local.get $p))
+            (i32.or (i32.eqz (i32.load offset=8 (local.get $p)))
+              (i32.gt_u (i32.load offset=8 (local.get $p)) (select (i32.const 15) (i32.const 255) (i32.eqz (local.get $j)))))) (then (return (i32.const 0))))
+          (br $ok)))
         (if (i32.eq (local.get $op) (i32.const 81)) (then
           (br_if $ok (i32.and (i32.eqz (local.get $j)) (i32.and (i32.eq (local.get $bank) (i32.const 2)) (i32.lt_u (local.get $index) (i32.const 32)))))
           (br_if $ok (i32.and (i32.ne (local.get $j) (i32.const 0)) (i32.and (i32.eq (local.get $bank) (i32.const 255))

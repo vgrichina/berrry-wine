@@ -175,8 +175,12 @@
       (if (i32.or (i32.eqz (i32.and (local.get $dtoken) (i32.const 0x80000000)))
         (i32.or (i32.eqz (local.get $mask)) (i32.or (i32.gt_u (local.get $sat) (i32.const 1)) (i32.ne (i32.and (local.get $dtoken) (i32.const 0x0f00e000)) (i32.const 0))))) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
       (if (i32.eq (local.get $bank) (i32.const 8)) (then
-        (if (local.get $index) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
-        (local.set $outputs (i32.or (local.get $outputs) (local.get $mask))) (local.set $index (i32.const 31)) (local.set $bank (i32.const 0)))
+        (if (i32.ge_u (local.get $index) (i32.const 4)) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
+        (if (i32.eqz (local.get $index))
+          (then
+            (local.set $outputs (i32.or (local.get $outputs) (local.get $mask)))
+            (local.set $index (i32.const 31)) (local.set $bank (i32.const 0)))
+          (else (local.set $bank (i32.const 6)))))
       (else (if (i32.or (i32.ne (local.get $bank) (i32.const 0)) (i32.ge_u (local.get $index) (i32.const 28))) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))))
       (local.set $d (call $cn_d (local.get $bank) (local.get $index) (local.get $mask)))
       (local.set $j (i32.const 1))
@@ -212,9 +216,9 @@
         (call $p2_emit (i32.const 2) (i32.const 3) (local.get $d) (call $cn_r (i32.const 28)) (call $cn_rep (local.get $c) (i32.const 0)) (i32.const 0)))
       (else (call $p2_emit (local.get $op) (local.get $len) (local.get $d) (local.get $a) (local.get $b) (local.get $c))))
       (if (local.get $sat) (then
-        (call $p2_emit (i32.const 11) (i32.const 3) (local.get $d) (call $cn_r (local.get $index)) (call $cn_s (i32.const 2) (i32.const 31) (i32.const 0) (i32.const 0)) (i32.const 0))
-        (call $p2_emit (i32.const 10) (i32.const 3) (local.get $d) (call $cn_r (local.get $index)) (call $cn_s (i32.const 2) (i32.const 31) (i32.const 85) (i32.const 0)) (i32.const 0))))
-      (if (i32.lt_u (local.get $index) (i32.const 28)) (then
+        (call $p2_emit (i32.const 11) (i32.const 3) (local.get $d) (call $cn_s (local.get $bank) (local.get $index) (i32.const 228) (i32.const 0)) (call $cn_s (i32.const 2) (i32.const 31) (i32.const 0) (i32.const 0)) (i32.const 0))
+        (call $p2_emit (i32.const 10) (i32.const 3) (local.get $d) (call $cn_s (local.get $bank) (local.get $index) (i32.const 228) (i32.const 0)) (call $cn_s (i32.const 2) (i32.const 31) (i32.const 85) (i32.const 0)) (i32.const 0))))
+      (if (i32.and (i32.eqz (local.get $bank)) (i32.lt_u (local.get $index) (i32.const 28))) (then
         (local.set $bits (i64.shl (i64.extend_i32_u (local.get $mask)) (i64.extend_i32_u (i32.shl (i32.and (local.get $index) (i32.const 15)) (i32.const 2)))))
         (if (i32.lt_u (local.get $index) (i32.const 16)) (then (global.set $p2_defs0 (i64.or (global.get $p2_defs0) (local.get $bits))))
         (else (global.set $p2_defs1 (i64.or (global.get $p2_defs1) (local.get $bits))))))))

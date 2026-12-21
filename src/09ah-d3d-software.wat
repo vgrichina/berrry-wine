@@ -300,7 +300,7 @@
   (if (i32.load offset=72 (local.get $desc)) (then
     (if (i32.eqz (call $d3d_shader_vm_range (i32.load offset=68 (local.get $desc)) (i32.shl (i32.load offset=72 (local.get $desc)) (i32.const 4)))) (then (return (i32.const 0))))))
   (local.set $capacity (i32.mul (local.get $count) (select (i32.const 2) (i32.const 1) (local.get $mask))))
-  (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
+  (local.set $bytes (i32.add (i32.const 304) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (i32.ne (i32.and (i32.load offset=100 (local.get $desc)) (i32.const 8)) (i32.const 0))))))
   (local.set $ctx (call $d3d_render_alloc (local.get $bytes)))
   (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
@@ -312,8 +312,8 @@
       (i32.store offset=100 (local.get $ctx) (i32.or (i32.load offset=100 (local.get $ctx)) (i32.const 65536)))))))
   (i32.store offset=196 (local.get $ctx) (local.get $bytes))
   (i32.store offset=140 (local.get $ctx) (i32.const 1))
-  (i32.store offset=152 (local.get $ctx) (i32.add (local.get $ctx) (i32.const 288)))
-  (i32.store offset=156 (local.get $ctx) (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $capacity) (i32.const 1120))))
+  (i32.store offset=152 (local.get $ctx) (i32.add (local.get $ctx) (i32.const 304)))
+  (i32.store offset=156 (local.get $ctx) (i32.add (i32.add (local.get $ctx) (i32.const 304)) (i32.mul (local.get $capacity) (i32.const 1120))))
   (block $failure
     (local.set $out (call $d3d_render_alloc (i32.add (local.get $scratch_bytes)
       (i32.add (i32.mul (local.get $n) (select (i32.const 164) (i32.const 160)
@@ -400,7 +400,7 @@
   (local $lane i32) (local $bank i32) (local $src i32) (local $dst i32) (local $bits i32)
   (local $x f32) (local $y f32) (local $z f32) (local $w f32) (local $point_size f32) (local $wide i64)
   (local $bad i32)
-  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))) (then (return (i32.const -1))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const -1))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031)) (then (return (i32.const -1))))
   (local.set $status (i32.load offset=140 (local.get $ctx)))
   (if (i32.lt_s (local.get $status) (i32.const 0)) (then (return (local.get $status))))
@@ -763,7 +763,7 @@
             (local.set $tmp (i32.load16_u (i32.add (local.get $indices) (i32.shl (i32.add (local.get $triangle)
               (select (i32.const 0) (select (i32.const 1) (i32.const 2) (i32.eq (local.get $current_mask) (i32.const 3)))
                 (i32.eq (local.get $current_mask) (i32.const 5)))) (i32.const 1)))))
-            (f32.store (i32.add (i32.add (local.get $ctx) (i32.add (i32.const 288) (i32.mul (local.get $capacity) (i32.const 1134))))
+            (f32.store (i32.add (i32.add (local.get $ctx) (i32.add (i32.const 304) (i32.mul (local.get $capacity) (i32.const 1134))))
               (i32.shl (local.get $emitted) (i32.const 2)))
               (f32.load (i32.add (i32.load offset=40 (local.get $setup)) (i32.shl (local.get $tmp) (i32.const 2)))))))))
         (i32.store16 (i32.add (i32.load offset=156 (local.get $ctx)) (i32.shl (local.get $emitted) (i32.const 1)))
@@ -786,13 +786,13 @@
   (local.set $emitted (i32.load offset=48 (local.get $ctx)))
   (local.set $capacity (i32.div_u (i32.add (local.get $emitted) (i32.const 6)) (i32.const 7)))
   (local.set $point (i32.ne (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 8)) (i32.const 0)))
-  (local.set $indices (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $capacity) (i32.const 1120))))
+  (local.set $indices (i32.add (i32.add (local.get $ctx) (i32.const 304)) (i32.mul (local.get $capacity) (i32.const 1120))))
   (memory.copy (local.get $indices) (i32.load offset=156 (local.get $ctx)) (i32.shl (local.get $emitted) (i32.const 1)))
   (if (local.get $point) (then
-    (memory.copy (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $capacity) (i32.const 1134)))
-      (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $old_capacity) (i32.const 1134)))
+    (memory.copy (i32.add (i32.add (local.get $ctx) (i32.const 304)) (i32.mul (local.get $capacity) (i32.const 1134)))
+      (i32.add (i32.add (local.get $ctx) (i32.const 304)) (i32.mul (local.get $old_capacity) (i32.const 1134)))
       (i32.shl (local.get $emitted) (i32.const 2)))))
-  (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
+  (local.set $bytes (i32.add (i32.const 304) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (local.get $point)))))
   ;; A render-arena context stays whole: the draw-transient stack hands the
   ;; same bytes to the next draw, so a shrink would only cut the stack in two.
@@ -958,8 +958,8 @@
         ;; source value is retained across clipping, never interpolated onto
         ;; newly generated vertices (which do not own polygon points).
         (local.set $size (f32.load (i32.add
-          (i32.add (local.get $ctx) (i32.add (i32.const 288)
-            (i32.mul (i32.div_u (i32.sub (i32.load offset=196 (local.get $ctx)) (i32.const 288)) (i32.const 1162)) (i32.const 1134))))
+          (i32.add (local.get $ctx) (i32.add (i32.const 304)
+            (i32.mul (i32.div_u (i32.sub (i32.load offset=196 (local.get $ctx)) (i32.const 304)) (i32.const 1162)) (i32.const 1134))))
           (i32.shl (i32.div_u (i32.sub (local.get $a) (i32.load offset=152 (local.get $ctx))) (i32.const 160)) (i32.const 2)))))
         (local.set $tmp (i32.load offset=200 (local.get $ctx)))
         (if (local.get $tmp)
@@ -1403,7 +1403,7 @@
 (func $d3d_software_write_quad (param $ctx i32) (param $x0 i32) (param $y0 i32) (param $bits i32) (param $out i32)
   (local $lane i32) (local $x i32) (local $y i32) (local $dst i32) (local $output i32) (local $j i32) (local $offset i32)
   (local $soa i32) (local $packed v128)
-      (local.set $soa (call $d3d_software_output4_ok (local.get $ctx)))
+      (local.set $soa (i32.and (i32.eqz (i32.load offset=288 (local.get $ctx))) (i32.ne (call $d3d_software_output4_ok (local.get $ctx)) (i32.const 0))))
       (if (local.get $soa) (then
         (local.set $packed (call $d3d_software_output4 (local.get $ctx) (local.get $out) (local.get $x0) (local.get $y0) (local.get $bits)))
         ;; No scissor, alpha test, stencil or depth test, and a full colour
@@ -1448,6 +1448,8 @@
             (f32.load (i32.add (i32.add (local.get $out) (i32.const 48)) (i32.shl (local.get $lane) (i32.const 2)))))))
           (br_if $rejected (i32.eqz (call $d3d_software_fragment_pass (local.get $ctx) (local.get $x) (local.get $y)
             (f32.load (i32.add (i32.add (local.get $ctx) (i32.const 208)) (i32.shl (local.get $lane) (i32.const 2)))))))
+          (if (i32.load offset=288 (local.get $ctx)) (then
+            (call $d3d_software_write_mrt (local.get $ctx) (local.get $x) (local.get $y) (local.get $lane))))
           (i64.store offset=240 (local.get $ctx)
             (i64.add (i64.load offset=240 (local.get $ctx)) (i64.const 1)))
           (local.set $dst (i32.add (i32.load offset=16 (local.get $ctx))
@@ -1525,7 +1527,8 @@
   (local.set $imask (call $d3d_shader_vm_input_mask (i32.load offset=4 (local.get $vm))))
   ;; Op-major batches ($d3d_shader_vm_batch_plan): an admitted program writes
   ;; no depth, so early depth rejection is valid before its first run.
-  (local.set $bq (call $d3d_shader_vm_batch_plan (local.get $vm) (global.get $d3d_sw_batch_quads)))
+  (if (i32.eqz (i32.load offset=288 (local.get $ctx))) (then
+  (local.set $bq (call $d3d_shader_vm_batch_plan (local.get $vm) (global.get $d3d_sw_batch_quads)))))
   (if (local.get $bq) (then (local.set $ez_ran (i32.const 1))))
   (if (local.get $glide) (then
     (if (i32.ne (i32.load offset=4 (local.get $glide)) (i32.const 4)) (then (local.set $glide (i32.const 0))))))
@@ -1937,7 +1940,7 @@
     (i32.and (i32.ge_s (local.get $y) (i32.load offset=4 (local.get $rect))) (i32.lt_s (local.get $y) (i32.load offset=12 (local.get $rect))))))
 (func (export "d3d_software_bind_scissor") (param $ctx i32) (param $enabled i32) (param $left i32) (param $top i32) (param $right i32) (param $bottom i32) (result i32)
   (local $copy i32)
-  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))) (then (return (i32.const 0))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
     (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
       (i32.or (i32.ne (i32.load offset=128 (local.get $ctx)) (i32.const 0))
@@ -2108,7 +2111,7 @@
   (f32.sub (f32.const 1) (f32.min (f32.const 1) (f32.max (f32.const 0) (local.get $value)))))
 (func (export "d3d_software_bind_glide") (param $ctx i32) (param $desc i32) (result i32)
   (local $copy i32)
-  (if (i32.eqz (i32.and (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))
+  (if (i32.eqz (i32.and (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))
     (call $d3d_shader_vm_range (local.get $desc) (i32.const 96)))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
     (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
@@ -2143,7 +2146,7 @@
 ;; the host currently advertises no WFOG and always supplies device-Z mode.
 (func (export "d3d_software_bind_table_fog") (param $ctx i32) (param $desc i32) (result i32)
   (local $copy i32) (local $mode i32)
-  (if (i32.eqz (i32.and (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))
+  (if (i32.eqz (i32.and (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))
     (call $d3d_shader_vm_range (local.get $desc) (i32.const 32)))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
     (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
@@ -2176,7 +2179,7 @@
     (local.set $value (f32x4.extract_lane 0 (call $d3d_shader_vm_exp2 (f32x4.splat (f32.mul (local.get $value) (f32.const -1.4426950408889634))))))))
   (f32.min (f32.const 1) (f32.max (f32.const 0) (local.get $value))))
 (func (export "d3d_software_bind_fog") (param $ctx i32) (param $enabled i32) (param $color i32) (result i32)
-  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))) (then (return (i32.const 0))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
     (i32.or (i32.gt_u (local.get $enabled) (i32.const 1))
       (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
@@ -2185,7 +2188,7 @@
   (i32.store offset=256 (local.get $ctx) (local.get $enabled)) (i32.store offset=260 (local.get $ctx) (local.get $color)) (i32.const 1))
 ;; Private target flag in the blend word; existing users leave it zero.
 (func (export "d3d_software_bind_color_format") (param $ctx i32) (param $format i32) (result i32)
-  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 288))) (then (return (i32.const 0))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
     (i32.or (i32.ne (i32.load offset=140 (local.get $ctx)) (i32.const 1))
       (i32.or (i32.load offset=128 (local.get $ctx)) (i32.load offset=192 (local.get $ctx))))) (then (return (i32.const 0))))
@@ -2246,3 +2249,31 @@
         (select (i32.and (i32.xor (local.get $packed) (i32.const -1)) (local.get $dest)) (i32.const 0) (i32.and (local.get $n) (i32.const 4)))
         (select (i32.xor (i32.or (local.get $packed) (local.get $dest)) (i32.const -1)) (i32.const 0) (i32.and (local.get $n) (i32.const 8))))))))
   (local.get $packed))
+
+;; Caller-owned, draw-retained MRT descriptor: three {pixels,pitch} pairs.
+(func (export "d3d_software_bind_mrt") (param $ctx i32) (param $desc i32) (result i32)
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
+  (if (local.get $desc) (then
+    (if (i32.eqz (call $d3d_shader_vm_range (local.get $desc) (i32.const 24))) (then (return (i32.const 0))))))
+  (i32.store offset=288 (local.get $ctx) (local.get $desc)) (i32.const 1))
+(func $d3d_software_write_mrt (param $ctx i32) (param $x i32) (param $y i32) (param $lane i32)
+  (local $i i32) (local $entry i32) (local $dst i32) (local $src i32) (local $value i32) (local $j i32) (local $offset i32)
+  (loop $targets
+    (local.set $entry (i32.add (i32.load offset=288 (local.get $ctx)) (i32.shl (local.get $i) (i32.const 3))))
+    (if (i32.load (local.get $entry)) (then
+      (local.set $dst (i32.add (i32.load (local.get $entry))
+        (i32.add (i32.mul (local.get $y) (i32.load offset=4 (local.get $entry))) (i32.shl (local.get $x) (i32.const 2)))))
+      (local.set $src (i32.add (i32.load offset=148 (local.get $ctx))
+        (i32.add (i32.const 49248) (i32.add (i32.shl (local.get $i) (i32.const 6)) (i32.shl (local.get $lane) (i32.const 2))))))
+      (local.set $value (call $d3d_software_output (local.get $ctx) (local.get $src)
+        (i32.add (local.get $ctx) (i32.add (i32.const 264) (i32.shl (local.get $lane) (i32.const 2)))) (i32.load (local.get $dst))))
+      (local.set $j (i32.const 0))
+      (loop $channels
+        (if (i32.and (i32.load offset=108 (local.get $ctx)) (i32.shl (i32.const 1) (local.get $j))) (then
+          (local.set $offset (select (i32.sub (i32.const 2) (local.get $j)) (i32.const 3) (i32.lt_u (local.get $j) (i32.const 3))))
+          (i32.store8 (i32.add (local.get $dst) (local.get $offset))
+            (i32.shr_u (local.get $value) (i32.shl (local.get $offset) (i32.const 3))))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br_if $channels (i32.lt_u (local.get $j) (i32.const 4))))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+    (br_if $targets (i32.lt_u (local.get $i) (i32.const 3)))))

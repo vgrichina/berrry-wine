@@ -142,9 +142,9 @@
     ;; +25696 texture-palette directory (guest heap, lazily allocated; see
     ;; $d3d9_palette_record), +25700 current texture palette, initially
     ;; D3DCURRENTPALETTE_NONE (0xFFFF). Both survive Reset.
-    (local.set $state (call $heap_alloc (i32.const 25704)))
+    (local.set $state (call $heap_alloc (i32.const 25716)))
     (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
-    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25704))
+    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25716))
     (call $gs32 (i32.add (local.get $state) (i32.const 25692)) (i32.const -1))
     (call $gs32 (i32.add (local.get $state) (i32.const 25700)) (i32.const 0xFFFF))
     (call $gs32 (i32.add (local.get $state) (i32.const 21780)) (global.get $current_thread_id))
@@ -990,7 +990,7 @@
     (i32.store offset=92 (local.get $wa) (i32.const 2048)) ;; MaxTextureHeight
     (i32.store offset=108 (local.get $wa) (i32.const 1)) ;; MaxAnisotropy (no anisotropic filtering)
     (i32.store offset=232 (local.get $wa) (i32.const 1)) ;; NumberOfAdaptersInGroup
-    (i32.store offset=240 (local.get $wa) (i32.const 1)) ;; NumSimultaneousRTs
+    (i32.store offset=240 (local.get $wa) (i32.const 4)) ;; NumSimultaneousRTs
     (local.set $profile (call $d3d9_caps_profile))
     ;; Fixed-function vertex blending lowers on the ring (09akg d9ms, past
     ;; the 22-entry shader palette on the CPU: d9cpu) whatever the profile;
@@ -1290,7 +1290,7 @@
         (call $d9g_reset (local.get $arg0))
         (if (load.field DxObject misc1 (local.get $entry)) (then
           (call $d3d9_lights_free (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 21996))))
-          (call $d3d9_color_unbind (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 22020))))
+          (call $d3d9_rt_unbind_all (call $g2w (load.field DxObject misc1 (local.get $entry))))
           (call $d3d9_depth_unbind (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 21752))))
           (call $d3d9_depth_unbind (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 21756))))
           (local.set $parent (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry)) (i32.const 20628))))
@@ -1701,8 +1701,8 @@
     (if (i32.or (i32.eqz (local.get $state)) (i32.eqz (local.get $valid))) (then
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
     (if (i32.and (i32.ne (local.get $state) (i32.const 0))
-      (i32.and (i32.eqz (local.get $arg1)) (i32.ne (local.get $valid) (i32.const 0)))) (then
-      (local.set $surface (call $gl32 (i32.add (local.get $state) (i32.const 22020))))
+      (i32.and (i32.lt_u (local.get $arg1) (i32.const 4)) (i32.ne (local.get $valid) (i32.const 0)))) (then
+      (local.set $surface (call $gl32 (i32.add (local.get $state) (call $d3d9_rt_offset (local.get $arg1)))))
       (if (local.get $surface) (then
         (if (call $gl32 (i32.add (local.get $surface) (i32.const 72))) (then
           (call $d3d9_texture_surface (call $gl32 (i32.add (local.get $surface) (i32.const 72)))
@@ -1711,6 +1711,9 @@
         (drop (call $d3d9_depth_addref (local.get $surface)))
         (call $gs32 (local.get $arg2) (local.get $surface)) (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))))
+    (if (i32.and (i32.gt_u (local.get $arg1) (i32.const 0)) (i32.lt_u (local.get $arg1) (i32.const 4))) (then
+      (call $gs32 (local.get $arg2) (i32.const 0))
+      (i32.store (global.get $reg_base) (i32.const 0x88760866))))
     (if (i32.and (i32.eqz (local.get $arg1)) (i32.ne (local.get $arg2) (i32.const 0))) (then
       (call $gs32 (local.get $arg2) (i32.const 0))
       (local.set $rt (call $d3ddev_rt_entry (local.get $arg0)))
