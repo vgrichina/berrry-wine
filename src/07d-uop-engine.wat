@@ -4926,7 +4926,11 @@
         ;; callback-feed recorders. Otherwise the pending seam, ESP += 4 + imm,
         ;; and on to s, the stub that materializes the flags for EXITR.
         (local.set $v (i32.load (i32.load offset=4 (local.get $pc))))
-        (if (i32.or (i32.or (i32.eqz (local.get $v)) (i32.ne (global.get $thread_return_slot) (i32.const 0)))
+        ;; The thread-return recorder needs only the RET at its frame (ESP ==
+        ;; the slot); a thread's other RETs stay here.
+        (if (i32.or (i32.or (i32.eqz (local.get $v))
+                            (i32.and (i32.ne (global.get $thread_return_slot) (i32.const 0))
+                                     (i32.eq (global.get $thread_return_slot) (i32.load offset=16 (global.get $reg_base)))))
                     (i32.or (i32.ne (global.get $null_transfer_on) (i32.const 0))
                             (i32.or (i32.ne (global.get $cs_enabled) (i32.const 0))
                                     (i32.ne (global.get $callback_feed_enabled) (i32.const 0)))))

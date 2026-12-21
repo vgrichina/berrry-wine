@@ -2345,11 +2345,11 @@
       ;; $uc_emit_ret lowers it as an exit at the RET itself, which the
       ;; threaded RET then executes -- no stack assumption is made.
       (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
-                   (call $uc_retx_on))
+                   (call $uc_retx_ok))
         (then (if (i32.gt_u (i32.load offset=240 (local.get $R)) (i32.const 2))
                 (then (i32.store offset=240 (local.get $R) (i32.const 0))))))
       (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
-                   (i32.eqz (call $uc_retx_on)))
+                   (i32.eqz (call $uc_retx_ok)))
         (then (if (i32.or (i32.eqz (i32.load offset=240 (local.get $R)))
                           (i32.gt_u (i32.load offset=240 (local.get $R)) (i32.const 2)))
                 (then (call $uc_unsup (local.get $R))))))
@@ -3808,6 +3808,14 @@
   (func $uc_retx_on (result i32)
     (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 2)) (i32.const 0))
              (i32.ne (global.get $branch_clock) (i32.const 0))))
+  ;; A RET with no named return address is kept: on the branch clock, or on
+  ;; the block clock when 0x800 RETX pops it and leaves to the popped address
+  ;; (the threaded RET's own transfer, so no head at the RET). Where RETX
+  ;; cannot be emitted off the branch clock, $uc_emit_ret declines.
+  (func $uc_retx_ok (result i32)
+    (i32.or (call $uc_retx_on)
+            (i32.and (i32.eq (i32.and (global.get $uop_opt) (i32.const 0x802)) (i32.const 0x802))
+                     (i32.eqz (global.get $uc_aggr)))))
 
   (func $uc_opt_reset
     (global.set $uc_nfold (i32.const 0))
@@ -6763,6 +6771,8 @@
         (global.set $uc_n_retx (i32.add (global.get $uc_n_retx) (i32.const 1)))
         (global.set $uc_n_retd (i32.add (global.get $uc_n_retd) (i32.const 1)))
         (return (i32.const 0))))
+    (if (i32.and (i32.eqz (call $uc_nsucc (local.get $R))) (i32.eqz (call $uc_retx_on)))
+      (then (return (call $uc_decline (i32.const 3)))))
     (if (i32.eqz (call $uc_nsucc (local.get $R)))
       (then (call $uc_o1 (i32.const 62) (call $uc_xstub))
             (global.set $uc_n_retx (i32.add (global.get $uc_n_retx) (i32.const 1)))
@@ -8735,7 +8745,7 @@
                         (i32.or (global.get $uc_st_lock) (i32.ne (global.get $uc_nfold) (i32.const 0))))
                       (select (i32.const 2) (i32.const 0) (global.get $uc_st_fs)))
               (i32.or (select (i32.const 4) (i32.const 0) (i32.ne (global.get $uc_nfold) (i32.const 0)))
-                      (select (i32.const 8) (i32.const 0) (i32.ne (global.get $uc_n_retx) (i32.const 0))))))
+                      (select (i32.const 8) (i32.const 0) (i32.ne (global.get $uc_n_retx) (global.get $uc_n_retd))))))
     ;; S1 (0x200, on F1): the registers to profile, or the one this variant knows
     (global.set $uc_s1_w (i32.const 0))
     (if (i32.and (i32.eq (i32.and (global.get $uop_opt) (i32.const 0x240)) (i32.const 0x240))
