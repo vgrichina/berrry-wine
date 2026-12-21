@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "38ed07612065da74d4d6b70ed2c18fc4b750ced45a3e5b6963046f400ceab770",
+      "sha256": "ef1f7e1f7dc4a0d8316cd807a0f42feb5c94643dc1425d9ce6a1742310c960ca",
+      "reason": "Browser null GPU: getImports passes the page's per-API GPU-stream executor choices (window.WineD3D glGps/glideGps/d3dimGps/d3d9Gps from ?gl-gps/?glide-gps/?d3dim-gps/?d3d9-gps/?null-gpu) into ctx. Executor selection strings only; no callbacks, retained guest context, invocation ownership, clock or lifetime change."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "5874c08a86c64c628e5fd3e678e39e13b13d2b2091ee2db30d1024c62f63ef88",
+      "sha256": "00deb0b1b8802466f6f3c6b322e28be04b4d5227d8b6048ff7fec24241780ff9",
+      "reason": "Browser null GPU: one page-query reader for each GPU-stream bridge's executor (?glide-gps with its ?glide-renderer alias, ?d3dim-gps, ?gl-gps, ?d3d9-gps, umbrella ?null-gpu), and gpsSwitchRenderer keeps a null/none launch choice instead of overwriting it. Executor selection only; bridge construction, kick, present and close lifetimes unchanged; no new callbacks or retained guest context."
+    }
+  ]
+}

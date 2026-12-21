@@ -2033,13 +2033,17 @@ class WineAssembly {
       calendarClock: opts.calendarClock,
       d3dCommands: opts.d3dCommands,
       glideBridge: opts.glideBridge,
-      // The D3D8/9 GPU-stream executor: ?d3d9-gps= (index.html), else the
-      // ?debug toolbar's shared GPU select; unset falls through to the query
-      // and then WebGL inside host-imports.js.
+      // The GPU-stream executors: each API's own query or ?null-gpu, as
+      // index.html resolved them into window.WineD3D, else the ?debug
+      // toolbar's shared GPU select; unset falls through to the query and
+      // then a default inside host-imports.js. In Threads mode these bridges
+      // live on the page too (the guest Worker's kicks come here).
       d3d9GpsBackend: self.d3d9Backend || (typeof window !== 'undefined' && window.WineD3D &&
         (window.WineD3D.d3d9Gps || window.WineD3D.renderer)) || null,
-      glideBackend: self.d3d9Backend ||
-        (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.renderer) || null,
+      glideBackend: self.d3d9Backend || (typeof window !== 'undefined' && window.WineD3D &&
+        (window.WineD3D.glideGps || window.WineD3D.renderer)) || null,
+      glGpsBackend: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.glGps) || null,
+      d3dimBackend: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.d3dimGps) || null,
       d3d9Programmable: self.d3d9Programmable === true,
       // Software-executor quality: the page's ?sw-quality= / toolbar select
       // (window.WineD3D.softwareQuality), else the app's lib/apps.js default.

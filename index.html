@@ -2877,9 +2877,24 @@ Resource-aware Win98 emulator
       // The unified parameter takes precedence over the old D3D9 spelling.
       const wanted = q.get('d3d-renderer') ?? q.get('d3d9-renderer') ?? 'webgl';
       window.WineD3D.renderer = wanted === 'software' ? 'software' : 'webgl';
-      // ?d3d9-gps=webgl|software|null|none names the D3D8/9 executor alone;
-      // without it D3D8/9 follows the renderer above.
-      if (/^(webgl|software|null|none)$/.test(q.get('d3d9-gps') || '')) window.WineD3D.d3d9Gps = q.get('d3d9-gps');
+      // One API's own executor, over the renderer above (host.js passes each
+      // into lib/host-imports.js): ?gl-gps= (OpenGL), ?glide-gps= (Glide; old
+      // spelling ?glide-renderer=), ?d3dim-gps= (DirectDraw + D3D 2-7) and
+      // ?d3d9-gps= (D3D8/9, which also takes none), each webgl|software|null.
+      // ?null-gpu puts every API not named on its own on the null executor
+      // (validates and counts records, draws nothing), like test/run.js
+      // --null-gpu. The page resolves them, so a Threads guest Worker, whose
+      // location is its script URL, gets the same executors.
+      const nullGpu = q.has('null-gpu');
+      const gpsChoice = (names, values) => {
+        const name = names.find(n => q.has(n));
+        if (!name) return nullGpu ? 'null' : undefined;
+        return values.includes(q.get(name)) ? q.get(name) : undefined;
+      };
+      window.WineD3D.glGps = gpsChoice(['gl-gps'], ['webgl', 'software', 'null']);
+      window.WineD3D.glideGps = gpsChoice(['glide-gps', 'glide-renderer'], ['webgl', 'software', 'null']);
+      window.WineD3D.d3dimGps = gpsChoice(['d3dim-gps'], ['webgl', 'software', 'null']);
+      window.WineD3D.d3d9Gps = gpsChoice(['d3d9-gps'], ['webgl', 'software', 'null', 'none']);
       window.addEventListener('load', syncD3DSelect);
       // ?sw-quality=exact|fast|fastest: the software executor's quality, over
       // the app's lib/apps.js default (lib/d3d9-software-backend.js).
