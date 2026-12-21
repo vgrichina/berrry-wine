@@ -2675,10 +2675,10 @@
             "fallout_demo"
           ],
           "status": "playable",
-          "statusDate": "2026-09-28",
-          "works": "You can start a new game as Max Stone, walk around the first map, open the inventory and equip items, aim and fire a weapon in combat, and this was also tested in the browser.",
+          "statusDate": "2026-12-21",
+          "works": "Start a new game as Max Stone, walk around Scrapheap, talk to its people and pick replies, open the inventory and equip items, and aim and fire in combat. Tested in the browser.",
           "issues": "Some spots on the map you click could not be walked to (not yet known whether that is the game or the emulator).",
-          "notTested": "Conversations, full combat rounds and sound have not been checked.",
+          "notTested": "Full combat rounds and sound have not been checked.",
           "screenshot": "screenshots/compat/fallout.png"
         }
       ],
