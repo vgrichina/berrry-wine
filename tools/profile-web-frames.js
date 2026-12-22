@@ -46,7 +46,9 @@ const WARMUP = Number(opt('warmup', 8));
 const CLICKS = (opt('guest-click', '') || '').split(',').filter(Boolean);
 // --guest-script=ACTION,ACTION,...  one ordered walk through a UI, where
 // ACTION is click:X:Y@delaySec[:holdSec], type:TEXT@delaySec[:secPerChar] or
-// key:0xVK[/0xCHAR]@delaySec[:holdSec]. Each delay is measured from the end of the
+// key:0xVK[/0xCHAR]@delaySec[:holdSec], key:KeyN (a physical browser key),
+// or relclick:DX:DY (guest-relative counts followed by a left press).
+// Each delay is measured from the end of the
 // previous action, so the list reads like the sequence a person performs.
 //
 // A delay written as `fN` (e.g. `@f120`) waits for N GUEST FRAMES instead of N
@@ -90,6 +92,11 @@ const SCRIPT = (opt('guest-script', '') || '').split(',').filter(Boolean).map(sp
     hold: Math.max(0.1, Number(hold) || 0.4),
   };
   if (kind === 'click') { const [x, y] = rest.split(':').map(Number); return { ...act, x, y }; }
+  if (kind === 'relclick') {
+    const [x, y] = rest.split(':').map(Number);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`invalid relative click: ${spec}`);
+    return { ...act, x, y };
+  }
   // fclick is the same press in FILM coordinates -- see the wait form below
   // for why those are not the same numbers as a click's guest coordinates.
   if (kind === 'fclick') { const [x, y] = rest.split(':').map(Number); return { ...act, x, y }; }
@@ -98,8 +105,7 @@ const SCRIPT = (opt('guest-script', '') || '').split(',').filter(Boolean).map(sp
   // (defaults to VK itself, which is already right for space, Return and the
   // digit/letter keys).
   if (kind === 'key') {
-    const [vk, ch] = rest.split('/').map(Number);
-    return { ...act, vk, ch: Number.isFinite(ch) ? ch : vk };
+    return { ...act, ...parseKey(rest) };
   }
   // wait:X:Y:RRGGBB or wait:X:Y:!RRGGBB -- `at` is a TIMEOUT here rather than a
   // delay, and `hold` is the per-channel tolerance.
@@ -188,11 +194,78 @@ const THREADS = argv.includes('--threads');
 // the sample. Scrolling a map is the workload that separates "the app is idle"
 // from "the app is redrawing everything", and it is a held arrow key, not a
 // click. VK is a Windows virtual-key code: 0x25/26/27/28 = left/up/right/down.
+// A Puppeteer key name (KeyN, KeyT, Enter, ArrowLeft) uses real browser input.
 const KEYS = (opt('guest-key', '') || '').split(',').filter(Boolean).map(spec => {
   const [vk, when] = spec.split('@');
   const [at, hold] = (when || '0:1').split(':');
-  return { vk: Number(vk), at: Number(at), hold: Number(hold || 1) };
+  return { ...parseKey(vk), at: Number(at), hold: Number(hold || 1) };
 });
+
+function parseKey(spec) {
+  const [name, char] = spec.split('/');
+  const vk = Number(name);
+  if (name && Number.isFinite(vk)) {
+    const ch = char === undefined ? vk : Number(char);
+    return { vk, ch: Number.isFinite(ch) ? ch : vk, label: `0x${vk.toString(16)}` };
+  }
+  if (!name || char !== undefined) throw new Error(`invalid key: ${spec}`);
+  return { physicalKey: name, label: name };
+}
+
+async function sendKey(page, key, down, withChar = false) {
+  if (key.physicalKey) {
+    if (down) {
+      await page.focus('#screen');
+      await page.keyboard.down(key.physicalKey);
+    } else await page.keyboard.up(key.physicalKey);
+    return;
+  }
+  await page.evaluate((vk, ch, pressed) => {
+    if (pressed) {
+      sharedRenderer.handleKeyDown(vk);
+      if (ch) sharedRenderer.handleKeyPress(ch);
+    } else sharedRenderer.handleKeyUp(vk);
+  }, key.vk, withChar ? key.ch : 0, down);
+}
+
+async function relativeGuestClick(page, dx, dy, hold, delay) {
+  await page.evaluate((x, y) => {
+    sharedRenderer.handleRelativeMouseMove(x, y, { guestCounts: true });
+  }, dx, dy);
+  await delay(400);
+  const button = down => page.evaluate(pressed => {
+    const r = sharedRenderer;
+    const p = r._unmapExclusiveInputPoint(r._mouseX || 0, r._mouseY || 0);
+    if (pressed) r.handleMouseDown(p.x, p.y, 1);
+    else r.handleMouseUp(p.x, p.y, 1);
+  }, down);
+  await button(true);
+  try { await delay(hold * 1000); }
+  finally { await button(false); }
+  await delay(400);
+}
+
+async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
+  // Chrome can stall when closing a page with a live guest Worker. Retire the
+  // guest using the same synchronous pagehide path while CDP is still live,
+  // then close the browser. Both steps must have independent deadlines.
+  const bounded = async action => {
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(action).then(() => true, () => false),
+        new Promise(resolve => { timer = setTimeout(() => resolve(false), deadlineMs); }),
+      ]);
+    } finally { clearTimeout(timer); }
+  };
+  if (page && !await bounded(() => page.evaluate(() => {
+    if (typeof shell !== 'undefined') shell.releaseForPageHide();
+  }))) console.error('guest retirement before browser close did not complete');
+  if (!await bounded(() => browser.close())) {
+    console.error('browser close did not complete; killing owned Chrome process');
+    try { browser.process()?.kill('SIGKILL'); } catch (_) {}
+  }
+}
 // --resize-viewport=WxH@Ns[,WxH@Ns]: resize the browser window partway through
 // the sample. The emulator's screen canvas is sized from its wrapper, so this
 // is the only way to exercise renderer.handleScreenResize -- and the windows it
@@ -401,8 +474,9 @@ async function main() {
   };
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => reap(sig));
   const problems = [];
+  let page;
   try {
-    const page = await browser.newPage();
+    page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
     page.on('pageerror', e => problems.push(String(e)));
     page.on('console', m => {
@@ -875,6 +949,10 @@ async function main() {
         console.log(`gate: ${fs.existsSync(act.file) ? 'open' : `TIMED OUT after ${act.timeout}s`}`);
       }
       else if (act.kind === 'click') await clickGuest(act.x, act.y, act.hold);
+      else if (act.kind === 'relclick') {
+        await relativeGuestClick(page, act.x, act.y, act.hold, wait);
+        console.log(`relative click ${act.x},${act.y} (held ${act.hold}s)`);
+      }
       else if (act.kind === 'fclick') await clickFilm(act.x, act.y, act.hold);
       else if (act.kind === 'type') await typeGuest(act.text, act.hold);
       else if (act.kind === 'key') {
@@ -882,13 +960,10 @@ async function main() {
         // three and TranslateMessage is what turns the first into the second,
         // so a guest that waits on WM_CHAR -- "press any key to continue"
         // screens usually do -- never sees a down/up pair on its own.
-        await page.evaluate((v, c) => {
-          sharedRenderer.handleKeyDown(v);
-          if (c) sharedRenderer.handleKeyPress(c);
-        }, act.vk, act.ch || 0);
-        await wait(act.hold * 1000);
-        await page.evaluate(v => sharedRenderer.handleKeyUp(v), act.vk);
-        console.log(`key 0x${act.vk.toString(16)} tapped (held ${act.hold}s)`);
+        await sendKey(page, act, true, true);
+        try { await wait(act.hold * 1000); }
+        finally { await sendKey(page, act, false); }
+        console.log(`key ${act.label} tapped (held ${act.hold}s)`);
       }
     }
 
@@ -979,16 +1054,15 @@ async function main() {
     // are: the frames the scroll costs have to land in the histogram, not
     // before it.
     for (const k of KEYS) {
-      setTimeout(() => {
-        page.evaluate(vk => sharedRenderer.handleKeyDown(vk), k.vk)
-          .then(() => console.log(`  key 0x${k.vk.toString(16)} down`))
-          .catch(() => {});
+      setTimeout(async () => {
+        try {
+          await sendKey(page, k, true);
+          console.log(`  key ${k.label} down`);
+          try { await wait(k.hold * 1000); }
+          finally { await sendKey(page, k, false); }
+          console.log(`  key ${k.label} up`);
+        } catch (e) { console.error(`  key ${k.label}: ${e.message}`); }
       }, k.at * 1000);
-      setTimeout(() => {
-        page.evaluate(vk => sharedRenderer.handleKeyUp(vk), k.vk)
-          .then(() => console.log(`  key 0x${k.vk.toString(16)} up`))
-          .catch(() => {});
-      }, (k.at + k.hold) * 1000);
     }
 
     if (SAMPLE_EVAL) {
@@ -1260,18 +1334,11 @@ async function main() {
       for (const p of problems.slice(0, 5)) console.log('  ' + p);
     }
   } finally {
-    // A guest that is blocking the main thread can make the graceful close hang
-    // for as long as it likes, and a hung close is the same leak by a different
-    // route -- so give it 10s and then take the process out.
-    await Promise.race([
-      browser.close().catch(() => {}),
-      new Promise(r => setTimeout(r, 10000)),
-    ]);
-    try { const p = browser.process(); if (p && !p.killed) p.kill('SIGKILL'); } catch (_) {}
+    await closeProfileBrowser(browser, page);
     if (server) server.close();
     fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { killStaleBrowsers, OWNER_FILE, PROFILE_PREFIX };
+module.exports = { killStaleBrowsers, OWNER_FILE, PROFILE_PREFIX, parseKey, sendKey, relativeGuestClick, closeProfileBrowser };

@@ -340,3 +340,58 @@ that main with real Puppeteer keyboard and mouse: menu, N/T/Enter to the Scraphe
 (scratch/runs/20261221-fallout-browser-fps/smoke). `tools/profile-web-frames.js` cannot drive it: its
 `--guest-key` never leaves the menu and its clicks are absolute while Fallout's cursor follows relative
 DirectInput motion. No gameplay fps yet (machine load 30-129 during the run).
+
+## Chrome shutdown, scripted input and fixed-work profiles (2026-12-22)
+
+Evidence: `scratch/runs/20261222-fallout/`, initial revision `a429be42892`.
+Chrome 152.0.7977.42 (Puppeteer's bundled browser), isolated local server,
+guest Worker, real N/T/Enter reached Scrapheap. The locked mouse's first
+CDP move from the previous menu click delivered (+282,-201) counts, followed
+by nine small left moves. The native movement hex ended near the wall, and
+Max Stone stayed put. The game's software cursor follows the relative
+counts, independent of the requested absolute browser point. The new
+profiler route uses `--guest-script=key:KeyN@0:0.2,key:KeyT@3:0.2,key:Enter@3:0.2,relclick:0:0@12:0.4`
+after menu warmup. `relclick` expresses guest counts and presses at the
+current virtual cursor after motion has been delivered. Named keys also
+work with `--guest-key=KeyN@0:0.2`; numeric VK scripts retain their renderer
+delivery. Actual headless Worker gameplay using these entry points moved Max
+Stone from the right side of open ground onto the starting center hex
+(`stop-map.png`, `stop-walk.png`). The corresponding helper unit checks
+exercise both physical and numeric keys and a nonzero relative click.
+
+Direct `browser.close()` after the first gameplay probe hung until its
+deadline. A minimal pointer-lock page closed normally. On the next Fallout
+run the shell's existing `releaseForPageHide()` returned with guest stopped,
+Worker retired and memory released, then `browser.close()` returned. The
+profiler now requests the same retirement while CDP is available and keeps
+separate shutdown deadlines. The browser-only control rules out pointer lock
+alone. A second isolated browser control with Pointer Lock, a SharedArrayBuffer
+Worker blocked in `Atomics.wait`, and a pagehide termination also closed.
+The precise Chrome/Worker teardown edge remains unisolated, so no
+emulator lifecycle behavior was changed.
+
+Cooperative CLI snapshots reached the map at batch 3130, walking at 3200,
+and combat with the MP9 equipped at 6750 (turn controls visible). Two 50-batch
+fixed-work windows were recorded with known-writer synchronization, then
+replayed with full-memory hashes matching under Node 24.21.0. The longer
+no-scan recording diverged at a guest file read and was rejected.
+
+| window | guest time | Unlocks / pump frames | replay user+sys CPU (whole process) | load (before/after) |
+|---|---:|---:|---:|---|
+| walk, 3200–3250 | 500 ms | 313 / 56 | 2106.9 ms | 39.68 / 39.68 |
+| combat entry, 6750–6800 | 500 ms | 10 / 0 | 1792.8 ms | 17.19 / 17.19 |
+
+Whole-process replay CPU includes compilation and restoration. The paired
+SpiderMonkey 155.0 replays also matched the full-memory hashes: walking
+1012.971 ms user + 172.956 ms system (load 14.21→13.79), combat entry
+758.085 ms user + 206.674 ms system (load 12.82→12.82). The paired
+unrecorded snapshot profiles covered the same 5,000,000 guest blocks each:
+walk 579 ms user + 101 ms system (load 65.30→64.87); fight 349 ms user +
+42 ms system (load 22.83→22.85). Walking's CPU cost was about 12.1 ms per
+pump-bounded frame in that window. Combat entry is an animation inside a
+loop turn, so its ten Unlocks cannot establish a logical frame rate. No
+conclusion about consistently sustaining 30 fps in a browser or through an
+entire fight follows from these short, heavily loaded, cooperative profiles.
+The largest V8 profile self-time entries were `$uop_fast` (33.0% walking,
+51.2% combat entry) and `$uop_run` (15.2% walking), with inspector sampling
+overhead present. No interpreter optimization was made.
