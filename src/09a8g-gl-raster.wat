@@ -1073,17 +1073,22 @@
     (if (i32.eq (local.get $plane) (i32.const 4)) (then (return
       (f32.add (f32.load offset=12 (local.get $c)) (f32.load offset=4 (local.get $c))))))
     (f32.sub (f32.load offset=12 (local.get $c)) (f32.load offset=4 (local.get $c))))
-  ;; $dst = $a + ($b - $a) * $t over a whole clip record. Clip space is
-  ;; linear, so this is exact for position and perspective-correct for
-  ;; everything else once the rasterizer divides by w.
-  (func $gl_sw_lerp_into (param $dst i32) (param $a i32) (param $b i32) (param $t f32)
-    (local $i i32) (local $x f32)
+  ;; Intersect an edge with a clip plane using the signed distances at its
+  ;; endpoints. Compute both weights independently: subtracting t from one
+  ;; loses the contribution of a distant endpoint when t rounds to one.
+  ;; Legacy's sky walls extend far beyond the viewport and expose that loss
+  ;; as depth-only triangles extending into otherwise visible walls.
+  (func $gl_sw_clip_intersection (param $dst i32) (param $a i32) (param $b i32)
+      (param $da f32) (param $db f32)
+    (local $i i32) (local $den f64) (local $wa f64) (local $wb f64)
+    (local.set $den (f64.sub (f64.promote_f32 (local.get $da)) (f64.promote_f32 (local.get $db))))
+    (local.set $wa (f64.div (f64.neg (f64.promote_f32 (local.get $db))) (local.get $den)))
+    (local.set $wb (f64.div (f64.promote_f32 (local.get $da)) (local.get $den)))
     (loop $lp
-      (local.set $x (f32.load (i32.add (local.get $a) (local.get $i))))
       (f32.store (i32.add (local.get $dst) (local.get $i))
-        (f32.add (local.get $x)
-          (f32.mul (f32.sub (f32.load (i32.add (local.get $b) (local.get $i))) (local.get $x))
-                   (local.get $t))))
+        (f32.demote_f64 (f64.add
+          (f64.mul (local.get $wa) (f64.promote_f32 (f32.load (i32.add (local.get $a) (local.get $i)))))
+          (f64.mul (local.get $wb) (f64.promote_f32 (f32.load (i32.add (local.get $b) (local.get $i))))))))
       (local.set $i (i32.add (local.get $i) (i32.const 4)))
       (br_if $lp (i32.lt_u (local.get $i) (i32.const 84))))
     (i32.store offset=84 (local.get $dst) (i32.const 0)))
@@ -2984,9 +2989,9 @@
           (local.set $m (i32.add (local.get $m) (i32.const 1)))))
       (if (i32.ne (f32.ge (local.get $da) (f32.const 0)) (f32.ge (local.get $db) (f32.const 0)))
         (then
-          (call $gl_sw_lerp_into (i32.add (local.get $dst) (i32.mul (local.get $m) (i32.const 108)))
+          (call $gl_sw_clip_intersection (i32.add (local.get $dst) (i32.mul (local.get $m) (i32.const 108)))
             (local.get $a) (local.get $b)
-            (f32.div (local.get $da) (f32.sub (local.get $da) (local.get $db))))
+            (local.get $da) (local.get $db))
           (i32.store offset=104 (i32.add (local.get $dst) (i32.mul (local.get $m) (i32.const 108)))
             (i32.or (select (i32.const 1) (i32.and (i32.load offset=104 (local.get $a)) (i32.const 1))
               (f32.ge (local.get $da) (f32.const 0)))
@@ -4295,13 +4300,13 @@
           (return)))
       (if (f32.lt (local.get $da) (f32.const 0))
         (then
-          (call $gl_sw_lerp_into (call $gl_sw_poly_at (i32.const 0)) (local.get $a) (local.get $b)
-            (f32.div (local.get $da) (f32.sub (local.get $da) (local.get $db))))
+          (call $gl_sw_clip_intersection (call $gl_sw_poly_at (i32.const 0)) (local.get $a) (local.get $b)
+            (local.get $da) (local.get $db))
           (local.set $a (call $gl_sw_poly_at (i32.const 0)))))
       (if (f32.lt (local.get $db) (f32.const 0))
         (then
-          (call $gl_sw_lerp_into (call $gl_sw_poly_at (i32.const 1)) (local.get $b) (local.get $a)
-            (f32.div (local.get $db) (f32.sub (local.get $db) (local.get $da))))
+          (call $gl_sw_clip_intersection (call $gl_sw_poly_at (i32.const 1)) (local.get $b) (local.get $a)
+            (local.get $db) (local.get $da))
           (local.set $b (call $gl_sw_poly_at (i32.const 1)))))
       (local.set $far (i32.add (local.get $far) (i32.const 1)))
       ;; Retain historical near/far clipping; then visit six user planes.
