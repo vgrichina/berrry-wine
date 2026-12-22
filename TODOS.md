@@ -17,15 +17,14 @@ lines and update it in place; progress logs go to `docs/re-notes/`, not here.
 **P1 — Tier A games, up to release-ready.** Done = gameplay in a fresh run on
 current main, sound, input and normal Quit work, consistently over 30 fps in
 busy scenes (or the game's own cap), and a perf-suite entry.
-- Already public, so regressions come first: Diablo demo, Heroes III demo,
-  Caesar III demo, Elasto Mania.
-- Fixed-work blockers: [Caesar III independent recording exceeds 40min after full original capture](docs/re-notes/caesar3-after-storage-fix-20261222.md); [Diablo native replay exceeds 300s after successful full capture](docs/re-notes/diablo-published-queue-gameplay-20261222.md). Caesar III residual timing needs a [real Windows comparison](docs/re-notes/caesar3-render-pacing-20261220.md).
-- Release next: Diablo II demo. The laptop session prepares the release;
-  Boat takes only the tasks it hands over.
-- Then not yet public, easiest first:
-  - [ ] Spelunky Classic, then Classic HD. Full speed is 30 game steps/s;
-        slower runs play in slow motion. [Normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
-        name the top costs; hardware 30-step/s needs a GPU host, and [software COPY](docs/re-notes/spelunky-classic-software-copy-20261220.md) needs accepted fixed-work replay.
+- Public Diablo demo and Caesar III: light gameplay regression checks only.
+  Their perf-suite/fixed-work recording chases are PARKED (owner, 2026-12-22).
+  Heroes III and Elasto Mania remain public regression work.
+- Laptop owns Diablo II release prep and Spelunky Classic/HD GPU-bound speed
+  work; Boat must leave those tasks to it.
+- Next on Boat, in this order:
+  - [ ] Spelunky Classic. Full speed is 30 game steps/s; [normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
+        and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story
   - [ ] Captain Claw demo ([optimized normal Quit fixed](docs/re-notes/claw-optimized-quit-cause-20261220.md); busy-scene performance and perf-suite entry open)
