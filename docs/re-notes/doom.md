@@ -276,3 +276,9 @@ submitted frame in the measured scene. Legacy's software 8-bit mode
 is selected. Normal CLI args retain the original software default.
 Explicit browser app-args continue to support comparisons. Native LAN
 room and join configuration are retained.
+
+The final clipping-fixed module's software replay also verified the full
+hash [1451135464,2216608899] in Node and SpiderMonkey over the retained
+17-batch window (5500–5517). The recording stopped at its hard deadline
+before the originally requested 20 batches. These verification windows
+are separate from the 50-batch live process-CPU measurements above.

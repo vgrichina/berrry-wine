@@ -266,6 +266,7 @@ async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
   if (!await bounded(() => browser.close())) {
     console.error('browser close did not complete; killing owned Chrome process');
     try { browser.process()?.kill('SIGKILL'); } catch (_) {}
+    try { browser.disconnect?.(); } catch (_) {}
   }
 }
 // --resize-viewport=WxH@Ns[,WxH@Ns]: resize the browser window partway through
@@ -518,50 +519,61 @@ async function main() {
         try { localStorage.setItem('wine-assembly.threads', '0'); } catch (_) {}
       });
     }
-    await page.goto(`${base}/index.html${QUERY}`, { waitUntil: 'load', timeout: 60000 });
-    // Start with empty persisted state, then reload so startup gets a chance to
-    // recreate its one-shot defaults. Clearing after startup deletes seeded
-    // registry values (notably RCT's install Path) and creates failures that a
-    // real first-time visitor cannot reach. Keep this ordering aligned with
-    // tools/web-input-probe.js.
-    await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
-    // After the clear, before the reload: the clear would wipe it, and the
-    // launch path reads it once at startup.
-    if (THREADS) {
-      const isolated = await page.evaluate(() => {
+    const directApp = argv.includes('--owned-browser-only') && new URLSearchParams(QUERY).get('app') === APP;
+    if (directApp && THREADS) {
+      await page.evaluateOnNewDocument(() => {
         try { localStorage.setItem('wine-assembly.threads', '1'); } catch (_) {}
-        return typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
       });
-      if (!isolated) {
-        throw new Error('--threads needs a cross-origin-isolated origin; with --origin, ' +
-          'point it at `node tools/dev-server.js --isolate`');
-      }
     }
-    await page.reload({ waitUntil: 'load', timeout: 60000 });
-    await page.waitForFunction('typeof launchApp === "function"', { timeout: 60000 });
+    await page.goto(`${base}/index.html${QUERY}`, { waitUntil: directApp ? 'domcontentloaded' : 'load', timeout: 60000 });
+    if (!directApp) {
+      // Start with empty persisted state, then reload so startup gets a chance to
+      // recreate its one-shot defaults. Clearing after startup deletes seeded
+      // registry values (notably RCT's install Path) and creates failures that a
+      // real first-time visitor cannot reach. Keep this ordering aligned with
+      // tools/web-input-probe.js.
+      await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+      // After the clear, before the reload: the clear would wipe it, and the
+      // launch path reads it once at startup.
+      if (THREADS) {
+        const isolated = await page.evaluate(() => {
+          try { localStorage.setItem('wine-assembly.threads', '1'); } catch (_) {}
+          return typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
+        });
+        if (!isolated) {
+          throw new Error('--threads needs a cross-origin-isolated origin; with --origin, ' +
+            'point it at `node tools/dev-server.js --isolate`');
+        }
+      }
+      await page.reload({ waitUntil: 'load', timeout: 60000 });
+      await page.waitForFunction('typeof launchApp === "function"', { timeout: 60000 });
 
-    console.log(`launching ${APP} ...`);
-    // initDesktop() removes every <option> not in its desktop app set, so an
-    // app can be fully wired in `apps` and still be unreachable from the UI.
-    // Profiling should not depend on that cosmetic list -- re-add the option
-    // when it is missing, and say so, because a human cannot launch it either.
-    const injected = await page.evaluate(app => {
-      const sel = document.getElementById('app-select');
-      if (typeof apps === 'undefined' || !apps[app]) throw new Error(`index.html has no app named ${app}`);
-      if ([...sel.options].some(o => o.value === app)) return false;
-      const opt = document.createElement('option');
-      opt.value = app;
-      opt.textContent = app;
-      sel.appendChild(opt);
-      return true;
-    }, APP);
-    if (injected) console.log(`  note: ${APP} is not in the launcher list; option injected for this run`);
+      console.log(`launching ${APP} ...`);
+      // initDesktop() removes every <option> not in its desktop app set, so an
+      // app can be fully wired in `apps` and still be unreachable from the UI.
+      // Profiling should not depend on that cosmetic list -- re-add the option
+      // when it is missing, and say so, because a human cannot launch it either.
+      const injected = await page.evaluate(app => {
+        const sel = document.getElementById('app-select');
+        if (typeof apps === 'undefined' || !apps[app]) throw new Error(`index.html has no app named ${app}`);
+        if ([...sel.options].some(o => o.value === app)) return false;
+        const opt = document.createElement('option');
+        opt.value = app;
+        opt.textContent = app;
+        sel.appendChild(opt);
+        return true;
+      }, APP);
+      if (injected) console.log(`  note: ${APP} is not in the launcher list; option injected for this run`);
 
-    await page.evaluate(app => {
-      stopAllApps();
-      document.getElementById('app-select').value = app;
-      return launchApp();
-    }, APP);
+      await page.evaluate(app => {
+        stopAllApps();
+        document.getElementById('app-select').value = app;
+        return launchApp();
+      }, APP);
+    } else {
+      console.log(`direct-launching ${APP} ...`);
+      if (THREADS && !await page.evaluate(() => crossOriginIsolated)) throw new Error('--threads needs a cross-origin-isolated origin');
+    }
 
     // launchApp() resolves before the instance is up; wait for a running app
     // AND a renderer, or every measurement below silently reads null.
@@ -1337,11 +1349,15 @@ async function main() {
       for (const p of problems.slice(0, 5)) console.log('  ' + p);
     }
   } finally {
-    await closeProfileBrowser(browser, page);
+    await closeProfileBrowser(browser, page, argv.includes('--owned-browser-only') ? 2000 : 10000);
     if (server) server.close();
     fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 
-if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+if (require.main === module) main().then(() => {
+  // The isolated measurement owns its Chrome and profile; once cleanup
+  // completes, lingering transport handles must not hold the next run.
+  if (argv.includes('--owned-browser-only')) process.exit(0);
+}).catch(e => { console.error(e); process.exit(1); });
 module.exports = { killStaleBrowsers, OWNER_FILE, PROFILE_PREFIX, parseKey, sendKey, relativeGuestClick, closeProfileBrowser };
