@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3e8f43ec47eacaaf9c9d388ba9e209cc847ed8ba7a481126b18d7e0b023cb8a7",
+      "sha256": "25b85e4283604e53adda6034233a1ee0e6aaddc0cc3ed78cdaa563923a495bb0",
+      "reason": "P0 owner1048-1049, 2026-12-22: re-reviewed the exact Dune-only diff against current HEAD b864b3c37 after owner repaired synchronization. Anchors the published 20261221T223315Z-freedoom-restore.json apps output; the old unpublished 20261221T030235Z review preceded later published changes and was stale. Adds one local candidate tuple, fixture-root string and static dune2000_de descriptor (original launcher, MSS32 DLL, empty files, localFileManifest, requiredFiles/preExtractIcon and existing cdAudio data shape). No function/closure, callback, timer, hook, await, dispatch or invocation/retirement path changes. The existing app loader owns manifest and CD loading; the original launcher child uses the existing process-tree lifetime. No direct guest call or private entry is introduced. Deployment refuses both retail directory spellings. Rome is already published and unchanged; this is German retail original owner-requested corpus intake, not a demo or gameplay claim. General invocation ownership remains pending; no census shape, gate, budget or peer review changes. Registered-CD inheritance is separately owned by P0-host and remains outside this data-only review."
+    }
+  ]
+}

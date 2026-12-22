@@ -1,5 +1,13 @@
 # Rome AD 92 / Rome: Pathway to Power — original DOS promotional demo
 
+Current publication status, 2026-12-22: the local `dos_rome_demo` registration,
+all 33 original member names and DOS-spec regression are already present in
+published main `b864b3c37` (also current `8327172ed`). The dated WIP accounts
+below describe earlier attempts; they do not mean the registration is still
+unpublished. The P0 deployment-exclusion follow-up at the end records its own
+separate publication state. This package remains a promotional slideshow,
+not playable retail Rome.
+
 Owner Telegram request 1045 links to
 [exQUIZitely's post](https://x.com/exQUIZitely/status/2134502804454830494).
 The official, unauthenticated
@@ -198,3 +206,39 @@ stop receipt are null. The existing original retail-media/manual request
 remains outstanding and was not repeated. Telegram's send API accepted the
 task update as message 6853; owner read/delivery beyond API acceptance is
 unknown. Ownership was released at task stop.
+
+## P0 owner1045 corpus review, 2026-12-22
+
+Run: `scratch/runs/P0-owner-corpus-20261222/`. The already-published local
+registration was verified rather than duplicated. Node 24.18.1 passes the
+maintained DOS spec (32 entries). A read-only archive check verifies the pinned
+306222-byte original ZIP, all 33 member CRCs, 641479 expanded bytes, exact
+registry-name closure and unchanged installed bytes/SHA-256 values. It writes
+no extracted media. No game runtime, browser or sound run was repeated; the
+earlier slideshow, sound-menu and Escape evidence remains the runtime evidence.
+
+The reviewed deployment asset collector included local candidates and therefore
+selected all 33 Rome files despite the local-only picker. An in-memory evaluation
+of `HEAD:tools/deploy-berrry.js` reproduces this omission. The owned fix adds both
+`binaries/dos-games/rome-demo/` and `test/binaries/dos-games/rome-demo/` to the
+unconditional exclusions. The authored corpus regression verifies all original
+member paths and archive spellings are refused, and no Rome or Dune media
+appears in the collected deployment set. No redistribution grant or deployment
+authorization has been inferred.
+
+The current callback census (497 boundaries), census regression, anchored-review
+chain, unit discovery, no-scratch test-dependency and no-Python checks pass.
+Source-only checks do not replace the required full locked Node 24 build.
+The unchanged inherited 8 GiB admission guard currently prevents that build;
+the new deployment fix and these documentation corrections remain uncommitted
+WIP. No commit/push of this follow-up, cleanup, manual disk recovery, media
+download or public deployment has occurred. No box was created: box ID, state,
+expiry and stop receipt are null.
+
+## P0 deployment exclusion validation, 2026-12-22
+
+The reviewed exclusion for both Rome asset path spellings passes current
+Dune/Rome corpus tests and the normal full locked Node 24 build. It prevents
+the 33 registered original slideshow assets from entering public desktop
+deployment. Evidence: `scratch/runs/P0-corpus-publish-20261222/`. This source
+change introduces no new runtime, gameplay or redistribution-permission claim.

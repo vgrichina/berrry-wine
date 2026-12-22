@@ -246,6 +246,11 @@ const NOT_REDISTRIBUTABLE = new Set([
 // same tree, or an explicit --files= list. The check runs on every path the
 // deploy is about to upload, so there is no route to berrry around it.
 const NEVER_PUBLISH_PREFIXES = [
+  // Original Rome promotional slideshow: no redistribution grant established.
+  'test/binaries/dos-games/rome-demo/',
+  'binaries/dos-games/rome-demo/',
+  'test/binaries/candidates/dune2000-de/',
+  'binaries/candidates/dune2000-de/',
   'test/binaries/candidates/morrowind/',
   'binaries/candidates/morrowind/',
   'test/binaries/candidates/myth-the-fallen-lords/',

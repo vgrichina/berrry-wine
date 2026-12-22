@@ -5965,6 +5965,28 @@
         "iso": "play.iso",
         "cue": "source/MM9_DISK2.CUE"
       }
+    },
+    {
+      "id": "dune2000-de",
+      "name": "Dune 2000 (German retail, own ISO)",
+      "kind": "retail game (owner request 1049)",
+      "version": "German CD, 1998",
+      "executables": [
+        "installed/DUNE/DUNE2000.EXE",
+        "installed/DUNE/DUNE2000.DAT"
+      ],
+      "sourcePage": "https://archive.org/details/dune-2000.iso",
+      "license": "Original retail game; local-only media, excluded from public deployment",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Supply the matching original ISO and run node tools/prepare-dune2000.js --iso=PATH. Keep the ISO available for the read-only CD mount. See docs/re-notes/dune2000.md.",
+      "manualMedia": [
+        {
+          "path": "cd/Dune2000.iso",
+          "size": 717129728,
+          "sha1": "f270f46625d8a7046b40378b19537aa992b05551"
+        }
+      ]
     }
   ]
 }
