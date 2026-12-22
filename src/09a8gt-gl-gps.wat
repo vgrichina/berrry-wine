@@ -60,8 +60,8 @@
   ;;                            on the border sampler (key bits 16-19,
   ;;                            $glg_clamp_mask).
   ;;  11 unit 1 on a line/point none (WAT: per-span S1/T1 from the line planes)
-  ;;  12 projective line/point  none (WAT: Q from the line plane per span end);
-  ;;                            projective triangles use texld t#_dz
+  ;;  12 projective line/point  (gone: span Q from the line plane per end;
+  ;;                            points already carry S/Q, T/Q; texld t0_dz)
   ;;  13 glBitmap/DrawPixels    none (WAT: textured quads)
   ;;  14 stencil DrawPixels     (no longer a decline: CPU stencil only, stat 37;
   ;;                            later stencil draws decline 4 until a clear)
@@ -1530,14 +1530,15 @@
     (local.get $id))
 
   ;; ---- texenv combine -> ps_1_4 ----------------------------------------------
-  ;; GL mode as 0 MODULATE (and anything else, as the software combine
-  ;; treats it), 1 REPLACE, 2 DECAL, 3 BLEND.
+  ;; GL mode as 0 MODULATE (and unknown modes, as the software combine
+  ;; treats them), 1 REPLACE, 2 DECAL, 3 BLEND, 4 ADD.
   (func $glg_mode (param $unit i32) (result i32)
     (local $m i32)
     (local.set $m (i32.load (i32.add (global.get $gl_texture_draw) (i32.mul (local.get $unit) (i32.const 20)))))
     (if (i32.eq (local.get $m) (i32.const 0x1e01)) (then (return (i32.const 1))))
     (if (i32.eq (local.get $m) (i32.const 0x2101)) (then (return (i32.const 2))))
     (if (i32.eq (local.get $m) (i32.const 0xbe2)) (then (return (i32.const 3))))
+    (if (i32.eq (local.get $m) (i32.const 0x104)) (then (return (i32.const 4))))
     (i32.const 0))
 
   (func $glg_base (param $unit i32) (result i32)
@@ -1590,7 +1591,11 @@
           (else (if (i32.and (i32.eq (local.get $mode) (i32.const 3)) (i32.eq (local.get $base) (i32.const 6)))
             (then (local.set $n (call $glg_ins (local.get $buf) (local.get $n) (i32.const 18) (local.get $da)
               (local.get $tx) (local.get $c) (local.get $d))))
-            (else (local.set $n (call $glg_ins (local.get $buf) (local.get $n) (global.get $GPS_IR_MUL) (local.get $da)
+            ;; ADD multiplies alpha except for INTENSITY, which adds it.
+            ;; d3g_dst saturates each stage before the next unit consumes it.
+            (else (local.set $n (call $glg_ins (local.get $buf) (local.get $n)
+              (select (i32.const 2) (global.get $GPS_IR_MUL)
+                (i32.and (i32.eq (local.get $mode) (i32.const 4)) (i32.eq (local.get $base) (i32.const 6)))) (local.get $da)
               (local.get $ta) (local.get $d) (i32.const 0)))))))))))
     ;; Colour.
     (if (i32.eq (local.get $base) (i32.const 5))
@@ -1609,7 +1614,8 @@
               (else (local.set $n (call $glg_ins (local.get $buf) (local.get $n) (i32.const 18) (local.get $dr)
                 (select (local.get $tx) (local.get $tw) (i32.eq (local.get $base) (i32.const 6)))
                 (local.get $t) (local.get $d))))))
-            (else (local.set $n (call $glg_ins (local.get $buf) (local.get $n) (global.get $GPS_IR_MUL) (local.get $dr)
+            (else (local.set $n (call $glg_ins (local.get $buf) (local.get $n)
+              (select (i32.const 2) (global.get $GPS_IR_MUL) (i32.eq (local.get $mode) (i32.const 4))) (local.get $dr)
               (local.get $t) (local.get $d) (i32.const 0)))))))))))
     (local.get $n))
 
@@ -1683,13 +1689,13 @@
     (local.set $cur (i32.const 0x90E40000))
     (if (i32.and (local.get $key) (i32.const 1)) (then
       (local.set $n (call $glg_stage (local.get $buf) (local.get $n) (i32.const 2)
-        (i32.and (i32.shr_u (local.get $key) (i32.const 1)) (i32.const 3))
+        (i32.and (i32.shr_u (local.get $key) (i32.const 20)) (i32.const 7))
         (i32.and (i32.shr_u (local.get $key) (i32.const 3)) (i32.const 7))
         (i32.const 0) (local.get $cur) (i32.const 1)))
       (local.set $cur (i32.const 0x80E40002))))
     (if (i32.and (local.get $key) (i32.const 64)) (then
       (local.set $n (call $glg_stage (local.get $buf) (local.get $n) (i32.const 3)
-        (i32.and (i32.shr_u (local.get $key) (i32.const 7)) (i32.const 3))
+        (i32.and (i32.shr_u (local.get $key) (i32.const 23)) (i32.const 7))
         (i32.and (i32.shr_u (local.get $key) (i32.const 9)) (i32.const 7))
         (i32.const 1) (local.get $cur) (i32.const 2)))
       (local.set $cur (i32.const 0x80E40003))))
@@ -1849,9 +1855,6 @@
             (local.set $why (i32.const 10)) (br_if $ok (call $glg_border_bad
               (global.get $rast_t1_addr_u) (global.get $rast_t1_addr_v) (i32.ne (global.get $rast_t1_linear) (i32.const 0))))))))
       (if (local.get $tex) (then
-        ;; Projective unit-0 coordinates on a line/point span: the span's Q
-        ;; lives in the line plane, not in a vertex.
-        (local.set $why (i32.const 12)) (br_if $ok (i32.and (local.get $span) (i32.ne (global.get $rast_t0_q_on) (i32.const 0))))
         (local.set $why (i32.const 25)) (br_if $ok (i32.eqz (global.get $gl_texture_draw)))
         (local.set $why (call $glg_tex_ok (global.get $gl_sw_r_tex))) (br_if $ok (local.get $why))
         ;; A 1D span's S comes from the line plane at its end pixels.
@@ -1898,7 +1901,9 @@
               (call $glg_addr (call $gl_sw_flags_address (local.get $flags) (i32.const 2)) (local.get $lin))
               (call $glg_addr (call $gl_sw_flags_address (local.get $flags) (i32.const 4)) (local.get $lin))
               (local.get $lin) (global.get $gl_sw_r_border)))))))
-      (local.set $key (i32.or (i32.const 1) (i32.or (i32.shl (call $glg_mode (i32.const 0)) (i32.const 1))
+      ;; Three-bit modes live at 20..22 and 23..25, separate from base formats,
+      ;; texture enables, fog, projection and the four coordinate-clamp bits.
+      (local.set $key (i32.or (i32.const 1) (i32.or (i32.shl (call $glg_mode (i32.const 0)) (i32.const 20))
         (i32.shl (call $glg_base (i32.const 0)) (i32.const 3)))))
       ;; Projective coordinates (Q != 1 or a texture matrix): texld t0_dz,
       ;; Q is TEXCOORD0.z.
@@ -1920,7 +1925,7 @@
           (local.get $lin) (global.get $rast_t1_border)))))
       (global.set $glg_keep_tex (i32.const 0))
       (global.set $glg_keep_smp (i32.const 0))
-      (local.set $key (i32.or (local.get $key) (i32.or (i32.const 64) (i32.or (i32.shl (call $glg_mode (i32.const 1)) (i32.const 7))
+      (local.set $key (i32.or (local.get $key) (i32.or (i32.const 64) (i32.or (i32.shl (call $glg_mode (i32.const 1)) (i32.const 23))
         (i32.shl (call $glg_base (i32.const 1)) (i32.const 9))))))
       (if (global.get $glg_q1_bad) (then (local.set $key (i32.or (local.get $key) (i32.const 0x4000)))))
       (local.set $key (i32.or (local.get $key) (i32.shl (call $glg_clamp_mask (i32.const 1)) (i32.const 18))))
@@ -2086,26 +2091,42 @@
       (f32.add (f32.mul (global.get $rast_fog_a) (f32.convert_i32_s (local.get $x)))
                (f32.mul (global.get $rast_fog_b) (f32.convert_i32_s (local.get $y)))))))
 
+  ;; The line plane holds Q/W at the rasterizer's integer sample position
+  ;; in the scissor view. POSITIONT keeps its independent 1/W, so TEXCOORD0.z
+  ;; must carry (Q/W)/(1/W). The executor interpolates S/W, T/W and Q/W,
+  ;; then texld t0_dz divides by the last. Do not divide S/T at each end.
+  ;; Points have already divided their constant S/T by Q in 09a8g and leave
+  ;; the Q plane off, as do ordinary Q=1 lines.
+  (func $glg_span_q (param $x i32) (param $y i32) (param $r i32) (result f32)
+    (if (i32.eqz (global.get $rast_t0_q_on)) (then (return (f32.const 1))))
+    (f32.div (f32.add (global.get $rast_t0_qc)
+      (f32.add (f32.mul (global.get $rast_t0_qa) (f32.convert_i32_s (local.get $x)))
+               (f32.mul (global.get $rast_t0_qb) (f32.convert_i32_s (local.get $y)))))
+      (f32.load offset=12 (local.get $r))))
+
   ;; 09a8g's line/point span: row $y, columns [$xa, $xb), attributes of
   ;; screen records $pa at $xa and $pb at $xb; a one-row quad.
   (func $glg_span (param $y i32) (param $xa i32) (param $pa i32) (param $xb i32) (param $pb i32) (result i32)
     (local $o i32) (local $x0 f32) (local $x1 f32) (local $y0 f32) (local $y1 f32) (local $fa i32) (local $fb i32)
+    (local $qa f32) (local $qb f32)
     (if (i32.eqz (global.get $glg_on)) (then (return (i32.const 0))))
     (if (i32.le_s (local.get $xb) (local.get $xa)) (then (return (i32.const 0))))
     (if (i32.eqz (call $glg_prim (i32.const 1))) (then (call $glg_cpu_prim) (return (i32.const 0))))
     (local.set $fa (call $glg_span_fog (local.get $xa) (local.get $y)))
     (local.set $fb (call $glg_span_fog (local.get $xb) (local.get $y)))
+    (local.set $qa (call $glg_span_q (local.get $xa) (local.get $y) (local.get $pa)))
+    (local.set $qb (call $glg_span_q (local.get $xb) (local.get $y) (local.get $pb)))
     (local.set $x0 (f32.convert_i32_s (i32.add (local.get $xa) (global.get $gl_sw_r_dx))))
     (local.set $x1 (f32.convert_i32_s (i32.add (local.get $xb) (global.get $gl_sw_r_dx))))
     (local.set $y0 (f32.sub (f32.convert_i32_s (i32.add (local.get $y) (global.get $gl_sw_r_dy))) (f32.const 0.5)))
     (local.set $y1 (f32.add (local.get $y0) (f32.const 1)))
     (local.set $o (call $glg_vtx (i32.const 6)))
-    (call $glg_v (local.get $o) (local.get $x0) (local.get $y0) (local.get $pa) (f32.const 1) (i32.const 0) (local.get $fa))
-    (call $glg_v (i32.add (local.get $o) (i32.const 48)) (local.get $x1) (local.get $y0) (local.get $pb) (f32.const 1) (i32.const 0) (local.get $fb))
-    (call $glg_v (i32.add (local.get $o) (i32.const 96)) (local.get $x0) (local.get $y1) (local.get $pa) (f32.const 1) (i32.const 0) (local.get $fa))
-    (call $glg_v (i32.add (local.get $o) (i32.const 144)) (local.get $x1) (local.get $y0) (local.get $pb) (f32.const 1) (i32.const 0) (local.get $fb))
-    (call $glg_v (i32.add (local.get $o) (i32.const 192)) (local.get $x1) (local.get $y1) (local.get $pb) (f32.const 1) (i32.const 0) (local.get $fb))
-    (call $glg_v (i32.add (local.get $o) (i32.const 240)) (local.get $x0) (local.get $y1) (local.get $pa) (f32.const 1) (i32.const 0) (local.get $fa))
+    (call $glg_v (local.get $o) (local.get $x0) (local.get $y0) (local.get $pa) (local.get $qa) (i32.const 0) (local.get $fa))
+    (call $glg_v (i32.add (local.get $o) (i32.const 48)) (local.get $x1) (local.get $y0) (local.get $pb) (local.get $qb) (i32.const 0) (local.get $fb))
+    (call $glg_v (i32.add (local.get $o) (i32.const 96)) (local.get $x0) (local.get $y1) (local.get $pa) (local.get $qa) (i32.const 0) (local.get $fa))
+    (call $glg_v (i32.add (local.get $o) (i32.const 144)) (local.get $x1) (local.get $y0) (local.get $pb) (local.get $qb) (i32.const 0) (local.get $fb))
+    (call $glg_v (i32.add (local.get $o) (i32.const 192)) (local.get $x1) (local.get $y1) (local.get $pb) (local.get $qb) (i32.const 0) (local.get $fb))
+    (call $glg_v (i32.add (local.get $o) (i32.const 240)) (local.get $x0) (local.get $y1) (local.get $pa) (local.get $qa) (i32.const 0) (local.get $fa))
     (call $glg_stat (i32.const 2) (i32.const 1))
     (i32.const 1))
 

@@ -1,5 +1,17 @@
 # Warcraft III: Reign of Chaos — Demo
 
+GL correctness follow-up, 22 December:
+The projective-span and GL_ADD implementation passes native production-path
+pixel/export tests, eight maintained GL suites and the normal full locked
+build. These checks cover the scoped GL correctness implementation. All14 held
+files remain byte-exact. The fresh exact27d39c6d candidate also reaches the
+complete640×480 software main menu, personally reviewed, and exits0 without
+a guard failure. GPS reports **draws0, span-quads0, gpu-frames2, sw-frames21**;
+original-game exporter coverage and acceleration remain unproved. The
+original run's failed affected-path verdict is retained unchanged. Evidence:
+`scratch/runs/P0-warcraft3-original-finish-20261222/`. See
+[the implementation and validation note](warcraft3-gl-add-projective-20261222.md).
+
 App id `warcraft3_demo` (`lib/apps.js`), install tree at
 `test/binaries/candidates/warcraft3-demo/`. Provenance is in
 `test/candidate-corpus/manifest.json`.
