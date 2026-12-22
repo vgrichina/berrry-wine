@@ -354,6 +354,53 @@
       (then (unreachable)))
     (i32.const 0))
 
+  ;; SGI GLU 1.3: multiply a column-major matrix by a homogeneous vector.
+  (func $glu_project_component (param $matrix i32) (param $row i32)
+    (param $x f64) (param $y f64) (param $z f64) (param $w f64) (result f64)
+    (local $p i32)
+    (local.set $p (i32.add (local.get $matrix) (i32.shl (local.get $row) (i32.const 3))))
+    (f64.add
+      (f64.add
+        (f64.add
+          (f64.mul (local.get $x) (f64.reinterpret_i64 (call $gl64 (local.get $p))))
+          (f64.mul (local.get $y) (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $p) (i32.const 32))))))
+        (f64.mul (local.get $z) (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $p) (i32.const 64))))))
+      (f64.mul (local.get $w) (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $p) (i32.const 96)))))))
+
+  (func $glu_project (param $esp i32) (result i32)
+    (local $model i32) (local $proj i32) (local $viewport i32)
+    (local $x f64) (local $y f64) (local $z f64)
+    (local $mx f64) (local $my f64) (local $mz f64) (local $mw f64)
+    (local $cx f64) (local $cy f64) (local $cz f64) (local $cw f64)
+    (local.set $model (call $gl32 (i32.add (local.get $esp) (i32.const 28))))
+    (local.set $proj (call $gl32 (i32.add (local.get $esp) (i32.const 32))))
+    (local.set $viewport (call $gl32 (i32.add (local.get $esp) (i32.const 36))))
+    (local.set $x (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $esp) (i32.const 4)))))
+    (local.set $y (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $esp) (i32.const 12)))))
+    (local.set $z (f64.reinterpret_i64 (call $gl64 (i32.add (local.get $esp) (i32.const 20)))))
+    (local.set $mx (call $glu_project_component (local.get $model) (i32.const 0) (local.get $x) (local.get $y) (local.get $z) (f64.const 1)))
+    (local.set $my (call $glu_project_component (local.get $model) (i32.const 1) (local.get $x) (local.get $y) (local.get $z) (f64.const 1)))
+    (local.set $mz (call $glu_project_component (local.get $model) (i32.const 2) (local.get $x) (local.get $y) (local.get $z) (f64.const 1)))
+    (local.set $mw (call $glu_project_component (local.get $model) (i32.const 3) (local.get $x) (local.get $y) (local.get $z) (f64.const 1)))
+    (local.set $cx (call $glu_project_component (local.get $proj) (i32.const 0) (local.get $mx) (local.get $my) (local.get $mz) (local.get $mw)))
+    (local.set $cy (call $glu_project_component (local.get $proj) (i32.const 1) (local.get $mx) (local.get $my) (local.get $mz) (local.get $mw)))
+    (local.set $cz (call $glu_project_component (local.get $proj) (i32.const 2) (local.get $mx) (local.get $my) (local.get $mz) (local.get $mw)))
+    (local.set $cw (call $glu_project_component (local.get $proj) (i32.const 3) (local.get $mx) (local.get $my) (local.get $mz) (local.get $mw)))
+    (if (f64.eq (local.get $cw) (f64.const 0)) (then (return (i32.const 0))))
+    (local.set $cx (f64.add (f64.mul (f64.div (local.get $cx) (local.get $cw)) (f64.const 0.5)) (f64.const 0.5)))
+    (local.set $cy (f64.add (f64.mul (f64.div (local.get $cy) (local.get $cw)) (f64.const 0.5)) (f64.const 0.5)))
+    (local.set $cz (f64.add (f64.mul (f64.div (local.get $cz) (local.get $cw)) (f64.const 0.5)) (f64.const 0.5)))
+    (call $gs64 (call $gl32 (i32.add (local.get $esp) (i32.const 40)))
+      (i64.reinterpret_f64 (f64.add
+        (f64.mul (local.get $cx) (f64.convert_i32_s (call $gl32 (i32.add (local.get $viewport) (i32.const 8)))))
+        (f64.convert_i32_s (call $gl32 (i32.add (local.get $viewport) (i32.const 0)))))))
+    (call $gs64 (call $gl32 (i32.add (local.get $esp) (i32.const 44)))
+      (i64.reinterpret_f64 (f64.add
+        (f64.mul (local.get $cy) (f64.convert_i32_s (call $gl32 (i32.add (local.get $viewport) (i32.const 12)))))
+        (f64.convert_i32_s (call $gl32 (i32.add (local.get $viewport) (i32.const 4)))))))
+    (call $gs64 (call $gl32 (i32.add (local.get $esp) (i32.const 48))) (i64.reinterpret_f64 (local.get $cz)))
+    (i32.const 1))
+
   ;; ---- gluScaleImage --------------------------------------------------------------
   ;; GLU 1.2's area filter over a 16-bit intermediate, periodic at the edges,
   ;; with every GL 1.2 format/type pair and both pixel-store states. Status:

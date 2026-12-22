@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "2ba41f9e439e14f083f7a653d04775f51ca687cb0b9c2bbf6d3208b5e635d204",
+      "sha256": "34ecf0f99d4ec54304dedd32a4894e0c82738dcdca331e4c567a5b6f36967480",
+      "reason": "Doom Legacy registry gains static browser renderer arguments. Existing LAN metadata and callback lifetimes are preserved; no guest invocation or retained context is introduced."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "ae3604a479060c8df7085506cf39a1263b3b6d1c2b9245edcceb305504e9da64",
+      "sha256": "6c6d90908f182180e3e3c0b155ddbf892f4ea6d4dde4b146febcd63baaebeef1",
+      "reason": "Doom renderer selection performs a synchronous temporary WebGL context probe and immediately releases it. The launch argument string is selected before existing guest launch, with explicit A/B and LAN arguments retained. No guest callback, continuation, owner or context-restoration path is added. Existing ownership remains pending."
+    }
+  ]
+}

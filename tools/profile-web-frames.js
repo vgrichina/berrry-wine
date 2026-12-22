@@ -176,6 +176,8 @@ const CPU_PROFILE_TOP = Number(opt('cpu-profile-top', '12')) || 12;
 // as what the app feels like; headless stays the default for pass/fail checks
 // that only need the page to work.
 const HEADFUL = argv.includes('--headful');
+// On hosts with native headless WebGL, preserve the real GPU path.
+const NATIVE_HEADLESS_GL = argv.includes('--native-headless-gl');
 // --software-browser: Chrome's own compositing and canvas raster on the CPU
 // (--disable-gpu), with SwiftShader kept for WebGL so a GL guest still gets a
 // context. For a machine with no GPU: left to itself, headful Chrome there
@@ -245,6 +247,18 @@ async function relativeGuestClick(page, dx, dy, hold, delay) {
   await delay(400);
 }
 
+function killOwnedProfileBrowser(browser) {
+  const child = browser.process?.();
+  if (!child) return;
+  // Puppeteer launches Chrome in its own process group on POSIX. Reap the
+  // group while the known child still exists, so GPU/renderer helpers do not
+  // keep running after a timed-out profiling session.
+  if (child.pid && child.exitCode === null && child.signalCode === null && process.platform !== 'win32') {
+    try { process.kill(-child.pid, 'SIGKILL'); return; } catch (_) {}
+  }
+  try { child.kill('SIGKILL'); } catch (_) {}
+}
+
 async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
   // Chrome can stall when closing a page with a live guest Worker. Retire the
   // guest using the same synchronous pagehide path while CDP is still live,
@@ -263,7 +277,8 @@ async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
   }))) console.error('guest retirement before browser close did not complete');
   if (!await bounded(() => browser.close())) {
     console.error('browser close did not complete; killing owned Chrome process');
-    try { browser.process()?.kill('SIGKILL'); } catch (_) {}
+    killOwnedProfileBrowser(browser);
+    try { browser.disconnect?.(); } catch (_) {}
   }
 }
 // --resize-viewport=WxH@Ns[,WxH@Ns]: resize the browser window partway through
@@ -431,7 +446,7 @@ async function main() {
   const server = ORIGIN ? null : await startStaticServer();
   const port = server ? server.address().port : 0;
   const base = ORIGIN || `http://127.0.0.1:${port}`;
-  killStaleBrowsers();
+  if (!argv.includes('--owned-browser-only')) killStaleBrowsers();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
   // Marks this profile's browser as belonging to a live harness (see
   // killStaleBrowsers): another run's cleanup leaves it alone while we live.
@@ -453,8 +468,9 @@ async function main() {
     // window would measure a browser nobody runs, which is the whole reason
     // --headful exists.
     args: ['--no-sandbox', '--no-first-run', '--no-default-browser-check', '--mute-audio']
+      .concat(NATIVE_HEADLESS_GL ? ['--no-proxy-server'] : [])
       .concat(SOFTWARE_BROWSER ? ['--disable-gpu', '--enable-unsafe-swiftshader'] : [])
-      .concat(HEADFUL || SOFTWARE_BROWSER ? [] : (SWIFTSHADER
+      .concat(HEADFUL || SOFTWARE_BROWSER || NATIVE_HEADLESS_GL ? [] : (SWIFTSHADER
         // Headless Chrome has no GPU and, since Chrome 120, refuses to fall
         // back to SwiftShader for WebGL unless asked. Without this an OpenGL
         // guest gets a NULL context from wglCreateContext and takes its
@@ -468,7 +484,7 @@ async function main() {
   // and the browser outlives the harness. SIGKILL is untrappable, so this is
   // only half the fix -- killStaleBrowsers() above is the other half.
   const reap = (sig) => {
-    try { const p = browser.process(); if (p) p.kill('SIGKILL'); } catch (_) {}
+    killOwnedProfileBrowser(browser);
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
     process.exit(sig === 'SIGINT' ? 130 : 143);
   };
@@ -476,7 +492,7 @@ async function main() {
   const problems = [];
   let page;
   try {
-    page = await browser.newPage();
+    page = argv.includes('--owned-browser-only') ? (await browser.pages())[0] || await browser.newPage() : await browser.newPage();
     await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
     page.on('pageerror', e => problems.push(String(e)));
     page.on('console', m => {
@@ -515,50 +531,61 @@ async function main() {
         try { localStorage.setItem('wine-assembly.threads', '0'); } catch (_) {}
       });
     }
-    await page.goto(`${base}/index.html${QUERY}`, { waitUntil: 'load', timeout: 60000 });
-    // Start with empty persisted state, then reload so startup gets a chance to
-    // recreate its one-shot defaults. Clearing after startup deletes seeded
-    // registry values (notably RCT's install Path) and creates failures that a
-    // real first-time visitor cannot reach. Keep this ordering aligned with
-    // tools/web-input-probe.js.
-    await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
-    // After the clear, before the reload: the clear would wipe it, and the
-    // launch path reads it once at startup.
-    if (THREADS) {
-      const isolated = await page.evaluate(() => {
+    const directApp = argv.includes('--owned-browser-only') && new URLSearchParams(QUERY).get('app') === APP;
+    if (directApp && THREADS) {
+      await page.evaluateOnNewDocument(() => {
         try { localStorage.setItem('wine-assembly.threads', '1'); } catch (_) {}
-        return typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
       });
-      if (!isolated) {
-        throw new Error('--threads needs a cross-origin-isolated origin; with --origin, ' +
-          'point it at `node tools/dev-server.js --isolate`');
-      }
     }
-    await page.reload({ waitUntil: 'load', timeout: 60000 });
-    await page.waitForFunction('typeof launchApp === "function"', { timeout: 60000 });
+    await page.goto(`${base}/index.html${QUERY}`, { waitUntil: directApp ? 'domcontentloaded' : 'load', timeout: 60000 });
+    if (!directApp) {
+      // Start with empty persisted state, then reload so startup gets a chance to
+      // recreate its one-shot defaults. Clearing after startup deletes seeded
+      // registry values (notably RCT's install Path) and creates failures that a
+      // real first-time visitor cannot reach. Keep this ordering aligned with
+      // tools/web-input-probe.js.
+      await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+      // After the clear, before the reload: the clear would wipe it, and the
+      // launch path reads it once at startup.
+      if (THREADS) {
+        const isolated = await page.evaluate(() => {
+          try { localStorage.setItem('wine-assembly.threads', '1'); } catch (_) {}
+          return typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
+        });
+        if (!isolated) {
+          throw new Error('--threads needs a cross-origin-isolated origin; with --origin, ' +
+            'point it at `node tools/dev-server.js --isolate`');
+        }
+      }
+      await page.reload({ waitUntil: 'load', timeout: 60000 });
+      await page.waitForFunction('typeof launchApp === "function"', { timeout: 60000 });
 
-    console.log(`launching ${APP} ...`);
-    // initDesktop() removes every <option> not in its desktop app set, so an
-    // app can be fully wired in `apps` and still be unreachable from the UI.
-    // Profiling should not depend on that cosmetic list -- re-add the option
-    // when it is missing, and say so, because a human cannot launch it either.
-    const injected = await page.evaluate(app => {
-      const sel = document.getElementById('app-select');
-      if (typeof apps === 'undefined' || !apps[app]) throw new Error(`index.html has no app named ${app}`);
-      if ([...sel.options].some(o => o.value === app)) return false;
-      const opt = document.createElement('option');
-      opt.value = app;
-      opt.textContent = app;
-      sel.appendChild(opt);
-      return true;
-    }, APP);
-    if (injected) console.log(`  note: ${APP} is not in the launcher list; option injected for this run`);
+      console.log(`launching ${APP} ...`);
+      // initDesktop() removes every <option> not in its desktop app set, so an
+      // app can be fully wired in `apps` and still be unreachable from the UI.
+      // Profiling should not depend on that cosmetic list -- re-add the option
+      // when it is missing, and say so, because a human cannot launch it either.
+      const injected = await page.evaluate(app => {
+        const sel = document.getElementById('app-select');
+        if (typeof apps === 'undefined' || !apps[app]) throw new Error(`index.html has no app named ${app}`);
+        if ([...sel.options].some(o => o.value === app)) return false;
+        const opt = document.createElement('option');
+        opt.value = app;
+        opt.textContent = app;
+        sel.appendChild(opt);
+        return true;
+      }, APP);
+      if (injected) console.log(`  note: ${APP} is not in the launcher list; option injected for this run`);
 
-    await page.evaluate(app => {
-      stopAllApps();
-      document.getElementById('app-select').value = app;
-      return launchApp();
-    }, APP);
+      await page.evaluate(app => {
+        stopAllApps();
+        document.getElementById('app-select').value = app;
+        return launchApp();
+      }, APP);
+    } else {
+      console.log(`direct-launching ${APP} ...`);
+      if (THREADS && !await page.evaluate(() => crossOriginIsolated)) throw new Error('--threads needs a cross-origin-isolated origin');
+    }
 
     // launchApp() resolves before the instance is up; wait for a running app
     // AND a renderer, or every measurement below silently reads null.
@@ -583,7 +610,7 @@ async function main() {
       throw e;
     }
     if (AFTER_LAUNCH) {
-      const r = await page.evaluate(js => String(eval(js)), AFTER_LAUNCH);
+      const r = await page.evaluate(async js => String(await eval(js)), AFTER_LAUNCH);
       console.log(`  after-launch: ${AFTER_LAUNCH} => ${r}`);
     }
     // Arming has to wait for the warmup: the DLL table it reads is written by
@@ -1334,11 +1361,15 @@ async function main() {
       for (const p of problems.slice(0, 5)) console.log('  ' + p);
     }
   } finally {
-    await closeProfileBrowser(browser, page);
+    await closeProfileBrowser(browser, page, argv.includes('--owned-browser-only') ? 2000 : 10000);
     if (server) server.close();
     fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 
-if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+if (require.main === module) main().then(() => {
+  // The isolated measurement owns its Chrome and profile; once cleanup
+  // completes, lingering transport handles must not hold the next run.
+  if (argv.includes('--owned-browser-only')) process.exit(0);
+}).catch(e => { console.error(e); process.exit(1); });
 module.exports = { killStaleBrowsers, OWNER_FILE, PROFILE_PREFIX, parseKey, sendKey, relativeGuestClick, closeProfileBrowser };

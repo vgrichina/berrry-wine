@@ -224,3 +224,89 @@ nearest-index call on cache misses. Both retain helper calls and
 stack spills in the indexed loop, so the measurements include that
 remaining overhead. The artifacts include the exact modules, build facts,
 native listings and census and CPU-window logs.
+
+## 2026-12-22 OpenGL projection
+
+Selecting OpenGL in Legacy's video menu activates the hardware renderer,
+as confirmed by the user who encountered the Safari trap. The equivalent
+explicit launch option is `-opengl`. The missing GLU32 import was
+`gluProject`, now implemented in double precision with column-major model
+and projection matrices, homogeneous division, and viewport mapping.
+The call is guest-memory math and does not require a current GL context.
+
+The bounded FreeDM `-opengl -warp 01` run with the software GL stream
+executor reached MAP01 and presented 182 frames, with a visible textured
+world, weapon and HUD. Evidence is in
+`scratch/runs/20261222-doom-gl/`. The known-answer projection test covers
+identity, matrix order, viewport origin, perspective division and zero
+homogeneous w.
+
+The initial native and Chrome GL captures reproduced diagonal holes through
+walls where the sky was visible. The GPU dump (`full-scene.gps`) identifies
+the actual cause: a depth-only sky wall triangle at sequence 197315 covers
+pixel (100,178) at depth 0.992951, preventing the ordinary wall at sequence
+197329 (depth 0.993865) from drawing. Its erroneous clipped vertex lands at
+the screen's vertical centre. Legacy submits very distant sky vertices.
+Computing their clipping intersection as `a + (b-a)*t` loses the small
+endpoint contribution when the float32 ratio rounds to one. Independent
+double-precision distance weights preserve both contributions; the
+`test-gl-extreme-clip.js` known-answer depth regression fails before the fix
+and passes on both the direct raster and GPU-stream software executor after
+it. Matched native `before.png` and `after.png` show the holes removed.
+Chrome FreeDM's fixed capture shows the same corrected walls.
+
+The rebased FreeDM MAP01 640×480 CPU windows use the saved starting
+viewpoint, the same 50-batch budget and actual GPU execution for GL.
+Native GL used 2,140 ms user + 126 ms system CPU for 56 presents
+(40.46 ms/present). Legacy software used 893 ms user + 28 ms system CPU
+for five full-screen uploads (184.2 ms/present). The counters independently
+match the SwapBuffers and BitBlt call counts in
+`scratch/runs/20261222-doom-gl-prof/{gl,sw}-count.log`. These are loaded
+laptop samples of process CPU per submitted frame, excluding GPU execution
+time, rather than energy or physical display FPS measurements. The shorter
+native GL recording captured on real WebGL verifies full hash
+[3459473261,808858458] in Node/V8 and SpiderMonkey. The earlier software
+recording verified [1954852746,1920981227] in both engines on the pre-clipping
+module. The longer native recording hit the bounded recorder deadline.
+
+GL is preferred in the browser because it costs less host CPU per
+submitted frame in the measured scene. Legacy's software 8-bit mode
+(`-bpp 8`) is selected when the WebGL probe fails or a software renderer
+is selected. Normal CLI args retain the original software default.
+Explicit browser app-args continue to support comparisons. Native LAN
+room and join configuration are retained.
+
+Chrome with WebGL disabled confirmed that an explicit `-opengl` launch
+falls back to `-bpp 8`, enters MAP01 and accepts movement and firing.
+The fallback before/after screenshots and launch log are in the same
+run directory (`freedm-browser-no-webgl-*`).
+
+The final clipping-fixed module's software replay also verified the full
+hash [1451135464,2216608899] in Node and SpiderMonkey over the retained
+17-batch window (5500–5517). The recording stopped at its hard deadline
+before the originally requested 20 batches. These verification windows
+are separate from the 50-batch live process-CPU measurements above.
+
+The owner-requested resolution matrix is recorded in
+`scratch/runs/20261222-doom-gl/fps-matrix.md` and `fps-matrix.json`.
+Each supported cell has three ten-second browser samples and three
+50-batch native snapshot CPU windows. These are medians on a laptop
+under varying load, with the full spread and per-run uptime in the raw
+results. CPU excludes GPU execution time.
+
+| IWAD / resolution | Software fps | GL fps | Software CPU ms/present | GL CPU ms/present |
+|---|---:|---:|---:|---:|
+| FreeDM 320×200 | 18.77 | unavailable | 61.64 | unavailable |
+| FreeDM 640×480 | 7.19 | 35.14 | 192.40 | 46.18 |
+| FreeDM 800×600 | 4.80 | 34.99 | 258.67 | 33.71 |
+| FreeDM 1024×768 | 3.90 | 35.09 | 257.67 | 25.80 |
+| Phase 2 640×480 | 10.69 | 35.09 | 77.17 | 23.23 |
+
+The requested GL 320×200 mode selects 640×480 during level initialization
+in both fullscreen and windowed launches. Six browser attempts and a
+native snapshot confirm the actual guest dimensions; these are excluded
+from the 320×200 row. The matrix runtime predates the independently
+implemented indexed software BitBlt optimization on main. Its separate
+640×480 measurement gives 161.4 ms/present for software, still substantially
+above the measured native GL CPU cost. The measurements support the browser
+GL preference, with software fallback where WebGL is unavailable.

@@ -221,6 +221,15 @@
     (local $aux i32) (local $string_wa i32) (local $bmp i32)
     (local $name_wa i32) (local $api_id i32) (local $rec i32) (local $len i32)
 
+    ;; GLU projection is pure guest-memory math, independent of the current
+    ;; GL context and of the selected renderer.
+    (if (i32.eq (local.get $opcode) (i32.const 184))
+      (then
+        (i32.store (global.get $reg_base) (call $glu_project (i32.load offset=16 (global.get $reg_base))))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 52)))
+        (return)))
+
     ;; The three WGL pixel-format entry points are aliases of the GDI exports.
     ;; Keep one canonical PIXELFORMATDESCRIPTOR implementation.
     (if (i32.eq (local.get $opcode) (i32.const 52))

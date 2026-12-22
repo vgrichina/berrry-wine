@@ -363,6 +363,7 @@ const gpuApis = new Map([
   ['_glPrioritizeTexture',2],
   ['glLogicOp',1], // Append-only transport opcode 180; stored-width semantics tested.
   ['glEdgeFlag',1], ['glEdgeFlagv',1], ['glEdgeFlagPointer',2],
+  ['gluProject',12],
 ]);
 const gpuApiOrder = [...gpuApis.keys()];
 

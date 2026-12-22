@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { APPS, DESKTOP_APPS, appFileUrl } = require('../lib/apps');
 const { VirtualFS } = require('../lib/filesystem');
 const { attach } = require('../lib/vfs-persistence');
+const { browserRendererArgs } = require('../lib/browser-shell');
 
 const records = new Map();
 const storage = {
@@ -32,6 +33,11 @@ for (const id of ['freedoom2', 'freedm']) {
   assert.match(app.args, /-nomusic/);
   assert.doesNotMatch(app.args, /-nosfx|-nosound/);
   assert.equal(app.relativeMouse, true);
+  assert.equal(browserRendererArgs(app, app.args, false, true), app.args + ' -opengl');
+  assert.equal(browserRendererArgs(app, app.args, false, false), app.args + ' -bpp 8');
+  assert.equal(browserRendererArgs(app, app.args + ' -opengl', true, false), app.args + ' -bpp 8');
+  assert.equal(browserRendererArgs(app, app.args + ' -bpp 16', true, false), app.args + ' -bpp 16');
+  assert.equal(browserRendererArgs(app, app.args + ' -bpp 8', true, true), app.args + ' -bpp 8');
   assert.equal(app.lan.exe, id);
   assert.equal(app.lan.room, 'auto');
   assert.equal(app.lan.join.launchArgs, '-connect {host}');
