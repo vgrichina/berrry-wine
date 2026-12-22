@@ -239,8 +239,7 @@ executor reached MAP01 and presented 182 frames, with a visible textured
 world, weapon and HUD. Evidence is in
 `scratch/runs/20261222-doom-gl/`. The known-answer projection test covers
 identity, matrix order, viewport origin, perspective division and zero
-homogeneous w. Renderer preference remains pending native and browser
-gameplay verification and a fixed-work CPU comparison.
+homogeneous w.
 
 The initial native and Chrome GL captures reproduced diagonal holes through
 walls where the sky was visible. The GPU dump (`full-scene.gps`) identifies
@@ -277,8 +276,37 @@ is selected. Normal CLI args retain the original software default.
 Explicit browser app-args continue to support comparisons. Native LAN
 room and join configuration are retained.
 
+Chrome with WebGL disabled confirmed that an explicit `-opengl` launch
+falls back to `-bpp 8`, enters MAP01 and accepts movement and firing.
+The fallback before/after screenshots and launch log are in the same
+run directory (`freedm-browser-no-webgl-*`).
+
 The final clipping-fixed module's software replay also verified the full
 hash [1451135464,2216608899] in Node and SpiderMonkey over the retained
 17-batch window (5500–5517). The recording stopped at its hard deadline
 before the originally requested 20 batches. These verification windows
 are separate from the 50-batch live process-CPU measurements above.
+
+The owner-requested resolution matrix is recorded in
+`scratch/runs/20261222-doom-gl/fps-matrix.md` and `fps-matrix.json`.
+Each supported cell has three ten-second browser samples and three
+50-batch native snapshot CPU windows. These are medians on a laptop
+under varying load, with the full spread and per-run uptime in the raw
+results. CPU excludes GPU execution time.
+
+| IWAD / resolution | Software fps | GL fps | Software CPU ms/present | GL CPU ms/present |
+|---|---:|---:|---:|---:|
+| FreeDM 320×200 | 18.77 | unavailable | 61.64 | unavailable |
+| FreeDM 640×480 | 7.19 | 35.14 | 192.40 | 46.18 |
+| FreeDM 800×600 | 4.80 | 34.99 | 258.67 | 33.71 |
+| FreeDM 1024×768 | 3.90 | 35.09 | 257.67 | 25.80 |
+| Phase 2 640×480 | 10.69 | 35.09 | 77.17 | 23.23 |
+
+The requested GL 320×200 mode selects 640×480 during level initialization
+in both fullscreen and windowed launches. Six browser attempts and a
+native snapshot confirm the actual guest dimensions; these are excluded
+from the 320×200 row. The matrix runtime predates the independently
+implemented indexed software BitBlt optimization on main. Its separate
+640×480 measurement gives 161.4 ms/present for software, still substantially
+above the measured native GL CPU cost. The measurements support the browser
+GL preference, with software fallback where WebGL is unavailable.
