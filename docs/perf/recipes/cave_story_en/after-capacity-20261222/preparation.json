@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "cave_story_en",
+  "commit": "8749193cc4035b5694f1f74d92bb155de806771e",
+  "limitations": [
+    "Fresh original permanently closed by task-local 250ms disk-floor guard after LOADING at batch100; native tool and client joined1.",
+    "No healthy armed checkpoint, gameplay input, nonzero audio, original Quit or normal-browser busy cadence result.",
+    "No full200 active100 full512 original/independent END, exact native projection or complete measurement entry.",
+    "No quiet CPU admission or benchmark box. Do not retry or continue the failed scope."
+  ]
+}

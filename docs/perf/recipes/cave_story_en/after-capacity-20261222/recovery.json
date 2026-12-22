@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "app": "cave_story_en",
+  "status": "failed-original-loading-disk-floor",
+  "evidence": "scratch/runs/P1-cave-story-after-capacity-20261222",
+  "publishedSource": "8749193cc4035b5694f1f74d92bb155de806771e",
+  "preparationByReference": "scratch/runs/P1-cave-story-current-gameplay-20261222",
+  "authenticatedReferences": "scratch/runs/P1-cave-story-after-capacity-20261222/preparation-references.json",
+  "sourceInventory": "scratch/runs/P1-cave-story-after-capacity-20261222/source-config.json",
+  "mediaInventory": "scratch/runs/P1-cave-story-current-gameplay-20261222/media-before.json",
+  "compilerEquivalence": "scratch/runs/P1-cave-story-current-gameplay-20261222/compiler-equivalence.json",
+  "uniqueInputPins": [
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "bytes": 2950067,
+      "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.watx-facts.json",
+      "bytes": 3748180,
+      "sha256": "b1661d50d959e2af9d9b71d98999afd948b4f8cd3caa4ca48d42c96d7e1492ad"
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/compile-native/receipt.json",
+      "bytes": 2429,
+      "sha256": "2bbe57d2e90eea889c52ac52b88ef8ae9fea7b6ed713c8f9ea7133a702c4c2cd"
+    },
+    {
+      "file": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-cave-story-current-gameplay-20261222/pngjs-7.0.0.tgz",
+      "bytes": 160939,
+      "sha256": "c4b71873d48a692dd5eeb1dcb62185c7aafe40f2180c7cc7f30ec71e89a080be"
+    },
+    {
+      "file": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/.wine-assembly-browser.json",
+      "bytes": 54348,
+      "sha256": "4c9df261749ac6452c3b884fef1378cdfa64378ca89fa2cc60f5640de0a1281f"
+    },
+    {
+      "file": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe",
+      "bytes": 1478656,
+      "sha256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218"
+    }
+  ],
+  "sourceRecovery": "Git commit plus retained own-new-files.patch and foreign.binary.patch. Held foreign patch is evidence only and must never be applied to the published source view.",
+  "mediaRecovery": "Keep English original media at registry paths; reauthenticate all439 media/436 manifest entries against retained inventory. Do not copy or substitute Japanese media.",
+  "moduleRecovery": "Keep canonical module and compiler provenance at existing pinned paths. Reauthenticate current compiler inputs before reference use; exclude dirty shared build.",
+  "runtimeRecovery": "This failed original queue and endpoints are permanently closed. LOADING batch100 is not a continuation seed. No checkpoint, replay or END exists. Earlier scopes supply route knowledge only; never retry the failed scope.",
+  "proofGates": {
+    "batches": 200,
+    "activePresentations": 100,
+    "memoryBytes": 536870912,
+    "includeZero": true,
+    "everyActualInstanceGlobal": true,
+    "canonicalHosts": true,
+    "crossings": true,
+    "input": true,
+    "restoringPreSTEP": true,
+    "originalIndependentEND": true,
+    "bothExactNative": true,
+    "maintainedProjection": true,
+    "originalRecordMs": 2400000,
+    "nativeMs": 300000
+  },
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
