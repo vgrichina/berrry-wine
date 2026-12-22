@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "kind": "game-preparation",
   "app": "diablo_shareware",
-  "commit": "a429be42892e8663ea11899478e3eee679dd16eb",
+  "commit": "9c13ed6cb22f1adac6cdc75df41ffb39a1e64adf",
   "limitations": [
     "Shareware-specific entry; diablo_demo is the distinct August prerelease.",
-    "No complete current fixed-work snapshot/replay and quiet-engine CPU medians yet.",
-    "Native executable simulation target is 50 ms/20 Hz; presentation FPS is a separate metric.",
-    "Preceding09d diagnostic only: Fresh current-main GAL Cathedral combat/audio/input/normal Quit observed; new batch7315 snapshot passes offline matching-source admission, actual preSTEP restoration unrun.",
-    "Preceding09d storage check: Full200 production capture not admitted: estimated 8310671634 bytes needed above the unchanged owner8GB live floor; 8301993984 bytes free at the check. No manual recovery or cap/guard reduction.",
-    "No independent record, END, exact native replay or maintained fixed-work entry accepted; December21 failed endpoints remain closed.",
-    "Recovered-headroom follow-up: fresh current-main compile/media/runtime PASS, normal GAL/town/Cathedral-exterior6428 input observed; native-supervised ordinary scope then UNKNOWN after wrapper+queue143 and missing native/EOF receipt. No new combat, audio, normal Quit, snapshot or capture admission; no endpoint reuse or retry.",
-    "Preceding diagnostic outer143/native0 remains distinct; latest attempted capture budget was not recomputed because no fresh seed was earned. Tested launch source remains a429 even if a later P0 correctness piece publishes."
+    "Fresh published-main original gameplay passes: Cathedral first kill, XP0->64, settled corpse, life70/70, real guest input and original normal Quit; complete native-owned bounded queue exchanges retained.",
+    "Fresh browser busy-scene completed-update cadence148/7.415655s=19.9578Hz at original50ms deadline with148 actual DirectDraw presentations; verifier disabled/presentation cap zero. Original mixed audio is nonzero and original Quit retires the guest worker.",
+    "Capture6 on published9c13ed6cb completes original and independent record full200/10000guestms/168canonicalDD/full512includingzero/allactual4instances/5176observedmutableglobals/21hosts/crossings/input/preSTEPparity/END/four scanner joins; actual26363JOIN0/watch69696JOIN0/native0/null/leakfalse.",
+    "Separate native-replays6 actual97951JOIN1 fails unchanged V8 gzip-native300000ms deadline, requested4of5/donefalse, bothEOF/allPIDsabsent/no leak. SpiderMonkey did not run; both-native qualification, maintained measured entry and quiet CPU remain unaccepted.",
+    "Diagnostic profile7 uses the identical successful-capture6 full-work program and unchanged300000ms. RawPC attribution assigns75.6469% of57586samples to the1472B full-memory scanner; actual V8 native code is already unrolled SIMD. No justified further fix or scanner variant is claimed. Node tick-processor version mismatch and incomplete single-function SpiderMonkey extraction range are explicit. This is diagnostic only, never a noisy ops CPU result.",
+    "Published fixes67be5e42/browser startup,2e8b79bb/record custody and benchmark packaging,fd766c5e/tool identity,2dab4c12/native root cache and private SHA each have focused tests and exact normalFULL before strict publication. Failed scopes stay closed; capture5 and6 capture-only successes stay separate from failed native qualification.",
+    "Complete maintained entry and approved-host quiet batch are unfinished. No benchmark box/deployment was created. Evidence and recovery: scratch/runs/P1-diablo-published-queue-gameplay-20261222/."
   ]
 }

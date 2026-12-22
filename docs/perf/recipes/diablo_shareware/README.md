@@ -1,44 +1,68 @@
-Latest follow-up: [2026-12-22 recovered-headroom attempt](../../../re-notes/diablo-cathedral-headroom-20261222.md). All eight original media pins and fresh published-main compile PASS. A fresh ordinary GAL route reaches the Cathedral exterior at batch6428, then both tool wrappers return143 with native terminal/EOF evidence missing. Scope permanently UNKNOWN/closed; no retry. Fresh combat200/audio/normal Quit/new seed and production capture/record/END/replay/entry remain unrun. The older diagnostic and its distinct outer143/native0 discrepancy stay preserved. This directory remains preparation only.
+Public Diablo Shareware (`diablo_shareware`) is distinct from the August
+prerelease `diablo_demo`. This remains **preparation, not a released perf entry**.
+See the [published-queue report](../../../re-notes/diablo-published-queue-gameplay-20261222.md)
+and `recovery.json` for exact sources, receipts and limitations.
 
-Public Diablo Shareware (`diablo_shareware`), distinct from the August prerelease
-`diablo_demo`. This directory currently contains a **preparation**, not an admitted
-fixed-work CPU measurement. `perf-suite.js` deliberately reports zero measured
-Shareware recipes. See [the report](../../../re-notes/diablo-shareware-performance-20261220.md).
+Fresh original play passes Cathedral combat/first kill, real guest input,
+nonzero original mixed audio and original normal Quit. The successful CLI route
+shows XP0 becoming64, settled skeleton remains and life70/70. The fresh browser
+busy-scene observation counts148 completed game updates over7.415655seconds
+(19.9578Hz) and148 actual DirectDraw presentations at the original50ms deadline,
+with verifier disabled and presentation cap zero. These are normal-play cadence
+observations; they are not quiet CPU performance or recorder throughput.
 
-Previous follow-up: [2026-12-22 Cathedral](../../../re-notes/diablo-current-cathedral-20261222.md)
-earns fresh current-main GAL combat, non-silent original audio, ordinary input,
-normal Escape/QUIT and a new batch7315 snapshot. Its full200 preflight has 154
-actual participating DirectDraw publications over 10,000 guest ms. Production
-capture was **not admitted** for insufficient planned storage above the owner
-8 GB floor. No original/independent-record/END/native-replay/entry acceptance
-is inferred from that preview. The older endpoints below stay closed.
+Capture6 on published `9c13ed6cb22f1adac6cdc75df41ffb39a1e64adf` passes original
+and independent-record comparison: batches5071..5271/full200/10000guestms,
+168 canonical participating presentations, full512MiB includingzero, every
+actual instance/global and21 canonical host parts, all crossings/input,
+restoring-process preSTEP parity and record END/four scanner joins0. Actual
+production26363 and deadline-watch69696 join0; native0/null/leaked:false.
 
-The original executable schedules simulation deadlines in 50 ms increments (20 Hz).
-Use the existing browser logical-frame observer at guest address `0x40ff5f`, the
-continuation after the update call, during active gameplay. Keep `presentCap=0`
-and `perfVerify=false`; record actual counter differences against monotonic time.
-Check the deadline at `0x48f7e0` alongside the counter. Menu/paused returns do not
-prove completed gameplay. The earlier diagnostic uses common update continuation
-`0x41002a`, before the tail calls, and is labeled separately in the report.
+Separate native-replays6 fails the unchanged V8 300000ms deadline after
+requesting4of5 segments, done:false. SpiderMonkey is unrun. Both-native
+qualification, the complete maintained entry and quiet CPU are unfinished.
+Diagnostic profile7 uses the identical successful-capture6 full-work program;
+its closed log and actual V8 native code identify the exact full-memory scanner
+as dominant. The scanner already has unrolled SIMD loops; no further justified
+fix, new scanner variant, engine-flag workaround or CPU claim is made. Processor
+version mismatch and the incomplete single-function SpiderMonkey extraction
+range are disclosed. All owned processes are closed; no box was allocated.
 
-Ordinary route: launch Shareware; dismiss intro; visually confirm main menu;
-Single Player (320,213), Warrior (420,298), OK (348,446), type GAL, OK; wait for
-Tristram. Stationary town and repeated ground clicks (450,230)/(260,240) provide
-normal and busier town scenes. They do not prove combat performance. Escape,
-review Quit Diablo, select it (320,315), and require ExitProcess(0).
+The canonical module is `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`
+(2950067bytes), compiled from immutable published Git after the Doom/OpenGL
+merge, excluding all14 held WIP. Actual compiler custody records188 reads and
+176 unique inputs (165 source files including main plus11 compiler/library
+files). Every later scope checks exact compiler equivalence before using this
+unique module by reference. Current browser equivalence separately verifies
+165 actual served inputs and six server files against9c13ed6cb. Runtime, Node,
+module and all eight original media hashes are independently retained; no
+shared dirty build/source/media copy is authority.
 
-For fixed work, use the existing `tools/snapshot-corpus.js` `diablo` route and
-`tools/perf-production-runner.cjs` with DirectDraw, `compactProofs:true`, and
-`observerCost:true`. The fresh preparation uses 200,000 blocks/batch, 50 guest
-ms/batch, ordinary walking input at 2950, window 2900..3100, scheduled stop 3120.
-A retained start snapshot was visually checked as Tristram; a complete independent
-recording, matching original observation, replay verification, and quiet-engine
-measurements are still required. A scheduled CLI stop is not in-game Quit proof.
+Ordinary route: Single Player (320,213), Warrior/GAL, OK (348,446), original
+Load Game; north through Tristram to Cathedral Level1. The original browser
+Save Game earns a healthy70/70 entrance save. The CLI route loads that save,
+walks to a skeleton and earns the healthy batch5071 checkpoint before attack.
+Use complete ordinary mouse/key edges and potion keypresses; repeated balanced
+attack clicks work in the browser, where holding attack alone was insufficient.
+Escape opens the original menu; Quit Diablo (320,315) must produce original
+ExitProcess(0). Scheduled capture stops are separate evidence.
 
-Evidence/recovery: `scratch/runs/P1-diablo-performance-fresh-20261220/`.
-`recovery.json` pins exact source/module identities and file locations. Snapshot,
-WARP and media remain ignored; Git holds source and these instructions only.
-Do not substitute the prerelease's historical CPU numbers or revive either
-closed/canceled runtime. Heavy runs take emulator locks 1, 2, 3 in that order;
-start finite deadlines after acquisition. Final CPU medians require a decent
-fixed-work batch on quiet `wine-bench-*` boxes, using the existing replay tools.
+Recover from `scratch/runs/P1-diablo-published-queue-gameplay-20261222/` using
+published Git and the pinned source-reader/dependency recipe. Unique inputs are
+`ordinary-natural/healthy-combat.wasnap`, the original healthy browser save,
+`capture/input.txt` and the canonical modules/helpers. Successful capture-only
+artifacts are in `capture6/suite/diablo_shareware/`; their maintained plan still
+has bothNativeEngines:false and measurementReady:false. Capture5's earlier
+capture-only success and all failed/cancelled scopes retain their own receipts.
+Never reuse failed capsules or closed endpoints, rewrite metadata, patch guest
+progress/health/clock, or reduce work/coverage/deadlines to pass qualification.
+
+Published repairs `67be5e42`, `2e8b79bb`, `fd766c5e` and `2dab4c12` each have
+focused tests and exact normalFULL before strict pull/push. They repair browser
+endpoint publication, recording/packaging custody, observer-tool identity and
+native root-cache/private-SHA parity. Original and record limits remain40min
+each; exact native limits remain300000ms each. A future fresh qualification
+needs a genuine code/resource change and coordinated leases/current pins.
+Only a completed accepted replay can admit the prepared decent multi-game
+quiet batch on approved `wine-bench-*` hosts. No quiet CPU median is admitted
+from this ops box. The full owner goal stays active.

@@ -116,5 +116,40 @@
     "status": "UNKNOWN ordinary runtime; wrapper and queue143, native terminal receipt/EOF absent; permanently closed without retry",
     "recovery": "Recover source from exact recorded Git plus maintained pinned source reader and existing authenticated pngjs archive; do not copy source/media trees. Retain the tested unique module, input command evidence and original media inventory. Never reopen this closed endpoint, rewrite prior snapshot/recipe/runtime pins, promote old diagnostic evidence, or relabel missing closure as native0. Fresh earning would require a separately authorized scope; this assignment stops.",
     "nextRequestNotIssued": 18
+  },
+  "currentRecovery": "publishedQueue20261222",
+  "publishedQueue20261222": {
+    "evidenceDirectory": "scratch/runs/P1-diablo-published-queue-gameplay-20261222",
+    "report": "docs/re-notes/diablo-published-queue-gameplay-20261222.md",
+    "source": "9c13ed6cb22f1adac6cdc75df41ffb39a1e64adf",
+    "moduleSha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "module": "current.wasm",
+    "recovery": "recovery.json",
+    "successfulOrdinarySeed": "ordinary-natural/healthy-combat.wasnap",
+    "ordinaryNativeReceipt": "ordinary-natural/ordinary-native/receipt.json",
+    "ordinaryQueueReport": "ordinary-natural/queue/report.json",
+    "exchangeAudit": "ordinary-natural/complete-exchange-audit.json",
+    "healthyOriginalSave": "browser-observed/healthy-cathedral-spawn_0.sv",
+    "currentScope": "closed-capture6-native6-profile7",
+    "status": "Not release-ready: capture6 original/record full200+END and maintained capture-plan pass; separate native6 fails unchanged V8 300000ms deadline, no SpiderMonkey/full entry/quiet CPU. Diagnostic profile7 closed with unchanged fullwork; scanner hotpath identified, no further justified fix. All owned processes closed; box null.",
+    "acceptedEntry": false,
+    "historicalFields": "Earlier fields retain historical preparations and failed scopes only. They are not recovery authority for this published run.",
+    "recoveryRules": "Use exact published Git source reader and unique module by reference only with actual compiler equivalence. Mount only the successfully earned original Save Game or restore the successful ordinary-natural seed under freshly derived runtime and maintained actual full preSTEP authority. Never reuse failed capture2/3/4 capsules or closed endpoints, rewrite metadata, change guest progress/health/clock, or treat offline admission as restoring-process proof.",
+    "captureClosure": "capture6/closed-scope.json",
+    "nativeQualificationClosure": "native-replays6/closed-scope.json",
+    "preparedSource": "9c13ed6cb22f1adac6cdc75df41ffb39a1e64adf",
+    "earlierSuccessfulCaptureSource": "fd766c5ee2b2187bbbe69c720fcf18a3710460d9",
+    "profileClosure": "native-profile7/closed-scope.json",
+    "rawProfileAnalysis": "native-profile7/raw-pc-analysis.json",
+    "scannerNativeCode": "native-profile7/scanner-control-code.json",
+    "browserCurrentInputEquivalence": "browser-observed/current-published-input-equivalence.json",
+    "artifactIndex": "artifact-index.json",
+    "finalResult": "result.json",
+    "box": {
+      "id": null,
+      "state": null,
+      "expiry": null,
+      "stopReceipt": null
+    }
   }
 }
