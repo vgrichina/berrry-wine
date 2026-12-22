@@ -224,3 +224,20 @@ nearest-index call on cache misses. Both retain helper calls and
 stack spills in the indexed loop, so the measurements include that
 remaining overhead. The artifacts include the exact modules, build facts,
 native listings and census and CPU-window logs.
+
+## 2026-12-22 OpenGL projection
+
+Selecting OpenGL in Legacy's video menu activates the hardware renderer,
+as confirmed by the user who encountered the Safari trap. The equivalent
+explicit launch option is `-opengl`. The missing GLU32 import was
+`gluProject`, now implemented in double precision with column-major model
+and projection matrices, homogeneous division, and viewport mapping.
+The call is guest-memory math and does not require a current GL context.
+
+The bounded FreeDM `-opengl -warp 01` run with the software GL stream
+executor reached MAP01 and presented 182 frames, with a visible textured
+world, weapon and HUD. Evidence is in
+`scratch/runs/20261222-doom-gl/`. The known-answer projection test covers
+identity, matrix order, viewport origin, perspective division and zero
+homogeneous w. Renderer preference remains pending native and browser
+gameplay verification and a fixed-work CPU comparison.
