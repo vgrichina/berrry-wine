@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "00deb0b1b8802466f6f3c6b322e28be04b4d5227d8b6048ff7fec24241780ff9",
+      "sha256": "2307e13ac449df29876c3e0a4c066a0448c10f8720327a1b90682f36700c6c1d",
+      "reason": "The maintained per-construction literal empty log_api_exit closure is privately entered into a WeakSet at its own definition before assignment to the host object. Its body remains literally empty, with no reads, writes or callbacks. Only a membership predicate is exported; no arbitrary callback registration, property or source-text purity inference. Construction still returns the exact original per-construction function, and CLI tracing overrides never receive membership. The holder is reconstruction wiring, not guest values or serialized authority. Existing original observer coercion-wrapper ownership maps back only to this definition and retains all consumer custody, reentry epoch, buffer identity/length and exception guards unchanged. All-instance globals stay fresh and complete. No guest control, host callback lifetime, timer, memory write or snapshot guest-state omission changes. The local binding retains the original inferred function name log_api_exit and arity zero; neither name nor arity participates in authority."
+    }
+  ]
+}
