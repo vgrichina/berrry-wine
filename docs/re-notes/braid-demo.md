@@ -145,3 +145,52 @@ Boat, city checkpoint: user CPU -17.3% (18.74 -> 15.50 s median). See
 ## Launch without WebGL (2026-12-21)
 
 `braid_demo` carries `requiresGpu: true` (lib/apps.js). In a browser with no WebGL at all (neither 2 nor 1; the D3D9 executor accepts either) the launch stops before loading anything and shows "needs WebGL" in the notice banner, instead of falling back to the software D3D9 executor and crashing on the title screen with "budget exceeded" (textures ~196 MiB as RGBA8 against 64 MiB; even with the budget raised it drew 38 frames in 160 s: scratch/runs/20261221-braid-software-d3d). A renderer chosen on purpose (`?d3d9-gps=software|null|none`, `?null-gpu`, the toolbar's Software) still launches. Test: `test/test-requires-gpu-web.js` (Chrome `--disable-3d-apis` refuses; `--disable-webgl2`, WebGL1 only, launches). Every browser Braid run so far was already WebGL1: `lib/gpu-backend.js` defaults a missing `apiVersion` to 1, and both the render Worker (`gpu-stream-render-worker.js`) and the page route (`gpu-stream-host.js`) create their backend without one; only the executor's own fallback asks for `auto`. So the GPU-stream executors run WebGL1 with its workarounds (NPOT padding, shadow mip textures, no 3D textures; multiple render targets need `WEBGL_draw_buffers`) even where WebGL2 exists. Chrome's `--disable-webgl2` does not reach OffscreenCanvas or Workers, so it cannot simulate a WebGL1-only device (scratch/runs/20261221-braid-webgl1).
+## MRT and post-processing investigation, 2026-12-22
+
+Worktree commits `e6836ef19`, `2181c9a54`, `11787b3d7` and `8507e0909`
+implement four color targets and sixteen pixel samplers in the device, shared
+IR, software executor and WebGL executor. Independent color write masks still
+fail by name; independent bit depths and MRT post-pixel blending caps remain
+unadvertised. The 45 recovered ps_2_0 shaders now pass raw decoding,
+canonicalization, VM compilation and GLSL generation. Authored four-target
+clear/blend/depth and sixteen-texture known-answer pixels agree on software,
+native GL and real Chrome WebGL2 (including a volume texture at sampler 15).
+
+**Default post-processing remains blocked.** A fresh launch without `-no_post`
+still presents a black world with tip text. City, house and first-level
+post-processing are not qualified. Capturing individual GPU targets establishes
+that the scene renders correctly and the subsequent composition loses it:
+
+| Pass / target | RGB non-black pixels | RGBA minimum | RGBA maximum | Input |
+| --- | ---: | --- | --- | --- |
+| Scene RT2, 1024×768 | 514,682 | 0,0,0,0 | 255,255,255,255 | World draws |
+| Auxiliary RT3, 1024×768 | 0 | 0,0,0,0 | 0,0,0,0 | Cleared auxiliary |
+| Horizontal blur RT33 | 0 | 0,0,0,0 | 0,0,0,0 | RT3 |
+| Vertical blur RT37 | 0 | 0,0,0,0 | 0,0,0,0 | RT33 |
+| Downsample RT40 | 0 | 0,0,0,0 | 0,0,0,0 | RT37 |
+| Final composite RT1 | 0 | 0,0,0,255 | 0,0,0,255 | No bound samplers |
+| RT1 after tip text | 2,325 | 0,0,0,255 | 128,128,142,255 | Font texture |
+
+The downsample PNG is transparent black, not white RGB. All four post draws
+have blending disabled. The final composite uses an RGB-only write mask (7),
+retains alpha 255 from the backbuffer clear, and uses a fixed-function pixel
+shader which returns the interpolated vertex color. The API trace shows NULL
+pixel shader selections around this indexed composite draw. The captured scene
+contains the lit city, Tim and the bridge; it is an offscreen diagnostic, not
+proof of a corrected presented frame.
+
+Live shader diagnostics report 138 successful publications and two refusals:
+one vs_3_0 and one ps_3_0. No ps_2_0 refusal remains. Recovered SM3 bytecode
+includes semantic input/output declarations, FRC, SINCOS, DP2ADD and absolute
+source modifiers. These remain a larger shader-profile gap; their causal role
+in the NULL composite shader selection has not been established. Next work
+should trace D3DX effect/technique selection and its composite shader/texture
+state, rather than changing presentation or copying the scene over the result.
+
+Evidence: `scratch/runs/20261220-braid-mrt/`, especially
+`gpu-chain-analysis.json`, `chain-current-*.png`, `post-state-trace.log`, and
+`findings.md`. The captured module SHA-256 is
+`ce38ba743617b95edb36c6da80f811dfb2e4d2211d592b0150c60766be4beb45`.
+The full 301-test non-browser D3D/GPU unit selection ran, with affected retries;
+only the same three known baseline failures remain. Fifteen focused final
+regressions pass after the canonicalizer and shared-state follow-ups.
