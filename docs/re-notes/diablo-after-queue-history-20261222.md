@@ -4,7 +4,7 @@ Evidence: `scratch/runs/P1-diablo-after-queue-history-20261222/`.
 This task is Windows 98 emulator compatibility and performance engineering.
 Guest executable and input observations concern the emulated game only.
 
-**Stopped at the actual prerequisite blocker, without starting Diablo.**
+**LIGHT preparation remains queued; Diablo has not started.**
 The required predecessor's 6,000-exchange native scope failed its unchanged
 8 GB disk guard at **13:16:27.895 UTC**, observing **7,974,363,136 bytes** free.
 Its native status is 1, target signal SIGTERM, `leaked:false`; both outer
@@ -17,8 +17,13 @@ The predecessor posted HEAVY RELEASE at 13:17:57, without a completed
 6,000-pair archive phase, original regressions, normal full build, commit or
 push. The coordinator's 13:17:59 instruction to continue that same unfinished
 assignment is retained too: its assignment is not declared terminal here.
-The tested-publication prerequisite remains unmet. This worker stops at that
-actual blocker as assigned; no current WIP or partial fixture result is
+The tested-publication prerequisite remains unmet. The first version of this
+note prematurely treated that scope failure as this assignment's terminal
+blocker. At 13:20:11 the coordinator clarified, before this worker's terminal
+result, that the predecessor assignment continues within its original
+14:07:08 deadline. This worker remains queued in LIGHT mode until the
+predecessor result or deadline. The failed receipts and joined observer
+closure remain unchanged; no current WIP or partial fixture result is
 accepted as the published helper.
 
 ## Preparation and prerequisite
@@ -83,7 +88,8 @@ server or browser was created, and no heavy/emulator/build lease was acquired
 by this task. There is no postfailure input, endpoint contact, capsule use or
 failed-receipt rewrite. Other owners' work is preserved.
 
-Only this note is published, by explicit path with immediate strict pull/push.
-Evidence is verified before `result.json` is fsynced last. No worker,
-deployment or remote box was created; box ID/state/expiry/stop receipt are
-null. This single assignment stops; the full owner goal remains active.
+The interim note was published as `4145079e7` in merge `dee8c3fc7`, by
+explicit path with immediate strict pull/push. It supplies no runtime
+acceptance. No terminal `result.json` was published. No worker, deployment
+or remote box was created; box ID/state/expiry/stop receipt are null.
+This assignment and the full owner goal remain active.
