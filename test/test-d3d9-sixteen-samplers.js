@@ -13,7 +13,8 @@ async function main(){
  for(let i=0;i<16;i++)code.push(0x03000042,dst(0,1),src(3),src(10,i),0x03000002,dst(0),src(0),src(0,1));
  code.push(0x03000005,dst(0),src(0),src(2,1),0x02000001,dst(8),src(0),65535);
  const ptr=e.s16_alloc(code.length*4);new Uint32Array(mem.buffer,ptr,code.length).set(code);
- const ir=e.d3d_shader_ir_compile(ptr,code.length);assert.ok(ir,`IR ${e.d3d_shader_ir_error()} @${e.d3d_shader_ir_error_offset()}`);
+ const raw=e.d3d_shader_ir_compile(ptr,code.length);assert.ok(raw,`IR ${e.d3d_shader_ir_error()} @${e.d3d_shader_ir_error_offset()}`);
+ const ir=e.d3d_shader_ir_canonicalize(raw);assert.ok(ir,'producer canonicalizer accepts all sixteen samplers');
  assert.ok(e.d3d_shader_vm_compile(ir),'VM compiles all sixteen sampler operands');
  const bytes=new Uint8Array(mem.buffer,ir,new DataView(mem.buffer).getUint32(ir+24,true)).slice();
  function scenario(ex){

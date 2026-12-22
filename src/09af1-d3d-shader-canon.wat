@@ -1186,7 +1186,7 @@
     (call $d3d_render_free (local.get $guest))
     (i32.const 0))
 
-  ;; Core pixel IR at version 0xffff0200 (texld names its sampler 0..7, t0..7):
+  ;; Core pixel IR at version 0xffff0200 (texld names its sampler 0..15, t0..7):
   ;; validated against the core pixel subset and copied unchanged.
   (func $d3d_ps_core_copy (param $ir i32) (result i32)
     (local $n i32) (local $i i32) (local $ins i32) (local $op i32) (local $j i32) (local $p i32) (local $guest i32)
@@ -1212,10 +1212,11 @@
           (br_if $ops (i32.ge_u (local.get $j) (i32.load offset=8 (local.get $ins))))
           (br_if $ops (i32.ge_u (local.get $j) (i32.const 5)))
           (local.set $p (call $vc_slot (local.get $ins) (local.get $j)))
-          ;; t# (bank 3) and samplers (bank 10) name 0..7; temps < 32, c < 32.
+          ;; t# (bank 3) names 0..7, samplers (bank 10) 0..15; temps/c < 32.
           (if (i32.ge_u (i32.load offset=4 (local.get $p))
-                (select (i32.const 8) (i32.const 32)
-                  (i32.or (i32.eq (i32.load (local.get $p)) (i32.const 3)) (i32.eq (i32.load (local.get $p)) (i32.const 10)))))
+                (select (i32.const 8)
+                  (select (i32.const 16) (i32.const 32) (i32.eq (i32.load (local.get $p)) (i32.const 10)))
+                  (i32.eq (i32.load (local.get $p)) (i32.const 3))))
             (then (drop (call $cn_decline (i32.const 0x60012))) (return (i32.const 0))))
           (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $operands)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $check)))

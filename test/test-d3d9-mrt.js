@@ -14,7 +14,8 @@ async function main(){
   code.push(0x02000001,dst(8,i),src(2,i));
  });code.push(65535);
  const pcode=e.mrt_alloc(code.length*4);new Uint32Array(mem.buffer,pcode,code.length).set(code);
- const ir=e.d3d_shader_ir_compile(pcode,code.length);assert.ok(ir,`IR error ${e.d3d_shader_ir_error()} @${e.d3d_shader_ir_error_offset()}`);
+ const raw=e.d3d_shader_ir_compile(pcode,code.length);assert.ok(raw,`IR error ${e.d3d_shader_ir_error()} @${e.d3d_shader_ir_error_offset()}`);
+ const ir=e.d3d_shader_ir_canonicalize(raw);assert.ok(ir,'producer canonicalizer preserves all four color outputs');
  const bytes=new Uint8Array(mem.buffer,ir,new DataView(mem.buffer).getUint32(ir+24,true)).slice();
  assert.ok(e.d3d_shader_vm_compile(ir),'VM accepts all color outputs');
  function scenario(ex,blend=false,depth=false){
