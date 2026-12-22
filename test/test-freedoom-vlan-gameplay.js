@@ -70,9 +70,13 @@ async function match(app) {
     await sleep(200);
   }
   async function choose(seat, menu, item) {
+    // The previous Enter is consumed on the guest's clock, not this one: on a
+    // loaded host the old menu can still be current. Wait for the menu itself.
+    for (let tries = 0; await readDword(seat, '0x5dab04') !== menu; tries++) {
+      if (tries >= 50) throw new Error(app + ': unexpected native menu');
+      await sleep(200);
+    }
     for (let i = 0; i < 16; i++) {
-      if (await readDword(seat, '0x5dab04') !== menu)
-        throw new Error(app + ': unexpected native menu');
       if ((await readDword(seat, '0x5daafc') & 0xffff) === item) return;
       await key(seat, 40);
     }
