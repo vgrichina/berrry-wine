@@ -1,0 +1,174 @@
+{
+  "kind": "healthy-earned-gameplay-recovery",
+  "sourceGit": "15416606c7be8482f39a7b78345bb8433024982d",
+  "evidenceRun": "P1-heroes3-current-release-20261222",
+  "acceptedMeasurement": false,
+  "fullP1ReleaseReady": false,
+  "qualifications": {
+    "freshGriffinMoveAndCentaurResponse": true,
+    "originalMixedAudio": true,
+    "independentAACDecode": true,
+    "originalNormalQuitIncludingPromotionalPage": true,
+    "offlineFullSnapshots": true,
+    "normalHeadfulCombatCadence": true,
+    "actualRestoringPreSTEP": false,
+    "participatingPresentationLedger": false,
+    "productionOriginal": false,
+    "independentRecord": false,
+    "END": false,
+    "exactV8": false,
+    "exactSpiderMonkey": false,
+    "fullMaintainedEntry": false,
+    "quietCPU": false
+  },
+  "work": {
+    "startBatch": 2704,
+    "endBatch": 2904,
+    "batches": 200,
+    "guestMilliseconds": 20000,
+    "minimumGenuineParticipatingPresentations": 100,
+    "bytes": 536870912,
+    "includeZeros": true,
+    "actualInstances": 14,
+    "canonicalMutableGlobalsPerInstance": 5175,
+    "canonicalHosts": 21,
+    "originalTimeoutMs": 2400000,
+    "recordTimeoutMs": 2400000
+  },
+  "moduleByReference": true,
+  "artifacts": [
+    {
+      "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "bytes": 2950067,
+      "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/battle-start.wasnap",
+      "bytes": 21488950,
+      "sha256": "d280aedda02f35a960adb466d502019a65592619ea49eee344603e76e1e51f12"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/battle-preview-end.wasnap",
+      "bytes": 21817744,
+      "sha256": "2e3046cf5065a898b23931cb3b9b7268defddaf46ff6a80c3f188c6f9ad407ab"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-battle.mp4",
+      "bytes": 681791,
+      "sha256": "77132efd14f9f1b72572db445d217d310bcfe084d177e0bc80a8f006b4eae1cc"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/audio-proof.json",
+      "bytes": 1115,
+      "sha256": "f7a26ac0c47127a2a12163cef88db8ee59c1e9387e22ae7301b221399d939855"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/earned-recipe.json",
+      "bytes": 2124,
+      "sha256": "71e1944813aaf7491b6e6e492d3f5c5bea887baedb7fffcde86334fb14eb924a"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/runtime.json",
+      "bytes": 61209,
+      "sha256": "4ea8473f9b846aecf279ac67deba9f1f34f4ff1859a61b8ed620d2a52561b6cb"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-source-config.json",
+      "bytes": 1835663,
+      "sha256": "a94a5542b1964ba7b614269924ea94d81b3f3893d6f64f515a5ceae200e5d308"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-module.json",
+      "bytes": 734,
+      "sha256": "7b0715650ae43345a3c82d56f3109e7edbecf8f7db48049308d0dbd72689b8b3"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-window-summary.json",
+      "bytes": 29528,
+      "sha256": "8fb17a1169bb8dfd7782713d7bfcbca422eb95cf434b141502da233c91f49d7d"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/frozen-window.json",
+      "bytes": 573,
+      "sha256": "44b00bf342c2a6d64cd6945046d374ca3788f66832e6bc25ed492a52d5952163"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-closure.json",
+      "bytes": 23603,
+      "sha256": "8bb32ea9eef535cb098ce1444d21466829b767ddbf64a5d339486aeb3bd4c13d"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/queue/report.json",
+      "bytes": 17911,
+      "sha256": "011358f00ae6ef54d71d7d817f5fa533b65ab5d4c6eb109ee26a3891963ac6f3"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/ordinary-native/receipt.json",
+      "bytes": 2449,
+      "sha256": "7cfcab1751b1ef5c3ab1f296a9afedf046db2986dd009a3aa299f6d629dc0c39"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/earned-recipe-after-replay-repair.json",
+      "bytes": 2144,
+      "sha256": "97447ee1ee47d5a84f0bbe07e589aa85a95bfa9810bca08df667cc3bce6fad7c"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/runtime-after-replay-repair.json",
+      "bytes": 61209,
+      "sha256": "10ae2ba00a5595a00a3159e29de15ae9a53ada642adee5d1a4019357cb97bfb9"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/current-load-recipe-proof.json",
+      "bytes": 1383,
+      "sha256": "ab621739fdae24ea055c7d6a321cc695a9940d12998b9002e9aed57352d4ba9f"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/source-config.json",
+      "bytes": 1835897,
+      "sha256": "d2ec16e5986e43719ae4631e79209e4cf110b6ccd4a54f52d2ac260ee71ebc8f"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/browser2-closure.json",
+      "bytes": 7096,
+      "sha256": "0bdba264889a39edd1cf279c869449633bb884baa230d2733805cb6aa53f92ca"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/browser2-combat-interpretation.json",
+      "bytes": 9073,
+      "sha256": "a664029ba50cdef15f4e46570b0abd10f577b8d88b567fd6dff9a1f5d4ade124"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/browser2-cadence-analysis.json",
+      "bytes": 15889,
+      "sha256": "1d7e041609870ab061c2d2fa6404d24eb5010c5017bc5ec4ba7eb83318666933"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/tracked-browser-caller-derivation.json",
+      "bytes": 456,
+      "sha256": "05f1c6343bdabe2063c3e92c8d7e8b472ead22113365e6535ed3ecf96271bcff"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/full-browser-caller/closure.json",
+      "bytes": 6556,
+      "sha256": "55566a7a33569547e4ca28bf4f1f55aec26bbda69cc6b96aefd0e4f0f1c0f338"
+    }
+  ],
+  "recoverSource": "Git at sourceGit; retained published source reader and dependency lock. Canonical compiler equivalence/provenance retained in evidence run. No source-tree/media copy. Derive a separately identified load recipe for any published consumer-tool changes; keep original capsule and recipe immutable.",
+  "runtimeStatus": "ordinary scope CLOSED0; all guest/control endpoints retired",
+  "ordinaryToolJoins": [
+    {
+      "handle": 39841,
+      "exit": 0
+    },
+    {
+      "handle": 6850,
+      "exit": 0
+    }
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
