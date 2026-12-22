@@ -9,6 +9,13 @@ const {runControlled} = require('./bounded-control-driver.cjs');
 const {publishJSON, createReader} = require('./atomic-json-channel.cjs');
 const {createResponseClient} = require('./control-file-channel.cjs');
 const proc = require('./native-proc.cjs');
+const {performance} = require('node:perf_hooks');
+
+const historyName = 'completed-exchanges.jsonl';
+function syncDirectory(directory) {
+  const fd = fs.openSync(directory, 'r');
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
 
 function read(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -16,10 +23,11 @@ function read(file) {
 }
 
 async function runQueuedControlled({queueDirectory, maxCommands = 200,
-  pollMs = 20, signal: parentSignal, ...options}) {
+  pollMs = 20, completedExchangeArchive = false, signal: parentSignal, ...options}) {
   if (!Number.isSafeInteger(maxCommands) || maxCommands < 1 ||
       !Number.isSafeInteger(pollMs) || pollMs < 1 || pollMs > 1000)
     throw Error('bounded queue limits required');
+  if (typeof completedExchangeArchive !== 'boolean') throw Error('boolean completedExchangeArchive required');
   fs.mkdirSync(queueDirectory, {recursive: false});
   const terminal = path.join(queueDirectory, 'closed.json');
   const cancellation = new AbortController();
@@ -46,8 +54,15 @@ async function runQueuedControlled({queueDirectory, maxCommands = 200,
       signal.addEventListener('abort', failed, {once: true});
       const requests = createReader(queueDirectory);
       try {
+        if (completedExchangeArchive) {
+          const fd = fs.openSync(path.join(queueDirectory, historyName), 'wx', 0o600);
+          try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+          syncDirectory(queueDirectory);
+          syncDirectory(path.dirname(path.resolve(queueDirectory)));
+        }
         publishJSON(path.join(queueDirectory, 'ready.json'), {
-          pid: process.pid, startToken: proc.token(process.pid)
+          pid: process.pid, startToken: proc.token(process.pid),
+          ...(completedExchangeArchive ? {completedExchangeArchive: true} : {})
         });
         for (let id = 0; id < maxCommands; id++) {
           let request;
@@ -84,7 +99,7 @@ async function runQueuedControlled({queueDirectory, maxCommands = 200,
 }
 
 function createQueueClient(directory, {timeoutMs = 30000, pollMs = 20, signal} = {}) {
-  let failure, pending = false, next = 0;
+  let failure, pending = false, next = 0, archive = false, claimed = false;
   const cancel = error => {
     failure ||= error;
     try {
@@ -105,6 +120,7 @@ function createQueueClient(directory, {timeoutMs = 30000, pollMs = 20, signal} =
       const owner = read(path.join(directory, 'ready.json'));
       if (!owner || proc.token(owner.pid) !== owner.startToken || !proc.alive(owner.pid))
         throw Error('queue owner absent; completion UNKNOWN');
+      archive = owner.completedExchangeArchive === true;
       if (signal?.aborted) throw Error('queue client cancelled; completion UNKNOWN');
     } catch (error) { failure = error; }
     return failure;
@@ -115,13 +131,59 @@ function createQueueClient(directory, {timeoutMs = 30000, pollMs = 20, signal} =
       const error = scopeError(); if (error) throw error;
       if (pending) throw Error('queue command already pending');
       pending = true;
+      if (archive && !claimed) {
+        // Retiring IPC names must never permit a second client to reuse IDs.
+        // This permanent claim is retained on every outcome, including failure.
+        publishJSON(path.join(directory, 'archive-client.json'), {pid: process.pid});
+        claimed = true;
+        if (fs.statSync(path.join(directory, historyName)).size !== 0)
+          throw Error('queue archive is not fresh; completion UNKNOWN');
+      }
       const id = next++;
       publishJSON(path.join(directory, 'command-' + id + '.json'), {id, ...(finish ? {finish: true} : {command})});
       if (finish) {
         failure = Error('queue finish submitted; inspect joined report');
         signal?.removeEventListener('abort', aborted); return;
       }
-      return (await replies.wait(String(id))).value;
+      const deadline = performance.now() + timeoutMs;
+      const reply = await replies.wait(String(id));
+      if (archive) {
+        const check = () => {
+          const error = scopeError(); if (error) throw error;
+          if (performance.now() >= deadline) throw Object.assign(
+            Error('control ACK deadline; completion UNKNOWN'), {code: 'CONTROL_ACK_TIMEOUT'});
+        };
+        check();
+        const commandFile = path.join(directory, 'command-' + id + '.json');
+        const responseFile = path.join(directory, id + '.json');
+        // Preserve the exact published JSON bytes, not a reserialization of the
+        // caller's object (which may have getters or have since been mutated).
+        const requestJSON = fs.readFileSync(commandFile, 'utf8');
+        const responseJSON = fs.readFileSync(responseFile, 'utf8');
+        const request = JSON.parse(requestJSON), response = JSON.parse(responseJSON);
+        if (request.id !== id || request.finish === true || response.id !== String(id) ||
+            response.ok !== true || responseJSON !== JSON.stringify(reply) + '\n')
+          throw Error('queue archive exchange mismatch; completion UNKNOWN');
+        const record = Buffer.from(JSON.stringify({version: 1, id, requestJSON, responseJSON}) + '\n');
+        // No create, truncate, repair or retry: partial writes remain evidence.
+        const fd = fs.openSync(path.join(directory, historyName), fs.constants.O_WRONLY | fs.constants.O_APPEND);
+        try {
+          for (let offset = 0; offset < record.length;) {
+            const written = fs.writeSync(fd, record, offset, record.length - offset);
+            if (written <= 0) throw Error('queue archive write made no progress');
+            offset += written;
+          }
+          fs.fsyncSync(fd);
+        } finally { fs.closeSync(fd); }
+        syncDirectory(directory);
+        check();
+        // Only this helper's completed pair, and only after durable history.
+        fs.unlinkSync(commandFile);
+        fs.unlinkSync(responseFile);
+        syncDirectory(directory);
+        check();
+      }
+      return reply.value;
     } catch (error) { cancel(error); throw failure; }
     finally { pending = false; }
   }

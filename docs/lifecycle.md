@@ -527,6 +527,47 @@ callers must not implement independent request-file writers or gate only on
 the guest's report. Existing callers with high-level command sequences should
 translate them into these bounded `send` calls instead of bypassing admission.
 
+For long serialized routes, the queue config may opt into
+`completedExchangeArchive: true` (default `false`). This changes only completed
+IPC retention. The helper creates `completed-exchanges.jsonl` exclusively,
+fsyncs it, its directory and the directory's parent before advertising readiness.
+The persistent client claims `archive-client.json` exclusively, so removing
+completed IPC names cannot allow a replacement client to start again at ID 0.
+The claim remains on success, cancellation and failure; directories are never
+resumed or reused.
+
+After reading each successful complete response, the client appends one UTF-8
+JSON line `{version:1,id,requestJSON,responseJSON}`. `id` is the original numeric
+queue ID; the two JSON strings preserve the **exact original published bytes**,
+including their trailing newlines, full command and complete response envelope.
+Records follow serialized command order. The client handles short writes,
+fsyncs the history file, then fsyncs its directory **before** unlinking only
+that exchange's `command-ID.json` and `ID.json`. It fsyncs the directory again
+after retirement. `send()` returns only after this sequence and checks the same
+scope and ACK deadline before retirement and return. No guest request, response
+value, finish handling or native completion requirement changes.
+
+An archive write, fsync, validation or retirement failure permanently fails the
+client and cancels the queue. Before durable archival, both originals remain.
+After durable archival, interruption may leave both originals, one, or neither;
+the durable record preserves the complete pair. Finish, pending or failed
+commands are never archived or retired. `ready.json`, `archive-client.json`,
+`cancel.json`, `closed.json`, `report.json`, gzip logs and unrelated files stay.
+
+Recovery is read-only: retain history and all remaining IPC names and inspect
+the joined helper/native receipts first. Parse newline-terminated records in
+order, require version 1 and consecutive IDs starting at 0, then parse each
+`requestJSON`/`responseJSON` and verify matching numeric/string IDs and successful
+response envelopes. The strings can be written to a **separate recovery
+directory** to reconstruct original names and bytes; never republish into the
+closed queue. Reject a partial final line or malformed/missing/out-of-order
+record. Do not truncate, repair, append to, or retry a failed history. A complete
+line may have reached disk before its fsync failed, so its presence alone never
+proves that `send()` completed successfully. A partial exchange is UNKNOWN and
+never a successful completed exchange. The archive is evidence, not a transport
+or a recovery admission path. Native and fault coverage is in
+`test/test-bounded-control-history.js` (`--native` for supervised process cases).
+
 The driver supplies its callback a scope `signal`, synchronously aborted on
 the first failure before termination/join. Queue closure is published at that
 point, and both command submission and response acceptance check closure
