@@ -3,6 +3,14 @@ Public Diablo Shareware (`diablo_shareware`), distinct from the August prereleas
 fixed-work CPU measurement. `perf-suite.js` deliberately reports zero measured
 Shareware recipes. See [the report](../../../re-notes/diablo-shareware-performance-20261220.md).
 
+Current follow-up: [2026-12-22 Cathedral](../../../re-notes/diablo-current-cathedral-20261222.md)
+earns fresh current-main GAL combat, non-silent original audio, ordinary input,
+normal Escape/QUIT and a new batch7315 snapshot. Its full200 preflight has 154
+actual participating DirectDraw publications over 10,000 guest ms. Production
+capture was **not admitted** for insufficient planned storage above the owner
+8 GB floor. No original/independent-record/END/native-replay/entry acceptance
+is inferred from that preview. The older endpoints below stay closed.
+
 The original executable schedules simulation deadlines in 50 ms increments (20 Hz).
 Use the existing browser logical-frame observer at guest address `0x40ff5f`, the
 continuation after the update call, during active gameplay. Keep `presentCap=0`
