@@ -106,8 +106,8 @@ const le32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) &
 // delphi_fold_stat keys
 const NATIVE = 0, FALLBACK = 1, PARTIAL = 2, SMC_DROPS = 4;
 
-async function delphiInstance(img, on, branchClock, gmMask) {
-  const inst = await bench.newInstance();
+async function delphiInstance(img, on, branchClock, gmMask, wasmPath) {
+  const inst = await bench.newInstance(wasmPath);
   const { e, mem, g2w } = inst;
   for (const [va, len] of [[0x401000, 0x6000], [0x5436e0, 0x80], [0x589720, 0x20], [0x4aee40, 0x100],
     [0x4ac000, 0x3000], [0x4e3800, 0x900], [0x4afc00, 0x800], [0x55cd80, 0xC0]]) mem.set(img(va, len), g2w(va));
@@ -1062,4 +1062,7 @@ async function main() {
   if (fails) { console.log(`FAIL: ${fails}`); process.exit(1); }
   console.log('PASS');
 }
-main().catch((err) => { console.error(err.stack || String(err)); process.exit(1); });
+if (require.main === module) main().catch((err) => { console.error(err.stack || String(err)); process.exit(1); });
+// Reuse the original-byte fixture in focused program-entry regressions.
+module.exports = { EXE, peImage, delphiInstance, layoutBuf, call, CASES,
+  driverBytes, DRV, CNT, STACK, BUF, REGS, le32 };

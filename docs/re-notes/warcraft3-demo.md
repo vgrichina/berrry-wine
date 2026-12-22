@@ -3629,3 +3629,30 @@ Headless (`--no-threads --batch-size=20000`, about 8000 batches to the menu),
 every menu draw declines with reason 12 (projective line/point) on the
 software executor. That is a separate open issue and does not affect the
 WebGL path's arm.
+
+## Projective software spans: resource-stopped WIP, 21 December 2026
+
+An authored packed-GL → GPS → native-software regression reproduces missing
+projective-line DRAW_UP export on fetched c543/53ea after its independent CPU
+pixel oracle passes. A candidate evaluates the existing Q/W line plane at
+each span end and compiles; points retain their existing constant S/Q, T/Q
+path. Candidate rendering was refused before startup at 8,529,469,440 free
+bytes, below the unchanged 8 GiB guard. The first resource failure closes
+this task without retry. **No GREEN pixels, existing-suite pass, full build,
+publication or original-game result is claimed.** Tested baseline and
+compile-only candidate WIP remain uncommitted; protected07d/e still block
+pull. Decline24 remains fixed and untouched. See the
+[source analysis, exact identities and outstanding validation](warcraft3-projective-spans-20261221.md).
+
+## Projective span continuation: scissor failure and resource stop, 21 December 2026
+
+The retained compiled candidate was verified and reused in place. After the
+regression gained a real WGL context and production encoder state capture,
+eleven exact pixel cases passed, including independent clip W/texture Q,
+wide lines and clipping. The scissor case exposed a real CPU texel-boundary
+error; its independent analytical oracle remains failing. A final narrow
+line-plane intercept change is uncompiled: the native disk guard stopped
+compilation at8,579,129,344bytes, below the unchanged8GiB floor. No retry,
+later matrix cases, existing-suite pass, full build, publication, original
+game or performance result. Source/test WIP remains uncommitted and07d/e
+still block pull. See [the continuation and exact limits](warcraft3-span-implementation-finish-20261221.md).

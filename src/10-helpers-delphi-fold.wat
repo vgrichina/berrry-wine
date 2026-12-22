@@ -2311,6 +2311,8 @@
   (defmacro (dfold-body $SVC)
     (block $dfold_out (result i32)
       (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
+      (if (i32.eq (local.get $id) (i32.const 5))
+        (then (global.set $dfold_copy_attempts (i32.add (global.get $dfold_copy_attempts) (i32.const 1)))))
       (local.set $eax (i32.load (global.get $reg_base)))
       (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
       (local.set $edx (i32.load offset=8 (global.get $reg_base)))
@@ -2322,6 +2324,32 @@
           (then (br_if $fallback (i32.eqz (call $d_lstrcmp (local.get $eax) (local.get $edx) (local.get $ecx))))
                 (call $dfold_tick (local.get $id) (i32.const 0))
                 (br $dfold_out (i32.const 0))))
+        ;; Plain GML13 only: a service-safe one-dimensional instance-table read.
+        ;; Plan cost/value in locals. A budget decline must preserve flags,
+        ;; registers, stack and charges before the ordinary threaded retry.
+        ;; The existing DFOLD service owns the RET pop and pending seam.
+        (if $SVC (then
+          (if (i32.eq (local.get $op) (i32.const 13)) (then
+            (local.set $c (select (i32.const 1) (i32.const 5)
+              (i32.lt_s (local.get $edx) (i32.const 0))))
+            (br_if $dfold_out (i32.const 1) (i32.eqz (call $d_can (local.get $c))))
+            (local.set $s (i32.const 0))
+            (if (i32.ge_s (local.get $edx) (i32.const 0)) (then
+              (local.set $d (call $gl32 (i32.add (local.get $eax) (i32.const 0x7C))))
+              (local.set $rs (if (result i32) (local.get $d)
+                (then (call $gl32 (i32.sub (local.get $d) (i32.const 4)))) (else (i32.const 0))))
+              (if (i32.lt_s (local.get $edx) (local.get $rs))
+                (then (local.set $s (call $gl32 (i32.add (local.get $d)
+                  (i32.shl (local.get $edx) (i32.const 2)))))))))
+            (call $d_charge (local.get $c))
+            (if (i32.lt_s (local.get $edx) (i32.const 0))
+              (then (call $set_flags_logic (local.get $edx)))
+              (else (call $set_flags_sub (local.get $edx) (local.get $rs)
+                (i32.sub (local.get $edx) (local.get $rs)))))
+            (global.set $flag_sign_shift (i32.const 31))
+            (i32.store (global.get $reg_base) (local.get $s))
+            (call $dfold_tick (local.get $id) (i32.const 0))
+            (br $dfold_out (i32.const 0))))))
         ;; the GM fold ($gmf_run, its own function so this handler stays the
         ;; Delphi paths' size): 0 fall back, 1 done (the RET op follows), 2 not
         ;; this call's (the Delphi path below), else the EIP to resume at
@@ -2647,6 +2675,10 @@
       ;; Back to the guest body: perform its first instruction, resume after it.
       ;; (A service op declines first: the threaded op then does all of this.)
       (if $SVC (then (br $dfold_out (i32.const 1))))
+      ;; CopyRecord's exact fallback is shared with the program service op:
+      ;; a semantic decline must not try the native helper a second time.
+      (if (i32.eq (local.get $id) (i32.const 5))
+        (then (br $dfold_out (call $dfold_copy_fallback (local.get $entry)))))
       ;; That instruction is no branch: the resume's transfer is refunded.
       (call $dfold_tick (local.get $id) (i32.const 1))
       (global.set $block_budget (i32.add (global.get $block_budget) (global.get $branch_clock)))
@@ -2666,11 +2698,6 @@
               (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
       (if (i32.eq (local.get $id) (i32.const 29))      ;; push ebx
         (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
-              (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
-      (if (i32.eq (local.get $id) (i32.const 5))      ;; push ebx
-        (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-              (call $gs32 (local.get $esp) (i32.load offset=12 (global.get $reg_base)))
-              (i32.store offset=16 (global.get $reg_base) (local.get $esp))
               (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
       (if (i32.eq (local.get $id) (i32.const 7))      ;; test ecx,ecx
         (then (call $set_flags_logic (local.get $ecx))
@@ -2704,6 +2731,21 @@
               (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
       )
       (local.get $entry)))
+  ;; The original CopyRecord fallback: PUSH EBX, then resume after that
+  ;; instruction. Keep the checked store before ESP changes, and refund the
+  ;; non-branch resume transfer under the branch clock. No retained skip flag
+  ;; crosses a callback, thread switch, batch boundary or snapshot.
+  (func $dfold_copy_fallback (param $entry i32) (result i32)
+    (call $dfold_tick (i32.const 5) (i32.const 1))
+    (global.set $block_budget (i32.add (global.get $block_budget) (global.get $branch_clock)))
+    (call $d_push (i32.load offset=12 (global.get $reg_base)))
+    (i32.add (local.get $entry) (i32.const 1)))
+
+  ;; Includes both threaded and in-program semantic attempts, so a decline
+  ;; followed by an accidental threaded retry cannot look like one attempt.
+  (global $dfold_copy_attempts (mut i32) (i32.const 0))
+  (func (export "delphi_copy_attempts") (result i32) (global.get $dfold_copy_attempts))
+
   (func $dfold_run (param $op i32) (param $entry i32) (result i32)
     (local $id i32) (local $eax i32) (local $ecx i32) (local $edx i32) (local $f i32) (local $s i32) (local $d i32)
     (local $size i32) (local $off i32) (local $esp i32) (local $rs i32) (local $rd i32)

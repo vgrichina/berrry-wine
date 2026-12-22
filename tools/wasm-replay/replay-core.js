@@ -342,6 +342,23 @@ var WarpReplay = (function () {
       }
       inSetup = false;
     }
+    function clearSnapshotMemory() {
+      // SNAP restores only nonzero pages. Inspect actual contents before
+      // clearing: writing zeros into an already-zero page needlessly commits
+      // physical memory, making later complete read-only observations costly.
+      // No freshness assumption: repeated SNAPs and module data initializers
+      // can leave arbitrary bytes anywhere. Clear each such page in full.
+      var wordsPerPage = L.PAGE / 4;
+      for (var base = 0; base < u32.length; base += wordsPerPage) {
+        for (var at = base; at < base + wordsPerPage; at++) {
+          if (u32[at] !== 0) {
+            u32.fill(0, base, base + wordsPerPage);
+            break;
+          }
+        }
+      }
+    }
+
     function snap() {
       var nInst = log[pos++], nGl = log[pos++];
       while (instances.length < nInst) instantiate();
@@ -352,7 +369,7 @@ var WarpReplay = (function () {
           gvals.push([i, idx, readVal(t)]);
         }
       }
-      u32.fill(0);
+      clearSnapshotMemory();
       var np = log[pos++], PW = L.PAGE / 4, chunked = np === L.SNAP_PAGES_FOLLOW;
       // v3: the pages come as PAGES events (possibly across segments) up to
       // an empty one

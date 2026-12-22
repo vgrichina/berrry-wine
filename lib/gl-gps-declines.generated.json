@@ -79,7 +79,7 @@
     {
       "code": 12,
       "name": "projective line/point",
-      "executorGrowth": "none (WAT: Q from the line plane per span end); projective triangles use texld t#_dz"
+      "executorGrowth": "(gone: span Q from the line plane per end; points already carry S/Q, T/Q; texld t0_dz)"
     },
     {
       "code": 13,

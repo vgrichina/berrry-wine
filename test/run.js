@@ -2781,7 +2781,11 @@ async function main() {
     return scheduledInput.splice(first);
   };
   if (INPUT_SPEC) {
-    scheduledInput.push(...parseInputEntries(INPUT_SPEC.split(',')));
+    const plannedInput = parseInputEntries(INPUT_SPEC.split(','));
+    // Only the original CLI plan can request an acknowledged capture Quit.
+    // Diagnostic waits also synthesize Stop events; those are not CLI Quit.
+    for (const ev of plannedInput) if (ev.action === 'stop') ev.explicitCliStop = true;
+    scheduledInput.push(...plannedInput);
     scheduledInput.sort((a, b) => a.batch - b.batch);
   }
   // skipIntro presses: absolute ones join the schedule now; `P<n>+<d>` ones
@@ -7576,11 +7580,11 @@ async function main() {
         // and data from (Civ2 MGE's D:\civ2\video), so mount it as the ISO it
         // is -- lazily, through the same plan --media-mount and the page's
         // media import use -- under the disc's own volume label.
-        const { openParts } = require('../lib/media-cli');
-        const { analyzeCueBundle } = require('../lib/media-import');
-        const parts = openParts([absoluteCue, ...parsedCue.files.map(file => resolveTrack(file.name))]);
-        const plan = await analyzeCueBundle(parts, { drive: config.drive || 'D' });
-        const mounted = await plan.mount(ctx.vfs);
+        const { mountCue: mountOwnedCue } = require('../lib/readonly-media-context');
+        const mounted = await mountOwnedCue(ctx.vfs,
+          [absoluteCue, ...parsedCue.files.map(file => resolveTrack(file.name))], { drive: config.drive || 'D' });
+        process.on('exit', () => require('../lib/media-cli').closeMedia(mounted.media));
+        const plan = mounted.media.plan;
         console.log(`[cue] mounted ${config.cue} -> ${mounted.root} label="${plan.volumeLabel}" ` +
           `(${plan.entryCount} data entries, ${mounted.disc.audioTracks.length} audio tracks, lazy)`);
       } else {
@@ -12485,6 +12489,13 @@ async function main() {
           logs.push(`[input] png-pixels FAILED ${ev.path}: ${e.message} at batch ${batch}`);
         }
       } else if (ev.action === 'stop') {
+        // top(batch) has observed this boundary, and the stop fence below
+        // leaves before its guest STEP. Let the producer validate the sealed
+        // window and exact input; never turn a delayed/wait/signal stop into
+        // an acknowledgment or invent a guest ExitProcess code.
+        if (perfProduction && ev.explicitCliStop && ev.batch === batch && !stopped && !terminationSignal) {
+          perfProduction.acknowledgeQuit({ kind: 'scheduled-stop', batch, inputSpec: INPUT_SPEC });
+        }
         stopped = true;
         logs.push(`[input] stop at batch ${batch}`);
       } else if (ev.action === 'canvas-resize' && renderer && renderer.canvas) {
@@ -15268,6 +15279,7 @@ if (VERBOSE) {
   if (perfProduction) await perfProduction.complete({
     normalExit: hostExitRequested && !terminationSignal,
     exitCode: memoryGuestExitCode,
+    terminationSignal,
     inputsReleased: !(inputQueue?.length || renderer?.inputQueue?.length || renderer?._mouseButtonsMask)
       && !Array.from({ length: 256 }, (_, vk) => renderer?.peekKeyDownState(vk) || 0).some(Boolean),
   });

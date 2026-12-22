@@ -252,6 +252,7 @@ media recovery, input/audio and uncommitted registration scope:
 | Classic Media Player (`mplay32.exe`) | [media-player.md](media-player.md) |
 | Messiah demo (MCI error-constant contract) | [messiah-demo.md](messiah-demo.md), [messiah-mci-contract-20261020.md](messiah-mci-contract-20261020.md) |
 | Morrowind (GOTY retail ISO) | [morrowind.md](morrowind.md) |
+| Dune 2000 (original German retail, local corpus intake) | [dune2000.md](dune2000.md) |
 | Motocross Madness demo | [motocross-madness-demo.md](motocross-madness-demo.md) |
 | Need for Speed Windows demos (NFS III Glide renderer) | [need-for-speed.md](need-for-speed.md), [need-for-speed-glide.md](need-for-speed-glide.md) |
 | Neverwinter Nights demo (native display-list boundary) | [neverwinter-nights-demo.md](neverwinter-nights-demo.md) |

@@ -1814,7 +1814,12 @@
     (local.get $count))
 
   (func $uop_run (param $pc i32) (param $budget i32) (result i32)
-    (local $op i32) (local $counted i32)
+    (local $op i32) (local $counted i32) (local $entry_budget i32) (local $entry_fall i32) (local $entry_eip i32)
+    (local $entry_accounted i32)
+    (local.set $entry_budget (local.get $budget))
+    (global.set $uop_dfold_exit_thread (i32.const 0))
+    (global.set $uop_dfold_exit_charge (i32.const 0))
+    (global.set $uop_dfold_exit_skip_enter (i32.const 0))
     ;; Uop CALL/RET seam elision and EXITR are not covered by v1. Fail closed
     ;; without affecting compilation, entry, service exits or return chaining.
     (call $committed_return_unsupported (i32.const 1))
@@ -1829,7 +1834,36 @@
             (then (call $uop_jit_dispatch (local.get $pc) (local.get $budget)))
             (else (call $uop_fast (local.get $pc) (local.get $budget)))))))
       (local.set $budget (global.get $uop_io_budget))
-      (if (i32.eqz (global.get $uop_io_kind)) (then (return (local.get $budget))))
+      (if (i32.eqz (global.get $uop_io_kind))
+        (then
+          (if (i32.and
+                (i32.and (i32.ne (local.get $entry_eip) (i32.const 0)) (i32.eqz (global.get $uop_bexit)))
+                (i32.and (i32.ne (local.get $entry_budget) (local.get $budget))
+                         (i32.eq (global.get $eip) (local.get $entry_fall))))
+            (then (global.set $uop_dfold_exit_thread
+                    (call $uop_dfold_adjacent (global.get $eip)))
+                  (global.set $uop_dfold_exit_charge
+                    (i32.ne (global.get $uop_dfold_exit_thread) (i32.const 0)))))
+          ;; A guard immediately after an accounted entry has no transfer
+          ;; of its own. Resume the live original block without charging its
+          ;; entry a second time through branch_end.
+          (if (i32.and (i32.eqz (global.get $uop_bexit))
+                (i32.and (i32.ne (local.get $entry_accounted) (i32.const 0))
+                  (i32.and (i32.eq (global.get $eip) (local.get $entry_eip))
+                           (i32.eq (local.get $entry_budget) (local.get $budget)))))
+            (then (global.set $uop_dfold_exit_thread
+                    (i32.and (call $page_resolve (global.get $eip)) (i32.const -2)))
+                  (global.set $uop_dfold_exit_charge (i32.const 0))
+                  (global.set $uop_dfold_exit_skip_enter
+                    (i32.ne (global.get $uop_dfold_exit_thread) (i32.const 0)))))
+          (return (local.get $budget))))
+      ;; A quantum guard used the same pre-transfer spill/flag stub as
+      ;; budget exhaustion. Its EXITB has already chosen the real target.
+      (if (i32.eq (global.get $uop_io_kind) (i32.const 4))
+        (then
+          (call $uop_dfold_entry (global.get $eip) (local.get $entry_fall))
+          (call $uop_dfold_quantum (global.get $eip))
+          (return (local.get $budget))))
       ;; 3: 113 EXITR left with $eip set and a block charged; the program
       ;; compiled there that its enter op would run ($uop_ret_chain), or out.
       (if (i32.eq (global.get $uop_io_kind) (i32.const 3))
@@ -1839,6 +1873,26 @@
           (if (local.get $pc) (then (br $L)))
           (return (local.get $budget))))
       (local.set $op (i32.load (local.get $pc)))
+      ;; 163 DFOLD entry: only a spent transfer changes the incoming budget.
+      ;; The first entry and layout edges already own their dispatch state.
+      (if (i32.eq (local.get $op) (i32.const 163))
+        (then
+          (local.set $entry_accounted (i32.ne (local.get $entry_budget) (local.get $budget)))
+          (if (local.get $entry_accounted)
+            (then
+              (call $uop_dfold_entry (i32.load offset=4 (local.get $pc)) (local.get $entry_fall))
+              ;; A live transfer has spent the quantum. Resume the actual
+              ;; threaded target through dispatch-next's resume_ip path;
+              ;; the desk refills it without charging a second block.
+              (if (i32.le_s (global.get $steps) (i32.const 0))
+                (then
+                  (call $uop_dfold_quantum (i32.load offset=4 (local.get $pc)))
+                  (return (local.get $budget))))))
+          (local.set $entry_budget (local.get $budget))
+          (local.set $entry_eip (i32.load offset=4 (local.get $pc)))
+          (local.set $entry_fall (i32.load offset=8 (local.get $pc)))
+          (local.set $pc (i32.add (local.get $pc) (i32.const 12)))
+          (br $L)))
       ;; A $uop_fast arm moved out for its call ($uop_cold_op): not a
       ;; service exit, so not counted as one.
       (if (i32.and (i32.eq (global.get $uop_io_kind) (i32.const 1))
@@ -1923,7 +1977,13 @@
             (then
               (global.set $block_budget (local.get $budget))
               (local.set $pc (call $uop_dfold (local.get $pc)))
+              ;; CopyRecord's decline performed the original fallback and
+              ;; set the resume EIP. Its entry stub would try the fold again.
+              (if (i32.eqz (local.get $pc))
+                (then (return (global.get $block_budget))))
               (local.set $budget (global.get $block_budget))
+              ;; The helper's internal folded blocks are not dispatches.
+              (local.set $entry_budget (local.get $budget))
               (br $L)))
           ;; 148 EXITC / 150 EXITI: the transfer EXITR makes for a RET, for
           ;; a CALL (the push is done; EXITI runs the CALL seam itself)
@@ -2057,20 +2117,94 @@
   (global $uop_dfold_runs (mut i32) (i32.const 0))
   (global $uop_dfold_outs (mut i32) (i32.const 0))
   (global $uop_dfold_decl (mut i32) (i32.const 0))
+  (global $uop_copy_attempts (mut i32) (i32.const 0))
+  (global $uop_copy_runs (mut i32) (i32.const 0))
+  (global $uop_copy_fallbacks (mut i32) (i32.const 0))
+  ;; A synchronous, already charged adjacent fall-through. The enter handler
+  ;; consumes it before dispatch; no pointer escapes into a host slice.
+  (global $uop_dfold_exit_thread (mut i32) (i32.const 0))
+  (global $uop_dfold_exit_charge (mut i32) (i32.const 0))
+  (global $uop_dfold_exit_skip_enter (mut i32) (i32.const 0))
+  (func $uop_dfold_quantum (param $entry i32)
+    (global.set $eip (local.get $entry))
+    (global.set $uop_dfold_exit_thread
+      (i32.and (call $page_resolve (local.get $entry)) (i32.const -2))))
+  (func $uop_dfold_adjacent (param $entry i32) (result i32)
+    (local $thread i32)
+    (local.set $thread (i32.and (call $page_resolve (local.get $entry)) (i32.const -2)))
+    (if (i32.eqz (local.get $thread)) (then (return (i32.const 0))))
+    (if (i32.and
+          (i32.lt_u (i32.sub (i32.load (i32.sub (local.get $thread) (i32.const 16)))
+                              (i32.const 307)) (i32.const 16))
+          (i32.eq (i32.and (i32.load (i32.sub (local.get $thread) (i32.const 12))) (i32.const 1))
+                   (i32.const 1)))
+      (then (return (local.get $thread))))
+    (i32.const 0))
+  ;; Preserve the actual decode-cache lifecycle of the threaded transfer.
+  ;; A cold target starts a quantum; a live target stays in the chain and
+  ;; records the target. Internal helper charges never pass through here.
+  (func $uop_dfold_entry (param $entry i32) (param $fall i32)
+    (local $thread i32) (local $adjacent i32)
+    (local.set $thread (i32.and (call $page_resolve (local.get $entry)) (i32.const -2)))
+    (if (local.get $thread)
+      (then
+        (global.set $steps (i32.sub (global.get $steps) (i32.const 1)))
+        ;; decode_run marks a specialized Jcc's adjacent fall-through.
+        ;; Its jcc-finish spends a step without changing the entry history.
+        (if (i32.eq (local.get $entry) (local.get $fall))
+          (then (local.set $adjacent (call $uop_dfold_adjacent (local.get $entry)))))
+        (if (i32.eqz (local.get $adjacent))
+          (then (global.set $dbg_prev2_eip (global.get $dbg_prev_eip))
+                (global.set $dbg_prev_eip (local.get $entry)))))
+      (else
+        (global.set $dbg_prev2_eip (global.get $dbg_prev_eip))
+        (global.set $dbg_prev_eip (local.get $entry))
+        (drop (call $decode_run (local.get $entry)))
+        (global.set $steps (i32.const 256)))))
   (func $uop_dfold (param $pc i32) (result i32)
-    (local $esp i32) (local $v i32)
+    (local $esp i32) (local $v i32) (local $copy i32)
+    (local.set $copy (i32.eq (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 255)) (i32.const 5)))
     (local.set $esp (i32.load offset=16 (global.get $reg_base)))
     (if (i32.or (i32.or (i32.ne (i32.load offset=12 (local.get $pc)) (global.get $dfold_epoch))
                         (i32.ne (global.get $thread_return_slot) (i32.const 0)))
                 (i32.or (i32.or (i32.ne (global.get $null_transfer_on) (i32.const 0))
                                 (i32.ne (global.get $cs_enabled) (i32.const 0)))
                         (i32.or (i32.ne (global.get $callback_feed_enabled) (i32.const 0))
-                                (i32.eqz (call $gl32 (local.get $esp))))))
+                                (i32.or
+                                  (i32.and (i32.or (local.get $copy) (i32.eq (i32.load offset=4 (local.get $pc)) (i32.const 13)))
+                                    (i32.ne (i32.or (global.get $nt_on) (global.get $cr_on)) (i32.const 0)))
+                                  (i32.eqz (call $gl32 (local.get $esp)))))))
       (then (global.set $uop_dfold_outs (i32.add (global.get $uop_dfold_outs) (i32.const 1)))
             (return (i32.load offset=20 (local.get $pc)))))
+    (if (local.get $copy)
+      (then (global.set $uop_copy_attempts (i32.add (global.get $uop_copy_attempts) (i32.const 1)))))
     (if (call $dfold_run (i32.load offset=4 (local.get $pc)) (i32.load offset=8 (local.get $pc)))
       (then (global.set $uop_dfold_decl (i32.add (global.get $uop_dfold_decl) (i32.const 1)))
+            (if (local.get $copy)
+              (then
+                (global.set $uop_copy_fallbacks (i32.add (global.get $uop_copy_fallbacks) (i32.const 1)))
+                ;; The DFOLD entry checkpoint has already resolved and
+                ;; charged this entry exactly once, before the attempt.
+                (global.set $eip (call $dfold_copy_fallback (i32.load offset=8 (local.get $pc))))
+                ;; Resume the live original continuation directly. A second
+                ;; hot-gate visit here can retire it and spuriously start a
+                ;; new dispatcher quantum after this service already entered.
+                (if (i32.gt_s (global.get $block_budget) (i32.const 1))
+                  (then
+                    (global.set $uop_dfold_exit_thread
+                      (i32.and (call $page_resolve (global.get $eip)) (i32.const -2)))
+                    (if (global.get $uop_dfold_exit_thread)
+                      (then
+                        (global.set $dbg_prev2_eip (global.get $dbg_prev_eip))
+                        (global.set $dbg_prev_eip (global.get $eip))
+                        (global.set $uop_dfold_exit_charge (i32.const 1))))))
+                ;; Charge the fallback resume transfer here: the program exit
+                ;; refunds the branch_end that threaded fallback would charge.
+                (global.set $block_budget (i32.sub (global.get $block_budget) (i32.const 1)))
+                (return (i32.const 0))))
             (return (i32.load offset=20 (local.get $pc)))))
+    (if (local.get $copy)
+      (then (global.set $uop_copy_runs (i32.add (global.get $uop_copy_runs) (i32.const 1)))))
     (global.set $uop_dfold_runs (i32.add (global.get $uop_dfold_runs) (i32.const 1)))
     ;; the RET: $th_ret's pop and pending seam (its recorders are off, above)
     (local.set $v (call $gl32 (local.get $esp)))
@@ -2080,11 +2214,16 @@
     (i32.store (i32.load offset=16 (local.get $pc)) (local.get $v))
     (i32.add (local.get $pc) (i32.const 24)))
   ;; 0 natively run, 1 left at the head check, 2 declined by the helper,
-  ;; 3 records compiled (07e $uc_dfold_rec)
+  ;; 3 records compiled (07e $uc_dfold_rec); 4 CopyRecord semantic attempts
+  ;; INSIDE an executing program, 5 completed there, 6 original fallbacks.
+  ;; Compile counts and pre-entry seam selection are not accepted entries.
   (func (export "uop_dfold_stat") (param $k i32) (result i32)
     (if (i32.eqz (local.get $k)) (then (return (global.get $uop_dfold_runs))))
     (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uc_n_dfold))))
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_dfold_outs))))
+    (if (i32.eq (local.get $k) (i32.const 4)) (then (return (global.get $uop_copy_attempts))))
+    (if (i32.eq (local.get $k) (i32.const 5)) (then (return (global.get $uop_copy_runs))))
+    (if (i32.eq (local.get $k) (i32.const 6)) (then (return (global.get $uop_copy_fallbacks))))
     (global.get $uop_dfold_decl))
 
   ;; An MX op's register read found its "needs 80" bit clear (07d "MMX"
@@ -3695,6 +3834,12 @@
   ;; are the EIP writes of EXIT, EXITB and EXITR, passed in so that every
   ;; function running the loop spells its guest-control writes itself
   ;; (tools/callback-ownership-census.js scans functions, not expansions).
+  ;; Before the quantum's last transfer, publish state through the existing
+  ;; transfer exit stub. Block-entry flag liveness and fusion stay unchanged.
+  (defmacro (uop-transfer-stop)
+    (i32.or (i32.le_s (local.get $budget) (i32.const 0))
+      (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x10000000)) (i32.const 0))
+               (i32.le_s (global.get $steps) (i32.const 1)))))
   (defmacro (uop-fast-loop $WREF $WLO $WSPAN $WDL $WINV $E0 $E63 $E113 $HOOK $A82 $A83 $A85 $A108 $A109)
     (loop $L
       $HOOK
@@ -3767,6 +3912,8 @@
                   ;; 161 PALETTE32, 162 PALETTECOUNTED (--uop-opt2 0x20):
                   ;; $uop_run's palette services
                   $svc $svc
+                  ;; 163 DFOLD dispatch entry checkpoint
+                  $svc
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip
@@ -4171,7 +4318,7 @@
         ;; branch in threaded code, whose $branch_end then ends the batch).
         (local.set $pc
           (select (i32.add (local.get $pc) (i32.const 8)) (i32.load offset=4 (local.get $pc))
-                  (i32.gt_s (local.get $budget) (i32.const 0))))
+                  (i32.eqz (uop-transfer-stop))))
         (br $L))
         ;; 59 MULOF d a b
         (local.set $v (i32.mul (i32.load (i32.load offset=8 (local.get $pc)))
@@ -4198,6 +4345,11 @@
         ;; code stops the batch AT ITS TARGET ($branch_end finding zero), so
         ;; the stub has already taken the branch and names where it went.
         $E63
+        (if (i32.gt_s (local.get $budget) (i32.const 0))
+          (then
+            (global.set $uop_io_kind (i32.const 4))
+            (global.set $uop_io_budget (i32.sub (local.get $budget) (i32.const 1)))
+            (return (local.get $pc))))
         (global.set $uop_bexit (i32.const 1))
         (global.set $uop_io_kind (i32.const 0))
         (global.set $uop_io_budget (i32.const 0))
@@ -4895,7 +5047,7 @@
                            (i32.eq (i32.load offset=32 (local.get $pc)) (i32.load offset=16 (local.get $pc)))))
               (then
                 (ux-swsahf)
-                (if (i32.le_s (local.get $budget) (i32.const 0))
+                (if (uop-transfer-stop)
                   (then (local.set $pc (i32.load offset=8 (local.get $pc))) (br $L)))
                 (local.set $v (i32.and (i32.load (global.get $reg_base)) (i32.load offset=24 (local.get $pc))))
                 (i32.store (i32.load offset=16 (local.get $pc)) (local.get $v))
@@ -5170,13 +5322,13 @@
         ;; then x. With no budget left it goes to x, as CHK did (nothing
         ;; else ran in between); otherwise it is the branch, one block spent.
         ;; 152 CJMP t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=8 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc (i32.load offset=4 (local.get $pc)))
         (br $L))
         ;; 153 CBNEZ a t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5184,7 +5336,7 @@
                   (i32.load (i32.load offset=4 (local.get $pc)))))
         (br $L))
         ;; 154 CBEQZ a t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5192,7 +5344,7 @@
                   (i32.load (i32.load offset=4 (local.get $pc)))))
         (br $L))
         ;; 155 CBNE a b t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5201,7 +5353,7 @@
                           (i32.load (i32.load offset=8 (local.get $pc))))))
         (br $L))
         ;; 156 CBLTU a b t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5210,7 +5362,7 @@
                             (i32.load (i32.load offset=8 (local.get $pc))))))
         (br $L))
         ;; 157 CBGEU a b t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5219,7 +5371,7 @@
                             (i32.load (i32.load offset=8 (local.get $pc))))))
         (br $L))
         ;; 158 CBEQ a b t x
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5228,7 +5380,7 @@
                           (i32.load (i32.load offset=8 (local.get $pc))))))
         (br $L))
         ;; 159 CBLT a b t x (signed)
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5237,7 +5389,7 @@
                             (i32.load (i32.load offset=8 (local.get $pc))))))
         (br $L))
         ;; 160 CBGE a b t x (signed)
-        (if (i32.le_s (local.get $budget) (i32.const 0))
+        (if (uop-transfer-stop)
           (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
         (local.set $pc
@@ -5588,7 +5740,7 @@
     (local.set $pc (i32.load offset=4 (local.get $s)))
     (select (local.get $pc) (i32.const 16) (i32.lt_u (local.get $pc) (i32.const 16))))
   (func $uop_try (param $eip i32) (result i32)
-    (local $pc i32)
+    (local $pc i32) (local $dfold_warm i32) (local $dfold_fall i32)
     (if (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)) (then (return (i32.const 0))))
     (if (global.get $uop_dbg_hi)
       (then (if (i32.or (i32.lt_u (local.get $eip) (global.get $uop_dbg_lo))
@@ -5612,7 +5764,22 @@
       (then (call $uop_mark_dead (local.get $eip)) (return (i32.const 1))))
     ;; another thread is compiling: try again at the next hot bump
     (if (i32.eq (local.get $pc) (i32.const 1)) (then (return (i32.const 0))))
+    ;; DFOLD checkpoints preserve the incoming dispatch quantum. Installing
+    ;; at a live target retires its block; rebuild the enter op synchronously
+    ;; so that this hot transfer stays live instead of visiting the desk.
+    (if (i32.and (global.get $uop_opt) (i32.const 0x10000000))
+      (then
+        (local.set $dfold_warm (call $page_resolve (local.get $eip)))
+        (if (local.get $dfold_warm)
+          (then
+            ;; Rebuild the originally adjacent fall-through together with
+            ;; its source, retaining decode_run's jcc-finish layout bit.
+            (local.set $dfold_fall (call $page_cached_end (local.get $eip)))
+            (if (call $uop_dfold_adjacent (local.get $dfold_fall))
+              (then (call $page_retire_ga (local.get $dfold_fall))))))))
     (call $uop_install (local.get $eip) (local.get $pc))
+    (if (local.get $dfold_warm)
+      (then (drop (call $decode_run (local.get $eip)))))
     (i32.const 0))
 
   ;; Remember a head the lowering declined: it is a function of the code
@@ -6524,6 +6691,25 @@
             (call $uop_drop_ranges (local.get $op))
             (i32.store offset=16 (local.get $op) (i32.const 0))
             (local.set $n (i32.const 0))))
+        ;; DFOLD preserved a specialized Jcc adjacent fall-through. Its
+        ;; transfer is already charged, and jcc-finish owns no history write.
+        (if (global.get $uop_dfold_exit_thread)
+          (then
+            ;; This exit also owns the ordinary per-program retirement test.
+            (if (i32.and (i32.ge_u (local.get $n) (i32.const 256))
+                         (i32.lt_u (local.get $spent) (i32.shl (local.get $n) (i32.const 1))))
+              (then (call $uop_poor_check (local.get $op))))
+            (global.set $ip (global.get $uop_dfold_exit_thread))
+            ;; A guard must fall past its own enter op, rather than retry
+            ;; the same failing program without guest work.
+            (if (i32.and (i32.ne (global.get $uop_dfold_exit_skip_enter) (i32.const 0))
+                         (i32.eq (i32.load (global.get $ip)) (i32.const 470)))
+              (then (global.set $ip (i32.add (global.get $ip) (i32.const 8)))))
+            (global.set $uop_dfold_exit_thread (i32.const 0))
+            (global.set $uop_dfold_exit_skip_enter (i32.const 0))
+            (global.set $steps (i32.sub (global.get $steps) (global.get $uop_dfold_exit_charge)))
+            (global.set $uop_dfold_exit_charge (i32.const 0))
+            (dispatch-next)))
         ;; EXITB: the batch is over, at the transfer target, as in threaded.
         (if (global.get $uop_bexit)
           (then
@@ -6816,6 +7002,25 @@
             (call $uop_drop_ranges (local.get $op))
             (i32.store offset=16 (local.get $op) (i32.const 0))
             (local.set $n (i32.const 0))))
+        ;; DFOLD preserved a specialized Jcc adjacent fall-through. Its
+        ;; transfer is already charged, and jcc-finish owns no history write.
+        (if (global.get $uop_dfold_exit_thread)
+          (then
+            ;; This exit also owns the ordinary per-program retirement test.
+            (if (i32.and (i32.ge_u (local.get $n) (i32.const 256))
+                         (i32.lt_u (local.get $spent) (i32.shl (local.get $n) (i32.const 1))))
+              (then (call $uop_poor_check (local.get $op))))
+            (global.set $ip (global.get $uop_dfold_exit_thread))
+            ;; A guard must fall past its own enter op, rather than retry
+            ;; the same failing program without guest work.
+            (if (i32.and (i32.ne (global.get $uop_dfold_exit_skip_enter) (i32.const 0))
+                         (i32.eq (i32.load (global.get $ip)) (i32.const 470)))
+              (then (global.set $ip (i32.add (global.get $ip) (i32.const 8)))))
+            (global.set $uop_dfold_exit_thread (i32.const 0))
+            (global.set $uop_dfold_exit_skip_enter (i32.const 0))
+            (global.set $steps (i32.sub (global.get $steps) (global.get $uop_dfold_exit_charge)))
+            (global.set $uop_dfold_exit_charge (i32.const 0))
+            (dispatch-next)))
         ;; EXITB: the batch is over, at the transfer target, as in threaded.
         (if (global.get $uop_bexit)
           (then

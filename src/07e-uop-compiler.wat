@@ -1665,7 +1665,8 @@
   ;; --uop-opt 0x10000000: the Delphi helper entry R holds (its decode
   ;; replaced) as a RET record -- kind 24, [esp] in O1, its candidates from
   ;; $uc_ret_targets as any RET's -- marked by the 395 op word at +32 and
-  ;; the helper groups' epoch at +36. 0: not one 07d DFOLD runs (a GM fold,
+  ;; the helper groups' epoch at +36. Plain GML13 is also supported; other
+  ;; GM folds remain threaded. 0: not one 07d DFOLD runs (an unsupported fold,
   ;; no op, 16-bit code, or --aggressive-stack, whose elided pushes the
   ;; helper's own memory reads could miss), nor at the head: a program that
   ;; is the helper alone only adds an enter to threaded op 395.
@@ -1679,8 +1680,9 @@
     (local.set $op (call $dfold_op (local.get $a)))
     (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
     (if (i32.or (i32.ne (i32.and (local.get $op) (i32.const 0x400)) (i32.const 0))
-                (i32.eqz (i32.or (i32.eq (local.get $id) (i32.const 29))
-                                 (i32.and (i32.ne (local.get $id) (i32.const 0)) (i32.le_u (local.get $id) (i32.const 9))))))
+                (i32.eqz (i32.or (i32.eq (local.get $op) (i32.const 13))
+                  (i32.or (i32.eq (local.get $id) (i32.const 29))
+                    (i32.and (i32.ne (local.get $id) (i32.const 0)) (i32.le_u (local.get $id) (i32.const 9)))))))
       (then (return (i32.const 0))))
     (memory.fill (i32.add (local.get $R) (i32.const 12)) (i32.const 0) (i32.const 216))
     (memory.fill (i32.add (local.get $R) (i32.const 232)) (i32.const 0) (i32.const 24))
@@ -6560,7 +6562,7 @@
   ;; Out of budget at a charged transfer: materialize the IN flags, take the
   ;; transfer, and EXITB at wherever it went.
   (func $uc_flush_stubs (result i32)
-    (local $k i32) (local $S i32) (local $err i32)
+    (local $k i32) (local $S i32) (local $err i32) (local $v i64)
     (block $d (loop $l
       (br_if $d (i32.ge_u (local.get $k) (global.get $uc_nstubs)))
       (global.set $uc_rsp (i32.const 0))
@@ -6593,7 +6595,15 @@
           (if (i32.eq (i32.load (local.get $S)) (i32.const 1))
             (then (call $uc_o1 (i32.const 63) (call $uc_aN (i32.load offset=4 (local.get $S)))))
             (else (if (i32.eq (i32.load (local.get $S)) (i32.const 2)) (then
-              (call $uc_o2 (i32.const 57) (call $uc_aN (i32.load offset=4 (local.get $S))) (call $uc_aL (i32.const 6) (local.get $k)))
+              ;; A quantum exit shares this stub with budget exhaustion.
+              ;; Choose the target without charging BCC as well as EXITB.
+              (if (i32.and (global.get $uop_opt) (i32.const 0x10000000))
+                (then
+                  (local.set $v (call $uc_scratch))
+                  (call $uc_o2 (i32.const 66) (local.get $v) (call $uc_aN (i32.load offset=4 (local.get $S))))
+                  (call $uc_o2 (i32.const 64) (local.get $v) (call $uc_aL (i32.const 6) (local.get $k))))
+                (else (call $uc_o2 (i32.const 57) (call $uc_aN (i32.load offset=4 (local.get $S)))
+                        (call $uc_aL (i32.const 6) (local.get $k)))))
               (call $uc_o1 (i32.const 63) (call $uc_aN (i32.load offset=12 (local.get $S))))
               (call $uc_label (call $uc_aL (i32.const 6) (local.get $k)))
               (call $uc_o1 (i32.const 63) (call $uc_aN (i32.load offset=8 (local.get $S))))))))))
@@ -7156,6 +7166,14 @@
           (then (local.set $next (call $uc_aLc (local.get $pfx) (i32.load (call $uc_blk (i32.add (local.get $k) (i32.const 1))))
                                                (i32.load offset=20 (call $uc_blk (i32.add (local.get $k) (i32.const 1))))))))
         (call $uc_label (call $uc_aLc (local.get $pfx) (i32.load (local.get $B)) (i32.load offset=20 (local.get $B))))
+        ;; DFOLD retains the dispatch quantum and entry history at every
+        ;; in-program transfer. Layout falls through without spending one.
+        (if (i32.and (global.get $uop_opt) (i32.const 0x10000000))
+          (then
+            (local.set $R (call $uc_blk_last (local.get $B)))
+            (call $uc_o2 (i32.const 163) (call $uc_aN (i32.load (local.get $B)))
+              (call $uc_aN (select (i32.load offset=4 (local.get $R)) (i32.const 0)
+                (i32.eq (call $uc_kind (local.get $R)) (i32.const 15)))))))
         ;; M2 (0x1000000) starts a block whose every in-region edge comes from
         ;; one earlier block with that block's exit table ($uc_m1_carry)
         (if (i32.eqz (call $uc_m1_carry (local.get $k))) (then (call $uc_m1_reset)))

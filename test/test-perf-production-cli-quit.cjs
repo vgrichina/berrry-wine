@@ -3,9 +3,9 @@
 // The caller supplies the finite supervisor and weighted emulator slot.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
 const assert=require('node:assert/strict');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'perf-cli-quit-'));
 const repo=path.resolve(__dirname,'..');
 const {makePe}=require('../tools/snapshot-harness-fixtures.js');
+function makeFixturePe(nativeExit=false){
 const pe=makePe({'kernel32.dll':['GetTickCount','Sleep','ExitProcess'],
   'user32.dll':['GetDC','ReleaseDC'],'gdi32.dll':['SetPixel']},Buffer.from([
   0x6a,0,0xff,0x15,0x10,0x19,0x40,0x00,0x89,0xc3,
@@ -15,13 +15,33 @@ const pe=makePe({'kernel32.dll':['GetTickCount','Sleep','ExitProcess'],
   0x6a,0,0xff,0x15,0x04,0x19,0x40,0x00, // Sleep before END
   0x6a,0,0xff,0x15,0x04,0x19,0x40,0x00,0xeb,0xf6 // Sleep forever; no ExitProcess
 ]),[]);
+  // makePe's historical 40-byte directory covers at most two live DLLs.
+  // This fixture has three descriptors plus the null descriptor. Keep the
+  // correction local: the production loader must reject the malformed image.
+  const optional=pe.readUInt32LE(0x3c)+24;
+  pe.writeUInt32LE(4*20,optional+108);
+  if(nativeExit){const at=pe.lastIndexOf(Buffer.from([0x6a,0,0xff,0x15,0x04,0x19,0x40,0,0xeb,0xf6]));assert.ok(at>0);pe[at+4]=8;}
+  return pe;
+}
+function makeFixtureRoot(){
+  // A run's evidence TMPDIR can exceed sockaddr_un's path limit. Desktop
+  // workers need a short private disk directory, inherited by the record child.
+  return fs.mkdtempSync(path.join(process.platform==='win32'?os.tmpdir():'/tmp','perf-cli-quit-'));
+}
+function main(){
+const root=makeFixtureRoot();
+const wasmArg=process.argv.find(a=>a.startsWith('--wasm='));
+const wasm=wasmArg?path.resolve(wasmArg.slice(7)):path.join(repo,'build/wine-assembly.wasm');
+const commitArg=process.argv.find(a=>a.startsWith('--commit='));
+const commit=commitArg?commitArg.slice(9):cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+assert.match(commit,/^[a-f0-9]{40}$/);
+const pe=makeFixturePe();
 const exe=path.join(root,'authored.exe');fs.writeFileSync(exe,pe);
 function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
   const nativeExit=name==='guest'||name==='post-window';
-  const guestExe=path.join(dir,'guest.exe');const bytes=Buffer.from(pe);
-  if(nativeExit){const at=bytes.lastIndexOf(Buffer.from([0x6a,0,0xff,0x15,0x04,0x19,0x40,0,0xeb,0xf6]));assert.ok(at>0);bytes[at+4]=8;}
+  const guestExe=path.join(dir,'guest.exe');const bytes=makeFixturePe(nativeExit);
   fs.writeFileSync(guestExe,bytes);
-  const config={directory:path.join(dir,'fixture'),app:'fixture',commit:cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
+  const config={directory:path.join(dir,'fixture'),app:'fixture',commit,
     reviewedBy:'AUTHORED CLI CLOSURE TEST ONLY',authoredFixture:true,startBatch:1,endBatch:2,timeoutMs:1000,
     recordTimeoutMs:60000,engines:{d8:path.join(root,'absent-native-test-engine')},...(name==='bound'||nativeExit?{}:{quitBatch:3})};
   const file=path.join(dir,'config.json');fs.writeFileSync(file,JSON.stringify(config));
@@ -30,11 +50,11 @@ function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
     'const ack=api.acknowledgeQuit;api.acknowledgeQuit=x=>ack({...x,inputSpec:x.inputSpec+",4:stop"});':name==='signal'?
     'const complete=api.complete;api.complete=x=>complete({...x,terminationSignal:"SIGTERM"});':'';
   fs.writeFileSync(preload,`const p=require(${JSON.stringify(path.join(repo,'tools/perf-production-runner.cjs'))});const configure=p.configure;p.configure=args=>{const api=configure(args);if(api){${injection}}return api;};`);
-  const args=['--require',preload,path.join(repo,'test/run.js'),'--exe='+guestExe,'--no-build','--wasm='+path.join(repo,'build/wine-assembly.wasm'),
+  const args=['--require',preload,path.join(repo,'test/run.js'),'--exe='+guestExe,'--no-build','--wasm='+wasm,
     '--clock=batch','--tick-ms-per-batch=10000','--live-present','--screen=8x8','--batch-size=1000',
     '--max-batches=5','--max-seconds=45','--quiet-api','--quiet-blocks','--perf-original='+file,
     ...(name==='bound'||nativeExit?[]:['--input='+(name==='held'?'2:keydown:65,':'')+'3:stop'])];
-  const env={...process.env};for(const key of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[key];
+  const env={...process.env,TMPDIR:root};for(const key of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[key];
   const r=cp.spawnSync(process.execPath,args,{cwd:repo,env,timeout:60000,maxBuffer:2*1024*1024});
   assert.ifError(r.error);assert.equal(r.signal,null);assert.equal(r.status,1);
   const read=p=>JSON.parse(fs.readFileSync(path.join(config.directory,p)));
@@ -61,3 +81,6 @@ function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
 }
 try{for(const name of process.argv.includes('--native-exit-only')?['guest','post-window']:['positive','guest','post-window','missing','input','signal','held','bound'])run(name);}
 finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+module.exports={makeFixturePe,makeFixtureRoot};
+if(require.main===module)main();

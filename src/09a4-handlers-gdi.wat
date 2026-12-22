@@ -3398,13 +3398,20 @@
     (local.set $lpString (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $count (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
     (local.set $lpDx (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
-    (if (local.get $lpString) (then (local.set $text (call $g2w (local.get $lpString)))))
-    (if (local.get $lpDx) (then (local.set $dx (call $g2w (local.get $lpDx)))))
+    ;; Shared authority has no linear address. Keep ordinary initial
+    ;; translations in order; the bounded gather below reads shared bytes.
+    (if (local.get $lpString) (then (local.set $text
+      (if (result i32) (call $shared_heap_address (local.get $lpString))
+        (then (i32.const 0)) (else (call $g2w (local.get $lpString)))))))
+    (if (local.get $lpDx) (then (local.set $dx
+      (if (result i32) (call $shared_heap_address (local.get $lpDx))
+        (then (i32.const 0)) (else (call $g2w (local.get $lpDx)))))))
     ;; The public rectangle is consumed only for clipping or opaque fill.
     (if (i32.and (i32.ne (local.get $arg4) (i32.const 0))
           (i32.ne (i32.and (local.get $arg3) (i32.const 6)) (i32.const 0)))
       (then (local.set $rect_len (i32.const 16))
-        (local.set $rect (call $g2w (local.get $arg4)))))
+        (local.set $rect (if (result i32) (call $shared_heap_address (local.get $arg4))
+          (then (i32.const 0)) (else (call $g2w (local.get $arg4)))))))
     (block $done
       (if (i32.and (i32.le_u (local.get $count) (i32.const 65536))
             (i32.or (i32.eqz (local.get $count)) (i32.ne (local.get $lpString) (i32.const 0))))
@@ -5079,13 +5086,20 @@
     (local.set $lpString (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $count (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
     (local.set $lpDx (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
-    (if (local.get $lpString) (then (local.set $text (call $g2w (local.get $lpString)))))
-    (if (local.get $lpDx) (then (local.set $dx (call $g2w (local.get $lpDx)))))
+    ;; Shared authority has no linear address. Keep ordinary initial
+    ;; translations in order; the bounded gather below reads shared bytes.
+    (if (local.get $lpString) (then (local.set $text
+      (if (result i32) (call $shared_heap_address (local.get $lpString))
+        (then (i32.const 0)) (else (call $g2w (local.get $lpString)))))))
+    (if (local.get $lpDx) (then (local.set $dx
+      (if (result i32) (call $shared_heap_address (local.get $lpDx))
+        (then (i32.const 0)) (else (call $g2w (local.get $lpDx)))))))
     ;; The public rectangle is consumed only for clipping or opaque fill.
     (if (i32.and (i32.ne (local.get $arg4) (i32.const 0))
           (i32.ne (i32.and (local.get $arg3) (i32.const 6)) (i32.const 0)))
       (then (local.set $rect_len (i32.const 16))
-        (local.set $rect (call $g2w (local.get $arg4)))))
+        (local.set $rect (if (result i32) (call $shared_heap_address (local.get $arg4))
+          (then (i32.const 0)) (else (call $g2w (local.get $arg4)))))))
     (block $done
       (if (i32.and (i32.le_u (local.get $count) (i32.const 65536))
             (i32.or (i32.eqz (local.get $count)) (i32.ne (local.get $lpString) (i32.const 0))))

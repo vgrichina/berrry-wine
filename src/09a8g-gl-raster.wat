@@ -3432,9 +3432,12 @@
       (else
         (global.set $rast_pa (f32.div (f32.mul (local.get $dv) (local.get $dx)) (local.get $l2)))
         (global.set $rast_pb (f32.div (f32.mul (local.get $dv) (local.get $dy)) (local.get $l2)))))
-    (global.set $rast_pc (f32.sub (local.get $va)
-      (f32.add (f32.mul (global.get $rast_pa) (f32.convert_i32_s (i32.load (local.get $sa))))
-               (f32.mul (global.get $rast_pb) (f32.convert_i32_s (i32.load offset=4 (local.get $sa))))))))
+    ;; Round the translated intercept once. Rounding each product before
+    ;; subtracting moves Q/W across exact texel boundaries under scissor
+    ;; translation (for example 1 + 5/12 becomes the upper f32 neighbour).
+    (global.set $rast_pc (f32.demote_f64 (f64.sub (f64.promote_f32 (local.get $va))
+      (f64.add (f64.mul (f64.promote_f32 (global.get $rast_pa)) (f64.convert_i32_s (i32.load (local.get $sa))))
+               (f64.mul (f64.promote_f32 (global.get $rast_pb)) (f64.convert_i32_s (i32.load offset=4 (local.get $sa)))))))))
 
   (func $gl_sw_t1_setup (param $c0 i32) (param $c1 i32) (param $c2 i32)
     (local $s0 i32) (local $s1 i32) (local $s2 i32)

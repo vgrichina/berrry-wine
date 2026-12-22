@@ -17,6 +17,10 @@ const fixedFirst=rawFirst; // Safe single byte at the initial g2w result, unchan
 const fixedLoop='(call $gl8 (i32.add (local.get $id)\n                  (i32.mul (local.get $j) (global.get $rsrc_name_char_stride))))';
 const rawLoop='(i32.load8_u (i32.add (local.get $str_wa)\n                  (i32.mul (local.get $j) (global.get $rsrc_name_char_stride))))';
 function baseline(s) {
+  s=s.replaceAll('(call $rsrc_initial_wa ','(call $g2w ').replaceAll('(call $computer_name_load32 ','(call $gl32 ');
+  s=s.replace('(if (result i32) (call $shared_heap_address (local.get $id))\n          (then (call $gl8 (local.get $id)))\n          (else (i32.load8_u (local.get $str_wa))))',rawFirst);
+  let at;while((at=s.indexOf('(call $rsrc_directory_read16 '))>=0){const f=form(s,at);s=s.slice(0,at)+'(i32.load16_u (call $g2w '+f.slice('(call $rsrc_directory_read16 '.length,-1)+'))'+s.slice(at+f.length);}
+
   for(const [a,b] of [[fixedLoop,rawLoop]]) {
     assert.equal(s.split(a).length,2,'unique repair anchor');s=s.replace(a,b);
   }
@@ -31,7 +35,7 @@ function build({original=false,probed=false,mutate=null}={}) {
   const imports=['(import "test" "match" (func $match (param i32 i32) (result i32)))'];
   if(probed) {
     imports.push('(import "test" "observe" (func $observe (param i32 i32)))');
-    proc=proc.replaceAll('(call $g2w ','(call $observe_translate ')
+    proc=proc.replaceAll('(call $computer_name_load32 ','(call $observe_dword ').replaceAll('(call $g2w ','(call $observe_translate ')
       .replaceAll('(call $gl8 ','(call $observe_byte ')
       .replaceAll('(call $gl32 ','(call $observe_dword ')
       .replaceAll('(i32.load16_u (call $observe_translate','(call $observe_word (call $observe_translate');
@@ -44,10 +48,11 @@ function build({original=false,probed=false,mutate=null}={}) {
     seams.set('$observe_raw_byte','(func $observe_raw_byte (param $wa i32) (param $ga i32) (result i32) (call $observe (i32.const 1) (local.get $ga)) (i32.load8_u (local.get $wa)))');
     seams.set('$observe_publish','(func $observe_publish (param $v i32) (call $observe (i32.const 4) (local.get $v)) (global.set $rsrc_matched_eid (local.get $v)))');
   }
-  const names=['rsrc_find_entry','r_base','gl8','gl16','gl32','g2w','g2w_slow','shared_heap_address','guest_page_translate'].map(n=>'$'+n);
+  const names=['rsrc_find_entry','r_base','gl8','gl16','gl32','g2w','g2w_slow','shared_heap_address','guest_page_translate','rsrc_initial_wa','rsrc_directory_read16','system_filetime_read16','computer_name_load32','memory_status_load32'].map(n=>'$'+n);
   let extracted;
   try {index.funcs.set('$rsrc_find_entry',proc);extracted=closure({real:names,roots:names,seams,passthrough:[]});}
   finally {index.funcs.set('$rsrc_find_entry',saved);}
+  if(probed)for(const n of ['$rsrc_initial_wa','$rsrc_directory_read16'])extracted.selected.set(n,extracted.selected.get(n).replaceAll('(call $g2w ','(call $observe_translate ').replaceAll('(i32.load16_u (local.get $wa))','(call $observe_word (local.get $wa))')); 
   const registers=fs.readFileSync(path.join(root,'src/03-registers.wat'),'utf8');
   const macro=form(registers,registers.indexOf('(defmacro (g2w-fast'));
   let wat=`${imports.join('\n')}
@@ -166,7 +171,7 @@ function run(built,cases=fixtures(),probed=false) {
 function mutations() {
   return [
     ['raw-digits',s=>s.replace(fixedLoop,rawLoop)],
-    ['missing-initial-translation',s=>s.replace('(local.set $str_wa (call $g2w (local.get $id)))','')],
+    ['missing-initial-translation',s=>s.replace('(local.set $str_wa (call $rsrc_initial_wa (local.get $id)))','')],
     ['wrong-stride',s=>s.replace('(global.get $rsrc_name_char_stride)','(i32.const 1)')],
     ['wide-load',s=>s.replace(fixedFirst,'(call $gl16 (local.get $id))')],
     ['wrong-first-byte',s=>s.replace(fixedFirst,'(call $gl8 (i32.add (local.get $id) (i32.const 1)))')],

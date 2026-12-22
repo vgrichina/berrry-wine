@@ -8114,6 +8114,382 @@
         (else (local.set $zbuf_wa (call $g2w (local.get $zbuf_guest)))))))
     (local.set $row_wa (i32.add (local.get $dib_wa) (i32.mul (local.get $y) (local.get $pitch))))
     (local.set $x (local.get $xs))
+    ;; Equal endpoint colours are immutable after the reversal above. Guard
+    ;; once; preserve all live sampling, FP, access and counter operations.
+    (if (i32.eq (local.get $c0) (local.get $c1))
+      (then
+    (block $done (loop $lp
+      (br_if $done (i32.gt_s (local.get $x) (local.get $xe)))
+      (local.set $t (f32.mul
+        (f32.convert_i32_s (i32.sub (local.get $x) (local.get $x0)))
+        (local.get $invden)))
+      (local.set $tu (f32.add (local.get $u0) (f32.mul (f32.sub (local.get $u1) (local.get $u0)) (local.get $t))))
+      (local.set $tv (f32.add (local.get $v0) (f32.mul (f32.sub (local.get $v1) (local.get $v0)) (local.get $t))))
+      (local.set $tq (f32.add (local.get $q0) (f32.mul (f32.sub (local.get $q1) (local.get $q0)) (local.get $t))))
+      (if (global.get $d3dim_sample_on) (then
+        (local.set $tu (f32.add (global.get $d3dim_sample_uc)
+          (f32.add (f32.mul (global.get $d3dim_sample_ua) (f32.convert_i32_s (local.get $x)))
+            (f32.mul (global.get $d3dim_sample_ub) (f32.convert_i32_s (local.get $y))))))
+        (local.set $tv (f32.add (global.get $d3dim_sample_vc)
+          (f32.add (f32.mul (global.get $d3dim_sample_va) (f32.convert_i32_s (local.get $x)))
+            (f32.mul (global.get $d3dim_sample_vb) (f32.convert_i32_s (local.get $y))))))
+        (local.set $tq (f32.add (global.get $d3dim_sample_qc)
+          (f32.add (f32.mul (global.get $d3dim_sample_qa) (f32.convert_i32_s (local.get $x)))
+            (f32.mul (global.get $d3dim_sample_qb) (f32.convert_i32_s (local.get $y))))))))
+      (if (global.get $rast_t0_q_on) (then
+        (local.set $tq (f32.add (global.get $rast_t0_qc)
+          (f32.add (f32.mul (global.get $rast_t0_qa) (f32.convert_i32_s (local.get $x)))
+            (f32.mul (global.get $rast_t0_qb) (f32.convert_i32_s (local.get $y))))))))
+      (if (f32.gt (f32.abs (local.get $tq)) (f32.const 0.000000000001)) (then
+        (local.set $tu (f32.div (local.get $tu) (local.get $tq)))
+        (local.set $tv (f32.div (local.get $tv) (local.get $tq)))))
+      (local.set $tz (f32.add (local.get $z0) (f32.mul (f32.sub (local.get $z1) (local.get $z0)) (local.get $t))))
+      (if (global.get $d3dim_sample_on) (then
+        (local.set $tz (f32.add (global.get $d3dim_sample_zc)
+          (f32.add (f32.mul (global.get $d3dim_sample_za) (f32.convert_i32_s (local.get $x)))
+            (f32.mul (global.get $d3dim_sample_zb) (f32.convert_i32_s (local.get $y))))))))
+      ;; A lerp between equal colours is that colour exactly, so a span with
+      ;; one vertex colour (flat or unlit geometry) needs no per-pixel lerp.
+      (local.set $diffuse (local.get $c0))
+      ;; Correct RGB placement while retaining the existing span alpha.
+      (if (global.get $d3dim_color_on) (then
+        (local.set $diffuse (i32.or
+          (i32.and (local.get $diffuse) (i32.const 0xFF000000))
+          (call $d3dim_sample_color (local.get $x) (local.get $y))))))
+      (if (global.get $d3dim_mip_on)
+        (then
+          (local.set $sample (call $d3dim_mip_sample (local.get $tex_entry)
+            (local.get $x) (local.get $y) (local.get $address_u) (local.get $address_v)
+            (local.get $tu) (local.get $tv) (local.get $key_blend)))
+          (local.set $linear (global.get $d3dim_mip_effective_linear)))
+        (else
+      (if (local.get $fast16)
+        (then
+          ;; Non-finite coordinates select texel zero, as in the general path.
+          (local.set $sx (local.get $tu))
+          (if (f32.ne (f32.mul (local.get $sx) (f32.const 0.0)) (f32.const 0.0))
+            (then (local.set $sx (f32.const 0.0))))
+          (local.set $sy (local.get $tv))
+          (if (f32.ne (f32.mul (local.get $sy) (f32.const 0.0)) (f32.const 0.0))
+            (then (local.set $sy (f32.const 0.0))))
+          (local.set $sx (f32.sub (f32.mul (local.get $sx) (local.get $twf)) (f32.const 0.5)))
+          (local.set $sy (f32.sub (f32.mul (local.get $sy) (local.get $thf)) (f32.const 0.5)))
+          (local.set $flx (f32.floor (local.get $sx)))
+          (local.set $fly (f32.floor (local.get $sy)))
+          (local.set $ix0 (i32.trunc_sat_f32_s (local.get $flx)))
+          (local.set $iy0 (i32.trunc_sat_f32_s (local.get $fly)))
+          (local.set $wx (i32.trunc_sat_f32_u
+            (f32.mul (f32.sub (local.get $sx) (local.get $flx)) (f32.const 256.0))))
+          (local.set $wy (i32.trunc_sat_f32_u
+            (f32.mul (f32.sub (local.get $sy) (local.get $fly)) (f32.const 256.0))))
+          (local.set $ix1 (i32.shl (i32.and (i32.add (local.get $ix0) (i32.const 1)) (local.get $wmask)) (i32.const 1)))
+          (local.set $ix0 (i32.shl (i32.and (local.get $ix0) (local.get $wmask)) (i32.const 1)))
+          (local.set $trow0 (i32.add (local.get $tdib)
+            (i32.mul (i32.and (local.get $iy0) (local.get $hmask)) (local.get $tpitch))))
+          (local.set $trow1 (i32.add (local.get $tdib)
+            (i32.mul (i32.and (i32.add (local.get $iy0) (i32.const 1)) (local.get $hmask)) (local.get $tpitch))))
+          ;; lanes: c00, c01, c10, c11 -- so extend_low is the c00|c01 half and
+          ;; extend_high the c10|c11 half $d3dim_bilerp pairs them as.
+          (local.set $pv
+            (i32x4.replace_lane 3
+              (i32x4.replace_lane 2
+                (i32x4.replace_lane 1
+                  (i32x4.splat (i32.load16_u (i32.add (local.get $trow0) (local.get $ix0))))
+                  (i32.load16_u (i32.add (local.get $trow1) (local.get $ix0))))
+                (i32.load16_u (i32.add (local.get $trow0) (local.get $ix1))))
+              (i32.load16_u (i32.add (local.get $trow1) (local.get $ix1)))))
+          (if (i32.eq (local.get $tfmt) (i32.const 1))
+            (then
+              ;; RGB565: the fetch path's expand5/expand6 bits, four lanes at once.
+              (local.set $cv (v128.and (local.get $pv) (i32x4.splat (i32.const 0xF800))))
+              (local.set $hv (v128.and (local.get $pv) (i32x4.splat (i32.const 0x07E0))))
+              (local.set $cv (v128.or
+                (v128.or
+                  (i32x4.shl (v128.or (i32x4.shr_u (local.get $cv) (i32.const 8))
+                                      (i32x4.shr_u (local.get $cv) (i32.const 13))) (i32.const 16))
+                  (i32x4.shl (v128.or (i32x4.shr_u (local.get $hv) (i32.const 3))
+                                      (i32x4.shr_u (local.get $hv) (i32.const 9))) (i32.const 8)))
+                (i32x4.splat (i32.const 0xFF000000)))))
+            (else
+              ;; X1R5G5B5 / A1R5G5B5.
+              (local.set $cv (v128.and (local.get $pv) (i32x4.splat (i32.const 0x7C00))))
+              (local.set $hv (v128.and (local.get $pv) (i32x4.splat (i32.const 0x03E0))))
+              (local.set $cv (v128.or
+                (v128.or
+                  (i32x4.shl (v128.or (i32x4.shr_u (local.get $cv) (i32.const 7))
+                                      (i32x4.shr_u (local.get $cv) (i32.const 12))) (i32.const 16))
+                  (i32x4.shl (v128.or (i32x4.shr_u (local.get $hv) (i32.const 2))
+                                      (i32x4.shr_u (local.get $hv) (i32.const 7))) (i32.const 8)))
+                (if (result v128) (i32.eq (local.get $tfmt) (i32.const 3))
+                  (then (v128.and (i32x4.shr_s (i32x4.shl (local.get $pv) (i32.const 16)) (i32.const 31))
+                                  (i32x4.splat (i32.const 0xFF000000))))
+                  (else (i32x4.splat (i32.const 0xFF000000))))))))
+          ;; Blue is the same five bits in both layouts.
+          (local.set $hv (v128.and (local.get $pv) (i32x4.splat (i32.const 31))))
+          (local.set $cv (v128.or (local.get $cv)
+            (v128.or (i32x4.shl (local.get $hv) (i32.const 3)) (i32x4.shr_u (local.get $hv) (i32.const 2)))))
+          ;; $d3dim_bilerp's fixed-point filter on the decoded quad.
+          (local.set $hv (i16x8.shr_u
+            (i16x8.add
+              (i16x8.mul (i16x8.extend_low_i8x16_u (local.get $cv))
+                         (i16x8.splat (i32.sub (i32.const 256) (local.get $wx))))
+              (i16x8.mul (i16x8.extend_high_i8x16_u (local.get $cv))
+                         (i16x8.splat (local.get $wx))))
+            (i32.const 8)))
+          (local.set $sample (i32x4.extract_lane 0
+            (i8x16.narrow_i16x8_u
+              (i16x8.shr_u
+                (i16x8.add
+                  (i16x8.mul (local.get $hv) (i16x8.splat (i32.sub (i32.const 256) (local.get $wy))))
+                  (i16x8.mul
+                    (i8x16.shuffle 8 9 10 11 12 13 14 15 8 9 10 11 12 13 14 15 (local.get $hv) (local.get $hv))
+                    (i16x8.splat (local.get $wy))))
+                (i32.const 8))
+              (i16x8.splat (i32.const 0))))))
+        (else
+          (local.set $sample (if (result i32) (local.get $key_blend)
+            (then (call $d3dim_texture_sample_keyed
+              (local.get $tw) (local.get $th) (local.get $tbpp) (local.get $tpitch)
+              (local.get $tdib) (local.get $tfmt) (local.get $tpal) (local.get $tpal_alpha)
+              (local.get $tu) (local.get $tv) (local.get $address_u) (local.get $address_v)
+              (local.get $linear) (i32.const 1) (local.get $sample_key)))
+            (else (call $gl_sw_sample_prepared
+            (local.get $tw) (local.get $th) (local.get $tbpp) (local.get $tpitch)
+            (local.get $tdib) (local.get $tfmt) (local.get $tpal) (local.get $tpal_alpha)
+            (local.get $tu) (local.get $tv)
+            (local.get $address_u) (local.get $address_v) (local.get $linear)
+            (global.get $gl_sw_r_border) (local.get $x) (local.get $y)))))))
+))
+      (if (local.get $observe) (then (global.set $render_obs_candidates (i32.add (global.get $render_obs_candidates) (i32.const 1)))))
+      (local.set $draw (i32.const 1))
+      ;; D3DRENDERSTATE_COLORKEYENABLE discards a matching texture sample.
+      ;; It must happen before depth testing/writes: transparent HUD texels
+      ;; neither paint their magenta key nor occlude later geometry.
+      (if (i32.and
+            (i32.and (local.get $key_active) (i32.eqz (local.get $key_blend)))
+            (if (result i32) (i32.and (local.get $key_index_mode) (i32.eqz (local.get $linear)))
+              (then (i32.eq
+                (call $d3dim_point_index
+                  (local.get $tw) (local.get $th) (local.get $tpitch) (local.get $tdib)
+                  (local.get $tu) (local.get $tv) (local.get $address_u) (local.get $address_v))
+                (local.get $key_index)))
+              (else (i32.eq
+              (i32.and (local.get $sample) (i32.const 0x00ffffff))
+              (i32.and (local.get $key_rgb) (i32.const 0x00ffffff))))))
+        (then (local.set $draw (i32.const 0))))
+      ;; Preserve the existing mixed/zero-weight policy, but RGB coincidence
+      ;; with a different palette index cannot reject an all-nonkey footprint.
+      (if (i32.and (i32.eqz (local.get $draw))
+            (i32.and (local.get $key_index_mode) (i32.ne (local.get $linear) (i32.const 0))))
+        (then
+          (if (i32.eqz (call $d3dim_filter_has_key_index
+                (local.get $tw) (local.get $th) (local.get $tpitch) (local.get $tdib)
+                (local.get $tu) (local.get $tv) (local.get $address_u) (local.get $address_v)
+                (local.get $key_index)))
+            (then (local.set $draw (i32.const 1))))))
+      ;; All four fetched opaque P8 indices keyed: reject independently of RGB.
+      ;; The general raw-key decoder is not a palette lookup; changing it would
+      ;; also change unresolved mixed/zero-weight FALSE-mode decisions.
+      (if (i32.and (local.get $draw)
+            (i32.and (i32.eqz (local.get $key_blend))
+              (i32.and (local.get $key_index_mode) (i32.ne (local.get $linear) (i32.const 0)))))
+        (then
+          (if (i32.eq (call $d3dim_filter_key_mask
+                (local.get $tw) (local.get $th) (local.get $tpitch) (local.get $tdib)
+                (local.get $tu) (local.get $tv) (local.get $address_u) (local.get $address_v)
+                (local.get $key_index)) (i32.const 15))
+            (then (local.set $draw (i32.const 0))))))
+      ;; Alpha test, like the colour key, runs before the depth test: a texel
+      ;; the test rejects must not write depth and occlude what is behind it.
+      ;; The alpha compared is the texture stage's output, not the raw texel,
+      ;; so a MODULATE stage with a translucent diffuse is tested on the value
+      ;; that would actually have been written.
+      ;; GL tests the fragment after every texture unit, so with unit 1 on
+      ;; the tested alpha is unit 1's output, not unit 0's.
+      (local.set $combined (i32.const 0))
+      (if (i32.and (local.get $draw) (i32.ne (local.get $alpha_test) (i32.const 0)))
+        (then
+          (local.set $color (call $d3dim_texture_stage_combine
+            (local.get $sample) (local.get $diffuse)
+            (local.get $colorop) (local.get $alphaop)))
+          (if (global.get $rast_t1_on)
+            (then (local.set $color (call $rast_apply_t1
+              (local.get $color) (local.get $x) (local.get $y)))))
+          (local.set $combined (i32.const 1))
+          (if (i32.eqz (call $d3dim_alpha_pass
+                (i32.shr_u (local.get $color) (i32.const 24))
+                (i32.and (local.get $alpha_test) (i32.const 0xFF))
+                (i32.and (i32.shr_u (local.get $alpha_test) (i32.const 8)) (i32.const 0xFF))))
+            (then (local.set $draw (i32.const 0))))))
+      (if (local.get $observe) (then
+        (if (i32.eqz (local.get $draw)) (then (global.set $render_obs_alpha_reject (i32.add (global.get $render_obs_alpha_reject) (i32.const 1)))))))
+      ;; Stipple removes raster fragments before ANY stencil or depth effect.
+      (if (global.get $rast_gl_stipple) (then
+        (if (i32.eqz (call $gl_stipple_pass (local.get $x) (local.get $y)))
+          (then (local.set $draw (i32.const 0))))))
+      (local.set $stencil_pass (i32.const 0))
+      (if (i32.and (local.get $draw) (i32.ne (global.get $rast_stencil_state) (i32.const 0))) (then
+        (local.set $draw (call $gl_stencil_test (local.get $x) (local.get $y)))
+        (local.set $stencil_pass (local.get $draw))))
+      (local.set $before_depth (local.get $draw))
+      (if (local.get $observe) (then
+        (if (i32.eqz (local.get $draw)) (then (global.set $render_obs_other_reject (i32.add (global.get $render_obs_other_reject) (i32.const 1)))))))
+      (if (i32.and (local.get $draw) (i32.ne (local.get $zentry) (i32.const 0)))
+        (then
+          (local.set $zptr (i32.add (local.get $zdib)
+            (i32.add (i32.mul (local.get $y) (local.get $zpitch))
+              (i32.mul (local.get $x) (i32.shr_u (local.get $zbpp) (i32.const 3))))))
+          (local.set $ztest (local.get $tz))
+          ;; Reject non-finite depth rather than mapping it to an endpoint:
+          ;; MW3 uses reversed GREATEREQUAL and ALWAYS states, so an endpoint
+          ;; substitution can pass and then corrupt the attached Z surface.
+          (if (f32.ne (local.get $ztest) (local.get $ztest))
+            (then (local.set $draw (i32.const 0)))
+            (else
+              (if (f32.lt (local.get $ztest) (f32.const 0.0)) (then (local.set $ztest (f32.const 0.0))))
+              (if (f32.gt (local.get $ztest) (f32.const 1.0)) (then (local.set $ztest (f32.const 1.0))))
+              (if (i32.eq (local.get $zbpp) (i32.const 16))
+                (then
+                  (local.set $zraw (i32.trunc_sat_f32_u (f32.mul (local.get $ztest) (f32.const 65535.0))))
+                  (if (call $d3dim_depth_compare_u
+                        (local.get $zraw) (i32.load16_u (local.get $zptr)) (local.get $zfunc))
+                    (then (if (local.get $zwrite)
+                      (then (i32.store16 (local.get $zptr) (local.get $zraw)))))
+                    (else (local.set $draw (i32.const 0)))))
+                (else
+                  (if (i32.eq (local.get $zbpp) (i32.const 32))
+                    (then
+                      (local.set $zraw (i32.trunc_sat_f32_u
+                        (f32.mul (local.get $ztest) (f32.const 4294967040.0))))
+                      (if (call $d3dim_depth_compare_u
+                            (local.get $zraw) (i32.load (local.get $zptr)) (local.get $zfunc))
+                        (then (if (local.get $zwrite)
+                          (then (i32.store (local.get $zptr) (local.get $zraw)))))
+                        (else (local.set $draw (i32.const 0)))))))))))
+        (else
+          (if (i32.and (local.get $draw) (i32.ne (local.get $zbuf_wa) (i32.const 0))) (then
+            (local.set $zptr (i32.add (local.get $zbuf_wa)
+              (i32.mul (i32.add (i32.mul (local.get $y) (local.get $sw)) (local.get $x)) (i32.const 4))))
+            (if (f32.ne (local.get $tz) (local.get $tz))
+              (then (local.set $draw (i32.const 0)))
+              (else
+                (if (call $d3dim_depth_compare_f32
+                      (local.get $tz) (f32.load (local.get $zptr)) (local.get $zfunc))
+                  (then (if (local.get $zwrite)
+                    (then (f32.store (local.get $zptr) (local.get $tz)))))
+                  (else (local.set $draw (i32.const 0))))))))))
+      (if (local.get $observe) (then
+        (if (i32.and (local.get $before_depth) (i32.eqz (local.get $draw))) (then (global.set $render_obs_depth_reject (i32.add (global.get $render_obs_depth_reject) (i32.const 1)))))))
+      (if (local.get $stencil_pass) (then
+        (call $gl_stencil_apply (call $gl_stencil_address (local.get $x) (local.get $y))
+          (i32.load (i32.add (global.get $rast_stencil_state)
+            (select (i32.const 28) (i32.const 24) (local.get $draw)))))))
+      (if (i32.and (local.get $draw) (i32.eqz (local.get $combined))) (then
+        (local.set $color (call $d3dim_texture_stage_combine
+          (local.get $sample)
+          (local.get $diffuse) (local.get $colorop) (local.get $alphaop)))
+        ;; GL texture unit 1, then GL fog, after unit 0 and before blending
+        ;; (09a8g-gl-raster).
+        (if (global.get $rast_t1_on)
+          (then (local.set $color (call $rast_apply_t1
+            (local.get $color) (local.get $x) (local.get $y)))))))
+      (if (local.get $draw) (then
+        (if (global.get $rast_fog_on)
+          (then (local.set $color (call $rast_apply_fog
+            (local.get $color) (local.get $x) (local.get $y)))))
+        (call $gl_sw_second_pixel (local.get $x) (local.get $y) (local.get $color)
+          (local.get $blend) (local.get $src_blend) (local.get $dst_blend))
+        (if (local.get $blend) (then
+          (local.set $ptr (i32.add (local.get $row_wa)
+            (i32.mul (local.get $x) (i32.div_u (local.get $bpp) (i32.const 8)))))
+          (if (i32.eq (local.get $bpp) (i32.const 32))
+            (then (local.set $dst (i32.load (local.get $ptr))))
+            (else
+              (local.set $px16 (i32.load16_u (local.get $ptr)))
+              ;; Destination factors consume the stored channel expanded by
+              ;; bit replication, including RGB565's low replicated bits.
+              (local.set $dst (call $d3dim_decode_surface_pixel_fmt
+                (local.get $rtfmt) (local.get $px16) (i32.const 16)))))
+          (local.set $color (if (result i32) (global.get $gl_sw_rgba_span)
+            (then (call $gl_sw_blend_rgba (local.get $color) (local.get $dst) (local.get $src_blend) (local.get $dst_blend)))
+            (else (if (result i32) (local.get $rtalpha)
+              (then (call $d3dim_blend_argb (local.get $color) (local.get $dst) (local.get $src_blend) (local.get $dst_blend)))
+              (else (call $d3dim_blend_rgb (local.get $color) (local.get $dst) (local.get $src_blend) (local.get $dst_blend)))))))))
+        ;; D3DANTIALIAS_SORTDEPENDENT smooths polygon boundaries against the
+        ;; colour already in the render target. Interior pixels keep the hot
+        ;; opaque path; only the two scanline edge samples need a destination
+        ;; read and blend.
+        (if (i32.and
+              (i32.ne (local.get $antialias) (i32.const 0))
+              (i32.or (i32.eq (local.get $x) (local.get $xs))
+                      (i32.eq (local.get $x) (local.get $xe))))
+          (then
+            (local.set $ptr (i32.add (local.get $row_wa)
+              (i32.mul (local.get $x) (i32.div_u (local.get $bpp) (i32.const 8)))))
+            (if (i32.eq (local.get $bpp) (i32.const 32))
+              (then (local.set $dst (i32.load (local.get $ptr))))
+              (else (if (i32.eq (local.get $bpp) (i32.const 16))
+                (then
+                  (local.set $px16 (i32.load16_u (local.get $ptr)))
+                  (local.set $dst (call $d3dim_decode_surface_pixel_fmt
+                    (local.get $rtfmt) (local.get $px16) (i32.const 16)))))))
+            (if (i32.or (i32.eq (local.get $bpp) (i32.const 32))
+                        (i32.eq (local.get $bpp) (i32.const 16)))
+              (then (local.set $color (call $d3dim_color_lerp
+                (local.get $dst) (local.get $color) (f32.const 0.5)))))))
+        (if (i32.eq (local.get $bpp) (i32.const 32)) (then
+          (local.set $ptr (i32.add (local.get $row_wa) (i32.mul (local.get $x) (i32.const 4))))
+          (if (global.get $rast_gl_logic) (then
+            (local.set $color (call $gl_logic_word (local.get $color) (i32.load (local.get $ptr))))))
+          (if (i32.ne (global.get $rast_color_mask) (i32.const -1))
+            (then (local.set $color (call $gl_color_merge (i32.load (local.get $ptr)) (local.get $color) (global.get $rast_color_mask)))))
+          (i32.store (local.get $ptr) (local.get $color))
+          (if (local.get $observe) (then (call $render_observe_store
+            (local.get $rt_entry) (local.get $dib_wa) (local.get $bpp) (local.get $pitch)
+            (local.get $x) (local.get $y) (local.get $color))))))
+        (if (i32.eq (local.get $bpp) (i32.const 16)) (then
+          (if (global.get $rast_gl_dither) (then
+            (local.set $color (call $gl_logic_dither_source (local.get $color)
+              (local.get $x) (local.get $y) (local.get $rt555)))))
+          (if (local.get $rtalpha)
+            (then (local.set $px16 (call $d3dim_encode_surface_pixel
+              (local.get $rt_entry) (local.get $color) (i32.const 16))))
+            (else
+          (if (local.get $rt555)
+            ;; X1R5G5B5 target -- a BI_RGB 16bpp DIB, which is what an
+            ;; OpenGL bitmap context renders into (SimGolf). Packing 565 into
+            ;; it moves green's top bit into red and reads back as speckle.
+            (then (local.set $px16 (i32.or (i32.or
+                (i32.and (i32.shr_u (local.get $color) (i32.const 9)) (i32.const 0x7C00))
+                (i32.and (i32.shr_u (local.get $color) (i32.const 6)) (i32.const 0x03E0)))
+                (i32.and (i32.shr_u (local.get $color) (i32.const 3)) (i32.const 0x001F)))))
+          (else
+          (if (local.get $dither)
+            (then
+              (local.set $px16 (call $d3dim_pack_rgb565
+                (local.get $color) (local.get $x) (local.get $y))))
+            (else
+              (local.set $px16 (i32.or (i32.or
+                (i32.shl (i32.and (i32.shr_u (local.get $color) (i32.const 19)) (i32.const 0x1F)) (i32.const 11))
+                (i32.shl (i32.and (i32.shr_u (local.get $color) (i32.const 10)) (i32.const 0x3F)) (i32.const 5)))
+                (i32.and (i32.shr_u (local.get $color) (i32.const 3)) (i32.const 0x1F))))))))))
+          (local.set $ptr (i32.add (local.get $row_wa) (i32.mul (local.get $x) (i32.const 2))))
+          (if (global.get $rast_gl_logic) (then
+            (local.set $px16 (call $gl_logic_word (local.get $px16) (i32.load16_u (local.get $ptr))))))
+          (if (i32.ne (global.get $rast_color_mask) (i32.const -1))
+            (then (local.set $px16 (call $gl_color_merge (i32.load16_u (local.get $ptr))
+              (local.get $px16)
+              (global.get $rast_color_mask)))))
+          (i32.store16 (local.get $ptr) (local.get $px16))
+          (if (local.get $observe) (then (call $render_observe_store
+            (local.get $rt_entry) (local.get $dib_wa) (local.get $bpp) (local.get $pitch)
+            (local.get $x) (local.get $y) (local.get $px16))))))
+        (if (i32.eq (local.get $bpp) (i32.const 8)) (then
+          (i32.store8 (i32.add (local.get $row_wa) (local.get $x)) (local.get $color))))))
+      (local.set $x (i32.add (local.get $x) (i32.const 1)))
+      (br $lp)))
+      )
+      (else
     (block $done (loop $lp
       (br_if $done (i32.gt_s (local.get $x) (local.get $xe)))
       (local.set $t (f32.mul
@@ -8485,7 +8861,9 @@
         (if (i32.eq (local.get $bpp) (i32.const 8)) (then
           (i32.store8 (i32.add (local.get $row_wa) (local.get $x)) (local.get $color))))))
       (local.set $x (i32.add (local.get $x) (i32.const 1)))
-      (br $lp))))
+      (br $lp)))
+      ))
+  )
 
   ;; Fill either a private f32 depth plane or an attached 16/32-bit DirectDraw
   ;; Z surface with `zval`, only within the viewport rectangle. The private
