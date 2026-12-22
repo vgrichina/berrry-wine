@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "app": "elasto_mania_sw",
+  "edition": "public 1.11a shareware",
+  "status": "closed: fresh capture disk guard failure before END; full P1 incomplete",
+  "acceptedEntry": false,
+  "evidenceDirectory": "scratch/runs/P1-elasto-after-capacity-20261222",
+  "report": "docs/re-notes/elasto-after-capacity-20261222.md",
+  "source": {
+    "base": "a6d191daf1d2af159ed1f1ef2b3409df6e82de35",
+    "currentPublished": "8749193cc4035b5694f1f74d92bb155de806771e",
+    "currentEquivalence": "final-current-input-equivalence.json",
+    "audit": "source-audit-complete.json",
+    "heldFourteenUnchanged": true,
+    "moduleByReference": {
+      "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "reusedByReference": true,
+      "bytes": 2950067,
+      "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+      "compilerNode": {
+        "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+        "version": "v24.18.1",
+        "bytes": 123656816,
+        "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+      },
+      "sharedDirtyModuleUsed": false,
+      "currentPublishedBase": "a6d191daf1d2af159ed1f1ef2b3409df6e82de35",
+      "donorBase": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+      "noCopy": true
+    }
+  },
+  "successfulOrdinary": {
+    "reference": "scratch/runs/P1-elasto-current-entry-20261222/ordinary3",
+    "closure": "scratch/runs/P1-elasto-current-entry-20261222/ordinary3/closed-scope.json",
+    "checkpoint": "scratch/runs/P1-elasto-current-entry-20261222/ordinary3/riding-start.wasnap",
+    "checkpointSha256": "7d51d8cf1ed7ce369f5dff84aa284c57ba68792dd46ece9bbb6a2786f0dfe7ab",
+    "authentication": "prior-evidence-authentication.json",
+    "replayed": false
+  },
+  "callers": {
+    "preparation": "prepare.cjs",
+    "recipe": "preflight.cjs",
+    "preflightOwner": "preflight-owner.cjs",
+    "captureOwner": "capture-owner.cjs",
+    "nativeOwner": "native-owner.cjs",
+    "nativeReplays": "native-replays.cjs"
+  },
+  "capture": {
+    "closed": true,
+    "tool": 81833,
+    "join": 1,
+    "receipt": "capture/production-native/receipt.json",
+    "closure": "capture/closed-scope.json",
+    "preSTEP": "capture/suite/elasto_mania_sw/original/load-proof.json",
+    "recipe": "capture/earned-recipe.json",
+    "runtime": "capture/runtime.json",
+    "config": "capture/config.json",
+    "input": "capture/input.txt",
+    "inputValidation": "input-validation.json",
+    "seedAllowed": false,
+    "originalEND": false,
+    "independentRecord": false,
+    "nativeEngines": false,
+    "projection": false,
+    "fullEntry": false,
+    "cpu": null,
+    "diskTrigger": {
+      "at": "2026-12-22T20:47:36.620Z",
+      "free": 7998083072
+    }
+  },
+  "bounds": {
+    "originalMs": 2400000,
+    "recordMs": 2400000,
+    "nativeEachMs": 300000,
+    "diskMinFreeBytes": 8000000000,
+    "diskPollMs": 250,
+    "captureRequiredFreeBytes": 8249717968,
+    "fullBatches": 200,
+    "activePresentations": 100,
+    "memoryBytes": 536870912,
+    "includeZeros": true,
+    "actualAllStates": true
+  },
+  "normalFull": {
+    "separateCoordinatorScope": true,
+    "passed": true,
+    "reference": "scratch/runs/P0-resume-locked-build-20261222/result.json",
+    "tool": 33812,
+    "join": 0,
+    "node24": true,
+    "historicalUnrunReceiptUnchanged": true
+  },
+  "recoveryRules": [
+    "Never reuse this failed scope or its capsule. Successful ordinary3 and the equivalent browser component remain distinct.",
+    "A future authorized task needs fresh names and complete current compiler/runtime/media authentication, exact source-view and ACTIVE Node preloads, all ten input edges and exact final Stop with no newline.",
+    "Four actual flocks, actual funded stage allowance, RAM/fleet admission and live8GB250ms guard remain mandatory. No manual disk recovery or floor waiver.",
+    "Keep full200/active100, all512includingzeros, all actual states/crossings/input, actual restoring-process preSTEP and independent original/record END; both exact native engines and maintained projection before full-entry or quietCPU claims.",
+    "Retain all held14 exclusions and successful-original reference pins; no source/media snapshots or old-receipt rewrites."
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "deployment": false
+}
