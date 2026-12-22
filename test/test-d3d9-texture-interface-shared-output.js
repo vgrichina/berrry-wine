@@ -110,7 +110,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
    const refs=com(texture,1);assert(refs>=2,'AddRef acquires a live reference');
    assert.equal(com(texture,2),refs-1,'Release balances exactly one AddRef');
    const stable=snapshot();
-   assert.equal(com(device,64,6,p+16),0x8876086c,'invalid stage');
+   assert.equal(com(device,64,16,p+16),0x8876086c,'invalid stage');
    assert.equal(com(device,64,3,0),0x8876086c,'null output');
    unchanged(stable,0,[]);
    console.log(label+' PASS HRESULT, live interface, literal desc, guards, ABI and span');

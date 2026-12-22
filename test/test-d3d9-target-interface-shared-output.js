@@ -107,7 +107,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
    const refs=com(surface,1);assert(refs>=2,'AddRef acquires a live reference');
    assert.equal(com(surface,2),refs-1,'Release balances exactly one AddRef');
    const stable=snapshot();
-   assert.equal(com(device,38,1,p+16),0x8876086c,'invalid target index');
+   assert.equal(com(device,38,4,p+16),0x8876086c,'invalid target index');
    assert.equal(com(device,38,0,0),0x8876086c,'null output');
    unchanged(stable,0,[]);
    console.log(label+' PASS HRESULT, live interface, literal desc, guards, ABI and span');

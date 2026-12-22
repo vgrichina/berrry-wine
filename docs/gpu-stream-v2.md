@@ -176,11 +176,12 @@ A8B8G8R8). Each executor's caps:
 | executor | flags | max_texture | max_samplers | max_aniso |
 |---|---|---|---|---|
 | null | all | 16384 | 16 | 16 |
-| software | VS_IR, STENCIL, LOGIC_OP, OCCLUSION, BORDER_LINEAR, MIRRORONCE, CLIP_PLANES, WBUFFER, COPY, DEPTH_READBACK, DS_READBACK | 2048 | 6 (the native VM's stages) | 1 |
-| webgl | STENCIL, LOGIC_OP, OCCLUSION, BORDER_LINEAR, MIRRORONCE, CLIP_PLANES (with VS_IR, 266 vertex uniform vectors and 12 varyings), WBUFFER (WebGL2, desktop GL or EXT_frag_depth) | MAX_TEXTURE_SIZE | min(8, units − 2) | 1 |
+| software | VS_IR, STENCIL, LOGIC_OP, OCCLUSION, BORDER_LINEAR, MIRRORONCE, CLIP_PLANES, WBUFFER, COPY, DEPTH_READBACK, DS_READBACK, VOLUME | 2048 | 16 | 1 |
+| webgl | STENCIL, LOGIC_OP, OCCLUSION, BORDER_LINEAR, MIRRORONCE, CLIP_PLANES (with VS_IR, 266 vertex uniform vectors and 12 varyings), WBUFFER (WebGL2, desktop GL or EXT_frag_depth), VOLUME (WebGL2 or desktop GL) | MAX_TEXTURE_SIZE | min(16, units) | 1 |
 
-The WebGL executor keeps two texture units past the samplers: the fog
-table and the logic-op destination copy. GL has no border wrap mode: a
+The WebGL executor assigns unused texture units to the fog table and the
+logic-op destination copy when needed. A draw using every hardware unit
+that also needs an auxiliary texture fails explicitly. GL has no border wrap mode: a
 point-filtered BORDER axis is a test on the coordinate, and any linear
 filtering on a BORDER sampler is done in the fragment shader from NEAREST
 texel fetches (the four taps, the min/mag choice and the mip levels), with
@@ -323,7 +324,7 @@ bit is not in its caps (all three in-tree executors refuse the rest).
 | 4 | SHADER | u32 id, u8 stage (0 vertex, 1 pixel), u32 ir_bytes, IR (the `src/09af-d3d-shader-ir.wat` encoding, ABI 1; stage 0 is core vertex IR, see "Vertex shaders") |
 | 5 | LAYOUT | u32 id, u32 n, u32 stride, n × {u8 slot, u8 type, u8 usage, u8 index, u16 offset, u16 pad}; see "Core executor contract" |
 | 6 | SAMPLER | u32 id, u8 address_u, u8 address_v (D3DTADDRESS: 1 wrap, 2 mirror, 3 clamp, 4 border, 5 mirror-once), u8 min, u8 mag (1 point, 2 linear), u8 mip (0 none, 1 point, 2 linear), u8 address_w (0 = unused), u8 max_level (D3D MAXMIPLEVEL: the most detailed level sampled), u8 max_aniso (≤ caps), f32 lod_bias, u32 border (R \| G<<8 \| B<<16 \| A<<24) |
-| 10 | TARGETS | u32 color_rt, u32 depth_ds (0 = none) |
+| 10 | TARGETS | u32 color_rt, u32 depth_ds, u32 color1, u32 color2, u32 color3 (0 = unbound for depth and secondary colors) |
 | 11 | VIEWPORT | i32 x,y,w,h; f32 zmin,zmax (0 ≤ zmin ≤ zmax ≤ 1). Inside the colour target; clips pretransformed draws (intersected with the scissor). TARGETS resets it to the whole target |
 | 12 | RASTER | fixed 96-byte block, see below |
 | 13 | BIND | u32 n, n × {u32 slot, u32 texture id (TEX2D, CUBE or RT), u32 sampler id}. Sampling the bound colour target is refused |
@@ -456,17 +457,34 @@ and the generated layouts alone (`lib/gpu-stream.js` `validateLayout`,
   count target at END, and every 255 runs, with one `readPixels` of it.
 - **Optional state (caps).** logic_op, occlusion, mirror-once,
   linear-filtered border, user clip planes, W-buffer (depth_mode 3). Without the cap the record fails as unsupported.
-- **Samplers 6 and 7: the sampler-naming pixel IR.** Core pixel IR
+- **Sixteen samplers: the sampler-naming pixel IR.** Core pixel IR
   (header flag 8) with version **0xffff0200** names its sampler: texld (66)
   is `texld dst, coord, s#` with a third operand of bank 10 (D3DSPR_SAMPLER)
-  whose index is the slot 0..7 (selector 0/2 = 2D, 3 = cube), and t0..t7 are
-  readable inputs. Its op set is the core one (mov add mad mul rcp dp3 dp4
+  whose index is the slot 0..15 (selector 0/2 = 2D, 3 = cube, 4 = volume).
+  Samplers are independent of the six native coordinate inputs.
+  Its op set is the core one (mov add mad mul rcp dp3 dp4
   min max lrp cmp def texkill texld). The canonicalizer
   (`$d3d_ps_core_copy`, 09af1) checks and copies it. The WebGL executor
-  reaches slots 0..7 through it; the software executor's native VM has six
-  stages, so its caps say 6 and it refuses a texld of s6/s7 at SHADER.
+  and software executors both reach slots 0..15 through it. The VM appends
+  sampler6..15 storage after the original register/constant/uniform prefix;
+  established offsets remain unchanged. `test-d3d9-sixteen-samplers.js
+  --webgl --browser` compares sixteen simultaneous samples, including a
+  volume at s15, on software, native GL and Chrome WebGL2.
   ps_1_x core IR (0xffff0101..0104) keeps implying the stage by the
   destination (s0..s5).
+- **Four color targets.** TARGETS binds RT0 and three optional secondary
+  targets of the same size. D3D9 requires equal bit depths; independent bit
+  depths and independent write masks are not advertised. SetRenderTarget
+  indexes 1..3 accept NULL, retain their surfaces and leave the device
+  viewport unchanged; index 0 still rejects NULL and resets the viewport.
+  The ps_2_0 lowering maps secondary colors to private core bank6 slots1..3;
+  oC0 retains the r0 output. Software applies coverage, alpha, depth and
+  stencil tests once before writing all targets. WebGL2 uses framebuffer
+  attachments, drawBuffers and explicit ESSL3 output locations; desktop GL
+  uses WEBGL_draw_buffers. Clear reaches every bound color target.
+  COLORWRITEENABLE1..3 setters trap with the state name.
+  `test-d3d9-mrt.js --webgl --browser` checks literal colors, clear, blending
+  and shared depth rejection on software and both GL routes.
 - **Readback and present.** READBACK writes A8B8G8R8 rows top-down at the
   given pitch (a depth target: D16 or D24S8 words, also top-down). GL GPS
   uses the depth forms only when a frame moves to the CPU rasterizer
@@ -516,7 +534,7 @@ shader's v0/v1 and t0..7 (an unwritten output reads zero). `fog_mode 1`
 writes oFog; fog modes 2/3, W depth, `linear 1` and z/slope bias are
 refused with a vertex shader. CONSTS stage 0 sets c0..c255. Executors with
 a vertex stage set CAP_VS_IR: the software one runs the IR in the native
-VM (oT0..5, six samplers); the WebGL one prints it to GLSL
+VM (oT0..5, sixteen samplers); the WebGL one prints it to GLSL
 (`compileCoreVS` in `lib/d3d9-shader.js`) when the context has 260 vertex
 uniform vectors, 11 varyings and 16 attributes.
 

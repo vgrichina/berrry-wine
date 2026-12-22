@@ -308,7 +308,7 @@ const OUT_PS = [[1, 0], [1, 1], [3, 0], [3, 1], [3, 2], [3, 3], [3, 4], [3, 5]];
 
   // ── software v2 ──
   const swEx = new SW.Executor({ getExports: () => e, getMemory });
-  ok((swEx.caps().flags & CONST.CAP_VS_IR) !== 0 && swEx.caps().maxSamplers === 6, 'software caps: VS IR, six samplers');
+  ok((swEx.caps().flags & CONST.CAP_VS_IR) !== 0 && swEx.caps().maxSamplers === 16, 'software caps: VS IR, sixteen samplers');
   let swExtra = {};
   const sw = runV2(swEx, 8, (x) => {
     // DRAW from VBUF/IBUF: base vertex 3 (voff = 3 * stride), start index 5
@@ -337,14 +337,14 @@ const OUT_PS = [[1, 0], [1, 1], [3, 0], [3, 1], [3, 2], [3, 3], [3, 4], [3, 5]];
   ok(diff(sw['vs20/fog'], sw['vs20/oD0']).max > 16, 'vertex fog changes the picture');
   for (const k of Object.keys(sw)) ok(covered(sw[k]) > 0, `software ${k} drew (${covered(sw[k])} pixels; first ${Array.from(sw[k].subarray(0, 16))})`);
   for (const size of [16, 32]) compare({ x: swExtra[`ibuf${size}`] }, { x: sw['arith/oD0'] }, `software DRAW ibuf${size} = DRAW_UP`, 0);
-  // Software refuses texld s6 at SHADER (caps: 6 samplers).
+  // Software refuses texld s16 at SHADER (caps: 16 samplers).
   {
     const p = makeProducer({ ringBytes: 4096, arenaBytes: 4096, memBytes: 1 << 20 });
-    const bytes = texPS(6);
+    const bytes = texPS(16);
     p.emit('SHADER', { id: 9, stage: 1, ir_bytes: bytes.length }, bytes);
     let code = 0;
     try { GS.drain([p.ring()], new SW.Executor({ getExports: () => e, getMemory })); } catch (err) { code = err.code; }
-    ok(code === GS.ERR.UNSUPPORTED || p.load('error_code') === GS.ERR.UNSUPPORTED, `software refuses texld s6 as unsupported (code ${code})`);
+    ok(code === GS.ERR.UNSUPPORTED || p.load('error_code') === GS.ERR.UNSUPPORTED, `software refuses texld s16 as unsupported (code ${code})`);
   }
 
   // ── old transport, software ──

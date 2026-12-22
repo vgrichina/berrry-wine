@@ -142,9 +142,9 @@
     ;; +25696 texture-palette directory (guest heap, lazily allocated; see
     ;; $d3d9_palette_record), +25700 current texture palette, initially
     ;; D3DCURRENTPALETTE_NONE (0xFFFF). Both survive Reset.
-    (local.set $state (call $heap_alloc (i32.const 25716)))
+    (local.set $state (call $heap_alloc (i32.const 26780)))
     (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
-    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25716))
+    (call $zero_memory (call $g2w (local.get $state)) (i32.const 26780))
     (call $gs32 (i32.add (local.get $state) (i32.const 25692)) (i32.const -1))
     (call $gs32 (i32.add (local.get $state) (i32.const 25700)) (i32.const 0xFFFF))
     (call $gs32 (i32.add (local.get $state) (i32.const 21780)) (global.get $current_thread_id))
@@ -196,7 +196,7 @@
       (i32.store offset=24 (local.get $sampler) (i32.const 1))
       (i32.store offset=40 (local.get $sampler) (i32.const 1))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $samplers (i32.lt_u (local.get $i) (i32.const 6))))
+      (br_if $samplers (i32.lt_u (local.get $i) (i32.const 16))))
     (call $gs32 (i32.add (local.get $state) (i32.const 1696)) (i32.const 0x3f800000))
     (call $gs32 (i32.add (local.get $state) (i32.const 1680))
       (call $init_com_vtable (global.get $API_ID_IDirect3DShader9_BASE) (i32.const 5)))
@@ -225,12 +225,18 @@
     (local $source i32) (local $index i32) (local $n i32) (local $mask i32) (local $value i32)
     (local $shared i32) (local $span i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
-    (local.set $limit (select (i32.const 8) (i32.const 256) (local.get $pixel)))
+    (local.set $limit (select (i32.const 32) (i32.const 256) (local.get $pixel)))
     (if (i32.gt_u (local.get $start) (local.get $limit)) (then (return)))
     (if (i32.gt_u (local.get $count) (i32.sub (local.get $limit) (local.get $start)))
       (then (return)))
     (local.set $state (call $d3d9_program_state (local.get $this)))
     (if (i32.eqz (local.get $state)) (then (return)))
+    ;; The D3D8 constant methods alias these handlers, but retain c0..c7.
+    (if (i32.ne (local.get $pixel) (i32.const 0)) (then
+      (if (i32.and (i32.ne (global.get $DX_VTBL_D3DDEV8) (i32.const 0))
+        (i32.eq (call $gl32 (local.get $this)) (global.get $DX_VTBL_D3DDEV8))) (then
+        (if (i32.or (i32.gt_u (local.get $start) (i32.const 8))
+          (i32.gt_u (local.get $count) (i32.sub (i32.const 8) (local.get $start)))) (then (return)))))))
     (if (i32.eqz (local.get $count)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (local.set $bytes (i32.mul (local.get $count) (i32.const 16)))
     ;; Validate the entire guest span before changing either data or recording masks.
@@ -247,9 +253,9 @@
       (local.set $index (i32.add (local.get $start) (local.get $n)))
       (if (local.get $pixel)
         (then
-          (local.set $offset (i32.add (i32.const 1552) (i32.mul (local.get $index) (i32.const 16))))
-          (local.set $mask (i32.add (i32.const 19056) (local.get $index)))
-          (local.set $value (i32.add (i32.const 20600) (i32.mul (local.get $index) (i32.const 16)))))
+          (local.set $offset (call $d3d9_ps_const_offset (local.get $index)))
+          (local.set $mask (select (i32.add (i32.const 19056) (local.get $index)) (i32.add (i32.const 26736) (local.get $index)) (i32.lt_u (local.get $index) (i32.const 8))))
+          (local.set $value (i32.add (select (i32.const 20600) (i32.const 26640) (i32.lt_u (local.get $index) (i32.const 8))) (i32.shl (local.get $index) (i32.const 4)))))
         (else (if (i32.lt_u (local.get $index) (i32.const 96))
           (then
             (local.set $offset (i32.add (i32.const 16) (i32.mul (local.get $index) (i32.const 16))))
@@ -1304,7 +1310,7 @@
             (call $d3d9_shader_unbind (call $gl32 (i32.add (load.field DxObject misc1 (local.get $entry))
               (call $d3d9_texture_offset (local.get $i)))))
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
-            (br_if $textures (i32.lt_u (local.get $i) (i32.const 6))))
+            (br_if $textures (i32.lt_u (local.get $i) (i32.const 16))))
           ;; All 16 stream bindings, not just the one there used to be.
           (local.set $stream (i32.const 0))
           (loop $streams

@@ -806,7 +806,8 @@
         (if (i32.eqz (local.get $e)) (then (return (i32.const 4))))
         (if (i32.or (i32.ne (i32.load offset=12 (local.get $e)) (global.get $d9g_tw))
           (i32.or (i32.ne (i32.load offset=16 (local.get $e)) (global.get $d9g_th))
-            (i32.ne (i32.load offset=20 (local.get $e)) (global.get $d9g_tfmt)))) (then (return (i32.const 4))))
+            (i32.ne (call $d3d9_color_bytes (i32.load offset=20 (local.get $e)))
+              (call $d3d9_color_bytes (global.get $d9g_tfmt))))) (then (return (i32.const 4))))
         (local.set $id (i32.load offset=8 (local.get $e)))
         (call $d9r_wrote (local.get $e))))
       (if (i32.eq (local.get $i) (i32.const 1)) (then (local.set $c1 (local.get $id))))
@@ -1454,7 +1455,7 @@
       (local.set $e (call $d9g_tex_slot (local.get $t) (local.get $i)))
       (if (i32.eq (i32.load (local.get $e)) (local.get $t)) (then (local.set $slot (local.get $e))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $probe (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
+      (br_if $probe (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 16)))))
     (if (i32.ne (local.get $slot) (i32.const -1)) (then
       (if (i32.or (i32.or (i32.ne (i32.load offset=8 (local.get $slot)) (local.get $w))
             (i32.ne (i32.load offset=12 (local.get $slot)) (local.get $hgt)))
@@ -1470,7 +1471,7 @@
         (local.set $e (call $d9g_tex_slot (local.get $t) (local.get $i)))
         (if (i32.eqz (i32.load (local.get $e))) (then (local.set $slot (local.get $e))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br_if $free (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
+        (br_if $free (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 16)))))
       ;; A full probe window evicts one of its slots in rotation (the low
       ;; bits of the id counter) -- never one an earlier stage of this draw
       ;; holds (GTA III: a car's env-map stage evicted its body texture, and
@@ -1479,7 +1480,7 @@
       (if (i32.eq (local.get $slot) (i32.const -1)) (then
         (local.set $i (global.get $d9g_next_id))
         (loop $victim
-          (local.set $slot (call $d9g_tex_slot (local.get $t) (i32.and (local.get $i) (i32.const 7))))
+          (local.set $slot (call $d9g_tex_slot (local.get $t) (i32.and (local.get $i) (i32.const 15))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br_if $victim (call $d9g_tex_pinned (i32.load offset=4 (local.get $slot)) (local.get $pinned))))
         (call $d9g_release (i32.load offset=4 (local.get $slot)))))
@@ -1560,10 +1561,10 @@
         (i32.store (local.get $e) (i32.const 0))
         (i32.store offset=4 (local.get $e) (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $slots (i32.lt_u (local.get $i) (i32.const 8)))))
+      (br_if $slots (i32.lt_u (local.get $i) (i32.const 16)))))
   (func $d9g_tex_pinned (param $id i32) (param $n i32) (result i32)
     (local $p i32)
-    (local.set $p (i32.add (call $d9g_m) (i32.const 2848)))
+    (local.set $p (i32.add (call $d9g_m) (i32.const 112192)))
     (block $no (loop $rows
       (br_if $no (i32.eqz (local.get $n)))
       (if (i32.eq (i32.load offset=4 (local.get $p)) (local.get $id)) (then (return (i32.const 1))))
@@ -1629,21 +1630,32 @@
     (i32.store offset=12 (local.get $e) (local.get $id))
     (local.get $id))
 
-  ;; Guest PS constants c0..c7 (program +1552), re-sent when they changed.
+  ;; Legacy profiles keep their eight-register packet and comparison. Only
+  ;; raw ps_2_0 needs the appended uniform bank; DEFs still override uniforms.
   (func $d9g_ps_consts
-    (local $m i32) (local $p i32)
+    (local $m i32) (local $p i32) (local $n i32) (local $shader i32) (local $bytes i32)
     (local.set $m (call $d9g_m))
-    (if (i32.and (i32.ne (i32.load offset=992 (local.get $m)) (i32.const 0))
-          (call $d3g_row_eq (i32.add (local.get $m) (i32.const 864)) (i32.add (global.get $d9g_pw) (i32.const 1552)) (i32.const 128)))
+    (local.set $n (i32.const 8))
+    (local.set $shader (i32.load offset=4 (global.get $d9g_pw)))
+    (if (local.get $shader) (then
+      (if (i32.eq (i32.load offset=24 (call $g2w (local.get $shader))) (i32.const 0xffff0200))
+        (then (local.set $n (i32.const 32))))))
+    (if (i32.and (i32.eq (i32.load offset=992 (local.get $m)) (local.get $n))
+      (i32.and (call $d3g_row_eq (i32.add (local.get $m) (i32.const 112384)) (i32.add (global.get $d9g_pw) (i32.const 1552)) (i32.const 128))
+        (if (result i32) (i32.eq (local.get $n) (i32.const 8)) (then (i32.const 1))
+          (else (call $d3g_row_eq (i32.add (local.get $m) (i32.const 112512)) (i32.add (global.get $d9g_pw) (i32.const 26396)) (i32.const 384))))))
       (then (return)))
-    (i32.store offset=992 (local.get $m) (i32.const 1))
-    (memory.copy (i32.add (local.get $m) (i32.const 864)) (i32.add (global.get $d9g_pw) (i32.const 1552)) (i32.const 128))
-    (local.set $p (call $d9g_begin (global.get $GPS_OP_CONSTS) (i32.add (size-of GpsConsts) (i32.const 128))))
+    (i32.store offset=992 (local.get $m) (local.get $n))
+    (memory.copy (i32.add (local.get $m) (i32.const 112384)) (i32.add (global.get $d9g_pw) (i32.const 1552)) (i32.const 128))
+    (if (i32.eq (local.get $n) (i32.const 32)) (then
+      (memory.copy (i32.add (local.get $m) (i32.const 112512)) (i32.add (global.get $d9g_pw) (i32.const 26396)) (i32.const 384))))
+    (local.set $bytes (i32.shl (local.get $n) (i32.const 4)))
+    (local.set $p (call $d9g_begin (global.get $GPS_OP_CONSTS) (i32.add (size-of GpsConsts) (local.get $bytes))))
     (store.field GpsConsts stage (local.get $p) (global.get $GPS_STAGE_PS))
     (store.field GpsConsts pad (local.get $p) (i32.const 0))
     (store.field GpsConsts first (local.get $p) (i32.const 0))
-    (store.field GpsConsts count (local.get $p) (i32.const 8))
-    (memory.copy (i32.add (local.get $p) (size-of GpsConsts)) (i32.add (global.get $d9g_pw) (i32.const 1552)) (i32.const 128))
+    (store.field GpsConsts count (local.get $p) (local.get $n))
+    (memory.copy (i32.add (local.get $p) (size-of GpsConsts)) (i32.add (local.get $m) (i32.const 112384)) (local.get $bytes))
     (drop (call $d9g_end (local.get $p))))
 
   ;; A stage argument that names D3DTA_SPECULAR.
@@ -1934,13 +1946,13 @@
     (local.set $m (call $d9g_m))
     (local.set $bytes (i32.mul (local.get $n) (i32.const 12)))
     (if (i32.eq (i32.load offset=768 (local.get $m)) (local.get $n))
-      (then (if (call $d3g_row_eq (i32.add (local.get $m) (i32.const 772)) (i32.add (local.get $m) (i32.const 2848)) (local.get $bytes))
+      (then (if (call $d3g_row_eq (i32.add (local.get $m) (i32.const 112000)) (i32.add (local.get $m) (i32.const 112192)) (local.get $bytes))
         (then (return)))))
     (i32.store offset=768 (local.get $m) (local.get $n))
-    (memory.copy (i32.add (local.get $m) (i32.const 772)) (i32.add (local.get $m) (i32.const 2848)) (local.get $bytes))
+    (memory.copy (i32.add (local.get $m) (i32.const 112000)) (i32.add (local.get $m) (i32.const 112192)) (local.get $bytes))
     (local.set $p (call $d9g_begin (global.get $GPS_OP_BIND) (i32.add (size-of GpsBind) (local.get $bytes))))
     (store.field GpsBind count (local.get $p) (local.get $n))
-    (memory.copy (i32.add (local.get $p) (size-of GpsBind)) (i32.add (local.get $m) (i32.const 2848)) (local.get $bytes))
+    (memory.copy (i32.add (local.get $p) (size-of GpsBind)) (i32.add (local.get $m) (i32.const 112192)) (local.get $bytes))
     (drop (call $d9g_end (local.get $p))))
 
   ;; ---- vertex / index buffers (9.5b) -----------------------------------------
@@ -4710,7 +4722,9 @@
     (local.set $fog (i32.ne (call $d9g_rs (i32.const 28)) (i32.const 0)))
     ;; Pixel stage: the guest's shader, or the fixed cascade.
     (local.set $guest_ps (i32.load offset=4 (global.get $d9g_pw)))
-    (local.set $active (if (result i32) (local.get $guest_ps) (then (i32.const 6)) (else (call $d9g_active_stages))))
+    (local.set $active (if (result i32) (local.get $guest_ps)
+      (then (select (i32.const 16) (i32.const 6)
+        (i32.eq (i32.load offset=24 (call $g2w (local.get $guest_ps))) (i32.const 0xffff0200)))) (else (call $d9g_active_stages))))
     (local.set $ntex (i32.and (i32.shr_u (local.get $fvf) (i32.const 8)) (i32.const 15)))
     (local.set $texmap (i32.const 0xffffff))
     (global.set $d9cl_proj (i32.const 0)) ;; d9cl
@@ -4723,12 +4737,15 @@
           (then (return (i32.const 7))))))
       ;; POSITIONT: a guest PS may read t_i with no texture bound: map every
       ;; stage whose set the FVF has (fixed VS output t_i = TEXCOORDINDEX set).
+      (if (i32.lt_u (local.get $i) (i32.const 6)) (then
       (local.set $set (call $d9g_tss (local.get $i) (i32.const 44)))
       (if (i32.and (i32.and (i32.eqz (local.get $vsmode)) (i32.ne (local.get $guest_ps) (i32.const 0)))
             (i32.and (i32.eqz (call $d9g_tex_ptr (local.get $i))) (i32.lt_u (local.get $set) (local.get $ntex))))
         (then (local.set $texmap (i32.and (local.get $texmap)
           (i32.xor (i32.shl (i32.xor (local.get $set) (i32.const 15)) (i32.shl (local.get $i) (i32.const 2))) (i32.const -1))))))
+      ))
       (if (call $d9g_tex_ptr (local.get $i)) (then
+        (if (i32.lt_u (local.get $i) (i32.const 6)) (then
         ;; POSITIONT: no texture transform or texgen. Fixed T&L: COUNT2..4
         ;; transforms (PROJECTED with COUNT3/4 too: $d9cl_tt) and generators
         ;; 1..3, a normal one only with NORMAL.
@@ -4772,9 +4789,10 @@
           (if (i32.eq (local.get $xproj) (i32.add (local.get $i) (i32.const 1))) (then (local.set $set (i32.const 13))))
           (local.set $texmap (i32.and (local.get $texmap)
             (i32.xor (i32.shl (i32.xor (local.get $set) (i32.const 15)) (i32.shl (local.get $i) (i32.const 2))) (i32.const -1))))))
+        ))
         (local.set $tex (call $d9g_texture (local.get $i) (local.get $nb)))
         (if (i32.lt_s (local.get $tex) (i32.const 0)) (then (return (i32.sub (i32.const 0) (local.get $tex)))))
-        (local.set $slot (i32.add (i32.add (call $d9g_m) (i32.const 2848)) (i32.mul (local.get $nb) (i32.const 12))))
+        (local.set $slot (i32.add (i32.add (call $d9g_m) (i32.const 112192)) (i32.mul (local.get $nb) (i32.const 12))))
         (i32.store (local.get $slot) (local.get $i))
         (i32.store offset=4 (local.get $slot) (local.get $tex))
         (i32.store offset=8 (local.get $slot) (call $d9g_sampler (local.get $i)

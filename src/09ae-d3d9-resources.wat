@@ -794,23 +794,33 @@
   ;; Indices0..255 are render states;256..319 are four sampler rows of16.
   ;; Begin owns one internal ref; End transfers it to a caller/device ref.
   ;; Appended stage4/5 storage preserves every established device/block offset.
+  ;; Appended pixel sampler state preserves all older device/block offsets.
   (func $d3d9_texture_offset (param $stage i32) (result i32)
-    (i32.add (select (i32.const 1700) (i32.const 21776) (i32.lt_u (local.get $stage) (i32.const 4)))
-      (i32.shl (local.get $stage) (i32.const 2))))
+    (if (result i32) (i32.ge_u (local.get $stage) (i32.const 6))
+      (then (i32.add (i32.const 25716) (i32.shl (i32.sub (local.get $stage) (i32.const 6)) (i32.const 2))))
+      (else (i32.add (select (i32.const 1700) (i32.const 21776) (i32.lt_u (local.get $stage) (i32.const 4))) (i32.shl (local.get $stage) (i32.const 2))))))
   (func $d3d9_sampler_offset (param $stage i32) (result i32)
-    (i32.add (select (i32.const 1808) (i32.const 21544) (i32.lt_u (local.get $stage) (i32.const 4)))
-      (i32.shl (local.get $stage) (i32.const 6))))
+    (if (result i32) (i32.ge_u (local.get $stage) (i32.const 6))
+      (then (i32.add (i32.const 25756) (i32.shl (i32.sub (local.get $stage) (i32.const 6)) (i32.const 6))))
+      (else (i32.add (select (i32.const 1808) (i32.const 21544) (i32.lt_u (local.get $stage) (i32.const 4))) (i32.shl (local.get $stage) (i32.const 6))))))
   (func $d3d9_block_texture_offset (param $stage i32) (result i32)
-    (i32.add (select (i32.const 1628) (i32.const 22056) (i32.lt_u (local.get $stage) (i32.const 4)))
-      (i32.shl (local.get $stage) (i32.const 2))))
+    (if (result i32) (i32.ge_u (local.get $stage) (i32.const 6))
+      (then (i32.add (i32.const 26692) (i32.shl (i32.sub (local.get $stage) (i32.const 6)) (i32.const 2))))
+      (else (i32.add (select (i32.const 1628) (i32.const 22056) (i32.lt_u (local.get $stage) (i32.const 4))) (i32.shl (local.get $stage) (i32.const 2))))))
   (func $d3d9_block_texture_mask (param $stage i32) (result i32)
-    (i32.add (select (i32.const 1624) (i32.const 22064) (i32.lt_u (local.get $stage) (i32.const 4))) (local.get $stage)))
+    (if (result i32) (i32.ge_u (local.get $stage) (i32.const 6))
+      (then (i32.add (i32.const 26732) (i32.sub (local.get $stage) (i32.const 6))))
+      (else (i32.add (select (i32.const 1624) (i32.const 22064) (i32.lt_u (local.get $stage) (i32.const 4))) (local.get $stage)))))
   (func $d3d9_block_state_mask (param $index i32) (result i32)
-    (i32.add (select (i32.const 24) (i32.const 21760) (i32.lt_u (local.get $index) (i32.const 320))) (local.get $index)))
+    (if (result i32) (i32.ge_u (local.get $index) (i32.const 352))
+      (then (i32.add (i32.const 25892) (i32.sub (local.get $index) (i32.const 352))))
+      (else (i32.add (select (i32.const 24) (i32.const 21760) (i32.lt_u (local.get $index) (i32.const 320))) (local.get $index)))))
   (func $d3d9_block_state_value (param $index i32) (result i32)
-    (i32.add (select (i32.const 344) (i32.const 20832) (i32.lt_u (local.get $index) (i32.const 320)))
-      (i32.shl (local.get $index) (i32.const 2))))
-
+    (if (result i32) (i32.ge_u (local.get $index) (i32.const 352))
+      (then (i32.add (i32.const 26052) (i32.shl (i32.sub (local.get $index) (i32.const 352)) (i32.const 2))))
+      (else (i32.add (select (i32.const 344) (i32.const 20832) (i32.lt_u (local.get $index) (i32.const 320))) (i32.shl (local.get $index) (i32.const 2))))))
+  (func $d3d9_ps_const_offset (param $index i32) (result i32)
+    (i32.add (select (i32.const 1552) (i32.const 26268) (i32.lt_u (local.get $index) (i32.const 8))) (i32.shl (local.get $index) (i32.const 4))))
   (func $d3d9_stateblock_begin (param $device i32)
     (local $state i32) (local $obj i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
@@ -844,14 +854,14 @@
     ;; +23068 VS c96..c255 byte masks[160], +23228 float values[2560].
     ;; Low VS and PS float masks/values retain their historical offsets.
     ;; +25788 user-plane byte masks[6], padding2, +25796 equations[96].
-    (local.set $obj (call $heap_alloc (i32.const 25892)))
+    (local.set $obj (call $heap_alloc (i32.const 27152)))
     (if (i32.eqz (local.get $obj)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x8007000e)) (return (i32.const 0))))
     (local.set $wa (call $g2w (local.get $obj)))
-    (call $zero_memory (local.get $wa) (i32.const 25892))
+    (call $zero_memory (local.get $wa) (i32.const 27152))
     (i32.store (local.get $wa) (local.get $vtbl))
     (i32.store offset=8 (local.get $wa) (local.get $device))
     (i32.store offset=12 (local.get $wa) (i32.const 0xd3d90003))
-    (i32.store offset=16 (local.get $wa) (i32.const 25892))
+    (i32.store offset=16 (local.get $wa) (i32.const 27152))
     (i32.store offset=20 (local.get $wa) (i32.const 1))
     (local.get $obj))
 
@@ -1008,7 +1018,7 @@
         (local.set $j (i32.add (local.get $j) (i32.const 1)))
         (br_if $sampler_fields (i32.le_u (local.get $j) (i32.const 13))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $samplers (i32.lt_u (local.get $i) (i32.const 6))))
+      (br_if $samplers (i32.lt_u (local.get $i) (i32.const 16))))
     (local.set $i (i32.const 0))
     (loop $stages
       (local.set $j (i32.const 1))
@@ -1049,6 +1059,7 @@
     (if (i32.ne (local.get $type) (i32.const 3)) (then
       (i32.store8 offset=18949 (local.get $wa) (i32.const 1))
       (memory.fill (i32.add (local.get $wa) (i32.const 19056)) (i32.const 1) (i32.const 8))
+      (memory.fill (i32.add (local.get $wa) (i32.const 26744)) (i32.const 1) (i32.const 24))
       (memory.fill (i32.add (local.get $wa) (i32.const 22396)) (i32.const 1) (i32.const 32))))
     (if (i32.eq (local.get $type) (i32.const 1)) (then
       (i32.store offset=22048 (local.get $wa) (i32.const 3))
@@ -1061,7 +1072,7 @@
       (loop $textures
         (i32.store8 (i32.add (local.get $wa) (call $d3d9_block_texture_mask (local.get $i))) (i32.const 1))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br_if $textures (i32.lt_u (local.get $i) (i32.const 6))))))
+        (br_if $textures (i32.lt_u (local.get $i) (i32.const 16))))))
     ;; Optional absent palette/vertex texture/stream-frequency state
     ;; is not fabricated. NPatch0 is immutable; this is represented-state support.
     (call $d3d9_stateblock_transfer (local.get $obj) (i32.const 0))
@@ -1372,7 +1383,7 @@
         (call $d3d9_shader_unbind (i32.load
           (i32.add (local.get $wa) (call $d3d9_block_texture_offset (local.get $stage)))))
         (local.set $stage (i32.add (local.get $stage) (i32.const 1)))
-        (br_if $textures (i32.lt_u (local.get $stage) (i32.const 6))))))
+        (br_if $textures (i32.lt_u (local.get $stage) (i32.const 16))))))
     (call $heap_free (local.get $obj)))
 
   (func $d3d9_stateblock_buffer (param $wa i32) (param $buffer i32) (param $kind i32)
@@ -1616,7 +1627,7 @@
           (i32.store (i32.add (local.get $wa) (call $d3d9_block_state_value (local.get $rs)))
             (i32.load (local.get $live)))))))
       (local.set $rs (i32.add (local.get $rs) (i32.const 1)))
-      (br_if $states (i32.lt_u (local.get $rs) (i32.const 352))))
+      (br_if $states (i32.lt_u (local.get $rs) (i32.const 512))))
     (local.set $rs (i32.const 0))
     (loop $textures
       (if (i32.load8_u (i32.add (local.get $wa) (call $d3d9_block_texture_mask (local.get $rs)))) (then
@@ -1627,7 +1638,7 @@
           (call $d3d9_stateblock_texture (local.get $wa) (local.get $rs)
             (call $gl32 (i32.add (local.get $state) (call $d3d9_texture_offset (local.get $rs)))))))))
       (local.set $rs (i32.add (local.get $rs) (i32.const 1)))
-      (br_if $textures (i32.lt_u (local.get $rs) (i32.const 6))))
+      (br_if $textures (i32.lt_u (local.get $rs) (i32.const 16))))
     (local.set $rs (i32.const 0))
     (loop $matrices
       (if (i32.load8_u offset=1644 (i32.add (local.get $wa) (local.get $rs))) (then
@@ -1663,6 +1674,15 @@
           (select (local.get $values) (local.get $live) (local.get $apply)) (i32.const 16))))
       (local.set $rs (i32.add (local.get $rs) (i32.const 1)))
       (br_if $constants (i32.lt_u (local.get $rs) (i32.const 104))))
+    (local.set $rs (i32.const 0))
+    (loop $high_pixel_constants
+      (if (i32.load8_u offset=26744 (i32.add (local.get $wa) (local.get $rs))) (then
+        (local.set $live (i32.add (call $g2w (local.get $state)) (i32.add (i32.const 26396) (i32.shl (local.get $rs) (i32.const 4)))))
+        (local.set $values (i32.add (local.get $wa) (i32.add (i32.const 26768) (i32.shl (local.get $rs) (i32.const 4)))))
+        (memory.copy (select (local.get $live) (local.get $values) (local.get $apply))
+          (select (local.get $values) (local.get $live) (local.get $apply)) (i32.const 16))))
+      (local.set $rs (i32.add (local.get $rs) (i32.const 1)))
+      (br_if $high_pixel_constants (i32.lt_u (local.get $rs) (i32.const 24))))
     (local.set $rs (i32.const 0))
     (loop $high_vertex_constants
       (if (i32.load8_u offset=23068 (i32.add (local.get $wa) (local.get $rs))) (then
@@ -2213,7 +2233,7 @@
   (func $d3d9_texture_binding (param $device i32) (param $stage i32) (param $texture i32) (param $get i32)
     (local $state i32) (local $slot i32) (local $old i32) (local $wa i32) (local $block i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
-    (if (i32.ge_u (local.get $stage) (i32.const 6)) (then (return)))
+    (if (i32.ge_u (local.get $stage) (i32.const 16)) (then (return)))
     (local.set $state (call $d3d9_program_state (local.get $device)))
     (if (i32.eqz (local.get $state)) (then (return)))
     (local.set $slot (i32.add (local.get $state) (call $d3d9_texture_offset (local.get $stage))))
@@ -2321,7 +2341,7 @@
   (func $d3d9_sampler_state (param $device i32) (param $stage i32) (param $type i32) (param $value i32) (param $get i32)
     (local $state i32) (local $slot i32) (local $block i32) (local $index i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
-    (if (i32.ge_u (local.get $stage) (i32.const 6)) (then (return)))
+    (if (i32.ge_u (local.get $stage) (i32.const 16)) (then (return)))
     (if (i32.or (i32.eqz (local.get $type)) (i32.gt_u (local.get $type) (i32.const 13))) (then (return)))
     (local.set $state (call $d3d9_program_state (local.get $device)))
     (if (i32.eqz (local.get $state)) (then (return)))

@@ -44,7 +44,9 @@
 ;; Uniform typed constants: i0..15 raw ivec4 at73760, b0..15 u32 at74016.
 ;; Typed end74080. REP state: body PC+74080, end PC+74084, remaining+74088,
 ;; LOOP aL+74092, stride+74096; return PC+74100, call active+74104; texld
-;; cache packet key+74108, four channel quads+74112; total74176.
+;; cache packet key+74108, four channel quads+74112; prefix74176.
+;; Samplers6..15 append ten1360-byte records; total87776. Earlier banks,
+;; VS constants, typed uniforms and sampler0..5 retain their exact offsets.
 ;; Mip descriptor64: ABI1,count,levelTable,format,U,V,border,min,mag,mip,
 ;; f32 bias,absolute MAXMIPLEVEL,firstResidentLevel,originalW,originalH,flags.
 ;; flags bit0=cube: six face-major level arrays, +X,-X,+Y,-Y,+Z,-Z.
@@ -77,11 +79,14 @@
 ;; PS1.4 six-stage prerequisite: preserve the entire legacy62848-byte prefix.
 ;; Stage4/5 each append legacy48 + bump32 + mip1280 bytes. Register storage,
 ;; original-coordinate snapshots and shader-depth offsets do not move.
-(func $d3d_shader_vm_context_bytes (export "d3d_shader_vm_context_bytes") (result i32) (i32.const 74176))
+(func $d3d_shader_vm_context_bytes (export "d3d_shader_vm_context_bytes") (result i32) (i32.const 87776))
 (func $d3d_shader_vm_sampler (param $ctx i32) (param $stage i32) (result i32)
   (i32.add (local.get $ctx) (select
     (i32.add (i32.const 57376) (i32.mul (local.get $stage) (i32.const 48)))
-    (i32.add (i32.const 62848) (i32.mul (i32.sub (local.get $stage) (i32.const 4)) (i32.const 1360)))
+    (select
+      (i32.add (i32.const 62848) (i32.mul (i32.sub (local.get $stage) (i32.const 4)) (i32.const 1360)))
+      (i32.add (i32.const 74176) (i32.mul (i32.sub (local.get $stage) (i32.const 6)) (i32.const 1360)))
+      (i32.lt_u (local.get $stage) (i32.const 6)))
     (i32.lt_u (local.get $stage) (i32.const 4)))))
 (func $d3d_shader_vm_bump (param $ctx i32) (param $stage i32) (result i32)
   (select (i32.add (local.get $ctx) (i32.add (i32.const 57600) (i32.shl (local.get $stage) (i32.const 5))))
@@ -482,7 +487,7 @@
             (i32.and (i32.eqz (local.get $index)) (i32.eq (i32.load offset=8 (local.get $p)) (i32.const 1))))))
           (return (i32.const 0))))
         (if (i32.and (i32.eq (local.get $op) (i32.const 66)) (i32.eq (local.get $j) (i32.const 2))) (then
-          (br_if $ok (i32.and (i32.eq (local.get $bank) (i32.const 10)) (i32.and (i32.lt_u (local.get $index) (i32.const 6)) (i32.le_u (i32.load offset=8 (local.get $p)) (i32.const 4)))))
+          (br_if $ok (i32.and (i32.eq (local.get $bank) (i32.const 10)) (i32.and (i32.lt_u (local.get $index) (i32.const 16)) (i32.le_u (i32.load offset=8 (local.get $p)) (i32.const 4)))))
           (return (i32.const 0))))
         (if (i32.gt_u (i32.load offset=8 (local.get $p)) (i32.const 255)) (then (return (i32.const 0))))
         (if (i32.gt_u (i32.load offset=12 (local.get $p))
@@ -1224,7 +1229,7 @@
 
 (func $d3d_shader_vm_bind_texture (export "d3d_shader_vm_bind_texture") (param $ctx i32) (param $stage i32) (param $desc i32) (result i32)
   (local $w i32) (local $h i32) (local $pitch i32) (local $format i32) (local $bytes i64)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16))
         (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes)))) (then (return (i32.const 0))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (i32.const 0))))
   (if (i32.eqz (local.get $desc)) (then
@@ -1263,7 +1268,7 @@
   (local $count i32) (local $table i32) (local $i i32) (local $w i32) (local $h i32)
   (local $level i32) (local $record i32) (local $old i32) (local $format i32) (local $bytes i64)
   (local $volume i32) (local $depth i32) (local $ld i32) (local $faces i32) (local $face i32) (local $firstw i32) (local $firsth i32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16))
     (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes)))) (then (return (i32.const 0))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (i32.const 0))))
   (if (i32.eqz (local.get $desc)) (then (return (call $d3d_shader_vm_bind_texture (local.get $ctx) (local.get $stage) (i32.const 0)))))
@@ -1366,7 +1371,7 @@
 (func $d3d_shader_vm_bind_projection (export "d3d_shader_vm_bind_projection")
   (param $ctx i32) (param $stage i32) (param $count i32) (result i32)
   (local $s i32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16))
     (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes)))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358))
     (i32.and (i32.ne (local.get $count) (i32.const 0))
@@ -1390,7 +1395,7 @@
 ;; reject at binding rather than being interpreted as unsigned RGBA.
 (func $d3d_shader_vm_bind_bump (export "d3d_shader_vm_bind_bump") (param $ctx i32) (param $stage i32) (param $desc i32) (result i32)
   (local $out i32) (local $i i32) (local $value f32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16))
         (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes)))) (then (return (i32.const 0))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (i32.const 0))))
   (local.set $out (call $d3d_shader_vm_bump (local.get $ctx) (local.get $stage)))
@@ -1530,7 +1535,7 @@
   (param $face i32) (result f32)
   (local $old i32) (local $mip i32) (local $first i32) (local $last i32) (local $low i32)
   (local $filter i32) (local $mode i32) (local $level i32) (local $a f32) (local $b f32) (local $fraction f32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6)) (i32.or (i32.ge_u (local.get $comp) (i32.const 4))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16)) (i32.or (i32.ge_u (local.get $comp) (i32.const 4))
     (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes))))) (then (return (f32.const nan))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (f32.const nan))))
   (if (i32.eq (i32.and (i32.reinterpret_f32 (local.get $lod)) (i32.const 0x7f800000)) (i32.const 0x7f800000)) (then (return (f32.const nan))))
@@ -1699,7 +1704,7 @@
   ;; Called four times per sampled quad, only from $d3d_shader_vm_component
   ;; under $d3d_shader_vm_run, which has already bounded and identified $ctx;
   ;; re-proving the context per lane was 3% of a textured full-screen quad.
-  (if (i32.ge_u (local.get $stage) (i32.const 6)) (then (return (f32x4.splat (f32.const nan)))))
+  (if (i32.ge_u (local.get $stage) (i32.const 16)) (then (return (f32x4.splat (f32.const nan)))))
   (if (i32.eq (i32.and (i32.reinterpret_f32 (local.get $lod)) (i32.const 0x7f800000)) (i32.const 0x7f800000)) (then (return (f32x4.splat (f32.const nan)))))
   (local.set $old (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)))
   (if (i32.eqz (i32.load (local.get $old))) (then (return (f32x4.splat (f32.const nan)))))
@@ -1888,7 +1893,7 @@
   (local $old i32) (local $mip i32) (local $first i32) (local $last i32) (local $low i32) (local $lod f32)
   (local $f i32) (local $mode i32) (local $key i32) (local $level i32) (local $fr v128) (local $blend v128) (local $k i32)
   (block $per_lane
-    (br_if $per_lane (i32.ge_u (local.get $stage) (i32.const 6)))
+    (br_if $per_lane (i32.ge_u (local.get $stage) (i32.const 16)))
     ;; Any non-finite LOD lane is refused per lane (NaN), as in _sample_lod4.
     (br_if $per_lane (i32.eqz (i32x4.all_true (v128.and
       (i32x4.ne (v128.and (local.get $lods) (i32x4.splat (i32.const 0x7f800000))) (i32x4.splat (i32.const 0x7f800000)))
@@ -3226,7 +3231,7 @@
           (if (i32.eq (local.get $op) (i32.const 51)) (then
             (br_if $bad (i32.eqz (i32.and (i32.load offset=12 (local.get $pkt)) (i32.const 128))))
             (local.set $stage (i32.load offset=28 (local.get $pkt)))
-            (br_if $bad (i32.ge_u (local.get $stage) (i32.const 6)))
+            (br_if $bad (i32.ge_u (local.get $stage) (i32.const 16)))
             (local.set $desc (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)))
             (br_if $bad (i32.eqz (i32.load (local.get $desc))))
             (if (i32.load offset=36 (local.get $desc)) (then
@@ -3507,7 +3512,7 @@
 (func $d3d_shader_vm_sample_volume_lod (export "d3d_shader_vm_sample_volume_lod")
   (param $ctx i32) (param $stage i32) (param $u f32) (param $v f32) (param $w f32) (param $lod f32) (param $comp i32) (result f32)
   (local $old i32) (local $mip i32) (local $filter i32) (local $mode i32) (local $level i32) (local $f f32) (local $a f32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6)) (i32.ge_u (local.get $comp) (i32.const 4))) (then (return (f32.const nan))))
+  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 16)) (i32.ge_u (local.get $comp) (i32.const 4))) (then (return (f32.const nan))))
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes))) (then (return (f32.const nan))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (f32.const nan))))
   (if (i32.eq (i32.and (i32.reinterpret_f32 (local.get $lod)) (i32.const 0x7f800000)) (i32.const 0x7f800000)) (then (return (f32.const nan))))

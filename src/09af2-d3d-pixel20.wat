@@ -70,11 +70,7 @@
         (select (global.get $p2_defs0) (global.get $p2_defs1) (i32.lt_u (local.get $index) (i32.const 16)))
         (i64.extend_i32_u (i32.shl (i32.and (local.get $index) (i32.const 15)) (i32.const 2))))) (i32.const 15))) (br $valid)))
     (if (i32.and (i32.eq (local.get $bank) (i32.const 2)) (i32.lt_u (local.get $index) (i32.const 30))) (then
-      ;; The device exposes eight writable pixel constants. Higher constants
-      ;; must be local DEFs; accepting an unset uniform would render as zero.
-      (if (i32.and (i32.ge_u (local.get $index) (i32.const 8))
-        (i32.eqz (i32.and (global.get $p2_c) (i32.shl (i32.const 1) (local.get $index)))))
-        (then (return (i32.const -1))))
+      ;; Uniform c0..c29; c30/c31 remain private lowering registers.
       (return (call $cn_s (local.get $bank) (local.get $index) (local.get $swz) (local.get $mod)))))
     (if (i32.and (i32.eq (local.get $bank) (i32.const 1)) (i32.lt_u (local.get $index) (i32.const 2))) (then
       (local.set $defined (i32.and (i32.shr_u (global.get $p2_v) (i32.shl (local.get $index) (i32.const 2))) (i32.const 15))) (br $valid)))
@@ -92,7 +88,7 @@
 (func $d3d_ir_scan_ps20 (param $ptr i32) (param $count i32) (param $out i32) (result i32)
   (local $at i32) (local $token i32) (local $op i32) (local $len i32) (local $r i32)
   (local $dtoken i32) (local $bank i32) (local $index i32) (local $mask i32) (local $sat i32)
-  (local $types i32) (local $type i32) (local $outputs i32) (local $j i32) (local $arg i32) (local $needed i32)
+  (local $types i64) (local $type i32) (local $outputs i32) (local $j i32) (local $arg i32) (local $needed i32)
   (local $d i32) (local $a i32) (local $b i32) (local $c i32) (local $s i32) (local $bits i64)
   (global.set $p2_out (local.get $out)) (global.set $p2_n (i32.const 0)) (global.set $p2_at (i32.const 1))
   (global.set $p2_defs0 (i64.const 0)) (global.set $p2_defs1 (i64.const 0))
@@ -134,9 +130,9 @@
           (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
         (if (i32.eq (local.get $bank) (i32.const 10)) (then
           (local.set $type (i32.and (i32.shr_u (local.get $arg) (i32.const 27)) (i32.const 15)))
-          (if (i32.or (i32.ge_u (local.get $index) (i32.const 6)) (i32.or (i32.lt_u (local.get $type) (i32.const 2)) (i32.gt_u (local.get $type) (i32.const 4)))) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
-          (if (i32.and (local.get $types) (i32.shl (i32.const 15) (i32.shl (local.get $index) (i32.const 2)))) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
-          (local.set $types (i32.or (local.get $types) (i32.shl (local.get $type) (i32.shl (local.get $index) (i32.const 2))))))
+          (if (i32.or (i32.ge_u (local.get $index) (i32.const 16)) (i32.or (i32.lt_u (local.get $type) (i32.const 2)) (i32.gt_u (local.get $type) (i32.const 4)))) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
+          (if (i64.ne (i64.and (local.get $types) (i64.shl (i64.const 15) (i64.extend_i32_u (i32.shl (local.get $index) (i32.const 2))))) (i64.const 0)) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
+          (local.set $types (i64.or (local.get $types) (i64.shl (i64.extend_i32_u (local.get $type)) (i64.extend_i32_u (i32.shl (local.get $index) (i32.const 2)))))))
         (else
           (if (i32.eqz (local.get $mask)) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at)))))
           (if (i32.and (i32.eq (local.get $bank) (i32.const 1)) (i32.lt_u (local.get $index) (i32.const 2))) (then
@@ -176,6 +172,7 @@
         (i32.or (i32.eqz (local.get $mask)) (i32.or (i32.gt_u (local.get $sat) (i32.const 1)) (i32.ne (i32.and (local.get $dtoken) (i32.const 0x0f00e000)) (i32.const 0))))) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
       (if (i32.eq (local.get $bank) (i32.const 8)) (then
         (if (i32.ge_u (local.get $index) (i32.const 4)) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
+        (local.set $outputs (i32.or (local.get $outputs) (local.get $mask)))
         (if (i32.eqz (local.get $index))
           (then
             (local.set $outputs (i32.or (local.get $outputs) (local.get $mask)))
@@ -194,15 +191,15 @@
         (if (i32.eq (local.get $op) (i32.const 66)) (then
           (if (i32.eq (local.get $j) (i32.const 2)) (then
             (local.set $type (i32.and (local.get $arg) (i32.const 2047)))
-            (if (i32.or (i32.ne (call $d3d_ir_bank (local.get $arg)) (i32.const 10)) (i32.ge_u (local.get $type) (i32.const 6))) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
+            (if (i32.or (i32.ne (call $d3d_ir_bank (local.get $arg)) (i32.const 10)) (i32.ge_u (local.get $type) (i32.const 16))) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
             (if (i32.ne (local.get $arg) (i32.or (i32.const 0xa0e40800) (local.get $type)))
               (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
-            (local.set $s (call $cn_s (i32.const 10) (local.get $type) (i32.and (i32.shr_u (local.get $types) (i32.shl (local.get $type) (i32.const 2))) (i32.const 15)) (i32.const 0)))
+            (local.set $s (call $cn_s (i32.const 10) (local.get $type) (i32.and (i32.wrap_i64 (i64.shr_u (local.get $types) (i64.extend_i32_u (i32.shl (local.get $type) (i32.const 2))))) (i32.const 15)) (i32.const 0)))
             (if (i32.eqz (i32.and (local.get $s) (i32.const 15))) (then (return (call $d3d_ir_fail (i32.const 13) (local.get $at))))))
           (else
             (local.set $type (i32.and (i32.load (i32.add (local.get $ptr) (i32.shl (i32.add (local.get $at) (i32.const 3)) (i32.const 2)))) (i32.const 2047)))
-            (if (i32.ge_u (local.get $type) (i32.const 6)) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
-            (local.set $needed (select (i32.const 3) (i32.const 7) (i32.eq (i32.and (i32.shr_u (local.get $types) (i32.shl (local.get $type) (i32.const 2))) (i32.const 15)) (i32.const 2))))
+            (if (i32.ge_u (local.get $type) (i32.const 16)) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))
+            (local.set $needed (select (i32.const 3) (i32.const 7) (i32.eq (i32.and (i32.wrap_i64 (i64.shr_u (local.get $types) (i64.extend_i32_u (i32.shl (local.get $type) (i32.const 2))))) (i32.const 15)) (i32.const 2))))
             (local.set $s (call $p2_source (local.get $arg) (local.get $needed))))))
         (else (local.set $s (call $p2_source (local.get $arg) (local.get $needed)))))
         (if (i32.eq (local.get $s) (i32.const -1)) (then (return (call $d3d_ir_fail (i32.const 6) (local.get $at)))))

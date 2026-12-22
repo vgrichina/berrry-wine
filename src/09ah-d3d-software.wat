@@ -294,7 +294,7 @@
     (then (if (i32.eqz (call $d3d_shader_vm_range (i32.load offset=44 (local.get $desc)) (i32.shl (local.get $count) (i32.const 1)))) (then (return (i32.const 0)))))
     (else (if (i32.ne (local.get $n) (local.get $count)) (then (return (i32.const 0))))))
   (if (i32.or (i32.gt_u (i32.load offset=64 (local.get $desc)) (i32.const 256))
-    (i32.gt_u (i32.load offset=72 (local.get $desc)) (i32.const 8))) (then (return (i32.const 0))))
+    (i32.gt_u (i32.load offset=72 (local.get $desc)) (i32.const 32))) (then (return (i32.const 0))))
   (if (i32.load offset=64 (local.get $desc)) (then
     (if (i32.eqz (call $d3d_shader_vm_range (i32.load offset=60 (local.get $desc)) (i32.shl (i32.load offset=64 (local.get $desc)) (i32.const 4)))) (then (return (i32.const 0))))))
   (if (i32.load offset=72 (local.get $desc)) (then
@@ -2252,9 +2252,22 @@
 
 ;; Caller-owned, draw-retained MRT descriptor: three {pixels,pitch} pairs.
 (func (export "d3d_software_bind_mrt") (param $ctx i32) (param $desc i32) (result i32)
+  (local $i i32) (local $entry i32) (local $pixels i32) (local $pitch i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 304))) (then (return (i32.const 0))))
+  (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))
+    (i32.or (i32.load offset=128 (local.get $ctx)) (i32.load offset=192 (local.get $ctx)))) (then (return (i32.const 0))))
   (if (local.get $desc) (then
-    (if (i32.eqz (call $d3d_shader_vm_range (local.get $desc) (i32.const 24))) (then (return (i32.const 0))))))
+    (if (i32.eqz (call $d3d_shader_vm_range (local.get $desc) (i32.const 24))) (then (return (i32.const 0))))
+    (loop $validate
+      (local.set $entry (i32.add (local.get $desc) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $pixels (i32.load (local.get $entry)))
+      (local.set $pitch (i32.load offset=4 (local.get $entry)))
+      (if (local.get $pixels) (then
+        (if (i32.or (i32.lt_u (local.get $pitch) (i32.shl (i32.load offset=8 (local.get $ctx)) (i32.const 2)))
+          (i32.gt_u (local.get $pitch) (i32.const 8192))) (then (return (i32.const 0))))
+        (if (i32.eqz (call $d3d_shader_vm_range (local.get $pixels) (i32.mul (local.get $pitch) (i32.load offset=12 (local.get $ctx))))) (then (return (i32.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $validate (i32.lt_u (local.get $i) (i32.const 3))))))
   (i32.store offset=288 (local.get $ctx) (local.get $desc)) (i32.const 1))
 (func $d3d_software_write_mrt (param $ctx i32) (param $x i32) (param $y i32) (param $lane i32)
   (local $i i32) (local $entry i32) (local $dst i32) (local $src i32) (local $value i32) (local $j i32) (local $offset i32)

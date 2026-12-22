@@ -85,7 +85,7 @@ const {bootRenderHarness}=require('./render-helper');
   assert.strictEqual(refs(i1),1);assert.strictEqual(refs(v2),1);
   assert.strictEqual(e.SetIndices(d,0),0);assert.strictEqual(e.SetStreamSource(d,0,0,0,0),0);
   for(const b of buffers){assert.strictEqual(refs(b),0);assert.strictEqual(e.releaseTexture(b),0);}
-  for(const stage of[4,5]){
+  for(const stage of[4,5,6,15]){
     const sampler=type=>{assert.strictEqual(e.GetSamplerState(d,stage,type,out),0);return read(out);};
     assert.strictEqual(sampler(1),1);assert.strictEqual(sampler(5),1);
     assert.strictEqual(e.texture(d,out),0);const texture=read(out);
@@ -108,8 +108,8 @@ const {bootRenderHarness}=require('./render-helper');
     assert.strictEqual(e.Release(block),0);assert.strictEqual(refs(texture),0);
     assert.strictEqual(e.releaseTexture(texture),0);
   }
-  assert.strictEqual(e.SetTexture(d,6,0)>>>0,invalid);
-  assert.strictEqual(e.SetSamplerState(d,6,1,1)>>>0,invalid);
+  assert.strictEqual(e.SetTexture(d,16,0)>>>0,invalid);
+  assert.strictEqual(e.SetSamplerState(d,16,1,1)>>>0,invalid);
   const state=id=>{assert.strictEqual(e.GetRenderState(d,id,out),0);return read(out);};
   const tss=(stage,type)=>{assert.strictEqual(e.GetTextureStageState(d,stage,type,out),0);return read(out);};
   for(let stage=0;stage<8;stage++) {

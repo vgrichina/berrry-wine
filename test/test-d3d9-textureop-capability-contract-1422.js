@@ -100,7 +100,7 @@ async function main() {
     for(const [offset,value] of [[0,1],[20,0x80000001],[28,0x80000],[32,0x900],[40,255],[44,0x7ff],[48,0x3ff],
       [60,0xe147],[64,0x03030300],[72,0x03030300],[76,0x17],[80,0x17],[88,2048],[92,2048],[96,256],[100,2048],[104,2048],[108,1],
       [112,0x501502f9],[148,6],[152,4],[168,4],[172,21],[176,0x3f800000],[180,0x100000],
-      [184,0xffffff],[188,16],[192,255],[196,0xfffe0101],[200,96],[204,0xffff0104],[208,0x41000000],[232,1],[240,1]])
+      [184,0xffffff],[188,16],[192,255],[196,0xfffe0101],[200,96],[204,0xffff0104],[208,0x41000000],[232,1],[240,4]])
       expected.writeUInt32LE(value,offset);
     // Concurrent, separately owned AlphaCmpCaps repair may be absent or ready.
     assert([0,255].includes(result.readUInt32LE(52)),'only known alpha delta');

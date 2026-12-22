@@ -113,6 +113,21 @@ async function main() {
     target=r(guarded(4,p=>ok(device,28,5,3,21,0,0,0,p,0)));assert(target);
     assert.equal(new DataView(deviceCaps.buffer,deviceCaps.byteOffset).getUint32(240,true),4,'four simultaneous RTs');
     const out=alloc(4);
+    for(let stage=6;stage<16;stage++) {
+      ok(device,69,stage,6,2);
+      ok(device,68,stage,6,out);assert.equal(r(out),2,'upper sampler state roundtrip');
+      ok(device,65,stage,0);ok(device,64,stage,out);assert.equal(r(out),0,'upper texture NULL roundtrip');
+    }
+    const constants=alloc(32),constantRead=alloc(32);
+    const constantWords=[0x3f000000,0x3f800000,0,0x3e800000,0x3f800000,0,0x3f000000,0];
+    constantWords.forEach((v,i)=>w(constants+4*i,v));
+    ok(device,109,8,constants,2);ok(device,110,8,constantRead,2);
+    assert.deepEqual(bytes(constantRead,32),bytes(constants,32),'upper uniform constants roundtrip');
+    ok(device,59,1,out);const block=r(out);assert(block);
+    ok(device,69,15,6,1);w(constants,0);ok(device,109,8,constants,2);
+    ok(block,5);ok(device,68,15,6,out);assert.equal(r(out),2,'upper sampler restored by state block');
+    ok(device,110,8,constantRead,2);assert.equal(r(constantRead),constantWords[0],'upper constants restored by state block');
+    com(block,2);
     for(let index=1;index<4;index++) {
       ok(device,37,index,target);
       const returned=r(guarded(4,p=>ok(device,38,index,p)));

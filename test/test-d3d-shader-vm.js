@@ -707,7 +707,7 @@ const { bootRenderHarness } = require('./render-helper');
   }
   for(const mode of [0,1,2]) {
     const program=bytecode(texTokens),ctx=e.d3d_shader_vm_context(program,5),m=mipFixture(ctx,{mode});
-    assert.strictEqual(e.d3d_shader_vm_context_bytes(),74176);
+    assert.strictEqual(e.d3d_shader_vm_context_bytes(),87776);
     for(const lod of [-10,0,.25,.5,1,1.5,2,99]) {
       const clamped=Math.min(2,Math.max(0,lod));
       const level=mode===0?0:mode===1?Math.floor(clamped+.5):Math.floor(clamped);
@@ -784,9 +784,9 @@ const { bootRenderHarness } = require('./render-helper');
       }
     }
     assert.deepStrictEqual(new Uint8Array(mem.buffer,ctx,62848),legacyPrefix,'new stages cannot overwrite legacy samplers, depth or registers');
-    assert.strictEqual(e.d3d_shader_vm_bind_texture_mips(ctx,6,m.desc),0);
-    assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,6,0),0);
-    assert(Number.isNaN(e.d3d_shader_vm_sample_lod(ctx,6,.5,.5,0,0)));
+    assert.strictEqual(e.d3d_shader_vm_bind_texture_mips(ctx,16,m.desc),0);
+    assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,16,0),0);
+    assert(Number.isNaN(e.d3d_shader_vm_sample_lod(ctx,16,.5,.5,0,0)));
     assert.strictEqual(e.d3d_shader_vm_bind_texture(ctx,4,0),1);
     assert(Number.isNaN(e.d3d_shader_vm_sample_lod(ctx,4,.5,.5,0,0)));
     near([0,1,2,3].map(c=>e.d3d_shader_vm_sample_lod(ctx,5,.5,.5,1,c)),colors[1],'unbinding4 preserves5');
@@ -994,7 +994,7 @@ const { bootRenderHarness } = require('./render-helper');
       const values=valid.slice();values[field]=value;u32.set(values,descriptor/4);
       assert.strictEqual(e.d3d_shader_vm_bind_texture(ctx,0,descriptor),0,`invalid descriptor field ${field}`);
     }
-    assert.strictEqual(e.d3d_shader_vm_bind_texture(ctx,6,descriptor),0);
+    assert.strictEqual(e.d3d_shader_vm_bind_texture(ctx,16,descriptor),0);
     assert.strictEqual(e.d3d_shader_vm_bind_texture(ctx,0,0xfffffffc),0);
     e.d3d_shader_vm_free(descriptor);e.d3d_shader_vm_free(pixels);e.d3d_shader_vm_free(ctx);e.d3d_shader_vm_free(program);cases++;
   }
@@ -1104,7 +1104,7 @@ const { bootRenderHarness } = require('./render-helper');
     assert.strictEqual(e.d3d_shader_vm_run(ctx,3),0,'resume uses copied destination-stage state');
     const expected=colors.map((color,i)=>color.map(v=>v*(opcode===68?i/6+.25:1)));
     near(register(ctx,0),rgbaLanes(expected),`signed TEXBEM${opcode===68?'L':''} filter${filter}`);
-    assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,6,0),0);
+    assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,16,0),0);
     assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,1,0xfffffffc),0);
     assert.strictEqual(e.d3d_shader_vm_bind_bump(ctx,1,0),1);
     [signed,pixels,ctx,program].forEach(p=>e.d3d_shader_vm_free(p));cases++;

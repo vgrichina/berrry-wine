@@ -24,6 +24,10 @@ const ROOT = path.join(__dirname, '..');
 const RUN = path.join(__dirname, 'run.js');
 const BIN = path.join(__dirname, 'binaries', 'dx-sdk', 'bin');
 const WASM = path.join(ROOT, 'build', 'wine-assembly.wasm');
+// Keep the fixed-work pixel oracle on contended hosts; only the host deadline
+// changes. CI retains the historical 90-second limit for each SDK sample.
+const maxSeconds = Number(process.env.WINE_D3DIM_SDK_SECONDS || 90);
+assert(Number.isInteger(maxSeconds) && maxSeconds >= 90 && maxSeconds <= 600, 'bounded SDK host deadline');
 
 if (!fs.existsSync(path.join(BIN, 'tunnel.exe')) || !fs.existsSync(WASM)) {
   console.log('SKIP: DX SDK samples or built WASM are unavailable');
@@ -41,8 +45,8 @@ function capture(app, batches, frames = [batches - 10]) {
   const pngPath = n => path.join(outDir, `${app}-${n}.png`);
   const result = spawnSync('node', [
     RUN, `--app=${app}`, '--no-build', '--no-close', '--quiet-api', '--quiet-blocks',
-    `--max-batches=${batches}`, '--max-seconds=90', `--input=${frames.map(n => `${n}:png:${pngPath(n)}`).join(',')}`,
-  ], { cwd: ROOT, encoding: 'utf8', timeout: 120000, maxBuffer: 32 * 1024 * 1024 });
+    `--max-batches=${batches}`, `--max-seconds=${maxSeconds}`, `--input=${frames.map(n => `${n}:png:${pngPath(n)}`).join(',')}`,
+  ], { cwd: ROOT, encoding: 'utf8', timeout: (maxSeconds + 30) * 1000, maxBuffer: 32 * 1024 * 1024 });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   if (result.error) throw result.error;
   assert.strictEqual(result.status, 0, `${app} exited ${result.status}\n${output.slice(-3000)}`);

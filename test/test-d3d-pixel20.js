@@ -39,11 +39,11 @@ const bits=n=>new Uint32Array(new Float32Array([n]).buffer)[0];
  assert.strictEqual(e.d3d_shader_vm_run(vc,4096),0);
  for(let c=0;c<4;c++)for(let lane=0;lane<4;lane++)assert.strictEqual(f32[(vc+32)/4+c*4+lane],[1,0,1,1][c]);
  for(const bad of [code.slice(0,-1),[0xffff0200,...ins(1,dst(8),src(0)),65535],
-   [0xffff0200,...ins(1,dst(8,1),src(2)),65535],
-   [0xffff0200,...ins(1,dst(8),src(2,8)),65535],
    [0xffff0200,...ins(1,dst(0,30),src(2)),...ins(1,dst(8),src(2)),65535],
    [0xffff0200,...ins(27,src(2)),65535]])assert.strictEqual(compile(bad),0,'unsupported/malformed ps_2_0 must fail');
  assert.ok(compile([0xffff0200,...def(8,[1,0,0,1]),...ins(1,dst(8),src(2,8)),65535]),'local high constant');
+ assert.ok(compile([0xffff0200,...ins(1,dst(8),src(2,8)),65535]),'uniform high constant');
+ assert.ok(compile([0xffff0200,...ins(1,dst(8,3),src(2)),65535]),'shader may write a secondary color output alone');
  const nativeVolume=IR.read(mem.buffer,vi).nativeBytes;
  const {Executor}=require('../lib/gpu-stream-software');
  require('./d3d9-volume-scenario')(new Executor({getExports:()=>e,getMemory:()=>mem.buffer}),null,nativeVolume);

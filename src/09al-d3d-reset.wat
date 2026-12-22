@@ -173,7 +173,7 @@
   (call $d3d9_shader_unbind (i32.load offset=8 (local.get $old)))
   (loop $textures
     (call $d3d9_shader_unbind (i32.load (i32.add (local.get $old) (call $d3d9_texture_offset (local.get $i)))))
-    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $textures (i32.lt_u (local.get $i) (i32.const 6))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $textures (i32.lt_u (local.get $i) (i32.const 16))))
   (call $d3d9_shader_unbind (i32.load offset=1720 (local.get $old))) (call $d3d9_shader_unbind (i32.load offset=1732 (local.get $old)))
   (call $d3d9_depth_unbind (i32.load offset=21752 (local.get $old))) (call $d3d9_depth_unbind (i32.load offset=21756 (local.get $old)))
   (call $d3d9_lights_free (i32.load offset=21996 (local.get $old)))
