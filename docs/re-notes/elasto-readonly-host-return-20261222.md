@@ -95,10 +95,16 @@ instantiation without wrapping the returned query. `test/run.js` hands native
 instantiation the exact factory-created function. A tiny authored PE calls
 Sleep, public GetKeyState for a mouse key, then ExitProcess(0). Its fresh
 snapshot validates the full memory domain, all actual mutable globals and
-the complete current canonical host schema. The final tested build
-has 5,181 mutable globals, one actual instance and 21 parts; the test derives
+the complete current canonical host schema. The build before the required
+publication pull has 5,181 mutable globals, one actual instance and 21 parts; the test derives
 the lists from the current module and registry rather than hardcoding counts.
-No original game is launched by this fixture.
+The strict pull merged upstream window/API changes. A second normal full
+build and fresh native CLI fixture pass on that merged tree with 5,182 mutable
+globals and the same 512-MiB, one-instance, 21-part domain. All owned code and
+all fourteen held files retain their tested bytes. Both module identities and
+the unchanged held-source patch are retained: these are shared-working-tree
+builds, not pristine published-module game acceptance. No original game is
+launched by this fixture.
 
 Existing observer metadata/cost/scan, atomic-load, readonly recorder,
 readonly consumer, empty MIDI, compressed consumer, native-observer-state,
