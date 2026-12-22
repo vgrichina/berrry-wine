@@ -2,44 +2,147 @@
   "schemaVersion": 1,
   "kind": "game-preparation",
   "app": "caesar3_demo",
-  "commit": "7109b8bfd921ba027f26783e520b0965043436dc",
-  "status": "ordinary-aborted-task-control-eval-error",
-  "evidenceDirectory": "scratch/runs/P1-caesar3-headroom-city-20261222",
+  "status": "occupied-staffed-city-audio-original-quit-passed-fixed-work-storage-blocked",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-metrics-preflight-city-20261222",
   "snapshot": null,
   "acceptedFixedWorkEntry": false,
+  "diagnosticPreflight": {
+    "passed": true,
+    "bindingCount": 9,
+    "oldReferenceErrorReproduced": true,
+    "correctedExpressionSha256": "0cccabc6a2a2c2c7de870a53e11bca7df12e41e6168ed9104b4f7b330662b62a",
+    "omittedField": "lastPublishedGuestMs",
+    "replacementClockField": null,
+    "productionEvaluatorChanged": false,
+    "gameProvenance": false
+  },
   "ordinary": {
     "gameSpawns": 1,
-    "lastBatch": 3300,
-    "occupiedStaffedCity": false,
-    "originalAudioCapture": false,
-    "normalGuestQuit": false,
-    "controllerPass": false,
-    "scopeClosed": true,
-    "retried": false
+    "guestPid": 2551254,
+    "occupiedStaffedCity": true,
+    "batch": 13360,
+    "population": 33,
+    "occupiedHouses": 5,
+    "houseResidents": [
+      7,
+      7,
+      7,
+      7,
+      5
+    ],
+    "well": true,
+    "prefectureStaff": 6,
+    "engineerStaff": 5,
+    "intactRoadCells": 10,
+    "speed": 90,
+    "scrollSpeed": 70,
+    "paused": false,
+    "inputReleasedAtCity": true,
+    "originalAudioCapture": true,
+    "independentNonzeroDecode": true,
+    "normalGuestQuit": true,
+    "originalExitMarker": "[Exit] code=0",
+    "originalExitBatch": 13803,
+    "nativeExit": 0,
+    "controllerExit": 0,
+    "joinedPass": true,
+    "outerToolStatus": 143,
+    "outerToolCause": "unknown; complete inner terminal receipts retained"
   },
-  "limitations": [
-    "Task-owned read-only metrics expression referenced batchClock, unavailable in the maintained evaluator; ctl-37 failed and bounded-control requested SIGTERM. No shared repository defect established.",
-    "Only fresh title/menu/name entry/Assignment1/emptycity were reached. Actual native game process exit0 after harness SIGTERM does not establish guest normalQuit.",
-    "Canonical compiler188 reads/runtime369/originalmedia114/canonical21 PASS; resource admission PASS and no live floor trigger.",
-    "No fresh snapshot, cohort or full200/full512 production was admitted. All participating-presentation/preSTEP/original+independent record/END/crossings/exact replay/entry gates remain required and unproven.",
-    "No current performance, physical audio, FPS or release-readiness claim."
-  ],
   "previousPreparation": {
     "schemaVersion": 1,
     "kind": "game-preparation",
     "app": "caesar3_demo",
-    "commit": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
-    "status": "ordinary-not-started-storage-admission-failed",
-    "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+    "commit": "7109b8bfd921ba027f26783e520b0965043436dc",
+    "status": "ordinary-aborted-task-control-eval-error",
+    "evidenceDirectory": "scratch/runs/P1-caesar3-headroom-city-20261222",
     "snapshot": null,
     "acceptedFixedWorkEntry": false,
+    "ordinary": {
+      "gameSpawns": 1,
+      "lastBatch": 3300,
+      "occupiedStaffedCity": false,
+      "originalAudioCapture": false,
+      "normalGuestQuit": false,
+      "controllerPass": false,
+      "scopeClosed": true,
+      "retried": false
+    },
     "limitations": [
-      "Fresh staffed city, original PCM, input, normal guest Quit and earned current-source snapshot are UNRUN.",
-      "At 2026-12-22T05:56:16.383Z, free8225345536B was below unchanged owner8000000000B floor plus ordinary268435456B allowance by43089920B; RAM passed. Zero game spawns.",
-      "Current published runtime369 files, original media114 files, locked PNG integrity and prior canonical compiler188 reads pass read-only preparation checks.",
-      "No old snapshot loaded; no new window or cohort frozen; actual snapshot/capture sizes unknown.",
-      "Full200/full512/source/preSTEP/original/independent record/END/exact native replay and unchanged recipe/entry gates remain required and UNRUN.",
-      "No current performance, pacing, physical audio or release-readiness claim."
-    ]
+      "Task-owned read-only metrics expression referenced batchClock, unavailable in the maintained evaluator; ctl-37 failed and bounded-control requested SIGTERM. No shared repository defect established.",
+      "Only fresh title/menu/name entry/Assignment1/emptycity were reached. Actual native game process exit0 after harness SIGTERM does not establish guest normalQuit.",
+      "Canonical compiler188 reads/runtime369/originalmedia114/canonical21 PASS; resource admission PASS and no live floor trigger.",
+      "No fresh snapshot, cohort or full200/full512 production was admitted. All participating-presentation/preSTEP/original+independent record/END/crossings/exact replay/entry gates remain required and unproven.",
+      "No current performance, physical audio, FPS or release-readiness claim."
+    ],
+    "previousPreparation": {
+      "schemaVersion": 1,
+      "kind": "game-preparation",
+      "app": "caesar3_demo",
+      "commit": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
+      "status": "ordinary-not-started-storage-admission-failed",
+      "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+      "snapshot": null,
+      "acceptedFixedWorkEntry": false,
+      "limitations": [
+        "Fresh staffed city, original PCM, input, normal guest Quit and earned current-source snapshot are UNRUN.",
+        "At 2026-12-22T05:56:16.383Z, free8225345536B was below unchanged owner8000000000B floor plus ordinary268435456B allowance by43089920B; RAM passed. Zero game spawns.",
+        "Current published runtime369 files, original media114 files, locked PNG integrity and prior canonical compiler188 reads pass read-only preparation checks.",
+        "No old snapshot loaded; no new window or cohort frozen; actual snapshot/capture sizes unknown.",
+        "Full200/full512/source/preSTEP/original/independent record/END/exact native replay and unchanged recipe/entry gates remain required and UNRUN.",
+        "No current performance, pacing, physical audio or release-readiness claim."
+      ]
+    }
+  },
+  "source": {
+    "base": "dd3bed127bcca8472f95999f23be2a3fb4c0e0ec",
+    "localHead": "e3be5b921232d27154b67069677ff28658cc694e",
+    "sha256": "27d39c6d25f77b3528c3616e0b19acda1e727a022cc4bd70bceee1b2c068fb88",
+    "bytes": 2947300,
+    "compiler": "canonical exact published Git via maintained source reader; no emulator overlays"
+  },
+  "fixedWork": {
+    "previewAdmitted": false,
+    "admission": {
+      "at": "2026-12-22T09:25:39.908Z",
+      "stage": "ordinary-two-capsule-preview",
+      "freeBytes": 8328355840,
+      "floorBytes": 8000000000,
+      "reserve": {
+        "twoFreshFull512Capsules": 134217728,
+        "remainingOrdinaryTransients": 268435456
+      },
+      "requiredFreeBytes": 8402653184,
+      "memoryBytes": 4117118976,
+      "requiredMemoryBytes": 3221225472,
+      "memoryCoverageBytes": 536870912,
+      "batches": 200,
+      "minimumParticipatingPresentations": 100,
+      "productionAdmitted": false,
+      "pass": false
+    },
+    "shortfallBytes": 74297344,
+    "productionAdmitted": false,
+    "accepted": false,
+    "full200Window": null,
+    "participatingPresentations": null,
+    "snapshot": null,
+    "END": null,
+    "exactReplay": null,
+    "entry": null
+  },
+  "audio": {
+    "pass": true,
+    "passivePcmBytes": 1545660,
+    "decodedBytes": 14131200,
+    "nonzeroSamples": 6178725,
+    "physicalSpeakers": null
+  },
+  "realWindowsResidualPacing": "open",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
   }
 }
