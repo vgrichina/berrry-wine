@@ -145,12 +145,16 @@ function createNative(memory,full,hash,code,root,globalVector){
   function put(hex,at){check(typeof hex==='string'&&/^[a-f0-9]{64}$/.test(hex),'complete block SHA');
     for(let i=0;i<32;i++)digests[at+i]=parseInt(hex.slice(i*2,i*2+2),16);}
   const zero=hash(new Uint8Array(65536));for(let i=0;i<digests.length;i+=32)put(zero,i);
-  let calls=0,changedBlocks=0;
+  let calls=0,changedBlocks=0,current=root(hash,digests,length);
   function crossHex(){check(memory.buffer.byteLength===length,'memory size changed');const n=ex.scan();
     check(Number.isInteger(n)&&n>=0&&n<=list.length,'scanner count');let prior=-1;
     for(let i=0;i<n;i++){const bank=list[i];check(bank%65536===0&&bank>prior&&bank<length,'scanner bank');prior=bank;
       put(full.hex(bank,65536),bank/65536*32);}
-    calls++;changedBlocks+=n;return root(hash,digests,length);
+    // The exact scan still examines EVERY byte on EVERY crossing. An
+    // unchanged digest table has the same root; match the Node observer's
+    // cache without relying on writer hints or reusing a prior scan.
+    if(n)current=root(hash,digests,length);
+    calls++;changedBlocks+=n;return current;
   }
   return {fullHex:()=>{check(memory.buffer.byteLength===length,'memory size changed');return full.fullHex();},
     crossHex,crossEncoding:'full-state-blocks-sha256-v1',globalsHash:hash,

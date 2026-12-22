@@ -90,11 +90,48 @@ try{
  const reader=require('../tools/wasm-replay/gzip-reader.cjs').createGzipReader(dir+'/window.warp.gz',{maxSegmentBytes:65536}),lines=[];
  for(let n=0;n<reader.segments;n++){const w=reader.segment(n),b=Buffer.from(w.buffer,w.byteOffset,w.byteLength);lines.push('WARP-GZIP '+n+' '+b.length);
   for(let at=0;at<b.length;at+=16384)lines.push(b.subarray(at,at+16384).toString('hex'));lines.push('WARP-GZIP-END '+n);}
- let result;const outputs=[],program=C.nativeSource({original:proof,loaded:{artifacts:{wasm:dir+'/module.wasm'}}},'d8',memoryReader);
- vm.runInNewContext(program,{WebAssembly,SharedArrayBuffer,ArrayBuffer,Uint8Array,Uint32Array,DataView,
+ let result,privateRootHashes=0;const outputs=[],program=C.nativeSource({original:proof,loaded:{artifacts:{wasm:dir+'/module.wasm'}}},'d8',memoryReader);
+ const nativeWA={Module:WebAssembly.Module,Memory:WebAssembly.Memory,Global:WebAssembly.Global,Table:WebAssembly.Table,
+  Instance:function(module,imports){const instance=new WebAssembly.Instance(module,imports);
+   if(!instance.exports.sha256)return instance;
+   const exports={...instance.exports,sha256:(at,n)=>{
+    const b=new Uint8Array(imports.input.memory.buffer,Number(at),Number(n)),domain=Buffer.from('full-state-blocks-sha256-v1\0');
+    if(Buffer.from(b.subarray(0,domain.length)).equals(domain))privateRootHashes++;
+    return instance.exports.sha256(at,n);
+   }};return {exports};}};
+ vm.runInNewContext(program,{WebAssembly:nativeWA,SharedArrayBuffer,ArrayBuffer,Uint8Array,Uint32Array,DataView,
   readbuffer:f=>{const b=fs.readFileSync(f);return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);},readline:()=>lines.shift(),print:s=>outputs.push(s)},{timeout:20000});
  result=JSON.parse(outputs.find(s=>s.startsWith('ENDPOINT-OBSERVATION ')).slice(21));
  assert.deepEqual(result.proof,proof);assert.equal(result.plan.exhausted,true);assert.equal(lines.length,0);assert.ok(outputs.includes('WARP-GZIP-DONE'));checks++;
+ assert.ok(privateRootHashes>1,'initial and changed-bank roots use the established private Wasm SHA helper');checks++;
+ // At 512 MiB the root is larger than the small fixture's global vector.
+ // Exercise the generated factory with authored zero memory, without running
+ // a replay or touching/scanning the large guest allocation. This catches a
+ // workspace sized for globals alone. The real helper hashes the full root.
+ const largeBytes=536870912,largeProof=structuredClone(proof);
+ largeProof.endpoints.forEach(e=>{e.memoryBytes=largeBytes;});
+ let largeRoot=false;
+ const largeWA={...nativeWA,Instance:function(module,imports){const instance=new WebAssembly.Instance(module,imports);
+  if(!instance.exports.sha256)return instance;
+  return {exports:{...instance.exports,sha256:(at,n)=>{
+   const rootLength=B.root(b=>b.byteLength,new Uint8Array(largeBytes/65536*32),largeBytes);
+   if(Number(n)===rootLength){
+    assert.equal(imports.input.memory.buffer.byteLength,Math.ceil(rootLength/65536)*65536);
+    largeRoot=true;
+   }
+   return instance.exports.sha256(at,n);
+  }}};}};
+ const factoryProgram=C.nativeSource({original:largeProof,loaded:{artifacts:{wasm:dir+'/module.wasm'}}},'d8',memoryReader);
+ assert.ok(factoryProgram.includes('var observation=adjacentLibrary.execute('));
+ vm.runInNewContext(factoryProgram.replace('var observation=adjacentLibrary.execute(','var observation=inspectFactory('),{
+  WebAssembly:largeWA,SharedArrayBuffer,ArrayBuffer,Uint8Array,Uint32Array,DataView,
+  readbuffer:f=>{const b=fs.readFileSync(f);return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);},readline:()=>{throw Error('no replay requested');},print:()=>{},
+  inspectFactory:(WA,sigs,log,replay,observe,hash,make)=>{
+   const memory=new WebAssembly.Memory({initial:largeBytes/65536,maximum:largeBytes/65536});
+   assert.equal(make(memory).crossEncoding,B.ENCODING);return {authoredFactoryOnly:true};
+  },
+ },{timeout:20000});
+ assert.ok(largeRoot,'complete large root is hashed in the actual private workspace');checks++;
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
 assert.throws(()=>B.scanner(65537,false),/layout/);checks++;
 console.log(JSON.stringify({checks,fullByteCoverage:true,nativeHelper:true,cpu:null,fps:null}));

@@ -350,6 +350,11 @@ function nativeSource(inputs,engine,memoryReader) {
   check(!!blocks===/^compressed-full-block(?:-packed)?-crossings-sha256-v1$/.test(inputs.original.crossings.encoding),'original/native crossing encoding policy differs');
   const packed=inputs.original.crossings.encoding==='compressed-full-block-packed-crossings-sha256-v1';
   const globalBytes=inputs.original.endpoints[0].rows.reduce((n,r)=>n+1+r.globals.reduce((a,g)=>a+g.words.length,0),0)*4+(3+inputs.original.endpoints[0].rows[0].globals.length*3)*4;
+  // Use the actual root grammar to size the same private SHA workspace used
+  // for globals. This hashes metadata only; the guest is never a destination.
+  const rootBytes=blocks?require(acceleration.blockFile).root(b=>b.byteLength,
+    new Uint8Array(inputs.original.endpoints[0].memoryBytes/65536*32),inputs.original.endpoints[0].memoryBytes):0;
+  const metadataPages=Math.ceil(Math.max(globalBytes,rootBytes)/65536);
   if(acceleration?.adjacentFile){
     const replaySource=fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8');
     const policy=require(acceleration.adjacentFile).nativeSource(replaySource);
@@ -357,8 +362,9 @@ function nativeSource(inputs,engine,memoryReader) {
 var observation=adjacentLibrary.execute(WebAssembly,WasmSigs,WarpLog,adjacentLibrary.replayFactory,(${observer.toString()}),(${portableSha.toString()}),function(memory){
   var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';
   var reader=fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});
-  ${blocks?"reader=fullStateBlocks.create(memory,reader,("+portableSha.toString()+"));" : ''}
-  ${packed?"var privateMemory=new WebAssembly.Memory({initial:"+Math.ceil(globalBytes/65536)+",maximum:"+Math.ceil(globalBytes/65536)+"});var privateBytes=new Uint8Array(privateMemory.buffer);var privateSha=fullMemoryHelper.create(privateMemory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules.unshared)});reader.globalsHash=function(b){if(b.length>privateBytes.length)throw Error('global vector capacity');privateBytes.set(b);return privateSha.hex(0,b.length);};" : "delete reader.globalsHash;"}
+  ${packed?"var privateMemory=new WebAssembly.Memory({initial:"+metadataPages+",maximum:"+metadataPages+"});var privateBytes=new Uint8Array(privateMemory.buffer);var privateSha=fullMemoryHelper.create(privateMemory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules.unshared)});var metadataHash=function(b){if(b.length>privateBytes.length)throw Error('global/block vector capacity');privateBytes.set(b);return privateSha.hex(0,b.length);};" : ''}
+  ${blocks?"reader=fullStateBlocks.create(memory,reader,"+(packed?"metadataHash":"("+portableSha.toString()+")")+");" : ''}
+  ${packed?"reader.globalsHash=metadataHash;" : "delete reader.globalsHash;"}
   return reader;
 },bytes,__gzipSegment,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))},readonlyLibrary.create(WebAssembly),${acceleration.importReturns});
 print('ENDPOINT-OBSERVATION '+JSON.stringify(observation));
