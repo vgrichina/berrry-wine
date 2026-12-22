@@ -59,7 +59,7 @@ Personally reviewed full-window pictures show Warrior selection, Tristram,
 and the hero outside the Cathedral door at actual batch6428.
 
 The ordinary wrapper and the separate command queue then both return tool
-exit143. Request17 completed; request18 has no response. All ten known source,
+exit143. Request17 completed; request18 was not issued (no request file exists). All ten known source,
 controller, game and native-receiver PIDs are absent. The native terminal
 receipt, controller report and wrapper receipt are absent, and both retained
 stdout/stderr gzip streams are unfinished ten-byte headers. No EOF, finished

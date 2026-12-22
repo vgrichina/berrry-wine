@@ -107,13 +107,14 @@
     "scopeClosure": "scope-closure.json",
     "lastCompleteRequest": 17,
     "lastObservedBatch": 6428,
-    "pendingRequest": 18,
+    "pendingRequest": null,
     "nativeReceipt": null,
     "normalQuit": null,
     "snapshot": null,
     "productionCapture": null,
     "acceptedEntry": false,
     "status": "UNKNOWN ordinary runtime; wrapper and queue143, native terminal receipt/EOF absent; permanently closed without retry",
-    "recovery": "Recover source from exact recorded Git plus maintained pinned source reader and existing authenticated pngjs archive; do not copy source/media trees. Retain the tested unique module, input command evidence and original media inventory. Never reopen this closed endpoint, rewrite prior snapshot/recipe/runtime pins, promote old diagnostic evidence, or relabel missing closure as native0. Fresh earning would require a separately authorized scope; this assignment stops."
+    "recovery": "Recover source from exact recorded Git plus maintained pinned source reader and existing authenticated pngjs archive; do not copy source/media trees. Retain the tested unique module, input command evidence and original media inventory. Never reopen this closed endpoint, rewrite prior snapshot/recipe/runtime pins, promote old diagnostic evidence, or relabel missing closure as native0. Fresh earning would require a separately authorized scope; this assignment stops.",
+    "nextRequestNotIssued": 18
   }
 }
