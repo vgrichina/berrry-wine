@@ -247,6 +247,18 @@ async function relativeGuestClick(page, dx, dy, hold, delay) {
   await delay(400);
 }
 
+function killOwnedProfileBrowser(browser) {
+  const child = browser.process?.();
+  if (!child) return;
+  // Puppeteer launches Chrome in its own process group on POSIX. Reap the
+  // group while the known child still exists, so GPU/renderer helpers do not
+  // keep running after a timed-out profiling session.
+  if (child.pid && child.exitCode === null && child.signalCode === null && process.platform !== 'win32') {
+    try { process.kill(-child.pid, 'SIGKILL'); return; } catch (_) {}
+  }
+  try { child.kill('SIGKILL'); } catch (_) {}
+}
+
 async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
   // Chrome can stall when closing a page with a live guest Worker. Retire the
   // guest using the same synchronous pagehide path while CDP is still live,
@@ -265,7 +277,7 @@ async function closeProfileBrowser(browser, page, deadlineMs = 10000) {
   }))) console.error('guest retirement before browser close did not complete');
   if (!await bounded(() => browser.close())) {
     console.error('browser close did not complete; killing owned Chrome process');
-    try { browser.process()?.kill('SIGKILL'); } catch (_) {}
+    killOwnedProfileBrowser(browser);
     try { browser.disconnect?.(); } catch (_) {}
   }
 }
@@ -472,7 +484,7 @@ async function main() {
   // and the browser outlives the harness. SIGKILL is untrappable, so this is
   // only half the fix -- killStaleBrowsers() above is the other half.
   const reap = (sig) => {
-    try { const p = browser.process(); if (p) p.kill('SIGKILL'); } catch (_) {}
+    killOwnedProfileBrowser(browser);
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
     process.exit(sig === 'SIGINT' ? 130 : 143);
   };
