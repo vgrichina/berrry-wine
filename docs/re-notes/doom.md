@@ -107,3 +107,56 @@ mounted files under `packages/freedoom/`, including the two IWADs and
 license notices, while excluding unmounted payloads. Full-level
 completion and multiplayer were outside this short play check. No push
 or public deployment was performed.
+
+## 2026-12-22 virtual LAN multiplayer
+
+Evidence: `scratch/runs/20261222-doom-vlan/`. The original Doom Legacy
+1.48.18 engine uses UDP port 5029 for its server and client by default.
+The command-line `-server -warp 1` starts an immediate map, and FreeDM's
+standalone launch uses `-deathmatch`. A client uses
+`-connect 10.0.0.1`. Both app IDs now have distinct virtual LAN room
+keys so that their different IWADs cannot be joined accidentally.
+
+The headless regression `node test/test-freedoom-vlan-gameplay.js` runs
+both games as independent processes over ProcessHub, with real ticks
+and a deadline. It starts the host through the native Create Server
+menu's Wait Players screen and launches the joiner with `-connect`.
+This avoids the immediate in-level join and state repair required by
+`-server -warp 1`, which also proved sensitive to guest startup delays
+in the headless Phase 2 run. In each match, the host and client read each other's
+UDP packets and their original engine's `playeringame` array
+(COFF symbol at guest VA 0x72a1a0, one byte per player) reports
+0x00000101. The test requires both players to remain active for ten
+seconds and both engines' `gametic` (0x72a1c8) to advance. No Winsock,
+timing or other emulator API change was required.
+
+The browser's host probe reads the engine's three dword flags
+`server` (0x510750), `serverrunning` (0x5e4628) and `netgame`
+(0x72d9b0) at the existing room probe cadence. This distinguishes a
+network host from a solo server or a remote client. Chrome tests using
+separate browser contexts and the local signaling server found each
+host in the Join card, clicked Join and launched the client with its
+native connect argument. The respective seats report 10.0.0.1 and
+10.0.0.2, both with two players. The admitted client flags are
+[0,0,1], so only the host advertises serving. Initial join screenshots
+capture the native black transition screen even with both players
+admitted.
+
+The longer browser check initially revealed a real FreeDM disconnect.
+With the standalone `-deathmatch` argument still present on the joining
+client, its engine diverged from the server's player spawn/random state
+and the host logged a consistency failure followed by Kick player 1.
+Native Start Server's two-player waiting screen alone did not fix this.
+Removing the client's `-deathmatch` argument lets the server negotiate
+the game mode. The corrected native menu match retained both players
+for 30 seconds, with the last host/client game tics 1668/1672 and no
+consistency repairs or kicks in their stderr files. The final ordinary
+Join card test reproduced this with game tics 1652/1660. The Join card
+therefore drops `-deathmatch` while keeping the FreeDM standalone
+launch default. Use New Game → Multiplayer → Create Server → Start
+with the default Wait Players 2 to start a FreeDM match together.
+
+The final native-menu headless gate passed for both IWADs. Over the
+ten-second observation interval, host/client game tics advanced by
+346/371 in Phase 2 and 283/312 in FreeDM, with two players throughout
+and fully rendered distinct world views on all four seats.

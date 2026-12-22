@@ -32,6 +32,10 @@ for (const id of ['freedoom2', 'freedm']) {
   assert.match(app.args, /-nomusic/);
   assert.doesNotMatch(app.args, /-nosfx|-nosound/);
   assert.equal(app.relativeMouse, true);
+  assert.equal(app.lan.exe, id);
+  assert.equal(app.lan.room, 'auto');
+  assert.equal(app.lan.join.launchArgs, '-connect {host}');
+  assert.deepEqual(app.lan.join.dropArgs, ['-deathmatch']);
 }
 
 const { vfs, journal } = launch('freedoom2');

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "25b85e4283604e53adda6034233a1ee0e6aaddc0cc3ed78cdaa563923a495bb0",
+      "sha256": "2ba41f9e439e14f083f7a653d04775f51ca687cb0b9c2bbf6d3208b5e635d204",
+      "reason": "Doom Legacy LAN registry data describes the room key, native server flags and client launch arguments, including dropping the standalone deathmatch argument so the server owns multiplayer mode. No new callback, invocation ownership or retained guest reference."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "7f723362af0caf65b1a7d10f07866cd248babd5a6cfe1cda484be16ec20abba3",
+      "sha256": "ae3604a479060c8df7085506cf39a1263b3b6d1c2b9245edcceb305504e9da64",
+      "reason": "Existing room-owned serving probe synchronously reads three guest dwords via the existing recipe reader. No new callback or timer, retained guest reference, guest invocation or ownership change."
+    }
+  ]
+}
