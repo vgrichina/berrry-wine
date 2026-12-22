@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "cave_story_en",
+  "commit": "c6dc30994f4fb3c991aff0418562d6f7b5b9bb81",
+  "limitations": [
+    "Owner 8000000000-byte free-disk floor breached before runtime; ordinary allowance is 167772160 bytes above that floor.",
+    "Elasto worker3287112 explicitly released HEAVY at 20:17:59 UTC after actual closure; disk remained below the unchanged floor and output requirement.",
+    "No fresh original gameplay, audio, input, normal Quit or busy-scene normal-browser cadence result.",
+    "No earned snapshot, full200 active100 full512 original/independent END, exact native projection or complete measurement entry.",
+    "No quiet CPU admission or benchmark box; earlier completed or failed scopes supply route knowledge only."
+  ]
+}
