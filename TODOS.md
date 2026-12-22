@@ -10,7 +10,7 @@ lines and update it in place; progress logs go to `docs/re-notes/`, not here.
       anything that fails its tests on the board instead of committing it.
 - 14 original modified files remain blocked: [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md).
   Reviewed pieces are pushed; keep owner-stopped/review-held work closed.
-- Keep at least 8 GB of disk free. `ops/work-watchdog.js` must be running: it
+- Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running: it
   cleans `scratch/runs` daily. If it is dead, restart it. Do not spend workers
   on recovering disk by hand.
 
