@@ -160,3 +160,67 @@ The final native-menu headless gate passed for both IWADs. Over the
 ten-second observation interval, host/client game tics advanced by
 346/371 in Phase 2 and 283/312 in FreeDM, with two players throughout
 and fully rendered distinct world views on all four seats.
+
+## 2026-12-22 indexed software presentation
+
+Evidence: `scratch/runs/20261222-doom-blt8/`. The default 8-bit SDL software
+mode changes the window surface to 8bpp. Its realized device palette differs
+from the 8bpp DIB section's palette. In FreeDM MAP01 at 640×480, the
+batch 5500–5550 decline census found five SRCCOPY BitBlts, all declined at
+the destination-depth gate, accounting for 1,536,000 pixels. The existing
+8-to-32-bit fast path already accepts a complete indexed palette.
+
+The fast rasterizer now also handles separate 8bpp backing surfaces for
+SRCCOPY with a simple clip. It resolves bounds once, preserves source
+indices when the palettes match, and resolves differing palettes through
+the existing nearest-index cache. The exact-colour cache hit uses the
+resolved destination table directly. Cache misses retain the original
+nearest-colour selection, including duplicate palette entries. The logical
+DIB palette tag, overlapping backing ranges, other ROPs and unsupported
+clips retain their existing paths. The differential test compares whole
+destination backing bytes for odd widths, both orientations, matching and
+differing palettes, and partially clipped rectangles.
+
+The fixed 50-batch FreeDM window retires 4,000,000 main-instance guest
+blocks and presents five 640×480 BitBlts. The candidate census records
+five fast BitBlts and zero declined pixels.
+After discarding an initial set of overlapping measurements, six fresh
+Node runs alternated baseline/candidate three times with all other jobs
+from this investigation finished. The one-minute host load averaged
+102.2–102.7 at the boundaries. Window process CPU (user + system) was
+944 ms median (936–970 ms) before and 807 ms (805–810 ms) after, a
+14.5% reduction. CPU per BitBlt in the measured window fell from 188.8
+to 161.4 ms, including guest simulation and host work. Each repetition
+recorded uptime before and after.
+All six FreeDM end PNGs have the same SHA-256, and the Phase 2
+batch-5500 gameplay PNGs are also byte-identical.
+
+Independent snapshots at batches 5500 and 5550 compare all 512 MiB
+of linear memory byte by byte. The only difference at either boundary
+is one byte in the private BitBlt decline counter. All differing mutable
+globals are GDI clip-cache state or counters. The guest-memory SHA-256
+at batch 5550, with the private counter and normal replay-private regions
+masked, is `a286b0f7f504a3157bc296cf8aef202a57416afa2eec5f75368122791d9c320d`
+in both builds. The cross-build replay's first divergent export
+(`get_eax`, event 661, after batch 5500) also diverges when replaying the
+unchanged baseline against itself in cross-build mode, which flushes
+decoded and compiled code at SNAP. The separately recorded baseline
+and candidate 5500–5503 replays each pass their own full-memory hash
+three times with the same export and import counts. Their post-SNAP
+event streams are byte-identical except for the two final hash values,
+which include the private decline counter in both hash modes.
+Independent batch-5503 snapshots likewise differ by just one byte in
+the decline counter, with no guest-register differences. Hashing all
+linear memory with only that 64-byte counter region zeroed gives
+`34bdffb8d3648ff6bf897bbbd01945a7f3e44d333b7c0c83c205c6d3c60e563d`
+at batch 5503 and
+`a0f5d397ea2bd25f9ccb32a9a55b62d2be9361eda0df8e25cc61cba573509377`
+at batch 5550 in both builds.
+
+ARM64 native captures of the same function use V8 15.4.49 TurboFan
+(14,112 to 14,816 bytes) and SpiderMonkey 155.0 Ion (4,716 to 5,796
+bytes). Both contain the indexed byte-load/store loop and a
+nearest-index call on cache misses. Both retain helper calls and
+stack spills in the indexed loop, so the measurements include that
+remaining overhead. The artifacts include the exact modules, build facts,
+native listings and census and CPU-window logs.
