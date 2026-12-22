@@ -1,5 +1,13 @@
 # Heroes of Might and Magic III Demo
 
+## Current published-source battle attempt (2026-12-22)
+
+[Fresh battle preview and actual storage blocker](heroes3-current-battle-20261222.md):
+current-source reader benefit verified; newly earned 200-batch AutoCombat window
+shows enemy movement. Full capture fails admission, then the ordinary run hits
+the live 8 GB disk guard before normal Quit. Fresh sound, participating DD, full
+record/END/exact replay and a fixed-work entry remain unproved.
+
 ## Fresh public regression and normal Quit repair (2026-12-20)
 
 [Fresh original gameplay and causal repair](heroes3-public-regression-20261220.md):

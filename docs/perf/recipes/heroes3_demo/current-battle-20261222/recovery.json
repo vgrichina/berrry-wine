@@ -1,0 +1,83 @@
+{
+  "kind": "game-preparation",
+  "acceptedMeasurement": false,
+  "sourceGit": "09d4273660a06c9e87cfe30cf6cdf210414ab8cd",
+  "evidenceRun": "P1-heroes3-current-battle-20261222",
+  "recoverSource": "git show the pinned commit; use retained compile-args.json with published exact-byte source reader and dependency lock; no source archive",
+  "artifacts": [
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/current.wasm",
+      "bytes": 2947228,
+      "sha256": "e7a40f19847154d498d3b90bb15c37b0453c61db1bb173af18b67561d9a90400"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/ordinary-v2/current-battle-start.wasnap",
+      "bytes": 21489065,
+      "sha256": "2ab888884fa45bed8b4b1d7d41352dcc3a0543c03ecab664b517faca0eb1cc59"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/ordinary-v2/current-battle-end.wasnap",
+      "bytes": 21702197,
+      "sha256": "53296bfcef0f6507e179fa116e889f4846560ebe764f9088bb8fdddd97dfc0d1"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/input.txt",
+      "bytes": 53,
+      "sha256": "2fac1ed99eb6d9f3ed6b90e74a8f5474155d3ac08b622c44474dbfa54dc416aa"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/source-config.json",
+      "bytes": 1830299,
+      "sha256": "53fbd5c81f5a6904e3e3a291f0a7bcf4427a1949b26d03eb4730d81f719efc0a"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/runtime-manifest.json",
+      "bytes": 61091,
+      "sha256": "5f54b46ca12bf421b4307f32aef7c8ae27c00dbfc5f002c1678d0f2dcae44866"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/media-before.json",
+      "bytes": 11911,
+      "sha256": "3e37e19dd95faaf82380785c3152f2c1d9f2af7ac59fc7afdae5597f2db98107"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/compile-args.json",
+      "bytes": 224,
+      "sha256": "21e8d5b79a0440cb2052c777fbe1dcdd3cae959960f8f778661fa1e999423f30"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/ordinary-v2/route-runtime-args.json",
+      "bytes": 781,
+      "sha256": "cbe23af73c5e5beecb87eff4860a84a6c056b7f49836a12d9d4d2f2800a539c0"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/preview-plan.json",
+      "bytes": 542,
+      "sha256": "8649ea187bc203e0ddc50b8b594a65850a69315fff6d002041efff4117dd8ce6"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-battle-20261222/window-preview.json",
+      "bytes": 6130,
+      "sha256": "732f3b138e11b51ec2cff9f98e7f9d78f50acf1c28cafb77829780accf659408"
+    }
+  ],
+  "runtimeStatus": "closed: disk-guard failure; never contact old endpoints",
+  "qualifications": {
+    "offlineCurrentModuleParse": true,
+    "actualPreSTEP": false,
+    "participatingDDLedger": false,
+    "freshSound": false,
+    "normalGuestQuit": false,
+    "productionOriginal": false,
+    "independentRecord": false,
+    "END": false,
+    "exactNativeReplay": false,
+    "perfEntry": false
+  },
+  "boxes": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
