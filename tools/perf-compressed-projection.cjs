@@ -49,17 +49,8 @@ async function qualifyNative(options){
   return {...qualification,remaining:['Incompatible CPU accounting scope; equivalent quiet repeated samples and comparison admission required.',
     ...(options.request.kind==='compressed-gdi-endpoint-request'?[]:['GDI unsupported until an authenticated original display ledger interface is supplied.'])],nativeExecution:{engine,executable,executableSha256,version:text,adapterSha256}};
 }
-function project({request,qualifications,originalObservation,captureOnly=false}){
-  const isGdi=request?.kind==='compressed-gdi-endpoint-request';
-  const isDD=request?.kind==='compressed-directdraw-endpoint-request';
-  const isD3dim=request?.kind==='compressed-d3dim-endpoint-request';
-  const isOpenGL=request?.kind==='compressed-opengl-endpoint-request';
-  check(!captureOnly||isDD||isD3dim||isOpenGL,'capture-only plan requires authenticated original display');
-  const inputs=load(request,originalObservation),p=inputs.original.producer,r=inputs.loaded.recipe;
-  check(p?.schemaVersion===1&&p.mode==='live-original-import-export-hooks-v1'&&p.serializedWriters===true,'authentic original observer interface required');
-  check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
-    p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
-  const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
+function checkOriginalToolIdentity(p,{isGdi,isDD,isD3dim,isOpenGL}){
+  const originalTools=[require.resolve('../lib/renderer-input.js'),require.resolve('../lib/renderer.js'),require.resolve('../lib/host-imports.js'),require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
     require.resolve('./perf-active-window.cjs'),require.resolve('./perf-proof-storage.cjs'),require.resolve('../lib/midi-service-write-set.js'),
     require.resolve('./perf-full-state-blocks.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
@@ -70,8 +61,24 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   if(isD3dim)originalTools.push(...require('./perf-original-d3dim-adapter.cjs').toolFiles);
   if(isOpenGL)originalTools.push(...require('./perf-original-opengl-adapter.cjs').toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
+  // Diagnostics are optional in the producer, but an included known tool
+  // must still match its exact current bytes. No other extra pin is admitted.
+  const costTool=require.resolve('./perf-observer-cost.cjs');
+  if(Object.hasOwn(p.toolSha256||{},costTool))originalTools.push(costTool);
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
+}
+function project({request,qualifications,originalObservation,captureOnly=false}){
+  const isGdi=request?.kind==='compressed-gdi-endpoint-request';
+  const isDD=request?.kind==='compressed-directdraw-endpoint-request';
+  const isD3dim=request?.kind==='compressed-d3dim-endpoint-request';
+  const isOpenGL=request?.kind==='compressed-opengl-endpoint-request';
+  check(!captureOnly||isDD||isD3dim||isOpenGL,'capture-only plan requires authenticated original display');
+  const inputs=load(request,originalObservation),p=inputs.original.producer,r=inputs.loaded.recipe;
+  check(p?.schemaVersion===1&&p.mode==='live-original-import-export-hooks-v1'&&p.serializedWriters===true,'authentic original observer interface required');
+  check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
+    p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
+  checkOriginalToolIdentity(p,{isGdi,isDD,isD3dim,isOpenGL});
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));
   check(sameSourceManifest(p.sources,source),'independent original source manifest');
   check(equal(p.hostSchema,JSON.parse(fs.readFileSync(inputs.files.hostSchema))),'exact original host schema');
