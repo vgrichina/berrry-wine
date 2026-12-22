@@ -27,6 +27,14 @@ function procedure(entries, obs, config) {
   for(const [off,arg]of [[0,8],[4,12],[8,16],[12,20]])emit(0x8b,0x45,arg,0x89,0x81,...u32(obs+64+off));
   emit(0xff,0x05,...u32(obs+32));label('logged');
   emit(0x83,0x7d,12,6);branch([0x0f,0x85],'show');
+  // SDL's fullscreen shutdown minimizes again from WM_ACTIVATE(WA_INACTIVE).
+  // Limit the fixture to one nested call so a regression reports a duplicate
+  // deactivation instead of overflowing the guest callback stack.
+  emit(0x83,0x3d,...u32(config),7);branch([0x0f,0x85],'activateOther');
+  emit(0x66,0x83,0x7d,16,0);branch([0x0f,0x85],'done');
+  emit(0xc7,0x05,...u32(config),...u32(0),0x6a,6,0xff,0x75,8);call('ShowWindow');
+  emit(0xa3,...u32(obs+20));branch([0xe9],'done');
+  label('activateOther');
   emit(0x83,0x3d,...u32(config),3);branch([0x0f,0x85],'destroyOther');
   emit(0xc7,0x05,...u32(config),...u32(0),0xff,0x35,...u32(config+4));call('SetActiveWindow');branch([0xe9],'done');
   label('destroyOther');emit(0x83,0x3d,...u32(config),5);branch([0x0f,0x84],'reuse');
@@ -330,6 +338,19 @@ function activationMatrix(a) {
     for(const w of [h,iconic,hidden,disabled,chosen])a.destroy(w);
   }
   // Real callbacks may replace the transition or destroy its destination.
+  {
+    const h=a.create(a.ansi,0,true);
+    a.api('SetActiveWindow',h);reset();
+    a.wr(a.config,7);
+    check('reentrant minimize outer visibility',a.api('ShowWindow',h,6),1);
+    check('reentrant minimize nested visibility',a.rd(a.obs+20),1);
+    const deactivations=notifications().filter(v=>v[0]===h&&v[1]===6&&(v[2]&65535)===0);
+    check('reentrant minimize one deactivation',deactivations.length,1);
+    check('reentrant minimize iconic',a.api('IsIconic',h),1);
+    check('reentrant minimize successor',active(),deactivations[0]?.[3]);
+    check('reentrant minimize no longer active',active()===h,false);
+    a.wr(a.config,0);a.destroy(h);
+  }
   for(const cmd of [0,2,6])for(const mode of [3,4]){
     const destination=a.create(a.unicode,0,true),third=a.create(a.ansi,0,true),h=a.create(a.ansi,0,true);
     // Put destination immediately below h, with third below destination.

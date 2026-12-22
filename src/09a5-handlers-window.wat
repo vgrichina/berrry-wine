@@ -10512,6 +10512,7 @@
 
   (func $show_window_activate_top_level (param $hwnd i32) (param $cmd i32)
     (local $activating i32) (local $next i32)
+    (local $generation i64)
     (if (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
           (i32.or
             (i32.ne (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id))
@@ -10524,6 +10525,13 @@
           (i32.or (i32.eqz (local.get $cmd)) (i32.eq (local.get $cmd) (i32.const 6)))
           (i32.eq (global.get $active_hwnd) (local.get $hwnd)))
       (then
+        ;; The outer WA_INACTIVE owns the successor selection. SDL calls
+        ;; ShowWindow(SW_MINIMIZE) from this callback when leaving fullscreen;
+        ;; sending WA_INACTIVE again recursively would never return.
+        (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
+        (if (i32.and (i64.ne (local.get $generation) (i64.const 0))
+              (i64.eq (local.get $generation) (global.get $active_deactivation_generation)))
+          (then (return)))
         (local.set $next (call $show_window_successor (local.get $hwnd)))
         (if (local.get $next)
           (then (call $show_window_activate_queue (local.get $next)))
