@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation",
+  "app": "caesar3_demo",
+  "commit": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
+  "status": "ordinary-not-started-storage-admission-failed",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+  "snapshot": null,
+  "acceptedFixedWorkEntry": false,
+  "limitations": [
+    "Fresh staffed city, original PCM, input, normal guest Quit and earned current-source snapshot are UNRUN.",
+    "At 2026-12-22T05:56:16.383Z, free8225345536B was below unchanged owner8000000000B floor plus ordinary268435456B allowance by43089920B; RAM passed. Zero game spawns.",
+    "Current published runtime369 files, original media114 files, locked PNG integrity and prior canonical compiler188 reads pass read-only preparation checks.",
+    "No old snapshot loaded; no new window or cohort frozen; actual snapshot/capture sizes unknown.",
+    "Full200/full512/source/preSTEP/original/independent record/END/exact native replay and unchanged recipe/entry gates remain required and UNRUN.",
+    "No current performance, pacing, physical audio or release-readiness claim."
+  ]
+}

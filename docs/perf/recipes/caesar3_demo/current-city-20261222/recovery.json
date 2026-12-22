@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-preparation-recovery",
+  "app": "caesar3_demo",
+  "source": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+  "sourceManifest": "source-config.json",
+  "sourceReadAudit": "source-audit.jsonl",
+  "runtimeManifest": "runtime-manifest.json",
+  "canonicalSchema": "canonical-schema.json",
+  "lockedArtifact": "locked-artifact.json",
+  "originalMediaInventory": "media-before.json",
+  "compilerCompatibility": "compiler-compatibility.json",
+  "admission": "ordinary-admission.json",
+  "moduleCandidate": {
+    "path": "scratch/runs/P1-diablo-current-cathedral-20261222/current.wasm",
+    "sha256": "e7a40f19847154d498d3b90bb15c37b0453c61db1bb173af18b67561d9a90400",
+    "bytes": 2947228,
+    "originalCompileCommit": "09d4273660a06c9e87cfe30cf6cdf210414ab8cd",
+    "currentCompilerReadsEqual": 188,
+    "uniqueCompilerFiles": 176,
+    "copiedOrInstantiatedHere": false
+  },
+  "snapshot": null,
+  "recovery": "Use published Git as the source archive, the published source-authority reader and the lock-integrity-checked archive identified in source-config.json. Authenticate original installed media by inventory without copying or modifying it. Revalidate actual published source/compiler/runtime/media and resource headroom for a newly authorized run; precheck and launch must share one failclosed JavaScript branch. No snapshot compatibility or gameplay authority is inherited from this preparation.",
+  "routeKnowledgeOnly": "New career/Assignment1; paid occupied housing and well off intact road frontage; prefecture6/6 and engineer5/5 after original unlocks. Burnt houses and unstaffed/collapsed offices fail. Freeze a genuine full200 cohort before expensive capture; require original PCM and distinct normal Quit.",
+  "box": {"id": null, "state": null, "expiry": null, "stopReceipt": null}
+}
