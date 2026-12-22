@@ -4,27 +4,30 @@ Evidence: `scratch/runs/P1-diablo-after-queue-history-20261222/`.
 This task is Windows 98 emulator compatibility and performance engineering.
 Guest executable and input observations concern the emulated game only.
 
-**LIGHT preparation remains queued; Diablo has not started.**
-The required predecessor's 6,000-exchange native scope failed its unchanged
-8 GB disk guard at **13:16:27.895 UTC**, observing **7,974,363,136 bytes** free.
-Its native status is 1, target signal SIGTERM, `leaked:false`; both outer
-pipes reached EOF, gzip finish and fsync. Exact admission, native and joined
-receipt bytes are retained locally with their source paths and SHA-256 pins.
-This is the predecessor's runtime failure, not a Diablo runtime failure or
-a failed Diablo capacity wait.
+**Stopped at the actual terminal prerequisite blocker; Diablo was not run.**
+The required finisher ended its assignment and released uncommitted WIP at
+13:23:49 UTC. Its final result is failed, publication is false, and its
+worker PID 2823443 was absent when independently checked. The completed
+6,000-exchange archive and normal full-build gates did not pass. No tested
+helper publication exists to authorize this task's final source pin or play.
 
-The predecessor posted HEAVY RELEASE at 13:17:57, without a completed
-6,000-pair archive phase, original regressions, normal full build, commit or
-push. The coordinator's 13:17:59 instruction to continue that same unfinished
-assignment is retained too: its assignment is not declared terminal here.
-The tested-publication prerequisite remains unmet. The first version of this
-note prematurely treated that scope failure as this assignment's terminal
-blocker. At 13:20:11 the coordinator clarified, before this worker's terminal
-result, that the predecessor assignment continues within its original
-14:07:08 deadline. This worker remains queued in LIGHT mode until the
-predecessor result or deadline. The failed receipts and joined observer
-closure remain unchanged; no current WIP or partial fixture result is
-accepted as the published helper.
+The 6,000-exchange scope failed its unchanged 8 GB disk guard at
+13:16:27.895 UTC, observing 7,974,363,136 bytes free. The distinct normal
+full-build scope failed the same guard at 13:20:17.838 UTC, observing
+7,979,966,464 bytes free. Both native statuses are 1, signal SIGTERM,
+leaked:false, with outer EOF/gzip finish/fsync retained. The final-source
+512 and seven native cases plus all four original regressions passed, but
+these partial passes do not satisfy the publication prerequisite. Exact
+failed receipts and the predecessor's final result are retained and hashed.
+These are predecessor failures, not Diablo runtime or capacity-wait failures.
+
+The first version of this note prematurely treated the first scope failure
+as terminal while the predecessor remained active. The coordinator clarified
+this at 13:20:11; correction commit 3c3279a2d restored LIGHT waiting. That
+continuation, both observer closures and the earlier first-blocker receipt
+are preserved without rewriting failed evidence. Closure here follows the
+subsequent actual terminal result and file release, not the earlier scope
+failure alone. No WIP helper or partial fixture result was accepted.
 
 ## Preparation and prerequisite
 
@@ -81,15 +84,23 @@ release result, perf entry or CPU claim exists. Draft caller templates in
 scratch remain unexecuted; they are not an earned recipe. No executable code
 or maintained recipe changed, so no full build is claimed for this note.
 
-The only persistent subprocess was the owned LIGHT board observer, PID
-2848719. Its actual argv, parent 2845992 and start token were checked before
-TERM; actual tool session 24512 joined exit 0. No native/guest/queue/client,
-server or browser was created, and no heavy/emulator/build lease was acquired
-by this task. There is no postfailure input, endpoint contact, capsule use or
-failed-receipt rewrite. Other owners' work is preserved.
+Two successive owned LIGHT board observers were the only persistent
+subprocesses. PID 2848719/tool 24512 and PID 2861530/tool 79063 each had
+actual argv, parent 2845992 and start token verified before TERM, then the
+actual tool handle joined exit 0. Both PIDs are absent. No native, guest,
+queue, client, server or browser was created, and this task acquired no
+heavy/emulator/build lease. There was no postfailure input, endpoint contact,
+capsule use or failed-receipt rewrite. Other owners' work is preserved.
 
-The interim note was published as `4145079e7` in merge `dee8c3fc7`, by
-explicit path with immediate strict pull/push. It supplies no runtime
-acceptance. No terminal `result.json` was published. No worker, deployment
-or remote box was created; box ID/state/expiry/stop receipt are null.
-This assignment and the full owner goal remain active.
+The interim note was published as 4145079e7 in merge dee8c3fc7 and corrected
+as 3c3279a2d, with explicit-path immediate strict pull/push. The pull also
+brought a published change to src/10g-gdi-raster.wat: pristine1b2c compiler
+equivalence is not established for that source. No historical module was
+executed or copied; a future authorized run must prove its actual source,
+compiler, runtime and media identity after the prerequisite lands.
+
+This final documentation-only update records no P1 release result. Draft
+callers remain unexecuted and no earned recipe or production code changed.
+Evidence result.json is written last after publication and closure checks.
+No worker, deployment or remote box was created; box ID/state/expiry/stop
+receipt are null. The full owner goal remains active and unmet.
