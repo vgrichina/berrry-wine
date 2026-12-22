@@ -406,6 +406,7 @@
   "lib/renderer.js#_workerGdiPaintHwnds": "renderer",
   "lib/renderer.js#activeStates": "renderer",
   "lib/renderer.js#clearRect": "renderer",
+  "lib/renderer.js#cliKeyDownQueries": "wiring",
   "lib/renderer.js#colors": "renderer",
   "lib/renderer.js#drawImage": "renderer",
   "lib/renderer.js#fillRect": "renderer",

@@ -22,13 +22,15 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(typeof captureSegment==='boolean','explicit partial segment policy required');
   const importOwners=new WeakMap();
   const emptyMidi=optimized?require('../lib/midi-service-write-set.js').isEmptyService:null;
+  const readonlyKey=optimized?require('../lib/renderer.js').isReadonlyCliKeyDownQuery:null;
   const readonlyCalls=optimized?{
     ...require('./perf-readonly-endpoint.cjs').create(WebAssembly),
-    // The coercing wrapper below is ours; only its exact underlying service
-    // may carry the maintained live empty-device declaration. Never promote
+    // The coercing wrapper below is ours; only its exact underlying callback
+    // may carry maintained live empty-device or renderer-query proof. Never promote
     // a name, proxy, forwarding thread host or saved empty/nonempty answer.
     eligibleImport(fn,name,args){const owner=importOwners.get(fn);
-      return !!owner&&args.every(v=>typeof v==='number'||typeof v==='bigint')&&emptyMidi(owner,name,memory);}
+      return !!owner&&args.every(v=>typeof v==='number'||typeof v==='bigint')&&
+        (emptyMidi(owner,name,memory)||readonlyKey(owner,name,args));}
   }:null;
   const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=readonlyCalls?readonlyCalls.compile(wasm):new WebAssembly.Module(wasm);
   check(sigs.imports.every(i=>i.module==='host'&&['memory','func'].includes(i.kind)),'unsupported import namespace/type');
@@ -46,6 +48,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
+  if(optimized)toolFiles.push(require.resolve('../lib/renderer.js'),require.resolve('../lib/renderer-input.js'));
   if(optimized)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
   if(costFile)toolFiles.push(require.resolve('./perf-observer-cost.cjs'));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));

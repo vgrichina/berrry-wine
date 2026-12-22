@@ -5799,8 +5799,8 @@ async function main() {
     (renderer && renderer.getMouseButtons ? renderer.getMouseButtons() : 0);
   // GetAsyncKeyState backing — delegate to renderer's stateful key map
   h.get_async_key_state = (vKey) => (renderer ? renderer.getAsyncKeyState(vKey) : 0);
-  h.get_key_down_state = (vKey) =>
-    (renderer && renderer.peekAsyncKeyState ? renderer.peekAsyncKeyState(vKey) : 0);
+  h.get_key_down_state = renderer
+    ? require('../lib/renderer').createCliKeyDownQuery(renderer) : () => 0;
 
   if (TRACE_MOUSE_STATE) {
     const baseGetWindowRect = h.get_window_rect;

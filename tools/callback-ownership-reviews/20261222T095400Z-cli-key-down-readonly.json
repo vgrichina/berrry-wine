@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "499c12b567e346b436b8e971c03ae7e8c0fc0b9bccd48ce9b739b0dbe147f1ac",
+      "sha256": "45bb640d68d0d83d44da57caab0faa50b3442173ff8f80f6a53bf37d536cb7ed",
+      "reason": "Node CLI get_key_down_state construction moves unchanged into a maintained factory. A private WeakSet admits only completed real renderer constructors; a private WeakMap owns only functions created by this fixed factory, without a public declaration accepting arbitrary callbacks. Authority checks the exact original peekAsyncKeyState installed by renderer-input, an i32 argument, and live plain data descriptors for every field the selected key reads. Proxy receivers, proxy prototype links, accessors, replaced methods, typed memory views and nonboolean key entries refuse without executing traps or getters. No timers, awaits, guest callbacks, memory writes, state cache, serialized authority or new process lifetime are introduced. Renderer snapshot restore mutates existing objects; eligibility is reconstructed and checks their current descriptors each time. The existing observer owns synchronous writer custody, reentry epochs, buffer identity and exception refusal; all globals are sampled afresh. Decorators and forwarding functions do not inherit ownership. Authored actual-renderer and recorder fixtures compare full memory, globals, host bytes, input coverage and crossings against disabled authority. This producer review is local to this construction change and grants no general callback authority."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "484225a0d84d3e7e745cd7d858b6d67b16843f689570231f5873013763aa0bba",
+      "sha256": "7e3625a74fe01adf30cf0a9fca89b00a3b297241a7d6bccdea818744a5eda4d0",
+      "reason": "The unchanged peekAsyncKeyState body is assigned first to a local function and privately entered into a WeakSet at that exact maintained definition, before publishing it on the renderer prototype. Node exports only a membership predicate, never a registration accepting arbitrary functions. The CLI query additionally requires the original renderer method identity, so even another installation of the same maintained body cannot qualify a replaced method. This supplies actual implementation ownership rather than inferring purity from a prototype property name. No input event handling, key state, memory access, callback invocation, timing, async lifetime or renderer snapshot field changes. Membership is reconstruction wiring and never cached guest state or saved authority."
+    }
+  ]
+}
