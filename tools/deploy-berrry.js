@@ -358,6 +358,8 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   'test/binaries/candidates/elasto-mania-sw/',
   'build/nfs2se-browser.json',
   'build/nfs2se-demo/',
+  // Freedoom Phase 2 and FreeDM share the Doom Legacy engine and SDL DLLs.
+  // The desktop manifests select the two IWADs, config and license notices.
   'packages/freedoom/',
   'packages/freeware/dxball/',
   'packages/freeware/blobby-volley/',

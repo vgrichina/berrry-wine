@@ -2700,6 +2700,41 @@
       "archive": ""
     },
     {
+      "slug": "freedoom",
+      "title": "Freedoom",
+      "editions": [
+        {
+          "note": "doom",
+          "edition": "freeware",
+          "appIds": ["freedoom2"],
+          "status": "playable",
+          "statusDate": "2026-12-22",
+          "version": "Phase 2 0.13.0, Doom Legacy 1.48.18",
+          "works": "Single-player MAP01 starts in Chrome. Moving, relative mouse aim, firing, weapon selection and opening the first door work. A named save survives closing and reopening the browser and loads the saved position and ammunition. The headless audio capture contains sound-effect PCM. Normal Quit exits successfully in Chrome.",
+          "notTested": "Full level completion and sustained frame rate.",
+          "facts": { "saves": true, "audio": true },
+          "screenshot": "screenshots/apps/freedoom2.png",
+          "screenshotEdition": "Freedoom Phase 2"
+        },
+        {
+          "note": "doom",
+          "edition": "freeware",
+          "appIds": ["freedm"],
+          "status": "playable",
+          "statusDate": "2026-12-22",
+          "version": "FreeDM 0.13.0, Doom Legacy 1.48.18",
+          "works": "Single-player deathmatch starts in Chrome. Moving, relative mouse aim, firing, weapon selection and picking up armor were observed. A named save survives closing and reopening the browser and loads the saved position and ammunition. The headless audio capture contains sound-effect PCM. Normal Quit exits successfully in Chrome.",
+          "notTested": "Multiplayer and sustained frame rate.",
+          "facts": { "saves": true, "audio": true },
+          "screenshot": "screenshots/apps/freedm.png",
+          "screenshotEdition": "FreeDM"
+        }
+      ],
+      "developer": "Freedoom contributors",
+      "kind": "game",
+      "verified": "2026-12-22"
+    },
+    {
       "slug": "fifa-road-to-world-cup-98",
       "title": "FIFA: Road to World Cup 98",
       "editions": [

@@ -43,3 +43,67 @@ Each desktop ID has separate storage, independent of dropped ZIPs.
 The doom-pr-01 run exercised both desktop entries in Chrome. Run
 `node test/test-freedoom.js` for manifest and persistence checks and
 `node test/test-cursor-icon-indirect.js` for the SDL cursor mask regression.
+
+## 2026-12-22 gameplay and release verification
+
+Evidence: `scratch/runs/20261222-freedoom/`. The earlier 200-batch blank
+capture was still in startup, not a bad palette or renderer. With the
+real MSVCRT and the frozen CLI at `--batch-size=20000
+--cpu-blocks-per-second=500000`, Phase 2's title appears by batch 3000.
+Both games enter MAP01 through New Game → Single Player → skill.
+The subsequent black join screen and wipe also take guest work to finish.
+Phase 2 at batch 5500 and FreeDM at batch 4660 show complete 640×480
+world and HUD images. FreeDM starts its single-player deathmatch without
+a second player or network connection.
+
+Both accept forward movement, arrow movement, relative mouse aiming,
+Control fire, weapon 1, right-click best weapon and wheel cycling. In
+Phase 2 a middle-button message opens the first AGM door and left-click
+attacks. In FreeDM, moving picks up armor; the middle-button message was
+delivered but there was no nearby usable object to observe. The 22,050 Hz
+stereo 16-bit PCM captures contain nonzero samples during the firing
+interval in both games (82,624 nonzero samples in the 2,204,800-byte
+neighborhood). Chrome was muted per the shared-browser policy.
+
+The Chrome runs on port 8896 used the real desktop direct-launch route.
+Each game saved a TEAM directory and a TEST slot, then reopened in the
+same isolated browser profile. F3 → DIR → TEAM exposed TEST, and loading
+returned to the saved viewpoint with 49 rounds. This exercises the actual
+IndexedDB journal and `afterRestore` path, including the Legacy directory
+alias. A separate Phase 2 CLI save wrote 5,854 bytes to
+`c:\legacyhometeam\doomsav1.dsg` and read the file back during Load Game.
+
+Normal Quit initially trapped in the browser after repeated
+`ShowWindow(hwnd, SW_MINIMIZE)` calls. SDL reissues minimize while processing
+the synchronous WA_INACTIVE notification, before USER publishes its active
+window successor. The nested ShowWindow used to initiate a second
+deactivation and recurse. Commit `42fe096d1` retains the in-flight window
+generation across its notification and lets the owning transition select
+the successor. The ShowWindow public API batch regression fails on the
+unmodified source (28,254 pass, four fail); the corrected build passes
+28,258 checks. The final Chrome runs for both restored saves close the
+audio voice and report `ExitProcess` code 0 and `Program exited`, without
+the previous trap. The thread host logs a late `sliceDone` after exit.
+
+The fixed-work performance sample uses the pre-Quit-fix gameplay module
+from `a429be428`, with snapshot replay fully hash-verified over Phase 2
+batches 5500–5520 and FreeDM batches 5461–5481. Five fresh Node/V8 runs
+measured median process CPU between the first and last replay MARKs of
+282.0 ms (272.3–289.7) and 269.6 ms (262.2–276.8), respectively. This
+includes tier-up CPU inside the window. The GDI upload counts are two and
+one, and the maintained logical/presentation frame counters are zero, so
+these short samples do not establish a physical FPS figure or sustained
+30 FPS. The Phase 2 100-batch CPU profile finds GDI raster BitBlt (35.4%)
+and the uop interpreter fast path (32.1%) as the largest sampled self-time
+costs. See `fixed-work-cpu.json`, `freedoom2-profile.cpuprofile` and the
+recording reports in OUT. No performance optimization was attempted.
+
+The release changes add both app pages, controls and audio FAQs, exact
+upstream source links for Doom Legacy 1.48.18, SDL 1.2.14 and SDL_mixer
+1.2.11 (the version in the DLL resource), compatibility evidence and
+reviewed gameplay screenshots. The existing desktop icons and registry
+entries are retained. The deploy regression checks the union of 13
+mounted files under `packages/freedoom/`, including the two IWADs and
+license notices, while excluding unmounted payloads. Full-level
+completion and multiplayer were outside this short play check. No push
+or public deployment was performed.
