@@ -2579,7 +2579,7 @@
       "file": "src/09akg-d3d9-gps.wat",
       "frozen": null,
       "frozenNote": null,
-      "size": 320,
+      "size": 332,
       "fields": [
         {
           "name": "d9g_dead",
@@ -3217,6 +3217,30 @@
           "name": "d9r_sfmt",
           "type": "i32",
           "offset": 316,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "d9r_c1",
+          "type": "i32",
+          "offset": 320,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "d9r_c2",
+          "type": "i32",
+          "offset": 324,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "d9r_c3",
+          "type": "i32",
+          "offset": 328,
           "size": 4,
           "count": 1,
           "stride": 4
