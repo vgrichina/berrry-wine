@@ -2,13 +2,15 @@
   "schemaVersion": 1,
   "kind": "game-preparation",
   "app": "diablo_shareware",
-  "commit": "09d4273660a06c9e87cfe30cf6cdf210414ab8cd",
+  "commit": "a429be42892e8663ea11899478e3eee679dd16eb",
   "limitations": [
     "Shareware-specific entry; diablo_demo is the distinct August prerelease.",
     "No complete current fixed-work snapshot/replay and quiet-engine CPU medians yet.",
     "Native executable simulation target is 50 ms/20 Hz; presentation FPS is a separate metric.",
-    "Fresh current-main GAL Cathedral combat/audio/input/normal Quit observed; new batch7315 snapshot passes offline matching-source admission, actual preSTEP restoration unrun.",
-    "Full200 production capture not admitted: estimated 8310671634 bytes needed above the unchanged owner8GB live floor; 8301993984 bytes free at the check. No manual recovery or cap/guard reduction.",
-    "No independent record, END, exact native replay or maintained fixed-work entry accepted; December21 failed endpoints remain closed."
+    "Preceding09d diagnostic only: Fresh current-main GAL Cathedral combat/audio/input/normal Quit observed; new batch7315 snapshot passes offline matching-source admission, actual preSTEP restoration unrun.",
+    "Preceding09d storage check: Full200 production capture not admitted: estimated 8310671634 bytes needed above the unchanged owner8GB live floor; 8301993984 bytes free at the check. No manual recovery or cap/guard reduction.",
+    "No independent record, END, exact native replay or maintained fixed-work entry accepted; December21 failed endpoints remain closed.",
+    "Recovered-headroom follow-up: fresh current-main compile/media/runtime PASS, normal GAL/town/Cathedral-exterior6428 input observed; native-supervised ordinary scope then UNKNOWN after wrapper+queue143 and missing native/EOF receipt. No new combat, audio, normal Quit, snapshot or capture admission; no endpoint reuse or retry.",
+    "Preceding diagnostic outer143/native0 remains distinct; latest attempted capture budget was not recomputed because no fresh seed was earned. Tested launch source remains a429 even if a later P0 correctness piece publishes."
   ]
 }

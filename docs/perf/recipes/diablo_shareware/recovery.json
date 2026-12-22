@@ -90,5 +90,30 @@
       "bytes": 1517,
       "sha256": "560623d874baa200e5389d07f49a29aa5467e555cfac6779eeca631179c592bf"
     }
+  },
+  "headroom20261222": {
+    "evidenceDirectory": "scratch/runs/P1-diablo-headroom-cathedral-20261222",
+    "source": "a429be42892e8663ea11899478e3eee679dd16eb",
+    "moduleSha256": "e7a40f19847154d498d3b90bb15c37b0453c61db1bb173af18b67561d9a90400",
+    "module": "current.wasm",
+    "moduleBytes": 2947228,
+    "sourceManifest": "source-config.json",
+    "sourceAudit": "source-audit.jsonl",
+    "originalMediaInventory": "media-before.json",
+    "sourceVerification": "source-verification.json",
+    "priorSeedAdmission": "prior-seed-compatibility.json",
+    "ordinaryAdmission": "route3-admission.json",
+    "nativeClaim": "route3-native/.native-supervise.claim",
+    "scopeClosure": "scope-closure.json",
+    "lastCompleteRequest": 17,
+    "lastObservedBatch": 6428,
+    "pendingRequest": 18,
+    "nativeReceipt": null,
+    "normalQuit": null,
+    "snapshot": null,
+    "productionCapture": null,
+    "acceptedEntry": false,
+    "status": "UNKNOWN ordinary runtime; wrapper and queue143, native terminal receipt/EOF absent; permanently closed without retry",
+    "recovery": "Recover source from exact recorded Git plus maintained pinned source reader and existing authenticated pngjs archive; do not copy source/media trees. Retain the tested unique module, input command evidence and original media inventory. Never reopen this closed endpoint, rewrite prior snapshot/recipe/runtime pins, promote old diagnostic evidence, or relabel missing closure as native0. Fresh earning would require a separately authorized scope; this assignment stops."
   }
 }

@@ -1,9 +1,11 @@
+Latest follow-up: [2026-12-22 recovered-headroom attempt](../../../re-notes/diablo-cathedral-headroom-20261222.md). All eight original media pins and fresh published-main compile PASS. A fresh ordinary GAL route reaches the Cathedral exterior at batch6428, then both tool wrappers return143 with native terminal/EOF evidence missing. Scope permanently UNKNOWN/closed; no retry. Fresh combat200/audio/normal Quit/new seed and production capture/record/END/replay/entry remain unrun. The older diagnostic and its distinct outer143/native0 discrepancy stay preserved. This directory remains preparation only.
+
 Public Diablo Shareware (`diablo_shareware`), distinct from the August prerelease
 `diablo_demo`. This directory currently contains a **preparation**, not an admitted
 fixed-work CPU measurement. `perf-suite.js` deliberately reports zero measured
 Shareware recipes. See [the report](../../../re-notes/diablo-shareware-performance-20261220.md).
 
-Current follow-up: [2026-12-22 Cathedral](../../../re-notes/diablo-current-cathedral-20261222.md)
+Previous follow-up: [2026-12-22 Cathedral](../../../re-notes/diablo-current-cathedral-20261222.md)
 earns fresh current-main GAL combat, non-silent original audio, ordinary input,
 normal Escape/QUIT and a new batch7315 snapshot. Its full200 preflight has 154
 actual participating DirectDraw publications over 10,000 guest ms. Production
