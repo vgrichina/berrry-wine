@@ -483,6 +483,72 @@ request (§2, ownership rule) and synchronous pagehide release (§5). So is the
 ninth, the voice AudioWorklet reading guest memory with no `terminate()` to end
 it (§5, *The voice AudioWorklet*).
 
+## Bounded native controller and queue ownership
+
+For `--control-stdin` stages, the supported tree is **locks → native-supervise
+→ bounded controller/queue → guest**. Put `runControlled` and its command
+admission loop inside the native owner. An outer `runJoined` that spawns
+`flock → native-supervise → route` does not own the detached native tree:
+cancelling that driver can kill just `flock`, lose pipe EOF, and leave the
+inner route accepting commands. An inner successful exit cannot repair that
+failed scope. This is a caller topology issue, not evidence about the sender
+of any historical signal.
+
+`tools/bounded-control-queue.cjs` is a reusable file-queue caller for this
+supported tree. Create a fresh config containing `queueDirectory`, `args`,
+`directory` (the driver's gzip output directory), and the existing finite
+`timeoutMs`, `ackTimeoutMs`, `graceMs`, `maxReplyBytes`, `maxLogBytes` limits.
+It accepts the same command/spawn options as `runControlled`, with finite
+`maxCommands` (default 200). Both directories must be new. For example, after
+the task's normal resource admission, invoke the stage with actual absolute
+epoch-second deadlines and its normal RSS/output guards:
+
+```sh
+flock -F -n /tmp/wine-heavy-runtime.lock \
+  flock -F -n /tmp/wine-emu-slot-1.lock \
+  flock -F -n /tmp/wine-emu-slot-2.lock \
+  flock -F -n /tmp/wine-emu-slot-3.lock \
+  node tools/native-supervise.cjs NEW/native DEADLINE CLEANUP_DEADLINE \
+    --disk-path=/home --disk-min-free=8000000000 --disk-poll-ms=250 -- \
+    node tools/bounded-control-queue.cjs NEW/config.json
+```
+
+`flock -F` replaces the lock launcher while retaining its lock; the process
+receiving outer cancellation is the native supervisor. Do not wrap this
+invocation in an unsupervised `runJoined`. The helper does not replace the
+caller's finite native deadlines, resource guards or required lock set.
+
+After `ready.json`, a single persistent `createQueueClient(queueDirectory,
+{timeoutMs, signal})` sends commands with `await client.send(command)`.
+`await client.finish()` closes admission and requests the driver's normal
+quit; it is **not** a success receipt. Do not reuse a client, directory or
+request ID after failure. The helper owns request/response publication;
+callers must not implement independent request-file writers or gate only on
+the guest's report. Existing callers with high-level command sequences should
+translate them into these bounded `send` calls instead of bypassing admission.
+
+The driver supplies its callback a scope `signal`, synchronously aborted on
+the first failure before termination/join. Queue closure is published at that
+point, and both command submission and response acceptance check closure
+first. The helper also cancels if its immediate parent disappears (sampled
+at the queue poll interval). The existing process start identity in
+`ready.json` is only a liveness check; it grants no authority to signal or
+adopt another process. A cancelled or failed client is permanently closed
+and publishes `cancel.json`, which immediately closes every client and is
+checked by the stage before its next command. Cancelling an idle client also
+cancels the stage. Native-owner cancellation or `runQueuedControlled`'s
+abort signal remain available to the owning caller.
+
+Completion requires the helper's `report.json` to pass **and** the native
+owner to exit successfully with no cancellation, disk/observer failure or
+leaked processes. Join output separately: forced pipe closure is not EOF;
+gzip finish and fsync must both be true. Unknown sender information stays
+null. `test/test-bounded-control-topology.js` exercises the unsupported tree
+with an already-scheduled separate queue, then the supported tree with normal
+completion, outer/driver SIGTERM, abort, parent loss, a later zero exit and
+inherited writers. It verifies refusal before cleanup, actual absence of all
+authored/tracked PIDs, released locks and honest signal/EOF/gzip receipts.
+
 ## Native child input-idle transport
 
 The CLI reads the existing process-shared `INPUT_IDLE_STATE` at each child

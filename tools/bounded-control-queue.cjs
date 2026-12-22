@@ -1,0 +1,136 @@
+'use strict';
+
+// Run INSIDE native-supervise, after acquiring the stage's locks. This process
+// owns command admission; native-supervise owns descendant discovery/cleanup.
+const fs = require('node:fs');
+const path = require('node:path');
+const {setTimeout: delay} = require('node:timers/promises');
+const {runControlled} = require('./bounded-control-driver.cjs');
+const {publishJSON, createReader} = require('./atomic-json-channel.cjs');
+const {createResponseClient} = require('./control-file-channel.cjs');
+const proc = require('./native-proc.cjs');
+
+function read(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+
+async function runQueuedControlled({queueDirectory, maxCommands = 200,
+  pollMs = 20, signal: parentSignal, ...options}) {
+  if (!Number.isSafeInteger(maxCommands) || maxCommands < 1 ||
+      !Number.isSafeInteger(pollMs) || pollMs < 1 || pollMs > 1000)
+    throw Error('bounded queue limits required');
+  fs.mkdirSync(queueDirectory, {recursive: false});
+  const terminal = path.join(queueDirectory, 'closed.json');
+  const cancellation = new AbortController();
+  const parent = process.ppid;
+  const cancel = () => cancellation.abort(Error('queue parent cancellation; completion UNKNOWN'));
+  parentSignal?.addEventListener('abort', cancel, {once: true});
+  if (parentSignal?.aborted) cancel();
+  // Parent liveness only cancels this scope. It grants no signalling authority.
+  const checkCancellation = () => {
+    if (process.ppid !== parent || parent <= 1 || fs.existsSync(path.join(queueDirectory, 'cancel.json'))) cancel();
+  };
+  const parentWatch = setInterval(checkCancellation, pollMs);
+  let publicationError;
+  const close = error => {
+    if (fs.existsSync(terminal)) return;
+    try { publishJSON(terminal, {at: new Date().toISOString(), error: error?.message ?? null}); }
+    catch (e) { publicationError = e; }
+  };
+  let report;
+  try {
+    report = await runControlled({...options, signal: cancellation.signal}, async ({send, signal}) => {
+      // fail() aborts synchronously, before sending TERM or joining pipes.
+      const failed = () => close(signal.reason);
+      signal.addEventListener('abort', failed, {once: true});
+      const requests = createReader(queueDirectory);
+      try {
+        publishJSON(path.join(queueDirectory, 'ready.json'), {
+          pid: process.pid, startToken: proc.token(process.pid)
+        });
+        for (let id = 0; id < maxCommands; id++) {
+          let request;
+          while (!(request = requests.read(id))) {
+            checkCancellation();
+            signal.throwIfAborted();
+            await delay(pollMs, undefined, {signal});
+          }
+          checkCancellation(); signal.throwIfAborted();
+          if (request.finish === true) {
+            // Close admission before the driver's normal quit. Finish has no
+            // success reply: only the joined report can prove normal completion.
+            close(null);
+            if (publicationError) throw publicationError;
+            return;
+          }
+          const value = await send(request.command);
+          signal.throwIfAborted();
+          publishJSON(path.join(queueDirectory, String(id) + '.json'), {id: String(id), ok: true, value});
+        }
+        throw Error('queue command limit; completion UNKNOWN');
+      } catch (error) { close(error); throw error; }
+      finally { signal.removeEventListener('abort', failed); }
+    });
+    close(report.pass ? null : Error(report.error));
+    if (publicationError) throw publicationError;
+    publishJSON(path.join(queueDirectory, 'report.json'), report);
+    return report;
+  } catch (error) { close(error); throw error; }
+  finally {
+    clearInterval(parentWatch);
+    parentSignal?.removeEventListener('abort', cancel);
+  }
+}
+
+function createQueueClient(directory, {timeoutMs = 30000, pollMs = 20, signal} = {}) {
+  let failure, pending = false, next = 0;
+  const cancel = error => {
+    failure ||= error;
+    try {
+      if (!fs.existsSync(path.join(directory, 'closed.json')))
+        publishJSON(path.join(directory, 'cancel.json'), {error: failure.message});
+    } catch (e) { if (e.code !== 'EEXIST') failure.publicationError = e; }
+    signal?.removeEventListener('abort', aborted);
+  };
+  const aborted = () => cancel(Error('queue client cancelled; completion UNKNOWN'));
+  signal?.addEventListener('abort', aborted, {once: true});
+  if (signal?.aborted) aborted();
+  const scopeError = () => {
+    if (failure) return failure;
+    try {
+      const terminal = read(path.join(directory, 'closed.json'));
+      if (terminal) throw Error('queue closed: ' + (terminal.error || 'completion pending; inspect joined report'));
+      if (fs.existsSync(path.join(directory, 'cancel.json'))) throw Error('queue cancelled; completion UNKNOWN');
+      const owner = read(path.join(directory, 'ready.json'));
+      if (!owner || proc.token(owner.pid) !== owner.startToken || !proc.alive(owner.pid))
+        throw Error('queue owner absent; completion UNKNOWN');
+      if (signal?.aborted) throw Error('queue client cancelled; completion UNKNOWN');
+    } catch (error) { failure = error; }
+    return failure;
+  };
+  const replies = createResponseClient(directory, {timeoutMs, pollMs, signal, scopeError});
+  async function submit(command, finish) {
+    try {
+      const error = scopeError(); if (error) throw error;
+      if (pending) throw Error('queue command already pending');
+      pending = true;
+      const id = next++;
+      publishJSON(path.join(directory, 'command-' + id + '.json'), {id, ...(finish ? {finish: true} : {command})});
+      if (finish) {
+        failure = Error('queue finish submitted; inspect joined report');
+        signal?.removeEventListener('abort', aborted); return;
+      }
+      return (await replies.wait(String(id))).value;
+    } catch (error) { cancel(error); throw failure; }
+    finally { pending = false; }
+  }
+  return {send: command => submit(command, false), finish: () => submit(null, true)};
+}
+
+module.exports = {runQueuedControlled, createQueueClient};
+if (require.main === module) {
+  const options = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  runQueuedControlled(options).then(report => { process.exitCode = report.pass ? 0 : 1; })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+}

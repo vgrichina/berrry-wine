@@ -31,6 +31,7 @@ async function runControlled({ args, directory, command = process.execPath,
   const events = [{ event: 'spawn', at: Date.now(), pid: child.pid ?? null }];
   const note = (event, detail = {}) => events.push({ event, at: Date.now(), ...detail });
   let failure = null, closed = false, quit = false, killTimer, pipeTimer;
+  const scope = new AbortController();
   let sending = false;
   let rejectFailure;
   const failed = new Promise((_, reject) => { rejectFailure = reject; });
@@ -40,6 +41,7 @@ async function runControlled({ args, directory, command = process.execPath,
     if (failure) return;
     failure = error instanceof Error ? error : Error(String(error));
     note('failure', { message: failure.message });
+    scope.abort(failure);
     rejectFailure(failure);
     if (!closed) {
       note('termination-attempt', { signal: 'SIGTERM', sent: child.kill('SIGTERM') });
@@ -129,7 +131,7 @@ async function runControlled({ args, directory, command = process.execPath,
   };
   let value;
   try {
-    value = await Promise.race([control({ send, child, output: session.output }), failed]);
+    value = await Promise.race([control({ send, child, output: session.output, signal: scope.signal }), failed]);
     if (performance.now() >= deadline) throw Error('controller total deadline; completion UNKNOWN');
     if (failure) throw failure;
     if (!naturalExit) {
