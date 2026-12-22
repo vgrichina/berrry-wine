@@ -2584,3 +2584,15 @@ Runs `20261219-d2-session` (frozen CLI, `tools/ctl.js`) and `20261219-d2-browser
 - **Not tested:** phones, sound by ear.
 
 The live page can be frozen and released with `WineFrozen.setEnabled(true|false, {force: true})`, so input is chosen while stopped and speed is measured on the real clock. A per-slice log in a page driver grows by thousands of records a second; it once looked like a 300 MB leak.
+
+## December 22 local release draft
+
+The isolated `scratch/runs/20261222-d2-release/` run verified all 25 installed
+payload size/SHA-256 identities and the local desktop/deploy manifest gates.
+Current-main WATX compiled successfully. The fresh Direct3D CLI route displayed
+the main menu, accepted Single Player and Barbarian selection, and rendered
+`TEST` in the character-name field. The 300-second outer deadline expired
+before town qualification, during a heavily loaded Mac session. The last
+sample after OK showed a black screen with the cursor. Chrome navigation also
+hit its deadline. These are incomplete release checks, with no runtime fault
+established. The run report retains the full release criteria and logs.

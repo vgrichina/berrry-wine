@@ -276,6 +276,8 @@ const neverPublish = p => {
 // this demonstration version ... to your friends, as long as you don't sell
 // it." Same footing as the RCT shareware already live.
 const PUBLISHABLE_OUTSIDE_BINARIES = [
+  // Diablo II local release draft: mounted installed files only. Publication pending owner approval.
+  'test/binaries/candidates/diablo-2-demo-installer/installed-extracted/',
   // Half-Life Uplink demo installed payload, including its original readme.
   // Keep the installer and other Half-Life editions outside this prefix.
   'test/binaries/candidates/half-life-uplink-installer/installed/',
