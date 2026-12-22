@@ -94,8 +94,12 @@ no recorded/headless FPS, CPU median or release-ready claim is made.
 Git plus `source-config.json`, `foreign.binary.patch`, the authenticated
 dependency reference, invocation helpers, compiler facts and retained new
 module describe recovery. No source-tree archive or original-media copy is
-made. Only this owned note is published after source/media custody and
-documentation checks. The final evidence record is written and fsynced last.
+made. Only this owned note is published; source/media custody, links,
+evidence numbers and whitespace pass. The first documentation checker wrongly
+expected exit 0 from Git's new-file diff (actual 1), and its surrounding shell
+continued to commit. The corrected documentation-only check passes afterward;
+the initial assertion is retained. No closed runtime scope is reopened.
+The final evidence record is written and fsynced last.
 No worker or benchmark box is created, and there is no deployment or release
 promotion. Box ID/state/expiry/stop receipt are all null. Ownership is released
 and this single assignment stops; the full owner goal remains active.
