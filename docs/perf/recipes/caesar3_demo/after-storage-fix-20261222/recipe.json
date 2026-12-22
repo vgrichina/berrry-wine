@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-performance-recovery",
+  "app": "caesar3_demo",
+  "status": "incomplete-independent-record-deadline",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-after-storage-fix-20261222",
+  "actualMaintainedSuite": "scratch/runs/P1-caesar3-after-storage-fix-20261222/exact-node-production/caesar3_demo",
+  "acceptedFixedWorkEntry": false,
+  "source": {
+    "base": "7d4701d13ad0b72bac2b0fa5635975a2c023c5e4",
+    "localHead": "7d4701d13ad0b72bac2b0fa5635975a2c023c5e4",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "bytes": 2950067,
+    "compiler": "canonical exact published Git via maintained source reader; no emulator overlays"
+  },
+  "sourceAndMedia": {
+    "at": "2026-12-22T21:30:10.434Z",
+    "base": "7d4701d13ad0b72bac2b0fa5635975a2c023c5e4",
+    "sourceEntries": 7754,
+    "runtimeFiles": 369,
+    "originalMedia": 114,
+    "reads": 994,
+    "uniqueFiles": 544,
+    "allSourceReadsAuthenticated": true,
+    "allRuntimeFilesReadAndMatched": true,
+    "lockedArtifact": true,
+    "noPrivateSourceOverlay": true,
+    "compilerReads": 188,
+    "compilerUniqueFiles": 176
+  },
+  "schedule": {
+    "livePresent": true,
+    "repaintEvery": 1,
+    "dxPresentMinMs": 0,
+    "screen": "800x600",
+    "batchSize": 50000,
+    "seed": 42,
+    "clock": "service",
+    "blocksPerSecond": 5000
+  },
+  "ordinary": {
+    "occupiedHouses": 5,
+    "population": 33,
+    "well": true,
+    "prefectureStaff": 6,
+    "engineerStaff": 5,
+    "roadCells": 10,
+    "paused": false,
+    "speed": 90,
+    "scrollSpeed": 70,
+    "input": true,
+    "passivePCM": true,
+    "independentNonzeroDecode": true,
+    "normalOriginalQuit": true,
+    "originalExitMarker": "[Exit] code=0",
+    "originalExitBatch": null,
+    "reportedBatchCount": 13344,
+    "innerNativeExit": 0,
+    "outerToolStatus": 143,
+    "outerToolCause": "unknown; separate inner terminal receipts retained"
+  },
+  "healthySnapshots": {
+    "start": {
+      "path": "scratch/runs/P1-caesar3-after-storage-fix-20261222/city-active-start.wasnap",
+      "sha256": "a4adca697fbf22bac3a02c46c1dcce45d4a17fbae3218a59d89c4e265aca57b7",
+      "bytes": 11412250
+    },
+    "end": {
+      "path": "scratch/runs/P1-caesar3-after-storage-fix-20261222/city-active-end.wasnap",
+      "sha256": "727e4d4e7fa5882fb4f7d26da1729f70d0c3c70c93dd3d901a3e40ed1b57f3b9",
+      "bytes": 11801959
+    }
+  },
+  "fixedWork": {
+    "startBatch": 12703,
+    "endBatch": 12903,
+    "batches": 200,
+    "minimumParticipatingPublications": 100,
+    "previewPublications": 162,
+    "originalPublications": 162,
+    "originalCrossingEvents": 217614,
+    "originalExports": 98706,
+    "originalImports": 10101,
+    "instances": 2,
+    "globalsPerInstance": 5175,
+    "canonicalHostParts": 21,
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "actualPreSTEPBothEqual": true,
+    "ordinaryOriginalENDMemoryGlobalsClockEqual": true,
+    "independentRecordEND": false,
+    "exactV8": null,
+    "exactSpiderMonkey": null,
+    "projection": null,
+    "entry": null,
+    "independentRecordCrossingInputEquality": null,
+    "exactNativeStatus": "unrun: independent recording failed",
+    "projectionStatus": "unrun: no accepted recording",
+    "entryStatus": "unadmitted"
+  },
+  "limits": {
+    "liveDiskFloorBytes": 6000000000,
+    "productionOutputAllowanceBytes": 576506252,
+    "compressedOutputBudgetBytes": 134217728,
+    "originalTimeoutMs": 2400000,
+    "recordTimeoutMs": 2400000,
+    "nativeQualificationTimeoutMs": 300000,
+    "wholeTaskDeadline": "2026-12-23T00:28:13.406Z"
+  },
+  "firstProductionAdmissionRefusal": {
+    "receipt": "production-native/receipt.json",
+    "cause": "exact Node runtime-options gate; relative manifest spelling versus absolute actual invocation",
+    "beforeGuestInstantiation": true,
+    "permanentlyClosed": true,
+    "failedEndpointOrCapsuleCreated": false
+  },
+  "cpu": null,
+  "logicalGameFrames": null,
+  "physicalFPS": null,
+  "realWindowsResidualPacing": "owner-blocked",
+  "releaseReady": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "independentRecord": {
+    "passed": false,
+    "deadlineMs": 2400000,
+    "failure": "deadline",
+    "code": null,
+    "signal": "SIGKILL",
+    "killEscalated": true,
+    "cleanupGraceMs": 5000,
+    "bothEOFgzipFinishFsync": true,
+    "lastDiagnosticBatch": 12722,
+    "actualTerminalBatch": null,
+    "END": false,
+    "scopeClosed": true,
+    "retried": false
+  },
+  "closure": {
+    "nativeExit": 1,
+    "nativeSignal": null,
+    "nativeLeaked": false,
+    "allKnownPIDsAbsent": 55,
+    "allFiveLocksFree": true,
+    "heavyHandoff": "2026-12-22T22:54:34+00:00",
+    "diskGuardMinimum": 8203993088,
+    "diskGuardTriggered": null,
+    "resourceGuard": {
+      "samples": 16258,
+      "maxOutput": 56725504,
+      "maxRss": 2056019968,
+      "trigger": null,
+      "allowance": 576506252,
+      "maxRssBytes": 3758096384,
+      "minAvailableBytes": 536870912
+    }
+  },
+  "unmet": [
+    "Complete independent recording/END/crossing/input equality.",
+    "Exact V8 and SpiderMonkey replay, maintained projection and entry admission.",
+    "Quiet repeated native CPU measurement.",
+    "Owner-blocked real-Windows residual-pacing comparison."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "game-performance-recovery-index",
+  "app": "caesar3_demo",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-after-storage-fix-20261222",
+  "sourceBase": "7d4701d13ad0b72bac2b0fa5635975a2c023c5e4",
+  "sourceManifest": "source-config.json",
+  "sourceAudit": "source-audit.jsonl",
+  "dependency": "locked-artifact.json",
+  "media": "media-before.json",
+  "diagnostic": "readonly-metrics.txt",
+  "diagnosticPreflight": "preflight.json",
+  "ordinaryRoute": "route-commands.jsonl",
+  "ordinaryClosure": "ordinary-closure.json",
+  "ordinarySound": "audio-proof.json",
+  "capsules": {
+    "start": {
+      "path": "scratch/runs/P1-caesar3-after-storage-fix-20261222/city-active-start.wasnap",
+      "sha256": "a4adca697fbf22bac3a02c46c1dcce45d4a17fbae3218a59d89c4e265aca57b7",
+      "bytes": 11412250
+    },
+    "end": {
+      "path": "scratch/runs/P1-caesar3-after-storage-fix-20261222/city-active-end.wasnap",
+      "sha256": "727e4d4e7fa5882fb4f7d26da1729f70d0c3c70c93dd3d901a3e40ed1b57f3b9",
+      "bytes": 11801959
+    }
+  },
+  "frozenWindow": "frozen-window.json",
+  "input": {
+    "path": "scratch/runs/P1-caesar3-after-storage-fix-20261222/input.txt",
+    "sha256": "0cbc0abc508fd58c9d56525e5dd5c487cf58bc87cfdcfe01ca3dc14ffac760fd",
+    "bytes": 10
+  },
+  "actualRuntime": "exact-node-runtime.json",
+  "earnedSnapshotRecipe": "earned-exact-node-recipe.json",
+  "productionConfig": "exact-node-production-config.json",
+  "productionProofs": "scratch/runs/P1-caesar3-after-storage-fix-20261222/exact-node-production/caesar3_demo",
+  "ordinaryToOriginalEND": "ordinary-production-END-equivalence.json",
+  "recovery": "Git is the source archive. See run RECOVERY.md. Authenticate immutable published source, compiler, all original media and locked dependency; retain successful ordinary capsule provenance. Never contact closed endpoints, reuse a failed scope/capsule, relabel old sparse-repaint state or substitute original-only evidence for complete independent recording and both exact native engines. Recheck floor6000000000B plus actual allowances, locks, memory and watchdog before any newly authorized scope. Preserve existing deadlines.",
+  "acceptedFixedWorkEntry": false,
+  "realWindowsResidualPacing": "owner-blocked",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "status": "incomplete-independent-record-deadline",
+  "productionClosure": "exact-node-production-closed.json",
+  "recordChildClosure": "exact-node-production/caesar3_demo/record-child.closure.json",
+  "failedScopePolicy": "The exact-node-production scope is permanently closed after its independent record deadline. Preserve its partial WARP and snapshots solely as failed evidence; never contact endpoints, resume or qualify it. The two healthy city-active capsules originate in the separate successful ordinary scope and retain their original provenance, subject to future explicit authorization and source/options equivalence.",
+  "unmet": [
+    "Complete independent recording/END/crossing/input equality.",
+    "Exact V8 and SpiderMonkey replay, maintained projection and entry admission.",
+    "Quiet repeated native CPU measurement.",
+    "Owner-blocked real-Windows residual-pacing comparison."
+  ]
+}
