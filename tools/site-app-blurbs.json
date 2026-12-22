@@ -7,7 +7,7 @@
     { "title": "Strategy and simulation", "ids": ["heroes3_demo", "caesar3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
     { "title": "Role-playing", "ids": ["fallout_demo"] },
     { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
-    { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo"] },
+    { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo", "freedoom2", "freedm"] },
     { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
     { "title": "Puzzles and board games", "ids": ["winmine_wep", "wep16_rodent", "taipei", "marbles", "reversi", "tictac", "pegged", "funtris", "bricks", "empipe", "fourstones", "cwordzap"] },
     { "title": "Card games", "ids": ["sol", "freecell", "spider", "golf", "cruel", "pyramid", "peaks", "qblackjack"] },
@@ -53,6 +53,14 @@
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "freedoom2": [
+      "Freedoom Phase 2 is a freely distributed set of 32 Doom-compatible levels, graphics and sounds. This edition uses Freedoom 0.13.0 with the Windows SDL build of Doom Legacy 1.48.18.",
+      "Source downloads: [Doom Legacy 1.48.18 (GPL)](https://sourceforge.net/projects/doomlegacy/files/1.48.18/doomlegacy_1.48.18_source.tar.bz2/download), [SDL 1.2.14 (LGPL)](https://www.libsdl.org/release/SDL-1.2.14.tar.gz), [SDL_mixer 1.2.11 (LGPL)](https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.11.tar.gz) and [Freedoom 0.13.0 (BSD-style license)](https://github.com/freedoom/freedoom/releases/tag/v0.13.0)."
+    ],
+    "freedm": [
+      "FreeDM is Freedoom's deathmatch-oriented level set. This edition uses Freedoom 0.13.0 with the Windows SDL build of Doom Legacy 1.48.18, launched in deathmatch mode.",
+      "Source downloads: [Doom Legacy 1.48.18 (GPL)](https://sourceforge.net/projects/doomlegacy/files/1.48.18/doomlegacy_1.48.18_source.tar.bz2/download), [SDL 1.2.14 (LGPL)](https://www.libsdl.org/release/SDL-1.2.14.tar.gz), [SDL_mixer 1.2.11 (LGPL)](https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.11.tar.gz) and [Freedoom 0.13.0 (BSD-style license)](https://github.com/freedoom/freedoom/releases/tag/v0.13.0)."
+    ],
     "mcm": [
       "Type a name and choose Single Player Event. The trial has two tracks: T-rific, a stunt quarry where tricks score points, and Sky Lane, a national race. Choose Stunt Quarry or National Race, press Next twice and then Start.",
       "Tricks work in the air: hold Z or X and add a direction, for example Z with S for the Superman. Let go before you land."
@@ -88,6 +96,8 @@
     ]
   },
 
+  "freedoom2": "A free first-person shooter with original levels and graphics, running on the Doom Legacy engine.",
+  "freedm": "A free collection of Doom-compatible deathmatch maps, running on the Doom Legacy engine.",
   "notepad": "The Windows 98 text editor, and the first program this emulator ever ran. Typing, selection, word wrap, Find and Replace, the Font and Open/Save dialogs and the help file all work.",
   "calc": "The Windows 98 Calculator in standard and scientific modes. It needs the real msvcrt.dll, which is loaded beside it.",
   "mspaint98": "Microsoft Paint from Windows 98: tool palette, colour box, zoom, text and the image menus, drawing into a real device-independent bitmap.",

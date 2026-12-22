@@ -97,4 +97,28 @@ for (const [id, dir] of POSTPONED) {
     assert.deepStrictEqual(leaked, [], `deploy ships postponed ${id} files`);
   }
 }
+// Both Freedoom desktop entries share the executable, engine WAD, libraries
+// and config. Their combined manifest is the publishable payload boundary.
+const freedoomRoot = 'packages/freedoom/';
+const freedoomMounted = new Set();
+assert(PUBLISHABLE_OUTSIDE_BINARIES.includes(freedoomRoot));
+for (const id of ['freedoom2', 'freedm']) {
+  const app = APPS[id];
+  assert(DESKTOP_APPS.some(([name]) => name === id), `${id} is on the desktop`);
+  assert(!LOCAL_CANDIDATE_APPS.some(([name]) => name === id) &&
+    !DEBUG_ONLY_APPS.some(([name]) => name === id), `${id} is listed once`);
+  assert(iconManifest.icons.includes(id), `${id} has a desktop icon`);
+  assert(fs.existsSync(path.join(ROOT, 'icons', 'apps', `${id}.png`)));
+  for (const file of [app.exe, ...app.dlls, ...app.files.map(appFileUrl)]) {
+    assert(file.startsWith(freedoomRoot), `${id} mounts ${file} outside its approved root`);
+    if (fs.existsSync(path.join(ROOT, app.exe))) {
+      assert(fs.existsSync(path.join(ROOT, file)), `${id} mounts missing ${file}`);
+    }
+    freedoomMounted.add(file);
+  }
+}
+const freedoomDeployed = deployed || desktopAssetPaths();
+assert.deepStrictEqual([...freedoomDeployed].filter(p => p.startsWith(freedoomRoot)).sort(),
+  [...freedoomMounted].sort());
+console.log(`PASS Freedoom Phase 2 and FreeDM: ${freedoomMounted.size} shared and distinct assets ship`);
 console.log(`PASS  ${GAMES.length} ready game on the desktop (${checked} with assets checked), ${POSTPONED.length} postponed`);

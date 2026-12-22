@@ -1727,6 +1727,9 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; Queue-instance generation advances only when a different HWND is
   ;; published. This catches nested A->C->A without cancelling on SetActive(A).
   (global $active_transition_serial (mut i32) (i32.const 0))
+  ;; Identity of the window receiving synchronous WA_INACTIVE on this stack.
+  ;; ShowWindow can minimize that window again from its own notification.
+  (global $active_deactivation_generation (mut i64) (i64.const 0))
   (func $active_window_publish (param $target i32)
     (global.set $active_transition_serial (i32.add (global.get $active_transition_serial) (i32.const 1)))
     (global.set $focus_null_since_active (i32.const 0))
@@ -1740,6 +1743,7 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; callback may call SetActiveWindow, whose nested notification is WA_ACTIVE.
   (func $active_window_transition_reason (param $target i32) (param $reason i32) (result i32)
     (local $generation i64)
+    (local $saved_deactivation i64)
     (local $previous i32) (local $old_focus i32) (local $serial i32) (local $skip_focus i32)
     (local.set $generation (call $wnd_lookup_generation (local.get $target)))
     (local.set $skip_focus (global.get $activation_skip_focus))
@@ -1760,10 +1764,13 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (local.set $serial (global.get $active_transition_serial))
     (if (local.get $previous)
       (then
+        (local.set $saved_deactivation (global.get $active_deactivation_generation))
+        (global.set $active_deactivation_generation (call $wnd_lookup_generation (local.get $previous)))
         (drop (call $wnd_send_message
           (local.get $previous) (i32.const 0x0006) ;; WM_ACTIVATE
           (i32.shl (call $wnd_min_get (local.get $previous)) (i32.const 16)) ;; WA_INACTIVE
           (local.get $target)))
+        (global.set $active_deactivation_generation (local.get $saved_deactivation))
         (call $host_invalidate_frame (local.get $previous))))
     ;; Synchronous callbacks may activate a different window. That nested
     ;; transition owns its state; do not send the superseded target a later
