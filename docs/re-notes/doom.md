@@ -241,3 +241,38 @@ world, weapon and HUD. Evidence is in
 identity, matrix order, viewport origin, perspective division and zero
 homogeneous w. Renderer preference remains pending native and browser
 gameplay verification and a fixed-work CPU comparison.
+
+The initial native and Chrome GL captures reproduced diagonal holes through
+walls where the sky was visible. The GPU dump (`full-scene.gps`) identifies
+the actual cause: a depth-only sky wall triangle at sequence 197315 covers
+pixel (100,178) at depth 0.992951, preventing the ordinary wall at sequence
+197329 (depth 0.993865) from drawing. Its erroneous clipped vertex lands at
+the screen's vertical centre. Legacy submits very distant sky vertices.
+Computing their clipping intersection as `a + (b-a)*t` loses the small
+endpoint contribution when the float32 ratio rounds to one. Independent
+double-precision distance weights preserve both contributions; the
+`test-gl-extreme-clip.js` known-answer depth regression fails before the fix
+and passes on both the direct raster and GPU-stream software executor after
+it. Matched native `before.png` and `after.png` show the holes removed.
+Chrome FreeDM's fixed capture shows the same corrected walls.
+
+The rebased FreeDM MAP01 640×480 CPU windows use the saved starting
+viewpoint, the same 50-batch budget and actual GPU execution for GL.
+Native GL used 2,140 ms user + 126 ms system CPU for 56 presents
+(40.46 ms/present). Legacy software used 893 ms user + 28 ms system CPU
+for five full-screen uploads (184.2 ms/present). The counters independently
+match the SwapBuffers and BitBlt call counts in
+`scratch/runs/20261222-doom-gl-prof/{gl,sw}-count.log`. These are loaded
+laptop samples of process CPU per submitted frame, excluding GPU execution
+time, rather than energy or physical display FPS measurements. The shorter
+native GL recording captured on real WebGL verifies full hash
+[3459473261,808858458] in Node/V8 and SpiderMonkey. The earlier software
+recording verified [1954852746,1920981227] in both engines on the pre-clipping
+module. The longer native recording hit the bounded recorder deadline.
+
+GL is preferred in the browser because it costs less host CPU per
+submitted frame in the measured scene. Legacy's software 8-bit mode
+(`-bpp 8`) is selected when the WebGL probe fails or a software renderer
+is selected. Normal CLI args retain the original software default.
+Explicit browser app-args continue to support comparisons. Native LAN
+room and join configuration are retained.

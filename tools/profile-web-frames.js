@@ -176,6 +176,8 @@ const CPU_PROFILE_TOP = Number(opt('cpu-profile-top', '12')) || 12;
 // as what the app feels like; headless stays the default for pass/fail checks
 // that only need the page to work.
 const HEADFUL = argv.includes('--headful');
+// On hosts with native headless WebGL, preserve the real GPU path.
+const NATIVE_HEADLESS_GL = argv.includes('--native-headless-gl');
 // --software-browser: Chrome's own compositing and canvas raster on the CPU
 // (--disable-gpu), with SwiftShader kept for WebGL so a GL guest still gets a
 // context. For a machine with no GPU: left to itself, headful Chrome there
@@ -431,7 +433,7 @@ async function main() {
   const server = ORIGIN ? null : await startStaticServer();
   const port = server ? server.address().port : 0;
   const base = ORIGIN || `http://127.0.0.1:${port}`;
-  killStaleBrowsers();
+  if (!argv.includes('--owned-browser-only')) killStaleBrowsers();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
   // Marks this profile's browser as belonging to a live harness (see
   // killStaleBrowsers): another run's cleanup leaves it alone while we live.
@@ -453,8 +455,9 @@ async function main() {
     // window would measure a browser nobody runs, which is the whole reason
     // --headful exists.
     args: ['--no-sandbox', '--no-first-run', '--no-default-browser-check', '--mute-audio']
+      .concat(NATIVE_HEADLESS_GL ? ['--no-proxy-server'] : [])
       .concat(SOFTWARE_BROWSER ? ['--disable-gpu', '--enable-unsafe-swiftshader'] : [])
-      .concat(HEADFUL || SOFTWARE_BROWSER ? [] : (SWIFTSHADER
+      .concat(HEADFUL || SOFTWARE_BROWSER || NATIVE_HEADLESS_GL ? [] : (SWIFTSHADER
         // Headless Chrome has no GPU and, since Chrome 120, refuses to fall
         // back to SwiftShader for WebGL unless asked. Without this an OpenGL
         // guest gets a NULL context from wglCreateContext and takes its
@@ -476,7 +479,7 @@ async function main() {
   const problems = [];
   let page;
   try {
-    page = await browser.newPage();
+    page = argv.includes('--owned-browser-only') ? (await browser.pages())[0] || await browser.newPage() : await browser.newPage();
     await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
     page.on('pageerror', e => problems.push(String(e)));
     page.on('console', m => {
@@ -583,7 +586,7 @@ async function main() {
       throw e;
     }
     if (AFTER_LAUNCH) {
-      const r = await page.evaluate(js => String(eval(js)), AFTER_LAUNCH);
+      const r = await page.evaluate(async js => String(await eval(js)), AFTER_LAUNCH);
       console.log(`  after-launch: ${AFTER_LAUNCH} => ${r}`);
     }
     // Arming has to wait for the warmup: the DLL table it reads is written by

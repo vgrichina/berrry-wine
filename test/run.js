@@ -3428,6 +3428,17 @@ async function main() {
       return result;
     };
   }
+  // CPU-window's GDI upload denominator is captured at guest submission,
+  // before the CLI's lazy canvas flush can coalesce several draws.
+  let cpuWindowGdiUploads = 0;
+  if (CPU_WINDOWS.length && typeof h.gdi_surface_upload === 'function') {
+    const rawUpload = h.gdi_surface_upload;
+    h.gdi_surface_upload = (...args) => {
+      const result = rawUpload(...args);
+      if (result && args[3] > args[1] && args[4] > args[2]) cpuWindowGdiUploads++;
+      return result;
+    };
+  }
   const tickStateRef = { batch: 0 };
   const gameplayBench = getArg('gameplay-bench', null) ? require('../tools/diablo-gameplay-bench').createBenchmark({
     out: getArg('gameplay-bench', null),
@@ -6327,6 +6338,8 @@ async function main() {
   // the per-frame denominator of a DX7 game (Deus Ex D3DDrv, Giants).
   const d3dimFrames = () => instance.exports.d3dim_gps_stat
     ? instance.exports.d3dim_gps_stat(6) >>> 0 : 0;
+  const glFrames = () => instance.exports.gl_gps_stat
+    ? instance.exports.gl_gps_stat(4) >>> 0 : 0;
   // D3D9/D3D8 draws so far (stat 0): draws per present, for --cpu-window.
   const d3d9Draws = () => instance.exports.d3d9_gps_stat
     ? instance.exports.d3d9_gps_stat(0) >>> 0 : 0;
@@ -9860,11 +9873,11 @@ async function main() {
       break;
     }
     for (const w of CPU_WINDOWS) {
-      if (!w.cpu && !w.done && batch >= w.start) { w.cpu = process.cpuUsage(); w.wall = performance.now(); w.d9 = d3d9Frames(); w.dim = d3dimFrames(); w.draws = d3d9Draws(); w.blocks = guestBlocks(); }
+      if (!w.cpu && !w.done && batch >= w.start) { w.cpu = process.cpuUsage(); w.wall = performance.now(); w.d9 = d3d9Frames(); w.dim = d3dimFrames(); w.draws = d3d9Draws(); w.blocks = guestBlocks(); w.gl = glFrames(); w.gdiUploads = cpuWindowGdiUploads; }
       else if (w.cpu && !w.done && batch >= w.stop) {
         const d = process.cpuUsage(w.cpu);
         w.done = true;
-        console.log(`[cpu-window] batches ${w.start}..${w.stop}: user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
+        console.log(`[cpu-window] batches ${w.start}..${w.stop}: user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0} gl-presents ${glFrames() - w.gl} gdi-uploads ${cpuWindowGdiUploads - w.gdiUploads}`);
       }
     }
     if (cpuProf) {
@@ -13638,7 +13651,7 @@ if (VERBOSE) {
     if (!w.cpu || w.done) continue;
     const d = process.cpuUsage(w.cpu);
     w.done = true;
-    console.log(`[cpu-window] batches ${w.start}..run end (asked ${w.stop}): user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
+    console.log(`[cpu-window] batches ${w.start}..run end (asked ${w.stop}): user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0} gl-presents ${glFrames() - w.gl} gdi-uploads ${cpuWindowGdiUploads - w.gdiUploads}`);
   }
   // The control server would otherwise hold the process open; unref lets a
   // reply resolved in the final batch still flush while the exit path prints.
