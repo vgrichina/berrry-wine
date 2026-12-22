@@ -19,6 +19,8 @@ function configure(args){
   const c=JSON.parse(fs.readFileSync(configFile));
   check(c.observerCost===undefined||typeof c.observerCost==='boolean','boolean observer cost diagnostics');
   check(c.compactProofs===undefined||typeof c.compactProofs==='boolean','boolean compact proof storage');
+  check(c.recordScanThreads===undefined||(Number.isSafeInteger(c.recordScanThreads)&&c.recordScanThreads>=0&&c.recordScanThreads<=4),
+    'record scanner count must be an integer in 0..4');
   const continuation=c.captureSegment?require('./perf-capture-continuation.cjs'):null;
   if(continuation)check(c.presentation==='directdraw'&&c.quitBatch===undefined&&c.captureSegment.phase===(recording?'record':'original'),
     'explicit DirectDraw segment phase without post-window guest work required');
@@ -134,9 +136,14 @@ function configure(args){
       startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,captureSegment:!!continuation,
       costFile:c.observerCost?path.join(dir,'observer-cost.jsonl'):null,
       display:{kind:c.presentation,renderer,ctx,...base}});
-    if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
-      maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
-      outputBudget:c.outputBudget||(continuation?128:8)*1024*1024,segmentBytes:1024*1024,guest:null});
+    if(recording){
+      // These existing scanners compare every byte of the actual shared
+      // memory. Cloning an unshared ArrayBuffer would observe stale state.
+      check(!c.recordScanThreads||memory.buffer instanceof SharedArrayBuffer,'record scanners require actual shared memory');
+      recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
+        maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:c.recordScanThreads??0,compression:'gzip',
+        outputBudget:c.outputBudget||(continuation?128:8)*1024*1024,segmentBytes:1024*1024,guest:null});
+    }
     return api;
   }
   function instantiate(module,imports){
@@ -170,7 +177,7 @@ function configure(args){
     bridge.boundary(packet);recorder?.mark(1,batch);
     if(batch===c.endBatch){
       observation=bridge.finish();O.writeEvidence(path.join(dir,'evidence'),observation,{compact:c.compactProofs===true});
-      if(recorder){recorder.finish();check(!recorder.report().error,recorder.report().error);write(path.join(dir,'recorder.json'),recorder.report());}
+      if(recorder){recorder.finish();check(!recorder.report().error,recorder.report().error);}
       bridge.release();
     }
   }
@@ -195,6 +202,7 @@ function configure(args){
     }
     check((normalExit&&exitCode===0||quitReceipt&&lastTopBatch===c.quitBatch&&terminationSignal===null&&exitCode===null)&&inputsReleased,
       'normal guest exit or acknowledged CLI Quit, no signal and released input required');
+    if(recorder)await closeRecording(recorder,dir);
     write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true,
       ...(quitReceipt?{cliQuit:quitReceipt,terminationSignal}: {})});
     if(recording)return;
@@ -229,6 +237,11 @@ function configure(args){
   const api={attach,instantiate,top,acknowledgeQuit,complete,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
 }
 const repoRoot=()=>path.resolve(__dirname,'..');
+async function closeRecording(recorder,directory){
+  const report=await recorder.close();
+  check(!report.error,report.error);
+  write(path.join(directory,'recorder.json'),report);
+}
 async function runRecording(runner,args,prefix,timeoutMs){
   // An independent recording boots a NEW desktop. The original authority
   // has retired normally; never contact its closed endpoint from the child.
@@ -237,19 +250,26 @@ async function runRecording(runner,args,prefix,timeoutMs){
   const nodeArgs=[...process.execArgv,runner,...args];
   const child=cp.spawn(process.execPath,nodeArgs,{stdio:['ignore','pipe','pipe'],env});
   const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
-  let bytes=0,overflow=false;
-  const timer=setTimeout(()=>{overflow=true;child.kill('SIGTERM');},timeoutMs);
+  let bytes=0,overflow=false,failure=null,killTimer,killEscalated=false;
+  const stop=reason=>{
+    if(overflow)return;
+    overflow=true;failure=reason;child.kill('SIGTERM');
+    // The work deadline is unchanged. Bound cleanup even when the child is
+    // busy in synchronous JS/Wasm and cannot dispatch its TERM handler.
+    killTimer=setTimeout(()=>{if(child.exitCode===null&&child.signalCode===null){killEscalated=true;child.kill('SIGKILL');}},5000);
+  };
+  const timer=setTimeout(()=>stop('deadline'),timeoutMs);
   const drains=['stdout','stderr'].map(async name=>{
-    child[name].on('data',b=>{bytes+=b.length;if(bytes>2*1024*1024){overflow=true;child.kill('SIGTERM');}});
+    child[name].on('data',b=>{bytes+=b.length;if(bytes>2*1024*1024)stop('log-limit');});
     const file=prefix+'.'+name+'.gz',out=fs.createWriteStream(file,{flags:'wx'});
     await pipeline(child[name],zlib.createGzip(),out);
     const fd=fs.openSync(file,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
     return {name,eof:child[name].readableEnded,finish:out.writableFinished,fsync:true};
   });
   const joined=Promise.allSettled(drains);
-  const closure=await closed;
-  const streams=await joined;clearTimeout(timer);
-  write(prefix+'.closure.json',{pid:child.pid,args,nodeArgs,...closure,streams,bytes,overflow});
+  let closure,streams;
+  try{closure=await closed;streams=await joined;}finally{clearTimeout(timer);clearTimeout(killTimer);}
+  write(prefix+'.closure.json',{pid:child.pid,args,nodeArgs,...closure,streams,bytes,overflow,failure,killEscalated});
   check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
 }
 function makeRequest({root,c,observation,command,wasm}){

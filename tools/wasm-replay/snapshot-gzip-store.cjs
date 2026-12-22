@@ -4,8 +4,10 @@
 // used only as opaque bytes; it grants no state or synchronization authority.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),z=require('node:zlib');
 const {Readable}=require('node:stream');
-const P=require('../../lib/snapshot/phase-storage');
-const F=require('../../lib/snapshot/format');
+// Ordinary gzip uses only the standalone magic/stream readers below.
+// Load repository snapshot decoders only when a dictionary is actually used.
+const phaseStorage=()=>require('../../lib/snapshot/phase-storage');
+const snapshotFormat=()=>require('../../lib/snapshot/format');
 const S=require('./byte-spans.cjs');
 const {asOutputBudget}=require('./output-budget.cjs');
 const MAGIC=Buffer.from('WGSP0001'),LIMIT=2*1024*1024,HEADER=16384;
@@ -14,7 +16,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const contexts=new WeakMap();
 function descriptor(pin,tag,id){
  check(pin&&Number.isSafeInteger(pin.bytes)&&pin.bytes>=8&&pin.bytes<=2*S.MAX_DICTIONARY,'encoded dictionary bound');
- P.verified(pin);const fd=fs.openSync(pin.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+ phaseStorage().verified(pin);const fd=fs.openSync(pin.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
  try{
   const b=Buffer.alloc(8);check(fs.readSync(fd,b,0,8,0)===8&&b.toString('latin1',0,4)==='WSNP'&&b.readUInt32LE(4)===1,'raw version1 dictionary required; no envelope chains');
   // Bound every allocation BEFORE the maintained decoder authenticates all
@@ -28,7 +30,7 @@ function descriptor(pin,tag,id){
    check(Number.isSafeInteger(raw)&&raw<=S.MAX_DICTIONARY&&Number.isSafeInteger(stored)&&stored<=pin.bytes-at-60-n,'dictionary chunk bound');total+=raw;check(total<=2*S.MAX_DICTIONARY,'decoded dictionary total bound');at+=60+n+stored;
   }
  }finally{fs.closeSync(fd);}
- const rows=F.readSnapshot(pin.path).filter(c=>c.tag===tag&&c.id===id);check(rows.length===1,'unique dictionary chunk');P.verified(pin);
+ const rows=snapshotFormat().readSnapshot(pin.path).filter(c=>c.tag===tag&&c.id===id);check(rows.length===1,'unique dictionary chunk');phaseStorage().verified(pin);
  const bytes=rows[0].data;return{bytes,chunk:{tag,id,bytes:bytes.length,sha256:sha(bytes)}};
 }
 function dictionary(base,{tag='MEMM',id=''}={}){
@@ -41,7 +43,7 @@ function writeAll(fd,b,budget,file){
 }
 class Writer{
  constructor(file,token,{outputBudget}={}){
-  const context=contexts.get(token);check(context,'private dictionary context');P.verified(token.base);
+  const context=contexts.get(token);check(context,'private dictionary context');phaseStorage().verified(token.base);
   this.file=file;this.token=token;this.context=context;this.budget=asOutputBudget(outputBudget);this.closed=false;
   this.members=0;this.rawBytes=0;this.gzipBytes=0;this.physicalBytes=0;this.raw=crypto.createHash('sha256');this.gzip=crypto.createHash('sha256');
   const header=Buffer.from(JSON.stringify({schema:1,kind:'exact-snapshot-gzip-members',base:token.base,chunk:token.chunk,gzip:{level:9,zlib:process.versions.zlib}}));
@@ -61,7 +63,7 @@ class Writer{
   this.append(Buffer.concat([prefix,metadata,e.packed]));this.members++;this.rawBytes+=raw.length;this.gzipBytes+=gzip.length;this.raw.update(raw);this.gzip.update(gzip);
  }
  close(){
-  check(!this.closed&&this.members>0,'nonempty open store');P.verified(this.token.base);
+  check(!this.closed&&this.members>0,'nonempty open store');phaseStorage().verified(this.token.base);
   const proof={members:this.members,rawBytes:this.rawBytes,gzipBytes:this.gzipBytes,rawSHA256:this.raw.digest('hex'),gzipSHA256:this.gzip.digest('hex')};
   const footer=Buffer.from(JSON.stringify(proof)),prefix=Buffer.alloc(12);prefix.writeUInt32LE(footer.length,8);
   this.append(Buffer.concat([prefix,footer]));fs.fsyncSync(this.fd);fs.closeSync(this.fd);this.closed=true;
@@ -83,7 +85,7 @@ function* members(file){
   for(;;){
    const lengths=take(8),a=lengths.readUInt32LE(0),b=lengths.readUInt32LE(4);
    if(a===0&&b===0){const length=take(4).readUInt32LE(0);check(length>0&&length<=HEADER,'footer bound');const footer=JSON.parse(take(length));
-    check(at===st.size&&JSON.stringify(footer)===JSON.stringify({members:count,rawBytes,gzipBytes,rawSHA256:rawHash.digest('hex'),gzipSHA256:gzipHash.digest('hex')}),'complete original transport identity');P.verified(header.base);return;
+    check(at===st.size&&JSON.stringify(footer)===JSON.stringify({members:count,rawBytes,gzipBytes,rawSHA256:rawHash.digest('hex'),gzipSHA256:gzipHash.digest('hex')}),'complete original transport identity');phaseStorage().verified(header.base);return;
    }
    check(a>0&&a<=LIMIT&&b>0&&b<=LIMIT,'frame bound');
    const meta=JSON.parse(z.gunzipSync(take(a),{maxOutputLength:LIMIT})),packed=take(b);

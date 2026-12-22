@@ -26,6 +26,10 @@ try{
   assert.ok(original(fixture({timeoutMs:fifteenMinutes,recordTimeoutMs:fifteenMinutes},900)),'existing 15-minute requests');
   assert.ok(original(fixture({timeoutMs:300000,recordTimeoutMs:fortyMinutes},300)),'independent explicit record bound');
   assert.ok(original(fixture({recordTimeoutMs:undefined})),'omitted recording timeout remains supported');
+  for(const recordScanThreads of [0,1,2,3,4])assert.ok(original(fixture({recordScanThreads})), 'bounded existing full-memory scanner count');
+  for(const recordScanThreads of [-1,1.5,5,null,'4',true]){
+    assert.throws(()=>original(fixture({recordScanThreads})),/record scanner count/, 'invalid scanner count must fail before runtime');
+  }
   for(const presentation of ['directdraw','d3dim','opengl']){
     assert.ok(original(fixture({presentation})),'explicit display measurement capture: '+presentation);
   }

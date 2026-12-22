@@ -325,7 +325,7 @@ const quote = s => "'"+s.replace(/'/g,"'\\''")+"'";
 const nodeCommand = source => 'node -e '+quote(source);
 function addFile(files, local, remote, expected) {
   check(fs.lstatSync(local).isFile() && !fs.lstatSync(local).isSymbolicLink(), 'regular input required');
-  check(/\.(wasm|wasnap|warp)(\.s[1-9]\d*)?$/.test(local) || local.startsWith(path.join(ROOT,'tools','wasm-replay')), 'non replay input rejected');
+  check(/\.(?:wasm|wasnap)$/.test(local) || /\.warp(?:\.gz)?(?:\.s[1-9]\d*|\.transport\.json)?$/.test(local) || local.startsWith(path.join(ROOT,'tools','wasm-replay')), 'non replay input rejected');
   files.push({local:fs.realpathSync(local),remote,sha256:expected});
 }
 function globalProof(loaded, {memory=false}={}) {
@@ -482,7 +482,7 @@ async function plan(manifest) {
   check(new Set(games.map(g=>g.app)).size===games.length,'duplicate game in batch');
   // Only standalone WARP JS dependencies are needed; no C compiler helper,
   // game files, input scripts, captures, source patches, or repository copy.
-  for(const name of ['wasm-sigs.js','log-format.js','replay-core.js',...(games.some(g=>g.compressed)?['gzip-reader.cjs','gzip-transport.cjs','output-budget.cjs','gzip-native.cjs','native-accounting.cjs']:[])]) {
+  for(const name of ['wasm-sigs.js','log-format.js','replay-core.js',...(games.some(g=>g.compressed)?['gzip-reader.cjs','gzip-transport.cjs','output-budget.cjs','gzip-native.cjs','native-accounting.cjs','native-reference-pipe.cjs','snapshot-gzip-store.cjs','byte-spans.cjs']:[])]) {
     const p=path.join(ROOT,'tools','wasm-replay',name); addFile(files,p,'/home/user/bench/tools/wasm-replay/'+name,await fileHash(p));
   }
   for(const f of files) check(await fileHash(f.local)===f.sha256,'pinned input hash mismatch');
