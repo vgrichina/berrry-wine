@@ -79,5 +79,165 @@
     "state": null,
     "expiry": null,
     "stopReceipt": null
+  },
+  "headroomAttempt": {
+    "sourceGit": "ff6c3ac84146ac73edb50b3beee15785a57e3c28",
+    "evidenceRun": "P1-heroes3-headroom-battle-20261222",
+    "status": "ordinary original passed; full qualification blocked by actual original2400000ms deadline; scope closed/no retry",
+    "acceptedMeasurement": false,
+    "qualifications": {
+      "battleOwnOrdersAndEnemyActions": true,
+      "freshSound": true,
+      "independentAudioDecode": true,
+      "normalGuestQuit": true,
+      "offlineFullSnapshots": true,
+      "actualPreSTEP": true,
+      "participatingDDLedger": false,
+      "productionOriginal": false,
+      "independentRecord": false,
+      "END": false,
+      "exactNativeReplay": false,
+      "perfEntry": false,
+      "engineVersionPreflight": true
+    },
+    "artifacts": [
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/current.wasm",
+        "bytes": 2947300,
+        "sha256": "27d39c6d25f77b3528c3616e0b19acda1e727a022cc4bd70bceee1b2c068fb88"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/battle-start.wasnap",
+        "bytes": 21488932,
+        "sha256": "74cf71eaa2cbaa132ec0816c2be24626a1bb094f8b8e6dcd0baffb109d5dbd92"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/battle-preview-end.wasnap",
+        "bytes": 21817726,
+        "sha256": "d2dd9c1347e0abc86b07ff25683de32357580408b501811e8cdde9f8d883a325"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/ordinary-battle.mp4",
+        "bytes": 681791,
+        "sha256": "77132efd14f9f1b72572db445d217d310bcfe084d177e0bc80a8f006b4eae1cc"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/audio-proof.json",
+        "bytes": 1115,
+        "sha256": "abe38cadba9b9a6bd29627bcdaf21eecd2b5811dae864f349ebda57c0d91b8ce"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/earned-recipe.json",
+        "bytes": 2116,
+        "sha256": "8c1f8627833884569cf5b2a18f74bb07840478753042b7df41af3a473b208f5e"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/source-config.json",
+        "bytes": 1830529,
+        "sha256": "26d5fa0748411c9a99c952c15620918dd357d17ddadf4851cc6929ecd573cc7c"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/runtime.json",
+        "bytes": 61209,
+        "sha256": "c002aed26a335168f2d0f2953d39461ca439cd4172ef87bce80357bdf3875aca"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/production-config.json",
+        "bytes": 1190,
+        "sha256": "35ce18c626ad8f79aae6acf6efd4d031ee038f4d211af5d61c0dafda068a3a31"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/input.txt",
+        "bytes": 97,
+        "sha256": "905c23a1eaa075fdf2cb75b835f159a4aa3f52f9b2149a9c13f5302e1f7459d8"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/frozen-window.json",
+        "bytes": 697,
+        "sha256": "42f1c093d452f4a6f5735d74a036868a88d3321b3120548fcc2fcdfb9f0378b5"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/route-report.json",
+        "bytes": 18831,
+        "sha256": "6545dbd09fe5031238dd25a426bc3576262c6bf2a3716f5f0dc2693e8b69f0ea"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/route-native/receipt.json",
+        "bytes": 2108,
+        "sha256": "4120cf7a28e2f4089b6d2596c62aeb3e933360c57385603fc93360d8330824e4"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/qualification-status.json",
+        "bytes": 5475,
+        "sha256": "d8ca8eeb126a68a72d0a3809a93187cbe1e3e62ea944ccc809fc6db37754c872"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/prepared-production-native/receipt.json",
+        "bytes": 4226,
+        "sha256": "962cfe1f36e8ac5e1cfb49bb2a296e8bbbda3827503f215d03692c072a0fd0e8"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/prepared-original-guard-receipt.json",
+        "bytes": 80,
+        "sha256": "2af2e30f7d6f5eb41db47b76c7902a3d6b002edc11d3b70bd47e87b0bb11c8f9"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/prepared-original-guard-signals.jsonl",
+        "bytes": 200,
+        "sha256": "462696248b318ad19212aaa1610d85745c450599114fa8174dc6cfd42d599615"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/prepared-capture-admission.json",
+        "bytes": 477,
+        "sha256": "922265d33f3beea7a24334473ebc50684429161eeca7dbacd68d5b5a5fac91d8"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/production-startup-failure.json",
+        "bytes": 390,
+        "sha256": "43a816814760b42fb310ad590a237e93f7e773e6a1e15afeeff9c318fd1d42ca"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/suite/heroes3_demo/original/load-proof.json",
+        "bytes": 3678,
+        "sha256": "3ffa64f8a71c178d6fdace43109aa1d57aec068b28eb3c8374bde5488ddbeabd"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/suite/heroes3_demo/original/start.wasnap",
+        "bytes": 21489066,
+        "sha256": "022cd92a4cf6b3d598bdbd927fdddbc4d275932f7c76ea6cd793f9609e1d04a5"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/suite/heroes3_demo/invocation.json",
+        "bytes": 2439,
+        "sha256": "526974b1e2be662e09fa71b849e975da0ab2ed2a2063beb363c31befc28793e0"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/suite/heroes3_demo/source-state.json",
+        "bytes": 62414,
+        "sha256": "616953b3d8700ca221296d23abb1c07f105edb041e52b62aa11ce8ea5d66c217"
+      },
+      {
+        "path": "scratch/runs/P1-heroes3-headroom-battle-20261222/native-engine-preflight.json",
+        "bytes": 712,
+        "sha256": "18a4eea7c09f0be4bc11e63d8d7cf9d9dde26f7e95941a8c75f124fce549cebc"
+      }
+    ],
+    "recoverSource": "Use the pinned published Git source reader and dependency lock; compile with the retained stage.cjs compile invocation. Preserve unique earned capsules, exact options and source/runtime pins; do not rewrite old capsules or audio paths.",
+    "boxes": {
+      "id": null,
+      "state": null,
+      "expiry": null,
+      "stopReceipt": null
+    },
+    "blocker": "Maintained original full-state observation did not reach END/closure within the unchanged 2400000ms original limit",
+    "captureClosure": {
+      "nativeExit": null,
+      "nativeSignal": "SIGKILL",
+      "leaked": false,
+      "minFreeBytes": 8446197760,
+      "diskTrigger": null,
+      "watchdog": "declared-original2400000ms-timeout",
+      "terminalBatch": null
+    }
   }
 }

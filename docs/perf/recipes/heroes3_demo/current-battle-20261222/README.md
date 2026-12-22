@@ -1,4 +1,13 @@
-# Current Heroes III battle preparation — not a measurement entry
+# Current Heroes III battle preparation — qualification blocked
+
+The later [fresh headroom attempt](../../../../re-notes/heroes3-headroom-battle-20261222.md)
+proved ordinary Griffin orders, enemy centaur actions, independently decoded
+nonzero original mixed audio and normal guest Quit on published `ff6c3ac84`.
+Its separate maintained full fixed-work qualification reached the unchanged
+2,400,000 ms original deadline before END/closure. No accepted entry was added.
+Recovery metadata below retains the earlier closed attempt without rewriting its pins.
+
+## Earlier closed attempt
 
 Status: blocked by actual storage admission, then ordinary-run live disk guard.
 This directory deliberately contains preparation/recovery metadata only. It adds
