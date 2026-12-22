@@ -33,6 +33,7 @@
 
 const path = require('path');
 const { startControlSession } = require('../test/control-session');
+const { readSnapshot } = require('../lib/snapshot/format');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -40,14 +41,14 @@ const ROOT = path.join(__dirname, '..');
 // src/10g-gdi-raster.wat; test/test-wat-gdi-bitblt-declines.js pins the
 // numbering so this cannot drift silently.
 const REASONS = [
-  'destination is not 32bpp',
+  'destination format or indexed-copy pairing is unsupported',
   'clip region has more than one rect',
   'blit geometry outside the safe range',
   'source coordinates outside the safe range',
   'source bpp is not 32/16/8/4/1',
   'palette absent or shorter than the source depth needs',
   'degenerate 16bpp channel mask',
-  'source and destination are one surface (overlap)',
+  'source and destination backing overlaps',
   'ROP3 reads no source and is not one of the four pattern ops',
   'PATCOPY brush is not a single colour',
   'SRCINVERT from an indexed source (generic evaluates it in index space)',
@@ -124,15 +125,20 @@ function bar(share, width = 28) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const load = opts.passthrough.find(arg => arg.startsWith('--snapshot-load='));
+  const startBatch = load ? JSON.parse(readSnapshot(path.resolve(ROOT,
+    load.slice('--snapshot-load='.length))).find(chunk => chunk.tag === 'META').data).batch : 0;
   const args = [
     path.join(ROOT, 'test', 'run.js'),
     opts.app ? `--app=${opts.app}` : `--exe=${opts.exe}`,
     '--control-stdin', '--frozen', '--quiet-api',
-    `--max-batches=${opts.batches + 1000}`,
+    `--max-batches=${startBatch + opts.batches + 1000}`,
     ...opts.passthrough,
   ];
   const session = startControlSession(args, { cwd: ROOT });
   let result;
+  const pixelsByReason = new Array(REASONS.length).fill(0);
+  let unattributedPixels = 0;
   try {
     // A run.js that dies before the first reply is almost never a bad app id
     // -- on a shared working tree it is usually somebody's half-finished WAT
@@ -148,14 +154,29 @@ async function main() {
     }
     // --frozen parks before the first batch, so the run advances only here and
     // the counters describe exactly this many batches of this app.
+    const before = await session.send({ action: 'eval', code: READ_COUNTERS });
+    let previous = before;
     const step = opts.step || opts.batches;
     let done = 0;
     while (done < opts.batches) {
       const n = Math.min(step, opts.batches - done);
-      await session.send({ action: 'step', n });
+      const stepped = await session.send({ action: 'step', n });
+      if (stepped.ran !== n) throw new Error(`expected ${n} batches, ran ${stepped.ran}`);
+      result = await session.send({ action: 'eval', code: READ_COUNTERS });
+      const reasons = REASONS.map((_, i) => i)
+        .filter(i => result.declines[i] !== previous.declines[i]);
+      const pixels = (result.spans[SPAN.declinedPx] - previous.spans[SPAN.declinedPx]) >>> 0;
+      if (reasons.length === 1) pixelsByReason[reasons[0]] += pixels;
+      else unattributedPixels += pixels;
+      previous = result;
       done += n;
     }
-    result = await session.send({ action: 'eval', code: READ_COUNTERS });
+    result = result || before;
+    for (const key of ['declines', 'spans']) {
+      result[key] = result[key].map((value, i) =>
+        value === -1 ? -1 : (value - before[key][i]) >>> 0);
+    }
+    result.batch = done;
   } finally {
     try { await session.send({ action: 'quit' }); } catch (_) { /* exiting */ }
     await session.exited;
@@ -172,7 +193,7 @@ async function main() {
 
   const declines = result.declines;
   const spans = result.spans;
-  // Only slots 0..9 are reasons; 10..15 are the source-depth breakdown of
+  // Only slots 0..10 are reasons; 11..14 are the source-depth breakdown of
   // reason 4 and would double-count if they were summed into the total.
   const total = declines.slice(0, REASONS.length).reduce((a, b) => a + b, 0);
   const fastPx = spans[SPAN.fastPx];
@@ -182,9 +203,10 @@ async function main() {
   if (opts.json) {
     console.log(JSON.stringify({
       app: opts.app || opts.exe, batches: result.batch,
-      declines: REASONS.map((name, i) => ({ reason: i, name, count: declines[i] })),
+      declines: REASONS.map((name, i) => ({ reason: i, name, count: declines[i],
+        pixels: pixelsByReason[i] })),
       byDepth: SRC_BPP_BUCKETS.map(([slot, name]) => ({ slot, name, count: declines[slot] || 0 })),
-      total, declinedPx: spans[SPAN.declinedPx],
+      total, declinedPx: spans[SPAN.declinedPx], unattributedPixels,
       fastBitblts: spans[SPAN.fastBitblts], spans,
     }, null, 2));
     return;
@@ -206,9 +228,11 @@ async function main() {
     for (const r of order) {
       const share = r.count / total;
       console.log(`  ${bar(share)} ${String(r.count).padStart(8)} ` +
-        `${(100 * share).toFixed(1).padStart(5)}%  [${r.i}] ${r.name}`);
+        `${(100 * share).toFixed(1).padStart(5)}%  [${r.i}] ${r.name} (${pixelsByReason[r.i]} px attributed)`);
     }
   }
+  if (unattributedPixels)
+    console.log(`  ${unattributedPixels} px could not be attributed to a single reason; try --step=1`);
 
   const byDepth = SRC_BPP_BUCKETS
     .map(([slot, name]) => ({ name, count: declines[slot] || 0 }))

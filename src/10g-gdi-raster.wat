@@ -4844,6 +4844,9 @@
     (local $app_clip i32) (local $system_clip i32) (local $bound i32)
     (local $src_bpp i32) (local $src_step i32)
     (local $pal i32) (local $pal_dx i32) (local $index i32)
+    (local $copy8 i32) (local $same_palette i32)
+    (local $dst_pal i32) (local $dst_pal_dx i32) (local $cache_slot i32)
+    (local $cached_index i32) (local $cached_color i32)
     (local $record i32) (local $mono_dc i32) (local $mono0 i32) (local $mono1 i32)
     (local $r_mask i32) (local $g_mask i32) (local $b_mask i32)
     (local $r_shift i32) (local $g_shift i32) (local $b_shift i32)
@@ -4855,8 +4858,32 @@
     ;; more than one rectangle is a clip four bounds cannot express. (An
     ;; ABSENT region is not this case -- $gdi_raster_simple_clip_record reads
     ;; it as "no clipping" and returns 1.)
-    (if (i32.ne (i32.load offset=16 (local.get $dst)) (i32.const 32))
+    (local.set $copy8 (i32.and
+      (i32.eq (local.get $rop3) (i32.const 0xCC))
+      (i32.and (i32.ne (local.get $src) (i32.const 0))
+        (i32.and (i32.eq (i32.load offset=16 (local.get $dst)) (i32.const 8))
+          (i32.and (i32.eq (i32.load offset=16 (local.get $src)) (i32.const 8))
+            (i32.ne (i32.load offset=68 (local.get $src)) (global.get $GDI_LOGICAL_DIB_TAG)))))))
+    (if (i32.and (i32.ne (i32.load offset=16 (local.get $dst)) (i32.const 32))
+          (i32.eqz (local.get $copy8)))
       (then (return (call $gdi_bitblt_decline (i32.const 0)))))
+    (if (local.get $copy8)
+      (then
+        ;; Differently based descriptors can still alias. Preserve the
+        ;; generic traversal in that case.
+        (if (i32.or (i32.le_s (i32.load offset=12 (local.get $dst)) (i32.const 0))
+              (i32.le_s (i32.load offset=12 (local.get $src)) (i32.const 0)))
+          (then (return (call $gdi_bitblt_decline (i32.const 2)))))
+        (if (i32.and
+              (i64.lt_u (i64.extend_i32_u (i32.load (local.get $dst)))
+                (i64.add (i64.extend_i32_u (i32.load (local.get $src)))
+                  (i64.mul (i64.extend_i32_u (i32.load offset=12 (local.get $src)))
+                    (i64.extend_i32_u (i32.load offset=8 (local.get $src))))))
+              (i64.lt_u (i64.extend_i32_u (i32.load (local.get $src)))
+                (i64.add (i64.extend_i32_u (i32.load (local.get $dst)))
+                  (i64.mul (i64.extend_i32_u (i32.load offset=12 (local.get $dst)))
+                    (i64.extend_i32_u (i32.load offset=8 (local.get $dst)))))))
+          (then (return (call $gdi_bitblt_decline (i32.const 7)))))))
     (if (i32.or (i32.eqz (local.get $app_clip)) (i32.eqz (local.get $system_clip)))
       (then (return (call $gdi_bitblt_decline (i32.const 1)))))
     (if (i32.or (i32.gt_u (local.get $w) (i32.const 0x0000FFFF))
@@ -5088,6 +5115,63 @@
       (then (return (i32.const 1))))
     (global.set $gdi_fast_bitblt_hits
       (i32.add (global.get $gdi_fast_bitblt_hits) (i32.const 1)))
+    ;; SDL's 8-bit fullscreen window has its own realized device palette.
+    ;; Reuse the clipped bounds above, with a byte destination instead of
+    ;; XRGB. Keep the nearest-colour memo's ordering for duplicate colours.
+    (if (local.get $copy8)
+      (then
+        (local.set $same_palette (call $gdi_raster_palettes_match (local.get $dst) (local.get $src)))
+        (local.set $dst_pal (call $gdi_raster_palette_base (local.get $dst)))
+        (local.set $dst_pal_dx (global.get $gdi_pal_dx))
+        (if (i32.lt_u (global.get $gdi_pal_count) (i32.const 256))
+          (then (local.set $dst_pal (i32.const 0))))
+        (local.set $y (local.get $y0))
+        (block $indexed_done (loop $indexed_rows
+          (br_if $indexed_done (i32.ge_s (local.get $y) (local.get $y1)))
+          (local.set $dp (call $gdi_raster_row_ptr_8 (local.get $dst)
+            (i32.add (local.get $dx) (local.get $x0)) (i32.add (local.get $dy) (local.get $y))))
+          (local.set $sp (call $gdi_raster_row_ptr_8 (local.get $src)
+            (i32.add (local.get $sx) (local.get $x0)) (i32.add (local.get $sy) (local.get $y))))
+          (local.set $x (local.get $x0))
+          (block $indexed_row_done (loop $indexed_cols
+            (br_if $indexed_row_done (i32.ge_s (local.get $x) (local.get $x1)))
+            (local.set $index (i32.load8_u (local.get $sp)))
+            (if (i32.eqz (local.get $same_palette))
+              (then
+                (local.set $value (i32.load (i32.add (local.get $pal)
+                  (i32.shl (local.get $index) (i32.const 2)))))
+                (local.set $color
+                  (select (call $gdi_raster_swap_rb (local.get $value))
+                    (i32.and (local.get $value) (i32.const 0xFFFFFF))
+                    (local.get $pal_dx)))
+                ;; Inline the common exact-match cache hit using the resolved
+                ;; destination table. The ordinary nearest-index routine owns
+                ;; misses, including palette edits and duplicate entries.
+                (local.set $cache_slot (call $gdi_nearest_cache_slot (local.get $color)))
+                (local.set $cached_index (i32.load offset=4 (local.get $cache_slot)))
+                (local.set $index (i32.const -1))
+                (if (i32.and (i32.ne (local.get $dst_pal) (i32.const 0))
+                      (i32.and (i32.lt_u (local.get $cached_index) (i32.const 256))
+                        (i32.eq (i32.load (local.get $cache_slot))
+                          (i32.or (local.get $color) (i32.const 0x80000000)))))
+                  (then
+                    (local.set $cached_color (i32.load (i32.add (local.get $dst_pal)
+                      (i32.shl (local.get $cached_index) (i32.const 2)))))
+                    (if (i32.eq (local.get $color)
+                          (select (call $gdi_raster_swap_rb (local.get $cached_color))
+                            (local.get $cached_color) (local.get $dst_pal_dx)))
+                      (then (local.set $index (local.get $cached_index))))))
+                (if (i32.eq (local.get $index) (i32.const -1))
+                  (then (local.set $index (call $gdi_raster_nearest_index
+                    (local.get $dst) (local.get $color)))))))
+            (i32.store8 (local.get $dp) (local.get $index))
+            (local.set $dp (i32.add (local.get $dp) (i32.const 1)))
+            (local.set $sp (i32.add (local.get $sp) (i32.const 1)))
+            (local.set $x (i32.add (local.get $x) (i32.const 1)))
+            (br $indexed_cols)))
+          (local.set $y (i32.add (local.get $y) (i32.const 1)))
+          (br $indexed_rows)))
+        (return (i32.const 1))))
     (local.set $src_step (i32.shr_u (local.get $src_bpp) (i32.const 3)))
     (local.set $y (local.get $y0))
     (block $rows_done (loop $rows

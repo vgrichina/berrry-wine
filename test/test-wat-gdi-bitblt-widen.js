@@ -292,6 +292,46 @@ const ROPS = {
     }
   });
 
+  check('8bpp SRCCOPY agrees on odd widths, orientations and clipped rectangles', () => {
+    for (const topDown of [0, 1]) {
+      const src = dibSource(13, 11, 8);
+      dv.setInt32(src.desc + 20, topDown, true);
+      agreesFast('8bpp clipped XRGB', src, ROPS.SRCCOPY,
+        { sx: -2, sy: 1, dx: 3, dy: -1, w: 17, h: 13 });
+      for (const dstTopDown of [0, 1]) {
+        for (const paletteVariant of ['same', 'reversed', 'grayscale']) {
+          const targets = [destination(13, 11), destination(13, 11, { split: true })];
+          const palette = dibSource(13, 11, 8, {
+            entries: Array.from({ length: 256 }, (_, i) =>
+              paletteVariant === 'reversed' ? dv.getUint32(src.table + (255 - i) * 4, true) :
+                (i * 0x010101) & 0xffffff),
+          });
+          // Exercise cache hits when a colour has more than one exact index.
+          if (paletteVariant === 'reversed')
+            dv.setUint32(palette.table + 4, dv.getUint32(palette.table, true), true);
+          for (const t of targets) {
+            dv.setInt32(t.desc + 12, 16, true);
+            dv.setInt32(t.desc + 16, 8, true);
+            dv.setInt32(t.desc + 20, dstTopDown, true);
+            dv.setInt32(t.desc + 24, paletteVariant === 'same' ? src.table : palette.table, true);
+            dv.setInt32(t.desc + 28, 256, true);
+            new Uint8Array(memory.buffer, t.bits, 16 * 11).fill(0xda);
+          }
+          for (const [i, t] of targets.entries()) {
+            const before = counts();
+            assert.strictEqual(wat.test_bitblt_dcs(t.hdc, 0, t.desc,
+              3, -1, 17, 13, src.desc, -2, 1, 0, ROPS.SRCCOPY), 1);
+            assert.deepStrictEqual(moved(before, counts()),
+              i ? [{ i: REASON.MULTI_CLIP, delta: 1 }] : []);
+          }
+          const pixels = t => new Uint8Array(memory.buffer, t.bits, 16 * 11);
+          assert.deepStrictEqual(pixels(targets[0]), pixels(targets[1]));
+          assert(pixels(targets[0]).some(v => v !== 0xda));
+        }
+      }
+    }
+  });
+
   // ---- the two new depths ---------------------------------------------------
 
   check('a 4bpp indexed source agrees, at every ROP and both x parities', () => {
