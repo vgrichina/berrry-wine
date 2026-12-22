@@ -1282,10 +1282,8 @@
   )
 
   ;; Stack two 1-bpp planes into the single mask bitmap CURSOR_TABLE stores.
-  ;; Storage rows run bottom-up for a DDB, so the XOR plane — the lower half
-  ;; of the picture's mask in Win32's top-down description — comes first in
-  ;; memory, and the AND plane follows. Both planes share a stride, since both
-  ;; are `width` bits wide.
+  ;; Match CreateIconIndirect's top-down mask, AND above XOR.
+  ;; $cursor_plane_row already compensates for bottom-up DDB raster reads.
   (func $cursor_stack_planes (param $width i32) (param $height i32)
         (param $and_bits i32) (param $xor_bits i32) (result i32)
     (local $stride i32) (local $plane i32) (local $ga i32) (local $wa i32)
@@ -1301,9 +1299,9 @@
     (local.set $ga (call $dib_alloc (i32.shl (local.get $plane) (i32.const 1))))
     (if (i32.eqz (local.get $ga)) (then (return (i32.const 0))))
     (local.set $wa (call $g2w (local.get $ga)))
-    (memory.copy (local.get $wa) (call $g2w (local.get $xor_bits)) (local.get $plane))
+    (memory.copy (local.get $wa) (call $g2w (local.get $and_bits)) (local.get $plane))
     (memory.copy (i32.add (local.get $wa) (local.get $plane))
-      (call $g2w (local.get $and_bits)) (local.get $plane))
+      (call $g2w (local.get $xor_bits)) (local.get $plane))
     (local.set $handle (call $gdi_bitmap_create_bitmap
       (local.get $width) (i32.shl (local.get $height) (i32.const 1))
       (i32.const 1) (i32.const 1) (local.get $wa)))

@@ -127,3 +127,21 @@ of Issyos draws identical frames before and after.
 
 Every gameplay capture used `-no_post`. The registered arguments omit it, so
 the default launch still runs post-processing, which is unverified.
+
+## Tier coverage 2026-12-20
+
+The hot guest code is d3dx9_39 effect-state code, Braid's own `rdtsc` scope
+profiler at exe `0x401050`, an SSE `comiss` chain at `0x465360` and `_ftol`.
+The tier refuses those heads mostly at `ret` / `ret imm`, then `rdtsc`, `lahf`
+and `fcomip`. `--uop-opt2=0xd9` lowers LAHF and RDTSC exactly but gains only
+about 1% coverage: the same functions then stop at `ret`. See
+`scratch/runs/20261220-braid-uop-lahf-rdtsc/` and `docs/uop-tier-design.md`.
+
+2026-12-21: RET exits now compile on the default block clock through RETX,
+and RETX no longer hands every RET of Braid's worker thread to threaded code.
+Boat, city checkpoint: user CPU -17.3% (18.74 -> 15.50 s median). See
+`scratch/runs/20261221-braid-retx-block-clock/`.
+
+## Launch without WebGL (2026-12-21)
+
+`braid_demo` carries `requiresGpu: true` (lib/apps.js). In a browser with no WebGL at all (neither 2 nor 1; the D3D9 executor accepts either) the launch stops before loading anything and shows "needs WebGL" in the notice banner, instead of falling back to the software D3D9 executor and crashing on the title screen with "budget exceeded" (textures ~196 MiB as RGBA8 against 64 MiB; even with the budget raised it drew 38 frames in 160 s: scratch/runs/20261221-braid-software-d3d). A renderer chosen on purpose (`?d3d9-gps=software|null|none`, `?null-gpu`, the toolbar's Software) still launches. Test: `test/test-requires-gpu-web.js` (Chrome `--disable-3d-apis` refuses; `--disable-webgl2`, WebGL1 only, launches). Every browser Braid run so far was already WebGL1: `lib/gpu-backend.js` defaults a missing `apiVersion` to 1, and both the render Worker (`gpu-stream-render-worker.js`) and the page route (`gpu-stream-host.js`) create their backend without one; only the executor's own fallback asks for `auto`. So the GPU-stream executors run WebGL1 with its workarounds (NPOT padding, shadow mip textures, no 3D textures; multiple render targets need `WEBGL_draw_buffers`) even where WebGL2 exists. Chrome's `--disable-webgl2` does not reach OffscreenCanvas or Workers, so it cannot simulate a WebGL1-only device (scratch/runs/20261221-braid-webgl1).

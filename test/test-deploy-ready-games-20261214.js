@@ -21,6 +21,8 @@ const ROOT = path.join(__dirname, '..');
 const C = 'test/binaries/candidates/';
 const GAMES = [
   ['caesar3_demo', C + 'caesar-3-demo/installed/', C + 'caesar-3-demo/'],
+  // Owner request 2026-12-21: the original Interactive Demo ZIP tree.
+  ['fallout_demo', C + 'fallout-demo/falldemo/', C + 'fallout-demo/'],
   // Additional desktop release on 2026-12-16. Exclude the installer tree.
   ['heroes3_demo', C + 'heroes-3-demo-installer/installed-extracted/Program_Files/', C + 'heroes-3-demo-installer/'],
   ['elasto_mania_sw', C + 'elasto-mania-sw/', C + 'elasto-mania-sw/'],

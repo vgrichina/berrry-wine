@@ -162,6 +162,35 @@ if (missingCalc.length) {
       await seeded.page.close();
     }
 
+    // ?null-gpu: every GPU-stream API on the null executor unless its own
+    // parameter names one (?gl-gps=software here), in a Threads launch whose
+    // bridges live on the page. A later select change leaves null in place.
+    const nullGpu = await open('?debug&null-gpu&gl-gps=software');
+    assert.deepStrictEqual(await nullGpu.page.evaluate(() => ({ gl: WineD3D.glGps, glide: WineD3D.glideGps,
+      d3dim: WineD3D.d3dimGps, d3d9: WineD3D.d3d9Gps })),
+    { gl: 'software', glide: 'null', d3dim: 'null', d3d9: 'null' }, '?null-gpu fills every API not named');
+    await nullGpu.page.evaluate(async () => {
+      await setThreads(true);
+      document.getElementById('app-select').value = 'calc';
+      await launchApp();
+    });
+    await nullGpu.page.waitForFunction(() => typeof runningApps !== 'undefined' &&
+      runningApps[0] && runningApps[0].wine.running && runningApps[0].wine.hostCtx, { timeout: 120000 });
+    const backends = () => nullGpu.page.evaluate(() => {
+      const ctx = runningApps[0].wine.hostCtx;
+      return { worker: !!runningApps[0].wine.guestWorker, glide: ctx.glideBackend, glideBridge: ctx.glideBridge.options.backend,
+        d3dim: ctx.d3dimBackend, gl: ctx.glGpsBackend, d3d9: ctx.d3d9GpsBackend };
+    });
+    assert.deepStrictEqual(await backends(), { worker: true, glide: 'null', glideBridge: 'null',
+      d3dim: 'null', gl: 'software', d3d9: 'null' }, '?null-gpu reaches a Threads launch');
+    const rows = await nullGpu.page.evaluate(() => runningApps[0].wine.setGpuRenderer({ renderer: 'webgl' }));
+    assert.deepStrictEqual(rows.find(row => row.api === 'glide'),
+      { api: 'glide', status: 'kept', reason: 'the null executor was chosen for this launch' });
+    assert.deepStrictEqual(await backends(), { worker: true, glide: 'null', glideBridge: 'null',
+      d3dim: 'null', gl: 'webgl', d3d9: 'null' }, 'the live switch keeps null choices null');
+    assert.deepStrictEqual(nullGpu.errors, []);
+    await nullGpu.page.close();
+
     console.log('PASS  one D3D select steers both Direct3D generations for the next launch');
   } finally {
     await browser.close();

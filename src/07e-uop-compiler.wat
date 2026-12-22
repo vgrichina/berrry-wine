@@ -990,6 +990,12 @@
     (if (i32.and (i32.eq (local.get $b) (i32.const 0x9E))
                  (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x10)) (i32.const 0)))
       (then (call $uc_fin (local.get $R) (i32.const 35) (local.get $p)) (return)))
+    ;; --uop-opt2 0x80: LAHF, kind 39 (+12 0) -- threaded handler 213 as a
+    ;; service op, after the incoming flag record is written to the globals
+    (if (i32.and (i32.eq (local.get $b) (i32.const 0x9F))
+                 (i32.ne (i32.and (global.get $uop_opt2) (i32.const 0x80)) (i32.const 0)))
+      (then (i32.store offset=12 (local.get $R) (i32.const 0))
+            (call $uc_fin (local.get $R) (i32.const 39) (local.get $p)) (return)))
     ;; x87 (kind 32, $uc_x87): FWAIT is a no-op here as in 07-decoder; D8-DF
     ;; are one 07d X87M/X87MS/X87R op each, calling 06's $fpu_exec_mem /
     ;; $fpu_exec_reg exactly as th_fpu_mem / th_fpu_reg do. +12 the code
@@ -1442,6 +1448,12 @@
       (then
         (local.set $b2 (call $uc_rd8 (local.get $p)))
         (local.set $p (i32.add (local.get $p) (i32.const 1)))
+        ;; --uop-opt2 0x80: RDTSC, kind 39 (+12 1) -- threaded handler $th_rdtsc
+        ;; as a service op; EAX and EDX, no flags
+        (if (i32.and (i32.eq (local.get $b2) (i32.const 0x31))
+                     (i32.ne (i32.and (global.get $uop_opt2) (i32.const 0x80)) (i32.const 0)))
+          (then (i32.store offset=12 (local.get $R) (i32.const 1))
+                (call $uc_fin (local.get $R) (i32.const 39) (local.get $p)) (return)))
         (if (i32.and (i32.ge_u (local.get $b2) (i32.const 0x80)) (i32.le_u (local.get $b2) (i32.const 0x8F)))
           (then
             (if (i32.ne (local.get $v) (i32.const 32)) (then (call $uc_unsup (local.get $R)) (return)))
@@ -1872,6 +1884,8 @@
       (then (return (i32.or (call $uc_regbit (i32.add (local.get $R) (i32.const 56)))
                             (call $uc_regbit (i32.add (local.get $R) (i32.const 80)))))))
     (if (i32.eq (local.get $k) (i32.const 10)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $k) (i32.const 39))
+      (then (return (select (i32.const 5) (i32.const 1) (i32.load offset=12 (local.get $R))))))
     (if (i32.eq (local.get $k) (i32.const 9)) (then (return (i32.const 1))))
     ;; leave: ESP and EBP
     (if (i32.eq (local.get $k) (i32.const 33)) (then (return (i32.const 48))))
@@ -1912,6 +1926,9 @@
     ;; --uop-opt 0x010 SAHF reads the whole incoming record (it keeps OF):
     ;; a consumer, like a shift by CL
     (if (i32.eq (local.get $k) (i32.const 35)) (then (return (i32.const 1))))
+    ;; --uop-opt2 0x80 LAHF reads SF ZF AF PF CF from the globals
+    (if (i32.and (i32.eq (local.get $k) (i32.const 39)) (i32.eqz (i32.load offset=12 (local.get $R))))
+      (then (return (i32.const 1))))
     (if (i32.or (i32.eq (local.get $k) (i32.const 27)) (i32.eq (local.get $k) (i32.const 34)))
       (then (return (i32.or (local.get $a) (local.get $b)))))
     (if (i32.eq (local.get $k) (i32.const 32)) (then (return (local.get $a))))
@@ -1949,6 +1966,8 @@
     (if (i32.or (i32.or (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 20)))
                         (i32.or (i32.eq (local.get $k) (i32.const 25)) (i32.eq (local.get $k) (i32.const 35))))
                 (i32.or (i32.eq (local.get $k) (i32.const 37)) (i32.eq (local.get $k) (i32.const 38))))
+      (then (return (i32.const 3))))
+    (if (i32.and (i32.eq (local.get $k) (i32.const 39)) (i32.eqz (i32.load offset=12 (local.get $R))))
       (then (return (i32.const 3))))
     ;; (U)COMISS / (U)COMISD write the whole record into the globals
     (if (i32.eq (local.get $k) (i32.const 34))
@@ -2326,11 +2345,11 @@
       ;; $uc_emit_ret lowers it as an exit at the RET itself, which the
       ;; threaded RET then executes -- no stack assumption is made.
       (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
-                   (call $uc_retx_on))
+                   (call $uc_retx_ok))
         (then (if (i32.gt_u (i32.load offset=240 (local.get $R)) (i32.const 2))
                 (then (i32.store offset=240 (local.get $R) (i32.const 0))))))
       (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
-                   (i32.eqz (call $uc_retx_on)))
+                   (i32.eqz (call $uc_retx_ok)))
         (then (if (i32.or (i32.eqz (i32.load offset=240 (local.get $R)))
                           (i32.gt_u (i32.load offset=240 (local.get $R)) (i32.const 2)))
                 (then (call $uc_unsup (local.get $R))))))
@@ -3714,6 +3733,8 @@
   ;; per attempt, added to the totals when the program is placed
   (global $uc_n_lock (mut i32) (i32.const 0))
   (global $uc_n_sahf (mut i32) (i32.const 0))
+  ;; --uop-opt2 0x80: LAHF / RDTSC service ops emitted (kind 39)
+  (global $uc_n_svc39 (mut i32) (i32.const 0))
   (global $uc_n_retx (mut i32) (i32.const 0))
   ;; RETs left to the popped address (0x800 RETX): stat 16
   (global $uc_n_retd (mut i32) (i32.const 0))
@@ -3787,6 +3808,14 @@
   (func $uc_retx_on (result i32)
     (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 2)) (i32.const 0))
              (i32.ne (global.get $branch_clock) (i32.const 0))))
+  ;; A RET with no named return address is kept: on the branch clock, or on
+  ;; the block clock when 0x800 RETX pops it and leaves to the popped address
+  ;; (the threaded RET's own transfer, so no head at the RET). Where RETX
+  ;; cannot be emitted off the branch clock, $uc_emit_ret declines.
+  (func $uc_retx_ok (result i32)
+    (i32.or (call $uc_retx_on)
+            (i32.and (i32.eq (i32.and (global.get $uop_opt) (i32.const 0x802)) (i32.const 0x802))
+                     (i32.eqz (global.get $uc_aggr)))))
 
   (func $uc_opt_reset
     (global.set $uc_nfold (i32.const 0))
@@ -4765,6 +4794,21 @@
                 (global.set $uc_sahf_next (i32.load offset=4 (local.get $R))))
           (else (call $uc_o2 (i32.const 108) (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 212)))))
         (global.set $uc_n_sahf (i32.add (global.get $uc_n_sahf) (i32.const 1)))
+        (return (i32.const 0))))
+    ;; --uop-opt2 0x80: LAHF (handler 213) after the incoming record goes to
+    ;; the globals; RDTSC ($th_rdtsc) with no flags. Both run through 108
+    ;; SSER, $uop_sse_rr's call_indirect with $steps 0, operand ignored.
+    (if (i32.eq (local.get $k) (i32.const 39))
+      (then
+        (if (i32.eqz (i32.load offset=12 (local.get $R)))
+          (then
+            (local.set $n (call $uc_rec (global.get $uc_x_m) (global.get $uc_x_md)
+                                        (global.get $uc_x_c) (global.get $uc_x_cd)))
+            (if (local.get $n) (then (return (local.get $n))))
+            (call $uc_o2 (i32.const 108) (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 213))))
+          (else
+            (call $uc_o2 (i32.const 108) (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 426)))))
+        (global.set $uc_n_svc39 (i32.add (global.get $uc_n_svc39) (i32.const 1)))
         (return (i32.const 0))))
     (if (i32.eq (local.get $k) (i32.const 29))
       (then
@@ -6727,6 +6771,8 @@
         (global.set $uc_n_retx (i32.add (global.get $uc_n_retx) (i32.const 1)))
         (global.set $uc_n_retd (i32.add (global.get $uc_n_retd) (i32.const 1)))
         (return (i32.const 0))))
+    (if (i32.and (i32.eqz (call $uc_nsucc (local.get $R))) (i32.eqz (call $uc_retx_on)))
+      (then (return (call $uc_decline (i32.const 3)))))
     (if (i32.eqz (call $uc_nsucc (local.get $R)))
       (then (call $uc_o1 (i32.const 62) (call $uc_xstub))
             (global.set $uc_n_retx (i32.add (global.get $uc_n_retx) (i32.const 1)))
@@ -8699,7 +8745,7 @@
                         (i32.or (global.get $uc_st_lock) (i32.ne (global.get $uc_nfold) (i32.const 0))))
                       (select (i32.const 2) (i32.const 0) (global.get $uc_st_fs)))
               (i32.or (select (i32.const 4) (i32.const 0) (i32.ne (global.get $uc_nfold) (i32.const 0)))
-                      (select (i32.const 8) (i32.const 0) (i32.ne (global.get $uc_n_retx) (i32.const 0))))))
+                      (select (i32.const 8) (i32.const 0) (i32.ne (global.get $uc_n_retx) (global.get $uc_n_retd))))))
     ;; S1 (0x200, on F1): the registers to profile, or the one this variant knows
     (global.set $uc_s1_w (i32.const 0))
     (if (i32.and (i32.eq (i32.and (global.get $uop_opt) (i32.const 0x240)) (i32.const 0x240))

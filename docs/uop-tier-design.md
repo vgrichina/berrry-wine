@@ -9311,10 +9311,11 @@ disassembly listing embedded in that generator. The glue is
   left. A comparator with no program leaves to threaded code at its entry.
   Its RET lands on the return site's block, which starts with op 396
   again.
-- **Off the branch clock a program's RET is not lowered** (07e
-  `$uc_retx_on`), so the program stops on the RET. The driver pops the
-  return address itself and charges the two blocks threaded code would
-  charge (answer 3 of `$qs_cmp_after`).
+- **Off the branch clock a program's RET is lowered only as RETX** (07e
+  `$uc_retx_ok`, --uop-opt 0x800). Where RETX cannot be emitted (under
+  --aggressive-stack, or with 0x800 off) the program stops on the RET; the
+  driver pops the return address itself and charges the two blocks threaded
+  code would charge (answer 3 of `$qs_cmp_after`).
 
 **Finding the copy.** The copy is found by its code bytes, never by its
 address:
@@ -10204,3 +10205,35 @@ SpiderMonkey, arm64): `$uop_fast`, `$uop_run`, `$th_uop_enter` and
 compile.
 
 Test: `test/test-uop-evict.js`, scenario `grow`.
+
+### LAHF and RDTSC as service ops (`--uop-opt2` 0x80, kind 39, off by default)
+
+07e lowers LAHF (`9F`) and RDTSC (`0F 31`) as op 108 service calls into the
+threaded handlers 213 (`th_lahf`) and 426 (`th_rdtsc`). LAHF first writes the
+pending flag record to the globals with `$uc_rec`, as SAHF does. Exact on
+both clocks (`test/test-uop-compiler.js` cases `opt2-lahf` and `opt2-rdtsc`;
+`nobump-mark` now uses DAA, which stays unlowered).
+
+On the Braid city checkpoint it adds +0.7% charged blocks on the block clock
+and +1.3% on the branch clock, with no laptop CPU change. The heads it frees
+stop at their `ret` instead: they are hot function bodies with no back edge.
+The RET exit, not more instruction coverage, is the lever. Evidence:
+`scratch/runs/20261220-braid-uop-lahf-rdtsc/`.
+
+### RET exits on the block clock through RETX (2026-12-21)
+
+A RET whose return address no call in the region names used to decline the
+whole head off the branch clock. It now compiles when --uop-opt 0x800 RETX
+can pop the address and leave to it (`$uc_retx_ok`). That is the threaded
+RET's own transfer, so no head appears at the RET and the block clock stays
+exact. The deopt-at-RET form still needs the branch clock and otherwise
+declines; stamp 8 marks only that form (`$uc_n_retx` != `$uc_n_retd`).
+RETX also stopped handing every RET of a secondary thread to threaded code:
+only the RET at the thread's return frame (ESP == `$thread_return_slot`)
+needs `$th_ret`'s recorder.
+
+Braid city on Boat (block clock, --null-gpu, ABC x3 interleaved): user CPU
+median 18.74 s -> 15.50 s (-17.3%). UT2003's msvcr70 qsort driver on the
+default clock: cmp-out 114142 -> 519, as on the branch clock. `$uop_fast`:
+SpiderMonkey +24 bytes, V8 unchanged. Evidence:
+`scratch/runs/20261221-braid-retx-block-clock/`.

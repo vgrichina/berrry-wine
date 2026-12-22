@@ -164,6 +164,16 @@ const CASES = [
   // 0x010: SAHF, CF/ZF/SF/PF/AF from AH, consumed by ADC and SETcc
   {name:'opt-sahf',regs:{ecx:N},head:'l',declines:true,optCompiles:0x10,optWant:{mask:0x10,want:{optSahf:'>0'}},
    code:[L('l'),[0x8B,0x06],0x9E,[0x83,0xD2,0x00],[0x0F,0x94,0xC3],[0x00,0x1F],[0x83,0xC6,0x04],[0x83,0xC7,0x01],0x49,J(cc.NZ,'l'),0xC3]},
+  // --uop-opt2 0x80 (opt2Compiles; UOP_OPT2 sets the word): LAHF after an
+  // ADD whose flags vary per element, AH stored, then DEC/JNZ; and RDTSC,
+  // whose value is cleared at once (host ticks differ between arms) but
+  // whose EDX:EAX write must still land. Both decline without the bit.
+  {name:'opt2-lahf',regs:{ecx:N},head:'l',declines:true,opt2Compiles:0x80,
+   code:[L('l'),[0x8B,0x06],[0x03,0x07],0x9F,[0x88,0x27],[0x0F,0x92,0xC3],[0x00,0x5F,0x01],
+         [0x83,0xC6,0x04],[0x83,0xC7,0x01],0x49,J(cc.NZ,'l'),0xC3]},
+  {name:'opt2-rdtsc',regs:{ecx:N},head:'l',declines:true,opt2Compiles:0x80,
+   code:[L('l'),[0x89,0xC3],[0x0F,0x31],[0x29,0xC0],[0x29,0xD2],[0x01,0x1F],[0x01,0x47,0x04],
+         [0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
   // 0x140: F1 lattice + C1 Jcc fold. The cmp's flags stay live into SETG
   // after the folded JG, so a budget cut at the JG (BATCH-sized batches)
   // must materialise them exactly. dynamicEntry: the never-taken arm's
@@ -2957,7 +2967,8 @@ function histCase(inst, a, nextCode) {
   return errs;
 }
 
-// A loop whose head the tier declines (rdtsc is not lowered): the verdict
+// A loop whose head the tier declines (DAA is not lowered; RDTSC was, until
+// --uop-opt2 0x80 took it): the verdict
 // settles, the page index marks the head no-bump (01-header PAGE_INDEX_NOBUMP),
 // and later transfers into it skip the hot bump -- counted by
 // get_uop_nobump_skips. With set_uop_nobump(0) nothing is marked, and both
@@ -2965,7 +2976,7 @@ function histCase(inst, a, nextCode) {
 function nobumpCase(inst, a, nextCode) {
   const { e } = inst;
   const c = { name: 'nobump', regs: { ecx: 4096 },
-    code: [L('l'), [0x0F, 0x31], 0x49, J(cc.NZ, 'l'), 0xC3] };
+    code: [L('l'), 0x27, 0x49, J(cc.NZ, 'l'), 0xC3] };
   const errs = [];
   const off = runCase(inst, c, a, nextCode(), 'off');
   const d0 = e.uop_cstat(1), s0 = e.get_uop_nobump_skips() >>> 0;
@@ -3094,6 +3105,7 @@ async function main() {
   // UOP_OPT=MASK: every case again with the --uop-opt passes on (07d $uop_opt);
   // each must still match threaded code exactly. test-uop-opt.js runs it.
   if (process.env.UOP_OPT) e.set_uop_opt(Number(process.env.UOP_OPT) >>> 0);
+  if (process.env.UOP_OPT2) e.set_uop_opt2(Number(process.env.UOP_OPT2) >>> 0);
   // Every program's first word is the generation it was compiled in, so the
   // arena digest depends on how many flushes ran before the first case.
   // set_uop_opt(0) on a fresh instance of a build whose default mask has A1
@@ -3118,7 +3130,8 @@ async function main() {
     const optMask = e.get_uop_opt() >>> 0;
     // onlyOpt: a case that only means anything with all of these bits set
     if (c0.onlyOpt && (optMask & c0.onlyOpt) !== c0.onlyOpt) continue;
-    let c = (c0.optCompiles & optMask) ? { ...c0, declines: false } : c0;
+    const opt2Mask = e.get_uop_opt2() >>> 0;
+    let c = ((c0.optCompiles & optMask) || (c0.opt2Compiles & opt2Mask)) ? { ...c0, declines: false } : c0;
     if (c0.optWant && (optMask & c0.optWant.mask) === c0.optWant.mask) {
       const want = { ...(c.want || {}) };
       for (const [kk, v] of Object.entries(c0.optWant.want)) {

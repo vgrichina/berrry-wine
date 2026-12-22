@@ -50,6 +50,15 @@ function check(label, fn) {
       set_cursor: hcur => opaqueCursors.push(hcur >>> 0),
     },
     extraWat: `
+    (func (export "test_call_CreateCursor") (param $and i32) (param $xor i32) (result i32)
+      (local $sp i32)
+      (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+      (call $gs32 (i32.add (local.get $sp) (i32.const 24)) (local.get $and))
+      (call $gs32 (i32.add (local.get $sp) (i32.const 28)) (local.get $xor))
+      (call $handle_CreateCursor (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 8) (i32.const 2) (i32.const 0))
+      (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+      (i32.load (global.get $reg_base)))
     (func (export "test_call_CreateIconIndirect") (param $info i32) (result i32)
       (local $saved_esp i32)
       (local.set $saved_esp (i32.load offset=16 (global.get $reg_base)))
@@ -815,6 +824,21 @@ function check(label, fn) {
     assert.strictEqual(wat.test_call_DestroyIcon(systemCopy) >>> 0, 1);
     assert.strictEqual(wat.test_call_CopyIcon(0) >>> 0, 0,
       'CopyIcon accepted NULL');
+  });
+
+  check('CreateCursor preserves transparent background and white detail in separate planes', () => {
+    const and = alloc(4), xor = alloc(4);
+    writeBytes(and, [0x3f, 0, 0xff, 0]);
+    writeBytes(xor, [0x40, 0, 0, 0]);
+    const cursor = wat.test_call_CreateCursor(and, xor);
+    pushes.length = 0;
+    wat.test_call_SetCursor(cursor);
+    const { pixels } = pushes[0];
+    assert.deepStrictEqual(pixels[0], [0, 0, 0, 255]);
+    assert.deepStrictEqual(pixels[1], [255, 255, 255, 255]);
+    assert.strictEqual(pixels.length, 16);
+    assert.ok(pixels.slice(2).every(pixel => pixel[3] === 0));
+    wat.test_call_DestroyIcon(cursor);
   });
 
   console.log(`\n${passed} checks passed`);

@@ -136,7 +136,17 @@ const COUNTS = (opt('count', '') || '').split(',').filter(Boolean);
 // Query string appended to index.html. "?debug" is a materially different
 // page -- it keeps the debug log panel, and that panel is a plausible cost
 // centre in its own right -- so profiling without it can miss the report.
-const QUERY = opt('query', '');
+// --null-gpu adds the page's ?null-gpu: OpenGL, Glide, DirectDraw/D3D 2-7
+// and D3D8/9 on the GPU stream null executor (nothing drawn), unless --query
+// names an API's own ?gl-gps=/?glide-gps=/?d3dim-gps=/?d3d9-gps=. The guest's
+// CPU split without executor cost; test/run.js --null-gpu is the CLI twin.
+const NULL_GPU = argv.includes('--null-gpu');
+const QUERY = (q => {
+  if (!NULL_GPU || /(^|[?&])null-gpu(=|&|$)/.test(q)) return q;
+  if (!q) return '?null-gpu';
+  if (!q.startsWith('?')) throw new Error(`--query must start with '?' (it is appended to index.html raw): ${q}`);
+  return q === '?' ? '?null-gpu' : `${q}&null-gpu`;
+})(opt('query', ''));
 // JS evaluated once after the instance is up, before sampling. Use it to A/B
 // a single page setting against an otherwise identical run.
 const AFTER_LAUNCH = opt('after-launch', '');
