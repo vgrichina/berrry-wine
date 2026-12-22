@@ -11,7 +11,11 @@
     "originalNormalQuitIncludingPromotionalPage": true,
     "offlineFullSnapshots": true,
     "normalHeadfulCombatCadence": true,
-    "actualRestoringPreSTEP": false,
+    "responsiveAutoFull200OrdinaryPreview": true,
+    "actualRestoringPreSTEP": true,
+    "actualOriginalPreSTEP": true,
+    "actualIndependentRecordPreSTEP": false,
+    "independentRecordPreSTEPParity": false,
     "participatingPresentationLedger": false,
     "productionOriginal": false,
     "independentRecord": false,
@@ -36,6 +40,20 @@
     "recordTimeoutMs": 2400000
   },
   "moduleByReference": true,
+  "currentPublishedInputGit": "2dab4c12c1a06cd51fedff682a48f03cab81d86c",
+  "productionAttempt": {
+    "closed": true,
+    "outcome": "failed-original2400000ms-timeout-before-END",
+    "tool": {
+      "handle": 88823,
+      "joined": true,
+      "exitCode": 137
+    },
+    "originalTimeoutMs": 2400000,
+    "actualCompletedBatches": null,
+    "normalQuitCredit": false,
+    "recordAndNativeNotRun": true
+  },
   "artifacts": [
     {
       "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
@@ -151,10 +169,50 @@
       "path": "scratch/runs/P1-heroes3-current-release-20261222/full-browser-caller/closure.json",
       "bytes": 6556,
       "sha256": "55566a7a33569547e4ca28bf4f1f55aec26bbda69cc6b96aefd0e4f0f1c0f338"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/auto-preview/closure.json",
+      "bytes": 5216,
+      "sha256": "bf4e6f4844e50333dabc52843ace0308dbdc8c53684daa2d517d0f864ee224e5"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/auto-preview/auto-end.wasnap",
+      "bytes": 21701561,
+      "sha256": "6cb5f2155eae6ede8a5070359bee02aa09922c4c4d9141f8fe8c2d2ec602d881"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/auto-frozen-window.json",
+      "bytes": 628,
+      "sha256": "832585cf17a57c9755d84fc5750d5011fface2f2b81af98e07afdbb0c1d523ef"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/production-original-load-summary.json",
+      "bytes": 2751,
+      "sha256": "4e351fe1da7df2fc7f292e74f5a02b80cd1b85e6a40698aa09f89dfe0c9c4067"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/suite/heroes3_demo/original/load-proof.json",
+      "bytes": 3698,
+      "sha256": "eb9369d072a26716bc084aed50ea0e9e445cebfcf98b846588cb235931df69e7"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/production-failed-closure.json",
+      "bytes": 12446,
+      "sha256": "3c5176fb9cd1ad9bae5feb164aa76bc3c615f65e8a032b540b706b9505a181fb"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/production-partial-observer-cost.json",
+      "bytes": 2236,
+      "sha256": "b929ed6d541b70ddbe60d124268489300efee3be8f0bb29d4cf03352410ec6c5"
+    },
+    {
+      "path": "scratch/runs/P1-heroes3-current-release-20261222/final-source-audit.json",
+      "bytes": 429,
+      "sha256": "9e4926c8b38355cbbde2b2c133a2e6d376ed586d6066833a8c10c205f71b2875"
     }
   ],
   "recoverSource": "Git at sourceGit; retained published source reader and dependency lock. Canonical compiler equivalence/provenance retained in evidence run. No source-tree/media copy. Derive a separately identified load recipe for any published consumer-tool changes; keep original capsule and recipe immutable.",
-  "runtimeStatus": "ordinary scope CLOSED0; all guest/control endpoints retired",
+  "runtimeStatus": "ordinary/browser2/responsive-Auto scopes CLOSED0; original production CLOSED137 at fixed40min with no END. All own guest/control endpoints retired; no unchanged retry",
   "ordinaryToolJoins": [
     {
       "handle": 39841,

@@ -1,14 +1,16 @@
 # Heroes III current release task — 2026-12-22
 
-Release readiness remains unproved. The fresh ordinary run passed Griffin/Centaur
-input, original nonzero mixed audio and original normal Quit through the
-promotional page. Fresh headful browser combat and its original state-specific
-cap were observed; the full maintained perf entry remains pending. No prior task's gameplay acceptance or capsule was
-adopted. Evidence: `scratch/runs/P1-heroes3-current-release-20261222/`.
+Heroes III is not release-ready. Fresh Griffin/Centaur input, original nonzero
+mixed audio, original Quit through its promotional page, and fresh normal
+headful combat at observed original state-specific caps passed. The full
+original capture reached its unchanged 40-minute limit before END, so no
+independent record, accepted presentation ledger, both-engine qualification,
+complete maintained entry or quiet CPU exists. No prior gameplay acceptance
+or capsule was adopted. Evidence: `scratch/runs/P1-heroes3-current-release-20261222/`.
 
 The fresh launcher is 16:57:21.931 UTC; the dependency start cutoff is
-18:27:21.931 UTC, exactly 90 minutes later and never extended. Build and guest
-work wait for current Diablo's explicit release or authoritative coordinator
+18:27:21.931 UTC, exactly 90 minutes later and never extended. Initial build and guest
+work waited for Diablo's explicit release or authoritative coordinator
 handoff, actual free leases and capacity. Preparation uses current published
 inputs, excluding all 14 held WIP. Any compiler-equivalent canonical module is
 referenced at its original path; no dirty shared module or source/media copy is
@@ -44,7 +46,7 @@ LIGHT preparation pinned published `15416606c7be8482f39a7b78345bb8433024982d`:
 `scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm`, SHA-256
 `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`.
 Its canonical provenance and equivalence of all 188 compiler reads passed.
-Current main must be pulled and these relevant inputs pinned again after the
+Current main was pulled and these relevant inputs pinned again after each
 handoff. No module or original media was copied.
 
 Published observer/projection tool-list parity checks passed, including missing,
@@ -58,9 +60,9 @@ Static inspection of the pinned original executable confirmed state-specific
 combat timing: animation duration divided by frame count, scaled by the
 original speed factor, or the 100 ms base scaled by that factor. The factors
 are 1, approximately 0.63 and approximately 0.4. The separate 33 ms cursor timer
-cannot establish combat cadence. Actual browser state, deadline progression
-and ongoing combat still need fresh observation; no runtime claim follows
-from this static inspection.
+cannot establish combat cadence. At that stage, actual browser state, deadline progression
+and ongoing combat still needed fresh observation; the later browser proof
+below supplies it. No runtime claim follows from static inspection alone.
 
 The proposed quiet batch uses a future accepted Heroes III entry and the
 maintained KKND2 recipe, five repeats on each of two engines. Both
@@ -158,7 +160,7 @@ all 43 tracked/owner PIDs absent and actual tool22994 JOIN0 are retained in
 `browser2-closure.json`. Live disk minimum was 8,042,692,608 bytes with the
 8GB/250ms guard unchanged; stage output maximum171,016,192 bytes and combined
 RSS maximum2,623,868,928 bytes. The earlier failed browser remains closed and
-failed. Normal FULL for the caller fix is now running, separately bounded.
+failed. Normal FULL for the caller fix subsequently passed as recorded below.
 
 The exact normal locked FULL for the caller fix passed: actual6273 JOIN0,
 `flock /tmp/wine-build.lock bash tools/build.sh`, pinned Node24 on PATH. Native
@@ -166,3 +168,73 @@ exit0/null/terminatednull/leakfalse, all tracked/owner PIDs absent, guard null;
 compiler RSS281.9MB and source-read budget passed unchanged. The shared build
 output includes foreign held WIP and is never adopted as this game module.
 The canonical2d63 module remains by reference with published-input equivalence.
+
+The responsive-Auto ordinary preview subsequently used the same healthy 2704
+checkpoint with original AutoCombat down at 2704 and up at 2706. The original
+button remained active; the Griffins waited, Centaurs advanced and Pikemen
+began movement over the complete 200-batch window. Its separate end capsule
+at 2904 is 21,701,561 bytes, SHA-256
+`6cb5f2155eae6ede8a5070359bee02aa09922c4c4d9141f8fe8c2d2ec602d881`.
+The old manual-input window, end capsule and pins remain immutable. The new
+preview is genuine busy gameplay, but its main-instance counter delta13 is
+not a participating-presentation ledger and gives no maintained admission.
+
+Actual preview tool78566 and raw framed TTY client68684 both joined zero.
+The native receipt has exit0/null/terminatednull/leakfalse, all tracked/owner/TTY
+PIDs absent, 16 complete durable exchanges and both real pipe EOF/gzip/fsync
+joins. Disk minimum8,462,303,232 bytes and resource guard null are retained in
+`auto-preview/closure.json`. Scheduled Stop at2905 is not original Quit.
+The preview ended19:05:29.578; the coordinator then assigned Diablo a bounded
+native profiling diagnostic. H3 then remained LIGHT until its actual release
+before the separate full production turn recorded below.
+
+The full production turn followed Diablo’s actual diagnostic release and the
+coordinator handoff at 19:13:45. Current main 9c13ed6cb was relevant-input
+equivalent to published 2dab4c12c; later a6d191daf/ec63dbf84 advancement was
+documentation only. The actual lease-holding Node owner 3270889 directly
+called and awaited native supervision of original 3270929. Its four locked
+open-file descriptions and direct parent/start identities were proved;
+independent lock competitors were excluded. Kernel fdinfo retained the PIDs
+of transient acquisition helpers, not another live lease-holding wrapper.
+
+Actual original restoring-process preSTEP passed at 2704: every 536,870,912
+byte including zeros, all 14 actual instance identities, 5,175 canonical
+mutable globals per instance and 21 canonical host parts. Counts are derived
+from the actual proof, including repeated cooperative identities. This is
+original load proof only, not independent-record parity or END acceptance.
+
+The unchanged full 200 configuration used responsive Auto down2704/up2706.
+Original start 19:14:38.268 had a fixed 2400000ms deadline 19:54:38.268. No
+original END or closure was produced. Its own guard sent TERM 19:54:38.702,
+then KILL 19:54:43.739 after the five-second cleanup grace. Actual tool 88823
+joined 137; native exit null/SIGKILL/terminated null/leak false finished
+19:54:43.841. All 40 tracked/owner/guard/wrapper PIDs were absent, four leases
+were independently free and raw stdout/stderr were fsynced. The known sender
+is the owned deadline guard. This signal cleanup is never original Quit.
+
+Disk minimum 8,373,649,408 bytes respected the 8GB/250ms guard. Actual maximum
+stage output 28,798,976 bytes and combined RSS 1,645,346,816 bytes stayed below
+the unchanged bounds; no resource guard triggered. Actual completed batches
+are UNKNOWN: the capped observer-cost marker 2708 is not a final progress
+report. The retained partial cost data identify scan/coverage overhead only;
+they are neither normal-browser rates nor final quiet CPU measurements.
+
+The failed scope is permanently closed and no failed capsule is promoted.
+No original END, authenticated participating-presentation ledger, independent
+record load/END, request or measurement plan exists. V8/SpiderMonkey
+qualification and maintained projection/entry admission therefore did not
+run. Quiet CPU and box ID/state/expiry/stop receipt are all null. Full 200,
+>=100 genuine participating presentations, every actual state and both
+unchanged 300000ms native bounds remain required. No unchanged retry, deadline
+extension, coverage reduction, clock/progress patch or speculative fix was
+used. The exact remaining blocker is completing the full-state original
+capture inside its 40-minute bound, followed by every unrun downstream gate.
+
+HEAVY was explicitly released at 19:55:28. Final source/media audit tool 34126
+joined 0: 11,958 reads/1,151 unique published files across the two admitted
+bases, all 24 original media identities unchanged and all 14 held physical
+files unchanged/excluded. Healthy checkpoints, separate successful original
+Quit scopes and all failure receipts remain retained. Recovery metadata
+marks the full entry unqualified. The caller fix was already published in
+9c13ed6cb after its focused actual browser run and exact normal locked FULL;
+this final closeout changes only owned documentation/recovery metadata.
