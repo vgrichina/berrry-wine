@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "app": "elasto_mania_sw",
+  "edition": "public 1.11a shareware",
+  "status": "closed partial: ordinary3 riding/input/audio/natural Quit passed; capture3 stopped by disk guard before END/record; native/full entry/quiet CPU and exact normal FULL unproved",
+  "acceptedEntry": false,
+  "evidenceDirectory": "scratch/runs/P1-elasto-current-entry-20261222",
+  "report": "docs/re-notes/elasto-current-entry-20261222.md",
+  "preparedSource": "a6d191daf1d2af159ed1f1ef2b3409df6e82de35",
+  "sourceReader": "tools/h3-scoped-git-source.cjs",
+  "sourceManifest": "source-config.json",
+  "sourceAudit": "source-audit.jsonl",
+  "compilerEquivalence": "compiler-equivalence.json",
+  "browserEquivalence": "browser-equivalence.json",
+  "module": {
+    "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "bytes": 2950067,
+    "byReferenceOnly": true
+  },
+  "callers": {
+    "preparation": "prepare-fresh.cjs",
+    "ordinaryOwner": "ordinary3-owner.cjs",
+    "rawTtyClient": "ordinary3-client.cjs",
+    "capturePreparation": "capture2-preflight.cjs",
+    "captureOwner": "capture3-owner.cjs",
+    "nativeOwner": "native3-owner.cjs",
+    "conditionalQuietBatch": "quiet-prepared/run.cjs",
+    "normalFullOwner": "full-normal/full-build-owner.cjs",
+    "nativeReplay": "native3-replays.cjs",
+    "initialEndpointAndAudioValidation": "entry-prep.cjs"
+  },
+  "recoveryRules": [
+    "Recover source from exact published Git objects and the maintained scoped reader; authenticate locked npm bytes, original media and compiler inputs. Never adopt the dirty shared build or copy source/media trees.",
+    "Only a newly successful ordinary scope may supply this entry's riding checkpoint. All earlier failed Elasto capsules and endpoints remain permanently quarantined.",
+    "Actual Heroes III process closure and explicit board handoff precede any game, build or native replay. The actual four-flock holder calls and awaits maintained native supervision.",
+    "Use the pinned Node24 executable with its directory first on child PATH. Preserve raw framed TTY, completed exchange archival, passive receiver auditing and original Quit/Yes/registration Enter natural exit.",
+    "Preserve full200/active100, all512MiB including zeros, every actual instance/global/canonical host, crossings/input, actual restoring-process preSTEP and independent original/record END equality. Resupply all measured-window input edges after canonical preSTEP restore.",
+    "Keep original and record forty-minute bounds, each native engine300000ms, actual resource caps and live8GB/250ms disk guard. Both exact engines must reach maintained projection/full entry before a repeated multi-game quiet batch is admitted.",
+    "The historical UNKNOWN SIGTERM remains UNKNOWN; no timer pacing defect or reopened Math/clock-readonly/CopyRecord attempt is implied. Registered local Elasto Mania is outside this recipe.",
+    "These callers and pins are immutable historical invocations. A future authorized, funded task must choose fresh scope names, authenticate current relevant inputs again and preserve all proof/bound requirements; failed capture3 is never a seed."
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "successfulOrdinary": {
+    "directory": "ordinary3",
+    "closure": "ordinary3/closed-scope.json",
+    "exchangeAudit": "ordinary3/complete-exchange-audit.json",
+    "checkpoint": "ordinary3/riding-start.wasnap",
+    "checkpointSha256": "7d51d8cf1ed7ce369f5dff84aa284c57ba68792dd46ece9bbb6a2786f0dfe7ab",
+    "startBatch": 1141,
+    "endBatch": 1341,
+    "audioProof": "audio-proof.json"
+  },
+  "currentCapture": {
+    "directory": "capture3",
+    "config": "capture3/config.json",
+    "input": "capture3/input.txt",
+    "recipe": "capture2/earned-recipe.json",
+    "runtime": "capture2/runtime.json",
+    "runtimeRecipeScope": "successful exact-options preflight76048; references only successful ordinary3 checkpoint",
+    "preSTEP": "capture3/suite/elasto_mania_sw/original/load-proof.json",
+    "fullEntry": false,
+    "cpu": null,
+    "status": "failed: disk guard trigger7998713856B at20:14:46.030; SIGKILL closure20:14:51.094; no END or independent record",
+    "closure": "capture3/closed-scope.json",
+    "seedAllowed": false,
+    "originalEND": false,
+    "independentRecord": false,
+    "bothNativeEngines": false
+  },
+  "quarantined": [
+    "ordinary1-closed.json",
+    "ordinary2/closed-scope.json",
+    "production1-closed.json",
+    "capture2/closed-scope.json",
+    "capture3/closed-scope.json"
+  ],
+  "callerLessons": [
+    "Read and parse a phase file successfully before writing any raw TTY bytes.",
+    "Release Quit/Yes Enter after one batch; inspect registration after a short step, then final Enter/unfreeze ACK/finish, without a pending long step during guest exit.",
+    "Generate the exact runtime manifest under both source-reader and active-suite Node preloads.",
+    "The final scheduled-stop identity is byte exact; input file must not append a newline."
+  ],
+  "publishedEquivalentSource": "c6dc30994f4fb3c991aff0418562d6f7b5b9bb81",
+  "finalSourceAudit": "source-audit-final.json",
+  "normalFull": {
+    "passed": false,
+    "buildSpawned": false,
+    "closure": "full-normal/closed-scope.json",
+    "reason": "below8GB floor; coordinator returnedworkers toLIGHT; knownpinnedTERM ofcapacity-onlywaiter89895JOIN143",
+    "node24ChildPathCheckPassed": true,
+    "command": [
+      "flock",
+      "/tmp/wine-build.lock",
+      "bash",
+      "tools/build.sh"
+    ]
+  },
+  "artifactIndex": "artifact-index.json",
+  "finalResult": "result.json"
+}
