@@ -2,17 +2,44 @@
   "schemaVersion": 1,
   "kind": "game-preparation",
   "app": "caesar3_demo",
-  "commit": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
-  "status": "ordinary-not-started-storage-admission-failed",
-  "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+  "commit": "7109b8bfd921ba027f26783e520b0965043436dc",
+  "status": "ordinary-aborted-task-control-eval-error",
+  "evidenceDirectory": "scratch/runs/P1-caesar3-headroom-city-20261222",
   "snapshot": null,
   "acceptedFixedWorkEntry": false,
+  "ordinary": {
+    "gameSpawns": 1,
+    "lastBatch": 3300,
+    "occupiedStaffedCity": false,
+    "originalAudioCapture": false,
+    "normalGuestQuit": false,
+    "controllerPass": false,
+    "scopeClosed": true,
+    "retried": false
+  },
   "limitations": [
-    "Fresh staffed city, original PCM, input, normal guest Quit and earned current-source snapshot are UNRUN.",
-    "At 2026-12-22T05:56:16.383Z, free8225345536B was below unchanged owner8000000000B floor plus ordinary268435456B allowance by43089920B; RAM passed. Zero game spawns.",
-    "Current published runtime369 files, original media114 files, locked PNG integrity and prior canonical compiler188 reads pass read-only preparation checks.",
-    "No old snapshot loaded; no new window or cohort frozen; actual snapshot/capture sizes unknown.",
-    "Full200/full512/source/preSTEP/original/independent record/END/exact native replay and unchanged recipe/entry gates remain required and UNRUN.",
-    "No current performance, pacing, physical audio or release-readiness claim."
-  ]
+    "Task-owned read-only metrics expression referenced batchClock, unavailable in the maintained evaluator; ctl-37 failed and bounded-control requested SIGTERM. No shared repository defect established.",
+    "Only fresh title/menu/name entry/Assignment1/emptycity were reached. Actual native game process exit0 after harness SIGTERM does not establish guest normalQuit.",
+    "Canonical compiler188 reads/runtime369/originalmedia114/canonical21 PASS; resource admission PASS and no live floor trigger.",
+    "No fresh snapshot, cohort or full200/full512 production was admitted. All participating-presentation/preSTEP/original+independent record/END/crossings/exact replay/entry gates remain required and unproven.",
+    "No current performance, physical audio, FPS or release-readiness claim."
+  ],
+  "previousPreparation": {
+    "schemaVersion": 1,
+    "kind": "game-preparation",
+    "app": "caesar3_demo",
+    "commit": "3550ccb8aafa3d7acd5b419db42c2306185f17dd",
+    "status": "ordinary-not-started-storage-admission-failed",
+    "evidenceDirectory": "scratch/runs/P1-caesar3-current-city-20261222",
+    "snapshot": null,
+    "acceptedFixedWorkEntry": false,
+    "limitations": [
+      "Fresh staffed city, original PCM, input, normal guest Quit and earned current-source snapshot are UNRUN.",
+      "At 2026-12-22T05:56:16.383Z, free8225345536B was below unchanged owner8000000000B floor plus ordinary268435456B allowance by43089920B; RAM passed. Zero game spawns.",
+      "Current published runtime369 files, original media114 files, locked PNG integrity and prior canonical compiler188 reads pass read-only preparation checks.",
+      "No old snapshot loaded; no new window or cohort frozen; actual snapshot/capture sizes unknown.",
+      "Full200/full512/source/preSTEP/original/independent record/END/exact native replay and unchanged recipe/entry gates remain required and UNRUN.",
+      "No current performance, pacing, physical audio or release-readiness claim."
+    ]
+  }
 }

@@ -1,18 +1,22 @@
-# Caesar III current-city preparation
+# Caesar III current city preparation, 2026-12-22
 
-**No current fixed-work entry or earned snapshot.** Ordinary gameplay did not
-start: the 2026-12-22T05:56:16Z storage check was 43,089,920 bytes short of the
-unchanged 8 GB floor plus 256 MiB route allowance. Zero game spawns; no retry.
+No maintained fixed-work entry or earned current-source city snapshot exists
+from this preparation. The latest fresh ordinary scope failed at the empty
+city, batch 3300, because its task-owned metrics expression referenced
+`batchClock`, which is unavailable in the control evaluator. The controller
+failed closed; its SIGTERM shutdown is not normal original Quit. No retry or
+further endpoint contact occurred.
 
-`recipe.json` records preparation status only. `recovery.json` identifies the
-published source, authenticated compiler candidate, locked dependency and
-original-media inventories. Neither file is an accepted perf-suite recipe.
-The existing `branch-clock-7360` directory is unchanged.
+Published execution source: `7109b8bfd921ba027f26783e520b0965043436dc`.
+Canonical module SHA-256:
+`27d39c6d25f77b3528c3616e0b19acda1e727a022cc4bd70bceee1b2c068fb88`.
+Compiler188/runtime369/media114/canonical21 preparation passed. Ordinary
+resource admission passed; the live 8 GB floor did not trigger. Occupied
+staffed city, original sound capture, guest Quit, full200/full512 production
+capture, independent record, exact replay and entry remain unproven.
 
-Evidence: `scratch/runs/P1-caesar3-current-city-20261222/`. See
-[the task note](../../../../re-notes/caesar3-current-city-20261222.md) for
-the measured blocker, completed source/media checks and remaining full200,
-full512 original/independent-record/END/exact-replay gates. Fresh paid housing
-and fully staffed intact services, original PCM, normal guest Quit and a new
-matching-source snapshot are still required. Historical city snapshots are
-not authorized substitutes. No CPU, FPS or release qualification is implied.
+See [the investigation note](../../../../re-notes/caesar3-headroom-city-20261222.md),
+`recipe.json`, and `recovery.json`. Evidence belongs to
+`scratch/runs/P1-caesar3-headroom-city-20261222/`. The prior storage-only
+preparation and its original hashes remain nested as history in the metadata;
+no old snapshot or evidence was rewritten. No performance or release claim.
