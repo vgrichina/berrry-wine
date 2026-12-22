@@ -7580,11 +7580,11 @@ async function main() {
         // and data from (Civ2 MGE's D:\civ2\video), so mount it as the ISO it
         // is -- lazily, through the same plan --media-mount and the page's
         // media import use -- under the disc's own volume label.
-        const { openParts } = require('../lib/media-cli');
-        const { analyzeCueBundle } = require('../lib/media-import');
-        const parts = openParts([absoluteCue, ...parsedCue.files.map(file => resolveTrack(file.name))]);
-        const plan = await analyzeCueBundle(parts, { drive: config.drive || 'D' });
-        const mounted = await plan.mount(ctx.vfs);
+        const { mountCue: mountOwnedCue } = require('../lib/readonly-media-context');
+        const mounted = await mountOwnedCue(ctx.vfs,
+          [absoluteCue, ...parsedCue.files.map(file => resolveTrack(file.name))], { drive: config.drive || 'D' });
+        process.on('exit', () => require('../lib/media-cli').closeMedia(mounted.media));
+        const plan = mounted.media.plan;
         console.log(`[cue] mounted ${config.cue} -> ${mounted.root} label="${plan.volumeLabel}" ` +
           `(${plan.entryCount} data entries, ${mounted.disc.audioTracks.length} audio tracks, lazy)`);
       } else {
