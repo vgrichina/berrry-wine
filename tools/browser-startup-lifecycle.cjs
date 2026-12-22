@@ -115,16 +115,25 @@ async function launchChrome(lifecycle, {directory, env, executablePath = '/opt/g
   adopt(owned);
   const endpointFile = directory + '/DevToolsActivePort';
   const end = Math.min(Date.now() + 30000, lifecycle.deadline);
-  while (!fs.existsSync(endpointFile)) {
+  for (;;) {
     lifecycle.checkpoint('chrome:endpoint-wait');
     if (child.exitCode !== null || child.signalCode !== null || Date.now() >= end) throw Error('Chrome endpoint startup failed');
+    // Existence precedes complete publication: Chrome may create the file
+    // before writing the port and socket path. Await that same publication
+    // under the original startup deadline; never relaunch or connect early.
+    let text;
+    try { text = fs.readFileSync(endpointFile, 'utf8'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    lifecycle.checkpoint('chrome:endpoint-read');
+    if (text !== undefined) {
+      const [port, socketPath] = text.trim().split('\n');
+      if (/^\d+$/.test(port) && socketPath?.startsWith('/devtools/browser/')) {
+        owned.url = 'ws://127.0.0.1:' + port + socketPath;
+        return owned;
+      }
+    }
     await lifecycle.run('chrome:endpoint-sleep', () => new Promise(r => setTimeout(r, 20)));
   }
-  lifecycle.checkpoint('chrome:endpoint-read');
-  const [port, socketPath] = fs.readFileSync(endpointFile, 'utf8').trim().split('\n');
-  if (!/^\d+$/.test(port) || !socketPath.startsWith('/devtools/browser/')) throw Error('invalid owned Chrome endpoint');
-  owned.url = 'ws://127.0.0.1:' + port + socketPath;
-  return owned;
 }
 
 function connect(lifecycle, url) {
