@@ -27,7 +27,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
         and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: ORIGINAL capture deadline](docs/re-notes/cave-story-after-origin-fix-20261223.md))
-  - [ ] Captain Claw demo ([browser/audio/Quit and busy-scene gaps](docs/re-notes/claw-busy-browser-next-20261223.md); [perf entry blocked: ORIGINAL capture deadline](docs/re-notes/claw-after-origin-fix-20261223.md))
+  - [ ] Captain Claw demo ([capture fix, fresh gameplay/audio/Quit; busy gate open](docs/re-notes/claw-canvas-reference-20261223.md); [perf entry blocked: ORIGINAL capture deadline](docs/re-notes/claw-after-origin-fix-20261223.md))
   - [ ] Little Fighter 2
   - [ ] MDK2 demo ([grenade/audio/Quit route](docs/re-notes/mdk2-grenade-fresh-20261220.md) observed; title-reload allocation failure and perf open)
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo
