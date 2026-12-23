@@ -1,5 +1,15 @@
 # Captain Claw Demo
 
+## Worker-preserving perf capture prerequisite (2026-12-23)
+
+[Earned-entry blocker and correction](claw-earned-perf-entry-20261223.md)
+authenticates current sources/module and six original/shared inputs. Maintained
+capture rejects concurrent Workers as designed. ROOT clarified that browser
+Worker parity was its added prompt constraint, not the perf-method requirement:
+normal cooperative CLI is supported for a fresh task, with unchanged full-state
+checks and an explicit measurement policy. No P2 concurrency project, new game,
+snapshot, partial entry or CPU result follows; gameplay/audio/Quit below stands.
+
 ## Fresh firearm consequence, audio and complete Quit (2026-12-23)
 
 [Fresh normal La Roca](claw-normal-play-next-20261223.md) verifies Right
