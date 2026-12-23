@@ -1,0 +1,900 @@
+{
+  "app": "cave_story_en",
+  "scope": "Fresh interactive earned route; healthy saves beyond both spikes; first barricade crossed; death at second lower wall; caller cancellation ends scope",
+  "evidence": "scratch/runs/P1-cave-interactive-polar-star-20261223",
+  "source": "017be2ad21763fff2373d0afc6c757d83ce21281",
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false,
+    "currentBase": "017be2ad21763fff2373d0afc6c757d83ce21281"
+  },
+  "seed": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-earned-checkpoint-route-20261223/continued/first-cave.wasnap",
+    "bytes": 2230295,
+    "sha256": "a8d255b92b793b96d68eeca51a7b7e619b8824d1d934cd1eba51b9ce609feab6",
+    "chunks": [
+      {
+        "tag": "META",
+        "bytes": 819
+      },
+      {
+        "tag": "MEMM",
+        "bytes": 18374664
+      },
+      {
+        "tag": "GLOB",
+        "bytes": 27554
+      },
+      {
+        "tag": "HOST",
+        "bytes": 185
+      },
+      {
+        "tag": "HOST",
+        "bytes": 5805
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1641031
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1211
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 16769
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1336
+      },
+      {
+        "tag": "HOST",
+        "bytes": 251367
+      },
+      {
+        "tag": "HOST",
+        "bytes": 59989
+      },
+      {
+        "tag": "HOST",
+        "bytes": 34526
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 20
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 2176
+      },
+      {
+        "tag": "HOST",
+        "bytes": 159
+      },
+      {
+        "tag": "HOST",
+        "bytes": 985
+      },
+      {
+        "tag": "HOST",
+        "bytes": 69
+      },
+      {
+        "tag": "HOST",
+        "bytes": 134
+      },
+      {
+        "tag": "HOST",
+        "bytes": 94
+      },
+      {
+        "tag": "HOST",
+        "bytes": 85
+      },
+      {
+        "tag": "HOST",
+        "bytes": 383
+      },
+      {
+        "tag": "DIGS",
+        "bytes": 614
+      }
+    ],
+    "meta": {
+      "format": 1,
+      "batch": 3550,
+      "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+      "gexport": 1,
+      "schema": "6663464428a3beb1",
+      "parts": [
+        "process-references",
+        "gdi",
+        "renderer",
+        "dx-present",
+        "di-keyboard",
+        "storage",
+        "clock",
+        "vfs",
+        "threads",
+        "audio",
+        "gps",
+        "d3d-worker",
+        "net",
+        "desktop",
+        "com",
+        "process-tree",
+        "dx-pacing",
+        "shared-heap",
+        "thread-sends",
+        "named-events",
+        "run-loop"
+      ],
+      "instances": [
+        {
+          "kind": "main",
+          "tid": 0
+        },
+        {
+          "kind": "coop",
+          "tid": 1
+        }
+      ],
+      "fingerprint": [
+        "--app=cave_story_en",
+        "--batch-size=100000",
+        "--clock=batch",
+        "--entropy-seed=42",
+        "--live-present",
+        "--present-cap=0",
+        "--screen=800x600",
+        "--tick-ms-per-batch=20"
+      ],
+      "translation": [],
+      "meta": {
+        "app": "cave_story_en",
+        "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+      },
+      "savedAt": "2026-12-23T02:02:58.748Z",
+      "node": "v24.18.1"
+    }
+  },
+  "seedVerificationByReference": "scratch/runs/P1-cave-first-cave-polar-star-20261223/verify/exact/verdict.json",
+  "flags": {
+    "flags": [
+      "--app=cave_story_en",
+      "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "--no-build",
+      "--screen=800x600",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--tick-ms-per-batch=20",
+      "--present-cap=0",
+      "--entropy-seed=42",
+      "--stuck-after=0",
+      "--quiet-api",
+      "--quiet-blocks",
+      "--quiet-fs",
+      "--live-present",
+      "--trace-input-dispatch",
+      "--max-seconds=2400",
+      "--max-batches=200000"
+    ],
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ]
+  },
+  "checkpoints": [
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-cave-interactive-polar-star-20261223/continued/first-spike-crossed.wasnap",
+      "bytes": 2168639,
+      "sha256": "92d9043d84c99eb87b005ed7825804d45b68026f56de356b6d1745d9cf6e1132",
+      "meta": {
+        "format": 1,
+        "batch": 3680,
+        "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+        "gexport": 1,
+        "schema": "6663464428a3beb1",
+        "parts": [
+          "process-references",
+          "gdi",
+          "renderer",
+          "dx-present",
+          "di-keyboard",
+          "storage",
+          "clock",
+          "vfs",
+          "threads",
+          "audio",
+          "gps",
+          "d3d-worker",
+          "net",
+          "desktop",
+          "com",
+          "process-tree",
+          "dx-pacing",
+          "shared-heap",
+          "thread-sends",
+          "named-events",
+          "run-loop"
+        ],
+        "instances": [
+          {
+            "kind": "main",
+            "tid": 0
+          },
+          {
+            "kind": "coop",
+            "tid": 1
+          }
+        ],
+        "fingerprint": [
+          "--app=cave_story_en",
+          "--batch-size=100000",
+          "--clock=batch",
+          "--entropy-seed=42",
+          "--live-present",
+          "--present-cap=0",
+          "--screen=800x600",
+          "--tick-ms-per-batch=20"
+        ],
+        "translation": [],
+        "meta": {
+          "app": "cave_story_en",
+          "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+        },
+        "savedAt": "2026-12-23T02:23:31.613Z",
+        "node": "v24.18.1"
+      },
+      "chunks": [
+        {
+          "tag": "META",
+          "bytes": 819
+        },
+        {
+          "tag": "MEMM",
+          "bytes": 18395144
+        },
+        {
+          "tag": "GLOB",
+          "bytes": 27561
+        },
+        {
+          "tag": "HOST",
+          "bytes": 185
+        },
+        {
+          "tag": "HOST",
+          "bytes": 5805
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2383
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1235
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 16769
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1336
+        },
+        {
+          "tag": "HOST",
+          "bytes": 251367
+        },
+        {
+          "tag": "HOST",
+          "bytes": 59989
+        },
+        {
+          "tag": "HOST",
+          "bytes": 34561
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 20
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2176
+        },
+        {
+          "tag": "HOST",
+          "bytes": 159
+        },
+        {
+          "tag": "HOST",
+          "bytes": 985
+        },
+        {
+          "tag": "HOST",
+          "bytes": 68
+        },
+        {
+          "tag": "HOST",
+          "bytes": 134
+        },
+        {
+          "tag": "HOST",
+          "bytes": 94
+        },
+        {
+          "tag": "HOST",
+          "bytes": 85
+        },
+        {
+          "tag": "HOST",
+          "bytes": 384
+        },
+        {
+          "tag": "DIGS",
+          "bytes": 614
+        }
+      ],
+      "parsed": true,
+      "fsynced": true,
+      "exactVerifier": false
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-cave-interactive-polar-star-20261223/continued/lower-barricade-approach.wasnap",
+      "bytes": 2175139,
+      "sha256": "92bff84a15e17c4e8ba1ce73bceb35f4e0396196b5fca20ae79a905025b079dd",
+      "meta": {
+        "format": 1,
+        "batch": 4189,
+        "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+        "gexport": 1,
+        "schema": "6663464428a3beb1",
+        "parts": [
+          "process-references",
+          "gdi",
+          "renderer",
+          "dx-present",
+          "di-keyboard",
+          "storage",
+          "clock",
+          "vfs",
+          "threads",
+          "audio",
+          "gps",
+          "d3d-worker",
+          "net",
+          "desktop",
+          "com",
+          "process-tree",
+          "dx-pacing",
+          "shared-heap",
+          "thread-sends",
+          "named-events",
+          "run-loop"
+        ],
+        "instances": [
+          {
+            "kind": "main",
+            "tid": 0
+          },
+          {
+            "kind": "coop",
+            "tid": 1
+          }
+        ],
+        "fingerprint": [
+          "--app=cave_story_en",
+          "--batch-size=100000",
+          "--clock=batch",
+          "--entropy-seed=42",
+          "--live-present",
+          "--present-cap=0",
+          "--screen=800x600",
+          "--tick-ms-per-batch=20"
+        ],
+        "translation": [],
+        "meta": {
+          "app": "cave_story_en",
+          "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+        },
+        "savedAt": "2026-12-23T02:24:56.251Z",
+        "node": "v24.18.1"
+      },
+      "chunks": [
+        {
+          "tag": "META",
+          "bytes": 819
+        },
+        {
+          "tag": "MEMM",
+          "bytes": 18440200
+        },
+        {
+          "tag": "GLOB",
+          "bytes": 27572
+        },
+        {
+          "tag": "HOST",
+          "bytes": 185
+        },
+        {
+          "tag": "HOST",
+          "bytes": 5805
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2383
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1234
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 16769
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1337
+        },
+        {
+          "tag": "HOST",
+          "bytes": 251367
+        },
+        {
+          "tag": "HOST",
+          "bytes": 59989
+        },
+        {
+          "tag": "HOST",
+          "bytes": 39831
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 20
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2176
+        },
+        {
+          "tag": "HOST",
+          "bytes": 159
+        },
+        {
+          "tag": "HOST",
+          "bytes": 985
+        },
+        {
+          "tag": "HOST",
+          "bytes": 68
+        },
+        {
+          "tag": "HOST",
+          "bytes": 134
+        },
+        {
+          "tag": "HOST",
+          "bytes": 94
+        },
+        {
+          "tag": "HOST",
+          "bytes": 85
+        },
+        {
+          "tag": "HOST",
+          "bytes": 384
+        },
+        {
+          "tag": "DIGS",
+          "bytes": 614
+        }
+      ],
+      "parsed": true,
+      "fsynced": true,
+      "exactVerifier": false
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-cave-interactive-polar-star-20261223/continued/lower-spike-approach.wasnap",
+      "bytes": 2161324,
+      "sha256": "9a57baa4f583c430377be56626408f7555de7956912612e5bef87832a020baf7",
+      "meta": {
+        "format": 1,
+        "batch": 3732,
+        "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+        "gexport": 1,
+        "schema": "6663464428a3beb1",
+        "parts": [
+          "process-references",
+          "gdi",
+          "renderer",
+          "dx-present",
+          "di-keyboard",
+          "storage",
+          "clock",
+          "vfs",
+          "threads",
+          "audio",
+          "gps",
+          "d3d-worker",
+          "net",
+          "desktop",
+          "com",
+          "process-tree",
+          "dx-pacing",
+          "shared-heap",
+          "thread-sends",
+          "named-events",
+          "run-loop"
+        ],
+        "instances": [
+          {
+            "kind": "main",
+            "tid": 0
+          },
+          {
+            "kind": "coop",
+            "tid": 1
+          }
+        ],
+        "fingerprint": [
+          "--app=cave_story_en",
+          "--batch-size=100000",
+          "--clock=batch",
+          "--entropy-seed=42",
+          "--live-present",
+          "--present-cap=0",
+          "--screen=800x600",
+          "--tick-ms-per-batch=20"
+        ],
+        "translation": [],
+        "meta": {
+          "app": "cave_story_en",
+          "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+        },
+        "savedAt": "2026-12-23T02:23:59.862Z",
+        "node": "v24.18.1"
+      },
+      "chunks": [
+        {
+          "tag": "META",
+          "bytes": 819
+        },
+        {
+          "tag": "MEMM",
+          "bytes": 18395144
+        },
+        {
+          "tag": "GLOB",
+          "bytes": 27564
+        },
+        {
+          "tag": "HOST",
+          "bytes": 185
+        },
+        {
+          "tag": "HOST",
+          "bytes": 5805
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2383
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1235
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 16769
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1336
+        },
+        {
+          "tag": "HOST",
+          "bytes": 251367
+        },
+        {
+          "tag": "HOST",
+          "bytes": 59989
+        },
+        {
+          "tag": "HOST",
+          "bytes": 34594
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 20
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2176
+        },
+        {
+          "tag": "HOST",
+          "bytes": 159
+        },
+        {
+          "tag": "HOST",
+          "bytes": 985
+        },
+        {
+          "tag": "HOST",
+          "bytes": 68
+        },
+        {
+          "tag": "HOST",
+          "bytes": 134
+        },
+        {
+          "tag": "HOST",
+          "bytes": 94
+        },
+        {
+          "tag": "HOST",
+          "bytes": 85
+        },
+        {
+          "tag": "HOST",
+          "bytes": 384
+        },
+        {
+          "tag": "DIGS",
+          "bytes": 614
+        }
+      ],
+      "parsed": true,
+      "fsynced": true,
+      "exactVerifier": false
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/P1-cave-interactive-polar-star-20261223/continued/lower-spike-crossed.wasnap",
+      "bytes": 2171824,
+      "sha256": "1ba7d8fd40f2d9b4a850ad0b48b5f40cdd5cbf2db4c4599261377262444f53b4",
+      "meta": {
+        "format": 1,
+        "batch": 3810,
+        "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+        "gexport": 1,
+        "schema": "6663464428a3beb1",
+        "parts": [
+          "process-references",
+          "gdi",
+          "renderer",
+          "dx-present",
+          "di-keyboard",
+          "storage",
+          "clock",
+          "vfs",
+          "threads",
+          "audio",
+          "gps",
+          "d3d-worker",
+          "net",
+          "desktop",
+          "com",
+          "process-tree",
+          "dx-pacing",
+          "shared-heap",
+          "thread-sends",
+          "named-events",
+          "run-loop"
+        ],
+        "instances": [
+          {
+            "kind": "main",
+            "tid": 0
+          },
+          {
+            "kind": "coop",
+            "tid": 1
+          }
+        ],
+        "fingerprint": [
+          "--app=cave_story_en",
+          "--batch-size=100000",
+          "--clock=batch",
+          "--entropy-seed=42",
+          "--live-present",
+          "--present-cap=0",
+          "--screen=800x600",
+          "--tick-ms-per-batch=20"
+        ],
+        "translation": [],
+        "meta": {
+          "app": "cave_story_en",
+          "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+        },
+        "savedAt": "2026-12-23T02:24:03.896Z",
+        "node": "v24.18.1"
+      },
+      "chunks": [
+        {
+          "tag": "META",
+          "bytes": 819
+        },
+        {
+          "tag": "MEMM",
+          "bytes": 18395144
+        },
+        {
+          "tag": "GLOB",
+          "bytes": 27571
+        },
+        {
+          "tag": "HOST",
+          "bytes": 185
+        },
+        {
+          "tag": "HOST",
+          "bytes": 5805
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2383
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1235
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 16769
+        },
+        {
+          "tag": "HOST",
+          "bytes": 1337
+        },
+        {
+          "tag": "HOST",
+          "bytes": 251367
+        },
+        {
+          "tag": "HOST",
+          "bytes": 59989
+        },
+        {
+          "tag": "HOST",
+          "bytes": 36245
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 20
+        },
+        {
+          "tag": "HOST",
+          "bytes": 33
+        },
+        {
+          "tag": "HOST",
+          "bytes": 2176
+        },
+        {
+          "tag": "HOST",
+          "bytes": 159
+        },
+        {
+          "tag": "HOST",
+          "bytes": 985
+        },
+        {
+          "tag": "HOST",
+          "bytes": 68
+        },
+        {
+          "tag": "HOST",
+          "bytes": 134
+        },
+        {
+          "tag": "HOST",
+          "bytes": 94
+        },
+        {
+          "tag": "HOST",
+          "bytes": 85
+        },
+        {
+          "tag": "HOST",
+          "bytes": 385
+        },
+        {
+          "tag": "DIGS",
+          "bytes": 614
+        }
+      ],
+      "parsed": true,
+      "fsynced": true,
+      "exactVerifier": false
+    }
+  ],
+  "hostTTYProof": "scratch/runs/P1-cave-interactive-polar-star-20261223/host-owner-joined.json",
+  "closure": "scratch/runs/P1-cave-interactive-polar-star-20261223/closed-scope.json",
+  "recovery": "Authenticate retained original3550 seed and module/source/media identities. New3810 healthy save requires maintained exact verification before qualified reuse. Use fresh endpoints/owning launcher, actual tty:true and same-path finite host input proof. Never execute these consumed callers or contact their closed queues. All guest progress used original keys. No source tree or media copy is retained.",
+  "audio": "No audio operation before cancellation; original PCM and live sound remain unverified",
+  "guestQuit": false,
+  "clientFinishInvoked": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
