@@ -2652,3 +2652,18 @@ Release remains blocked on performance. On M1 Chrome, the Cold Plains pack
 approach averaged 20.2 presents/s. A separate 8.2-second surrounded melee
 averaged 17.2 presents/s with 53.1 guest elapsed ms per present against a
 40 ms budget. See `fix/win-d3d-pack.json` and `RELEASE-READY.md` in the run.
+
+### 2026-12-23 — Lower-load Chrome pack rerun
+
+At 5c3ddb518 (cleanup 12f42eb17), muted headless Chrome Threads on Apple M1
+Metal reached a Lightning Enchanted Cold Plains pack with a fresh Barbarian.
+The first 8.217 s of melee gave 205 presents (24.95/s, 69.85 aggregate Chrome CPU ms/present, 21.0 ms guest elapsed).
+The next 8.200 s included death and gave 201 (24.5/s, 64.93 CPU ms/present).
+The one-minute load ranged from 8.0 to 9.1. Both windows excluded travel and
+screenshots. Raw timestamp counts agree with WinePerf counter deltas.
+This meets the near-25 target in this encounter. A different pack previously
+ran at 17.2/s, so the result cannot isolate the cause of the difference.
+Respawn, Save & Exit, native quit and worker retirement succeeded. No 512 MiB
+guest backing store remained in the post-game heap. Late sliceDone messages
+still appeared after exit. See `scratch/runs/20261223-d2-quiet/`, especially
+`win-d3d-pack.json`, `win-d3d-pack2.json`, `resources.jsonl` and `roots.txt`.
