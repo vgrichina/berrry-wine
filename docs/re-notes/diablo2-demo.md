@@ -2596,3 +2596,38 @@ before town qualification, during a heavily loaded Mac session. The last
 sample after OK showed a black screen with the cursor. Chrome navigation also
 hit its deadline. These are incomplete release checks, with no runtime fault
 established. The run report retains the full release criteria and logs.
+
+### December 22 continuation
+
+The same run directory now contains a successful Boat WATX build and fresh
+software-rendered CLI route into the Rogue Encampment. The release registration's
+callback census needed a reviewed hash for the desktop-list move, and the local
+page screenshot now uses the new native 640×480 camp capture. Site generation
+completed on Boat.
+
+Default WebGL and the Glide entry both created a new Barbarian, walked into
+the Blood Moor, killed a zombie (33 XP on each character sheet), and returned
+from native Save & Exit to the desktop with exit code zero. The default route
+also consumed two belt potions. Both the Glide and the additional default
+renderer runs reported zero active apps after exit. Chrome's CDP GPU census
+identified the Apple M1 Metal renderer.
+
+The additional default-renderer route reached the Cold Plains, earned 244 XP,
+and survived a native death/respawn cycle followed by normal Save & Exit. At
+load 33–37, mixed combat windows measured 23.7–23.9 presents/s. The Gargantuan
+Beast Champion and Dark Hunter pack window (including the hero's death) fell
+to 19.6 presents/s, 67 estimated missing 40 ms ticks out of 312, and 43.9 ms
+guest execution time per present at load 42.3. The Chrome process tree used
+86 ms of cumulative CPU time per present in that window. The heavier fight
+therefore remains below the release performance target on this loaded Mac.
+Raw pacing, CPU, input observations, and rendered frames are retained under
+`scratch/runs/20261222-d2-release/perf-d3d/`.
+
+Gamebox subsequently rebuilt the identical WASM hash and passed the deploy,
+debug, callback-census and site-generation gates with the final screenshot.
+Fresh CLI attempts proved town movement, potion consumption and nonzero mixed
+PCM. The fixed input replay diverged, and the corrected adaptive navigation
+stalled at a camp boundary with XP zero. A native Save & Exit ultimately
+returned to the title. Native CLI Quit, earned CLI combat XP and explicit leak
+qualification remain incomplete. The local release remains blocked. No
+emulator runtime change was warranted by these observations.
