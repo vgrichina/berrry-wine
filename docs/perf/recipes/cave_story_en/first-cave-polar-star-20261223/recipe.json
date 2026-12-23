@@ -1,0 +1,280 @@
+{
+  "app": "cave_story_en",
+  "scope": "Exact healthy First Cave seed verification PASS; continuation stdin launch blocker before guest commands",
+  "evidence": "scratch/runs/P1-cave-first-cave-polar-star-20261223/",
+  "sourceCommit": "f9887165d58c819bdc9e8d186e4dd62858903483",
+  "moduleByReference": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+  "moduleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "actualSnapshotTwin": {
+    "parent": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "parentSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "twinBytes": 3040454,
+    "twinSHA256": "4b844cad98fba405e8401b0201cd00519b297eb9acce51016dc9a4da60d0b5ad"
+  },
+  "node": {
+    "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "version": "v24.18.1",
+    "bytes": 123656816,
+    "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+  },
+  "mediaManifest": "test/binaries/candidates/cave-story-en/.wine-assembly-browser.json",
+  "mediaCount": 439,
+  "exeSHA256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218",
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "executionFingerprint": [
+    "--app=cave_story_en",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--entropy-seed=42",
+    "--live-present",
+    "--present-cap=0",
+    "--screen=800x600",
+    "--tick-ms-per-batch=20"
+  ],
+  "seed": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-earned-checkpoint-route-20261223/continued/first-cave.wasnap",
+    "bytes": 2230295,
+    "sha256": "a8d255b92b793b96d68eeca51a7b7e619b8824d1d934cd1eba51b9ce609feab6",
+    "chunks": [
+      {
+        "tag": "META",
+        "bytes": 819
+      },
+      {
+        "tag": "MEMM",
+        "bytes": 18374664
+      },
+      {
+        "tag": "GLOB",
+        "bytes": 27554
+      },
+      {
+        "tag": "HOST",
+        "bytes": 185
+      },
+      {
+        "tag": "HOST",
+        "bytes": 5805
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1641031
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1211
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 16769
+      },
+      {
+        "tag": "HOST",
+        "bytes": 1336
+      },
+      {
+        "tag": "HOST",
+        "bytes": 251367
+      },
+      {
+        "tag": "HOST",
+        "bytes": 59989
+      },
+      {
+        "tag": "HOST",
+        "bytes": 34526
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 20
+      },
+      {
+        "tag": "HOST",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "bytes": 2176
+      },
+      {
+        "tag": "HOST",
+        "bytes": 159
+      },
+      {
+        "tag": "HOST",
+        "bytes": 985
+      },
+      {
+        "tag": "HOST",
+        "bytes": 69
+      },
+      {
+        "tag": "HOST",
+        "bytes": 134
+      },
+      {
+        "tag": "HOST",
+        "bytes": 94
+      },
+      {
+        "tag": "HOST",
+        "bytes": 85
+      },
+      {
+        "tag": "HOST",
+        "bytes": 383
+      },
+      {
+        "tag": "DIGS",
+        "bytes": 614
+      }
+    ],
+    "meta": {
+      "format": 1,
+      "batch": 3550,
+      "moduleSha": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+      "gexport": 1,
+      "schema": "6663464428a3beb1",
+      "parts": [
+        "process-references",
+        "gdi",
+        "renderer",
+        "dx-present",
+        "di-keyboard",
+        "storage",
+        "clock",
+        "vfs",
+        "threads",
+        "audio",
+        "gps",
+        "d3d-worker",
+        "net",
+        "desktop",
+        "com",
+        "process-tree",
+        "dx-pacing",
+        "shared-heap",
+        "thread-sends",
+        "named-events",
+        "run-loop"
+      ],
+      "instances": [
+        {
+          "kind": "main",
+          "tid": 0
+        },
+        {
+          "kind": "coop",
+          "tid": 1
+        }
+      ],
+      "fingerprint": [
+        "--app=cave_story_en",
+        "--batch-size=100000",
+        "--clock=batch",
+        "--entropy-seed=42",
+        "--live-present",
+        "--present-cap=0",
+        "--screen=800x600",
+        "--tick-ms-per-batch=20"
+      ],
+      "translation": [],
+      "meta": {
+        "app": "cave_story_en",
+        "exe": "/home/user/wine-assembly/test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe"
+      },
+      "savedAt": "2026-12-23T02:02:58.748Z",
+      "node": "v24.18.1"
+    }
+  },
+  "verification": {
+    "verdict": "verify/exact/verdict.json",
+    "status": "PASS",
+    "batch": 3550,
+    "k": 10,
+    "fullState": true,
+    "rawSeedRetainedByReference": true,
+    "rawAEnd": "verify/exact/A-end.wasnap",
+    "openingReplay": false
+  },
+  "bounds": {
+    "absoluteBudget": {
+      "start": 1797992004000,
+      "deadline": 1797994404000,
+      "cleanupDeadline": 1797994424000,
+      "totalSeconds": 2400
+    },
+    "outputCapBytes": 1073741824,
+    "diskFloorBytes": 6000000000,
+    "pollMs": 250,
+    "runtimeRAMFloorBytes": 2500000000,
+    "ownedRSSMaxBytes": 3758096384
+  },
+  "continuation": {
+    "status": "failed-before-command",
+    "cause": "Launch omitted tty/open stdin; persistent client EOF before snapshot-load",
+    "completeExchanges": 0,
+    "batches": 0,
+    "guestAPICalls": 0,
+    "loadSent": false,
+    "newEarnedProgress": false,
+    "newCheckpoint": false,
+    "PolarStar": false,
+    "enemyConsequence": false,
+    "mixedAudio": false,
+    "normalGuestQuit": false,
+    "clientFinishInvoked": false,
+    "nativeExit": 1,
+    "termination": "author token-checked SIGTERM to owning supervisor",
+    "retry": false
+  },
+  "closure": {
+    "file": "closed-scopes.json",
+    "knownPIDsAbsent": 13,
+    "locksFree": 4,
+    "samplerAfterNativeAndClientJoin": true,
+    "emptyPrivateTMPRemoved": true,
+    "queuePipesEOFgzipFinishFsync": true
+  },
+  "futureUse": {
+    "authorization": "Fresh separate authorization and admission required; never run consumed callers or contact closed queues",
+    "seed": "The original healthy First Cave seed is now exact-verified on f9887165d with exact recorded module/twin, schema and flags",
+    "interactiveTransport": "For a separately authorized interactive launch, preserve actual stdin (tty:true) before spawning; reject unexpected stdin EOF rather than interpreting client exit0 as success",
+    "verifyCommand": "See verify/native-result.json command and maintained verifier verdict. Match complete recorded flags and exact module. No metadata edits or omitted state."
+  },
+  "trackedCodeChanged": false,
+  "newFullBuild": false,
+  "fullReleaseAccepted": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
