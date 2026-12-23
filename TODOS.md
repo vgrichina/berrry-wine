@@ -26,7 +26,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Spelunky Classic. Full speed is 30 game steps/s; [normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
         and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
-  - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: normal180 eligible, capture cost unresolved](docs/re-notes/cave-valid180-window-20261223.md))
+  - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: exact bank reader tested, complete cost exceeds admission bound](docs/re-notes/cave-exact-reader-bank-backend-20261223.md))
   - [ ] Captain Claw demo ([capture fix, fresh gameplay/audio/Quit; busy gate open](docs/re-notes/claw-canvas-reference-20261223.md); [perf entry blocked: normal96 eligible, capture cost exceeds admission bound](docs/re-notes/claw-normal-full80-capture-20261223.md))
   - [ ] Little Fighter 2 ([crowded combat, audio and Quit; speed open](docs/re-notes/lf2-crowded-combat-20261223.md); [perf entry blocked: full200 eligible, capture cost estimate above bound](docs/re-notes/lf2-cost-terminal-reservation-20261223.md))
   - [ ] MDK2 demo ([fresh tutorial, audio, attract reload, full Quit and host finish](docs/re-notes/mdk2-tty-original-quit-20261223.md); busy speed and perf open)
