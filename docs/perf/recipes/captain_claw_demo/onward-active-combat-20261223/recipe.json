@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "app": "captain_claw_demo",
+  "run": "P1-claw-onward-active-combat-20261223",
+  "testedMain": "e8e7b71edafedf6983e03b0479250805ee5e01b2",
+  "module": {
+    "reference": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "actualCompilerReadsMatched": 188,
+    "distinctCompilerInputsMatched": 176,
+    "factsInputsMatched": 165,
+    "originalAndSharedMediaByReference": 7,
+    "dirtyPhysicalBuildUsed": false,
+    "held14Adopted": false
+  },
+  "controls": {
+    "movement": "ArrowLeft/ArrowRight",
+    "jump": "Space, with release between jumps",
+    "ladder": "ArrowUp",
+    "attacks": ["Control", "Alt"],
+    "preparationPause": "Escape/Resume, only between logged bursts",
+    "quit": "Escape/End Game/Yes/Quit/Yes, then six promotional Spaces"
+  },
+  "runtime": {
+    "headful": true,
+    "workers": "normal",
+    "clockRenderAudioQuality": "normal defaults",
+    "stepsPerSlice": 100000,
+    "presentCap": 0,
+    "perf": "plain",
+    "originalGameAddress": "0x4ac8e7",
+    "gameOptimized": true,
+    "gameVerifier": 0,
+    "perfVerify": false,
+    "counterClearOrReplacement": false,
+    "guestOrMediaPatches": false,
+    "scopeSeconds": 2400,
+    "cleanupSeconds": 20,
+    "graceSeconds": 5,
+    "guardPollMilliseconds": 250,
+    "stdoutGuardBytes": 8388608,
+    "outputCapBytes": 268435456,
+    "diskFloorBytes": 6000000000,
+    "availableRamFloorBytes": 2500000000
+  },
+  "observedProgress": {
+    "lowerPassage": {"score": 34800, "hp": 85, "lives": 2},
+    "nextEncounter": "Armed purple/white enemies in tall-ladder/door room; movement and attacks, HP85 to55, ammo21, enemies absent in later reviewed area",
+    "newSpikeSection": {"score": 62500, "hpBeforeFall": 55},
+    "provedNaturalFlagRespawn": {"score": 62500, "hp": 100, "lives": 1},
+    "continuousReturn": {"score": 70400, "hp": 100, "lives": 1},
+    "laterJumpAttempt": {"score": 85400, "hp": 0},
+    "gapCrossingProved": false,
+    "levelCompleted": false,
+    "emulatorBlockerEstablished": false
+  },
+  "completeWindows": [
+    {"phase": "active-combat-1", "seconds": 31.96902, "gameEntriesPerSecond": 61.2945141093, "boundaryBracket": [60.402226906, 62.028801634], "explicitPresentsPerSecond": 61.1529537033, "overlappingGameBinsBelow30": 0, "audioAdvancingNonzeroObservations": 64},
+    {"phase": "active-combat-2", "seconds": 45.24075, "gameEntriesPerSecond": 54.7018057262, "boundaryBracket": [54.4199643021, 55.5472665683], "explicitPresentsPerSecond": 64.72041246, "overlappingGameBinsBelow30": 6, "audioAdvancingNonzeroObservations": 90},
+    {"phase": "active-combat-3", "seconds": 27.56021, "gameEntriesPerSecond": 43.4188088652, "boundaryBracket": [42.5250750992, 44.0490112375], "explicitPresentsPerSecond": 43.504748331, "overlappingGameBinsBelow30": 6, "audioAdvancingNonzeroObservations": 55}
+  ],
+  "limitations": [
+    "All windows retain standing/quiet/review/death/transition tails and boundary uncertainty; they are not uniformly dense combat.",
+    "Window2 includes five zero GAME bins and one17.715 bin; window3 minimum GAME bin18.814.",
+    "Third window was declared after natural respawn but before its own start.",
+    "Original audio energy and advancing44.1kHz contexts do not prove listening fidelity or absence of clipping.",
+    "No exact hidden actor count, isolated kill attribution, successful gap crossing or second respawn is inferred."
+  ],
+  "closure": {
+    "guestExitProcess": 1,
+    "guestRetiredBeforeFinish": true,
+    "nativeClientChromeOuterActualJoins": [0, 0, 0, 0],
+    "knownRuntimePidsAbsent": 43,
+    "ownedLocksFreeAtClosure": 4,
+    "privateTmpRemoved": true,
+    "queueAndChromeStdoutStderrEof": true,
+    "independentClientPipeEofs": null,
+    "outerTtyEofs": null,
+    "resourceGuardTriggered": false
+  },
+  "consistentBusySpeed": "OPEN",
+  "nativeCap": null,
+  "quietCpuOrAb": null,
+  "perfEntry": null,
+  "fullRelease": false,
+  "box": {"id": null, "state": null, "expiry": null, "stopReceipt": null}
+}
