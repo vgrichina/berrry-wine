@@ -180,6 +180,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // 0 = off; uop-tier-design section 50).
   const UOP_EVICT_STRIKES = getArg('uop-evict-strikes', null);
   const strikeArgs = () => String(UOP_EVICT_STRIKES).split(':').map(Number);
+  const strikeRegime = () => {
+    if (UOP_EVICT_STRIKES !== null) return strikeArgs()[2];
+    const value = hasFlag('no-app-uop-gate') ? undefined : appPolicy()?.uopGate?.strikeRegime;
+    return Number.isInteger(value) ? value : undefined;
+  };
   // --no-uop-retry-ladder / --uop-retry-ladder=N: what 07e $uc_lower_head
   // tries after a failed calls-followed attempt (a mask: 1 cut only the
   // icall sites, 2 halve the span first, 4 keep a call head's own call in
@@ -501,8 +506,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_EVICT_STRIKES !== null) {
       inheritWasm('set_uop_evict_strikes', strikeArgs()[0] | 0);
       if (strikeArgs()[1]) inheritWasm('set_uop_strike_blocks', strikeArgs()[1] | 0);
-      if (strikeArgs()[2] >= 0) inheritWasm('set_uop_strike_regime', strikeArgs()[2] | 0);
     }
+    const regime = strikeRegime();
+    if (regime >= 0) inheritWasm('set_uop_strike_regime', regime | 0);
     if (UOP_RETRY_LADDER !== null) inheritWasm('set_uop_retry_ladder', UOP_RETRY_LADDER);
     if (uopOptWanted()) inheritWasm('set_uop_opt', UOP_OPT);
     if (uopOpt2Wanted()) inheritWasm('set_uop_opt2', UOP_OPT2);
@@ -561,8 +567,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_EVICT_STRIKES !== null && available('set_uop_evict_strikes')) {
         set('set_uop_evict_strikes', strikeArgs()[0] | 0);
         if (strikeArgs()[1]) set('set_uop_strike_blocks', strikeArgs()[1] | 0);
-        if (strikeArgs()[2] >= 0 && available('set_uop_strike_regime')) set('set_uop_strike_regime', strikeArgs()[2] | 0);
       }
+      const regime = strikeRegime();
+      if (regime >= 0 && available('set_uop_strike_regime')) set('set_uop_strike_regime', regime | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
       if (uopOpt2Wanted() && available('set_uop_opt2')) set('set_uop_opt2', UOP_OPT2);

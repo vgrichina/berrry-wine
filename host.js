@@ -1367,7 +1367,7 @@ class WineAssembly {
     // design; opt-in per app (lib/apps.js `x87Double: true`).
     this.x87Double = false;
     // The µop hot gate's age and a mapped main-thread arena, per app
-    // (lib/apps.js `uopGate: { age, arenaMb }`, docs/uop-tier-design.md §51).
+    // (lib/apps.js `uopGate: { age, arenaMb, strikeRegime }`, docs/uop-tier-design.md §§50–51).
     this.uopGate = null;
     // Explicit frame ends (Flip, D3D Present, SwapBuffers, a full blit to the
     // primary) are paced to at most this many per second; 0 = unpaced. A rate
@@ -3724,6 +3724,10 @@ class WineAssembly {
     if (spinParkK !== null && this.instance.exports.set_spin_park_k) this.instance.exports.set_spin_park_k(spinParkK);
     const uopHotAge = (this.uopGate && Number.isInteger(this.uopGate.age)) ? this.uopGate.age : null;
     if (uopHotAge !== null && this.instance.exports.set_uop_hot_age) this.instance.exports.set_uop_hot_age(uopHotAge);
+    const uopStrikeRegime = Number.isInteger(this.uopGate?.strikeRegime) ? this.uopGate.strikeRegime : null;
+    if (uopStrikeRegime !== null && this.instance.exports.set_uop_strike_regime) {
+      this.instance.exports.set_uop_strike_regime(uopStrikeRegime);
+    }
     const presentPaceMode = this.presentPace === 'deadline' ? 0 : 1;
     if (this.instance.exports.set_present_pace_mode) {
       this.instance.exports.set_present_pace_mode(presentPaceMode);
@@ -3830,6 +3834,9 @@ class WineAssembly {
       }
       if (uopHotAge !== null && this.instance.exports.set_uop_hot_age) {
         await this.guestWorker.callExport('set_uop_hot_age', uopHotAge);
+      }
+      if (uopStrikeRegime !== null && this.instance.exports.set_uop_strike_regime) {
+        await this.guestWorker.callExport('set_uop_strike_regime', uopStrikeRegime);
       }
       if (this.instance.exports.set_present_pace_mode) {
         await this.guestWorker.callExport('set_present_pace_mode', presentPaceMode);
@@ -4022,6 +4029,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_present_cap', presentCap);
     if (spinParkK !== null) this.threadManager.recordInheritedWasmGlobal('set_spin_park_k', spinParkK);
     if (uopHotAge !== null) this.threadManager.recordInheritedWasmGlobal('set_uop_hot_age', uopHotAge);
+    if (uopStrikeRegime !== null) this.threadManager.recordInheritedWasmGlobal('set_uop_strike_regime', uopStrikeRegime);
     this.threadManager.recordInheritedWasmGlobal('set_present_pace_mode',
       this.presentPace === 'deadline' ? 0 : 1);
 

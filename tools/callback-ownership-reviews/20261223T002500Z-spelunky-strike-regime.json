@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "ef1f7e1f7dc4a0d8316cd807a0f42feb5c94643dc1425d9ce6a1742310c960ca",
+      "sha256": "9707a4a02e7e2792fcda97a10b56dbaa8dd7fc1b03d2725851e9e981c623ad48",
+      "reason": "Apply the existing eviction-strike policy setter to the main instance and guest Worker during launch and record it in the existing inherited global table for subsequent threads. This setter updates a translation-policy global only; callback ownership, guest entry and Worker lifetime are unchanged."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "34ecf0f99d4ec54304dedd32a4894e0c82738dcdca331e4c567a5b6f36967480",
+      "sha256": "3f0970031ea03c0621c8fc538e058d1f12ba12f2a9c0a76e617f22250d89fc9e",
+      "reason": "Spelunky Classic supplies the existing eviction-strike regime through its launch policy. The registry change adds no callback or guest invocation."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "6c6d90908f182180e3e3c0b155ddbf892f4ea6d4dde4b146febcd63baaebeef1",
+      "sha256": "34d6aa572d992cf521365ea9ad7315ca6123016d0b513ccdbe73cedf3468fd48",
+      "reason": "The no-app-uop-gate query selects the default translation policy before launch, mirroring the CLI option. No invocation, cancellation, callback or launch lifetime is changed."
+    }
+  ]
+}

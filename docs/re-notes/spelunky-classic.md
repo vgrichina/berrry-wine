@@ -5137,3 +5137,118 @@ receipt are null.
 ## Owner closeout, 2026-12-20
 
 The later [CPU7992 bounded attempt](spelunky-named-gameplay-cpu-7992-20261218.md) did not establish a real-game fixed-work gain. The owner has stopped further fold qualification and custody tooling. P0 review leaves the associated source/tooling proposals uncommitted; passing component tests do not supply the missing game acceptance. These older preparation logs are historical, not authorization to reopen the attempt.
+
+## 2026-12-22 — hardware cadence and supersound µop eviction policy
+
+Evidence: `scratch/runs/20261222-spel-speed/`. Baseline source `0a8868ec9`,
+Wasm SHA-256 `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`.
+Chrome 159.0.8154.113 on the M1 actually used ANGLE's Apple Metal renderer,
+with the main guest and renderer Workers, muted browser audio, normal clock
+and Auto slice selection. The route enters START, verifies the tutorial HUD,
+then holds alternating directions, jumps and whips. Three approximately
+eight-second unprofiled windows per run count completed GM steps at the
+existing `0x53ea3a` marker. CDP `SystemInfo.getProcessInfo` deltas sum CPU
+seconds across the owned Chrome processes, including the GPU process.
+
+| Unchanged baseline run | Steps / seconds | Steps/s | Presents/s | Chrome CPU ms/step |
+|---|---:|---:|---:|---:|
+| `chrome-isolated2` | 486 / 26.485 | 18.35 | 35.42 | 81.21 |
+| `chrome-profile` | 706 / 24.515 | 28.80 | 57.11 | 60.30 |
+
+The Mac's load was unusually high (one-minute load roughly 220–222 and
+117–119 in the respective windows). These are distinct observations of the
+same build. In the first run the main Worker occupied 50.3 ms/step, in the
+second 28.9 ms/step. Both report zero graphics drain waits, under 0.5 ms/step
+of synchronous RPC wait, and bitmap transport. A separate 350-step sample
+in the second run measured 29.66 steps/s with five CPU profiles. The main
+guest Worker was 75.2% sampled Wasm, including 31.9% `$uop_fast`; the render
+Worker was 87.6% idle. The music Worker was 16.9% Wasm, including 7.6%
+`$uop_fast` and 3.1% `$th_fpu_mem_ro`. Sampled waiting and slice occupancy
+are elapsed time rather than CPU consumption.
+
+The owner moved CPU-only work to Boat. The local headless attempt timed out
+before gameplay at batch 25129. Boat built the identical module and saved
+`~/wt-mac/spelspeed/build/spelspeed-gameplay.wasnap` at batch 28400 on the
+historical rtd route, using `--branch-clock --batch-size=100000
+--d3d9-gps=null`. The 14.0 MiB snapshot SHA-256 is
+`d3e7a023592b8f8c52241ee6163e2b25ae5467803c2606274b2d836b39634eb8`.
+The Node 20.20.2 CPU profile from it (`boat-ab/gameplay.cpuprofile`,
+`cpuprof-top --window=5000:`) shows `$uop_fast` (24.0%),
+`$th_fpu_mem_ro` (9.7%) and `$uc_form_loop` (3.9%) as the leading self-time
+functions. This window includes part of the cold retranslation and final
+hash work. All fixed-work CPU comparisons were on Boat, one run at a time.
+
+The existing XLDOP option (`--uop-opt=0x6e6ffdb7`) preserved guest hash and
+work but increased median CPU from 8.753 to 9.298 seconds in batches
+28500..28700, so it is still off. The existing eviction strike policy
+(`docs/uop-tier-design.md` §50) is a better lever. The music Worker exceeds
+its 116 KiB µop code arena, and the 2048-eviction default delays the point
+at which repeatedly unpaid compilations are retired. Three interleaved
+repetitions per policy, with 300 warmup batches and the same 300-batch
+measured window 28700..29000, start from the one snapshot with
+`--snapshot-retranslate`.
+
+| Eviction strikes / minimum blocks / regime | User + system CPU median (range), seconds | Music Worker total installs at endpoint |
+|---|---:|---:|
+| 2 / 4096 / 2048 (control) | 12.712 (11.005–12.966) | 4521 |
+| 2 / 4096 / 64 | 11.757 (10.071–12.297) | 2491 |
+| 1 / 4096 / 64 | 11.707 (10.873–13.553) | 2438 |
+
+The two-strike candidate reduces median CPU 7.5%; all three paired rounds
+are faster. The one-strike candidate has a wider spread. Each window has
+115180698 main guest blocks, 128 D3D9 presents, and 28460 draws, and the
+full continuations agree on 6840135 API calls. The CLI `guest-hash` differs
+because its existing exclusion list omits `UOP_HOT`. A complete endpoint
+snapshot byte diff (`boat-strike-diff/diff.txt`) accounts for every changed
+page in explicitly named translation regions, including the hotness entry
+counter table. All host-part digests, including audio and GPS, agree. No
+hash mask or game state was modified. The separate snapshot verifier uses
+the existing translation-region inventory, which already includes `UOP_HOT`.
+
+Spelunky Classic now supplies `uopGate.strikeRegime = 64`. Main and spawned
+guest instances use the same existing `set_uop_strike_regime` setter.
+The explicit CLI `--uop-evict-strikes` option takes precedence, and
+`--no-app-uop-gate` / `?no-app-uop-gate` restores the module defaults.
+The global default for other apps stays at 2048. No CopyRecord fold work
+was reopened. The Wasm binary is unchanged by this runtime policy.
+
+Native captures for the identical Wasm module are in `boat-strikes/`
+(`OBJDUMP=/usr/bin/objdump node tools/wasm-native.js --engine=v8|sm
+--func=... --limit=10000`). V8 15.7.57 TurboFan and SpiderMonkey C158.0 Ion
+on x86-64 compile `$uop_fast` to 26688 and 27606 bytes, and `$uop_strike`
+to 192 and 154 bytes, respectively. The policy changes the runtime gate,
+not the native loop or eviction code; both arms execute the same native
+function bodies. Earlier Mac ARM64 captures of that same binary are in
+`uop-fast-v8-full.txt` and `uop-fast-sm-full.txt` (V8 15.4.49 and SM C155.0).
+
+The integrated Boat validation (`boat-final`) restores the same snapshot
+with the registry default and with the explicit `2:4096:2048` override.
+All three instances report the requested regime in each arm. Both report
+the existing snapshot verifier's guest hash `b1ea5ea4e18895f8`, identical
+host-part digests and 10149 identical guest-caused import crossings. The
+Node 20 locked build passes with the same shipped module hash. The
+snapshot-translation-flags test passed 7/7 arms on Solitaire; its default
+Boids media is absent on Boat. The other focused tests and their receipts
+are retained in `boat-final/tests.txt` and the final unit-test rerun.
+
+The real-GPU Chrome follow-up used the same browser route and module with
+the final registry setting, first disabling the app gate for the control.
+The harness checked `xlat_policy_get(46)` in the main guest Worker, both
+spawned guest Workers and the page's instance before measuring gameplay.
+
+| Paired Chrome run | Steps / seconds | Steps/s | Presents/s | Chrome CPU ms/step |
+|---|---:|---:|---:|---:|
+| `chrome-after-control` (2048) | 702 / 24.066 | 29.17 | 58.84 | 57.10 |
+| `chrome-after-candidate` (64) | 696 / 24.030 | 28.96 | 58.26 | 53.71 |
+
+The candidate uses 5.9% less measured total Chrome CPU per game step in this
+pair, with 129–134 one-minute load against the control's 145–148. The CPU
+observation agrees directionally with the fixed-work Boat result, but there
+is no demonstrated increase in game-step cadence. Both arms complete about
+96–97% of the 30-step target under these overloaded conditions. The
+candidate's main guest slice occupancy is 29.57 ms/step and its inter-slice
+gap is 4.62 ms/step, with zero GPU drain wait. Reaching sustained 30 steps/s
+requires roughly another millisecond per step in these windows, or lower
+host contention; optimizing the already nonblocking GPU transport would
+not address the measured main-worker limit. The publish hold remains in
+place pending sustained full-speed evidence.

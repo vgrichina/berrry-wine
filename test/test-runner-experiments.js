@@ -3,22 +3,22 @@
 const assert = require('assert');
 const { createRunnerExperiments } = require('./runner-experiments');
 
-function config(args) {
+function config(args, appPolicy = () => null) {
   const env = {}, messages = [];
   const experiments = createRunnerExperiments({
     hasFlag: name => args.includes(`--${name}`),
     getArg: (name, fallback = null) => {
       const hit = args.find(arg => arg.startsWith(`--${name}=`));
       return hit ? hit.slice(name.length + 3) : fallback;
-    }, env, log: (...args) => messages.push(args.join(' ')),
+    }, env, appPolicy, log: (...args) => messages.push(args.join(' ')),
   });
   return { experiments, env, messages };
 }
 
-function settings(experiments, copySuperops = false) {
+function settings(experiments, copySuperops = false, ctx = null) {
   const calls = [], inherited = {};
   const exports = new Proxy({}, { get: (_, name) => (...args) => calls.push([name, ...args]) });
-  experiments.applyMain({ exports }, { copySuperops });
+  experiments.applyMain({ exports }, { copySuperops, ctx });
   experiments.recordInherited((name, ...args) => { inherited[name] = args; },
     { copySuperops, verbose: false });
   return { calls, inherited };
@@ -28,6 +28,24 @@ function settings(experiments, copySuperops = false) {
 const defaults = config([]);
 assert.deepStrictEqual(settings(defaults.experiments).calls, []);
 assert.deepStrictEqual(defaults.env, {});
+// Registry policies are resolved after creating the runner configuration. The
+// same setting must reach the main instance and every subsequently restored
+// or spawned guest thread, while explicit experiment flags take precedence.
+let appEntry = null;
+const appConfig = config([], () => appEntry);
+appEntry = { uopGate: { strikeRegime: 64 } };
+for (const [experiments, expected] of [
+  [appConfig.experiments, 64],
+  [config(['--uop-evict-strikes=2:4096:2048'], () => appEntry).experiments, 2048],
+  [config(['--uop-evict-strikes=2'], () => appEntry).experiments, undefined],
+  [config(['--no-app-uop-gate'], () => appEntry).experiments, undefined],
+]) {
+  const { calls, inherited } = settings(experiments, false, {});
+  assert.deepStrictEqual(calls.filter(call => call[0] === 'set_uop_strike_regime'),
+    expected === undefined ? [] : [['set_uop_strike_regime', expected]]);
+  assert.deepStrictEqual(inherited.set_uop_strike_regime,
+    expected === undefined ? undefined : [expected]);
+}
 // Flags of the deleted x87/MMX line folds fail loudly instead of A/B-ing a
 // build against itself.
 for (const retired of ['--x87-folds', '--x87-fusion', '--no-x87-fusion', '--x87-fuse-debug=31',
