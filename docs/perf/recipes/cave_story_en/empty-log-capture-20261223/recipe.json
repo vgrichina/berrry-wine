@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "kind": "actual-binding-refusal-unused-empty-log-candidate",
+  "app": "cave_story_en",
+  "run": "scratch/runs/P1-P2-cave-empty-log-capture-20261223",
+  "sourceCommit": "dd8abda1f3f1a37dc1010391b76e0f133adb3588",
+  "priorActualSourceCommit": "48921a1377a452d6f83388bf39f03fd89bd43bda",
+  "codePublished": false,
+  "reason": "Actual main/cooperative log callbacks are nonempty replacements, so exact default-empty identity proof refuses. Keeping effects and reentry forbids replacing them with the registered empty callback. No permitted actual-case empty refactor was found.",
+  "priorRecipe": {
+    "path": "/home/user/wine-assembly/docs/perf/recipes/cave_story_en/later-busy-capture-20261223/recipe.json",
+    "bytes": 7051,
+    "sha256": "ebced492c94c58da5a9ae360b28623a3a85b1d4279a304c895ea77b23a22da17"
+  },
+  "module": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+  },
+  "normalS7350": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/verify/exact/S.wasnap",
+    "sha256": "3d0d02bf4988ee3edbae0ab1b0ab89b05f39b1e5ae09d52038789369a59fa24c"
+  },
+  "normalPrefix": {
+    "from": 7271,
+    "requestedSave": "7350+20",
+    "actualSavedBatch": 7350,
+    "slideUsed": false,
+    "snapshot": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/warm/later.wasnap",
+      "bytes": 2273821,
+      "sha256": "ff06c5521247fa33320583b16d5578374fc5d358bc8df3c4727a906f27e15bed"
+    },
+    "command": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/warm/command.json",
+      "bytes": 1169,
+      "sha256": "04534f0227549c3b71881426f8469ab717aa5ec30ca2d4708724128bf8ee768a"
+    }
+  },
+  "originalS7271": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact/S.wasnap",
+    "sha256": "908c0a0c86eb602b8484ef46b6df177d6ba87b36610403ca188b0a8edb904141"
+  },
+  "originalInput": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture-input.txt",
+    "bytes": 443,
+    "sha256": "5cde3f37f43663e81b8402d5d2cd68840dd469b5e33fe7ce118acf62d7f042c7"
+  },
+  "originalSavingRuntime": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/runtime-manifest.json",
+    "sha256": "fef99a0864f4e062b000fa4675d6e2fdaca5b24137072a478c6cd0600e328808"
+  },
+  "priorCurrentRestoringRuntime": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/runtime-manifest.json",
+    "sha256": "04c22943122fef2ca61b4e0fa443f00cf94c38d1c62a910413a6bd0e13cd5957"
+  },
+  "newRestoringRuntime": null,
+  "originalFlags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "compilerReadsAuthenticated": 188,
+  "mediaPinsAuthenticated": 442,
+  "actualBindingAudit": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/actual-binding-audit.json",
+    "bytes": 6599,
+    "sha256": "0998af28cd5250c8e2efa488f361e52e299881dbd51a8ffa48070fe05ff33edf"
+  },
+  "candidate": {
+    "published": false,
+    "worktreeFiles": [
+      "lib/host-imports.js",
+      "tools/perf-original-observer.cjs",
+      "test/test-perf-empty-log-readonly.js",
+      "tools/callback-ownership-reviews/20261223T091900Z-empty-log-authority.json"
+    ],
+    "patches": [
+      {
+        "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/owned-candidate.binary.patch",
+        "bytes": 3162,
+        "sha256": "59b20806a8c60258773d3c222e57858b0fa54358069791c95ddb90ea8e8cb635"
+      },
+      {
+        "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/owned-new-test.patch",
+        "bytes": 14995,
+        "sha256": "e69c3743b6ccd05544ad63d92a237806afa03fcc8ec7bc64732640ac89a6d352"
+      },
+      {
+        "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/owned-new-review.patch",
+        "bytes": 1213,
+        "sha256": "6bf5cb9c784854310cc44a31ed48ede12df62982c3979c1efeccf3480a2ba901"
+      }
+    ],
+    "holds": "Uncommitted per ROOT09:16:02; factory-only authority has no demonstrated actual-case effect."
+  },
+  "tests": {
+    "discoveredUnit": true,
+    "full512Fixture": true,
+    "full512Parts": 6,
+    "instances": 2,
+    "finalFocused": true,
+    "adjacentApiExit": true,
+    "cost": true,
+    "normalPhysicalLockedFULL": true,
+    "sourceViewBuildGate": false,
+    "ownerNODEOPTIONS": null,
+    "checks3Full512": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/checks3-full512-joined.json",
+      "bytes": 1905,
+      "sha256": "3b68c721b2d3a2ec138b80ccc4537885f1a55b0ee083ce2698b723c3bf6c3cfd"
+    },
+    "checks4Closure": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-empty-log-capture-20261223/checks4-closed-scope.json",
+      "bytes": 20806,
+      "sha256": "132ea6e42e0cdb56e30f970bdbf110f956c3a38228959804b64ac05f4479cec1"
+    }
+  },
+  "freshDiagnostic": {
+    "attempted": false,
+    "reason": "Actual callback alignment failed before publication or any new game stage."
+  },
+  "unchangedFull": {
+    "from": 7271,
+    "to": 7411,
+    "quit": 7412,
+    "attempted": false,
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000
+  },
+  "previousDiagnosticPolicy": "active-100-presentations-v1",
+  "previousShortWindowRefusalUnchanged": true,
+  "record": false,
+  "acceptedWARP": false,
+  "suiteEntry": false,
+  "fullRelease": false,
+  "finalCPU": false,
+  "speedup": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
