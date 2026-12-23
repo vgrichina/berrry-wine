@@ -1,0 +1,56 @@
+{
+  "candidateId": "captain_claw_demo",
+  "runId": "P1-claw-owning-profiler-repair-20261223",
+  "evidenceRoot": "scratch/runs/P1-claw-owning-profiler-repair-20261223/",
+  "outcome": "bounded blocker; caller control passes, game diagnosis and queue completion do not",
+  "publishedInitialHelper": "8f1edf48a12cab66027f04ee9182709b5ffa471c",
+  "publishedSiblingFix": "cf052af94df77c75cea99b2e17cadcc4a4166a0a",
+  "originalSource": "8f1edf48a12cab66027f04ee9182709b5ffa471c",
+  "module": {
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "recovery": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm"
+  },
+  "originalExeSHA256": "16021c5b6c5566650af364edd6468f1384e19de5d0941346858d564c7a361376",
+  "settings": {
+    "headful": true,
+    "workers": true,
+    "memoryMiB": 512,
+    "slice": 100000,
+    "presentCap": 0,
+    "originalClocksRenderAudioQuality": true
+  },
+  "gameMetric": {
+    "label": "GAME",
+    "address": "0x4ac8e7",
+    "verifier": 0,
+    "requiresActiveSourceContext": true
+  },
+  "originalCount": 1,
+  "maxOriginalSeconds": 2400,
+  "cleanupSeconds": 20,
+  "acceptedActiveWindows": 0,
+  "gameProfiles": 0,
+  "topObservedGameCost": null,
+  "tinySiblingControl": {
+    "samples": 1288,
+    "expectedWorkerSamples": 706,
+    "sameScriptRuntimeProofs": 2,
+    "verifiedOwners": 1,
+    "actualJoins": true
+  },
+  "guestQuitProved": true,
+  "queueFinish": "UNKNOWN; direct controller quit preceded separate queue finish",
+  "physicalClosureProved": true,
+  "normalReleaseAccepted": false,
+  "requiredQueueFinish": {
+    "finish": true
+  },
+  "extraOriginalAuthorizedByThisRecipe": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
