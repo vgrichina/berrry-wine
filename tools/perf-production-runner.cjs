@@ -153,7 +153,8 @@ function configure(args){
       check(!c.recordScanThreads||memory.buffer instanceof SharedArrayBuffer,'record scanners require actual shared memory');
       recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
         maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:c.recordScanThreads??0,compression:'gzip',
-        outputBudget:c.outputBudget||(continuation?128:8)*1024*1024,segmentBytes:1024*1024,guest:null});
+        outputBudget:c.outputBudget||(continuation?128:8)*1024*1024,segmentBytes:1024*1024,guest:null},
+        failed=>{recorder=failed;});
     }
     return api;
   }

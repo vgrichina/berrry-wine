@@ -108,7 +108,77 @@ const PURE_IMPORTS = ['math_atan2', 'math_cos', 'math_log2', 'math_pow', 'math_p
 const PROBE_FIRST = 4;
 const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
-function create(opts) {
+function describeFailure(error) {
+  try { return String(error?.message ?? error); }
+  catch (_) { return '<unprintable thrown value>'; }
+}
+
+// Keep synchronous construction compatible. A caller with an async finalizer
+// can retain the failed owner before the original exception leaves create().
+// Rollback starts immediately either way; its Workers stay referenced until
+// actual exit events arrive. A failed constructor never flushes a valid END.
+function create(opts, onConstructionFailure) {
+  if (onConstructionFailure !== undefined && typeof onConstructionFailure !== 'function')
+    throw new TypeError('wasm-replay: construction failure owner must be a function');
+  const resources = [];
+  try {
+    const recorder = createRecorder(opts, resource => resources.push(resource));
+    resources.length = 0;
+    return recorder;
+  } catch (error) {
+    const cleanupErrors = [];
+    const retiredReports = {};
+    let complete = false, closing;
+    const secondary = (name, failure) => {
+      cleanupErrors.push({ resource: name, error: describeFailure(failure) });
+      try { console.error('[wasm-replay] constructor cleanup failed:', failure); }
+      catch (loggingError) {
+        // A broken diagnostic sink must not stop later resource retirement or
+        // replace the constructor exception. Retain its own failure in report.
+        cleanupErrors.push({ resource: 'diagnostic logger', error: describeFailure(loggingError) });
+      }
+    };
+    const cleanup = (async () => {
+      let cleanupFailed = false;
+      for (const resource of [...resources].reverse()) {
+        try { await resource.close(); }
+        catch (failure) { cleanupFailed = true; secondary(resource.name, failure); }
+        try { Object.assign(retiredReports, resource.report?.()); }
+        catch (failure) {
+          cleanupFailed = true;
+          secondary(resource.name + ' report', failure);
+        }
+      }
+      // Final rows contain no Worker or memory references. Once every cleanup
+      // succeeded, a retained failure report must not pin the recorder's buffers.
+      // On cleanup failure retain ownership rather than claim those resources
+      // were safely released.
+      if (!cleanupFailed) resources.length = 0;
+      complete = true;
+    })();
+    const failed = {
+      close() {
+        if (!closing) closing = cleanup.then(() => { throw error; });
+        return closing;
+      },
+      report() {
+        const reports = { ...retiredReports };
+        for (const resource of resources) {
+          try { Object.assign(reports, resource.report?.()); }
+          catch (failure) { reports[resource.name + 'ReportError'] = describeFailure(failure); }
+        }
+        return { ...reports, finished: false, constructionFailed: true,
+          error: describeFailure(error), scannerRows: (reports.scannerRows || []).map(row => ({ ...row })),
+          constructionCleanup: { complete, errors: cleanupErrors.map(row => ({ ...row })) } };
+      },
+    };
+    try { onConstructionFailure?.(failed); }
+    catch (failure) { secondary('failure owner callback', failure); }
+    throw error;
+  }
+}
+
+function createRecorder(opts, ownConstructionResource) {
   const sparseSnapshotShadow = opts.snapshotShadow === 'sparse-zero-pages';
   if (opts.snapshotShadow !== undefined && !sparseSnapshotShadow)
     throw new Error('wasm-replay: invalid snapshot shadow initialization');
@@ -268,14 +338,20 @@ function create(opts) {
   if (compression === 'gzip' && (legacy || opts.pageHashes)) throw new Error('wasm-replay: gzip requires v3 and no pageHashes raw diagnostics');
   if (opts.outputBudget !== undefined && compression !== 'gzip') throw new Error('wasm-replay: outputBudget requires gzip');
   if (opts.snapshotGzipDictionary !== undefined && compression !== 'gzip') throw new Error('wasm-replay: snapshotGzipDictionary requires gzip');
+  let fd, outputClosed = false;
   const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file,
     { outputBudget: opts.outputBudget, snapshotDictionary: opts.snapshotGzipDictionary }) : fs;
+  ownConstructionResource({ name: 'output', close() {
+    if (compression === 'gzip') output.abort();
+    else if (fd !== undefined) output.closeSync(fd);
+    outputClosed = true;
+  }, report: () => ({ outputClosed }) });
   if (opts.version !== undefined && !legacy && opts.version !== L.VERSION) throw new Error(`wasm-replay: cannot record WARP v${opts.version}`);
   const memChunk = legacy ? Infinity : MEM_CHUNK;
   const segmentBytes = legacy ? 0 : opts.segmentBytes === undefined ? L.DEFAULT_SEGMENT_BYTES : Math.max(0, Math.floor(+opts.segmentBytes) || 0);
   // a stale chain from an earlier recording at this path would be misleading
   if (compression === 'none') for (let k = 1; fs.existsSync(L.segmentPath(file, k)); k++) fs.unlinkSync(L.segmentPath(file, k));
-  let fd = output.openSync(file, 'w');
+  fd = output.openSync(file, 'w');
   let segment = 0, segWritten = 0, totalBytes = 0;
   const buf = new Uint32Array(1 << 20);
   let n = 0;
@@ -369,6 +445,27 @@ function create(opts) {
     stoppingScanners = true;
     Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0);
   };
+  ownConstructionResource({ name: 'scanners', async close() {
+    stopScanners();
+    const all = workers || [];
+    for (const worker of all) worker.ref();
+    let timer;
+    try {
+      const joined = Promise.all(scannerJoins);
+      const timedOut = await Promise.race([joined.then(() => false),
+        new Promise(resolve => { timer = setTimeout(() => resolve(true), joinTimeoutMs); })]);
+      if (timedOut) {
+        await Promise.all(all.map((worker, i) => {
+          if (scannerRows[i].joined) return;
+          scannerRows[i].terminated = true;
+          return worker.terminate();
+        }));
+        await joined;
+        throw new Error('wasm-replay: constructor scanner exit join deadline');
+      }
+      if (scannerFailure) throw scannerFailure;
+    } finally { clearTimeout(timer); }
+  }, report: () => ({ scannerRows: scannerRows.map(row => ({ ...row })) }) });
   if (nThreads > 0) {
     const { Worker } = require('worker_threads');
     const ctlBuf = new SharedArrayBuffer(16 + nChunks * 4);

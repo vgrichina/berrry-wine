@@ -6165,6 +6165,14 @@ async function main() {
   // --replay-record=FILE: log every host<->wasm crossing for tools/wasm-replay.js.
   // Outermost on the imports, innermost on the exports, so it sees exactly
   // what the engine sees (the service clock's own get_blocks_now calls too).
+  const replayCompletion = recorder => async () => {
+    try { await recorder.close(); }
+    finally {
+      const report = recorder.report();
+      fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(report, null, 1));
+      if (report.error || (report.to && !report.finalMark) || terminationSignal) process.exitCode = process.exitCode || 1;
+    }
+  };
   const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
     // A snapshot run compiles the gexport twin; the log names that module.
     file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
@@ -6216,16 +6224,9 @@ async function main() {
       regionMap: RegionMap,
       privateNames: getArg('replay-guest-private', null) ? getArg('replay-guest-private', null).split(',') : null,
     }),
-  }) : null;
+  }, failed => { completeReplayRecorder = replayCompletion(failed); }) : null;
   if (replayRecorder) {
-    completeReplayRecorder = async () => {
-      try { await replayRecorder.close(); }
-      finally {
-        const report = replayRecorder.report();
-        fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(report, null, 1));
-        if (report.error || (report.to && !report.finalMark) || terminationSignal) process.exitCode = process.exitCode || 1;
-      }
-    };
+    completeReplayRecorder = replayCompletion(replayRecorder);
     if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');
   }
   if (HANDLER_HIST_ALL && cliObservation)
