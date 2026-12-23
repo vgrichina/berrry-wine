@@ -1,0 +1,158 @@
+{
+  "app": "cave_story_en",
+  "scope": "verified healthy early checkpoint and ordinary continuation; onward route blocker, no Tier A/performance acceptance",
+  "evidence": "scratch/runs/P1-cave-earned-checkpoint-route-20261223/",
+  "sourceCommit": "72439daa2227a0ea5b3755ecaf96cbb5f693fb9a",
+  "publicationSourceEquivalentTo": "8cb5efdb0f70b01f5531b947bb3176b68d7e30c6",
+  "moduleByReference": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+  "moduleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "actualSnapshotTwin": {
+    "parentPath": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "parentSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "actualSnapshotTwinSHA256": "4b844cad98fba405e8401b0201cd00519b297eb9acce51016dc9a4da60d0b5ad",
+    "actualSnapshotTwinBytes": 3040454,
+    "derivation": "published lib/snapshot/wasm-state.js prepareModuleBytes; session moduleSha pins base bytes before maintained transformation",
+    "baseIsNotTwin": true
+  },
+  "compilerEquivalence": "188 actual compiler reads,176 distinct inputs,165 facts; canonical2d63 reused BYREFERENCE only after equality",
+  "node": {
+    "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "version": "v24.18.1",
+    "bytes": 123656816,
+    "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+  },
+  "mediaManifest": "test/binaries/candidates/cave-story-en/.wine-assembly-browser.json",
+  "mediaCount": 439,
+  "exeSHA256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218",
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "executionFingerprint": [
+    "--app=cave_story_en",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--entropy-seed=42",
+    "--live-present",
+    "--present-cap=0",
+    "--screen=800x600",
+    "--tick-ms-per-batch=20"
+  ],
+  "checkpoint": {
+    "file": "first/earned.wasnap",
+    "batch": 2880,
+    "bytes": 2146526,
+    "sha256": "f7539f366e1e6f976fe5113abb876bd0c33c0ffce44a15d6cca5ca5bbd3e3129",
+    "schema": "6663464428a3beb1",
+    "hp": 3,
+    "stage": 13,
+    "x": 160,
+    "y": 128,
+    "actualDone": true,
+    "durableFsync": true,
+    "keysAllUp": true,
+    "inputQueue": 0,
+    "guardedTickets": 0,
+    "exactVerifierStatus": "PASS",
+    "exactVerifier": "verify/exact/verdict.json"
+  },
+  "newerProgress": {
+    "file": "continued/first-cave.wasnap",
+    "batch": 3550,
+    "bytes": 2230295,
+    "sha256": "a8d255b92b793b96d68eeca51a7b7e619b8824d1d934cd1eba51b9ce609feab6",
+    "schema": "6663464428a3beb1",
+    "hp": 3,
+    "stage": 12,
+    "x": 592,
+    "y": 176,
+    "actualDone": true,
+    "durableFsync": true,
+    "exactVerifierRun": false
+  },
+  "bounds": {
+    "absoluteBudget": {
+      "start": 1797991046968,
+      "deadline": 1797993446968,
+      "cleanupDeadline": 1797993466968,
+      "totalSeconds": 2400
+    },
+    "outputCapBytes": 1073741824,
+    "verifierReferenceCapBytes": 268435456,
+    "floorBytes": 6000000000,
+    "pollMs": 250,
+    "outputRoots": [
+      "entire evidence root",
+      "each private same-/home-filesystem disk TMPDIR"
+    ],
+    "actualSocketBytes": 43,
+    "perRequestStepMax": 5,
+    "admissionRAMBytes": 3221225472,
+    "runtimeRAMFloorBytes": 1073741824,
+    "ownedRSSMaxBytes": 3758096384
+  },
+  "predecessor": {
+    "worker": 3722627,
+    "positiveWholeScopeRelease": "2026-12-23T01:53:24Z",
+    "closureFile": "scratch/runs/P1-lf2-stock-gameplay-20261223/closed-scope.json",
+    "absentIdentities": 34
+  },
+  "observed": {
+    "healthyEarlyCheckpointVerified": true,
+    "sameStateFreshLoad": true,
+    "openingReplayAfterRestore": false,
+    "FirstCave": true,
+    "firstApproachSpikeCrossed": true,
+    "lowerApproachSpikeDeath": {
+      "x": 359.02734375,
+      "y": 300.1875,
+      "hp": -2,
+      "spikeX": 352,
+      "spikeY": 304
+    },
+    "PolarStar": false,
+    "armedEnemyConsequence": false,
+    "mixedAudioVerified": false,
+    "ordinaryGuestQuit": true,
+    "guestExitCode": 1,
+    "guestQuitHealth": -2,
+    "checkpointStopIsGuestQuit": false,
+    "allNativeExit0": true,
+    "allKnownPIDsAbsent": 15,
+    "all4LocksFree": true,
+    "samplerAfterBothJoins": true
+  },
+  "futureResume": {
+    "authorization": "Fresh separate authorization and admission required. Never run these consumed owner/client callers or contact old queues.",
+    "preferredEarnedProgress": "The newer First Cave save avoids the completed opening/navigation; authenticate it and exact-verify it before relying on its restore.",
+    "verifiedFallback": "first/earned.wasnap; already exact verified, healthy Start Point before jumps.",
+    "load": "Use supported --snapshot-control --control-stdin --frozen; before the first step send {\"action\":\"snapshot-load\",\"path\":ABSOLUTE_COMPATIBLE_SAVE}. Match recorded module and execution flags and preserve strict host schema/full-state checks.",
+    "verify": "node tools/snapshot-verify.js --out=FRESH_DIR --at=SAVED_BATCH --k=10 --from-snapshot=ABSOLUTE_SAVE --reuse-from-snapshot --reference-snapshots --compact-min-free-bytes=6000000000 --compact-max-bytes=268435456 --gzip-reports -- <flags above>. Supply newly authenticated published-source preload to Node and descendants; all normal resource/native/lease guards still required.",
+    "references": "Keep first/earned.wasnap and verify/exact/A-end.wasnap: S2 and C-end pin these complete raw bases. No metadata edits or partial-state recovery."
+  },
+  "newFullBuild": false,
+  "perfManifestChanged": false,
+  "fullReleaseAccepted": false,
+  "priorFailedCaveScope": "Prior parentTERMtriggerUNKNOWN and cleanuporderingFAIL stay immutable; neither is repaired/retried by this task.",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
