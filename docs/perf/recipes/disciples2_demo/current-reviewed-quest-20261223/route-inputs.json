@@ -1,0 +1,1257 @@
+{
+  "scope": "Fresh current reviewed full quest route, battle victory and full original Quit",
+  "base": "cf4bef7bcbcb198b8eaef4af9fc6be46da4a70b3",
+  "module": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "viewport": {
+    "width": 1000,
+    "height": 800
+  },
+  "commands": [
+    {
+      "at": "2026-12-23T13:21:25.451Z",
+      "action": "boot",
+      "name": "00-picker",
+      "id": "ctl-1"
+    },
+    {
+      "at": "2026-12-23T13:21:41.507Z",
+      "action": "dom",
+      "selector": "#app-picker-button",
+      "name": "01-open-picker",
+      "id": "ctl-2"
+    },
+    {
+      "at": "2026-12-23T13:21:48.776Z",
+      "action": "type",
+      "text": "Disciples",
+      "name": "02-search",
+      "id": "ctl-3"
+    },
+    {
+      "at": "2026-12-23T13:21:57.005Z",
+      "action": "mouse",
+      "x": 194,
+      "y": 159,
+      "id": "ctl-4"
+    },
+    {
+      "at": "2026-12-23T13:21:57.048Z",
+      "action": "capture",
+      "name": "03-selected",
+      "id": "ctl-5"
+    },
+    {
+      "at": "2026-12-23T13:22:10.205Z",
+      "action": "mouse",
+      "x": 194,
+      "y": 159,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 300,
+      "id": "ctl-6"
+    },
+    {
+      "at": "2026-12-23T13:22:10.811Z",
+      "action": "capture",
+      "name": "04-chosen",
+      "id": "ctl-7"
+    },
+    {
+      "at": "2026-12-23T13:22:21.168Z",
+      "action": "dom",
+      "selector": "button[onclick=\"launchApp()\"]",
+      "launch": true,
+      "waitMs": 1000,
+      "name": "05-loading",
+      "id": "ctl-8"
+    },
+    {
+      "at": "2026-12-23T13:22:37.387Z",
+      "action": "wait",
+      "ms": 3000,
+      "id": "ctl-9"
+    },
+    {
+      "at": "2026-12-23T13:22:40.445Z",
+      "action": "capture",
+      "name": "06-menu-overlay",
+      "id": "ctl-10"
+    },
+    {
+      "at": "2026-12-23T13:22:49.253Z",
+      "action": "mouse",
+      "x": 106,
+      "y": 142,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 300,
+      "id": "ctl-11"
+    },
+    {
+      "at": "2026-12-23T13:22:49.888Z",
+      "action": "capture",
+      "name": "07-main-menu",
+      "id": "ctl-12"
+    },
+    {
+      "at": "2026-12-23T13:22:59.236Z",
+      "action": "mouse",
+      "x": 530,
+      "y": 275,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 600,
+      "id": "ctl-13"
+    },
+    {
+      "at": "2026-12-23T13:23:00.142Z",
+      "action": "capture",
+      "name": "08-single-player",
+      "id": "ctl-14"
+    },
+    {
+      "at": "2026-12-23T13:23:09.089Z",
+      "action": "mouse",
+      "x": 530,
+      "y": 373,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 600,
+      "id": "ctl-15"
+    },
+    {
+      "at": "2026-12-23T13:23:09.997Z",
+      "action": "capture",
+      "name": "09-quest",
+      "id": "ctl-16"
+    },
+    {
+      "at": "2026-12-23T13:23:18.983Z",
+      "action": "mouse",
+      "x": 644,
+      "y": 718,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 2500,
+      "id": "ctl-17"
+    },
+    {
+      "at": "2026-12-23T13:23:21.862Z",
+      "action": "capture",
+      "name": "10-race",
+      "id": "ctl-18"
+    },
+    {
+      "at": "2026-12-23T13:23:32.335Z",
+      "action": "wait",
+      "ms": 2500,
+      "id": "ctl-19"
+    },
+    {
+      "at": "2026-12-23T13:23:34.871Z",
+      "action": "capture",
+      "name": "11-undead",
+      "id": "ctl-20"
+    },
+    {
+      "at": "2026-12-23T13:23:45.265Z",
+      "action": "mouse",
+      "x": 531,
+      "y": 714,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1200,
+      "id": "ctl-21"
+    },
+    {
+      "at": "2026-12-23T13:23:46.773Z",
+      "action": "capture",
+      "name": "12-lord",
+      "id": "ctl-22"
+    },
+    {
+      "at": "2026-12-23T13:23:56.387Z",
+      "action": "mouse",
+      "x": 501,
+      "y": 714,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 3000,
+      "id": "ctl-23"
+    },
+    {
+      "at": "2026-12-23T13:23:59.680Z",
+      "action": "capture",
+      "name": "13-story",
+      "id": "ctl-24"
+    },
+    {
+      "at": "2026-12-23T13:24:10.725Z",
+      "action": "wait",
+      "ms": 3000,
+      "id": "ctl-25"
+    },
+    {
+      "at": "2026-12-23T13:24:13.761Z",
+      "action": "capture",
+      "name": "14-timmoria-story",
+      "id": "ctl-26"
+    },
+    {
+      "at": "2026-12-23T13:24:23.759Z",
+      "action": "mouse",
+      "x": 654,
+      "y": 677,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1200,
+      "id": "ctl-27"
+    },
+    {
+      "at": "2026-12-23T13:24:25.261Z",
+      "action": "capture",
+      "name": "15-day-one",
+      "id": "ctl-28"
+    },
+    {
+      "at": "2026-12-23T13:24:40.369Z",
+      "action": "wait",
+      "ms": 2500,
+      "id": "ctl-29"
+    },
+    {
+      "at": "2026-12-23T13:24:42.929Z",
+      "action": "capture",
+      "name": "16-day-income",
+      "id": "ctl-30"
+    },
+    {
+      "at": "2026-12-23T13:24:52.180Z",
+      "action": "mouse",
+      "x": 416,
+      "y": 579,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 600,
+      "id": "ctl-31"
+    },
+    {
+      "at": "2026-12-23T13:24:53.075Z",
+      "action": "capture",
+      "name": "17-leader-name",
+      "id": "ctl-32"
+    },
+    {
+      "at": "2026-12-23T13:25:01.296Z",
+      "action": "mouse",
+      "x": 416,
+      "y": 579,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 600,
+      "id": "ctl-33"
+    },
+    {
+      "at": "2026-12-23T13:25:02.200Z",
+      "action": "capture",
+      "name": "18-wraith",
+      "id": "ctl-34"
+    },
+    {
+      "at": "2026-12-23T13:25:13.494Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 600,
+      "id": "ctl-35"
+    },
+    {
+      "at": "2026-12-23T13:25:14.403Z",
+      "action": "capture",
+      "name": "19-lich",
+      "id": "ctl-36"
+    },
+    {
+      "at": "2026-12-23T13:25:23.862Z",
+      "action": "wait",
+      "ms": 1800,
+      "id": "ctl-37"
+    },
+    {
+      "at": "2026-12-23T13:25:25.693Z",
+      "action": "capture",
+      "name": "20-story-settled",
+      "id": "ctl-38"
+    },
+    {
+      "at": "2026-12-23T13:25:35.568Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-39"
+    },
+    {
+      "at": "2026-12-23T13:25:36.876Z",
+      "action": "capture",
+      "name": "21-lich-request",
+      "id": "ctl-40"
+    },
+    {
+      "at": "2026-12-23T13:25:46.768Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-41"
+    },
+    {
+      "at": "2026-12-23T13:25:48.082Z",
+      "action": "capture",
+      "name": "22-rebirth",
+      "id": "ctl-42"
+    },
+    {
+      "at": "2026-12-23T13:25:56.600Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-43"
+    },
+    {
+      "at": "2026-12-23T13:25:57.907Z",
+      "action": "capture",
+      "name": "23-decree",
+      "id": "ctl-44"
+    },
+    {
+      "at": "2026-12-23T13:26:06.399Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-45"
+    },
+    {
+      "at": "2026-12-23T13:26:07.720Z",
+      "action": "capture",
+      "name": "24-nosferat",
+      "id": "ctl-46"
+    },
+    {
+      "at": "2026-12-23T13:26:16.646Z",
+      "action": "mouse",
+      "x": 493,
+      "y": 719,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-47"
+    },
+    {
+      "at": "2026-12-23T13:26:17.942Z",
+      "action": "capture",
+      "name": "25-capital-advice",
+      "id": "ctl-48"
+    },
+    {
+      "at": "2026-12-23T13:26:28.967Z",
+      "action": "key",
+      "key": "Tab",
+      "ms": 200,
+      "waitMs": 600,
+      "name": "26-leader-selected",
+      "id": "ctl-49"
+    },
+    {
+      "at": "2026-12-23T13:26:40.574Z",
+      "action": "mouse",
+      "x": 350,
+      "y": 532,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 800,
+      "id": "ctl-50"
+    },
+    {
+      "at": "2026-12-23T13:26:41.670Z",
+      "action": "capture",
+      "name": "27-route-plotted",
+      "id": "ctl-51"
+    },
+    {
+      "at": "2026-12-23T13:26:50.955Z",
+      "action": "mouse",
+      "x": 350,
+      "y": 532,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1800,
+      "id": "ctl-52"
+    },
+    {
+      "at": "2026-12-23T13:26:53.067Z",
+      "action": "capture",
+      "name": "28-displacement",
+      "id": "ctl-53"
+    },
+    {
+      "at": "2026-12-23T13:27:02.315Z",
+      "action": "mouse",
+      "x": 403,
+      "y": 356,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 800,
+      "id": "ctl-54"
+    },
+    {
+      "at": "2026-12-23T13:27:03.465Z",
+      "action": "capture",
+      "name": "29-encounter-route",
+      "id": "ctl-55"
+    },
+    {
+      "at": "2026-12-23T13:27:13.171Z",
+      "action": "mouse",
+      "x": 605,
+      "y": 687,
+      "waitMs": 1500,
+      "id": "ctl-56"
+    },
+    {
+      "at": "2026-12-23T13:27:14.757Z",
+      "action": "capture",
+      "name": "30-continue-tooltip",
+      "id": "ctl-57"
+    },
+    {
+      "at": "2026-12-23T13:27:27.661Z",
+      "action": "mouse",
+      "x": 605,
+      "y": 687,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 2500,
+      "id": "ctl-58"
+    },
+    {
+      "at": "2026-12-23T13:27:30.460Z",
+      "action": "capture",
+      "name": "31-encounter-approach",
+      "id": "ctl-59"
+    },
+    {
+      "at": "2026-12-23T13:27:39.740Z",
+      "action": "wait",
+      "ms": 2500,
+      "id": "ctl-60"
+    },
+    {
+      "at": "2026-12-23T13:27:42.272Z",
+      "action": "capture",
+      "name": "32-battle-browser",
+      "id": "ctl-61"
+    },
+    {
+      "at": "2026-12-23T13:27:42.481Z",
+      "action": "native",
+      "name": "33-battle-native",
+      "id": "ctl-62"
+    },
+    {
+      "at": "2026-12-23T13:27:55.178Z",
+      "action": "mouse",
+      "x": 411,
+      "y": 448,
+      "waitMs": 800,
+      "id": "ctl-63"
+    },
+    {
+      "at": "2026-12-23T13:27:56.025Z",
+      "action": "native",
+      "name": "34-upper-target",
+      "id": "ctl-64"
+    },
+    {
+      "at": "2026-12-23T13:28:05.743Z",
+      "action": "mouse",
+      "x": 411,
+      "y": 448,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 2500,
+      "id": "ctl-65"
+    },
+    {
+      "at": "2026-12-23T13:28:08.558Z",
+      "action": "native",
+      "name": "35-upper-damage",
+      "id": "ctl-66"
+    },
+    {
+      "at": "2026-12-23T13:28:19.015Z",
+      "action": "wait",
+      "ms": 3000,
+      "id": "ctl-67"
+    },
+    {
+      "at": "2026-12-23T13:28:22.067Z",
+      "action": "native",
+      "name": "36-enemy-response",
+      "id": "ctl-68"
+    },
+    {
+      "at": "2026-12-23T13:28:34.405Z",
+      "action": "mouse",
+      "x": 213,
+      "y": 546,
+      "waitMs": 800,
+      "id": "ctl-69"
+    },
+    {
+      "at": "2026-12-23T13:28:35.250Z",
+      "action": "native",
+      "name": "37-lower-target",
+      "id": "ctl-70"
+    },
+    {
+      "at": "2026-12-23T13:28:45.385Z",
+      "action": "mouse",
+      "x": 213,
+      "y": 546,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 5500,
+      "id": "ctl-71"
+    },
+    {
+      "at": "2026-12-23T13:28:51.189Z",
+      "action": "native",
+      "name": "38-second-response",
+      "id": "ctl-72"
+    },
+    {
+      "at": "2026-12-23T13:29:08.440Z",
+      "action": "wait",
+      "ms": 2500,
+      "id": "ctl-73"
+    },
+    {
+      "at": "2026-12-23T13:29:10.975Z",
+      "action": "native",
+      "name": "39-third-turn",
+      "id": "ctl-74"
+    },
+    {
+      "at": "2026-12-23T13:29:21.144Z",
+      "action": "mouse",
+      "x": 411,
+      "y": 575,
+      "waitMs": 800,
+      "id": "ctl-75"
+    },
+    {
+      "at": "2026-12-23T13:29:21.991Z",
+      "action": "native",
+      "name": "40-thug-target",
+      "id": "ctl-76"
+    },
+    {
+      "at": "2026-12-23T13:29:33.265Z",
+      "action": "mouse",
+      "x": 411,
+      "y": 575,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 6000,
+      "id": "ctl-77"
+    },
+    {
+      "at": "2026-12-23T13:29:39.581Z",
+      "action": "native",
+      "name": "41-thug-damage",
+      "id": "ctl-78"
+    },
+    {
+      "at": "2026-12-23T13:29:49.359Z",
+      "action": "mouse",
+      "x": 411,
+      "y": 575,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 6000,
+      "id": "ctl-79"
+    },
+    {
+      "at": "2026-12-23T13:29:55.685Z",
+      "action": "native",
+      "name": "42-victory",
+      "id": "ctl-80"
+    },
+    {
+      "at": "2026-12-23T13:30:06.564Z",
+      "action": "key",
+      "key": "Escape",
+      "ms": 200,
+      "waitMs": 1800,
+      "name": "43-postbattle-browser",
+      "id": "ctl-81"
+    },
+    {
+      "at": "2026-12-23T13:30:08.883Z",
+      "action": "native",
+      "name": "44-postbattle-map",
+      "id": "ctl-82"
+    },
+    {
+      "at": "2026-12-23T13:30:22.153Z",
+      "action": "mouse",
+      "x": 270,
+      "y": 464,
+      "button": "right",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-83"
+    },
+    {
+      "at": "2026-12-23T13:30:23.470Z",
+      "action": "native",
+      "name": "45-leader-inspect",
+      "id": "ctl-84"
+    },
+    {
+      "at": "2026-12-23T13:30:23.598Z",
+      "action": "capture",
+      "name": "46-leader-browser",
+      "id": "ctl-85"
+    },
+    {
+      "at": "2026-12-23T13:30:38.229Z",
+      "action": "mouse",
+      "x": 570,
+      "y": 510,
+      "waitMs": 1500,
+      "id": "ctl-86"
+    },
+    {
+      "at": "2026-12-23T13:30:39.769Z",
+      "action": "capture",
+      "name": "47-leader-portrait-hover",
+      "id": "ctl-87"
+    },
+    {
+      "at": "2026-12-23T13:30:51.832Z",
+      "action": "mouse",
+      "x": 570,
+      "y": 510,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1200,
+      "id": "ctl-88"
+    },
+    {
+      "at": "2026-12-23T13:30:53.332Z",
+      "action": "native",
+      "name": "48-unit-stats",
+      "id": "ctl-89"
+    },
+    {
+      "at": "2026-12-23T13:30:53.456Z",
+      "action": "capture",
+      "name": "49-unit-stats-browser",
+      "id": "ctl-90"
+    },
+    {
+      "at": "2026-12-23T13:31:05.490Z",
+      "action": "mouse",
+      "x": 108,
+      "y": 510,
+      "waitMs": 800,
+      "id": "ctl-91"
+    },
+    {
+      "at": "2026-12-23T13:31:06.402Z",
+      "action": "capture",
+      "name": "50-unit-hover",
+      "id": "ctl-92"
+    },
+    {
+      "at": "2026-12-23T13:31:17.089Z",
+      "action": "mouse",
+      "x": 108,
+      "y": 510,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-93"
+    },
+    {
+      "at": "2026-12-23T13:31:18.419Z",
+      "action": "native",
+      "name": "51-persistent-xp-hp",
+      "id": "ctl-94"
+    },
+    {
+      "at": "2026-12-23T13:31:18.539Z",
+      "action": "capture",
+      "name": "52-details-browser",
+      "id": "ctl-95"
+    },
+    {
+      "at": "2026-12-23T13:31:37.781Z",
+      "action": "mouse",
+      "x": 108,
+      "y": 510,
+      "button": "right",
+      "ms": 250,
+      "waitMs": 1000,
+      "id": "ctl-96"
+    },
+    {
+      "at": "2026-12-23T13:31:39.087Z",
+      "action": "native",
+      "name": "53-unit-information",
+      "id": "ctl-97"
+    },
+    {
+      "at": "2026-12-23T13:31:39.199Z",
+      "action": "capture",
+      "name": "54-info-browser",
+      "id": "ctl-98"
+    },
+    {
+      "at": "2026-12-23T13:32:00.499Z",
+      "action": "key",
+      "key": "Escape",
+      "ms": 200,
+      "waitMs": 1000,
+      "name": "55-return-map",
+      "id": "ctl-99"
+    },
+    {
+      "at": "2026-12-23T13:32:15.740Z",
+      "action": "key",
+      "key": "Escape",
+      "ms": 200,
+      "waitMs": 1200,
+      "name": "56-quest-options",
+      "id": "ctl-100"
+    },
+    {
+      "at": "2026-12-23T13:32:17.438Z",
+      "action": "native",
+      "name": "57-options-native",
+      "id": "ctl-101"
+    },
+    {
+      "at": "2026-12-23T13:32:31.835Z",
+      "action": "mouse",
+      "x": 342,
+      "y": 714,
+      "waitMs": 1500,
+      "id": "ctl-102"
+    },
+    {
+      "at": "2026-12-23T13:32:33.379Z",
+      "action": "capture",
+      "name": "58-quest-quit-tooltip",
+      "id": "ctl-103"
+    },
+    {
+      "at": "2026-12-23T13:32:46.239Z",
+      "action": "mouse",
+      "x": 342,
+      "y": 714,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 1800,
+      "id": "ctl-104"
+    },
+    {
+      "at": "2026-12-23T13:32:48.366Z",
+      "action": "capture",
+      "name": "59-quit-confirm",
+      "id": "ctl-105"
+    },
+    {
+      "at": "2026-12-23T13:32:48.624Z",
+      "action": "native",
+      "name": "60-confirm-native",
+      "id": "ctl-106"
+    },
+    {
+      "at": "2026-12-23T13:33:01.708Z",
+      "action": "mouse",
+      "x": 374,
+      "y": 579,
+      "waitMs": 1500,
+      "id": "ctl-107"
+    },
+    {
+      "at": "2026-12-23T13:33:03.245Z",
+      "action": "capture",
+      "name": "61-yes-hover",
+      "id": "ctl-108"
+    },
+    {
+      "at": "2026-12-23T13:33:15.559Z",
+      "action": "mouse",
+      "x": 374,
+      "y": 579,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 2500,
+      "id": "ctl-109"
+    },
+    {
+      "at": "2026-12-23T13:33:18.364Z",
+      "action": "capture",
+      "name": "62-live-main-menu",
+      "id": "ctl-110"
+    },
+    {
+      "at": "2026-12-23T13:33:32.193Z",
+      "action": "mouse",
+      "x": 530,
+      "y": 518,
+      "waitMs": 800,
+      "id": "ctl-111"
+    },
+    {
+      "at": "2026-12-23T13:33:33.053Z",
+      "action": "capture",
+      "name": "63-main-quit-hover",
+      "id": "ctl-112"
+    },
+    {
+      "at": "2026-12-23T13:33:44.951Z",
+      "action": "mouse",
+      "x": 530,
+      "y": 518,
+      "button": "left",
+      "ms": 250,
+      "waitMs": 2500,
+      "id": "ctl-113"
+    },
+    {
+      "at": "2026-12-23T13:33:47.761Z",
+      "action": "capture",
+      "name": "64-promo-one-browser",
+      "id": "ctl-114"
+    },
+    {
+      "at": "2026-12-23T13:33:48.011Z",
+      "action": "native",
+      "name": "65-promo-one",
+      "id": "ctl-115"
+    },
+    {
+      "at": "2026-12-23T13:34:03.641Z",
+      "action": "key",
+      "key": "Escape",
+      "ms": 200,
+      "waitMs": 1800,
+      "name": "66-promo-two-browser",
+      "id": "ctl-116"
+    },
+    {
+      "at": "2026-12-23T13:34:05.864Z",
+      "action": "native",
+      "name": "67-promo-two",
+      "id": "ctl-117"
+    },
+    {
+      "at": "2026-12-23T13:34:18.537Z",
+      "action": "key",
+      "key": "Escape",
+      "ms": 200,
+      "waitMs": 2500,
+      "name": "68-original-exit",
+      "id": "ctl-118"
+    },
+    {
+      "at": "2026-12-23T13:34:21.396Z",
+      "action": "state",
+      "id": "ctl-119"
+    },
+    {
+      "at": "2026-12-23T13:34:33.195Z",
+      "action": "quit",
+      "id": "ctl-120"
+    }
+  ],
+  "reviewReferences": [
+    {
+      "name": "00-picker",
+      "sha256": "5b18b269687795c62e63a9cf618597ad6763497495fd4df9ceab63958856e2ab",
+      "review": "Reviewed current browser visible Program picker and Launch; open picker."
+    },
+    {
+      "name": "01-open-picker",
+      "sha256": "da91dc4e6ecc50603712ece459a58fab428ba27d9c4fbcc468957a655ea6a792",
+      "review": "Visible focused search; type Disciples."
+    },
+    {
+      "name": "02-search",
+      "sha256": "29c3fd945e61c1e228d2b522b591f8318c010b481d6b493c1722297071822c60",
+      "review": "Two results; lower Disciples II Dark Prophecy demo is intended original."
+    },
+    {
+      "name": "03-selected",
+      "sha256": "5d29f2d0b6cacc952deff29d197cc38f3582808eea89463a96099259810a092a",
+      "review": "Image shows lower Disciples II row highlighted by hover, picker still open; click row now."
+    },
+    {
+      "name": "04-chosen",
+      "sha256": "df5f7bfc9ef2a1c60fa533eb7b08bebda67c696d84ceb76cf61c4c2812137175",
+      "review": "Visible Disciples II Dark Prophecy Demo selected; Launch visible. Launch original with registered defaults."
+    },
+    {
+      "name": "05-loading",
+      "sha256": "a561f37ba3e03f326f5d0a78bc41a8897d708479488339de7a3b47eb164e0ecf",
+      "review": "DLL loading under guest Worker; no game menu yet. Wait for original."
+    },
+    {
+      "name": "06-menu-overlay",
+      "sha256": "6918ab7a20fd4045c3d7b23781bb50a33a94fe0ab565e7b9d9bdbe30445f3b63",
+      "review": "Original menu visible, FPS graph obscures upper controls; hide visible graph checkbox only."
+    },
+    {
+      "name": "07-main-menu",
+      "sha256": "52e022af2b4dfb45d4520848fd8fc3f102669015e4705934ce2248f8ccf8d71c",
+      "review": "Unobscured SINGLE PLAYER at530275; choose it."
+    },
+    {
+      "name": "08-single-player",
+      "sha256": "d0f27dfc0c27879b6878e9f9d51008fc893006857f82cb27991b8b51c46e458b",
+      "review": "NEW QUEST visible at530373; choose."
+    },
+    {
+      "name": "09-quest",
+      "sha256": "01e643e6a96fc3d14f28b2f78b7415aaf39cb32b5bdd0a556c53822ed48feb04",
+      "review": "The Search for Timmoria selected map48x48; description Iceclaws melted path to ancient Timmoria. Forward diamond644718."
+    },
+    {
+      "name": "10-race",
+      "sha256": "f23276b013f2298f4d50f68bffbd2bc64ed9ffbe9d888d64a3e4f1083f273a76",
+      "review": "Race screen still transition Not available; wait for stable race, no input."
+    },
+    {
+      "name": "11-undead",
+      "sha256": "0348517591ac7c64294821287a93461a1c441e021766d9bd67cfbd901e501297",
+      "review": "The Undead Hordes stable chosen race; forward green diamond531714."
+    },
+    {
+      "name": "12-lord",
+      "sha256": "ce9ccaad5ae7b354b36b261546f6f4b5644a6ed9dd9f6d916f55dd2f5cda4345",
+      "review": "Default Warrior Lord and Average difficulty visible; retain and forward501714."
+    },
+    {
+      "name": "13-story",
+      "sha256": "de4d7e0c283d99d79d230285ab27c2bf75c82714361f58d0f89192c0556ea166",
+      "review": "Please Wait hourglass only; passively settle."
+    },
+    {
+      "name": "14-timmoria-story",
+      "sha256": "30e9ee55efc4464f7341c5d767c52e808cfcdcdc0f03b7255b9eefec81c641da",
+      "review": "The Search for Timmoria story title; Mortis awaiting Gallean return, centuries since Solenar murdered him. Continue visible right arrow654677."
+    },
+    {
+      "name": "15-day-one",
+      "sha256": "c6f04582d7953a0b94fee799bc26a00810ed2d4ede9ad292e178a446f905edd2",
+      "review": "Black transition after story; wait, no gameplay input yet."
+    },
+    {
+      "name": "16-day-income",
+      "sha256": "4e5165b9e7ad7c3b23a336ae2630109e739b11d9306a04e60a688391f74b6506",
+      "review": "Beginning day1 income50gold25dark; dismiss red seal416579."
+    },
+    {
+      "name": "17-leader-name",
+      "sha256": "bfacc337ff7f841931c4df23aa678fc45d72a38cc9d7aee1cd2799272c800487",
+      "review": "Default first leader Huun reh visible; accept red seal416579."
+    },
+    {
+      "name": "18-wraith",
+      "sha256": "0692946131f3b1fb49d53a7c9da4aea174eb7624d5d3afc1026c70dedefdbd71",
+      "review": "Wraith Mueheen: Mortress valley opens to us. Advance red seal493719."
+    },
+    {
+      "name": "19-lich",
+      "sha256": "19e738bb8243bc846b936dc824cffc4b520a407153622d9cd64840db4dd44359",
+      "review": "Still Wraith first page after seal press; allow original transition to settle."
+    },
+    {
+      "name": "20-story-settled",
+      "sha256": "c379ae41963aa49e8132ac6a95cdef226c40d73acae29691bf51c8a5fbf01288",
+      "review": "First Wraith page still active, pointer over red seal; click now after settled hover."
+    },
+    {
+      "name": "21-lich-request",
+      "sha256": "aa078c433ded07516b94ad499291c50ce1ca8c54a575724184e077b407cb16fa",
+      "review": "Lich Queen asks request of Russcheen; advance current seal493719."
+    },
+    {
+      "name": "22-rebirth",
+      "sha256": "3eeee0bf0e03e3fc2f06b523f6736538c9f9da4505ccab0019c787faf4de770f",
+      "review": "Wraith says reach Timmoria mines, signal to begin god rebirth; advance493719."
+    },
+    {
+      "name": "23-decree",
+      "sha256": "cca1662f7c576f338955c8b6fb40f359a956fcc5845fb4ae33877f170cb57e97",
+      "review": "Lich Queen decree will be obeyed; advance seal493719."
+    },
+    {
+      "name": "24-nosferat",
+      "sha256": "1f859b2c522da72d7b5daa2fc6eec66899f38897ec10bf1434738c7ae102eca3",
+      "review": "Nosferat reports Empire lead and Timmoria mines/library on frozen lands; acquire at all costs. Advance493719."
+    },
+    {
+      "name": "25-capital-advice",
+      "sha256": "e269abc05b656b8c3a62c60555f6b680cc50b688d567f777bd71d32dea9bd18d",
+      "review": "Story closed to unobstructed map, no capital advice dialog in this image. Tab selects leader."
+    },
+    {
+      "name": "26-leader-selected",
+      "sha256": "b0215219b7f549fe9b4124fa4755bbc4d593771fcb3ec01bd862caccf5f1d942",
+      "review": "Huun reh selected at capital with Move20/20; nearby open ground350532 visible. Plot there."
+    },
+    {
+      "name": "27-route-plotted",
+      "sha256": "98a06457ad2f7137d5c88754ac8d27420dcfdb37f8efb1f63ae1a00bc35549de",
+      "review": "Blue flags plotted, still20/20 so no displacement yet. Confirm current350532 target."
+    },
+    {
+      "name": "28-displacement",
+      "sha256": "2b3dfd8f42fba15a8a07284aa00cf0a49da98f3a2e1c37eb1383810e1249cfd6",
+      "review": "Actual leader outside capital, camera followed, Move16/20 from20. Northeast human403356 visible; plot encounter."
+    },
+    {
+      "name": "29-encounter-route",
+      "sha256": "cbd5bbcd2c12b095f400790b67a90a688f730dec9e323acfdea5ddb006e07094",
+      "review": "Blue route toward human plotted,16/20 remains. Inspect visible lower move control605687 via hover."
+    },
+    {
+      "name": "30-continue-tooltip",
+      "sha256": "28b679e7ed8b5c07f86217a2cc3c3bf8915af7e02a3a83026847eabdab168b87",
+      "review": "Continue move tooltip confirms control605687; click current hovered control."
+    },
+    {
+      "name": "31-encounter-approach",
+      "sha256": "70a3c5ba3239155cd182c6e1e74a28cb5e845b476dfac36cefb8a157d047e3bf",
+      "review": "Leader approached human, camera moved,Move0/20 and combat animation; wait for battle."
+    },
+    {
+      "name": "32-battle-browser",
+      "sha256": "2f61f3545fea81e5a456da2aa98e399b9a5d7c8f082192a4e5df68b6dd92d25e",
+      "review": "Battle live, browser controls map to upper Peasant411448; inspect hover before attack."
+    },
+    {
+      "name": "33-battle-native",
+      "sha256": "b1e2d854e009b4be815ba473d80eaf629d433f65c2f2e905c071250198cce7bd",
+      "review": "Complete native800x600 image: Huun reh150/150, twoPeasants40/40,Thug65/65. No damage yet."
+    },
+    {
+      "name": "34-upper-target",
+      "sha256": "9685e7c5485e3d0f11ea095fefaea88be20565138f77edfb54fa6479dd09583d",
+      "review": "Upper Peasant redtarget40/40,hero150/150; attack current hovered upper at browser411448."
+    },
+    {
+      "name": "35-upper-damage",
+      "sha256": "3ea3199557d960f9ab230d413b6a353c4831d5b4cef2dc600a9eeb8236fbda2f",
+      "review": "Upper Peasant now0/40 skull; hero150/150 duringanimation. Wait enemy phase."
+    },
+    {
+      "name": "36-enemy-response",
+      "sha256": "431a1c74a556b9d3ee54d91180cfadf7a15f41cec33e4d176644f2a57f2f30ec",
+      "review": "Enemy response complete, Huun reh132/150 from150, lowerPeasant40/40 andThug65/65. Hover lower213546."
+    },
+    {
+      "name": "37-lower-target",
+      "sha256": "75576e576e333937a2f3874a72c093953de73dee2b5f8400add2ccf8010fc694",
+      "review": "Lower Peasant redtarget40/40; attack213546."
+    },
+    {
+      "name": "38-second-response",
+      "sha256": "f722777961062959be1ad731aa9bc3e8a79c426b81aa94edec5e93d42d866bdb",
+      "review": "Two Peasants dead; Thug attack animation running,hero132/150 displayed, wait."
+    },
+    {
+      "name": "39-third-turn",
+      "sha256": "64738c0d27101af64f0d4f1ce70f327ee3af213c6b385298af742f2453ab988f",
+      "review": "Huun reh107/150 after Thug, bothPeasants0/40,Thug65/65. Hover Thug browser411575."
+    },
+    {
+      "name": "40-thug-target",
+      "sha256": "d01935569a214cd51d845597af0ed4cdc362638a3b23b193cedb48fe3169636b",
+      "review": "Thug redtarget65/65; hero107/150. Attack411575."
+    },
+    {
+      "name": "41-thug-damage",
+      "sha256": "9bdaad080f749dd6bfb2bc288344eac6098501214fd25bb22f5435aac2ac7650",
+      "review": "Thug65to12/65, enemy response hero107to78/150; hero turn lit. Attack current hovered Thug411575 again."
+    },
+    {
+      "name": "42-victory",
+      "sha256": "6fc59df83e6e35392e402d1e6e17be56b64306f4667cd86eca3c8c748f5e2b45",
+      "review": "All3 enemy skulls, XP+25,hero78/150; victorious earnedconsequence. Escape ordinary to map."
+    },
+    {
+      "name": "43-postbattle-browser",
+      "sha256": "83f3b546880b891c7112ebb9ee026a5294ae28aa0ce577cd123c41b6eb1e12f1",
+      "review": "Live map resumed, original enemy gone,leader atencounter0/20; inspect leader ordinary rightclick270464."
+    },
+    {
+      "name": "44-postbattle-map",
+      "sha256": "01627995ee397703ca7e089d5bada1a986d337c792f7dd41da74d620d7a6e50c",
+      "review": "Native map confirms leader displaced and enemy removed; persistent HP/XP not yet exposed on map HUD."
+    },
+    {
+      "name": "45-leader-inspect",
+      "sha256": "fc8cba6586dd2ce64e5be9734046945e5ede42ec56d8c593f692e15584422fee",
+      "review": "Rightclick released leaves map; no stats popup retained."
+    },
+    {
+      "name": "46-leader-browser",
+      "sha256": "6499ba4edefd8d7ac24abf7cc91ef5de2c1fcd91377156d3bfd8732979930d0d",
+      "review": "Leader portrait at570510 visible; hover to inspect current tooltip."
+    },
+    {
+      "name": "47-leader-portrait-hover",
+      "sha256": "65a6a217ce9adef65eeac14a6985bbff1c66411dbd31f7b51021086794192e82",
+      "review": "Current leader red portrait visible no tooltip; click portrait ordinary unit inspection."
+    },
+    {
+      "name": "48-unit-stats",
+      "sha256": "5035e741ec4528decd32807d4c7cc237eaaeca653cd6439f36ca5bac5ea80fe7",
+      "review": "Leader inventory afterbattle confirms persistent78/150;Move0/20,ArtifactLore,Flying."
+    },
+    {
+      "name": "49-unit-stats-browser",
+      "sha256": "1f70b2b5fe34c563d312bbbd1ff29bb9161ce22d8f1c6f42f176533b82c24ebf",
+      "review": "Army unit portrait at108510 visible; hover before inspecting XP."
+    },
+    {
+      "name": "50-unit-hover",
+      "sha256": "c74c2673d8be2d8262c420fb41dd842c6944c7f21d8a93462ff893f362f486dd",
+      "review": "Hovered current army portrait78/150; click opens ordinary unit detail."
+    },
+    {
+      "name": "51-persistent-xp-hp",
+      "sha256": "4fd0763ad6eed9ce51ec17ef467ca2f029257eeba8b4584a91c090066ca3c3c6",
+      "review": "Click selected same portrait; persistent78/150 stays, no XPpanel."
+    },
+    {
+      "name": "52-details-browser",
+      "sha256": "308e86900facc2ff070204fdb595d2290e94eb712e5ef3287f51578a8bec2251",
+      "review": "Same inventory afterleftclick; current hoveredportrait108510 can ordinary rightclick forunitinformation."
+    },
+    {
+      "name": "53-unit-information",
+      "sha256": "4fd0763ad6eed9ce51ec17ef467ca2f029257eeba8b4584a91c090066ca3c3c6",
+      "review": "Rightclick released leaves inventory; no standalone XPcounter exposed, do not claim one. EarnedXP+25 observedvictory and persistentHP78/150 afterbattle."
+    },
+    {
+      "name": "54-info-browser",
+      "sha256": "32acc6ef6c29a3963ec8df6b10b2523f3eda97f054e8a712537461e5e0bed9c5",
+      "review": "Inventory remains; Escape returns to map before questQuit."
+    },
+    {
+      "name": "55-return-map",
+      "sha256": "33a744064c469409325f59287b7a5ec820322b8dc6dc6fa51644fa636c693aa7",
+      "review": "Back to live map; Escape opens current options."
+    },
+    {
+      "name": "56-quest-options",
+      "sha256": "4088c41a265db90120c5100c9ab753c66361106c16dce6d3d0b525e771927c10",
+      "review": "Options visible; bottom downarrow342714 likelyquit, inspect tooltip without settings change."
+    },
+    {
+      "name": "57-options-native",
+      "sha256": "3694d031f598e344662afd94702a754c3efd12b1ca04108d2fae47ad9db7ca1f",
+      "review": "Native Options current controls; bottom downarrow at402569. No settings altered."
+    },
+    {
+      "name": "58-quest-quit-tooltip",
+      "sha256": "1fd7e85d516c2b378fa4c241975862697fee541c8eb7692ecd66f70429c6eef7",
+      "review": "Quit game tooltip confirms bottom342714. Click questQuit."
+    },
+    {
+      "name": "59-quit-confirm",
+      "sha256": "72b8f354df41404ab7c4d52428477c5267956171ca816231837c2d029eedaef2",
+      "review": "Do you want terminate currentgame? leftcheckYes browser374579, rightXNo414579. HoverYes first."
+    },
+    {
+      "name": "60-confirm-native",
+      "sha256": "26bddbf472282df329c07b6fc0b702952114d897409da06fe60817acc39a936a",
+      "review": "Full native original confirmation with Yescheck andNoX; no click untilhover review."
+    },
+    {
+      "name": "61-yes-hover",
+      "sha256": "78d53aeae20c7447bf04aefb5bd55c809ef2ad1951af9565a868305fb8345693",
+      "review": "TooltipYes onleftcheck374579 stable; confirm questtermination."
+    },
+    {
+      "name": "62-live-main-menu",
+      "sha256": "d6b104573245eb89fa0eca0d5f9f4d5f6ba0290a7ef64673b664734b686616c8",
+      "review": "Original live mainmenu returned, separateQUIT530518 visible; hover before selecting."
+    },
+    {
+      "name": "63-main-quit-hover",
+      "sha256": "8dd1592a95928f10d4005d4db04daacc64cd636dd431987986383e2ef21f30d0",
+      "review": "Pointer settled on mainQUIT530518; choosefullprogramquit."
+    },
+    {
+      "name": "64-promo-one-browser",
+      "sha256": "105fa8ea71267f11941c6ac58163277a19700a200270d983eb03a85a8a73e5fd",
+      "review": "First original promo after mainQUIT, game still running. Escape dismiss."
+    },
+    {
+      "name": "65-promo-one",
+      "sha256": "3a82913d787d119df4a812a5e5306ea7df1afe94026ff81e6373e187b1b75814",
+      "review": "Full promo1 reviewed: stunningnewgraphics,over200units,improvedbattle,over100spells,StrategyFirst."
+    },
+    {
+      "name": "66-promo-two-browser",
+      "sha256": "85c275a4968b0e0b5ca2bebf01887b3485dd16b3d046a732d232ad0fb5457651",
+      "review": "Second distinct originalpromo visible; Escape to originalprocess exit."
+    },
+    {
+      "name": "67-promo-two",
+      "sha256": "e974f301856ba34c86756f48865983c339f870a3e94e91c47cee1b99ff4b5022",
+      "review": "Full promo2 reviewed:largercampaigns,LANinternetHotSeat,higherupgradepaths,campaigneditor. DismissEscape."
+    },
+    {
+      "name": "68-original-exit",
+      "sha256": "97cfd2e054fce9a54b1c5837e02a7a03fdf44aeb113d282eaadcdec2d9269c18",
+      "review": "Teal host Ready, visibleExitProcesscode0/ProgramExited; host-only state119 unforced retired memoryreleased noWorker/window0. Separatequeuefinish now."
+    }
+  ],
+  "replayWarning": "Knowledge/recovery only; personally review each fresh current image before dependent input; no blind coordinate/timing replay or closed endpoint reuse.",
+  "earnedSnapshot": null,
+  "normalGuestSave": null,
+  "evidence": "scratch/runs/P1-disciples2-current-reviewed-quest-20261223",
+  "performance": {
+    "ready": false,
+    "cpu": null,
+    "fps": null,
+    "reason": "Turn-based observed route, no quiet-box timing or measured busy interval"
+  },
+  "observedConsequence": {
+    "victoryXP": 25,
+    "persistentPostbattleHP": "78/150",
+    "separatePersistentXPTotal": null
+  }
+}
