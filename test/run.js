@@ -45,6 +45,8 @@ const INPUT_SPEC = loadInputSpec(args);
 // Opt-in fixed-window original observation; inactive runs acquire no hooks.
 const perfProduction = args.some(a => /^--perf-(original|record)=/.test(a))
   ? require('../tools/perf-production-runner.cjs').configure(args) : null;
+const publicationPreflight = args.some(a => a.startsWith('--perf-publication-preflight='))
+  ? require('../tools/perf-publication-preflight.cjs').configure(args) : null;
 const hasFlag = name => args.includes(`--${name}`);
 // Was `--name=...` written at all? Distinct from getArg(), which cannot tell an
 // absent option from one that was given its default value.
@@ -1879,9 +1881,9 @@ async function main() {
   // docs/snapshot.md). Inactive without a flag: no gexport, no wrappers.
   const snap = require('../lib/snapshot/session.js').createSnapshotSession({
     getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(
-      perfProduction ? perfProduction.executionArgs : args),
+      perfProduction ? perfProduction.executionArgs : publicationPreflight ? publicationPreflight.executionArgs : args),
     translation: require('../lib/snapshot/session.js').translationArgs(
-      perfProduction ? perfProduction.executionArgs : args),
+      perfProduction ? perfProduction.executionArgs : publicationPreflight ? publicationPreflight.executionArgs : args),
     meta: { app: APP_ID, exe: EXE_PATH },
   });
   let wasmBytes;
@@ -6233,6 +6235,12 @@ async function main() {
       throw new Error('production original observation requires exclusive cooperative execution');
     perfProduction.attach({ sourceBytes: wasmBytes, memory, ctx, base, renderer, registry: ctx.snapshot, exe: EXE_PATH, executableBytes: exeBytes, inputSpec: INPUT_SPEC });
   }
+  if (publicationPreflight) {
+    if (replayRecorder || cliObservation || WORKER_THREADS)
+      throw new Error('publication preflight requires exclusive cooperative execution');
+    publicationPreflight.attach({sourceBytes: wasmBytes, memory, ctx, base, renderer,
+      registry: ctx.snapshot, exe: EXE_PATH, executableBytes: exeBytes});
+  }
   // The recorder's effect proof belongs to its private compile of the exact
   // captured bytes. Preserve foreign Module identities at cooperative crossings.
   const recordedModule = replayRecorder?.compileModule ? replayRecorder.compileModule() : wasmModule;
@@ -9787,7 +9795,7 @@ async function main() {
   // over by value at each top, and a restore comes back as values assigned here.
   const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
     snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : INPUT_SPEC, scheduledInput,
-    onRestored: perfProduction ? perfProduction.restored : undefined });
+    onRestored: perfProduction ? perfProduction.restored : publicationPreflight ? publicationPreflight.restored : undefined });
   if (snapLoop !== null && snapLoop.restored !== null) ({
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
@@ -9822,6 +9830,7 @@ async function main() {
     // when the guest has never been admitted or its main has already exited.
     if (nativePrimary.state.count || nativePrimary.state.exited) await new Promise(resolve => setTimeout(resolve, 4));
     if (perfProduction) perfProduction.top(batch);
+    if (publicationPreflight) publicationPreflight.top(batch);
     // All-instance counters share WARP's loop-top boundaries, before desktop,
     // callback or message servicing can execute any guest work for this batch.
     if (fixedWindowCounters && !handlerHistDone) {
@@ -15289,6 +15298,7 @@ if (VERBOSE) {
     }
     memoryInput.dispose();
   }
+  if (publicationPreflight) publicationPreflight.complete({terminationSignal});
   if (perfProduction) await perfProduction.complete({
     normalExit: hostExitRequested && !terminationSignal,
     exitCode: memoryGuestExitCode,
