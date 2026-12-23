@@ -1,5 +1,16 @@
 # Captain Claw Demo
 
+## Fresh firearm consequence, audio and complete Quit (2026-12-23)
+
+[Fresh normal La Roca](claw-normal-play-next-20261223.md) verifies Right
+movement, an airborne Space jump, score0→600, and Alt throwing the identified
+purple Officer upward before it disappears and leaves loot. Original mixed
+audio advances with nonzero output. Escape/End Game/Yes/Quit/Yes and exactly
+six promotional Space presses reach original ExitProcess(1), with released
+memory and natural retirement before client finish. Native/client/Chrome
+join0 and full scope cleanup pass. Published f988 source/module2d63; no guest
+or emulator patch. Busy-scene speed and perf-suite entry remain open.
+
 ## Fresh default-browser first movement (2026-12-12)
 
 [First short Right response](captain-claw-browser-first-movement-20261212.md)
