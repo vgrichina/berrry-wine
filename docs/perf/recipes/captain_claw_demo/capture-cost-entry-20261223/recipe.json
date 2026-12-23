@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "kind": "recovery-recipe-not-perf-suite-entry",
+  "app": "captain_claw_demo",
+  "evidenceRun": "scratch/runs/P1-claw-capture-cost-entry-20261223",
+  "status": "closed cost diagnostic; active100 refusal; unchanged full attempt unsupported; missing recording and entry remain open",
+  "maintainedSourceRecipe": "docs/perf/recipes/captain_claw_demo/after-origin-fix-20261223/recipe.json",
+  "snapshot": {
+    "path": "scratch/runs/P1-claw-after-origin-fix-20261223/encounter/exact/S.wasnap",
+    "sha256": "618142b4e6af39e55f6a10a88888e0cda438839f298835e31cfe67a9196b76ae",
+    "batch": 2703,
+    "edit": false
+  },
+  "moduleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "fullWindow": {
+    "startBatch": 2703,
+    "endBatch": 2783,
+    "scheduledStopBatch": 2784,
+    "policy": "active-100-presentations-v1",
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000
+  },
+  "policy": {
+    "clock": "service",
+    "blocksPerSecond": 5000,
+    "batchSize": 10000,
+    "memoryMiB": 512,
+    "threads": false,
+    "screen": "640x480",
+    "entropy": 42,
+    "fullMemoryZeroPages": true,
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "hostParts": 21,
+    "mediaFilesByReference": 7,
+    "held14Adopted": false,
+    "dirtyBuildUsed": false
+  },
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "runtimeSourceCommit": "3520cd871107bc3f38570c4d6a1800a85d1eb55d",
+  "currentRestoringManifest": "scratch/runs/P1-claw-capture-cost-entry-20261223/runtime-manifest.json",
+  "savingManifest": "scratch/runs/P1-claw-after-origin-fix-20261223/runtime-manifest.json",
+  "diagnostic": {
+    "startBatch": 2703,
+    "endBatch": 2704,
+    "nativeSeconds": 300,
+    "cleanupSeconds": 20,
+    "active100Enabled": true,
+    "acceptedCapture": false,
+    "allowedInputDifference": "Only task-owned PNG output paths; saved queue is fully proved before replacement",
+    "attempted": true,
+    "nativeScopeSeconds": 89.77,
+    "actualOuterSession": 19140,
+    "actualExit": 1,
+    "signal": null,
+    "expectedRefusal": "ACTIVE window requires >=100 authentic presentations",
+    "terminalPairs": 122,
+    "costBytes": 59367,
+    "terminalComplete": true,
+    "prefixSuppressed": false,
+    "closedPIDs": 19
+  },
+  "stateAudit": {
+    "pass": true,
+    "actualOuterSession": 37798,
+    "actualExit": 0,
+    "closedPIDs": 3
+  },
+  "cost": {
+    "coverageScan": {
+      "calls": 3902,
+      "milliseconds": 35397.632671
+    },
+    "crossHex": {
+      "calls": 7563,
+      "milliseconds": 33038.741002
+    },
+    "fullHex": {
+      "calls": 3,
+      "milliseconds": 899.086387
+    },
+    "svc_flush": {
+      "calls": 1964,
+      "milliseconds": 19047.179137
+    },
+    "inclusiveOverlap": true,
+    "additiveCPU": false,
+    "wholeWindowExtrapolation": false,
+    "analysis": "scratch/runs/P1-claw-capture-cost-entry-20261223/cost-first-cause.json"
+  },
+  "fullAttempt": {
+    "attempted": false,
+    "reason": "Measured observation burden and unchanged published path do not support another unchanged full attempt within retained bounds"
+  },
+  "record": {
+    "attempted": false
+  },
+  "suiteEntry": false,
+  "fullRelease": false,
+  "codeChanged": false,
+  "evidenceIndex": "scratch/runs/P1-claw-capture-cost-entry-20261223/artifact-index.json"
+}
