@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "kind": "recovery-recipe-not-perf-suite-entry",
+  "app": "cave_story_en",
+  "name": "production-recording-20261223",
+  "evidenceRun": "scratch/runs/P1-cave-production-recording-20261223",
+  "status": "actual full140 END reached within bound; active100 refused; only86 total compositor publications; no independent recording or entry",
+  "normalDiagnostics": {
+    "quietApi": true,
+    "traceInputDispatch": false,
+    "activeApiTracing": false,
+    "savedApiLogOn": [
+      0,
+      0
+    ],
+    "maintainedControl": "trace-api/on:false; no eval or raw writes",
+    "inputQualification": "actual import arguments/returns/all memory changes; independent compressed consumer"
+  },
+  "fullWindow": {
+    "startBatch": 7272,
+    "endBatch": 7412,
+    "batches": 140,
+    "scheduledStopBatch": 7413,
+    "windowPolicy": "active-100-presentations-v1",
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000
+  },
+  "snapshot": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/verify/exact/S.wasnap",
+    "bytes": 2203251,
+    "sha256": "15a3286e72ae890f6afc92703b1bcab6bfd6dfe12ff663e60adb366321224d00",
+    "batch": 7272,
+    "edited": false
+  },
+  "originalSnapshotByReference": "scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact/S.wasnap",
+  "currentRestoringManifest": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/current-restoring-runtime-manifest.json",
+    "bytes": 61187,
+    "sha256": "d6ed9cb589a09d17f82fa0d28eacbc56987fad178afbb65fc13c7f95928e82e4"
+  },
+  "savingProvenance": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/saving-runtime-provenance.json",
+    "bytes": 2080,
+    "sha256": "cbe0d12e527d7a17135528b05a97b4b2620ff1002856085a7ae7063130d059b7"
+  },
+  "productionInput": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/production-input.txt",
+    "bytes": 443,
+    "sha256": "16b3e83bd71c950c0c426be6daeeb6392483571b8c2a855181f327c923475b60"
+  },
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "moduleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "compilerReads": 188,
+  "mediaByReference": 442,
+  "maintainedSourceRecipe": "docs/perf/recipes/cave_story_en/after-origin-fix-20261223/recipe.json",
+  "fullRestoreProof": {
+    "maintainedVerdict": "scratch/runs/P1-cave-production-recording-20261223/verify/exact/verdict.json",
+    "audit": "scratch/runs/P1-cave-production-recording-20261223/full-restore-audit.json",
+    "fullMemoryBytes": 536870912,
+    "zerosIncluded": true,
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "hostParts": 21,
+    "crossings": 115191,
+    "reusedSeed": false
+  },
+  "diagnostic": {
+    "start": 7350,
+    "end": 7351,
+    "actualExit": 1,
+    "expectedRefusal": "ACTIVE window requires >=100 authentic presentations",
+    "terminalComplete": true,
+    "prefixSuppressed": false,
+    "bytes": 32750,
+    "pairs": 76,
+    "marks": [
+      7350,
+      7351
+    ],
+    "accepted": false,
+    "stateAudit": "scratch/runs/P1-cave-production-recording-20261223/diagnostic-state-audit.json",
+    "cost": "scratch/runs/P1-cave-production-recording-20261223/diagnostic/cost-analysis.json"
+  },
+  "admissionEstimate": {
+    "roughCallWeightedOriginalSeconds": 1942.9965300697083,
+    "measuredFullDuration": false,
+    "guaranteedBound": false,
+    "speedupComparison": false
+  },
+  "fullAttempt": {
+    "attempted": true,
+    "firstGuestFull": true,
+    "inProgress": false,
+    "actualOuterSession": 44226,
+    "nativeSeconds": 5000,
+    "command": "scratch/runs/P1-cave-production-recording-20261223/full-ready/command.json",
+    "config": "scratch/runs/P1-cave-production-recording-20261223/full-ready/config.json",
+    "rootAdmission": "scratch/runs/P1-cave-production-recording-20261223/full-root-admission.json",
+    "preflight": "scratch/runs/P1-cave-production-recording-20261223/full-ready/setup-preflight.json",
+    "preGuestSetupFailure": {
+      "scope": "scratch/runs/P1-cave-production-recording-20261223/full/closed-scope.json",
+      "outerSession": 36291,
+      "exit": 1,
+      "cause": "required capture parent omitted by caller",
+      "guestExecuted": false
+    },
+    "actualExit": 1,
+    "signal": null,
+    "nativeScopeSeconds": 2220.933,
+    "withinOriginal2400s": true,
+    "actualStartBatch": 7272,
+    "actualEndBatch": 7412,
+    "acceptedOriginal": false,
+    "refusal": "ACTIVE window requires >=100 authentic presentations",
+    "actualStateAudit": "scratch/runs/P1-cave-production-recording-20261223/full-state-audit.json",
+    "closure": "scratch/runs/P1-cave-production-recording-20261223/full-ready/closed-scope.json",
+    "canonicalPublicationSequence": [
+      4507,
+      4593
+    ],
+    "totalCompositorPublications": 86,
+    "maxQualifyingDirectDrawPresentations": 86,
+    "requiredQualifyingPresentations": 100,
+    "exactDirectDrawCount": null,
+    "deadlineFailure": false,
+    "retry": false,
+    "requiresRenewedROOTAdmission": false
+  },
+  "independentRecord": {
+    "attempted": false,
+    "reason": "maintained ORIGINAL active100 qualification refused"
+  },
+  "suiteEntry": false,
+  "fullRelease": false,
+  "codeChanged": false,
+  "newPhysicalFULL": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "measurementPlan": false,
+  "actualOutcome": "scratch/runs/P1-cave-production-recording-20261223/full-outcome.json",
+  "finalProvenance": "scratch/runs/P1-cave-production-recording-20261223/final-provenance.json",
+  "evidenceIndex": "scratch/runs/P1-cave-production-recording-20261223/artifact-index.json",
+  "retention": "scratch/runs/P1-cave-production-recording-20261223/retention.json"
+}
