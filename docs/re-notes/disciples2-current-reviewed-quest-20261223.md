@@ -128,8 +128,11 @@ fresh original** after proof and physical closure. `capture-file.cjs` writes
 complete native PNG bytes directly to a task file and returns only filename,
 dimensions, byte count and SHA-256. It does not resize or truncate. Authored
 800×600 noise PNG **1,921,253 bytes** passed exact hash/dimensions and a231-byte
-ACK through the maintained bounded driver. A separate authored capture failure
-closed its scope and rejected later commands. Supervised proof joined0/no leaks.
+ACK through the maintained bounded driver. The negative fixture recorded its
+authored failure but emitted no ACK: the driver reached its finite10-second
+total deadline, marked completion UNKNOWN, terminated/joined the fixture with
+SIGTERM, and rejected the later command. Both pipes finished EOF/gzip/fsync.
+The supervising proof joined0/no leaks because that failure was expected.
 Only after that proof and ROOT revalidation did `reviewed-original/` start.
 No reply, evaluation, startup, command or runtime limit was increased.
 
