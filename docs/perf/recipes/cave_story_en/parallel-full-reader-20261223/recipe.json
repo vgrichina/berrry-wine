@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "kind": "exact-node-reader-candidate-diagnostic",
+  "app": "cave_story_en",
+  "codeCommit": "68a9b9a606cc212f5720e6df235b09d2a3e60bdd",
+  "backend": "node-parallel-full",
+  "threadsPerReader": 2,
+  "memoryBytes": 536870912,
+  "additionalSharedShadowBytes": 536870912,
+  "defaultBackend": "auto",
+  "recordScanThreads": 0,
+  "independentRecorderScannersQualified": false,
+  "recordFailureRetirementGap": "OPEN for nonzero recorder scanners; no RECORD started",
+  "sourceManifest": {
+    "path": "scratch/runs/P2-cave-parallel-full-reader-20261223/source-config.json",
+    "bytes": 1841653,
+    "sha256": "01e8a961daf112b63c0e93e16c98b333b2dc91eccc821edd8c90d4cc76609a51"
+  },
+  "actualModule": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false
+  },
+  "earnedSeed": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-production-recording-20261223/verify/exact/S.wasnap",
+    "sha256": "15a3286e72ae890f6afc92703b1bcab6bfd6dfe12ff663e60adb366321224d00"
+  },
+  "denseResourceProof": {
+    "path": "scratch/runs/P2-cave-parallel-full-reader-20261223/full512-resource-proof.json",
+    "bytes": 4120,
+    "sha256": "58a906c49d837d02ae49fdf54c8daea2d4d71256d2f62218928c49e5407cf419"
+  },
+  "fullStateReadiness": {
+    "path": "scratch/runs/P2-cave-parallel-full-reader-20261223/ready-state-audit.json",
+    "bytes": 64956,
+    "sha256": "38a38cc9c43240bd66c39853f2a3df2888a45f1c26b6718630acfa42bfc7c5a1"
+  },
+  "cost": {
+    "window": [
+      7272,
+      7282
+    ],
+    "attempts": 1,
+    "complete": false,
+    "end": false,
+    "terminalCensus": false,
+    "retry": false,
+    "blockerAudit": {
+      "path": "scratch/runs/P2-cave-parallel-full-reader-20261223/cost-blocker-audit.json",
+      "bytes": 4105,
+      "sha256": "87b553c8c5c1f8e1badfc20e54017e24ca8deca37d5c9d3c079f2af7a08171e2"
+    },
+    "analysis": {
+      "path": "scratch/runs/P2-cave-parallel-full-reader-20261223/cost/cost-analysis.json",
+      "bytes": 580,
+      "sha256": "ab0c83a998f8880b363c860572d68efeb17b77332608f8375c95a699ed3eb4b2"
+    },
+    "actualCLIJoin": null,
+    "actualScannerExitJoins": null,
+    "readerProjectionSeconds": null
+  },
+  "normalProduction": {
+    "window": [
+      7272,
+      7452
+    ],
+    "stop": 7453,
+    "originalLimitSeconds": 2400,
+    "recordLimitSeconds": 2400,
+    "outerLimitSeconds": 5000,
+    "fullPairAdmitted": false,
+    "fullPairAttempted": false
+  },
+  "fullRelease": false,
+  "perfEntry": false,
+  "finalCPUClaim": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
