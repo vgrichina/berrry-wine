@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "kind": "later-busy-observer-diagnosis-not-accepted-capture",
+  "app": "cave_story_en",
+  "run": "scratch/runs/P1-P2-cave-later-busy-capture-20261223",
+  "sourceCommit": "48921a1377a452d6f83388bf39f03fd89bd43bda",
+  "module": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+  },
+  "node": {
+    "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a",
+    "version": "v24.18.1",
+    "execArgv": [],
+    "nodeOptions": "--require=/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/preload.cjs"
+  },
+  "media": {
+    "reference": "scratch/runs/P1-cave-after-origin-fix-20261223/media.json",
+    "files": 442
+  },
+  "compilerEquivalence": {
+    "reference": "scratch/runs/P1-cave-after-origin-fix-20261223/compiler-equivalence.json",
+    "actualReadsAuthenticated": 188
+  },
+  "originalSnapshot": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact/S.wasnap",
+    "sha256": "908c0a0c86eb602b8484ef46b6df177d6ba87b36610403ca188b0a8edb904141"
+  },
+  "originalSavingRuntime": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/runtime-manifest.json",
+    "sha256": "fef99a0864f4e062b000fa4675d6e2fdaca5b24137072a478c6cd0600e328808"
+  },
+  "currentRestoringRuntime": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/runtime-manifest.json",
+    "sha256": "04c22943122fef2ca61b4e0fa443f00cf94c38d1c62a910413a6bd0e13cd5957"
+  },
+  "originalInput": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture-input.txt",
+    "bytes": 443,
+    "sha256": "5cde3f37f43663e81b8402d5d2cd68840dd469b5e33fe7ce118acf62d7f042c7"
+  },
+  "originalFlags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "normalPrefix": {
+    "from": 7271,
+    "requestedSave": "7350+20",
+    "actualSavedBatch": 7350,
+    "slideUsed": false,
+    "snapshot": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/warm/later.wasnap",
+      "bytes": 2273821,
+      "sha256": "ff06c5521247fa33320583b16d5578374fc5d358bc8df3c4727a906f27e15bed"
+    },
+    "command": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/warm/command.json",
+      "bytes": 1169,
+      "sha256": "04534f0227549c3b71881426f8469ab717aa5ec30ca2d4708724128bf8ee768a"
+    }
+  },
+  "verification": {
+    "verdict": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/verify/exact/verdict.json",
+      "bytes": 1586,
+      "sha256": "14c4c432acf49bd25153e91a8c462848b861086a09430b1344b765dee2bf9acf"
+    },
+    "audit": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/late-exact-audit.json",
+      "bytes": 16720,
+      "sha256": "a4c4f4fc164c61040c297dac8337f6638a80aaf5911c2433e50b39c41b47611d"
+    },
+    "fromSnapshotReuse": false,
+    "newS": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/verify/exact/S.wasnap",
+      "sha256": "3d0d02bf4988ee3edbae0ab1b0ab89b05f39b1e5ae09d52038789369a59fa24c"
+    },
+    "fullMemoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "hostParts": 21,
+    "command": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/verify/command.json",
+      "bytes": 1356,
+      "sha256": "61416c1d160d9e687567e332e04bf33ae27aff70315a9227593defe8976616d4"
+    }
+  },
+  "diagnostic": {
+    "startBatch": 7350,
+    "endBatch": 7351,
+    "onlyOneObserverRun": true,
+    "recipe": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/diagnostic-late/earned-load-recipe.json",
+      "bytes": 2110,
+      "sha256": "03e588c5f347c91766ae52400cffeb798a11ba45eec21aea2d14a51d41dcff52"
+    },
+    "config": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/diagnostic-late/config.json",
+      "bytes": 1235,
+      "sha256": "74aa3a216cdbb3cd81a662f2e1316e1f5e24e4fa8b58c75dc0266eff5aa6fde0"
+    },
+    "command": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/diagnostic-late/command.json",
+      "bytes": 1157,
+      "sha256": "9b99c3d9d2822280bae379530a6de080ebf11bc48bb39f8f72b68022d314821e"
+    },
+    "cost": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/diagnostic-late/one-batch/cave_story_en/original/observer-cost.jsonl",
+      "bytes": 41122,
+      "sha256": "3c2c9ea7158514eddd8726b924d4633b50afceaa326e9e921329a6275dfe6440"
+    },
+    "exactPairs": 82,
+    "terminalComplete": true,
+    "comparison": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/quiet-later-comparison.json",
+      "bytes": 36619,
+      "sha256": "b52e7dadb92f3443e97288410d50e0e9f6523341f98bf9e739c1abcb08920817"
+    },
+    "stateAudit": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-P2-cave-later-busy-capture-20261223/diagnostic-state-audit.json",
+      "bytes": 11122,
+      "sha256": "89ef8c88f8202fe2eb678b446e44062a6499fbc6e38213c060e4a048c670c13c"
+    },
+    "actualExit": 1,
+    "policy": "active-100-presentations-v1",
+    "actualFailure": "ACTIVE window requires >=100 authentic presentations"
+  },
+  "bounds": {
+    "warm": {
+      "workSeconds": 300,
+      "cleanupSeconds": 320
+    },
+    "verify": {
+      "workSeconds": 900,
+      "cleanupSeconds": 920,
+      "perChildSeconds": 300
+    },
+    "diagnostic": {
+      "workSeconds": 300,
+      "cleanupSeconds": 320
+    },
+    "unchangedFull": {
+      "originalSeconds": 2400,
+      "recordSeconds": 2400,
+      "outerSeconds": 5000,
+      "from": 7271,
+      "to": 7411,
+      "quit": 7412,
+      "attempted": false
+    }
+  },
+  "resourceGuards": {
+    "pollMs": 250,
+    "diskFloor": 6000000000,
+    "ramFloor": 2500000000,
+    "admissionDisk": 6500000000,
+    "admissionRam": 3000000000,
+    "rssCap": 3758096384,
+    "outputCap": 536870912,
+    "logCap": 8388608
+  },
+  "acceptedWARP": false,
+  "record": false,
+  "suiteEntry": false,
+  "optimization": false,
+  "fullHistoricalFailureAttribution": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
