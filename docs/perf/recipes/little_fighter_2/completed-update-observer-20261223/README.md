@@ -21,8 +21,10 @@ Static bytes alone do not prove interprocedural completion.
 
 Recover stock media using the [stock recipe](../stock-gameplay-20261223/README.md).
 Do not replace an inode shared with other work. Installed bytes match the
-prior stock inventory; the installed version-1.9 readme versus requested
-stock 2.0 remains unresolved. Module SHA and source authority are recorded
+prior stock inventory and the registered v1.9 target. The coordinator's
+stock-2.0 task requirement was erroneous and has been corrected; retain the
+v1.9 payload rather than downloading a different version. Marker semantics
+remain open. Module SHA and source authority are recorded
 in `recovery.json` and the run's `compiler-equivalence.json`. Rebuild from
 the pinned Git compiler source with the pinned Node only if that retained
 module is unavailable; authenticate actual compiler reads before use.

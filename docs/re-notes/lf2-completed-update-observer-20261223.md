@@ -142,14 +142,18 @@ WIP and records actual source reads.
 The stock executable SHA-256 is
 `41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251`.
 All 517 stock payload files plus metadata matched the earlier stock proof,
-including inode/link identities. This preserves authentic installed bytes;
-it does **not** settle the task's requested stock-2.0 version identity: the
-installed readme identifies version 1.9. No fresh UI version evidence was
-obtained. That must also be resolved before claiming a stock-2.0 combat run.
+including inode/link identities. These are the correct registered **v1.9**
+bytes: [the corpus note](little-fighter-2.md) pins this exact executable and
+`lib/apps.js` registers the `lf2_v19.exe` installer. The task's stock-2.0
+requirement was a coordinator authoring error, corrected at 18:24 UTC; it
+was not an owner requirement or a corpus fault. The installed readme and
+2002 PE timestamp agree with the intended v1.9 target. No v2.0 substitution
+or media recovery is needed. No fresh UI version evidence was obtained.
 The ROOT task-file clarification at `18:18:49.029Z` permitted read-only path
 discovery in the same one original before full marker qualification. It was
-read during closeout and recorded on the board; it did not resolve this
-stock-2.0 media identity gap. No original scope was consumed.
+read during closeout and recorded on the board. The erroneous version
+requirement still prevented a run in this scope. No original scope was
+consumed; the subsequent version correction removes that false blocker.
 
 Each native scope revalidated actual sole roster row 694306/694296,
 guardian 613295/start 187145338 and its finite expiry, RAM≥2.5GB/disk≥6GB,
@@ -169,5 +173,6 @@ owning Chrome profile exists. No CPU/A-B measurement, quiet box, capture
 retry or window search occurred. No production code changed and no new FULL
 build is claimed. Box ID/state/expiry/stop receipt are all null. The existing
 root guardian is left running. The result remains **observer provenance
-blocked; original not admitted**, with the controls available for a separately
-authorized implementation/provenance task.
+blocked; no original run**, with the controls available for the next bounded
+read-only original-path discovery task. Correct v1.9 media is already present;
+game-step rates remain unqualified until marker provenance is established.
