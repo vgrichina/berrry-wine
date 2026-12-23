@@ -34,7 +34,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored; onward run stopped by disk floor](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); busy speed/perf open
   - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); [onward attempt stopped during setup by disk floor](docs/re-notes/disciples2-onward-quest-save-20261223.md); busy speed/perf open)
   - [ ] UT demo ([fresh Practice/combat/audio/Quit](docs/re-notes/ut348-practice-input-fresh-20261220.md); [new combat/profile attempt stopped before Launch by disk floor](docs/re-notes/ut348-grounded-combat-profile-20261223.md); busy speed/perf open)
-  - [ ] Deus Ex demo (too slow in busy scenes; [fresh attempt blocked by caller picker selector](docs/re-notes/deusex-training-onward-busy-20261223.md); visible-picker repair is next)
+  - [ ] Deus Ex demo (too slow in busy scenes; [picker repair covered by fresh Training/audio/input; busy scope stopped by disk floor](docs/re-notes/deusex-visible-picker-repair-20261223.md))
   - [ ] Arcanum demo (blocked: protected shared heap)
 - [ ] Tier A regression sweep: `COORD-TIER-A-UOP-REGRESSION-20261214`
 - [ ] Tier A perf snapshots: `COORD-PERF-SUITE-TIER-A-20261214`
