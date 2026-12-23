@@ -28,7 +28,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: normal180 eligible, capture cost unresolved](docs/re-notes/cave-valid180-window-20261223.md))
   - [ ] Captain Claw demo ([capture fix, fresh gameplay/audio/Quit; busy gate open](docs/re-notes/claw-canvas-reference-20261223.md); [perf entry blocked: normal96 eligible, capture cost exceeds admission bound](docs/re-notes/claw-normal-full80-capture-20261223.md))
-  - [ ] Little Fighter 2 ([crowded combat, audio and Quit; speed open](docs/re-notes/lf2-crowded-combat-20261223.md); [perf entry blocked: full200 eligible, capture interrupted](docs/re-notes/lf2-normal-full200-capture-20261223.md))
+  - [ ] Little Fighter 2 ([crowded combat, audio and Quit; speed open](docs/re-notes/lf2-crowded-combat-20261223.md); [perf entry blocked: full200 eligible, cost logger limit](docs/re-notes/lf2-custody-normal-full200-20261223.md))
   - [ ] MDK2 demo ([fresh tutorial, grenade/platform, audio and attract reload](docs/re-notes/mdk2-host-finish-current-20261223.md); full Quit caller, host finalization and perf open)
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
   - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md) observed; busy speed/perf open
