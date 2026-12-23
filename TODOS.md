@@ -26,8 +26,8 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Spelunky Classic. Full speed is 30 game steps/s; [normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
         and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
-  - [ ] Cave Story
-  - [ ] Captain Claw demo ([optimized normal Quit fixed](docs/re-notes/claw-optimized-quit-cause-20261220.md); busy-scene performance and perf-suite entry open)
+  - [ ] Cave Story ([CLI armed gameplay, generated PCM and Quit](docs/re-notes/cave-story-barricade-gunsmith-20261223.md); browser playback, busy speed and perf entry open)
+  - [ ] Captain Claw demo ([fresh browser gameplay, audio and Quit](docs/re-notes/claw-normal-play-next-20261223.md); busy-scene performance and perf-suite entry open)
   - [ ] Little Fighter 2
   - [ ] MDK2 demo ([grenade/audio/Quit route](docs/re-notes/mdk2-grenade-fresh-20261220.md) observed; title-reload allocation failure and perf open)
   - [ ] Baldur's Gate: Chapters I-II, then BG II demo
