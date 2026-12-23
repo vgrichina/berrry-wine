@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "app": "little_fighter_2",
+  "kind": "complete-cost-admission-blocker-not-suite-entry",
+  "evidenceRoot": "scratch/runs/P2-lf2-cost-terminal-reservation-20261223",
+  "sourceBase": "eb2a3ca09660cf3ce689811a535ae24022adb185",
+  "loggerCommit": "eb2a3ca09660cf3ce689811a535ae24022adb185",
+  "logger": {
+    "byteCap": 65536,
+    "nameCap": 256,
+    "optionalPrefixBufferBytes": 65536,
+    "terminalBudgetFirst": true,
+    "streamedBeforeClose": false
+  },
+  "seed": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-lf2-normal-full200-capture-20261223/verify/exact/S.wasnap",
+    "sha256": "4b1765052de3e330bbe32bf39b0876ebc8fe8171a581759ef6f32e66d84a84c0"
+  },
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false,
+    "currentBase": "e93031c22c0a49f5e29e9ed24c575e86b8dafdd5"
+  },
+  "node": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+  "compilerReads": 188,
+  "compilerFactInputs": 165,
+  "mediaRows": 518,
+  "input": {
+    "path": "/home/user/wine-assembly/scratch/runs/P2-lf2-cost-terminal-reservation-20261223/production-input.txt",
+    "sha256": "fd45d5867aa0c32259f660ae083deb0f7480052c010f1530f2885e066790adbf"
+  },
+  "productionWindow": {
+    "startBatch": 5175,
+    "endBatch": 5375,
+    "stopBatch": 5376,
+    "batches": 200,
+    "originalKeyEdges": 200,
+    "fighters": 6,
+    "frameControl": 1,
+    "memoryBytes": 536870912,
+    "tickMilliseconds": 200,
+    "presentCap": 0,
+    "apiLogOn": 0
+  },
+  "priorProofByReference": {
+    "full200ACR": true,
+    "verifierGuestImportCrossings": 117362,
+    "qualifyingDirectDraw": 203,
+    "prefixVerifierPassed": false,
+    "prefixPairedGuestImportCrossings": 5413
+  },
+  "diagnostic": {
+    "startBatch": 5175,
+    "endBatch": 5185,
+    "nativeSeconds": 600,
+    "childMilliseconds": 595000,
+    "endReached": true,
+    "expectedActive100Refusal": true,
+    "costComplete": true,
+    "costBytes": 65498,
+    "costRows": 509,
+    "terminalNames": 99,
+    "observerHostCalls": 5475,
+    "observerExportCalls": 904,
+    "actualCLIJoin": {
+      "pid": 452236,
+      "code": 1,
+      "signal": null
+    },
+    "actualEOFWholeGzipFsync": true,
+    "nativeInnerOuterExit": 1,
+    "nativeSignals": null,
+    "watchJoin": 0,
+    "watchTrigger": null,
+    "wholePIDPGIDTMPClosure": true
+  },
+  "admission": {
+    "fullAttemptSupported": false,
+    "completeReaderSeconds": 198.058171473,
+    "nonNestedReaderCalls": 37499,
+    "representativeGuestWorkRatio": 21.681507481987808,
+    "projectedFullReaderSeconds": 4294.199726660673,
+    "simpleBatchProjectionSeconds": 3961.16342946,
+    "projectionAssumption": "Representative complete-prefix reader cost per retained verifier guest-import work; not an actual full-window duration, guaranteed lower bound, quiet CPU benchmark or proof of impossibility. Excludes all other capture work.",
+    "phasesNotAdditive": true,
+    "partialTimingUsed": false,
+    "missingCostGuessed": false,
+    "measuredFullCaptureDuration": null,
+    "impossibilityClaim": false,
+    "fullOriginalStarted": false,
+    "independentRecordStarted": false,
+    "perfEntry": false,
+    "preciseBlocker": "Complete representative reader-cost projection4294.200s exceeds unchanged2400s ORIGINAL before other capture work."
+  },
+  "audit": {
+    "all25Chunks": true,
+    "full512IncludingZeros": true,
+    "allGlobals": 5175,
+    "hostParts": 21,
+    "rawMETAAndFutureInput": true,
+    "callbackPolicy": true,
+    "apiLogOn": [
+      0,
+      0
+    ],
+    "frameControl": [
+      1,
+      1
+    ]
+  },
+  "custody": {
+    "correctedPredecessorWrapper": true,
+    "currentAuthorDelayedFailureControlMs": 1003,
+    "ordinaryQuitAndSimultaneousDeathControls": true,
+    "expectedDeathMissingInnerJoins": "UNKNOWN",
+    "productionEOFChanged": false,
+    "oldFailedScopeUnchanged": true,
+    "historicalInitiatingSignalCause": null,
+    "resourceSamplingLimitation": "Independent watcher has24 samples over241s without per-sample timestamps; not continuous extrema/cadence. Native disk962 samples minimum6338330624B; finite current guardian live and no event."
+  },
+  "limits": {
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000,
+    "ramFloorBytes": 2500000000,
+    "diskFloorBytes": 6000000000,
+    "outputCapBytes": 536870912,
+    "rssCapBytes": 3758096384
+  },
+  "build": {
+    "normalLockedPhysicalFULL": true,
+    "nodeOptionsUnset": true,
+    "focusedTestsPassed": 2,
+    "newTestDiscoveredUnit": true,
+    "codePublishedBeforeAffectedRun": true,
+    "foreignModifiedFilesUnchanged": 16
+  },
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
