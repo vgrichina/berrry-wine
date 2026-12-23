@@ -1,0 +1,11 @@
+--- a/revalidate.cjs
++++ b/revalidate.cjs
+@@ -4,7 +4,7 @@
+ function identity(pid){const s=fs.readFileSync('/proc/'+pid+'/stat','utf8'),a=s.slice(s.lastIndexOf(')')+2).split(/\s+/);return {pid,start:a[19],ppid:+a[1],args:fs.readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0')};}
+ const gd='scratch/runs/coordinator-fleet-memory-20261223-1423/',guardian=identity(416292),rows=JSON.parse(fs.readFileSync(gd+'rows.json'));
+ assert.equal(guardian.start,'186173402');assert(guardian.args.includes(gd+'watch.cjs'));assert(!fs.existsSync(gd+'result.json'));assert(!fs.existsSync(gd+'events.jsonl'));assert(Date.parse('2026-12-23T17:21:34.933Z')>Date.now()+2420000);
+-assert.equal(rows.length,1);const row=rows[0];assert.equal(row.child,464982);assert.equal(row.launcher,464972);const worker=identity(row.child),launcher=identity(row.launcher);assert.equal(worker.start,row.childStart);assert.equal(launcher.start,row.launcherStart);assert.equal(worker.ppid,row.launcher);assert(worker.args.includes('wine-worker'));assert(launcher.args.includes(row.task));
++assert.equal(rows.length,1);const row=rows[0];assert.equal(row.child,480419);assert.equal(row.launcher,480406);const worker=identity(row.child),launcher=identity(row.launcher);assert.equal(worker.start,row.childStart);assert.equal(launcher.start,row.launcherStart);assert.equal(worker.ppid,row.launcher);assert(worker.args.includes('wine-worker'));assert(launcher.args.includes(row.task));
+ const models=[];for(const p of fs.readdirSync('/proc').filter(p=>/^\d+$/.test(p))){try{const r=identity(+p);if(r.args[0]?.endsWith('/codex')&&r.args.includes('wine-worker'))models.push(r.pid);}catch{}}
+ assert.deepEqual(models,[row.child]);assert(+(/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo','utf8'))[1])*1024>=2500000000);const st=fs.statfsSync('/home'),free=Number(st.bavail)*Number(st.bsize);assert(free>=6000000000+256*1024**2);
+ const prior=JSON.parse(fs.readFileSync(d+'/prior-closure-check.json'));for(const s of prior.scopes){assert.equal(sha(fs.readFileSync(s.closedFile)),s.sha256);for(const p of s.pids)assert(!fs.existsSync('/proc/'+p));if(s.workspace)assert(!fs.existsSync(s.workspace));}

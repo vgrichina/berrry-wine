@@ -1,0 +1,204 @@
+{
+  "at": "2026-12-23T15:33:01.064Z",
+  "publishedCaller": "99ecf59f5aed276a2aad1f93ce3d54818c70051e",
+  "retainedSource": "/home/user/wine-assembly/scratch/runs/P1-mdk2-final-quit-transaction-20261223/original",
+  "retainedCurrent": "/home/user/wine-assembly/scratch/runs/P1-mdk2-tty-original-quit-20261223/original",
+  "originals": 1,
+  "sharedProductionChanges": false,
+  "currentInputs": [
+    {
+      "file": "browser.cjs",
+      "before": "d0e705e457f1581d3b84c644e553c0a95e3a833b897540813492c585046fa80d",
+      "after": "d0e705e457f1581d3b84c644e553c0a95e3a833b897540813492c585046fa80d",
+      "changed": false
+    },
+    {
+      "file": "native-owner.cjs",
+      "before": "83a45cd26fb75040a97552d7e3fe69dc34f091f6929ecd6aa0b25d1319978e37",
+      "after": "20ea86ff5da0bd224d71b3810029a46af080c3de0f92e3cd46f133c516125c4e",
+      "changed": true
+    },
+    {
+      "file": "client.cjs",
+      "before": "396f3372754a2a6fd73eee0d2cabc500ccf711003b34549849f9caac77d24e35",
+      "after": "396f3372754a2a6fd73eee0d2cabc500ccf711003b34549849f9caac77d24e35",
+      "changed": false
+    },
+    {
+      "file": "preload.cjs",
+      "before": "d3b57f395020006545b126cec5efab6a18b35c7ec037f7b3a7951aea1bb8e7a9",
+      "after": "d3b57f395020006545b126cec5efab6a18b35c7ec037f7b3a7951aea1bb8e7a9",
+      "changed": false
+    },
+    {
+      "file": "menu-read.js",
+      "before": "49e4448182465fed58ba1d6b786acc337b790c87c0b11f232023cfb86faaad43",
+      "after": "49e4448182465fed58ba1d6b786acc337b790c87c0b11f232023cfb86faaad43",
+      "changed": false
+    },
+    {
+      "file": "player-read.js",
+      "before": "e1d71f4dc909f221fb987fccd59299af3a5e80c280923f26bc3ca8f6b3f93ca2",
+      "after": "e1d71f4dc909f221fb987fccd59299af3a5e80c280923f26bc3ca8f6b3f93ca2",
+      "changed": false
+    },
+    {
+      "file": "stage-read.js",
+      "before": "6c10a9772115d678950e8eb4988566b7a72a693522f5c42bbff897fc3b847627",
+      "after": "6c10a9772115d678950e8eb4988566b7a72a693522f5c42bbff897fc3b847627",
+      "changed": false
+    },
+    {
+      "file": "capture-file.cjs",
+      "before": "51fe5894c6712750d75da405a046b72622d0b78014410423c827b9641631ced2",
+      "after": "51fe5894c6712750d75da405a046b72622d0b78014410423c827b9641631ced2",
+      "changed": false
+    },
+    {
+      "file": "retirement-caller.cjs",
+      "before": "b480e64abdbf986370867d08cc775752ebf8f250274daa2ef8c33a43bae77bdf",
+      "after": "b480e64abdbf986370867d08cc775752ebf8f250274daa2ef8c33a43bae77bdf",
+      "changed": false
+    },
+    {
+      "file": "final-transaction.cjs",
+      "before": "c306e4937b8ef45c0496c54079ceb8ba92ac01e39e72218a92164b0a83c2475b",
+      "after": "c306e4937b8ef45c0496c54079ceb8ba92ac01e39e72218a92164b0a83c2475b",
+      "changed": false
+    },
+    {
+      "file": "prove-caller.cjs",
+      "before": "3277ffa00bb16414bc1cc33222ac9b4ffa2291b5c52a39856683b3040501c238",
+      "after": "3277ffa00bb16414bc1cc33222ac9b4ffa2291b5c52a39856683b3040501c238",
+      "changed": false
+    },
+    {
+      "file": "prove-final.cjs",
+      "before": "58899db303dd084c881e1c83e4abcdf9b54040dcdf7032c3d458dbe8d7d7e1e2",
+      "after": "58899db303dd084c881e1c83e4abcdf9b54040dcdf7032c3d458dbe8d7d7e1e2",
+      "changed": false
+    },
+    {
+      "file": "retained-title-sequence.json",
+      "before": "6471ba6e38317bcfe5680f63f710d3882d43f5c34691f5c1ebed2c647be5a517",
+      "after": "6471ba6e38317bcfe5680f63f710d3882d43f5c34691f5c1ebed2c647be5a517",
+      "changed": false
+    },
+    {
+      "file": "prepare-source.cjs",
+      "before": "b5c1b6336681763b882ff609f052ca70bb21c68ea17067c4d9d3cd6f2552f32e",
+      "after": "b5c1b6336681763b882ff609f052ca70bb21c68ea17067c4d9d3cd6f2552f32e",
+      "changed": false
+    },
+    {
+      "file": "authenticate-light.cjs",
+      "before": "2f5d9c5d8aa98d681f72c379bc5e57dc5e692f5fcbdaeb29f526101a3bbec221",
+      "after": "2f5d9c5d8aa98d681f72c379bc5e57dc5e692f5fcbdaeb29f526101a3bbec221",
+      "changed": false
+    },
+    {
+      "file": "revalidate.cjs",
+      "before": "1d249748a8581c68a1c2cd8f84705939b311198b5ec0d7e19ec5e7488bb8a68b",
+      "after": "08170a6279d2d2cef972356108de66384cc4f319cd981db3e3eeb93df65e7232",
+      "changed": true
+    }
+  ],
+  "patches": [
+    {
+      "file": "native-owner.cjs.patch",
+      "sha256": "d4f50d3986b8fb70b47dd75e625aee822ae2e84a119555af72fd33e96848080e"
+    },
+    {
+      "file": "revalidate.cjs.patch",
+      "sha256": "f56d37977d3a79b0174346ad22cd961cd474baed4cc7c2a231eab6a72953c6b4"
+    }
+  ],
+  "actualWiring": {
+    "browserImport": "const {transaction}=require('./final-transaction.cjs');",
+    "command": "handle action transaction/finalyes -> finalTransaction -> actual workerRead/armRelease",
+    "workerRead": "retirement observe; host first, no guest after latch",
+    "capture": "unchanged published file-backed native canvas helper"
+  },
+  "transport": {
+    "tty": true,
+    "ownSession": 19103,
+    "ownWriteStdin": true,
+    "bootAccepted": true,
+    "terminal": 0,
+    "neverReuseHistoricalSession": true
+  },
+  "canonicalModule": [
+    {
+      "bytes": 2950067,
+      "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+    }
+  ],
+  "callerPins": [
+    {
+      "file": "browser.cjs",
+      "bytes": 15419,
+      "sha256": "d0e705e457f1581d3b84c644e553c0a95e3a833b897540813492c585046fa80d"
+    },
+    {
+      "file": "native-owner.cjs",
+      "bytes": 12288,
+      "sha256": "20ea86ff5da0bd224d71b3810029a46af080c3de0f92e3cd46f133c516125c4e"
+    },
+    {
+      "file": "client.cjs",
+      "bytes": 1483,
+      "sha256": "396f3372754a2a6fd73eee0d2cabc500ccf711003b34549849f9caac77d24e35"
+    },
+    {
+      "file": "preload.cjs",
+      "bytes": 397,
+      "sha256": "d3b57f395020006545b126cec5efab6a18b35c7ec037f7b3a7951aea1bb8e7a9"
+    },
+    {
+      "file": "menu-read.js",
+      "bytes": 2832,
+      "sha256": "49e4448182465fed58ba1d6b786acc337b790c87c0b11f232023cfb86faaad43"
+    },
+    {
+      "file": "player-read.js",
+      "bytes": 1036,
+      "sha256": "e1d71f4dc909f221fb987fccd59299af3a5e80c280923f26bc3ca8f6b3f93ca2"
+    },
+    {
+      "file": "stage-read.js",
+      "bytes": 5885,
+      "sha256": "6c10a9772115d678950e8eb4988566b7a72a693522f5c42bbff897fc3b847627"
+    },
+    {
+      "file": "capture-file.cjs",
+      "bytes": 1244,
+      "sha256": "51fe5894c6712750d75da405a046b72622d0b78014410423c827b9641631ced2"
+    },
+    {
+      "file": "retirement-caller.cjs",
+      "bytes": 974,
+      "sha256": "b480e64abdbf986370867d08cc775752ebf8f250274daa2ef8c33a43bae77bdf"
+    },
+    {
+      "file": "final-transaction.cjs",
+      "bytes": 2780,
+      "sha256": "c306e4937b8ef45c0496c54079ceb8ba92ac01e39e72218a92164b0a83c2475b"
+    },
+    {
+      "file": "prove-caller.cjs",
+      "bytes": 2567,
+      "sha256": "3277ffa00bb16414bc1cc33222ac9b4ffa2291b5c52a39856683b3040501c238"
+    },
+    {
+      "file": "prove-final.cjs",
+      "bytes": 5763,
+      "sha256": "58899db303dd084c881e1c83e4abcdf9b54040dcdf7032c3d458dbe8d7d7e1e2"
+    },
+    {
+      "file": "revalidate.cjs",
+      "bytes": 2176,
+      "sha256": "08170a6279d2d2cef972356108de66384cc4f319cd981db3e3eeb93df65e7232"
+    }
+  ],
+  "oldUnusedTitleModuleUsed": false
+}
