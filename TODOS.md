@@ -26,7 +26,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Spelunky Classic. Full speed is 30 game steps/s; [normal-play measurements](docs/re-notes/spelunky-normal-play-20261220.md)
         and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         The closed CopyRecord fold attempt (CPU7992) stays closed.
-  - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: ORIGINAL capture deadline](docs/re-notes/cave-story-after-origin-fix-20261223.md))
+  - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: 140-batch window below 100 presentations](docs/re-notes/cave-production-recording-20261223.md))
   - [ ] Captain Claw demo ([capture fix, fresh gameplay/audio/Quit; busy gate open](docs/re-notes/claw-canvas-reference-20261223.md); [perf entry blocked: measured capture cost](docs/re-notes/claw-capture-cost-entry-20261223.md))
   - [ ] Little Fighter 2 ([crowded combat, audio and Quit; speed/perf open](docs/re-notes/lf2-crowded-combat-20261223.md))
   - [ ] MDK2 demo ([grenade/audio/Quit route](docs/re-notes/mdk2-grenade-fresh-20261220.md) observed; title-reload allocation failure and perf open)
