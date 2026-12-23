@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "kind": "recovery-recipe-not-perf-suite-entry",
+  "app": "cave_story_en",
+  "name": "valid180-window-20261223",
+  "evidenceRun": "scratch/runs/P1-cave-valid180-window-20261223",
+  "status": "Exact180 qualifies110DirectDraw; full capture cost not admitted under2400; ONEsuffix diagnostic interrupted; no full180 ORIGINAL/RECORD/entry",
+  "publishedRuntime": "00d94d5b30f52a31c700730fff68a646370bb886",
+  "codeChanged": false,
+  "newPhysicalFULL": false,
+  "immutablePreviousCase": {
+    "recipe": "docs/perf/recipes/cave_story_en/production-recording-20261223/recipe.json",
+    "start": 7272,
+    "end": 7412,
+    "crossings": 115191,
+    "nativeSeconds": 2220.933,
+    "totalPublications": 86,
+    "qualifyingAtMost": 86,
+    "acceptedOriginal": false
+  },
+  "snapshot": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/verify/exact/S.wasnap",
+    "bytes": 2203251,
+    "sha256": "15a3286e72ae890f6afc92703b1bcab6bfd6dfe12ff663e60adb366321224d00",
+    "batch": 7272,
+    "edited": false,
+    "newBoot": false
+  },
+  "module": {
+    "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "canonicalCompilerReads": 188
+  },
+  "executable": {
+    "path": "test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe",
+    "bytes": 1478656,
+    "sha256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218"
+  },
+  "mediaInventoryByReference": {
+    "path": "scratch/runs/P1-cave-after-origin-fix-20261223/media.json",
+    "bytes": 288571,
+    "sha256": "d73961408377a9963284aed89c1c428b5d5607e41519001948fe5f7874bb926d"
+  },
+  "mediaFiles": 442,
+  "sourceRecipeByReference": "docs/perf/recipes/cave_story_en/after-origin-fix-20261223/recipe.json",
+  "currentRestoringManifest": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/current-restoring-runtime-manifest.json",
+    "bytes": 61357,
+    "sha256": "5001e5174ea675ed9723ef27dcd7904fdb2667fd1201eea53a84f2f2b4f7e939"
+  },
+  "savingProvenance": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/saving-runtime-provenance.json",
+    "bytes": 1630,
+    "sha256": "698b01f8386ae2c8c2ba4ada2556137e43cd69b53dbca126e7309a51245aaf29"
+  },
+  "loadRecipe": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/earned-load-recipe.json",
+    "bytes": 2121,
+    "sha256": "f28252ef4db8fe31e7e30d20521a53fab8e63365b4217fb8edce5204e26d2602"
+  },
+  "input": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/production-input.txt",
+    "bytes": 443,
+    "sha256": "85d70fe46b783c11f4d661c38dff381c7312927047d70a5f4e1bd863dbf1ed97"
+  },
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "fullWindow": {
+    "startBatch": 7272,
+    "endBatch": 7452,
+    "batches": 180,
+    "scheduledStopBatch": 7453,
+    "windowPolicy": "active-100-presentations-v1",
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000
+  },
+  "preflight": {
+    "diagnosticOnly": true,
+    "qualifyingDirectDrawPresentations": 110,
+    "totalPublications": 110,
+    "canonicalPublicationSequence": [
+      4507,
+      4617
+    ],
+    "eligibility": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/preflight/eligibility/eligibility.json",
+      "bytes": 417,
+      "sha256": "3baba96b0821837005e826a2ce2073fff57d57bf495c87f8c33e4ce5fbedbde5"
+    },
+    "ledger": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/preflight/eligibility/directdraw-ledger.json",
+      "bytes": 69507,
+      "sha256": "bc962cd5a3235ee36c0d636b76b9552abc6dc71a6fc29c34b1382e4b756e2671"
+    },
+    "command": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/preflight/command.json",
+      "bytes": 1000,
+      "sha256": "20c28cb9cfcc23df6437973c24a0312a726315aacd0b5b135718e1611823a2c3"
+    },
+    "config": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/preflight/config.json",
+      "bytes": 422,
+      "sha256": "167f8b44801a9df6d41fc55e3e6195081b0ba3f4158bb4afec91a862560e4beb"
+    },
+    "notOriginalRecordEntry": true
+  },
+  "verification": {
+    "verdict": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/verify/exact/verdict.json",
+      "bytes": 1567,
+      "sha256": "01b8885377546cfc3635ace55ee736be99382898948e7a5014f7ccb9974e0abb"
+    },
+    "audit": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/full180-state-audit.json",
+      "bytes": 41746,
+      "sha256": "66cddf81b79d29dff8a3f938cf10d135c5a7da48ff0c00cbab36b8be4d8a5070"
+    },
+    "crossings": 147886,
+    "fullMemoryBytes": 536870912,
+    "zerosIncluded": true,
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "hostParts": 21,
+    "apiLogOn": [
+      0,
+      0
+    ],
+    "currentManifest": true,
+    "savedFutureQueueBeforeRequestedInputReplacement": true,
+    "allMETARuntime": true
+  },
+  "admission": {
+    "crossingWeightedSeconds": 2851.306939240045,
+    "limitSeconds": 2400,
+    "measuredFull180": false,
+    "sharedHostDiagnosticOnly": true,
+    "notGuaranteedBound": true,
+    "complete140Baseline": true,
+    "independentCompleteTailCostUnknown": true,
+    "supported": false,
+    "blocker": "Full180 cost not supported under2400s: complete samecase140 measured2220.933s; actual180147886 vs140115191 crossings => rough2851.307s. The ONEsuffix diagnostic interrupted beforeEND/terminal; no complete marginal measurement exists. Not proof of impossibility."
+  },
+  "singleDiagnostic": {
+    "wholeIncrementalSuffix": true,
+    "startBatch": 7412,
+    "endBatch": 7452,
+    "crossingsFromVerifier": 32695,
+    "verdict": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/late-verify/exact/verdict.json",
+      "bytes": 1560,
+      "sha256": "3bb7d48cb1cfcf6b8ea85e8a4573989dedfc53c69762bf9edca5ee20989cf74f"
+    },
+    "stateAudit": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/late40-state-audit.json",
+      "bytes": 15211,
+      "sha256": "c272ad188baaf2cce8d35c372ecb1a66b2e93d2eb562d634864d4436fe0b2cbf"
+    },
+    "command": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/diagnostic/command.json",
+      "bytes": 1100,
+      "sha256": "2addf3e904ce709d22b3c26682b700affb600a293e31740aa0deb2317d771986"
+    },
+    "config": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/diagnostic/config.json",
+      "bytes": 1201,
+      "sha256": "c4762367e0a4cabbdb3712f43f287b66242c0d982da7f8e6bdee505d4f8efd7b"
+    },
+    "actualStart": true,
+    "actualEnd": false,
+    "terminalCensusComplete": false,
+    "actualNativeSeconds": 43.062,
+    "terminationCause": {
+      "source": "incoming-signal",
+      "signal": "SIGTERM"
+    },
+    "receivedSignal": {
+      "event": "signal",
+      "source": "Linux SA_SIGINFO",
+      "status": "OBSERVED",
+      "signalNumber": 15,
+      "signalCode": 0,
+      "senderPID": 206746,
+      "senderUID": 1000,
+      "receiverPID": 214632,
+      "receiverStartTicks": "185093182",
+      "seconds": 1798024933,
+      "nanoseconds": 839111575
+    },
+    "signalReasonUnknown": true,
+    "guardsFired": false,
+    "partialCostUsedForAdmission": false,
+    "accepted": false,
+    "active100RefusalObserved": false,
+    "retry": false,
+    "failureAudit": {
+      "path": "scratch/runs/P1-cave-valid180-window-20261223/diagnostic40-failure-audit.json",
+      "bytes": 4991,
+      "sha256": "8ae47c4a621488043377e73959a2cb0d289d5edc9dbca57d12649ce5e278caa2"
+    }
+  },
+  "full180Original": {
+    "attempted": false,
+    "reason": "Cost admission unsupported; no fabricated full failure"
+  },
+  "independentRecord": {
+    "attempted": false
+  },
+  "measurementPlan": false,
+  "qualifiedSuiteEntry": false,
+  "fullP1Release": false,
+  "heavyRelease": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/heavy-release.json",
+    "bytes": 3076,
+    "sha256": "2eb42d39b547b4d5a2d6efc28ab458d7f5241b6c8224942c84461bbeff872f0b"
+  },
+  "finalProvenance": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/final-provenance.json",
+    "bytes": 3487,
+    "sha256": "1dc5a0b662d1c4bd7c424780ea161adcbd305c0689739251575d306e05d582ca"
+  },
+  "retention": {
+    "path": "scratch/runs/P1-cave-valid180-window-20261223/retention.json",
+    "bytes": 1155,
+    "sha256": "cab7d3aa79bd80769b687ac7bcc5dd83a01cf447434d9376517553faa95ae66a"
+  },
+  "evidenceIndex": "scratch/runs/P1-cave-valid180-window-20261223/artifact-index.json",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
