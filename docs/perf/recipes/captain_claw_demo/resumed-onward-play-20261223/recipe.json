@@ -1,0 +1,21 @@
+{
+  "run": "P1-claw-resumed-onward-play-20261223",
+  "evidence": "scratch/runs/P1-claw-resumed-onward-play-20261223/",
+  "status": "closed-caller-failure",
+  "originalRuns": 1,
+  "normalSettings": {"headful": true, "workers": true, "memoryMiB": 512, "slice": 100000, "presentCap": 0, "clocks": "original", "renderAudioQuality": "original"},
+  "checkpointEarned": true,
+  "upperGuardCrateConsequences": true,
+  "lowerOnwardEncounter": false,
+  "complete25SecondWindow": false,
+  "interruptedWindowSeconds": 23.90168,
+  "profileStarted": false,
+  "profileBlocker": "scratch caller Worker-target admission assertion; inventory not retained",
+  "naturalQuit": false,
+  "chromeActualJoin": null,
+  "resourceStop": false,
+  "closedEndpointReuseAllowed": false,
+  "perfEntry": null,
+  "fullRelease": false,
+  "box": {"id": null, "state": null, "expiry": null, "stopReceipt": null}
+}
