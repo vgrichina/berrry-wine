@@ -11,16 +11,45 @@ function root(hash,digests,length){
   const d=new DataView(b.buffer);d.setUint32(domain.length,length,true);d.setUint32(domain.length+4,65536,true);
   d.setUint32(domain.length+8,digests.length/32,true);b.set(digests,domain.length+12);return hash(b);
 }
-function createNode(memory,{flatCrossings=false}={}){
+// The CLI binds the actual memory before the private observer factory runs.
+// JSON describes a request; only this WeakMap can authorize its live reader.
+const bindings=new WeakMap(),readers=new WeakMap();
+const BACKENDS=Object.freeze(['auto','simd','node-bank']);
+function validateBackend(backend){check(BACKENDS.includes(backend),'unknown Node reader backend');return backend;}
+function select(memory,backend){
+  validateBackend(backend);
+  const code=scanner(memory.buffer.byteLength,memory.buffer instanceof SharedArrayBuffer,true);
+  const simd=backend!=='node-bank'&&WebAssembly.validate(code);
+  check(backend!=='simd'||simd,'SIMD reader unavailable');
+  return {code,mode:simd?'simd':'node-bank'};
+}
+function bindNode(memory,backend='auto'){
+  check(memory instanceof WebAssembly.Memory,'actual memory required');
+  check(!bindings.has(memory),'memory reader already bound');
+  const selected=select(memory,backend),length=memory.buffer.byteLength;
+  const metadata=Object.freeze({schemaVersion:1,requested:backend,mode:selected.mode,memoryBytes:length,bankBytes:BLOCK,sourceSha256:sha(require('node:fs').readFileSync(__filename))});
+  const state={...selected,metadata,active:true,count:0};bindings.set(memory,state);
+  return Object.freeze({metadata,
+    authenticate(){check(state.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');check(state.count===1,'one actual bound reader required');return metadata;},
+    statistics(){return Object.freeze({created:state.count,active:state.active});},
+    close(){state.active=false;}});
+}
+function readerIdentity(reader){const identity=readers.get(reader);check(identity,'actual Node reader required');return identity;}
+function createNode(memory,options={}){
+  const {flatCrossings=false}=options,binding=bindings.get(memory);
+  check(!binding||binding.active,'memory reader retired');
+  check(!binding||binding.count===0,'bound memory reader already created');
+  if(binding&&Object.hasOwn(options,'backend'))check(options.backend===binding.metadata.requested,'bound reader backend drift');
+  const selected=binding||select(memory,options.backend??'auto');
   const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
   const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
-  const code=scanner(length,memory.buffer instanceof SharedArrayBuffer,true);
+  const code=selected.code;
   // Older Node versions lack multi-memory. Preserve their exact bank scanner.
-  const ex=WebAssembly.validate(code)?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
+  const ex=selected.mode==='simd'?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
   const list=ex?new Uint32Array(ex.private.buffer,length,banks.length):null;
   let current=root(sha,digests,length),primed=false,buffer=null,views=null,revision=0,flatRevision=-1,flatDigest=null;
   let scans=0,flatHashes=0;
-  const size=()=>check(memory.buffer.byteLength===length,'memory size changed');
+  const size=()=>{check(!binding||binding.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');};
   function scan(){size();scans++;const live=memory.buffer;
     if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
     if(!ex){let changed=false;
@@ -41,7 +70,7 @@ function createNode(memory,{flatCrossings=false}={}){
       for(const bank of banks)h.update(bank);flatDigest=h.digest('hex');flatRevision=revision;flatHashes++;}
     return flatDigest;
   }
-  return {fullHex,...(!flatCrossings?{crossHex:()=>{
+  const reader={fullHex,...(!flatCrossings?{crossHex:()=>{
     size();if(!primed)scan();primed=false;return current;
   }}:{}),
     // Narrow original-observer handshake. A scan examines EVERY bank and
@@ -52,6 +81,9 @@ function createNode(memory,{flatCrossings=false}={}){
     coverageAfter(){size();check(!primed,'observed call did not consume full scan');return banks.slice();},
     statistics:()=>({scans,scannedBytes:scans*length,flatHashes,flatHashedBytes:flatHashes*length}),
     crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
+  readers.set(reader,binding?.metadata||Object.freeze({schemaVersion:1,requested:options.backend??'auto',mode:selected.mode,memoryBytes:length,bankBytes:BLOCK}));
+  if(binding)binding.count++;
+  return reader;
 }
 // Every integer global is freshly read by global.get into private memory;
 // floating globals use the existing JS word encoder, preserving its exact NaN
@@ -164,4 +196,4 @@ function nativeSource(length){
   const modules=Object.fromEntries([false,true].map(shared=>{const b=scanner(length,shared,true);return [shared?'shared':'unshared',Array.from(b)];}));
   return `(function(){var codes=${JSON.stringify(modules)};var create=${createNative.toString()},root=${root.toString()},globalVector=${globalVector.toString()};return {create:function(memory,full,hash){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return create(memory,full,hash,codes[kind],root,globalVector);}};})()`;
 }
-module.exports={ENCODING,BLOCK,root,scanner,globalVector,createNode,createNative,nativeSource};
+module.exports={ENCODING,BLOCK,BACKENDS,validateBackend,bindNode,readerIdentity,root,scanner,globalVector,createNode,createNative,nativeSource};

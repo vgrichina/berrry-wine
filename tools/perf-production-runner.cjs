@@ -17,6 +17,8 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
+  const readerBlocks=require('./perf-full-state-blocks.cjs');
+  const readerBackend=readerBlocks.validateBackend(c.originalReaderBackend===undefined?'auto':c.originalReaderBackend);
   check(c.observerCost===undefined||typeof c.observerCost==='boolean','boolean observer cost diagnostics');
   check(c.compactProofs===undefined||typeof c.compactProofs==='boolean','boolean compact proof storage');
   check(c.recordScanThreads===undefined||(Number.isSafeInteger(c.recordScanThreads)&&c.recordScanThreads>=0&&c.recordScanThreads<=4),
@@ -70,9 +72,12 @@ function configure(args){
   fs.mkdirSync(dir);
   args.push('--snapshot-save='+c.startBatch+':'+path.join(dir,'start.wasnap')+','+c.endBatch+':'+path.join(dir,'end.wasnap'));
   if(continuation)args.push('--snapshot-save-exit');
-  let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec,lastTopBatch=null,quitReceipt=null;
+  let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec,lastTopBatch=null,quitReceipt=null,readerBinding;
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
+    check(!readerBinding,'runtime already attached');
+    readerBinding=readerBlocks.bindNode(memory,readerBackend);
+    write(path.join(dir,'reader-selection.json'),readerBinding.metadata);
     source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);actualMemory=memory;actualInputSpec=inputSpec;
     if(continuation){
       continuation.admit({segment:c.captureSegment,startBatch:c.startBatch,endBatch:c.endBatch,inputSpec,
@@ -91,6 +96,7 @@ function configure(args){
     load?.admitExecutable(exe,executableBytes);
     if(fileArg)check(fs.readFileSync(fileArg.slice(13),'utf8')===inputSpec,'loaded input differs from source');
     const inputIdentity={executionArgs,effectiveInput:inputSpec||null,executable:{path:path.resolve(exe),sha256:sha(executableBytes)},
+      originalReader:readerBinding.metadata,
       input:fileArg?{path:path.resolve(fileArg.slice(13)),sha256:sha(fs.readFileSync(fileArg.slice(13)))}:
         {value:executionArgs.find(a=>a.startsWith('--input='))?.slice(8)||null},
       regionMap:process.env.WINE_REGION_MAP||null,...(load?{earnedSnapshotLoad:c.snapshotLoad}:{})};
@@ -130,7 +136,8 @@ function configure(args){
       const patch=Buffer.concat(patches);
       if(patch.length)fs.writeFileSync(path.join(root,'source.patch'),patch,{flag:'wx'});
       write(path.join(root,'source-state.json'),{commit:c.commit,patch:patch.length?pin(root,path.join(root,'source.patch')):null,
-        files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
+        files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version,
+        originalReader:readerBinding.metadata});
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
       startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,captureSegment:!!continuation,
@@ -174,12 +181,16 @@ function configure(args){
     }
     // Same exact loop-top order in the original and separate recording.
     // No guest getter calls are introduced at the recording boundaries.
-    bridge.boundary(packet);recorder?.mark(1,batch);
+    try {bridge.boundary(packet);recorder?.mark(1,batch);
+    if(batch===c.startBatch)write(path.join(dir,'reader-authority.json'),readerBinding.authenticate());
     if(batch===c.endBatch){
+      check(equal(readerBinding.authenticate(),JSON.parse(fs.readFileSync(path.join(dir,'reader-authority.json')))),'actual reader authority drift');
       observation=bridge.finish();O.writeEvidence(path.join(dir,'evidence'),observation,{compact:c.compactProofs===true});
       if(recorder){recorder.finish();check(!recorder.report().error,recorder.report().error);}
       bridge.release();
+      readerBinding.close();
     }
+    } catch(error) {readerBinding?.close();throw error;}
   }
   function acknowledgeQuit({kind,batch,inputSpec}){
     check(c.quitBatch!==undefined&&kind==='scheduled-stop'&&batch===c.quitBatch&&batch===lastTopBatch&&
@@ -213,7 +224,7 @@ function configure(args){
     if(load)check(equal(JSON.parse(fs.readFileSync(path.join(root,'original/load-proof.json'))),
       JSON.parse(fs.readFileSync(path.join(root,'record/load-proof.json')))),'separate recording load proof differs');
     for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
-    const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm});
+    const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm,originalReader:readerBinding.metadata});
     if(['directdraw','d3dim','opengl'].includes(c.presentation)){
       write(path.join(root,'measurement-plan.json'),require('./perf-compressed-measurement.cjs').prepare(request,observation,c.memoryReader||null));
       return; // BOTH native engines qualify every measured sample on a quiet box.
@@ -272,7 +283,7 @@ async function runRecording(runner,args,prefix,timeoutMs){
   write(prefix+'.closure.json',{pid:child.pid,args,nodeArgs,...closure,streams,bytes,overflow,failure,killEscalated});
   check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
 }
-function makeRequest({root,c,observation,command,wasm}){
+function makeRequest({root,c,observation,command,wasm,originalReader}){
   // Initial memory/global state and one indivisible PATCH may exceed the
   // recorder's segment target. Use the maintained reader's bounded default.
   const maxSegmentBytes=require('./wasm-replay/gzip-reader.cjs').DEFAULT_MAX_SEGMENT_BYTES;
@@ -299,6 +310,10 @@ function makeRequest({root,c,observation,command,wasm}){
     evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'load-proof.json'))));
   }
   evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'closure.json'))));
+  evidence.originalReader=originalReader;
+  check(['original','record'].every(mode=>equal(originalReader,JSON.parse(fs.readFileSync(path.join(root,mode,'reader-authority.json'))))),
+    'independent reader authority differs');
+  evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'reader-authority.json'))));
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
   const request={schemaVersion:1,kind:c.presentation==='opengl'?'compressed-opengl-endpoint-request':c.presentation==='d3dim'?'compressed-d3dim-endpoint-request':c.presentation==='directdraw'?'compressed-directdraw-endpoint-request':'compressed-gdi-endpoint-request',recipeDirectory:root,
