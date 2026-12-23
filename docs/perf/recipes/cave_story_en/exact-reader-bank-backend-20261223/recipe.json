@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "recovery-recipe-not-perf-suite-entry",
+  "app": "cave_story_en",
+  "name": "exact-reader-bank-backend-20261223",
+  "evidenceRun": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223",
+  "status": "Backend published and full-state verified; complete representative cost does not support unchanged2400s ORIGINAL; no fullpair/entry",
+  "codeCommit": "909b871bc9f4794f1f051ed525017e51b77214a1",
+  "priorCaseRecipe": "docs/perf/recipes/cave_story_en/valid180-window-20261223/recipe.json",
+  "snapshot": {
+    "path": "scratch/runs/P1-cave-production-recording-20261223/verify/exact/S.wasnap",
+    "bytes": 2203251,
+    "sha256": "15a3286e72ae890f6afc92703b1bcab6bfd6dfe12ff663e60adb366321224d00",
+    "batch": 7272,
+    "edited": false,
+    "newBoot": false
+  },
+  "module": {
+    "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "canonicalCompilerReads": 188
+  },
+  "executable": {
+    "path": "test/binaries/candidates/cave-story-en/CaveStory/Doukutsu.exe",
+    "bytes": 1478656,
+    "sha256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218"
+  },
+  "mediaInventoryByReference": {
+    "path": "scratch/runs/P1-cave-after-origin-fix-20261223/media.json",
+    "bytes": 288571,
+    "sha256": "d73961408377a9963284aed89c1c428b5d5607e41519001948fe5f7874bb926d"
+  },
+  "mediaFiles": 442,
+  "actualCompilerReads": 188,
+  "compilerFactInputs": 165,
+  "currentRestoringManifest": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/actual-restoring-runtime-manifest.json",
+  "earnedLoadRecipe": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/actual-earned-load-recipe.json",
+  "savingRestoringProvenance": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/actual-saving-restoring-provenance.json",
+  "input": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/production-input.txt",
+  "fullWindow": {
+    "startBatch": 7272,
+    "endBatch": 7452,
+    "batches": 180,
+    "scheduledStopBatch": 7453,
+    "windowPolicy": "active-100-presentations-v1",
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000
+  },
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "backend": {
+    "configKey": "originalReaderBackend",
+    "selected": "node-bank",
+    "default": "auto",
+    "choices": [
+      "auto",
+      "simd",
+      "node-bank"
+    ],
+    "memoryBound": true,
+    "immutable": true,
+    "oneActualReader": true,
+    "noSerializedAuthority": true,
+    "unchangedFullCoverage": true
+  },
+  "validation": {
+    "physicalFULL": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/build-final-proof.json",
+    "focusedPublished": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/focused-result-published.json",
+    "testDiscovery": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/test-discovery.json",
+    "readyAudit": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/ready-state-audit.json",
+    "fullACR": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/verification/full/verdict.json",
+    "prefixACR": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/verification/prefix/verdict.json",
+    "actualDirectDrawLedger": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/preflight/eligibility/directdraw-ledger.json",
+    "qualifyingDirectDrawPresentations": 110,
+    "all25Chunks": true,
+    "fullMemoryBytes": 536870912,
+    "zerosIncluded": true,
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "hostParts": 21,
+    "rawMETARuntime": true,
+    "futureInputs": true,
+    "callbacksPreserved": true,
+    "fullSizeFactoryComparisonBanks": 8192,
+    "nativeReplaySourceUnchanged": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/native-replay-source-equivalence.json"
+  },
+  "singleDiagnostic": {
+    "startBatch": 7272,
+    "endBatch": 7282,
+    "stopBatch": 7453,
+    "nativeSeconds": 600,
+    "driverMilliseconds": 595000,
+    "config": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/cost-current-config.json",
+    "args": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/cost-current-args.json",
+    "audit": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/diagnostic-state-audit.json",
+    "cost": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/cost/cost-analysis.json",
+    "END": true,
+    "terminalComplete": true,
+    "names": 99,
+    "bytes": 59107,
+    "rows": 455,
+    "active100RefusalExpected": true,
+    "actualCLI": {
+      "pid": 548723,
+      "code": 1,
+      "signal": null
+    },
+    "retry": false
+  },
+  "admission": {
+    "supported": false,
+    "measuredPrefixReaderSeconds": 174.074552032,
+    "completeNativeScopeSeconds": 192.025,
+    "prefixGuestImportCrossings": 9023,
+    "fullGuestImportCrossings": 147886,
+    "ratio": 16.389892496952232,
+    "projectedFullReaderSeconds": 2853.063194259598,
+    "projectedCompleteScopeSeconds": 3147.2691067272526,
+    "assumption": "Complete first10-batch normal180 prefix, per maintained verifier guest-import workload. Complete native scope includes restore, observer, endpoint verification, terminal census and ordinary failed-window cleanup. Scaling the whole scope also scales fixed setup overhead. This assumes representative remaining work; not an actual full capture, guaranteed bound or quiet CPU/game-speed measurement. Independent recorder overhead remains unmeasured and its unchanged bound remains authoritative.",
+    "phasesNotAdditive": true,
+    "partialTimingUsed": false,
+    "missingCostGuessed": false,
+    "measuredFullCaptureDuration": null,
+    "proofOfImpossibility": false,
+    "blocker": "Complete representative reader projection2853.063s and whole-scope projection3147.269s exceed unchanged ORIGINAL2400s; no full attempt supported."
+  },
+  "fullOriginalAttempted": false,
+  "independentRecordAttempted": false,
+  "measurementPlan": false,
+  "qualifiedSuiteEntry": false,
+  "fullP1Release": false,
+  "finalCPUOrSpeedupClaim": false,
+  "finalProvenance": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/final-provenance.json",
+  "result": "scratch/runs/P2-cave-exact-reader-bank-backend-20261223/result.json",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
