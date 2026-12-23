@@ -1,0 +1,227 @@
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/authenticate.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/authenticate.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/authenticate.cjs
+@@ -0,0 +1,29 @@
++'use strict';
++const fs=require('node:fs'),cp=require('node:child_process'),crypto=require('node:crypto'),assert=require('node:assert/strict'),path=require('node:path');
++const root=process.cwd(),d=__dirname,old=root+'/scratch/runs/P1-lf2-logical-cadence-profile-20261223',physical=fs.readFileSync.bind(fs);
++const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),save=(n,v)=>fs.writeFileSync(d+'/'+n+'.json',JSON.stringify(v,null,2)+'\n'),load=(r,n)=>JSON.parse(physical(r+'/'+n+'.json'));
++const git=(...a)=>cp.execFileSync('git',a,{maxBuffer:128*1024**2,stdio:['ignore','pipe','pipe']});
++const base=git('rev-parse','HEAD').toString().trim();assert.equal(base,git('rev-parse','origin/main').toString().trim());assert.equal(git('branch','--show-current').toString().trim(),'main');
++const prior=load(old,'source-config'),changed=git('diff','--name-only',prior.base,base).toString().trim().split('\n').filter(Boolean),entries=prior.entries.map(e=>({...e}));
++const selected=f=>f==='host.js'||/^package(?:-lock)?\.json$/.test(f)||f.startsWith('fonts/')||/^(src|lib|tools|test)\//.test(f)&&!f.startsWith('test/binaries/')&&/\.(js|cjs|json|wat|watx)$/.test(f);
++for(const file of changed.filter(selected)){const at=entries.findIndex(e=>e.file===file);let b;try{b=git('show',base+':'+file);}catch{if(at>=0)entries.splice(at,1);continue;}const e={file,oid:git('rev-parse',base+':'+file).toString().trim(),bytes:b.length,sha256:sha(b)};if(at>=0)entries[at]=e;else entries.push(e);}
++const foreign=git('diff','--name-only').toString().trim().split('\n').filter(Boolean);if(!fs.existsSync(d+'/checkout-before.json')){save('checkout-before',{base,startedAt:new Date().toISOString(),foreign:foreign.map(file=>({file,sha256:sha(physical(root+'/'+file))})),preparation:prior.base,changedPublished:changed});fs.writeFileSync(d+'/foreign-before.binary.patch',git('diff','--binary','--',...foreign));}
++const donor=root+'/scratch/runs/P1-diablo-published-queue-gameplay-20261222',canonical=load(donor,'module'),census=load(donor,'actual-compiler-census'),facts=load(donor,'current.watx-facts'),donorConfig=load(donor,'source-config');
++const reads=physical(donor+'/source-audit.jsonl','utf8').trim().split('\n').map(l=>JSON.parse(l)).filter(r=>r.pid===census.actualCompilerPid&&r.event==='read');assert.equal(reads.length,188);
++for(const r of reads){const b=git('show',base+':'+r.file);assert.equal(b.length,r.bytes,r.file);assert.equal(sha(b),r.sha256,r.file);}
++const compiler=e=>e.file.startsWith('src/')||e.file.startsWith('tools/watx-src/')||e.file==='tools/build-compile-wat.js',map=new Map(entries.map(e=>[e.file,e]));
++assert.deepEqual(entries.filter(compiler).map(e=>[e.file,e.oid,e.bytes]),donorConfig.entries.filter(compiler).map(e=>[e.file,e.oid,e.bytes]));for(const [f,h]of Object.entries(facts.inputs))assert.equal(map.get('src/'+f)?.sha256,h);
++const receipt=load(donor+'/compile-native','receipt');assert.equal(receipt.exit,0);assert.equal(receipt.signal,null);assert.equal(receipt.leaked,false);assert.equal(sha(physical(canonical.path)),canonical.sha256);assert.equal(physical(canonical.path).length,canonical.bytes);assert.equal(process.execPath,canonical.compilerNode.path);assert.equal(process.version,canonical.compilerNode.version);assert.equal(sha(physical(process.execPath)),canonical.compilerNode.sha256);
++save('compiler-equivalence',{pass:true,base,actualReads:188,distinctInputs:new Set(reads.map(r=>r.file)).size,factsInputs:Object.keys(facts.inputs).length,sourceCompilerInventoryEqual:true,module:{...canonical,reusedByReference:true},compileReceipt:receipt,freshCompile:false});
++save('source-config',{...prior,root,base,entries,audit:d+'/source-audit.jsonl'});assert.equal(sha(physical(root+'/tools/h3-scoped-git-source.cjs')),map.get('tools/h3-scoped-git-source.cjs').sha256);
++const inv=load(old,'browser-inventory');inv.commit=base;
++for(const e of inv.files){if(changed.includes(e.path)){const b=git('show',base+':'+e.path);e.bytes=b.length;e.sha256=sha(b);}}
++const prefix='test/binaries/candidates/little-fighter-2-installer/installed/',manifest=JSON.parse(physical(root+'/'+prefix+'.wine-assembly-browser.json'));assert.equal(manifest.files.length,517);
++const media=[...manifest.files.map(e=>prefix+e.url),prefix+'.wine-assembly-browser.json'].map(file=>{const b=physical(root+'/'+file),st=fs.lstatSync(root+'/'+file);assert(st.isFile()&&!st.isSymbolicLink());return {path:file,bytes:b.length,sha256:sha(b),dev:st.dev,inode:st.ino,nlink:st.nlink};});
++assert.equal(new Set(media.map(e=>e.path)).size,518);const original=load(root+'/scratch/runs/P1-lf2-stock-gameplay-20261223','media');assert.deepEqual(media,original.files,'all original stock payload/metadata bytes and inode/link identities');save('original-stock-equivalence',{pass:true,at:new Date().toISOString(),reference:'scratch/runs/P1-lf2-stock-gameplay-20261223/media.json',referenceSHA256:sha(physical(root+'/scratch/runs/P1-lf2-stock-gameplay-20261223/media.json')),payload:517,withMetadata:518,allByteAndInodeLinkIdentitiesEqual:true});const exe=media.find(e=>e.path===prefix+'lf2.exe'),idx=media.find(e=>e.path===prefix+'data/data.txt');assert.equal(exe.sha256,'41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251');assert.equal(idx.bytes,3445);assert.equal(idx.sha256,'e8775f08ba8b98e521ee2482ef187f4f73c6fcf602e560037d678107ffa53a70');
++if(fs.existsSync(d+'/media.json'))assert.deepEqual(media,load(d,'media').files,'media changed');else save('media',{at:new Date().toISOString(),files:media,payload:517,withMetadata:518,installedBytesOnly:true,firstGuestStepNotStarted:true});
++inv.media=media;const shared=load(old,'browser-inventory').media.filter(e=>!e.path.includes('/little-fighter-2-installer/'));for(const e of shared){const b=physical(root+'/'+e.path);assert.equal(b.length,e.bytes);assert.equal(sha(b),e.sha256);}inv.media.push(...shared);assert.equal(sha(physical(root+'/'+(inv.module.file||inv.module.path))),inv.module.sha256);assert.equal(inv.module.sha256,canonical.sha256);save('browser-inventory',inv);
++const pp=load(old,'runtime-inputs'),chrome={path:pp.chrome.path,sha256:sha(physical(pp.chrome.path))};assert.equal(chrome.sha256,pp.chrome.sha256);save('runtime-inputs',{base,node:canonical.compilerNode,chrome,display:process.env.DISPLAY||null});
++const helperRows=load(old,'published-helper-closure').closure.map(r=>{const b=git('show',base+':'+r.file);assert.equal(sha(physical(root+'/'+r.file)),sha(b));return {file:r.file,bytes:b.length,sha256:sha(b)};});save('published-helper-closure',{pass:true,base,closure:helperRows});
++const receiver=load(old,'receiver-reference');assert.equal(sha(physical(receiver.path)),receiver.sha256);assert.equal(sha(git('show',base+':tools/launcher-signal-audit.c')),receiver.sourceSHA256);save('receiver-reference',receiver);
++save('preparation',{pass:true,base,prior:prior.base,changedPublished:changed,sourceEntries:entries.length,compilerReads:188,payload:517,mediaMetadata:518,moduleByReference:canonical.path,originalRuns:0,childSpawns:0,broadInventoryRepeated:false});console.log(JSON.stringify({pass:true,base,changed:changed.length,compilerReads:188,media:media.length}));
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/preload.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/preload.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/preload.cjs
+@@ -0,0 +1,1 @@
++'use strict';const fs=require('fs'),crypto=require('crypto'),assert=require('assert/strict');const p=process.cwd()+'/tools/h3-scoped-git-source.cjs';assert.equal(crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'),'957ed68422a14f8b9b73657ec27178a898ac1d90db57cd904c290d188e717685');require(p).install(JSON.parse(fs.readFileSync(__dirname+'/source-config.json')));
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/common.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/common.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/common.cjs
+@@ -0,0 +1,15 @@
++'use strict';
++const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
++const root=process.cwd(),task=__dirname,node='/home/user/.nvm/versions/node/v24.18.1/bin/node';
++const read=f=>JSON.parse(fs.readFileSync(f));
++const put=(f,v)=>{const t=f+'.pending-'+process.pid;const fd=fs.openSync(t,'wx');try{fs.writeFileSync(fd,JSON.stringify(v,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}assert(!fs.existsSync(f));fs.renameSync(t,f);};
++const pause=ms=>new Promise(r=>setTimeout(r,ms));
++function identity(pid){try{const s=fs.readFileSync('/proc/'+pid+'/stat','utf8'),f=s.slice(s.lastIndexOf(')')+2).split(' ');return {pid:Number(pid),parent:Number(f[1]),pgid:Number(f[2]),state:f[0],start:f[19],uid:fs.statSync('/proc/'+pid).uid};}catch(e){if(['ENOENT','ESRCH'].includes(e.code))return null;throw e;}}
++function same(r){const a=identity(r.pid);return a&&a.start===r.start&&a.uid===r.uid;}
++function signal(r,sig){assert.equal(r.uid,process.getuid());assert(r.pid>1&&r.pid!==process.pid);if(!same(r))return false;process.kill(r.pid,sig);return true;}
++async function until(fn,ms=10000){const end=Date.now()+ms;do{const v=fn();if(v)return v;await pause(20);}while(Date.now()<end);throw Error('finite readiness/closure deadline');}
++function bound(parent,args,command=node){assert(parent>1);return {command:'/usr/bin/setpriv',args:['--pdeathsig','KILL','--','/bin/sh','-c','[ "$PPID" = "$1" ] || exit 125; shift; exec "$@"','cave-bank-owned-parent',String(parent),command,...args]};}
++const locks=['/tmp/wine-heavy-runtime.lock',...[1,2,3].map(n=>'/tmp/wine-emu-slot-'+n+'.lock')];
++function leases(){const fds=[];try{for(const lock of locks){const fd=fs.openSync(lock,'a');fds.push(fd);const r=cp.spawnSync('flock',['-n','-E','75','3'],{stdio:['ignore','ignore','pipe',fd],timeout:2000});assert.equal(r.status,0,'lease unavailable '+lock);}return fds;}catch(e){for(const fd of fds)fs.closeSync(fd);throw e;}}
++function preflight(seconds){const guardian=identity(613295);assert(guardian&&guardian.start==='187145338'&&guardian.uid===process.getuid(),'current guardian identity');const gd=root+'/scratch/runs/coordinator-fleet-memory-20261223-1705';assert(!fs.existsSync(gd+'/result.json'),'guardian already terminal');const ready=read(gd+'/ready.json'),expires=Date.parse(ready.startedAt)+ready.durationMs;assert(Date.now()+(seconds+30)*1000<expires,'guardian must outlast complete bound');const rows=read(gd+'/rows.json');assert.equal(rows.length,1);assert.equal(rows[0].child,694306);assert(same({pid:694306,start:rows[0].childStart,uid:process.getuid()}));assert(same({pid:694296,start:rows[0].launcherStart,uid:process.getuid()}));const test=cp.spawnSync(node,[gd+'/watch.cjs','--self-test'],{encoding:'utf8',timeout:3000});assert.equal(test.status,0,test.stderr);const ram=Number(fs.readFileSync('/proc/meminfo','utf8').match(/^MemAvailable:\s+(\d+)/m)[1])*1024,s=fs.statfsSync('/home'),disk=s.bavail*s.bsize;assert(ram>=2500000000&&disk>=6000000000,JSON.stringify({ram,disk}));const all=require(root+'/tools/native-proc.cjs').processes();const argv=all.flatMap(r=>{try{return [{...r,args:fs.readFileSync('/proc/'+r.pid+'/cmdline','utf8').split('\0')}];}catch{return [];}});assert(argv.some(r=>r.args.some(a=>a.endsWith('ops/work-watchdog.js'))),'disk watchdog absent');assert(!argv.some(r=>r.args.some(a=>a===root+'/test/run.js'||a==='test/run.js')),'foreign CLI');assert(!process.env.NODE_OPTIONS);return {at:new Date().toISOString(),guardian,expires:new Date(expires).toISOString(),rows,guardianSelftest:JSON.parse(test.stdout),ram,disk,seconds};}
++module.exports={fs,path,cp,assert,root,task,node,read,put,pause,identity,same,signal,until,bound,leases,locks,preflight};
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/watch.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/watch.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/watch.cjs
+@@ -0,0 +1,24 @@
++'use strict';
++// Independent, detached, finite cleanup. Never signal by process name or a
++// bare recycled PID. Discovery is explicitly sampled, not a fork journal.
++const C=require('./common.cjs'),{fs,read,put,identity,same,signal,pause,task,root}=C;
++const dir=process.argv[2],deadline=Number(process.argv[3]),known=new Map();let trigger=null,minimumRAM=Infinity,minimumDisk=Infinity,samples=0,maximumOutput=0,maximumRSS=0;
++const sent=[];const remember=r=>{if(r&&r.uid===process.getuid()){try{r.argv=fs.readFileSync('/proc/'+r.pid+'/cmdline','utf8').split('\0').filter(Boolean);r.exe=fs.readlinkSync('/proc/'+r.pid+'/exe');}catch{}known.set(r.pid,r);}};
++(async()=>{put(dir+'/watch-ready.json',{identity:identity(process.pid),deadline,independent:true});
++while(Date.now()<deadline){
++ const records=['owner','stage','cli'].flatMap(n=>fs.existsSync(dir+'/'+n+'-identity.json')?[{role:n,...read(dir+'/'+n+'-identity.json')}]:[]);for(const r of records)remember(r);
++ const rows=require(root+'/tools/native-proc.cjs').processes();let more=true;while(more){more=false;for(const r of rows)if(known.has(r.ppid)&&same(known.get(r.ppid))&&!known.has(r.pid)){remember(identity(r.pid));more=true;}}
++ const ram=Number(fs.readFileSync('/proc/meminfo','utf8').match(/^MemAvailable:\s+(\d+)/m)[1])*1024,s=fs.statfsSync('/home'),disk=s.bavail*s.bsize;minimumRAM=Math.min(minimumRAM,ram);minimumDisk=Math.min(minimumDisk,disk);samples++;
++ const tmp=read(dir+'/tmp.json').path,output=require(root+'/tools/allocated-output.cjs').allocatedOutputBytes([task,tmp]);let rss=0;for(const r of known.values())if(same(r))try{rss+=Number(fs.readFileSync('/proc/'+r.pid+'/status','utf8').match(/^VmRSS:\s+(\d+)/m)?.[1]||0)*1024;}catch{}maximumRSS=Math.max(maximumRSS,rss);maximumOutput=Math.max(maximumOutput,output);
++ if(!trigger&&(ram<2500000000||disk<6000000000||rss>3758096384||output>536870912))trigger={kind:'resource-floor-or-cap',ram,disk,rss,output,at:Date.now()};
++ // A leaf exit (including a deliberate policy refusal) is joined by its
++ // still-live bounded driver. Do not kill the joining owners in that gap.
++ const unexpected=records.some(r=>r.role!=='cli'&&!same(r)&&!fs.existsSync(dir+'/'+(r.role==='owner'?'native-joined.json':'cli-joined.json')));
++ if(!trigger&&unexpected&&!fs.existsSync(dir+'/scope-complete.json'))trigger={kind:'owned-stage-or-owner-disappeared',at:Date.now()};
++ if(fs.existsSync(dir+'/scope-complete.json')&&[...known.values()].every(r=>!same(r)))break;
++ if(trigger)for(const r of [...known.values()].reverse())if(same(r)){const sig=Date.now()-trigger.at<1000?'SIGTERM':'SIGKILL';sent.push({target:r,signal:sig,sent:signal(r,sig),at:Date.now()});}
++ await pause(10);
++}
++if(Date.now()>=deadline){trigger??={kind:'independent-finite-deadline',at:Date.now()};for(const r of [...known.values()].reverse())if(same(r))sent.push({target:r,signal:'SIGKILL',sent:signal(r,'SIGKILL'),at:Date.now()});await pause(200);}
++const remaining=[...known.values()].filter(same);put(dir+'/watch-terminal.json',{pass:remaining.length===0,deadline,trigger,samples,minimumRAM,minimumDisk,maximumRSS,maximumOutput,known:[...known.values()],remaining,sent,allKnownPhysicallyAbsent:remaining.length===0,sampledDiscoveryOnly:true});process.exitCode=remaining.length?1:0;
++})().catch(e=>{put(dir+'/watch-error.json',{error:e.stack});process.exitCode=1;});
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/launch.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/launch.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/launch.cjs
+@@ -0,0 +1,31 @@
++'use strict';
++const C=require('./common.cjs'),{fs,cp,assert,root,task,node,read,put,identity,same,signal,until,pause,preflight}=C;
++const mode=process.argv[2],dir=task+'/'+mode;let pending;
++(async()=>{
++ const cost=false,nativeSeconds=Math.floor((Date.parse(read(task+'/development-phase.json').deadline)-Date.now())/1000),childTimeoutMs=nativeSeconds*1000-5000; assert(nativeSeconds>10);
++ fs.mkdirSync(dir);if(cost)fs.mkdirSync(dir+'/capture');put(dir+'/preflight.json',preflight(nativeSeconds+30));put(dir+'/bounds.json',{nativeSeconds,childTimeoutMs});
++ if(mode.startsWith('eof-http')){const net=require('node:net');const server=net.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));put(dir+'/http-port.json',{port,fixtureOnly:true});}
++ const tmp=fs.mkdtempSync('/tmp/lf2observer-');fs.chmodSync(tmp,0o700);assert.notEqual(fs.statfsSync(tmp).type,0x01021994);const st=fs.statSync(tmp);put(dir+'/tmp.json',{path:tmp,dev:st.dev,ino:st.ino});
++ const deadline=Date.now()+(nativeSeconds+45)*1000;
++ const wlog=fs.openSync(dir+'/watch.log','wx');const watch=cp.spawn(node,[task+'/watch.cjs',dir,String(deadline)],{detached:true,stdio:['ignore',wlog,wlog],env:{...process.env,NODE_OPTIONS:''}});fs.closeSync(wlog);const wjoin=new Promise(r=>watch.once('close',(code,signal)=>r({pid:watch.pid,code,signal})));await until(()=>fs.existsSync(dir+'/watch-ready.json'));
++ const N=require(root+'/tools/native-supervise.cjs');const now=Date.now()/1000;
++ pending=N.supervise(dir+'/independent-native',[node,task+'/scope.cjs',mode,'owner'],{deadline:now+nativeSeconds+25,cleanup_deadline:now+nativeSeconds+35,grace:2,pollMs:25,stdio:'inherit',env:{...process.env,NODE_OPTIONS:''},cwd:root,disk:{path:'/home',minFreeBytes:6000000000,pollMs:250}});
++ if(false&&!cost&&mode!=='normal'&&!mode.startsWith('complete')&&mode!=='audit'&&!mode.startsWith('refusal-')){
++  const ready=await until(()=>fs.existsSync(dir+'/ready.json')&&read(dir+'/ready.json'),35000);
++  const targets=mode.startsWith('owner-death')?[ready.owner]:mode.startsWith('both-death')?[ready.owner,ready.stage]:[ready.stage];
++  // Authored injection is retained separately from unobservable historical LF2 signals.
++  const actions=targets.map(target=>({target,signal:'SIGKILL',sent:signal(target,'SIGKILL')}));put(dir+'/authored-death.json',{actions,at:Date.now()});
++ }
++ const native=await pending;put(dir+'/outer-native-joined.json',native);put(dir+'/scope-complete.json',{at:Date.now()});
++ const joined=await wjoin;put(dir+'/watch-joined.json',joined);assert.equal(joined.code,0);assert.equal(joined.signal,null);
++ const wt=read(dir+'/watch-terminal.json');for(const r of wt.known)assert(!same(r),'known PID remains');
++ // Close only this exact disk-backed TMP inode after descriptor and PID checks.
++ const open=[];for(const r of require(root+'/tools/native-proc.cjs').processes())try{for(const f of fs.readdirSync('/proc/'+r.pid+'/fd'))try{const p=fs.readlinkSync('/proc/'+r.pid+'/fd/'+f);if(p===tmp||p.startsWith(tmp+'/'))open.push({pid:r.pid,fd:f,path:p});}catch{}}catch{}
++ assert.deepEqual(open,[]);const after=fs.lstatSync(tmp);assert.equal(after.dev,st.dev);assert.equal(after.ino,st.ino);const remaining=fs.readdirSync(tmp);put(dir+'/tmp-retained-census.json',{remaining,expectedDeathCanLeaveDesktop:!cost&&mode!=='normal'});fs.rmSync(tmp,{recursive:true});
++ const fds=C.leases();for(const fd of fds)fs.closeSync(fd);
++ put(dir+'/physical-closure.json',{known:wt.known,allKnownAbsent:true,tmp,openDescriptors:open,tmpRemoved:true,allFourLeasesFree:true,joins:{native:true,watch:joined},missingInnerJoins:!fs.existsSync(dir+'/cli-joined.json')?'UNKNOWN expected in authored death':null});
++ if(mode.startsWith('refusal-')){const c=read(dir+'/cli-joined.json');assert.equal(c.pass,false);assert.equal(c.close.code,2);assert.equal(c.close.signal,null);assert(c.pipes.every(p=>p.eof&&p.gzipFinished&&p.fsynced));assert.equal(read(dir+'/native-joined.json').terminated,null);assert.equal(read(dir+'/watch-terminal.json').trigger,null);}
++ else if((mode.startsWith('focused')||(mode.startsWith('full')||(mode.startsWith('verify')||(mode.startsWith('preflight')||(mode.startsWith('audit')||(mode==='normal'||mode==='resource512'))))))||mode.startsWith('complete')){assert.equal(native.exit,0);assert.equal(read(dir+'/cli-joined.json').pass,true);assert.equal(read(dir+'/native-joined.json').leaked,false);}
++ else if(!cost){assert.equal(native.leaked,false);assert(!fs.existsSync(dir+'/cli-joined.json'),'dead stage cannot produce CLI join');}
++ console.log(JSON.stringify({mode,nativeExit:native.exit,nativeSignal:native.signal,known:wt.known.length,watchJoin:joined,closed:true}));
++})().catch(async e=>{if(pending){const n=await pending;if(!fs.existsSync(dir+'/outer-native-joined.json'))put(dir+'/outer-native-joined.json',n);if(!fs.existsSync(dir+'/scope-complete.json'))put(dir+'/scope-complete.json',{at:Date.now(),failed:true});}put(dir+'/launch-error.json',{error:e.stack});console.error(e.stack);process.exitCode=1;});
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/scope.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/scope.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/scope.cjs
+@@ -0,0 +1,33 @@
++'use strict';
++const C=require('./common.cjs'),{fs,cp,assert,root,task,node,read,put,pause,identity,until,bound,leases}=C;
++const mode=process.argv[2],role=process.argv[3],dir=task+'/'+mode;
++const stamp=n=>put(dir+'/'+n+'-identity.json',identity(process.pid));
++const options={cwd:root,env:{...process.env,NODE_OPTIONS:mode.startsWith('full')?'':'--require='+task+(fs.existsSync(task+'/source-config.json')?'/preload.cjs':'/fixture-preload.cjs'),TMPDIR:read(dir+'/tmp.json').path,TMP:read(dir+'/tmp.json').path,TEMP:read(dir+'/tmp.json').path}};
++(async()=>{
++ if(role==='owner'){
++  const fds=leases();stamp('owner');put(dir+'/leases.json',{paths:C.locks,fds,weightedSlots:1,exclusiveAllSlots:true});
++  const cmd=bound(process.pid,[__filename,mode,'stage']);const now=Date.now()/1000,limit=read(dir+'/bounds.json').nativeSeconds;
++  try {const N=require(root+'/tools/native-supervise.cjs');const r=await N.supervise(dir+'/inner-native',[cmd.command,...cmd.args],{deadline:now+limit,cleanup_deadline:now+limit+20,grace:2,pollMs:25,stdio:['inherit','inherit','inherit',...fds],...options,disk:{path:'/home',minFreeBytes:6000000000,pollMs:250}});put(dir+'/native-joined.json',r);process.exitCode=N.exitStatus(r);}finally{for(const fd of fds)fs.closeSync(fd);}return;
++ }
++ if(role==='stage'){
++  stamp('stage');if(!mode.startsWith('focused')&&!mode.startsWith('full'))require(fs.existsSync(task+'/source-config.json')?'./preload.cjs':'./fixture-preload.cjs');
++  const args=mode==='resource512'?[task+'/resource512.cjs']:mode==='audit-ready'?[task+'/audit-ready.cjs']:mode.startsWith('preflight')?[task+'/preflight.cjs']:mode.startsWith('full')?[task+'/full.cjs']:mode.startsWith('focused')?[task+'/focused.cjs',mode]:mode.startsWith('audit')?[task+'/audit-cost.cjs']:mode.startsWith('verify')?[task+'/verify.cjs']:[root+'/test/run.js',...read(task+'/cost-current-args.json')];
++  const cmd=bound(process.pid,args);const inherited=C.locks.map((_,i)=>i+3);
++  const D=require(root+'/tools/bounded-control-driver.cjs');const opts={...cmd,directory:dir+'/cli-logs',timeoutMs:read(dir+'/bounds.json').childTimeoutMs,ackTimeoutMs:30000,graceMs:2000,maxReplyBytes:8388608,maxLogBytes:8388608,spawnOptions:{...options,stdio:['pipe','pipe','pipe',...inherited]}};
++  put(dir+'/command.json',{...opts,spawnOptions:{cwd:root,env:{NODE_OPTIONS:options.env.NODE_OPTIONS,TMPDIR:options.env.TMPDIR},stdio:opts.spawnOptions.stdio}});
++  const report=(mode.startsWith('focused')||(mode.startsWith('full')||(mode.startsWith('verify')||(mode.startsWith('preflight')||(mode.startsWith('audit')||(mode==='cost'||mode==='resource512'))))))||mode.startsWith('refusal-')?await D.runControlled({...opts,naturalExit:true},({child})=>{put(dir+'/cli-identity.json',identity(child.pid));return new Promise(r=>child.once('close',r));}):await D.runControlled(opts,async({send,child,output,signal})=>{
++   put(dir+'/cli-identity.json',identity(child.pid));
++   await until(()=>output().includes('[snapshot] loaded '),30000);assert(!signal.aborted);
++   const ping=await send({action:'ping'});assert.equal(ping.batch,5175);assert.equal(ping.frozen,true);
++   if(mode.startsWith('eof')){child.stdin.end();await pause(300);assert(identity(child.pid));put(dir+'/legacy-eof.json',{stillAlive:true,cli:identity(child.pid),parent:identity(process.pid),batch:ping.batch,httpKeepsSupportedControlModeLive:mode.startsWith('eof-http')});}
++   put(dir+'/ready.json',{mode,owner:read(dir+'/owner-identity.json'),stage:identity(process.pid),cli:identity(child.pid),ping});
++   if(mode==='normal'||mode.startsWith('complete'))return {ordinaryQuit:true};
++   return new Promise(()=>{});
++  });
++  if(mode==='refusal-delayed'){
++   const pending=dir+'/cli-joined.json.pending-'+process.pid,fd=fs.openSync(pending,'wx');fs.writeFileSync(fd,JSON.stringify(report,null,2)+'\n');fs.fsyncSync(fd);fs.closeSync(fd);
++   const before=Date.now();assert(!identity(report.close.pid));await pause(1000);assert(identity(process.pid));assert(identity(process.ppid));fs.renameSync(pending,dir+'/cli-joined.json');put(dir+'/delayed-publication.json',{delayMs:Date.now()-before,leafAlreadyAbsent:true,ownerAndStageSurvived:true,actualReportWasFsyncedBeforeDelay:true});
++  }else put(dir+'/cli-joined.json',report);process.exitCode=report.pass?0:1;return;
++ }
++ throw Error('unknown role');
++})().catch(e=>{put(dir+'/'+role+'-error.json',{error:e.stack});console.error(e.stack);process.exitCode=1;});
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/focused.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/focused.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/focused.cjs
+@@ -0,0 +1,40 @@
++'use strict';
++// Original snippets execute only in a synthetic fixture; no original game run.
++require('./preload.cjs');
++const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path');
++const {createHostImports}=require(process.cwd()+'/lib/host-imports');
++const {GuestThreadHost}=require(process.cwd()+'/lib/guest-thread-host');
++const d=__dirname,cfg=JSON.parse(fs.readFileSync(d+'/compiler-equivalence.json'));
++(async()=>{
++ const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
++ const ctx={exports:null,getMemory:()=>memory.buffer,guestNowMs:()=>1000};
++ const {host}=createHostImports(ctx);host.memory=memory;host.log=()=>{};host.log_i32=()=>{};
++ const module=await WebAssembly.compile(fs.readFileSync(cfg.module.path));const instance=await WebAssembly.instantiate(module,{host});ctx.exports=instance.exports;
++ const guest=new GuestThreadHost({memory,module,hostImports:host,sigs:require(process.cwd()+'/lib/host-import-sigs.generated.json').sigs,workerUrl:path.resolve('lib/guest-worker.js'),clockIntervalMs:0,tickMs:()=>1000});
++ const context=vm.createContext({console});vm.runInContext(fs.readFileSync('host.js','utf8'),context);const P=vm.runInContext('WineAssembly.prototype',context),owner={instance,guestWorker:guest};
++ const mode=process.argv[2]||'focused-matrix',fd=fs.openSync(d+'/'+mode+'-steps.jsonl','wx'),rows=[];
++ const call=(n,...a)=>guest.callExport(n,...a),get=n=>call(n);
++ const trace=async(label,step)=>{const r={label,step,...await guest.readExports(['get_eip','get_esp','get_yield_reason','get_yield_flag','get_last_run_halt','get_last_run_blocks','get_blocks_now','get_logical_frame_count','get_dbg_tier_guard','get_block_chain','get_uop','get_logical_frame_pace','get_sleep_yielded'])};r.timer=(await call('guest_read32',0x448004))>>>0;fs.writeSync(fd,JSON.stringify(r)+'\n');fs.fsyncSync(fd);return r;};
++ async function setup(eip,writes){for(const [a,v]of writes)await call('guest_write32',a,v);await call('set_esi',1);await call('set_edi',0);await call('set_esp',stack+4080);await call('set_eip',eip);await call('clear_yield');await call('set_handler_set_eip',0);}
++ async function until(label,stops){await trace(label,-1);for(let n=0;n<16;n++){await call('run',1);const r=await trace(label,n);if(stops.includes(r.get_eip))return r;assert.equal(r.get_yield_reason,0,label+' unexpected yield');}throw Error(label+' bounded step limit');}
++ let stack;
++ try{
++  await guest.start();await guest.loadPe(fs.readFileSync('test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe'),'lf2.exe');stack=(await call('guest_alloc',4096))>>>0;assert(stack);await call('set_present_cap',0);
++  for(const [chain,uop]of [[0,0],[1,0],[0,1],[1,1]]){
++   await call('set_block_chain',chain);await call('set_uop',uop);await P._setLogicalFrame.call(owner,0x4239a1,0);
++   for(const [age,pause,oneStep,timer,expected,delta]of [[0,0,0,9,10,1],[99,0,0,59938,59939,1],[99,0,0,59939,0,1],[100,0,0,19,19,0],[101,0,0,19,19,0],[350,0,0,19,19,0],[0,1,0,29,29,0],[0,1,1,39,40,1],[-1,0,0,-1,0,1],[0,0,0,0x7fffffff,0x80000000,1]]){
++    const label=JSON.stringify({chain,uop,age,pause,oneStep,timer});await setup(0x423987,[[0x448020,age],[0x448038,pause],[0x44803c,oneStep],[0x448004,timer]]);const before=(await get('get_logical_frame_count'))>>>0;
++    const r=await until(label,[0x42405b,0x4239c5]);assert.equal((r.get_logical_frame_count-before)>>>0,delta,label);assert.equal(r.timer,expected>>>0,label);assert.equal(r.get_eip,age>100?0x4239c5:0x42405b,label);assert.equal(r.get_dbg_tier_guard,0);assert.equal(r.get_block_chain,chain);assert.equal(r.get_uop,uop);assert.equal(r.get_logical_frame_pace,0);assert.equal(r.get_sleep_yielded,0);assert.equal(await P._readLogicalFrameCount.call(owner),r.get_logical_frame_count);assert.equal(instance.exports.get_logical_frame_count(),0,'page instance is not owning counter');rows.push({kind:'terminal',chain,uop,age,pause,oneStep,timer,expected,delta,final:r});
++   }
++   for(const [pause,menu,screen,stop,finalPause,oneStep]of [[1,0,0,0x420368,1,0],[1,1,0,0x4203dc,1,0],[1,0,1,0x4203dc,1,0],[0,0,0,0x4203dc,0,0],[2,0,0,0x4203e2,1,1]]){
++    const label=JSON.stringify({chain,uop,kind:'pause-gate',pause,menu,screen});await setup(0x420327,[[0x448038,pause],[0x448028,menu],[0x445994,screen]]);const before=await get('get_logical_frame_count');const r=await until(label,[stop]);assert.equal(r.get_logical_frame_count,before);assert.equal(await call('guest_read32',0x448038),finalPause);assert.equal(await call('guest_read32',0x44803c),oneStep);rows.push({kind:'pause-gate',chain,uop,pause,menu,screen,stop,finalPause,oneStep,final:r});
++   }
++   for(const screen of [0,1,28,128]){await setup(0x4208b3,[[0x445994,screen]]);const before=await get('get_logical_frame_count');const r=await until('menu-gate '+screen,[0x4208c1,0x424086]);assert.equal(r.get_eip,screen?0x424086:0x4208c1);assert.equal(r.get_logical_frame_count,before);rows.push({kind:'menu-gate',chain,uop,screen,final:r});}
++   await P._setLogicalFrame.call(owner,0,0);await setup(0x423987,[[0x448020,0],[0x448038,0],[0x44803c,0],[0x448004,9]]);const before=await get('get_logical_frame_count');const r=await until('marker-off '+chain+uop,[0x42405b]);assert.equal(r.get_logical_frame_count,before);assert.equal(r.timer,10);rows.push({kind:'marker-off',chain,uop,final:r});
++  }
++  for(const marker of [0x4239bc,0x4239bf]){await P._setLogicalFrame.call(owner,marker,0);for(const age of [0,99,100,101]){await setup(0x423987,[[0x448020,age],[0x448038,0],[0x44803c,0],[0x448004,9]]);const before=await get('get_logical_frame_count');const r=await until('candidate '+marker.toString(16)+' age '+age,[0x42405b,0x4239c5]);const delta=(r.get_logical_frame_count-before)>>>0;assert.equal(delta,marker===0x4239bc&&age>=100?0:1);rows.push({kind:'rejected-candidate',marker,age,delta,final:r});}}
++  await P._setLogicalFrame.call(owner,0x4239a1,0);
++  for(const loading of [0,2]){await setup(0x4210a1,[[0x44598c,loading]]);const before=await get('get_logical_frame_count');const r=await until('load-subpath '+loading,[0x4210b6,0x4210c4]);assert.equal(r.get_eip,loading===2?0x4210c4:0x4210b6);assert.equal(r.get_logical_frame_count,before);if(loading===2)assert.equal(await call('guest_read32',0x44598c),0);rows.push({kind:'load-subpath',loading,final:r,calleeExecuted:false,fullPathProven:false});}
++  fs.writeFileSync(d+'/'+mode+'-controls.json',JSON.stringify({pass:true,rows,marker:'0x4239a1',owningWorker:true,fullUpdateProvenance:false,guestCodeUnpatched:true,originalRuns:0},null,2)+'\n');console.log('PASS '+rows.length+' original snippet controls through actual owning GuestThreadHost');
++ }finally{const link=guest.link;await guest.stop();fs.writeFileSync(d+'/'+mode+'-worker-joined.json',JSON.stringify({lifecycle:link?.workerLifecycle(),hostStopped:guest._stopped,after:guest.writerObservationState()},null,2)+'\n');fs.fsyncSync(fd);fs.closeSync(fd);}
++})().then(()=>{const cp=require('node:child_process');const args=['--require',d+'/preload.cjs','--require',d+'/trace-maintained.cjs',process.cwd()+'/test/test-present-logical-frame.js'];const r=cp.spawnSync(process.execPath,args,{encoding:'utf8',timeout:45000,maxBuffer:8388608,env:{...process.env,WINE_ASSEMBLY_WASM:cfg.module.path,LF2_TRACE_LABEL:process.argv[2]}});fs.writeFileSync(d+'/'+(process.argv[2]||'focused')+'-maintained-test.json',JSON.stringify({command:[process.execPath,...args],status:r.status,signal:r.signal,error:r.error?.message||null,stdout:r.stdout,stderr:r.stderr},null,2)+'\n');console.log(r.stdout);console.error(r.stderr);assert.equal(r.status,0);}).catch(e=>{console.error(e.stack);process.exitCode=1;});
+diff --git a/scratch/runs/P1-lf2-completed-update-observer-20261223/trace-maintained.cjs b/scratch/runs/P1-lf2-completed-update-observer-20261223/trace-maintained.cjs
+new file mode 100644
+--- /dev/null
++++ b/scratch/runs/P1-lf2-completed-update-observer-20261223/trace-maintained.cjs
+@@ -0,0 +1,14 @@
++'use strict';
++// Test-only adapter: preserve the actual module/imports; journal each run before
++// returning to the maintained synthetic test's assertions. Never used in a game.
++const fs=require('node:fs');
++const file=__dirname+'/'+process.env.LF2_TRACE_LABEL+'-maintained-steps.jsonl';
++const fd=fs.openSync(file,'wx');let sequence=0;
++const instantiate=WebAssembly.instantiate.bind(WebAssembly);
++WebAssembly.instantiate=async(...args)=>{
++ const result=await instantiate(...args),instance=result.instance||result,e=instance.exports;
++ const exports={...e,run(...a){let error=null,value;try{value=e.run(...a);}catch(err){error=err;}
++  fs.writeSync(fd,JSON.stringify({sequence:sequence++,args:a,eip:e.get_eip()>>>0,yield:e.get_yield_reason(),yieldFlag:e.get_yield_flag(),halt:e.get_last_run_halt(),blocks:e.get_last_run_blocks(),totalBlocks:e.get_blocks_now(),count:e.get_logical_frame_count()>>>0,error:error?.stack||null})+'\n');fs.fsyncSync(fd);if(error)throw error;return value;}};
++ return result.instance?{...result,instance:{exports}}:{exports};
++};
++process.on('exit',()=>{fs.fsyncSync(fd);fs.closeSync(fd);});

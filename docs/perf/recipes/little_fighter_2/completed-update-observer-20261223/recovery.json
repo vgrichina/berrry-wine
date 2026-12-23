@@ -1,0 +1,88 @@
+{
+  "runId": "P1-lf2-completed-update-observer-20261223",
+  "status": "bounded-remaining-blocker",
+  "completedUpdateObserverQualified": false,
+  "originalRuns": 0,
+  "base": "f985e886482b970348f6b3a242d0282d1a5f6780",
+  "canonicalModule": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "bytes": 2950067,
+    "freshCompile": false
+  },
+  "stockExe": {
+    "path": "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+    "sha256": "41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251",
+    "readmeVersion": "1.9",
+    "requestedStockVersion": "2.0",
+    "versionIdentityResolved": false
+  },
+  "development": {
+    "start": "2026-12-23T18:07:54.841Z",
+    "deadline": "2026-12-23T18:17:54.841Z",
+    "durationSeconds": 600,
+    "originalRuns": 0
+  },
+  "terminal": {
+    "endedAt": "2026-12-23T18:17:10.529Z",
+    "deadline": "2026-12-23T18:17:54.841Z",
+    "withinDeadline": true,
+    "nativeFixtureScopesClosed": true,
+    "qualifiedCompletedUpdateObserver": false,
+    "originalBrowserAdmitted": false,
+    "reason": "Full-update/load-path provenance remains unproved; marker counter mechanics alone do not admit original combat."
+  },
+  "scripts": [
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/authenticate.cjs",
+      "sha256": "0ebf419ec52dba5739f286d50d1b937d9bda5ad506c789c853397880756fbe32"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/preload.cjs",
+      "sha256": "a0f88e7dc522d8bb0683054d82cdc53d819c5dda53a367a160f17609a0f9d5db"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/common.cjs",
+      "sha256": "e6de24dce9928d274c56b1b829bd13780ff188026ff852c69fdb7cbf29a8468a"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/watch.cjs",
+      "sha256": "9b875ccb1fb1b7d06a60a4b326f7e5e4bf6ef97f2146591c0b907d9a5f7cbec7"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/launch.cjs",
+      "sha256": "1100d3921949c8e4c36f74593f3a4eea2a14ab7cd1a12b6a1d4bf98b017ce716"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/scope.cjs",
+      "sha256": "33c43350fde432cb0117f93f49539484d4fe987b6310929cd3a49c126793241f"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/focused.cjs",
+      "sha256": "6f2962d4f76184205dc180bd9d98164c6cbb26cda0a43c04906f98542178da2e"
+    },
+    {
+      "file": "scratch/runs/P1-lf2-completed-update-observer-20261223/trace-maintained.cjs",
+      "sha256": "dee6c65c451c082510344e038d5965f1e4b26577ade30a3a3aee69fcadcc1158"
+    }
+  ],
+  "staticListings": [
+    {
+      "start": "41d690",
+      "count": 7000,
+      "linear": true,
+      "routineEnd": "42415d"
+    },
+    {
+      "start": "4208b3",
+      "count": 4200,
+      "linear": true
+    }
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
