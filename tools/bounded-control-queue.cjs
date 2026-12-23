@@ -187,7 +187,15 @@ function createQueueClient(directory, {timeoutMs = 30000, pollMs = 20, signal} =
     } catch (error) { cancel(error); throw failure; }
     finally { pending = false; }
   }
-  return {send: command => submit(command, false), finish: () => submit(null, true)};
+  return {send: async command => {
+    // Only the driver may issue controller Quit, after admission is closed by
+    // finish(). This is a local usage error: consume no ID, publish no request,
+    // and leave the client usable. It is not a successful controller reply.
+    if (command?.action === 'quit') throw Object.assign(
+      Error('controller Quit requires client.finish(); retire the guest first'),
+      {code: 'CONTROL_QUIT_REQUIRES_FINISH'});
+    return submit(command, false);
+  }, finish: () => submit(null, true)};
 }
 
 module.exports = {runQueuedControlled, createQueueClient};
