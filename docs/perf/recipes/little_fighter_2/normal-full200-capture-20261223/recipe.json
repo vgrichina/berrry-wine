@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "app": "little_fighter_2",
+  "kind": "normal-full200-recovery-not-suite-entry",
+  "evidenceRoot": "scratch/runs/P1-lf2-normal-full200-capture-20261223",
+  "sourceBase": "7cc62dc9a356830cbceccceec3f8a6ba2837a7b4",
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false,
+    "currentBase": "e93031c22c0a49f5e29e9ed24c575e86b8dafdd5"
+  },
+  "originalSeed": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-lf2-earned-perf-entry-20261223/seed/earned.wasnap",
+    "sha256": "3a67340446170107d0b4e9dd530f8ddf38cf129544de01b324099901fe7d506c"
+  },
+  "newSeed": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-lf2-normal-full200-capture-20261223/warm/production.wasnap",
+    "bytes": 19713642,
+    "sha256": "16306b9898f1471ef0e2e2edbe032a896ae7e154c372bc48bd231249dd659cc2"
+  },
+  "newSeedBatch": 5175,
+  "productionWindow": {
+    "startBatch": 5175,
+    "endBatch": 5375,
+    "batches": 200,
+    "stopBatch": 5376,
+    "policy": "active-100-presentations-v1"
+  },
+  "flags": [
+    "--app=little_fighter_2",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--memory-mb=512",
+    "--screen=1024x768",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=200",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "normalInput": "production-input.txt",
+  "loadRecipe": "earned-load-recipe.json",
+  "savingRuntime": "before-new-seed-runtime-manifest.json",
+  "restoringRuntime": "current-restoring-runtime-manifest.json",
+  "verification": {
+    "verdict": "verify/exact/verdict.json",
+    "pass": true,
+    "crossings": 117362,
+    "fullState": "full-restore-audit.json",
+    "eligibility": "eligibility/actual/eligibility.json",
+    "qualifyingDirectDraw": 203,
+    "totalPublications": 203,
+    "independentEndpoints": "prefix-admission-audit.json"
+  },
+  "representative": {
+    "window": {
+      "start": 5175,
+      "end": 5185,
+      "batches": 10
+    },
+    "pairedACCrossings": 5413,
+    "prefixACRPassed": false,
+    "prefixVerifierFailure": "available RAM2390044672 below2500000000 before R/verdict",
+    "totalPublicationUpperBound": 11,
+    "costScope": "diagnostic-ready",
+    "status": "FAILED_UNKNOWN",
+    "outerExit": 143,
+    "authoritativeInitiatingCause": null,
+    "completeEND": false,
+    "completeCostCensus": false,
+    "active100Refusal": null,
+    "partialTimingUsed": false,
+    "closure": "failed-cost-scope-closure.json"
+  },
+  "admission": {
+    "fullOriginalStarted": false,
+    "independentRecordStarted": false,
+    "suiteEntry": false,
+    "reason": "Representative cost scope lost before END/terminal; no supported full capture cost admission; no impossibility claim"
+  },
+  "limits": {
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000,
+    "ramFloorBytes": 2500000000,
+    "diskFloorBytes": 6000000000
+  },
+  "futureTask": "Fresh owner authorization and namespace required; never run or resume this failed scope or its endpoints.",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
