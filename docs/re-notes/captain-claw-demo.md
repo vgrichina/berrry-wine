@@ -1,5 +1,15 @@
 # Captain Claw Demo
 
+## Normal cooperative CLI capture: incomplete (2026-12-23)
+
+[Fresh normal CLI route and capture blocker](claw-normal-cli-perf-20261223.md)
+earns La Roca movement/jump/pistol consequence and a neutral2760 checkpoint.
+Actual production PRE_STEP passes full512/all2×5175/current21HOST, but parent
+SIGTERM stops the full200 capture before END; no RECORD/WARP/entry/CPU follows.
+The strict initial verifier remains FAIL on changed future input queue despite
+matching200-batch continuations. All local scopes/PIDs/IPC roots/leases close.
+Normal CLI policy is explicit; browser busy speed/full release remain open.
+
 ## Worker-preserving perf capture prerequisite (2026-12-23)
 
 [Earned-entry blocker and correction](claw-earned-perf-entry-20261223.md)
