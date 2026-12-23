@@ -14,10 +14,14 @@ function root(hash,digests,length){
 // The CLI binds the actual memory before the private observer factory runs.
 // JSON describes a request; only this WeakMap can authorize its live reader.
 const bindings=new WeakMap(),readers=new WeakMap();
-const BACKENDS=Object.freeze(['auto','simd','node-bank']);
+const BACKENDS=Object.freeze(['auto','simd','node-bank','node-whole-shadow']);
 function validateBackend(backend){check(BACKENDS.includes(backend),'unknown Node reader backend');return backend;}
 function select(memory,backend){
   validateBackend(backend);
+  if(backend==='node-whole-shadow'){
+    check(Number.isSafeInteger(memory.buffer.byteLength)&&memory.buffer.byteLength>0&&memory.buffer.byteLength%BLOCK===0&&memory.buffer.byteLength<=1073741824,'memory layout');
+    return {code:null,mode:backend};
+  }
   const code=scanner(memory.buffer.byteLength,memory.buffer instanceof SharedArrayBuffer,true);
   const simd=backend!=='node-bank'&&WebAssembly.validate(code);
   check(backend!=='simd'||simd,'SIMD reader unavailable');
@@ -27,7 +31,10 @@ function bindNode(memory,backend='auto'){
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(!bindings.has(memory),'memory reader already bound');
   const selected=select(memory,backend),length=memory.buffer.byteLength;
-  const metadata=Object.freeze({schemaVersion:1,requested:backend,mode:selected.mode,memoryBytes:length,bankBytes:BLOCK,sourceSha256:sha(require('node:fs').readFileSync(__filename))});
+  const metadata=Object.freeze({schemaVersion:1,requested:backend,mode:selected.mode,memoryBytes:length,
+    memoryShared:memory.buffer instanceof SharedArrayBuffer,bankBytes:BLOCK,
+    privateShadowBytes:selected.mode==='node-whole-shadow'?length:0,
+    sourceSha256:sha(require('node:fs').readFileSync(__filename))});
   const state={...selected,metadata,active:true,count:0};bindings.set(memory,state);
   return Object.freeze({metadata,
     authenticate(){check(state.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');check(state.count===1,'one actual bound reader required');return metadata;},
@@ -47,14 +54,23 @@ function createNode(memory,options={}){
   // Older Node versions lack multi-memory. Preserve their exact bank scanner.
   const ex=selected.mode==='simd'?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
   const list=ex?new Uint32Array(ex.private.buffer,length,banks.length):null;
+  // Private mutable comparison state never aliases the immutable coverage
+  // banks. Its initial zeros are real allocated bytes, not a dirty hint.
+  const shadow=selected.mode==='node-whole-shadow'?Buffer.alloc(length):null;
   let current=root(sha,digests,length),primed=false,buffer=null,views=null,revision=0,flatRevision=-1,flatDigest=null;
-  let scans=0,flatHashes=0;
+  let scans=0,flatHashes=0,wholeComparisons=0,wholeMatches=0,bankComparisons=0,bankCopies=0;
   const size=()=>{check(!binding||binding.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');};
   function scan(){size();scans++;const live=memory.buffer;
     if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
+    // Equality is authoritative only after Buffer.equals examined the complete
+    // equal-length memory. A mismatch falls through to the exact bank path.
+    if(shadow){wholeComparisons++;if(shadow.equals(Buffer.from(live))){wholeMatches++;return;}}
     if(!ex){let changed=false;
       for(let i=0;i<banks.length;i++){const b=views[i];if(!b.equals(banks[i])){
-        banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
+        banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);
+        // Copy from the SAME immutable bytes that were just hashed. Never
+        // refresh from a second potentially different live-memory read.
+        if(shadow)banks[i].copy(shadow,i*BLOCK);bankCopies++;changed=true;}bankComparisons++;}
       if(changed){revision++;current=root(sha,digests,length);}return;}
     const count=ex.scan();
     for(let n=0;n<count;n++){const i=list[n]/BLOCK,b=views[i];
@@ -79,7 +95,8 @@ function createNode(memory,options={}){
     // private bank state supplies input coverage; no second guest scan needed.
     coverageScan(){scan();primed=true;return banks.slice();},
     coverageAfter(){size();check(!primed,'observed call did not consume full scan');return banks.slice();},
-    statistics:()=>({scans,scannedBytes:scans*length,flatHashes,flatHashedBytes:flatHashes*length}),
+    statistics:()=>({scans,scannedBytes:scans*length,flatHashes,flatHashedBytes:flatHashes*length,
+      wholeComparisons,wholeMatches,bankComparisons,bankCopies,shadowBytes:shadow?length:0}),
     crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
   readers.set(reader,binding?.metadata||Object.freeze({schemaVersion:1,requested:options.backend??'auto',mode:selected.mode,memoryBytes:length,bankBytes:BLOCK}));
   if(binding)binding.count++;

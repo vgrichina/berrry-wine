@@ -76,6 +76,8 @@ function configure(args){
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
     check(!readerBinding,'runtime already attached');
+    // Explicit Node modes (including whole-shadow) are selected only here,
+    // against this actual memory. Serialized metadata cannot create a reader.
     readerBinding=readerBlocks.bindNode(memory,readerBackend);
     write(path.join(dir,'reader-selection.json'),readerBinding.metadata);
     source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);actualMemory=memory;actualInputSpec=inputSpec;
