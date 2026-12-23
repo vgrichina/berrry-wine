@@ -1,0 +1,108 @@
+{
+  "base": "d8cb5276574d3619405acf0c8b300cf709f7c31f",
+  "old": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223",
+  "origins": [
+    {
+      "file": "browser.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/browser.cjs",
+      "bytes": 18505,
+      "sha256": "c76961149a8b86cd56bd8f087eff0bbc3390f0db209cce78e4f55ccebedc501f"
+    },
+    {
+      "file": "prepare-source.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/prepare-source.cjs",
+      "bytes": 5045,
+      "sha256": "d25059c4a3b9ba8d75045be02a329f1428da30cf8244367b114268ffeb3dd047"
+    },
+    {
+      "file": "native-owner.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/native-owner.cjs",
+      "bytes": 11642,
+      "sha256": "68cafba128bd0d22554eba2e678df527adc97f1af05670e4ea1c4259304cf116"
+    },
+    {
+      "file": "client.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/client.cjs",
+      "bytes": 1483,
+      "sha256": "396f3372754a2a6fd73eee0d2cabc500ccf711003b34549849f9caac77d24e35"
+    },
+    {
+      "file": "preload.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/preload.cjs",
+      "bytes": 397,
+      "sha256": "d3b57f395020006545b126cec5efab6a18b35c7ec037f7b3a7951aea1bb8e7a9"
+    },
+    {
+      "file": "capture-file.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/capture-file.cjs",
+      "bytes": 1244,
+      "sha256": "51fe5894c6712750d75da405a046b72622d0b78014410423c827b9641631ced2"
+    },
+    {
+      "file": "freeze.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/freeze.cjs",
+      "bytes": 1308,
+      "sha256": "84c7ebcb6b5311a1353ea3b65cbdbbe007c9db06606134412c2a3eeb15e27de5"
+    },
+    {
+      "file": "host-check.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/host-check.cjs",
+      "bytes": 3088,
+      "sha256": "59d731b731f7ba9b6bc58e69b093a57064f46b999d80dc4cfe2a750c28a29366"
+    },
+    {
+      "file": "desktop.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/desktop.cjs",
+      "bytes": 1832,
+      "sha256": "868404dcfaf9fcdcc02a13e83e28d78548a856e483461de0283d17da08230443"
+    },
+    {
+      "file": "native-input.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/native-input.cjs",
+      "bytes": 1340,
+      "sha256": "42b9d58b376bd351b9a1b5dc4ad9f1f86d8b10533746c5d117c0f620c032b39e"
+    },
+    {
+      "file": "gate.cjs",
+      "source": "/home/user/wine-assembly/scratch/runs/P1-deusex-training-onward-busy-20261223/gate.cjs",
+      "bytes": 1302,
+      "sha256": "df726982af5189dd2801e066725c1ed88d97f3bd1eba5fd07a88271badaef5c5"
+    }
+  ],
+  "sources": [
+    {
+      "file": "index.html",
+      "oid": "c18aad6ce1da7e82e8023d441bdf58c579fd14be",
+      "bytes": 196473,
+      "sha256": "9ae1bd85628bb8fc45ee2e99457d0dfd777d27981a1e0f0720a1e898c7361c4b"
+    },
+    {
+      "file": "lib/debug-app-picker.js",
+      "oid": "ad3722db058afc7c2848d723be8a64afcb081dcd",
+      "bytes": 15387,
+      "sha256": "eaf2d515f27f9db641541c32bcb3307eecb9645fd08623eff906b1f0c3d58565"
+    },
+    {
+      "file": "lib/apps.js",
+      "oid": "c9abdf9dffd840f9407be152dac5decfa0db915c",
+      "bytes": 585017,
+      "sha256": "3f0970031ea03c0621c8fc538e058d1f12ba12f2a9c0a76e617f22250d89fc9e"
+    },
+    {
+      "file": "lib/deusex-modern-controls.ini",
+      "oid": "571839090de73fb4e404e22d46d8b992e5a95fb7",
+      "bytes": 5971,
+      "sha256": "e79a1b51705da5c77ee4be459f66242185cbbcf94ee745d1bb555903bdd37861"
+    }
+  ],
+  "failedRequest": {
+    "action": "dom",
+    "selector": "#app-select",
+    "name": "01-picker-open",
+    "id": "ctl-2"
+  },
+  "closedResultSHA256": "bc9fd7b63312820fd5dce49277b64b17859703f24f3a7174dad262e2d890fe45",
+  "closedManifestSHA256": "05a774bb709fd4d62be20562558b53ca6405f23a83d66281281a8cfdcd6ffb45",
+  "correctedSHA256": "ffc5800e8b2d95fa0721bfaa65d8d4724460348ad3386ed60e197ba51aa4c6e0",
+  "diffSHA256": "99b2b2022f3e9516be841557fe8bcbebd2278a14335c16dc8114db56e9d20f63"
+}
