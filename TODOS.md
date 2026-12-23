@@ -32,7 +32,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] MDK2 demo ([fresh tutorial, audio, attract reload, full Quit and host finish](docs/re-notes/mdk2-tty-original-quit-20261223.md); [loading fix covered, targets/grenade and guest/WebGL profiles; onward route stopped by disk floor](docs/re-notes/mdk2-post-loading-guard-onward-20261223.md); busy speed and perf open)
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
   - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored; onward run stopped by disk floor](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); busy speed/perf open
-  - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); busy speed/perf open)
+  - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); [onward attempt stopped during setup by disk floor](docs/re-notes/disciples2-onward-quest-save-20261223.md); busy speed/perf open)
   - [ ] UT demo
   - [ ] Deus Ex demo (too slow in busy scenes)
   - [ ] Arcanum demo (blocked: protected shared heap)
