@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "kind": "recovery-recipe-not-perf-suite-entry",
+  "app": "captain_claw_demo",
+  "evidenceRun": "scratch/runs/P1-claw-normal-full80-capture-20261223",
+  "sourceCommits": [
+    "5ea3474e54734215e080e8b4f15a147c1bbd9302",
+    "50067df8bf0aca906c0d636447547ce93a043faa",
+    "355865792836c6426b5510fb954651998300eeeb"
+  ],
+  "originalSeed": {
+    "path": "scratch/runs/P1-claw-after-origin-fix-20261223/encounter/exact/S.wasnap",
+    "sha256": "618142b4e6af39e55f6a10a88888e0cda438839f298835e31cfe67a9196b76ae"
+  },
+  "newSeed": {
+    "path": "scratch/runs/P1-claw-normal-full80-capture-20261223/verify/exact/S.wasnap",
+    "sha256": "a3b61d30933dd4580add85b31dce387dedb46ad4b8fed3e0cc73d4506f5b5859"
+  },
+  "fullWindow": {
+    "from": 2704,
+    "to": 2784,
+    "length": 80
+  },
+  "stopBatch": 2785,
+  "normalCLI": {
+    "threads": false,
+    "clock": "service",
+    "blocksPerSecond": 5000,
+    "batchSize": 10000,
+    "memoryMiB": 512,
+    "screen": "640x480",
+    "entropy": 42,
+    "livePresent": true,
+    "apiLogOn": [
+      0,
+      0
+    ],
+    "traceInputDispatch": false
+  },
+  "stateProof": {
+    "ACR": "PASS",
+    "crossings": 58211,
+    "digest": [
+      "4dcf4b16",
+      "55f0ea21"
+    ],
+    "fullMemoryIncludingZeros": 536870912,
+    "instances": 2,
+    "globalsPerInstance": 5175,
+    "hostParts": 21
+  },
+  "eligibility": {
+    "diagnosticOnly": true,
+    "canonicalFrom": 1378,
+    "canonicalTo": 1472,
+    "totalPublications": 94,
+    "qualifyingDirectDrawUpperBound": 94,
+    "exactQualifyingDirectDraw": null,
+    "minimum": 100,
+    "eligible": false
+  },
+  "bounds": {
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerSeconds": 5000,
+    "ramFloorBytes": 2500000000,
+    "diskFloorBytes": 6000000000
+  },
+  "status": "Immutable80 excluded at94TOTAL; separate96 proves110qualifyingDD but representative cost does not support full ORIGINAL admission under unchanged2400s; no RECORD/entry",
+  "original": false,
+  "record": false,
+  "measurementPlan": false,
+  "qualifiedEntry": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "immutableOriginal80": true,
+  "full96": {
+    "separateCase": true,
+    "scopeAuthorization": "ROOT10:47:45 amendment;10:48:28 named renewal;10:50:28 explicit supersession and canonical task update",
+    "newSeed": {
+      "path": "scratch/runs/P1-claw-normal-full80-capture-20261223/verify96-ready/exact/S.wasnap",
+      "sha256": "cb8b1efce593e486c7818decc450fd5f5285ee5abfa697669f727bd6881842e3"
+    },
+    "window": {
+      "from": 2704,
+      "to": 2800,
+      "length": 96
+    },
+    "stopBatch": 2801,
+    "input": "scratch/runs/P1-claw-normal-full80-capture-20261223/case96-ready-input.txt",
+    "stateProof": {
+      "ACR": "PASS",
+      "crossings": 71095,
+      "digest": [
+        "665c6b2a",
+        "6b2e7115"
+      ],
+      "fullMemoryIncludingZeros": 536870912,
+      "instances": 2,
+      "globalsPerInstance": 5175,
+      "hostParts": 21
+    },
+    "eligibility": {
+      "schemaVersion": 1,
+      "kind": "diagnostic-directdraw-eligibility-v1",
+      "diagnosticOnly": true,
+      "original": false,
+      "record": false,
+      "entry": false,
+      "startBatch": 2704,
+      "endBatch": 2800,
+      "minimumPresentations": 100,
+      "eligible": true,
+      "presentedFrames": 110,
+      "publications": 110,
+      "logicalGameFrames": null,
+      "physicalFPS": null,
+      "mandatoryIndependentProductionStateAndCrossingChecks": true
+    },
+    "representativeDiagnostic": {
+      "window": {
+        "from": 2737,
+        "to": 2738,
+        "length": 1
+      },
+      "crossings": 508,
+      "active100Refused": true,
+      "acceptedOriginal": false,
+      "cost": {
+        "bytes": 53481,
+        "names": 119,
+        "marks": [
+          2737,
+          2738
+        ],
+        "terminalComplete": true,
+        "prefixSuppressed": false,
+        "regions": [
+          {
+            "phase": "reader",
+            "name": "coverageScan",
+            "calls": 1723,
+            "nanoseconds": "15220738821",
+            "throws": 0,
+            "milliseconds": 15220.738821,
+            "exactTerminalTotal": true
+          },
+          {
+            "phase": "reader",
+            "name": "crossHex",
+            "calls": 3188,
+            "nanoseconds": "12796158790",
+            "throws": 0,
+            "milliseconds": 12796.15879,
+            "exactTerminalTotal": true
+          },
+          {
+            "phase": "reader",
+            "name": "fullHex",
+            "calls": 3,
+            "nanoseconds": "883303749",
+            "throws": 0,
+            "milliseconds": 883.303749,
+            "exactTerminalTotal": true
+          },
+          {
+            "phase": "export",
+            "name": "run",
+            "calls": 8,
+            "nanoseconds": "19684922546",
+            "throws": 0,
+            "milliseconds": 19684.922546,
+            "exactTerminalTotal": true
+          },
+          {
+            "phase": "export",
+            "name": "svc_flush",
+            "calls": 883,
+            "nanoseconds": "8231071029",
+            "throws": 0,
+            "milliseconds": 8231.071029,
+            "exactTerminalTotal": true
+          }
+        ]
+      },
+      "admission": {
+        "kind": "normal-case-admission-estimate-only",
+        "sameCase": true,
+        "full96Crossings": 71095,
+        "representativeCrossings": 508,
+        "crossingRatio": 139.95078740157481,
+        "nativeDiagnosticSeconds": 49.03,
+        "representativeRunInclusiveSeconds": 19.684922546000003,
+        "runInclusiveScaledSeconds": 2754.9204102517133,
+        "coverageScanScaledSeconds": 2130.1543828326676,
+        "crossHexScaledSeconds": 1790.8324983760829,
+        "regionsOverlap": true,
+        "additiveCPU": false,
+        "notMeasuredFullDuration": true,
+        "notProofOfImpossibility": true,
+        "noComparisonToOldTracedCase": true,
+        "originalLimitSeconds": 2400,
+        "recordLimitSeconds": 2400,
+        "outerLimitSeconds": 5000,
+        "fullAttemptSupported": false,
+        "reason": "Representative inclusive run cost scaled by actual same-full-window crossing ratio already exceeds2400s before setup/finish; coverage and crossing scans remain expensive. This estimate does not support admitting the one full capture under unchanged limits.",
+        "actualFullOriginalStarted": false,
+        "independentRecordStarted": false,
+        "entry": false
+      }
+    },
+    "actualFullOriginal": false,
+    "independentRecord": false,
+    "measurementPlan": false,
+    "qualifiedEntry": false
+  },
+  "sharedP2": {
+    "commit": "355865792836c6426b5510fb954651998300eeeb",
+    "paths": [
+      "test/run.js",
+      "tools/perf-publication-preflight.cjs",
+      "test/test-perf-publication-preflight.js"
+    ],
+    "focusedTests": 4,
+    "normalPhysicalLockedFULL": "PASS; NODE_OPTIONS unset",
+    "affectedActualClaw96Preflight": "PASS",
+    "diagnosticOnly": true
+  },
+  "remaining": "Concrete demonstrated exact-observer cost remedy with focused/normal physical FULL/publication/affected original; fresh ROOT admission; supported full96 ORIGINAL then conditional independent RECORD; approved actual multi-game quiet native qualification"
+}
