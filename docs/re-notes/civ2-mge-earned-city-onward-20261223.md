@@ -1,0 +1,37 @@
+# Civilization II MGE: earned-save restoration, disk stop, 2026-12-23
+
+The original **Load a Game** UI successfully restored the earned Rome save on published main `085fc7fbec15ae7bf6f7dd03f8f42b1b9302feb7`. The loaded identity was Dictator Caesar of the Romans, Chieftain, **3940 BC**. Opening Rome showed population **10,000**, treasury **50 gold**, **Barracks** ordered, production **2**, six stored shields and six stored food. The map also restored the selected Roman Settlers on Jungle, Moves 1.
+
+The one original scope then stopped at the required disk floor. There was **no onward turn, completed production/science, second city, new Save Game, normal guest Quit, ExitProcess 0 or host finish**. This is a verified restoration and a bounded resource blocker, with busy-city speed, full P1 release and perf entry still open.
+
+Evidence: `scratch/runs/P1-civ2-mge-earned-city-onward-20261223/`. [Recovery recipe](../perf/recipes/civ2_mge/earned-city-onward-20261223/README.md). This is Windows 98 emulator compatibility using ordinary guest input and read-only state observation; no game/state patch, teleport, private game function, Win16 run, benchmark box or deployment occurred.
+
+## Save and original controls
+
+Before import, the original earned save at `scratch/runs/P1-civ2-mge-current-city-progress-20261223/visible-route/earned-rome-3940.sav` matched **70,451 bytes**, SHA-256 `e2e2a41b2725c79e7c8f644860daca320f86ad1a9db0e3c1340a4dc89360b0c2`. A fresh browser profile had a fresh writable memory overlay. Public `OverlayStore.memoryStore`, `writeBatch`, `VfsOverlay.attach` and `hydrate` added only `c:\ca_b3940.sav`; hydration reported one file, zero directories/whiteouts/errors. Resident VFS readback matched the complete save hash. No mounted file was replaced. The source save remained identical after closure.
+
+The visible picker selected `civ2_mge` and Launch once. The existing Heralds default was accepted; the original intro ran with sound and ordinary Escape returned to startup. Load a Game was selected, the original Open dialog listed and selected `ca_b3940.sav`, and Open produced the 3940 BC Caesar/Romans identity dialog. After acknowledging it, the map and original city pane established the restored state above. All 16 named captures were personally reviewed before dependent input; `04-original-heralds` actually shows the loading window, while `05-first-prompt` shows the Heralds prompt. Filenames alone are not assertions about UI state.
+
+The route retains 25 complete serialized exchanges, exact commands/responses and all waits. A proposed next city-Exit input encountered the already completed TTY and was not accepted; it does not establish a city exit or a new turn. No endpoint was contacted after failure, and no controller `action:quit` or `client.finish()` was sent.
+
+Audio has eight paired advancing, nonzero master-analyser captures. In the restored city, AudioContext time advanced **156.490884 → 156.688254 seconds**, with RMS **0.133008 → 0.074594** over 256 samples at 44.1 kHz. The Load Game and city-opening consequences demonstrate delivered ordinary input. This does not claim physical-speaker audition or playback of every disc track.
+
+## Published source and media limits
+
+The canonical module actually compiled by the browser was **2,950,067 bytes**, SHA-256 `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`, reused by reference from `P1-diablo-published-queue-gameplay-20261222/current.wasm`. All **188** retained compiler reads / **165** distinct inputs matched current published source. The runtime configured **7,785** source OIDs, and all **28** audited source reads matched. Foreign dirty physical builds were excluded; all **16** foreign dirty files and their binary diff remained unchanged. Node was the pinned **v24.18.1** executable. No production source changed and no new full build was claimed.
+
+Published `cf052af94` owning-profiler controls and `f55846636` queue-Quit guard were reused by exact source equivalence; unchanged fixture matrices were not rerun. No profile was collected: resource cancellation occurred before onward active work. A static turn-based city pane and its presents establish neither simulation steps nor CPU cost. There is no final shared-host CPU/A-B result or top-cost conclusion.
+
+Streamed before/after hashes matched all **158** registered media/configuration/codec paths and **12** disc tracks. Installed Indeo, original media/audio, default clocks/rendering, Workers, 512 MiB memory and 100000-block slices were preserved. Postflight verified **183** served responses, reconstructed bundle bytes and **three** streamed disc response ranges. All 16 PNGs passed complete CRC/decompression checks.
+
+Media equality is to the retained `civilization2-current-main-performance-numbers-20261208T2232/media.json.gz` catalog. The [prior provenance account](civ2-mge-current-city-progress-20261223.md) records original archive SHA-1 `093426898e4fcd5397985079b0cf4b1aa77f6340`; older raw 1388 extraction/comparison receipts and the Dec20 media-before receipt remain absent. Current observations do not recreate those missing receipts or establish publisher-signature verification.
+
+## Resource stop and physical closure
+
+ROOT freshly dispatched worker 983150 with guardian **983123**, start token **189241893**, actual ROOT TTY **5753**, expiry **2026-12-24 01:52:59.821 UTC**. The worker verified the exact registered row, live identity and remaining lifetime covering both allowed scopes before launch. The worker owned actual runtime TTY **26011**, outer native owner **986830**, supervised queue **986882** and client **986883**, with all four heavy/emulator leases. Admission measured disk **6,351,294,464 B** and available RAM **4,118,241,280 B**, using the exact 6 GB / 2.5 GB floors without an added reservation threshold.
+
+The finite scope ran **22:55:51.432–22:59:55.429 UTC**, within its 3600-second + 20-second cleanup bound. At **22:59:54.476 UTC**, the maintained local guard sampled disk **5,990,383,616 B < 6,000,000,000 B**, RAM **2,992,640,000 B**, and allocated output **15,671,296 B**, then sent itself SIGTERM. Linux SA_SIGINFO identifies sender and receiver as 986830. The native supervisor therefore reports incoming SIGTERM; its separate disk sampler last observed **6,014,300,160 B** and did not itself trigger. These are distinct samples, not conflicting claims about one instant. The stop is a resource failure, not a demonstrated guest crash or emulator defect. No reserve original, unchanged retry or manual disk recovery followed.
+
+Outer/native exited **1**; queue reports parent cancellation, completion UNKNOWN and no quit acknowledgement. Client and Chrome actually joined **0**, which does not establish guest Quit. Both controller streams reached actual EOF, finished gzip and fsync; whole decompression matched their recorded lengths. Independent closure found **26** recorded PIDs absent, **two** PGIDs empty, the owned `/tmp/mge23-98ojP4` absent, all **four** leases free, and the signal receiver disposed/fsynced. There is no claim of unforced guest-runtime/memory retirement. ROOT retains its own guardian; the worker did not stop it.
+
+Preparation's missing helper-receipt path and an offline verifier's numeric-versus-string response-ID assertion were corrected before their respective checks passed; both mistakes are retained. The runtime was never reopened. Box ID/state/expiry/stop receipt are all **null**.
