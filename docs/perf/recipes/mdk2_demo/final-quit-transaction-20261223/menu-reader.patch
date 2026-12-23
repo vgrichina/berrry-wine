@@ -1,0 +1,23 @@
+diff --git a/scratch/runs/P1-mdk2-host-finish-current-20261223/original-transaction/menu-read.js b/scratch/runs/P1-mdk2-final-quit-transaction-20261223/original/menu-read.js
+index bfbefc62f..32c09db9b 100644
+--- a/scratch/runs/P1-mdk2-host-finish-current-20261223/original-transaction/menu-read.js
++++ b/scratch/runs/P1-mdk2-final-quit-transaction-20261223/original/menu-read.js
+@@ -15,11 +15,16 @@
+     return found===undefined?null:found;
+   }
+   const level=global('Level'),menu=global('menu'),control=global('gamecontrol');
++  const exit=field(menu,'exitconfirm'),activeMenu=u(0x4b6ee0);
++  // Original userdata accessor 442920: tag0 -> intern+14 native pointer.
++  // 412c00 owns active menu; 412c30 stores zero-based highlight at native+8.
++  const exitMenu=exit?.tag===0?u(exit.pointer+20):null;
+   return {source:'original-mdk2-menu-state',at:Date.now(),lua:state,level:level?.pointer??null,playdemo:global('playdemo'),exitgame:global('exitgame'),
+     file:field(level,'file'),freeze:field(level,'freeze'),selected:field(level,'selected'),
+     mumbotime:field(level,'mumbotime'),scheme:global('conscheme'),pending:global('newconscheme'),
+     current:field(menu,'current'),rawShowmenu:field(control,'showmenu'),
++    activeMenu,exitMenu,highlight:activeMenu?i(activeMenu+8):null,
+     // Original 4361fe registers getter 441f80; 441fa0 loads object+8.
+     showmenu:u(0x5ce048),onbutton:global('onbutton'),
+     idle:view.getFloat32(at(0x4b657c),true),loadFlag:u(0x5ccb48),requestedLevel:u(0x4b712c)};
+-})({...instance.exports,memory})
+\ No newline at end of file
++})({...instance.exports,memory})

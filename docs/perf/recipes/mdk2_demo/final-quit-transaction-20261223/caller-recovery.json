@@ -1,0 +1,29 @@
+{
+  "kind": "unique caller input recovery; not runtime validation",
+  "rows": [
+    {
+      "file": "browser.cjs",
+      "before": {
+        "file": "scratch/runs/P1-mdk2-host-finish-current-20261223/original-transaction/browser.cjs",
+        "sha256": "cb657ced2df416d776a83262975157f4cb9ca0bb4da7fd09bc09ee384b0b3ff8"
+      },
+      "after": {
+        "file": "scratch/runs/P1-mdk2-final-quit-transaction-20261223/original/browser.cjs",
+        "sha256": "d0e705e457f1581d3b84c644e553c0a95e3a833b897540813492c585046fa80d"
+      },
+      "patch": "browser-caller.patch"
+    },
+    {
+      "file": "menu-read.js",
+      "before": {
+        "file": "scratch/runs/P1-mdk2-host-finish-current-20261223/original-transaction/menu-read.js",
+        "sha256": "f4aae3cc029da1fa8d375b0963d2b29688538dd13a0156e97e422c55b9159788"
+      },
+      "after": {
+        "file": "scratch/runs/P1-mdk2-final-quit-transaction-20261223/original/menu-read.js",
+        "sha256": "49e4448182465fed58ba1d6b786acc337b790c87c0b11f232023cfb86faaad43"
+      },
+      "patch": "menu-reader.patch"
+    }
+  ]
+}

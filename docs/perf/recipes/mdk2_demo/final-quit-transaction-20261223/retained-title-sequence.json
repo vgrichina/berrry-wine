@@ -1,0 +1,80 @@
+{
+  "provenance": {
+    "file": "scratch/runs/P1-mdk2-host-finish-current-20261223/original-transaction/39-final-quit-dialog-title.json",
+    "sha256": "294cce344fd04ed0b9c91aed4907910574dfd7ce432d64297828760768b81936",
+    "totalRows": 143,
+    "loadingIndex": 0,
+    "loadedIndex": 8,
+    "kind": "two exact retained observations; old file immutable"
+  },
+  "loading": {
+    "worker": {
+      "targetId": "FEC2E4D04C7538945EF4D3FC6149669E",
+      "type": "worker",
+      "title": "http://127.0.0.1:46773/lib/guest-worker.js?v=dev",
+      "url": "http://127.0.0.1:46773/lib/guest-worker.js?v=dev",
+      "attached": true,
+      "parentId": "4F4A3991B41ADE0C29D2A61B50832D23",
+      "canAccessOpener": false,
+      "parentFrameId": "4F4A3991B41ADE0C29D2A61B50832D23",
+      "browserContextId": "F238BC1E1EF8F33CF9A360545B16E9FD",
+      "sessionId": "53376F672D71C8C46A18CDD8D01E8F6C"
+    },
+    "value": {
+      "source": "original-mdk2-menu-state",
+      "at": 1798035266206,
+      "lua": 138386864,
+      "level": 138909936,
+      "playdemo": null,
+      "exitgame": null,
+      "file": "startscreen",
+      "freeze": null,
+      "selected": null,
+      "mumbotime": null,
+      "scheme": "game",
+      "pending": "title",
+      "current": "pause",
+      "rawShowmenu": null,
+      "showmenu": 1,
+      "onbutton": null,
+      "idle": 0,
+      "loadFlag": 1,
+      "requestedLevel": 0
+    }
+  },
+  "loaded": {
+    "worker": {
+      "targetId": "FEC2E4D04C7538945EF4D3FC6149669E",
+      "type": "worker",
+      "title": "http://127.0.0.1:46773/lib/guest-worker.js?v=dev",
+      "url": "http://127.0.0.1:46773/lib/guest-worker.js?v=dev",
+      "attached": true,
+      "parentId": "4F4A3991B41ADE0C29D2A61B50832D23",
+      "canAccessOpener": false,
+      "parentFrameId": "4F4A3991B41ADE0C29D2A61B50832D23",
+      "browserContextId": "F238BC1E1EF8F33CF9A360545B16E9FD",
+      "sessionId": "53376F672D71C8C46A18CDD8D01E8F6C"
+    },
+    "value": {
+      "source": "original-mdk2-menu-state",
+      "at": 1798035267640,
+      "lua": 138386864,
+      "level": 138909936,
+      "playdemo": null,
+      "exitgame": null,
+      "file": "startscreen",
+      "freeze": null,
+      "selected": 0,
+      "mumbotime": null,
+      "scheme": "title",
+      "pending": null,
+      "current": "pause",
+      "rawShowmenu": null,
+      "showmenu": 1,
+      "onbutton": null,
+      "idle": 0,
+      "loadFlag": 0,
+      "requestedLevel": 0
+    }
+  }
+}
