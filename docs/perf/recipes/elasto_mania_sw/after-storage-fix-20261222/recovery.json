@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "runId": "P1-elasto-after-storage-fix-20261222",
+  "status": "independent-record-deadline",
+  "acceptedEntry": false,
+  "fullP1Met": false,
+  "evidence": "scratch/runs/P1-elasto-after-storage-fix-20261222",
+  "sourceBase": "0a8868ec9f4d556887d3c2ea9e6d55cc6116c13f",
+  "module": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "bytes": 2950067
+  },
+  "seed": {
+    "path": "scratch/runs/P1-elasto-current-entry-20261222/ordinary3/riding-start.wasnap",
+    "sha256": "7d51d8cf1ed7ce369f5dff84aa284c57ba68792dd46ece9bbb6a2786f0dfe7ab",
+    "onlySuccessfulOrdinary3": true
+  },
+  "callers": [
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/prepare.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/finish-preparation.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/preload.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/preparation-check.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/preflight-owner.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/preflight.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/capture-owner.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/capture-guard.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/native-owner.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/native-replays.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/current-inputs.cjs",
+    "scratch/runs/P1-elasto-after-storage-fix-20261222/audit-source.cjs"
+  ],
+  "runtime": {
+    "config": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/config.json",
+    "recipe": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/earned-recipe.json",
+    "input": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/input.txt",
+    "activeAdapter": "tools/perf-elasto-active-suite.cjs",
+    "immutableAfterLaunch": true
+  },
+  "limits": {
+    "originalMs": 2400000,
+    "independentRecordMs": 2400000,
+    "nativeEachMs": 300000,
+    "liveDiskFloorBytes": 6000000000,
+    "diskPollMs": 250,
+    "productionOutputAllowanceBytes": 249717968,
+    "productionAdmissionBytes": 6249717968,
+    "preflightAllowanceBytes": 134217728,
+    "fullBatches": 200,
+    "activeBatches": 100,
+    "completeMemoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "allActualInstancesGlobalsCanonicalHosts": true,
+    "allCrossingsAndInput": true,
+    "actualRestoringPreSTEP": true,
+    "originalIndependentEND": true
+  },
+  "proofs": {
+    "originalPreSTEP": true,
+    "recordPreSTEP": true,
+    "originalFull200": true,
+    "originalDirectDrawPresentations": 200,
+    "originalCrossingEvents": 172068,
+    "measuredInputEdges": 10,
+    "exactFinalInput": "1342:stop",
+    "trailingNewline": false,
+    "originalEND": true,
+    "recordEND": false,
+    "recordClosure": false,
+    "replayRequest": false,
+    "nativeEngines": false,
+    "projection": false,
+    "entry": false,
+    "cpu": null
+  },
+  "terminal": {
+    "closure": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/closed-scope.json",
+    "child": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/suite/elasto_mania_sw/record-child.closure.json",
+    "native": "scratch/runs/P1-elasto-after-storage-fix-20261222/capture/production-native/receipt.json",
+    "failure": "deadline",
+    "signal": "SIGKILL",
+    "bothPipesEOFAndGzipFinishFsync": true,
+    "leaked": false,
+    "allKnownProcessesAbsent": 27,
+    "allFiveLocksFree": true,
+    "diskTrigger": null,
+    "diskSampledMinimum": 6575542272,
+    "permanentlyClosed": true,
+    "failedEndpointAndCapsuleNeverReuse": true
+  },
+  "historicalReceiptsUnchanged": true,
+  "heldFourteenUnchanged": true,
+  "ownTrackedCodeChanges": false,
+  "ownNormalFullRun": false,
+  "priorP0FullHistoricalOnly": true,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "deployment": false
+}
