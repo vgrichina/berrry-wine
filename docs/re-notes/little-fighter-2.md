@@ -1,5 +1,12 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-23 earned-state attempt](lf2-earned-perf-entry-20261223.md)
+earned authentic full-stock six-fighter combat, snapshot 5174, maintained
+full-200-batch exact restore and complete restoring PRE_STEP proof. ORIGINAL
+then hit the fixed 2.5 GB available-RAM floor before END; no RECORD, accepted
+perf-suite entry or CPU measurement resulted. Ordinary original Escape Quit
+was proved separately, and the complete local scope was cleaned up.
+
 ## Fresh-main active performance evidence (2026-12-10)
 
 The [2616 evidence note](little-fighter2-fresh-main-active-window-and-capture-prefix-20261210T2616.md)
