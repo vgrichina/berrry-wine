@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {createOwningWorkerProfiler} = require('../tools/owning-worker-profiler.cjs');
 
-function fixture({wrongParent = false, wrongProof = false, empty = false, ambiguous = false} = {}) {
+function fixture({wrongParent = false, wrongProof = false, empty = false, ambiguous = false, sameScriptSibling = false} = {}) {
   const records = [], calls = [], persisted = [];
   const url = 'http://127.0.0.1:123/owner.js?v=test';
   const target = {targetId: 'owner', type: 'worker', parentId: wrongParent ? 'other' : 'page', url};
@@ -26,8 +26,10 @@ function fixture({wrongParent = false, wrongProof = false, empty = false, ambigu
         event('page-session', 'owner-session', target);
         event('page-session', 'decoy-session', {...target, targetId: 'decoy', url: 'http://127.0.0.1:123/decoy.js'});
         if (ambiguous) event('page-session', 'duplicate', {...target, targetId: 'second-owner'});
+        if (sameScriptSibling) event('page-session', 'sibling-session', {...target, targetId: 'thread-sibling'});
       }
-      if (method === 'Runtime.evaluate') return {result: {value: {url, dedicated: true, endpoint: wrongProof ? 18 : 17}}};
+      if (method === 'Runtime.evaluate') return {result: {value: {url, dedicated: true,
+        endpoint: wrongProof || sessionId === 'sibling-session' ? 18 : 17}}};
       if (method === 'Profiler.stop') return {profile: {nodes: [{id: 1}], samples: empty ? [] : [1, 1], timeDeltas: empty ? [] : [1000, 1000], startTime: 10, endTime: 2010}};
       return {};
     }});
@@ -39,6 +41,10 @@ function fixture({wrongParent = false, wrongProof = false, empty = false, ambigu
   assert.equal(result.samples, 2); assert.equal(result.target.sessionId, 'owner-session');
   assert(f.calls.filter(c => c.method.startsWith('Profiler.')).every(c => c.sessionId === 'owner-session'));
   assert.equal(f.persisted.length, 1); assert.equal(f.profiler.active, false);
+  const sibling = fixture({sameScriptSibling: true}); await sibling.profiler.prepare();
+  await sibling.profiler.start({name: 'same-script'}); await sibling.profiler.stop();
+  assert.equal(sibling.records.filter(r => r.label === 'worker-proof').length, 2);
+  assert(sibling.calls.filter(c => c.method.startsWith('Profiler.')).every(c => c.sessionId === 'owner-session'));
   for (const fault of [{wrongParent: true}, {ambiguous: true}, {wrongProof: true}]) {
     const g = fixture(fault); await g.profiler.prepare(); await assert.rejects(g.profiler.start({name: 'fault'}));
     assert(!g.calls.some(c => c.method === 'Profiler.start'));

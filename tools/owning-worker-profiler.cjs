@@ -59,16 +59,24 @@ function createOwningWorkerProfiler({send, retain, persistProfile, pageTargetId,
       });
       await retain('selection', {name, pageTargetId, pageSessionId,
         attached: [...children.values()], candidates});
-      assert.equal(candidates.length, 1, 'one exact owning Worker');
-      const target = candidates[0];
-      const proof = await send('Runtime.evaluate', {expression: proofExpression,
-        returnByValue: true, awaitPromise: false}, target.sessionId);
-      await retain('worker-proof', {name, target, proof});
-      assert(!proof.exceptionDetails, 'Worker identity evaluation failed');
-      const value = proof.result.value;
-      assert.equal(value.url, workerURL, 'actual Worker URL');
-      assert.equal(value.dedicated, true, 'actual dedicated Worker global');
-      assert.equal(verifyProof(value), true, 'actual owning Worker identity');
+      assert(candidates.length > 0, 'owning Worker script present');
+      // Guest threads share their main Worker's script URL. Resolve the actual
+      // endpoint/slot before asserting uniqueness; URL uniqueness is not
+      // process or thread identity.
+      const verified = [];
+      for (const target of candidates) {
+        const proof = await send('Runtime.evaluate', {expression: proofExpression,
+          returnByValue: true, awaitPromise: false}, target.sessionId);
+        await retain('worker-proof', {name, target, proof});
+        assert(!proof.exceptionDetails, 'Worker identity evaluation failed');
+        const value = proof.result.value;
+        assert.equal(value.url, workerURL, 'actual Worker URL');
+        assert.equal(value.dedicated, true, 'actual dedicated Worker global');
+        if (verifyProof(value) === true) verified.push(target);
+      }
+      await retain('verified-selection', {name, verified});
+      assert.equal(verified.length, 1, 'one actual owning Worker identity');
+      const target = verified[0];
       // Mark the scope before the first profiler request. Partial start errors
       // permanently close this object; callers must preserve UNKNOWN outcomes.
       active = {name, target, intervalUs, requestedAt: Date.now()};
