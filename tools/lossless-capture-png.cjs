@@ -72,4 +72,4 @@ function encode(PNG, buf, profile = 'default') {
     throw error;
   }
 }
-module.exports = { encode, MAX_BYTES, STRATEGIES, profileLimits };
+module.exports = { decode, encode, MAX_BYTES, STRATEGIES, profileLimits };
