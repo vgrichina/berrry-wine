@@ -3,29 +3,49 @@
 const fs=require('node:fs');
 function create(file,{byteLimit=65536}={}) {
   if(!Number.isSafeInteger(byteLimit)||byteLimit<1024||byteLimit>65536)throw Error('observer cost byte limit');
-  const fd=fs.openSync(file,'wx'),totals=new Map();let bytes=0,closed=false,suppressed=false;
+  const fd=fs.openSync(file,'wx'),totals=new Map();
+  let bytes=0,closed=false,finalized=false,suppressed=false,censusIncomplete=false,active=0;
+  const write=text=>{fs.writeFileSync(fd,text);bytes+=Buffer.byteLength(text);};
   function emit(row){
     if(closed)throw Error('observer cost closed');
     const text=JSON.stringify(row)+'\n',size=Buffer.byteLength(text);
-    if(bytes+size>byteLimit-128){if(!suppressed){suppressed=true;const end='{"kind":"observer-cost-limit"}\n';fs.writeSync(fd,end);bytes+=Buffer.byteLength(end);}return;}
-    fs.writeSync(fd,text);bytes+=size;
+    // Keep room for an explicit terminal refusal even after prefix suppression.
+    if(bytes+size>byteLimit-256){if(!suppressed){suppressed=true;write('{"kind":"observer-cost-limit"}\n');}return;}
+    write(text);
+  }
+  function finalize(){
+    if(finalized)return;finalized=true;
+    try{
+      const terminal={kind:'observer-cost-terminal',complete:!censusIncomplete,
+        ...(censusIncomplete?{reason:'name-limit'}:{}),
+        totals:[...totals.values()].map(r=>({...r,nanoseconds:String(r.nanoseconds)}))};
+      let text=JSON.stringify(terminal)+'\n';
+      if(bytes+Buffer.byteLength(text)>byteLimit)text=JSON.stringify({kind:'observer-cost-terminal',complete:false,
+        reason:censusIncomplete?'byte-and-name-limit':'byte-limit',trackedNames:totals.size})+'\n';
+      write(text);fs.fsyncSync(fd);
+    }finally{fs.closeSync(fd);}
   }
   function measure(phase,name,fn){
-    const t=process.hrtime.bigint();let threw=true;
+    if(finalized)return fn();
+    const t=process.hrtime.bigint();let threw=true;active++;
     try {const value=fn();threw=false;return value;}finally{
       const elapsed=process.hrtime.bigint()-t,key=phase+'\0'+name;
       let row=totals.get(key);if(!row){
         // Guest names are exact exports/imports; cap even a hostile module's census.
         if(totals.size<256){row={phase,name,calls:0,nanoseconds:0n,throws:0};totals.set(key,row);}
+        else censusIncomplete=true;
       }
       if(row){row.calls++;row.nanoseconds+=elapsed;if(threw)row.throws++;
         // An inner observed crossing can fail and close the sink while outer
         // measured frames unwind. Never replace that original trap on unwind.
         if(!closed&&(row.calls<=2||(row.calls&(row.calls-1))===0))emit({kind:'observer-cost',phase,name,calls:row.calls,nanoseconds:String(row.nanoseconds),throws:row.throws});}
+      // close() may be called by an inner crossing's failure path. Retain all
+      // unwinding frames in the terminal totals without replacing their trap.
+      active--;if(closed&&!active){try{finalize();}catch(e){if(!threw)throw e;}}
     }
   }
   function mark(batch){emit({kind:'observer-cost-batch',batch});}
-  function close(){if(closed)return;try{fs.fsyncSync(fd);}finally{closed=true;fs.closeSync(fd);}}
+  function close(){if(closed)return;closed=true;if(!active)finalize();}
   return {measure,mark,close};
 }
 module.exports={create};

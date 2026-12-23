@@ -12,10 +12,33 @@ try{
  assert(bytes.length<=1024);assert.equal(rows.filter(r=>r.kind==='observer-cost-limit').length,1);
  assert(rows.some(r=>r.phase==='host'&&r.throws===1));assert(rows.some(r=>r.phase==='export'&&r.calls===1));
  assert(rows.filter(r=>r.nanoseconds!==undefined).every(r=>BigInt(r.nanoseconds)>=0n));
+ const limited=rows.filter(r=>r.kind==='observer-cost-terminal');
+ assert.equal(limited.length,1);assert.equal(limited[0].complete,false);assert.equal(limited[0].reason,'byte-limit');
  assert.throws(()=>c.mark(1),/closed/);assert.throws(()=>create(file),/EEXIST/);
  assert.throws(()=>create(path.join(dir,'bad'),{byteLimit:Infinity}),/byte limit/);
+ const exactFile=path.join(dir,'exact.jsonl'),exact=create(exactFile);
+ for(let i=0;i<3;i++)assert.equal(exact.measure('host','three',()=>value),value);
+ for(let i=0;i<5;i++)assert.throws(()=>exact.measure('host','throws',()=>{throw err;}),e=>e===err);
+ exact.close();exact.close();
+ const terminal=JSON.parse(fs.readFileSync(exactFile,'utf8').trim().split('\n').at(-1));
+ assert.equal(terminal.kind,'observer-cost-terminal');assert.equal(terminal.complete,true);
+ assert.deepEqual(terminal.totals.map(({phase,name,calls,throws})=>({phase,name,calls,throws})),[
+  {phase:'host',name:'three',calls:3,throws:0},{phase:'host',name:'throws',calls:5,throws:5}]);
+ assert(terminal.totals.every(r=>BigInt(r.nanoseconds)>=0n));
+ const censusFile=path.join(dir,'census.jsonl'),census=create(censusFile);
+ for(let i=0;i<257;i++)census.measure('census','n'+i,()=>0);census.close();
+ const censusBytes=fs.readFileSync(censusFile),censusEnd=JSON.parse(censusBytes.toString().trim().split('\n').at(-1));
+ assert(censusBytes.length<=65536);assert.equal(censusEnd.complete,false);assert.match(censusEnd.reason,/name-limit/);
  const nested=create(path.join(dir,'nested.jsonl'));
- assert.throws(()=>nested.measure('export','outer',()=>nested.measure('host','inner',()=>{nested.close();throw err;})),e=>e===err);
+ const sync=fs.fsyncSync,close=fs.closeSync;let syncs=0,closes=0;
+ try{
+  fs.fsyncSync=(...a)=>{syncs++;return sync(...a);};fs.closeSync=(...a)=>{closes++;return close(...a);};
+  assert.throws(()=>nested.measure('export','outer',()=>nested.measure('host','inner',()=>{nested.close();assert.throws(()=>nested.mark(9),/closed/);throw err;})),e=>e===err);
+  nested.close();assert.equal(syncs,1);assert.equal(closes,1);
+ }finally{fs.fsyncSync=sync;fs.closeSync=close;}
+ const nestedEnd=JSON.parse(fs.readFileSync(path.join(dir,'nested.jsonl'),'utf8').trim().split('\n').at(-1));
+ assert.equal(nestedEnd.complete,true);assert.equal(nestedEnd.totals.length,2);
+ assert(nestedEnd.totals.every(r=>r.calls===1&&r.throws===1));
  // Real maintained original adapter: diagnostics must preserve every proof
  // field for flat and full-bank readers, including a host memory write.
  const O=require('../tools/perf-original-observer.cjs'),W=require('../lib/snapshot/wasm-state.js');
