@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "kind": "blocked-armed-gameplay-preparation",
+  "app": "cave_story_en",
+  "run": "scratch/runs/P1-cave-armed-perf-solo-20261223",
+  "sourceCommit": "960ea242f7f231a1637defb05318231e2f567b3b",
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false
+  },
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "seed": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-east-corridor.wasnap",
+    "bytes": 2261231,
+    "sha256": "b9aa4abf0f19e58cd5d105a4427651f3232046d8c3d0b02e600456ca89da0724",
+    "batch": 7270,
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ],
+    "schema": "6663464428a3beb1",
+    "chunks": 25,
+    "hostParts": [
+      "process-references",
+      "gdi",
+      "renderer",
+      "dx-present",
+      "di-keyboard",
+      "storage",
+      "clock",
+      "vfs",
+      "threads",
+      "audio",
+      "gps",
+      "d3d-worker",
+      "net",
+      "desktop",
+      "com",
+      "process-tree",
+      "dx-pacing",
+      "shared-heap",
+      "thread-sends",
+      "named-events",
+      "run-loop"
+    ],
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "memorySha256": "1d66c1bc5ef96b0ff732b1315fe622e2865ea0f1341a8a1b0e882f1e6d804f10",
+    "instances": [
+      {
+        "kind": "main",
+        "tid": 0
+      },
+      {
+        "kind": "coop",
+        "tid": 1
+      }
+    ],
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "guestMilliseconds": 145460,
+    "presentationLedger": [
+      {
+        "instance": {
+          "kind": "main",
+          "tid": 0
+        },
+        "frameEnds": 6639
+      },
+      {
+        "instance": {
+          "kind": "coop",
+          "tid": 1
+        },
+        "frameEnds": 0
+      }
+    ],
+    "guest": {
+      "counter": 6327,
+      "stage": 12,
+      "flags": 3,
+      "x": 617.54296875,
+      "y": 616.771484375,
+      "vx": 0,
+      "vy": 0,
+      "hp": 1,
+      "weapon": 2,
+      "level": 1
+    }
+  },
+  "newActualS": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-armed-perf-solo-20261223/verify/exact/S.wasnap",
+    "bytes": 2203210,
+    "sha256": "4f716cfcf5e1d0f9c3f68bf6ab4568386fc75721898da166539165eb5af7204d",
+    "batch": 7271,
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ],
+    "schema": "6663464428a3beb1",
+    "chunks": 25,
+    "hostParts": [
+      "process-references",
+      "gdi",
+      "renderer",
+      "dx-present",
+      "di-keyboard",
+      "storage",
+      "clock",
+      "vfs",
+      "threads",
+      "audio",
+      "gps",
+      "d3d-worker",
+      "net",
+      "desktop",
+      "com",
+      "process-tree",
+      "dx-pacing",
+      "shared-heap",
+      "thread-sends",
+      "named-events",
+      "run-loop"
+    ],
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "memorySha256": "37b810ffc4673b3086250a27e411cb4e945ff1bd515dbbf244faa4891288ae7f",
+    "instances": [
+      {
+        "kind": "main",
+        "tid": 0
+      },
+      {
+        "kind": "coop",
+        "tid": 1
+      }
+    ],
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "guestMilliseconds": 145480,
+    "presentationLedger": [
+      {
+        "instance": {
+          "kind": "main",
+          "tid": 0
+        },
+        "frameEnds": 6641
+      },
+      {
+        "instance": {
+          "kind": "coop",
+          "tid": 1
+        },
+        "frameEnds": 0
+      }
+    ],
+    "guest": {
+      "counter": 6329,
+      "stage": 12,
+      "flags": 3,
+      "x": 617.609375,
+      "y": 616.8046875,
+      "vx": 34,
+      "vy": 0,
+      "hp": 1,
+      "weapon": 2,
+      "level": 1
+    }
+  },
+  "input": {
+    "file": "scratch/runs/P1-cave-armed-perf-solo-20261223/input.txt",
+    "value": "7270:keydown:39,7270:keydown:88,7273:keyup:88,7285:keydown:88,7288:keyup:88,7300:keydown:88,7303:keyup:88,7310:keyup:39,7310:keydown:37,7315:keydown:88,7318:keyup:88,7330:keydown:88,7333:keyup:88,7345:keydown:88,7348:keyup:88,7350:keyup:37,7350:keydown:39,7360:keydown:88,7363:keyup:88,7375:keydown:88,7378:keyup:88,7390:keydown:88,7390:keyup:39,7390:keydown:37,7393:keyup:88,7405:keydown:88,7408:keyup:88,7410:keyup:37,7410:keyup:88"
+  },
+  "verifierCommand": [
+    "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "/home/user/wine-assembly/tools/snapshot-verify.js",
+    "--out=/home/user/wine-assembly/scratch/runs/P1-cave-armed-perf-solo-20261223/verify/exact",
+    "--at=7271",
+    "--k=140",
+    "--timeout=300",
+    "--from-snapshot=/home/user/wine-assembly/scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-east-corridor.wasnap",
+    "--reference-snapshots",
+    "--compact-min-free-bytes=6000000000",
+    "--compact-max-bytes=268435456",
+    "--gzip-reports",
+    "--",
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000",
+    "--input-file=/home/user/wine-assembly/scratch/runs/P1-cave-armed-perf-solo-20261223/input.txt"
+  ],
+  "strictVerdict": "FAIL",
+  "blocker": {
+    "file": "lib/snapshot/session.js",
+    "restoreArmsAtLoadedBatch": true,
+    "saveOnlyArmsWhenNotAlreadyArmed": true,
+    "explanation": "A arms on seed restore7270; its new S at7271 does not rearm because already armed. C arms on S restore7271. Actual reports confirm unequal measurement origins. No digest reset/subtraction/endpoint-field override was applied."
+  },
+  "reportIntervals": {
+    "A": {
+      "from": 7270,
+      "to": 7411,
+      "crossings": 248700,
+      "digest": [
+        "c863aa20",
+        "8f7abc4b"
+      ]
+    },
+    "C": {
+      "from": 7271,
+      "to": 7411,
+      "crossings": 245203,
+      "digest": [
+        "65c6700c",
+        "4d9fbb8d"
+      ]
+    }
+  },
+  "closure": "scratch/runs/P1-cave-armed-perf-solo-20261223/closed-scope.json",
+  "originalAdmitted": false,
+  "recordAdmitted": false,
+  "perfEntry": false,
+  "browserBusySpeed": null,
+  "codeChanged": false,
+  "newFULL": false,
+  "recovery": [
+    "Recover published source from Git, preserving held14 and all other owners. Authenticate media/module by reference; do not copy source trees or game media.",
+    "The failed scope is permanently closed. Never relaunch owner.cjs or contact a retired queue. The command records this failure; it is not permission to retry it.",
+    "Retain the unique seed, newly earned S, complete A-end, exact reference C-end/S2 dependencies and reports. Do not edit fingerprints, run-loop fields or old saves.",
+    "A future maintained crossing-interval repair needs focused regression and exact normal locked FULL, then a separately authorized fresh scope. Keep original CLI clock/thread/execution flags through all phases.",
+    "Require strict complete verification, restored preSTEP, independent original END, separate RECORD and authentic whole-window presentation ledger before suite acceptance. Browser busy speed is separate.",
+    "Quiet CPU requires a ready multi-game cohort; no lone Cave box and no ops lease held while waiting."
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
