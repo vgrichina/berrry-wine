@@ -1,0 +1,147 @@
+{
+  "candidateId": "little_fighter_2",
+  "version": "1.9",
+  "runId": "P1-lf2-combat-slowdown-profile-20261223",
+  "purpose": "Windows 98 emulator compatibility; read-only disassembly/counters and ordinary guest UI",
+  "originalProcessRuns": 2,
+  "maximum": 2,
+  "thirdAuthorized": false,
+  "firstQueueCompletion": "UNKNOWN",
+  "concreteFix": "f55846636",
+  "reservedQueueCompletion": "control-quit",
+  "counter": {
+    "marker": "0x4239a1",
+    "pace": 0,
+    "meaning": "conditional match-clock advance",
+    "simulationStepsPerSecondQualified": false,
+    "ordinaryCombatObservedState": {
+      "screen": 0,
+      "loading": 0,
+      "age": 0,
+      "pause": 0,
+      "singleStep": 0,
+      "frameControl": 1
+    },
+    "actualObservedContributors": [
+      {
+        "endpoint": 1,
+        "slot": 0
+      }
+    ],
+    "asynchronousNotAtomic": true,
+    "completeLocalCalleeInstructions": 112,
+    "universalTransitiveCompletion": false,
+    "load2ExclusionProved": false
+  },
+  "defaults": {
+    "headful": true,
+    "workers": true,
+    "memoryMiB": 512,
+    "slice": 100000,
+    "presentCap": 0,
+    "originalAudioRenderingClocks": true,
+    "guestPatches": false
+  },
+  "resourceFloors": {
+    "actualDiskBytes": 6000000000,
+    "availableRAMBytes": 2500000000,
+    "addedAdmissionReservation": 0,
+    "liveGuards": true,
+    "separateOutputRSSCaps": true,
+    "resourceStop": false,
+    "resourceStopRetry": false
+  },
+  "windows": [
+    {
+      "scope": "original",
+      "name": "active-encounter-1",
+      "seconds": 42.281110000133516,
+      "rawAdvances": 1278,
+      "presentationsPerSecond": 30.226264163735635,
+      "continuousOrdinaryCombat": true
+    },
+    {
+      "scope": "original",
+      "name": "active-encounter-2",
+      "seconds": 36.539764999866485,
+      "rawAdvances": 1105,
+      "presentationsPerSecond": 30.24102645444046,
+      "continuousOrdinaryCombat": true
+    },
+    {
+      "scope": "original2",
+      "name": "active-encounter-1",
+      "seconds": 43.748605000019076,
+      "rawAdvances": 1307,
+      "presentationsPerSecond": 29.875238307585583,
+      "continuousOrdinaryCombat": true,
+      "transitionSamples": 0
+    },
+    {
+      "scope": "original2",
+      "name": "active-encounter-2",
+      "seconds": 36.70327499985695,
+      "rawAdvances": 571,
+      "presentationsPerSecond": 30.26977837820549,
+      "continuousOrdinaryCombat": false,
+      "transitionSamples": 37
+    }
+  ],
+  "profiles": [
+    {
+      "scope": "original",
+      "file": "profile-mandatory-active-encounter-slot0-FA71551225A3CCE1DE2755788B09D22F.cpuprofile",
+      "targetId": "FA71551225A3CCE1DE2755788B09D22F",
+      "endpoint": 1,
+      "slot": 0,
+      "samples": 25423,
+      "sha256": "84ce29eabf5c922427fa51ef30a08c3f19dcad2a84bdf692f5d9096ec2c967c1"
+    },
+    {
+      "scope": "original",
+      "file": "profile-observed-low-encounter-slot0-FA71551225A3CCE1DE2755788B09D22F.cpuprofile",
+      "targetId": "FA71551225A3CCE1DE2755788B09D22F",
+      "endpoint": 1,
+      "slot": 0,
+      "samples": 25839,
+      "sha256": "a9aab301ba1c7d5a9db31ba17ba89a44617e8ef7b280999bdcd70cb753b0869a"
+    },
+    {
+      "scope": "original2",
+      "file": "profile-mandatory-active-encounter-slot0-B6BDF2C389CC659979C3182288C5033F.cpuprofile",
+      "targetId": "B6BDF2C389CC659979C3182288C5033F",
+      "endpoint": 1,
+      "slot": 0,
+      "samples": 23093,
+      "sha256": "9b69f73f9addd25ed9e5154bac3d22e68444818835ac3989cdb63efbdbe27a37"
+    }
+  ],
+  "finishOrder": [
+    "stop/drain all getters",
+    "ordinary guest Escape Quit and full retirement proof",
+    "client finish:true only",
+    "actual joined report, BOTH controller EOF/whole gzip/fsync",
+    "all owned PID/PGID absent, four leases free, owned TMP cleanup"
+  ],
+  "finishHasSuccessACK": false,
+  "localPrematureQuitRefusal": {
+    "code": "CONTROL_QUIT_REQUIRES_FINISH",
+    "consumesID": false,
+    "dispatches": false,
+    "closesClient": false,
+    "journalSeparate": true
+  },
+  "stillOpen": [
+    "complete simulation-step semantics",
+    "dynamic load2 exclusion/alias reachability",
+    "continuous-six-alive busy qualification",
+    "perf-entry",
+    "shared-host and instrumentation causal attribution"
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
