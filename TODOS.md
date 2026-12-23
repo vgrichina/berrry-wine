@@ -30,7 +30,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Captain Claw demo ([capture fix, fresh gameplay/audio/Quit; busy gate open](docs/re-notes/claw-canvas-reference-20261223.md); [perf entry blocked: normal96 eligible, capture cost exceeds admission bound](docs/re-notes/claw-normal-full80-capture-20261223.md))
   - [ ] Little Fighter 2 ([crowded combat, audio and Quit; speed open](docs/re-notes/lf2-crowded-combat-20261223.md); [perf entry blocked: full200 eligible, capture interrupted](docs/re-notes/lf2-normal-full200-capture-20261223.md))
   - [ ] MDK2 demo ([current tutorial/audio, attract reload and guest Quit observed](docs/re-notes/mdk2-current-tutorial-reload-20261223.md); host finalization and perf open)
-  - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo
+  - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
   - [ ] Civilization II (Win16 and MGE)
   - [ ] Disciples II demo ([scoped combat/audio/Quit](docs/re-notes/disciples2-current-battle-quit-20261220.md) observed; whole-route review and perf open)
   - [ ] UT demo
