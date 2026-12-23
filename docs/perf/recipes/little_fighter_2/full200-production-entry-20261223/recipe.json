@@ -1,0 +1,68 @@
+{
+  "kind": "lf2-full200-recovery-only",
+  "acceptedEntry": false,
+  "evidence": "scratch/runs/P1-lf2-full200-production-entry-20261223/",
+  "sourceBase": "cd3db0e3b307a7cb83ddce62cd55d185f8a7bd49",
+  "seed": {
+    "path": "scratch/runs/P1-lf2-earned-perf-entry-20261223/seed/earned.wasnap",
+    "batch": 5174,
+    "bytes": 19713836,
+    "sha256": "3a67340446170107d0b4e9dd530f8ddf38cf129544de01b324099901fe7d506c"
+  },
+  "module": {
+    "path": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628"
+  },
+  "fullWindow": {
+    "from": 5174,
+    "to": 5374,
+    "batches": 200,
+    "stop": 5375,
+    "activePresentationsRequired": 100,
+    "originalSeconds": 2400,
+    "recordSeconds": 2400,
+    "outerWorkSeconds": 5000,
+    "outerCleanupSeconds": 5020,
+    "status": "not attempted in this task"
+  },
+  "guards": {
+    "ramFloorBytes": 2500000000,
+    "diskFloorBytes": 6000000000,
+    "allocatedOutputCapBytes": 1073741824,
+    "descendantRSSCapBytes": 3758096384,
+    "pollMilliseconds": 250
+  },
+  "cancelledDiagnostic": {
+    "from": 5174,
+    "to": 5175,
+    "nativeSeconds": 300,
+    "childSeconds": 295,
+    "startedAt": "2026-12-23T09:53:50.546Z",
+    "finishedAt": "2026-12-23T09:54:11.755Z",
+    "cause": "Owned SIGTERM responding to superseding ROOT hold; authored latest-directive selection error",
+    "nativeExit": 1,
+    "cliSignal": "SIGKILL",
+    "outerSession": 73161,
+    "outerExit": 1,
+    "recordedPIDsAbsent": 98,
+    "completeCostCensus": false,
+    "preStepProof": true,
+    "END": false,
+    "guardFired": false,
+    "permanentlyClosed": true,
+    "closure": "diagnostic/closed-scope.json"
+  },
+  "remainingGate": "ROOT09:56:35 explicitly keeps LF2111613 HOLD/source-docs only while higher Cave94448 runs full140; no renewed LF2 admission",
+  "actualLF2PerformanceCause": null,
+  "currentFull200Verification": null,
+  "RECORD": null,
+  "suiteEntry": null,
+  "finalCPU": null,
+  "FPS": null,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
