@@ -6,9 +6,12 @@ Run: `scratch/runs/P1-claw-light-preparation-20261223/`.
 latest override permits no original game, browser, build or replay. None was
 started, no runtime lease was acquired, and no worker or box was created.
 ROOT must assign a fresh actual gameplay task. Free locks, the earlier Cave
-handoff and this preparation do not authorize a launch. Classic/Cave's fresh
-P2 managed-session diagnosis owns the higher rows; its reported upstream
-cancellation cause remains unknown.
+handoff and this preparation do not authorize a launch. At assignment the
+higher rows were owned by the fresh Classic/Cave P2 managed-session diagnosis.
+Its reported upstream cancellation cause remains unknown. ROOT's 00:52:57
+clarification says that unknown historical cause is not a permanent ban on
+fresh ordinary gameplay. At 00:55:18 ROOT assigns the next runtime priority to
+a fresh Classic worker; Claw explicitly remains LIGHT-only.
 
 This is Windows 98 emulator compatibility preparation. Future ordinary guest
 input and read-only inspection operate inside that emulator, never capture
