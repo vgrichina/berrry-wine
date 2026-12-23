@@ -1,5 +1,16 @@
 # Captain Claw Demo
 
+## Fresh post-origin-fix strict verification (2026-12-23)
+
+[Fresh fixed-work progress](claw-after-origin-fix-20261223.md) passes complete
+strict2761..2841 and2703..2783 after published3ac1da07e, using new actual S
+without reuse. The second freshly observes the Officer firearm consequence.
+Actual ORIGINAL restoring PRE_STEP passes, but the fixed2400s deadline closes
+it before independent END; RECORD never starts. Full local cleanup passes.
+No complete perf-suite entry, CPU, browser busy-speed or full release
+claim follows. The retired parentSIGTERM scope stays closed, initiating reason
+UNKNOWN.
+
 ## Normal cooperative CLI capture: incomplete (2026-12-23)
 
 [Fresh normal CLI route and capture blocker](claw-normal-cli-perf-20261223.md)
