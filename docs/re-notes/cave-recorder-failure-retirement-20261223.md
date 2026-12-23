@@ -44,7 +44,7 @@ Evidence: `scratch/runs/P2-cave-recorder-failure-retirement-20261223/`.
 Code **ecc78e3a0** is published after all13 maintained focused suites and the
 exact normal physical locked FULL passed with NODE_OPTIONS unset. The
 author's affected published CLI regression also passes all four cases, with
-actual exit joins, recorder finish/fsync and BOTH EOF receipts. All six native
+actual exit joins, recorder finish/fsync and BOTH EOF receipts. All seven native
 scopes have actual joins and physical PID/group/TMP closure; all four runtime
 leases are free. Foreign16, held14, the dirty physical module and untracked
 native-boundary files remain unchanged. Three development assertion failures are retained:
