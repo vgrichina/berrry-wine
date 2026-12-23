@@ -1,0 +1,66 @@
+{
+  "kind": "normal-browser-QA-not-perf-suite-entry",
+  "run": "P1-claw-busy-browser-next-20261223",
+  "git": "087f69b3d66f8b3ddc1752fbec42aa1cb5424d24",
+  "windows": [
+    {
+      "name": "active-1",
+      "durationSeconds": 26.687579999923706,
+      "gameLoopEntriesPerSecond": 61.24829566571749,
+      "boundaryBracket": {
+        "lower": 59.65321696476605,
+        "upper": 62.2386893080882
+      },
+      "explicitPresentsPerSecond": 61.339394579976144,
+      "rollingPageRAFMedian": 59.96746765122976,
+      "below30Intervals": 0
+    },
+    {
+      "name": "active-2",
+      "durationSeconds": 34.28025,
+      "gameLoopEntriesPerSecond": 59.02323168525229,
+      "boundaryBracket": {
+        "lower": 58.54683090117487,
+        "upper": 60.38462379941803
+      },
+      "explicitPresentsPerSecond": 80.13360462657069,
+      "rollingPageRAFMedian": 59.96686830826209,
+      "below30Intervals": 6
+    },
+    {
+      "name": "active-3",
+      "durationSeconds": 80.23439000010491,
+      "gameLoopEntriesPerSecond": 63.178309174628815,
+      "boundaryBracket": {
+        "lower": 62.604077877247306,
+        "upper": 63.43913127517197
+      },
+      "explicitPresentsPerSecond": 63.227252054803024,
+      "rollingPageRAFMedian": 59.96851653025138,
+      "below30Intervals": 0
+    },
+    {
+      "name": "active-4",
+      "durationSeconds": 39.95398000001907,
+      "gameLoopEntriesPerSecond": 67.05053753794927,
+      "boundaryBracket": {
+        "lower": 66.25122203091497,
+        "upper": 67.9031225424527
+      },
+      "explicitPresentsPerSecond": 67.00208589979576,
+      "rollingPageRAFMedian": 59.96596931270098,
+      "below30Intervals": 0
+    }
+  ],
+  "nativeCap": null,
+  "busySceneConsistency": "OPEN: active2 death/respawn retains six sub30 intervals/four zero; reviewed density zero/one Officer",
+  "naturalQuit": "guest ExitProcess1/runtime+memory/Workers retired BEFORE client.finish; native/client/Chrome/outer0",
+  "perfEntry": null,
+  "priorCapture": "actual deadline137/no independent END2783/no RECORD, unchanged",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
