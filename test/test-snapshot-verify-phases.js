@@ -48,18 +48,18 @@ cp.spawnSync=function(exe,args,opts){
  }
  const verify=get('snapshot-verify-at');if(verify){const at=verify.indexOf(':'),batch=+verify.slice(0,at),out=verify.slice(at+1);
   const write=(f,v)=>fs.writeFileSync(f,f.endsWith('.gz')?z.gzipSync(Buffer.from(JSON.stringify(v))):JSON.stringify(v));
-  write(out,{instances:2,globals:[[0,-0],[17,19]],memHash:[1,2],crossings:100,crossingDigest:[3,4],parts:{fixture:'same-report-digest'}});
+  write(out,{instances:2,globals:[[0,-0],[17,19]],memHash:[1,2],crossings:name==='C'&&bad==='crossings'?101:100,crossingDigest:name==='C'&&bad==='digest'?[3,5]:[3,4],parts:{fixture:'same-report-digest'}});
   write(out.replace(/\\.json(?:\\.gz)?$/,'' )+'.parts.json'+(out.endsWith('.gz')?'.gz':''),{fixture:{json:{complete:true},blobs:[]}});
  }
  const png=get('png');if(png)fs.writeFileSync(png,Buffer.from('authored same PNG bytes'));
  return{status:0,signal:null,stdout:log,stderr:''};
 };
 `);
-    for (const mode of ['ordinary', 'compact', 'reference', 'reference-memory', 'reference-host', 'gzip', 'gzip-memory', 'gzip-host', 'memory', 'host', 'delta', 'delta-memory', 'delta-host', 'page', 'page-memory', 'page-host', 'page-shared']) {
+    for (const mode of ['ordinary', 'crossings', 'digest', 'compact', 'reference', 'reference-memory', 'reference-host', 'gzip', 'gzip-memory', 'gzip-host', 'memory', 'host', 'delta', 'delta-memory', 'delta-host', 'page', 'page-memory', 'page-host', 'page-shared']) {
       const out = path.join(dir, mode), compact = mode === 'compact';
       const reference = mode.startsWith('reference');
       const gzip = mode.startsWith('gzip');
-      const page = mode.startsWith('page'), delta = mode.startsWith('delta') || page, negative = /(?:^|-)(memory|host)$/.test(mode);
+      const page = mode.startsWith('page'), delta = mode.startsWith('delta') || page, negative = /(?:^|-)(memory|host|crossings|digest)$/.test(mode);
       const extra = delta ? ['--'+(page?'page-delta-snapshots':'delta-snapshots')+'='+path.join(dir,'ordinary/S.wasnap'),'--delta-end-base='+path.join(dir,'ordinary/A-end.wasnap'),'--compact-min-free-bytes=1500000000','--compact-max-bytes=1048576'] : gzip ? ['--gzip-reports'] : reference ? ['--reference-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : compact ? ['--compact-snapshots', '--compact-min-free-bytes=1500000000', '--compact-max-bytes=1048576'] : [];
       if (mode === 'page-shared') extra.push('--share-page-payloads');
       const result = cp.spawnSync(process.execPath, ['--require=' + preload, path.join(root, 'tools/snapshot-verify.js'),
@@ -78,7 +78,7 @@ cp.spawnSync=function(exe,args,opts){
           assert(!fs.existsSync(m.payload.path), 'verified duplicate payload retired before next phase');
         }
       }
-      if (negative) assert(verdict.diffs.some(d => d.includes(mode.endsWith('memory') ? 'MEMM' : 'HOST')));
+      if (negative) assert(verdict.diffs.some(d => d.includes(mode.endsWith('memory') ? 'MEMM' : mode === 'crossings' ? 'crossings' : mode === 'digest' ? 'import-crossing digest' : 'HOST')));
       if(delta){
         assert.equal(verdict.deltaSnapshots,path.join(dir,'ordinary/S.wasnap'));
         for(const name of ['S.wasnap','A-end.wasnap','C-end.wasnap','S2.wasnap']){
