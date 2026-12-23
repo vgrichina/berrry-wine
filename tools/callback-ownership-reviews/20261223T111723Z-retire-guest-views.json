@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "ef1f7e1f7dc4a0d8316cd807a0f42feb5c94643dc1425d9ce6a1742310c960ca",
+      "sha256": "77f878f266e726a33ac0a37d90e33091ba60d4d162984b4b9758c1761d0911c6",
+      "reason": "Existing window removal and final worker retirement synchronously drop pending pointer records by window, instance or memory identity. No new callbacks or guest calls. Sibling windows retain their hover state."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "abd96d472554fce008266a01f5e1cde26c2b82868ee0af489abc35e4eeaafb62",
+      "sha256": "44506f1c4f1ff6b993fd1772542a41f1aa6f8dba3b4e02a6dc650440dee53184",
+      "reason": "The existing synchronous stopAudio teardown filters deferred meter spans by guest buffer after voice close. The same cleanup runs at final retirement for late submissions. The filter does not escape or launch asynchronous work."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "2307e13ac449df29876c3e0a4c066a0448c10f8720327a1b90682f36700c6c1d",
+      "sha256": "1924718be9c4a48a99ac7bdffabf384b789b8e0b1511019ea0e3d7cc84486c7c",
+      "reason": "At final import cache release, drop the shared inbox view and wire before calling the existing unsubscribe hook once. An arrival already queued observes null in netPublish and cannot access retired memory. No new subscription or guest call."
+    }
+  ]
+}

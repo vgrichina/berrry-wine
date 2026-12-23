@@ -5853,7 +5853,15 @@ class WineAssembly {
   // removed record rather than naming them.
   _dropRendererWindowRefs(removed) {
     const r = this.renderer;
-    if (!r || !removed || !removed.size) return;
+    if (!r || !removed) return;
+    // A native DestroyWindow may already have removed the window from the
+    // table. The pending hover still owns its record and the entire guest.
+    for (const [key, move] of Object.entries(r._pointerMoves || {})) {
+      const win = move?.window;
+      if (win && (removed.has(win) || (this.instance && win.wasm === this.instance) ||
+          (this.memory && win.wasmMemory === this.memory))) delete r._pointerMoves[key];
+    }
+    if (!removed.size) return;
     for (const key of Object.keys(r)) {
       if (key === 'windows') continue;
       const v = r[key];
@@ -6470,8 +6478,8 @@ class WineAssembly {
           delete renderer.windows[hwnd];
         }
       }
+      this._dropRendererWindowRefs(late);
       if (late.size) {
-        this._dropRendererWindowRefs(late);
         if (renderer.scheduleRepaint) renderer.scheduleRepaint();
       }
       if (renderer.wasm === this.instance) renderer.wasm = null;
