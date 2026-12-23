@@ -1,0 +1,63 @@
+{
+  "kind": "failed-normal-browser-route-QA-not-perf-suite-entry",
+  "run": "P1-claw-upper-busy-route-20261223",
+  "git": "09cfca9b4cb697e8653d97b422447b4441dd3c6e",
+  "canonicalModuleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "normalSettings": {
+    "workers": "default optimized",
+    "plainPerf": true,
+    "verifier": 0,
+    "presentCap": 0,
+    "guestPatches": 0
+  },
+  "checkpoint": {
+    "visibleFlagDeployment": true,
+    "automaticRespawnsAtFlag": 2
+  },
+  "lastAcceptedCanvas": "responses/079.json / 25-upper-crate-progress.png",
+  "maximumReviewedSimultaneousEnemies": 1,
+  "busySceneGate": "OPEN",
+  "qualifiedContinuousWindows": [],
+  "failedWindowPrefixNeverQualified": true,
+  "allLogicalIntervals": "logical-all-intervals.json",
+  "allPassiveSamples": 744,
+  "activeOriginalAudio": {
+    "samples": 665,
+    "allAdvancingRunningNonzero": true
+  },
+  "naturalQuit": false,
+  "finishCalled": false,
+  "failure": {
+    "kind": "stdout log input limit",
+    "limitBytes": 8388608,
+    "acceptedExchanges": 80,
+    "nextReadUnaccepted": true,
+    "inputBytes": 8529677,
+    "gzipDecodedBytes": 8360140,
+    "unretainedInputBytes": 169537
+  },
+  "closure": {
+    "outerToolSession": 75284,
+    "outerExit": 1,
+    "nativeExit": 1,
+    "clientExit": 1,
+    "controllerSignal": "SIGKILL",
+    "allKnownRuntimePIDsAbsent": 28,
+    "leasesFree": 4,
+    "ownedTMPRemoved": true,
+    "queueEOFgzipFsync": true,
+    "chromeIndependentJoin": null,
+    "chromeStdoutEOF": null,
+    "chromeStderrEOF": null,
+    "naturalGuestRetirement": null
+  },
+  "nativeCap": null,
+  "perfEntry": null,
+  "priorOriginal": "closed deadline137/no independent END2783/noRECORD/noentry, unchanged",
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
