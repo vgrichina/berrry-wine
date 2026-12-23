@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "app": "captain_claw_demo",
+  "run": "P1-claw-slow-interval-profile-20261223",
+  "testedMain": "e5fa9073979b281af144f6e819d97530fee869e3",
+  "module": {
+    "reference": "scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "actualCompilerReadsMatched": 188,
+    "distinctCompilerInputsMatched": 176,
+    "factsInputsMatched": 165,
+    "originalSharedMedia": 7,
+    "dirtyPhysicalBuildUsed": false,
+    "held14Adopted": false,
+    "foreignModifiedFilesUnchanged": 16
+  },
+  "runtime": {
+    "headful": true,
+    "workers": "normal",
+    "memoryBytes": 536870912,
+    "stepsPerSlice": 100000,
+    "presentCap": 0,
+    "clockRenderAudioQuality": "original defaults",
+    "perf": "plain optimized GAME0x4ac8e7/verifier0",
+    "scopeSeconds": 2400,
+    "cleanupSeconds": 20,
+    "driverStdoutGuardBytes": 8388608,
+    "outputCapBytes": 268435456,
+    "diskFloorBytes": 6000000000,
+    "ramFloorBytes": 2500000000,
+    "originalAttempts": 1,
+    "productionChanges": false
+  },
+  "completeWindows": [
+    {
+      "phase": "normal-traversal-1",
+      "seconds": 37.262144999980926,
+      "originalGameEntriesPerSecond": 61.62209627845212,
+      "boundaryBracket": [61.18810390548282, 62.744643390797734],
+      "explicitPresentsPerSecond": 61.59065722065047,
+      "rollingPageRafMedian": 59.964920519208775,
+      "minimumOverlappingGameBin": 47.56808182069722,
+      "overlappingGameBinsBelow30": 0,
+      "runningAdvancingNonzeroAudioSamples": 75,
+      "activity": "opening return/ladder alignment; includes standing/review tails; no onward/busy acceptance"
+    }
+  ],
+  "interruptedWindow": {
+    "phase": "normal-traversal-2",
+    "firstToLastPassiveObservationSeconds": 17.52545999979973,
+    "successfulEndBoundary": null,
+    "acceptanceRate": null,
+    "allObservationsRetained": true
+  },
+  "diagnosticProfile": {
+    "declaredSeconds": 30,
+    "declaredIntervalMicroseconds": 1000,
+    "actualProfilerStartCommands": 0,
+    "profile": null,
+    "actualGuestRenderMainTargetInventory": null,
+    "samplingOverhead": null,
+    "owningTopCost": null,
+    "nextFix": null,
+    "missingObservation": "bounded source-correct guest/render/main Chrome profile during comparable earned onward slow traversal; native disk floor stopped the only original before profile"
+  },
+  "failure": {
+    "source": "native-supervise disk-guard",
+    "at": "2026-12-23T16:30:48.557Z",
+    "freeBytes": 5980504064,
+    "minimumRequiredBytes": 6000000000,
+    "queueCompletion": "UNKNOWN parent cancellation",
+    "scopeExit": 1,
+    "secondOriginalAttempted": false,
+    "postFailureBrowserEndpointRequests": 0
+  },
+  "closure": {
+    "permanentlyClosed": true,
+    "outerNativeControllerExits": [1, 1, 1],
+    "clientChromeJoins": [0, 0],
+    "knownPidsAbsent": 22,
+    "knownGroupsAbsent": 2,
+    "leasesFreeAtClosure": 4,
+    "tmpRemoved": true,
+    "queueFullDecodeEofGzipFsync": true,
+    "queueStdoutBytes": 666801,
+    "independentClientOuterEof": null,
+    "naturalGuestQuit": false,
+    "guestExitProcess": null,
+    "guestRetirement": null,
+    "clientFinishSent": false,
+    "guardianLeftLive": 521022
+  },
+  "consistentBusySpeed": "OPEN",
+  "fullRelease": false,
+  "perfEntry": null,
+  "quietCpuOrAb": null,
+  "box": {"id": null, "state": null, "expiry": null, "stopReceipt": null}
+}
