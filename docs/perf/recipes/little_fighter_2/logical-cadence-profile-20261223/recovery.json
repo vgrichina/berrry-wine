@@ -1,0 +1,220 @@
+{
+  "outcome": "observation-prerequisite-failed",
+  "evidence": "scratch/runs/P1-lf2-logical-cadence-profile-20261223/",
+  "sourceBase": "d9ea27b0b2f99c87352f77339c609be205cb55e8",
+  "sourceArchive": "Git plus retained foreign-before.binary.patch; authored-sources.patch records own new scripts, not an approved rerun",
+  "sources": [
+    {
+      "file": "authenticate.cjs",
+      "sha256": "9bcd7d3e9acedcce0fb7732e9b7a8c67e7919f275ac2db73083a9955360ff772"
+    },
+    {
+      "file": "preload.cjs",
+      "sha256": "a0f88e7dc522d8bb0683054d82cdc53d819c5dda53a367a160f17609a0f9d5db"
+    },
+    {
+      "file": "revalidate.cjs",
+      "sha256": "0f0317e4e78fe0b57dadad377e9148a5e620e0587354376c5a456185883d2a3e"
+    },
+    {
+      "file": "prove-counter.cjs",
+      "sha256": "25dfbc752c4bdac0af0a4e40d2f67b7058875b6f4b64eeae2a636f819ee2f431"
+    },
+    {
+      "file": "finalize-evidence.cjs",
+      "sha256": "52385bf567db01c750c2df66cc6d9d6436bc5bd7a9762fd30d0eb8d68b178ef9"
+    }
+  ],
+  "listings": [
+    {
+      "file": "outer-loop.txt",
+      "start": "0x439290",
+      "count": 125,
+      "linear": true,
+      "sha256": "74134b67849e29dc96b4f44919995f0e404702ad608d34a7e9f049fae0fc11a3",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x439290",
+        "125",
+        "--linear"
+      ],
+      "qualification": "first line at439290 discarded: starts mid-instruction"
+    },
+    {
+      "file": "dispatch.txt",
+      "start": "0x4394f0",
+      "count": 240,
+      "linear": false,
+      "sha256": "b92d4d86a4836a3f04caa542bcc54ba1692e6fe74563d19c0c784526587fbe18",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x4394f0",
+        "240"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "dispatch-linear.txt",
+      "start": "0x4394f0",
+      "count": 900,
+      "linear": true,
+      "sha256": "d5afeb3529f0f1849a0e826567efe3051ef1643546a0f619a164330cfb17ff82",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x4394f0",
+        "900",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "state-dispatch.txt",
+      "start": "0x401310",
+      "count": 160,
+      "linear": true,
+      "sha256": "099ef4afcaca148415e7ebc0943a19c9a7f44d8aa7d0f4e9509f05d07ea9a191",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x401310",
+        "160",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "combat-dispatch.txt",
+      "start": "0x417670",
+      "count": 150,
+      "linear": true,
+      "sha256": "1fb2ced7484030236929f6c921348e91f21348c01cec28c92201b05890783531",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x417670",
+        "150",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "other-dispatch.txt",
+      "start": null,
+      "count": null,
+      "linear": true,
+      "sha256": "23fb877684a7a3ce6806ca663d7f0bfe66f0f425121f09cd6d6bbfba34c56467",
+      "command": null,
+      "qualification": "exploratory concatenation of424d60/4169d0 at90instructions each; not relied on"
+    },
+    {
+      "file": "combat-linear.txt",
+      "start": "0x417670",
+      "count": 4000,
+      "linear": true,
+      "sha256": "adfd3f6041bafb082a0cb8c265fbb879752acecf7e40111b2e382fa587b2c7d9",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x417670",
+        "4000",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "main-state-linear.txt",
+      "start": "0x424d60",
+      "count": 4300,
+      "linear": true,
+      "sha256": "abd3dfbe6c2650ceb8eefdb10012a242ec24bb7d7b51be26abc9dfaf08ad1cac",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x424d60",
+        "4300",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "match-linear.txt",
+      "start": "0x41d690",
+      "count": 3000,
+      "linear": true,
+      "sha256": "983cc67270a554c6f32769043ec526f98ef34d6ac7d3638001be62adf36237ff",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x41d690",
+        "3000",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "match-update-linear.txt",
+      "start": "0x4203e2",
+      "count": 4100,
+      "linear": true,
+      "sha256": "0103e99c8016eb01d7d5a88af6e653675b69556de8b51071af18ba96a1d22c09",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x4203e2",
+        "4100",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    },
+    {
+      "file": "input-frame-gate.txt",
+      "start": "0x41bb20",
+      "count": 110,
+      "linear": true,
+      "sha256": "90f38178ea41b8fb5edc6d861f924dcd36773f2894e4fe73ef2d5bb5cb175469",
+      "command": [
+        "node",
+        "tools/disasm_fn.js",
+        "test/binaries/candidates/little-fighter-2-installer/installed/lf2.exe",
+        "0x41bb20",
+        "110",
+        "--linear"
+      ],
+      "qualification": "linear original bytes; filename is not a semantic proof"
+    }
+  ],
+  "staticCheck": {
+    "script": "static-check.cjs",
+    "receipt": "static-check.json",
+    "pass": true
+  },
+  "fixture": {
+    "source": "prove-counter.cjs",
+    "receipt": "fixture-native/receipt.json",
+    "exit": 1,
+    "signal": null,
+    "qualified": false
+  },
+  "originalRuns": 0,
+  "windows": [],
+  "logicalRate": null,
+  "profile": null,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}
