@@ -54,3 +54,31 @@ unforced guest/render/memory retirement precede separate client.finish(); finish
 has no success ACK. Never send manual action:quit. Join all owners, verify queue,
 both EOF/whole gzip/fsync, PID/PGID/TMP absence and four free leases. After failure
 send no endpoint requests. Write honest scope limits, result.json last, release.
+
+## Affected original is closed
+
+Repair publication `ef44c740b` preceded the one fresh scope, actualTTY33124.
+The exact visible route succeeded, then Escape/Down×3/Enter entered Training;
+ordinary W/E opened the first unlocked door and entered the red-floored foyer.
+ArrowLeft strafed under modern controls, not turned. No desk/key/NPC window or
+onward-door objective/qualifying25s active busy interval/profile was earned.
+Advancing nonzero44100Hz audio and ordinary balanced movement/use are proved.
+
+Native disk guard sampled5,981,310,976B<6e9 at2026-12-23T23:49:33.345Z and closed
+the scope; native/outer1/leakedfalse, queuepassfalse/cancellationUNKNOWN. No
+normal guest Quit, ExitProcess0/unforced retirement, client.finish or Save/export
+exists. Do not recover a gameplay state or call any closed endpoint. No reserve,
+extra original, resource retry, unsupported snapshot/CLI substitute or manual
+cleanup occurred. The attempted native camera-move tool write returned terminal
+before any new command/endpoint request; no nativemove exists in the29exchanges.
+
+`closed-scope.json` proves34absentPIDs/2emptyPGIDs/TMPabsence/4freeleases and both
+EOF/wholegzip/fsync. `postflight-audit.json` verifies29exchanges/20reviewedPNGs,
+111unchangedregisteredmedia paths/299HTTP responses/33source reads/7785OIDs and
+12foreignfiles unchanged. `intervals-and-limits.json` keeps all named states,
+quiet gaps and wrong turns, with active-profile/simulation/hardware limits.
+`audio-input-review.json` records actual audio/input evidence.
+`canonical-facts-reference.json` pins current module/facts by retained reference;
+no old module/snapshot or CPU8128/8776 state was mixed in. `result.json` is last.
+No bench box: ID/state/expiry/stop receipt all null. This recipe is recovery of
+caller inputs/evidence, not authorization for another original.
