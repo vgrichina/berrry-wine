@@ -111,6 +111,7 @@ function configure(args){
     // after interpreter instantiation. No source tree is copied into evidence.
     for(const f of cp.execFileSync('git',['ls-tree','-r','--name-only',c.commit,'--','lib','tools/wasm-replay'],{cwd:repo}).toString().trim().split('\n'))
       if(/\.(js|cjs)$/.test(f))sources.add(path.join(repo,f));
+    for(const helper of readerBinding.metadata.helperSources||[])sources.add(helper.path);
     for(const f of Object.keys(require.cache))if(f.startsWith(repo+path.sep))sources.add(f);
     if(load){
       sources.add(c.snapshotLoad.path);const r=JSON.parse(fs.readFileSync(c.snapshotLoad.path));sources.add(r.runtime.path);
@@ -201,7 +202,14 @@ function configure(args){
     quitReceipt={schemaVersion:1,kind:'acknowledged-scheduled-cli-quit',batch,
       inputSpecSha256:sha(inputSpec),acknowledged:true};
   }
+  async function close(){
+    if(!readerBinding)return;
+    const report=await readerBinding.close();
+    const file=path.join(dir,'reader-lifecycle.json');if(!fs.existsSync(file))write(file,report);
+    check(!report.error&&report.threads.every(r=>r.joined&&r.code===0),'actual successful reader exit joins required');
+  }
   async function complete({normalExit,exitCode,inputsReleased,terminationSignal}){
+    await close();
     check(observation&&bridge.state==='released','complete original window required');
     if(continuation){
       check(lastTopBatch===c.endBatch&&!normalExit&&exitCode===null&&!terminationSignal,'stop at exact sealed snapshot boundary required');
@@ -247,7 +255,7 @@ function configure(args){
     check(load,'unexpected production restore');
     write(path.join(dir,'load-proof.json'),load.prove({snap,batch,memory:actualMemory}));
   }
-  const api={attach,instantiate,top,acknowledgeQuit,complete,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
+  const api={attach,instantiate,top,acknowledgeQuit,complete,close,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
 }
 const repoRoot=()=>path.resolve(__dirname,'..');
 async function closeRecording(recorder,directory){

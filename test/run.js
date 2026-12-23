@@ -15315,7 +15315,10 @@ if (VERBOSE) {
   });
 }
 
-main().finally(() => completeReplayRecorder && completeReplayRecorder()).catch(async e => {
+main().finally(async () => {
+  try { if (completeReplayRecorder) await completeReplayRecorder(); }
+  finally { if (perfProduction) await perfProduction.close(); }
+}).catch(async e => {
   memoryInput?.dispose();
   // A forked child's IPC channel keeps node alive: hang up, so the parent
   // sees it exit (a snapshot tree parent waits on it otherwise).

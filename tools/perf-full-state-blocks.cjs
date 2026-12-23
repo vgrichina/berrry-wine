@@ -14,11 +14,12 @@ function root(hash,digests,length){
 // The CLI binds the actual memory before the private observer factory runs.
 // JSON describes a request; only this WeakMap can authorize its live reader.
 const bindings=new WeakMap(),readers=new WeakMap();
-const BACKENDS=Object.freeze(['auto','simd','node-bank','node-whole-shadow']);
+const BACKENDS=Object.freeze(['auto','simd','node-bank','node-whole-shadow','node-parallel-full']);
 function validateBackend(backend){check(BACKENDS.includes(backend),'unknown Node reader backend');return backend;}
 function select(memory,backend){
   validateBackend(backend);
-  if(backend==='node-whole-shadow'){
+  if(backend==='node-whole-shadow'||backend==='node-parallel-full'){
+    if(backend==='node-parallel-full')check(memory.buffer instanceof SharedArrayBuffer&&memory.buffer.byteLength>=BLOCK*2,'actual shared memory with two partitions required');
     check(Number.isSafeInteger(memory.buffer.byteLength)&&memory.buffer.byteLength>0&&memory.buffer.byteLength%BLOCK===0&&memory.buffer.byteLength<=1073741824,'memory layout');
     return {code:null,mode:backend};
   }
@@ -33,13 +34,17 @@ function bindNode(memory,backend='auto'){
   const selected=select(memory,backend),length=memory.buffer.byteLength;
   const metadata=Object.freeze({schemaVersion:1,requested:backend,mode:selected.mode,memoryBytes:length,
     memoryShared:memory.buffer instanceof SharedArrayBuffer,bankBytes:BLOCK,
-    privateShadowBytes:selected.mode==='node-whole-shadow'?length:0,
+    privateShadowBytes:['node-whole-shadow','node-parallel-full'].includes(selected.mode)?length:0,
+    ...(selected.mode==='node-parallel-full'?{actualThreads:2,helperSources:require('./perf-full-scan-pool.cjs').sources()}:{}),
     sourceSha256:sha(require('node:fs').readFileSync(__filename))});
   const state={...selected,metadata,active:true,count:0};bindings.set(memory,state);
   return Object.freeze({metadata,
-    authenticate(){check(state.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');check(state.count===1,'one actual bound reader required');return metadata;},
+    authenticate(){check(state.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');check(state.count===1,'one actual bound reader required');
+      if(state.pool){const p=state.pool.lifecycle();check(!p.retired&&!p.error&&p.threads.length===2&&p.threads.every(r=>!r.joined&&r.threadId>0),'parallel reader failed/retired');}
+      return metadata;},
     statistics(){return Object.freeze({created:state.count,active:state.active});},
-    close(){state.active=false;}});
+    lifecycle(){return state.pool?.lifecycle()||{threads:[]};},
+    close(){state.active=false;return state.pool?.close()||Promise.resolve({threads:[]});}});
 }
 function readerIdentity(reader){const identity=readers.get(reader);check(identity,'actual Node reader required');return identity;}
 function createNode(memory,options={}){
@@ -51,6 +56,12 @@ function createNode(memory,options={}){
   const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
   const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
   const code=selected.code;
+  let pool=null;
+  if(selected.mode==='node-parallel-full'){
+    check(binding,'parallel reader requires private memory binding');
+    pool=require('./perf-full-scan-pool.cjs').create(memory);binding.pool=pool;
+    check(JSON.stringify(pool.sources)===JSON.stringify(binding.metadata.helperSources),'parallel helper source drift');pool.start();
+  }
   // Older Node versions lack multi-memory. Preserve their exact bank scanner.
   const ex=selected.mode==='simd'?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
   const list=ex?new Uint32Array(ex.private.buffer,length,banks.length):null;
@@ -59,12 +70,17 @@ function createNode(memory,options={}){
   const shadow=selected.mode==='node-whole-shadow'?Buffer.alloc(length):null;
   let current=root(sha,digests,length),primed=false,buffer=null,views=null,revision=0,flatRevision=-1,flatDigest=null;
   let scans=0,flatHashes=0,wholeComparisons=0,wholeMatches=0,bankComparisons=0,bankCopies=0;
-  const size=()=>{check(!binding||binding.active,'memory reader retired');check(memory.buffer.byteLength===length,'memory size changed');};
+  const size=()=>{check(!binding||binding.active,'memory reader retired');
+    if(pool&&memory.buffer.byteLength!==length){binding.active=false;pool.close().catch(()=>{});}
+    check(memory.buffer.byteLength===length,'memory size changed');};
   function scan(){size();scans++;const live=memory.buffer;
     if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
     // Equality is authoritative only after Buffer.equals examined the complete
     // equal-length memory. A mismatch falls through to the exact bank path.
     if(shadow){wholeComparisons++;if(shadow.equals(Buffer.from(live))){wholeMatches++;return;}}
+    if(pool){const dirty=pool.scan();
+      for(const i of dirty){banks[i]=Buffer.from(views[i]);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);pool.refresh(i,banks[i]);bankCopies++;}
+      if(dirty.length){revision++;current=root(sha,digests,length);}return;}
     if(!ex){let changed=false;
       for(let i=0;i<banks.length;i++){const b=views[i];if(!b.equals(banks[i])){
         banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);
