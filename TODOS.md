@@ -31,7 +31,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Little Fighter 2 ([fresh v1.9 combat, audio, three owning-Worker profiles and corrected Quit/finish; simulation rate and busy gate open](docs/re-notes/lf2-combat-slowdown-profile-20261223.md); [perf entry blocked: full200 eligible, capture cost estimate above bound](docs/re-notes/lf2-cost-terminal-reservation-20261223.md))
   - [ ] MDK2 demo ([fresh tutorial, audio, attract reload, full Quit and host finish](docs/re-notes/mdk2-tty-original-quit-20261223.md); [loading fix covered, targets/grenade and guest/WebGL profiles; onward route stopped by disk floor](docs/re-notes/mdk2-post-loading-guard-onward-20261223.md); busy speed and perf open)
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
-  - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md) observed; busy speed/perf open
+  - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored; onward run stopped by disk floor](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); busy speed/perf open
   - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); busy speed/perf open)
   - [ ] UT demo
   - [ ] Deus Ex demo (too slow in busy scenes)
