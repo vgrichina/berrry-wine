@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "app": "cave_story_en",
+  "run": "scratch/runs/P1-cave-barricade-gunsmith-20261223",
+  "sourceCommit": "3b842323f717bd57fbf646db1b0923befce360b2",
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false,
+    "currentBase": "017be2ad21763fff2373d0afc6c757d83ce21281"
+  },
+  "flags": {
+    "flags": [
+      "--app=cave_story_en",
+      "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+      "--no-build",
+      "--screen=800x600",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--tick-ms-per-batch=20",
+      "--present-cap=0",
+      "--entropy-seed=42",
+      "--stuck-after=0",
+      "--quiet-api",
+      "--quiet-blocks",
+      "--quiet-fs",
+      "--live-present",
+      "--trace-input-dispatch",
+      "--max-seconds=2400",
+      "--max-batches=200000"
+    ],
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ]
+  },
+  "seed": {
+    "path": "scratch/runs/P1-cave-interactive-polar-star-20261223/continued/lower-barricade-approach.wasnap",
+    "batch": 4189,
+    "bytes": 2175139,
+    "sha256": "92bff84a15e17c4e8ba1ce73bceb35f4e0396196b5fca20ae79a905025b079dd",
+    "schema": "6663464428a3beb1",
+    "exactVerification": "PASS before original continuation"
+  },
+  "verifierCommand": [
+    "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "/home/user/wine-assembly/tools/snapshot-verify.js",
+    "--out=/home/user/wine-assembly/scratch/runs/P1-cave-barricade-gunsmith-20261223/verify/exact",
+    "--at=4189",
+    "--k=10",
+    "--timeout=300",
+    "--from-snapshot=/home/user/wine-assembly/scratch/runs/P1-cave-interactive-polar-star-20261223/continued/lower-barricade-approach.wasnap",
+    "--reuse-from-snapshot",
+    "--reference-snapshots",
+    "--compact-min-free-bytes=6000000000",
+    "--compact-max-bytes=268435456",
+    "--gzip-reports",
+    "--",
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "checkpoints": [
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-east-corridor.wasnap",
+      "bytes": 2261231,
+      "sha256": "b9aa4abf0f19e58cd5d105a4427651f3232046d8c3d0b02e600456ca89da0724",
+      "batch": 7270,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-enemy-consequence.wasnap",
+      "bytes": 2220157,
+      "sha256": "281609178ef46c97d816d4943ffec0fab3cb83fee70c817c6fb18c82b11a2c02",
+      "batch": 7340,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/east-shore-approach.wasnap",
+      "bytes": 2235044,
+      "sha256": "32d48d53f751dc138b69d80c1b2cf5c0b1ec29e670d70a9e1a40a281416d01ca",
+      "batch": 4635,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/first-barricade-cleared.wasnap",
+      "bytes": 2172512,
+      "sha256": "333c16f118aba928cf4cbfb5b204e144667cc457ebfc9f9ef6d4f7619ef09efa",
+      "batch": 4392,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/gunsmith-door-platform.wasnap",
+      "bytes": 2174707,
+      "sha256": "5f01d5dff4bb595e658afb1869dec02c0884d650f7ee41e02055c6d771cb078b",
+      "batch": 4722,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/gunsmith-entered.wasnap",
+      "bytes": 2254893,
+      "sha256": "d4da0c093cb0d8ef1f085a2c92c8ba0db413676236fccccedfc4de4558d875ed",
+      "batch": 4827,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/polar-star-earned.wasnap",
+      "bytes": 2255002,
+      "sha256": "cc1f6907b56f1d457a5067794e6b3157f39f4b7451f3905fd5760278f219ebf6",
+      "batch": 6693,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    },
+    {
+      "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/second-wall-cleared.wasnap",
+      "bytes": 2240436,
+      "sha256": "f492ad10a4d7429c6798a5ef4b4295a399b8f7b346a0d9eb9efe3ab1dca2d500",
+      "batch": 4504,
+      "exactVerification": "OPEN; run maintained verification before future reuse"
+    }
+  ],
+  "preferredCheckpoint": {
+    "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/polar-star-earned.wasnap",
+    "batch": 6693,
+    "hp": 1,
+    "stage": 90,
+    "weapon": 2,
+    "level": 1,
+    "x": 224,
+    "y": 144,
+    "vx": 0,
+    "keys": [],
+    "exactVerification": "OPEN"
+  },
+  "postCombatCheckpoint": {
+    "path": "scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-enemy-consequence.wasnap",
+    "batch": 7340,
+    "hp": 1,
+    "vx": -467,
+    "moving": true,
+    "exactVerification": "OPEN"
+  },
+  "recovery": [
+    "Recover published source from Git; do not copy source trees or adopt shared foreign diffs.",
+    "Authenticate module and all English media against retained module.json/media.json. Fetch candidate cave-story-en using tools/fetch-candidate-corpus.js only if missing.",
+    "Keep unique earned saves and original generated WAV in the named run. No recipe can recreate an earned save from Git alone.",
+    "Use a fresh owner/client namespace, source identity, actual exec TTY host probe, finite supervision, explicit queue admission and resource leases. Never relaunch these consumed callers or contact retired endpoints.",
+    "Run maintained exact snapshot verification with matching module/twin/schema/flags before a new continuation. Do not silently substitute seeds after refusal."
+  ],
+  "proof": {
+    "hostInput": "host-input.json",
+    "healthySaveRefusal": "host-save-policy.json",
+    "exact": "verify/exact/verdict.json",
+    "input": "play/input.jsonl",
+    "exchanges": "play/queue/completed-exchanges.jsonl",
+    "audio": "audio-result.json",
+    "closure": "closed-scope.json",
+    "audit": "audit-result.json"
+  },
+  "audio": {
+    "generatedOriginalPCM": true,
+    "liveBrowserPlayback": false,
+    "wav": "scratch/runs/P1-cave-barricade-gunsmith-20261223/original-generated-mixed.wav",
+    "sha256": "f8f8437515091272644a66e66b2cf4c29c97bc0bc9cd7d3f2ac3972c45e77a0c",
+    "peak": 0.3526155948638916,
+    "rms": 0.06006295444364256
+  },
+  "quit": {
+    "originalGuestExit": 1,
+    "nativeExit": 0,
+    "clientExit": 0,
+    "finishAfterGuestExit": true
+  },
+  "codeChanged": false,
+  "newFULL": false,
+  "perf": false,
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  }
+}

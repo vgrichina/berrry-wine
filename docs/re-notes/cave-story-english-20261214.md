@@ -3,6 +3,12 @@
 App `cave_story_en`, "Cave Story (English)", in `LOCAL_CANDIDATE_APPS` only
 (registered in d2d203929). Evidence: `scratch/runs/20261214T2445Z-cave-en/`.
 
+2026-12-23: [earned lower-barricade continuation to Gunsmith and Polar Star](cave-story-barricade-gunsmith-20261223.md)
+exact-verified the requested HP2 seed, crossed the second wall, earned the weapon,
+proved enemy HP loss after firing and nonzero original generated PCM, then used
+original pause-menu Quit alive. A safe armed Gunsmith checkpoint is retained;
+its new-save exact verification and live browser audio playback remain open.
+
 ## What it is
 
 cavestory.org's pre-patched English build, `cavestoryen.zip`: Pixel's
