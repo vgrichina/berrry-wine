@@ -2631,3 +2631,24 @@ stalled at a camp boundary with XP zero. A native Save & Exit ultimately
 returned to the title. Native CLI Quit, earned CLI combat XP and explicit leak
 qualification remain incomplete. The local release remains blocked. No
 emulator runtime change was warranted by these observations.
+
+### 2026-12-23 — CLI combat, native quit and guest memory retirement
+
+Local release worktree, run `scratch/runs/20261223-d2-check/`. The CLI
+driver shortened waypoints when eight positions stayed close together and
+allowed 450 batches for Save & Exit. The Barbarian earned 33 XP and the
+native title menu quit with guest code 0. The final log still reports three
+abandoned parked critical-section entries. Six restores of the combat
+snapshot across two builds agreed on blocks, presents and endpoint pixels.
+
+Chrome heap snapshots after three exits showed three retained 512 MiB guest
+buffers. Cleaning up deferred PCM views and stale pointer moves reduced the
+count to two. Clearing the worker VLAN inbox view at import retirement brought
+it to zero in a three-launch menu test (12f42eb17). The last two idle backing
+store samples were both 357,953,351 bytes, including cached asset data.
+This is a bounded retirement check, with no long-duration soak claim.
+
+Release remains blocked on performance. On M1 Chrome, the Cold Plains pack
+approach averaged 20.2 presents/s. A separate 8.2-second surrounded melee
+averaged 17.2 presents/s with 53.1 guest elapsed ms per present against a
+40 ms budget. See `fix/win-d3d-pack.json` and `RELEASE-READY.md` in the run.
