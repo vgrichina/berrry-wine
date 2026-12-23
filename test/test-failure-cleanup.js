@@ -3,7 +3,7 @@
 
 const assert = require('assert');
 const { spawn } = require('child_process');
-const { withCliFailureCleanup } = require('../lib/cli-failure-cleanup');
+const { withCliFailureCleanup, withCliFinalCleanup } = require('../lib/cli-failure-cleanup');
 
 async function main() {
   let cleaned = false;
@@ -30,6 +30,54 @@ async function main() {
   assert.deepStrictEqual(order, ['control', 'summary', 'drain']);
   assert.strictEqual(cleanupErrors.length, 1);
   assert.strictEqual(cleanupErrors[0][1].message, 'cleanup fault');
+
+  // The finalizer must wait for every producer, including on early failures.
+  // A deferred close makes a missing await observable without timing guesses.
+  let releaseClose;
+  const pendingClose = new Promise(resolve => { releaseClose = resolve; });
+  const finalOrder = [];
+  let completed = false;
+  const pending = withCliFinalCleanup(async () => 41, [
+    async () => { finalOrder.push('reader'); await pendingClose; finalOrder.push('reader-joined'); },
+    async () => { finalOrder.push('recorder-joined'); },
+  ]).then(value => { completed = true; return value; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.strictEqual(completed, false, 'CLI completed before producer close resolved');
+  assert.deepStrictEqual(finalOrder, ['reader']);
+  releaseClose();
+  assert.strictEqual(await pending, 41);
+  assert.deepStrictEqual(finalOrder, ['reader', 'reader-joined', 'recorder-joined']);
+
+  const firstClose = new Error('reader close fault');
+  const secondClose = new Error('recorder close fault');
+  const finalErrors = [];
+  console.error = (...args) => finalErrors.push(args);
+  try {
+    const retired = [];
+    const cleanups = [
+      async () => { retired.push('reader'); throw firstClose; },
+      async () => { retired.push('recorder'); throw secondClose; },
+    ];
+    await assert.rejects(withCliFinalCleanup(async () => { throw original; }, cleanups),
+      error => error === original);
+    assert.deepStrictEqual(retired, ['reader', 'recorder']);
+    assert.deepStrictEqual(finalErrors.map(row => row[1]), [firstClose, secondClose]);
+
+    finalErrors.length = 0;
+    await assert.rejects(withCliFinalCleanup(async () => 41, cleanups), error => error === firstClose);
+    assert.deepStrictEqual(finalErrors.map(row => row[1]), [secondClose]);
+
+    // No initialized producer and falsy rejection values are valid early exits.
+    let caught = false;
+    try { await withCliFinalCleanup(async () => { throw undefined; }, []); }
+    catch (error) { caught = true; assert.strictEqual(error, undefined); }
+    assert.strictEqual(caught, true);
+    let oneRetired = false;
+    await assert.rejects(withCliFinalCleanup(async () => { throw original; }, [
+      async () => { oneRetired = true; },
+    ]), error => error === original);
+    assert.strictEqual(oneRetired, true);
+  } finally { console.error = oldError; }
 
   // Keep the parent's write end OPEN throughout: EOF must not be what lets
   // this child exit. Exercise real readline/stdin retirement after an async

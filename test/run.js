@@ -89,7 +89,7 @@ if (CHILD_READONLY_CONTEXT) {
 const desktopPreparation = SPAWNED_CHILD ? require('../lib/process-desktop').prepareClient() : null;
 
 const { execSync } = require('child_process');
-const { withCliFailureCleanup } = require('../lib/cli-failure-cleanup');
+const { withCliFailureCleanup, withCliFinalCleanup } = require('../lib/cli-failure-cleanup');
 const { createHostImports } = require('../lib/host-imports');
 const frameIntervals = require('../lib/frame-intervals');
 const {serviceMainTimingWait} = require('./main-timing-waits');
@@ -15315,10 +15315,10 @@ if (VERBOSE) {
   });
 }
 
-main().finally(async () => {
-  try { if (completeReplayRecorder) await completeReplayRecorder(); }
-  finally { if (perfProduction) await perfProduction.close(); }
-}).catch(async e => {
+withCliFinalCleanup(main, [
+  async () => { if (completeReplayRecorder) await completeReplayRecorder(); },
+  async () => { if (perfProduction) await perfProduction.close(); },
+]).catch(async e => {
   memoryInput?.dispose();
   // A forked child's IPC channel keeps node alive: hang up, so the parent
   // sees it exit (a snapshot tree parent waits on it otherwise).

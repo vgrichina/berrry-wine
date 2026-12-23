@@ -7,6 +7,7 @@ const {pipeline}=require('node:stream/promises');
 const {isDeepStrictEqual:equal}=require('node:util');
 const O=require('./perf-original-observer.cjs');
 const proofStorage=require('./perf-proof-storage.cjs');
+const {withCliFinalCleanup}=require('../lib/cli-failure-cleanup.js');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('production observation: '+m);};
 const write=(file,value)=>{const fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}};
@@ -75,7 +76,7 @@ function configure(args){
   let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec,lastTopBatch=null,quitReceipt=null,readerBinding;
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
-    check(!readerBinding,'runtime already attached');
+    check(!readerBinding&&!closing,'runtime already attached or retired');
     // Explicit Node modes (including whole-shadow) are selected only here,
     // against this actual memory. Serialized metadata cannot create a reader.
     readerBinding=readerBlocks.bindNode(memory,readerBackend);
@@ -202,11 +203,21 @@ function configure(args){
     quitReceipt={schemaVersion:1,kind:'acknowledged-scheduled-cli-quit',batch,
       inputSpecSha256:sha(inputSpec),acknowledged:true};
   }
-  async function close(){
-    if(!readerBinding)return;
-    const report=await readerBinding.close();
-    const file=path.join(dir,'reader-lifecycle.json');if(!fs.existsSync(file))write(file,report);
-    check(!report.error&&report.threads.every(r=>r.joined&&r.code===0),'actual successful reader exit joins required');
+  let closing;
+  function close(){
+    if(closing)return closing;
+    closing=withCliFinalCleanup(async()=>{},[
+      async()=>{
+        if(readerBinding){
+          const report=await readerBinding.close();
+          write(path.join(dir,'reader-lifecycle.json'),report);
+          check(!report.error&&report.threads.length===(readerBinding.metadata.actualThreads||0)&&
+            report.threads.every(r=>r.joined&&r.code===0&&!r.terminated&&!r.error),'actual successful reader exit joins required');
+        }
+      },
+      async()=>{if(recorder)await closeRecording(recorder,dir,c.recordScanThreads??0);},
+    ]);
+    return closing;
   }
   async function complete({normalExit,exitCode,inputsReleased,terminationSignal}){
     await close();
@@ -223,7 +234,6 @@ function configure(args){
     }
     check((normalExit&&exitCode===0||quitReceipt&&lastTopBatch===c.quitBatch&&terminationSignal===null&&exitCode===null)&&inputsReleased,
       'normal guest exit or acknowledged CLI Quit, no signal and released input required');
-    if(recorder)await closeRecording(recorder,dir);
     write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true,
       ...(quitReceipt?{cliQuit:quitReceipt,terminationSignal}: {})});
     if(recording)return;
@@ -258,10 +268,14 @@ function configure(args){
   const api={attach,instantiate,top,acknowledgeQuit,complete,close,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
 }
 const repoRoot=()=>path.resolve(__dirname,'..');
-async function closeRecording(recorder,directory){
-  const report=await recorder.close();
-  check(!report.error,report.error);
-  write(path.join(directory,'recorder.json'),report);
+async function closeRecording(recorder,directory,expectedThreads){
+  await withCliFinalCleanup(()=>recorder.close(),[async()=>{
+    const report=recorder.report();
+    write(path.join(directory,'recorder.json'),report);
+    check(!report.error,report.error);
+    check(report.finished&&(expectedThreads===undefined||report.scannerRows.length===expectedThreads)&&
+      report.scannerRows.every(r=>r.joined&&r.code===0&&!r.terminated&&!r.error),'actual successful recorder exit joins required');
+  }]);
 }
 async function runRecording(runner,args,prefix,timeoutMs){
   // An independent recording boots a NEW desktop. The original authority
