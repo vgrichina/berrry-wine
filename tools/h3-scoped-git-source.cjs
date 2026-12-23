@@ -250,6 +250,46 @@ function install(config) {
   }
   const exists=fs.existsSync.bind(fs), readdir=fs.readdirSync.bind(fs);
   fs.existsSync=f=>{const n=relative(f);if(n!==null&&protectedName(n)){entry(f);return true;}return exists(f);};
+  // Directory membership and types belong to the published tree, not the
+  // checkout or the caller's (possibly incomplete) read inventory. Retain only
+  // tree metadata; enumeration never grants an additional source-read entry.
+  let directories, treeTypes;
+  const {UV_DIRENT_DIR:directoryType,UV_DIRENT_LINK:linkType,UV_DIRENT_FILE:fileType}=fs.constants;
+  const pinnedDirectory = n => /^(src|lib|tools|test|fonts)(\/|$)/.test(n) &&
+    n!=='test/binaries' && !n.startsWith('test/binaries/');
+  const directoryAllowed = n => allowed(n+'/') || (config.extraPaths || []).some(p=>p===n || p.startsWith(n+'/'));
+  function publishedDirectory(n,links=0) {
+    if (!directoryAllowed(n)) throw Error('source outside '+scope+' scope: '+n);
+    if (!directories) {
+      const tree=cp.execFileSync('git',['ls-tree','-r','-t','-z','--full-tree',base,'--','src','lib','tools','test','fonts'],
+        {cwd:root,maxBuffer:64*1024*1024,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+      directories=new Map();treeTypes=new Map();
+      for (const row of tree.split('\0')) {
+        if (!row) continue;
+        const tab=row.indexOf('\t'),mode=row.slice(0,6),file=row.slice(tab+1);
+        const type=mode==='040000'||mode==='160000'?directoryType:mode==='120000'?linkType:fileType;
+        treeTypes.set(file,type);
+        const parent=path.posix.dirname(file);
+        if (!directories.has(parent)) directories.set(parent,[]);
+        directories.get(parent).push({name:path.posix.basename(file),type});
+        if (type===directoryType && !directories.has(file)) directories.set(file,[]);
+      }
+    }
+    const parts=n.split('/');
+    for (let i=1;i<=parts.length;i++) {
+      const file=parts.slice(0,i).join('/'),type=treeTypes.get(file);
+      if (type===linkType) {
+        if (links>=40) throw Object.assign(Error('ELOOP: published directory: '+n),{code:'ELOOP'});
+        const target=gitBlob(file).toString('utf8');
+        const resolved=path.posix.normalize(path.posix.join(path.posix.dirname(file),target,...parts.slice(i)));
+        if (path.posix.isAbsolute(target) || !pinnedDirectory(resolved)) throw Error('source outside pinned directory scope: '+n);
+        return publishedDirectory(resolved,links+1);
+      }
+      const code=type===undefined?'ENOENT':type!==directoryType?'ENOTDIR':null;
+      if (code) throw Object.assign(Error(code+': published directory: '+file),{code,path:path.join(root,n),syscall:'scandir'});
+    }
+    return directories.get(n).filter(e=>directoryAllowed(n+'/'+e.name)||allowed(n+'/'+e.name));
+  }
   fs.readdirSync=(f,o)=>{
     const n=relative(f);
     if (n==='node_modules/pngjs' || n?.startsWith('node_modules/pngjs/')) {
@@ -267,9 +307,23 @@ function install(config) {
       return [...children].sort(([a],[b])=>a.localeCompare(b)).map(([name,dir])=>o?.withFileTypes?
         {name,isDirectory:()=>dir,isFile:()=>!dir,isSymbolicLink:()=>false}:name);
     }
-    if (relative(f) === 'src') {
-      if (o && (typeof o !== 'string' || o !== 'utf8')) throw Error('unsupported pinned src directory options');
-      return entries.filter(e=>path.dirname(e.file)==='src').map(e=>path.basename(e.file)).sort();
+    if (n!==null && pinnedDirectory(n)) {
+      const encoding=typeof o==='string'?o:o?.encoding;
+      if ((encoding && encoding!=='buffer' && !Buffer.isEncoding(encoding)) ||
+          (o && typeof o!=='string' && (typeof o!=='object' || Object.keys(o).some(k=>!['encoding','withFileTypes','recursive'].includes(k))))) {
+        throw Error('unsupported pinned directory options');
+      }
+      const result=[],pending=[n];
+      while (pending.length) {
+        const dir=pending.shift();
+        for (const e of publishedDirectory(dir)) {
+          const name=o?.withFileTypes?e.name:path.posix.relative(n,dir+'/'+e.name);
+          const encoded=encoding==='buffer'?Buffer.from(name):encoding?Buffer.from(name).toString(encoding):name;
+          result.push(o?.withFileTypes?new fs.Dirent(encoded,e.type,path.join(root,dir)):encoded);
+          if (o?.recursive && e.type===directoryType && pinnedDirectory(dir+'/'+e.name)) pending.push(dir+'/'+e.name);
+        }
+      }
+      return result;
     }
     return readdir(f,o);
   };
