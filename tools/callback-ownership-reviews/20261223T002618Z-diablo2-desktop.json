@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "34ecf0f99d4ec54304dedd32a4894e0c82738dcdca331e4c567a5b6f36967480",
+      "sha256": "38247914e3edbce40db1143553656b27e4345f072368db2fbe3587153a1150b7",
+      "reason": "Reviewed Diablo II demo registration: moves the existing app ID and icon from the candidate list to the desktop list. The app definition, launch implementation, guest callbacks and lifetime handling are unchanged."
+    }
+  ]
+}
