@@ -1,0 +1,23 @@
+{
+  "candidateId": "civilization-2-mge-win32",
+  "app": "civ2_mge",
+  "runId": "P1-civ2-mge-current-city-progress-20261223",
+  "sourceCommit": "b2e60ef4e7f92421999a59e35e0e2e7821c41531",
+  "moduleSHA256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+  "exeSHA256": "f5196e31a6bc1331e503064b38feafc1353141735650079d90f95079edb04c40",
+  "registeredPaths": 158,
+  "discTracks": 12,
+  "save": {
+    "relativeToRun": "visible-route/earned-rome-3940.sav",
+    "guestPath": "c:\\ca_b3940.sav",
+    "bytes": 70451,
+    "sha256": "e2e2a41b2725c79e7c8f644860daca320f86ad1a9db0e3c1340a4dc89360b0c2",
+    "origin": "Original Game > Save Game, visible saved confirmation, read-only VFS export",
+    "restoreTested": false
+  },
+  "milestones": ["Roman Settlers at 4000 BC", "Rome founded", "Warriors changed to Barracks", "Rome at 3960 BC with accumulated resources", "Settler on Jungle after east input", "Original save confirmation at 3940 BC", "Advancing nonzero generated audio", "Original full-program ExitProcess 0 and unforced retirement", "Separate host finish and physical closure"],
+  "busyCityQualified": false,
+  "fullPerfEntryQualified": false,
+  "fullP1Release": false,
+  "box": {"id": null, "state": null, "expiry": null, "stopReceipt": null}
+}

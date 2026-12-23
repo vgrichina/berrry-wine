@@ -1,0 +1,35 @@
+# Civilization II MGE: fresh current city progress, 2026-12-23
+
+The scoped original browser route passed on published main `b2e60ef4e7f92421999a59e35e0e2e7821c41531`: New Game, Romans, selected Settlers, founding Rome, changing production from Warriors to Barracks, and a later city turn with accumulated resources. Generated audio advanced with nonzero samples. Original Game → Quit → Yes returned to startup; startup Cancel performed `ExitProcess(0)`, released memory and retired guest Workers before the separate host finish.
+
+This is Windows 98 emulator compatibility using ordinary guest controls and read-only state observation. It is not a full P1 release, a busy-city speed result, or an authentic full performance entry. Win16 remains a separate executable and task.
+
+Evidence: `scratch/runs/P1-civ2-mge-current-city-progress-20261223/`, final original scope `visible-route/`. Recovery and route: [recipe](../perf/recipes/civ2_mge/current-city-progress-20261223/README.md).
+
+## Original inputs and published source
+
+Before and after the run, streamed SHA-256 checks matched all **158** registered media/config/manifest/installed-codec paths and all **12** disc tracks to the retained original comparison catalog. Production mixed-mode `openParts` opened 13 parts. The executable is SHA-256 `f5196e31a6bc1331e503064b38feafc1353141735650079d90f95079edb04c40`. No payload was downloaded, duplicated, patched or replaced. Four actual streamed disc responses and 183 served responses, including reconstructed bundle bytes, were verified after closure.
+
+The comparison catalog is the retained `civilization2-current-main-performance-numbers-20261208T2232/media.json.gz`. Its preparation references the earlier 1388 comparison rows; [the published recovery account](civilization2-mge-exact-media-and-current-main-gameplay-20261207T1388.md) records original archive SHA-1 `093426898e4fcd5397985079b0cf4b1aa77f6340`. The older raw 1388 extraction/comparison JSON and Dec20 media-before receipt are now absent. This proves equality to retained original comparison pins, **not** a fresh archive extraction or publisher-signature verification. Those missing raw receipts must be recovered if that stronger provenance is required; current observations cannot recreate them.
+
+The browser actually compiled the canonical 2,950,067-byte module SHA-256 `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`, reused by reference from `P1-diablo-published-queue-gameplay-20261222/current.wasm`. All 188 compiler reads / 165 distinct WAT facts matched published current source. Runtime Git-source reads and 7,766 configured source OIDs were checked; 16 foreign dirty files and their binary diff remained byte-identical. No held/dirty build was adopted and no emulator code changed.
+
+## Visible route and consequences
+
+The visible app picker selected `civ2_mge`; there was exactly one original Launch. Installed Indeo, the original Heralds prompt's existing choice, original disc/audio, browser Workers, 512 MiB memory, 100000-block slice, original clocks/render settings and the existing 60000 ms Worker timeout were preserved. Only the visible host FPS graph was hidden to uncover the game. There was no guest readiness, repaint or state-write bypass.
+
+The original controls selected New Game, Normal world, Chieftain, seven civilizations, Restless Tribes, Standard rules, Male, Romans, Caesar and the existing city style. The reviewed selected Roman Settlers at 4000 BC preceded ordinary `b` and accepting **Rome**. Original city Change opened the production list; ArrowDown selected **Barracks** and Enter returned to the city pane showing that order. After the science/tutorial controls, the city visibly reached **3960 BC**, with food and shields accumulated and Barracks still ordered. A later ArrowRight revealed terrain and left a selected Settler on Jungle. The game's own Save Game dialog and confirmation identify the earned save as **3940 BC**.
+
+Key paired captures are `23-settler-ready`, `24-name-rome`, `25-rome-founded`, `28-change-production`, `29-barracks-selected`, `30-barracks-order`, `36-later-turn`, `38-settler-onward`, and `40`–`47` for save and full Quit. All 48 named manual captures were personally reviewed before dependent inputs; filenames such as `34-end-turn-prompt` do not independently establish a prompt or a turn. Exact requests/ACKs are retained in `commands.jsonl`, `responses/`, and 63 completed exchanges; separate final host quit is command 64.
+
+AudioContext stayed running. Capture 07 sampled time 29.3732 → 29.5126 seconds, RMS 0.02489 → 0.03979; capture 09 sampled 74.5593 → 74.6289, RMS 0.01472 → 0.04762. Gameplay captures also had advancing nonzero output, e.g. capture 36 at 442.1195 → 442.2589, RMS 0.05064 → 0.18783. These are actual 256-sample master-analyser observations, not merely a device-open or suspended/zero result. They do not claim physical-speaker audition or playback of every CD track.
+
+## Save, shutdown and limits
+
+Original Game → Save Game wrote `c:\ca_b3940.sav`; after the visible “Game saved!” confirmation, a read-only VFS export retained `visible-route/earned-rome-3940.sav` (70,451 bytes, SHA-256 `e2e2a41b2725c79e7c8f644860daca320f86ad1a9db0e3c1340a4dc89360b0c2`). It is recoverable early-city preparation for remaining busy-city work. Restore has **not** been tested; no WASNAP/WARP, busy-city benchmark, or full perf qualification was earned.
+
+Game Quit opened the original No/Yes question; selecting Yes returned to the original startup menu. Startup Cancel yielded actual guest exit 0. Host-only observation then showed memory released, runtime retired, forced retirement false, no guest Worker/attached Workers/threads, zero renderer windows, and empty retirement error. This GDI route never prepared a render Worker; a separate render-retired flag is not applicable. Inputs were released. No dead guest Worker was read. Two late `sliceDone` diagnostics and Chrome/GPU/DBus diagnostics remain in the logs; this is not a blanket no-errors claim.
+
+Only then did separate host finish close the queue and browser. Native, client, queue and Chrome actually joined 0, queue stdout/stderr reached EOF with finished/fsynced gzip, and the temporary workspace disappeared. Independent closeout found all 67 recorded PIDs, six PGIDs and all three temporary scopes absent; four physical leases were free. Resource guard sampled minimum available RAM 2,786,566,144 bytes and disk 6,514,765,824 bytes, with no trigger. Bounds stayed 3600 seconds + 20 cleanup, RAM floor 2.5 GB and disk floor 6 GB.
+
+Two earlier caller setup scopes failed **before any original Launch**: a null-renderer observation error, then the visibility guard refusing a hidden picker selector before clicking it. Each closed fully with native/client exit 1 and Chrome exit 0; each has its own retained failed closure. Neither endpoint was reused. No game defect, generic fix, new build, or extra original run was required. No test box or deployment was created: box ID/state/expiry/stop receipt are all null.
