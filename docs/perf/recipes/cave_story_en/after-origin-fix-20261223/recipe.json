@@ -1,0 +1,742 @@
+{
+  "schemaVersion": 1,
+  "kind": "armed-fixed-work-progress",
+  "app": "cave_story_en",
+  "run": "scratch/runs/P1-cave-after-origin-fix-20261223",
+  "sourceCommit": "3ac1da07efcffe399a8fedf95af07ca94902e838",
+  "module": {
+    "base": "d2dbcfbf79a5786a54aca897a9d112c8e2faa002",
+    "source": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "path": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "reusedByReference": true,
+    "bytes": 2950067,
+    "sha256": "2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628",
+    "compilerNode": {
+      "path": "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+      "version": "v24.18.1",
+      "bytes": 123656816,
+      "sha256": "f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a"
+    },
+    "sharedDirtyModuleUsed": false
+  },
+  "flags": [
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000"
+  ],
+  "seed": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-east-corridor.wasnap",
+    "bytes": 2261231,
+    "sha256": "b9aa4abf0f19e58cd5d105a4427651f3232046d8c3d0b02e600456ca89da0724",
+    "batch": 7270,
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ],
+    "schema": "6663464428a3beb1",
+    "chunks": 25,
+    "hostParts": [
+      "process-references",
+      "gdi",
+      "renderer",
+      "dx-present",
+      "di-keyboard",
+      "storage",
+      "clock",
+      "vfs",
+      "threads",
+      "audio",
+      "gps",
+      "d3d-worker",
+      "net",
+      "desktop",
+      "com",
+      "process-tree",
+      "dx-pacing",
+      "shared-heap",
+      "thread-sends",
+      "named-events",
+      "run-loop"
+    ],
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "memorySha256": "1d66c1bc5ef96b0ff732b1315fe622e2865ea0f1341a8a1b0e882f1e6d804f10",
+    "instances": [
+      {
+        "kind": "main",
+        "tid": 0
+      },
+      {
+        "kind": "coop",
+        "tid": 1
+      }
+    ],
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "guestMilliseconds": 145460,
+    "presentationLedger": [
+      {
+        "instance": {
+          "kind": "main",
+          "tid": 0
+        },
+        "frameEnds": 6639
+      },
+      {
+        "instance": {
+          "kind": "coop",
+          "tid": 1
+        },
+        "frameEnds": 0
+      }
+    ],
+    "guest": {
+      "counter": 6327,
+      "stage": 12,
+      "flags": 3,
+      "x": 617.54296875,
+      "y": 616.771484375,
+      "vx": 0,
+      "vy": 0,
+      "hp": 1,
+      "weapon": 2,
+      "level": 1
+    }
+  },
+  "newActualS": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact/S.wasnap",
+    "bytes": 2203210,
+    "sha256": "908c0a0c86eb602b8484ef46b6df177d6ba87b36610403ca188b0a8edb904141",
+    "batch": 7271,
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ],
+    "schema": "6663464428a3beb1",
+    "chunks": 25,
+    "hostParts": [
+      "process-references",
+      "gdi",
+      "renderer",
+      "dx-present",
+      "di-keyboard",
+      "storage",
+      "clock",
+      "vfs",
+      "threads",
+      "audio",
+      "gps",
+      "d3d-worker",
+      "net",
+      "desktop",
+      "com",
+      "process-tree",
+      "dx-pacing",
+      "shared-heap",
+      "thread-sends",
+      "named-events",
+      "run-loop"
+    ],
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "memorySha256": "37b810ffc4673b3086250a27e411cb4e945ff1bd515dbbf244faa4891288ae7f",
+    "instances": [
+      {
+        "kind": "main",
+        "tid": 0
+      },
+      {
+        "kind": "coop",
+        "tid": 1
+      }
+    ],
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "guestMilliseconds": 145480,
+    "presentationLedger": [
+      {
+        "instance": {
+          "kind": "main",
+          "tid": 0
+        },
+        "frameEnds": 6641
+      },
+      {
+        "instance": {
+          "kind": "coop",
+          "tid": 1
+        },
+        "frameEnds": 0
+      }
+    ],
+    "guest": {
+      "counter": 6329,
+      "stage": 12,
+      "flags": 3,
+      "x": 617.609375,
+      "y": 616.8046875,
+      "vx": 34,
+      "vy": 0,
+      "hp": 1,
+      "weapon": 2,
+      "level": 1
+    }
+  },
+  "verifiedEnd": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact/A-end.wasnap",
+    "bytes": 2203696,
+    "sha256": "7421ea20e15d7f4d5679a710ee87180adcf9adda8c3172d713d99fb0c1b9ac37",
+    "batch": 7411,
+    "fingerprint": [
+      "--app=cave_story_en",
+      "--batch-size=100000",
+      "--clock=batch",
+      "--entropy-seed=42",
+      "--live-present",
+      "--present-cap=0",
+      "--screen=800x600",
+      "--tick-ms-per-batch=20"
+    ],
+    "schema": "6663464428a3beb1",
+    "chunks": 25,
+    "hostParts": [
+      "process-references",
+      "gdi",
+      "renderer",
+      "dx-present",
+      "di-keyboard",
+      "storage",
+      "clock",
+      "vfs",
+      "threads",
+      "audio",
+      "gps",
+      "d3d-worker",
+      "net",
+      "desktop",
+      "com",
+      "process-tree",
+      "dx-pacing",
+      "shared-heap",
+      "thread-sends",
+      "named-events",
+      "run-loop"
+    ],
+    "memoryBytes": 536870912,
+    "zeroPagesIncluded": true,
+    "memorySha256": "4276bec08f76de5b5a56550b8d57a67b044445966dbf5066d1ccc851bbb8a96a",
+    "instances": [
+      {
+        "kind": "main",
+        "tid": 0
+      },
+      {
+        "kind": "coop",
+        "tid": 1
+      }
+    ],
+    "globalsPerInstance": [
+      5175,
+      5175
+    ],
+    "guestMilliseconds": 148280,
+    "presentationLedger": [
+      {
+        "instance": {
+          "kind": "main",
+          "tid": 0
+        },
+        "frameEnds": 6781
+      },
+      {
+        "instance": {
+          "kind": "coop",
+          "tid": 1
+        },
+        "frameEnds": 0
+      }
+    ],
+    "guest": {
+      "counter": 6469,
+      "stage": 12,
+      "flags": 3,
+      "x": 639.775390625,
+      "y": 624,
+      "vx": -180,
+      "vy": 0,
+      "hp": 1,
+      "weapon": 2,
+      "level": 1
+    }
+  },
+  "input": {
+    "file": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/input.txt",
+    "value": "7270:keydown:39,7270:keydown:88,7273:keyup:88,7285:keydown:88,7288:keyup:88,7300:keydown:88,7303:keyup:88,7310:keyup:39,7310:keydown:37,7315:keydown:88,7318:keyup:88,7330:keydown:88,7333:keyup:88,7345:keydown:88,7348:keyup:88,7350:keyup:37,7350:keydown:39,7360:keydown:88,7363:keyup:88,7375:keydown:88,7378:keyup:88,7390:keydown:88,7390:keyup:39,7390:keydown:37,7393:keyup:88,7405:keydown:88,7408:keyup:88,7410:keyup:37,7410:keyup:88"
+  },
+  "verifierCommand": [
+    "/home/user/.nvm/versions/node/v24.18.1/bin/node",
+    "/home/user/wine-assembly/tools/snapshot-verify.js",
+    "--out=/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/verify/exact",
+    "--at=7271",
+    "--k=140",
+    "--timeout=300",
+    "--from-snapshot=/home/user/wine-assembly/scratch/runs/P1-cave-barricade-gunsmith-20261223/play/armed-east-corridor.wasnap",
+    "--reference-snapshots",
+    "--compact-min-free-bytes=6000000000",
+    "--compact-max-bytes=268435456",
+    "--gzip-reports",
+    "--",
+    "--app=cave_story_en",
+    "--wasm=/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm",
+    "--no-build",
+    "--screen=800x600",
+    "--batch-size=100000",
+    "--clock=batch",
+    "--tick-ms-per-batch=20",
+    "--present-cap=0",
+    "--entropy-seed=42",
+    "--stuck-after=0",
+    "--quiet-api",
+    "--quiet-blocks",
+    "--quiet-fs",
+    "--live-present",
+    "--trace-input-dispatch",
+    "--max-seconds=2400",
+    "--max-batches=200000",
+    "--input-file=/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/input.txt"
+  ],
+  "strictVerdict": "PASS",
+  "strictReports": {
+    "A": {
+      "from": 7271,
+      "to": 7411,
+      "crossings": 245203,
+      "digest": [
+        "65c6700c",
+        "4d9fbb8d"
+      ]
+    },
+    "C": {
+      "from": 7271,
+      "to": 7411,
+      "crossings": 245203,
+      "digest": [
+        "65c6700c",
+        "4d9fbb8d"
+      ]
+    }
+  },
+  "completeEndpoints": {
+    "equal": true,
+    "chunksIncludingMETA": 25,
+    "excluded": [
+      "META"
+    ],
+    "compared": [
+      {
+        "tag": "MEMM",
+        "id": "",
+        "bytes": 18956296
+      },
+      {
+        "tag": "GLOB",
+        "id": "",
+        "bytes": 27580
+      },
+      {
+        "tag": "HOST",
+        "id": "process-references",
+        "bytes": 185
+      },
+      {
+        "tag": "HOST",
+        "id": "gdi",
+        "bytes": 5818
+      },
+      {
+        "tag": "HOST",
+        "id": "renderer",
+        "bytes": 2416
+      },
+      {
+        "tag": "HOST",
+        "id": "dx-present",
+        "bytes": 1236
+      },
+      {
+        "tag": "HOST",
+        "id": "di-keyboard",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "storage",
+        "bytes": 16769
+      },
+      {
+        "tag": "HOST",
+        "id": "clock",
+        "bytes": 1338
+      },
+      {
+        "tag": "HOST",
+        "id": "vfs",
+        "bytes": 266710
+      },
+      {
+        "tag": "HOST",
+        "id": "threads",
+        "bytes": 59991
+      },
+      {
+        "tag": "HOST",
+        "id": "audio",
+        "bytes": 43694
+      },
+      {
+        "tag": "HOST",
+        "id": "gps",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "d3d-worker",
+        "bytes": 20
+      },
+      {
+        "tag": "HOST",
+        "id": "net",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "desktop",
+        "bytes": 2176
+      },
+      {
+        "tag": "HOST",
+        "id": "com",
+        "bytes": 159
+      },
+      {
+        "tag": "HOST",
+        "id": "process-tree",
+        "bytes": 985
+      },
+      {
+        "tag": "HOST",
+        "id": "dx-pacing",
+        "bytes": 69
+      },
+      {
+        "tag": "HOST",
+        "id": "shared-heap",
+        "bytes": 134
+      },
+      {
+        "tag": "HOST",
+        "id": "thread-sends",
+        "bytes": 94
+      },
+      {
+        "tag": "HOST",
+        "id": "named-events",
+        "bytes": 85
+      },
+      {
+        "tag": "HOST",
+        "id": "run-loop",
+        "bytes": 815
+      },
+      {
+        "tag": "DIGS",
+        "id": "",
+        "bytes": 614
+      }
+    ]
+  },
+  "roundtrip": {
+    "equal": true,
+    "chunksIncludingMETA": 25,
+    "excluded": [
+      "META"
+    ],
+    "compared": [
+      {
+        "tag": "MEMM",
+        "id": "",
+        "bytes": 18956296
+      },
+      {
+        "tag": "GLOB",
+        "id": "",
+        "bytes": 27592
+      },
+      {
+        "tag": "HOST",
+        "id": "process-references",
+        "bytes": 185
+      },
+      {
+        "tag": "HOST",
+        "id": "gdi",
+        "bytes": 5818
+      },
+      {
+        "tag": "HOST",
+        "id": "renderer",
+        "bytes": 2412
+      },
+      {
+        "tag": "HOST",
+        "id": "dx-present",
+        "bytes": 1237
+      },
+      {
+        "tag": "HOST",
+        "id": "di-keyboard",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "storage",
+        "bytes": 16769
+      },
+      {
+        "tag": "HOST",
+        "id": "clock",
+        "bytes": 1338
+      },
+      {
+        "tag": "HOST",
+        "id": "vfs",
+        "bytes": 266710
+      },
+      {
+        "tag": "HOST",
+        "id": "threads",
+        "bytes": 59991
+      },
+      {
+        "tag": "HOST",
+        "id": "audio",
+        "bytes": 42790
+      },
+      {
+        "tag": "HOST",
+        "id": "gps",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "d3d-worker",
+        "bytes": 20
+      },
+      {
+        "tag": "HOST",
+        "id": "net",
+        "bytes": 33
+      },
+      {
+        "tag": "HOST",
+        "id": "desktop",
+        "bytes": 2176
+      },
+      {
+        "tag": "HOST",
+        "id": "com",
+        "bytes": 159
+      },
+      {
+        "tag": "HOST",
+        "id": "process-tree",
+        "bytes": 985
+      },
+      {
+        "tag": "HOST",
+        "id": "dx-pacing",
+        "bytes": 69
+      },
+      {
+        "tag": "HOST",
+        "id": "shared-heap",
+        "bytes": 134
+      },
+      {
+        "tag": "HOST",
+        "id": "thread-sends",
+        "bytes": 94
+      },
+      {
+        "tag": "HOST",
+        "id": "named-events",
+        "bytes": 85
+      },
+      {
+        "tag": "HOST",
+        "id": "run-loop",
+        "bytes": 2398
+      },
+      {
+        "tag": "DIGS",
+        "id": "",
+        "bytes": 614
+      }
+    ]
+  },
+  "original": {
+    "preSTEP": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture/cave_story_en/original/load-proof.json",
+      "bytes": 3049,
+      "sha256": "ed8b959e7d99c15a5d7c16f165ac296f647644959020314b6dc93d31a53c7386"
+    },
+    "independentEnd": null,
+    "observation": null,
+    "closure": null
+  },
+  "record": {
+    "started": false,
+    "closure": null
+  },
+  "captureInputRelation": {
+    "originalInput": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/input.txt",
+      "sha256": "62d883c6f847a8fa351fee47ab4607e8abbc00ca694021729f928ca92f4c8feb"
+    },
+    "captureInput": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture-input.txt",
+      "sha256": "5cde3f37f43663e81b8402d5d2cd68840dd469b5e33fe7ce118acf62d7f042c7"
+    },
+    "unchangedWindowInput": true,
+    "onlyAddition": "7412:stop, outside END7411; same capture input in ORIGINAL and RECORD",
+    "browserBusySpeed": null,
+    "quietCPU": null
+  },
+  "captureConfig": {
+    "directory": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture/cave_story_en",
+    "app": "cave_story_en",
+    "commit": "3ac1da07efcffe399a8fedf95af07ca94902e838",
+    "reviewedBy": "P1-cave-after-origin-fix-20261223",
+    "presentation": "directdraw",
+    "clock": {
+      "mode": "batch"
+    },
+    "startBatch": 7271,
+    "endBatch": 7411,
+    "quitBatch": 7412,
+    "timeoutMs": 2400000,
+    "recordTimeoutMs": 2400000,
+    "outputBudget": 134217728,
+    "compactProofs": true,
+    "windowPolicy": "active-100-presentations-v1",
+    "snapshotLoad": {
+      "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/earned-load-recipe.json",
+      "sha256": "3c97c9a3eee8d0f8736fcb705c88dbd9bccf5cb4b55b80058e605d0d77530d47"
+    },
+    "recordScanThreads": 0,
+    "memoryReader": {
+      "kind": "full-memory-sha256-block-crossings-v1",
+      "shared": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/capture/sha-helper/full-memory-sha256.shared.wasm",
+      "unshared": "/home/user/wine-assembly/scratch/runs/P1-diablo-published-queue-gameplay-20261222/capture/sha-helper/full-memory-sha256.unshared.wasm"
+    }
+  },
+  "browserBusySpeed": null,
+  "quietCPU": null,
+  "codeChanged": false,
+  "newFULL": false,
+  "rootPostpublicationNormalChecks": {
+    "path": "/home/user/wine-assembly/scratch/runs/P0-normal-build-after-cave-view-20261223/result.json",
+    "sha256": "88e8e61520897c3c640b1d5a3f6d8d2332337884af528a173ead3923cb7f05c9",
+    "chronology": "POSTpublication; retired worker precommit source-view claim remains invalid"
+  },
+  "recovery": [
+    "Recover runtime from the exact published source commit through the maintained published runtime reader; never use this reader for builds or focused tests. Leave held14 and shared dirty build untouched.",
+    "Retain unique earned seed, new actual S7271, A-end and encoded-reference C-end/S2 dependencies; no metadata/fingerprint/field changes.",
+    "Preserve original execution flags, batch20ms clock and cooperative mode. Any failed scope and its endpoints stay permanently closed.",
+    "Require full512 including zero bytes, every actual instance/global, all canonical HOST parts, crossing interval/count/digest, roundtrip and image comparisons.",
+    "Entry needs genuine ORIGINAL PRE_STEP and independent complete END, separate RECORD and authentic completed-publication ledger, with actual movement/firing and original enemy consequences. Counter140 is not acceptance.",
+    "Busy browser speed is separate. Quiet CPU requires a ready real multi-game cohort and no ops leases while waiting; no lone-game box."
+  ],
+  "box": {
+    "id": null,
+    "state": null,
+    "expiry": null,
+    "stopReceipt": null
+  },
+  "summary": "Fresh strict S7271..END7411 verification PASS on published 3ac1da07e; genuine ORIGINAL PRE_STEP PASS, but ORIGINAL reached its unchanged 2400-second native deadline before independent END. No separate RECORD, accepted active100 ledger or perf-suite entry; full P1 release remains blocked.",
+  "perfEntry": false,
+  "activePresentationLedgerAccepted": false,
+  "fullP1Release": false,
+  "blocker": {
+    "kind": "original-native-deadline-before-end",
+    "nativeDeadline": "2026-12-23T05:42:54.773Z",
+    "cleanupDeadline": "2026-12-23T05:43:14.773Z",
+    "maxSeconds": 2400,
+    "lastObservedBatch": 7350,
+    "lastObservedBatchSource": "partial actual inherited-TTY observations only; not a complete log or an endpoint",
+    "independentEnd": false,
+    "originalComplete": false,
+    "separateRecord": false,
+    "activePresentationLedgerAccepted": false,
+    "originalEnemyConsequenceProven": false,
+    "scopePermanentlyClosed": true,
+    "deadlineExtended": false,
+    "proofWeakened": false
+  },
+  "cleanup": {
+    "receipt": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/capture-closed.json",
+    "pass": true,
+    "nativeExit": null,
+    "nativeSignal": "SIGKILL",
+    "termination": "deadline",
+    "observedPIDsAbsent": 33,
+    "leasesActuallyFree": 4,
+    "temporaryRootRemoved": true,
+    "guard": {
+      "samples": 9609,
+      "minRAM": 3763757056,
+      "minDisk": 7586385920,
+      "maxOutput": 17780736,
+      "maxRSS": 1017622528,
+      "trigger": null
+    },
+    "nativeJoinedBeforeCleanupDeadline": true,
+    "ownedTemporaryCleanupAt": "2026-12-23T05:43:47.923Z",
+    "ownedTemporaryCleanupAfterCleanupDeadline": true
+  },
+  "metaAudit": {
+    "path": "/home/user/wine-assembly/scratch/runs/P1-cave-after-origin-fix-20261223/meta-audit.json",
+    "allRuntimeFieldsEqual": true,
+    "originalCreationTimestampsRetained": true
+  }
+}
