@@ -13,7 +13,8 @@ try{
  assert(rows.some(r=>r.phase==='host'&&r.throws===1));assert(rows.some(r=>r.phase==='export'&&r.calls===1));
  assert(rows.filter(r=>r.nanoseconds!==undefined).every(r=>BigInt(r.nanoseconds)>=0n));
  const limited=rows.filter(r=>r.kind==='observer-cost-terminal');
- assert.equal(limited.length,1);assert.equal(limited[0].complete,false);assert.equal(limited[0].reason,'byte-limit');
+ assert.equal(limited.length,1);assert.equal(limited[0].complete,true);
+ assert.equal(limited[0].totals.find(r=>r.name==='scan').calls,10000);
  assert.throws(()=>c.mark(1),/closed/);assert.throws(()=>create(file),/EEXIST/);
  assert.throws(()=>create(path.join(dir,'bad'),{byteLimit:Infinity}),/byte limit/);
  const exactFile=path.join(dir,'exact.jsonl'),exact=create(exactFile);

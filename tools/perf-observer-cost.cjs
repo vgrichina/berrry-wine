@@ -4,14 +4,16 @@ const fs=require('node:fs');
 function create(file,{byteLimit=65536}={}) {
   if(!Number.isSafeInteger(byteLimit)||byteLimit<1024||byteLimit>65536)throw Error('observer cost byte limit');
   const fd=fs.openSync(file,'wx'),totals=new Map();
-  let bytes=0,closed=false,finalized=false,suppressed=false,censusIncomplete=false,active=0;
+  const prefixes=[],limitText='{"kind":"observer-cost-limit"}\n',limitBytes=Buffer.byteLength(limitText);
+  let bytes=0,prefixBytes=0,closed=false,finalized=false,suppressed=false,censusIncomplete=false,active=0;
   const write=text=>{fs.writeFileSync(fd,text);bytes+=Buffer.byteLength(text);};
   function emit(row){
     if(closed)throw Error('observer cost closed');
     const text=JSON.stringify(row)+'\n',size=Buffer.byteLength(text);
-    // Keep room for an explicit terminal refusal even after prefix suppression.
-    if(bytes+size>byteLimit-256){if(!suppressed){suppressed=true;write('{"kind":"observer-cost-limit"}\n');}return;}
-    write(text);
+    // Future names and counters can grow the terminal census. Defer optional
+    // prefixes in a bounded buffer; only close() knows its exact reservation.
+    if(prefixBytes+size>byteLimit){suppressed=true;return;}
+    prefixes.push({text,size});prefixBytes+=size;
   }
   function finalize(){
     if(finalized)return;finalized=true;
@@ -22,6 +24,11 @@ function create(file,{byteLimit=65536}={}) {
       let text=JSON.stringify(terminal)+'\n';
       if(bytes+Buffer.byteLength(text)>byteLimit)text=JSON.stringify({kind:'observer-cost-terminal',complete:false,
         reason:censusIncomplete?'byte-and-name-limit':'byte-limit',trackedNames:totals.size})+'\n';
+      const room=byteLimit-Buffer.byteLength(text);
+      const limited=suppressed||prefixBytes>room;
+      let available=room-(limited?limitBytes:0);
+      for(const row of prefixes){if(row.size>available)break;write(row.text);available-=row.size;}
+      if(limited&&room>=limitBytes)write(limitText);
       write(text);fs.fsyncSync(fd);
     }finally{fs.closeSync(fd);}
   }
@@ -29,7 +36,7 @@ function create(file,{byteLimit=65536}={}) {
     if(finalized)return fn();
     const t=process.hrtime.bigint();let threw=true;active++;
     try {const value=fn();threw=false;return value;}finally{
-      const elapsed=process.hrtime.bigint()-t,key=phase+'\0'+name;
+      const elapsed=process.hrtime.bigint()-t,key=JSON.stringify([phase,name]);
       let row=totals.get(key);if(!row){
         // Guest names are exact exports/imports; cap even a hostile module's census.
         if(totals.size<256){row={phase,name,calls:0,nanoseconds:0n,throws:0};totals.set(key,row);}
