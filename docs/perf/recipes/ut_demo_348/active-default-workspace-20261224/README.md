@@ -1,0 +1,16 @@
+# UT348 active default workspace — recovery
+
+Status: admission refused before native/browser/game creation; sole launch invocation completedexit1. No retry. [Report](../../../../re-notes/ut348-active-default-workspace-20261224.md).
+
+Evidence root: `scratch/runs/P1-ut348-active-default-workspace-20261224/`. Git source archive: `dee46ba71bf89a73216061a365b2d9681bf3c213`. Evidence contains unique caller inputs and inventories, no source-tree snapshot or media copy. Do not execute elapsed launchers or reinterpret this as a successful original run.
+
+- `prepare.cjs`, `caller-recovery.json`, `prepare-source.cjs`, `freeze.cjs`, `source-config.json`, `compiler-equivalence.json`, `controls-reused.json`: current published source/compiler/control equivalence. Canonical module remains by reference in `P1-diablo-published-queue-gameplay-20261222/current.wasm`, SHA2562d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628. Actual browser compilation is unproved.
+- `authenticate.cjs`, `original-authentication.json`, `original-auth-review.json`:600 original media pins from `scratch/perf-suite/ut348_demo/corpus-7136-20261217/gl-null/suite/ut348_demo/proof/media-identities.json`. Original EXE SHA25699926741f08b1687278d11467c5731518721339daf31fe2afe9fe9c210e125b0; missing historical provenance remains missing.
+- `guardian-check.json`, `prior-closure-check.json`, `runtime-caller-pins.json`: current active dispatch, sole model, guardian identity/allowance and prior physical closure. Guardian belongs to ROOT, not this worker.
+- `native-owner.cjs`, `gate.cjs`, `desktop.cjs`, `browser.cjs`, `client.cjs`, `native-input.cjs`, `input.js`, `capture-file.cjs`, `preload.cjs`: prepared inputs. Only the admission-gate portion of the native-owner invocation ran. Browser/input/profile branches are untested here. Defaults prepared: OpenGL/Workers512MiB/slice100000/presentCap0/modern controls/relative mouse/uopGate/`-window`/original clocks/audio/quality; headful private desktop/defaultViewport:null. Default browser workspace was never created.
+- `launch-tool-receipt.json`: completed `tty:true` call, exit1/chunke35c50, no continuing handle; gate `free>=6000000000` failed. Exact failing sample and outer PID/PGID are UNKNOWN; laterdf5,789,970,432 is explicitly separate.
+- `close.cjs`, `closed-scope.json`: zero matching task runners, four leases free, absence of native/queue/workspace/browser artifacts. No queue/EOF/gzip/download receipts or normal guest Quit/finish are claimed.
+- `audit.cjs`, `postflight-audit.json`, `checkout-before.json`, `foreign-{before,after}.binary.patch`:600 rehashed media,7,785 source OIDs,16 unchanged foreign files/diff and caller/module pins. Zero runtime reads/HTTP/exchanges/PNGs.
+- `report-new-file.patch`, `recipe-new-file.patch`, `publication.json`, `post-publication.json`, `manifest.json`, `result.json`: owned publication, recovery inventory and last-written metadata.
+
+Read-only checks used pinned `/home/user/.nvm/versions/node/v24.18.1/bin/node` with NODE_OPTIONS unset. No production code changed; no new full build or unchanged matrix repeat was needed. No active combat/audio/input/profile/speed/Quit acceptance, box or deployment. BoxID/state/expiry/stopReceipt are allnull.
