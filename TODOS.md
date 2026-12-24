@@ -33,7 +33,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
   - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); [next attempt stopped before Launch by disk floor](docs/re-notes/civ2-mge-default-workspace-onward-20261224.md); busy speed/perf open
   - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); [next attempt stopped before Launch by disk floor](docs/re-notes/disciples2-active-dispatch-onward-20261224.md); busy speed/perf open)
-  - [ ] UT demo ([fresh Practice/combat/audio/Quit](docs/re-notes/ut348-practice-input-fresh-20261220.md); [new combat/profile attempt stopped before Launch by disk floor](docs/re-notes/ut348-grounded-combat-profile-20261223.md); busy speed/perf open)
+  - [ ] UT demo ([fresh Practice/combat/audio/Quit](docs/re-notes/ut348-practice-input-fresh-20261220.md); [next attempt refused before browser creation by disk admission](docs/re-notes/ut348-active-default-workspace-20261224.md); busy speed/perf open)
   - [ ] Deus Ex demo (too slow in busy scenes; [picker repair covered by fresh Training/audio/input; busy scope stopped by disk floor](docs/re-notes/deusex-visible-picker-repair-20261223.md))
   - [ ] Arcanum demo (blocked: protected shared heap)
 - [ ] Tier A regression sweep: `COORD-TIER-A-UOP-REGRESSION-20261214`
