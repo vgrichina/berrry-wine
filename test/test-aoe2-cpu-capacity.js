@@ -40,7 +40,11 @@ async function probe(rate) {
   const code=(p,b)=>new Uint8Array(memory.buffer).set(b,wa(p));
   code(proc,[0x8b,0x44,0x24,8,0xa3,...u32(0x530000),0x31,0xc0,0xc2,16,0]);
   // Real interpreted work, not a timer adjustment or host-clock increment.
-  code(work,[0xb9,...u32(30000),0x49,0x75,0xfd,0xc3]);
+  // The slow-CPU negative must fit BELOW the existing 250ms hover starvation
+  // release. A 30000-iteration loop at 5000 blocks/s takes seconds, so DOWN
+  // legitimately escapes before this fixture can observe a due timer.
+  const slow = rate === 5000, attempts = slow ? 3 : 12;
+  code(work,[0xb9,...u32(slow ? 300 : 30000),0x49,0x75,0xfd,0xc3]);
   e.set_hwnd_base(h+1); e.wnd_table_set(h,proc); e.wnd_set_style_export(h,0x10000000);
   const win={hwnd:h,visible:true,wasm:instance,wasmMemory:memory};
   renderer.windows[h]=win; renderer.wasm=instance; renderer.wasmMemory=memory;
@@ -63,8 +67,9 @@ async function probe(rate) {
   api('DispatchMessageA',[msg]);
   const pending=renderer._pointerMoves[h];
   let timers=0, empty=false;
-  for(let n=0;n<12;n++) {
+  for(let n=0;n<attempts;n++) {
     run(work);
+    if(slow) assert(clock.getTicks()-pending.at<200,'negative stays below native starvation release');
     assert.equal(pending.polled,false,'paid work/time/callback return alone cannot acknowledge hover');
     assert.equal(renderer.inputQueue[0],down,'exact original DOWN retained');
     if(!peek()){empty=true;break;}
@@ -106,7 +111,7 @@ async function probe(rate) {
     }
     assert(fired,'paid CPU work still delivers due timer');
   } else {
-    assert.equal(timers,12); assert(!pending.polled); assert.equal(renderer.inputQueue[0],down);
+    assert.equal(timers,attempts); assert(!pending.polled); assert.equal(renderer.inputQueue[0],down);
     api('KillTimer',[h,1]); assert.equal(peek(),0,'real cancellation/exhaustion still works');
   }
   clearTimeout(renderer._buttonHoldTimer);

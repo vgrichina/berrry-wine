@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "7e3625a74fe01adf30cf0a9fca89b00a3b297241a7d6bccdea818744a5eda4d0",
+      "sha256": "28c7a7baad0de5e93e80a64de8eb10c86c15346324ff0a16eb6cb25b1bb2b396",
+      "reason": "Skip read-only native window queries only after this renderer window has native exhaustion history and no exact unacknowledged native arrival. No callbacks, retained closures, timers, RPC synchronization or ownership state are added. First eligible exhaustion still initializes history before moves exist. Each unacknowledged native arrival retains current memory/TID, process/visibility/liveness, child-only HWND filter and generation checks; the move is reread after those checks. Replacement/new window objects initialize independently. Real nested USER callbacks, PM_NOREMOVE, generation reuse and balanced release suites plus direct initialization/call census tests pass (P2-civ2-native-input-pump-20261224)."
+    }
+  ]
+}
