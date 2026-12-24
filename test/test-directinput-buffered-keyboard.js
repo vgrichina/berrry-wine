@@ -89,8 +89,11 @@ const ctx={renderer}; const host=createWindowHost(ctx,{}).imports;
 const runner=fs.readFileSync(path.join(ROOT,'test/run.js'),'utf8');
 // Inspect the production wiring itself: unrelated CLI changes must not make
 // this recovered keyboard regression depend on a historical whole-file hash.
-const wiring=runner.match(/  h\.get_key_down_state = \(vKey\) =>\n[^;]+;/)[0];
-require('vm').runInNewContext(wiring,{h:host,renderer});
+const wiringMatch=runner.match(/^  h\.get_key_down_state = renderer\n[^;]+;/m);
+assert(wiringMatch,'production CLI key-down query wiring must be present');
+const wiring=wiringMatch[0];
+const runnerRequire=require('module').createRequire(path.join(ROOT,'test/run.js'));
+require('vm').runInNewContext(wiring,{h:host,renderer,require:runnerRequire});
 const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
 const imports={host:{memory,...host,shared_heap:()=>{throw Error('out-of-scope shared heap access');},get_ticks:()=>100,log_i32:()=>{throw Error('wild COM slot');}}};
 if(process.argv.includes('--control-missing-bridge'))delete imports.host.di_keyboard_buffer;
