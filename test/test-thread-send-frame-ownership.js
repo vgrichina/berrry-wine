@@ -7,7 +7,7 @@ const path = require('path');
 const { compileWat } = require('../lib/compile-wat');
 const { GuestThreadHost, WorkerLink } = require('../lib/guest-thread-host');
 
-async function fixture() {
+async function fixture({ transformBytes = bytes => bytes, extraWat = '' } = {}) {
   const fields = ['eip', 'esp', 'ebp', 'eax', 'ebx', 'ecx', 'edx', 'esi', 'edi',
     'handler_set_eip', 'steps', 'yield_reason', 'yield_flag', 'd3d_render_token', 'depth'];
   const source = fields.map((n, i) => `
@@ -64,8 +64,8 @@ async function fixture() {
     (func (export "get_send_msg") (result i32) (i32.const 10))
     (func (export "get_send_wparam") (result i32) (i32.const 0))
     (func (export "get_send_lparam") (result i32) (i32.const 0))`;
-  return WebAssembly.compile(await compileWat(async () => source,
-    { files: ['frame-fixture.wat'], cacheKey: 'thread-send-frame-fixture' }));
+  return WebAssembly.compile(transformBytes(await compileWat(async () => source + extraWat,
+    { files: ['frame-fixture.wat'], cacheKey: 'thread-send-frame-fixture' })));
 }
 const args = (frameToken, msg = 10) => ({ frameToken, hwnd: 42, msg, wparam: 0, lparam: 0 });
 async function controls(link) {

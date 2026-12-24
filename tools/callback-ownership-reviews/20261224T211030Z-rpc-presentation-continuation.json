@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "13f9bb7da8dd8bc80c2a5c9a73ad7c9a9340676b87851253e629dc9225c179f9",
+      "sha256": "6ce1cd23200c1a3d01de336da547d69e46b22eb3dc1a101e951d1a7b6a9b6c23",
+      "reason": "Armed browser snapshot owns RPC input-event-open and owed-presentation cut phase in the existing Worker SNAP. Restore reinstates the same empty-poll cut; presentation deadline uses the published guest clock only for armed logical-CPU browser sessions. Ordinary unarmed timing and native input sampling remain unchanged. Actual complete held-hover continuation and transactional rollback pass; remaining whole-feature gates remain required."
+    }
+  ]
+}

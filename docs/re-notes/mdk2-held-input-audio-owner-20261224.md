@@ -1,0 +1,49 @@
+# MDK2 held browser input/audio owner continuation — 2026-12-24
+
+This work implements Windows 98 guest API/input/audio/graphics emulation. It does not capture real-user activity. No original MDK2 game, Wine reference run, performance replay, external/generated audio, public deployment or benchmark box was used.
+
+## Implementation
+
+The complete released browser snapshot implementation was adopted as one feature: 43 feature/test/review paths, excluding ROOT's previous findings-only report. Every adopted source matched that worker's final SHA inventory before edits. Foreign WAT, host-imports and input samplers were preserved. The feature includes the snapshot owner and module transforms, complete memory/global/host-part persistence, transactional reconstruction/rollback, fresh logical CPU/physical endpoint binding, suspended nested send/display continuations, input process-owner tokens, actual audio graph/worklet restoration and real GPS/renderWorker/readback state.
+
+The browser-loop codec serializes `_lastInputEvent.pointerProcess` as the main process token and revives it to the fresh `ctx.windowLookupLifetime`. The direct regression checks process/instance identity, alias identity, complete reserialization, and rejection of an unlisted foreign owner. Actual DOM hover continuation separately asserts that the last event has the live process identity before save and after fresh adoption.
+
+Fresh hover testing exposed another real defect: Worker RPC `presentOwed` and `presentCutAt` survived in the original closure but were absent from the SNAP. The original guest ended its next empty-poll slice after four blocks while the restored guest ran nine blocks through Sleep; subsequent input was consumed one 10 ms credit early. The existing Worker SNAP now carries the input-event-open flag and owed-presentation phase. Armed browser presentation cuts use the published guest clock, matching frozen stepping; default timing and native input sampling remain on their existing paths. Restore clears derived read caches without changing guest input or frame state. A direct regression covers an open event, a pending frame, the 15/16 ms guest deadline, fresh adoption, malformed state, and the unarmed default.
+
+## Source and execution authority
+
+Evidence is retained in `scratch/runs/P0-P2-mdk2-held-input-audio-owner-20261224/`. `adopted-paths.json` identifies the whole owned feature; `entry-source.json` and `preparation-inventory.json` record entry hashes. `first-window-handoff.json` proves closure and preservation at the first handoff. Final inventories, patches, receipts and recovery instructions are written at closeout.
+
+Candidate browser scopes serve the invocation's current published HEAD for unrelated JS, the entire owned feature for its paths, and the retained canonical module SHA `99d5d191074b377976ec1ba769092697621a7c2cfb8ae51b4998af374495f804`. Canonical reuse is supported by equivalence of all 176 compiler inputs; the exact per-scope served source/SHA tables are retained. The physical build module includes foreign shared WAT WIP and is a separate normal FULL check, not canonical game authority.
+
+Runtime scopes use the existing native supervisor, finite individual bounds (300 seconds for connected browser gates, 360 for FULL), sequential heavy/emulator leases, RAM >= 2.5 GB and disk >= 6 GB. Failed scopes are closed permanently; no stale endpoint is contacted. There is no new custody framework.
+
+## Actual gates
+
+The first capture rerun (`capture-1`) failed before save because the added test assertion required an active pointer after the ordinary capture path had drained its queue. Host `check_input` explicitly clears the last event to null on empty input. The test now requires exact drained null for capture and exact live-owner identity for held hover, before save and after adoption. No comparison field was removed. Fresh `FULL-2` and `capture-2` then passed.
+
+Initial complete hover runs `hover-1` and `hover-2` failed with 18 complete-state differences. `hover-3` tested the speculative `_workerLastSlice` addition and failed with the same continuation drift plus diagnostic timing differences; that ineffective addition was removed. These are semantic FAIL outcomes, not timeouts or passes. All three scopes fully joined without leaks, with stable source and both output streams at EOF/finish/fsync.
+
+`hover-4` passed on the actual repaired source with zero differences in ALL sparse memory, ALL mutable globals, ALL 16 host parts, main SNAP/send state and the complete child set (empty in this connected fixture). The nonempty nested-send and ordinary child continuation browser gates remain separately required. It exercised an actual held DOM key, pending hover/down edge, normal 30 ms hover floor, real guest SetCapture and physical releases outside the canvas. Injected after-host-restore failure rolled back all 16 parts before successful fresh adoption. No capture was forced and no comparison field or digest was masked.
+
+`focused-2` passed 29 focused commands, including the new RPC snapshot regression, the ordinary wall-clock presentation-cut test, process-owner identity, display/send ownership, audio/worklet/GPS controls, context lifetime (12/12) and worklet connection failures (17/17). The new tracked test is discovered in the default unit tier. `default-audio-2` passed all three default audio/audio-graph/audio-timer units, including DirectSound's exact 13 notifications, MCI completion batch, queued waveOut completion, graph/timer reconstruction and cancellation. `disabled-1` passed the actual unarmed browser control.
+
+`audio-1` failed the setup-cursor expectation after verified rollback. `audio-2` passed without a production change; this did not erase the earlier failure. The expectation was then corrected to record the exact cursor and graph inside the suspended save-close boundary, rather than a potentially earlier setup sample. `audio-3` then failed with exact saved cursor 512 and post-restore cursor 1024. Its saved graph had running intent true, so release resumed actual PCM before the post-restore assertion. The earlier setup suspension did not establish the intended suspended save. The fixture now explicitly suspends and acknowledges the real worklet immediately before owner.save, and asserts suspended saved intent inside the held save boundary. Fresh audio verification and FULL were therefore required; their passing results follow.
+
+Final current-production passes: `capture-2`, `audio-4`, `focused-3` (29 commands), `default-audio-3` (three units), `FULL-4` (normal physical locked build), plus production-identical `hover-4` and `disabled-1`. The audio-4 saved suspended-intent assertion passed, rollback verified all 16 host parts, complete continuation state matched and actual PCM resumed. FULL-4 passed with a wall-time warning only (45.4 seconds); its full 360-second bound was retained. Later harness edits only corrected input-boundary expectations, audio save timing and diagnostic output; the production implementation remained byte-identical to hover-4.
+
+**Required final-production browser gates UNRUN: GPS/WebGL/renderWorker/readback, strict nested-send, ordinary six-step nonempty-child continuation, and local-WAV PlaySound custody.** The coordinator admitted runtime only through 21:42; a complete 300-second scope plus cleanup/EOF reserve could start no later than 21:36:40. Audio-4 joined after that cutoff. No bound was shortened, no browser overlapped and no failed gate was omitted or converted into a pass. These four gates remain mandatory before publication.
+
+## Retained historical evidence and auxiliary unavailable corpus
+
+The previous worker's actual local-WAV worklet/MCI/live-before-state rollback/all-state PASS (`candidate-audio-order-return`), WebGL/renderWorker/readback/GPS PASS (`candidate-gps-live-return`), held-capture PASS (`candidate-input-physical-held-6`), disabled and PlaySound custody PASS remain retained at their original paths. They are source-specific historical evidence and do not qualify this final combined implementation. The previous fresh hover 110-second deadline, capture 95-second deadline and final FULL 85-second deadline remain UNKNOWN. Earlier FULL passes do not prove later source. No old endpoint was reused.
+
+The auxiliary `test/test-snapshot-gps-dump-resume.js` original portion remains UNRUN because archived `binaries/dx-sdk/bin/boids.exe` and SDK assets are missing. This is disclosed unavailable corpus, not a regression or pass. ROOT clarified that this auxiliary original is not itself a task gate; all actual task gates remain mandatory.
+
+Only the retained `test/binaries/candidates/simgolf-demo-installer/installed/Sounds/Female/Tricky Shot FM.Wav` is used (67,888 bytes, SHA `9718d93226371e521c752959cf86ea34f2f59e09acb2ca83408c3dd24d8ca5e3`). No media copies or source-tree snapshots were made. Git plus exact owned-path diffs/new-file patches remain the source recovery authority.
+
+## Outcome
+
+**Implementation partially verified; whole feature remains uncommitted and unpublished.** The held-hover RPC continuation repair, process-owner identity and default/live audio routes passed, but the four required final browser gates above were not reached within the admitted runtime window. There is no passing-subset publication. Failed hover/capture/audio scopes remain in the evidence and prior UNKNOWN scopes remain UNKNOWN.
+
+The final source inventory includes the whole 45-path feature plus this report. Source patches, per-scope pinned hashes, both compressed output streams, native receipts, PID/profile/lease closure, compiler equivalence and foreign-WIP preservation are retained in the run directory. RECOVERY.md and result.json are written last after the final audit. Ownership is released and this single-task worker stops. No box was created: box ID/state/expiry/stop receipt are all null. ROOT guardians were not touched.

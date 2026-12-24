@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "3ce9ff7ee0756347ba233a783daa4667888de52e85f04503687f2904110c169d",
+      "sha256": "f5ed7ca25a2a6912c5a6f9ea389cf108f2c2adac0e693457904de2a565d59baa",
+      "reason": "UNCOMMITTED armed-browser snapshot continuation repair. Hold/restore the actual AudioContext running intent; await real worklet module/processor phase and shared descriptor/map adoption, rebind only saved context-watch ownership and detach retired listeners before rollback. Retire old sources/effects and real processors without writing restored guest descriptors. Idle context absence and closure-owned synth wiring restore exactly. Ordinary unarmed voice/MCI scheduling, callback guards, input ownership and release behavior remain unchanged; no new guest callback producer or invocation ownership assertion. All connected/full qualification remains pending until complete candidate gates pass; no fallback or digest masks qualify restore. Saved idle/failed module registration reconstructs in a fresh context when necessary; worklet notify baseline and resampler progress retain the same consumption epoch. Actual live-before-state rollback and resumed original PCM are tested in the connected gate."
+    }
+  ]
+}

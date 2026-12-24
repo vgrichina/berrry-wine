@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "fe032309b162541e211244cd5d7df6a5d64f486a863d637af498344cb719e420",
+      "sha256": "6646562015c3a47802cb33a809dd9b84f364429478b4550e3081081009833a8b",
+      "reason": "Frozen idle drains existing graphics damage through _presentNow before releasing step waiters. It no longer forces an additional immutable publication merely because a physical stepFrozen caller promise exists; restored nested sends have no such promise. No guest clock, callback frame, input, memory or comparison is changed. All affected complete browser gates and normal physical FULL remain required."
+    }
+  ]
+}

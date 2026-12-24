@@ -1739,6 +1739,7 @@ class WineAssembly {
   // thread, gives it 10000/rate ms to tick, and otherwise tears it down and
   // spins forever on a tick counter nothing advances.
   _guestClockNow(st) {
+    if (this._browserSnapshotOwner?.clockHeldAt != null) return this._browserSnapshotOwner.clockHeldAt;
     // The publication interval still runs while the slice pump is hidden.
     // Sample the pause boundary until resume slides the origin past it.
     const now = this._hiddenPaused ? this._hiddenPausedAt : this._audioSchedulerNow();
@@ -1768,6 +1769,8 @@ class WineAssembly {
 
   _guestTickMs(sharedAudio) {
     const st = this._guestTickState(sharedAudio);
+    if (this._browserSnapshotOwner?.clockHeldAt != null)
+      return Math.max(st.batchMs || 0, st.lastReturnedMs || 0) & 0x7FFFFFFF;
     if (this._frozen) {
       // Whatever the executed steps have charged, and not one millisecond
       // more: a guest polling GetTickCount inside one frozen step must see a
@@ -2236,7 +2239,9 @@ class WineAssembly {
         return onLoadLibraryYield(self.instance.exports);
       };
     }
+    if (!opts.detached && self._browserSnapshotOwner) self._browserSnapshotOwner.prepareHost(ctx);
     const base = createHostImports(ctx);
+    if (!opts.detached && self._browserSnapshotOwner) self._browserSnapshotOwner.bindHost(ctx, base);
     // One per getImports() call: a Threads launch makes two import scopes.
     (self._importMemoryReleases || (self._importMemoryReleases = [])).push(base.releaseMemoryCaches);
     ctx.sharedGdi = base.gdi;
@@ -3465,6 +3470,15 @@ class WineAssembly {
     throw error;
   }
 
+  // Opt in before init: the original bytes must be transformed before the
+  // page instance AND every real guest Worker are instantiated.
+  enableBrowserSnapshots(options) {
+    if (this.instance || this.memory || this._browserSnapshotOwner) throw new Error('browser snapshots must be armed before init');
+    if (!globalThis.BrowserSnapshotOwner) throw new Error('browser snapshot modules are not loaded');
+    this._browserSnapshotOwner = new globalThis.BrowserSnapshotOwner(this, options);
+    return this._browserSnapshotOwner;
+  }
+
   async init(canvas) {
     // An explicitly armed Redline launch cannot drop its admission request
     // across an await or silently continue through cooperative fallback.
@@ -3506,7 +3520,7 @@ class WineAssembly {
       }, 100);
     }
     const fontsReady = this.ensureUiFontsReady();
-    const wasmReady = WineAssembly.getWasmModule();
+    const wasmReady = WineAssembly.getWasmModule(this._browserSnapshotOwner);
     const apiTableReady = !this.apiTable ? (async () => {
       try {
         const r = await fetch(WineAssembly.versionedUrl('src/api_table.json'));
@@ -3632,6 +3646,7 @@ class WineAssembly {
     if (this.renderer) {
       (this.renderer._pointerProcessOwners ||= new WeakMap()).set(this.instance, this._processObject);
     }
+    this._browserSnapshotOwner?.addInstance(this.instance, 'main', 0);
     if (this._stopped) {
       this.stop();
       this._throwIfStartupStopped('instantiate');
@@ -3879,7 +3894,7 @@ class WineAssembly {
         exports: () => workerInstance ? workerInstance.exports : self.instance.exports,
         threadId: tid,
       }));
-      wi.__setInstance = (instance) => { workerInstance = instance; };
+      wi.__setInstance = (instance) => { workerInstance = instance; self._browserSnapshotOwner?.addInstance(instance, 'coop', tid); };
       wi.__initializeCooperative = () => {
         // Siblings share the ring, so CPU barriers must be global ones.
         self.instance.exports.d3dim_gpu_cooperative_enable();
@@ -4052,6 +4067,7 @@ class WineAssembly {
     if (canvas && !this.renderer) {
       this.renderer = new Win98Renderer(canvas);
     }
+    this._browserSnapshotOwner?.finishInit();
   }
 
   // Join a virtual LAN room before the guest starts. `wire` is any
@@ -4123,8 +4139,8 @@ class WineAssembly {
     return octets.reduce((a, o) => ((a << 8) | o) >>> 0, 0) | 0;
   }
 
-  static getWasmModule() {
-    if (!WineAssembly._wasmModulePromise) {
+  static getWasmModule(snapshotOwner = null) {
+    if (snapshotOwner || !WineAssembly._wasmModulePromise) {
       const attempt = (WineAssembly._wasmCompileAttempt || 0) + 1;
       WineAssembly._wasmCompileAttempt = attempt;
       const modulePromise = (async () => {
@@ -4164,15 +4180,18 @@ class WineAssembly {
             const response = await fetch(WineAssembly.versionedUrl(artifact), fetchOptions);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const bytes = await response.arrayBuffer();
+            if (snapshotOwner && (window.WINE_REDLINE_STARTUP || window.WINE_DRAKAN_OBSERVER))
+              throw new Error('browser snapshot module selection conflicts with an armed compile observer');
+            const snapshotBytes = snapshotOwner ? await snapshotOwner.prepareBytes(bytes) : null;
             const observerBytes = drakanCompileSnapshot(bytes);
             const module = typeof window !== 'undefined' && window.WINE_REDLINE_STARTUP
               ? await window.WINE_REDLINE_STARTUP.compile(bytes)
-              : await WebAssembly.compile(observerBytes || bytes);
+              : await WebAssembly.compile(snapshotBytes || observerBytes || bytes);
             if (observerBytes) drakanCompiledBytes.set(module, observerBytes);
             await recordWasmIdentity(artifact, bytes);
             return module;
           } catch (error) {
-            if (typeof window !== 'undefined' && window.WINE_REDLINE_STARTUP) throw error;
+            if (snapshotOwner || (typeof window !== 'undefined' && window.WINE_REDLINE_STARTUP)) throw error;
             console.warn(`[host] unable to load ${artifact}; compiling WAT sources`, error);
           }
         }
@@ -4207,10 +4226,13 @@ class WineAssembly {
               new URLSearchParams(location.search).has('watx-main-thread'),
           });
           WineAssembly._assertSourceBuildLayout(built.layout);
+          if (snapshotOwner && (window.WINE_REDLINE_STARTUP || window.WINE_DRAKAN_OBSERVER))
+            throw new Error('browser snapshot module selection conflicts with an armed compile observer');
+          const snapshotBytes = snapshotOwner ? await snapshotOwner.prepareBytes(built.bytes) : null;
           const observerBytes = drakanCompileSnapshot(built.bytes);
           const module = typeof window !== 'undefined' && window.WINE_REDLINE_STARTUP
             ? await window.WINE_REDLINE_STARTUP.compile(built.bytes)
-            : await WebAssembly.compile(observerBytes || built.bytes);
+            : await WebAssembly.compile(snapshotBytes || observerBytes || built.bytes);
           if (observerBytes) drakanCompiledBytes.set(module, observerBytes);
           await recordWasmIdentity('src/main.watx', built.bytes);
           return module;
@@ -4220,6 +4242,7 @@ class WineAssembly {
           'to produce build/wine-assembly.wasm, or load lib/watx-launcher.js before host.js ' +
           '(see docs/watx-region-safety-design.md §11)');
       })();
+      if (snapshotOwner) return modulePromise;
       WineAssembly._wasmModulePromise = modulePromise;
       modulePromise.catch(() => {
         // A transient source update must not poison every later Launch click.
@@ -4402,6 +4425,8 @@ class WineAssembly {
       // decoded; cleared again below if the Worker never comes up.
       if (this.instance.exports.set_lock_atomic_mode) this.instance.exports.set_lock_atomic_mode(1);
       const worker = new GuestThreadHost({
+        snapshotClock: !!this._browserSnapshotOwner,
+        logicalWriterRegistry: !!this._browserSnapshotOwner,
         findDll: async (_fileName, fullName) => (await this._resolveDllBytes(fullName)).dllBytes,
         onDllMapped: record => {
           ProcessBoot.registerMappedDll(this, this.instance.exports, this.memory.buffer, record, console.log);
@@ -5894,6 +5919,15 @@ class WineAssembly {
       (renderer._processSendBroker = new ProcessSendBroker());
     if (this._processSendEndpoint) broker.retire(this._processSendEndpoint);
     const endpoint = broker.register(this.processId >>> 0, {
+      snapshotLink: link => backend._sendSlotOf(link),
+      restoreLink: slot => backend._sendLinkOfSlot(slot),
+      resume: async (delivery, context, link) => {
+        if (backend._sendLinkOfSlot(delivery.slot) !== link) throw Error('Process send receiver link changed');
+        const rec = link.sendDrivers?.find(r => r.frameToken === delivery.frameToken);
+        if (!rec) throw Error('Process send receiver frame missing');
+        const result = await backend._runThreadSendFrame(link, rec, new Set(), context);
+        return result && typeof result === 'object' ? result : { done: true, result: result | 0 };
+      },
       ownsLink: link => !backend._stopped && !link._stopped && !link._stopping &&
         (backend._mainLink() === link || [...backend.threadLinks.values()].includes(link)),
       resolve: async message => {
@@ -5924,18 +5958,18 @@ class WineAssembly {
     backend.notifyProcessSendReady = link => broker.notifyReady(endpoint, link);
     backend.processSendWait = (context, link, token) => broker.enterWait(context, link, token);
     backend.processRootSendWait = (link, token) => broker.enterThreadWait(endpoint, link, token);
-    backend.processLocalSend = (request, context, senderLink) => {
+    backend.processLocalSend = (request, context, senderLink, senderKey) => {
       const window = renderer.windows[request.hwnd >>> 0];
       if (!window || window.processId !== endpoint.pid)
         return Promise.reject(Object.assign(new Error('receiver-gone'), {code:'receiver-gone'}));
-      return broker.send(endpoint, endpoint, {...request, windowToken:window}, context, senderLink);
+      return broker.send(endpoint, endpoint, {...request, windowToken:window}, context, senderLink, senderKey);
     };
-    backend.processSendResolver = (request, context, senderLink) => {
+    backend.processSendResolver = (request, context, senderLink, senderKey) => {
       const window = renderer.windows[request.hwnd >>> 0];
       const receiver = broker.processes.get((-request.targetTid) >>> 0);
       if (!window || window.processId !== -request.targetTid || !receiver)
         return Promise.reject(Object.assign(new Error('receiver-gone'), {code:'receiver-gone'}));
-      return broker.send(endpoint,receiver,{...request,windowToken:window},context,senderLink);
+      return broker.send(endpoint,receiver,{...request,windowToken:window},context,senderLink,senderKey);
     };
   }
 
@@ -6952,17 +6986,8 @@ class WineAssembly {
   // does nothing but hand out slices and composite. The guest no longer blocks
   // the UI thread, but its completed-slice reply is still the presentation
   // boundary, so long slices are paced and keyboard input can request one early.
-  _runThreaded(stepsPerSlice) {
-    this.running = true;
-    this._frozenRegister();
+  _bindThreadedRenderer() {
     const self = this;
-    // Worker mode gets the hidden-tab pause and the input wake. It does NOT
-    // get the parked sleep: its main thread is one participant in a rendezvous
-    // with real Workers, so "the main instance is waiting" does not mean the
-    // machine has nothing to run, and the cooperative signal this decision
-    // rests on is not the same signal here.
-    self._installVisibilityPause();
-    self._installInputWake();
     if (self.renderer && self.guestWorker && self.guestWorker.broker &&
         !self._rendererInputPendingPublisher) {
       self._rendererInputPendingPublisher = (depth, wake) => {
@@ -7006,8 +7031,30 @@ class WineAssembly {
       }
       self.renderer._guestWorkerFocusPublishers.add(self._rendererFocusPublisher);
     }
+  }
+
+  _runThreaded(stepsPerSlice) {
+    this.running = true;
+    this._frozenRegister();
+    const self = this;
+    // Worker mode gets the hidden-tab pause and the input wake. It does NOT
+    // get the parked sleep: its main thread is one participant in a rendezvous
+    // with real Workers, so "the main instance is waiting" does not mean the
+    // machine has nothing to run, and the cooperative signal this decision
+    // rests on is not the same signal here.
+    self._installVisibilityPause();
+    self._installInputWake();
+    self._bindThreadedRenderer();
     let unsupportedYield = 0;
-    const step = async () => {
+    const completeMainSend = async (root, resume) => {
+      const drive = () => resume
+        ? self.guestWorker.resumeThreadSend(self.guestWorker.link, root)
+        : self.guestWorker.resolveThreadSend(self.guestWorker.link, root.request, root);
+      if (self._browserSnapshotOwner) await self._browserSnapshotOwner.awaitMainSend(drive);
+      else await drive();
+      self._workerMainSend = null;
+    };
+    const performStep = async () => {
       if (!self.running) return;
       if (self._hiddenPaused || self._maybePauseForHidden()) {
         self._pausedStep = step;
@@ -7017,6 +7064,9 @@ class WineAssembly {
         ? window.WinePerf : null;
       if (perf) perf.stepBegin();
       try {
+        if (self._workerMainSend) {
+          await completeMainSend(self._workerMainSend, true);
+        } else {
         // DLL_THREAD_ATTACH may need a lock held by the creating guest. Start
         // bootstrap without joining it so the creator can release that lock.
         if (self.threadManager) self.threadManager.startPendingWorkers();
@@ -7417,12 +7467,13 @@ class WineAssembly {
           // app outright, and that is how this was found.
           await self.guestWorker.callExport('clear_yield');
         } else if (r.yield === 10) {
-          await self.guestWorker.resolveThreadSend(self.guestWorker.link, {
+          const root = self._workerMainSend = { request: {
             targetTid: r.sendTargetTid | 0,
             hwnd: r.sendHwnd | 0, msg: r.sendMsg | 0,
             wparam: r.sendWparam | 0, lparam: r.sendLparam | 0,
             postKind: r.sendPostKind | 0,
-          });
+          }, child: null };
+          await completeMainSend(root, false);
         } else if (r.yield === 17) {
           // Main's message call stopped for a send a guest thread parked on
           // it (guest-thread-host _awaitMainMessagePoint): deliver it now.
@@ -7532,6 +7583,7 @@ class WineAssembly {
             return;
           }
         }
+        }
       } catch (err) {
         // stop() terminates the worker, which rejects the slice in flight:
         // that is the requested close, not a loop failure.
@@ -7586,10 +7638,18 @@ class WineAssembly {
       }
       if (self.running) self._scheduleStep(step);
     };
+    const step = self._browserSnapshotOwner ? self._browserSnapshotOwner.wrapStep(performStep) : performStep;
     // Frozen at launch (a ?frozen tile, or the box checked before the app
     // started): park the very first slice instead of running it, so the guest
     // is at instruction zero until an agent steps it.
-    if (self._frozen) self._scheduleStep(step, 0); else step();
+    if (self._browserSnapshotResume) {
+      self._browserSnapshotResume = false;
+      // Reconstruct an already entered send's live wake wiring without
+      // charging another slice. Its parked display wait consumes the next
+      // public frozen credit, exactly as on the original route.
+      if (self._frozen && !self._workerMainSend) self._frozenStep = step;
+      else self._postStep(step);
+    } else if (self._frozen) self._scheduleStep(step, 0); else step();
   }
 
   // Schedule the next guest slice.
@@ -7799,6 +7859,11 @@ class WineAssembly {
       st.batchMs = st.lastReturnedMs = Math.ceil(guestMs);
     }
     this._frozen = next;
+    if (this._browserSnapshotOwner) this._frozenClockAt = next ? this._audioSchedulerNow() : null;
+    if (this._browserSnapshotOwner) {
+      if (next) this.guestWorker?.snapshotHoldClock();
+      else this.guestWorker?.snapshotReleaseClock();
+    }
     if (next) {
       this._frozenBudget = 0;
       this._frozenWaiters = this._frozenWaiters || [];
@@ -7835,14 +7900,17 @@ class WineAssembly {
       this._frozenBudget = 0;
       this._frozenIdle();
       if (pending && this.running) this._scheduleStep(pending, 0);
+      if (this._sendDisplayWaits?.pending.size && !this._vblankPending) this._awaitVblank(() => {});
     }
     return this.frozenStatus();
   }
 
   // Hand the held continuation one step's worth of budget, or come to rest.
   _frozenPump() {
+    if (this._browserSnapshotOwner?.holding) return;
     const step = this._frozenStep;
-    if (!step) return;                       // the run loop has not parked here yet
+    const display = !step && this.guestWorker?.sendDisplayLeases?.().length;
+    if (!step && !display) return;           // an executing continuation is not quiescent yet
     if ((this._frozenBudget | 0) <= 0) { this._frozenIdle(); return; }
     this._frozenStep = null;
     this._frozenBudget--;
@@ -7861,7 +7929,13 @@ class WineAssembly {
     }
     this._frozenSteps = (this._frozenSteps | 0) + 1;
     this._advanceGuestTickMs(this._frozenTickMs, this.hostCtx && this.hostCtx.sharedAudio);
-    this._postStep(step);
+    if (display) {
+      // The main slice is suspended inside SendMessage. Wake that same
+      // continuation; starting a second main slice would duplicate credit
+      // and run concurrently with its entered callback.
+      this.guestWorker.broker.publish({ tickMs: this._guestTickMs(this.hostCtx && this.hostCtx.sharedAudio) });
+      this._deliverDisplayBeat();
+    } else this._postStep(step);
   }
 
   // At rest: flush whatever the last step drew before anyone screenshots it.
@@ -7875,7 +7949,9 @@ class WineAssembly {
     // Synchronously, not at the next rAF: "step, then screenshot" reads the
     // canvas as soon as this resolves.
     try { this._presentNow(); } catch (_) {}
-    try { if (this.renderer && this.renderer.repaint) this.renderer.repaint(); } catch (_) {}
+    // _presentNow drains queued damage synchronously. An unconditional repaint
+    // here would publish an extra immutable frame solely because a caller
+    // awaited stepFrozen(), which is not part of a restored guest continuation.
     for (const waiter of waiters) { try { waiter(); } catch (_) {} }
   }
 
@@ -8196,20 +8272,31 @@ class WineAssembly {
   // src/09a8-handlers-directx.wat. The two are meant to differ.)
   _awaitVblank(resume, advance) {
     const ex = this.instance && this.instance.exports;
-    const tick = () => {
-      this._vblankPending = null;
-      if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
-      this._vblankRafId = 0;
+    (this._vblankWaiters || (this._vblankWaiters = [])).push(advanced => {
       let pending = null;
       try {
         if (advance) pending = advance();
-        else if (ex && ex.vblank_tick) ex.vblank_tick();
+        else if (ex && ex.vblank_tick && !advanced.has(ex)) { advanced.add(ex); ex.vblank_tick(); }
       } catch (_) {}
       // The cooperative instance advances synchronously. A guest-main Worker
       // has to route both vblank_tick and clear_yield across its message link;
       // do not schedule the retry until those writes reached the owning WASM.
       if (pending && typeof pending.then === 'function') pending.then(resume, resume);
       else resume();
+    });
+    // One compositor subscription fans out to all current owners. A later
+    // registration never overwrites another owner's continuation.
+    if (this._vblankPending) return;
+    const tick = () => {
+      if (this._vblankPending !== tick) return;
+      this._vblankRafId = 0;
+      if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
+      if (this._browserSnapshotOwner?.holding) {
+        this._vblankTimer = setTimeout(tick, WineAssembly.MAX_PARK_SLEEP_MS);
+        return;
+      }
+      if (!this._frozen) this._deliverDisplayBeat();
+      else this._vblankPending = null;
     };
     // A display faster than 60 Hz would double the pace of any game that
     // counts vblanks — DirectDraw-era software was written for a ~60 Hz CRT
@@ -8219,6 +8306,7 @@ class WineAssembly {
     const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : null;
     if (raf) {
       const onFrame = (ts) => {
+        if (this._vblankPending !== tick) return;
         this._vblankRafId = 0;
         const prev = this._vblankLastTs;
         this._vblankLastTs = ts;
@@ -8247,6 +8335,7 @@ class WineAssembly {
     // Also covers a host with no rAF at all (a worker, a test harness).
     this._vblankPending = tick;
     this._vblankTimer = setTimeout(() => {
+      if (this._vblankPending !== tick) return;
       this._vblankTimer = 0;
       if (this._vblankPending) {
         if (this._vblankRafId && typeof cancelAnimationFrame === 'function') {
@@ -8258,9 +8347,38 @@ class WineAssembly {
     }, WineAssembly.MAX_PARK_SLEEP_MS);
   }
 
+  _parkThreadSendDisplay(rec, link, token) {
+    if (this._stopped || link._stopped || link._stopping) throw Error('Display wait owner retired');
+    const saved = rec.yieldState?.callbackDisplay;
+    if (!link.sendDrivers?.includes(rec) || rec.frameToken !== token.frameToken ||
+        saved?.waitEpoch !== token.waitEpoch || saved.phase !== 'parked')
+      throw Error('Display wait frame/epoch owner mismatch');
+    const Waits = globalThis.ThreadSendWaits ||
+      (typeof require === 'function' && require('./lib/thread-send-waits'));
+    const waits = this._sendDisplayWaits || (this._sendDisplayWaits = new Waits.DisplayWaits());
+    const lease = waits.wait(rec, token);
+    if (!this._frozen && !this._vblankPending) this._awaitVblank(() => {});
+    return lease;
+  }
+
+  _deliverDisplayBeat() {
+    this._vblankPending = null;
+    if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
+    if (this._vblankRafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._vblankRafId);
+    this._vblankRafId = 0;
+    const waiters = this._vblankWaiters || [];
+    this._vblankWaiters = [];
+    // Consume this batch before callbacks can register their second wait.
+    this._sendDisplayWaits?.beat();
+    const advanced = new Set();
+    for (const ready of waiters) ready(advanced);
+  }
+
   // A parked vblank wait holds a rAF registration and a backstop timer, both
   // closing over this host — which owns a 512MB shared memory. Drop both.
   _cancelVblankWait() {
+    this._vblankWaiters = [];
+    this._sendDisplayWaits?.retire();
     this._vblankPending = null;
     if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
     if (this._vblankRafId && typeof cancelAnimationFrame === 'function') {
@@ -8585,6 +8703,8 @@ class WineAssembly {
   }
 
   run(stepsPerSlice = 100000) {
+    if (this._browserSnapshotOwner && !this._browserSnapshotOwner.booted)
+      throw new Error('await the browser snapshot boot boundary before run');
     if (this._watAppRequested && (this._stopped || !this._watApp)) {
       throw new Error('Applet is not ready to run');
     }
@@ -8593,6 +8713,11 @@ class WineAssembly {
     // them (the deferred release skips a host that is no longer _stopped, so
     // a revived host kept its 512 MB). A new run needs a new WineAssembly.
     if (this._stopped) throw new Error('WineAssembly.run() after stop(): a stopped host cannot be restarted');
+    if (this._browserSnapshotOwner?.restored) {
+      this._browserSnapshotResume = true;
+      this.renderer?._processSendBroker?.snapshotResume();
+      this._browserSnapshotOwner.restored = false;
+    }
     this.stepsPerSlice = stepsPerSlice;
     if (this.guestWorker) return this._runThreaded(stepsPerSlice);
     this.running = true;
@@ -8600,7 +8725,7 @@ class WineAssembly {
     const self = this;
     self._installVisibilityPause();
     self._installInputWake();
-    const step = async () => {
+    const performStep = async () => {
       if (!self.running) return;
       // Hidden tab, nothing audible: park the whole chain here. Nothing is
       // scheduled after this return, so the emulator costs exactly zero until
@@ -9013,6 +9138,7 @@ class WineAssembly {
         self._scheduleStep(step, mainParked ? self._parkedSleepMs() : 0);
       }
     };
+    const step = self._browserSnapshotOwner ? self._browserSnapshotOwner.wrapStep(performStep) : performStep;
     // Frozen at launch (a ?frozen tile, or the box checked before the app
     // started): park the very first slice instead of running it, so the guest
     // is at instruction zero until an agent steps it.

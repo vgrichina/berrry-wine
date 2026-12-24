@@ -1,8 +1,10 @@
+(function() {
 'use strict';
+const Buffer = typeof module !== 'undefined' && module.exports ? globalThis.Buffer : globalThis.SnapshotBytes;
 // Add access to actual cells without changing any declaration or executable
 // section. In particular, an immutable export remains immutable; initializer
 // expressions are never evaluated or projected into an observation.
-const S = require('./wasm-sigs.js');
+const S = (typeof require === 'function' ? require('./wasm-sigs.js') : globalThis.WasmSigs);
 const PREFIX = '__wro';
 const uleb = n => {
   const out = [];
@@ -39,4 +41,7 @@ function observeGlobals(bytes) {
     Buffer.from([7, ...uleb(body.length)]), body, bytes.subarray(section.end)]), added };
 }
 
-module.exports = { observeGlobals, PREFIX };
+if (typeof module !== 'undefined' && module.exports) module.exports = { observeGlobals, PREFIX };
+else globalThis.SnapshotObserveGlobals = { observeGlobals, PREFIX };
+
+})();

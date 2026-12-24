@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "678de1b29d9ec0f47b425944392548e31ce95efc3aea25e411d2e096f5db4dbf",
+      "sha256": "692826f56e131de1f9eb6eb20bf4ad65d9a67f0dcf276b0de45fda172898569a",
+      "reason": "UNCOMMITTED unsupported send/display continuation draft. Callback yield13 parks a frame/epoch-owned serializable record; wake wiring is separate, and only the receiving endpoint clears its checked yield after a display beat. Drive-loop display parking is quiescent for snapshotSettle and does not poll/reenter the guest. Host stop/link retirement cancel pending wiring without completing guest yields. Actual browser/frozen/connected continuation is NOT qualified; this review only permits physical build of the shared WIP. Pending parent process-send polls park on the same live display leases; callback frame data is still the serializable authority. Optional process error context without a browser broker request retains its existing default path; delivery is recorded only on a real request."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "97d3fc105ce2dba03b88d344945ad099ba899b86f2c7906b34697cf169af3d12",
+      "sha256": "c72978358b167c78dcf62c1fdef59507cddc47d548ba71f5af3584340691c4b2",
+      "reason": "UNCOMMITTED unsupported send/display continuation draft. Callback yield13 parks a frame/epoch-owned serializable record; wake wiring is separate, and only the receiving endpoint clears its checked yield after a display beat. Drive-loop display parking is quiescent for snapshotSettle and does not poll/reenter the guest. Host stop/link retirement cancel pending wiring without completing guest yields. Actual browser/frozen/connected continuation is NOT qualified; this review only permits physical build of the shared WIP."
+    },
+    {
+      "file": "lib/thread-send-waits.js",
+      "name": "host-file",
+      "baseSHA256": "6f4003bdc426d46ff9fdaca02b315eb4e9cfbfc9342e8b095e98770c704c15c0",
+      "sha256": "c9d6df1c97d1d461262fdec303ae882d88fc041ae82a76a1ecd8dafe54fea169",
+      "reason": "UNCOMMITTED unsupported send/display continuation draft. Callback yield13 parks a frame/epoch-owned serializable record; wake wiring is separate, and only the receiving endpoint clears its checked yield after a display beat. Drive-loop display parking is quiescent for snapshotSettle and does not poll/reenter the guest. Host stop/link retirement cancel pending wiring without completing guest yields. Actual browser/frozen/connected continuation is NOT qualified; this review only permits physical build of the shared WIP."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "bad36e80a93f8a8a70a1943f9036eee35cceffd300d973c12bfec44f4da9a2a5",
+      "sha256": "fe032309b162541e211244cd5d7df6a5d64f486a863d637af498344cb719e420",
+      "reason": "Uncommitted browser snapshot WIP: saved broker lanes bind to fresh owned Worker slots and existing frame tokens; dispatch authority and retirement guards stay in the endpoint adapter. Restored callbacks remain parked until run. Armed clock hold and boot guard do not alter disabled scheduling. Actual active-send browser continuation is not qualified. Armed browser Worker clock ownership is passed explicitly; unarmed default interval remains unchanged. Armed browser registry now saves logical CPU identity, while the actual Worker transport authenticates its distinct fresh endpoint in the broker; no callback dispatch or frame identity is replaced. Main suspended-send roots now retain their actual request/frame, and owner suspension accounts for awaiting sends before parking drivers. Restored run reattaches main root, with physical renderer publications bound before memory adoption. Actual browser active-send qualification pending. Parked rollback adoption authenticates the same physical endpoint and negative snapshot sequence on a quiet saved CPU; it executes no guest code and ordinary callback fences remain. Actual authored nested-send browser restore and live local PlaySound decode custody are tested separately. Restored main send reuses its saved actual wait token, whose completion the Worker validates, without another begin command or callback redispatch. Resume joins the original post-step scheduling tail. UNCOMMITTED unsupported extension: actual compositor display wait fanout never overwrites an owner; frozen public credit wakes the same frame-owned parked main send, and fresh restore reconnects that entered step without granting a new slice. Wake promises remain transient; serializable frame/epoch and all guest counters stay authoritative. Native controls pass, strict browser/connected parity NOT yet qualified. Published LF2 input-lifetime hunks preserved."
+    }
+  ]
+}

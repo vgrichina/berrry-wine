@@ -20,6 +20,7 @@
   "lib/audio-worklet-host.js#liveNodes": "transient",
   "lib/audio-worklet-host.js#modules": "transient",
   "lib/audio-worklet-host.js#slotIds": "derived",
+  "lib/audio-worklet-host.js#snapshots": "audio",
   "lib/byte-provider.js#_cancelInflight": "transient",
   "lib/byte-provider.js#_chunks": "vfs",
   "lib/byte-provider.js#_fetched": "vfs",
@@ -79,6 +80,7 @@
   "lib/guest-thread-host.js#policy": "transient",
   "lib/thread-send-waits.js#rows": "threads",
   "lib/thread-send-waits.js#_flight": "transient",
+  "lib/thread-send-waits.js#pending": "transient",
   "lib/com-owned-activation.js#classes": "desktop",
   "lib/com-owned-activation.js#jobs": "desktop",
   "lib/com-owned-activation.js#launches": "desktop",
@@ -245,6 +247,7 @@
   "lib/host-audio.js#open": "audio",
   "lib/host-audio.js#setAudioMixerVolume": "audio",
   "lib/host-audio.js#skip": "transient",
+  "lib/host-audio.js#rows": "wiring",
   "lib/host-audio.js#stopAudio": "audio",
   "lib/host-imports.js#kernelHandleInformation": "wiring",
   "lib/host-imports.js#_defaultProcessReferences": "process-references",
@@ -646,6 +649,7 @@
   "lib/named-event-authority.js#heapClients": "wiring",
   "lib/snapshot/shared-heap-part.js#process": "transient",
   "lib/snapshot/shared-heap-part.js#seen": "transient",
-  "lib/snapshot/shared-heap-part.js#nextBirths": "derived"
+  "lib/snapshot/shared-heap-part.js#nextBirths": "derived",
+  "lib/host-audio.js#_snapshotDecodes": "transient"
  }
 }

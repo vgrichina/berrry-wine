@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "0aca2442661d2940a1078270bab927978a53e08aa42ecfaf51157f9895e43301",
+      "sha256": "678de1b29d9ec0f47b425944392548e31ce95efc3aea25e411d2e096f5db4dbf",
+      "reason": "Uncommitted browser snapshot WIP: record process-send delivery as an existing owned Worker slot/frame token and pass the existing sender-table key to the broker; callback drivers, guards and Worker retirement remain physical wiring. Added fresh-Worker rollback joins before memory restoration; actual browser rollback is under test. Armed clock interval parks with remaining phase and epoch-guarded lead callback; stop clears both timer kinds. Armed browser registry now saves logical CPU identity, while the actual Worker transport authenticates its distinct fresh endpoint in the broker; no callback dispatch or frame identity is replaced. Parked rollback adoption authenticates the same physical endpoint and negative snapshot sequence on a quiet saved CPU; it executes no guest code and ordinary callback fences remain. Actual authored nested-send browser restore and live local PlaySound decode custody are tested separately. Restored main send reuses its saved actual wait token, whose completion the Worker validates, without another begin command or callback redispatch. Resume joins the original post-step scheduling tail."
+    },
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "baseSHA256": "e9819d77a1241ce3f53e83f64d20ac26c5688aaa4e6310b899cc5da353e17607",
+      "sha256": "6106c72d3c54cc29dc35dc4a8f76914b092c2acc01757a66564a5b6cc7e30197",
+      "reason": "Uncommitted browser snapshot integration WIP: IIFE scope and conditional browser-global dependencies/exports only; existing callback frames, invocation authority, Worker retirement and restore ordering remain unchanged."
+    },
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "51cd606844d967d5939c2d8796634295e7ce72b41a5cf0c9f4d3717f606cfca9",
+      "sha256": "d92b9c08127b49d5501da110d3161d9668b333784d3fb65985c7d6537fdd7152",
+      "reason": "Uncommitted browser snapshot integration WIP: IIFE scope and conditional browser-global dependencies/exports only; existing callback frames, invocation authority, Worker retirement and restore ordering remain unchanged. Armed browser snapshot also owns the registry generation and reasserts attached shared words after restore, preventing publication from invalidating exact rollback. CLI/ordinary storage shape remains unchanged."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "ed682bf7eb3c49b7ada3e8ce1ffbfb09dc6ea97b6fea649a78b0b39e1b36dae6",
+      "sha256": "97d3fc105ce2dba03b88d344945ad099ba899b86f2c7906b34697cf169af3d12",
+      "reason": "Uncommitted browser snapshot integration WIP: IIFE scope and conditional browser-global dependencies/exports only; existing callback frames, invocation authority, Worker retirement and restore ordering remain unchanged."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "abd96d472554fce008266a01f5e1cde26c2b82868ee0af489abc35e4eeaafb62",
+      "sha256": "3ce9ff7ee0756347ba233a783daa4667888de52e85f04503687f2904110c169d",
+      "reason": "Uncommitted armed-browser WIP: physical MCI/wave timer callbacks park at the snapshot boundary, keep remaining delay, and rearm after context release; per-arm epochs prevent cancelled native callbacks regaining authority. Ordinary timer dispatch uses the original API unchanged. Voice/timer Chromium parity remains unqualified. PlaySound decode promises settle before graph hold; saved graph includes decoded existing PCM and rebuilds its source with the original close-on-ended ownership guard. Late cancelled decodes retain existing voice-identity guard. Actual Chromium local-material test pending. Parked rollback adoption authenticates the same physical endpoint and negative snapshot sequence on a quiet saved CPU; it executes no guest code and ordinary callback fences remain. Actual authored nested-send browser restore and live local PlaySound decode custody are tested separately."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "4643d32a830be2af124c7ae318d16bb397404bd5a08dd05128810841987b79ae",
+      "sha256": "13f9bb7da8dd8bc80c2a5c9a73ad7c9a9340676b87851253e629dc9225c179f9",
+      "reason": "Armed browser CPU registrations use stable logical CPU ids in saved memory and authenticate the fresh physical endpoint separately on the actual watched transport. Snapshot adopt validates the restored CPU row and never rewrites its logical identity. Ordinary CLI writer semantics, callback frame tokens, dispatch and retirement stay on their original path. Parked rollback adoption authenticates the same physical endpoint and negative snapshot sequence on a quiet saved CPU; it executes no guest code and ordinary callback fences remain. Actual authored nested-send browser restore and live local PlaySound decode custody are tested separately."
+    },
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "45bb640d68d0d83d44da57caab0faa50b3442173ff8f80f6a53bf37d536cb7ed",
+      "sha256": "c0a71651944a4d8a2a78c1a385ff2fd3e6b884bb8889ae1f0be1487dd5eba673",
+      "reason": "Armed browser composite timestamps use the owned guest clock at their existing producers. Physical rendering callbacks, dispatch authority and unarmed timing remain unchanged."
+    }
+  ]
+}

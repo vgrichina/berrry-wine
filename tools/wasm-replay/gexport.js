@@ -1,4 +1,6 @@
-#!/usr/bin/env node
+(function() {
+'use strict';
+const Buffer = typeof module !== 'undefined' && module.exports ? globalThis.Buffer : globalThis.SnapshotBytes;
 // gexport.js -- copy a wasm module with every mutable global exported.
 //
 //   tl;dr
@@ -11,9 +13,8 @@
 // lets a host read/write globals it exports. Exporting a global changes no
 // code; it is the same module to every engine's compiler. Both the recording
 // run (run.js --wasm=OUT) and every replay engine load OUT.
-'use strict';
-const fs = require('fs');
-const WasmSigs = require('./wasm-sigs.js');
+
+const WasmSigs = (typeof require === 'function' ? require('./wasm-sigs.js') : globalThis.WasmSigs);
 
 const PREFIX = '__wrg';
 
@@ -48,9 +49,11 @@ function gexport(bytes) {
   };
 }
 
-module.exports = { gexport, PREFIX };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gexport, PREFIX };
+else globalThis.SnapshotGexport = { gexport, PREFIX };
 
-if (require.main === module) {
+if (typeof require === 'function' && require.main === module) {
+  const fs = require('fs');
   const [inp, out] = process.argv.slice(2);
   if (!inp || !out) { console.error('usage: gexport.js IN.wasm OUT.wasm'); process.exit(2); }
   const r = gexport(fs.readFileSync(inp));
@@ -58,3 +61,5 @@ if (require.main === module) {
   fs.writeFileSync(out, r.bytes);
   console.log(`gexport: ${out}: +${r.added} global exports, ${r.bytes.length} bytes`);
 }
+
+})();
