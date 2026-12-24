@@ -1,5 +1,16 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-24: default-browser fixed-work capture prerequisite
+
+The [current route report](mdk2-fixed-work-route-20261224.md) identifies the
+missing browser whole-session snapshot/WARP entry point and implements a
+bounded browser WASNAP writer with Node-format interoperability tests.
+Focused checks and physical locked FULL pass. No original was launched;
+the successful second-platform gameplay/audio/normal Quit in `df479075c`
+is not repeated. The historical20ms CLI seed is a different module/policy.
+Actual input-bearing capture/replay, busy speed and a perf entry remain open;
+CPU/FPS stay null. The writer is a storage primitive, not a browser session.
+
 ### 2026-12-18: current-main browser tutorial movement and firing work
 
 Run `scratch/runs/mdk2-playable-20261218T8056/` freshly boots the registered

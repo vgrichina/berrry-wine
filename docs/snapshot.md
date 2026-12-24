@@ -1075,6 +1075,27 @@ hash equal to the recorded one.
 
 ## Gaps
 
+- **Browser storage prerequisite (2026-12-24).**
+  `lib/snapshot/browser-writer.js` exports `WineSnapshotBrowserWriter` as a
+  browser script (or CommonJS). `writeSnapshot(chunks, sink, limits)` writes
+  WASNAP v1 raw/deflate chunks with WebCrypto SHA-256 and CompressionStream,
+  readable by the maintained Node reader. `limits` requires positive safe
+  integers `maxOutputBytes`, `maxChunkBytes` and `maxChunks`; an optional
+  AbortSignal cancels between asynchronous operations. The sink supplies
+  asynchronous `write(bytes)`, `close()` and `abort(error)`: it must stage
+  privately, publish only on close, and discard on abort. No filesystem,
+  download, endpoint or sink implementation is selected by this module.
+  The caller must hold a complete quiescent snapshot through completion;
+  copying each chunk before hashing does not synchronize live guest memory
+  or ensure consistency across chunks. Raw chunks are copied and hashed one
+  at a time; compressed output is bounded while draining the Web stream.
+  These limits bound storage, not whole-process RSS, resource admission or
+  completion time. The unit test runs a Web-only API realm and the actual
+  Node reader, including an authored input-bearing HOST payload. This is
+  container interoperability, not browser gameplay capture or restore.
+  Browser session/Worker orchestration and WARP recording remain unwired;
+  the browser entry-point gap below still applies. See the
+  [MDK2 route report](re-notes/mdk2-fixed-work-route-20261224.md).
 - **Workers (S8).** Parallel `--threads` runs are not deterministic, so
   VERIFY needs `--threads-serial`, and a Worker send frame open at a loop
   top (free-run only) is covered by a unit test, not VERIFY.
