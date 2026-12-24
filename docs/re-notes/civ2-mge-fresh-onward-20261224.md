@@ -1,0 +1,27 @@
+# Civilization II MGE: fresh onward lease refusal, 2026-12-24
+
+The authorized fresh attempt was refused **before the native owner or original game started**. Its nonblocking heavy-runtime lease was held by a concurrent locked full build. The actual `tty:true` launch command joined exit **1**, returned no persistent session and produced no output. The first-refusal rule closed the attempt; there was no retry.
+
+Consequently this run earned **no onward city progress, new save, audio/input, original Quit, guest ExitProcess or client.finish**. The previously proved Rome restoration remains valid, but restoration alone does not satisfy this task. Evidence and the recovery recipe are in `scratch/runs/P1-civ2-mge-fresh-onward-20261224/`, especially `RECOVERY.md`, `lease-refusal.json`, `actual-tool-joins.json` and `closed-scope.json`.
+
+This was ordinary Windows 98 emulator compatibility preparation. No guest state patch, private game call, Win16 run, profiler, counter, recording, performance run, benchmark box or deployment occurred.
+
+## Completed preparation
+
+Main was pulled first and was current. The tested published base was `5e4f93cc4279e65da532add7f46409cce358c939`. Pinned Node **v24.18.1** ran with `NODE_OPTIONS` unset. All **188 actual compiler reads / 176 distinct inputs**, **165 WAT facts**, compiler inventory and successful compile receipt were requalified against current published source. The canonical **2,950,067-byte** module, SHA-256 `2d63a97ac8e12a138dea741a934e680a7a5ffd9d77a485bfcbfaf2efcd5b1628`, was retained by reference at `scratch/runs/P1-diablo-published-queue-gameplay-20261222/current.wasm`. A host compile inspected its **326 imports**; no browser compiled or instantiated a guest in this attempt. Dirty physical modules and the untracked static-pins helper were excluded.
+
+All **158** registered media/configuration/codec paths and **12** disc tracks matched the retained comparison catalog by streamed SHA-256. Production `openParts` opened **13** parts. The current DLL/system-data graph produced **164** media pins. Default Workers, 512 MiB, 100000-block slices, presentCap0, clocks, rendering, audio, Indeo and CD configuration were preserved in preparation; no original ran to exercise them. Missing historical extraction/comparison receipts and publisher-signature limits remain as documented in [the prior city-progress account](civ2-mge-current-city-progress-20261223.md).
+
+The sole allowed earned save remained **70,451 bytes**, SHA-256 `e2e2a41b2725c79e7c8f644860daca320f86ad1a9db0e3c1340a4dc89360b0c2`, at `scratch/runs/P1-civ2-mge-current-city-progress-20261223/visible-route/earned-rome-3940.sav`. It was authenticated before preparation and after closure, never imported, overwritten or modified.
+
+Actual final-browser-entry host imports passed under the same published Git preloader and published-lock PNG authority intended for the runtime. Syntax/wiring, maintained finish with completed-exchange archive off/on, and an actual **85-byte** disk Unix-socket bind/connect/exchange/close passed. The private disk-workspace probe was removed normally. No `/dev/shm` workspace was created. Initial preparation hit missing older source-proof files; the caller was updated to use the retained current compiler-read proof and requalified successfully before runtime admission. These were preparation errors, not an original-game attempt or emulator defect.
+
+## Refusal and closure
+
+ROOT registered this worker at **15:30:57.232 UTC**, with whole-assignment deadline **16:45:57.232 UTC**. Guardian **1951273**, start token **194752750**, expiry **17:11:28.382 UTC**, and both current worker rows passed the exact registration check. The guardian was left untouched; its terminal receipt belongs to ROOT.
+
+At **15:34:02 UTC**, the single launch used the required heavy/all-three-emulator nonblocking lease chain and immediately joined exit 1. Read-only inspection at **15:34:07 UTC** found heavy lease holder **2057117**, parent **2057093**, command `flock -n /tmp/wine-heavy-runtime.lock flock /tmp/wine-build.lock bash tools/build.sh`, started **15:33:39 UTC**, with child **2057119**. That foreign process was not signalled or otherwise changed. This is a caller admission/resource-serialization blocker, not evidence of a guest failure. Waiting and retrying were not authorized after this refusal.
+
+There is no runtime admission, native receipt, browser identity, queue, controller, endpoint, workspace, command stream or original Launch artifact. Thus there are no owned runtime PIDs/groups/leases or live endpoints to recover. Original controller EOF/gzip/fsync, native joins and guest retirement are **not applicable**, rather than invented successes; inherited TTY EOF is **UNKNOWN**. Actual maintained finish tests separately proved their own joins, both EOF, whole gzip and fsync. No manual controller Quit or invented finish ACK was sent. Foreign WIP was never edited; concurrent authors retain their work. Boat ID/state/expiry/stop receipt are all **null**.
+
+Any future original requires a fresh ROOT assignment and admission after the higher-priority lease is available. Follow the [proved restoration recipe](../perf/recipes/civ2_mge/earned-city-onward-20261223/README.md), review actual frames, earn onward consequences, save/export/hash the new original save, and complete original Game → Quit → Yes → startup Cancel with unforced retirement before maintained finish. This closed attempt authorizes no new runtime.
