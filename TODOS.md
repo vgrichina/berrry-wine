@@ -34,13 +34,13 @@ busy scenes (or the game's own cap), and a perf-suite entry.
   - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); [next attempt stopped before Launch by disk floor](docs/re-notes/civ2-mge-default-workspace-onward-20261224.md); busy speed/perf open
   - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); [next attempt stopped before Launch by disk floor](docs/re-notes/disciples2-active-dispatch-onward-20261224.md); busy speed/perf open)
   - [ ] UT demo ([fresh Practice/combat/audio/Quit](docs/re-notes/ut348-practice-input-fresh-20261220.md); [next attempt refused before browser creation by disk admission](docs/re-notes/ut348-active-default-workspace-20261224.md); busy speed/perf open)
-  - [ ] Deus Ex demo (too slow in busy scenes; [picker repair covered by fresh Training/audio/input; busy scope stopped by disk floor](docs/re-notes/deusex-visible-picker-repair-20261223.md))
+  - [ ] Deus Ex demo (too slow in busy scenes; [picker repair covered by fresh Training/audio/input](docs/re-notes/deusex-visible-picker-repair-20261223.md); [next attempt stopped before Boot by disk floor](docs/re-notes/deusex-active-default-workspace-20261224.md))
   - [ ] Arcanum demo (blocked: protected shared heap)
 - [ ] Tier A regression sweep: `COORD-TIER-A-UOP-REGRESSION-20261214`
 - [ ] Tier A perf snapshots: `COORD-PERF-SUITE-TIER-A-20261214`
 
-**P2 — shared emulator fixes that unblock a named Tier A game.** Example:
-protected shared heap for Arcanum. Name the game in the task.
+**P2 — shared emulator fixes that unblock a named Tier A game.** Next: LF2's
+profiled range-key copy hotspot; exact pixels/keys/clips/overlap required. Arcanum shared heap remains blocked.
 
 **P3 — Tier B**, only while no P0-P2 task is ready: AoE I/II, Warcraft III,
 Red Alert, Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
