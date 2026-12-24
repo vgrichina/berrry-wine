@@ -1,0 +1,7 @@
+# LF2 forest floor: retain the existing cause boundary
+
+The [December 24 Stage report](lf2-fresh-stage-gameplay-20261224.md) records blue floor regions without investigating their cause. The earlier [forest-ground investigation](lf2-forest-ground-rendering-20261205.md) already explains this visual pattern: the original forest leaves gaps between opaque grass tiles, filled with native packed color 4706 (0x1262). On the configured 32-bit desktop that value is RGB(0,18,98). Its retained asset reconstruction and published-module fill fixture found no emulator defect in those gaps.
+
+ROOT personally viewed the complete December 24 Stage-entry image, SHA-256 9d50219c4f38c1e6e49b0655c16fa9a3d9f3404a3c531437de4423ba4f6167d7. It shows the same kind of exposed rectangular blue ground around grass tiles. This review supplies relevant historical context; it does not rerun the old pixel reconstruction, prove a current surface-format census, or establish game-wide rendering correctness. Treat the color alone as insufficient evidence for a new transparency/blitter defect. Do not recolor the artwork, convert the native fill as COLORREF, or force a different desktop depth on this evidence. A specified-depth Windows reference remains unobserved.
+
+The interrupted run's unknown SIGTERM cause, enemy damage/wave advancement, normal Quit, busy speed and perf-entry gates remain open. No original, media modification, decoder/decryption, emulator change, new test or benchmark ran for this clarification. Evidence: scratch/runs/coordinator-lf2-floor-context-20261224/review.json.
