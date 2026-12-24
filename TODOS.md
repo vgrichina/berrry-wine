@@ -40,7 +40,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 - [ ] Tier A perf snapshots: `COORD-PERF-SUITE-TIER-A-20261214`
 
 **P2 — shared emulator fixes that unblock a named Tier A game.** LF2's
-[sampler candidate awaits game A/B](docs/re-notes/lf2-range-copy-sampler-20261224.md); next fix its published mirror-test failures. Arcanum shared heap remains blocked.
+[sampler candidate awaits game A/B](docs/re-notes/lf2-range-copy-sampler-20261224.md); [mirror repair remains untested after disk-floor build refusals](docs/re-notes/lf2-directdraw-mirror-contract-20261224.md). Arcanum shared heap remains blocked.
 
 **P3 — Tier B**, only while no P0-P2 task is ready: AoE I/II, Warcraft III,
 Red Alert, Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
