@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "34d6aa572d992cf521365ea9ad7315ca6123016d0b513ccdbe73cedf3468fd48",
+      "sha256": "78a51d21369b5952cc4d3317e5cea44441d2fc113a9a0c3a6387c42ecca3512c",
+      "reason": "Explicit per-launch browserSnapshots options connect the supported WineAssembly pre-init API. Await the mounted/DLL-loaded owner boot before the existing beforeRun restore hook and first guest slice. Keep createdWine custody before opt-in so failure cleans up; retain launchWine across await and recheck cancellation/stopped state. Defaults never arm. Whole-shell default/order/arm/boot-failure/pending-stop tests plus existing launch cleanup/failure and normal physical locked FULL are required."
+    }
+  ]
+}
