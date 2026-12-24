@@ -1,4 +1,4 @@
-# LF2 stock Stage combat and normal finish, 2026-12-24
+# LF2 stock Stage combat, ordinary Quit and failed finish, 2026-12-24
 
 **Partial gameplay progress; overall acceptance FAILED.** The one fresh stock guest reached further forest combat and a later enemy group with restored teammate health, demonstrated ordinary input/audio, and exited normally through documented **Escape Quit**. Unforced guest/runtime/memory retirement and both capability censuses passed. Actual maintained `client.finish()` was submitted, but its final retained-link guard failed: **quitAcknowledged=false**. Requested mode-menu Quit, a numbered stage/wave clear and a new numeric kill/attack result were not earned.
 
