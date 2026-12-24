@@ -1,18 +1,15 @@
 # PRIORITIES — read this first (owner, 2026-12-20)
 
 Work top to bottom. Take a lower row only when all higher rows are done, owned by a worker, or blocked here.
-This list replaces all older priority notes in this file. Keep it under 60
-lines and update it in place; progress logs go to `docs/re-notes/`, not here.
+This list replaces all older priority notes. Keep it under 60 lines and update it in place; progress logs go to `docs/re-notes/`.
 
 **P0 — land the work.** Build and commit every day.
-- [ ] Full locked build, then commit and push the 69 modified files waiting
-      since 2026-12-20 05:35 UTC, in reviewed pieces by explicit path. Put
-      anything that fails its tests on the board instead of committing it.
+- [ ] Full locked build, then commit and push the 69 modified files waiting since 2026-12-20 05:35 UTC, in reviewed pieces by explicit path.
+      Put anything that fails its tests on the board instead of committing it.
 - 14 original modified files remain blocked: [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md).
   Reviewed pieces are pushed; keep owner-stopped/review-held work closed.
-- Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running: it
-  cleans `scratch/runs` daily. If it is dead, restart it. Do not spend workers
-  on recovering disk by hand.
+- Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running; it cleans `scratch/runs` daily.
+  If it is dead, restart it. Do not spend workers on recovering disk by hand.
 
 **P1 — Tier A games, up to release-ready.** Done = gameplay in a fresh run on
 current main, sound, input and normal Quit work, consistently over 30 fps in
@@ -27,11 +24,11 @@ busy scenes (or the game's own cap), and a perf-suite entry.
         and [software COPY findings](docs/re-notes/spelunky-classic-software-copy-20261220.md) remain diagnostic. GPU-bound speed belongs to the laptop.
         [Fresh tutorial, audio, normal Quit and whole-client finish](docs/re-notes/spelunky-client-finish-current-20261224.md) pass; ROOT monitor gap disclosed. The closed CopyRecord fold attempt (CPU7992) stays closed.
   - [ ] Cave Story ([busy browser gameplay, audio and Quit](docs/re-notes/cave-story-busy-browser-20261223.md): 49.46–49.54 game steps/s near its 50 cap; [perf entry blocked: exact bank reader tested, complete cost exceeds admission bound](docs/re-notes/cave-exact-reader-bank-backend-20261223.md))
-  - [ ] Captain Claw demo ([fresh onward play/audio/Quit/client finish and corrected PNG preflight](docs/re-notes/claw-locked-png-gameplay-20261224.md); [outer counter includes variable play substeps](docs/re-notes/claw-callback-update-semantics-20261224.md); busy speed open; [perf blocked by capture cost](docs/re-notes/claw-normal-full80-capture-20261223.md))
+  - [ ] Captain Claw demo ([fresh onward play/audio/Quit/client finish and corrected PNG preflight](docs/re-notes/claw-locked-png-gameplay-20261224.md); [outer counter includes variable play substeps](docs/re-notes/claw-callback-update-semantics-20261224.md); fresh worker validates completed-play/draw boundary and busy speed; [perf blocked by capture cost](docs/re-notes/claw-normal-full80-capture-20261223.md))
   - [ ] Little Fighter 2 ([fresh combat/audio/profiles/Quit; simulation rate and busy gate open](docs/re-notes/lf2-combat-slowdown-profile-20261223.md); [fresh Stage movement/audio/player damage; interrupted Quit and wave advancement open](docs/re-notes/lf2-fresh-stage-gameplay-20261224.md); [forest packed-fill precedent](docs/re-notes/lf2-floor-context-20261224.md); [perf entry blocked by capture cost](docs/re-notes/lf2-cost-terminal-reservation-20261223.md))
   - [ ] MDK2 demo ([fresh tutorial, audio, attract reload, full Quit and host finish](docs/re-notes/mdk2-tty-original-quit-20261223.md); [loading fix covered, targets/grenade and guest/WebGL profiles](docs/re-notes/mdk2-post-loading-guard-onward-20261223.md); [corrected entry, second platform, audio and normal Quit/finish](docs/re-notes/mdk2-attract-entry-gameplay-20261224.md); busy speed/perf open; [browser writer tested, snapshot/WARP entrypoint missing](docs/re-notes/mdk2-fixed-work-route-20261224.md); [broker/capture and tested rollback pass; valid restore memory/global parity fails](docs/re-notes/mdk2-broker-restore-20261224.md); WIP stays uncommitted; fresh worker repairs valid restore/continuation)
   - [ ] Baldur's Gate: Chapters I-II ([source blocked: archive 404](docs/re-notes/baldurs-gate-chapters-quest-combat-20261223.md)), then BG II demo ([opening load blocked by memory floor](docs/re-notes/bg2-opening-memory-floor-20261223.md))
-  - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); [fresh Warriors production/new save/audio/Quitfinish](docs/re-notes/civ2-mge-native-entry-onward-20261224.md); [capture blocked by nested full scans](docs/perf/civ2-nested-scan-corpus-7428-20261217.md); [map-copy diagnostic and page input-pump profile](docs/re-notes/civ2-mge-busy-cadence-20261224.md): not GAME FPS; RAM-floor stop before Quit; fresh P2 worker repairs redundant native-pump queries; busy speed/perf open
+  - [ ] Civilization II (Win16 and MGE): [fresh MGE city/audio/Quit](docs/re-notes/civ2-mge-current-city-progress-20261223.md); [earned Rome save restored](docs/re-notes/civ2-mge-earned-city-onward-20261223.md); [fresh Warriors production/new save/audio/Quitfinish](docs/re-notes/civ2-mge-native-entry-onward-20261224.md); [capture blocked by nested full scans](docs/perf/civ2-nested-scan-corpus-7428-20261217.md); [map-copy diagnostic and page input-pump profile](docs/re-notes/civ2-mge-busy-cadence-20261224.md): not GAME FPS; RAM-floor stop before Quit; [native-pump query repair and fresh input/audio/Quitfinish pass](docs/re-notes/civ2-native-input-pump-20261224.md), no CPU/FPS claim; busy speed/perf open
   - [ ] Disciples II demo ([reviewed quest victory/audio/normal Quit](docs/re-notes/disciples2-current-reviewed-quest-20261223.md); [next attempt stopped before Launch by disk floor](docs/re-notes/disciples2-active-dispatch-onward-20261224.md); busy speed/perf open)
   - [ ] UT demo ([fresh Practice/combat/audio/Quit](docs/re-notes/ut348-practice-input-fresh-20261220.md); [next attempt refused before browser creation by disk admission](docs/re-notes/ut348-active-default-workspace-20261224.md); busy speed/perf open)
   - [ ] Deus Ex demo (too slow in busy scenes; [picker repair covered by fresh Training/audio/input](docs/re-notes/deusex-visible-picker-repair-20261223.md); [next attempt stopped before Boot by disk floor](docs/re-notes/deusex-active-default-workspace-20261224.md))
@@ -39,7 +36,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 - [ ] Tier A regression sweep: `COORD-TIER-A-UOP-REGRESSION-20261214`
 - [ ] Tier A perf snapshots: `COORD-PERF-SUITE-TIER-A-20261214`
 
-**P2 — shared emulator fixes that unblock a named Tier A game.** LF2's
+**P2 — shared emulator fixes that unblock a named Tier A game.** [Civ2 native input-pump query repair](docs/re-notes/civ2-native-input-pump-20261224.md) is landed with fresh original coverage; speed remains unmeasured. LF2's
 [sampler candidate awaits game A/B](docs/re-notes/lf2-range-copy-sampler-20261224.md); [mirror/BltFast alias WIP builds, expanded focused matrix disk-stopped](docs/re-notes/lf2-bltfast-alias-completion-20261224.md). Repair remains unaccepted; no unchanged test retry. Arcanum shared heap remains blocked.
 
 **P3 — Tier B**, only while no P0-P2 task is ready: AoE I ([startup stopped at disk floor](docs/re-notes/aoe1-homelands-tool-age-20261224.md)), AoE II, Warcraft III ([authentic saves need local sync](docs/re-notes/warcraft3-after-wide-space-gameplay-20261224.md)),
@@ -54,8 +51,7 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
 1995-2002 demos. No retail games.
 
-**Not now:** Win16 edge cases (signed coordinates and similar) that no P1-P3
-game hits, new registry entries for old games, more evidence for closed runs.
+**Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
 
 <!-- Coordinator restart update 2026-11-17 01:16 UTC -->
 All four Nov16 recorded launchers are absent and a fresh `/proc` scan found no matching actual Codex worker children. Their launcher `result.json`/`final.txt` are missing; interruption, exit status and clean joins remain UNKNOWN. Retained run-level evidence is preserved, including Boids' published `a606dab54` repair and blocked-original report. No old endpoint is resumed. Owner Telegram207/208 asked for screenshots: root personally viewed the retained Nov16 Disciples New Quest menu and delivered photo2908/replies2909 and2910, explicitly dated and limited to menu rendering. No new Neverhood gameplay image or map action is claimed.
