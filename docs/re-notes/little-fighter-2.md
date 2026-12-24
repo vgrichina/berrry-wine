@@ -1,5 +1,10 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-24 counter-callee analysis](lf2-counter-callees-20261224.md)
+narrows a pair-overlap predicate and a separate 20-slot interaction helper.
+Complete actor-update semantics and a universal simulation-step counter remain
+unproved; this static analysis adds no gameplay or speed qualification.
+
 The [2026-12-23 earned-state attempt](lf2-earned-perf-entry-20261223.md)
 earned authentic full-stock six-fighter combat, snapshot 5174, maintained
 full-200-batch exact restore and complete restoring PRE_STEP proof. ORIGINAL
