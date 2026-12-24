@@ -84,14 +84,21 @@ repository report and retains the fresh corrected scratch caller.
 ## Closure and bounds
 
 ROOT registration13:44:30.954Z, guardian1913876/start194588982/actualROOT81748,
-and whole-assignment deadline14:29:30.954Z were checked. Admission retained
+and whole-assignment deadline14:29:30.954Z were checked at admission.
+ROOT subsequently disclosed that guardian received SIGTERM at13:54:05 from
+sender1646881, cause UNKNOWN, and stopped13:54:05.604Z. Uninterrupted ROOT
+coverage is therefore not established. ROOT's replacement guardian
+1940068/start194711869/actualROOT94099 started14:04:39.638Z, after the original
+had closed; it cannot repair that gap. `root-coverage.json` retains the exact
+observed receipts. No original restart occurred. Admission retained
 the1800s original/15s startup/1900s outer bounds, exact6,000,000,000-byte disk
 and2,500,000,000-byte available-RAM floors, and actual physical runtime leases.
 Published `allocatedOutputBytes` counted both evidence and external workspace,
 with device/inode/type/owner root checks, every250ms, under64MiB combined.
 Maximum allocated output was15,560,704B; maximum descendant RSS2,689,253,376B.
 Native disk guards sampled a minimum7,855,984,640B. No guard/deadline/signal
-trigger occurred; the incoming receiver retained zero signals.
+trigger occurred in the worker's original scope; its incoming receiver retained
+zero signals. The separate ROOT guardian signal is disclosed above.
 
 All42 completed exchanges are durably archived. Finish is queue ID42;
 it has no success reply by design. Joined `queue/report.json` instead proves
@@ -105,7 +112,7 @@ Sampling stopped after actual joins and before workspace/base removal.
 The earlier board watcher tool56601 joined143; its PID and sender were not
 recorded and remain UNKNOWN. It was outside the successful runtime scope.
 The separately identified publication watcher is closed before final release.
-ROOT's guardian remains ROOT-owned and untouched. No Boat box was created:
+Both ROOT guardians remain ROOT-owned and untouched by this worker. No Boat box was created:
 box ID/state/expiry/stop receipt are null. Result metadata is written last.
 
 This closes the assigned guest-Quit → whole-client-finish prerequisite.
