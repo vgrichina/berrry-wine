@@ -34,6 +34,24 @@ const files = ['lib/snapshot/browser-modules.js', 'tools/wasm-replay/wasm-sigs.j
   })()`, realm);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../lib/snapshot/browser-owner.js'),'utf8'),realm);
   await vm.runInContext(`(async () => {
+    const make = () => {
+      const owner = new BrowserSnapshotOwner({running:true,processId:7},
+        {maxOutputBytes:1024,maxChunkBytes:1024,maxChunks:4});
+      owner.ctx = {};
+      return owner;
+    };
+    const ready = make();
+    await ready.boot();
+    if (!ready.booted || ready.loopInstalled) throw Error('DLL readiness was confused with an installed loop');
+    ready.wrapStep(async () => {});
+    await ready.boot(); // Existing boot is idempotent after the loop starts.
+    const late = make();
+    late.wrapStep(async () => {});
+    let rejected = false;
+    try { await late.boot(); } catch (e) { rejected = /boot must precede run/.test(e.message); }
+    if (!rejected || late.booted) throw Error('first boot after loop installation was accepted');
+  })()`, realm);
+  await vm.runInContext(`(async () => {
     // The browser loop's last event keeps a process lifetime as well as a
     // wasm owner. Its process points back at a non-serializable live host.
     SnapshotHostParts={registerHostParts(){}};
