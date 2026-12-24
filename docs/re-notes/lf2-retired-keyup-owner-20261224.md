@@ -1,0 +1,23 @@
+# Retired keyboard owner lifetime repair — 2026-12-24
+
+This work implements Windows 98 guest input inside Wine Assembly, not real-user capture. Evidence: `scratch/runs/P1-P2-lf2-retired-keyup-owner-20261224/` (ignored). Original LF2 acceptance is **PREPARED ONLY** at this implementation publication; a later closeout records the actual original outcome.
+
+## Confirmed producer and repair
+
+Published `lib/browser-input.js` delivers ordinary DOM keydown/keyup to `lib/renderer-input.js`. Previously keyup always enqueued after balancing physical state. `_keyboardQueueOwner()` stamped the current facade even without a matching window/process; exact `host.js` instance cleanup missed another observed facade of the same native instance. The previous terminal LF2 responses 110/111 therefore had natural exit 0, retired/null host flags and no physical keys, yet pending WM_KEYUP/Enter retained both exports.memory and nativeInstance (512 MiB each). That scope is closed and was not replayed.
+
+The producer now associates held presses with process-incarnation owners. A late or duplicate release balances physical/DirectInput state but cannot enqueue a retired owner or transfer the old release to another app. Ordinary Stop fences the process before callbacks and repeats cleanup after joins. It purges only that process's queued events and cached input aliases by process and memory identity. Retirement markers use weak sets; released press entries contain no memory/native capabilities. Main facade ownership is registered before windowless delivery. Live default/windowless input, surviving process delivery and dequeue-time native focus remain supported. No LF2/key-specific route, queue drain in acceptance, original modification or finish-predicate relaxation is used.
+
+## Verification
+
+Node 24.18.1, NODE_OPTIONS unset. Normal physical `flock /tmp/wine-build.lock bash tools/build.sh` passed in `native-FULL-physical-3/receipt.json` (exit 0, no signal/leak). Its physical module includes unsupported foreign WIP and is **not** original authority. `current-main.wasm` was freshly compiled using the pinned Git HEAD source view, with actual read audit and WAT facts; SHA-256 `99d5d191074b377976ec1ba769092697621a7c2cfb8ae51b4998af374495f804`.
+
+The new native regression passes against actual native instances and saved memory/native identities: down-owned process exits before up, observed facade alias, late balanced Enter, duplicate/repeat release, focus change, surviving sibling queue, native focus and live windowless input. `browser-fixture-3/` passes through actual DOM events, two authored PE guests, ordinary shell launch/ExitProcess/Stop, unforced Worker retirement, survivor delivery, all Worker termination and browser close. Its identity assertions use weak references to the original memory/native instance, independently of host-null flags. New tests are discovered as unit (`test-keyboard-retired-owner.js`) and e2e (`test-keyboard-retired-owner-web.js`). Candidate-only callback census passes.
+
+Existing keyboard process retirement, browser Worker focus, terminal Stop, late guest windows, message lParam and focus/held-state controls pass in `focused-1.json` (the overall file is false because the broader suite failed later). DirectInput native suite has two mouse-only failures on both candidate and unchanged published HEAD; retired-balancing-release cases pass in both. The existing buffered-keyboard caller fails on both because its old CLI-source regex no longer matches. An ignored diagnostic adapts only that source lookup plus its VM require binding; all original assertions pass in `diagnostic-buffered-2`. Original failures remain retained, not rewritten or hidden. First two physical FULL attempts failed callback-review/snapshot classification gates, subsequently resolved by their owners. First browser authored attempt failed before page launch due to a long Chromium socket path; fresh short private disk TMP attempt passed. No failed endpoint was reused.
+
+## Shared checkout preservation
+
+`lib/renderer-input.js` was clean on entry. `host.js` had foreign uncommitted snapshot WIP. Recovery retains its exact original binary patch and hash. Publication temporarily arranges only the owned host file as tested HEAD plus the three lifecycle insertions, commits explicit own paths, immediately pulls/pushes main, then restores excluded foreign bytes exactly and verifies their original identity. No snapshot/RPC/render/graphics family is adopted or erased. The physical build review bridge is temporary; the published review anchors only HEAD plus this repair.
+
+No performance claim, enemy/wave/busy qualification or full-200-frame capture is made. No Boat box was created (box/state/expiry/stop receipt: null).

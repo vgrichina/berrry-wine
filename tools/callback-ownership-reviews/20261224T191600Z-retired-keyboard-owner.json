@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "9707a4a02e7e2792fcda97a10b56dbaa8dd7fc1b03d2725851e9e981c623ad48",
+      "sha256": "bad36e80a93f8a8a70a1943f9036eee35cceffd300d973c12bfec44f4da9a2a5",
+      "reason": "Guest keyboard process-incarnation lifetime repair: capture physical press ownership, balance physical/DirectInput releases before rejecting retired delivery, purge retired aliases by process and memory identity at ordinary Stop and after joins, and retain only weak retirement tombstones. HWND zero keeps live native focus authoritative; live windowless/default desktop delivery is preserved. No new guest invocation, callback, timer, RPC or register restoration. Focused native/real-browser controls required before publication."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "28c7a7baad0de5e93e80a64de8eb10c86c15346324ff0a16eb6cb25b1bb2b396",
+      "sha256": "18f3f9982094d33e54c24a4fad4d7483cb8406861f19bb8ab62b76faa484df48",
+      "reason": "Guest keyboard process-incarnation lifetime repair: capture physical press ownership, balance physical/DirectInput releases before rejecting retired delivery, purge retired aliases by process and memory identity at ordinary Stop and after joins, and retain only weak retirement tombstones. HWND zero keeps live native focus authoritative; live windowless/default desktop delivery is preserved. No new guest invocation, callback, timer, RPC or register restoration. Focused native/real-browser controls required before publication."
+    }
+  ]
+}

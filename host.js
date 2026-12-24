@@ -3629,6 +3629,9 @@ class WineAssembly {
 
     this.instance = await WebAssembly.instantiate(wasmModule, imports);
     this.instance = RenderWorker.observeInstance(this.instance, () => this._d3dimWriterObservation);
+    if (this.renderer) {
+      (this.renderer._pointerProcessOwners ||= new WeakMap()).set(this.instance, this._processObject);
+    }
     if (this._stopped) {
       this.stop();
       this._throwIfStartupStopped('instantiate');
@@ -6037,6 +6040,7 @@ class WineAssembly {
   }
 
   stop(options = {}) {
+    this.renderer?._retireProcessInput?.(this._processObject, this.instance, this.memory);
     this._d3dimGpsObservation?.cancel('process-retired');
     this.renderer?.failCurrentDisplayCapture?.({ instance: this.instance, processId: this.processId },
       new Error('Current display capture owner stopped'));
@@ -6482,6 +6486,7 @@ class WineAssembly {
         this._dropRendererWindowRefs(late);
         if (renderer.scheduleRepaint) renderer.scheduleRepaint();
       }
+      renderer._retireProcessInput?.(this._processObject, this.instance, this.memory);
       if (renderer.wasm === this.instance) renderer.wasm = null;
       if (renderer.mainWasm === this.instance) renderer.mainWasm = null;
       if (renderer.wasmMemory === this.memory) renderer.wasmMemory = null;
