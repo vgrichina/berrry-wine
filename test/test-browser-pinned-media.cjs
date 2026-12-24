@@ -14,6 +14,8 @@ const {hash, createPinnedReader, createPinnedHandler} = require(
   const repository = path.resolve(__dirname, '..');
   const commit = cp.execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim();
   const gitBytes = cp.execFileSync('git', ['show', commit + ':CLAUDE.md'], {cwd: repository});
+  const scripts = ['tools/wasm-replay/wasm-sigs.js', 'tools/wasm-replay/observe-globals.cjs']
+    .map(file => ({file, bytes: cp.execFileSync('git', ['show', commit + ':' + file], {cwd: repository})}));
   const manifestPath = 'test/binaries/demo/.wine-assembly-browser.json';
   const mediaPath = 'test/binaries/demo/game.dat';
   const manifest = Buffer.from('{"files":["game.dat"]}\n');
@@ -22,7 +24,7 @@ const {hash, createPinnedReader, createPinnedHandler} = require(
   const pin = (p, b) => ({path: p, bytes: b.length, sha256: hash(b)});
   const put = (p, b) => {fs.mkdirSync(path.dirname(path.join(root, p)), {recursive: true}); fs.writeFileSync(path.join(root, p), b);};
   put(manifestPath, manifest); put(mediaPath, payload); put('prepared.wasm', wasm);
-  const options = {root, repository, commit, files: [pin('CLAUDE.md', gitBytes)],
+  const options = {root, repository, commit, files: [pin('CLAUDE.md', gitBytes), ...scripts.map(s => pin(s.file, s.bytes))],
     media: [pin(manifestPath, manifest), pin(mediaPath, payload)],
     module: {...pin('build/wine-assembly.wasm', wasm), file: 'prepared.wasm'}};
   let server;
@@ -38,6 +40,7 @@ const {hash, createPinnedReader, createPinnedHandler} = require(
         assert.deepEqual(b, expectedBytes, p + ' bytes');
         assert.equal(Number(response.headers.get('content-length')), b.length);
         assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp');
+        if (/\.(?:js|cjs)(?:\?|$)/.test(p)) assert.equal(response.headers.get('content-type'), 'text/javascript');
       }
       return b;
     }
@@ -45,6 +48,7 @@ const {hash, createPinnedReader, createPinnedHandler} = require(
     await get('/binaries/demo/.wine-assembly-browser.json', 200, manifest);
     await get('/binaries/demo/game.dat', 200, payload);
     await get('/CLAUDE.md', 200, gitBytes);
+    for (const script of scripts) await get('/' + script.file + '?v=script-contract', 200, script.bytes);
     await get('/build/wine-assembly.wasm', 200, wasm);
     const bundle = await get('/__bundle?f=binaries/demo/game.dat&f=binaries/demo/.wine-assembly-browser.json', 200);
     assert.equal(bundle.subarray(0, 4).toString(), 'WAB1');

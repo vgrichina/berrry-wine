@@ -55,7 +55,7 @@ function createPinnedReader({root, repository = root, commit, files, media, modu
   return read;
 }
 
-const mime = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
+const mime = {'.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json',
   '.wasm': 'application/wasm', '.png': 'image/png', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2'};
 
