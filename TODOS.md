@@ -43,7 +43,7 @@ busy scenes (or the game's own cap), and a perf-suite entry.
 [sampler candidate awaits game A/B](docs/re-notes/lf2-range-copy-sampler-20261224.md); [mirror/alias repair builds, focused tests stopped at disk floor](docs/re-notes/lf2-mirror-alias-finish-20261224.md). Arcanum shared heap remains blocked.
 
 **P3 — Tier B**, only while no P0-P2 task is ready: AoE I ([startup stopped at disk floor](docs/re-notes/aoe1-homelands-tool-age-20261224.md)), AoE II, Warcraft III ([authentic saves need local sync](docs/re-notes/warcraft3-after-wide-space-gameplay-20261224.md)),
-Red Alert ([pre-browser disk stop](docs/re-notes/ra95-current-mission-economy-20261224.md)), Total Annihilation, Dungeon Keeper, Alpha Centauri, Civ III,
+Red Alert ([pre-browser disk stop](docs/re-notes/ra95-current-mission-economy-20261224.md)), Total Annihilation ([launch refused at disk floor](docs/re-notes/totala-current-mission-progress-20261224.md)), Dungeon Keeper, Alpha Centauri, Civ III,
 Commandos, Pharaoh, Myth, Half-Life Uplink, Quake III, Thief II, System Shock 2,
 Tomb Raider II/III, Homeworld, Unreal, Fallout, Icewind Dale, Worms 2, GTA 2, Zuma.
 
