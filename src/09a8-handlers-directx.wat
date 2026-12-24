@@ -5946,6 +5946,23 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $rows))))
 
+  ;; Caller-owned DDSD_LPSURFACE views may have distinct bases and pitches
+  ;; within the same allocation. Compare backing extents without i32 wrap.
+  ;; This conservative test includes padding; a false positive only snapshots.
+  (func $dx_blt_storage_overlaps (param $dst i32) (param $src i32)
+      (param $pitch i32) (param $height i32) (result i32)
+    (local $dib i32)
+    (local.set $dib (load.field DxObject misc1 (local.get $dst)))
+    (i32.and
+      (i64.lt_u (i64.extend_i32_u (local.get $src))
+        (i64.add (i64.extend_i32_u (local.get $dib))
+          (i64.mul (i64.extend_i32_u (load.field DxObject pitch (local.get $dst)))
+            (i64.extend_i32_u (load.field DxObject height (local.get $dst))))))
+      (i64.lt_u (i64.extend_i32_u (local.get $dib))
+        (i64.add (i64.extend_i32_u (local.get $src))
+          (i64.mul (i64.extend_i32_u (local.get $pitch))
+            (i64.extend_i32_u (local.get $height)))))))
+
   ;; Range/destination keys use this scalar path; the common single source
   ;; key retains its SIMD path. Each destination is considered once, against
   ;; its pre-write value. Equal-size aliasing walks away from unread source;
@@ -5955,8 +5972,9 @@
       (param $src_dib i32) (param $src_pitch i32)
       (param $dx i32) (param $dy i32) (param $dw i32) (param $dh i32)
       (param $sx i32) (param $sy i32) (param $sw i32) (param $sh i32)
-      (param $flags i32) (param $clip_entry i32) (param $clip_data i32) (result i32)
+      (param $flags i32) (param $clip_entry i32) (param $clip_data i32) (param $effects i32) (result i32)
     (local $dst_dib i32) (local $dst_pitch i32) (local $bps i32)
+    (local $sample_x i32)
     (local $src_on i32) (local $dst_on i32) (local $src_low i32) (local $src_high i32)
     (local $dst_low i32) (local $dst_high i32) (local $keys i32)
     (local $left i32) (local $right i32) (local $top i32) (local $bottom i32)
@@ -5998,16 +6016,26 @@
           (i32.ne (i32.and (i32.load offset=12 (local.get $keys)) (i32.const 2)) (i32.const 0))))
         (local.set $dst_low (i32.load offset=4 (local.get $keys)))
         (local.set $dst_high (i32.load offset=8 (local.get $keys)))))
-    (if (i32.eq (local.get $src_dib) (local.get $dst_dib))
+    (if (call $dx_blt_storage_overlaps (local.get $dst_entry) (local.get $src_dib)
+          (local.get $src_pitch) (local.get $src_height))
       (then
-        (if (i32.or (i32.ne (local.get $sw) (local.get $dw))
+        ;; Only an equal-base, equal-pitch, unmirrored translation has a safe
+        ;; traversal order. All other aliases read one immutable source image.
+        (if (i32.or (i32.ne (local.get $src_dib) (local.get $dst_dib))
+            (i32.or (i32.or (i32.ne (local.get $effects) (i32.const 0))
+              (i32.ne (local.get $sw) (local.get $dw)))
               (i32.or (i32.ne (local.get $sh) (local.get $dh))
-                (i32.ne (local.get $src_pitch) (local.get $dst_pitch))))
+                (i32.ne (local.get $src_pitch) (local.get $dst_pitch)))))
           (then
-            (local.set $snapshot (call $heap_alloc (i32.mul (local.get $src_pitch) (local.get $src_height))))
+            ;; Validate before narrowing the allocator request or writing pixels.
+            (local.set $end (i64.mul (i64.extend_i32_u (local.get $src_pitch))
+              (i64.extend_i32_u (local.get $src_height))))
+            (if (i64.gt_u (local.get $end) (i64.const 0x7FFFFFF0))
+              (then (return (i32.const 0x8007000E))))
+            (local.set $snapshot (call $heap_alloc (i32.wrap_i64 (local.get $end))))
             (if (i32.eqz (local.get $snapshot)) (then (return (i32.const 0x8007000E))))
             (memory.copy (call $g2w (local.get $snapshot)) (local.get $src_dib)
-              (i32.mul (local.get $src_pitch) (local.get $src_height)))
+              (i32.wrap_i64 (local.get $end)))
             (local.set $src_dib (call $g2w (local.get $snapshot))))
           (else (local.set $reverse (i32.or (i32.gt_s (local.get $dy) (local.get $sy))
             (i32.and (i32.eq (local.get $dy) (local.get $sy)) (i32.gt_s (local.get $dx) (local.get $sx)))))))))
@@ -6020,6 +6048,13 @@
       (local.set $source_y (i32.add (local.get $sy) (i32.wrap_i64 (i64.div_u
         (i64.mul (i64.extend_i32_u (i32.sub (local.get $y) (local.get $dy))) (i64.extend_i32_u (local.get $sh)))
         (i64.extend_i32_u (local.get $dh))))))
+      ;; Reflect the sampled source offset within the original rectangle,
+      ;; after scaling and before bounds/key tests. Destination clipping and
+      ;; clip-list holes never change the sampling anchor.
+      (if (i32.and (local.get $effects) (i32.const 4))
+        (then (local.set $source_y (i32.sub
+          (i32.add (local.get $sy) (i32.sub (local.get $sh) (i32.const 1)))
+          (i32.sub (local.get $source_y) (local.get $sy))))))
       (local.set $ix (local.get $left))
       (block $row_done (loop $cols
         (br_if $row_done (i32.ge_s (local.get $ix) (local.get $right)))
@@ -6029,12 +6064,17 @@
         (local.set $source_x (i32.add (local.get $sx) (i32.wrap_i64 (i64.div_u
           (i64.mul (i64.extend_i32_u (i32.sub (local.get $x) (local.get $dx))) (i64.extend_i32_u (local.get $sw)))
           (i64.extend_i32_u (local.get $dw))))))
+        (local.set $sample_x (local.get $source_x))
+        (if (i32.and (local.get $effects) (i32.const 2))
+          (then (local.set $sample_x (i32.sub
+            (i32.add (local.get $sx) (i32.sub (local.get $sw) (i32.const 1)))
+            (i32.sub (local.get $source_x) (local.get $sx))))))
         (if (i32.and
-              (i32.and (i32.lt_u (local.get $source_x) (local.get $src_width)) (i32.lt_u (local.get $source_y) (local.get $src_height)))
+              (i32.and (i32.lt_u (local.get $sample_x) (local.get $src_width)) (i32.lt_u (local.get $source_y) (local.get $src_height)))
               (call $dx_clipper_contains (local.get $clip_entry) (local.get $clip_data) (local.get $x) (local.get $y)))
           (then
             (local.set $s (i32.add (local.get $src_dib) (i32.add
-              (i32.mul (local.get $source_y) (local.get $src_pitch)) (i32.mul (local.get $source_x) (local.get $bps)))))
+              (i32.mul (local.get $source_y) (local.get $src_pitch)) (i32.mul (local.get $sample_x) (local.get $bps)))))
             (local.set $d (i32.add (local.get $dst_dib) (i32.add
               (i32.mul (local.get $y) (local.get $dst_pitch)) (i32.mul (local.get $x) (local.get $bps)))))
             (local.set $col (if (result i32) (i32.eq (local.get $bps) (i32.const 1))
@@ -6077,6 +6117,7 @@
     (local $reverse i32) (local $copy_row i32)
     (local $ckey i32) (local $col i32)
     (local $drblt_flags i32) (local $src_keyed i32)
+    (local $effects i32) (local $fx i32)
     (local $clipper i32) (local $clip_entry i32) (local $clip_data i32)
     (local $scroll_viewport i32) (local $gps_fill i32) (local $gps_blt i32)
     (local.set $dst_entry (call $dx_from_this (local.get $arg0)))
@@ -6105,6 +6146,27 @@
         (if (call $dx_surface_source_locked (call $dx_from_this (local.get $arg2)) (local.get $arg3))
           (then
             (i32.store (global.get $reg_base) (i32.const 0x887601AE)) ;; DDERR_SURFACEBUSY
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
+            (return)))))
+    ;; DDFX validates the sixth stdcall argument only when requested.
+    ;; Admit the two mirror axes; never silently perform an ordinary copy
+    ;; for an unsupported effect. Reject before fences or destination writes.
+    (if (i32.and (local.get $arg4) (i32.const 0x800))
+      (then
+        (local.set $fx (call $gl32 (i32.add
+          (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+        (local.set $col (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+        (if (local.get $fx)
+          (then
+            (if (i32.eq (call $gl32 (local.get $fx)) (i32.const 100))
+              (then
+                (local.set $effects (call $gl32 (i32.add (local.get $fx) (i32.const 4))))
+                (local.set $col (select (i32.const 0x80004001) (i32.const 0)
+                  (i32.ne (i32.and (local.get $effects) (i32.const -7)) (i32.const 0))))))))
+        (if (local.get $col)
+          (then
+            (i32.store (global.get $reg_base) (local.get $col))
             (i32.store offset=16 (global.get $reg_base)
               (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
             (return)))))
@@ -6417,10 +6479,10 @@
     ;; software-cursor background. Once Lock/Unlock has redrawn the large
     ;; surface, replaying that exact inverse copy would stamp obsolete pixels
     ;; into the new frame. Treat the stale restore as a successful no-op.
-    (if (call $dx_surf_stale_restore
+    (if (i32.and (i32.eqz (local.get $effects)) (call $dx_surf_stale_restore
           (local.get $dst_entry) (local.get $src_entry)
           (local.get $dx) (local.get $dy) (local.get $sx) (local.get $sy)
-          (local.get $dw) (local.get $dh) (local.get $drblt_flags))
+          (local.get $dw) (local.get $dh) (local.get $drblt_flags)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
@@ -6435,20 +6497,28 @@
                      (i32.eq (local.get $dh) (i32.const 32)))
             (i32.and (i32.eq (local.get $sw) (i32.const 32))
                      (i32.eq (local.get $sh) (i32.const 32)))))
-      (then (call $dx_cursor_save_background
-        (local.get $dst_entry) (local.get $dx) (local.get $dy))))
+      (then (if (i32.eqz (local.get $effects))
+        (then (call $dx_cursor_save_background
+          (local.get $dst_entry) (local.get $dx) (local.get $dy))))))
     ;; Stretch copies need the bounded coordinate sampler too: clipping must
     ;; preserve the original source/destination ratio and skip surface padding.
     (if (i32.or
-          (i32.or (i32.ne (local.get $dw) (local.get $sw))
-                  (i32.ne (local.get $dh) (local.get $sh)))
-          (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $drblt_flags)))
+          (i32.or (i32.ne (local.get $effects) (i32.const 0))
+            (i32.or (i32.ne (local.get $dw) (local.get $sw))
+                  (i32.ne (local.get $dh) (local.get $sh))))
+          (i32.or
+            (i32.and
+              (i32.or (i32.ne (local.get $src_dib) (local.get $dst_dib))
+                (i32.ne (local.get $src_pitch) (local.get $dst_pitch)))
+              (call $dx_blt_storage_overlaps (local.get $dst_entry) (local.get $src_dib)
+                (local.get $src_pitch) (local.get $src_full_h)))
+            (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $drblt_flags))))
       (then
         (local.set $col (call $dx_blt_range_copy
           (local.get $dst_entry) (local.get $src_entry) (local.get $src_dib) (local.get $src_pitch)
           (local.get $dx) (local.get $dy) (local.get $dw) (local.get $dh)
           (local.get $sx) (local.get $sy) (local.get $sw) (local.get $sh)
-          (local.get $drblt_flags) (local.get $clip_entry) (local.get $clip_data)))
+          (local.get $drblt_flags) (local.get $clip_entry) (local.get $clip_data) (local.get $effects)))
         (if (i32.eqz (local.get $col))
           (then
             (call $dx_surf_note_copy (local.get $dst_entry) (local.get $src_entry)
@@ -7138,13 +7208,23 @@
     (local.set $reverse (i32.or
       (select (i32.const 0x8000) (i32.const 0) (i32.and (local.get $trans) (i32.const 1)))
       (select (i32.const 0x2000) (i32.const 0) (i32.and (local.get $trans) (i32.const 2)))))
-    (if (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $reverse))
+    ;; A row memmove or ordered keyed walk protects only equal-base,
+    ;; equal-pitch translations. Caller-owned views can overlap across rows
+    ;; at distinct bases or pitches; snapshot them before any pixel write.
+    ;; Keep BltFast's already-bounded rectangle, zero effects and no clipper.
+    (if (i32.or
+          (i32.and
+            (i32.or (i32.ne (local.get $src_dib) (local.get $dst_dib))
+              (i32.ne (local.get $src_pitch) (local.get $dst_pitch)))
+            (call $dx_blt_storage_overlaps (local.get $dst_entry) (local.get $src_dib)
+              (local.get $src_pitch) (local.get $src_full_h)))
+          (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $reverse)))
       (then
         (local.set $reverse (call $dx_blt_range_copy
           (local.get $dst_entry) (local.get $src_entry) (local.get $src_dib) (local.get $src_pitch)
           (local.get $arg1) (local.get $arg2) (local.get $sw) (local.get $sh)
           (local.get $sx) (local.get $sy) (local.get $sw) (local.get $sh)
-          (local.get $reverse) (i32.const 0) (i32.const 0)))
+          (local.get $reverse) (i32.const 0) (i32.const 0) (i32.const 0)))
         (if (i32.eqz (local.get $reverse))
           (then
             (call $dx_surf_note_copy (local.get $dst_entry) (local.get $src_entry)
