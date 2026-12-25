@@ -137,3 +137,8 @@ frozen helper files remain unchanged. Full genuine snapshot verification,
 sequential restore, onward play/audio/input, unforced retirement capability
 census and actual client.finish remain unrun. There was no CPU/FPS claim, WARP,
 external box or deployment. Box ID/state/expiry/stop receipt are all null.
+
+Automatic approval review rejected removal of the task-owned board-tail file
+`/tmp/mdk2-board-read-3115619.txt` because `rm -f` commands are disallowed.
+That file remains; no alternative removal was attempted. This exception is
+separate from the verified removal of the emulator's TMP workspace and FIFO.
