@@ -43201,5 +43201,12 @@
     "nargs": 12,
     "convention": "stdcall",
     "hash": 2463825146
+  },
+  {
+    "id": 5094,
+    "name": "_vsnwprintf",
+    "nargs": 4,
+    "convention": "cdecl",
+    "hash": 2936530013
   }
 ]
