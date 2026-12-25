@@ -104,26 +104,43 @@ function select(c) {
   }
   assert(c.matches.length&&c.matches.every(Boolean),'no visible owned window');
   assert.equal(new Set(c.matches).size,c.matches.length,'duplicate search result');
-  const tops=new Set();
+  const normal='_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL';
+  const notification='_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NOTIFICATION';
+  const focusPath=chain(c.focus), tops=new Set(), nonTargets=[];
   for(const id of c.matches) {
     const path=chain(id), w=path[0];
     assert.equal(w.pid,e.pid,'search PID mismatch');assert(w.viewable,'search result unviewable');
     const owned=path.filter(w=>w.pid===e.pid);
     const top=owned[owned.length-1];
     for(const w of path) assert(w.pid===null||w.pid===e.pid,'foreign process in ancestry');
+    // A typed root notification is a separately evidenced non-target role,
+    // never a guessed child or a reason to choose the active search result.
+    // Unknown roles, combined types, notification descendants, focus and
+    // activation are deliberately not admitted by this narrow exception.
+    if(w.type===notification) {
+      assert.equal(w.parent,c.root,'notification must be an independent root child');
+      assert.equal(top.id,w.id,'notification owner topology');
+      assert(w.id!==c.active&&!focusPath.some(f=>f.id===w.id),'notification is active or focused');
+      assert(Object.values(w.geometry).every(Number.isFinite)&&w.geometry.width>0&&w.geometry.height>0,'notification geometry');
+      nonTargets.push({id:w.id,role:'notification',geometry:w.geometry});
+      continue;
+    }
+    assert.equal(top.type,normal,'owned application top-level must have explicit NORMAL role');
     tops.add(top.id);
   }
   assert.equal(tops.size,1,'ambiguous independent top-level candidates');
   const target=[...tops][0], w=map.get(target);
   assert.equal(c.active,target,'owned application top-level must already be active');
   assert(w.viewable&&Object.values(w.geometry).every(Number.isFinite)&&w.geometry.width>0&&w.geometry.height>0,'live viewable target geometry');
-  const focusPath=chain(c.focus), index=focusPath.findIndex(w=>w.id===target);
+  const index=focusPath.findIndex(w=>w.id===target);
   assert(index>=0,'unowned focus');
   for(const w of focusPath.slice(0,index+1)) {
     assert(w.viewable,'unviewable focus ancestry');
     assert(w.pid===null||w.pid===e.pid,'foreign focus owner');
   }
-  return {target,focus:c.focus,focusAncestry:focusPath.map(w=>w.id),geometry:w.geometry,matches:c.matches};
+  return {target,focus:c.focus,focusAncestry:focusPath.map(w=>w.id),
+    ownershipPath:focusPath.map(({id,parent,root,pid,type,wmClass})=>({id,parent,root,pid,type,wmClass})),
+    geometry:w.geometry,matches:c.matches,nonTargets};
 }
 
 function create({expected,save,run=command,readIdentity=identity}) {
@@ -136,15 +153,19 @@ function create({expected,save,run=command,readIdentity=identity}) {
   }
   function act(file,args) {
     const first=census('before'), last=census('immediate-before');
-    assert.deepEqual(last.selected,first.selected,'focus/topology changed before input');
-    assert.deepEqual(last.c.windows,first.c.windows,'window census changed before input');
+    // Every census independently rejects unknown/ambiguous candidates. A
+    // proven non-target notification may naturally appear/disappear; it is
+    // not part of the target's stable delivery identity.
+    const delivery = s => ({target:s.target,focus:s.focus,focusAncestry:s.focusAncestry,
+      ownershipPath:s.ownershipPath,geometry:s.geometry});
+    assert.deepEqual(delivery(last.selected),delivery(first.selected),'focus/topology changed before input');
     let r;
     try { r=run(file,args); }
     catch(e) { r={file,args,status:null,error:String(e)}; }
     save({phase:'command',result:r});
     assert(!r.error&&!r.signal&&r.status===0,'native command failed');
     const after=census('after');
-    assert.deepEqual(after.selected,last.selected,'focus/target changed during input');
+    assert.deepEqual(delivery(after.selected),delivery(last.selected),'focus/target changed during input');
     return {before:last.selected,command:r,after:after.selected};
   }
   return {census,move(dx,dy) {
