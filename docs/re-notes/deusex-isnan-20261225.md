@@ -73,3 +73,61 @@ host-import, uop or fold files are edited. No Wine reference run is used.
 
 No box has been created: box ID, state, expiry and stop receipt are null.
 There is no performance claim.
+
+## Publication and one fresh original
+
+API commit `935c2af84577ab39496ace5140e0d7be8926fe4d` was immediately
+strict-pulled and pushed, with local/origin/remote equality verified. The same
+author then accepted ROOT's distinct 22:07:59 handoff on current published
+`9403d956d613890b5f91d4804490fc02204fd3ae`, whose additional changes are
+reports. ROOT independently verified the clean module, resources, leases,
+previous workers' closure and finite guardian identities. The actual run used
+`prepared-v5`, not any prior failed scope. Four LIGHT preparation failures
+(wrong inherited proof path, old handoff-schema predicate, missing local test
+precondition and a wrong guardian mutation index) are preserved as closed;
+none allocated a native game scope. A qualified owned-context sticky fatal
+observer preserves the first full raw fatal before existing cancellation and
+gates future sends; already-inflight requests remain explicitly possible.
+Its 12 targeted actual-callback controls and the 14 actual-handoff constructor
+controls pass. Historical controls are reused only with exact source hashes.
+
+The ONE actual original began at 22:09:49 UTC. All seven leases preceded source,
+module, media and HTTP preparation. The actual real-TTY client was
+`409783/start206268548`. Its first command was a fresh transport probe with
+nonce `d8f804f0e600e0b7179febbd6a386fc1dea6575cebfc1a0c`.
+The receipt was fsynced, read back and checked against live identity at
+22:11:03.889, before Boot at 22:11:10.530. The maintained picker and ordinary
+Launch produced the retained public launch receipt and actual compiled-module
+binding to clean `bbcd84bf…`. Named screenshots were personally reviewed.
+The Deus Ex logo and main menu rendered. An ordinary Escape pulse was observed;
+audio advanced with nonzero peak/RMS. A mouse click intended for Training did
+not transition from the main menu, so Training is not credited.
+
+At **22:14:09.521**, the resource observer failed its strict guardian check:
+`AssertionError [ERR_ASSERTION]: live guard expired`. This preceded ROOT's
+recorded natural absence of guardian 84192 at 22:14:09.699. Existing supervision
+sent SIGTERM and closed the run. The trigger was the guardian transition check,
+not RAM/disk pressure or an observed guest CRT failure. No new unimplemented
+API or sticky guest fatal was observed. No guard was weakened, no endpoint
+was contacted after closure and no runtime was retried. The last admitted
+command was the 21st command, capture `training-selected` at 22:13:43.583.
+Later generated review/ArrowDown/capture requests have no admitted command or
+response and earn no input credit.
+
+Actual outer TTY session 7546 exited 1. Native/client/launch exited 1;
+watchdog exited 0. Chrome was actually awaited with exit 0 and both EOFs, but
+this externally cancelled route has **no normal whole-join credit**. Training,
+doors, keyring, NPC interaction, ordinary Quit, full retirement census and
+actual awaited client finish remain unproved. The overall gameplay outcome is
+**FAILED before Training**, with the guardian transition assertion as the
+runtime blocker. The API implementation and its qualification remain accepted.
+
+Post-close audit proves 330 recorded runtime/preparation/helper PIDs absent,
+all seven leases physically reacquired and released, and both temporary
+workspace levels removed. It verifies all 7,840 pinned Git entries, 130 actual
+source/dependency reads, 167 compiler inputs, eight frontend reads, 295 served
+responses including exact maintained WAB1 aggregates, 110 media pins, the Git
+control INI, all 52 frozen caller scripts and all 18 foreign physical diffs.
+No foreign source entered the gameplay module. Raw joins, stream hashes,
+probe receipts, resource trigger and selected screenshots remain in the owned
+run. No benchmark box was created; all box lifecycle fields are null.
