@@ -1,5 +1,10 @@
 # Deus Ex demo — local candidate
 
+Current2026-12-25: [fresh Training assignment and disk-stop report](deusex-training-current-20261225.md).
+The corrected registered picker/ordinary Launch reached startup; the6GB guard
+stopped it before Training, onward action, audio or normal Quit/finish. Earlier
+first-door/red-foyer proof remains historical; busy speed and perf-suite stay open.
+
 The official 1.002f demo installer is pinned in
 `test/candidate-corpus/manifest.json` from Archive item `DeusExDemo`. Its
 bundled license permits private/domestic use but does not grant redistribution,
