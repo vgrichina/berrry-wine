@@ -1,5 +1,11 @@
 # Disciples II demo
 
+[December 25 bounded completion predicate and normal-collector recipe](disciples2-completion-light-20261225.md):
+concrete manager return `0x4fcce2`, signed Flip/Blt results, and optional dirty
+Unlock results qualify a bounded paired predicate. Configuration/init edges narrow
+the pacing prerequisite; existing INI requests fullscreen/default refresh, but
+loaded busy mode and normal observations remain unrun. Docs/static checks only.
+
 [December 25 completed-render/cap qualification](disciples2-busy-cadence-20261225.md):
 stopped before any guest. Exact original bytes show `0x647da0` counts entry before
 work, `0x647df2` precedes the Flip HRESULT check and misses the alternate Blt path,
