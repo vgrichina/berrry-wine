@@ -3764,7 +3764,7 @@ class WineAssembly {
     }
     // Shared with guest Workers; set once before any guest window is created.
     if (this.instance.exports.set_desktop_color_depth) {
-      this.instance.exports.set_desktop_color_depth(this.desktopColorDepth === 8 ? 8 : 32);
+      this.instance.exports.set_desktop_color_depth([8, 16].includes(this.desktopColorDepth) ? this.desktopColorDepth : 32);
     }
     // A registry entry may pin the process ANSI code page (`ansiCodePage`
     // in lib/apps.js): every A-surface conversion — MultiByteToWideChar,

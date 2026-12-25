@@ -6503,7 +6503,7 @@ async function main() {
       if (signalExitWake) signalExitWake(); }
   });
   await mainOwner.optionalCall('set_process_id', ctx.processId);
-  await mainOwner.optionalCall('set_desktop_color_depth', APP_ENTRY?.desktopColorDepth === 8 ? 8 : 32);
+  await mainOwner.optionalCall('set_desktop_color_depth', [8, 16].includes(APP_ENTRY?.desktopColorDepth) ? APP_ENTRY.desktopColorDepth : 32);
   if (NO_MMX) await mainOwner.optionalCall('set_cpu_mmx', 0);
   // timeSetEvent callbacks on a winmm timer guest thread (the Windows model)
   // instead of the main thread's message pump. Shared memory, so set once.

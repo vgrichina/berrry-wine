@@ -5,16 +5,21 @@
   ;; ============================================================
 
   ;; GDI desktop mode is process-shared, including worker-created windows.
-  ;; Zero is the ordinary 32-bit desktop. A launch may request a real indexed
-  ;; desktop before any window is created; DirectDraw still owns its surfaces.
+  ;; Zero is the ordinary 32-bit desktop. A launch may request RGB565 or a real
+  ;; indexed desktop before any window is created; DirectDraw owns its surfaces.
   (global $GDI_DISPLAY_STATE i32 (region.addr $GDI_DISPLAY_STATE 0))
   (global $GDI_DISPLAY_STATE_SIZE i32 (region.size $GDI_DISPLAY_STATE))
   (func (export "set_desktop_color_depth") (param $bpp i32) (call $page_watch_write (global.get $GDI_DISPLAY_STATE) (i32.const 8))
     (i32.store (global.get $GDI_DISPLAY_STATE)
-      (select (i32.const 8) (i32.const 32) (i32.eq (local.get $bpp) (i32.const 8)))))
+      (select (local.get $bpp) (i32.const 32)
+        (i32.or (i32.eq (local.get $bpp) (i32.const 8))
+          (i32.eq (local.get $bpp) (i32.const 16))))))
   (func $gdi_desktop_bpp (result i32)
-    (select (i32.const 8) (i32.const 32)
-      (i32.eq (i32.load (global.get $GDI_DISPLAY_STATE)) (i32.const 8))))
+    (local $bpp i32)
+    (local.set $bpp (i32.load (global.get $GDI_DISPLAY_STATE)))
+    (select (local.get $bpp) (i32.const 32)
+      (i32.or (i32.eq (local.get $bpp) (i32.const 8))
+        (i32.eq (local.get $bpp) (i32.const 16)))))
   (func $gdi_display_bpp (result i32)
     (if (call $dx_display_mode_get) (then (return (call $dx_display_bpp_get))))
     (call $gdi_desktop_bpp))

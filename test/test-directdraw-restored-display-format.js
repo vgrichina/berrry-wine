@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const assert = require('assert/strict');
+const { Worker, isMainThread, workerData, parentPort } = require('node:worker_threads');
 const { bootRenderHarness } = require('./render-helper');
 const extraWat = String.raw`
 (global $format_test_ddraw (mut i32) (i32.const 0))
@@ -39,12 +40,21 @@ const extraWat = String.raw`
  (call $handle_IDirectDrawSurface_Lock (local.get $surface) (i32.const 0) (local.get $out) (i32.const 1) (i32.const 0) (i32.const 0)))
 `;
 (async () => {
+  if (!isMainThread) {
+    const { exports: w } = await bootRenderHarness({prebuiltModule:workerData.module,
+      memory:workerData.memory, fonts:'none', extraHostOverrides:{get_screen_size:()=>1024|(740<<16)}});
+    w.format_test_init();
+    const bpp=w.format_test_caps();w.guest_write32(workerData.query,108);w.format_test_display(workerData.query);
+    parentPort.postMessage({bpp,display:w.guest_read32(workerData.query+84),pitch:w.guest_read32(workerData.query+16),
+      masks:[88,92,96].map(n=>w.guest_read32(workerData.query+n))});
+    parentPort.close();return;
+  }
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const opts = { memory, extraWat, fonts: 'none', extraHostOverrides: {
     get_screen_size: () => 1024 | (740 << 16), move_window: () => {},
     get_window_rect: (hwnd, ptr) => [0, 0, 800, 600].forEach((v, i) => new DataView(memory.buffer).setInt32(ptr + i * 4, v, true)),
   } };
-  const a = (await bootRenderHarness(opts)).exports;
+  const ah = await bootRenderHarness(opts), a = ah.exports;
   const b = (await bootRenderHarness(opts)).exports;
   a.format_test_init(); b.format_test_init();
   const desc = 0x410000, out = 0x410100, query = 0x410200;
@@ -69,7 +79,7 @@ const extraWat = String.raw`
     rows.push({ label, actual, expected });
     if (JSON.stringify(actual) !== JSON.stringify(expected)) failures.push(label);
   }
-  for (const desktop of [32, 8]) for (const selected of [8, 16, 32]) {
+  for (const desktop of [32, 8, 16]) for (const selected of [8, 16, 32]) {
     a.set_desktop_color_depth(desktop);
     assert.equal(a.format_test_mode(selected), 0);
     const allocated = create(a, false);
@@ -98,7 +108,14 @@ const extraWat = String.raw`
     a.set_post_queue_count(0); assert.equal(a.format_test_mode(selected), 0);
     check(label + '/sameModeNotifications', a.get_post_queue_count(), 0);
   }
+  a.set_desktop_color_depth(16);a.format_test_restore();
+  const inherited=await new Promise((resolve,reject)=>{
+    const worker=new Worker(__filename,{workerData:{module:ah.module,memory,query}});
+    let value;worker.once('message',v=>{value=v;});worker.once('error',reject);
+    worker.once('exit',code=>code===0&&value?resolve(value):reject(new Error('worker inheritance failed: '+code)));
+  });
+  check('freshWorker/configuredDesktop',inherited,{bpp:16,display:16,pitch:2048,masks:expectedMasks(16)});
   console.log(JSON.stringify({ cases: rows, failures }, null, 2));
   assert.deepEqual(failures, [], 'current DirectDraw format must agree with restored GDI desktop; preserve allocated surfaces and last request');
-  console.log('PASS restored desktop format: 6 transitions, GDI/GetDisplayMode/primary/offscreen Lock, literal descriptors, explicit/existing surfaces, two instances, repeat-mode notifications');
+  console.log('PASS restored desktop format: 9 transitions, GDI/GetDisplayMode/primary/offscreen Lock, literal descriptors, explicit/existing surfaces, two instances, repeat-mode notifications');
 })().catch(error => { console.error(error); process.exitCode = 1; });

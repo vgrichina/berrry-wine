@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "6646562015c3a47802cb33a809dd9b84f364429478b4550e3081081009833a8b",
+      "sha256": "2d31e3c8c7e705f82f6fdddb840cd212763e424ad635fd691996d2a670db966a",
+      "reason": "Permit the existing process-shared desktop-depth launch option to select real RGB565 (16), alongside indexed8 and default32. Register original LF2 v1.9 documented 16-bit desktop before guest creation. Only scalar option validation/forwarding and app metadata change; no callback, invocation, timer, memory ownership, render/window lifetime, or retirement order changes."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3f0970031ea03c0621c8fc538e058d1f12ba12f2a9c0a76e617f22250d89fc9e",
+      "sha256": "e543806ba3f2811fb6b1b8a9efbc00dcd1d255961ad84ded2319e2a60577202a",
+      "reason": "Permit the existing process-shared desktop-depth launch option to select real RGB565 (16), alongside indexed8 and default32. Register original LF2 v1.9 documented 16-bit desktop before guest creation. Only scalar option validation/forwarding and app metadata change; no callback, invocation, timer, memory ownership, render/window lifetime, or retirement order changes."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "78a51d21369b5952cc4d3317e5cea44441d2fc113a9a0c3a6387c42ecca3512c",
+      "sha256": "277effd2052feb34c05f2a1544ab1e8eb35ee2e030fcd44722fb4db2e8ecc36e",
+      "reason": "Permit the existing process-shared desktop-depth launch option to select real RGB565 (16), alongside indexed8 and default32. Register original LF2 v1.9 documented 16-bit desktop before guest creation. Only scalar option validation/forwarding and app metadata change; no callback, invocation, timer, memory ownership, render/window lifetime, or retirement order changes."
+    }
+  ]
+}
