@@ -20,7 +20,7 @@ current main, sound, input and normal Quit work, consistently over 30 fps in
 busy scenes (or the game's own cap), and a perf-suite entry.
 - Public Diablo demo and Caesar III: light gameplay regression checks only.
   Their perf-suite/fixed-work recording chases are PARKED (owner, 2026-12-22).
-  Heroes III and Elasto Mania remain public regression work; [Elasto Shareware timer/actor/HUD units](docs/re-notes/elasto-timing-light-20261225.md) are resolved offline, with current browser pacing still unmeasured.
+  Heroes III and Elasto Mania remain public regression work; [fresh Heroes III movement/reward, audio/input, ordinary Quit, full census and actual finish](docs/re-notes/heroes3-public-current-20261225.md) pass. [Elasto Shareware timer/actor/HUD units](docs/re-notes/elasto-timing-light-20261225.md) are resolved offline, with current browser pacing still unmeasured.
 - Laptop owns Diablo II release prep and Spelunky Classic/HD GPU-bound speed
   work; Boat must leave those tasks to it.
 - Next on Boat, in this order:
