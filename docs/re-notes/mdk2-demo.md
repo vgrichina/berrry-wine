@@ -1,5 +1,17 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-25: checkpoint caller qualified; sole original failed during entry
+
+The [checkpoint transition report](mdk2-checkpoint-transition-20261225.md)
+qualifies the complete replacement reader/save caller with raw nil/absent
+records, source-qualified stage10/10b handling and 58 serialized caller controls,
+plus 18 held-state verifier controls. The sole original then timed out in the
+unchanged 30-second entry transaction: all 122 reads showed attract loading,
+before any key was sent. No genuine snapshot, restore, normal Quit or actual
+client.finish occurred. All 111 recorded PIDs are absent; resources and foreign
+edits stayed intact. File-only entry controls identify the missing fresh
+readiness gate; the failed endpoint stays closed and no extra original ran.
+
 ### 2026-12-25: genuine second-platform progress; save gate rejected state10b
 
 The [tutorial earned-restore report](mdk2-tutorial-earned-restore-20261225.md)
