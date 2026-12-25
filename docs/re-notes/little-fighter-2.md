@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 identified Stage and finish run](lf2-stage-and-finish-20261225.md)
+earned stock Henry/P3 + three Team1 CPUs Easy Stage1-1→1-2, identified by the
+actual guest scalar and unchanged stock formatter, then onward combat with
+original input/audio, documented Escape Quit, unforced exit0/runtime/memory
+retirement, full capability census and actual `client.finish()` ACK with normal
+whole host joins. Its saved-before-assertions final diagnostic link is explicitly
+null; the preceding unsaved failing value remains UNKNOWN. Opaque navy rectangles
+remain an open rendering gap; directional surface-key/format observations do not
+prove a cause or regression. Mode-menu Quit and current performance acceptance
+remain separate, unmet criteria.
+
 The [2026-12-24 counter-callee analysis](lf2-counter-callees-20261224.md)
 narrows a pair-overlap predicate and a separate 20-slot interaction helper.
 Complete actor-update semantics and a universal simulation-step counter remain
