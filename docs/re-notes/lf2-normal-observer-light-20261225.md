@@ -187,6 +187,9 @@ review anchors, publication and closure receipts are retained in D.
 
 Recovery uses the published own-path commit plus recorded relevant binary diffs,
 not a source-tree snapshot. No game media, frame series or capture bundle was
-copied. ROOT guardian3167903 is untouched and retains its 08:35Z expiry. External
-box ID, state, expiry and stop receipt are all null. `result.json` is written
+copied. Historical build/test receipts retain guardian3167903 and its declared
+08:35Z expiry. During closeout ROOT announced its verified handoff to
+guardian3370277 (expiry 11:12:42.043Z), retiring only its old monitor. This worker
+touched neither guardian; final closure distinguishes the historical and current
+identities. External box ID, state, expiry and stop receipt are all null. `result.json` is written
 last, ownership is released, and this single-task worker stops.
