@@ -29,7 +29,7 @@ and unexpired, with the original fifteen-minute whole-task reserve. Missing
 history, wrong identities, malformed receipts, guardian errors or own-target
 signals, early exits and transition timeouts fail closed.
 
-The new `prepared-v1` caller authenticates the unchanged five actual guardian
+The new caller authenticates the unchanged five actual guardian
 scripts, registry edges, thresholds, fleet and watchdog. Its native resource
 observer continues all existing RAM, disk, output and RSS checks during a
 pending transition. Both the real-TTY queue client and browser send/evaluation
@@ -38,11 +38,12 @@ handle. Fatal cancellation is rechecked after waiting. Existing daemons,
 registries, global pointers and all failed scopes are read-only; no expiry or
 supervisor bound is extended.
 
-The maintained regression test is discovered in the unit tier. Ten cases
+The maintained regression test is discovered in the unit tier. Eleven cases
 cover the recorded clock boundary, receipt-before-exit, zombie/reaped states,
 cleared cmdline, anchored timeout, last-guardian expiry, reserve and runtime
 bounds, invalid identity/receipts, retained history, and resource enforcement
-while waiting. One small owned game-free Node process naturally crosses its
+while waiting. A transition already observed pending must resolve within its
+fixed observation bound; a late receipt/exit cannot reopen it. One small owned game-free Node process naturally crosses its
 deadline, writes and fsyncs its receipt while still live, then exits and is
 joined through the same handle. It uses no emulator or native-input fixture.
 Seven additional controlled tests execute the actual new guardian-chain

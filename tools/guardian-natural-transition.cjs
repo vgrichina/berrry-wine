@@ -89,6 +89,7 @@ function createMonitor({read, guard, now = Date.now, sleep = ms => new Promise(r
     const {chain, ...options} = read();
     const merged = chain.map(row => {
       const key = row.registered.pid + ':' + row.registered.start, old = history.get(key);
+      if (old?.awaitDeadline) assert(time < old.awaitDeadline, 'guardian natural-exit transition observation timed out');
       if (old?.receipt && row.naturalReceipt) assert.deepEqual(row.naturalReceipt, old.receipt, 'natural receipt changed');
       return {...row, priorLiveProof: row.priorLiveProof || old?.identity, naturalReceipt: row.naturalReceipt || old?.receipt};
     });
@@ -96,7 +97,7 @@ function createMonitor({read, guard, now = Date.now, sleep = ms => new Promise(r
     merged.forEach((row, i) => {
       const key = row.registered.pid + ':' + row.registered.start;
       const identity = result.transitions[i].state === 'live' ? row.live : row.priorLiveProof;
-      history.set(key, {identity: structuredClone(identity), receipt: row.naturalReceipt && structuredClone(row.naturalReceipt)});
+      history.set(key, {awaitDeadline: result.transitions[i].observationDeadline, identity: structuredClone(identity), receipt: row.naturalReceipt && structuredClone(row.naturalReceipt)});
     });
     record(result);
     return result;

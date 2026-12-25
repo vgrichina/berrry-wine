@@ -68,6 +68,11 @@ test('wrong identity, unexplained early death and malformed natural receipts fai
   const bad = createMonitor({read: () => f, guard: () => { if (++guardCalls === 2) throw Error('RAM/disk/fleet guard'); }, now: () => f.now, sleep: async () => { f.now += 20; }});
   await a.rejects(bad.beforeAction(), /RAM\/disk\/fleet/); a.equal(sends, 1);
   console.log('PASS resource guard still enforced during pending transition'); count++;
+  f = fixture(expiry);
+  const late = createMonitor({read:()=>f,guard(){},now:()=>f.now});late.inspect();
+  f.now=expiry+EXIT_OVERLAP_MS;f.chain[0].live=null;f.chain[0].naturalReceipt=receipt(f);
+  a.throws(()=>late.inspect(),/observation timed out/);
+  console.log('PASS late actual-state observation cannot reopen a timed-out pending transition');count++;
   await naturalProcess(); count++;
   console.log(JSON.stringify({pass: true, cases: count}));
 })().catch(error => { console.error(error); process.exitCode = 1; });
