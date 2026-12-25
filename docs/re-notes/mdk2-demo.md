@@ -1,5 +1,16 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-25: earned browser checkpoint attempt failed before gameplay
+
+The [earned checkpoint report](mdk2-earned-browser-checkpoint-20261225.md)
+records one fresh original cancelled by a caller preflight/telemetry EEXIST.
+No tutorial checkpoint, WASNAP, restore, normal guest Quit or client.finish
+was earned. The failed endpoint stays closed; no extra original ran.
+Published `731fd6d96` fixes actual restore readiness and armed-owner memory
+release, with actual-owner RED/GREEN tests and a normal physical locked FULL.
+The separate future-caller preflight isolation repair has file-only controls;
+it does not change the failed original or establish gameplay acceptance.
+
 ### 2026-12-24: default-browser fixed-work capture prerequisite
 
 The [current route report](mdk2-fixed-work-route-20261224.md) identifies the
