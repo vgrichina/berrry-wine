@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "18f3f9982094d33e54c24a4fad4d7483cb8406861f19bb8ab62b76faa484df48",
+      "sha256": "550f297aa59fea624b94750628fc6e375cab5a122cdcc609d578f8f885f838fa",
+      "reason": "Relative input refreshes existing synchronous lazy presentation before unit conversion, then advances the Win32 cursor by the same accumulated whole guest-pixel step as DirectInput. Existing input process ownership restoration, WM dispatch, physical DI counts before confinement, callback ordering/lifetimes and asynchronous paths remain unchanged. No new retained callback or guest execution; signed fractions persist in existing owner-local fields. Actual renderer tests cover signed half steps, unit changes, physical/logical resize and confinement; guarded DirectInput reacquisition and CLI stepped input neighbors pass. Run P2-ut-relative-guest-step-20261225; no native pointer-lock first-event causality or game speed claim."
+    }
+  ]
+}
