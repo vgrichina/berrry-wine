@@ -3104,3 +3104,7 @@ base 953.403G: Mode A **-2.70%**, Mode B (`--x87-double`) -2.81%, null
 ## UT348 fresh Tier A D3D and GL (2026-12-16, TIER-A-UT3486908)
 
 Fresh current-source software580+620 and600+600 A/C/R pass for both renderers; respective accepted END PNGs match byte for byte. D3D reproduces the accepted death camera and GL the accepted live world/HUD. Separately fresh NULL CPU route qualification: d3d UNQUALIFIED; gl UNQUALIFIED. No policy/performance or D3D texture adoption. [Per-game result](ut348-tier-a-fresh-6908-20261216.md) and [recovery](../perf/recipes/ut348_demo/tier-a-6908/README.md) retain concrete strict/source/custody findings.
+
+## UT348 current combat assignment: native-input gate, no original (2026-12-25)
+
+[Current grounded-combat report](ut348-grounded-combat-current-20261225.md): current published source/module and600 media rows authenticate;16 complete UT producer/final-handler and38 actual queue/client-finish offline cases pass. The sole optional native fixture fails before its first relative movement because the owned Chrome PID has two visible windows where the helper requires exactly one. Window identities were not saved and remain UNKNOWN. Nativeexit1/noleaks, Chromeexit0/BOTH_EOF, workspace removal and14PID absence are verified. No second fixture or original ran; current delivered native input, grounded combat/player hit, audio and actual original Quit/finish remain unproved. Earlier Practice/Fire success and disk/Start/finish failures remain separate historical scopes.
