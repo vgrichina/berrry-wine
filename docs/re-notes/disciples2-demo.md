@@ -1,5 +1,13 @@
 # Disciples II demo
 
+[December 25 completed-render/cap qualification](disciples2-busy-cadence-20261225.md):
+stopped before any guest. Exact original bytes show `0x647da0` counts entry before
+work, `0x647df2` precedes the Flip HRESULT check and misses the alternate Blt path,
+and the common tail can follow a returned Blt error. Callback/scene cardinality,
+actual game cap and a qualified completion observer remain open. Effective plain
+perf verifier is zero; verifier/count rates cannot establish normal-play speed.
+Prior victory/+25XP/onward Save/audio/input/normal whole finish remain separate.
+
 [December 25 corrected explicit-null retirement caller and onward closure](disciples2-retirement-onward-20261225.md):
 full caller qualification before the original, genuine post-battle save Load, day-2
 eastward movement 16/20→12/20, new ordinary 207269-byte Save, guest Quit, actual
