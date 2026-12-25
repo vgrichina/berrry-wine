@@ -1,5 +1,14 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 fresh run after disk recovery](lf2-after-disk-rebound-20261225.md)
+earns the combined documented16-bit route: actual Stage1-1→1-2 and onward stock
+combat, continuous green forest, original audio/input, ordinary Escape exit0,
+full retirement censuses and actual `client.finish()` ACK with normal whole
+process closure. All104 recorded PIDs are absent; disk/RAM floors held. The
+qualified caller and published RGB565 module were reused by current source
+equivalence. Prior failed runs remain failed; busy speed/perf acceptance and
+release readiness remain open.
+
 The [2026-12-25 RGB565 onward attempt](lf2-rgb565-onward-20261225.md)
 reused the exact final qualified caller and authenticated published RGB565 module,
 but its sole fresh guest stopped at the 6GB disk floor during Stage character
