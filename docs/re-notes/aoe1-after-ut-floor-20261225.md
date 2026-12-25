@@ -1,0 +1,29 @@
+# AoE I Homelands after UT floor, 2026-12-25
+
+**UNRUN. No fresh gameplay or completion credit.** ROOT's 23:32:29 UTC priority decision superseded the earlier AoE next-slot plan before any native grant, reserving memory for the higher-priority Deus Ex investigation. This author publishes the prepared caller and releases the task as directed. The assigned fresh Homelands/Tool Age objective remains open; this is neither an emulator failure nor evidence that the route works.
+
+Evidence: `scratch/runs/P3-aoe1-after-ut-floor-20261225/`. Current prepared caller: `prepared-v3/whole.cjs`, UNALLOCATED. No browser, game, native fixture, HTTP/media payload read, build, source inventory admission or endpoint request occurred. No ROOT final conditional handoff was received or manufactured. The one authorized original launch remains unconsumed. No Homelands, construction, food delivery, Tool Age debit/progress/completion, Save Game, original input/audio, normal Quit, retirement census, actual `client.finish()` or whole runtime joins were observed. Earlier preparation and closed failed scopes supply none of these credits.
+
+## Preparation and focused checks
+
+The complete current-Homelands/prepared-v2/RECOVERY lineage was read, followed through the older launch-preparation lineage and relevant AoE notes. The qualified AoE binding, requests, ordinary intentions and picker were combined with the final UT guardian-transition, probe-first, sticky-fatal, raw-fleet and bounded memory-observer infrastructure. These are run-local callers, with no production changes. Guest input is solely for Windows 98 emulator/game compatibility.
+
+- Actual AoE handlers: 26 cases; maintained picker: 16 groups; command admission: 5; planned commands: 3; native identity: 9. Passed in prepared-v1.
+- Seven-guardian caller/actual transition: 7 each; current client/Chrome/guardian contracts: 7; runtime gate: 5. Passed after adding ROOT's new future guardian identity.
+- ROOT's 23:19:57 unallocated 2D constructor change: 16 constructor and 20 resource cases passed in prepared-v2. Startup scalar four preserves the physical policy: below 2.5 GB none, below 3 GB at most two, otherwise at most four. All leases and native guards remain unchanged.
+- ROOT's 23:27:22 measurement-root correction: 7 focused groups passed in prepared-v3. A finished peer or naturally expired guardian remains recorded with its authenticated expected PID/start/role and an unavailable observation. Reused PIDs never substitute their new start token, contribute replacement memory or expand replacement descendants. During-read identity races discard measurements. Current own model, launcher, outer process and actual admission/guardian gates remain strict.
+- Final syntax/expression check: 61 scripts and 136 generated expressions passed. The unchanged native/fleet, probe-first, fatal-observer, module and collector controls were reused by exact source equality and retained proof hashes; no new native qualification campaign ran. The collector's 24 baseline controls were reused, while the changed mapper was tested against the actual unchanged collector.
+
+`qualified-helper-reuse.json` records inherited proofs and final affected-helper hashes. The v3 source origin table describes its initial derivation; the final manifest and new-file patch record subsequent owned edits. All preparation failures remain disclosed: a seventh-guardian negative fixture retained an old PID, was corrected, then passed; a malformed apply_patch changed no file; a nonexistent check-all.cjs invocation failed before being corrected to actual check.cjs. None was a game/runtime failure.
+
+## Authority, recovery and next original
+
+The prepared authority gate references the published isnan proof with 167 compiler inputs, 8 frontend inputs and module SHA-256 `bbcd84bf64beb8938bb338f92c37cae93d3d3dea3dca1046f6166e2ea301fa9e`. That gate was not executed against a live admitted run here. Physical WIP and the working build are not module authority. `preparation-source-state.json` and `relevant-foreign.patch` retain the actual Git/diff context; no runtime build identity is claimed.
+
+`RECOVERY.md`, `caller-origins.json`, `v2-origins.json`, `v3-origins.json`, final caller manifest and `owned-new-js.patch` preserve recovery without source-tree archives or media copies. Three unavailable historical evidence files are listed in `lineage-reference-presence.json`; they were not reconstructed. No missing current original media was discovered because media admission did not begin. The prepared media verifier uses original registered hashes, never the deliberately fake unadmitted negative-test inventory.
+
+A future author needs a fresh identity/namespace, then-current published compiler/module authentication and a distinct ROOT handoff after higher-priority ownership/resource review. The old identity and finite guardian bounds cannot become a fresh grant. Preserve the mandatory real-TTY transport probe and durable live-client receipt before Boot, seven leases, source coordination, raw fleet and fatal-observer gates. Use one fresh maintained registered demo launch; personally review every UI transition and ordinary economic milestone, then normal Quit, complete census, awaited actual finish and all normal joins. No old endpoint, fabricated clock/state, inherited gameplay credit or retry of a failed scope is authorized.
+
+## Cleanup and publication
+
+No runtime process, native workspace, temporary media, box or lease was allocated. The finite publication board watcher is the only owned auxiliary process and is stopped before sealing. No source freeze was acquired. Only this report is committed and immediately strictly pulled/pushed; evidence remains ignored, with `result.json` written last. No full build was run or claimed for this documentation-only publication. Box ID/state/expiry/stop receipt: **null/null/null/null**. No perf/FPS, deployment or worker spawning occurred.
