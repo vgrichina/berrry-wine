@@ -18,15 +18,19 @@ Windows 98 emulator compatibility, not real-user capture or security research.
 
 ## Actual prepared path
 
-The source preparation uses published Git base
-`2a1076770522ded7f2f9765c73b1674be2bb0901`, the actual registered `mdk2_demo`
-settings and original media hashes. It references the canonical 2,950,442-byte
-module SHA-256
-`fdacac5aa6ae09799604c4a05e825f240134115bcbb2b4d5d070741940ebbb8c`.
-All 176 actual compiler reads, 165 WAT facts and the complete relevant compiler
-inventory match its retained successful compile. The browser transform remains
-qualified by actual relevant source equality; the existing transform hash is
-`b819cd2f93638f099f3cdf4b014847b1b01b6ec8bce2d3477b858ddfe9079a33`.
+The final source preparation uses published Git base
+`08a8d2f220f51d5a27b8dbc97089b3ee2ffe38b9`, the actual registered `mdk2_demo`
+settings and original media hashes. LF2 published compiler changes during this
+task, so the initial `fdac…` module was superseded. The new canonical
+2,954,999-byte module SHA-256 is
+`8214900f6952797cc98a274d09c93f6dcb9e674d4182447e862abd1dd37b5312`.
+All 166 actual WAT compile inputs now match published Git exactly, and 11
+additional compiler inputs plus the complete relevant compiler inventory are
+source-qualified against the successful production compile. This references
+the module only after publication, not its earlier foreign WIP state. The
+actual browser-only transform was recomputed without module instantiation:
+3,046,387 bytes, SHA-256
+`2fb58a722bfc19c86207659801f99ae93c67476378388b3ee484c6fbab4cde2b`.
 The dirty physical FULL module is never game authority. No source tree, game
 media or foreign physical WIP was copied into the launch view.
 
@@ -105,8 +109,11 @@ The original must close successfully before restore can start.
 Neither namespace contains a runtime grant. Future admission must recheck the
 current relevant Git/compiler inputs, full inventory, fresh owner/guardian and
 finite lifetime, 6GB disk/2.5GB available RAM, the low-RAM worker cap, existing
-leases and daily watchdog. ROOT guardian3167903 remains untouched and expires
-08:35Z; no extension is granted. Published source drift fails closed. In
+leases and daily watchdog. ROOT independently handed guardian3167903 over to
+guardian3370277/start201240116, expiry11:12:42.043Z, at08:13:13 after readiness
+and selftest; this worker touched neither monitor and no task deadline changed.
+Prepared future admission uses that new verified identity; historical receipts
+retain the old identity. Published source drift fails closed. In
 particular, any later LF2 compiler publication requires fresh module authority;
 disabled observer defaults are not module equivalence. The final source status
 and exact HEAD are recorded in `source-and-control-reuse.json` and `result.json`.
